@@ -20,7 +20,7 @@ import { remoteOf } from "../../state/remotePlugins";
 import { marketplaceHref, navigate, storeHref } from "../../state/router";
 import { expireSourceInstall } from "../../state/sourceInstall";
 import { replacedLine } from "../../state/sourceInstallStrings";
-import { imageDataUrl } from "../../state/storePage";
+import { imageDataUrl } from "../../plugins/imageData";
 import { Button } from "../lib";
 import { InstallFlow } from "./InstallFlow";
 import { InstallPermissions, InstallPowers, InstallProblems, PlanNotes } from "./InstallSections";

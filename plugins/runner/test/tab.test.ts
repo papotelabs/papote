@@ -37,6 +37,23 @@ function iconButton(label: string): Node {
   return shell.one("ui-icon-button", { label });
 }
 
+type Item = { key: string; label: string; disabled?: boolean };
+const itemsOf = (bar: Node): Item[] => (bar.props.items ?? []) as Item[];
+
+/** The one header action labelled `label`: its `ui-page-toolbar` and its entry. */
+function action(label: string): { bar: Node; item: Item } {
+  const bars = shell.all("ui-page-toolbar").filter((b) => itemsOf(b).some((i) => i.label === label));
+  if (bars.length !== 1) throw new Error(`${bars.length} header actions "${label}"`);
+  const bar = bars[0] as Node;
+  return { bar, item: itemsOf(bar).find((i) => i.label === label) as Item };
+}
+
+/** Presses the header action labelled `label`. */
+async function act(label: string): Promise<void> {
+  const { bar, item } = action(label);
+  await send(bar, "press", { key: item.key });
+}
+
 function field(label: string): Node {
   return shell.find("ui-text-field", (n) => n.props.label === label);
 }
@@ -63,7 +80,7 @@ describe("the list", () => {
     expect(rows.map((r) => r.props.label)).toEqual(["dev", "test"]);
     expect(shell.textOf(rows[0] as Node)).toBe("never run");
     expect(shell.one("ui-list").props.selected).toEqual(["s:dev"]);
-    expect(shell.text()).toContain("Kept in .papote/runner/runner.json, shared through git.");
+    expect(shell.one("ui-page-header", { title: "Scripts" }).props.meta).toBe("Kept in .papote/runner/runner.json, shared through git.");
   });
 
   it("puts ▶ in a stopped row, ■ in a running one, and none in one that needs your OK", async () => {
@@ -98,10 +115,10 @@ describe("the list", () => {
 
   it("starts from the head and stops with the run's id", async () => {
     await start();
-    await send(button("Start"));
+    await act("Start");
     expect(calls("start")).toEqual([{ name: "dev" }]);
     expect(shell.textOf((await showRows())[0] as Node)).toContain("running");
-    await send(button("Stop"));
+    await act("Stop");
     expect(calls("stop")).toEqual([{ run: "x_1" }]);
     expect(shell.textOf((await showRows())[0] as Node)).toContain("stopped");
   });
@@ -109,7 +126,7 @@ describe("the list", () => {
   it("selects a script on a click and puts it in the address", async () => {
     await start();
     await send(shell.one("ui-list"), "select", { key: "s:test", index: 1, via: "click", mods: { ctrl: false, shift: false, alt: false }, selected: ["s:test"] });
-    expect(shell.find("ui-heading", (n) => shell.textOf(n) === "test")).toBeTruthy();
+    expect(shell.one("ui-page-header", { title: "test" })).toBeTruthy();
     expect(shell.sent("navigate").at(-1)).toMatchObject({ query: { script: "test" } });
   });
 });
@@ -119,9 +136,9 @@ describe("the selected script", () => {
     await start();
     expect(shell.text()).toContain("pnpm dev");
     expect(shell.text()).toContain("Folder web");
-    expect(button("Start").props.disabled).toBe(false);
-    expect(iconButton("Edit dev")).toBeTruthy();
-    expect(iconButton("Delete dev")).toBeTruthy();
+    expect(action("Start").item.disabled).toBe(false);
+    expect(action("Edit dev")).toBeTruthy();
+    expect(action("Delete dev")).toBeTruthy();
     expect(shell.one("ui-empty").props.title).toBe("Not run yet");
     expect(shell.all("ui-log")).toEqual([]);
     await send(shell.one("ui-tabs"), "select", { key: "history" });
@@ -137,7 +154,7 @@ describe("the selected script", () => {
     expect(shell.text()).toContain("running for");
     expect(shell.all("ui-time").some((t) => t.props.mode === "duration")).toBe(true);
     expect(shell.text()).toContain("started by you");
-    await send(button("Restart"));
+    await act("Restart");
     expect(calls("restart")).toEqual([{ name: "dev" }]);
     expect(shell.text()).toContain("running for");
     // The restarted run's length counts from its own start, in the shell.
@@ -163,11 +180,11 @@ describe("Needs your OK", () => {
     expect(shell.text()).toContain("storybook needs your OK before it can run");
     expect(shell.text()).toContain("STORYBOOK_DISABLE_TELEMETRY=1");
     expect(shell.text()).toContain("What Allow does not cover: what pnpm storybook --port 6006 --ci does");
-    expect(button("Start").props.disabled).toBe(true);
+    expect(action("Start").item.disabled).toBe(true);
     await send(button("Allow"));
     expect(calls("allow")).toEqual([{ name: "storybook", digest: JSON.stringify(["storybook", sb.command, "web", sb.env]) }]);
     expect(shell.text()).toContain("Allowed by you. storybook can start now");
-    expect(button("Start").props.disabled).toBe(false);
+    expect(action("Start").item.disabled).toBe(false);
   });
 
   /** The command row's words, each its own box, as Allow draws them. */
@@ -216,7 +233,7 @@ describe("Needs your OK", () => {
     // The locale's time: en writes 3:38 PM, its space a narrow one.
     expect(shell.text()).toMatch(/saved by an agent: Storybook for the Button, 3:38\sPM/);
     expect(shell.text()).toContain("An agent wrote it with save_script in the conversation Storybook for the Button.");
-    expect(button("Start").props.disabled).toBe(true);
+    expect(action("Start").item.disabled).toBe(true);
   });
 
   it("says an agent saved it when the conversation is not known", async () => {
@@ -247,7 +264,7 @@ describe("Needs your OK", () => {
 describe("the form", () => {
   it("saves a new script as typed, with the file's version, and selects it", async () => {
     await start();
-    await send(button("New script"));
+    await act("New script");
     await send(field("Name"), "input", { value: "docs" });
     await send(field("Command"), "input", { value: "mkdocs serve" });
     await send(field("Folder"), "input", { value: "docs" });
@@ -261,7 +278,7 @@ describe("the form", () => {
 
   it("keeps the form and says why when the backend refuses", async () => {
     await start();
-    await send(button("New script"));
+    await act("New script");
     await send(field("Name"), "input", { value: "TEST" });
     await send(field("Command"), "input", { value: "x" });
     await send(button("Save"));
@@ -273,7 +290,7 @@ describe("the form", () => {
     const b = new FakeBackend([dev]);
     b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "running", pid: 1, startedAt: Date.now() });
     await start(b);
-    await send(iconButton("Edit dev"));
+    await act("Edit dev");
     expect(shell.text()).toContain("dev is running: the change applies from its next start");
     await send(field("Command"), "input", { value: "pnpm dev --strictPort" });
     await send(button("Save"));
@@ -286,7 +303,7 @@ describe("the form", () => {
 
   it("is not drawn again by a read of the list", async () => {
     await start();
-    await send(button("New script"));
+    await act("New script");
     const before = field("Name").id;
     shell.viewEvent("scripts.changed", {});
     await shell.settle();
@@ -295,7 +312,7 @@ describe("the form", () => {
 
   it("goes back on Cancel", async () => {
     await start();
-    await send(button("New script"));
+    await act("New script");
     await send(button("Cancel"));
     expect(shell.all("ui-text-field")).toHaveLength(0);
   });
@@ -306,7 +323,7 @@ describe("Delete", () => {
     const b = new FakeBackend([dev, test]);
     b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "running", pid: 1, startedAt: Date.now() });
     await start(b);
-    await send(iconButton("Delete dev"));
+    await act("Delete dev");
     const dialog = shell.one("ui-confirm");
     expect(dialog.props.title).toBe("Delete dev?");
     expect(shell.textOf(dialog)).toContain("It is running: Delete stops it first.");
@@ -319,7 +336,7 @@ describe("Delete", () => {
 
   it("does nothing on Cancel", async () => {
     await start();
-    await send(iconButton("Delete dev"));
+    await act("Delete dev");
     await send(shell.one("ui-confirm"), "close", { reason: "button" });
     expect(calls("delete")).toEqual([]);
     expect(shell.all("ui-confirm")).toHaveLength(0);

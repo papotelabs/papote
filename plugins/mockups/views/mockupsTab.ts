@@ -4,7 +4,7 @@
 // that embeds it. Its address is the view's part of `/w/<ws>/mockups/…`: nothing for the top,
 // `~folder/<a>/<b>` for a folder, the mockup's id for a mockup; `?new=1` opens New mockup.
 
-import { ROOT_ID, allFolders, announce, countFolderItems, crumbs, el, findFolder, folderPath, insert, navigate, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { ROOT_ID, allFolders, announce, countFolderItems, crumbs, el, fileLink, findFolder, folderPath, insert, navigate, remove, send, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import { FENCE_LANGS, fence, fenceOf, markdownLink, parseUi, type Kind } from "../shared/format.ts";
 import type { Listing, MockupRecord, MockupSummary } from "../shared/types.ts";
 import { Backend } from "./data.ts";
@@ -19,6 +19,11 @@ type Opened = { id: string; record: MockupRecord | null; error: string | null };
 
 /** The language a source is shown in as code: never a fence another plugin draws. */
 const CODE_LANG: Readonly<Record<Kind, string>> = { ui: "json", wireframe: "text", html: "html" };
+
+/** A page of the tab: its header, then its body with the tab's padding. */
+function framed(header: ElementNode, body: ElementNode[]): ElementNode[] {
+  return [header, el("ui-stack", { gap: 3, pad: 3 }, body)];
+}
 
 export class MockupsTab {
   private w: Words;
@@ -95,7 +100,7 @@ export class MockupsTab {
   }
 
   mount(): void {
-    this.root = el("ui-stack", { gap: 3, pad: 3 }, [el("ui-spinner", { label: this.w.t("loading") })]);
+    this.root = el("ui-stack", { gap: 0 }, framed(this.plainHeader(), [el("ui-spinner", { label: this.w.t("loading") })]));
     send(insert(ROOT_ID, 0, this.root));
   }
 
@@ -104,7 +109,7 @@ export class MockupsTab {
     if (!this.root) return;
     const late: { into: ElementNode; node: ElementNode } | null = this.liveNode();
     const out: MutationRecord[] = [remove(ROOT_ID, 0)];
-    this.root = el("ui-stack", { gap: 3, pad: 3 }, this.draw(late?.into ?? null));
+    this.root = el("ui-stack", { gap: 0 }, this.draw(late?.into ?? null));
     out.push(insert(ROOT_ID, 0, this.root));
     if (late) out.push(insert(late.into, 0, late.node));
     this.shown = true;
@@ -114,17 +119,20 @@ export class MockupsTab {
   private draw(liveBox: ElementNode | null): ElementNode[] {
     const w = this.w;
     const listing = this.listing;
-    if (listing === null) return this.loadError === null ? [el("ui-spinner", { label: w.t("loading") })] : [this.failure(w.t("loadFailed", { reason: this.loadError }))];
-    if (listing.state === "no-folder") return [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })];
-    const out: ElementNode[] = [];
-    if (this.loadError !== null) out.push(this.failure(w.t("loadFailed", { reason: this.loadError })));
-    if (this.notice) out.push(el("ui-callout", { tone: this.notice.tone }, [this.notice.text]));
+    if (listing === null) return framed(this.plainHeader(), [this.loadError === null ? el("ui-spinner", { label: w.t("loading") }) : this.failure(w.t("loadFailed", { reason: this.loadError }))]);
+    if (listing.state === "no-folder") return framed(this.plainHeader(), [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })]);
+    const notes: ElementNode[] = [];
+    if (this.loadError !== null) notes.push(this.failure(w.t("loadFailed", { reason: this.loadError })));
+    if (this.notice) notes.push(el("ui-callout", { tone: this.notice.tone }, [this.notice.text]));
     const tree = mockupTree(listing.mockups, w.locale);
-    const folders = allFolders(tree);
-    if (this.route.kind === "mockup") out.push(...this.drawMockup(this.route.id, liveBox));
-    else out.push(...this.drawListing(tree, this.route.folder));
-    out.push(...this.dialogs(folders));
-    return out;
+    const dialogs = this.dialogs(allFolders(tree));
+    if (this.route.kind === "mockup") return this.drawMockup(this.route.id, liveBox, notes, dialogs);
+    return this.drawListing(tree, this.route.folder, notes, dialogs);
+  }
+
+  /** The header while nothing is listed (loading, failed, no folder): Mockups, no actions. */
+  private plainHeader(): ElementNode {
+    return el("ui-page-header", { title: this.w.t("mockups"), icon: "palette" });
   }
 
   private failure(text: string): ElementNode {
@@ -141,16 +149,26 @@ export class MockupsTab {
 
   // The listing.
 
-  private drawListing(tree: Folder, path: string): ElementNode[] {
+  /** A listing's header: the folder's name (Mockups at the top), its count, Refresh and New mockup. */
+  private listingHeader(path: string, folder: Folder | null): ElementNode {
     const w = this.w;
     const title = path === "" ? w.t("mockups") : (path.split("/").pop() ?? path);
-    const head = el("ui-row", { gap: 2, justify: "between", align: "center", wrap: true }, [
-      el("ui-heading", { level: 1 }, [title]),
-      el("ui-row", { gap: 1, align: "center" }, [el("ui-icon-button", { icon: "refresh-cw", label: w.t("refreshLabel") }, [], { press: () => void this.refresh() }), this.newButton()]),
-    ]);
-    const folder = findFolder(tree, path);
-    if (!folder) return [head, el("ui-empty", { title: w.t("noSuchFolder", { name: path }), icon: "folder" }, [this.allLink()])];
-    const out: ElementNode[] = [head, this.breadcrumb(path, true)];
+    const items: ToolbarItem[] = [
+      { key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true, show: "auto" },
+      { key: "new", label: w.t("newMockup"), icon: "plus", tone: "primary" },
+    ];
+    const toolbar = el("ui-page-toolbar", { label: w.t("listingActions"), overflowLabel: w.t("moreActions"), items }, [], {
+      press: ({ key }) => (key === "new" ? this.openNew() : void this.refresh()),
+    });
+    return el("ui-page-header", { title, icon: path === "" ? "palette" : "folder", ...(folder ? { meta: w.count(countFolderItems(folder)) } : {}) }, [toolbar]);
+  }
+
+  private drawListing(tree: Folder, path: string, notes: ElementNode[], dialogs: ElementNode[]): ElementNode[] {
+    const w = this.w;
+    const folder = findFolder(tree, path) ?? null;
+    const head = this.listingHeader(path, folder);
+    if (!folder) return framed(head, [...notes, el("ui-empty", { title: w.t("noSuchFolder", { name: path }), icon: "folder" }, [this.allLink()]), ...dialogs]);
+    const out: ElementNode[] = [...notes, this.breadcrumb(path, true)];
     if (this.mockups().length === 0) out.push(el("ui-empty", { title: w.t("emptyTitle"), text: w.t("emptyText"), icon: "palette" }, [this.newButton()]));
     for (const sub of folder.folders) {
       out.push(
@@ -160,7 +178,7 @@ export class MockupsTab {
       );
     }
     for (const mockup of folder.items) out.push(this.card(mockup));
-    return out;
+    return framed(head, [...out, ...dialogs]);
   }
 
   private menuOf(m: MockupSummary): { menu: string; menuContext: Record<string, unknown> } {
@@ -222,28 +240,50 @@ export class MockupsTab {
     return mode === "picture" ? this.w.t("pictureNote") : path;
   }
 
-  private drawMockup(id: string, liveBox: ElementNode | null): ElementNode[] {
+  /**
+   * An open mockup's header: its name, kind and what the mode shows; the mode switch, and Edit,
+   * Rename or move and Delete. The wand of the place `mockups.mockup` around the view is drawn in
+   * the toolbar's slot, beside the tools.
+   */
+  private mockupHeader(m: MockupRecord, mode: Mode): ElementNode {
+    const w = this.w;
+    const options = [...(m.kind === "ui" ? [{ value: "live", label: w.t("live") }] : []), { value: "picture", label: w.t("picture") }, { value: "source", label: w.t("source") }];
+    const items: ToolbarItem[] = [
+      { key: "edit", label: w.t("edit"), icon: "file-pen", show: "auto" },
+      { key: "move", label: w.t("moveOf", { name: m.name }), icon: "pencil", iconOnly: true, show: "auto" },
+      { key: "delete", label: w.t("deleteOf", { name: m.name }), icon: "trash-2", tone: "danger", iconOnly: true },
+    ];
+    const act: Record<string, () => void> = {
+      edit: () => navigate(fileLink(m.path)),
+      move: () => this.openMove(m),
+      delete: () => this.askDelete(m.id),
+    };
+    const toolbar = el(
+      "ui-page-toolbar",
+      { label: w.t("mockupActions", { name: m.name }), overflowLabel: w.t("moreActions"), items },
+      [el("ui-segmented", { label: w.t("showAs"), value: mode, options }, [], { change: ({ value }) => this.setMode(value as Mode) }), el("ui-row", { gap: 0, wandSlot: true })],
+      { press: ({ key }) => act[key]?.() },
+    );
+    return el("ui-page-header", { title: m.name, icon: KIND_ICONS[m.kind], badge: { label: w.kind(m.kind) }, meta: this.modeNote(mode, m.path) }, [toolbar]);
+  }
+
+  private drawMockup(id: string, liveBox: ElementNode | null, notes: ElementNode[], dialogs: ElementNode[]): ElementNode[] {
     const w = this.w;
     const found = findMockup(this.mockups(), id);
-    if (!found) return [el("ui-empty", { title: w.t("noSuchMockup", { id }), icon: "palette" }, [this.allLink()])];
+    if (!found) return framed(this.plainHeader(), [...notes, el("ui-empty", { title: w.t("noSuchMockup", { id }), icon: "palette" }, [this.allLink()]), ...dialogs]);
     const opened = this.opened?.id === found.id ? this.opened : null;
-    if (!opened?.record) return opened?.error ? [this.failure(w.t("mockupFailed", { reason: opened.error })), this.allLink()] : [el("ui-spinner", { label: w.t("loading") })];
+    if (!opened?.record) {
+      const head = el("ui-page-header", { title: found.name, icon: KIND_ICONS[found.kind] });
+      return framed(head, [...notes, ...(opened?.error ? [this.failure(w.t("mockupFailed", { reason: opened.error })), this.allLink()] : [el("ui-spinner", { label: w.t("loading") })]), ...dialogs]);
+    }
     const m = opened.record;
     const mode = this.modeOf(m.kind);
-    const options = [...(m.kind === "ui" ? [{ value: "live", label: w.t("live") }] : []), { value: "picture", label: w.t("picture") }, { value: "source", label: w.t("source") }];
-    const body: ElementNode[] = [
-      el("ui-row", { gap: 2, justify: "between", align: "center", wrap: true }, [this.breadcrumb(m.dir, false), this.tools(m)]),
-      el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-heading", { level: 1 }, [m.name]), el("ui-badge", { icon: KIND_ICONS[m.kind] }, [w.kind(m.kind)])]),
-      ...this.deleteAsk(m),
-      el("ui-row", { gap: 2, align: "center", wrap: true }, [
-        el("ui-segmented", { label: w.t("showAs"), value: mode, options }, [], { change: ({ value }) => this.setMode(value as Mode) }),
-        el("ui-text", { emphasis: "low", size: "small" }, [this.modeNote(mode, m.path)]),
-      ]),
-    ];
+    const body: ElementNode[] = [...notes, this.breadcrumb(m.dir, false), ...this.deleteAsk(m)];
     if (mode === "live") body.push(this.liveFrame(m, liveBox));
     else if (mode === "picture") body.push(el("ui-markdown", { text: fenceOf(m.kind, m.source) }));
     else body.push(...this.sourceView(m));
-    return [el("ui-stack", { gap: 2, ...this.menuOf(m) }, body)];
+    // The place `mockups.mockup` covers the whole view, its header too.
+    return [el("ui-stack", { gap: 0, ...this.menuOf(m) }, framed(this.mockupHeader(m, mode), [...body, ...dialogs]))];
   }
 
   /** The box the live mockup is put in, by a record of its own (`render`), or why it cannot be drawn. */
@@ -267,7 +307,7 @@ export class MockupsTab {
     const embed = fenceOf(m.kind, m.source);
     return [
       el("ui-markdown", { text: fence(CODE_LANG[m.kind], m.source) }),
-      el("ui-heading", { level: 2 }, [w.t("embedHeading")]),
+      el("ui-heading", { level: 3 }, [w.t("embedHeading")]),
       el("ui-text", {}, [w.t("embedText")]),
       el("ui-code-block", { text: embed, language: "markdown", label: w.t("embedHeading"), copyLabel: w.t("copyEmbed"), copiedLabel: w.t("copied") }),
       el("ui-text", { emphasis: "low", size: "small" }, [w.t("linkText", { link: markdownLink(m.name, m.id) })]),

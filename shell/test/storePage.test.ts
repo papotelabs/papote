@@ -5,12 +5,11 @@ import type { Requirement } from "@bindings/Requirement";
 import { describe, expect, it } from "vitest";
 import { codes } from "../src/api/rpc";
 import { filterItems, indexItems, marketItems } from "../src/state/marketplace";
+import { MAX_ASSET_BASE64, imageDataUrl } from "../src/plugins/imageData";
 import {
-  MAX_ASSET_BASE64,
   aboutImagePath,
   addRows,
   failureOf,
-  imageDataUrl,
   permissionRows,
   programRows,
   requirementNote,
@@ -89,6 +88,8 @@ describe("images", () => {
     expect(imageDataUrl({ mime: "image/png", data: "AA\"onerror=alert(1)" })).toBeNull();
     expect(imageDataUrl({ mime: "image/png", data: "AA,<svg>" })).toBeNull();
     expect(imageDataUrl({ mime: "image/png", data: "A".repeat(MAX_ASSET_BASE64 + 4) })).toBeNull();
+    // An asset may be larger than a ui-image (2.5 MiB): up to MAX_ASSET_BASE64 characters.
+    expect(imageDataUrl({ mime: "image/png", data: "A".repeat(MAX_ASSET_BASE64) })).not.toBeNull();
   });
 
   it("lets Markdown show only the images aboutImages lists", () => {

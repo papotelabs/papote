@@ -38,7 +38,8 @@ const labels = () => ({ mine: w.t("mine"), agent: w.t("agent"), busy: w.t("busy"
 // The tab's elements, made in `build` once the locale is known.
 let field!: ElementNode<"ui-text-field">;
 let picker!: ElementNode<"ui-select">;
-let bar!: ElementNode<"ui-toolbar">;
+let header!: ElementNode<"ui-page-header">;
+let bar!: ElementNode<"ui-page-toolbar">;
 let noteText!: WireText;
 let note!: ElementNode<"ui-text">;
 let page!: ElementNode<"ui-browser">;
@@ -62,7 +63,8 @@ function build(): void {
   picker = el("ui-select", { label: w.t("picker"), value: MINE, options: pickerOptions([], labels()) }, [], {
     change: (e) => { choose(e.value); },
   });
-  bar = el("ui-toolbar", { label: w.t("bar"), overflowLabel: w.t("more"), items: barItems(false, false, false, false) }, [], {
+  // The header's one toolbar: the Page picker and the address as its controls, the bar's buttons as its actions.
+  bar = el("ui-page-toolbar", { label: w.t("bar"), overflowLabel: w.t("more"), items: barItems(false, false, false, false) }, [picker, field], {
     press: ({ key }) => {
       if (key === "back" || key === "forward") void go(key);
       else if (key === "reload") void go(s.busy ? "stop" : "reload");
@@ -95,12 +97,14 @@ function build(): void {
       draw();
     },
   });
-  root = el("ui-stack", { gap: 2, pad: 2 }, [el("ui-row", { gap: 1, align: "center" }, [picker, bar]), field, note, page]);
+  header = el("ui-page-header", { title: w.t("title"), icon: "globe" }, [bar]);
+  root = el("ui-stack", { gap: 0 }, [header, el("ui-stack", { padInline: 2, padBlock: 1 }, [note]), page]);
 }
 
 /** The words that do not depend on the state, again in a new locale. */
 function relabel(): void {
   send(
+    setProp(header, "title", w.t("title")),
     setProp(field, "label", w.t("address")),
     setProp(field, "placeholder", w.t("placeholder")),
     setProp(picker, "label", w.t("picker")),

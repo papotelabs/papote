@@ -107,6 +107,7 @@ export const COMPONENTS = {
   },
   "ui-markdown": { props: ["text", "path", "wikiLinks", "scrollTo"], events: ["link", "scroll"], children: false },
   "ui-svg": { props: ["svg", "label", "fit", "zoom"], events: [], children: false },
+  "ui-image": { props: ["label", "source", "args", "rev", "fit", "backdrop"], events: ["load", "error"], children: false },
   "ui-graph": { props: ["label", "nodes", "edges", "groups", "direction", "selected", "fit", "empty", "edgeLabels", "focus", "minimap", "legend"], events: ["select", "contextmenu", "toggle"], children: false },
   "ui-list": { props: [...LIST_PROPS, "reorderable"], events: [...LIST_EVENTS, "reorder"], children: true, only: ["ui-list-item"] },
   "ui-tree": { props: [...LIST_PROPS], events: [...LIST_EVENTS], children: true, only: ["ui-list-item"] },
@@ -177,6 +178,9 @@ export const COMPONENTS = {
   "ui-legend": { props: ["label", "items", "vertical"], events: [], children: false },
   "ui-breadcrumb": { props: ["label", "items", "current", "moreLabel"], events: ["select"], children: false },
   "ui-toolbar": { props: ["label", "items", "overflowLabel"], events: ["press"], children: false },
+  "ui-page-header": { props: ["title", "icon", "badge", "meta", "truncate", "menu", "menuContext"], events: [], children: true, most: { "ui-page-meta": 1 } },
+  "ui-page-meta": { props: [], events: [], children: true, within: ["ui-page-header"] },
+  "ui-page-toolbar": { props: ["label", "items", "overflowLabel"], events: ["press"], children: true },
   "ui-split-button": { props: ["text", "icon", "tone", "disabled", "options", "menuLabel", "label"], events: ["press", "select"], children: false },
   "ui-picker": {
     props: ["value", "options", "label", "icon", "placeholder", "tone", "disabled", "mono", "dashed", "check", "groups", "filter", "filterLabel", "width"],

@@ -13,6 +13,7 @@ import type { CaptureProps } from "./capture.js";
 import type { CodeBlockProps, CopyButtonProps } from "./copy.js";
 import type { ChartProps, LegendProps } from "./chart.js";
 import type { BreadcrumbProps, PickerProps, SplitButtonProps, ToolbarProps } from "./navigation.js";
+import type { PageHeaderProps, PageToolbarProps } from "./pageHeader.js";
 import type { GaugeProps, MeterProps, StatusDotProps, StatusProps, TimeProps } from "./meter.js";
 import type { ChoiceOption, ListboxProps, PathPicking, SelectOption } from "./choices.js";
 import type { Tone } from "./contract.js";
@@ -27,6 +28,7 @@ import type { FlatListProps, ListItemProps, ListProps } from "./list.js";
 import type { LogProps } from "./log.js";
 import type { MarkdownProps } from "./markdown.js";
 import type { GraphProps } from "./graph.js";
+import type { ImageProps } from "./image.js";
 import type { SlotProps } from "./slot.js";
 import type { TerminalProps } from "./terminal.js";
 import type { Align, Gap, Emphasis, Inset, Justify, Keyed, Look, MenuProps, Placement, Scoped, SharedProps, Size } from "./componentShared.js";
@@ -274,6 +276,13 @@ export interface ComponentProps {
     zoom?: boolean;
   };
   /**
+   * A raster image or an SVG, drawn by the shell as an `<img>` whose alt is `label`: the shell
+   * fetches it itself through the plugin's handler `source` with `args` (again when `rev` changes),
+   * so no bytes cross the worker. An SVG is never inlined: its scripts never run. See
+   * {@link ImageProps}, {@link ImageAnswer} and `MAX_IMAGE_BYTES`.
+   */
+  "ui-image": ImageProps;
+  /**
    * Boxes and arrows the shell lays out and draws (wiki: Graph widget): services and who calls
    * whom, a pipeline, dependencies. Laid out in layers along `direction`, with zoom, pan and
    * maximise as `ui-svg`. See {@link GraphProps}.
@@ -383,6 +392,12 @@ export interface ComponentProps {
   "ui-breadcrumb": BreadcrumbProps;
   /** A row of actions with an overflow menu; see {@link ToolbarProps}. */
   "ui-toolbar": ToolbarProps;
+  /** The head of a tab or sub-view: title, badge, meta line, toolbar; see {@link PageHeaderProps}. */
+  "ui-page-header": PageHeaderProps;
+  /** A `ui-page-header`'s second line of facts, only there and at most one: any small nodes. */
+  "ui-page-meta": Record<never, never>;
+  /** A page header's controls (children) and actions (`items`); see {@link PageToolbarProps}. */
+  "ui-page-toolbar": PageToolbarProps;
   /** A main action with a caret menu of the others; see {@link SplitButtonProps}. */
   "ui-split-button": SplitButtonProps;
   /** A chip that opens a popover with a list of choices; see {@link PickerProps}. */

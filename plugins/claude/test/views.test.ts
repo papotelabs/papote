@@ -142,22 +142,31 @@ describe("the Claude tab", () => {
     expect(look.props.disabled).toBeNull();
   });
 
+  it("heads the page with its title, what it shows, when the status was read, and Refresh", async () => {
+    await start("claude", backend());
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "Claude", icon: "bot", meta: expect.stringContaining("Claude Code on this computer") });
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Status read at /);
+    expect(shell.one("ui-page-toolbar").props.items).toEqual([{ key: "refresh", label: "Refresh", icon: "refresh-cw" }]);
+    expect(shell.all("ui-heading").map((h) => `${String(h.props.level)} ${shell.textOf(h)}`)).toEqual(["3 Claude Code", "3 Plan quota", "3 Service status"]);
+  });
+
   it("asks the status page fresh on Refresh", async () => {
     await start("claude", backend());
-    shell.event(shell.all("ui-button").find((b) => shell.textOf(b) === "Refresh")!, "press");
+    shell.event(shell.one("ui-page-toolbar"), "press", { key: "refresh" });
     await shell.settle();
     expect(shell.calls.filter((c) => c.handler === "status.read").map((c) => c.args)).toEqual([{}, { fresh: true }]);
   });
 
   it("presses Refresh once while it runs, and enables it again after", async () => {
     await start("claude", backend());
-    const refresh = shell.all("ui-button").find((b) => shell.textOf(b) === "Refresh")!;
-    shell.event(refresh, "press");
-    shell.event(refresh, "press");
+    const bar = shell.one("ui-page-toolbar");
+    shell.event(bar, "press", { key: "refresh" });
+    shell.event(bar, "press", { key: "refresh" });
     await shell.settle();
     expect(shell.calls.filter((c) => c.handler === "status.read" && c.args.fresh === true)).toHaveLength(1);
-    expect(shell.records.some((r) => r.op === "prop" && r.id === refresh.id && r.name === "disabled" && r.value === true)).toBe(true);
-    expect(refresh.props.disabled).toBeNull();
+    const disabled = (v: unknown) => Array.isArray(v) && (v[0] as { disabled?: boolean }).disabled === true;
+    expect(shell.records.some((r) => r.op === "prop" && r.id === bar.id && r.name === "items" && disabled(r.value))).toBe(true);
+    expect(bar.props.items).toEqual([{ key: "refresh", label: "Refresh", icon: "refresh-cw" }]);
   });
 
   it("links to the status page the backend names", async () => {
@@ -287,7 +296,7 @@ describe("reads that overlap", () => {
         return reads === 1 ? new Promise((r) => { releaseFirst = r; }) : DEGRADED;
       },
     }), {}, "regular", true);
-    shell.event(shell.all("ui-button").find((b) => shell.textOf(b) === "Refresh")!, "press");
+    shell.event(shell.one("ui-page-toolbar"), "press", { key: "refresh" });
     for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
     expect(shell.text()).toContain("Partially Degraded Service");
     releaseFirst(ALL_OK);

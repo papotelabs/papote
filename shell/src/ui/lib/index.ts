@@ -29,6 +29,7 @@ export { Suggestions, type SuggestionItem, type SuggestionsProps } from "./Sugge
 export { suggestionId, suggestionKey, type SuggestionKeyAction } from "./suggestionKeys";
 export { Breadcrumb, type BreadcrumbProps } from "./nav/Breadcrumb";
 export { Toolbar, type ToolbarProps } from "./nav/Toolbar";
+export { PageHeader, PageToolbar, type PageHeaderProps, type PageToolbarProps } from "./nav/PageHeader";
 export { SplitButton, type SplitButtonProps } from "./nav/SplitButton";
 export { Picker, type PickerProps } from "./nav/Picker";
 export { Blame, type BlameProps } from "./git/Blame";

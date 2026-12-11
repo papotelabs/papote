@@ -6,7 +6,9 @@ import { fillerFor, formats, supported } from "@papote/plugin/view";
 
 const EN = {
   loading: "Reading the dashboards…",
+  title: "Dashboard",
   barLabel: "Dashboards",
+  barActions: "Dashboard actions",
   newDashboard: "New dashboard",
   dashboardMenu: "Rename, change the icon of or delete {name}",
   details: "Rename or change icon…",

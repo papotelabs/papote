@@ -6,11 +6,11 @@
 // `side.open` with `ref: "commit"`). Read-only; a ref the repository lacks is said with the advice to
 // fetch it, never fetched. The backend checks and resolves the refs (`compare.rs`).
 
-import { el, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ViewSize } from "@papote/plugin/view";
+import { el, navigate, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { Compare, CompareFile, CompareOk, CompareRow, CompareSide } from "../shared/compare.ts";
 import type { Backend, Outcome } from "./data.ts";
 import { WHITESPACE, compareHref, defaultLayout, isWhitespace, letterTone, type Place } from "./model.ts";
-import { letterBadge, letterMeaning } from "./parts.ts";
+import { letterBadge, letterMeaning, pageHead, type HeadBar, type Page } from "./parts.ts";
 import type { Words } from "./strings.ts";
 
 /** The most file rows drawn; the rest are counted. */
@@ -84,23 +84,42 @@ export class CompareSection {
     if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(this.host.size())));
   }
 
-  draw(): ElementNode[] {
+  draw(): Page {
     const w = this.host.words();
     this.diff = null;
-    const title = el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [
-      el("ui-heading", { level: 1 }, [w.t("cmp.title")]),
-      el("ui-button", { size: "small", icon: "refresh-cw" }, [w.t("refresh")], { press: () => this.host.reload() }),
-    ]);
-    if (this.missing) return [title, el("ui-text", {}, [w.t("cmp.needRefs")])];
-    if (this.list === null) return [title, el("ui-spinner", { label: w.t("cmp.loading") })];
-    if (!this.list.ok) return [title, el("ui-text", { tone: "danger" }, [w.t("cmp.failed", { reason: this.list.reason })])];
+    if (this.missing) return { head: this.listHead(w), body: [el("ui-text", {}, [w.t("cmp.needRefs")])] };
+    if (this.list === null) return { head: this.listHead(w), body: [el("ui-spinner", { label: w.t("cmp.loading") })] };
+    if (!this.list.ok) return { head: this.listHead(w), body: [el("ui-text", { tone: "danger" }, [w.t("cmp.failed", { reason: this.list.reason })])] };
     const answer = this.list.value;
     if (answer.state !== "ok") {
       const what = w.maybe(`cmp.state.${answer.state}`, w.maybe(`state.${answer.state}`, answer.state));
-      return [title, el("ui-text", { emphasis: "high", tone: answer.state === "bad-ref" || answer.state === "failed" ? "danger" : "neutral" }, [what]), el("ui-text", { size: "small" }, [answer.message])];
+      const tone = answer.state === "bad-ref" || answer.state === "failed" ? "danger" : "neutral";
+      return { head: this.listHead(w), body: [el("ui-text", { emphasis: "high", tone }, [what]), el("ui-text", { size: "small" }, [answer.message])] };
     }
-    const head: ElementNode[] = [title, this.range(w, answer)];
-    return this.place.path === "" ? [...head, ...this.files(w, answer)] : [...head, ...this.fileView(w, answer)];
+    if (this.place.path === "") {
+      const totals = answer.total === 0 ? [] : [el("ui-text", {}, [w.plural("cmp.files", answer.total)]), ...this.counts(w, answer.added, answer.removed, false)];
+      return { head: this.listHead(w, totals), body: [this.range(w, answer), ...this.files(w, answer)] };
+    }
+    return this.fileView(w, answer);
+  }
+
+  /** The list's header: Compare, the totals once read, and Refresh. */
+  private listHead(w: Words, totals: ElementNode[] = []): ElementNode<"ui-page-header"> {
+    return pageHead({ title: w.t("cmp.title") }, totals, this.bar(w, w.t("repoActions"), [{ key: "refresh", label: w.t("refresh"), icon: "refresh-cw" }]));
+  }
+
+  /** A header's toolbar: All files goes back to the list, any other key reads everything again. */
+  private bar(w: Words, label: string, items: ToolbarItem[], controls: ElementNode[] = []): HeadBar {
+    return {
+      label,
+      overflowLabel: w.t("moreActions"),
+      items,
+      controls,
+      press: (key) => {
+        if (key === "list") navigate({ route: compareHref(this.place.base ?? "", this.place.head ?? "") });
+        else this.host.reload();
+      },
+    };
   }
 
   private range(w: Words, c: CompareOk): ElementNode {
@@ -124,7 +143,7 @@ export class CompareSection {
 
   private files(w: Words, c: CompareOk): ElementNode[] {
     if (c.total === 0) return [el("ui-text", {}, [w.t("cmp.none", { head: c.head.ref })])];
-    const out: ElementNode[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-text", {}, [w.plural("cmp.files", c.total)]), ...this.counts(w, c.added, c.removed, false)])];
+    const out: ElementNode[] = [];
     if (c.truncated) out.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("cmp.listedOf", { listed: c.listed, total: c.total })]));
     if (c.more) out.push(el("ui-text", { size: "small", tone: "warning" }, [w.t("cmp.more")]));
     const rows = c.files.slice(0, DRAWN).map((f) => {
@@ -138,21 +157,29 @@ export class CompareSection {
     return out;
   }
 
-  private fileView(w: Words, c: CompareOk): ElementNode[] {
+  private fileView(w: Words, c: CompareOk): Page {
     const path = this.place.path;
-    const back = el("ui-row", {}, [el("ui-link", { href: compareHref(this.place.base ?? "", this.place.head ?? "") }, [w.t("cmp.backToList")])]);
     const row = this.row();
-    if (row === null) return [el("ui-heading", { level: 2 }, [path]), el("ui-text", { emphasis: "low" }, [w.t("cmp.notInList", { path })]), back];
-    const facts: ElementNode[] = [letterBadge(row.letter, letterTone(row.letter, "staged")), el("ui-text", { size: "small", emphasis: "low" }, [letterMeaning(w, row.letter)])];
+    const title = { title: path, truncate: "middle" as const };
+    if (row === null) {
+      const back = el("ui-row", {}, [el("ui-link", { href: compareHref(this.place.base ?? "", this.place.head ?? "") }, [w.t("cmp.backToList")])]);
+      return { head: pageHead(title), body: [this.range(w, c), el("ui-text", { emphasis: "low" }, [w.t("cmp.notInList", { path })]), back] };
+    }
+    const facts: ElementNode[] = [];
     if (this.file?.ok) facts.push(...this.counts(w, this.file.value.added, this.file.value.removed, this.file.value.binary));
-    if (row.from !== undefined) facts.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("renamedFrom", { from: row.from })]));
-    const head = el("ui-stack", { gap: 1 }, [el("ui-heading", { level: 2 }, [path]), el("ui-row", { gap: 2, align: "center", wrap: true }, facts)]);
-    return [head, el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [this.controls(w), back]), ...this.body(w, c)];
+    if (row.from !== undefined) facts.push(el("ui-text", { emphasis: "low" }, [w.t("renamedFrom", { from: row.from })]));
+    const items: ToolbarItem[] = [
+      { key: "list", label: w.t("cmp.backToList"), icon: "list", show: "auto" },
+      { key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true },
+    ];
+    const head = pageHead({ ...title, badge: { label: row.letter, tone: letterTone(row.letter, "staged") }, meta: letterMeaning(w, row.letter) }, facts, this.bar(w, w.t("actionsLabel"), items, this.controls(w)));
+    return { head, body: [this.range(w, c), ...this.body(w, c)] };
   }
 
-  private controls(w: Words): ElementNode {
+  /** The diff's controls: Unified | Split and the whitespace option. */
+  private controls(w: Words): ElementNode[] {
     const chosen = this.whitespace ?? (this.file?.ok ? this.file.value.whitespace : "all");
-    return el("ui-row", { gap: 2, align: "center", wrap: true }, [
+    return [
       el("ui-segmented", { label: w.t("layout"), collapse: true, value: this.layout ?? defaultLayout(this.host.size()), options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
         change: ({ value }) => {
           this.layout = value === "inline" ? "inline" : "split";
@@ -166,7 +193,7 @@ export class CompareSection {
           void this.rereadFile();
         },
       }),
-    ]);
+    ];
   }
 
   private async rereadFile(): Promise<void> {

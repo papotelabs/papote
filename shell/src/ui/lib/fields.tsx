@@ -8,6 +8,7 @@ import { rowsOf } from "../../plugins/components";
 import { CHOICE_BOX, CHOICE_GRID, DISABLED, FOCUS_INSET, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 import { autoFocusField } from "./autoFocus";
+import { inControlRow } from "./controlRow";
 import { fieldLabel } from "./fieldLabel";
 import { Icon } from "./Icon";
 import { lib } from "./libStrings";
@@ -20,6 +21,17 @@ const FIELD = cx(
   "max-regular:min-inline-0 max-regular:text-[16px]",
   TOUCH,
 );
+
+/**
+ * A select with its label inline (in a page toolbar's row): the frame holds the muted label, then
+ * the bare select, whose value reads as the label's continuation (`Whitespace: All ▾`).
+ */
+const FIELD_INLINE = cx(
+  "ui-field ui-field-inline inline-flex min-inline-0 items-center gap-1 rounded-sm border border-border-strong bg-surface ps-[0.55rem] text-xs whitespace-nowrap text-muted",
+  "data-[disabled=true]:opacity-45",
+  TOUCH,
+);
+const SELECT_INLINE = "ui-select ui-select-inline min-inline-0 self-stretch rounded-sm border-0 bg-transparent py-0 ps-0 pe-[0.4rem] text-xs font-normal text-text disabled:cursor-not-allowed max-regular:text-[16px]";
 
 const CHECK_INPUT = "m-0 inline-[1rem] block-[1rem] accent-accent";
 
@@ -194,29 +206,41 @@ export interface SelectProps extends SelectNative {
 export function Select(props: SelectProps) {
   const [own, rest] = splitProps(props, ["value", "options", "label", "placeholder", "disabled", "onChange", "class"]);
   const known = () => own.options.some((o) => o.value === (own.value ?? ""));
+  // In a page toolbar's row the label stands inline, in the select's frame; its name stays the label alone.
+  const row = inControlRow();
+  const inline = () => (row ? own.label : undefined);
+  const select = () => (
+    <select
+      {...rest}
+      aria-label={inline() ?? rest["aria-label"]}
+      class={classes(inline() === undefined ? cx("ui-select", FIELD) : SELECT_INLINE, own.class)}
+      disabled={own.disabled ?? false}
+      onChange={(e) => own.onChange?.(e.currentTarget.value)}
+    >
+      <Show when={!known()}>
+        <option value="" disabled selected>{own.placeholder ?? lib("select.choose")}</option>
+      </Show>
+      <For each={optionRuns(own.options)}>
+        {(run) => {
+          const option = (o: Choice) => <option value={o.value} title={o.detail} disabled={o.disabled ?? false} selected={o.value === own.value}>{o.label}</option>;
+          return (
+            <Show when={run.group} fallback={<For each={run.options}>{option}</For>}>
+              {(label) => <optgroup label={label()}><For each={run.options}>{option}</For></optgroup>}
+            </Show>
+          );
+        }}
+      </For>
+    </select>
+  );
   return (
-    <Labelled label={own.label}>
-      <select
-        {...rest}
-        class={classes(cx("ui-select", FIELD), own.class)}
-        disabled={own.disabled ?? false}
-        onChange={(e) => own.onChange?.(e.currentTarget.value)}
-      >
-        <Show when={!known()}>
-          <option value="" disabled selected>{own.placeholder ?? lib("select.choose")}</option>
-        </Show>
-        <For each={optionRuns(own.options)}>
-          {(run) => {
-            const option = (o: Choice) => <option value={o.value} title={o.detail} disabled={o.disabled ?? false} selected={o.value === own.value}>{o.label}</option>;
-            return (
-              <Show when={run.group} fallback={<For each={run.options}>{option}</For>}>
-                {(label) => <optgroup label={label()}><For each={run.options}>{option}</For></optgroup>}
-              </Show>
-            );
-          }}
-        </For>
-      </select>
-    </Labelled>
+    <Show when={inline()} fallback={<Labelled label={own.label}>{select()}</Labelled>}>
+      {(label) => (
+        <label class={FIELD_INLINE} data-disabled={own.disabled === true ? "true" : undefined}>
+          <span class="ui-field-label" aria-hidden="true">{lib("select.inlineLabel", { label: label() })}</span>
+          {select()}
+        </label>
+      )}
+    </Show>
   );
 }
 

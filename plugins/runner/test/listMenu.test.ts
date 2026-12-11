@@ -35,7 +35,24 @@ function calls(handler: string): Record<string, unknown>[] {
 }
 
 const list = (): Node => shell.one("ui-list");
-const heading = (): string => shell.textOf(shell.all("ui-heading").at(-1) as Node);
+/** The title of the right side's header: the last one drawn, the list's own coming first. */
+const heading = (): string => String((shell.all("ui-page-header").at(-1) as Node).props.title);
+
+type Item = { key: string; label: string; disabled?: boolean };
+/** Every header action, in every `ui-page-toolbar`. */
+const actions = (): Item[] => shell.all("ui-page-toolbar").flatMap((b) => (b.props.items ?? []) as Item[]);
+
+/** The one header action labelled `label`, and a press of it. */
+function action(label: string): Item {
+  const found = actions().filter((i) => i.label === label);
+  if (found.length !== 1) throw new Error(`${found.length} header actions "${label}"`);
+  return found[0] as Item;
+}
+async function act(label: string): Promise<void> {
+  const key = action(label).key;
+  const bar = shell.find("ui-page-toolbar", (b) => ((b.props.items ?? []) as Item[]).some((i) => i.label === label));
+  await send(bar, "press", { key });
+}
 const KEYS = ["s:dev", "s:test", "s:docs"];
 
 /** The person selects `selected`, by a click on `key` unless `via` says otherwise. */
@@ -76,13 +93,13 @@ describe("selecting several scripts", () => {
     const moves = shell.sent("navigate").length;
     await select("s:test", ["s:dev", "s:test"], { ctrl: true });
     expect(heading()).toBe("2 scripts selected");
-    expect(shell.all("ui-icon-button", { label: "Edit dev" })).toEqual([]);
+    expect(actions().map((i) => i.label)).not.toContain("Edit dev");
     // The address keeps naming one script: a selection is not a place.
     expect(shell.sent("navigate")).toHaveLength(moves);
-    await send(shell.byText("ui-button", "Start 2 scripts"));
+    await act("Start 2 scripts");
     expect(calls("start")).toEqual([{ name: "dev" }, { name: "test" }]);
-    expect(shell.byText("ui-button", "Start").props.disabled).toBe(true);
-    await send(shell.byText("ui-button", "Stop 2 scripts"));
+    expect(action("Start").disabled).toBe(true);
+    await act("Stop 2 scripts");
     expect(calls("stop")).toEqual([{ run: "x_1" }, { run: "x_2" }]);
   });
 
@@ -106,7 +123,7 @@ describe("selecting several scripts", () => {
     await select("s:test", ["s:dev", "s:test"], { ctrl: true });
     // Changed since the list was read: the backend refuses it.
     backend.scripts[1] = { ...test, command: "cargo test --all" };
-    await send(shell.byText("ui-button", "Start 2 scripts"));
+    await act("Start 2 scripts");
     expect(calls("start")).toEqual([{ name: "dev" }, { name: "test" }]);
     expect(shell.textOf(shell.one("ui-callout"))).toBe("test did not start: it needs your OK first: choose Allow.");
     expect(heading()).toBe("2 scripts selected");
@@ -247,10 +264,10 @@ describe("the menu of a selection", () => {
   it("allows them from the selection's button too, which goes once none needs your OK", async () => {
     await start(new FakeBackend([dev, test, docs], ["dev"]));
     await select("s:docs", ["s:test", "s:docs"], { ctrl: true });
-    await send(shell.byText("ui-button", "Allow 2 scripts"));
+    await act("Allow 2 scripts");
     expect(calls("allow").map((c) => c.name)).toEqual(["test", "docs"]);
-    expect(shell.all("ui-button").map((n) => shell.textOf(n)).filter((t) => t.startsWith("Allow"))).toEqual([]);
-    expect(shell.byText("ui-button", "Start 2 scripts").props.disabled).not.toBe(true);
+    expect(actions().map((i) => i.label).filter((t) => t.startsWith("Allow"))).toEqual([]);
+    expect(action("Start 2 scripts").disabled).not.toBe(true);
   });
 
   it("says which script was not allowed because its line changed since the list was read", async () => {

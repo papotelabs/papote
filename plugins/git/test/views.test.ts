@@ -347,6 +347,10 @@ describe("the Git tab", () => {
     await startTab(busy());
     expect(shell.text()).toContain("4 changed files. Choose a file in Changes");
     expect(shell.text()).toContain("Stage, commit and push in Changes");
+    expect(shell.one("ui-page-header").props.title).toBe("Git");
+    expect(shell.all("ui-heading").map((n) => shell.textOf(n))).toEqual(["History"]);
+    const bar = shell.one("ui-page-toolbar", { label: "Repository actions" });
+    expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["refresh"]);
   });
 
   it("opens a file's diff with ui-diff reading both sides from the backend", async () => {
@@ -356,11 +360,11 @@ describe("the Git tab", () => {
     expect(diff.props.a).toEqual({ label: "Index", source: "side", args: { path: "runner.toml", ref: "index" } });
     expect(diff.props.b).toEqual({ label: "Working folder", source: "side", args: { path: "runner.toml", ref: "worktree" } });
     expect(diff.props.whitespace).toBe("all");
-    const bar = shell.one("ui-toolbar", { label: "File actions" });
+    const bar = shell.one("ui-page-toolbar", { label: "File actions" });
     expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["editor", "blame", "refresh"]);
     await act(bar, "press", { key: "editor" });
     expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/runner.toml" });
-    expect(shell.text()).toContain("M: modified");
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "runner.toml", truncate: "middle", badge: { label: "M" }, meta: "Modified" });
     // Both changes of the file are offered.
     const which = shell.one("ui-segmented", { label: "Which change" });
     await act(which, "change", { value: "staged" });
@@ -405,7 +409,7 @@ describe("the Git tab", () => {
     shell.context(["old.txt"], { side: "unstaged" });
     await shell.settle();
     expect(shell.text()).toContain("old.txt is a binary file");
-    expect((shell.one("ui-toolbar").props.items as { key: string }[]).map((i) => i.key)).toEqual(["blame", "refresh"]);
+    expect((shell.one("ui-page-toolbar").props.items as { key: string }[]).map((i) => i.key)).toEqual(["blame", "refresh"]);
   });
 
   it("says a file has no change now, and an edge state in place of the diff", async () => {

@@ -5,12 +5,14 @@
 
 import type { BrowserEvents } from "./browser.js";
 import type { BreadcrumbEvents, PickerEvents, SplitButtonEvents, ToolbarEvents } from "./navigation.js";
+import type { PageToolbarEvents } from "./pageHeader.js";
 import type { CaptureEvents } from "./capture.js";
 import type { CopyEvents } from "./copy.js";
 import type { FindingsEvents, ItemListEvents, TableEvents } from "./data.js";
 import type { CalloutEvents, ConfirmEvents, DisclosureEvents, ErrorStateEvents, FormDialogEvents } from "./feedback.js";
 import type { GridEvents } from "./display.js";
 import type { GraphEvents } from "./graph.js";
+import type { ImageEvents } from "./image.js";
 import type { DiffEvents } from "./diff.js";
 import type { BlameEvents, CommitListEvents, ConflictEvents } from "./git.js";
 import type { ComboboxEvents, IconPickerEvents, KvEditorEvents, MultiPickerEvents, NumberFieldEvents, RangeSliderEvents, SliderEvents, TagInputEvents } from "./forms.js";
@@ -82,6 +84,8 @@ export interface ComponentEvents {
   "ui-terminal": TerminalEvents;
   "ui-markdown": { link: MarkdownLinkPayload; scroll: MarkdownScroll };
   "ui-svg": Record<never, never>;
+  /** `load`: the natural size of each image drawn; `error`: none could be (see `ImageErrorCode`). */
+  "ui-image": ImageEvents;
   /** `select`: a node was pressed (or Enter on it): its `id`. */
   "ui-graph": GraphEvents;
   "ui-list": FlatListEvents;
@@ -129,6 +133,9 @@ export interface ComponentEvents {
   "ui-legend": Record<never, never>;
   "ui-breadcrumb": BreadcrumbEvents;
   "ui-toolbar": ToolbarEvents;
+  "ui-page-header": Record<never, never>;
+  "ui-page-meta": Record<never, never>;
+  "ui-page-toolbar": PageToolbarEvents;
   "ui-split-button": SplitButtonEvents;
   "ui-picker": PickerEvents;
   /** `input` follows the thumb, `change` comes when it is let go; see {@link SliderEvents}. */

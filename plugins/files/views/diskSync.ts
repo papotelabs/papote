@@ -51,6 +51,8 @@ export interface SyncHooks {
   editor(): ElementNode<"ui-code-editor"> | null;
   /** The strip or the compare changed: draw them again. */
   redraw(): void;
+  /** `path` changed on disk (after the editor's `rebase`, if one is shown): an image preview follows it. */
+  changed?(path: string): void;
 }
 
 /** A proposal as `editor.proposals` lists it; anything else is dropped. */
@@ -91,7 +93,10 @@ export class DiskSync {
       version: (path) => call("editor.version", { path }),
       // `${workspace}` is Files' one folder, so a workspace path is a path of its grant.
       watchFiles: (path, onChange) => watchPaths(`disk-${String(++watchCount)}`, [path], () => { onChange(); }),
-      changed: (path) => this.send(path, "rebase"),
+      changed: (path) => {
+        this.send(path, "rebase");
+        this.hooks.changed?.(path);
+      },
       visible: () => visible(),
       ...timers,
     });

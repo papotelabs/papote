@@ -143,27 +143,29 @@ export class ScriptForm {
     const w = this.w;
     const editing = this.editing;
     const title = editing?.name ? w.t("form.edit", { name: editing.name }) : w.t("form.new");
-    const headRow: Child[] = [el("ui-heading", { level: 2 }, [title])];
+    const head: Child[] = [];
+    if (editing?.name && isLive(editing.run)) head.push(el("ui-page-meta", {}, [el("ui-text", { tone: "warning" }, [w.t("form.running", { name: editing.name })])]));
     if (editing?.name) {
-      headRow.push(el("ui-button", { size: "small", emphasis: "low", tone: "danger", icon: "trash-2" }, [w.t("delete")], { press: () => this.actions.askDelete() }));
+      const items = [{ key: "delete", label: w.t("delete"), icon: "trash-2", danger: true }];
+      head.push(el("ui-page-toolbar", { label: w.t("actions.form"), overflowLabel: w.t("moreActions"), items }, [], { press: () => this.actions.askDelete() }));
     }
-    const notes: Child[] = [el("ui-text", { size: "small", emphasis: "low" }, [w.t("form.note", { path: this.path })])];
-    if (editing?.name && isLive(editing.run)) notes.push(el("ui-text", { size: "small", tone: "warning" }, [w.t("form.running", { name: editing.name })]));
     const d = this.draft;
-    return el("ui-stack", { gap: 4, pad: 4 }, [
-      el("ui-stack", { gap: 1 }, [el("ui-row", { justify: "between", align: "center", wrap: true, gap: 2 }, headRow), ...notes]),
+    return el("ui-stack", { gap: 0 }, [
+      el("ui-page-header", { title, meta: w.t("form.note", { path: this.path }) }, head),
       // No `ui-panel` around the fields, as the mockup's card has: a panel fills its box and clips
       // what is past its edge, which cut the form off in a short window.
-      el("ui-stack", { gap: 4 }, [
-        this.field(w.t("form.name"), w.t("form.nameHint"), d.name, (v) => { d.name = v; }, 60),
-        this.field(w.t("form.command"), w.t("form.commandHint"), d.line, (v) => { d.line = v; }),
-        this.field(w.t("form.folder"), w.t("form.folderHint"), d.cwd, (v) => { d.cwd = v; }),
-        this.envEditor(),
-      ]),
-      this.messageHost,
-      el("ui-row", { gap: 2, justify: "end" }, [
-        el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.actions.cancel() }),
-        this.saveButton,
+      el("ui-stack", { gap: 4, pad: 4 }, [
+        el("ui-stack", { gap: 4 }, [
+          this.field(w.t("form.name"), w.t("form.nameHint"), d.name, (v) => { d.name = v; }, 60),
+          this.field(w.t("form.command"), w.t("form.commandHint"), d.line, (v) => { d.line = v; }),
+          this.field(w.t("form.folder"), w.t("form.folderHint"), d.cwd, (v) => { d.cwd = v; }),
+          this.envEditor(),
+        ]),
+        this.messageHost,
+        el("ui-row", { gap: 2, justify: "end" }, [
+          el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.actions.cancel() }),
+          this.saveButton,
+        ]),
       ]),
     ]);
   }

@@ -21,11 +21,13 @@ export const VIEW_FAILED_PAGE = cx(FAILED, FRAMED, "max-inline-[40rem] flex-col 
  * it resizes. A splitter's regions are columns for the same reason (Splitter.tsx). Such a view
  * runs edge to edge, as an IDE's editor area: the page has no padding around it, and a Markdown
  * document pads its text inside the box that scrolls, so its scrollbar is at the pane's edge. A
- * content-only view (Dice) keeps the page's padding. A `ui-scroll` does not make a page fill (a
+ * content-only view keeps the page's padding, unless it opens with its `ui-page-header`
+ * (`headed`, tailwind.css: Dice, the Wiki's listing, Claude): that header is then edge to edge
+ * as on every tab, and the body under it pads itself. A `ui-scroll` does not make a page fill (a
  * content view may hold a short one); in a page that fills it grows into the room left, uncapped.
  */
 export const TAB_PAGE = cx(
-  "flex min-block-0 flex-1 flex-col overflow-auto p-5 fills:p-0",
+  "flex min-block-0 flex-1 flex-col overflow-auto p-5 fills:p-0 headed:p-0",
   "[&>.remote-view]:fills:flex [&>.remote-view]:fills:min-block-0 [&>.remote-view]:fills:flex-[1_1_0] [&>.remote-view]:fills:flex-col",
   "[&>.remote-view>.remote-root]:fills:flex [&>.remote-view>.remote-root]:fills:min-block-0 [&>.remote-view>.remote-root]:fills:flex-[1_1_0] [&>.remote-view>.remote-root]:fills:flex-col",
   "[&_.ui-stack]:fills:min-block-0 [&_.ui-stack]:fills:flex-[1_1_auto]",

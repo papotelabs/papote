@@ -289,7 +289,8 @@ function render(): void {
 
 /** Builds the page once; `render` fills it. */
 function build(): void {
-  send(insert(ROOT_ID, 0, el("ui-stack", { gap: 2, pad: 3 }, [head.node, splitter, dialog.node])));
+  // The header pads itself; each pane pads its own column.
+  send(insert(ROOT_ID, 0, el("ui-stack", { gap: 0 }, [head.node, splitter, dialog.node])));
   built = true;
 }
 

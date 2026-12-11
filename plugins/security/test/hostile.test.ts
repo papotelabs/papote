@@ -31,7 +31,7 @@ describe("the Security tab given hostile answers", () => {
       answer = bad;
       await start();
       expect(shell.refused).toEqual([]);
-      expect(shell.text()).toContain("Security");
+      expect(shell.one("ui-page-header").props.title).toBe("Security");
     }
   });
 

@@ -1,10 +1,9 @@
 // A plugin's store page (`/settings/marketplace/<plugin>`): what `plugin.details` answers, turned
 // into the rows the page draws (wiki: Plugin anatomy › Store page). Pure, so the rules are tested
-// without a page: which links are safe, which images may show, how a dependency reads, what each
-// slot is called.
+// without a page: which links are safe, which images may show (the checks of an image itself are
+// plugins/imageData.ts's), how a dependency reads, what each slot is called.
 
 import type { Adds } from "@bindings/Adds";
-import type { PluginAssetResult } from "@bindings/PluginAssetResult";
 import type { HostCapability } from "@bindings/HostCapability";
 import type { PluginPermissions } from "@bindings/PluginPermissions";
 import type { Requirement } from "@bindings/Requirement";
@@ -47,24 +46,6 @@ export function hostOf(href: string): string {
   } catch {
     return href;
   }
-}
-
-/** The image types an `<img>` may show from a plugin. SVG only ever as an image, never inline. */
-const IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"]);
-/** Largest asset shown, in base64 characters (about 6 MB of image). */
-export const MAX_ASSET_BASE64 = 8 * 1024 * 1024;
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-
-/**
- * A `data:` URL for `<img src>` from `plugin.asset`'s answer; null for a type that is not an image
- * or a body that is not plain base64 (which could otherwise break out of the URL). The page's CSP
- * allows `data:` images and not `blob:`, so data URLs it is, and there is nothing to revoke.
- */
-export function imageDataUrl(asset: Pick<PluginAssetResult, "mime" | "data">): string | null {
-  const mime = asset.mime.trim().toLowerCase();
-  if (!IMAGE_MIME.has(mime)) return null;
-  if (asset.data.length === 0 || asset.data.length > MAX_ASSET_BASE64 || !BASE64.test(asset.data)) return null;
-  return `data:${mime};base64,${asset.data}`;
 }
 
 /** `./a/b.png` and `a/b.png` name the same image of the plugin folder. */

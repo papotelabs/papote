@@ -421,7 +421,7 @@ function updateRight(): void {
   const said = [new Date(now).toDateString(), banner, addressNote, loadError];
   const several = marked.length > 1 ? entriesOf(l, marked) : [];
   if (several.length > 1) {
-    right.set(JSON.stringify(["many", several, [...busy], said]), () => el("ui-stack", { gap: 0 }, [...notes(), summary(several, isBusy, bulk, w, now)]));
+    right.set(JSON.stringify(["many", several, [...busy], said]), () => summary(several, isBusy, bulk, w, now, notes()));
     pane.show(null);
     return;
   }
@@ -431,7 +431,7 @@ function updateRight(): void {
   const s: DetailState | null = e
     ? { entry: e, path: l.path, view: scriptView, busy: e.name ? isBusy(e.name) : false, note: shownNote, runsProblem: l.runsProblem, ...pane.tailOf(run), logProblem: pane.logProblem }
     : null;
-  right.set(JSON.stringify([s, said]), () => el("ui-stack", { gap: 0 }, [...notes(), ...(s ? [detail(s, actions, w, now)] : [])]));
+  right.set(JSON.stringify([s, said]), () => (s ? detail(s, actions, w, now, notes()) : el("ui-stack", { gap: 0 }, notes())));
   pane.show(s);
 }
 

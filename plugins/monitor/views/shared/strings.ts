@@ -41,7 +41,6 @@ const EN = {
   processesCount: "Processes {count}",
   memory: "Memory",
   disk: "Disk",
-  range: "Range",
   rangeLabel: "Time range",
   "range.10m": "10 min",
   "range.1h": "1 h",

@@ -57,7 +57,7 @@ async function act(n: Node, name: string, payload: unknown = null): Promise<void
 const button = (text: string): Node => shell.find("ui-button", (n) => shell.textOf(n) === text);
 /** Presses the entry of the scans toolbar that reads `label`. */
 async function tool(label: string): Promise<void> {
-  const bar = shell.one("ui-toolbar", { label: "Scans" });
+  const bar = shell.one("ui-page-toolbar", { label: "Scans" });
   const item = (bar.props.items as { key: string; label: string }[]).find((i) => i.label === label);
   if (!item) throw new Error(`the scans toolbar has no entry ${label}`);
   await act(bar, "press", { key: item.key });

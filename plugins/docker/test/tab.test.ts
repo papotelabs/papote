@@ -51,8 +51,10 @@ async function press(n: Node, name = "press", payload: unknown = null): Promise<
 
 /** Opens a tab of the head. */
 const goTab = (key: string) => press(shell.one("ui-tabs"), "select", { key });
-/** Presses an entry of the scan toolbar. */
-const scanTool = (key: string) => press(shell.one("ui-toolbar", { label: "Scan" }), "press", { key });
+/** The Connections page's toolbar, under the tabs. */
+const connectionsBar = () => shell.one("ui-page-toolbar", { label: "Connections" });
+/** Presses an entry of the Connections toolbar (a scan, Copy as Mermaid). */
+const scanTool = (key: string) => press(connectionsBar(), "press", { key });
 
 beforeEach(() => {
   vi.useRealTimers();
@@ -87,14 +89,15 @@ describe("Debug with agent", () => {
     await start();
     await press(shell.byText("ui-button", "Logs"));
     expect(shell.calls.some((c) => c.handler === "logs" && c.args.id === "c1")).toBe(true);
-    const place = shell.one("ui-row", { menu: "docker.log" });
+    const place = shell.one("ui-stack", { menu: "docker.log" });
+    expect([...shell.walk(place.id)].some((n) => n.tag === "ui-page-header" && n.props.title === "Log of shop-web-1")).toBe(true);
     expect(place.props.menuContext).toEqual({ container: "shop-web-1", lines: "listening\nECONNREFUSED db:5432" });
   });
 
   it("offers nothing while the log is empty", async () => {
     await start(backend({ logs: () => ({ lines: [] }) }));
     await press(shell.byText("ui-button", "Logs"));
-    expect(shell.all("ui-row", { menu: "docker.log" })).toEqual([]);
+    expect(shell.all("ui-stack", { menu: "docker.log" })).toEqual([]);
     expect(shell.text()).toContain("It has written nothing.");
   });
 });
@@ -114,7 +117,7 @@ describe("the Connections view", () => {
   it("copies as Mermaid in a dialog and shows the table with where each link comes from", async () => {
     await start();
     await goTab("connections");
-    await press(shell.byText("ui-button", "Copy as Mermaid…"));
+    await scanTool("mermaid");
     expect(shell.one("ui-code-block", { label: "Mermaid" }).props.text).toBe(['flowchart LR', '  s0["web"]', '  s1["db"]', "  s0 -.->|5432| s1"].join("\n"));
     await press(shell.one("ui-segmented", { label: "Show as" }), "change", { value: "table" });
     expect(shell.text()).toContain("web → db:5432");
@@ -125,7 +128,7 @@ describe("the Connections view", () => {
   it("starts a scan of the project and a single pass", async () => {
     await start(backend({ scan: () => ({}) }));
     await goTab("connections");
-    expect((shell.one("ui-toolbar", { label: "Scan" }).props.items as { label: string }[]).map((i) => i.label)).toEqual(["Scan 20 s", "Single pass", "Longer (2 min)"]);
+    expect((connectionsBar().props.items as { label: string }[]).map((i) => i.label)).toEqual(["Scan 20 s", "Single pass", "Longer (2 min)", "Copy as Mermaid…"]);
     await scanTool("scan");
     await scanTool("single");
     expect(shell.calls.filter((c) => c.handler === "scan").map((c) => c.args)).toEqual([{ project: "shop" }, { project: "shop", seconds: 0 }]);
@@ -151,7 +154,7 @@ describe("what the review of 2026-12-07 found", () => {
   it("takes a settings answer of another shape through asSettings, its defaults standing", async () => {
     await start(backend({ settings: () => ({ refreshSeconds: 0 }) }));
     await goTab("connections");
-    expect((shell.one("ui-toolbar", { label: "Scan" }).props.items as { label: string }[])[0]?.label).toBe("Scan 20 s");
+    expect((connectionsBar().props.items as { label: string }[])[0]?.label).toBe("Scan 20 s");
   });
 
   it("asks before bringing a compose file up the first time, naming the file and what compose may do", async () => {

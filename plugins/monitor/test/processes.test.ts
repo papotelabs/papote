@@ -293,6 +293,13 @@ describe("the page", () => {
     expect(copyCommand?.props.disabled).toBe(true);
     expect(shell.one("ui-panel", { label: "Details of rust-analyzer 17702" })).toBeTruthy();
     expect(shell.all("ui-chart").some((c) => c.props.kind === "area" && (c.props.series as { values: number[] }[])[0]?.values.length === 1)).toBe(true);
+    // Its header: the name, the PID, the state as the table's dot says it, and Close, which goes back to the list.
+    const header = shell.find("ui-page-header", (n) => n.props.title === "rust-analyzer");
+    expect(header.props).toMatchObject({ meta: "17702", badge: { tone: expect.any(String) } });
+    const close = shell.find("ui-page-toolbar", (n) => (n.props.items as { key: string }[] | undefined)?.some((i) => i.key === "close") === true);
+    shell.event(close, "press", { key: "close" });
+    await shell.settle();
+    expect(shell.messages.filter((m) => (m as { t?: string }).t === "navigate").at(-1)).toMatchObject({ path: ["processes"] });
   });
 
   it("asks for the others only while All processes is on, and draws them under a group header", async () => {
@@ -354,7 +361,10 @@ describe("the page", () => {
 
   it("says a PID that is not running is gone", async () => {
     await start(["processes", "4242"], {}, backend({ processes: () => processesAnswer() }));
-    expect(shell.text()).toContain("PID 4242 is not running now");
+    // The drawer's header: the title says so, no PID beside it and no state badge.
+    const header = shell.find("ui-page-header", (n) => n.props.title === "PID 4242 is not running now");
+    expect(header.props.meta ?? null).toBeNull();
+    expect(header.props.badge ?? null).toBeNull();
   });
 });
 

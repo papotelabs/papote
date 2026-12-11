@@ -54,6 +54,7 @@ describe("a workspace without the file", () => {
     await press(shell.byText("ui-button", "Add a panel"));
     const pop = shell.one("ui-popover", { open: true });
     expect(pop.props.label).toBe("Add a panel here: 4 columns wide");
+    expect(shell.one("ui-page-header", { title: "Add a panel here: 4 columns wide" })).toBeTruthy();
     const own = shell.one("ui-listbox", { label: "Dashboard" });
     const options = own.props.options as { value: string; label: string; detail: string }[];
     expect(options.map((o) => o.label)).toEqual(["Note", "Todos"]);
@@ -305,7 +306,10 @@ describe("several dashboards", () => {
     await press(shell.one("ui-tabs"), "key", { name: "Alt+ArrowRight", mods: { ctrl: false, shift: false, alt: true, meta: false } });
     expect(shell.calls.find((c) => c.handler === "dashboards.order")?.args).toEqual({ version: "v1", ids: ["d_2", "d_1"] });
     expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Release", "Today"]);
-    await press(shell.one("ui-menu-item", { label: "Delete…" }), "select");
+    const bar = shell.one("ui-page-toolbar", { label: "Dashboard actions" });
+    expect((bar.props.items as { key: string; show?: string }[]).map((i) => `${i.key}:${i.show ?? "always"}`)).toEqual(["new:auto", "details:menu", "add-panel:menu", "delete:menu"]);
+    expect(shell.one("ui-page-header", { title: "Dashboard" }).props.meta).toBe("1 panel");
+    await press(bar, "press", { key: "delete" });
     const dialog = shell.one("ui-confirm", { open: true });
     expect(dialog.props.title).toBe("Delete Today?");
     expect(dialog.props.text).toContain("Its 1 panel and 2 todo items are deleted too.");

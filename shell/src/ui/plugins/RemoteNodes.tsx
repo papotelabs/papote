@@ -21,6 +21,7 @@ import { RemoteTerminal } from "../../terminal/RemoteTerminal";
 import { DiffView } from "../../editor/DiffView";
 import { RemoteMarkdown } from "./RemoteMarkdown";
 import { RemoteSvg } from "./RemoteSvg";
+import { RemoteImage } from "./RemoteImage";
 import { RemoteGraph } from "./RemoteGraph";
 import { Dialog, Tooltip } from "./RemoteDialog";
 import { Menu, Popover } from "./RemoteOverlays";
@@ -37,7 +38,7 @@ import { Grid, GridHandle } from "./RemoteGrid";
 import { Chart, Legend } from "./RemoteChart";
 import { Gauge, Meter, Status, StatusDot, Time } from "./RemoteMeters";
 import { Card, FileIcon, Findings, ItemList, Kv, Stat } from "./RemoteData";
-import { Breadcrumb, Picker, SplitButton, Toolbar } from "./RemoteNav";
+import { Breadcrumb, PageHeader, PageToolbar, Picker, SplitButton, Toolbar } from "./RemoteNav";
 import { Combobox, IconPicker, KvEditor, MultiPicker, NumberField, RangeSlider, Slider, TagInput } from "./RemoteForms";
 import { Blame, CommitList, Conflict } from "./RemoteGit";
 import { NodeSwitch } from "./NodeSwitch";
@@ -241,6 +242,7 @@ function partFor(tag: string): Part {
     "ui-terminal": RemoteTerminal,
     "ui-markdown": RemoteMarkdown,
     "ui-svg": RemoteSvg,
+    "ui-image": RemoteImage,
     "ui-graph": RemoteGraph,
     "ui-list": List,
     "ui-tree": List,
@@ -279,6 +281,8 @@ function partFor(tag: string): Part {
     "ui-legend": Legend,
     "ui-breadcrumb": Breadcrumb,
     "ui-toolbar": Toolbar,
+    "ui-page-header": PageHeader,
+    "ui-page-toolbar": PageToolbar,
     "ui-split-button": SplitButton,
     "ui-picker": Picker,
     "ui-slider": Slider,

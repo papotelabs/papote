@@ -1,5 +1,5 @@
 // The Processes page's drawer (mockup monitor-plugin#processes, `.drawer`): one process, chosen
-// by the address (`/monitor/processes/<pid>`). Its kind, parent, start, CPU and memory now and
+// by the address (`/monitor/processes/<pid>`). Its `ui-page-header` (name, state, PID, Close), its kind, parent, start, CPU and memory now and
 // over the range, the alert's note when an active alert names it, a memory chart from `history` with its `pid` and `startedAt`, its command line,
 // and **See on Memory**. Read-only: Monitor stops nothing.
 //
@@ -104,12 +104,15 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
     });
   };
 
-  const title = new LiveText("");
-  const pidText = new LiveText(String(pid));
-  const dot = el("ui-status-dot", { label: "", tone: "success" });
-  const dotTone = new LiveProp(dot, "tone");
-  const dotLabel = new LiveProp(dot, "label");
-  const close = el("ui-icon-button", { icon: "x", label: w.t("close") }, [], { press: () => { actions.close(); } });
+  // The drawer's header: the process's name, its state as the badge, its PID, and Close.
+  const header = el("ui-page-header", { title: "", meta: String(pid) }, [
+    el("ui-page-toolbar", { label: w.t("drawerActions"), overflowLabel: w.t("moreActions"), items: [{ key: "close", label: w.t("close"), icon: "x", iconOnly: true }] }, [], {
+      press: () => { actions.close(); },
+    }),
+  ]);
+  const title = new LiveProp(header, "title");
+  const pidText = new LiveProp(header, "meta");
+  const state = new LiveProp(header, "badge");
   const gone = new Holder<string>();
   const alertBox = new Holder<string>();
   const kindText = new LiveText("");
@@ -160,15 +163,8 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
   const commandFact = facts(w.t("commandLine"), [line(w.t("commandLine"), el("ui-text", { size: "small" }, [el("ui-code", {}, [command.node])]))]);
 
   const node = el("ui-panel", { label: w.t("drawer", { name: "", pid: String(pid) }) }, [
+    header,
     el("ui-stack", { gap: 3, pad: 3 }, [
-      el("ui-row", { gap: 2, align: "center", justify: "between" }, [
-        el("ui-row", { gap: 2, align: "center", wrap: true }, [
-          el("ui-heading", { level: 2, size: "small" }, [title.node]),
-          el("ui-text", { emphasis: "low" }, [pidText.node]),
-          dot,
-        ]),
-        close,
-      ]),
       gone.node,
       alertBox.node,
       ...papoteOnly(kindLine),
@@ -257,10 +253,9 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
     const figures = figuresOf(e, p, cpuStats, mem);
     return [
       ...title.set(p ? p.name : w.t("gone", { pid: String(pid) })),
-      ...pidText.set(p ? String(pid) : ""),
+      ...pidText.set(p ? String(pid) : null),
       ...panelLabel.set(w.t("drawer", { name, pid: String(pid) })),
-      ...dotTone.set(dotState.tone),
-      ...dotLabel.set(dotState.label),
+      ...state.set(p ? { label: stateWord(dotState.tone, w, aw), tone: dotState.tone } : null),
       // The panel is built again when the text changes: it is a few words, and changes every sample at most.
       ...alertBox.show(note, (text) => ({ node: alertNode(text, over, aw), update: () => [] }), note),
       ...gone.show(goneKey, (state) => ({ node: goneNode(state, w), update: () => [] }), goneKey),
@@ -297,6 +292,12 @@ function alertNode(text: string, over: Over, aw: AlertWords): ElementNode {
   return el("ui-panel", { tone: "warning", label: aw.t(`over.${over?.id ?? "memory"}`) }, [
     el("ui-row", { gap: 2, pad: 2, align: "start" }, [el("ui-badge", { icon: "triangle-alert", tone: "warning" }, [aw.t("alert")]), el("ui-text", { size: "small" }, [text])]),
   ]);
+}
+
+/** The drawer's badge: the state the table's dot gives, in the legend's words. */
+function stateWord(tone: "danger" | "success" | "neutral", w: ProcessesWords, aw: AlertWords): string {
+  if (tone === "danger") return aw.t("overAlert");
+  return w.t(tone === "success" ? "active" : "idle");
 }
 
 function chartNoteText(history: History, pointCount: number, w: ProcessesWords): string {

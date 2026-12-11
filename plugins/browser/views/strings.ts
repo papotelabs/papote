@@ -5,6 +5,7 @@
 import { fillerFor, supported } from "@papote/plugin/view";
 
 const EN = {
+  title: "Browser",
   address: "Address",
   placeholder: "Type an address: localhost:5173, docs.rs…",
   back: "Back",

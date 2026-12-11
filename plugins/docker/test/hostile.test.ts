@@ -52,6 +52,18 @@ const goTab = (key: string) => press(shell.one("ui-tabs"), "select", { key });
 /** Chooses how the connections are shown. */
 const showAs = (value: string) => press(shell.one("ui-segmented", { label: "Show as" }), "change", { value });
 
+type Item = { key: string; label: string };
+const itemsOf = (bar: Node): Item[] => (bar.props.items ?? []) as Item[];
+/** The header and page actions shown, by label. */
+const actionLabels = (): string[] => shell.all("ui-page-toolbar").flatMap(itemsOf).map((i) => i.label);
+/** Presses the one header or page action labelled `label`. */
+async function act(label: string): Promise<void> {
+  const bars = shell.all("ui-page-toolbar").filter((b) => itemsOf(b).some((i) => i.label === label));
+  if (bars.length !== 1) throw new Error(`${bars.length} actions "${label}"`);
+  const bar = bars[0] as Node;
+  await press(bar, "press", { key: itemsOf(bar).find((i) => i.label === label)?.key });
+}
+
 /** Opens the Connections view and waits until its first answer is drawn (a slow machine needs more than one turn). */
 async function openConnections(): Promise<void> {
   await goTab("connections");
@@ -164,7 +176,7 @@ describe("a container named by its author", () => {
     await press(shell.byText("ui-button", "Start"));
     await press(shell.byText("ui-button", "Logs"));
     expect(shell.calls.filter((c) => c.handler !== "settings").map((c) => [c.handler, c.args])).toContainEqual(["start", { ids: ["--all"] }]);
-    expect(shell.text()).toContain("Log of --all");
+    expect(shell.one("ui-page-header", { title: "Log of --all" })).toBeTruthy();
     expect(shell.text()).not.toContain(ESC);
   });
 
@@ -172,7 +184,7 @@ describe("a container named by its author", () => {
     const many = Array.from({ length: 2000 }, (_, n) => container({ id: `c${n}`, name: `c${n}`, state: n % 2 ? "exited" : "running" }));
     await start(backend({ containers: () => ({ state: "available", containers: many }), stop: () => ({ kind: "stop", ids: [], state: "running", startedAt: 1, endedAt: null, message: null }) }));
     expect(shell.all("ui-table-row")).toHaveLength(2000);
-    await press(shell.byText("ui-button", "Stop the 1000 running"));
+    await act("Stop the 1000 running");
     expect(shell.calls.find((c) => c.handler === "stop")?.args.ids).toHaveLength(1000);
   });
 });
@@ -227,19 +239,19 @@ describe("the engine and compose up", () => {
       engineStart: () => { state = "available"; return { kind: "engineStart", ids: [], state: "running", startedAt: 1, endedAt: null, message: "starting" }; },
     }));
     expect(shell.one("ui-empty").props.title).toBe("Docker is not running");
-    await press(shell.byText("ui-button", "Start engine"));
+    await act("Start engine");
     expect(shell.calls.some((c) => c.handler === "engineStart")).toBe(true);
     expect(shell.all("ui-empty").map((e) => e.props.title)).toEqual(["No container"]);
   });
 
   it("asks before it stops the engine, and a cancel stops nothing", async () => {
     await start(backend({ engineStop: () => ({ kind: "engineStop", ids: [], state: "running", startedAt: 1, endedAt: null, message: "stopping" }) }));
-    await press(shell.byText("ui-button", "Stop engine"));
+    await act("Stop engine");
     expect(shell.all("ui-confirm")).toHaveLength(1);
     await press(shell.one("ui-confirm"), "close", { reason: "button" });
     expect(shell.all("ui-confirm")).toEqual([]);
     expect(shell.calls.some((c) => c.handler === "engineStop")).toBe(false);
-    await press(shell.byText("ui-button", "Stop engine"));
+    await act("Stop engine");
     await press(shell.one("ui-confirm"), "confirm");
     expect(shell.calls.some((c) => c.handler === "engineStop")).toBe(true);
   });
@@ -247,7 +259,7 @@ describe("the engine and compose up", () => {
   it("points a missing program to the setting or to Detect again", async () => {
     await start(backend({ containers: () => ({ state: "missing", command: "docker", message: "the Docker command setting names another program" }) }));
     expect(shell.all("ui-link")).toHaveLength(1);
-    expect(shell.all("ui-button").filter((b) => shell.textOf(b) === "Start engine")).toEqual([]);
+    expect(actionLabels()).not.toContain("Start engine");
   });
 
   it("brings a compose file up, shows the end of its output, and refuses nothing hostile", async () => {
@@ -300,7 +312,7 @@ describe("the Connections view", () => {
     expect(shell.text()).toContain("shared · 3 callers");
     expect(shell.text()).toContain("seen by the scan");
     expect(shell.text()).toContain("scan running · 1 pass · per container");
-    await press(shell.one("ui-toolbar", { label: "Scan" }), "press", { key: "stop" });
+    await press(shell.one("ui-page-toolbar", { label: "Connections" }), "press", { key: "stop" });
     expect(shell.calls.some((c) => c.handler === "scanStop")).toBe(true);
   });
 
@@ -320,7 +332,7 @@ describe("the Connections view", () => {
   it("closes the Mermaid dialog", async () => {
     await start(backend({ connections: () => available() }));
     await openConnections();
-    await press(shell.byText("ui-button", "Copy as Mermaid…"));
+    await act("Copy as Mermaid…");
     await press(shell.byText("ui-button", "Close"));
     expect(shell.all("ui-dialog")).toEqual([]);
   });

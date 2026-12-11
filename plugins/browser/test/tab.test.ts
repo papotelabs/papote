@@ -37,7 +37,7 @@ async function send(n: Node, name: string, payload: unknown = null): Promise<voi
 
 const page = () => shell.one("ui-browser");
 const field = () => shell.one("ui-text-field");
-const bar = () => shell.one("ui-toolbar");
+const bar = () => shell.one("ui-page-toolbar");
 type Item = { key: string; label: string; icon?: string; disabled?: boolean };
 /** A toolbar entry by its label now (Reload turns into Stop). */
 const button = (label: string): Item => {
@@ -77,6 +77,9 @@ describe("the bar before a page is open", () => {
     expect(button("Forward").disabled).toBe(true);
     expect(button("Reload").disabled).toBe(true);
     expect(page().props.page).toBe("person");
+    // One header: the title, with the picker and the address as its toolbar's controls.
+    expect(shell.one("ui-page-header").props.title).toBe("Browser");
+    expect(bar().children).toEqual([shell.one("ui-select").id, field().id]);
   });
 
   it("stays quiet when the screencast never starts: no live event, nothing to read or reload", async () => {

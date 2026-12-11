@@ -1,5 +1,5 @@
-// The Dashboard tab's page (wiki: Dashboard plugin): the messages, the bar, the grid of the shown
-// dashboard and the overlays (one at a time). It holds what is shown, turns the person's actions
+// The Dashboard tab's page (wiki: Dashboard plugin): the header (bar.ts), then the messages, the
+// grid of the shown dashboard and the overlays (one at a time). It holds what is shown, turns the person's actions
 // into layout changes with the ported placing functions, sends them with the version read, and
 // draws again after each answer and each `changed` event from the backend.
 
@@ -83,7 +83,8 @@ export class Page {
       openDelete: () => this.openDelete(),
       addPanel: () => this.addPanelCommand(),
     });
-    this.root = el("ui-stack", { gap: 3, pad: 3 }, [this.banner, this.bar.node, this.main, this.overlays]);
+    // The header pads itself; the messages, the grid and the overlays sit in the padded body under it.
+    this.root = el("ui-stack", { gap: 0 }, [this.bar.node, el("ui-stack", { gap: 3, pad: 3 }, [this.banner, this.main, this.overlays])]);
     out.push(insert(ROOT_ID, 0, this.root));
     send(...out, ...this.draw());
   }
@@ -141,7 +142,15 @@ export class Page {
     const out: MutationRecord[] = [...this.drawBanner()];
     const a = this.data.answer;
     const d = this.current();
-    out.push(...this.bar.render({ dashboards: this.data.dashboards, current: d?.id ?? "", writable: this.data.writable, atLimit: this.data.dashboards.length >= this.data.limits.maxDashboards }));
+    out.push(
+      ...this.bar.render({
+        dashboards: this.data.dashboards,
+        current: d?.id ?? "",
+        writable: this.data.writable,
+        atLimit: this.data.dashboards.length >= this.data.limits.maxDashboards,
+        panels: d === null ? null : d.panels.length,
+      }),
+    );
     if (a === null) return [...out, ...this.setMain("wait", () => [el("ui-spinner", { label: this.w.t("loading") })])];
     if (d === null && a.state !== "unreadable") {
       return [

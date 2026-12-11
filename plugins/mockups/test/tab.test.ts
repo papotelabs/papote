@@ -41,6 +41,35 @@ describe("a mockup's source", () => {
   });
 });
 
+describe("the headers", () => {
+  it("name a folder with its count, Refresh and New mockup", async () => {
+    await start({ list: () => listing("auth/Sign in", "auth/Sign up", "Home"), get: () => null }, ["~folder", "auth"]);
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "auth", icon: "folder" });
+    expect(shell.all("ui-heading")).toEqual([]);
+    const bar = shell.one("ui-page-toolbar");
+    expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["refresh", "new"]);
+    shell.event(bar, "press", { key: "new" });
+    await shell.settle();
+    expect(shell.one("ui-form-dialog")).toBeTruthy();
+  });
+
+  it("name an open mockup with its kind, the mode switch, the wand's slot and its tools", async () => {
+    await start({ list: () => listing("auth/Sign in"), get: () => ({ ...mockup("auth/Sign in"), source: SOURCE }) }, ["auth", "Sign in"]);
+    const header = shell.one("ui-page-header");
+    expect(header.props).toMatchObject({ title: "Sign in", badge: { label: "Papote UI" } });
+    const bar = shell.one("ui-page-toolbar");
+    expect(bar.children.map((id) => shell.nodes.get(id)?.tag)).toEqual(["ui-segmented", "ui-row"]);
+    expect(shell.one("ui-row", { wandSlot: true })).toBeTruthy();
+    expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["edit", "move", "delete"]);
+    shell.event(bar, "press", { key: "edit" });
+    await shell.settle();
+    expect(String(shell.sent("navigate").at(-1)?.route)).toMatch(/^papote:files\/\.papote\/mockups\/auth\/Sign(%20| )in\.ui\.json$/);
+    shell.event(bar, "press", { key: "delete" });
+    await shell.settle();
+    expect(shell.one("ui-confirm")).toBeTruthy();
+  });
+});
+
 describe("loads that overlap", () => {
   it("never draw an older listing over a newer one", async () => {
     let release: (value: unknown) => void = () => undefined;

@@ -31,8 +31,8 @@ plugins/demo/
   backend/src/probe.rs        the sandbox probes
   backend/src/todos.rs        the TODO marks for Files' editor slots
   shared/types.ts             what the handlers answer and the event carries (Roll, History, Probe, ROLLED)
-  views/tab.ts                the Dice tab: the count, the last rolls, the Sandbox buttons
-  views/log.ts                the Log tab: a `ui-log` with its toolbar, Generate, the ticker, Send and Clear
+  views/tab.ts                the Dice tab: its page header with Roll, the count, the last rolls, the Sandbox buttons
+  views/log.ts                the Log tab: its page header (Generate, the ticker, Send and Clear), a `ui-log` with its toolbar
   views/logLinks.ts           what a link in the log comes to: a URL opened by the shell, a file the view opens in Files, or neither
   views/logBuild.ts           the fake build Generate writes (ANSI colours, levels, a `\r` progress line, links)
   views/panel.ts              the Dashboard panel: the last roll, Roll, the dice it keeps (saveConfig)
@@ -185,7 +185,7 @@ The views here are TypeScript using `@papote/plugin/view` (`el`, `text`, `insert
 pnpm build    # in plugins/demo: views/tab.ts → dist/views/tab.js, cards/dice.ts → dist/cards/dice.js
 ```
 
-`views/tab.ts` is the one to copy for a tab, `views/panel.ts` for a panel another plugin hosts: buttons with a `press` handler, calls to the backend, a list redrawn in one batch, and a notice (`onViewEvent("rolled", …)`) that redraws it when the backend rolls, checking the data first and calling `history` when it is not the expected shape. `cards/dice.ts` is the smallest view: it draws once from the card's data, checking it first.
+`views/tab.ts` is the one to copy for a tab, `views/panel.ts` for a panel another plugin hosts. A tab opens with one `ui-page-header`, never a `ui-heading` of its own: the shell draws its title, its padding and the divider under it, and its actions sit in the header's `ui-page-toolbar` as `items`, pressed by `key` (the Dice tab's Roll; the Log tab's four actions, with the log's state as `ui-page-meta` facts). An action's state (disabled while it runs, Start or Stop) changes by sending `items` again. Below the header: buttons with a `press` handler, calls to the backend, a list redrawn in one batch, and a notice (`onViewEvent("rolled", …)`) that redraws it when the backend rolls, checking the data first and calling `history` when it is not the expected shape. `cards/dice.ts` is the smallest view: it draws once from the card's data, checking it first.
 
 **Words.** No view writes a user-visible string itself (wiki: UI component guidelines › 1. Text: i18n): each takes it from `views/strings.ts` by key, `s.t("roll")` or `s.t("totalOf", { total, max })`, numbers in the locale's digits. A count is a plural key with its forms (`rollsSoFar.one`, `rollsSoFar.other`), chosen by `Intl.PluralRules` with `s.plural("rollsSoFar", n)`, never `n === 1 ? … : …`, which is right in English only. The locale is `init.locale`; when the person's language changes, `onEnvironmentChange` says `locale` and the views draw again in the new words. Only English words exist yet: another language falls back to them, with its own numbers and plurals. The status item's text, "1 roll", is the one exception: a status handler gets no locale. The messages below are what the toolkit sends and handles, for a view written without it.
 
@@ -230,7 +230,9 @@ No CSS crosses: looks come from design props. The props and events are typed per
 | `ui-stack`, `ui-row` | `gap`, `align` (`start`, `center`, `end`); `ui-row`: `wrap` | |
 | `ui-divider` | | |
 | `ui-text` | `tone`, `size` (`small`, `large`), `emphasis` (`low`, `high`) | |
-| `ui-heading` | `level` (1 is a tab's page title), `tone` | |
+| `ui-heading` | `level` (a section of the page: 3 under the page header's title), `tone` | |
+| `ui-page-header` | `title` (one line), `icon`, `badge` (`{ label, tone }`), `meta` (a quiet line under the title), `truncate` (`middle` for a path); its children: one `ui-page-meta` (coloured facts after `meta`) and one `ui-page-toolbar` | |
+| `ui-page-toolbar` | `label`, `overflowLabel`, `items` (the actions, as a `ui-toolbar`'s: `{ key, label, icon, tone, disabled, show }`, `show: "auto"` folding into ⋯ when narrow); its children are the view's controls (`ui-segmented`, `ui-select`…) | `press` (`{ key }`) |
 | `ui-code` | | |
 | `ui-badge` | `icon`, `tone` | |
 | `ui-button` | `tone`, `size`, `icon`, `disabled`, `label` (its accessible name, for a button with an icon only) | `press` |

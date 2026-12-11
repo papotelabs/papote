@@ -4,6 +4,15 @@ The store page (`releaseNotes` in `plugin.json`) holds the current version only,
 characters (wiki: Plugin manifest › Store page). The notes of the earlier versions are kept here,
 newest first, as they were published.
 
+## 0.14.0
+
+Image previews in the Files tab; no new permission.
+
+- **Images open as a preview:** a PNG, JPEG, GIF or WebP file up to 2.5 MB is shown on a checkerboard, fitted to the pane, with a line of facts (“PNG image · 1,440 × 900 · 172 kB”). A change on disk shows the new image. A larger image keeps the binary file’s sentence and says why it is not previewed.
+- **SVG: Code | Preview.** An SVG still opens in the editor; the switch in the file’s header shows it drawn. It is drawn as an image, so its scripts never run. Unsaved edits are not in the preview, and it says so.
+- The type is read from the file’s first bytes, never from its name. The agent’s `read` is unchanged: it never gives an image’s bytes.
+- For developers: the handler `file.image { path }` answers `{ path, mime, data, size, version, width?, height? }` for `ui-image`; `file.info` adds `image`, `mime` and `version` for an image.
+
 ## 0.13.6
 
 Rebuilt for Papote 0.1.11.

@@ -164,9 +164,12 @@ describe("the side's insets", () => {
     }
   });
 
-  it("pads the Explorer's toolbar and the Search field only a little, close under the tabs", async () => {
-    const toolbar = parentOf(parentOf(shell.find("ui-icon-button", (n) => n.props.label === s.t("newFile")).id)!.id);
-    expect(toolbar?.props).toMatchObject({ padInline: 3, padBlock: 1 });
+  it("heads the Explorer with a page header holding its actions, and pads the Search field only a little", async () => {
+    const header = shell.find("ui-page-header", (n) => n.props.icon === "folder");
+    expect(header.props.title).toBe(s.t("explorerTitle"));
+    const toolbar = shell.find("ui-page-toolbar", (n) => header.children.includes(n.id));
+    expect((toolbar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["new-file", "new-folder", "refresh"]);
+    expect(padded(parentOf(header.id)!)).toBe(false);
     await showSide("search");
     const fieldBox = parentOf(shell.find("ui-text-field", (n) => n.props.label === s.t("searchLabel")).id);
     expect(fieldBox?.props).toMatchObject({ padInline: 3, padBlock: 1 });

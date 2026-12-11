@@ -1,17 +1,15 @@
 // The References side of the Files tab (Shift F12 or "Find references" in the editor's menu): a
-// heading, "References to `word`" with the count, then the places grouped by file; a line opens
-// the file there. It keeps the last results until the next ask.
+// header, "References to `word`" with the count as its meta line, then the places grouped by file;
+// a line opens the file there. It keeps the last results until the next ask.
 
-import { el, insert, remove, send, setProp, setText, text, virtualRows, type ElementNode, type MutationRecord, type VirtualRows, type WireText } from "@papote/plugin/view";
+import { el, insert, remove, send, setProp, virtualRows, type ElementNode, type MutationRecord, type VirtualRows } from "@papote/plugin/view";
 import { iconOf } from "./address.ts";
-import { SIDE_TOP } from "./inset.ts";
 import { ReferenceResults, readReferences, type ReferenceRow } from "./referencesModel.ts";
 import type { Strings } from "./strings.ts";
 
 /** The side's nodes while it is shown: built afresh each time (see `mount`). */
 interface ReferencesUi {
-  title: WireText;
-  summary: WireText;
+  header: ElementNode<"ui-page-header">;
   list: ElementNode<"ui-tree">;
   rows: VirtualRows;
 }
@@ -30,7 +28,7 @@ export class ReferencesSide {
     this.openAt = openAt;
   }
 
-  /** The heading and the count line, from what the side holds. */
+  /** The header's title and its count line, from what the side holds. */
   private words(): { title: string; summary: string } {
     const s = this.strings();
     if (!this.asked) return { title: s.t("references"), summary: s.t("referencesHint") };
@@ -56,13 +54,10 @@ export class ReferencesSide {
       },
     });
     rows.attach(list);
-    const title = text(words.title);
-    const summary = text(words.summary);
-    this.ui = { title, summary, list, rows };
-    return el("ui-stack", { gap: 1 }, [
-      el("ui-stack", { gap: 1, ...SIDE_TOP }, [el("ui-text", { emphasis: "high" }, [title]), el("ui-text", { emphasis: "low" }, [summary])]),
-      list,
-    ]);
+    const header = el("ui-page-header", { title: words.title, icon: "list-tree", meta: words.summary });
+    this.ui = { header, list, rows };
+    // The header pads itself; the list runs to the edges (its rows have their own inset).
+    return el("ui-stack", { gap: 0 }, [header, list]);
   }
 
   /** The tab removed the node `mount` gave: nothing is sent until it is mounted again. */
@@ -103,11 +98,11 @@ export class ReferencesSide {
     this.draw();
   }
 
-  /** The heading, the count and the rows in view, and `more` of the shown nodes, in one batch. */
+  /** The header's title and count, the rows in view, and `more` of the shown nodes, in one batch. */
   private draw(more: (ui: ReferencesUi) => MutationRecord[] = () => []): void {
     const ui = this.ui;
     if (!ui) return;
     const words = this.words();
-    send(setProp(ui.list, "count", this.results.rows().length), ...ui.rows.refresh(), setText(ui.title, words.title), setText(ui.summary, words.summary), ...more(ui));
+    send(setProp(ui.list, "count", this.results.rows().length), ...ui.rows.refresh(), setProp(ui.header, "title", words.title), setProp(ui.header, "meta", words.summary), ...more(ui));
   }
 }

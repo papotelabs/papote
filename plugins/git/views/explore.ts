@@ -93,7 +93,7 @@ export class HistorySection {
 
   draw(): ElementNode[] {
     const w = this.host.words();
-    const out: ElementNode[] = [el("ui-heading", { level: 2 }, [w.t("historyTitle")])];
+    const out: ElementNode[] = [el("ui-heading", { level: 3 }, [w.t("historyTitle")])];
     if (!this.loaded) return [...out, el("ui-spinner", { label: w.t("historyLoading") })];
     if (this.error !== null) out.push(el("ui-text", { tone: "danger" }, [w.t("historyFailed", { reason: this.error })]));
     if (this.error !== null && this.commits.length === 0) return out;

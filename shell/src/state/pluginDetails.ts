@@ -7,7 +7,8 @@ import { RpcFailure } from "../api/rpc";
 import { connection, messageOf } from "./client";
 import { createPromiseCache } from "./promiseCache";
 import { installsOf, reloadsOf } from "./reloadCount";
-import { failureOf, imageDataUrl, type DetailsFailure } from "./storePage";
+import { imageDataUrl } from "../plugins/imageData";
+import { failureOf, type DetailsFailure } from "./storePage";
 
 export type DetailsState =
   | { status: "loading" }

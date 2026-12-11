@@ -58,5 +58,6 @@ export function chooser(w: Words, view: ChooserView, choose: (c: Choice) => void
       body.push(groupNode(w, g, columns, choose));
     }
   }
-  return el("ui-popover", { open: true, anchor: view.anchor, placement: "bottom-start", label }, [el("ui-stack", { gap: 3, pad: 2 }, [el("ui-heading", { level: 3, size: "small" }, [label]), ...body])], { close });
+  // The header pads itself; the groups sit in the padded body under it.
+  return el("ui-popover", { open: true, anchor: view.anchor, placement: "bottom-start", label }, [el("ui-page-header", { title: label, icon: "plus" }), el("ui-stack", { gap: 3, pad: 2 }, body)], { close });
 }

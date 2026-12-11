@@ -15,6 +15,7 @@ use crate::edit::{self, Planned};
 use crate::editor;
 use crate::extend::{self, Extensions, NoContributors, Slots};
 use crate::find;
+use crate::image;
 use crate::limits::{Limits, OnDiskChange};
 use crate::links;
 use crate::proposals::{self, Proposals};
@@ -95,13 +96,15 @@ impl Files {
         }
     }
 
-    /// Runs a handler; `None` for a name that is none.
-    fn dispatch(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Option<Result<Value, String>> {
+    /// Runs a handler; `None` for a name that is none. Most fail with a message alone; `file.image`
+    /// adds the reason a view acts on (`too-large`, `not-image`).
+    fn dispatch(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Option<Result<Value, RpcError>> {
         let started = Instant::now();
         let (ws, limits) = (&self.ws, &self.limits);
         let result = match method {
             "tree.list" => browse::list(ws, limits, params),
             "file.info" => browse::info(ws, limits, params),
+            "file.image" => return Some(image::image(ws, params)),
             "editor.open" => editor::open(ws, limits, &self.bases, params),
             "editor.changes" => editor::changes(ws, limits, &self.bases, params),
             "editor.version" => editor::version(ws, params),
@@ -189,7 +192,7 @@ impl Files {
             },
             _ => return None,
         };
-        Some(result)
+        Some(result.map_err(RpcError::from))
     }
 
     /// After a call of the extensions: the view asks every slot again when their plugins changed.
@@ -298,7 +301,7 @@ impl Plugin for Files {
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
         let answer = self.dispatch(method, params, out);
         self.flush_links(out);
-        answer.ok_or_else(|| RpcError::no_method(method))?.map_err(RpcError::from)
+        answer.ok_or_else(|| RpcError::no_method(method))?
     }
 
     /// Takes Papote's resolved settings.

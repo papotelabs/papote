@@ -1,5 +1,5 @@
 // The left side of the Runner tab: the scripts as a virtual `ui-list`, each row with its state
-// and ▶ / ■, under **Scripts** and **New script**. Several rows can be selected (Ctrl- and
+// and ▶ / ■, under its `ui-page-header` (**Scripts**, where they are kept, **New script**). Several rows can be selected (Ctrl- and
 // Shift-click, Shift-arrows, Ctrl+A); a right-click, the Menu key or Shift+F10 asks the tab for
 // its menu (menu.ts), and Delete for the deletion of what is selected. The tab owns the selection:
 // this draws it, and sends the list only what changed.
@@ -67,15 +67,11 @@ export class ScriptList {
     this.rows.attach(this.list);
     const note = el("ui-stack", { gap: 0 }, []);
     this.note = new Place(note);
-    this.node = el("ui-stack", { gap: 2, pad: 3 }, [
-      el("ui-row", { justify: "between", align: "center", gap: 2 }, [
-        el("ui-heading", { level: 2 }, [w.t("scripts")]),
-        el("ui-button", { size: "small", icon: "plus" }, [w.t("newScript")], { press: () => hooks.newScript() }),
-      ]),
-      note,
-      this.list,
-      el("ui-text", { size: "small", emphasis: "low" }, [w.t("keptIn", { path: hooks.listing()?.path ?? "" })]),
+    const items = [{ key: "new", label: w.t("newScript"), icon: "plus" }];
+    const head = el("ui-page-header", { title: w.t("scripts"), meta: w.t("keptIn", { path: hooks.listing()?.path ?? "" }) }, [
+      el("ui-page-toolbar", { label: w.t("actions.list"), overflowLabel: w.t("moreActions"), items }, [], { press: () => hooks.newScript() }),
     ]);
+    this.node = el("ui-stack", { gap: 0 }, [head, el("ui-stack", { gap: 2, pad: 3 }, [note, this.list])]);
   }
 
   /** Sends what changed: the rows, when what they show did, and the selection, when it is not `selected`. */

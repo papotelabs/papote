@@ -1,6 +1,7 @@
 // The wand the shell adds to a plugin node naming a `menu` place (a `ui-stack`, a `ui-row`, a list's
-// row), with its `menuContext`: no prop of its own. It goes at the end of the node, or at the end of
-// a `wandSlot` row or stack inside it (wandSlots.ts); the node's right-click is not moved.
+// row, a `ui-page-header`), with its `menuContext`: no prop of its own. It goes at the end of the node
+// (a header's title row), or at the end of a `wandSlot` row or stack inside it (wandSlots.ts); the
+// node's right-click is not moved.
 
 import { Show, createComputed, createMemo, onCleanup, useContext, type JSX } from "solid-js";
 import { textOf } from "../../plugins/components";
@@ -54,13 +55,23 @@ export function WandHosted(props: {
   return (
     <>
       <WandHostContext.Provider value={host}>{props.children}</WandHostContext.Provider>
-      <Show when={!host.claimed()}>
-        <NodeWand ctx={props.ctx} menu={props.menu} menuContext={props.menuContext} inRow={host.inRow()} />
-      </Show>
+      <HostWand ctx={props.ctx} host={host} />
       <Show when={flag(props.wandSlot)}>
         <SlotWand ctx={props.ctx} from={parent} />
       </Show>
     </>
+  );
+}
+
+/**
+ * A host's own wand, for a node that draws it somewhere of its choosing (a page header: at the end
+ * of its title row) rather than after its children: none while a `wandSlot` inside claimed it.
+ */
+export function HostWand(props: { ctx: Ctx; host: WandHost }) {
+  return (
+    <Show when={!props.host.claimed()}>
+      <NodeWand ctx={props.ctx} menu={props.host.menu()} menuContext={props.host.menuContext()} inRow={props.host.inRow()} />
+    </Show>
   );
 }
 

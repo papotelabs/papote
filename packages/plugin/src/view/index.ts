@@ -54,6 +54,7 @@ export type * from "../list.js";
 export type * from "../display.js";
 export * from "../chart.js";
 export * from "../navigation.js";
+export type * from "../pageHeader.js";
 export * from "../forms.js";
 export * from "../meter.js";
 export * from "../data.js";

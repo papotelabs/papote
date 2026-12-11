@@ -122,6 +122,29 @@ export function toolbarFit(items: readonly Fittable[], available: number, moreWi
   return inBar;
 }
 
+/** A toolbar's widths in px: `full` with every entry it may show drawn, `least` once all it can fold is folded. */
+export interface ToolbarSize {
+  full: number;
+  least: number;
+}
+
+/**
+ * The room a toolbar wants (`full`: every entry but the `menu` ones, and the overflow button when
+ * there are any) and the least it can do with (`always` entries, and the overflow button when any
+ * entry may go to the menu), each rounded up and one px more, so a bar given exactly `full` keeps
+ * everything (layout rounds widths). No entry: both 0.
+ */
+export function toolbarSize(items: readonly Fittable[], moreWidth: number, gap: number): ToolbarSize {
+  if (items.length === 0) return { full: 0, least: 0 };
+  const row = (widths: number[]) => Math.ceil(widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1)) + 1;
+  const shown = items.filter((i) => i.show !== "menu").map((i) => i.width);
+  const kept = items.filter((i) => i.show === "always").map((i) => i.width);
+  return {
+    full: row(items.some((i) => i.show === "menu") ? [...shown, moreWidth] : shown),
+    least: row(items.some((i) => i.show !== "always") ? [...kept, moreWidth] : kept),
+  };
+}
+
 /**
  * How many steps of a breadcrumb to draw, counted from the last: the last always, then the ones
  * before it while they fit beside the `…` button (`moreWidth`) that stands for the folded ones.

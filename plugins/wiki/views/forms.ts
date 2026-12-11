@@ -90,11 +90,11 @@ function buttons(w: Words, confirm: string, on: FormActions): ElementNode {
 /** New page: Name, Folder, Description, Add page and Cancel; the text is written in Files. */
 export function newPageForm(w: Words, form: PageForm, folders: readonly string[], on: FormActions): ElementNode {
   return el("ui-panel", { label: w.t("newPage") }, [
+    el("ui-page-header", { title: w.t("newPage"), icon: "file-plus" }),
     el(
       "ui-stack",
       { gap: 2, pad: 3, keys: ["Escape"] },
       [
-        el("ui-heading", { level: 2 }, [w.t("newPage")]),
         field(form, "name", w.t("name"), on),
         folderField(w, form, folders, on),
         area(form, "description", w.t("description"), on),

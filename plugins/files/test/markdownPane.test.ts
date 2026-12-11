@@ -106,23 +106,19 @@ describe("a Markdown file in the Files tab", () => {
     expect([has("ui-code-editor"), has("ui-heading"), button(s.t("save"))]).toEqual([false, false, undefined]);
   });
 
-  it("keeps the name alone on the left of the inset head row, Save, the switch and Refresh at the right end", async () => {
+  it("names the file in its page header, with Copy path, Save and the switch in its toolbar and Refresh as its action", async () => {
     await open(["README.md"]);
-    const head = shell.find("ui-row", (n) => n.props.justify === "between");
-    expect(head.props).toMatchObject({ padInline: 3, padBlock: 2, wrap: true });
-    const [nameBox, rightId] = head.children;
-    expect(head.children).toHaveLength(2);
-    expect(shell.text(shell.find("ui-stack", (n) => n.id === nameBox))).toContain("README.md");
-    const right = shell.find("ui-row", (n) => n.id === rightId);
-    expect(right.children).toHaveLength(3);
+    const header = shell.find("ui-page-header", (n) => n.props.icon === undefined);
+    expect(header.props).toMatchObject({ title: "README.md", truncate: "middle" });
+    const toolbar = shell.find("ui-page-toolbar", (n) => header.children.includes(n.id));
+    expect(toolbar.props).toMatchObject({ label: s.t("fileActions"), items: [{ key: "refresh", label: s.t("refreshFile"), iconOnly: true }] });
+    expect(toolbar.children).toHaveLength(3);
     const tagsIn = (id: string | undefined) =>
-      [...shell.walk(id ?? "~")].map((n) => n.tag).filter((tag) => tag === "ui-button" || tag === "ui-segmented" || tag === "ui-icon-button");
-    expect(tagsIn(right.children[0])).toEqual([]);
-    expect(tagsIn(right.children[1])).toEqual(["ui-segmented"]);
-    expect(tagsIn(right.children[2])).toEqual(["ui-icon-button"]);
+      [...shell.walk(id ?? "~")].map((n) => n.tag).filter((tag) => tag === "ui-copy-button" || tag === "ui-button" || tag === "ui-segmented" || tag === "ui-icon-button");
+    const [copyBox, saveBox, switchBox] = toolbar.children;
+    expect([tagsIn(copyBox), tagsIn(saveBox), tagsIn(switchBox)]).toEqual([["ui-copy-button"], [], ["ui-segmented"]]);
     await pick("text");
-    expect([tagsIn(right.children[0]), tagsIn(right.children[1]), tagsIn(right.children[2])]).toEqual([["ui-button"], ["ui-segmented"], ["ui-icon-button"]]);
-    expect([...shell.walk(nameBox)].some((n) => n.tag === "ui-button")).toBe(false);
+    expect([tagsIn(copyBox), tagsIn(saveBox), tagsIn(switchBox)]).toEqual([["ui-copy-button"], ["ui-button"], ["ui-segmented"]]);
     await pick("rendered");
     const padded = () => shell.all("ui-stack").filter((n) => n.props.padInline !== undefined || n.props.pad !== undefined);
     const inside = (tag: string) => padded().some((box) => [...shell.walk(box.id)].some((n) => n.tag === tag));
@@ -134,9 +130,8 @@ describe("a Markdown file in the Files tab", () => {
   it("has no switch for another file", async () => {
     await open(["src", "main.rs"]);
     expect([has("ui-segmented"), has("ui-markdown"), has("ui-code-editor")]).toEqual([false, false, true]);
-    const head = shell.find("ui-row", (n) => n.props.justify === "between");
-    const right = shell.find("ui-row", (n) => n.id === head.children[1]);
-    expect([...shell.walk(right.id)].filter((n) => n.tag === "ui-button").map((n) => shell.text(n))).toEqual([s.t("save")]);
+    const toolbar = shell.find("ui-page-toolbar", (n) => n.props.label === s.t("fileActions"));
+    expect([...shell.walk(toolbar.id)].filter((n) => n.tag === "ui-button").map((n) => shell.text(n))).toEqual([s.t("save")]);
   });
 
   it("switches to Text and back, closing the clean document before its editor goes", async () => {
@@ -160,7 +155,7 @@ describe("a Markdown file in the Files tab", () => {
     expect(closed()).toEqual([]);
     expect(markdown().props.text).toBe(texts["README.md"]);
     expect(shell.all("ui-text").some((n) => shell.text(n) === s.t("renderedUnsaved"))).toBe(true);
-    expect(shell.all("ui-badge").some((n) => shell.text(n) === s.t("unsaved"))).toBe(true);
+    expect(shell.find("ui-page-header", (n) => n.props.icon === undefined).props.badge).toEqual({ label: s.t("unsaved"), tone: "warning" });
     await pick("text");
     expect(editor().props.doc).toBe("README.md");
     expect(button(s.t("save"))?.props.disabled).toBe(false);

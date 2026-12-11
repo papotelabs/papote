@@ -3,6 +3,8 @@
 //! and what the tab needs to know of a file before it opens it.
 
 use crate::ignore::{Gitignores, Rule};
+use crate::image;
+use crate::index;
 use crate::limits::Limits;
 use crate::workspace::{Workspace, binary_type, head, io_error, is_binary};
 use papote_plugin_sdk::Args;
@@ -103,6 +105,8 @@ fn prefixes(rel: &str) -> impl Iterator<Item = &str> {
 
 /// `file.info { path }`: its size, whether it is binary (decision 6) and of what type, and
 /// whether it passes `maxOpenMB` (decision 1), so the tab knows what to draw before it opens it.
+/// An image (from its first bytes, an SVG too) adds `image: true`, `mime`, and `version` when
+/// within [`image::MAX_IMAGE_BYTES`].
 /// A folder answers `{ path, dir: true }` (a `file:` link may name one: the tab reveals it).
 pub fn info(ws: &Workspace, limits: &Limits, params: &Value) -> Result<Value, String> {
     let args = Args::new(params);
@@ -124,6 +128,15 @@ pub fn info(ws: &Workspace, limits: &Limits, params: &Value) -> Result<Value, St
     });
     if binary {
         answer["type"] = json!(binary_type(&first, &t.abs));
+    }
+    // An image the tab previews (`file.image`): its type, and its version for `ui-image`'s `rev`
+    // while it is small enough to preview (no whole read of a file that is not shown).
+    if let Some(mime) = image::mime_of(&first) {
+        answer["image"] = json!(true);
+        answer["mime"] = json!(mime);
+        if meta.len() <= image::MAX_IMAGE_BYTES {
+            answer["version"] = json!(index::index(&t.abs).map_err(|e| io_error(rel, &e))?.version);
+        }
     }
     Ok(answer)
 }

@@ -39,9 +39,7 @@ describe("the header", () => {
   it("names the server, the computer and its addresses", async () => {
     await start();
     const text = shell.text();
-    expect(text).toContain("running");
-    expect(text).toContain("papote-server");
-    expect(text).toContain("v0.9.0");
+    expect(shell.one("ui-page-header", { icon: "activity" }).props).toMatchObject({ title: "papote-server", badge: { label: "running", tone: "success" }, meta: "v0.9.0" });
     expect(text).toContain("PID 18244");
     expect(text).toContain("up 3 days 4 hr 12 min");
     expect(text).toContain("3 processes");

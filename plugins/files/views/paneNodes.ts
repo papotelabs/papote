@@ -1,10 +1,13 @@
-// The pure drawings of the file pane (filePane.ts): what the body shows besides the editor and the
-// rendered document, the head with its marks, and the Text | Rendered options. They read their
-// arguments only, so the pane keeps the state and these draw it.
+// The pure drawings of the file pane (filePane.ts): what the body shows besides the editor, the
+// rendered document and the image (an image too large to preview says so under the binary line),
+// the header's mark, the switch's options (Text | Rendered, Code | Preview for an SVG) and the
+// line over a view of the saved file. They read their arguments only, so the pane keeps the state
+// and these draw it.
 
-import { el, type ElementNode } from "@papote/plugin/view";
+import { MAX_IMAGE_BYTES } from "@papote/plugin";
+import { el, type ElementNode, type PageHeaderBadge } from "@papote/plugin/view";
 import { edged } from "./box.ts";
-import type { FileInfo } from "../shared/types.ts";
+import { isImageTooLarge, type FileInfo } from "../shared/types.ts";
 import type { Mode } from "./mode.ts";
 import type { Strings } from "./strings.ts";
 
@@ -15,6 +18,8 @@ export type Body =
   | { kind: "editor" }
   /** A Markdown file drawn; `text` null while it loads. */
   | { kind: "rendered"; text: string | null }
+  /** An image previewed (imagePreview.ts): a raster image, or an SVG shown as Preview. */
+  | { kind: "image" }
   | { kind: "failed"; reason: string };
 
 /** The body that is a line of text or a spinner: every state but the editor and the rendered document. */
@@ -23,8 +28,11 @@ export function messageNode(s: Strings, path: string | null, b: Body): ElementNo
   switch (b.kind) {
     case "loading":
       return edged(el("ui-spinner", { label: s.t("loading") }));
-    case "binary":
-      return edged(el("ui-text", {}, [b.info.type ? s.t("binary", { type: b.info.type, size: s.size(b.info.size) }) : s.t("binaryNoType", { size: s.size(b.info.size) })]));
+    case "binary": {
+      const line = el("ui-text", {}, [b.info.type ? s.t("binary", { type: b.info.type, size: s.size(b.info.size) }) : s.t("binaryNoType", { size: s.size(b.info.size) })]);
+      if (!isImageTooLarge(b.info)) return edged(line);
+      return edged(el("ui-stack", { gap: 1 }, [line, el("ui-text", { emphasis: "low" }, [s.t("imageTooLarge", { limit: s.size(MAX_IMAGE_BYTES) })])]));
+    }
     case "too-large":
       return edged(el("ui-text", {}, [s.t("tooLarge", { size: s.size(b.info.size), limit: s.megabytes(b.info.maxOpenMB) })]));
     case "failed":
@@ -32,25 +40,33 @@ export function messageNode(s: Strings, path: string | null, b: Body): ElementNo
     case "rendered":
       return b.text === null ? edged(el("ui-spinner", { label: s.t("loading") })) : null;
     case "editor":
+    case "image":
       return null;
   }
 }
 
-/** The path with its marks: read-only and unsaved. */
-export function headNode(s: Strings, path: string, readOnly: boolean, dirty: boolean): ElementNode {
-  const marks: ElementNode[] = [];
-  if (readOnly) marks.push(el("ui-badge", { icon: "lock" }, [s.t("readOnly")]));
-  if (dirty) marks.push(el("ui-badge", { tone: "warning" }, [s.t("unsaved")]));
-  return el("ui-row", { gap: 2, align: "center", wrap: true }, [
-    el("ui-text", {}, [path]),
-    el("ui-copy-button", { text: path, copyLabel: s.t("copyPath"), copiedLabel: s.t("pathCopied"), size: "small" }),
-    ...marks,
-  ]);
+/** A body the switch moves between: the editor, a rendered document, an SVG's preview. */
+export const switchable = (b: Body): boolean => b.kind === "editor" || b.kind === "rendered" || b.kind === "image";
+
+/** The line over a file shown as last saved while it has unsaved edits (Rendered, an SVG's Preview); none otherwise. */
+export function unsavedNote(s: Strings, b: Body): ElementNode | null {
+  if (b.kind !== "rendered" && b.kind !== "image") return null;
+  return el("ui-text", { tone: "warning" }, [s.t(b.kind === "image" ? "previewUnsaved" : "renderedUnsaved")]);
 }
 
-export function modeOptions(s: Strings): { value: Mode; label: string }[] {
+/** The file's mark, the header's badge: Unsaved, else Read-only, else none. */
+export function markOf(s: Strings, readOnly: boolean, dirty: boolean): PageHeaderBadge | null {
+  if (dirty) return { label: s.t("unsaved"), tone: "warning" };
+  return readOnly ? { label: s.t("readOnly") } : null;
+}
+
+/** The switch's options: Text | Rendered for Markdown, Code | Preview for an SVG (`svg`). */
+export function modeOptions(s: Strings, svg = false): { value: Mode; label: string }[] {
   return [
-    { value: "text", label: s.t("modeText") },
-    { value: "rendered", label: s.t("modeRendered") },
+    { value: "text", label: s.t(svg ? "modeCode" : "modeText") },
+    { value: "rendered", label: s.t(svg ? "modePreview" : "modeRendered") },
   ];
 }
+
+/** The switch's name. */
+export const modeLabel = (s: Strings, svg: boolean): string => s.t(svg ? "svgModeLabel" : "modeLabel");

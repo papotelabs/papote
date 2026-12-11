@@ -110,6 +110,7 @@ describe("a file's blame", () => {
     await startTab(b, ["b.txt"], { view: "blame" });
     const node = shell.one("ui-blame");
     expect(node.props.text).toBe("one\ntwo\nthree\n");
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "b.txt", truncate: "middle", meta: "Blame" });
     expect(node.props.rows).toEqual([
       { from: 1, to: 2, hash: hash(2), author: "Ada", at: Date.parse("2026-11-20T10:00:00+01:00"), summary: "Second" },
       { from: 3, to: 3, hash: "", tone: "warning" },
@@ -147,7 +148,7 @@ describe("a file's blame", () => {
   it("is a button of the diff, and says a file git does not know", async () => {
     const b = backend();
     await startTab(b, ["b.txt"], { side: "unstaged" });
-    const bar = shell.one("ui-toolbar", { label: "File actions" });
+    const bar = shell.one("ui-page-toolbar", { label: "File actions" });
     expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["editor", "blame", "refresh"]);
     await act(bar, "press", { key: "blame" });
     expect(shell.sent("navigate").at(-1)).toMatchObject({ route: expect.stringContaining("view=blame") });
@@ -161,7 +162,7 @@ describe("a file's blame", () => {
     const b = backend();
     b.files.set("untracked:new.txt", fileDiff("new.txt", { side: "untracked", a: { ref: "empty", path: "new.txt", size: 0 }, b: { ref: "worktree", path: "new.txt", size: 3 } }));
     await startTab(b, ["new.txt"], { side: "untracked" });
-    const bar = shell.one("ui-toolbar", { label: "File actions" });
+    const bar = shell.one("ui-page-toolbar", { label: "File actions" });
     expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["editor", "refresh"]);
   });
 });
@@ -178,7 +179,7 @@ describe("a conflict", () => {
     expect(shell.one("ui-conflict").props).toMatchObject({ path: "a.txt", text: MARKED });
     expect(shell.all("ui-diff")).toEqual([]);
     expect(shell.one("ui-button", { disabled: true }).props.tone).toBe("primary");
-    const bar = shell.one("ui-toolbar", { label: "File actions" });
+    const bar = shell.one("ui-page-toolbar", { label: "File actions" });
     expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["diff", "editor", "refresh"]);
     await act(bar, "press", { key: "diff" });
     expect(shell.sent("navigate").at(-1)).toMatchObject({ route: expect.stringContaining("view=diff") });
@@ -186,7 +187,7 @@ describe("a conflict", () => {
     await shell.settle();
     expect(shell.all("ui-conflict")).toEqual([]);
     expect(shell.one("ui-diff").props.a).toMatchObject({ args: { ref: "head" } });
-    expect((shell.one("ui-toolbar").props.items as { key: string }[]).map((i) => i.key)).toContain("resolve");
+    expect((shell.one("ui-page-toolbar").props.items as { key: string }[]).map((i) => i.key)).toContain("resolve");
   });
 
   it("writes the text once every conflict has a choice, and stages only on Mark as resolved", async () => {

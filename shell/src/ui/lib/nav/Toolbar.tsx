@@ -4,14 +4,14 @@
 // `pressed` is a toggle. One tab stop: the arrows, Home and End move along the entries drawn and
 // the overflow button (WAI-ARIA toolbar pattern). Looks and arithmetic: navModel.ts.
 
-import { For, Show, createEffect, createSignal, on, splitProps } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, splitProps, type JSX } from "solid-js";
 import type { ToolbarItem } from "@papote/plugin";
 import { Button, IconButton } from "../Button";
 import { Menu, MenuDivider, MenuItem } from "../Menu";
-import { classes, type Native } from "../native";
+import { classes, cx, type Native } from "../native";
 import { moveIndex } from "../roving";
 import { createFitMeasure, PROBE } from "./fitMeasure";
-import { labelShown, toolbarFit } from "./navModel";
+import { labelShown, toolbarFit, toolbarSize, type ToolbarSize } from "./navModel";
 import { navWords } from "./navStrings";
 
 /** The space between two entries, in px (`gap-1`). */
@@ -30,11 +30,33 @@ export interface ToolbarProps extends Native<HTMLElement> {
   /** The overflow button's accessible name and tooltip. */
   overflowLabel?: string;
   onPress?: (key: string) => void;
+  /**
+   * Sized by its entries (a page toolbar's actions): it starts at the least it can do with, grows
+   * before its neighbours up to the room every entry wants, and never shrinks below the least, so a
+   * row that wraps keeps it whole. Without it the bar takes the room its row gives it.
+   */
+  sized?: boolean;
+  /** Told the bar's widths once measured, and whenever they change. */
+  onSize?: (size: ToolbarSize) => void;
 }
 
+/** A `sized` bar: least as its basis and floor, the room every entry wants as its ceiling (`--bar-*`, set once measured). */
+const SIZED = "flex-[1000_1_var(--bar-least,auto)] min-inline-[var(--bar-least,0px)] max-inline-[var(--bar-full,none)]";
+
 export function Toolbar(props: ToolbarProps) {
-  const [own, rest] = splitProps(props, ["label", "items", "overflowLabel", "onPress", "class"]);
+  const [own, rest] = splitProps(props, ["label", "items", "overflowLabel", "onPress", "class", "sized", "onSize"]);
   const fit = createFitMeasure();
+  /** The bar's widths, once the probe has measured every entry. */
+  const size = createMemo((): ToolbarSize | undefined => {
+    const w = fit.widths();
+    if (w.length !== own.items.length + 1) return undefined;
+    return toolbarSize(own.items.map((i, k) => ({ show: i.show ?? "always", width: w[k] ?? 0 })), w[own.items.length] ?? 0, GAP_PX);
+  }, undefined, { equals: (a, b) => a?.full === b?.full && a?.least === b?.least });
+  createEffect(() => { const s = size(); if (s !== undefined) own.onSize?.(s); });
+  const sizedStyle = (): JSX.CSSProperties | undefined => {
+    const s = size();
+    return own.sized === true && s !== undefined ? { "--bar-least": `${s.least}px`, "--bar-full": `${s.full}px` } : undefined;
+  };
   const [open, setOpen] = createSignal(false);
   const [more, setMore] = createSignal<HTMLElement>();
   // New entries are measured again; a label that changes width is caught by the probe's observer.
@@ -114,7 +136,8 @@ export function Toolbar(props: ToolbarProps) {
       {...rest}
       role="toolbar"
       aria-label={own.label}
-      class={classes("ui-toolbar relative flex min-inline-0 flex-1 items-center gap-1 overflow-hidden", own.class)}
+      class={classes(cx("ui-toolbar relative flex items-center gap-1 overflow-hidden", own.sized === true ? SIZED : "min-inline-0 flex-1"), own.class)}
+      style={sizedStyle()}
       // The caller's `ref` is in `rest`: the spread hands it the element.
       ref={(el) => { root = el; fit.bar(el); }}
       onKeyDown={onKeyDown}

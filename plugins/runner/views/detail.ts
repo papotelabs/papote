@@ -1,12 +1,13 @@
 // The right side of the Runner tab for the selected script (wiki: Runner plugin, The Runner tab):
-// its head (name, state, Start / Stop / Restart, Edit, Delete, then the command, folder and run),
+// its `ui-page-header` (name; state, command, folder and run as facts; Start / Stop / Restart,
+// Edit, Delete as actions),
 // the Run and History tabs, a failed run's banner (the mockup's `failed` page), and what Run or
 // History holds: **Needs your OK** (the exact command, folder and environment, or the old and new
 // lines, with **Allow** and **Edit first**), a script that cannot run, one never run, or the run's
 // log, which the tab places itself (runLog.ts) so a redraw of the head never draws it again. Each
 // builder takes what it shows and its actions.
 
-import { el, type Child, type ElementNode } from "@papote/plugin/view";
+import { el, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import { findQuery, type TailLine } from "./logModel.ts";
 import { changes, isLive, shownOf, visible, type Approved, type Change, type Entry, type EnvVar, type Run, type SavedBy, type ValidScript } from "./model.ts";
 import { stateBadge } from "./rows.ts";
@@ -48,40 +49,45 @@ export interface DetailActions {
   find(query: string): void;
 }
 
-function runButtons(e: Entry, s: DetailState, a: DetailActions, w: Strings): Child[] {
+/** Start, or Restart and Stop while a run is live: the head's first actions. */
+function runItems(e: Entry, s: DetailState, w: Strings): ToolbarItem[] {
   if (!e.valid) return [];
-  const name = e.name;
   if (isLive(e.run)) {
-    const id = e.run?.id ?? "";
     const stopping = e.run?.state === "stopping";
-    const restart = el("ui-button", { size: "small", icon: "rotate-cw", disabled: s.busy || stopping }, [w.t("restart")], { press: () => a.restart(name) });
-    const stop = el("ui-button", { size: "small", icon: "square", disabled: s.busy || stopping }, [w.t("stop")], { press: () => a.stop(id, name) });
-    return [restart, el("ui-tooltip", { for: restart.id, text: w.t("restart.hint") }), stop, el("ui-tooltip", { for: stop.id, text: w.t("stop.hint") })];
+    return [
+      { key: "restart", label: w.t("restart"), icon: "rotate-cw", disabled: s.busy || stopping },
+      { key: "stop", label: w.t("stop"), icon: "square", disabled: s.busy || stopping },
+    ];
   }
-  const start = el("ui-button", { size: "small", icon: "play", tone: e.needsOk ? "neutral" : "primary", disabled: s.busy || e.needsOk }, [w.t("start")], { press: () => a.start(name) });
-  return e.needsOk ? [start, el("ui-tooltip", { for: start.id, text: w.t("start.needsOk") })] : [start];
+  return [{ key: "start", label: w.t("start"), icon: "play", tone: e.needsOk ? "neutral" : "primary", disabled: s.busy || e.needsOk }];
 }
 
+/** The page's header: the name, the state and the facts, Start / Stop / Restart, Edit and Delete. */
 function head(s: DetailState, a: DetailActions, w: Strings, now: number): ElementNode {
   const e = s.entry;
   const name = e.name ?? w.t("invalid.unnamed");
-  const editable = e.name !== null;
-  return el("ui-row", { justify: "between", align: "center", wrap: true, gap: 2 }, [
-    el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-heading", { level: 2 }, [name]), stateBadge(e, w, now)]),
-    el("ui-row", { gap: 2, align: "center", wrap: true }, [
-      ...runButtons(e, s, a, w),
-      ...(editable
-        ? [
-            el("ui-icon-button", { icon: "pencil", label: w.t("edit.named", { name }), size: "small", disabled: s.busy }, [], { press: () => a.edit(e) }),
-            el("ui-icon-button", { icon: "trash-2", label: w.t("delete.named", { name }), size: "small", tone: "danger", disabled: s.busy }, [], { press: () => a.askDelete(e) }),
-          ]
-        : []),
-    ]),
-  ]);
+  const items = runItems(e, s, w);
+  if (e.name !== null) {
+    items.push(
+      { key: "edit", label: w.t("edit.named", { name }), icon: "pencil", iconOnly: true, disabled: s.busy, show: "auto" },
+      { key: "delete", label: w.t("delete.named", { name }), icon: "trash-2", iconOnly: true, danger: true, disabled: s.busy, show: "auto" },
+    );
+  }
+  const press = (key: string) => {
+    const run = e.run;
+    if (key === "start" && e.name !== null) a.start(e.name);
+    else if (key === "restart" && e.name !== null) a.restart(e.name);
+    else if (key === "stop" && e.name !== null) a.stop(run?.id ?? "", e.name);
+    else if (key === "edit") a.edit(e);
+    else if (key === "delete") a.askDelete(e);
+  };
+  const children: ElementNode[] = [el("ui-page-meta", {}, [stateBadge(e, w, now), ...meta(s, w, now)])];
+  if (items.length > 0) children.push(el("ui-page-toolbar", { label: w.t("actions.named", { name }), overflowLabel: w.t("moreActions"), items }, [], { press: ({ key }) => press(key) }));
+  return el("ui-page-header", { title: name }, children);
 }
 
 /** The facts under the name: the command, its folder, and the live or last run. */
-function meta(s: DetailState, w: Strings, now: number): ElementNode {
+function meta(s: DetailState, w: Strings, now: number): Child[] {
   const e = s.entry;
   const facts: Child[] = [];
   if (e.valid) {
@@ -90,7 +96,7 @@ function meta(s: DetailState, w: Strings, now: number): ElementNode {
   }
   if (e.valid && e.needsOk) facts.push(el("ui-text", { size: "small", emphasis: "low" }, [approvalText(s, e, w, now)]));
   else if (e.run) facts.push(...runFacts(e.run, w, now));
-  return el("ui-row", { gap: 3, align: "center", wrap: true }, facts);
+  return facts;
 }
 
 /** Why the script waits for an OK, as one line. */
@@ -278,18 +284,20 @@ export function deleteDialog(entries: readonly Entry[], path: string, a: Pick<De
   );
 }
 
-/** The selected script's right side above what Run or History holds: the head, the tabs, a failure. */
-export function detail(s: DetailState, a: DetailActions, w: Strings, now: number): ElementNode {
+/**
+ * The selected script's right side above what Run or History holds: the header, then `notes`
+ * (what the tab says of a failed action), the tabs and a failure.
+ */
+export function detail(s: DetailState, a: DetailActions, w: Strings, now: number, notes: ElementNode[] = []): ElementNode {
   const shown = shownOf(s.entry);
   const run = loggedRun(s);
   const warn = (text: string) => el("ui-text", { size: "small", tone: "warning" }, [text]);
-  return el("ui-stack", { gap: 3, pad: 4 }, [
-    head(s, a, w, now),
-    meta(s, w, now),
+  const body: Child[] = [
     ...noteView(s, a, w),
     ...(s.runsProblem ? [warn(w.t("runsProblem", { reason: s.runsProblem }))] : []),
     ...(shown === "invalid" ? [] : [viewTabs(s, a, w)]),
     ...(run?.state === "failed" ? [failure(s, run, a, w)] : []),
     ...(run && s.logProblem ? [warn(s.logProblem)] : []),
-  ]);
+  ];
+  return el("ui-stack", { gap: 0 }, [head(s, a, w, now), ...notes, ...(body.length > 0 ? [el("ui-stack", { gap: 3, pad: 4 }, body)] : [])]);
 }

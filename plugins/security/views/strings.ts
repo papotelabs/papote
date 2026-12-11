@@ -18,6 +18,7 @@ const EN = {
   layout: "Scanners and findings",
   scannersPane: "Scanners",
   findingsPane: "Findings",
+  findingsBar: "Findings shown",
   scannersHeading: "Scanners",
   scannersIntro: "The leak checks and the history are read when this tab opens and on Scan again.",
   scannersOutro: "A scanner that is off, running or out of date has not looked at the repository as it is now.",

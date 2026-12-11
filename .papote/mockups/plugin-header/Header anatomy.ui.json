@@ -1,0 +1,49 @@
+{"width":1000,"root":{"tag":"ui-stack","props":{"gap":4,"pad":4},"children":[
+{"tag":"ui-heading","props":{"level":2},"children":["ui-page-header: anatomy"]},
+{"tag":"ui-text","props":{"emphasis":"low","size":"small"},"children":["Full width. One 32 px control row: every control, chip and button shares the small size and the same baseline."]},
+{"tag":"ui-panel","props":{"label":"Full width"},"children":[
+ {"tag":"ui-stack","props":{"gap":2,"padInline":3,"padBlock":2},"children":[
+  {"tag":"ui-row","props":{"gap":3,"align":"center","justify":"between"},"children":[
+   {"tag":"ui-row","props":{"gap":2,"align":"center"},"children":[
+    {"tag":"ui-badge","props":{"tone":"warning"},"children":["M"]},
+    {"tag":"ui-heading","props":{"level":2,"size":"small"},"children":[".papote/wiki/project/todo-before-going-public.md"]}]},
+   {"tag":"ui-row","props":{"gap":2,"align":"center"},"children":[
+    {"tag":"ui-segmented","props":{"label":"Layout","value":"split","options":["Unified","Split"]}},
+    {"tag":"ui-chip","props":{"label":"Whitespace: All","caret":true,"size":"small"}},
+    {"tag":"ui-divider"},
+    {"tag":"ui-button","props":{"size":"small","emphasis":"low","icon":"file-pen"},"children":["Open in editor"]},
+    {"tag":"ui-button","props":{"size":"small","emphasis":"low","icon":"clock"},"children":["Blame"]},
+    {"tag":"ui-icon-button","props":{"icon":"refresh-cw","label":"Refresh","size":"small"}}]}]},
+  {"tag":"ui-row","props":{"gap":2,"align":"center","wrap":true},"children":[
+   {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Modified"]},
+   {"tag":"ui-text","props":{"size":"small","tone":"success"},"children":["+28"]},
+   {"tag":"ui-text","props":{"size":"small","tone":"danger"},"children":["−29"]}]}]},
+ {"tag":"ui-divider"}]},
+{"tag":"ui-grid","props":{"columns":3,"gap":4},"children":[
+ {"tag":"ui-grid-cell","props":{"column":1},"children":[
+  {"tag":"ui-panel","props":{"label":"Narrow (about 320 px)"},"children":[
+   {"tag":"ui-stack","props":{"gap":2,"padInline":3,"padBlock":2},"children":[
+    {"tag":"ui-row","props":{"gap":2,"align":"center","justify":"between"},"children":[
+     {"tag":"ui-row","props":{"gap":2,"align":"center"},"children":[
+      {"tag":"ui-badge","props":{"tone":"warning"},"children":["M"]},
+      {"tag":"ui-heading","props":{"level":2,"size":"small"},"children":["…/todo-before-going-public.md"]}]},
+     {"tag":"ui-icon-button","props":{"icon":"ellipsis","label":"More actions","size":"small"}}]},
+    {"tag":"ui-row","props":{"gap":2,"align":"center","wrap":true},"children":[
+     {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Modified"]},
+     {"tag":"ui-text","props":{"size":"small","tone":"success"},"children":["+28"]},
+     {"tag":"ui-text","props":{"size":"small","tone":"danger"},"children":["−29"]}]},
+    {"tag":"ui-row","props":{"gap":2,"align":"center","wrap":true},"children":[
+     {"tag":"ui-segmented","props":{"label":"Layout","value":"inline","options":["Unified","Split"]}},
+     {"tag":"ui-chip","props":{"label":"Whitespace: All","caret":true,"size":"small"}}]}]},
+   {"tag":"ui-divider"}]}]},
+ {"tag":"ui-grid-cell","props":{"column":2,"columns":2},"children":[
+  {"tag":"ui-stack","props":{"gap":2},"children":[
+   {"tag":"ui-heading","props":{"level":3,"size":"small"},"children":["Slots"]},
+   {"tag":"ui-text","props":{"size":"small"},"children":["1 · icon + status badge (optional, leading) → title (one line, ellipsis in the middle for paths, level-2 small)"]},
+   {"tag":"ui-text","props":{"size":"small"},"children":["2 · meta (optional, second line, small and quiet; wraps; facts such as “Modified +28 −29”)"]},
+   {"tag":"ui-text","props":{"size":"small"},"children":["3 · controls (view settings: segmented, compact selects with inline label; never stacked labels)"]},
+   {"tag":"ui-text","props":{"size":"small"},"children":["4 · actions (ToolbarItem list, trailing, overflow “…” when short of room)"]},
+   {"tag":"ui-text","props":{"size":"small"},"children":["5 · divider under the header, fixed 12 px padding"]},
+   {"tag":"ui-heading","props":{"level":3,"size":"small"},"children":["Narrow"]},
+   {"tag":"ui-text","props":{"size":"small"},"children":["Actions fold into “…” first, then controls drop to their own row below the meta, then the title truncates. The meta wraps."]}]}]}]}
+]}}

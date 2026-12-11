@@ -2,12 +2,37 @@
 // notice of a repository Git cannot read (wiki: Git plugin › Edge states); and how both read again
 // on Git's notices.
 
-import { el, onViewEvent, type ElementNode, type Tone } from "@papote/plugin/view";
+import { el, onViewEvent, type ElementNode, type PageHeaderProps, type Tone, type ToolbarItem } from "@papote/plugin/view";
 import type { Changes, ChangesOk } from "../shared/types.ts";
 import type { Words } from "./strings.ts";
 
-/** The branch, or "detached at …", or "no commits yet", with ahead and behind. */
-export function branchLine(w: Words, changes: ChangesOk): ElementNode {
+/** A page of the Git tab: its one header, and the body drawn under it. */
+export interface Page {
+  head: ElementNode<"ui-page-header">;
+  body: ElementNode[];
+}
+
+/** A header's toolbar: the view's controls, its actions, and what a press of one does. */
+export interface HeadBar {
+  label: string;
+  overflowLabel: string;
+  items: ToolbarItem[];
+  controls?: ElementNode[];
+  press: (key: string) => void;
+}
+
+/** The one header of a page: its title props, its facts (`ui-page-meta`) and its toolbar. */
+export function pageHead(props: PageHeaderProps, facts: ElementNode[] = [], bar?: HeadBar): ElementNode<"ui-page-header"> {
+  const children: ElementNode[] = [];
+  if (facts.length > 0) children.push(el("ui-page-meta", {}, facts));
+  if (bar && (bar.items.length > 0 || (bar.controls ?? []).length > 0)) {
+    children.push(el("ui-page-toolbar", { label: bar.label, overflowLabel: bar.overflowLabel, items: bar.items }, bar.controls ?? [], { press: ({ key }) => bar.press(key) }));
+  }
+  return el("ui-page-header", props, children);
+}
+
+/** The branch, or "detached at …", or "no commits yet", then ahead and behind: a header's facts. */
+export function branchFacts(w: Words, changes: ChangesOk): ElementNode[] {
   const name = changes.branch ?? w.t("noBranch");
   let label = w.t("branch", { branch: name });
   if (changes.unborn) label = w.t("unborn", { branch: name });
@@ -15,7 +40,12 @@ export function branchLine(w: Words, changes: ChangesOk): ElementNode {
   const parts: ElementNode[] = [el("ui-chip", { tone: changes.detached ? "warning" : "neutral" }, [label])];
   if (changes.ahead) parts.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("ahead", { count: changes.ahead })]));
   if (changes.behind) parts.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("behind", { count: changes.behind })]));
-  return el("ui-row", { gap: 1, align: "center", wrap: true }, parts);
+  return parts;
+}
+
+/** The branch line, as the Changes pane draws it. */
+export function branchLine(w: Words, changes: ChangesOk): ElementNode {
+  return el("ui-row", { gap: 1, align: "center", wrap: true }, branchFacts(w, changes));
 }
 
 /** A status letter as a badge: `M`, `A`, `UU`… */
@@ -23,10 +53,10 @@ export function letterBadge(letter: string, tone: Tone): ElementNode {
   return el("ui-badge", { tone }, [letter]);
 }
 
-/** What a status letter means, in words (`M: modified`). */
+/** What a status letter means, in words (`Modified`), shown beside its badge. */
 export function letterMeaning(w: Words, letter: string): string {
   const first = letter.length > 1 ? "U" : letter;
-  return w.t("letterLabel", { letter, meaning: w.maybe(`letter.${first}`, letter) });
+  return w.maybe(`letter.${first}`, letter);
 }
 
 /** The notice of a repository Git cannot read: what, what to do, and git's own sentence. */

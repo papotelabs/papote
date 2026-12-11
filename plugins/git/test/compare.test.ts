@@ -105,7 +105,8 @@ describe("the comparison in the Git tab", () => {
     expect(text).toContain("main … feature/x");
     expect(text).toContain("From the merge base aaaaaaa to feature/x bbbbbbb");
     expect(text).toContain("feature/x is the remote branch origin/feature/x.");
-    expect(text).toContain("3 files changed");
+    expect(shell.one("ui-page-header").props.title).toBe("Compare");
+    expect(shell.text(shell.one("ui-page-meta"))).toContain("3 files changed");
     expect(text).toContain("from src/old.rs");
     expect(text).toContain("binary");
     const links = shell.all("ui-link").map((n) => n.props.href);
@@ -122,7 +123,12 @@ describe("the comparison in the Git tab", () => {
     expect(diff.props.a).toEqual({ label: "Merge base aaaaaaa", source: "side", args: { path: "src/old.rs", ref: "commit", commit: MB } });
     expect(diff.props.b).toEqual({ label: "feature/x bbbbbbb", source: "side", args: { path: "src/new.rs", ref: "commit", commit: HEAD } });
     expect(diff.props.mode).toBe("view");
-    expect(shell.all("ui-link").map((n) => n.props.href)).toContain("papote:git?view=compare&base=main&head=feature%2Fx");
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "src/new.rs", truncate: "middle", badge: { label: "R" }, meta: "Renamed" });
+    expect(shell.text(shell.one("ui-page-meta"))).toContain("from src/old.rs");
+    const bar = shell.one("ui-page-toolbar", { label: "File actions" });
+    expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["list", "refresh"]);
+    await act(bar, "press", { key: "list" });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:git?view=compare&base=main&head=feature%2Fx" });
     await act(shell.one("ui-select", { label: "Whitespace" }), "change", { value: "ignore-all" });
     expect(b.compareCalls.at(-1)).toMatchObject({ handler: "compare.file", whitespace: "ignore-all" });
     expect(shell.one("ui-diff").props.whitespace).toBe("ignore-all");

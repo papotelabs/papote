@@ -18,7 +18,7 @@ import { installActionLabel, type Picked } from "../../state/installStrings";
 import { expiryLeftMs } from "../../state/installExpiry";
 import { expireInstall } from "../../state/pluginInstall";
 import { navigate, storeHref } from "../../state/router";
-import { imageDataUrl } from "../../state/storePage";
+import { imageDataUrl } from "../../plugins/imageData";
 import { Button, Glyph } from "../lib";
 import { BADGE_NON } from "./look";
 import { BADGE_FILE, IF_FROM, IF_PATH } from "./installLook";

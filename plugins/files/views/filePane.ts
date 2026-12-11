@@ -20,24 +20,28 @@
 // Rendered closes a clean document and keeps an unsaved one in the shell's store, as leaving the
 // file does, and Text builds a new editor on it. Save is the editor's, so it is in Text only.
 //
-// The pane is six boxes, each refilled alone: the head (path, marks), Save, the switch, the
-// notice line, the compare, the body. The editor node stays in the body while its file is shown,
-// Save and the switch while theirs are, so focus stays on them. The path is plain text, not a
-// heading: a rendered document brings its own headings, a README's `#` an h1.
+// Images (imagePreview.ts): `file.info` says a file is an image within `MAX_IMAGE_BYTES`. A
+// raster image opens as `ui-image`, which the shell feeds from `file.image`; an SVG, which is
+// text, opens in the editor with a Code | Preview switch that works as Markdown's. A change on
+// disk (the disk watch) asks `file.info` again: the image's `rev` and facts follow it.
+//
+// The pane is its header (paneHead.ts: the path and its mark; Copy path, Save, the switch;
+// Refresh), then three boxes each refilled alone: the notice line, the compare, the body. The
+// editor node stays in the body while its file is shown, so focus stays on it.
 
-import { Region, call, command, el, send, setProp, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { Region, call, command, el, send, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { AutoSave, type SaveAttempt } from "./autoSave.ts";
-import { EDITOR_SOURCE, isFileInfo, isFolderInfo } from "../shared/types.ts";
+import { EDITOR_SOURCE, isFileInfo, isFolderInfo, type PreviewInfo } from "../shared/types.ts";
 import { moved, nameOf, within, type Lines } from "./address.ts";
 import { DiskSync } from "./diskSync.ts";
 import { editorEvents, type EditorHost } from "./editorEvents.ts";
 import { EditorExtensions } from "./editorExtensions.ts";
-import { isMarkdown, linkTarget, modeFor, ModeMemory, type ModeHints } from "./markdown.ts";
-import { isMode, type Mode } from "./mode.ts";
-import { HeadMenu } from "./headMenu.ts";
-import { EDGE, HEAD } from "./inset.ts";
-import { headNode, messageNode, modeOptions, type Body } from "./paneNodes.ts";
-import { SaveButton } from "./saveButton.ts";
+import { ImagePreview, previewOf } from "./imagePreview.ts";
+import { DEFAULT_MODE, isMarkdown, linkTarget, modeFor, ModeMemory, SVG_DEFAULT_MODE, type ModeHints } from "./markdown.ts";
+import type { Mode } from "./mode.ts";
+import { EDGE } from "./inset.ts";
+import { PaneHead } from "./paneHead.ts";
+import { messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
 import { savedText } from "./savedText.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
@@ -69,32 +73,23 @@ export interface Hints extends ModeHints {
 export class FilePane {
   /** Files whose buffer has unsaved edits, kept in the shell's store. */
   readonly dirty = new Set<string>();
-  private readonly head = new Region({ gap: 2 });
-  private readonly saveButton = new SaveButton();
-  private readonly switchBox = new Region({ gap: 2 });
-  /** The Refresh button, while a file is shown (kept while it is, so its focus stays). */
-  private readonly refreshBox = new Region({ gap: 0 });
   private readonly notice = new Region({ gap: 2, ...EDGE });
   private readonly compareBox = new Region({ gap: 2 });
   /** The editor or the message; its `blur` is focus leaving the editor (auto save on focus change). */
   private readonly body = new Region({ gap: 2 }, { blur: () => this.blurred() });
-  /** The header row, the place `files.editor` of the file shown (headMenu.ts). */
-  private readonly headMenu = new HeadMenu(
-    // The file name on the left; Save, then the Text | Rendered switch, grouped at the right end.
-    el("ui-row", { gap: 2, align: "center", wrap: true, justify: "between", ...HEAD }, [
-      this.head.node,
-      el("ui-row", { gap: 1, align: "center" }, [this.saveButton.box.node, this.switchBox.node, this.refreshBox.node]),
-    ]),
-  );
+  /** The pane's header: the path, its mark, and the toolbar (Copy path, Save, the switch; Refresh). */
+  private readonly head: PaneHead;
   /** The pane's node, placed by the tab. */
-  readonly node = el("ui-stack", { gap: 2 }, [this.headMenu.row, this.notice.node, this.compareBox.node, this.body.node]);
+  readonly node: ElementNode<"ui-stack">;
   private path: string | null = null;
   private shown: Body = { kind: "none" };
   private editor: ElementNode<"ui-code-editor"> | null = null;
-  /** The Text | Rendered switch, while a Markdown file is shown. */
-  private switcher: ElementNode<"ui-segmented"> | null = null;
-  /** How the Markdown file shown is drawn; null for another file. */
+  /** How the Markdown or SVG file shown is drawn; null for another file. */
   private mode: Mode | null = null;
+  /** The file shown, while it is an image to preview (a raster image, or an SVG with its switch). */
+  private image: PreviewInfo | null = null;
+  /** The image drawn, while the body shows one. */
+  private preview: ImagePreview | null = null;
   private readonly modes = new ModeMemory();
   private readOnly = false;
   /** Files shown read-only (not UTF-8), so their tabs keep the lock while another is shown. */
@@ -128,11 +123,14 @@ export class FilePane {
 
   constructor(hooks: PaneHooks) {
     this.hooks = hooks;
+    this.head = new PaneHead(hooks.strings(), { save: () => this.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode) });
+    this.node = el("ui-stack", { gap: 2 }, [this.head.row, this.notice.node, this.compareBox.node, this.body.node]);
     this.sync = new DiskSync({
       strings: () => this.s,
       current: () => (this.shown.kind === "editor" ? this.path : null),
       editor: () => this.editor,
       redraw: () => send(...this.noticeRecords(), ...this.compareBox.fill(this.compareNode())),
+      changed: (path) => void this.imageChanged(path),
     });
     this.extensions = new EditorExtensions({ editor: () => this.editor, strings: () => this.s });
     this.host = {
@@ -184,8 +182,8 @@ export class FilePane {
    * Shows `path` (`null`: nothing) in the mode the hints ask, then applies `line` and `find` once
    * the editor is there (both need Text, which they choose for a Markdown file).
    */
-  async show(path: string | null, hints: Hints = {}): Promise<void> {
-    const refused = ["failed", "binary", "too-large"].includes(this.shown.kind); // opened again, not just hinted
+  async show(path: string | null, hints: Hints = {}, again = false): Promise<void> {
+    const refused = again || ["failed", "binary", "too-large"].includes(this.shown.kind); // opened again, not just hinted
     if (path !== null && path === this.path && !refused) {
       if (this.mode !== null) this.setMode(modeFor(hints, this.mode));
       this.apply(hints);
@@ -194,6 +192,7 @@ export class FilePane {
     this.leave();
     this.path = path;
     this.mode = null;
+    this.image = null;
     this.sync.shown(path);
     if (path === null) return this.draw({ kind: "none" });
     const ticket = ++this.ticket;
@@ -209,13 +208,21 @@ export class FilePane {
       }
       if (!isFileInfo(info)) throw new Error("the backend answered something else");
       // A file over `maxOpenMB` opens in the editor's window mode, read-only, a page at a time.
+      // A raster image opens straight as its preview; only an SVG, which is text, has the switch.
+      const image = previewOf(path, info);
+      if (image && image.mime !== "image/svg+xml") {
+        this.image = image;
+        return this.draw({ kind: "image" });
+      }
       if (info.binary) return this.draw({ kind: "binary", info });
-      if (isMarkdown(path)) {
-        this.mode = modeFor(hints, this.modes.get(path));
+      this.image = image;
+      // A Markdown file opens Rendered, an SVG as its code, unless the address or the session says otherwise.
+      if (isMarkdown(path) || this.image) {
+        this.mode = modeFor(hints, this.modes.get(path), this.image ? SVG_DEFAULT_MODE : DEFAULT_MODE);
         this.modes.set(path, this.mode);
       }
-      this.draw(this.mode === "rendered" ? { kind: "rendered", text: null } : { kind: "editor" });
-      if (this.mode === "rendered") void this.render(path);
+      this.draw(this.modeBody());
+      if (this.shown.kind === "rendered") void this.render(path);
       this.apply(hints);
     } catch (error) {
       if (ticket === this.ticket) this.draw({ kind: "failed", reason: reason(error) });
@@ -255,7 +262,7 @@ export class FilePane {
 
   /** The editor of the file shown, in Text; none for a file the editor does not show. */
   private textEditor(): ElementNode<"ui-code-editor"> | null {
-    if (this.shown.kind === "rendered") this.setMode("text");
+    if (switchable(this.shown)) this.setMode("text");
     return this.editor;
   }
 
@@ -298,11 +305,11 @@ export class FilePane {
   setMode(mode: Mode): void {
     const path = this.path;
     if (path === null || this.mode === null || mode === this.mode) return;
-    if (this.shown.kind !== "editor" && this.shown.kind !== "rendered") return;
+    if (!switchable(this.shown)) return;
     this.leave();
     this.mode = mode;
     this.modes.set(path, mode);
-    this.shown = mode === "rendered" ? { kind: "rendered", text: null } : { kind: "editor" };
+    this.shown = this.modeBody();
     this.readOnly = false;
     this.sync.shown(path);
     send(
@@ -310,17 +317,58 @@ export class FilePane {
       ...this.noticeRecords(),
       ...this.compareBox.fill(null),
       ...this.body.fill(this.bodyNode()),
-      ...(this.switcher ? [setProp(this.switcher, "value", mode)] : []),
+      ...this.head.switchValue(mode),
     );
-    if (mode === "rendered") void this.render(path);
+    if (this.shown.kind === "rendered") void this.render(path);
+    // The SVG may have changed while its code was shown: the facts follow the disk.
+    if (this.shown.kind === "image") void this.imageChanged(path);
   }
 
-  /** The words changed: draw the head, the notice and the body again (not the editor nor the document). */
+  /** A Markdown file Rendered, an SVG as its Preview (`image` set), else the editor: the body of `this.mode`. */
+  private modeBody(): Body {
+    if (this.mode !== "rendered") return { kind: "editor" };
+    return this.image ? { kind: "image" } : { kind: "rendered", text: null };
+  }
+
+  /** The words changed: draw the head, the notice and the body again (not the editor, the document nor the image). */
   relabel(): void {
-    send(...this.fillHead(true), ...this.noticeRecords(), ...this.compareBox.fill(this.compareNode()));
-    if (this.switcher) send(setProp(this.switcher, "label", this.s.t("modeLabel")), setProp(this.switcher, "options", modeOptions(this.s)));
+    send(...this.fillHead(true), ...this.head.relabelSwitch(this.image !== null, this.s), ...this.noticeRecords(), ...this.compareBox.fill(this.compareNode()));
     const b = this.shown;
-    if (b.kind !== "editor" && !(b.kind === "rendered" && b.text !== null)) send(...this.body.fill(this.bodyNode()));
+    if (b.kind === "image") send(...(this.preview?.relabel() ?? []));
+    else if (b.kind !== "editor" && !(b.kind === "rendered" && b.text !== null)) send(...this.body.fill(this.bodyNode()));
+  }
+
+  /**
+   * The image shown changed on disk, or its Preview was chosen: `file.info` again, so its `rev`
+   * and facts follow. One that is no longer an image to preview is opened again (in the editor
+   * already shown, the switch only goes).
+   */
+  private async imageChanged(path: string): Promise<void> {
+    if (this.path !== path || this.image === null) return;
+    const ticket = this.ticket;
+    let info: unknown;
+    try {
+      info = await call<unknown>("file.info", { path });
+    } catch {
+      return; // Gone or unreadable: the next look says so, as for any file shown.
+    }
+    if (ticket !== this.ticket || this.path !== path || this.image === null) return;
+    const next = isFileInfo(info) ? previewOf(path, info) : null;
+    const svg = (i: PreviewInfo) => i.mime === "image/svg+xml";
+    // Now an SVG, or no longer one: it opens again as what it is.
+    if (next !== null && svg(next) !== svg(this.image)) return void this.show(path, {}, true);
+    if (next === null) {
+      if (this.shown.kind === "image") return void this.show(path, {}, true);
+      this.image = null;
+      this.mode = null;
+      send(...this.head.switchRecords(null, false, this.s));
+      return;
+    }
+    this.image = next;
+    if (this.shown.kind === "image" && this.preview) {
+      this.sync.watch.seen(path, next.version);
+      send(...this.preview.update(next));
+    }
   }
 
   /** Loads the saved text of the Markdown file and draws it, unless the pane moved on meanwhile. */
@@ -355,6 +403,7 @@ export class FilePane {
     this.restorer.cancel();
     if (this.editor && this.path && !this.dirty.has(this.path)) command(this.editor, "doc.close");
     this.editor = null;
+    this.preview = null;
   }
 
   /** Redraws the pane; an editor still shown is left first, so no field keeps a removed node. */
@@ -364,7 +413,7 @@ export class FilePane {
     this.readOnly = false;
     send(
       ...this.fillHead(),
-      ...this.switchBox.fill(this.switchNode()),
+      ...this.head.switchRecords(switchable(body) ? this.mode : null, this.image !== null, this.s),
       ...this.noticeRecords(),
       ...this.compareBox.fill(this.compareNode()),
       ...this.body.fill(this.bodyNode()),
@@ -375,16 +424,11 @@ export class FilePane {
     send(...this.fillHead(), ...this.noticeRecords());
   }
 
-  /** Refills the head and updates Save, shown while the file is edited in Text (never the switch); `rebuild`: for new words. */
+  /** Updates the header (paneHead.ts): Save is shown while the file is edited in Text. `rebuild`: for new words. */
   private fillHead(rebuild = false): MutationRecord[] {
     const path = this.path;
-    const show = path !== null && this.shown.kind === "editor" && !this.readOnly;
-    const save = this.saveButton.records(show, path === null || !this.dirty.has(path), this.s.t("save"), () => this.save(), rebuild);
-    const s = this.s;
-    const refresh = this.refreshBox.show([path !== null, s], () =>
-      path === null ? null : el("ui-icon-button", { icon: "refresh-cw", label: s.t("refreshFile"), size: "small" }, [], { press: () => void this.refresh() }),
-    );
-    return [...this.headMenu.update(path), ...this.head.fill(this.headNode()), ...save, ...refresh];
+    const state = { path, readOnly: this.readOnly, dirty: path !== null && this.dirty.has(path), editing: this.shown.kind === "editor" };
+    return this.head.records(state, this.s, rebuild);
   }
 
   /**
@@ -399,7 +443,9 @@ export class FilePane {
     const s = this.s;
     const name = nameOf(path);
     switch (this.shown.kind) {
-      case "editor": {
+      // An image's change comes back through `imageChanged`, which fetches it again.
+      case "editor":
+      case "image": {
         const changed = await this.sync.watch.check(path);
         if (this.path !== path) return;
         // A dirty buffer's merge or clash brings its own toast (same id), so only a clean reload is said here.
@@ -419,23 +465,6 @@ export class FilePane {
       case "loading":
         return;
     }
-  }
-
-  private headNode(): ElementNode | null {
-    const path = this.path;
-    return path === null ? null : headNode(this.s, path, this.readOnly, this.dirty.has(path));
-  }
-
-  /** The Text | Rendered switch of a Markdown file shown as either; none otherwise. */
-  private switchNode(): ElementNode | null {
-    this.switcher = null;
-    if (this.mode === null || (this.shown.kind !== "editor" && this.shown.kind !== "rendered")) return null;
-    this.switcher = el("ui-segmented", { value: this.mode, label: this.s.t("modeLabel"), options: modeOptions(this.s) }, [], {
-      change: ({ value }) => {
-        if (isMode(value)) this.setMode(value);
-      },
-    });
-    return this.switcher;
   }
 
   /** The notice line; the strip of the editor shown stays while its file, words and note do, so its buttons keep the focus. */
@@ -458,8 +487,8 @@ export class FilePane {
   private noticeNode(): ElementNode | null {
     const path = this.path;
     if (path === null) return null;
-    if (this.shown.kind === "rendered") return this.dirty.has(path) ? el("ui-text", { tone: "warning" }, [this.s.t("renderedUnsaved")]) : null;
-    return this.shown.kind === "editor" ? this.sync.noteNode(path) : null;
+    if (this.shown.kind === "editor") return this.sync.noteNode(path);
+    return this.dirty.has(path) ? unsavedNote(this.s, this.shown) : null;
   }
 
   /** The compare above the editor, while one is open. */
@@ -472,7 +501,15 @@ export class FilePane {
     const b = this.shown;
     if (path !== null && b.kind === "editor") return this.editorNode(path);
     if (path !== null && b.kind === "rendered" && b.text !== null) return this.renderedNode(path, b.text);
+    if (path !== null && b.kind === "image" && this.image) return this.previewNode(path, this.image);
     return messageNode(this.s, path, b) as ElementNode;
+  }
+
+  /** The image previewed; its version is the one the disk watch compares with. */
+  private previewNode(path: string, info: PreviewInfo): ElementNode {
+    this.sync.watch.seen(path, info.version);
+    this.preview = new ImagePreview(path, info, () => this.s);
+    return this.preview.node;
   }
 
   /** The rendered document, sent back to where it was last shown Rendered (viewState.ts). */

@@ -17,6 +17,8 @@ const EN = {
   "spinner.loading": "Loading",
   /** A select whose value is none of its options. */
   "select.choose": "Choose…",
+  /** A select's label drawn inline before its value, in a page toolbar (`Whitespace: All`). */
+  "select.inlineLabel": "{label}:",
 } as const;
 
 export type LibStringKey = keyof typeof EN;

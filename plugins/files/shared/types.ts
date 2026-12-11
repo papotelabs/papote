@@ -1,6 +1,7 @@
 // What the Files tab's handlers answer (backend/src/browse.rs), and the checks the view runs on
 // each answer: a backend of another version may answer another shape.
 
+import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, type ImageMime } from "@papote/plugin";
 import { isObject } from "../views/util.ts";
 import { COMMANDS, MENU_ITEMS } from "./ids.ts";
 
@@ -31,7 +32,16 @@ export interface FileInfo {
   type?: string;
   /** The editor's size limit in megabytes (a file over it is not shown). */
   maxOpenMB: number;
+  /** An image `ui-image` draws, from its first bytes (an SVG too, which is text): `file.image` gives its bytes. */
+  image?: boolean;
+  /** The image's type; only with `image`. */
+  mime?: ImageMime;
+  /** The image's version (as `editor.version`), given while it is within `MAX_IMAGE_BYTES`: `ui-image`'s `rev`. */
+  version?: string;
 }
+
+/** The handler `ui-image` calls with `{ path }`: `{ path, mime, data, size, version, width?, height? }`. */
+export const IMAGE_SOURCE = "file.image";
 
 /** `file.info` of a folder (a `file:` link may name one). */
 export interface FolderInfo {
@@ -103,6 +113,10 @@ export function isListing(v: unknown): v is Listing {
   return isObject(v) && typeof v.path === "string" && Array.isArray(v.entries) && v.entries.every(isEntry) && (v.more === undefined || isCount(v.more));
 }
 
+const MIMES: ReadonlySet<unknown> = new Set(IMAGE_MIME_TYPES);
+/** A version as the backend writes it: hex digits (12 today), never long. */
+const VERSION = /^[0-9a-f]{1,64}$/;
+
 export function isFileInfo(v: unknown): v is FileInfo {
   return (
     isObject(v) &&
@@ -110,9 +124,22 @@ export function isFileInfo(v: unknown): v is FileInfo {
     isCount(v.size) &&
     typeof v.binary === "boolean" &&
     (v.type === undefined || typeof v.type === "string") &&
-    isCount(v.maxOpenMB)
+    isCount(v.maxOpenMB) &&
+    (v.image === undefined || typeof v.image === "boolean") &&
+    (v.mime === undefined || (v.image === true && MIMES.has(v.mime))) &&
+    (v.version === undefined || (typeof v.version === "string" && VERSION.test(v.version)))
   );
 }
+
+/** A file the pane previews: an image of a known type within `MAX_IMAGE_BYTES`, with its version. */
+export type PreviewInfo = FileInfo & { image: true; mime: ImageMime; version: string };
+
+export function isPreviewable(info: FileInfo): info is PreviewInfo {
+  return info.image === true && info.mime !== undefined && info.version !== undefined && info.size <= MAX_IMAGE_BYTES;
+}
+
+/** An image too large to preview (over `MAX_IMAGE_BYTES`). */
+export const isImageTooLarge = (info: FileInfo): boolean => info.image === true && info.mime !== undefined && info.size > MAX_IMAGE_BYTES;
 
 export function isFolderInfo(v: unknown): v is FolderInfo {
   return isObject(v) && typeof v.path === "string" && v.dir === true;

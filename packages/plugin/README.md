@@ -159,6 +159,56 @@ const runs = el("ui-table", { label: "Runs", columns, reorderable: true }, rows,
 });
 ```
 
+### A page header: `ui-page-header` and `ui-page-toolbar`
+
+Every tab and sub-view starts with one `ui-page-header`: the shell draws the title (a one-line heading, the same size everywhere), a `badge` and `icon` before it, a quiet `meta` line under it, fixed padding and a divider. Put the view's controls and actions in one `ui-page-toolbar` inside it: its children are the controls (drawn small, 32 px high; a `ui-select` shows its label inline), its `items` the actions, folded into ⋯ as a `ui-toolbar`'s (give them `show: "auto"`). Richer facts go in a `ui-page-meta` child. When narrow, the actions fold first, then the controls move to a row of their own, then the title is cut (`truncate: "middle"` keeps a path's file name).
+
+```ts
+el("ui-page-header", { title: path, truncate: "middle", badge: { label: "M", tone: "warning" }, meta: t("modified") }, [
+  el("ui-page-meta", {}, [el("ui-text", { tone: "success" }, ["+28"]), el("ui-text", { tone: "danger" }, ["−29"])]),
+  el("ui-page-toolbar", { label: t("fileActions"), overflowLabel: t("more"), items: [
+    { key: "editor", label: t("openInEditor"), icon: "file-pen", show: "auto" },
+    { key: "refresh", label: t("refresh"), icon: "refresh-cw", iconOnly: true },
+  ] }, [
+    el("ui-segmented", { label: t("layout"), value: "split", options: layouts }, [], { change: onLayout }),
+    el("ui-select", { label: t("whitespace"), value: ws, options: whitespace }, [], { change: onWhitespace }),
+  ], { press: ({ key }) => act(key) }),
+]);
+```
+
+### An image: `ui-image`
+
+`ui-image` shows a raster image or an SVG (`ImageProps`, `packages/plugin/src/image.ts`). No children. The bytes never go through the view: a view's message over 1,000,000 bytes stops it. The shell calls your plugin's own handler `source` with `args` itself, as `ui-diff` reads a side, and calls it again whenever `rev` changes.
+
+| Prop | Type | Meaning |
+|---|---|---|
+| `label` | string | Required, not blank: the image's alt text. |
+| `source` | string | A handler of the view's own plugin (`preview.image`). |
+| `args` | object | Passed to the handler (Files: `{ path }`); `{}` when left out. |
+| `rev` | string \| number | When it changes, the shell fetches again (Files: the file's version, so the preview follows the file on disk). |
+| `fit` | `"contain"` \| `"none"` | `contain` (the default) fits the image in its box, centred, never scaled past its natural size. `none` shows it at its natural size, scrollable (the box then takes the keyboard focus). |
+| `backdrop` | `"plain"` \| `"checker"` | `checker` shows transparency on a checkerboard; `plain` is the default. |
+
+The handler answers `{ mime, data }` (`ImageAnswer`) in one call, with no chunking. `mime` is one of `IMAGE_MIME_TYPES`: `image/png`, `image/jpeg`, `image/webp`, `image/gif`, `image/svg+xml`. `data` is standard base64 with its `=` padding, at most `MAX_IMAGE_BYTES` (2,621,440 bytes, 2.5 MiB) once decoded, which keeps the answer under a handler's 4 MiB line. Check a file's size against `MAX_IMAGE_BYTES` before you read it. The shell draws the image only as `<img src="data:…;base64,…">`. An SVG is never inlined, so its scripts never run. `checkImageAnswer(answer)` runs the shell's own checks, and `imagePropsProblem(props)` says why props cannot fetch.
+
+Events (`ImageEvents`):
+- `load { width, height }`: the image is drawn, at this natural size. Sent for each fetch.
+- `error { code, message }`: no image could be shown. `code` is one of these:
+  - `bad-props`: no `label`, a `source` that is no handler name, `args` that is not an object, or a `rev` that is neither text nor a number.
+  - `bad-answer`: the answer is not `{ mime, data }`.
+  - `bad-mime`, `bad-base64` or `too-large`: the answer was refused.
+  - `decode`: the browser could not draw the image.
+  - The handler's own code.
+
+  The shell shows a short line in the image's place. While the image loads, a quiet "Loading the image…" stands there.
+
+```ts
+el("ui-image", { label: name, source: "preview.image", args: { path }, rev: version, backdrop: "checker" }, [], {
+  load: ({ width, height }) => { setSize(`${width} × ${height}`); },
+  error: ({ code, message }) => { if (code === "too-large") offerOpenOutside(path); else log(message); },
+});
+```
+
 ### An embedded page: `ui-frame`
 
 `ui-frame` shows a page of another site in a view (`FrameProps`, `packages/plugin/src/frame.ts`). Any plugin may use it; no children, no events.
@@ -247,6 +297,7 @@ The manifest side (`runtime`, `shadow`, `ui`, `frames`) and what Papote guards f
 
 - `WorkerMessage`, `ShellMessage` (`init`, `event`, `result`, `notice`, `ping`, `error`, `dispose`), `InitMessage`, `NoticeMessage`, `MutationRecord`, `WireNode`, `VIEW_API`, `ROOT_ID`, `TabContext`, `CardContext`, `StatusContext`: the worker↔shell messages, Papote's one definition (the shell imports it from here).
 - `COMPONENTS`, `componentSpec(tag)`, `ComponentProps`, `ComponentEvents`, `Tag`, `TONES`: the `ui-*` components with their props and events, as data (what the shell checks) and as types (a test holds the two equal).
+- `ImageProps`, `ImageEvents`, `ImageAnswer`, `ImageMime`, `ImageErrorCode`, `IMAGE_MIME_TYPES`, `MAX_IMAGE_BYTES`, `checkImageAnswer`, `imagePropsProblem`: `ui-image`.
 - `FrameProps`, `FRAME_HEIGHT`: `ui-frame`. From `@papote/plugin/page`: `PageModule`, `PageContext`, `PageCleanup`, `PageEvent`, `PageEventPayloads`, `PageEnvironment`, `PageToast`, `PageNavigate`, `PageFrameOptions`, `PapoteHost` and its namespaces, `UiModule`: a power plugin's page code (types only).
 - `StatusValue`, `PluginCard`, `Tone`, `TabEntry`, `StatusEntry`, `CardEntry`, `PluginPermissions`, `Side`, `When`: generated from Papote's Rust by ts-rs (the repository's `bindings/`), re-exported, never copied by hand. The build emits each one the sources use into `dist/bindings/`, so the package needs nothing outside itself; it fails when an import in `dist/` leaves it, is missing, lacks its `.js`, or names a package it does not declare (`scripts/distCheck.mjs`).
 

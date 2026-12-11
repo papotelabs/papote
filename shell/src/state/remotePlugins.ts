@@ -13,7 +13,7 @@ import { createListLoad, type ListLoad } from "./pluginListLoad";
 import { sourcesState } from "./pluginSources";
 import { createPromiseCache } from "./promiseCache";
 import { isOnThisComputer } from "./sourceRows";
-import { imageDataUrl } from "./storePage";
+import { imageDataUrl } from "../plugins/imageData";
 
 export type RemoteLoad = ListLoad;
 

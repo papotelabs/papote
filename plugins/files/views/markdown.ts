@@ -30,11 +30,14 @@ export interface ModeHints {
   find?: string;
 }
 
-/** The mode `path` opens in: the address's `view`, Text for lines or find, else the one remembered. */
-export function modeFor(hints: ModeHints, remembered: Mode | undefined): Mode {
+/** An SVG file's mode until the person picks one: its code (Preview is the other side). */
+export const SVG_DEFAULT_MODE: Mode = "text";
+
+/** The mode `path` opens in: the address's `view`, Text for lines or find, else the one remembered, else `fallback`. */
+export function modeFor(hints: ModeHints, remembered: Mode | undefined, fallback: Mode = DEFAULT_MODE): Mode {
   if (hints.view) return hints.view;
   if (hints.line !== undefined || hints.find !== undefined) return "text";
-  return remembered ?? DEFAULT_MODE;
+  return remembered ?? fallback;
 }
 
 /** The mode of each Markdown file the person opened this session. */

@@ -1,6 +1,8 @@
-// The Log tab's view: a `ui-log` and the buttons that fill it, both ways a log takes lines (wiki: Log
-// widget, "How lines arrive"), and its stage L2 tools (find, filter, levels, wrap, time, follow,
-// copy, links).
+// The Log tab's view: a `ui-page-header` (the title, what the tab shows, the log's state as
+// `ui-page-meta` facts, and the actions that fill the log in its `ui-page-toolbar`) over a `ui-log`,
+// both ways a log takes lines (wiki: Log widget, "How lines arrive"), and its stage L2 tools (find,
+// filter, levels, wrap, time, follow, copy, links). An action's state (disabled while it runs, Start
+// or Stop) is its toolbar item's: the view sends the items again when it changes.
 // - **append**: Generate plays a fake build (logBuild.ts) through `logAppender`, which gathers what
 //   the view writes and sends it as a few `append` commands, never one message per line.
 // - **feed**: the node names the backend's notice `log.feed`; the shell hands that notice's lines
@@ -19,7 +21,7 @@
 
 import {
   LOG_LINES, ROOT_ID, call, command, el, insert, logAppender, navigate, onDispose, onEnvironmentChange, onInit, onViewEvent, remove,
-  send, setProp, setText, text, type LogAppender, type LogToolbarControl, type MutationRecord,
+  send, setProp, setText, text, type LogAppender, type LogToolbarControl, type MutationRecord, type ToolbarItem,
 } from "@papote/plugin/view";
 import { FEED, TICKER, type TickerState } from "../shared/types.ts";
 import { isFlood, isLogLink, isTickerState } from "./checks.ts";
@@ -61,11 +63,10 @@ function build() {
   const tickNote = text("");
   const problem = text("");
   const linkText = text("");
-  const tickLabel = text("");
-  const generateButton = el("ui-button", { tone: "primary", icon: "wrench", ...(generating ? { disabled: true } : {}) }, [s.t("generate")], { press: () => generate() });
-  const tickButton = el("ui-button", { icon: "play" }, [tickLabel], { press: () => toggleTicker() });
-  const floodButton = el("ui-button", { icon: "arrow-down-to-line" }, [s.t("flood", { count: FLOOD_COUNT })], { press: () => flood() });
-  const clearButton = el("ui-button", { icon: "trash-2", emphasis: "low" }, [s.t("clear")], { press: () => clear() });
+  const actions: Record<string, () => unknown> = { generate, tick: toggleTicker, flood, clear };
+  const toolbar = el("ui-page-toolbar", { label: s.t("logActions"), overflowLabel: s.t("moreActions"), items: toolbarItems({ flooding: false }) }, [], {
+    press: ({ key }) => void actions[key]?.(),
+  });
   const log = el("ui-log", {
     log: LOG_ID, label: s.t("logLabel"), feed: FEED, timestamps: "time", maxLines: MAX_LINES, cwd: LOG_CWD,
     toolbar: TOOLBAR, lineNumbers: !compact, placeholder: s.t("logPlaceholder"),
@@ -88,20 +89,37 @@ function build() {
     },
     error: ({ code, message }) => send(setText(problem, s.t("logRefused", { code, message }))),
   });
-  const root = el("ui-stack", { gap: 0 }, [
-    el("ui-stack", { gap: 2, padInline: 4, padBlock: 3 }, [
-      el("ui-heading", { level: 1 }, [s.t("logTitle")]),
-      el("ui-text", { emphasis: "low" }, [s.t("logIntro")]),
-      el("ui-row", { gap: 2, wrap: true, align: "center" }, [generateButton, tickButton, floodButton, clearButton]),
-      el("ui-text", { size: "small", emphasis: "low" }, [followState, " ", filterNote, " ", floodNote, " ", note, " ", tickNote]),
+  // The page header: the title, what the tab shows, the log's state as facts (`ui-page-meta`, the
+  // problem in its tone), and the actions in a `ui-page-toolbar`, which fold into ⋯ when narrow.
+  const header = el("ui-page-header", { title: s.t("logTitle"), icon: "square-terminal", meta: s.t("logIntro") }, [
+    el("ui-page-meta", {}, [
+      el("ui-text", {}, [followState, " ", filterNote, " ", floodNote, " ", note, " ", tickNote]),
       el("ui-text", {}, [linkText]),
-      el("ui-text", { size: "small", tone: "danger" }, [problem]),
+      el("ui-text", { tone: "danger" }, [problem]),
     ]),
-    log,
+    toolbar,
   ]);
+  const root = el("ui-stack", { gap: 0 }, [header, log]);
   /** Lines the view writes go through here: at most one `append` each 50 ms. */
   const appender: LogAppender = logAppender(log);
-  return { root, log, appender, note, floodNote, tickNote, problem, linkText, tickLabel, generateButton, tickButton, floodButton };
+  return { root, log, appender, note, floodNote, tickNote, problem, linkText, toolbar, flooding: false };
+}
+
+/** The header's actions as the state has them: Generate while no build plays, Start or Stop as the backend says the ticker is. */
+function toolbarItems(p: { flooding: boolean }): ToolbarItem[] {
+  const on = ticker?.on === true;
+  const off = (busy: boolean) => (busy ? { disabled: true } : {});
+  return [
+    { key: "generate", label: s.t("generate"), icon: "wrench", tone: "primary", ...off(generating) },
+    { key: "tick", label: s.t(on ? "tickerStop" : "tickerStart"), icon: on ? "square" : "play", show: "auto", ...off(tickerBusy) },
+    { key: "flood", label: s.t("flood", { count: FLOOD_COUNT }), icon: "arrow-down-to-line", show: "auto", ...off(p.flooding) },
+    { key: "clear", label: s.t("clear"), icon: "trash-2", show: "auto" },
+  ];
+}
+
+/** The header's actions drawn again on the page shown. */
+function toolbarRecords(): MutationRecord[] {
+  return page ? [setProp(page.toolbar, "items", toolbarItems(page))] : [];
 }
 
 /** Builds the page in the current words and puts it in place of the one shown, if any. */
@@ -109,7 +127,7 @@ function drawPage(): MutationRecord[] {
   page?.appender.flush();
   const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
   page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...tickerRecords());
+  out.push(insert(ROOT_ID, 0, page.root));
   return out;
 }
 
@@ -143,7 +161,7 @@ async function generate(): Promise<void> {
   generating = true;
   builds += 1;
   const run = builds;
-  send(setProp(page.generateButton, "disabled", true));
+  send(...toolbarRecords());
   if (run > 1) {
     page.appender.flush();
     const time = new Intl.DateTimeFormat(s.locale, { timeStyle: "medium" }).format(Date.now());
@@ -158,33 +176,22 @@ async function generate(): Promise<void> {
   } finally {
     generating = false;
     page?.appender.flush();
-    if (page) send(setProp(page.generateButton, "disabled", null));
+    send(...toolbarRecords());
   }
 }
 
-/** The ticker button as {@link ticker} has it: Stop while the backend says it runs. */
-function tickerRecords(): MutationRecord[] {
-  if (!page) return [];
-  const on = ticker?.on === true;
-  return [
-    setText(page.tickLabel, s.t(on ? "tickerStop" : "tickerStart")),
-    setProp(page.tickButton, "icon", on ? "square" : "play"),
-    setProp(page.tickButton, "disabled", tickerBusy ? true : null),
-  ];
-}
-
-/** Takes the backend's word on the ticker and shows it. */
+/** Takes the backend's word on the ticker and shows it: Stop while the backend says it runs. */
 function setTicker(state: TickerState): void {
   ticker = state;
-  send(...tickerRecords());
+  send(...toolbarRecords());
 }
 
-/** Starts the backend's ticker, or stops it, by what the button shows. */
+/** Starts the backend's ticker, or stops it, by what the action shows. */
 async function toggleTicker(): Promise<void> {
   if (tickerBusy) return;
   const start = ticker?.on !== true;
   tickerBusy = true;
-  send(...tickerRecords());
+  send(...toolbarRecords());
   if (page) send(setText(page.tickNote, ""), setText(page.problem, ""));
   try {
     const answer = await call<unknown>(start ? "log.ticker.start" : "log.ticker.stop", start ? { log: LOG_ID } : {});
@@ -193,7 +200,7 @@ async function toggleTicker(): Promise<void> {
     setTicker(answer);
   } catch (error) {
     tickerBusy = false;
-    send(...tickerRecords());
+    send(...toolbarRecords());
     failed(error);
   }
 }
@@ -210,11 +217,12 @@ async function readTicker(): Promise<void> {
   }
 }
 
-/** Asks the backend for {@link FLOOD_COUNT} lines at once. */
+/** Asks the backend for {@link FLOOD_COUNT} lines at once; Send is disabled on its page until it answers. */
 async function flood(): Promise<void> {
   const p = page;
   if (!p) return;
-  send(setProp(p.floodButton, "disabled", true), setText(p.problem, ""));
+  p.flooding = true;
+  send(...toolbarRecords(), setText(p.problem, ""));
   try {
     const answer = await call<unknown>("log.flood", { log: LOG_ID, count: FLOOD_COUNT });
     if (!isFlood(answer)) throw new Error(s.t("backendOther"));
@@ -223,7 +231,8 @@ async function flood(): Promise<void> {
   } catch (error) {
     failed(error);
   } finally {
-    if (page === p) send(setProp(p.floodButton, "disabled", null));
+    p.flooding = false;
+    if (page === p) send(...toolbarRecords());
   }
 }
 

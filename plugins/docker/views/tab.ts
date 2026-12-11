@@ -206,12 +206,11 @@ async function power(on: boolean): Promise<void> {
   await refresh();
 }
 
-/** The engine's button for the header: Start when the containers could not be listed, Stop when they were. */
-function engineButton(): Child[] {
-  if (!containers || containers.state === "missing") return [];
-  const running = containers.state === "available";
-  if (!running) return [el("ui-button", { size: "small", tone: "primary", disabled: busy }, ["Start engine"], { press: () => void power(true) })];
-  return [el("ui-button", { size: "small", tone: "danger", emphasis: "low", disabled: busy }, ["Stop engine"], { press: () => { confirmStop = true; render(); } })];
+/** The engine's action in the header: Start when the containers could not be listed, Stop when they were. */
+function engineItem(): ToolbarItem | null {
+  if (!containers || containers.state === "missing") return null;
+  if (containers.state !== "available") return { key: "engineStart", label: "Start engine", icon: "power", tone: "primary", disabled: busy };
+  return { key: "engineStop", label: "Stop engine", icon: "power", danger: true, disabled: busy, show: "auto" };
 }
 
 /** A failed action: what failed in one line, Docker's words behind Details, and a close button. */
@@ -241,44 +240,61 @@ function engineDownView(c: Exclude<Containers, { state: "available" }>): Child[]
   ])];
 }
 
-/** The buttons that start every stopped container of the project, or stop every running one. */
-function bulkButtons(list: Container[]): Child[] {
+/**
+ * The Containers page's toolbar, under the tabs: Show every container as its control; the actions
+ * that start every stopped container of the project, or stop every running one.
+ */
+function containersBar(): ElementNode {
+  const list = containers?.state === "available" ? containers.containers : [];
   const stopped = list.filter((c) => c.inProject && c.state !== "running").map((c) => c.id);
   const running = list.filter((c) => c.inProject && c.state === "running").map((c) => c.id);
-  const buttons: Child[] = [];
-  if (stopped.length > 0) buttons.push(el("ui-button", { size: "small", disabled: busy }, [`Start the ${stopped.length} stopped`], { press: () => void start(stopped) }));
-  if (running.length > 0) buttons.push(el("ui-button", { size: "small", emphasis: "low", disabled: busy }, [`Stop the ${running.length} running`], { press: () => void stop(running) }));
-  return buttons.length > 0 ? [el("ui-row", { gap: 2, align: "center", wrap: true }, buttons)] : [];
+  const items: ToolbarItem[] = [];
+  if (stopped.length > 0) items.push({ key: "start", label: `Start the ${stopped.length} stopped`, icon: "play", disabled: busy });
+  if (running.length > 0) items.push({ key: "stop", label: `Stop the ${running.length} running`, icon: "square", disabled: busy, show: "auto" });
+  const press: Record<string, () => void> = { start: () => void start(stopped), stop: () => void stop(running) };
+  const every = el("ui-checkbox", { label: "Show every container on this machine", checked: all }, [], { change: (e) => { all = e.checked; void refresh(); } });
+  return el("ui-page-toolbar", { label: "Containers", overflowLabel: "More container actions", items }, [every], { press: ({ key }) => { press[key]?.(); } });
 }
 
 function containersView(): Child[] {
   const out: Child[] = ups.map(upRunRow);
-  out.push(el("ui-checkbox", { label: "Show every container on this machine", checked: all }, [], { change: (e) => { all = e.checked; void refresh(); } }));
   if (!containers) return [...out, el("ui-spinner", { label: "Asking Docker" })];
   if (containers.state !== "available") return [...out, ...engineDownView(containers)];
   if (containers.containers.length === 0) {
     return [...out, el("ui-empty", { title: "No container", text: "None of this workspace's compose files has containers yet: open Files and bring one up." })];
   }
-  out.push(...bulkButtons(containers.containers));
   const actions = { busy, start: (id: string) => void start([id]), stop: (id: string) => void stop([id]), logs: (c: Container) => void openLogs(c) };
   out.push(containersTable(containers.containers, actions));
   return out;
 }
 
-function logsView(): Child[] {
-  if (!logsOf) return [];
+/** The log pane beside the containers: its header (the container, Read again, Close), then the lines. */
+function logsView(): ElementNode | null {
+  if (!logsOf) return null;
+  const of = logsOf;
   // The place docker.log: the wand ("Debug with agent", a prepared conversation with the docker
   // engineer) and a right-click carry the container and the end of its log; no log yet, no facts.
-  const menu = logLines && logLines.length > 0 ? { menu: LOG_MENU, menuContext: logFacts(logsOf, logLines) } : {};
-  const out: Child[] = [el("ui-row", { gap: 2, align: "center", wrap: true, ...menu }, [
-    el("ui-heading", { level: 3 }, [`Log of ${plain(logsOf.name)}`]),
-    el("ui-button", { size: "small", emphasis: "low", disabled: busy }, ["Read again"], { press: () => logsOf && void openLogs(logsOf) }),
-    el("ui-button", { size: "small", emphasis: "low" }, ["Close"], { press: () => { logsOf = null; render(); } }),
-  ])];
-  if (!logLines) return [...out, el("ui-spinner", { label: "Reading the log" })];
-  if (logLines.length === 0) out.push(el("ui-text", { size: "small" }, ["It has written nothing."]));
-  for (const line of logLines) out.push(el("ui-text", { size: "small", tone: line.stream === "stderr" ? "warning" : "neutral" }, [plain(line.text) || " "]));
-  return out;
+  // On a box around the header, which takes no `menu` itself.
+  const menu = logLines && logLines.length > 0 ? { menu: LOG_MENU, menuContext: logFacts(of, logLines) } : {};
+  const items: ToolbarItem[] = [
+    { key: "reload", label: "Read again", icon: "rotate-cw", iconOnly: true, disabled: busy },
+    { key: "close", label: "Close", icon: "x", iconOnly: true },
+  ];
+  const head = el("ui-stack", { gap: 0, ...menu }, [
+    el("ui-page-header", { title: `Log of ${plain(of.name)}`, icon: "scroll-text" }, [
+      el("ui-page-toolbar", { label: "Log", overflowLabel: "More log actions", items }, [], {
+        press: ({ key }) => {
+          if (key === "reload") void openLogs(of);
+          else if (key === "close") { logsOf = null; render(); }
+        },
+      }),
+    ]),
+  ]);
+  const lines: Child[] = [];
+  if (!logLines) lines.push(el("ui-spinner", { label: "Reading the log" }));
+  else if (logLines.length === 0) lines.push(el("ui-text", { size: "small" }, ["It has written nothing."]));
+  for (const line of logLines ?? []) lines.push(el("ui-text", { size: "small", tone: line.stream === "stderr" ? "warning" : "neutral" }, [plain(line.text) || " "]));
+  return el("ui-stack", { gap: 0 }, [head, el("ui-stack", { gap: 0, pad: 3 }, lines)]);
 }
 
 async function scan(seconds?: number): Promise<void> {
@@ -360,31 +376,48 @@ function mermaidDialog(text: string): ElementNode {
   ], { close: () => { mermaidOpen = false; render(); } });
 }
 
-/** The scan's buttons and badge. */
-function scanBar(s: Scan | null | undefined): ElementNode {
-  const running = s?.state === "running";
-  const off = busy || running;
-  const items: ToolbarItem[] = [
-    { key: "scan", label: `Scan ${settings.scanSeconds} s`, tone: "primary", disabled: off },
-    { key: "single", label: "Single pass", disabled: off, show: "auto" },
-    { key: "longer", label: "Longer (2 min)", disabled: off, show: "auto" },
-    ...(running ? [{ key: "stop", label: "Stop", tone: "danger" as const }] : []),
-  ];
-  const actions: Record<string, () => void> = { scan: () => void scan(), single: () => void scan(0), longer: () => void scan(120), stop: () => void stopScan() };
-  return el("ui-row", { gap: 2, align: "center", wrap: true }, [
-    el("ui-toolbar", { label: "Scan", overflowLabel: "More scan options", items }, [], { press: ({ key }) => { actions[key]?.(); } }),
-    ...(s ? [scanBadge(s, running)] : []),
-  ]);
+/** The project switch, when the workspace has several compose projects. */
+function projectSwitch(projects: string[]): ElementNode {
+  return el("ui-segmented", { label: "Project", collapse: true, value: project ?? "", options: projects.map((p) => ({ value: p, label: plain(p) })) }, [], {
+    change: ({ value }) => {
+      const next = projects.find((p) => p === value);
+      if (next === undefined) return;
+      project = next;
+      void refresh();
+    },
+  });
 }
 
-function shapeBar(): ElementNode {
-  return el("ui-row", { gap: 2, align: "center", wrap: true }, [
-    el("ui-segmented", { label: "Show as", value: shape, options: [{ value: "graph", label: "Graph" }, { value: "table", label: "Table" }] }, [], {
+/**
+ * The Connections page's toolbar, under the tabs: the project, Graph / Table, the focus and the
+ * scan's badge as controls; the scan's buttons and Copy as Mermaid as actions. `open`: a project is
+ * open, so there is something to scan and draw.
+ */
+function connectionsBar(projects: string[], open: boolean, s: Scan | null | undefined): ElementNode | null {
+  const controls: ElementNode[] = projects.length > 1 ? [projectSwitch(projects)] : [];
+  const items: ToolbarItem[] = [];
+  if (open) {
+    const running = s?.state === "running";
+    const off = busy || running;
+    controls.push(el("ui-segmented", { label: "Show as", value: shape, options: [{ value: "graph", label: "Graph" }, { value: "table", label: "Table" }] }, [], {
       change: ({ value }) => { shape = value === "table" ? "table" : "graph"; render(); },
-    }),
-    ...(focus ? [el("ui-chip", { selected: true, label: `Focus: ${plain(focus)} ✕` }, [], { press: () => { focus = null; render(); } })] : []),
-    el("ui-button", { size: "small", emphasis: "low" }, ["Copy as Mermaid…"], { press: () => { mermaidOpen = true; render(); } }),
-  ]);
+    }));
+    if (focus) controls.push(el("ui-chip", { selected: true, label: `Focus: ${plain(focus)} ✕` }, [], { press: () => { focus = null; render(); } }));
+    if (s) controls.push(scanBadge(s, running));
+    items.push(
+      { key: "scan", label: `Scan ${settings.scanSeconds} s`, tone: "primary", disabled: off },
+      { key: "single", label: "Single pass", disabled: off, show: "auto" },
+      { key: "longer", label: "Longer (2 min)", disabled: off, show: "auto" },
+      ...(running ? [{ key: "stop", label: "Stop", tone: "danger" as const }] : []),
+      { key: "mermaid", label: "Copy as Mermaid…", show: "auto" },
+    );
+  }
+  if (controls.length === 0 && items.length === 0) return null;
+  const actions: Record<string, () => void> = {
+    scan: () => void scan(), single: () => void scan(0), longer: () => void scan(120), stop: () => void stopScan(),
+    mermaid: () => { mermaidOpen = true; render(); },
+  };
+  return el("ui-page-toolbar", { label: "Connections", overflowLabel: "More connection actions", items }, controls, { press: ({ key }) => { actions[key]?.(); } });
 }
 
 /** The table shape: the services, then who calls whom. */
@@ -405,26 +438,13 @@ function tableView(c: Extract<Connections, { state: "available" }>, shared: Set<
 function connectionsView(): Child[] {
   if (!connections) return [el("ui-spinner", { label: "Reading the compose configuration" })];
   if (connections.state !== "available") return [el("ui-text", { tone: "danger" }, [plain(connections.message)]), ...(connections.state === "missing" ? missingLinks(connections.message) : [])];
+  const s = connections.scan;
   const out: Child[] = [];
-  if (connections.projects.length > 1) {
-    const projects = connections.projects;
-    out.push(el("ui-segmented", { label: "Project", collapse: true, value: project ?? "", options: projects.map((p) => ({ value: p, label: plain(p) })) }, [], {
-      change: ({ value }) => {
-        const next = projects.find((p) => p === value);
-        if (next === undefined) return;
-        project = next;
-        void refresh();
-      },
-    }));
-  }
   for (const note of connections.notes) out.push(el("ui-text", { size: "small", tone: "warning" }, [plain(note)]));
   if (!connections.project) return out;
-  const s = connections.scan;
-  out.push(scanBar(s));
   if (s?.message) out.push(el("ui-text", { size: "small", tone: "danger" }, [plain(s.message)]));
   for (const note of s?.notes ?? []) out.push(el("ui-text", { size: "small" }, [plain(note)]));
   const shared = sharedServices(connections.links, settings.sharedCallers);
-  out.push(shapeBar());
   if (mermaidOpen) out.push(mermaidDialog(mermaid(connections.services.map((x) => x.name), connections.links)));
   if (nodeMenu) out.push(nodeMenuNode(nodeMenu));
   if (shape === "graph") return [...out, graphView(connections.services, connections.links, shared)];
@@ -433,12 +453,33 @@ function connectionsView(): Child[] {
 
 const VIEWS: Record<Tab, () => Child[]> = { files: filesView, containers: containersView, connections: connectionsView };
 
+/** Each page's own toolbar, under the tabs; Files has none. */
+const BARS: Record<Tab, () => ElementNode | null> = {
+  files: () => null,
+  containers: containersBar,
+  connections: () => (connections?.state === "available" ? connectionsBar(connections.projects, Boolean(connections.project), connections.scan) : null),
+};
+
+/** The tab's header: Docker, Read again and the engine's button. */
+function header(): ElementNode {
+  const items: ToolbarItem[] = [{ key: "refresh", label: busy ? "Reading…" : "Read again", icon: "rotate-cw", disabled: busy }];
+  const engine = engineItem();
+  if (engine) items.push(engine);
+  const press: Record<string, () => void> = {
+    refresh: () => void refresh(),
+    engineStart: () => void power(true),
+    engineStop: () => { confirmStop = true; render(); },
+  };
+  return el("ui-page-header", { title: "Docker", icon: "container" }, [
+    el("ui-page-toolbar", { label: "Docker actions", overflowLabel: "More Docker actions", items }, [], { press: ({ key }) => { press[key]?.(); } }),
+  ]);
+}
+
 function render(): void {
   const tabs = TABS.map((key) =>
     el("ui-tab", { key, label: key[0]!.toUpperCase() + key.slice(1), current: tab === key }),
   );
-  const head = el("ui-row", { gap: 3, align: "center", wrap: true }, [
-    el("ui-heading", { level: 1 }, ["Docker"]),
+  const strip = el("ui-stack", { padInline: 3, padBlock: 1 }, [
     el("ui-tabs", { label: "Docker", collapse: true }, tabs, {
       select: ({ key }) => {
         const next = TABS.find((t) => t === key);
@@ -447,9 +488,8 @@ function render(): void {
         void refresh();
       },
     }),
-    el("ui-button", { size: "small", emphasis: "low", disabled: busy }, [busy ? "Reading…" : "Read again"], { press: () => void refresh() }),
-    ...engineButton(),
   ]);
+  const bar = BARS[tab]();
   const body = VIEWS[tab]();
   const main: Child[] = [];
   if (confirmStop) main.push(confirmStopDialog(() => void power(false), () => { confirmStop = false; render(); }));
@@ -461,13 +501,14 @@ function render(): void {
   const now = Date.now() / 1000;
   main.push(...actions.filter((a) => a.state === "running" || now - (a.endedAt ?? now) < ACTION_SHOWN_S).map(actionRow));
   main.push(...body);
-  const content: Child = tab === "containers" && logsOf
+  const log = tab === "containers" ? logsView() : null;
+  const content: Child = log
     ? el("ui-splitter", { label: "Containers and log", value: 55, min: 30, max: 75 }, [
         el("ui-scroll", { label: "Containers" }, [el("ui-stack", { gap: 2, pad: 3 }, main)]),
-        el("ui-scroll", { label: "Log" }, [el("ui-stack", { gap: 0, pad: 3 }, logsView())]),
+        el("ui-scroll", { label: "Log" }, [log]),
       ])
     : el("ui-scroll", { label: "Docker" }, [el("ui-stack", { gap: 2, pad: 3 }, main)]);
-  const next = el("ui-stack", { gap: 2, pad: 3 }, [head, content]);
+  const next = el("ui-stack", { gap: 0 }, [header(), strip, ...(bar ? [el("ui-stack", { padInline: 3, padBlock: 2 }, [bar])] : []), content]);
   if (rootNode) send(remove(ROOT_ID, 0), insert(ROOT_ID, 0, next));
   else send(insert(ROOT_ID, 0, next));
   rootNode = next;

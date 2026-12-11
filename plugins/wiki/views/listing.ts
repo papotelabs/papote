@@ -59,9 +59,14 @@ export function breadcrumb(w: Words, folder: string, current: boolean): ElementN
   });
 }
 
-function folderCard(w: Words, folder: Folder, actions: ListingActions): ElementNode {
+/** A folder's counts: `3 pages · 1 folder`, its pages counted with its subfolders'. */
+export function folderCounts(w: Words, folder: Folder): string {
   const pages = w.plural("pages", countFolderItems(folder));
-  const counts = folder.folders.length === 0 ? pages : w.t("both", { first: pages, second: w.plural("folders", folder.folders.length) });
+  return folder.folders.length === 0 ? pages : w.t("both", { first: pages, second: w.plural("folders", folder.folders.length) });
+}
+
+function folderCard(w: Words, folder: Folder, actions: ListingActions): ElementNode {
+  const counts = folderCounts(w, folder);
   return el("ui-panel", { label: w.t("folderOpen", { name: folder.name }) }, [
     el("ui-row", { gap: 2, pad: 2, wrap: true, align: "center" }, [el("ui-badge", { icon: "folder" }, []), el("ui-link", { href: folderHref(folder.path) }, [folder.name]), el("ui-text", { emphasis: "low" }, [counts])], {
       contextmenu: (e) => actions.folderMenu(folder.path, { x: e.x, y: e.y }),

@@ -29,6 +29,7 @@ pub mod editor;
 pub mod extend;
 pub mod find;
 pub mod ignore;
+pub mod image;
 pub mod index;
 pub mod jsregex;
 pub mod kind;

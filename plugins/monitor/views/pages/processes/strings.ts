@@ -5,6 +5,7 @@ import { catalogue, type Words } from "../../shared/i18n.ts";
 
 const EN = {
   filter: "Filter processes",
+  tools: "Processes shown",
   filterPlaceholder: "Name, PID, conversation or command",
   filterTip: "Matches the name, the PID, the conversation or plugin that owns it and the command line. pid:1234 shows one process, its parents greyed and what it started.",
   all: "All {count}",
@@ -68,6 +69,8 @@ const EN = {
   // The drawer.
   drawer: "Details of {name} {pid}",
   close: "Close the details",
+  drawerActions: "Details actions",
+  moreActions: "More actions",
   gone: "PID {pid} is not running now",
   goneText: "It ended, or it is not one of Papote's processes. Its memory below is what was sampled while it ran.",
   otherText: "Not a Papote process: no history is kept for it.",

@@ -34,7 +34,7 @@ export function selectedPid(path: readonly string[]): number | null {
   return first !== undefined && /^\d+$/.test(first) ? Number(first) : null;
 }
 
-/** The toolbar: the filter, the kind chips, the order and Tree / Flat. */
+/** The page's toolbar: the filter, the kind chips, All processes and Tree / Flat. */
 function toolbar(env: PageEnv, w: ProcessesWords, set: (change: Partial<Query>) => void): Drawn<PageEnv> {
   const q = readQuery(env.query);
   const field = el("ui-text-field", { label: w.t("filter"), labelHidden: true, placeholder: w.t("filterPlaceholder"), value: q.filter, search: true }, [], {
@@ -61,9 +61,11 @@ function toolbar(env: PageEnv, w: ProcessesWords, set: (change: Partial<Query>) 
   });
   const allChecked = new LiveProp(allBox, "checked");
   const allTip = el("ui-tooltip", { for: allBox.id, text: w.t("allProcessesTip") });
-  const node = el("ui-stack", { gap: 2 }, [
-    el("ui-row", { gap: 3, align: "end", justify: "between", wrap: true }, [field, fieldTip, el("ui-row", { gap: 3, align: "end", wrap: true }, [allBox, allTip, shape])]),
-    el("ui-row", { gap: 2, align: "center", wrap: true }, [all, ...chips.map((c) => c.node)]),
+  // The page's own toolbar, under the tabs; the tooltips beside it, as they draw nothing in a row.
+  const node = el("ui-stack", { gap: 0 }, [
+    el("ui-page-toolbar", { label: w.t("tools") }, [field, all, ...chips.map((c) => c.node), allBox, shape]),
+    fieldTip,
+    allTip,
   ]);
   const update = (e: PageEnv): MutationRecord[] => {
     lastQuery = e.query;

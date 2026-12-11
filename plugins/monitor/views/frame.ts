@@ -1,6 +1,7 @@
 // The Monitor tab's frame (wiki: Monitor plugin › The tab; mockup monitor-plugin, `.mo-head` and
-// `.mo-nav`): the header that names the server and the computer, with its addresses, and the
-// sub-navigation with the range switch. Built once per locale, then updated in place. The LAN
+// `.mo-nav`): the `ui-page-header` that names the server and the computer, with its addresses as
+// facts and the range switch in its toolbar, then the pages' tabs. Built once per locale, then
+// updated in place. The LAN
 // address and the public IP each have a copy button (the plugin's `clipboard.write` grant).
 
 import { el, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
@@ -117,10 +118,10 @@ function copyButton(w: SharedWords, label: string): { node: ElementNode<"ui-copy
 
 export class Frame {
   readonly node: ElementNode<"ui-stack">;
-  private readonly status = new LiveText("");
-  private readonly statusBadge: ElementNode<"ui-badge">;
-  private readonly statusTone: LiveProp<"ui-badge", "tone">;
-  private readonly version = new LiveText("");
+  /** The server's state, as the header's badge. */
+  private readonly status: LiveProp<"ui-page-header", "badge">;
+  /** Its version, as the header's meta line. */
+  private readonly version: LiveProp<"ui-page-header", "meta">;
   private readonly pid = new LiveText("");
   private readonly uptime = new LiveText("");
   private readonly count = new LiveText("");
@@ -136,10 +137,7 @@ export class Frame {
   constructor(env: FrameEnv, actions: FrameActions, body: ElementNode) {
     const w = env.words;
     this.alertChip = new AlertChip(env.formats.locale);
-    this.statusBadge = el("ui-badge", { tone: "neutral" }, [this.status.node]);
-    this.statusTone = new LiveProp(this.statusBadge, "tone");
-    const facts = el("ui-row", { gap: 3, align: "center", wrap: true }, [
-      el("ui-row", { gap: 2, align: "center" }, [this.statusBadge, el("ui-text", { emphasis: "high" }, [w.t("serverName")]), el("ui-text", { size: "small", emphasis: "low" }, [this.version.node])]),
+    const facts = el("ui-page-meta", {}, [
       small(this.pid),
       small(this.uptime),
       small(this.count),
@@ -148,8 +146,8 @@ export class Frame {
       this.lan.node,
       this.publicIp.node,
       this.alertChip.node,
+      el("ui-text", { size: "small", emphasis: "low" }, [this.sampled.node]),
     ]);
-    const head = el("ui-row", { gap: 3, align: "center", justify: "between", wrap: true }, [facts, el("ui-text", { size: "small", emphasis: "low" }, [this.sampled.node])]);
     const tabNodes = PAGE_IDS.map((page) => el("ui-tab", { key: page, label: pageLabel(env, page), current: page === env.page }));
     this.tabs = tabNodes.map((node, i) => ({ page: PAGE_IDS[i] ?? "overview", label: new LiveProp(node, "label"), current: new LiveProp(node, "current") }));
     const strip = el("ui-tabs", { label: w.t("pages") }, tabNodes, {
@@ -160,11 +158,15 @@ export class Frame {
       change: ({ value }) => { if ((RANGES as readonly string[]).includes(value)) actions.selectRange(value as Range); },
     });
     this.range = new LiveProp(segmented, "value");
-    const nav = el("ui-row", { gap: 3, align: "center", justify: "between", wrap: true }, [
-      strip,
-      el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { size: "small", emphasis: "low" }, [w.t("range")]), segmented]),
+    // The tab's one header: the server, its state and facts, and the range, which every page follows.
+    const header = el("ui-page-header", { title: w.t("serverName"), icon: "activity", badge: { label: w.t("notSampled"), tone: "neutral" } }, [
+      facts,
+      el("ui-page-toolbar", { label: w.t("rangeLabel") }, [segmented]),
     ]);
-    this.node = el("ui-stack", { gap: 3, pad: 3 }, [head, nav, body]);
+    this.status = new LiveProp(header, "badge");
+    this.version = new LiveProp(header, "meta");
+    // The pages' tabs under it; each page puts its own controls first (pages/*.ts).
+    this.node = el("ui-stack", { gap: 0 }, [header, el("ui-stack", { padInline: 3, padBlock: 1 }, [strip]), el("ui-stack", { pad: 3 }, [body])]);
   }
 
   /** The records that bring the frame up to `env`. */
@@ -175,9 +177,8 @@ export class Frame {
     const sampled = p?.sampledAt ?? null;
     const server = p?.server ?? null;
     const records: MutationRecord[] = [
-      ...this.status.set(sampled !== null ? w.t("running") : w.t("notSampled")),
-      ...this.statusTone.set(sampled !== null ? "success" : "neutral"),
-      ...this.version.set(server?.version ? w.t("version", { version: server.version }) : ""),
+      ...this.status.set(sampled !== null ? { label: w.t("running"), tone: "success" } : { label: w.t("notSampled"), tone: "neutral" }),
+      ...this.version.set(server?.version ? w.t("version", { version: server.version }) : null),
       ...this.pid.set(server ? w.t("pid", { pid: String(server.pid) }) : ""),
       ...this.uptime.set(server && sampled !== null && server.startedAt > 0 ? w.t("uptime", { duration: f.duration(sampled - server.startedAt), since: f.when(server.startedAt, env.now) }) : ""),
       ...this.count.set(p ? w.plural("processes", p.processes.length) : ""),

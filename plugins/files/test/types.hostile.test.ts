@@ -3,7 +3,8 @@
 // these are the shapes the guards must refuse, and the ones they must still take.
 
 import { describe, expect, it } from "vitest";
-import { isAction, isEntry, isFileInfo, isFolderInfo, isFound, isListing, isSearchFile, isSearchRun } from "../shared/types.ts";
+import { MAX_IMAGE_BYTES } from "@papote/plugin";
+import { isAction, isEntry, isFileInfo, isFolderInfo, isFound, isImageTooLarge, isListing, isPreviewable, isSearchFile, isSearchRun, type FileInfo } from "../shared/types.ts";
 import { autoSaveOf } from "../views/autoSave.ts";
 import { SearchResults } from "../views/searchModel.ts";
 
@@ -81,6 +82,44 @@ describe("isFileInfo and isFolderInfo", () => {
 
   it.each([{ size: -1 }, { size: 0.5 }, { binary: "no" }, { maxOpenMB: Number.NaN }, { type: 3 }, { path: null }])("refuse %j", (patch) => {
     expect(isFileInfo({ ...info, ...patch })).toBe(false);
+  });
+
+  const image = { path: "a.png", size: 3, binary: true, type: "PNG image", maxOpenMB: 5, image: true, mime: "image/png", version: "0123456789ab" };
+
+  it("take an image's fields, and an older backend's answer without them", () => {
+    expect(isFileInfo(image)).toBe(true);
+    expect(isFileInfo({ ...image, mime: "image/svg+xml", binary: false })).toBe(true);
+    const { version: _, ...big } = image;
+    expect(isFileInfo(big)).toBe(true);
+  });
+
+  it.each([
+    { image: "yes" },
+    { image: 1 },
+    { image: false },
+    { image: undefined },
+    { mime: "image/bmp" },
+    { mime: "text/html" },
+    { mime: "IMAGE/PNG" },
+    { mime: "image/svg+xml;charset=utf-8" },
+    { mime: ["image/png"] },
+    { version: "" },
+    { version: "../../etc" },
+    { version: "ABCDEF" },
+    { version: "a".repeat(65) },
+    { version: 12 },
+  ])("refuse the image patch %j", (patch) => {
+    expect(isFileInfo({ ...image, ...patch })).toBe(false);
+  });
+
+  it("previews an image within the cap with its version only", () => {
+    expect(isPreviewable(image as FileInfo)).toBe(true);
+    expect(isPreviewable({ ...image, size: MAX_IMAGE_BYTES } as FileInfo)).toBe(true);
+    expect(isPreviewable({ ...image, size: MAX_IMAGE_BYTES + 1 } as FileInfo)).toBe(false);
+    expect(isImageTooLarge({ ...image, size: MAX_IMAGE_BYTES + 1 } as FileInfo)).toBe(true);
+    expect(isPreviewable({ ...image, version: undefined } as FileInfo)).toBe(false);
+    expect(isPreviewable({ path: "a", size: 1, binary: true, maxOpenMB: 5 })).toBe(false);
+    expect(isImageTooLarge({ path: "a", size: MAX_IMAGE_BYTES + 1, binary: true, maxOpenMB: 5 })).toBe(false);
   });
 
   it("takes a folder answer for a folder only when dir is exactly true", () => {

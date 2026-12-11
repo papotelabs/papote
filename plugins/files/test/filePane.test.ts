@@ -70,13 +70,16 @@ describe("the editor node", () => {
   });
 });
 
-describe("the header row", () => {
-  // The row whose children hold the file's name; the pane's own row, not the Save group's.
-  const headRow = () => shell.find("ui-row", (n) => n.props.justify === "between" && n.props.wrap === true);
+describe("the header", () => {
+  // The file pane's header (not the Explorer's), and the box around it that carries its menu place.
+  const header = () => shell.find("ui-page-header", (n) => n.props.icon === undefined);
+  const headRow = () => shell.find("ui-stack", (n) => n.children.includes(header().id));
 
   it("is the place files.editor of the file shown, with its path and link", async () => {
     expect(headRow().props.menu ?? null).toBeNull();
+    expect(header().props.title).toBe(s.t("noFile"));
     await open("src", "main.rs");
+    expect(header().props).toMatchObject({ title: "src/main.rs", truncate: "middle" });
     expect(headRow().props.menu).toBe("files.editor");
     expect(headRow().props.menuContext).toEqual({ path: "src/main.rs", link: "file:src/main.rs" });
     await open("notes.txt");
@@ -103,9 +106,12 @@ describe("the Save button", () => {
     await editorSays("dirty", { dirty: true });
     expect(save().id).toBe(first);
     expect(save().props.disabled).toBe(false);
+    const badge = () => shell.find("ui-page-header", (n) => n.props.icon === undefined).props.badge ?? null;
+    expect(badge()).toEqual({ label: s.t("unsaved"), tone: "warning" });
     await editorSays("dirty", { dirty: false });
     expect(save().id).toBe(first);
     expect(save().props.disabled).toBe(true);
+    expect(badge()).toBeNull();
     expect(viewErrors()).toEqual([]);
     expect(shell.refused).toEqual([]);
   });

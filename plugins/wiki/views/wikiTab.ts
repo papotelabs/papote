@@ -5,13 +5,13 @@
 // menus a right-click opens on a folder's card or an unlisted page, and does the Settings and Delete
 // the shell's menu on a page asks for (`menuAction`).
 
-import { ROOT_ID, allFolders, announce, el, findFolder, folderPath, insert, navigate, remove, send, fileLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { ROOT_ID, allFolders, announce, el, findFolder, folderPath, insert, navigate, remove, send, fileLink, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import type { DocRecord, Listing, Orphan, Source } from "../shared/types.ts";
 import { Backend, type Outcome } from "./data.ts";
 import { emptySource, newPageForm, settingsDialog, sourceDialog, sourceOf, type PageForm, type SettingsForm, type SourceForm } from "./forms.ts";
-import { breadcrumb, folderMenuNode, listingBody, orphanMenuNode, pageMenu, type MenuAt } from "./listing.ts";
-import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sameSource, type WikiRoute } from "./model.ts";
-import { pageBody, type PageActions } from "./pageView.ts";
+import { breadcrumb, folderCounts, folderMenuNode, listingBody, orphanMenuNode, pageMenu, type MenuAt } from "./listing.ts";
+import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sameSource, type Folder, type WikiRoute } from "./model.ts";
+import { pageBody, pageHeader, type PageActions } from "./pageView.ts";
 import { headingSlug } from "./slug.ts";
 import { words, type Words } from "./strings.ts";
 
@@ -111,46 +111,51 @@ export class WikiTab implements PageActions {
   }
 
   mount(): void {
-    this.root = el("ui-stack", { gap: 3, pad: 3 }, [el("ui-spinner", { label: this.w.t("loading") })]);
+    this.root = el("ui-stack", { gap: 0 }, this.framed(this.plainHeader(), [el("ui-spinner", { label: this.w.t("loading") })]));
     send(insert(ROOT_ID, 0, this.root));
   }
 
   render(): void {
     if (!this.root) return;
     const out: MutationRecord[] = [remove(ROOT_ID, 0)];
-    this.root = el("ui-stack", { gap: 3, pad: 3 }, this.draw());
+    this.root = el("ui-stack", { gap: 0 }, this.draw());
     out.push(insert(ROOT_ID, 0, this.root));
     this.shown = true;
     send(...out);
+  }
+
+  /** A page of the tab: its header, then its body with the tab's padding. */
+  private framed(header: ElementNode, body: ElementNode[]): ElementNode[] {
+    return [header, el("ui-stack", { gap: 3, pad: 3 }, body)];
   }
 
   private draw(): ElementNode[] {
     const w = this.w;
     const listing = this.listing;
     if (listing === null) {
-      if (this.loadError === null) return [el("ui-spinner", { label: w.t("loading") })];
-      return [this.failure(w.t("loadFailed", { reason: this.loadError }))];
+      if (this.loadError === null) return this.framed(this.plainHeader(), [el("ui-spinner", { label: w.t("loading") })]);
+      return this.framed(this.plainHeader(), [this.failure(w.t("loadFailed", { reason: this.loadError }))]);
     }
-    if (listing.state === "no-folder") return [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })];
+    if (listing.state === "no-folder") return this.framed(this.plainHeader(), [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })]);
     const out: ElementNode[] = [];
     if (this.loadError !== null) out.push(this.failure(w.t("loadFailed", { reason: this.loadError })));
     if (this.notice) out.push(el("ui-callout", { tone: this.notice.tone }, [this.notice.text]));
     const tree = docTree(listing.docs, w.locale);
     const folders = allFolders(tree);
-    if (this.route.kind === "page") return [...out, ...this.drawPage(this.route, listing.file, folders)];
+    if (this.route.kind === "page") return this.drawPage(this.route, listing.file, folders, out);
     const folder = findFolder(tree, this.route.folder);
-    out.unshift(this.header(this.route.folder));
+    const header = this.header(this.route.folder, folder ?? null);
     if (this.newForm) out.push(newPageForm(w, this.newForm, folders, { submit: () => void this.submitNew(), cancel: () => this.closeNew() }));
     if (!folder) {
       out.push(el("ui-empty", { title: w.t("noSuchFolder", { name: this.route.folder }), icon: "folder" }, [this.allPagesLink()]));
-      return out;
+      return this.framed(header, out);
     }
     out.push(breadcrumb(w, this.route.folder, true));
     if (listing.docs.length === 0 && listing.orphans.length === 0) out.push(el("ui-empty", { title: w.t("emptyTitle"), text: w.t("emptyText"), icon: "file-text" }, [this.newPageButton()]));
     out.push(...listingBody(w, { folder, wikiFolder: listing.folder, file: listing.file, orphans: listing.orphans, confirming: this.confirming, confirmingOrphan: this.confirmingOrphan }, this), ...this.dialogs(folders));
     const menu = this.menuNode();
     if (menu) out.push(menu);
-    return out;
+    return this.framed(header, out);
   }
 
   private menuNode(): ElementNode | null {
@@ -217,13 +222,23 @@ export class WikiTab implements PageActions {
     navigate({ path: pagePath(id) });
   }
 
-  private header(folder: string): ElementNode {
+  /** The header while nothing is listed (loading, failed, no folder): Wiki, no actions. */
+  private plainHeader(): ElementNode {
+    return el("ui-page-header", { title: this.w.t("wiki"), icon: "book-open" });
+  }
+
+  /** A listing's header: the folder's name (Wiki at the top), its counts, Refresh and New page. */
+  private header(path: string, folder: Folder | null): ElementNode {
     const w = this.w;
-    const title = folder === "" ? w.t("wiki") : (folder.split("/").pop() ?? folder);
-    return el("ui-row", { gap: 2, justify: "between", align: "center", wrap: true }, [
-      el("ui-heading", { level: 1 }, [title]),
-      el("ui-row", { gap: 1, align: "center" }, [el("ui-icon-button", { icon: "refresh-cw", label: w.t("refreshLabel") }, [], { press: () => void this.refresh() }), this.newPageButton()]),
-    ]);
+    const title = path === "" ? w.t("wiki") : (path.split("/").pop() ?? path);
+    const items: ToolbarItem[] = [
+      { key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true, show: "auto" },
+      { key: "new", label: w.t("newPage"), icon: "plus", tone: "primary" },
+    ];
+    const toolbar = el("ui-page-toolbar", { label: w.t("wikiActions"), overflowLabel: w.t("moreActions"), items }, [], {
+      press: ({ key }) => (key === "new" ? this.openNew() : void this.refresh()),
+    });
+    return el("ui-page-header", { title, icon: path === "" ? "book-open" : "folder", ...(folder ? { meta: folderCounts(w, folder) } : {}) }, [toolbar]);
   }
 
   private newPageButton(): ElementNode {
@@ -238,21 +253,24 @@ export class WikiTab implements PageActions {
     return el("ui-error-state", { title: text, retryLabel: this.w.t("tryAgain") }, [], { retry: () => void this.refresh() });
   }
 
-  private drawPage(route: Extract<WikiRoute, { kind: "page" }>, file: string, folders: string[]): ElementNode[] {
+  /** A page: `notes` (a failed read, the last action's outcome) above its body, under its header. */
+  private drawPage(route: Extract<WikiRoute, { kind: "page" }>, file: string, folders: string[], notes: ElementNode[]): ElementNode[] {
     const w = this.w;
     const doc = findDoc(this.docs(), route.ref);
-    if (!doc) return [el("ui-empty", { title: w.t("noSuchPage", { ref: route.ref }), icon: "file-text" }, [this.allPagesLink()])];
+    if (!doc) return this.framed(this.plainHeader(), [...notes, el("ui-empty", { title: w.t("noSuchPage", { ref: route.ref }), icon: "file-text" }, [this.allPagesLink()])]);
     const opened = this.opened?.id === doc.id ? this.opened : null;
     if (!opened?.record) {
-      if (opened?.error) return [this.failure(w.t("pageFailed", { reason: opened.error })), this.allPagesLink()];
-      return [el("ui-spinner", { label: w.t("loading") })];
+      const head = el("ui-page-header", { title: doc.name, icon: "file-text" });
+      if (opened?.error) return this.framed(head, [...notes, this.failure(w.t("pageFailed", { reason: opened.error })), this.allPagesLink()]);
+      return this.framed(head, [...notes, el("ui-spinner", { label: w.t("loading") })]);
     }
     const record = opened.record;
     // The address may hold the heading's text (`The restart button`) or its anchor: both give the anchor.
     const anchor = route.heading === null ? null : headingSlug(route.heading, new Map());
     const missing = anchor !== null && !headings(record.documentation).some((h) => h.anchor === anchor);
     const state = { doc: record, heading: route.heading, anchor, headingMissing: missing, scrollSeq: this.scrollSeq, sourcesOpen: this.sourcesOpen, confirming: this.confirming, file };
-    return [el("ui-stack", { gap: 2, ...pageMenu(record) }, pageBody(w, state, this)), ...this.dialogs(folders)];
+    // The place `wiki.page` covers the whole page, its header too: the wand sits in the header's toolbar.
+    return [el("ui-stack", { gap: 0, ...pageMenu(record) }, this.framed(pageHeader(w, record, this), [...notes, ...pageBody(w, state, this), ...this.dialogs(folders)]))];
   }
 
   private dialogs(folders: string[]): ElementNode[] {

@@ -2,6 +2,7 @@
 // lines it appends through `logAppender`, the backend calls of the ticker and the flood (whose lines
 // the shell routes past the view), its Clear, what it says of the widget's events, and its links.
 
+import type { ToolbarItem } from "@papote/plugin/view";
 import { describe, expect, it, vi } from "vitest";
 import { buildSteps } from "../views/logBuild.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
@@ -35,11 +36,16 @@ async function act(node: Node, name: string, payload: unknown = null): Promise<v
   expect(shell.refused).toEqual([]);
 }
 
+/** The header's toolbar, and its action labelled `label` (as `props`, to read like a node's). */
+const bar = (): Node => shell.one("ui-page-toolbar");
 const button = (label: string) => {
-  const found = shell.all("ui-button").filter((b) => shell.textOf(b) === label);
-  if (found.length !== 1) throw new Error(`${found.length} buttons "${label}"`);
-  return found[0] as Node;
+  const found = (bar().props.items as ToolbarItem[]).filter((i) => i.label === label);
+  if (found.length !== 1) throw new Error(`${found.length} actions "${label}"`);
+  return { key: (found[0] as ToolbarItem).key, props: found[0] as ToolbarItem };
 };
+/** Presses the action labelled `label` in the header's toolbar; `pressed` waits for what it does. */
+const press = (label: string): void => shell.event(bar(), "press", { key: button(label).key });
+const pressed = (label: string): Promise<void> => act(bar(), "press", { key: button(label).key });
 const log = () => shell.one("ui-log");
 /** The text of every `append` sent, raw chunks and built lines in order. */
 const appended = () => shell.commands.filter((c) => c.name === "append").map((c) => {
@@ -54,15 +60,19 @@ describe("the Log tab", () => {
       log: "demo-build", label: "Demo log", feed: "log.feed", timestamps: "time", maxLines: 100_000, lineNumbers: true,
       cwd: "plugins/demo", toolbar: ["find", "filter", "levels", "wrap", "time", "follow", "copy"],
     });
-    for (const label of ["Generate a build", "Start ticker", "Send 100,000 lines", "Clear"]) expect(button(label)).toBeDefined();
-    expect(shell.text()).toContain("Following the newest line.");
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "Log", icon: "square-terminal", meta: expect.stringContaining("A log widget fed two ways.") });
+    expect(shell.all("ui-heading")).toEqual([]);
+    expect((bar().props.items as ToolbarItem[]).map((i) => [i.label, i.show ?? "always"])).toEqual([
+      ["Generate a build", "always"], ["Start ticker", "auto"], ["Send 100,000 lines", "auto"], ["Clear", "auto"],
+    ]);
+    expect(shell.textOf(shell.one("ui-page-meta"))).toContain("Following the newest line.");
     // It asked the backend whether the ticker runs, and nothing else.
     expect(shell.calls).toEqual([{ handler: "log.ticker.state", args: {} }]);
   });
 
   it("generates a build through the appender: a few appends, each line stamped, a divider from the second", async () => {
     await start();
-    await act(button("Generate a build"), "press");
+    await pressed("Generate a build");
     expect(button("Generate a build").props.disabled).toBe(true);
     await wait(1_000);
     await shell.settle();
@@ -83,7 +93,7 @@ describe("the Log tab", () => {
     expect(shell.commands.some((c) => c.name === "divider")).toBe(false);
 
     shell.commands.length = 0;
-    await act(button("Generate a build"), "press");
+    await pressed("Generate a build");
     await wait(1_000);
     await shell.settle();
     expect(shell.commands[0]?.name).toBe("divider");
@@ -94,11 +104,11 @@ describe("the Log tab", () => {
   it("starts and stops the backend's ticker, whose lines skip the view", async () => {
     await start();
     shell.calls.length = 0;
-    await act(button("Start ticker"), "press");
+    await pressed("Start ticker");
     expect(shell.calls).toEqual([{ handler: "log.ticker.start", args: { log: "demo-build" } }]);
     expect(button("Stop ticker").props.icon).toBe("square");
     expect(button("Stop ticker").props.disabled ?? null).toBeNull();
-    await act(button("Stop ticker"), "press");
+    await pressed("Stop ticker");
     expect(shell.calls[1]).toEqual({ handler: "log.ticker.stop", args: {} });
     expect(button("Start ticker").props.icon).toBe("play");
     // The lines go from the backend to the widget: the view appends nothing.
@@ -117,7 +127,7 @@ describe("the Log tab", () => {
     await shell.settle();
     // The backend, started again meanwhile, lost it: Stop does no harm and shows Start.
     ticker = { on: false, line: 0 };
-    await act(button("Stop ticker"), "press");
+    await pressed("Stop ticker");
     expect(button("Start ticker")).toBeDefined();
     // A notice of another shape is not believed.
     shell.viewEvent("log.ticker", { on: "yes" });
@@ -128,7 +138,7 @@ describe("the Log tab", () => {
   it("sends 100,000 lines through the backend and says what the widget dropped", async () => {
     await start();
     shell.calls.length = 0;
-    await act(button("Send 100,000 lines"), "press");
+    await pressed("Send 100,000 lines");
     expect(shell.calls).toEqual([{ handler: "log.flood", args: { log: "demo-build", count: 100_000 } }]);
     expect(shell.text()).toContain("The backend sent 100,000 lines in 7 notices.");
     await act(log(), "dropped", { count: 90_000, first: 90_001 });
@@ -142,13 +152,18 @@ describe("the Log tab", () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((done) => { release = done; });
     shell.handlers["log.flood"] = async (args) => (await gate, { lines: args.count, notices: 7 });
-    shell.event(button("Send 100,000 lines"), "press");
-    shell.event(button("Generate a build"), "press");
+    press("Send 100,000 lines");
+    press("Generate a build");
     await wait(20);
+    expect(button("Send 100,000 lines").props.disabled).toBe(true);
     // A new language builds the page again, while both run.
     shell.post({ t: "init", api: 1, slot: SLOT, context: { path: "", query: {} }, theme: { mode: "light", tokens: {} }, locale: "fr", size: "regular" });
     await wait(20);
     expect(button("Generate a build").props.disabled).toBe(true);
+    // Send is the page's own: the page built anew (its number in French) offers it again.
+    const send = (bar().props.items as ToolbarItem[]).find((i) => i.key === "flood");
+    expect(send?.label).toMatch(/^Send 100\s000 lines$/u);
+    expect(send?.disabled ?? null).toBeNull();
     release();
     await wait(1_000);
     await shell.settle();
@@ -192,7 +207,7 @@ describe("the Log tab", () => {
     await start();
     await act(log(), "dropped", { count: 1, first: 2 });
     expect(shell.text()).toContain("1 earlier line dropped");
-    await act(button("Clear"), "press");
+    await pressed("Clear");
     expect(shell.commands.map((c) => [c.name, c.args])).toEqual([["clear", {}]]);
     await act(log(), "cleared", {});
     expect(shell.text()).not.toContain("dropped");

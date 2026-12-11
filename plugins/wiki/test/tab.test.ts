@@ -51,8 +51,8 @@ beforeEach(() => {
 describe("the listing", () => {
   it("shows the folders, the pages with their sources and whether written, and the unlisted pages", async () => {
     await start(sample());
-    expect(shell.one("ui-heading", { level: 1 }).children).toHaveLength(1);
-    expect(shell.textOf(shell.one("ui-heading", { level: 1 }))).toBe("Wiki");
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "Wiki", icon: "book-open", meta: "4 pages · 2 folders" });
+    expect(shell.all("ui-heading")).toEqual([]);
     expect(shell.byText("ui-link", "plugins").props.href).toBe("papote:wiki/~folder/plugins");
     expect(shell.text()).toContain("1 page · 1 folder");
     expect(shell.byText("ui-link", "Design principles").props.href).toBe("papote:wiki/d1");
@@ -66,7 +66,7 @@ describe("the listing", () => {
 
   it("shows a folder with its breadcrumb, and says when no folder has the name", async () => {
     await start(sample(), ["~folder", "plugins", "specs"]);
-    expect(shell.textOf(shell.one("ui-heading", { level: 1 }))).toBe("specs");
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "specs", icon: "folder", meta: "1 page" });
     expect(shell.one("ui-breadcrumb").props.items).toEqual([
       { key: "", label: "All pages" },
       { key: "plugins", label: "plugins" },
@@ -116,7 +116,12 @@ describe("the listing", () => {
 describe("New page", () => {
   it("adds a page in the folder shown, and refuses a name another page has", async () => {
     await start(sample(), ["~folder", "runner"]);
-    await act(shell.byText("ui-button", "New page"));
+    expect(shell.one("ui-page-toolbar").props.items).toMatchObject([
+      { key: "refresh", label: "Read the wiki again", show: "auto" },
+      { key: "new", label: "New page", tone: "primary" },
+    ]);
+    await act(shell.one("ui-page-toolbar"), "press", { key: "new" });
+    expect(shell.one("ui-page-header", { title: "New page" })).toBeTruthy();
     await type("Name", "restarts");
     await act(shell.byText("ui-button", "Add page"));
     expect(shell.text()).toContain("A page named “Restarts” already exists.");
@@ -262,8 +267,10 @@ describe("a page", () => {
   it("shows its Markdown, its tools and its sources folded", async () => {
     await start(sample(), ["d1"]);
     expect(shell.one("ui-markdown").props).toMatchObject({ text: "# Design", path: ".papote/wiki/design-principles.md" });
-    expect(shell.all("ui-heading", { level: 1 }), "the page's own # heading is its title").toEqual([]);
-    expect(shell.byText("ui-link", "Edit").props.href).toBe("file:.papote/wiki/design-principles.md");
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "Design principles", icon: "file-text", meta: "The aim of Papote." });
+    expect(shell.all("ui-heading"), "the page's own # heading stays in its Markdown").toEqual([]);
+    await act(shell.one("ui-page-toolbar"), "press", { key: "edit" });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/.papote/wiki/design-principles.md" });
     expect(shell.one("ui-disclosure").props).toMatchObject({ label: "Sources (3)", open: false });
     expect(shell.text()).not.toContain("README.md");
 
@@ -324,7 +331,8 @@ describe("a page", () => {
 
   it("shows its name as the title when its text has no # heading of its own", async () => {
     await start(sample(), ["d2"]);
-    expect(shell.textOf(shell.one("ui-heading", { level: 1 }))).toBe("Release checklist");
+    expect(shell.one("ui-page-header").props.title).toBe("Release checklist");
+    expect(shell.one("ui-page-header").props.meta).toBeUndefined();
     expect(shell.one("ui-empty").props.title).toBe("not written");
   });
 
@@ -373,7 +381,7 @@ describe("a page", () => {
 
   it("renames in its settings, refusing a title another page has", async () => {
     await start(sample(), ["d3"]);
-    await act(shell.one("ui-icon-button", { label: "Settings of Restarts" }));
+    await act(shell.one("ui-page-toolbar"), "press", { key: "settings" });
     expect(shell.one("ui-form-dialog").props.title).toBe("Settings of Restarts");
     await type("Title", "design PRINCIPLES");
     await act(shell.one("ui-form-dialog"), "submit");
@@ -389,7 +397,7 @@ describe("a page", () => {
 describe("a rename's hint", () => {
   async function renameHint(): Promise<string> {
     await start(backend, ["d3"]);
-    await act(shell.one("ui-icon-button", { label: "Settings of Restarts" }));
+    await act(shell.one("ui-page-toolbar"), "press", { key: "settings" });
     await type("Title", "Restarting a run");
     shell.context(["d3"]);
     await shell.settle();

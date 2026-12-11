@@ -10,6 +10,7 @@ mod extend_tests;
 mod find_tests;
 mod fix_tests;
 mod hostile_tests;
+mod image_tests;
 mod link_tests;
 mod read_tests;
 mod rebase_tests;

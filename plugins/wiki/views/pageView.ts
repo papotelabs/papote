@@ -1,13 +1,14 @@
-// A page open (wiki: Wiki plugin › The tab): the breadcrumb of its folder, its name and tools
-// (Edit, Settings, Delete), its Markdown through `ui-markdown`, then its Sources, folded by
-// default: each a link (a file opens in Files, a URL outside Papote) or a note, with Remove; Add
-// source and Edit sources (the index, in Files). `ui-markdown` draws `[[links]]` as chips, and
-// `mermaid` and `salt` blocks when the Diagrams plugin is added (wiki: Diagrams plugin).
+// A page open (wiki: Wiki plugin › The tab): a `ui-page-header` with its name, its description
+// and tools (Edit, Settings, Delete), then the breadcrumb of its folder, its Markdown through
+// `ui-markdown` (its own `# ` heading stays in it), then its Sources, folded by default: each a
+// link (a file opens in Files, a URL outside Papote) or a note, with Remove; Add source and Edit
+// sources (the index, in Files). `ui-markdown` draws `[[links]]` as chips, and `mermaid` and
+// `salt` blocks when the Diagrams plugin is added (wiki: Diagrams plugin).
 
-import { el, type ElementNode } from "@papote/plugin/view";
+import { el, fileLink, navigate, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import type { DocRecord, Source } from "../shared/types.ts";
-import { breadcrumb, deleteAsk, pageTools, type ListingActions } from "./listing.ts";
-import { headings, sourceHref, sourceName } from "./model.ts";
+import { breadcrumb, deleteAsk, type ListingActions } from "./listing.ts";
+import { sourceHref, sourceName } from "./model.ts";
 import type { Words } from "./strings.ts";
 
 export interface PageActions extends ListingActions {
@@ -65,15 +66,33 @@ function sourcesSection(w: Words, state: PageState, actions: PageActions): Eleme
   return el("ui-disclosure", { label: w.t("sourcesHeading", { count: sources.length }), open: state.sourcesOpen }, body, { toggle: () => actions.toggleSources() });
 }
 
-/** The page's body: its head, its Markdown, its sources. */
+/**
+ * The page's header: its name and description, Edit (its file in Files), Settings and Delete. The
+ * toolbar's control is the wand's slot: the shell draws there the wand of the place `wiki.page`
+ * around the page, beside the tools, as it did in the tools row.
+ */
+export function pageHeader(w: Words, doc: DocRecord, actions: PageActions): ElementNode {
+  const items: ToolbarItem[] = [
+    { key: "edit", label: w.t("edit"), icon: "pencil", show: "auto" },
+    { key: "settings", label: w.t("settingsOf", { name: doc.name }), icon: "settings", iconOnly: true, show: "auto" },
+    { key: "delete", label: w.t("deleteOf", { name: doc.name }), icon: "trash-2", tone: "danger", iconOnly: true },
+  ];
+  const act: Record<string, () => void> = {
+    edit: () => navigate(fileLink(doc.page)),
+    settings: () => actions.openSettings(doc.id),
+    delete: () => actions.askDelete(doc.id),
+  };
+  return el("ui-page-header", { title: doc.name, icon: "file-text", ...(doc.description === "" ? {} : { meta: doc.description }) }, [
+    el("ui-page-toolbar", { label: w.t("pageActions", { name: doc.name }), overflowLabel: w.t("moreActions"), items }, [el("ui-row", { gap: 0, wandSlot: true })], {
+      press: ({ key }) => act[key]?.(),
+    }),
+  ]);
+}
+
+/** The page's body: its folder's breadcrumb, its Markdown, its sources. */
 export function pageBody(w: Words, state: PageState, actions: PageActions): ElementNode[] {
   const doc = state.doc;
-  // A page that opens with its own `# ` heading shows that one: the name is not drawn twice.
-  const titled = headings(doc.documentation)[0]?.level === 1;
-  const body: ElementNode[] = [
-    el("ui-row", { gap: 2, justify: "between", align: "center", wrap: true }, [breadcrumb(w, doc.dir, false), pageTools(w, doc, actions)]),
-  ];
-  if (!titled) body.push(el("ui-heading", { level: 1 }, [doc.name]));
+  const body: ElementNode[] = [breadcrumb(w, doc.dir, false)];
   if (state.confirming === doc.id) body.push(deleteAsk(w, doc, actions));
   if (state.headingMissing && state.heading !== null) body.push(el("ui-text", { tone: "warning" }, [w.t("noHeading", { page: doc.name, heading: state.heading })]));
   if (doc.documentation === "") {

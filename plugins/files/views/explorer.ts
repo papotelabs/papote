@@ -9,12 +9,11 @@
 // tab carries out (`hooks.delete`: its open files close first, then a toast offers Undo). Ctrl C
 // takes the row for Paste (Files' own clipboard) and Ctrl V puts a copy of it in the row's folder.
 
-import { announce, call, el, insert, remove, send, setProp, setText, text, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { announce, call, el, insert, remove, send, setProp, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import { isListing } from "../shared/types.ts";
 import { dirOf, iconOf, nameOf, within } from "./address.ts";
 import { Decorations, rowLook } from "./decorations.ts";
 import type { PathDialog } from "./dialogs.ts";
-import { SIDE_TOP } from "./inset.ts";
 import type { Strings } from "./strings.ts";
 import { FileTree, ancestors, type Row } from "./tree.ts";
 import { TreeWatch } from "./treeWatch.ts";
@@ -47,11 +46,13 @@ export interface ExplorerHooks {
 interface ExplorerUi {
   list: ElementNode<"ui-tree">;
   rows: VirtualRows;
-  note: WireText;
-  newFile: ElementNode<"ui-icon-button">;
-  newFolder: ElementNode<"ui-icon-button">;
-  refresh: ElementNode<"ui-icon-button">;
+  /** The side's header: its title, the note as its meta line, and its toolbar. */
+  header: ElementNode<"ui-page-header">;
+  toolbar: ElementNode<"ui-page-toolbar">;
 }
+
+/** The header's meta: the note, or none. */
+const metaOf = (note: string): string | null => (note === "" ? null : note);
 
 export class Explorer {
   private readonly tree: FileTree;
@@ -146,18 +147,30 @@ export class Explorer {
       },
     );
     rows.attach(list);
-    const newFile = el("ui-icon-button", { icon: "plus", label: s.t("newFile"), size: "small" }, [], { press: () => this.create(false, this.selected) });
-    const newFolder = el("ui-icon-button", { icon: "folder", label: s.t("newFolder"), size: "small" }, [], { press: () => this.create(true, this.selected) });
-    const refresh = el("ui-icon-button", { icon: "refresh-cw", label: s.t("refreshTree"), size: "small" }, [], { press: () => void this.refreshAll() });
-    const note = text(this.noteText);
-    this.ui = { list, rows, note, newFile, newFolder, refresh };
+    const toolbar = el("ui-page-toolbar", { label: s.t("explorerActions"), overflowLabel: s.t("moreActions"), items: this.items() }, [], {
+      press: ({ key }) => {
+        if (key === "new-file") this.create(false, this.selected);
+        else if (key === "new-folder") this.create(true, this.selected);
+        else if (key === "refresh") void this.refreshAll();
+      },
+    });
+    const meta = metaOf(this.noteText);
+    const header = el("ui-page-header", { title: s.t("explorerTitle"), icon: "folder", ...(meta === null ? {} : { meta }) }, [toolbar]);
+    this.ui = { list, rows, header, toolbar };
     this.decorations.start();
     if (this.loaded) this.decorations.refresh();
-    // The toolbar and the note pad off the edges; the list runs to them (its rows have their own inset).
-    return el("ui-stack", { gap: 1 }, [
-      el("ui-stack", { gap: 1, ...SIDE_TOP }, [el("ui-row", { gap: 1 }, [newFile, newFolder, refresh]), el("ui-text", { emphasis: "low" }, [note])]),
-      list,
-    ]);
+    // The header pads itself; the list runs to the edges (its rows have their own inset).
+    return el("ui-stack", { gap: 0 }, [header, list]);
+  }
+
+  /** The header's actions: New file, New folder, Refresh. */
+  private items(): ToolbarItem[] {
+    const s = this.s;
+    return [
+      { key: "new-file", label: s.t("newFile"), icon: "plus", iconOnly: true, show: "auto" },
+      { key: "new-folder", label: s.t("newFolder"), icon: "folder-plus", iconOnly: true, show: "auto" },
+      { key: "refresh", label: s.t("refreshTree"), icon: "refresh-cw", iconOnly: true },
+    ];
   }
 
   /** The tab removed the node `mount` gave: nothing is sent until it is mounted again. */
@@ -219,7 +232,7 @@ export class Explorer {
     if (this.loaded) this.watch.update(this.openFolders());
     const ui = this.ui;
     if (!ui) return;
-    send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...(note !== undefined ? [setText(ui.note, note)] : []), ...more(ui));
+    send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...(note !== undefined ? [setProp(ui.header, "meta", metaOf(note))] : []), ...more(ui));
   }
 
   relabel(): void {
@@ -227,9 +240,10 @@ export class Explorer {
     this.tree.setCompare(s.compare);
     this.draw(undefined, (ui) => [
       setProp(ui.list, "label", s.t("treeLabel")),
-      setProp(ui.newFile, "label", s.t("newFile")),
-      setProp(ui.newFolder, "label", s.t("newFolder")),
-      setProp(ui.refresh, "label", s.t("refreshTree")),
+      setProp(ui.header, "title", s.t("explorerTitle")),
+      setProp(ui.toolbar, "label", s.t("explorerActions")),
+      setProp(ui.toolbar, "overflowLabel", s.t("moreActions")),
+      setProp(ui.toolbar, "items", this.items()),
     ]);
   }
 

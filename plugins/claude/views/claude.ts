@@ -4,7 +4,7 @@
 // answer comes, so one failing never hides the others. Refresh reads all three again; Look again
 // asks the core to detect Claude Code again (about 10 s). Bundled into dist/views/claude.js.
 
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import { DEFAULT_REFRESH_MINUTES, type ClaudeCli, type PlanUsage, type StatusRead } from "../shared/types.ts";
 import {
   Region, failure, loading, meter, overall, reader, service, signInHelp, small, providersLink, STATUS_PAGE, type Source,
@@ -24,35 +24,38 @@ let page: ReturnType<typeof build> | null = null;
 
 const now = () => Date.now();
 
-function section(label: string, head: ReturnType<typeof el>[], body: Region) {
+/** A section of the page: a panel with its heading (level 3, under the page's title), what stands beside it, and its body. */
+function section(label: string, beside: ReturnType<typeof el>[], body: Region) {
   return el("ui-panel", { label }, [
     el("ui-stack", { gap: 3, pad: 4 }, [
-      el("ui-row", { gap: 2, justify: "between", wrap: true }, head),
+      el("ui-row", { gap: 2, justify: "between", wrap: true }, [el("ui-heading", { level: 3 }, [label]), ...beside]),
       body.node,
     ]),
   ]);
 }
+
+/** The header's one action, Refresh, disabled while a refresh runs. */
+const refreshItems = (busy: boolean): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
 
 function build() {
   const cliBody = new Region({ gap: 2 });
   const quotaBody = new Region({ gap: 3 });
   const statusBody = new Region({ gap: 3 });
   const readLine = new Region({});
-  const refresh = el("ui-button", { icon: "refresh-cw", size: "small" }, [s.t("refresh")], { press: () => void refreshNow() });
+  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(false) }, [], { press: () => void refreshNow() });
   const statusLink = el("ui-link", { href: STATUS_PAGE }, [s.t("svcLink")]);
   const lookAgain = el("ui-button", { icon: "refresh-cw", size: "small", emphasis: "low" }, [s.t("lookAgain")], { press: () => void detect() });
-  const root = el("ui-stack", { gap: 4 }, [
-    el("ui-row", { gap: 3, justify: "between", align: "start", wrap: true }, [
-      el("ui-stack", { gap: 1 }, [el("ui-heading", { level: 1 }, [s.t("title")]), el("ui-text", { emphasis: "low" }, [s.t("intro")])]),
-      el("ui-row", { gap: 2 }, [readLine.node, refresh]),
-    ]),
-    section(s.t("cliHeading"), [el("ui-heading", { level: 2 }, [s.t("cliHeading")]), lookAgain], cliBody),
-    el("ui-grid", { columns: 2, gap: 4 }, [
-      section(s.t("quotaHeading"), [el("ui-heading", { level: 2 }, [s.t("quotaHeading")])], quotaBody),
-      section(s.t("svcHeading"), [el("ui-heading", { level: 2 }, [s.t("svcHeading")]), statusLink], statusBody),
+  const root = el("ui-stack", { gap: 0 }, [
+    el("ui-page-header", { title: s.t("title"), icon: "bot", meta: s.t("intro") }, [el("ui-page-meta", {}, [readLine.node]), toolbar]),
+    el("ui-stack", { gap: 4, pad: 3 }, [
+      section(s.t("cliHeading"), [lookAgain], cliBody),
+      el("ui-grid", { columns: 2, gap: 4 }, [
+        section(s.t("quotaHeading"), [], quotaBody),
+        section(s.t("svcHeading"), [statusLink], statusBody),
+      ]),
     ]),
   ]);
-  return { root, cliBody, quotaBody, statusBody, readLine, lookAgain, refresh, statusLink };
+  return { root, cliBody, quotaBody, statusBody, readLine, lookAgain, toolbar, statusLink };
 }
 
 function cliBadges(c: ClaudeCli, state: ReturnType<typeof cliState>): ElementNode[] {
@@ -128,7 +131,7 @@ function drawStatus(read: StatusRead) {
     el("ui-stack", { gap: 1 }, st.components.map((x) => service(x, s))),
   ];
   if (st.incidents.length > 0) {
-    parts.push(el("ui-heading", { level: 3 }, [s.t("incidents")]));
+    parts.push(el("ui-heading", { level: 4 }, [s.t("incidents")]));
     for (const i of st.incidents) {
       const at = isoMs(i.updatedAt);
       const url = httpsOnly(i.url);
@@ -187,12 +190,12 @@ const readAll = (fresh: boolean): Promise<void> => reads.all(fresh, !looking);
 async function refreshNow(): Promise<void> {
   if (refreshing || !page) return;
   refreshing = true;
-  send(setProp(page.refresh, "disabled", true));
+  send(setProp(page.toolbar, "items", refreshItems(true)));
   try {
     await readAll(true);
   } finally {
     refreshing = false;
-    if (page) send(setProp(page.refresh, "disabled", null));
+    if (page) send(setProp(page.toolbar, "items", refreshItems(false)));
   }
 }
 

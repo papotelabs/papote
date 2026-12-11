@@ -29,6 +29,11 @@ async function changeLocale(locale: string): Promise<void> {
   await wait();
 }
 
+/** The header's toolbar, and Roll pressed in it. */
+const bar = (): Node => shell.one("ui-page-toolbar");
+const pressRoll = (): void => shell.event(bar(), "press", { key: "roll" });
+const rollItem = () => (bar().props.items as { key: string; disabled?: boolean }[]).find((i) => i.key === "roll");
+
 const labelled = (label: string): Node => {
   const found = shell.all("ui-button").filter((b) => shell.textOf(b) === label);
   if (found.length !== 1) throw new Error(`${found.length} buttons "${label}"`);
@@ -47,7 +52,10 @@ function held<T>(value: T): { handler: Handler; release: () => void } {
 describe("the Dice tab", () => {
   it("draws the history the backend gives", async () => {
     await start();
-    expect(shell.text()).toContain("An example plugin tab. The Assistant rolls with the demo.roll_dice tool; you roll here.");
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "Dice", icon: "dices" });
+    expect(shell.one("ui-page-header").props.meta).toContain("An example plugin tab. The Assistant rolls with the demo.roll_dice tool; you roll here.");
+    expect(bar().props.items).toEqual([{ key: "roll", label: "Roll 2d6", icon: "dices", tone: "primary" }]);
+    expect(shell.all("ui-heading").map((h) => h.props.level)).toEqual([3, 3]);
     expect(shell.one("ui-stat", { label: "Rolls" }).props.value).toBe("3 rolls so far");
     expect(shell.one("ui-stat", { label: "Last total" }).props.value).toBe("9 of 12");
     expect(shell.one("ui-progress").props).toMatchObject({ max: 12, value: 9 });
@@ -62,7 +70,7 @@ describe("the Dice tab", () => {
 
   it("rolls 2d6 and redraws from the rolled event", async () => {
     await start();
-    shell.event(labelled("Roll 2d6"), "press");
+    pressRoll();
     await shell.settle();
     expect(shell.calls.find((c) => c.handler === "roll")?.args).toEqual({ count: 2, sides: 6 });
     shell.viewEvent("rolled", { count: 4, recent: [{ count: 1, sides: 20, rolls: [17], total: 17 }] });
@@ -73,10 +81,10 @@ describe("the Dice tab", () => {
 
   it("says why a roll failed", async () => {
     await start({ roll: () => { throw new Error("dice broke"); } });
-    shell.event(labelled("Roll 2d6"), "press");
+    pressRoll();
     await shell.settle();
     expect(shell.text()).toContain("The roll failed: dice broke");
-    expect(labelled("Roll 2d6").props.disabled).toBeFalsy();
+    expect(rollItem()?.disabled).toBeFalsy();
   });
 
   it("reads the history again when the event carries another shape", async () => {
@@ -119,13 +127,14 @@ describe("the Dice tab", () => {
   it("survives the page being built again during a roll", async () => {
     const roll = held({ count: 2, sides: 6, rolls: [1, 2], total: 3 });
     await start({ roll: roll.handler });
-    shell.event(labelled("Roll 2d6"), "press");
+    pressRoll();
     await wait();
+    expect(rollItem()?.disabled).toBe(true);
     await changeLocale("fr");
     roll.release();
     await shell.settle();
     expect(shell.refused).toEqual([]);
-    expect(labelled("Roll 2d6").props.disabled).toBeFalsy();
+    expect(rollItem()?.disabled).toBeFalsy();
   });
 
   it("survives the page being built again during a probe, and leaves the new buttons usable", async () => {

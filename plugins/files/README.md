@@ -48,8 +48,8 @@ is `live: true`). `files.tree.decorations` (`many`, data) is the Explorer's: see
 ## The Files tab
 
 `contribute.shell.tab`, id `files`; `views/tab.ts` bundled into `dist/views/tab.js`, with
-`views/explorer.ts`, `searchSide.ts`, `filePane.ts`, `openFiles.ts`, `editorTabs.ts`, `tabList.ts`, `markdown.ts`,
-`quickOpen.ts`, `dialogs.ts`, `address.ts`;
+`views/explorer.ts`, `searchSide.ts`, `filePane.ts`, `paneHead.ts`, `openFiles.ts`, `editorTabs.ts`, `tabList.ts`, `markdown.ts`,
+`imagePreview.ts`, `quickOpen.ts`, `dialogs.ts`, `address.ts`;
 words in `views/strings.ts` (English only; numbers, sizes, plurals and sorting follow `locale`).
 
 - **Left:** tabs **Explorer** and **Search**. The Explorer is a virtual `ui-tree`, each folder
@@ -121,6 +121,20 @@ words in `views/strings.ts` (English only; numbers, sizes, plurals and sorting f
   anchor), a folder is revealed in the Explorer, a path that cannot be opened is a toast, a link
   with no workspace path does nothing; `https:` links and the document's own headings are the
   shell's. A binary file or one over `maxOpenMB` has no switch.
+- **Images** (`views/imagePreview.ts`, `backend/src/image.rs`): `file.info` marks an image by its
+  first bytes, never its name (`image: true`, `mime`, and `version` within `MAX_IMAGE_BYTES`,
+  2.5 MiB, the SDK's cap). A PNG, JPEG, GIF or WebP within the cap opens straight as
+  `ui-image` (`source: "file.image"`, `args: { path }`, `rev`: the version, `backdrop:
+  "checker"`), which the shell feeds itself: the bytes never cross the worker. Above it, a line of
+  facts, "PNG image · 1,440 × 900 · 172 kB", the pixels from the image's `load`; on `error` a
+  short line says to read the file again. A change on disk (the disk watch, or Refresh) asks
+  `file.info` again: the same node gets the new `rev`, so the old image stays until the new one
+  comes. An image over the cap keeps the binary sentence and says it is too large to preview.
+  An **SVG** is text: it opens in the editor with **Code | Preview**, which works as Markdown's
+  switch (Code by default, `SVG_DEFAULT_MODE`; kept per file; `?view=rendered` opens the
+  preview), and the preview shows the file as saved, saying so when there are unsaved edits. The
+  shell draws an SVG only as an `<img>`, so its scripts never run. A `.md` file stays Markdown
+  whatever its bytes. The agent's `read` is unchanged: metadata only (decision 5).
 - **Saving (decision 16, decision 2's check before every save):** `editor.save` gets the changes
   since `base`; when the file's content is no longer `base`, nothing is written and the answer
   is `conflict`: the editor then merges the disk's changes as on a change on disk (below) and
@@ -162,8 +176,8 @@ words in `views/strings.ts` (English only; numbers, sizes, plurals and sorting f
   `backend/src/links.rs` (`icon_of`): `file-code`, `file-json`, `image`, `file-text`, else `file`.
 - **Address:** `/w/<ws>/files/<path>` (decision 25); one-off hints `?line=16-17` (rings the
   lines), `?find=<text>` (opens the find bar), `?search=<text>` (runs the Search side),
-  `?do=<command>` (a command run from another tab), `?view=text|rendered` (a Markdown file's
-  mode; `line` and `find` choose Text), each dropped with a `replace` once used. A
+  `?do=<command>` (a command run from another tab), `?view=text|rendered` (a Markdown or SVG
+  file's mode; `line` and `find` choose Text), each dropped with a `replace` once used. A
   hint on the tab's root (`/w/<ws>/files?do=quick-open`) keeps the file the tab has open: the
   address is replaced by that file's. In a `compact` slot the sides stack.
 
@@ -171,7 +185,8 @@ words in `views/strings.ts` (English only; numbers, sizes, plurals and sorting f
 |---|---|
 | `tree.list { path }` | `{ path, entries: [{ name, dir, size?, excluded? }], more? }`, at most 20,000 entries |
 | `tree.decorations {}` | `{ items: [{ path, letter, tone, title }], errors?: [{ plugin, message }] }`: the contributors of `files.tree.decorations` through one `slot.call`, one item per path (the higher priority wins), at most 20,000; items are checked (`backend/src/decorations.rs`: workspace-relative `/` path with no `..`, letter of 1–2 characters, a `Tone`, title up to 200 characters) and a bad one is dropped. A contributor's failure goes to `errors`; the handler never fails |
-| `file.info { path }` | `{ path, size, binary, type?, tooLarge, maxOpenMB }`; a folder `{ path, dir: true }` |
+| `file.info { path }` | `{ path, size, binary, type?, tooLarge, maxOpenMB, image?, mime?, version? }` (`image`, `mime` for an image by its first bytes, an SVG too; `version` while within `MAX_IMAGE_BYTES`); a folder `{ path, dir: true }` |
+| `file.image { path }` | `ui-image`'s `source`: `{ path, mime, data, size, version, width?, height? }`, `data` the bytes in padded base64, `version` as `editor.version`'s, the pixel size from a PNG, GIF, WebP or JPEG header when it gives one within its format's limits. A file over `MAX_IMAGE_BYTES` (checked before it is read, and again while read) fails with `data.reason: "too-large"`, one that is no image of the five, a folder, or empty with `"not-image"` (`backend/src/image.rs`) |
 | `editor.open`, `editor.read` | the `ui-code-editor` contract (`packages/plugin/src/editor.ts`); `readOnly` unless UTF-8 within `maxOpenMB`; over it `mode: "window"` |
 | `editor.find { path, version, query, options, cursor? }` | window mode's find over the whole file on disk (`backend/src/find.rs`): `{ version, matches: [{ line, from, to }], done, cursor?, scanned }`, a slice of at most 500 matches or about 200 ms, lines as `editor.read` numbers them, columns in UTF-16 units. A changed file answers its new version, no matches, `done`; a query Rust cannot compile (look-around, back-references) fails with `bad-query: …`. Regexes are read as JavaScript's (`backend/src/jsregex.rs`) |
 | `editor.save { path, base, rev, changes }` or parts `{ part, of, text }` | `{ version }`, `{ conflict: { version } }`, or `{ error: { code: "gone" \| "too-large" \| "binary", message } }`; an earlier part `{ part }` |

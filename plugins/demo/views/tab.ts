@@ -1,6 +1,7 @@
 // The Dice tab's view. The shell runs it in a Web Worker: it cannot touch the page. It builds a
 // tree of Papote's `ui-*` components, sends it to the shell, which draws it, and hears back the
-// person's clicks. It reaches the backend only by calling a handler by name (`call`), and hears
+// person's clicks. Like every tab, it opens with one `ui-page-header`: its title, a line on what it
+// does, and its action (Roll) in the header's `ui-page-toolbar`. It reaches the backend only by calling a handler by name (`call`), and hears
 // from it through notices (`onViewEvent`): after every roll, the Assistant's too, the backend sends
 // `rolled` with the history, and the tab redraws from it without a call. Its Sandbox buttons
 // ask the backend, a WebAssembly component, to try file accesses: the runner reports each one,
@@ -12,7 +13,7 @@
 
 import {
   ROOT_ID, call, el, insert, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, setText, text,
-  type MutationRecord, type ViewSize,
+  type MutationRecord, type ToolbarItem, type ViewSize,
 } from "@papote/plugin/view";
 import { ROLLED, type History, type Probe, type ProbeName, type Roll } from "../shared/types.ts";
 import { isHistory, isProbe } from "./checks.ts";
@@ -54,13 +55,16 @@ function makeProbeButtons() {
 const probeGroupFor = (buttons: ReturnType<typeof makeProbeButtons>) =>
   compact ? el("ui-stack", { gap: 2, align: "start" }, buttons) : el("ui-row", { gap: 2, wrap: true }, buttons);
 
+/** The header's one action, Roll, disabled while a roll runs. A toolbar item's state is in `items`: sent again to change it. */
+const rollItems = (rolling: boolean): ToolbarItem[] => [{ key: "roll", label: s.t("roll"), icon: "dices", tone: "primary", ...(rolling ? { disabled: true } : {}) }];
+
 /** The page, in the current words, and the nodes that change after it is drawn. */
 function build() {
   const count = el("ui-stat", { label: s.t("rolls"), value: s.t("probing") });
   const problem = text("");
   const lastTotal = el("ui-stat", { label: s.t("lastTotal"), value: s.t("probing") });
   const lastBar = el("ui-progress", { label: s.t("lastBar") });
-  const rollButton = el("ui-button", { tone: "primary", icon: "dices" }, [s.t("roll")], { press: () => roll() });
+  const toolbar = el("ui-page-toolbar", { label: s.t("diceActions"), overflowLabel: s.t("moreActions"), items: rollItems(false) }, [], { press: () => roll() });
   /** The last rolls: a table in a box that scrolls, or an empty state before the first roll. */
   const recentBox = el("ui-stack", { gap: 1 });
   const probeOutcome = text("");
@@ -71,26 +75,30 @@ function build() {
     el("ui-grid-cell", { columns: 1 }, [count]),
     el("ui-grid-cell", { columns: 2 }, [lastTotal, lastBar]),
   ]);
-  const root = el("ui-stack", { gap: 3 }, [
-    el("ui-heading", { level: 1 }, [s.t("title")]),
-    el("ui-text", { emphasis: "low" }, [s.t("intro", { tool: "demo.roll_dice" })]),
-    el("ui-row", { gap: 2 }, [rollButton]),
+  const body = el("ui-stack", { gap: 3, pad: 3 }, [
     // The demo's own widget, placed as any plugin's view may place one, with the context its offer declares.
     el("ui-slot", { slot: "shell.widget", contribution: "demo.lastroll", context: { label: s.t("widgetLabel") }, fallback: s.t("widgetUnavailable") }),
     summary,
     el("ui-text", { tone: "danger" }, [problem]),
-    el("ui-heading", { level: 2 }, [s.t("lastRolls")]),
+    // The page's sections: headings of level 3, under the header's title (level 2 in a tab).
+    el("ui-heading", { level: 3 }, [s.t("lastRolls")]),
     recentBox,
     el("ui-divider", {}),
-    el("ui-heading", { level: 2 }, [s.t("sandbox")]),
+    el("ui-heading", { level: 3 }, [s.t("sandbox")]),
     el("ui-text", { emphasis: "low" }, [s.t("sandboxText")]),
     probeGroup,
     probeLine,
   ]);
+  // The page header: the title and what the tab does; its action, Roll, in a `ui-page-toolbar`. The
+  // body below pads itself: the header has its own padding and divider.
+  const root = el("ui-stack", { gap: 0 }, [
+    el("ui-page-header", { title: s.t("title"), icon: "dices", meta: s.t("intro", { tool: "demo.roll_dice" }) }, [toolbar]),
+    body,
+  ]);
   return {
-    root, count, problem, lastTotal, lastBar, rollButton, recentBox, probeOutcome, probeLine, probeButtons, probeGroup,
-    /** Where the Sandbox buttons sit in `root`. */
-    probeIndex: root.children.indexOf(probeGroup),
+    root, body, count, problem, lastTotal, lastBar, toolbar, recentBox, probeOutcome, probeLine, probeButtons, probeGroup,
+    /** Where the Sandbox buttons sit in `body`. */
+    probeIndex: body.children.indexOf(probeGroup),
     /** Whether recentBox holds its one child yet. */
     recentShown: false,
   };
@@ -111,7 +119,7 @@ function layout(size: ViewSize): MutationRecord[] {
   compact = next;
   page.probeButtons = makeProbeButtons();
   page.probeGroup = probeGroupFor(page.probeButtons);
-  return [remove(page.root, page.probeIndex), insert(page.root, page.probeIndex, page.probeGroup)];
+  return [remove(page.body, page.probeIndex), insert(page.body, page.probeIndex, page.probeGroup)];
 }
 
 /** The last rolls as a table, newest first, or the empty state when there is none. */
@@ -158,7 +166,7 @@ async function refresh(): Promise<void> {
 async function roll(): Promise<void> {
   const p = page;
   if (!p) return;
-  send(setProp(p.rollButton, "disabled", true), setText(p.problem, ""));
+  send(setProp(p.toolbar, "items", rollItems(true)), setText(p.problem, ""));
   try {
     // No refresh: the backend's `rolled` notice redraws the tab, as for the Assistant's rolls.
     await call<Roll>("roll", { count: 2, sides: 6 });
@@ -166,7 +174,7 @@ async function roll(): Promise<void> {
     // The page may have been built again during the call: its nodes are gone, so write only to the page shown.
     if (page === p) send(setText(p.problem, s.t("rollFailed", { reason: reason(error) })));
   } finally {
-    if (page === p) send(setProp(p.rollButton, "disabled", null));
+    if (page === p) send(setProp(p.toolbar, "items", rollItems(false)));
   }
 }
 

@@ -123,7 +123,7 @@ describe("the Explorer's Refresh button", () => {
       listings.src = { path: "src", entries: [{ name: "main.rs", dir: false, size: 30 }, { name: "new.rs", dir: false, size: 1 }] };
       delete listings.lib;
       listed = [];
-      shell.event(shell.find("ui-icon-button", (n) => n.props.label === s.t("refreshTree")), "press", {});
+      shell.event(shell.find("ui-page-toolbar", (n) => n.props.label === s.t("explorerActions")), "press", { key: "refresh" });
       await shell.settle();
       expect(rows()).toEqual(["src", "main.rs", "new.rs", "README.md"]);
       expect(listed).toEqual(["", "src"]);

@@ -1,10 +1,12 @@
-// The bar above the page (wiki: Dashboard plugin › Dashboards): the dashboards as tabs (icon and
-// name, the current one marked), **New dashboard**, and the pencil's menu (rename or change icon,
-// delete, add a panel). Reordered by dragging a name or Ctrl+Shift+←/→ on a focused name (the
-// shell's tab strip), and Alt+←/→, which moves the focused one and is said in the live region.
-// Below 48 rem the shell draws the tabs as a picker (`collapse`): a chip that opens the list.
+// The page's header (wiki: Dashboard plugin › Dashboards): a `ui-page-header` titled Dashboard,
+// the shown dashboard's count of panels under it, and its toolbar: the dashboards as tabs (icon
+// and name, the current one marked) as its control, **New dashboard** as its action, and in its ⋯
+// menu what the pencil's menu held (rename or change icon, add a panel, delete). Reordered by
+// dragging a name or Ctrl+Shift+←/→ on a focused name (the shell's tab strip), and Alt+←/→, which
+// moves the focused one and is said in the live region. Below 48 rem the shell draws the tabs as
+// a picker (`collapse`): a chip that opens the list.
 
-import { el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { LiveProp, el, insert, remove, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import type { DashboardData } from "../shared/types.ts";
 import type { Words } from "./strings.ts";
 
@@ -24,10 +26,13 @@ export interface BarView {
   current: string;
   writable: boolean;
   atLimit: boolean;
+  /** The shown dashboard's panels, said under the title; null: none shown. */
+  panels: number | null;
 }
 
 export class Bar {
-  readonly node: ElementNode<"ui-row">;
+  readonly node: ElementNode<"ui-page-header">;
+  private readonly meta: LiveProp<"ui-page-header", "meta">;
   private shown: BarView | null = null;
   private tabs: ElementNode<"ui-tab">[] = [];
 
@@ -35,7 +40,8 @@ export class Bar {
 
   constructor(host: BarHost) {
     this.host = host;
-    this.node = el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true });
+    this.node = el("ui-page-header", { title: host.w.t("title"), icon: "layout-dashboard" });
+    this.meta = new LiveProp(this.node, "meta");
   }
 
   render(view: BarView): MutationRecord[] {
@@ -49,10 +55,11 @@ export class Bar {
       before.dashboards.length === view.dashboards.length &&
       before.current === view.current &&
       nameOf(before) === nameOf(view);
-    if (sameShape) return this.retab(view);
+    const meta = this.meta.set(view.panels === null ? null : this.host.w.plural("panelsCount", view.panels));
+    if (sameShape) return [...this.retab(view), ...meta];
     const out: MutationRecord[] = [];
-    if (before !== null) out.push(remove(this.node, 1), remove(this.node, 0));
-    out.push(insert(this.node, 0, this.left(view)), insert(this.node, 1, this.right(view)));
+    if (before !== null) out.push(remove(this.node, 0));
+    out.push(insert(this.node, 0, this.toolbar(view)), ...meta);
     return out;
   }
 
@@ -73,11 +80,9 @@ export class Bar {
     return out;
   }
 
-  private left(view: BarView): ElementNode {
+  /** The tabs as the toolbar's control; New dashboard as its action; the dashboard's menu in its ⋯. */
+  private toolbar(view: BarView): ElementNode<"ui-page-toolbar"> {
     const { w } = this.host;
-    const add = el("ui-button", { icon: "plus", emphasis: "low", size: "small", disabled: !view.writable || view.atLimit, label: w.t("newDashboard") }, [w.t("newDashboard")], {
-      press: () => this.host.create(),
-    });
     this.tabs = view.dashboards.map((d) => el("ui-tab", { key: d.id, label: d.name, icon: d.icon, current: d.id === view.current }));
     const strip = el("ui-tabs", { label: w.t("barLabel"), reorderable: view.writable, collapse: true, keys: ["Alt+ArrowLeft", "Alt+ArrowRight"] }, this.tabs, {
       select: (p) => this.host.select(p.key),
@@ -91,22 +96,21 @@ export class Bar {
         this.host.move(id, i + (k.name === "Alt+ArrowLeft" ? -1 : 1), true);
       },
     });
-    return el("ui-row", { gap: 2, align: "center" }, [strip, add]);
-  }
-
-  private right(view: BarView): ElementNode {
-    const { w } = this.host;
-    const current = view.dashboards.find((d) => d.id === view.current);
-    const pencil: ElementNode<"ui-icon-button"> = el("ui-icon-button", { icon: "pencil", label: w.t("dashboardMenu", { name: current?.name ?? "" }), disabled: !view.writable }, [], {
-      press: () => send(setProp(menu, "open", true)),
+    const name = view.dashboards.find((d) => d.id === view.current)?.name ?? "";
+    const off = !view.writable;
+    const items: ToolbarItem[] = [
+      { key: "new", label: w.t("newDashboard"), icon: "plus", show: "auto", disabled: off || view.atLimit },
+      { key: "details", label: w.t("details"), icon: "pencil", show: "menu", disabled: off },
+      { key: "add-panel", label: w.t("addPanel"), icon: "plus", show: "menu", disabled: off },
+      { key: "delete", label: w.t("deleteDashboard"), icon: "trash-2", show: "menu", danger: true, separator: true, disabled: off || view.dashboards.length < 2 },
+    ];
+    return el("ui-page-toolbar", { label: w.t("barActions"), overflowLabel: w.t("dashboardMenu", { name }), items }, [strip], {
+      press: ({ key }) => {
+        if (key === "new") this.host.create();
+        else if (key === "details") this.host.openDetails();
+        else if (key === "add-panel") this.host.addPanel();
+        else if (key === "delete") this.host.openDelete();
+      },
     });
-    const close = () => send(setProp(menu, "open", false));
-    const menu: ElementNode<"ui-menu"> = el("ui-menu", { open: false, anchor: pencil.id, label: w.t("dashboardMenu", { name: current?.name ?? "" }) }, [
-      el("ui-menu-item", { label: w.t("details"), icon: "pencil" }, [], { select: () => this.host.openDetails() }),
-      el("ui-menu-item", { label: w.t("addPanel"), icon: "plus" }, [], { select: () => this.host.addPanel() }),
-      el("ui-divider"),
-      el("ui-menu-item", { label: w.t("deleteDashboard"), icon: "trash-2", danger: true, disabled: view.dashboards.length < 2 }, [], { select: () => this.host.openDelete() }),
-    ], { close });
-    return el("ui-row", { gap: 1 }, [pencil, menu]);
   }
 }

@@ -1,7 +1,8 @@
-// The open file's header row as the `shell.menu` place `files.editor` (plugin.json's `offer`):
-// a right-click on the row, or the wand the shell draws at its end, opens the place's prepared
-// conversations ("Explain this file") with the facts `path` and `link` of the file shown. With no
-// file shown, the row names no place, so no wand is drawn over an empty pane.
+// The box around the open file's header as the `shell.menu` place `files.editor` (plugin.json's
+// `offer`; `ui-page-header` takes no `menu` itself): a right-click on it, or the wand the shell
+// draws at its end, opens the place's prepared conversations ("Explain this file") with the facts
+// `path` and `link` of the file shown. With no file shown, the box names no place, so no wand is
+// drawn over an empty pane.
 
 import { setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { fileUri } from "./util.ts";
@@ -12,12 +13,12 @@ export const FILE_PLACE = "files.editor";
 /** The facts of `files.editor` for a workspace path. */
 export const fileMenuContext = (path: string) => ({ path, link: fileUri(path) });
 
-/** Keeps the header row's place and facts on the file shown, sending only a change. */
+/** Keeps the header box's place and facts on the file shown, sending only a change. */
 export class HeadMenu {
   private path: string | null = null;
-  readonly row: ElementNode<"ui-row">;
+  readonly row: ElementNode<"ui-stack">;
 
-  constructor(row: ElementNode<"ui-row">) {
+  constructor(row: ElementNode<"ui-stack">) {
     this.row = row;
   }
 

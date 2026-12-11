@@ -162,7 +162,7 @@ export function imageLine(ui: Ui, image: ImageState): ElementNode {
   return el("ui-text", { size: "small", tone: "danger" }, [w.t("imageFailed", { message: image.message ?? w.t("imageFailedUnknown") })]);
 }
 
-/** The title row: the scan buttons. */
+/** The tab's header: Security, the scan actions, and the way to the settings while no scanner is on. */
 export function headRow(ui: Ui, scans: ScanState[]): ElementNode {
   const { w } = ui;
   const startable = scans.filter((s) => s.on && !isActive(s) && s.state !== "unavailable").length;
@@ -173,12 +173,10 @@ export function headRow(ui: Ui, scans: ScanState[]): ElementNode {
     ...(running > 0 ? [{ key: "stopAll", label: w.t("stopAllCount", { count: running }), tone: "danger" as const, disabled: ui.loading }] : []),
   ];
   const actions: Record<string, () => void> = { again: () => ui.scanAgain(), runAll: () => ui.runAll(), stopAll: () => ui.stop() };
-  const headItems: Child[] = [
-    el("ui-heading", { level: 1 }, [w.t("title")]),
-    el("ui-toolbar", { label: w.t("scansBar"), overflowLabel: w.t("moreScanActions"), items }, [], { press: ({ key }) => actions[key]?.() }),
-  ];
-  if (startable === 0 && running === 0) headItems.push(el("ui-link", { href: SETTINGS }, [w.t("turnScannersOn")]));
-  return el("ui-row", { gap: 3, align: "center", wrap: true }, headItems);
+  const children: ElementNode[] = [];
+  if (startable === 0 && running === 0) children.push(el("ui-page-meta", {}, [el("ui-link", { href: SETTINGS }, [w.t("turnScannersOn")])]));
+  children.push(el("ui-page-toolbar", { label: w.t("scansBar"), overflowLabel: w.t("moreScanActions"), items }, [], { press: ({ key }) => actions[key]?.() }));
+  return el("ui-page-header", { title: w.t("title"), icon: "shield" }, children);
 }
 
 /** The notes left over after the scanners took theirs: the first few, with a button for the rest. */
@@ -194,7 +192,11 @@ export function notesBlock(ui: Ui, lines: NoteLine[], visibleCount: number): Chi
   return [el("ui-stack", { gap: 1 }, block)];
 }
 
-/** The section chips, with the count of findings not marked safe in each, and the "marked safe" checkbox. */
+/**
+ * The findings pane's own toolbar: the section chips, with the count of findings not marked safe
+ * in each, and the "marked safe" checkbox. A box around it names the wand's place, which a
+ * `ui-page-toolbar` takes no `menu` for.
+ */
 export function sectionBar(ui: Ui, findings: Finding[]): ElementNode {
   const { w } = ui;
   const counts = new Map<Section, number>();
@@ -207,7 +209,9 @@ export function sectionBar(ui: Ui, findings: Finding[]): ElementNode {
   // findings", opens a new conversation with security.investigator, the prompt unsent.
   const open = findings.filter((f) => !f.accepted).length;
   const safe = el("ui-checkbox", { label: w.t("showSafe", { count: safeCount }), checked: ui.showSafe }, [], { change: (e) => ui.setShowSafe(e.checked) });
-  return el("ui-row", { gap: 2, align: "center", wrap: true, menu: "security.findings", menuContext: { open: String(open) } }, [...chips, safe]);
+  return el("ui-stack", { gap: 0, menu: "security.findings", menuContext: { open: String(open) } }, [
+    el("ui-page-toolbar", { label: w.t("findingsBar") }, [...chips, safe]),
+  ]);
 }
 
 /** Where a finding is: its place, and the commit that added it when there is one. */
