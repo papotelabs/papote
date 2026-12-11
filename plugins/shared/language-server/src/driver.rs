@@ -70,7 +70,14 @@ impl<S: Server> Driver<S> {
 
     /// A tick of timer `id`: the server is stopped when idle, else its notifications are read.
     pub fn timer(&mut self, id: &str, out: &mut Outbox) {
-        if id == TIMER && self.idle_for().is_some_and(|limit| self.last_use.elapsed() >= limit) {
+        self.timer_at(id, out, Instant::now());
+    }
+
+    /// [`Self::timer`] as if the tick came at `now`: tests move time forward rather than the last
+    /// use back, since an `Instant` before the machine's start cannot exist on every platform.
+    pub(crate) fn timer_at(&mut self, id: &str, out: &mut Outbox, now: Instant) {
+        let unused = now.saturating_duration_since(self.last_use);
+        if id == TIMER && self.idle_for().is_some_and(|limit| unused >= limit) {
             self.stop_server(out);
             return;
         }
@@ -92,12 +99,6 @@ impl<S: Server> Driver<S> {
     fn idle_for(&self) -> Option<Duration> {
         let minutes = self.settings.get(IDLE_SETTING).and_then(Value::as_u64).unwrap_or(DEFAULT_IDLE_MINUTES);
         (minutes > 0).then(|| Duration::from_secs(minutes.saturating_mul(60)))
-    }
-
-    /// Moves the last use `by` into the past, as if that time had gone by.
-    #[cfg(test)]
-    pub(crate) fn backdate(&mut self, by: Duration) {
-        self.last_use -= by;
     }
 
     /// Stops the server, and has the session see it (its timer stops with it).

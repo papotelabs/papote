@@ -2,7 +2,7 @@
 //! changes, the capped diagnostics, the start's budget, the size bound on files, and a launch.
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use papote_plugin_common::backend::TIMER;
 use papote_plugin_common::host::Host;
@@ -67,9 +67,8 @@ fn an_idle_server_is_stopped_and_the_next_call_starts_another() {
     driver.timer(TIMER, &mut out);
     assert!(!wires[0].borrow().ended, "not idle yet");
 
-    driver.backdate(Duration::from_secs(10 * 60));
     out.take_timers();
-    driver.timer(TIMER, &mut out);
+    driver.timer_at(TIMER, &mut out, Instant::now() + Duration::from_secs(10 * 60));
     assert!(wires[0].borrow().ended, "stopped after 10 minutes without a call");
     assert_eq!(out.take_timers(), vec![TimerChange::Stop { id: TIMER.to_owned() }], "its timer stops with it");
 
@@ -83,13 +82,12 @@ fn the_idle_minutes_are_a_setting_and_zero_is_never() {
     let mut out = Outbox::default();
     driver.set_settings(&json!({ "idleMinutes": 0 }), &mut out);
     status(&mut driver, &mut out);
-    driver.backdate(Duration::from_secs(20 * 60));
-    driver.timer(TIMER, &mut out);
+    let used = Instant::now();
+    driver.timer_at(TIMER, &mut out, used + Duration::from_secs(20 * 60));
     assert!(!wires[0].borrow().ended);
 
     driver.set_settings(&json!({ "idleMinutes": 2 }), &mut out);
-    driver.backdate(Duration::from_secs(60));
-    driver.timer(TIMER, &mut out);
+    driver.timer_at(TIMER, &mut out, used + Duration::from_secs(21 * 60));
     assert!(wires[0].borrow().ended, "21 minutes is past 2");
 }
 
