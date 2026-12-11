@@ -13,7 +13,7 @@
       { "tone": "ground", "points": [[6, 6], [10, 6], [10, 10], [6, 10]] }
     ]
   },
-  "version": "0.0.9",
+  "version": "0.0.10",
   "api": 1,
   "publisher": {
     "name": "Papote",
