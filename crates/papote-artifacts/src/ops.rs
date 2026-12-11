@@ -49,7 +49,7 @@ pub async fn init(repo: &Repo, keys: &InitKeys) -> Result<(), Error> {
             meta.display()
         )));
     }
-    let (root, paths) = new_root(repo, keys).await?;
+    let (root, paths) = new_root(repo, keys, NonZeroU64::MIN).await?;
     let keys = Keys::read(repo, &paths).await?;
     let holder = KeyHolder::Root(root.clone());
     let signed_root = SignedRole::new(root, &holder, keys.sources(), &SystemRandom::new())
@@ -87,9 +87,14 @@ pub async fn init(repo: &Repo, keys: &InitKeys) -> Result<(), Error> {
     Ok(())
 }
 
-/// The first, unsigned root: each role trusts its one key, at a threshold of one. Returns it
-/// with the distinct key files, to sign it with.
-async fn new_root(repo: &Repo, keys: &InitKeys) -> Result<(Root, Vec<PathBuf>), Error> {
+/// An unsigned root of `version` expiring in [`expiry::ROOT_DAYS`]: each role trusts its one
+/// key, at a threshold of one. The first one (`init`), or the next of a rotation
+/// ([`crate::ops_rotate`]). Returns it with the distinct key files, to sign it with.
+pub(crate) async fn new_root(
+    repo: &Repo,
+    keys: &InitKeys,
+    version: NonZeroU64,
+) -> Result<(Root, Vec<PathBuf>), Error> {
     let roles = [
         (RoleType::Root, &keys.root),
         (RoleType::Targets, &keys.targets),
@@ -101,7 +106,7 @@ async fn new_root(repo: &Repo, keys: &InitKeys) -> Result<(Root, Vec<PathBuf>), 
         // Off: target files keep their plain names (`targets/papote/<v>/<file>`), the layout
         // the wiki gives, and metadata other than the root is not version-prefixed.
         consistent_snapshot: false,
-        version: NonZeroU64::MIN,
+        version,
         expires: in_days(expiry::ROOT_DAYS)?,
         keys: HashMap::new(),
         roles: HashMap::new(),

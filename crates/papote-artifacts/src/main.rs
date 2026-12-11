@@ -7,14 +7,15 @@ mod cli_io;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use cli_io::{
-    IMAGE_HELP, KEYS_HELP, REFRESH_HELP, image_input, print_feeds, print_list, print_refreshed,
-    print_verified,
+    IMAGE_HELP, KEYS_HELP, REFRESH_HELP, ROTATE_HELP, image_input, print_feeds, print_list,
+    print_refreshed, print_rotated, print_verified,
 };
 use papote_artifacts::image::DEFAULT_REFERENCE;
 use papote_artifacts::ops::{self, InitKeys};
 use papote_artifacts::ops_image::{self, NewImage};
 use papote_artifacts::ops_plugin::{self, PluginChecks};
 use papote_artifacts::ops_refresh::{self, Level};
+use papote_artifacts::ops_rotate;
 use papote_artifacts::record::{ApiRange, Channel};
 use papote_artifacts::repo::{Keys, ROOT_FILE, Repo};
 use papote_artifacts::trust;
@@ -41,6 +42,31 @@ enum Command {
         #[arg(long)]
         key: Option<PathBuf>,
         /// The root role's key (signs root.json; keep it offline).
+        #[arg(long)]
+        root_key: Option<PathBuf>,
+        /// The targets role's key.
+        #[arg(long)]
+        targets_key: Option<PathBuf>,
+        /// The snapshot role's key.
+        #[arg(long)]
+        snapshot_key: Option<PathBuf>,
+        /// The timestamp role's key.
+        #[arg(long)]
+        timestamp_key: Option<PathBuf>,
+    },
+    /// Writes the next root, metadata/<N+1>.root.json, listing new keys and signed by the
+    /// current root key and the new one, then re-signs targets, snapshot and timestamp with the
+    /// keys it lists. Clients trusting an older root follow it. Give every role's key, as for
+    /// init: a role keeping its key is given the same file.
+    #[command(after_help = ROTATE_HELP)]
+    RotateRoot {
+        /// The current root's root key, which signed the newest metadata/<N>.root.json.
+        #[arg(long)]
+        old_root_key: PathBuf,
+        /// The key of every role not given its own.
+        #[arg(long)]
+        key: Option<PathBuf>,
+        /// The new root key (may be the old one, to renew the root or replace another role).
         #[arg(long)]
         root_key: Option<PathBuf>,
         /// The targets role's key.
@@ -268,6 +294,23 @@ async fn main() -> anyhow::Result<()> {
                 repo.dir().display(),
                 ROOT_FILE
             );
+        }
+        Command::RotateRoot {
+            old_root_key,
+            key,
+            root_key,
+            targets_key,
+            snapshot_key,
+            timestamp_key,
+        } => {
+            let keys = InitKeys {
+                root: role_key(root_key, key.as_ref(), "root")?,
+                targets: role_key(targets_key, key.as_ref(), "targets")?,
+                snapshot: role_key(snapshot_key, key.as_ref(), "snapshot")?,
+                timestamp: role_key(timestamp_key, key.as_ref(), "timestamp")?,
+            };
+            let rotated = ops_rotate::rotate_root(&repo, &old_root_key, &keys).await?;
+            print_rotated(&rotated);
         }
         Command::AddRelease {
             installer,

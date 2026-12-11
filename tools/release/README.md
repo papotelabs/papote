@@ -238,10 +238,50 @@ server's timestamp.
 | Daily (must be under 7 days) | `refresh --only timestamp` | The server's job (below). If it is not running: `node tools/release/release.mjs refresh --only timestamp` at least every 6 days |
 | Every 3 to 4 weeks (must be under 30 days) | `node tools/release/release.mjs refresh --only snapshot` | You. Re-signs snapshot and timestamp, then uploads |
 | Yearly (must be under 365 days) | `node tools/release/release.mjs refresh` | You. Re-signs targets, snapshot and timestamp, then uploads |
-| Before 3 years | A new root | Not built yet (wiki: Keys: rotation and loss) |
+| Before 3 years | A new root: `papote-publish rotate-root` with the same keys | You (Rotate the root key, below) |
 
 Each `refresh` uploads when done, unless you pass `--no-upload`. A release resets all three of
 targets, snapshot and timestamp, because `publish` signs them.
+
+## Rotate the root key
+
+`papote-publish rotate-root` writes `metadata/<N+1>.root.json`, signed by the current root key and
+the new one, then re-signs targets, snapshot and timestamp with the keys it lists. Installs trust
+`1.root.json` and follow the chain on their next read, so no new build is needed for them to accept
+it. The same command renews the root before its 3 years run out (give the same keys) and replaces a
+lost or leaked targets, snapshot or timestamp key (a new key for that role, the same root key). A
+lost root key cannot be rotated: see the wiki, Keys: rotation and loss.
+
+1. **Make the new key(s)** outside the checkout, in PowerShell, and back them up offline:
+
+   ```powershell
+   openssl genpkey -algorithm ed25519 -outform DER -out C:\projects\keys\release\tuf-root-2.der
+   ```
+
+2. **Take the server's timestamp first**, so the new one is signed above it (How `upload` works):
+
+   ```bash
+   node tools/release/release.mjs upload
+   ```
+
+3. **Rotate**, from Git Bash at the checkout's root. Every role's key is given; a role that keeps
+   its key gets its current file:
+
+   ```bash
+   K=/c/projects/keys/release
+   ../papote-target/release/papote-publish --repo "$LOCALAPPDATA/papote-release/repo" rotate-root \
+     --old-root-key $K/tuf-root.der --root-key $K/tuf-root-2.der \
+     --targets-key $K/tuf-targets.der --snapshot-key $K/tuf-snapshot.der \
+     --timestamp-key $K/tuf-timestamp.der
+   ```
+
+   It refuses, writing nothing, an old root key the current root does not list and any key inside
+   the repository.
+4. **Publish**: `node tools/release/release.mjs upload`, then `status --remote`. The upload sends
+   `<N+1>.root.json` before the other metadata.
+5. **Put the new keys in place**: rename the new files to the names in Where things are (keep the
+   old ones offline), or point `PAPOTE_TUF_<ROLE>_KEY` at them. A new timestamp key must reach the
+   server: run `server-setup` again. Until then the job refuses the old key and writes nothing.
 
 ## The server's timestamp job
 

@@ -32,8 +32,11 @@ export function readSigned(repoDir, file) {
  * @param {string} repoDir
  */
 export function summary(repoDir) {
+  const rootFile = fs.existsSync(path.join(repoDir, "metadata")) && fs.readdirSync(path.join(repoDir, "metadata")).some((f) => /^\d+\.root\.json$/.test(f))
+    ? path.basename(latestRootPath(repoDir))
+    : "1.root.json";
   const roles = [
-    ["root", "1.root.json"],
+    ["root", rootFile],
     ["targets", "targets.json"],
     ["snapshot", "snapshot.json"],
     ["timestamp", "timestamp.json"],
@@ -62,12 +65,20 @@ export function summary(repoDir) {
   return { roles, releases, plugins, feeds };
 }
 
-/** The newest `N.root.json` of the repository, parsed: its `signed` part. @param {string} repoDir */
-export function latestRoot(repoDir) {
+/**
+ * The path of the newest `N.root.json` in `<repoDir>/metadata`. Fails when there is none.
+ * @param {string} repoDir
+ */
+export function latestRootPath(repoDir) {
   const dir = path.join(repoDir, "metadata");
   const n = Math.max(0, ...fs.readdirSync(dir).map((f) => Number(f.match(/^(\d+)\.root\.json$/)?.[1] ?? 0)));
   if (n === 0) fail(`no N.root.json in ${dir}`);
-  return JSON.parse(fs.readFileSync(path.join(dir, `${n}.root.json`), "utf8")).signed;
+  return path.join(dir, `${n}.root.json`);
+}
+
+/** The newest `N.root.json` of the repository, parsed: its `signed` part. @param {string} repoDir */
+export function latestRoot(repoDir) {
+  return JSON.parse(fs.readFileSync(latestRootPath(repoDir), "utf8")).signed;
 }
 
 /**

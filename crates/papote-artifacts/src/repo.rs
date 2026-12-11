@@ -1,9 +1,11 @@
 //! The repository folder, its keys, and signing a change with `tough`'s editor.
 //!
 //! Every change goes the same way: load the repository through `tough`'s client (so the
-//! metadata read is verified against `metadata/1.root.json`), hand the full new list of targets
-//! to the editor, bump the targets, snapshot and timestamp versions, sign with the keys given,
-//! and only then copy the new files and write the metadata. A failed signature writes nothing.
+//! metadata read is verified against `metadata/1.root.json`, following the chain of rotated
+//! roots `2.root.json`, `3.root.json`… to the newest), hand the full new list of targets to the
+//! editor opened on that newest root, bump the targets, snapshot and timestamp versions, sign
+//! with the keys given, and only then copy the new files and write the metadata. A failed
+//! signature writes nothing.
 //!
 //! Expiry is not enforced on load: the publisher must be able to `refresh` a repository whose
 //! timestamp has lapsed. Clients do enforce it.
@@ -25,8 +27,8 @@ use tough::{ExpirationEnforcement, Repository, RepositoryLoader, TargetName};
 use url::Url;
 
 /// How long each role's signature lasts, in days. The timestamp and snapshot are re-signed by
-/// `refresh`; the targets by every change; the root only by a new `init` (rotation is not
-/// built).
+/// `refresh`; the targets by every change; the root by `init` and `rotate-root`
+/// ([`crate::ops_rotate`]).
 pub mod expiry {
     /// The root role.
     pub const ROOT_DAYS: i64 = 3 * 365;
@@ -103,6 +105,11 @@ impl Repo {
     /// `metadata/1.root.json`.
     pub fn root_path(&self) -> PathBuf {
         self.metadata_dir().join(ROOT_FILE)
+    }
+
+    /// `metadata/<version>.root.json`: a root of the chain, the name `tough` reads and writes.
+    pub fn root_version_path(&self, version: NonZeroU64) -> PathBuf {
+        self.metadata_dir().join(format!("{version}.root.json"))
     }
 
     /// The file of a target.
@@ -199,8 +206,25 @@ impl Repo {
 
     /// Signs `change` over `repository` with `keys`, copies the new files (checked against
     /// their signed hashes), writes the metadata (atomically). Returns the new targets version.
+    /// The roles are signed under the newest root of the chain, the one `repository` was
+    /// verified to: after a rotation the first root's keys no longer sign anything.
     pub async fn commit(
         &self,
+        repository: Repository,
+        change: Change,
+        keys: &Keys,
+    ) -> Result<u64, Error> {
+        let root = self.root_version_path(repository.root().signed.version);
+        self.commit_under(&root, repository, change, keys).await
+    }
+
+    /// [`Repo::commit`] under the root in the file `root`, which the editor reads and the
+    /// metadata written carries as `<its version>.root.json`: the newest root for a change, a
+    /// new one, not yet in `metadata/`, for a rotation ([`crate::ops_rotate`]). Nothing is
+    /// written when a signature fails, the new root included.
+    pub(crate) async fn commit_under(
+        &self,
+        root: &Path,
         repository: Repository,
         change: Change,
         keys: &Keys,
@@ -222,7 +246,7 @@ impl Repo {
             staged.push(stage(source, &self.target_file(name), name, target).await?);
         }
 
-        let mut editor = RepositoryEditor::from_repo(self.root_path(), repository)
+        let mut editor = RepositoryEditor::from_repo(root, repository)
             .await
             .map_err(Error::tuf("Opening the repository for editing failed"))?;
         editor

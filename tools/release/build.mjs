@@ -32,6 +32,7 @@ import { minisignPublicKey, samePublicKey, verifyMinisign } from "../release-com
 import { NO_BUILD_HOOK, appDir, checkBuildTools, releaseDir, takeInstaller, tauriCli } from "../release-common/tauri-build.mjs";
 import { pathOnlyEnv, tool } from "../release-common/which.mjs";
 import { updateKeyPassword } from "./password.mjs";
+import { latestRootPath } from "./metadata.mjs";
 import { requireRepository, tufKeys, updateKey } from "./paths.mjs";
 
 /** Where release-plugins/build.mjs leaves the packages it put in the export. */
@@ -175,15 +176,26 @@ export function sameRoleKeys(a, b) {
 }
 
 /**
- * The checks of what the build made, before anything is copied for publish.
- * @param {string} installer @param {string} version @param {string} pubkey @param {string} root The repository's 1.root.json.
+ * Fails unless the newest root of the export (`<exportDir>/metadata`) gives each role the keys of
+ * the newest root of the repository, so a rotated root is followed.
+ * @param {string} exportDir @param {string} repoDir
  */
-function checkBuilt(installer, version, pubkey, root) {
+export function checkExportRoot(exportDir, repoDir) {
+  const exportRoot = latestRootPath(exportDir);
+  if (!sameRoleKeys(exportRoot, latestRootPath(repoDir))) fail(`${exportRoot} does not name the release repository's keys: the built-in plugins were not signed with them`);
+}
+
+/**
+ * The checks of what the build made, before anything is copied for publish.
+ * @param {string} installer @param {string} version @param {string} pubkey
+ * @param {string} root The repository's 1.root.json, the trust anchor papote-server embeds.
+ * @param {string} repoDir The release repository, whose newest root the export must follow.
+ */
+function checkBuilt(installer, version, pubkey, root, repoDir) {
   const verdict = verifyMinisign(fs.readFileSync(installer), fs.readFileSync(`${installer}.sig`, "utf8"), pubkey);
   if (verdict.startsWith("invalid: ")) fail(`the installer's .sig does not verify: ${verdict.slice(9)}`);
   if (!verdict.split("\t").includes(`version:${version}`)) fail(`the installer's signature does not name version ${version}: ${verdict}`);
-  const exportRoot = path.join(releaseDir, "builtin-plugins", "metadata", "1.root.json");
-  if (!sameRoleKeys(exportRoot, root)) fail(`${exportRoot} does not name the release repository's keys: the built-in plugins were not signed with them`);
+  checkExportRoot(path.join(releaseDir, "builtin-plugins"), repoDir);
   const server = fs.readFileSync(path.join(releaseDir, "papote-server.exe"));
   if (server.indexOf(fs.readFileSync(root)) === -1) fail("papote-server.exe does not embed the repository's root (PAPOTE_CATALOGUE_ROOT)");
   for (const exe of ["papote-server.exe", "papote-app.exe"]) {
@@ -254,7 +266,7 @@ export async function build(s, env) {
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
   const installer = takeInstaller(version, bundling, s.installersDir);
   try {
-    checkBuilt(installer, version, pubkey, root);
+    checkBuilt(installer, version, pubkey, root, s.repoDir);
   } catch (e) {
     fs.rmSync(installer, { force: true });
     fs.rmSync(`${installer}.sig`, { force: true });

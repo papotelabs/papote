@@ -68,8 +68,9 @@ pub struct Refreshed {
 
 /// Re-signs the metadata down to `level` with fresh expiry dates and bumped versions, with
 /// the keys at `paths` only. The repository is loaded and verified against
-/// `metadata/1.root.json` as for every change; a key inside the repository folder, or one that
-/// is not a key of the roles `level` signs, is refused; and a role it would leave expired
+/// `metadata/1.root.json` as for every change, the chain of rotated roots followed; a key
+/// inside the repository folder, or one that is not a key of the roles `level` signs under the
+/// newest root, is refused; and a role it would leave expired
 /// (snapshot, targets, root) fails with the refresh that is needed instead.
 pub async fn refresh_partial(
     repo: &Repo,
@@ -186,7 +187,8 @@ fn check_not_expired(repository: &Repository, level: Level, now: Timestamp) -> R
     if root < now {
         return Err(Error::Invalid(format!(
             "root.json expired on {root}: no refresh mends that; the repository needs a new \
-             root (see Keys: rotation and loss)."
+             root: run `papote-publish rotate-root` with the root key (see Keys: rotation and \
+             loss)."
         )));
     }
     let targets = repository.targets().signed.expires;

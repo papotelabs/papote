@@ -6,6 +6,7 @@ use anyhow::Context;
 use papote_artifacts::image::{self, Digest, ImagePlatform};
 use papote_artifacts::ops_image::VerifiedImage;
 use papote_artifacts::ops_refresh::Refreshed;
+use papote_artifacts::ops_rotate::Rotated;
 use papote_artifacts::record::Channel;
 use std::path::PathBuf;
 use tough::schema::RoleType;
@@ -30,6 +31,15 @@ or the registry's own answer:
 The same record again changes nothing; the same version with another digest is refused: a tag \
 can move, a recorded digest never does. promote and yank take papote-server/<version>. An \
 operator reads the pin with `papote-publish verify-image <version> --root <trusted root.json>`.";
+
+pub(crate) const ROTATE_HELP: &str = "\
+Example, a new root key and the other roles keeping theirs:
+    papote-publish rotate-root --old-root-key <old root key> --root-key <new root key> \\
+        --targets-key <k> --snapshot-key <k> --timestamp-key <k>
+Make the new keys first, outside the repository. With the same root key it renews the root \
+(3 years) or replaces another role's key. Then run `feed --base-url <url>` and publish the \
+whole folder: clients trusting 1.root.json follow the chain on their next read. A new \
+timestamp key must also reach the release server's scheduled `refresh --only timestamp`.";
 
 pub(crate) const KEYS_HELP: &str = "\
 Keys: papote-publish never makes a key. Make each one outside the repository folder, e.g. an \
@@ -74,6 +84,15 @@ pub(crate) fn print_refreshed(done: &Refreshed) {
              clients refuse the repository from then on. Run {needed} before then."
         );
     }
+}
+
+/// What `rotate-root` wrote.
+pub(crate) fn print_rotated(done: &Rotated) {
+    println!(
+        "Wrote metadata/{}.root.json, valid until {}, and re-signed targets (version {}), \
+         snapshot and timestamp under it. Publish the folder; clients follow the new root.",
+        done.root_version, done.root_expires, done.targets_version
+    );
 }
 
 /// What `feed` wrote: each channel's offer, or that it offers nothing.

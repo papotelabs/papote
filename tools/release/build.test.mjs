@@ -10,7 +10,29 @@ import path from "node:path";
 import { test } from "node:test";
 import { ReleaseError } from "../release-common/common.mjs";
 import { which } from "../release-common/which.mjs";
-import { buildSteps, cleanEnv, requireCleanTree, writeBuildRecord } from "./build.mjs";
+import { buildSteps, checkExportRoot, cleanEnv, requireCleanTree, writeBuildRecord } from "./build.mjs";
+
+/** Writes `<dir>/metadata/<n>.root.json` giving every role the key ids `keys`. @param {string} dir @param {number} n @param {string[]} keys */
+function writeRoot(dir, n, keys) {
+  fs.mkdirSync(path.join(dir, "metadata"), { recursive: true });
+  const roles = Object.fromEntries(["root", "targets", "snapshot", "timestamp"].map((r) => [r, { keyids: keys, threshold: 1 }]));
+  fs.writeFileSync(path.join(dir, "metadata", `${n}.root.json`), JSON.stringify({ signatures: [], signed: { version: n, roles } }));
+}
+
+test("checkExportRoot follows the newest root of a rotated repository", async () => {
+  await inTemp((dir) => {
+    const repo = path.join(dir, "repo");
+    const exported = path.join(dir, "export");
+    writeRoot(repo, 1, ["old"]);
+    writeRoot(repo, 2, ["new"]);
+    writeRoot(exported, 1, ["new"]);
+    checkExportRoot(exported, repo); // the export names the rotated keys: accepted
+    writeRoot(exported, 1, ["old"]);
+    assert.throws(() => checkExportRoot(exported, repo), ReleaseError); // only the old keys: refused
+    writeRoot(exported, 2, ["new"]);
+    checkExportRoot(exported, repo); // the export's newest root counts
+  });
+});
 
 /** A fresh temporary folder, removed after `use`. @param {(dir: string) => unknown} use */
 async function inTemp(use) {

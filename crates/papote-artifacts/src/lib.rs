@@ -3,7 +3,8 @@
 //! editor (as `tuftool` does), and Tauri's update feed generated beside it.
 //!
 //! ```text
-//! metadata/   1.root.json, targets.json, snapshot.json, timestamp.json
+//! metadata/   1.root.json (2.root.json… after each rotate-root), targets.json, snapshot.json,
+//!             timestamp.json
 //! targets/
 //!   papote/<version>/<installer> and <installer>.sig
 //!   plugins/<id>/<version>/<package>.zip and logo.<ext>
@@ -25,6 +26,7 @@ pub mod ops;
 pub mod ops_image;
 pub mod ops_plugin;
 pub mod ops_refresh;
+pub mod ops_rotate;
 pub mod paths;
 pub mod record;
 pub mod repo;
