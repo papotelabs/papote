@@ -6,6 +6,19 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-11
+
+### Added
+
+- Papote has its own guide to writing a plugin: agents read it with `papote.guide` and the plugin `papote`, and are told to before they write or change one, including the workspace's own power plugin. It walks through `plugin.json`, views, a native backend, workspace files and slots, with a checklist and a whole worked example, the JSON editor in `plugins/examples/json-editor`.
+
+### Changed
+
+- Adding or reloading a local plugin source checks the slots the plugin lends to, as their owner would judge them: a fault refuses it before any card, saying what to fix, and a slot no known plugin owns is a warning.
+- A manifest naming an unknown core slot (`shell.tabs`) is refused with the list of every core slot.
+- The steps after a new workspace ask for the workspace's power plugin with a small native backend from the start, since the backend kind is fixed when the plugin is added.
+- The 16 bundled plugins are rebuilt for Papote 0.1.11: Browser 0.1.9, Claude 0.1.9, Dashboard 0.1.11, Diagrams 0.1.9, Docker 0.0.10, Files 0.13.6, Git 0.2.6, Mockups 0.1.9, Monitor 0.1.8, Runner 0.1.7, Rust 0.0.10, Screenshot 1.0.9, Security 0.0.10, Terminal 0.1.8, TypeScript 0.0.10 and Wiki 0.3.9.
+
 ## [0.1.10] - 2026-12-10
 
 ### Added
