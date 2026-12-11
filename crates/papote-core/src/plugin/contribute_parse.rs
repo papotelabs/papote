@@ -18,6 +18,23 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Every core slot a manifest may fill, as [`parse_slot`] reads them: another id owned by a
+/// reserved id (`shell.tabs`) is refused, naming these.
+pub const CORE_SLOTS: [&str; 12] = [
+    "shell.tab",
+    "shell.status",
+    "shell.pane",
+    "shell.command",
+    "shell.menu",
+    "shell.viewer",
+    "shell.search",
+    "shell.link",
+    "shell.fence",
+    "shell.widget",
+    "conversation.card",
+    "conversation.workingFolder",
+];
+
 /// Reads and checks the `contribute` map. A reserved key a command claims is dropped and said
 /// in `warnings`; every other fault refuses the manifest.
 pub fn parse(
@@ -279,7 +296,10 @@ fn check_kept_slot(slot: &str, list: &[Value]) -> Result<(), String> {
     match slot.split_once('.').map(|(o, n)| (o, n.is_empty())) {
         Some((o, false)) if RESERVED_IDS.contains(&o) => {
             // Every core slot is typed in `parse_slot`: one that reaches here is unknown.
-            return Err(format!("contribute: unknown core slot {slot:?}"));
+            return Err(format!(
+                "contribute: unknown core slot {slot:?}; the core's slots are {}",
+                CORE_SLOTS.join(", ")
+            ));
         }
         Some((o, false)) if PluginId::parse(o).is_ok() => {}
         _ => {

@@ -151,6 +151,21 @@ fn guide_reads_the_plugins_guide() {
     assert!(w.cards().is_empty());
 }
 
+/// `papote` answers Papote's guide to writing plugins, though no plugin of that id is added
+/// (none can be: the id is reserved).
+#[test]
+fn guide_papote_reads_the_plugin_authoring_guide() {
+    let w = world();
+    w.provider
+        .push_tool_call("toolu_0", "papote__guide", json!({ "plugin": " papote " }));
+    w.provider.push_text("Read.");
+    w.send("How do I write a plugin?");
+    assert_eq!(
+        result_of(&w, "toolu_0"),
+        (crate::housekeeping::PLUGIN_AUTHORING.to_owned(), false)
+    );
+}
+
 /// A store that holds one value, for one plugin's secret.
 pub(super) struct OneSecret;
 

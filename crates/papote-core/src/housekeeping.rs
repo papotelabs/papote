@@ -28,7 +28,16 @@ so your last message still arrives.";
 /// Description of `papote.guide`.
 pub const GUIDE_DESCRIPTION: &str = "Read the full guide of a plugin added to this workspace: \
 how its files and tools are used and what it must not do. Read it before using a plugin whose \
-guide you do not have.";
+guide you do not have. With plugin `papote`: Papote's guide to writing plugins (the manifest, \
+slots, views, the workspace's power plugin); read it before writing or changing a plugin.";
+
+/// The id `papote.guide` answers with [`PLUGIN_AUTHORING`] rather than a plugin's guide. It is
+/// reserved ([`crate::plugin::names::RESERVED_IDS`]), so no plugin can take it.
+pub const PAPOTE_GUIDE_ID: &str = "papote";
+
+/// Papote's own guide to writing a plugin (the workspace's power plugin first), shipped with
+/// the core: `papote.guide { plugin: "papote" }` answers it without asking the plugin host.
+pub const PLUGIN_AUTHORING: &str = include_str!("plugin_authoring.md");
 
 /// Most characters of a tag.
 pub const TAG_MAX: usize = 32;
@@ -80,7 +89,8 @@ pub fn guide_schema() -> Value {
         "required": ["plugin"],
         "properties": {
             "plugin": { "type": "string", "minLength": 1,
-                "description": "The id of a plugin added to this workspace." }
+                "description": "The id of a plugin added to this workspace, or `papote` for \
+    the guide to writing plugins (manifest, slots, views, the workspace's power plugin)." }
         }
     })
 }
@@ -215,6 +225,12 @@ pub fn parse_guide(input: &Value) -> Result<String, String> {
     Ok(plugin.trim().to_owned())
 }
 
+/// The guide Papote itself answers for `plugin`, with no plugin behind it: [`PLUGIN_AUTHORING`]
+/// for [`PAPOTE_GUIDE_ID`]; `None` for any other id, whose guide is its manifest's.
+pub fn builtin_guide(plugin: &str) -> Option<&'static str> {
+    (plugin == PAPOTE_GUIDE_ID).then_some(PLUGIN_AUTHORING)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,5 +291,18 @@ mod tests {
         assert!(parse_close(&json!({ "now": true })).is_err());
         assert_eq!(parse_guide(&json!({ "plugin": " git " })), Ok("git".into()));
         assert!(parse_guide(&json!({})).is_err());
+    }
+
+    /// `papote` is Papote's own guide to writing plugins, and no plugin can take that id.
+    #[test]
+    fn papote_names_the_plugin_authoring_guide() {
+        assert!(crate::plugin::names::RESERVED_IDS.contains(&PAPOTE_GUIDE_ID));
+        assert!(crate::plugin::names::PluginId::parse(PAPOTE_GUIDE_ID).is_err());
+        assert_eq!(builtin_guide("papote"), Some(PLUGIN_AUTHORING));
+        assert!(PLUGIN_AUTHORING.contains("plugin.json"));
+        assert_eq!(builtin_guide("git"), None);
+        assert!(GUIDE_DESCRIPTION.contains("`papote`"));
+        let said = guide_schema()["properties"]["plugin"]["description"].to_string();
+        assert!(said.contains("`papote`"), "{said}");
     }
 }

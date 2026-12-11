@@ -2,7 +2,7 @@
 //! dispatch of every core tool of this kind, `papote.window_console` (reads the window's
 //! console, offered always), `papote.find_place` (ready `show:` links, offered always),
 //! `papote.show_secret` (a card that waits for nobody),
-//! `papote.guide` (a plugin's guide), the workspace's settings, and the housekeeping on the
+//! `papote.guide` (a plugin's guide, or Papote's guide to writing one), the workspace's settings, and the housekeeping on the
 //! conversation (`papote.tag`, `papote.rename`, `papote.close`). The notifications
 //! (`papote.notify`, `papote.request_restart`, a button's press) are in `notify_tools`.
 
@@ -18,8 +18,8 @@ use crate::create_workspace::CREATE_WORKSPACE;
 use crate::delete_workspace::DELETE_WORKSPACE;
 use crate::find_place::FIND_PLACE;
 use crate::housekeeping::{
-    CLOSE, CLOSE_RESULT, GUIDE, NO_GUIDE, RENAME, TAG, UNKNOWN_PLUGIN, apply_tags, parse_close,
-    parse_guide, parse_title, renamed,
+    CLOSE, CLOSE_RESULT, GUIDE, NO_GUIDE, RENAME, TAG, UNKNOWN_PLUGIN, apply_tags, builtin_guide,
+    parse_close, parse_guide, parse_title, renamed,
 };
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::message::{Block, Role, ToolFailure};
@@ -357,6 +357,10 @@ impl Engine {
             Ok(plugin) => plugin,
             Err(e) => return failed(e),
         };
+        // Papote's own guide: a reserved id, so no plugin of that id can be shadowed.
+        if let Some(text) = builtin_guide(&plugin) {
+            return done(text.to_owned());
+        }
         match self.ports.plugins.guide(slug, &plugin).await {
             Ok(Some(text)) => done(text),
             Ok(None) => failed(NO_GUIDE),

@@ -19,7 +19,7 @@ use super::slots::{
 };
 pub use super::tab_places::TabPlace;
 pub use super::when::{ContextFact, When};
-pub use parse_map::parse;
+pub use parse_map::{CORE_SLOTS, parse};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};

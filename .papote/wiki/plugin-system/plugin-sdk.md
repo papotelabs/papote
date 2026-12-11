@@ -223,6 +223,18 @@ The crate runs `wit-bindgen` on `plugin.wit` itself, so the plugin does not depe
 
 Its views are TypeScript with `@papote/plugin/view`. A workspace that added the demo when its backend was `native` must remove it and add it again: the grant pins the backend kind.
 
+### The JSON editor example
+**Built 2026-12-11.** `plugins/examples/json-editor` (id `json-editor`) is the sample **power plugin** agents copy when they write a plugin, for example a workspace's own. It is inlined, file by file, in the guide `papote.guide { plugin: "papote" }` serves ([[Core tools and cards#`papote.guide`]]). Files: `plugin.json`, `backend.mjs`, `views/editor.js`, `views/summary.js`, `README.md`.
+
+| Part | What it does |
+|---|---|
+| Manifest | `"power": true`, `backend: { "kind": "native", "run": ["node", "backend.mjs"] }`, permissions `program:node` and `files.write:${workspace}/data`, one tool `summary` |
+| `shell.tab` `json-editor` | A tab "Items", a `"runtime": "page"` view (`views/editor.js`): edits `data/items.json` in a form |
+| `dashboard.panel` `items` | A panel lent to the Dashboard, also `"runtime": "page"` (`views/summary.js`): how many items the file holds and how many are done |
+| `backend.mjs` | Node, no dependencies: reads and writes the workspace's `data/items.json` for the tab's and the panel's calls |
+
+Tests, `crates/papote-plugin-host/tests/example_plugins.rs` (Node must be on the `PATH`): the manifest reads with no warning and every view it names exists; the page views claimed are `shell.tab:json-editor` and `dashboard.panel:items`; the native backend, run as Papote runs it, reads and writes `data/items.json`; and the guide `plugin_authoring.md` contains each of `plugin.json`, `backend.mjs`, `views/editor.js` and `views/summary.js` verbatim, so what agents are told to copy is what the tests run. The panel has no `saveConfig` (see [[Roadmap#9. Smaller items]]).
+
 Its `dist/` is built, not committed (`pnpm build` in the plugin: the views with esbuild, the component with `scripts/build-backend.mjs`, a thin file that calls the shared script of `packages/plugin-common`). **The Dice tab follows the Assistant's rolls:** after each roll, the Assistant's or the tab's, the backend sends the notification `view.event` `rolled` with the history, the data being what `history` answers (`{ count, recent }`, `ROLLED` and `Rolled` in `plugins/demo/shared/types.ts`); the tab's `onViewEvent("rolled", …)` redraws its count and list from it without a call, and calls `history` only when the data has another shape ([[Plugin runtime]]).
 
 **How it is written.**

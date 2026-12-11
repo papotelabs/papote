@@ -12,6 +12,7 @@ mod demo;
 
 mod backend_kind;
 mod dev_copies;
+mod example_plugins;
 mod guide;
 mod host_capabilities;
 mod hostile_catalog;

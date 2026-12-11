@@ -394,6 +394,7 @@ mod tests {
             crate::permission_tools::REQUEST_PERMISSION,
             crate::restart_plugin::RESTART_PLUGIN,
             crate::add_plugin_source::RELOAD_PLUGIN_SOURCE,
+            crate::housekeeping::GUIDE,
         ] {
             let wire = crate::tools::wire_name(tool);
             assert!(PERMISSIONS.contains(&wire), "{wire}");
@@ -401,6 +402,7 @@ mod tests {
         }
         for said in [
             "\"power\": true",
+            "Read papote__guide with plugin `papote` before writing or changing a plugin.",
             "Never work around a refusal",
             "When another agent called you",
             "only when the request was refused by your level or the item is blocked",

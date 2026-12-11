@@ -175,6 +175,12 @@ fn the_schema_is_closed_and_the_result_names_the_workspace() {
         text.contains("power plugin") && text.contains("\"power\": true"),
         "it sets up the workspace's own power plugin: {text}"
     );
+    assert!(
+        text.contains(
+            "Read papote__guide with plugin `papote` before writing or changing a plugin"
+        ),
+        "it sends the agent to the guide to writing plugins first: {text}"
+    );
     let text = created("R", &slug("r"), &abs("r"), Some("https://h/r"));
     assert!(text.contains("Cloned https://h/r"), "{text}");
 }

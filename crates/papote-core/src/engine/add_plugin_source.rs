@@ -4,6 +4,11 @@
 //! gate's `confirmation` card, whatever the approval mode; once confirmed, every check is made
 //! again and the source is added. Reloading shows no card and grants nothing: its result says,
 //! item by item, how what a plugin now asks for is granted ([`Engine::grant_gaps`]).
+//!
+//! Both judge the slots the plugin lends to against the plugins found
+//! ([`crate::plugin::lent_slots`]): a slot its owner does not offer, or an entry the offer
+//! cannot use, refuses the call before anything changes; a slot no plugin found owns is a
+//! warning in the result.
 
 use super::Engine;
 use super::drive::Run;
@@ -19,6 +24,10 @@ use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::plugin::folder_sources::{FolderSources, FoundPath, SourceEntry};
 use crate::plugin::granted_roots::is_network_path;
+use crate::plugin::lent_slots::{
+    check_lent_slots, push_warnings, refused_on_add, refused_on_reload,
+};
+use crate::plugin::manifest::Manifest;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -43,8 +52,8 @@ impl Engine {
         id: &ToolCallId,
         input: &Value,
     ) -> ToolStep {
-        let plan = match self.add_plan(ws, input).await {
-            Ok(plan) => plan,
+        let (plan, _) = match self.add_plan(ws, input).await {
+            Ok(planned) => planned,
             Err(e) => return ToolStep::error(e),
         };
         let data = confirmation(&plan);
@@ -65,8 +74,8 @@ impl Engine {
         let Some(ws) = &run.conv.workspace else {
             return ToolStep::error(format!("unknown tool: {ADD_PLUGIN_SOURCE}"));
         };
-        let plan = match self.add_plan(ws, input).await {
-            Ok(plan) => plan,
+        let (plan, warnings) = match self.add_plan(ws, input).await {
+            Ok(planned) => planned,
             Err(e) => return ToolStep::error(e),
         };
         match self
@@ -75,7 +84,8 @@ impl Engine {
             .await
         {
             Ok((id, read)) => {
-                let (content, is_error) = crate::add_plugin_source::added(&id, &plan, &read);
+                let (mut content, is_error) = crate::add_plugin_source::added(&id, &plan, &read);
+                push_warnings(&mut content, &warnings);
                 ToolStep::Done { content, is_error }
             }
             Err(e) => ToolStep::error(format!("The source was not added: {e}")),
@@ -95,10 +105,20 @@ impl Engine {
         ws: &WorkspaceSlug,
         input: &Value,
     ) -> ToolStep {
-        let id = match self.reload_target(ws, input).await {
-            Ok(id) => id,
+        let (id, folder) = match self.reload_target(ws, input).await {
+            Ok(target) => target,
             Err(e) => return ToolStep::error(e),
         };
+        // The folder's own plugin.json, judged before it is put in force: a lent slot that does
+        // not fit refuses the reload, and the plugin runs as it was.
+        let own = self.folder_manifest(&folder).await;
+        let mut warnings = Vec::new();
+        if let Some(m) = &own {
+            match check_lent_slots(m, &self.ports.plugins.found()) {
+                Ok(w) => warnings = w,
+                Err(fault) => return ToolStep::error(refused_on_reload(&id, &fault)),
+            }
+        }
         match self.folder_sources.reload(&id).await {
             Ok(read) => {
                 let mut gaps = BTreeMap::new();
@@ -108,15 +128,44 @@ impl Engine {
                         gaps.insert(p.plugin.to_string(), found);
                     }
                 }
-                let (content, is_error) = crate::add_plugin_source::reloaded(&id, &read, ws, &gaps);
+                let (mut content, mut is_error) =
+                    crate::add_plugin_source::reloaded(&id, &read, ws, &gaps);
+                // A folder of several plugins has no plugin.json of its own: each plugin is
+                // judged as read, and a fault is said, though it is now in force.
+                let mut faults = Vec::new();
+                if own.is_none() {
+                    let found = self.ports.plugins.found();
+                    for m in read
+                        .plugins
+                        .iter()
+                        .filter_map(|p| found.get(p.plugin.as_str()))
+                    {
+                        match check_lent_slots(m, &found) {
+                            Ok(w) => warnings.extend(w),
+                            Err(fault) => faults.push(format!("{}: {fault}", m.id)),
+                        }
+                    }
+                }
+                for fault in &faults {
+                    content.push_str(&format!(
+                        "\nLends to a slot wrongly (fix it, then read it again): {fault}"
+                    ));
+                }
+                is_error |= !faults.is_empty();
+                push_warnings(&mut content, &warnings);
                 ToolStep::Done { content, is_error }
             }
             Err(e) => ToolStep::error(format!("The source {id} was not read again: {e}")),
         }
     }
 
-    /// The call checked against the disk and the sources now; the error is the result text.
-    async fn add_plan(&self, ws: &WorkspaceSlug, input: &Value) -> Result<AddPlan, String> {
+    /// The call checked against the disk and the sources now, with the warnings on the slots
+    /// its plugin lends to that no plugin found owns; the error is the result text.
+    async fn add_plan(
+        &self,
+        ws: &WorkspaceSlug,
+        input: &Value,
+    ) -> Result<(AddPlan, Vec<String>), String> {
         let call = parse_add_plugin_source(input)?;
         let (written, root) = self.workspace_root(ws).await?;
         let asked = Path::new(&written).join(&call.path);
@@ -141,12 +190,14 @@ impl Engine {
             .ok_or_else(|| no_manifest(&folder_text))?;
         let manifest =
             crate::plugin::manifest::parse(&text).map_err(|e| bad_manifest(&e.to_string()))?;
+        let warnings = check_lent_slots(&manifest, &self.ports.plugins.found())
+            .map_err(|fault| refused_on_add(&fault))?;
         let sources = self.folder_sources.sources().await?;
         if let Some(taken) = self.source_reading(&sources, &folder).await {
             return Err(already_a_source(&taken.id));
         }
         let name = source_name(call.name.as_deref(), &manifest, &folder)?;
-        Ok(AddPlan {
+        let plan = AddPlan {
             relative: relative(&folder, &root),
             folder: folder_text,
             name,
@@ -154,12 +205,24 @@ impl Engine {
             plugin_name: manifest.name,
             version: manifest.version,
             power: manifest.power,
-        })
+        };
+        Ok((plan, warnings))
     }
 
-    /// The source to read again: the one named, checked, or the one reading the workspace's
-    /// `.papote/plugin`; the error is the result text.
-    async fn reload_target(&self, ws: &WorkspaceSlug, input: &Value) -> Result<String, String> {
+    /// The manifest of `folder`'s own `plugin.json`; `None` when it has none (a folder of
+    /// several plugins) or it does not read, which the reload itself then reports.
+    async fn folder_manifest(&self, folder: &Path) -> Option<Manifest> {
+        let text = self.folder_sources.manifest_text(folder).await.ok()??;
+        crate::plugin::manifest::parse(&text).ok()
+    }
+
+    /// The source to read again, with its folder (canonical): the one named, checked, or the
+    /// one reading the workspace's `.papote/plugin`; the error is the result text.
+    async fn reload_target(
+        &self,
+        ws: &WorkspaceSlug,
+        input: &Value,
+    ) -> Result<(String, PathBuf), String> {
         let named = parse_reload_plugin_source(input)?;
         let (written, root) = self.workspace_root(ws).await?;
         let sources = self.folder_sources.sources().await?;
@@ -201,7 +264,7 @@ impl Engine {
         if !source.enabled {
             return Err(source_off(&source.id));
         }
-        Ok(source.id.clone())
+        Ok((source.id.clone(), folder.path))
     }
 
     /// The workspace's folder as written, and canonical; refused when it has none, or it is a

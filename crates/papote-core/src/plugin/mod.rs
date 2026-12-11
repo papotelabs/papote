@@ -36,6 +36,7 @@ pub mod install_plan;
 mod install_powers;
 pub mod keys;
 pub mod large;
+pub mod lent_slots;
 pub(crate) mod link_route;
 pub mod links;
 pub mod links_changed;

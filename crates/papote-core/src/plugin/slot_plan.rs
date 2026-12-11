@@ -112,10 +112,8 @@ pub(super) fn read_when(v: &Value) -> Result<Option<When>, String> {
     Ok(Some(when))
 }
 
-/// Whether `when` holds for a contributor, judged by the core: `setting` against its values,
-/// `workspaceHas` against the folder. `file` is a fact of the shell, which the core cannot
-/// judge: such an entry is refused with why.
-pub(super) fn judge(when: &When, c: &Contributor<'_>) -> Result<bool, String> {
+/// Refuses a `when` the core cannot judge for a slot's owner: `file`, a fact of the shell.
+pub(super) fn check_judgeable(when: &When) -> Result<(), String> {
     if when.file.is_some() {
         return Err(
             "`when.file` is judged by the shell; the core cannot judge it on a slot \
@@ -123,6 +121,30 @@ pub(super) fn judge(when: &When, c: &Contributor<'_>) -> Result<bool, String> {
                 .into(),
         );
     }
+    Ok(())
+}
+
+/// Why every `slot.call` would leave entry `raw` of `contributor` out of a data slot, whatever
+/// its args and settings: the entry does not read, its plugin has no backend to answer its
+/// handler, or its `when` cannot be judged ([`check_judgeable`]). For the check made when an
+/// agent's plugin is read ([`super::lent_slots`]).
+pub(super) fn check_data_entry(raw: &Value, contributor: &Manifest) -> Result<(), String> {
+    let entry = read_entry(raw)?;
+    if contributor.backend.is_none() {
+        let plugin = &contributor.id;
+        return Err(format!(
+            "{plugin} has no backend to answer {:?}",
+            entry.handler
+        ));
+    }
+    entry.when.as_ref().map_or(Ok(()), check_judgeable)
+}
+
+/// Whether `when` holds for a contributor, judged by the core: `setting` against its values,
+/// `workspaceHas` against the folder. `file` is a fact of the shell, which the core cannot
+/// judge: such an entry is refused with why.
+pub(super) fn judge(when: &When, c: &Contributor<'_>) -> Result<bool, String> {
+    check_judgeable(when)?;
     let settings_hold = when
         .setting
         .iter()

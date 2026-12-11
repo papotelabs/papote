@@ -128,6 +128,11 @@ The first release ships Papote's own update and the built-in plugin source only;
 
 ## 9. Smaller items
 
+**Power plugins, found 2026-12-11** ([[Plugin SDK#The JSON editor example]], [[Core tools and cards#`papote.add_plugin_source` and `papote.reload_plugin_source`]])
+
+- A page-runtime Dashboard panel has no `saveConfig`, so a panel such as the JSON editor example's cannot keep a setting of its own ([[Dashboard plugin]]); only a worker view has it today.
+- A plugin added with no backend cannot get one without being removed and added again, since the grant records the backend kind. The workspace's power plugin is written with a minimal Node backend from the start to avoid it; a plugin from elsewhere is not helped.
+
 **Shell** ([[App shell and workspace]], [[URL format]], [[UI component guidelines]])
 
 - A **Usage** pane in the right toolbar; agents, runs and schedules in Activity (only the plugins' sandbox log exists; workflow runs are on the [[Workflows plugin#Runs]]).

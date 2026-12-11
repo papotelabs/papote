@@ -112,7 +112,7 @@ Within `ui` (power plugins only): `ui.module` is a view path; `ui.replace` and `
 What these claim is listed on the add card and the store page (`UiClaims`), and an update that claims more is left for the person (`PowerChanges.uiAdded`): [[Plugin sandbox#What the add card and an update say]].
 
 ## 4. Contributions: one map keyed by slot id
-`"contribute": { "<slot id>": [ {…}, … ] }`. A slot id is `<owner id>.<name>`; the core owners are `shell`, `conversation` and `papote` (owns the core's tools). The shell's own slots are offered like a plugin's (section 5). Any other `shell.*` slot is refused with "unknown core slot". An entry for another plugin's slot is kept as written and read when the owner calls it.
+`"contribute": { "<slot id>": [ {…}, … ] }`. A slot id is `<owner id>.<name>`; the core owners are `shell`, `conversation` and `papote` (owns the core's tools). The shell's own slots are offered like a plugin's (section 5). Any other `shell.*` slot is refused with "unknown core slot", naming the core's slots (since 2026-12-11): `contribute: unknown core slot "shell.tabs"; the core's slots are shell.tab, shell.status, shell.pane, shell.command, shell.menu, shell.viewer, shell.search, shell.link, shell.fence, shell.widget, conversation.card, conversation.workingFolder` (`CORE_SLOTS` in `contribute_parse.rs`). The manifest reader keeps an entry for another plugin's slot as written, since it cannot know the owner's offer and the owner may be installed later; it is read when the owner calls it, and checked when the plugin's source is read by an agent ([below](#lent-slots-are-checked-when-a-source-is-read)).
 
 | Slot id | Kind | Entry |
 |---|---|---|
@@ -130,6 +130,19 @@ What these claim is listed on the add card and the store page (`UiClaims`), and 
 | `shell.fence` | one per fence language | Fenced blocks of `langs` in every Markdown document, drawn by the plugin's render frame ([[Diagrams plugin]]) |
 
 What each slot looks like to the person: [[Plugin anatomy]].
+
+### Lent slots are checked when a source is read
+**Built 2026-12-11.** `papote.add_plugin_source` and `papote.reload_plugin_source` ([[Core tools and cards#`papote.add_plugin_source` and `papote.reload_plugin_source`]]) judge every slot the plugin lends to against the plugins Papote knows, as the owner would when it lists or calls the slot. A slot of the plugin's own is judged against the manifest as now written. The manifest reader itself still accepts these entries; only the two tools check them (`check_lent_slots`, `crates/papote-core/src/plugin/lent_slots.rs`, using `read_view_entry` for a view slot as `slot.list` does and `slot_plan` for a data slot as `slot.call` does). Messages, word for word, `<slot>` and `<i>` being the slot id and the entry's index:
+
+| Case | Result |
+|---|---|
+| The owner is known and does not offer the slot | Refused: `contribute["<slot>"]: the plugin <owner> does not offer this slot; it offers <slot>, <slot>`, or `…: the plugin <owner> offers no slot to fill`; when the owner also offers menus, ` (its menus <ids>, filled by `shell.menu` entries placed there)` is added |
+| The slot is a menu | Refused: `contribute["<slot>"]: <slot> is a menu, filled by `shell.menu` entries whose `place` is "<slot>", not by `contribute["<slot>"]` ` |
+| An entry its owner's offer cannot use (a view slot: an entry its offer's reader refuses, or a `when.file`; a data slot: an entry that does not read, `<plugin> has no backend to answer "<handler>"`, or a `when.file`: ``when.file` is judged by the shell; the core cannot judge it on a slot call``) | Refused: `contribute["<slot>"][<i>]: <reason>` |
+| Two entries of a view slot with one `id` | Refused: `contribute["<slot>"][<i>]: "<id>" appears twice` |
+| No plugin Papote knows owns the slot | Accepted, with a warning: `contribute["<slot>"]: no plugin Papote knows offers this slot (no plugin "<owner>" is found), so its entries do nothing unless such a plugin is installed later. Slots offered now: <ids, or none>` |
+
+A refusal is wrapped by the tool. On add: `plugin.json lends to a slot wrongly: <fault>. Fix it, then call this again.` On reload: `The source <id> was not read again: plugin.json lends to a slot wrongly: <fault>. Fix it, then call this again; until then the plugin runs as it was.` A warning ends the tool's result as a line `Warning: <text>`. The first fault stops the check. The reason texts of the third row are those of the owner's reader, not listed here. Only these two agent tools run the check (`engine/add_plugin_source.rs`); *unconfirmed:* the Settings › Marketplace add and Reload (`plugin.sourceAdd`, `plugin.sourceReload`) were not read for it.
 
 ### Fields of the core slots
 Every entry has an `id` (unique within plugin and kind, bare) and may have `title`, `icon` (Lucide name or one-colour SVG path) and `when`; `conversation.card` and `shell.link` are keyed by `kind` and `scheme` instead. Each entry is strict: an unknown key refuses the manifest.

@@ -1,0 +1,670 @@
+# Writing a Papote plugin
+
+This guide is for an agent working in a person's workspace. The person asked for something no shared plugin does: a page, a panel, a command, a tool. You build it into the workspace's own **power plugin**, in `.papote/plugin/` in the workspace folder. Everything here was checked against Papote's code. Section 8 holds a whole working plugin you can copy.
+
+A **power plugin** has `"power": true`. It may have a **native backend**: any program, run on the person's computer as them, with no sandbox. Its views may run in Papote's own window, with every web API. It is code the person trusts because they asked for it, so keep it to what they asked.
+
+## 1. The workflow
+
+1. **Write the files** in `.papote/plugin/` with the Files tools: `plugin.json`, the backend, the views.
+2. **The first time only:** call `papote__add_plugin_source` (no arguments: its `path` defaults to `.papote/plugin`). The person confirms on a card. The result gives the source's id and the plugin's id. Then call `papote__propose_plugin { "id": "<plugin id>", "reason": "…" }`. The person sees the add card, marked **Power plugin**, with the permissions, and adds it or declines. Tell them it runs on their computer as them, with no Papote sandbox, and holds only what they asked for.
+3. **After each change:** call `papote__reload_plugin_source {}`. It reads `plugin.json` again and puts it in force at once, with no card. A running backend is stopped and started again from a fresh copy of the folder; open views start again. If the manifest now asks for permission items beyond the plugin's grant, the result lists each one with your next step: call `papote__request_permission { "plugin": "<id>", "item": "<item>", "reason": "…" }` for each. A file item applies once the plugin restarts (`papote__restart_plugin`).
+4. **Check it.** Call one of the plugin's own tools (section 4), `<plugin id>__<tool>`, from your next step: a good answer means the backend starts and reads its files. The first call of a plugin's tool in a workspace asks the person once. Then ask the person to open the tab or the panel.
+
+**Only the person can** turn `power` on, add a backend to a plugin added without one, or change the backend's kind. The grant records the kind when the plugin is added; a later manifest with another kind does not start ("its backend changed from wasm to native since it was added: remove it from this workspace and add it again to grant the new kind"; a plugin added with no backend counts as wasm). The person then removes the plugin in Settings › Plugins and you propose it again. So give a new plugin a native backend from the start, even one that does nothing yet (the smallest backend, section 4). If a plugin was already added without one, tell the person they must remove it and add it again before the backend runs.
+
+**A page view changes Papote's interface.** A view with `"runtime": "page"` (section 3) applies at once on reload. Write one only for what the person asked for, and say what changed. While a page view is open, Papote shows approval cards in its own consent panel instead of in the conversation.
+
+### What errors look like
+
+| When | What you get |
+|---|---|
+| `plugin.json` does not read, when adding the source | The call fails: `plugin.json is not a valid manifest: <why>. Fix it, then call this again.` |
+| `plugin.json` does not read, on reload | The result is an error ending with `Refused:` and a line saying why (an unknown key is named, with the keys allowed there). The plugin keeps running as it was. |
+| The backend does not start (a typo in `run`, Node missing, a crash) | The plugin is marked failed. Its tab shows the failure with a **Reload** button, and every call fails with `could not start: <why>; stderr ends with: <its last lines>`. Fix it and reload. |
+| A handler fails | The view's `ctx.call` rejects with the backend's error (section 3). |
+| A page view throws, or its module does not load | Its place shows `The view failed: <why>` or `The view could not start: <why>`, with **Reload**. The rest of Papote is not touched. |
+
+## 2. plugin.json
+
+Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at the top level and inside every entry of a core slot, so a typo never passes silently. The top-level keys are `$schema`, `id`, `name`, `description`, `category`, `version`, `api`, `papote`, `logo`, `icon`, `mark`, `backend`, `contribute`, `permissions`, `programs`, `tools`, `confirm`, `settings`, `offer`, `requires`, `agents`, `guide`, `note`, `experimental`, `power`, `ui`, `frames`, and the store-page keys (`publisher`, `about`, `screenshots`, `keywords`, `homepage`, `repository`, `support`, `license`, `releaseNotes`).
+
+| Key | What to write |
+|---|---|
+| `$schema` | Optional: `"https://papote.dev/schema/plugin/1.json"`. |
+| `id` | Keep the workspace plugin's id (`<workspace slug>-power`). Lowercase letters, digits, `-`, `_`; at most 24 characters; never `__` or `.`. Never change it: grants and settings are keyed by it. |
+| `name` | One line, at most 64 characters. It signs the plugin's toasts and cards. |
+| `description` | One sentence, shown to the person. |
+| `version` | Semver (`0.1.0`). Raise it when you change the plugin. |
+| `api` | `1`. |
+| `power` | `true`. |
+| `icon` | A Lucide icon name (`table`, `list-checks`) or a relative `.svg` path. |
+| `backend` | See below. Leave it out for a plugin with views only and no calls. |
+| `permissions` | A list of items (below). |
+| `tools` | The agent tools the backend lists, by bare name, with their size: `{ "summary": {}, "clear": { "size": "large" } }`. `small` (the default), `medium` or `large`; the approval level decides whether a call asks first. The real list comes from the backend's `tools/list`. |
+| `contribute` | What the plugin lends: a map from slot id to a list of entries (section 6). |
+| `settings` | Optional: a form Papote draws on the plugin's settings page; values reach the backend in `initialize` (section 4). Each key has a `type` (`boolean`, `integer`, `number`, `string`, `array`, `secret`), `title`, `default`. |
+| `guide` | Optional: a Markdown file of the plugin, served to agents by `papote__guide { "plugin": "<id>" }`. |
+| `note` | Optional: one short line added to every agent's instructions in the workspace. |
+| `agents` | Optional: globs of agent files in the plugin, `["agents/*.md"]`. Each is Markdown with YAML front matter: `name` and `description` (required), `model` (`fast`, `balanced`, `best`), `effort`, `tools` (`[files.read, <plugin id>.*]`). Quote any value holding `: `. Outside the plugin an agent is `<plugin id>.<name>`. |
+
+**`backend`.** A workspace plugin uses `"kind": "native"`:
+
+```json
+"backend": { "kind": "native", "run": ["node", "backend.mjs"] }
+```
+
+- `run` is an argv. A bare program (`node`, `python`) is found on the person's `PATH` and must be declared in `permissions` as `program:<name>`, else the manifest is refused. A program with a `/` is a file of the plugin (`./bin/tool`).
+- `windows`, `macos`, `linux`: optional argv that replaces `run` on that system.
+- `keepAlive: true` keeps the backend up. Otherwise it stops after a time idle (10 minutes by default) and starts again on the next call, so keep state in files, not in memory.
+- `"kind": "wasm"` (a WebAssembly component built with Rust) runs in Papote's sandbox. It needs a Rust toolchain and a build: do not use it for a workspace plugin.
+
+**`permissions`.** Each item is `kind:target`, or an object `{ "item": "…", "why": "…" }`. Kinds: `files.read`, `files.write`, `files.cache` (a folder: `${workspace}/data`, `${data}`, `${cache}`, `${home}/.tool`; no globs, no `..`), `program:<name>`, `network:https://host`, `embed:https://host` (a site a view may show in a frame), `secret:<id>`, `capability:<name>`. For a native backend Papote records them and shows them on the add card but does not enforce them: the backend can do what the person can. Still declare what it touches, honestly: the person reads the list. `embed:` is enforced for views.
+
+## 3. Views
+
+A view is a JavaScript module of the plugin, named by a `view` path: relative to the plugin folder, `/`-separated, no `..`, ending in `.js` or `.mjs`. The file must exist, else the manifest is refused. At most 2 MiB.
+
+Each view entry may say where it runs:
+
+- `"runtime": "worker"`, the default: the module runs in a Web Worker and draws with Papote's own components through the view toolkit (`@papote/plugin/view`), bundled into the file. That toolkit ships with Papote's source and is not on npm, so in a person's workspace you cannot build such a view. **Use page views.**
+- `"runtime": "page"` (power plugins only): the module runs in Papote's window and draws with the DOM.
+- `"shadow": false` (only beside `"runtime": "page"`): draw into the host element itself rather than into a shadow root of its own. Leave it out: the shadow root keeps your styles in and Papote's out.
+
+**A page view** exports `mount(root, ctx)`. `root` is the view's shadow root. `mount` may return a cleanup function, or a promise of one, which runs when the view goes. The module is imported from a Blob URL: it must be **one self-contained file**, with no `import` of another file or of a web address. Put its CSS in a `<style>` element inside `root`.
+
+`ctx` holds:
+
+| Member | Meaning |
+|---|---|
+| `call(handler, args?)` | Calls a method of the plugin's backend (below). Answers its result. |
+| `on(name, fn)` | Listens; answers what stops listening. `"event"`: `{ name, data }` from the backend. `"context"`: the slot's new context. `"environment"`: `{ size, theme, locale }`. `"visible"`, `"hidden"`. A callback that throws fails the view. |
+| `context` | The slot's context: a tab gets `{ tab, path, query }`, its part of the address; a Dashboard panel gets the Dashboard's (section 6). |
+| `theme` | `{ mode: "light" \| "dark", tokens }`. Tokens: `surface`, `surface2`, `text`, `muted`, `border`, `accent`, `success`, `warning`, `danger`, `font`, `chart1` to `chart8`. Set them as CSS variables so the view follows the theme. |
+| `size`, `locale` | The view's size class and the person's language. |
+| `workspace`, `plugin` | The workspace's slug and the plugin's id. |
+| `navigate(to)` | Moves Papote's address: a route such as `"/w/<workspace>/<tab id>"` (a plugin tab's address); in a tab, `{ path: ["a", "b"], query: { "k": "v" } }` changes only the tab's own part of the address. |
+| `toast({ text, tone?, … })` | A short message signed with the plugin's name. |
+| `signal` | An `AbortSignal` aborted when the view goes. |
+| `frame({ src, title, height? })` | An `<iframe>` element of a site the plugin's `embed:` items grant. |
+
+**Calls.** `ctx.call("load", { … })` sends the backend a JSON-RPC request whose method is `load` and whose params are the object you gave (`{}` when none); the backend's `result` is what the promise answers. A handler name starts with a letter and holds letters, digits, `_` and `.`; `initialize`, `ping` and names starting `papote:` are not yours. A call has 15 seconds. When the backend answers an error `{ code, message }`, the promise rejects with an error whose `message` is `plugin error <code>: <message>` and whose `data.message` is the backend's own message: show `data.message` to the person.
+
+**Events.** The backend tells every open view of the plugin something changed by writing the notification `{ "jsonrpc": "2.0", "method": "view.event", "params": { "name": "changed", "data": { … } } }`. Each view hears it as `ctx.on("event")`. `name` is a bare identifier; `data` is any JSON up to 64 KiB. Nothing is stored: a view that opens later asks with `call`.
+
+## 4. The native backend
+
+A native backend is a program that speaks JSON-RPC 2.0 with Papote: **one JSON message per line** on stdin and stdout. Nothing else may go to stdout; write logs to stderr (the last lines are shown when it fails to start).
+
+- It runs in a **copy** of the plugin folder, made at each start, not in `.papote/plugin` itself. Do not write files next to it.
+- **`initialize`** comes first. Answer `{ "protocolVersion": "2025-06-18", "capabilities": { "tools": {} }, "serverInfo": { "name": "…", "version": "…" } }`. Its `params._meta` gives you:
+  - `"papote/workspace"`: `{ slug, name, folder }`, with `folder` the workspace folder's absolute path (absent when the workspace has none);
+  - `"papote/folders"`: `{ data, cache }`, absolute folders that are the plugin's own in this workspace, for state the person need not see (create them when you first write);
+  - `"papote/settings"`: the plugin's settings, by key.
+- **`tools/list`** comes next. Answer `{ "tools": [ { "name", "description", "inputSchema" } ] }`, `[]` when there are none.
+- **`tools/call`** `{ name, arguments }`: an agent called a tool. Answer `{ "content": [ { "type": "text", "text": "…" } ] }`. A tool's own failure is that answer with `"isError": true`, not a JSON-RPC error. A tool call has 120 seconds.
+- **Handlers**: any other method is a call from a view (or a slot, section 6). Answer `{ "id", "result" }`, or `{ "id", "error": { "code", "message" } }`. Answer an unknown method with code `-32601`.
+- **Notifications** (no `id`) need no answer: `notifications/initialized`, `papote/settings.changed` `{ changed, settings }`, and others. Ignore what you do not use.
+- It may send `view.event` (section 3), `status.changed` `{ id, value }` (a status item's new value) and `notify` `{ title, body? }` (a bell entry for the person).
+- Its environment is cleared down to a short list (`PATH`, `TEMP`, `HOME` or `SystemRoot`…, and `PAPOTE_WORKSPACE`, the slug). Take the workspace folder from `initialize`, not from the environment or the current folder.
+- Requests arrive as soon as they are made, several at once: handle each line on its own.
+
+**The smallest backend** (`backend.mjs`, run as `node backend.mjs`): a new workspace plugin starts with this, so code can be added later without changing the backend's kind.
+
+```js
+import { createInterface } from "node:readline";
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
+createInterface({ input: process.stdin }).on("line", (line) => {
+  let m;
+  try { m = JSON.parse(line); } catch { return; }
+  if (m.id === undefined) return; // a notification
+  if (m.method === "initialize") {
+    send({ id: m.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "workspace", version: "0.1.0" } } });
+  } else if (m.method === "tools/list") {
+    send({ id: m.id, result: { tools: [] } });
+  } else {
+    send({ id: m.id, error: { code: -32601, message: `unknown method ${m.method}` } });
+  }
+});
+```
+
+## 5. Reading and writing workspace files
+
+**A view never reads files.** It has no file API and no connection to Papote but `ctx.call`. The path that works is: page view → `ctx.call` → the native backend → the file, with the backend's own file functions, under the workspace folder that `initialize` gave.
+
+- Name files by fixed paths relative to the workspace folder (`data/items.json`). Never build a path from what a view sends without refusing absolute paths and `..`.
+- Write to a temporary file beside the target, then rename it over the target, so no reader sees half a file.
+- Send a version with what you load (a hash of the text) and refuse a save whose version is no longer the file's: the person or git may have changed it. Say so in words the person can act on.
+- After a save, send `view.event` so the plugin's other views (a panel, another window) redraw.
+- Answer errors with a message that names the file and what is wrong (`data/items.json is not valid JSON: …`).
+
+Permissions to declare: `program:node` (or your program; the reader requires it) and the folders you write, `files.write:${workspace}/data`. When a reload reports one of them as not granted, ask for it with `papote__request_permission`. For a native backend they are recorded, not enforced, but the person sees them.
+
+## 6. Slots
+
+`contribute` maps a slot id to a list of entries. Core slots are typed: an unknown field refuses the manifest. Every `view` entry also takes `runtime` and `shadow` (section 3). `icon` is a Lucide name or a relative `.svg`. `when` hides an entry unless each condition holds: `{ "file": "<glob of the open file>", "workspaceHas": ["<path>"], "setting": { "<key>": <value> } }`. Handlers are methods of the backend.
+
+| Slot | Required | Optional | What it is |
+|---|---|---|---|
+| `shell.tab` | `id`, `title`, `view` | `icon`, `when`, `actsForPerson`, `places` | A page with a tab in the header. Its address is `/w/<workspace>/<id>`. |
+| `shell.status` | `id`, and `handler` **or** `view` | `title`, `icon`, `side` (`left`, `right`), `area` (`status`, `header`, `workspace`), `when`, `actsForPerson` (view only) | A small item in the status bar or top bar. A `handler` gets `{ workspace, id }` and answers `{ text, icon?, tone?, tooltip?, link? }` (`tone`: `neutral`, `primary`, `success`, `warning`, `danger`); the backend may push a new value with `status.changed`. |
+| `conversation.card` | `kind`, `view` | | Draws a tool result as a card in the conversation. The tool's result adds `_meta: { "papote/card": { "kind", "data", "fallback" } }`; the card's view draws it from `data`; `fallback` is the plain text shown when the plugin is gone. |
+| `shell.pane` | `id`, `title`, `bar`, `view` | `icon`, `order`, `badge` (`{ "handler" }`), `when`, `actsForPerson` | A side pane: `bar` is `tab:<tab id>` (the left column of that tab) or `right`. Its context is `{ pane, tab, route }`. |
+| `shell.command` | `id`, `title`, and one of `handler`, `link`, `event` | `icon`, `keys` (`"Mod+Shift+J"`), `scope`, `group`, `global`, `when` | A command of the Ctrl K palette. A `handler` gets `{ workspace, command, context }` and may answer `{ route: { tab, path?, query? } }` to open one of the plugin's tabs. `event` sends the plugin's open views that event. |
+| `shell.menu` | `id`, `place`, and one of `command`, `handler`, `submenu`, `prepared`, `copy` | `title` (required unless `command`), `icon`, `group`, `priority`, `danger`, `keys`, `when` | An item of a right-click menu. `place`: `tab:<tab id>/title`, `pane:<pane id>/title`, `pane:<pane id>/item`, `conversation/message`, or a menu a plugin offers (`files.tree-row`). A `handler` gets `{ workspace, place, context, item }`. |
+| `shell.viewer` | `id`, `title`, `match` (`{ "mime": [], "glob": [] }`, one not empty), `view` | `icon`, `priority`, `actsForPerson` | Shows files of a type, in Files and elsewhere. Context: `{ name, path?, mime, size?, source }`; the viewer reads the file itself. |
+| `shell.search` | `id`, `title`, `handler` | `icon`, `when` | Results in the Ctrl K palette. The handler gets `{ workspace, query, seq, limit, context }` and answers `{ seq, results: [ { id, title, detail?, icon?, target or action, score? } ], more? }`. |
+| `shell.link` | `scheme`, `handler` | `preview` | Opens links `<scheme>:…` written in conversations. The handler gets `{ workspace, links }` and answers `{ results }`, one per link: `{ route, title, icon?, target? }` (the route under one of the plugin's tabs) or `{ error, message? }`. |
+| `shell.fence` | `id`, `langs`, `frame` | `title`, `priority` | Draws Markdown code blocks of those languages with a render frame module. Its contract is not covered here. |
+| `shell.widget` | `id`, `view`, `props` (`{ "<name>": "string" }`…) | `title`, `icon`, `when` | A view other plugins' worker views may place. Rarely needed. |
+| `conversation.workingFolder` | `handler` (a prefix) | | At most one entry: gives each new conversation a folder of its own. Papote calls `<handler>.create { conversation, title, workspaceFolder }` → `{ path, label, details? }` (`path` relative to the workspace folder) and `<handler>.resolve { conversation }` → `{ path, label }` or `{ gone: true }`. |
+
+`actsForPerson` is for views that drive the person's browser page, terminals or runs, with matching `capability:` items; you will rarely need it.
+
+### Lending to another plugin's slot
+
+A plugin may offer a slot of its own; other plugins lend entries to it under the slot's full id, `<owner id>.<name>`. Such an entry is kept as written and read against the owner's offer when the owner asks for the list: fields the offer does not know are dropped, not refused, and a field of the wrong type leaves that entry out (the owner says why). `id` and `view` are required; `title`, `icon`, `when`, `priority`, `runtime`, `shadow` are always read. The entry is inactive, with no error, while the owner plugin is not added.
+
+**`dashboard.panel`** (the Dashboard plugin's) takes:
+
+| Field | Meaning |
+|---|---|
+| `id` | Required; outside the plugin the panel is `<plugin id>.<id>`. |
+| `view` | Required; a page view works (`"runtime": "page"`). |
+| `title`, `icon` | The panel's name in the Dashboard's chooser and its frame. |
+| `description` | One sentence in the chooser. |
+| `width` | Columns when added: 1 to 4. |
+| `height` | Rows when added: 1 to 8, or `"fit"`. |
+
+The panel's context is `{ instance, dashboard, columns, rows, config }`: its own id on the dashboard, the dashboard's id, the size it was given, and `config`, its saved settings (a JSON object from a file that may come from git: treat it as untrusted). The Dashboard draws the frame and the title: draw only the content. A panel reaches its own backend with `ctx.call`, like any view. A worker-view panel can save its `config` with the toolkit's `saveConfig`; **a page-view panel cannot**: it has no `saveConfig` today, so keep a panel's settings in the backend's files instead. To place the panel, call `dashboard__add_panel { "dashboard": "<id>", "plugin": "<plugin id>", "panel": "<entry id>" }` (`dashboard__list_dashboards` gives the ids), or let the person add it from the Dashboard.
+
+## 7. Before you finish
+
+- `plugin.json` is strict JSON with no unknown key; every `view` file exists.
+- The backend writes only JSON lines to stdout and answers every request that has an `id`.
+- `papote__reload_plugin_source` answered without `Refused:`, and you asked for every item it listed.
+- You called one of the plugin's tools, or the person opened the page, and it worked.
+
+## 8. A whole example: a JSON file edited in a form, and a Dashboard panel
+
+The person asked: "give me a page that reads `data/items.json`, lets me edit it in a form and writes it back, plus a summary on the Dashboard." The file is a JSON array of flat objects (`[{ "name": "Milk", "done": false }]`). No build step: every file runs as written. Node must be on the person's `PATH`. In the workspace, keep your plugin's own `id` and `name` and merge these entries into its `plugin.json`. The tab's address is `/w/<workspace>/<tab id>`: if you rename the tab's `id` (`json-editor` here), change the panel's `navigate` too.
+
+`plugin.json`:
+
+```json
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "json-editor",
+  "name": "JSON editor",
+  "description": "Edits data/items.json in a form, and lends a summary panel to the Dashboard.",
+  "version": "0.1.0",
+  "api": 1,
+  "power": true,
+  "icon": "table",
+  "backend": { "kind": "native", "run": ["node", "backend.mjs"] },
+  "permissions": [
+    { "item": "program:node", "why": "Runs the plugin's backend, backend.mjs" },
+    "files.write:${workspace}/data"
+  ],
+  "tools": { "summary": {} },
+  "contribute": {
+    "shell.tab": [
+      { "id": "json-editor", "title": "Items", "icon": "table", "view": "views/editor.js", "runtime": "page" }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "items",
+        "title": "Items",
+        "icon": "table",
+        "description": "How many items data/items.json holds, and how many are done.",
+        "view": "views/summary.js",
+        "runtime": "page",
+        "width": 1,
+        "height": "fit"
+      }
+    ]
+  }
+}
+```
+
+`backend.mjs`:
+
+```js
+// The JSON editor's backend: a power plugin's native backend, run as `node backend.mjs`.
+// It speaks JSON-RPC 2.0 with Papote, one JSON message per line on stdin and stdout. Nothing
+// else may go to stdout: log with console.error (stderr). No dependency, no build step.
+//
+// Handlers the views call with ctx.call: `load`, `save`, `summary`. One agent tool: `summary`.
+import { createHash } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { createInterface } from "node:readline";
+
+/** The file edited, relative to the workspace folder. */
+const FILE = "data/items.json";
+/** The most items the editor keeps. */
+const MAX_ITEMS = 1000;
+
+/** The workspace folder, absolute, as `initialize` gives it; null when the workspace has none. */
+let folder = null;
+
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\n");
+const answer = (id, result) => send({ jsonrpc: "2.0", id, result });
+const fail = (id, code, message) => send({ jsonrpc: "2.0", id, error: { code, message } });
+/** Tells every open view of this plugin something changed (`ctx.on("event")`). */
+const tellViews = (name, data) => send({ jsonrpc: "2.0", method: "view.event", params: { name, data } });
+
+/** A refusal the person should read: its message reaches the view as the call's error. */
+class Refusal extends Error {}
+
+function filePath() {
+  if (folder === null) throw new Refusal("This workspace has no folder, so there is no file to edit.");
+  return path.join(folder, ...FILE.split("/"));
+}
+
+/** What `save` compares, so it never overwrites a change made elsewhere since `load`. */
+const versionOf = (text) => (text === null ? "missing" : createHash("sha256").update(text).digest("hex"));
+
+async function readText() {
+  try {
+    return await readFile(filePath(), "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/** The items, checked: an array of flat objects (text, numbers, true/false, null). */
+function checkItems(items, where) {
+  if (!Array.isArray(items)) throw new Refusal(`${where} must be a JSON array of objects.`);
+  if (items.length > MAX_ITEMS) throw new Refusal(`${where} holds more than ${MAX_ITEMS} items.`);
+  items.forEach((item, i) => {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) {
+      throw new Refusal(`${where}: item ${i + 1} is not an object.`);
+    }
+    for (const [key, value] of Object.entries(item)) {
+      if (value !== null && !["string", "number", "boolean"].includes(typeof value)) {
+        throw new Refusal(`${where}: item ${i + 1}'s "${key}" is a list or an object; this editor edits text, numbers and true/false only.`);
+      }
+    }
+  });
+  return items;
+}
+
+function parseItems(text) {
+  if (text === null) return [];
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new Refusal(`${FILE} is not valid JSON: ${error.message}`);
+  }
+  return checkItems(value, FILE);
+}
+
+async function load() {
+  const text = await readText();
+  return { file: FILE, exists: text !== null, items: parseItems(text), version: versionOf(text) };
+}
+
+async function save(params) {
+  const items = checkItems(params.items, "items");
+  const current = await readText();
+  if (typeof params.version !== "string" || versionOf(current) !== params.version) {
+    throw new Refusal(`${FILE} changed since it was loaded. Reload it, then make your changes again.`);
+  }
+  const target = filePath();
+  const text = JSON.stringify(items, null, 2) + "\n";
+  await mkdir(path.dirname(target), { recursive: true });
+  // Written beside it, then renamed over it: a reader never sees half a file.
+  const temporary = `${target}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(temporary, text, "utf8");
+  await rename(temporary, target);
+  const version = versionOf(text);
+  tellViews("changed", { version });
+  return { version, count: items.length };
+}
+
+async function summary() {
+  const { exists, items } = await load();
+  const withDone = items.filter((item) => typeof item.done === "boolean");
+  return {
+    file: FILE,
+    exists,
+    count: items.length,
+    done: withDone.length === 0 ? null : withDone.filter((item) => item.done).length,
+  };
+}
+
+const TOOLS = [
+  {
+    name: "summary",
+    description: `How many items ${FILE} holds, and how many are done.`,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+];
+
+async function handle(method, params) {
+  switch (method) {
+    case "initialize":
+      folder = params._meta?.["papote/workspace"]?.folder ?? null;
+      return { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "json-editor", version: "0.1.0" } };
+    case "tools/list":
+      return { tools: TOOLS };
+    case "tools/call":
+      if (params.name !== "summary") return { content: [{ type: "text", text: `No tool ${params.name}.` }], isError: true };
+      try {
+        return { content: [{ type: "text", text: JSON.stringify(await summary()) }] };
+      } catch (error) {
+        // A tool's own failure is a result with isError, not a JSON-RPC error.
+        return { content: [{ type: "text", text: error.message }], isError: true };
+      }
+    case "load":
+      return load();
+    case "save":
+      return save(params);
+    case "summary":
+      return summary();
+    default:
+      return undefined;
+  }
+}
+
+createInterface({ input: process.stdin }).on("line", async (line) => {
+  let message;
+  try {
+    message = JSON.parse(line);
+  } catch {
+    console.error("json-editor: a line that is not JSON");
+    return;
+  }
+  const { id, method, params = {} } = message;
+  // A notification (no id) needs no answer: `notifications/initialized`, `papote/settings.changed`…
+  if (id === undefined || id === null || typeof method !== "string") return;
+  try {
+    const result = await handle(method, params);
+    if (result === undefined) fail(id, -32601, `json-editor has no method ${method}`);
+    else answer(id, result);
+  } catch (error) {
+    if (!(error instanceof Refusal)) console.error("json-editor:", error);
+    fail(id, error instanceof Refusal ? 1 : -32603, error.message);
+  }
+});
+```
+
+`views/editor.js`, the tab:
+
+```js
+// The JSON editor's tab: a page view ("runtime": "page"). It runs in Papote's own window and
+// draws with the DOM into `root`, its own shadow root. It is imported from a Blob URL, so it is
+// one self-contained file: no `import` of another file. It reaches the file only through its
+// backend: ctx.call("load") and ctx.call("save", { items, version }).
+
+const STYLE = `
+:host { display: block; overflow: auto; }
+.page { font-family: var(--font); color: var(--text); background: var(--surface); padding: 16px; display: grid; gap: 12px; }
+h1 { font-size: 1.1rem; margin: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button, input { font: inherit; color: inherit; }
+button { border: 1px solid var(--border); background: var(--surface2); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { border-color: var(--accent); color: var(--accent); }
+input[type="text"], input[type="number"] { border: 1px solid var(--border); background: var(--surface); border-radius: 4px; padding: 3px 6px; min-inline-size: 6rem; }
+table { border-collapse: collapse; }
+th, td { border-block-end: 1px solid var(--border); padding: 4px 8px; text-align: start; }
+th { color: var(--muted); font-weight: 600; }
+.status { color: var(--muted); }
+.status.error { color: var(--danger); }
+`;
+
+/** The message to show for a failed call: the backend's own words when it gave some. */
+function errorText(error) {
+  const data = error && typeof error === "object" ? error.data : undefined;
+  if (data && typeof data.message === "string") return data.message;
+  return String(error && typeof error === "object" && "message" in error ? error.message : error);
+}
+
+/** The kind of input a value gets. */
+function kindOf(value) {
+  if (typeof value === "boolean") return "boolean";
+  if (typeof value === "number") return "number";
+  return "text";
+}
+
+export function mount(root, ctx) {
+  const el = (tag, props = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+      else if (key in node) node[key] = value;
+      else node.setAttribute(key, value);
+    }
+    node.append(...children);
+    return node;
+  };
+
+  const style = el("style", {}, STYLE);
+  const page = el("div", { className: "page" });
+  root.append(style, page);
+
+  /** Papote's colours, from ctx.theme, as CSS variables of the page. */
+  const paint = (theme) => {
+    for (const [name, value] of Object.entries(theme.tokens)) page.style.setProperty(`--${name}`, value);
+  };
+  paint(ctx.theme);
+
+  let items = [];
+  let columns = [];
+  let version = null;
+  let dirty = false;
+  let busy = false;
+
+  // The parts drawn once; the table is drawn again when rows or fields change. A cell's edit
+  // only updates the bar, so the field being typed in keeps its focus.
+  const title = el("h1", {}, "data/items.json");
+  const saveButton = el("button", { type: "button", className: "primary", onclick: () => void save() }, "Save");
+  const reloadButton = el("button", { type: "button", onclick: () => void load() }, "Reload");
+  const addItemButton = el("button", { type: "button", onclick: () => addItem() }, "Add item");
+  const newField = el("input", { type: "text", placeholder: "New field", "aria-label": "New field name" });
+  const addFieldButton = el("button", { type: "button", onclick: () => addField() }, "Add field");
+  const statusLine = el("p", { className: "status", role: "status" }, "Loading…");
+  const errorLine = el("p", { className: "status error", role: "alert" });
+  const table = el("div");
+  page.append(title, el("div", { className: "bar" }, saveButton, reloadButton, addItemButton, newField, addFieldButton), statusLine, errorLine, table);
+
+  /** The bar as the state says: which buttons work, and one line of status or of error. */
+  const showBar = (text, error = false) => {
+    saveButton.disabled = busy || !dirty;
+    for (const b of [reloadButton, addItemButton, addFieldButton]) b.disabled = busy;
+    statusLine.textContent = error ? "" : text;
+    errorLine.textContent = error ? text : "";
+  };
+  const edited = () => {
+    dirty = true;
+    showBar("Changed, not saved.");
+  };
+
+  const columnsOf = (list) => {
+    const seen = [];
+    for (const item of list) for (const key of Object.keys(item)) if (!seen.includes(key)) seen.push(key);
+    return seen;
+  };
+  /** The kind of a column: that of its first value that is not null. */
+  const columnKind = (key) => kindOf(items.map((item) => item[key]).find((v) => v !== null && v !== undefined));
+
+  async function load() {
+    busy = true;
+    showBar("Loading…");
+    try {
+      const answer = await ctx.call("load");
+      items = answer.items;
+      columns = columnsOf(items);
+      version = answer.version;
+      title.textContent = answer.file;
+      dirty = false;
+      busy = false;
+      drawTable();
+      showBar(answer.exists ? `${items.length} items.` : `${answer.file} does not exist yet: Save creates it.`);
+    } catch (error) {
+      busy = false;
+      showBar(errorText(error), true);
+    }
+  }
+
+  async function save() {
+    busy = true;
+    showBar("Saving…");
+    try {
+      const answer = await ctx.call("save", { items, version });
+      version = answer.version;
+      dirty = false;
+      busy = false;
+      showBar(`Saved ${answer.count} items.`);
+    } catch (error) {
+      busy = false;
+      showBar(errorText(error), true);
+    }
+  }
+
+  function addItem() {
+    const item = {};
+    for (const key of columns) {
+      const kind = columnKind(key);
+      item[key] = kind === "boolean" ? false : kind === "number" ? null : "";
+    }
+    items.push(item);
+    drawTable();
+    edited();
+  }
+
+  function addField() {
+    const name = newField.value.trim();
+    if (name === "" || columns.includes(name)) return;
+    columns.push(name);
+    for (const item of items) item[name] = "";
+    newField.value = "";
+    drawTable();
+    edited();
+  }
+
+  function cell(item, key, rowLabel) {
+    const value = item[key];
+    const kind = value === undefined || value === null ? columnKind(key) : kindOf(value);
+    const label = `${key}, ${rowLabel}`;
+    if (kind === "boolean") {
+      return el("input", { type: "checkbox", checked: value === true, "aria-label": label, onchange: (e) => { item[key] = e.target.checked; edited(); } });
+    }
+    if (kind === "number") {
+      return el("input", {
+        type: "number", value: value ?? "", "aria-label": label,
+        oninput: (e) => { item[key] = e.target.value === "" ? null : Number(e.target.value); edited(); },
+      });
+    }
+    return el("input", { type: "text", value: value ?? "", "aria-label": label, oninput: (e) => { item[key] = e.target.value; edited(); } });
+  }
+
+  function drawTable() {
+    if (columns.length === 0) {
+      table.replaceChildren(el("p", {}, "No fields yet: add one, then add items."));
+      return;
+    }
+    const head = el("tr", {}, ...columns.map((key) => el("th", { scope: "col" }, key)), el("th", { scope: "col" }, "Remove"));
+    const rows = items.map((item, i) => {
+      const rowLabel = `item ${i + 1}`;
+      const remove = () => {
+        items.splice(i, 1);
+        drawTable();
+        edited();
+      };
+      return el(
+        "tr", {},
+        ...columns.map((key) => el("td", {}, cell(item, key, rowLabel))),
+        el("td", {}, el("button", { type: "button", "aria-label": `Remove ${rowLabel}`, onclick: remove }, "Remove")),
+      );
+    });
+    table.replaceChildren(el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
+  }
+
+  const offTheme = ctx.on("environment", (env) => paint(env.theme));
+  // The backend says the file changed: a save here (its version is then ours), or elsewhere.
+  // While a call is out, its own answer says what happened.
+  const offEvent = ctx.on("event", ({ name, data }) => {
+    if (name !== "changed" || busy || data?.version === version) return;
+    if (dirty) showBar("The file was saved elsewhere. Reload to see it; your changes here are not saved.", true);
+    else void load();
+  });
+  void load();
+  return () => {
+    offTheme();
+    offEvent();
+  };
+}
+```
+
+`views/summary.js`, the Dashboard panel:
+
+```js
+// The JSON editor's Dashboard panel: a page view lent to `dashboard.panel`. It draws only its
+// content (the Dashboard draws the frame and the title). ctx.context is the Dashboard's
+// `{ instance, dashboard, columns, rows, config }`; this panel needs none of it.
+
+const STYLE = `
+.panel { font-family: var(--font); color: var(--text); display: grid; gap: 6px; padding: 2px 0; }
+.count { font-size: 1.6rem; font-weight: 600; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); }
+button { font: inherit; color: var(--accent); background: none; border: none; padding: 0; cursor: pointer; text-align: start; text-decoration: underline; }
+`;
+
+function errorText(error) {
+  const data = error && typeof error === "object" ? error.data : undefined;
+  if (data && typeof data.message === "string") return data.message;
+  return String(error && typeof error === "object" && "message" in error ? error.message : error);
+}
+
+export function mount(root, ctx) {
+  const panel = document.createElement("div");
+  panel.className = "panel";
+  const style = document.createElement("style");
+  style.textContent = STYLE;
+  root.append(style, panel);
+  const paint = (theme) => {
+    for (const [name, value] of Object.entries(theme.tokens)) panel.style.setProperty(`--${name}`, value);
+  };
+  paint(ctx.theme);
+
+  const line = (className, text) => {
+    const p = document.createElement("p");
+    p.className = className;
+    p.style.margin = "0";
+    p.textContent = text;
+    return p;
+  };
+  const open = document.createElement("button");
+  open.type = "button";
+  open.textContent = "Open the editor";
+  // The plugin's own tab: /w/<workspace>/<tab id>.
+  open.addEventListener("click", () => ctx.navigate(`/w/${ctx.workspace}/json-editor`));
+
+  async function refresh() {
+    try {
+      const s = await ctx.call("summary");
+      const count = line("count", String(s.count));
+      const what = s.done === null ? `items in ${s.file}` : `items in ${s.file}, ${s.done} done`;
+      panel.replaceChildren(count, line("muted", s.exists ? what : `${s.file} does not exist yet.`), open);
+    } catch (error) {
+      panel.replaceChildren(line("error", errorText(error)), open);
+    }
+  }
+
+  const offs = [
+    ctx.on("environment", (env) => paint(env.theme)),
+    ctx.on("event", ({ name }) => { if (name === "changed") void refresh(); }),
+    ctx.on("visible", () => { void refresh(); }),
+  ];
+  void refresh();
+  return () => { for (const off of offs) off(); };
+}
+```
+
+Then: `papote__reload_plugin_source {}` (or, the first time, add the source and propose the plugin), `papote__request_permission` for `program:node` and `files.write:${workspace}/data` if the reload lists them, call the tool `<plugin id>__summary` to check the backend, and place the panel with `dashboard__add_panel`.

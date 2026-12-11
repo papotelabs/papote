@@ -176,6 +176,18 @@ fn slot_ids_that_are_not_owner_dot_name_are_refused() {
     }
 }
 
+/// A near miss of a core slot (`shell.tabs`) is refused naming every core slot, so the fix is
+/// in the error; and each slot named there is one the reader takes.
+#[test]
+fn an_unknown_core_slot_lists_the_core_slots() {
+    let e = refused(json!({ "shell.tabs": [{}] }));
+    assert!(e.contains("\"shell.tabs\""), "{e}");
+    for slot in crate::plugin::contribute::CORE_SLOTS {
+        assert!(e.contains(slot), "{slot}: {e}");
+        assert!(read(json!({ slot: [] })).is_ok(), "{slot} is read");
+    }
+}
+
 #[test]
 fn a_lent_entry_is_kept_and_only_its_view_is_checked() {
     let (c, _) =

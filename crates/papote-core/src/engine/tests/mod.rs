@@ -43,6 +43,7 @@ mod learn_agent_writer;
 mod learn_hostile;
 mod learn_sources;
 mod lending;
+mod lent_slots_tool;
 mod levels;
 mod lifecycle;
 mod link_mcp;
