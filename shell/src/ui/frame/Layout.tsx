@@ -1,0 +1,88 @@
+// The frame's layout, in Tailwind: the window's column (top bar, page, status bar, phone bar), the
+// shell's grid (the page, the splitter, the right side, the pane bar) and what each cell holds.
+// Every frame (a workspace, Home, Settings) is drawn with these, so its panes sit alike.
+//
+// The panel's width and what the compact layout shows are the shell's data attributes, from
+// state/layout.ts: `data-dock` (the splitter's width, or the wide preset) sets `--dock-w`, the
+// panel's open width; `data-collapsed` takes the third column (`--dock-col`) to nothing while the
+// panel keeps `--dock-w`, so it slides under the pane bar rather than squeezing its content;
+// `data-phone` (page or side) says which one cell shows at compact width. The cells read them
+// through `group/shell`. The column moves in `--panel-dur` (base.css: zero with Animate panels
+// off or under reduced motion), and at once while the splitter is dragged.
+
+import type { JSX } from "solid-js";
+import { collapsed, dockWidth, phoneConvo, wide } from "../../state/layout";
+import { cx } from "../lib/native";
+
+/** The window: a column the height of the viewport, nothing spilling out of it. */
+export const APP_FRAME = "relative flex flex-col block-dvh overflow-clip";
+
+/**
+ * The shell's grid: the page, the splitter (its 1px line; `auto`, so a hidden one takes no room),
+ * the panel (`--dock-w`) and the pane bar; one column at compact width. The panel is 26rem (21rem below wide), 36rem (28rem) widened, the
+ * splitter's width within the page's room, or nothing collapsed.
+ */
+const SHELL = cx(
+  "group/shell grid flex-1 min-block-0 isolate grid-rows-[minmax(0,1fr)]",
+  "grid-cols-[minmax(0,1fr)_auto_var(--dock-col)_3.25rem] max-wide:grid-cols-[minmax(0,1fr)_auto_var(--dock-col)_3rem] max-regular:grid-cols-[minmax(0,1fr)]",
+  "[--dock-w:26rem] max-wide:[--dock-w:21rem] data-[dock=wide]:[--dock-w:36rem] max-wide:data-[dock=wide]:[--dock-w:28rem]",
+  "data-[dock=user]:[--dock-w:clamp(16rem,var(--dock-w-user),calc(100vw_-_28rem))]",
+  "[--dock-col:var(--dock-w)] data-collapsed:[--dock-col:0px]",
+  "transition-[grid-template-columns] duration-(--panel-dur) ease-out has-[>[data-dragging]]:transition-none",
+);
+
+/** How the panel's open width is chosen: the splitter's drag, then the preset. */
+function dockState(): "user" | "wide" | undefined {
+  if (dockWidth() !== null) return "user";
+  return wide() ? "wide" : undefined;
+}
+
+export function FrameShell(props: { workspace?: string; home?: boolean; children: JSX.Element }) {
+  return (
+    <div
+      class={SHELL}
+      data-workspace={props.workspace}
+      data-home={props.home ? "" : undefined}
+      data-dock={dockState()}
+      data-collapsed={collapsed() ? "" : undefined}
+      data-phone={phoneConvo() ? "side" : "page"}
+    >
+      {props.children}
+    </div>
+  );
+}
+
+/**
+ * The page's cell. Its narrow layouts follow its own width, which the panel takes a share of
+ * (container `page`), not the window's. `fixed`: the page does not scroll as a whole (a
+ * workspace's work area scrolls inside). Hidden at compact width while the panel shows.
+ */
+export function PageColumn(props: { fixed?: boolean; children: JSX.Element }) {
+  return (
+    <div
+      class={cx(
+        "@container/page relative col-start-1 row-start-1 flex min-block-0 min-inline-0 flex-col max-regular:group-data-[phone=side]/shell:hidden",
+        props.fixed ? "overflow-hidden" : "overflow-y-auto",
+      )}
+    >
+      {props.children}
+    </div>
+  );
+}
+
+/**
+ * A pane of the right side (the conversations panel, Activity, a plugin's pane), in the third
+ * cell. Beside the page it keeps the open width (`--dock-w`) whatever the column's, so as the
+ * column closes it slides under the pane bar (which covers it, z-6) and fades out, then is hidden
+ * (`invisible`, once the fade is over: out of reach of Tab and screen readers); opening runs the
+ * same backwards. At compact width the bottom bar shows it instead, and it is gone while the page shows.
+ */
+export const RIGHT_PANE = cx(
+  "col-start-3 row-start-1 flex regular:min-inline-(--dock-w)",
+  "transition-[opacity,visibility] duration-(--panel-fade) ease-out",
+  "regular:group-data-collapsed/shell:invisible regular:group-data-collapsed/shell:opacity-0",
+  "max-regular:col-start-1 max-regular:group-data-[phone=page]/shell:hidden",
+);
+
+/** The conversations' panel: stays mounted, and steps aside while another right pane (`data-pane`) shows. */
+export const CONVERSATIONS_PANE = cx(RIGHT_PANE, "group-has-[>[data-pane]]/shell:hidden");

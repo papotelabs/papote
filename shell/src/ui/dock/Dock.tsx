@@ -1,0 +1,266 @@
+// The conversations panel: the list, the start form, or one conversation (from `?c`). The same
+// panel in a workspace (its conversations) and on Home (every conversation, grouped by
+// workspace, those outside any first: wiki App shell and workspace, The panel).
+
+import { cx } from "../lib/native";
+import type { Conversation } from "@bindings/Conversation";
+import type { Workspace } from "@bindings/Workspace";
+import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { OUTSIDE_LABEL, type ConversationGroup } from "../../state/conversationGroups";
+import { clearListFilters, filterCounts, filterGroups, listAppliedQuery, listFilter, listFiltered, searchGroups } from "../../state/conversationFilter";
+import { clt, listFootText, needsYouText, resultText } from "../../state/conversationListStrings";
+import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
+import { choices } from "../../state/choices";
+import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
+import { compacting } from "../../state/conversationCompact";
+import { cvt, titleOrUntitled } from "../../state/conversationStrings";
+import { agentLabel } from "../../state/pame";
+import { setPhoneConvo, setStartingNew, startingNew } from "../../state/layout";
+import { conversationHref, conversationParam, conversationsHref, followLink, navigate } from "../../state/router";
+import { AgentAvatar, WorkspaceAvatar } from "../brand/Avatar";
+import { avatarOfWorkspace } from "../../state/workspaceAvatars";
+import { EmptyState } from "../brand/EmptyState";
+import { et } from "../../state/emptyStrings";
+import { ConversationView } from "./ConversationView";
+import { CostEstimate } from "./ProviderNotes";
+import { createRowMenu } from "./RowMenu";
+import { StartForm } from "./StartForm";
+import { ListTools } from "./ListTools";
+import { TagList } from "./TagList";
+import { Button, ButtonLink, SelectList } from "../lib";
+import * as L from "./look";
+import { contextMenu } from "../lib/contextMenu";
+import { emptyListEntries } from "./dockMenus";
+import { LOADING_LINE, WS_ICO_NONE_SM } from "../look";
+
+/** What the panel lists: groups, and whether they could be loaded. */
+export interface ListSource {
+  status: "loading" | "ready" | "error";
+  error: string | null;
+  groups: ConversationGroup[];
+}
+
+/**
+ * `workspace` is the frame's (null on Home). Home's full view, `/conversations`, does not use the
+ * panel: its list is in the right column and the conversation in the page (FullConversation.tsx).
+ */
+export function Dock(props: { workspace: Workspace | null; list: ListSource }) {
+  const starting = startingNew;
+  const setStarting = setStartingNew;
+  onCleanup(() => setStarting(false));
+  const open = conversationParam;
+  const frame = () => props.workspace?.slug ?? null;
+  // Opening a conversation (a link, a row, Start, Ask) shows it, on a phone too.
+  createEffect(on(open, (id) => { if (id !== null) setPhoneConvo(true); }));
+  return (
+    <Switch>
+      <Match when={open()}>
+        {(id) => <ConversationView id={id()} frame={props.workspace} full={false} />}
+      </Match>
+      <Match when={starting()}>
+        <StartForm
+          frame={frame()}
+          onCancel={() => setStarting(false)}
+          onStarted={() => setStarting(false)}
+        />
+      </Match>
+      <Match when={true}>
+        <ConversationList
+          list={props.list}
+          frame={frame()}
+          label={props.workspace ? `Conversations of ${props.workspace.name}` : "Conversations, by workspace"}
+          workspaceName={props.workspace?.name ?? null}
+          onNew={() => setStarting(true)}
+        />
+      </Match>
+    </Switch>
+  );
+}
+
+/**
+ * A conversation's state: its mark and its words (`st-l`; a narrow place may keep the mark alone).
+ * `compacting`: a compaction of it runs (state/conversationCompact.ts), so the chip says
+ * "Compacting…" in Working's look, its mark turning; `data-state` keeps the conversation's state.
+ */
+export function StateChip(props: { state: Conversation["state"]; compacting?: boolean }) {
+  const look = (): Conversation["state"] => (props.compacting ? "working" : props.state);
+  const text = () => (props.compacting ? cvt("compact.chip") : STATE_LABEL[props.state].text);
+  return (
+    <span class={L.ST[look()]} data-state={props.state} data-compacting={props.compacting ? "" : undefined} title={text()}>
+      <span class={L.ST_MARK[look()]} aria-hidden="true">{STATE_LABEL[look()].mark}</span>
+      <span class="st-l"> {text()}</span>
+    </span>
+  );
+}
+
+/** A group's mark: the dashed square of "no workspace", or the workspace's avatar, drawn at 20 px. */
+export function WorkspaceMark(props: { slug: string | null }) {
+  return (
+    <Show when={props.slug} fallback={<span class={WS_ICO_NONE_SM} aria-hidden="true" />}>
+      {(slug) => <WorkspaceAvatar slug={slug()} avatar={avatarOfWorkspace(slug())} size={20} class="align-[-0.2em]" />}
+    </Show>
+  );
+}
+
+/**
+ * The list view: the conversations grouped by workspace. `frame` is the panel's workspace (null
+ * on Home); `full` is Home's full view, `/conversations`, which has no link to itself. A click
+ * selects a row, a double-click or Enter opens it; Ctrl, Cmd or Shift clicks, Space and the arrows
+ * select (SelectList), as the Files explorer does. A row's right-click, Menu key or Shift+F10 opens its
+ * menu (RowMenu.tsx), which acts on every selected row when the row is one of two or more.
+ */
+export function ConversationList(props: {
+  list: ListSource;
+  frame: string | null;
+  label: string;
+  /** The panel's workspace's name, for the empty list's title; null on Home. */
+  workspaceName: string | null;
+  full?: boolean;
+  onNew: () => void;
+}) {
+  const all = createMemo(() => props.list.groups.flatMap((g) => g.rows));
+  const needsYou = createMemo(() => all().filter((c) => c.state === "needs-you").length);
+  const done = createMemo(() => all().filter((c) => c.state === "done").length);
+  const ended = createMemo(() => all().filter((c) => c.state === "ended").length);
+  /** The selected rows' ids: the row menu's bulk items act on them and clear them. */
+  const [selected, setSelected] = createSignal<string[]>([]);
+  /** Home's list (no frame) is searched and filtered (ListTools.tsx); a workspace's panel is not. */
+  const searchable = () => props.frame === null;
+  const filtering = () => searchable() && listFiltered();
+  const searched = createMemo(() =>
+    searchable() ? searchGroups(props.list.groups, listAppliedQuery(), (agent) => agentLabel(agent, choices.options?.agents)) : props.list.groups,
+  );
+  const counts = createMemo(() => filterCounts(searched().flatMap((g) => g.rows)));
+  const visible = createMemo(() => (searchable() ? filterGroups(searched(), listFilter()) : props.list.groups));
+  const shownCount = createMemo(() => visible().reduce((n, g) => n + g.rows.length, 0));
+  /** The groups in the order drawn: the person's own when no sort is in force (SelectList sorts otherwise). */
+  const groups = createMemo(() => shownGroups(visible(), conversationSort(), conversationOrders()));
+  // A row the search or a chip hides leaves the selection, so the row menu never acts on it unseen.
+  createEffect(on([listAppliedQuery, listFilter], () => { setSelected([]); }, { defer: true }));
+  let section: HTMLElement | undefined;
+  const focusList = () => { section?.querySelector<HTMLElement>('#cv-rows [role="option"][tabindex="0"]')?.focus(); };
+  const menu = createRowMenu({ conversations: all, frame: () => props.frame, full: () => props.full === true, selected, setSelected });
+  return (
+    <section ref={section} class={L.CV} id={props.full ? "conversations-full" : "cv-list"} aria-label="Conversations list">
+      <div class={L.DOCK_HEAD}>
+        <Show when={props.full} fallback={<h2>Conversations</h2>}><h1 class={L.DOCK_H1}>Conversations</h1></Show>
+        <Show when={needsYou() > 0}>
+          <span class={L.ST["needs-you"]}>{needsYouText(needsYou())}</span>
+        </Show>
+        <span class="flex-1" />
+        <Button tone="primary" data-action="new-conversation" onPress={() => { props.onNew(); }}>
+          ＋ New
+        </Button>
+      </div>
+      <Show when={searchable() && all().length > 0}>
+        <ListTools counts={counts()} onFocusList={focusList} />
+        <output class="sr-only" data-part="conversation-results">{filtering() ? resultText(shownCount(), all().length) : ""}</output>
+      </Show>
+      <Switch>
+        <Match when={props.list.status === "error"}>
+          <EmptyState figure="slip" area="pane" title={et("conversations.error")} role="alert" name="conversations-error">
+            {props.list.error ?? "unknown error"}
+          </EmptyState>
+        </Match>
+        <Match when={props.list.status === "loading" && all().length === 0}>
+          <output class={cx(LOADING_LINE, "block")}>Loading the conversations…</output>
+        </Match>
+        <Match when={all().length === 0}>
+          {/* A right-click on the empty list offers New conversation, as its button. */}
+          <div class="contents" ref={(el) => { contextMenu(el, () => emptyListEntries(() => { props.onNew(); })); }}>
+            <EmptyState
+              figure="cat"
+              area="pane"
+              title={props.workspaceName === null ? et("conversations.title") : et("conversations.titleIn", { name: props.workspaceName })}
+              actions={<Button size="large" data-action="empty-new-conversation" onPress={() => { props.onNew(); }}>{et("conversations.new")}</Button>}
+              name="conversations"
+            >
+              {props.frame === null ? et("conversations.lineOutside") : et("conversations.line")}
+            </EmptyState>
+          </div>
+        </Match>
+        <Match when={shownCount() === 0}>
+          <EmptyState
+            figure="fish"
+            area="pane"
+            title={clt("none.title")}
+            actions={<Button size="large" data-action="clear-conversation-filters" onPress={clearListFilters}>{clt("none.showAll")}</Button>}
+            name="conversations-filtered"
+          >
+            {counts().all > 0 ? clt("none.filter") : clt("none.query", { query: listAppliedQuery().trim() })}
+          </EmptyState>
+        </Match>
+        <Match when={true}>
+          {menu.error}
+          <SelectList
+            class={L.CLIST}
+            id="cv-rows"
+            label={props.label}
+            // A workspace's panel holds that workspace's rows alone: flat, with no group heading
+            // (Home groups them by workspace). Its one group stays groups()[0] for reordering.
+            items={searchable() ? undefined : groups().flatMap((g) => g.rows)}
+            groups={searchable() ? groups() : undefined}
+            groupItems={(group) => group.rows}
+            groupLabel={(group) => (
+              <>
+                <WorkspaceMark slug={group.slug} /> {group.slug === null ? OUTSIDE_LABEL : group.name}{" "}
+                <span class={L.CLIST_COUNT}>· {group.rows.length}</span>
+              </>
+            )}
+            itemKey={(c) => c.id}
+            selected={selected()}
+            onSelectionChange={setSelected}
+            current={(c) => conversationParam() === c.id}
+            onActivate={(c) => { navigate(conversationHref(props.frame, c.id, c.workspace)); }}
+            onMenu={(c, at, row) => { menu.show(c.id, at, row); }}
+            sortOptions={CONVERSATION_SORTS}
+            sort={conversationSort()}
+            onSortChange={(next) => { chooseConversationSort(next, props.list.groups); }}
+            onReorder={filtering() ? undefined : (keys, to) => { moveConversations(groups(), keys, to); }}
+          >
+            {(c) => <RowContent conversation={c} />}
+          </SelectList>
+          {menu.view}
+        </Match>
+      </Switch>
+      <Show when={props.frame === null && !props.full}>
+        <div class={L.CLIST_FOOT}>
+          <span class="text-xs text-muted" data-list-count="">
+            {listFootText(all().length - done() - ended(), done(), ended())}
+          </span>
+          <span class="flex-1" />
+          <ButtonLink
+            emphasis="low"
+            tone="primary"
+            href={conversationsHref()}
+            data-action="full-view"
+            onPress={(e) => { followLink(e, conversationsHref()); }}
+          >
+            Open full view ⤢
+          </ButtonLink>
+        </div>
+      </Show>
+    </section>
+  );
+}
+
+/** A row's content, inside the list's row (SelectList): its face, title, time, meta, state and cost. */
+function RowContent(props: { conversation: Conversation }) {
+  const c = () => props.conversation;
+  return (
+    <span class={L.CROW} data-conversation={c().id} data-state={c().state}>
+      <AgentAvatar name={c().agent} workspace={c().workspace} size={24} class="mbs-[2px]" />
+      <span class={L.CROW_MAIN}>
+        <span class={L.CROW_TOP}>
+          <span class={c().state === "ended" ? L.CROW_TITLE_ENDED : L.CROW_TITLE}>{titleOrUntitled(c().title)}</span>
+          <span class={L.CROW_WHEN}>{formatWhen(c().updatedAt)}</span>
+        </span>
+        <span class={L.CROW_META}>{agentLabel(c().agent, choices.options?.agents)}<span> · {c().model}</span><TagList tags={c().tags} /></span>
+      </span>
+      <span class={L.CROW_SIDE}>
+        <StateChip state={c().state} compacting={compacting(c().id)} />
+        <span class={L.COST}>{formatCost(c().costMicros)}<CostEstimate conversation={c()} /></span>
+      </span>
+    </span>
+  );
+}

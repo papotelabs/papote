@@ -1,0 +1,253 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "git",
+  "name": "Git",
+  "description": "The workspace’s Git repository: status, diffs, history and blame for the agent, the Changes view, and a branch switcher in the top bar, through git itself.",
+  "category": "Development",
+  "icon": "git-branch",
+  "mark": {
+    "colouring": "sage",
+    "pieces": [
+      { "tone": "accent", "points": [[0, 0], [5, 0], [5, 5], [0, 5]] },
+      { "tone": "accent", "points": [[0, 11], [5, 11], [5, 16], [0, 16]] },
+      { "tone": "accent", "points": [[11, 0], [16, 0], [16, 5], [11, 5]] },
+      { "tone": "ink", "points": [[1, 6], [4, 6], [4, 10], [1, 10]] },
+      { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
+    ]
+  },
+  "version": "0.2.6",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "releaseNotes": "Compare two refs as a pull request shows them, no new permission: a read-only view of the Git tab, opened by address (`papote:git?view=compare&base=…&head=…`), lists the files changed from the merge base to `head`, with their additions and removals, and shows each file's diff. A ref the repository lacks is never fetched: the view says to fetch it first. Rebuilt for Papote 0.1.10.",
+  "keywords": [
+    "git",
+    "diff",
+    "blame",
+    "history",
+    "branch"
+  ],
+  "about": "Git reads the workspace’s repository by running **git** itself, as you, in a clean environment, and gives the agent what it says as bounded, structured answers.\n\n**The agent’s tools:** `git.status` (branch, upstream, ahead and behind, every change with its staged and unstaged letters, conflicts, an operation in progress, branches, remotes, recent commits), `git.diff` (one file or the whole change, against HEAD or the staged change, with a whitespace option; cut at a size it says), `git.log` (commits of the branch or of one file, followed through renames, with a `-S` search), `git.show` (one commit: message, files, patch) and `git.blame` (a range of a file: commit, author and, when the commit carries a `Papote-Conversation:` trailer, the conversation that made it) read the repository. `git.stage` and `git.unstage` (paths, or all) move files in and out of the next commit, `git.commit` (a message, optionally amending) commits what is staged, and `git.push` sends a branch to its upstream, or with `setUpstream` to origin, over https only; **the conversation’s approval level decides whether each asks you first, on a card** (`git.push` is the larger change). A push is never forced, an agent’s commit names its conversation in a `Papote-Conversation:` trailer, a conflicted file is not staged while it still has conflict markers, and a commit is refused for an empty message, nothing staged, a conflict or a merge or rebase in progress, and when no author is known.\n\n**The Git tab** shows the changes: a **Changes** pane lists them as a tree: the groups Conflicts, Staged, Changes and Untracked, the folders in each, and the files, each with its status letter and its lines added and removed. A click opens the file’s diff, **Unified** or **Split**, with a whitespace option and **Open in editor**. The pane also **stages and unstages** (a button on a file, a folder or a group), has a **commit box** (a message, **Amend**, **Commit**, and Ctrl+Enter in the field) and a **Push** button with the commits ahead; when a branch has no upstream it offers **Publish branch**. A refusal is said under the box, in plain words (no author known: set the author name and email; the remote asks you to sign in: set the Git token). Binary files, files above the size you set and changes that are only whitespace are said instead of drawn. **Refresh** reads the repository again: Git does not watch the folder yet.\n\n**The branch switcher**, in the top bar right after the workspace switcher: the workspace folder’s branch with the commits to push ↑ and to pull ↓ (a detached HEAD as its short hash; a rebase or merge in progress in amber). Its dropdown, with a filter, **switches** to a local branch, **checks out a remote branch** as a new local branch tracking it, **creates a branch from here** and switches to it, and **fetches** (from github.com, and from local or public remotes; signing in to a remote comes later). A branch a conversation’s worktree has checked out is greyed with a lock. A switch that would overwrite uncommitted changes is refused, with the files and a link to Changes: Git never stashes them for you. Switching is off while a rebase, merge, cherry-pick or revert is in progress.\n\n**Signing in to push:** set the **Git token** (a personal access token, for example GitHub’s) in the plugin’s settings; Papote’s runner hands it to git for https remotes on github.com from the secret store, and the plugin never sees its value. Public and local remotes need none. Commits use the **Commit author name** and **email** settings, else the repository’s own `user.name` and `user.email`, because Git runs without your `~/.gitconfig`. Hooks and commit signing are off.\n\n**What it does not do yet:** pull, discarding changes, worktrees per conversation and Finish come in later versions.\n\n**Blame in Files' editor:** with Files in the workspace, the first line of each run of lines from one commit gets a mark in the gutter: grey for a commit, accent for one an agent made in a conversation (a click opens that conversation), amber for lines not committed yet; hover it for the commit, its author and date. It blames the saved file, again after each save. Switch it off with the setting **Blame in the editor**.\n\n**Colours and change bars in Files:** the Files tab’s Explorer colours the changed files and gives each a letter (M modified, A added, D deleted, R renamed, U untracked, ! conflict), from `git status`; ignored files are left to Files, which dims them. In the editor, a bar in the gutter marks the lines added, modified or removed against HEAD, live as you type. Switch them off with **Colours in the Files tree** and **Changed lines in the editor**.\n\nNeeds a workspace folder that is the top of a Git repository, and git 2.38 or newer. Git runs without your `~/.gitconfig` (a clean home), so aliases and global settings do not apply.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/git.wasm"
+  },
+  "permissions": [
+    "files.read:${workspace}",
+    "files.write:${workspace}",
+    "files.cache:${data}",
+    "network:https://github.com",
+    { "item": "program:git", "version": ">=2.38" },
+    { "item": "program:git-lfs", "optional": true },
+    {
+      "item": "secret:token",
+      "label": "Git token",
+      "why": "A personal access token (for example a GitHub one) that Git uses to sign in to an https remote for push and fetch. It is given to git by reference, so the plugin never sees it, and only to github.com."
+    }
+  ],
+  "settings": {
+    "token": {
+      "type": "secret",
+      "title": "Git token",
+      "description": "A personal access token (for example a GitHub one) for pushing and fetching over https. Kept in Papote's secret store, never in the settings file; it reaches git only through the runner, and only for github.com. Without it, public and local remotes still work."
+    },
+    "userName": {
+      "type": "string",
+      "default": "",
+      "title": "Commit author name",
+      "description": "The name Git commits with, ahead of the repository's own user.name (Git runs without your ~/.gitconfig). Empty: the repository's user.name; a commit is refused when neither is set."
+    },
+    "userEmail": {
+      "type": "string",
+      "default": "",
+      "title": "Commit author email",
+      "description": "The email Git commits with, ahead of the repository's own user.email. Empty: the repository's user.email; a commit is refused when neither is set."
+    },
+    "blame": {
+      "type": "boolean",
+      "default": true,
+      "title": "Blame in the editor",
+      "description": "Marks, in the gutter of Files' editor, the first line of each run of lines from one commit: who wrote it, when, and the conversation its Papote-Conversation trailer names. Taken into account when a file is opened or saved."
+    },
+    "treeColours": {
+      "type": "boolean",
+      "default": true,
+      "title": "Colours in the Files tree",
+      "description": "Colours the rows of Files' Explorer and gives each a status letter: M modified, A added, D deleted, R renamed, U untracked, ! conflict. Taken from git status, read again when the tree is."
+    },
+    "changeBars": {
+      "type": "boolean",
+      "default": true,
+      "title": "Changed lines in the editor",
+      "description": "Marks, in the gutter of Files' editor, the lines added, modified or removed against HEAD, live as you type."
+    },
+    "commitsListed": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "default": 50,
+      "title": "Commits listed",
+      "unit": "commits",
+      "description": "The most history rows read at once, by git.log and in the history."
+    },
+    "whitespace": {
+      "type": "string",
+      "oneOf": [
+        { "const": "all", "title": "Show all" },
+        { "const": "ignore-change", "title": "Ignore changes in whitespace" },
+        { "const": "ignore-all", "title": "Ignore all whitespace" },
+        { "const": "ignore-cr-at-eol", "title": "Ignore a CR at the end of a line" }
+      ],
+      "default": "all",
+      "title": "Diff whitespace",
+      "description": "How diffs and blame treat whitespace, unless a call says otherwise. Staging always takes the real change."
+    },
+    "maxDiffKB": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2048,
+      "default": 512,
+      "title": "Largest diff shown",
+      "unit": "KB",
+      "advanced": true,
+      "description": "Above it, the whole change is given as its list of files, each to load on its own."
+    },
+    "maxAgentDiffKB": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1024,
+      "default": 64,
+      "title": "Largest diff the agent gets",
+      "unit": "KB",
+      "advanced": true,
+      "description": "git.diff and git.show cut the patch there and say so."
+    },
+    "maxStatusFiles": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000,
+      "default": 5000,
+      "title": "Files listed in Changes",
+      "unit": "files",
+      "advanced": true,
+      "description": "Above it, the count and the advice to ignore the folder."
+    },
+    "maxBlameKB": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2048,
+      "default": 1024,
+      "title": "Largest file blamed",
+      "unit": "KB",
+      "advanced": true
+    },
+    "diffContext": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 3,
+      "title": "Context lines",
+      "unit": "lines",
+      "advanced": true,
+      "description": "Unchanged lines shown around each change in a diff."
+    },
+    "branchesListed": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2000,
+      "default": 200,
+      "title": "Branches listed",
+      "unit": "branches",
+      "advanced": true,
+      "description": "The most local branches, and the most remote branches, the branch switcher lists, the most recently committed first."
+    },
+    "timeoutReadS": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 110,
+      "default": 15,
+      "title": "Time a read may take",
+      "unit": "seconds",
+      "advanced": true,
+      "description": "Each git command that reads (status, diff, log, show, blame) is stopped after it. A tool call has 120 seconds in all."
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "git",
+        "title": "Git",
+        "icon": "share-2",
+        "view": "dist/views/tab.js"
+      }
+    ],
+    "shell.status": [
+      {
+        "id": "branch",
+        "title": "Branch",
+        "icon": "share-2",
+        "area": "workspace",
+        "view": "dist/views/branch.js"
+      }
+    ],
+    "shell.pane": [
+      {
+        "id": "changes",
+        "title": "Changes",
+        "icon": "file-code",
+        "bar": "tab:git",
+        "view": "dist/views/pane.js",
+        "badge": {
+          "handler": "badge"
+        }
+      }
+    ],
+    "files.editor.gutter": [
+      {
+        "handler": "gutter",
+        "when": {
+          "setting": {
+            "blame": true
+          }
+        }
+      }
+    ],
+    "files.tree.decorations": [
+      {
+        "handler": "decorations",
+        "when": {
+          "setting": {
+            "treeColours": true
+          }
+        }
+      }
+    ],
+    "files.editor.changes": [
+      {
+        "handler": "line.changes",
+        "live": true,
+        "when": {
+          "setting": {
+            "changeBars": true
+          }
+        }
+      }
+    ]
+  },
+  "tools": {
+    "status": {},
+    "diff": {},
+    "log": {},
+    "show": {},
+    "blame": {},
+    "stage": { "size": "medium" },
+    "unstage": { "size": "medium" },
+    "commit": { "size": "medium" },
+    "push": { "size": "large" }
+  },
+  "guide": "GUIDE.md",
+  "note": "The workspace's Git repository: git.status, git.diff, git.log, git.show and git.blame read it; git.stage, git.unstage, git.commit and git.push change it; the approval level decides whether each asks the person first. Call guide for git before relying on them."
+}

@@ -1,0 +1,190 @@
+# Changelog
+
+All notable changes to Papote are listed here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Plugins keep their own release notes in their folders (for example `plugins/files/CHANGELOG.md`); this file covers Papote itself and the set of plugins it bundles.
+
+## [Unreleased]
+
+## [0.1.11] - 2026-12-11
+
+### Added
+
+- Papote has its own guide to writing a plugin: agents read it with `papote.guide` and the plugin `papote`, and are told to before they write or change one, including the workspace's own power plugin. It walks through `plugin.json`, views, a native backend, workspace files and slots, with a checklist and a whole worked example, the JSON editor in `plugins/examples/json-editor`.
+
+### Changed
+
+- Adding or reloading a local plugin source checks the slots the plugin lends to, as their owner would judge them: a fault refuses it before any card, saying what to fix, and a slot no known plugin owns is a warning.
+- A manifest naming an unknown core slot (`shell.tabs`) is refused with the list of every core slot.
+- The steps after a new workspace ask for the workspace's power plugin with a small native backend from the start, since the backend kind is fixed when the plugin is added.
+- The 16 bundled plugins are rebuilt for Papote 0.1.11: Browser 0.1.9, Claude 0.1.9, Dashboard 0.1.11, Diagrams 0.1.9, Docker 0.0.10, Files 0.13.6, Git 0.2.6, Mockups 0.1.9, Monitor 0.1.8, Runner 0.1.7, Rust 0.0.10, Screenshot 1.0.9, Security 0.0.10, Terminal 0.1.8, TypeScript 0.0.10 and Wiki 0.3.9.
+
+## [0.1.10] - 2026-12-10
+
+### Added
+
+- Agents can point you at a place in Papote: a new core tool, `papote.find_place`, answers "where is the button to do x" with a ready `show:` link, drawn as a chip in the message. Pressing it opens the page and rings the element; a notification's button can carry one too. Plugins name the places of their tabs in their manifest.
+- A plugin can ask you itself before an action it will not take on an agent's word alone: its confirmation card is shown at every approval level, Never ask included, and may ask you to type a word before Confirm.
+- Plugins can label the conversation that called them with tags of their own and find those conversations again, raise a notification in the bell, and propose a new conversation with its task ready in the composer, which you send or not.
+- A plugin's secret setting has a Show button that reveals the value in place, hidden again after 30 seconds, on Hide or when you leave the page; each reveal is logged in Activity.
+- A plugin setting can name a folder outside the workspace, after you grant the plugin access to it. The value stays in Papote's own store, never in the workspace's settings file.
+- Plugin views gain long calls with a progress report, a small store of their own state, turn-end notices, right-click menus and row reordering in lists and tables, and opening a web address or copying text on your press. Dashboard panels can open other pages of the workspace and Settings.
+- The Git plugin compares two refs as a pull request shows them: the files changed from the merge base, and each file's diff, read-only.
+- The Claude plugin shows the account signed in to Claude Code (its email and organization), in the Claude tab only.
+
+### Changed
+
+- A plugin may request a wildcard network host such as `https://*.example.com`, sized large; a bare `*` and public suffixes are refused.
+- The 16 bundled plugins are rebuilt for Papote 0.1.10: Browser 0.1.8, Claude 0.1.8, Dashboard 0.1.10, Diagrams 0.1.8, Docker 0.0.9, Files 0.13.5, Git 0.2.5, Mockups 0.1.8, Monitor 0.1.7, Runner 0.1.6, Rust 0.0.9, Screenshot 1.0.8, Security 0.0.9, Terminal 0.1.7, TypeScript 0.0.9 and Wiki 0.3.8.
+
+### Fixed
+
+- On Windows, programs started with a cleared environment keep SystemDrive, SystemRoot and windir, so PowerShell no longer creates a folder named `%SystemDrive%` in its working folder.
+- Release builds use the toolchain `rust-toolchain.toml` pins, even when the shell sets another.
+
+## [0.1.9] - 2026-12-09
+
+### Added
+
+- A conversation is titled as soon as you send its first message (its first line), then a model writes a better title beside the turn. Two new settings, Auto title and the model that writes it, are in Settings.
+- Compacting a conversation now writes its title anew, and the conversation shows a veil while it compacts.
+- A lesson from the Teacher can be sent back to discuss: nothing is written, the Teacher answers your reply and proposes the lesson again, revised.
+- The editor has a strip that shows where the file changed.
+- The Runner's script list and the Git plugin's changes list have a right-click menu and a selection, and the Runner's run pane is split in two.
+
+### Changed
+
+- A long tool call from a Claude Code agent is no longer dropped after five minutes of silence: Papote sends a progress beat while it runs, and hands over the result of a call that finished after Claude Code stopped waiting.
+- The Git plugin's changes list and other plugin panes use the height left down to the bottom of the pane.
+- The workflows mockups moved to the Mockups tab.
+- The Assistant keeps each task it hands to an agent to one feature or a short fix list.
+- Plugin page types are imported from `@papote/plugin/page`, so the plugin checks no longer need DOM types.
+- The 16 bundled plugins are rebuilt for Papote 0.1.9: Browser 0.1.7, Claude 0.1.7, Dashboard 0.1.9, Diagrams 0.1.7, Docker 0.0.8, Files 0.13.4, Git 0.2.4, Mockups 0.1.7, Monitor 0.1.6, Runner 0.1.5, Rust 0.0.8, Screenshot 1.0.7, Security 0.0.8, Terminal 0.1.6, TypeScript 0.0.8 and Wiki 0.3.7.
+
+### Fixed
+
+- A conversation renamed just after its turn ended no longer fails as busy: the rename waits for Papote to finish the turn, then applies.
+
+## [0.1.8] - 2026-12-09
+
+### Added
+
+- A new built-in agent, the agent writer, helps you write an agent's file, and the Teacher's lessons can now target agent files. Papote's rules and its own agents (Assistant, Home, Teacher) are now Markdown files, and the project's agents live in `.papote/agents`.
+- Agents have a new core tool, `papote.restart_plugin`, to restart one plugin of their workspace, as the plugin's Reload button does: after a permission that applies only at start, or for a plugin that failed or is stuck. It follows the approval level and asks only at "Ask every".
+- Agents of a workspace are now told how permissions work (kinds, approval levels, grants and the tools to ask for them), so they ask for the right thing.
+- Messages sent while an agent is working are listed above the composer, so you see what is waiting.
+
+### Changed
+
+- An agent started by another agent now runs at the approval level of the agent that called it, so a call cannot be used to get around the level you chose.
+- When a permission request is refused, the answer says what to do next: ask for the grant, raise the level, or stop. A refusal of a later step no longer marks a call that succeeded as failed.
+- The Browser plugin starts its engine on a temporary profile that is removed when it closes: a session leaves no cookies or history behind, and two sessions never fight over the same profile.
+- Papote watches a plugin's frame for it going away or failing to load, and the page's content security policy is tighter.
+- The 16 bundled plugins are rebuilt for Papote 0.1.8: Browser 0.1.6, Claude 0.1.6, Dashboard 0.1.8, Diagrams 0.1.6, Docker 0.0.7, Files 0.13.3, Git 0.2.3, Mockups 0.1.6, Monitor 0.1.5, Runner 0.1.4, Rust 0.0.7, Screenshot 1.0.6, Security 0.0.7, Terminal 0.1.5, TypeScript 0.0.7 and Wiki 0.3.6.
+
+### Fixed
+
+- The Terminal plugin no longer passes the host's internal field to its core, which it refused.
+- Tool results no longer show a nested-run frame in the conversation.
+
+## [0.1.7] - 2026-12-08
+
+### Fixed
+
+- Plugin tabs work again: since 0.1.6, a plugin's tab could not load its data (Runner's scripts, Terminal's sessions and others failed with "unknown argument _meta"). The 16 bundled plugins are rebuilt for Papote 0.1.7 with the fix: Browser 0.1.5, Claude 0.1.5, Dashboard 0.1.7, Diagrams 0.1.5, Docker 0.0.6, Files 0.13.2, Git 0.2.2, Mockups 0.1.5, Monitor 0.1.4, Runner 0.1.3, Rust 0.0.6, Screenshot 1.0.5, Security 0.0.6, Terminal 0.1.4, TypeScript 0.0.6 and Wiki 0.3.5.
+- Settings › Marketplace › Update all now updates every plugin with an update in one go. Before, it took at most 8 per click, so you had to click it several times.
+
+## [0.1.6] - 2026-12-08
+
+### Changed
+
+- Settings › Marketplace › Update all lists plugin updates that add a permission, with what they add and an Allow checkbox per item (Allow all when there are several). Allowed items install with the others, and each workspace using the plugin is asked to grant the new permission. Before, the dialog said only "Nothing can be updated together" when every offer added a permission.
+- Update all includes Papote's own update: it is listed first, installed after the plugins, and restarts Papote. It also appears when it is the only update. Undo all covers the plugins only, and a failure raises a toast.
+- The startup "updates available" toast's Update now opens the Update all dialog.
+
+## [0.1.5] - 2026-12-08
+
+### Added
+
+- External MCP servers: Settings › MCP servers links a server run by someone else (a hosted service, a company server) over HTTPS, with no sign-in, a bearer token, a header or an OAuth sign-in. Its tools reach every agent as `<link>.<tool>`, behind the usual approval and Activity log. Each workspace turns a link on; a tool whose description changed stays off until you review it. An agent can propose a link, and nothing is linked until you click Link.
+- Approval levels: Settings › Agents lists the four built-in levels and lets you make your own, each an ordered list of Allow, Ask or Deny rules.
+- Agents can read the errors and warnings in the desktop window's console, with secrets hidden, to debug the app they are working on.
+- Git plugin 0.2.0: the agent can stage, unstage, commit and push, with your approval. The Git tab gains Stage and Unstage, a commit box, Push, an explore view, and History, Blame and Conflict sections. Files shows Git's colours and status letters on the Explorer's rows and change bars in the editor's gutter.
+- Files 0.13.0: Copy, Paste, Copy name and Copy path in the Explorer's row menu. The Explorer and the open file now update the moment a file changes on disk.
+- Security scanners run from a Docker image, with setup and prepare tools for the agent.
+- Monitor has a Processes page: Papote's processes as a tree, each with the conversation or plugin that started it. "All processes" lists the rest of the computer, off by default.
+- Plugins can draw charts, forms, data tables, meters, navigation, feedback, Git and copy widgets, which Papote draws for them.
+- Plugins you install from a folder can be revealed in your file manager.
+- The 16 bundled plugins are rebuilt for Papote 0.1.5, with new versions: Browser 0.1.3, Claude 0.1.3, Dashboard 0.1.5, Diagrams 0.1.3, Docker 0.0.4, Files 0.13.0, Git 0.2.0, Mockups 0.1.3, Monitor 0.1.2, Runner 0.1.1, Rust 0.0.4, Screenshot 1.0.3, Security 0.0.4, Terminal 0.1.2, TypeScript 0.0.4 and Wiki 0.3.3.
+
+### Changed
+
+- A plugin's permissions are a list of items (such as `files.write:${workspace}`) that you grant or block per workspace.
+- The Assistant's Dashboard rename and delete are refused if the dashboards changed since it read them.
+- The Claude Code provider reads its usage more reliably, and the terminal widget is steadier.
+
+### Fixed
+
+- The agent's file edits and writes no longer go through a symbolic link, so a link to `.git` cannot carry a write into Git's folder.
+- A script stays executable after Files saves it, and a search without `rg` on a large folder no longer restarts the plugin.
+- Ctrl K opens files whose name holds `#` or `%`.
+
+## [0.1.4] - 2026-12-06
+
+### Added
+
+- A sixteenth bundled plugin, Runner: the workspace's scripts (a dev server, a build, a test) in a Runner tab, each started only once you have allowed exactly what it runs, with a live log, every run's stored log and a History. Agents can write, start and stop scripts and read their runs; a script an agent writes or changes still waits for your OK. The Runner's own agent writes and fixes them.
+- Settings › Agents has a "General default" (provider, model, effort, approval mode) that every agent of the workspace takes where neither its own default nor its file sets one.
+
+### Changed
+
+- The other 15 bundled plugins are rebuilt for Papote 0.1.4.
+
+## [0.1.3] - 2026-12-05
+
+### Added
+
+- Two more bundled plugins, 15 in all:
+  - Terminal (experimental): several terminals at once in a Terminal tab, each with any shell found on the computer (PowerShell, cmd, Git Bash, a WSL distribution…); rename, reorder, duplicate, and restore after a restart. Agents get their first terminal tools. The Marketplace lists it only while "Experimental plugins" is on in Settings › Experimental.
+  - Monitor: what Papote costs the computer: the processes Papote started with their memory and CPU, and the disk its data takes, with alerts and a "Papote's health" Dashboard panel. Read-only; its one network request, the public IP address, can be turned off. A power plugin: it runs without Papote's sandbox.
+- The Assistant can delete a workspace, after you confirm; its folder goes to the Recycle Bin.
+- The Assistant can search the plugin catalogue and offer to add the plugins that fit what you ask.
+
+### Changed
+
+- Papote's own updates are on by default.
+- A new conversation starts in the "important only" approval mode.
+- "Ask the Assistant" opens a new conversation with the message box focused.
+- The confirmation card is redrawn as a ladder of tones.
+
+## [0.1.2] - 2026-12-04
+
+### Changed
+
+- Plugins rebuilt with plugin SDK 0.1.1.
+- More reliable release tooling.
+
+## [0.1.1] - 2026-12-04
+
+### Added
+
+- The Assistant can make a workspace for you: a new empty folder, an existing folder, or a clone of a git repository. Settings › General › New workspaces sets where new workspaces go.
+- When Papote finds neither Claude Code nor an Anthropic API key, it says so after starting instead of falling back to the demo, with links to each provider's setup and a Detect again button.
+
+### Changed
+
+- Updates and the plugin catalogue try each release address in turn.
+
+## [0.1.0]
+
+### Added
+
+- A local desktop app for Windows, for one use case: Dev, an AI IDE on a repository.
+- Two agent providers: Papote's own agent loop (Anthropic) and Claude Code.
+- A plugin host that runs plugins in a sandbox.
+- Updates of Papote itself. Plugins come from the built-in source only: plugin updates and remote plugin sources are not in this release.
+- Bundled plugins (13): files, git, wiki, claude, diagrams, mockups, screenshot, dashboard, browser, security, rust, typescript, docker.
+  - Dev core: Files, Git, Wiki, Claude.
+  - Helpers: Diagrams, Mockups, Screenshot, Dashboard, Security.
+  - Languages: Rust, TypeScript.
+  - Experimental: Browser and Docker. The Marketplace lists them only while "Experimental plugins" is on in Settings › Experimental.

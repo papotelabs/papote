@@ -1,0 +1,138 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "dashboard",
+  "name": "Dashboard",
+  "description": "A page of panels for the workspace: notes, todos and views other plugins lend.",
+  "category": "Tools",
+  "icon": "layout-dashboard",
+  "mark": {
+    "colouring": "sage",
+    "pieces": [
+      { "tone": "ink", "points": [[0, 0], [7, 0], [7, 9], [0, 9]] },
+      { "tone": "accent", "points": [[0, 9], [7, 9], [7, 16], [0, 16]] },
+      { "tone": "accent", "points": [[7, 0], [16, 0], [16, 5], [7, 5]] },
+      { "tone": "ink", "points": [[7, 5], [16, 5], [16, 16], [7, 16]] }
+    ]
+  },
+  "version": "0.1.11",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "releaseNotes": "Rebuilt for Papote 0.1.11.",
+  "keywords": [
+    "dashboard",
+    "overview",
+    "notes",
+    "todos"
+  ],
+  "about": "The Dashboard gives a workspace a page of **panels** on a grid of four columns: your own **notes** (Markdown) and **todo lists**, and small views that other plugins lend, such as a run list or a branch summary. A workspace may hold several dashboards, each with a name and an icon.\n\nEach panel has a pencil menu to set its width and height, move it earlier or later, or remove it. Empty places on the grid are buttons that add a panel there.\n\nEverything is kept in one file in the workspace folder, `.papote/dashboard/dashboards.json`, so a team can share it through git. A file changed outside the Dashboard (a `git pull`, another editor) is read again when the tab is shown, and a save over it is refused rather than overwriting it. A file that cannot be read (conflict markers, a newer format) is never written over.\n\nThe Assistant can read and change dashboards, notes and todos with the Dashboard's tools.\n\nNeeds a workspace folder.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/dashboard.wasm"
+  },
+  "permissions": [
+    "files.write:${workspace}/.papote/dashboard"
+  ],
+  "tools": {
+    "list_dashboards": {},
+    "get_dashboard": {},
+    "create_dashboard": { "size": "medium" },
+    "rename_dashboard": { "size": "medium" },
+    "delete_dashboard": { "size": "large" },
+    "add_panel": { "size": "medium" },
+    "move_panel": { "size": "medium" },
+    "resize_panel": { "size": "medium" },
+    "remove_panel": { "size": "large" },
+    "write_note": { "size": "medium" },
+    "add_todo": { "size": "medium" },
+    "check_todo": { "size": "medium" },
+    "remove_todo": { "size": "large" }
+  },
+  "settings": {
+    "maxDashboards": {
+      "type": "integer",
+      "title": "Most dashboards in a workspace",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 9
+    },
+    "maxPanels": {
+      "type": "integer",
+      "title": "Most panels on a dashboard",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 12
+    },
+    "maxConfigKB": {
+      "type": "integer",
+      "title": "Largest saved setting of one panel",
+      "description": "A note's text or a todo list counts here.",
+      "unit": "KB",
+      "minimum": 1,
+      "maximum": 1024,
+      "default": 16
+    }
+  },
+  "offer": {
+    "panel": {
+      "kind": "many",
+      "accepts": "view",
+      "context": {
+        "instance": "string",
+        "dashboard": "string",
+        "columns": "number",
+        "rows": "string",
+        "config": "object"
+      },
+      "entry": {
+        "description": "string",
+        "width": "integer",
+        "height": [
+          "integer",
+          "string"
+        ]
+      }
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "dashboard",
+        "title": "Dashboard",
+        "icon": "layout-dashboard",
+        "view": "dist/views/dashboard.js"
+      }
+    ],
+    "shell.command": [
+      {
+        "id": "add-panel",
+        "title": "Add a panel",
+        "icon": "plus",
+        "event": "add-panel"
+      },
+      {
+        "id": "new",
+        "title": "New dashboard",
+        "icon": "plus",
+        "event": "new-dashboard"
+      },
+      {
+        "id": "rename",
+        "title": "Rename this dashboard…",
+        "icon": "pencil",
+        "event": "rename-dashboard"
+      }
+    ],
+    "shell.search": [
+      {
+        "id": "dashboards",
+        "title": "Dashboards",
+        "icon": "layout-dashboard",
+        "handler": "search"
+      }
+    ]
+  }
+}

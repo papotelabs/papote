@@ -1,0 +1,13 @@
+# Changelog
+
+All notable changes to the JSON editor example plugin are listed here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the plugin follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+The store page (`releaseNotes` in `plugin.json`) holds the notes of the current version only, at most 5,000 characters (wiki: Plugin manifest › Store page); this file holds all versions, newest first.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-11
+
+### Added
+
+- First release: the worked example of Papote's guide to writing a plugin (`papote.guide`, plugin `papote`).

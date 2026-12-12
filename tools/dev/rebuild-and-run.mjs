@@ -1,0 +1,44 @@
+// Rebuilds everything the dev loop runs, then starts the dev loop (shell/scripts/papote-app-dev.mjs).
+//
+// Meant as the Runner script "rebuild-restart-all": the Runner's Restart on it stops the running
+// Papote (the Runner kills the whole process tree), rebuilds the plugins, the Rust binaries and the
+// pinned rtk, the same steps as the loop's own "Rebuild and restart", and starts Papote again.
+// If a step fails, the script ends with its exit code and Papote is not started.
+//
+// Run it from anywhere: paths come from the script's location. Lines of its own start `[rebuild]`.
+
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repoDir = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
+
+/** Runs a step with inherited output; resolves its exit code. */
+function run(command, args, { shell = false, cwd = repoDir } = {}) {
+  console.log(`[rebuild] ${[command, ...args].join(" ")}`);
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd, stdio: "inherit", shell, windowsHide: true });
+    child.on("error", (error) => {
+      console.error(`[rebuild] could not start ${command}: ${error.message}`);
+      resolve(1);
+    });
+    child.on("close", (code) => resolve(code ?? 1));
+  });
+}
+
+const steps = [
+  ["pnpm build:plugins", [], { shell: true }],
+  ["cargo", ["build", "-p", "papote-server", "-p", "papote-plugin-runner", "-p", "papote-app"]],
+  [process.execPath, [join(repoDir, "tools", "rtk", "fetch.mjs"), "debug", "--optional"]],
+];
+
+for (const [command, args, options] of steps) {
+  const code = await run(command, args, options);
+  if (code !== 0) {
+    console.error(`[rebuild] failed (exit code ${code}); Papote not started.`);
+    process.exit(code);
+  }
+}
+
+console.log("[rebuild] rebuilt; starting the dev loop.");
+process.exit(await run(process.execPath, [join(repoDir, "shell", "scripts", "papote-app-dev.mjs")]));

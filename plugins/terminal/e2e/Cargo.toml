@@ -1,0 +1,27 @@
+# The Terminal plugin end to end (wiki: Terminal plugin, build step 16): the built component
+# (dist/backend/terminal.wasm) loaded by Papote's real plugin host, run by the real runner, over the
+# core's real terminals, which start a real shell on a pseudo-terminal. Not part of `pnpm test`: it
+# needs the runner built (`cargo build -p papote-plugin-runner` at the root) and the component built
+# (`pnpm build`). Run by `pnpm e2e` in the plugin's folder, which runs cargo from the repository's
+# root, so it builds into the repository's target folder (`../papote-target`, of the root's
+# .cargo/config.toml), beside the runner. Its Cargo.lock is a copy of the repository's, so the
+# crates resolve as they do there.
+[package]
+name = "papote-plugin-terminal-e2e"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[dev-dependencies]
+papote-core = { path = "../../../crates/papote-core", features = ["fakes"] }
+papote-plugin-host = { path = "../../../crates/papote-plugin-host" }
+papote-terminal = { path = "../../../crates/papote-terminal" }
+serde_json = "1.0"
+sha2 = "0.10.9"
+tempfile = "3.27.0"
+tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }

@@ -1,0 +1,23 @@
+{
+  // Typechecks the views, the render frame, the shared modules and the tests (`pnpm typecheck`);
+  // nothing is emitted: esbuild bundles them. The backend is Rust (backend/). A `ui` block is
+  // answered as a tree the shell draws; a wireframe is drawn by the Diagrams plugin's Salt modules
+  // (../diagrams/frame/salt.ts, saltSvg.ts), which the frame imports and the bundle copies.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true
+  },
+  "include": ["views", "frame", "shared", "test"]
+}

@@ -1,0 +1,162 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "security",
+  "name": "Security",
+  "description": "What in the workspace's repository could leak a secret or be attacked: built-in leak checks and opt-in scanners (Gitleaks, TruffleHog, dependency audits, OSV-Scanner, Trivy, Semgrep), findings marked safe with a reason.",
+  "category": "Development",
+  "icon": "shield",
+  "mark": {
+    "colouring": "fig",
+    "pieces": [
+      { "tone": "ink", "points": [[0.5, 0], [7.5, 0], [7.5, 8], [0.5, 8]] },
+      { "tone": "accent", "points": [[8.5, 0], [15.5, 0], [15.5, 8], [8.5, 8]] },
+      { "tone": "accent", "points": [[0.5, 9], [7.5, 9], [7.5, 16]] },
+      { "tone": "ink", "points": [[8.5, 9], [15.5, 9], [8.5, 16]] }
+    ]
+  },
+  "version": "0.0.10",
+  "api": 1,
+  "offer": {
+    "container": { "kind": "one", "accepts": "data", "context": { "op": "string" } },
+    "findings": { "kind": "menu", "context": { "open": "string" } }
+  },
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": [
+    "security",
+    "secrets",
+    "leaks",
+    "vulnerabilities",
+    "audit"
+  ],
+  "about": "Security finds what in the workspace’s repository could leak a secret or be attacked: credential files and dumps, tokens committed, staged, on disk or left in the history, secrets in Dockerfiles, compose files and CI workflows, remotes whose URL holds a password; and, with scanners you turn on, deeper secret scans (Gitleaks, TruffleHog), dependency advisories (cargo audit, pnpm audit, npm audit, OSV-Scanner), misconfigurations and vulnerable images (Trivy) and code flaws (Semgrep).\n\nThe **Security** tab lists the scanners and the findings in four sections (Secrets, Dependencies, Code, Infrastructure). The built-in checks and the history are read in the background when the tab opens and on Scan again; scanners run in the background for minutes and their results are kept. Agents get eight tools (`scan`, `run_all`, `stop`, `allow`, `revoke`, `allowlist`, `setup`, `prepare`) and an investigator agent.\n\nA finding that is not a real secret, or cannot leak, is marked safe with a reason, by you or by an agent; the marks are kept in `.papote/security-allow.json`, committed with the project. A secret’s value is never shown.\n\nNeeds a workspace folder that is the top of a Git repository, and git 2.38 or newer. A repository whose own git config names a program (a filter, a diff driver, an fsmonitor hook…) or changes git's connections is refused, naming the key. Each scanner is off until you turn it on, and runs its program from the PATH, else in Docker: every scanner runs from one image, `papote-security-scanners`, which Security builds through the Docker plugin (add it to the workspace for that) the first time it is needed (about 1.5 GB, several minutes) and builds again when the plugin's Dockerfile changes.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/security.wasm"
+  },
+  "permissions": [
+    "files.read:${workspace}",
+    "files.write:${workspace}",
+    { "item": "program:git", "version": ">=2.38" },
+    { "item": "program:gitleaks", "optional": true },
+    { "item": "program:trufflehog", "optional": true },
+    { "item": "program:osv-scanner", "optional": true },
+    { "item": "program:trivy", "optional": true },
+    { "item": "program:semgrep", "optional": true },
+    { "item": "program:cargo-audit", "optional": true },
+    { "item": "program:pnpm", "optional": true },
+    { "item": "program:npm", "optional": true },
+    { "item": "program:node", "optional": true }
+  ],
+  "settings": {
+    "history": {
+      "type": "boolean",
+      "default": true,
+      "title": "Read the history",
+      "description": "Look through every commit for tokens since removed from the files, which are still pushed with the history. The first read of a long history can take up to a minute; later ones only read the new commits."
+    },
+    "dependencies": {
+      "type": "boolean",
+      "default": false,
+      "title": "Audit Rust and JavaScript dependencies",
+      "description": "Run cargo audit, pnpm audit and npm audit on every Cargo.lock, pnpm-lock.yaml and package-lock.json the repository tracks, in the background. They ask the package registries over the network. A missing cargo-audit, pnpm or npm runs in the scanners Docker image instead (built the first time, about 1.5 GB)."
+    },
+    "osv": {
+      "type": "boolean",
+      "default": false,
+      "title": "Audit other dependencies (OSV-Scanner)",
+      "description": "Scan the lockfiles the audits above do not cover (Python, Go, Java, .NET, Ruby, PHP, yarn, bun, Dart, Elixir, Swift) with OSV-Scanner. Asks osv.dev and deps.dev over the network. Runs osv-scanner from the PATH, else in the scanners Docker image (built the first time, about 1.5 GB)."
+    },
+    "gitleaks": {
+      "type": "boolean",
+      "default": false,
+      "title": "Scan for secrets (Gitleaks)",
+      "description": "Look for more than 200 kinds of secret in the files and in every commit. Works offline. Runs gitleaks from the PATH, else in the scanners Docker image (built the first time, about 1.5 GB)."
+    },
+    "trufflehog": {
+      "type": "boolean",
+      "default": false,
+      "title": "Find live secrets (TruffleHog)",
+      "description": "Send each secret TruffleHog finds in the history to the service it belongs to (GitHub, AWS, and so on) to learn whether it still works, and list only the ones that do. A secret leaves this machine for that check: turn it on only if you accept it. Runs trufflehog from the PATH, else in the scanners Docker image (built the first time, about 1.5 GB)."
+    },
+    "trivyConfig": {
+      "type": "boolean",
+      "default": false,
+      "title": "Scan Docker, Kubernetes, Terraform and Helm files (Trivy)",
+      "description": "Look for misconfigurations in the repository's infrastructure files. Downloads Trivy's checks over the network the first time. Runs trivy from the PATH, else in the scanners Docker image (built the first time, about 1.5 GB)."
+    },
+    "trivyImage": {
+      "type": "boolean",
+      "default": false,
+      "title": "Scan built images (Trivy)",
+      "description": "Scan the images the project's compose files name, which already exist on this machine, for vulnerable packages and secrets baked in. Needs the Docker plugin and trivy installed on this machine (a container cannot read Docker's images without the Docker socket, which Security never mounts). Downloads Trivy's vulnerability database the first time; a cold scan takes minutes. Never pulls or builds your images."
+    },
+    "semgrep": {
+      "type": "boolean",
+      "default": false,
+      "title": "Scan code (Semgrep)",
+      "description": "Static analysis of the source with Semgrep's default rules, fetched from semgrep.dev over the network, or the project's own .semgrep.yml or .semgrep/ when it has one. Usage metrics are off. Runs semgrep from the PATH, else in the scanners Docker image (built the first time, about 1.5 GB)."
+    },
+    "docker": {
+      "type": "string",
+      "oneOf": [
+        { "const": "auto", "title": "When the program is not installed" },
+        { "const": "never", "title": "Never" }
+      ],
+      "default": "auto",
+      "title": "Run scanners in Docker",
+      "description": "Whether a scanner missing from the PATH may run in Docker instead, through the Docker plugin. Every scanner runs from one image, papote-security-scanners, which Security builds the first time it is needed (about 1.5 GB, several minutes) and builds again when the plugin's Dockerfile changes."
+    },
+    "gitleaksTimeout": { "type": "integer", "minimum": 1, "maximum": 240, "default": 20, "title": "Gitleaks: time limit", "unit": "minutes", "advanced": true, "description": "How long one Gitleaks run may take before it is stopped and the scan fails." },
+    "trufflehogTimeout": { "type": "integer", "minimum": 1, "maximum": 240, "default": 20, "title": "TruffleHog: time limit", "unit": "minutes", "advanced": true, "description": "How long one TruffleHog run may take before it is stopped and the scan fails." },
+    "dependenciesTimeout": { "type": "integer", "minimum": 1, "maximum": 240, "default": 20, "title": "Rust and JavaScript audits: time limit", "unit": "minutes", "advanced": true, "description": "How long one audit run may take before it is stopped and the scan fails." },
+    "osvTimeout": { "type": "integer", "minimum": 1, "maximum": 240, "default": 20, "title": "OSV-Scanner: time limit", "unit": "minutes", "advanced": true, "description": "How long one OSV-Scanner run may take before it is stopped and the scan fails." },
+    "trivyConfigTimeout": { "type": "integer", "minimum": 1, "maximum": 240, "default": 20, "title": "Trivy configuration: time limit", "unit": "minutes", "advanced": true, "description": "How long one Trivy configuration run may take before it is stopped and the scan fails." },
+    "trivyImageTimeout": { "type": "integer", "minimum": 1, "maximum": 240, "default": 20, "title": "Trivy images: time limit", "unit": "minutes", "advanced": true, "description": "How long one Trivy image run may take before it is stopped and the scan fails." },
+    "semgrepTimeout": { "type": "integer", "minimum": 1, "maximum": 240, "default": 20, "title": "Semgrep: time limit", "unit": "minutes", "advanced": true, "description": "How long one Semgrep run may take before it is stopped and the scan fails." }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "security",
+        "title": "Security",
+        "icon": "shield-check",
+        "view": "dist/views/tab.js",
+        "when": { "workspaceHas": [".git/"] }
+      }
+    ],
+    "shell.menu": [
+      {
+        "id": "investigate-all",
+        "place": "security.findings",
+        "title": "Investigate all findings",
+        "group": "ask",
+        "prepared": {
+          "prompt": "Investigate every open finding the Security plugin reports in this workspace ({open} open now). Call security.scan first and leave the findings already marked safe alone. For each open one, work out whether it is a real secret or a real vulnerability, and whether it has leaked (pushed, in the history) or is reachable from shipped code. Mark the false positives safe with a reason that says what you checked. For the real ones, say how to remove and rotate the secret, or which version to upgrade to, and prepare (unsent) a conversation with the right agent for each fix the project needs. Report by section (Secrets, Dependencies, Code, Infrastructure), most severe first, and say which scanners are off, failed or out of date, since those have not looked at the repository.",
+          "choice": {
+            "agent": "security.investigator"
+          }
+        }
+      }
+    ]
+  },
+  "agents": [
+    "agents/investigator.md",
+    "agents/operator.md"
+  ],
+  "tools": {
+    "scan": {},
+    "run_all": {},
+    "stop": {},
+    "allow": {},
+    "revoke": {},
+    "allowlist": {},
+    "setup": {},
+    "prepare": {}
+  },
+  "guide": "GUIDE.md",
+  "note": "Leaked-secret findings in the workspace's repository and its scanners (security.scan, security.run_all, security.stop, security.allow, security.revoke, security.allowlist, security.setup, security.prepare); scanners are off until the person turns them on. Call guide for security before a scan or marking a finding safe."
+}

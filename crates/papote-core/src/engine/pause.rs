@@ -1,0 +1,65 @@
+//! The per-turn cap reached: the turn pauses on a `budget-paused` card (wiki: Core tools and
+//! cards › `budget-paused`) until the person continues once or stops it.
+
+use super::drive::Run;
+use super::{Engine, EngineError};
+use crate::card::{BudgetPausedData, BudgetScope, CardBody, TurnCap};
+use crate::conversation::micros_to_usd;
+
+impl Engine {
+    /// Pauses the turn on a `budget-paused` card with `scope: "turn"`.
+    pub(super) async fn pause(&self, run: &mut Run, cap: TurnCap) -> Result<(), EngineError> {
+        let settings = self.settings_of(&run.conv).await?;
+        let (spent, limit, currency) = match cap {
+            TurnCap::Steps => (
+                f64::from(run.turn.steps),
+                f64::from(settings.max_steps_per_turn),
+                None,
+            ),
+            TurnCap::Cost => (
+                micros_to_usd(run.turn.cost_micros),
+                settings.max_cost_per_turn,
+                Some("USD".to_owned()),
+            ),
+        };
+        let data = BudgetPausedData {
+            scope: BudgetScope::Turn,
+            cap: Some(cap),
+            name: None,
+            spent,
+            limit,
+            currency,
+            period: None,
+        };
+        let fallback = cap_reached(cap, spent, limit);
+        let card = self.new_card(&run.turn, None, CardBody::BudgetPaused(data), fallback);
+        self.wait_on(run, card).await
+    }
+}
+
+/// The card's text where it is not drawn (the bell, an export, a desktop notification): the
+/// steps as whole numbers, a cost to the cent.
+fn cap_reached(cap: TurnCap, spent: f64, limit: f64) -> String {
+    match cap {
+        TurnCap::Steps => format!("Turn cap reached: {spent:.0} of {limit:.0} steps. Turn paused."),
+        TurnCap::Cost => format!("Turn cap reached: {spent:.2} of {limit:.2} USD. Turn paused."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cap_reached;
+    use crate::card::TurnCap;
+
+    #[test]
+    fn the_text_counts_steps_whole_and_a_cost_to_the_cent() {
+        assert_eq!(
+            cap_reached(TurnCap::Cost, 5.000123, 5.0),
+            "Turn cap reached: 5.00 of 5.00 USD. Turn paused."
+        );
+        assert_eq!(
+            cap_reached(TurnCap::Steps, 100.0, 100.0),
+            "Turn cap reached: 100 of 100 steps. Turn paused."
+        );
+    }
+}

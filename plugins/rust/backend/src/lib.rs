@@ -1,0 +1,27 @@
+//! The Rust plugin's backend (wiki: Rust plugin): rust-analyzer started through the runner's
+//! `papote:plugin/process` and spoken to in LSP (`server.rs`, after `trust.rs` read what the
+//! repository would make it run), the agent's six rust-analyzer tools (`tools.rs`), cargo's
+//! `build` and `test` (`cargo.rs`, `cargo_answers.rs`), and Files' editor slots. The session, the
+//! tools and the editor's handlers are `papote-plugin-common`'s; the server's life and the
+//! component's entry are shared with the TypeScript plugin (`plugins/shared/language-server`).
+//!
+//! The logic is in plain modules, tested natively against a fake server (`cargo test`); only
+//! the entry below is compiled for the component. Never print to stdout: `eprintln!` is the log.
+
+pub mod cargo;
+pub mod cargo_answers;
+pub mod paths;
+pub mod plugin;
+pub mod server;
+pub mod tools;
+pub mod trust;
+
+#[cfg(test)]
+mod cargo_tests;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod trust_tests;
+
+#[cfg(target_arch = "wasm32")]
+papote_plugin_sdk::export_plugin!(crate::plugin::RustPlugin => crate::plugin::RustPlugin::new(Box::new(papote_language_server_plugin::component::Runner::new())));

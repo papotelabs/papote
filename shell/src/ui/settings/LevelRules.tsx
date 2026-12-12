@@ -1,0 +1,251 @@
+// A level's rules, as one table (wiki: Permissions and approval levels › 8, Settings › Agents ›
+// Approval levels): the two locked rows on top, then the rules in order (first match wins), each
+// with its item and words, its size condition, Allow · Ask · Deny, "once a turn" on an Ask, and
+// Move up, Move down and Remove; **Everything else** at the bottom; **Add rule** (a kind, then a
+// value or a glob: the new row goes above the first rule that would hide it) and **Try it** (an act,
+// whose answering row is marked). A rule that can never match says so, from the server's reading
+// (`neverUsed`). Every change calls `onChange` with the whole new level: the page saves at once.
+//
+// Rows are moved by dragging their handle with a mouse or a pen (rowDrag.ts), or with the two buttons
+// on each row: the same on a keyboard and a phone.
+
+import type { LevelEntry, LevelRule, LevelState, Matched, NeverUsed, SizeCondition, Verdict } from "../../api/levelWire";
+import { For, Index, Show, createSignal } from "solid-js";
+import { connection, messageOf } from "../../state/client";
+import {
+  RULE_KINDS, SIZE_CONDITIONS, STATES, changeRule, conditionOf, conditionWord, itemWords, matchedName, moveRule, neverUsedNote,
+  ruleItem, stateWord, withRule, withoutRule,
+} from "../../state/levelRules";
+import { createRefocus, type FocusPick } from "./refocus";
+import { lv, lvAround } from "./levelStrings";
+import { Button, Checkbox, IconButton, Segmented, Select, TextField, type Choice } from "../lib";
+import { dropTarget } from "../lib/listOrder";
+import { createRowDrag } from "../lib/rowDrag";
+import {
+  LV_ANSWER, LV_BUTTONS, LV_HANDLE, LV_FORM, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_NEVER, LV_RULE, LV_RULES, LV_RULE_FIXED, LV_WORDS, TAG_QUIET,
+} from "./levelsLook";
+
+const STATE_CHOICES: Choice[] = STATES.map((s) => ({ value: s, label: stateWord(s) }));
+const CONDITION_CHOICES: Choice[] = SIZE_CONDITIONS.map((c) => ({ value: c, label: conditionWord(c) }));
+const KIND_CHOICES: Choice[] = RULE_KINDS.map((k) => ({ value: k.kind, label: k.kind }));
+
+const isState = (v: string): v is LevelState => (STATES as readonly string[]).includes(v);
+const isCondition = (v: string): v is SizeCondition => (SIZE_CONDITIONS as readonly string[]).includes(v);
+
+export function LevelRules(props: {
+  level: LevelEntry;
+  neverUsed: readonly NeverUsed[];
+  busy: boolean;
+  /** The workspace whose reading **Try it** asks, when the level is seen from one. */
+  workspace?: string;
+  onChange: (next: LevelEntry) => void;
+}) {
+  const [hit, setHit] = createSignal<Matched | null>(null);
+  const isHit = (m: Matched) => {
+    const h = hit();
+    if (h === null || h.row !== m.row) return false;
+    return h.row === "everything-else" || (m.row !== "everything-else" && h.index === m.index);
+  };
+  const rules = () => props.level.rules;
+  let list: HTMLUListElement | undefined;
+  // Rows are drawn by place (`<Index>`), so a saved level, read again as new objects, keeps them and
+  // the pressed control; a control the save disabled may still have lost the focus to the page, and a
+  // moved rule's buttons are on another row: once the save is over, the focus goes there (refocus.ts).
+  const refocus = createRefocus(() => props.busy, () => list);
+  /** Saves `next`; the control that made the change, or `focus`'s, is focused again afterwards. */
+  const set = (next: LevelRule[], focus?: FocusPick) => {
+    refocus(focus);
+    setHit(null);
+    props.onChange({ ...props.level, rules: next });
+  };
+  /** Moves rule `from` to `to`, keeping the focus on its Move button (the other one at an end). */
+  const move = (from: number, to: number, action: "move-up" | "move-down") => {
+    set(moveRule(rules(), from, to), () => {
+      const row = list?.querySelector(`[data-row="rule"][data-index="${String(to)}"]`);
+      const same = row?.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
+      if (same?.disabled === false) return same;
+      const other = action === "move-up" ? "move-down" : "move-up";
+      return row?.querySelector(`[data-action="${other}"]`);
+    });
+  };
+  // A rule is dragged by its handle: the key of a row is its place in the list, and a drop says the
+  // place it ends at. The two buttons on each row do the same from a keyboard.
+  const drag = createRowDrag({
+    enabled: () => !props.busy,
+    moving: (key) => [key],
+    target: (keys, over, side) => dropTarget([rules().map((_, i) => String(i))], keys, over, side, false),
+    drop: (keys, to) => { set(moveRule(rules(), Number(keys[0]), to.index)); },
+    item: '[data-row="rule"]',
+    pressable: (e) => e.target instanceof Element && e.target.closest("[data-drag-handle]") !== null,
+  });
+
+  return (
+    <div class="flex flex-col gap-3" data-part="level-rules" data-level={props.level.id}>
+      <ul ref={list} class={LV_RULES} aria-label={lv("rules.label", { level: props.level.name })} {...drag.handlers}>
+        <For each={props.level.locked}>
+          {(row, i) => (
+            <li class={isHit({ row: "locked", index: i() }) ? `${LV_RULE_FIXED} ${LV_HIT}` : LV_RULE_FIXED} data-row="locked" data-index={i()}>
+              <span class={LV_ITEM}>
+                <span class={LV_ITEM_CODE}>{row.item}</span>
+                <span class={LV_WORDS}>
+                  {lv(row.size === "large" ? "locked.wordsLarge" : "locked.words", { words: itemWords(row.item) })}
+                </span>
+              </span>
+              <span class={TAG_QUIET}>{lv("locked.tag")}</span>
+              <span class="text-sm font-semibold">{lv("locked.state")}</span>
+            </li>
+          )}
+        </For>
+        <Index each={rules()}>
+          {(rule, i) => (
+            <li class={isHit({ row: "rule", index: i }) ? `${LV_RULE} ${LV_HIT}` : LV_RULE} data-row="rule" data-index={i} data-key={String(i)} data-rule-item={rule().item}>
+              <span class={LV_ITEM}>
+                <span class="flex items-baseline gap-2">
+                  <span class={LV_HANDLE} data-drag-handle="" aria-hidden="true" title={lv("rule.drag")}>⋮⋮</span>
+                  <span class={LV_ITEM_CODE}>{rule().item}</span>
+                </span>
+                <span class={LV_WORDS}>{itemWords(rule().item)}</span>
+                <Show when={neverUsedNote(props.level, props.neverUsed, i)}>
+                  {(note) => <p class={LV_NEVER} data-part="never-used">{note()}</p>}
+                </Show>
+              </span>
+              <Select
+                aria-label={lv("rule.size", { item: rule().item })}
+                value={conditionOf(rule())}
+                options={CONDITION_CHOICES}
+                disabled={props.busy}
+                onChange={(v) => { if (isCondition(v)) set(changeRule(rules(), i, { size: v })); }}
+              />
+              <span class="flex flex-col items-start gap-1">
+                <Segmented
+                  label={lv("rule.state", { item: rule().item })}
+                  value={rule().state}
+                  options={STATE_CHOICES}
+                  disabled={props.busy}
+                  data-part="rule-state"
+                  onChange={(v) => { if (isState(v)) set(changeRule(rules(), i, { state: v })); }}
+                />
+                <Show when={rule().state === "ask"}>
+                  <Checkbox
+                    label={lv("rule.onceATurn")}
+                    checked={rule().onceATurn === true}
+                    disabled={props.busy}
+                    onChange={(checked) => { set(changeRule(rules(), i, { onceATurn: checked })); }}
+                  />
+                </Show>
+              </span>
+              <span class={LV_BUTTONS}>
+                <IconButton icon="arrow-up" size="small" label={lv("rule.up", { item: rule().item })} disabled={props.busy || i === 0} data-action="move-up" onPress={() => { move(i, i - 1, "move-up"); }} />
+                <IconButton icon="arrow-down" size="small" label={lv("rule.down", { item: rule().item })} disabled={props.busy || i === rules().length - 1} data-action="move-down" onPress={() => { move(i, i + 1, "move-down"); }} />
+                <IconButton icon="trash-2" size="small" label={lv("rule.remove", { item: rule().item })} disabled={props.busy} data-action="remove-rule" onPress={() => { set(withoutRule(rules(), i)); }} />
+              </span>
+            </li>
+          )}
+        </Index>
+        <li class={isHit({ row: "everything-else" }) ? `${LV_RULE_FIXED} ${LV_HIT}` : LV_RULE_FIXED} data-row="everything-else">
+          <span class={LV_ITEM}>
+            <span class={LV_ITEM_CODE}>{lv("else.name")}</span>
+            <span class={LV_WORDS}>{lv("else.words")}</span>
+          </span>
+          <span />
+          <Segmented
+            label={lv("else.state")}
+            value={props.level.everythingElse}
+            options={STATE_CHOICES}
+            disabled={props.busy}
+            data-part="everything-else"
+            onChange={(v) => { if (isState(v)) { setHit(null); props.onChange({ ...props.level, everythingElse: v }); } }}
+          />
+        </li>
+      </ul>
+      <AddRule busy={props.busy} onAdd={(rule) => { set(withRule(rules(), rule)); }} />
+      <TryIt level={props.level.id} workspace={props.workspace} onAnswer={setHit} />
+    </div>
+  );
+}
+
+/** Add rule: a kind, then a value or a glob; Ask until it is changed. */
+function AddRule(props: { busy: boolean; onAdd: (rule: LevelRule) => void }) {
+  const [kind, setKind] = createSignal("program");
+  const [target, setTarget] = createSignal("");
+  const [error, setError] = createSignal<string | null>(null);
+  const example = () => RULE_KINDS.find((k) => k.kind === kind())?.example ?? "";
+  /** The help line around its two code elements: the star, then the example. */
+  const help = (): [string, string, string] => {
+    const [before, rest] = lvAround("add.help", "star");
+    const [middle = "", after = ""] = rest.split("{example}");
+    return [before, middle, after];
+  };
+  const submit = () => {
+    const parsed = ruleItem(kind(), target());
+    if (!parsed.ok) { setError(parsed.error); return; }
+    setError(null);
+    props.onAdd({ item: parsed.item, state: "ask" });
+    setTarget("");
+  };
+  return (
+    <form class={LV_FORM} novalidate data-part="add-rule" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <Select label={lv("add.kind")} value={kind()} options={KIND_CHOICES} disabled={props.busy} onChange={(v) => { setKind(v); setError(null); }} />
+      <TextField
+        id="level-add-target"
+        class="font-mono"
+        aria-label={lv("add.target")}
+        placeholder={example()}
+        spellcheck={false}
+        autocomplete="off"
+        aria-invalid={error() ? "true" : undefined}
+        value={target()}
+        onInput={(v) => { setTarget(v); setError(null); }}
+      />
+      <Button type="submit" icon="plus" disabled={props.busy} data-action="add-rule">{lv("add.button")}</Button>
+      <p class="m-0 basis-full text-xs text-muted">
+        {help()[0]}<code>*</code>{help()[1]}<code>{kind()}:{example()}</code>{help()[2]}
+      </p>
+      <Show when={error()}>{(m) => <p class="m-0 basis-full text-xs text-bad-text" role="alert">{m()}</p>}</Show>
+    </form>
+  );
+}
+
+/** Try it: an act (`program:bash`) and the row that answers it. */
+function TryIt(props: { level: string; workspace?: string; onAnswer: (m: Matched | null) => void }) {
+  const [act, setAct] = createSignal("");
+  const [answer, setAnswer] = createSignal<Verdict | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+  const run = () => {
+    const text = act().trim();
+    if (text === "") { setError(lv("try.empty")); return; }
+    setError(null);
+    const params = props.workspace === undefined ? { level: props.level, act: text } : { level: props.level, act: text, workspace: props.workspace };
+    connection.request("settings.tryLevel", params).then(
+      (v) => { setAnswer(v); props.onAnswer(v.matched); },
+      (err: unknown) => { setAnswer(null); props.onAnswer(null); setError(messageOf(err)); },
+    );
+  };
+  return (
+    <form class={LV_FORM} novalidate data-part="try-it" onSubmit={(e) => { e.preventDefault(); run(); }}>
+      <TextField
+        id="level-try-act"
+        class="font-mono"
+        label={lv("try.label")}
+        placeholder="program:bash"
+        spellcheck={false}
+        autocomplete="off"
+        aria-invalid={error() ? "true" : undefined}
+        value={act()}
+        onInput={(v) => { setAct(v); setError(null); }}
+      />
+      <Button type="submit" data-action="try-level">{lv("try.button")}</Button>
+      <Show when={answer()}>
+        {(v) => (
+          <output class={`${LV_ANSWER} block basis-full`} data-part="try-answer">
+            {(() => {
+              const [before, after] = lvAround("try.answer", "state", { once: v().onceATurn ? lv("try.once") : "", row: matchedName(v().matched) });
+              return <>{before}<b>{stateWord(v().state)}</b>{after}</>;
+            })()}
+          </output>
+        )}
+      </Show>
+      <Show when={error()}>{(m) => <p class="m-0 basis-full text-xs text-bad-text" role="alert">{m()}</p>}</Show>
+    </form>
+  );
+}

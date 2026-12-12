@@ -1,0 +1,54 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "screenshot",
+  "name": "Screenshot",
+  "description": "Select an area of the window or the screen, draw on it and copy it to the clipboard.",
+  "category": "Tools",
+  "icon": "camera",
+  "mark": {
+    "colouring": "honey",
+    "pieces": [
+      { "tone": "accent", "points": [[4, 0], [10, 0], [12, 3], [2, 3]] },
+      { "tone": "ink", "points": [[0, 3.5], [16, 3.5], [16, 16], [0, 16]] },
+      { "tone": "accent", "points": [[8, 6.2], [11.5, 9.7], [8, 13.2], [4.5, 9.7]] }
+    ]
+  },
+  "version": "1.0.9",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": [
+    "screenshot",
+    "capture",
+    "annotate"
+  ],
+  "permissions": [
+    "capability:capture.window",
+    "capability:capture.screen",
+    "capability:clipboard.write",
+    "capability:globalKey"
+  ],
+  "contribute": {
+    "shell.status": [
+      {
+        "id": "camera",
+        "title": "Screenshot",
+        "icon": "camera",
+        "area": "header",
+        "view": "dist/views/camera.js"
+      }
+    ],
+    "shell.command": [
+      {
+        "id": "capture",
+        "title": "Take a screenshot",
+        "keys": "Alt+P",
+        "global": true,
+        "event": "capture"
+      }
+    ]
+  }
+}

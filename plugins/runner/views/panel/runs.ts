@@ -1,0 +1,144 @@
+// The Runner's Dashboard panel Runs (`dashboard.panel` `runs`, `runner.runs`; wiki: Runner plugin ›
+// The Dashboard panel, mockup runner-plugin#dashboard). The Dashboard hosts it in a `ui-slot`, in
+// its own worker: it draws only its content, never a frame or a heading.
+//
+// - **Read-only.** A lent view is never `actsForPerson`, so there is no Start, Stop or Restart:
+//   a run's name is a link to it in the Runner tab, `runner?script=<name>&run=<id>`, which
+//   shows a live run in Run and an ended one in History. **Open Runner** opens the tab. Links:
+//   they work in a viewer too. A hosted view's `navigate { route }` is also followed now (as a
+//   pane's: a route only, never a `path` or `query`; RemoteHostedSlot).
+// - **Never asks the core.** A lent view's calls may not ask the core for its runs (the host
+//   answers `run.list` only for an agent's call or a view acting for the person), so the panel
+//   calls `runs`, which answers from what the plugin's timer last read of the core's runs (a
+//   stopping run as stopping, with its pid) and from the stored history.
+// - **Cheap.** One `runs` call gives every run (runsModel.ts); no log is read. It is read again
+//   on `scripts.changed`, `history.changed`
+//   (a run started or its record changed) and `run.ended`, once a minute while shown, and when
+//   shown again; a live run's length is a `ui-time` the shell keeps counting, so nothing redraws for it.
+// - Of the context (`instance`, `dashboard`, `columns`, `rows`, `config`) only `columns` is read:
+//   a one-column panel in a compact box leaves the durations out (runsModel.ts `narrow`). The
+//   panel has no setting, and its list scrolls in whatever height the frame gives it.
+// Bundled into dist/panels/runs.js by `pnpm build`.
+
+import {
+  ROOT_ID, call, el, insert, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, workspaceLink,
+  type ElementNode,
+} from "@papote/plugin/view";
+import { message } from "../errors.ts";
+import { HISTORY_CHANGED, RUN_ENDED } from "../logModel.ts";
+import { asHistory, type PastRun } from "../historyModel.ts";
+import { strings, type Strings } from "../strings.ts";
+import { columnsOf, narrow, panelRows, type PanelRow } from "./runsModel.ts";
+
+/** How often the runs are read again while the panel is shown, in case an event was missed. */
+const READ_MS = 60_000;
+
+let w: Strings = strings("en");
+let size = "regular";
+let columns = 2;
+/** Whether the runs were read once. */
+let read = false;
+let runs: PastRun[] = [];
+let problem: string | null = null;
+let drawn: string | null = null;
+
+/**
+ * A run's row: its script's name, the link to the run; its state as a badge with the state's
+ * icon, as the Runner tab's list draws it; and its duration at the end.
+ */
+function row(r: PanelRow): ElementNode {
+  const lead = [
+    el("ui-link", { href: r.href }, [r.script]),
+    el("ui-status", { state: r.state }, [r.text]),
+  ];
+  if (narrow(columns, size)) return el("ui-list-item", { key: r.href }, lead);
+  const length = r.startedAt === null ? r.duration : el("ui-time", { at: r.startedAt, mode: "duration", precision: "minute" });
+  return el("ui-list-item", { key: r.href }, [...lead, el("ui-text", { size: "small", emphasis: "low" }, [length])]);
+}
+
+/** The runs, one row each: an item list, whose row holds a link and several parts. */
+function list(rows: PanelRow[]): ElementNode {
+  return el("ui-item-list", { label: w.t("panel.runs") }, rows.map(row));
+}
+
+/** What the panel shows under its link: the runs, or why there are none. */
+function body(rows: PanelRow[]): ElementNode {
+  if (problem !== null) {
+    return el("ui-error-state", { title: w.t("panel.problem", { reason: problem }), retryLabel: w.t("tryAgain") }, [], { retry: () => { load(); } });
+  }
+  if (!read) return el("ui-empty", { title: w.t("panel.reading") }, [el("ui-spinner", { label: w.t("panel.reading") })]);
+  if (rows.length === 0) return el("ui-empty", { title: w.t("panel.emptyTitle"), text: w.t("panel.emptyText"), icon: "play" });
+  return list(rows);
+}
+
+/** Draws the panel again when what it shows changed. */
+function draw(): void {
+  const rows = panelRows(runs, w, Date.now(), narrow(columns, size));
+  const sig = JSON.stringify([w.locale, narrow(columns, size), problem, read, rows]);
+  if (sig === drawn) return;
+  const records = drawn === null ? [] : [remove(ROOT_ID, 0)];
+  drawn = sig;
+  const root = el("ui-stack", { gap: 1 }, [
+    el("ui-row", { justify: "end" }, [el("ui-link", { href: workspaceLink(["runner"]) }, [w.t("panel.open")])]),
+    body(rows),
+  ]);
+  records.push(insert(ROOT_ID, 0, root));
+  send(...records);
+}
+
+/**
+ * Reads the runs on a timer, while the panel is shown; a read asked while one is under way runs
+ * once it ends, and the poller reads again when the panel is shown again.
+ */
+const poll = poller<unknown>({
+  read: () => call("runs"),
+  onAnswer: (answer) => {
+    // Read as History reads runs: a run keeps `endedOnRestart`.
+    const got = asHistory(answer);
+    if (got) {
+      read = true;
+      runs = got;
+      problem = null;
+    } else problem = w.t("panel.badAnswer");
+    draw();
+  },
+  onError: (e) => {
+    problem = message(e);
+    draw();
+  },
+  everyMs: READ_MS,
+});
+
+/** Reads the runs now. */
+function load(): void {
+  poll.refresh();
+}
+
+onInit((context, init) => {
+  w = strings(init.locale);
+  size = init.size;
+  columns = columnsOf(context);
+  draw();
+  poll.start();
+});
+
+onContext((context) => {
+  columns = columnsOf(context);
+  draw();
+});
+
+onEnvironmentChange((environment) => {
+  w = strings(environment.locale);
+  size = environment.size;
+  draw();
+});
+
+for (const name of ["scripts.changed", HISTORY_CHANGED, RUN_ENDED]) {
+  onViewEvent(name, () => {
+    load();
+  });
+}
+
+onDispose(() => {
+  poll.stop();
+});

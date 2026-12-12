@@ -1,0 +1,156 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.11"
+edition = "2024"
+rust-version = "1.89"
+license = "BUSL-1.1"
+publish = false
+
+[workspace.dependencies]
+papote-core = { path = "crates/papote-core" }
+papote-store-sqlite = { path = "crates/papote-store-sqlite" }
+papote-provider-anthropic = { path = "crates/papote-provider-anthropic" }
+papote-process = { path = "crates/papote-process" }
+papote-plugin-host = { path = "crates/papote-plugin-host" }
+papote-proxy = { path = "crates/papote-proxy" }
+papote-provider-claude-code = { path = "crates/papote-provider-claude-code" }
+papote-secret-store = { path = "crates/papote-secret-store" }
+papote-artifacts = { path = "crates/papote-artifacts" }
+papote-browser = { path = "crates/papote-browser" }
+papote-terminal = { path = "crates/papote-terminal" }
+papote-runs = { path = "crates/papote-runs" }
+papote-mcp-client = { path = "crates/papote-mcp-client" }
+
+async-trait = "0.1.89"
+serde = { version = "1.0", features = ["derive"] }
+# `float_roundtrip`: parse floats exactly, so a value read back from JSON (a custom avatar's
+# coordinates, through the wire and the store) has the same bits it was written with.
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+thiserror = "2.0"
+anyhow = "1.0"
+ts-rs = { version = "12.0", features = ["serde-json-impl"] }
+tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time"] }
+tokio-tungstenite = "0.28"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "stream", "json"] }
+ulid = "1.2"
+getrandom = "0.3"
+toml = "0.9"
+bytes = "1"
+# Images for the shell travel as base64 in `plugin.asset`, and images go to the providers as base64.
+base64 = "0.23"
+# Process supervision (papote-process only): Job objects on Windows, process groups on Unix.
+process-wrap = { version = "10.0.1", default-features = false, features = ["tokio1", "job-object", "creation-flags", "kill-on-drop", "process-group"] }
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
+# The desktop app (papote-app only).
+tauri = { version = "2.11.6", features = [] }
+tauri-build = { version = "2.6.3", features = [] }
+tauri-plugin-dialog = "2.7.3"
+# `~2.5`: 2.6 and later need tauri 2.12 and Rust 1.90; the workspace is on tauri 2.11 and Rust 1.89.
+tauri-plugin-opener = "~2.5.5"
+# `~2.12`: 2.13 and later need Rust 1.90; 2.12 needs tauri ^2.10 (papote-app only).
+tauri-plugin-updater = "~2.12.0"
+# The `log` facade the updater plugin logs through; papote-app installs the logger that feeds papote.log.
+log = "0.4.35"
+# The Screenshot plugin's system-wide key (papote-app only). `~2.3`: 2.4 and later need Rust 1.90.
+tauri-plugin-global-shortcut = "~2.3.2"
+# Desktop notifications for the bell (papote-app only): replaces the page's `Notification`.
+# `~2.4`: 2.5 and later need tauri 2.12 and Rust 1.90; 2.4 needs tauri ^2.10.
+tauri-plugin-notification = "~2.4.0"
+# One Papote per data folder (papote-app only): a second launch shows the first one's window and exits.
+# `~2.4`: 2.5 and later need tauri 2.12 and Rust 1.90; 2.4 needs tauri ^2.10 (checked on crates.io).
+tauri-plugin-single-instance = "~2.4.0"
+# Encodes the captured screen (papote-app only); the 0.18 already in the lock through Tauri's menus (muda).
+png = "0.18.1"
+# The release repository (papote-artifacts only): TUF metadata, edited with tough's editor.
+tough = "0.24.0"
+clap = { version = "4.6.7", features = ["derive"] }
+semver = "1.0.28"
+jiff = "0.2.42"
+url = "2.5.9"
+aws-lc-rs = "1.19.0"
+tempfile = "3.27.0"
+# The data folder's lock (papote-server only): one server per data folder. Its rustix and
+# windows-sys are already in the lock.
+fs4 = "1.1.0"
+# The machine's host name in `hello`'s answer (papote-server only); already in the lock through x11rb.
+gethostname = "1.1.0"
+# `kill(pid, 0)` in papote-process: is a run folder's owner alive (Unix only; already in the lock through tokio).
+libc = "0.2.191"
+# The plugin runner (papote-plugin-runner only). 36 is a wasmtime LTS release that builds on
+# Rust 1.86; the workspace is on 1.89 (rust-toolchain.toml) and stays on this LTS line (wiki:
+# Plugin sandbox › Versions to pin). Exact pins: wasmtime and its WASI host move together.
+wasmtime = { version = "=36.0.24", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation"] }
+wasmtime-wasi = { version = "=36.0.24", default-features = false }
+# Without its default HTTP client (TLS crates): the runner serves wasi:http itself. hyper is
+# the request type of its send hook, the version it uses (already in the lock through reqwest).
+hyper = { version = "1.8", default-features = false }
+wasmtime-wasi-http = { version = "=36.0.24", default-features = false }
+# TLS of the runner's own wasi:http client (papote-plugin-runner only), which connects to the
+# address it checked; already in the lock through reqwest. `ring` as the provider, explicitly:
+# the lock enables two, and rustls then picks none by default.
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1.0.12"
+http-body-util = "0.1.5"
+# The Claude Code provider's loopback MCP endpoint serves HTTP/1.1 with hyper over tokio
+# (papote-provider-claude-code only); already in the lock through reqwest.
+hyper-util = { version = "0.1.21", default-features = false }
+# The compiled-code cache key (papote-plugin-runner only); already in the lock through other crates.
+sha2 = "0.10.9"
+# The system trash (papote-plugin-runner `papote:trash`, papote-server `workspace.delete`): moves a file or folder to the
+# Recycle Bin, the freedesktop trash or the macOS Trash; blocking calls (COM on Windows).
+trash = "5.4.0"
+# The `pattern` of a plugin setting (papote-core). Already in the tree through other crates.
+regex = "1.13"
+# The front matter of agent files (papote-core only): YAML, as Claude Code writes it. Pure.
+serde_yaml_ng = "0.10.0"
+# The secret store (papote-secret-store only): XChaCha20-Poly1305 for the file, Argon2id for
+# the master password, the OS vault (Credential Manager, Keychain, Secret Service over zbus:
+# no C library) for its key. keyring 4.2 needs Rust 1.88; the workspace is on 1.89.
+chacha20poly1305 = "0.11.0"
+argon2 = "0.6.0"
+keyring = "4.2.0"
+zeroize = "1.9"
+
+# Plugin zips: papote-plugin-host unpacks those installed from a file; papote-artifacts' tests write
+# them (stored, no feature needed). 4.6 is the version already in the lock (through the updater);
+# deflate through zlib-rs, also in the lock.
+zip = { version = "4.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# The default browser's ProgId and its command (papote-browser on Windows only): a safe registry
+# API, already in the lock through other crates.
+windows-registry = "0.6.1"
+
+# A folder's identity through a safe API (papote-plugin-runner on Windows only); already in the
+# lock through other crates.
+winapi-util = "0.1.11"
+
+# Debug builds reached 250 GB on Windows with full debug info. Line tables keep file:line in
+# backtraces and panics of our own crates; dependencies carry none. `debug_assertions` is not
+# affected. Use a debugger-friendly `debug = true` locally if you need to step through code.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Argon2id (the secret store's master password) is slow by design; unoptimized, one unlock of a
+# debug build takes many seconds. Its two crates are small, so optimizing them costs little.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

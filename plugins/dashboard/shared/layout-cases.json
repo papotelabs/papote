@@ -1,0 +1,132 @@
+{
+  "about": "The placing functions' cases, run by test/layout.test.ts (the view's TypeScript) and by backend/src/layout.rs's tests (the backend's Rust), so the two cannot differ. A panel is { id, width, height, column?, row? }; `places` is each panel as id@row,column in reading order; `refused: true` means the op is refused (a panel would start below row 1000) and moves nothing.",
+  "cases": [
+    {
+      "name": "placed: panels without a place follow one another, as CSS's sparse row flow does",
+      "panels": [{ "id": "a", "width": 3, "height": "fit" }, { "id": "b", "width": 2, "height": "fit" }, { "id": "c", "width": 1, "height": "fit" }],
+      "op": { "kind": "placed" },
+      "places": ["a@1,1", "b@2,1", "c@2,3"]
+    },
+    {
+      "name": "placed: keeps the places panels have, ordered by row then column",
+      "panels": [{ "id": "a", "width": 2, "height": "fit", "row": 2, "column": 1 }, { "id": "b", "width": 2, "height": "fit", "row": 1, "column": 3 }],
+      "op": { "kind": "placed" },
+      "places": ["b@1,3", "a@2,1"]
+    },
+    {
+      "name": "place: a panel on the cells beside it leaves its old cells empty",
+      "panels": [{ "id": "a", "width": 2, "height": 3 }, { "id": "b", "width": 4, "height": "fit" }],
+      "op": { "kind": "place", "panel": { "id": "a", "width": 2, "height": 3 }, "row": 1, "column": 3, "columns": 2 },
+      "places": ["a@1,3", "b@4,1"],
+      "slots": [{ "row": 1, "rows": 3, "column": 1, "columns": 2 }, { "row": 5, "rows": 1, "column": 1, "columns": 4 }]
+    },
+    {
+      "name": "place: as wide as the slot at most, moving down the panels in its way",
+      "panels": [{ "id": "a", "width": 2, "height": "fit" }, { "id": "b", "width": 4, "height": "fit" }],
+      "op": { "kind": "place", "panel": { "id": "c", "width": 4, "height": 2 }, "row": 1, "column": 3, "columns": 2 },
+      "places": ["a@1,1", "c@1,3", "b@3,1"],
+      "widths": { "c": 2 }
+    },
+    {
+      "name": "place: a drop without a slot width keeps the panel's own, inside the grid",
+      "panels": [{ "id": "a", "width": 2, "height": 2, "row": 1, "column": 1 }, { "id": "b", "width": 1, "height": "fit", "row": 1, "column": 3 }],
+      "op": { "kind": "place", "panel": { "id": "a", "width": 2, "height": 2 }, "row": 1, "column": 4, "columns": null },
+      "places": ["a@1,3", "b@3,3"]
+    },
+    {
+      "name": "resize: keeps the panel within the grid and moves down those it now reaches",
+      "panels": [{ "id": "a", "width": 1, "height": "fit", "row": 1, "column": 4 }, { "id": "b", "width": 4, "height": "fit", "row": 2, "column": 1 }],
+      "op": { "kind": "resize", "id": "a", "width": 2, "height": 2 },
+      "places": ["a@1,3", "b@3,1"]
+    },
+    {
+      "name": "step: later swaps places with the neighbour in reading order",
+      "panels": [{ "id": "a", "width": 2, "height": "fit" }, { "id": "b", "width": 2, "height": "fit" }],
+      "op": { "kind": "step", "id": "a", "step": 1 },
+      "places": ["b@1,1", "a@1,3"]
+    },
+    {
+      "name": "step: the first panel moved earlier stays",
+      "panels": [{ "id": "a", "width": 2, "height": "fit" }, { "id": "b", "width": 2, "height": "fit" }],
+      "op": { "kind": "step", "id": "a", "step": -1 },
+      "places": ["a@1,1", "b@1,3"]
+    },
+    {
+      "name": "remove: the panel goes, the others stay",
+      "panels": [{ "id": "a", "width": 2, "height": "fit" }, { "id": "b", "width": 2, "height": "fit" }],
+      "op": { "kind": "remove", "id": "a" },
+      "places": ["b@1,3"],
+      "slots": [{ "row": 1, "rows": 1, "column": 1, "columns": 2 }]
+    },
+    {
+      "name": "slots: a whole row when there is no panel",
+      "panels": [],
+      "op": { "kind": "placed" },
+      "places": [],
+      "slots": [{ "row": 1, "rows": 1, "column": 1, "columns": 4 }]
+    },
+    {
+      "name": "slots: a whole row after a full last row",
+      "panels": [{ "id": "a", "width": 4, "height": "fit" }, { "id": "b", "width": 2, "height": "fit" }, { "id": "c", "width": 2, "height": "fit" }],
+      "op": { "kind": "placed" },
+      "places": ["a@1,1", "b@2,1", "c@2,3"],
+      "slots": [{ "row": 3, "rows": 1, "column": 1, "columns": 4 }]
+    },
+    {
+      "name": "slots: every run of empty cells, joined across rows when they line up",
+      "panels": [{ "id": "a", "width": 1, "height": 3, "row": 1, "column": 2 }],
+      "op": { "kind": "placed" },
+      "places": ["a@1,2"],
+      "slots": [{ "row": 1, "rows": 3, "column": 1, "columns": 1 }, { "row": 1, "rows": 3, "column": 3, "columns": 2 }]
+    },
+    {
+      "name": "slots: the row after the panels, on a narrow page",
+      "panels": [{ "id": "a", "width": 2, "height": "fit" }, { "id": "b", "width": 4, "height": 2 }],
+      "op": { "kind": "placed" },
+      "narrow": true,
+      "places": ["a@1,1", "b@2,1"],
+      "slots": [{ "row": 4, "rows": 1, "column": 1, "columns": 4 }]
+    },
+    {
+      "name": "first slot: a new panel goes to the first empty run wide enough",
+      "panels": [{ "id": "a", "width": 2, "height": 3, "row": 1, "column": 1 }, { "id": "b", "width": 1, "height": 3, "row": 1, "column": 4 }],
+      "op": { "kind": "first", "width": 1 },
+      "places": ["a@1,1", "b@1,4"],
+      "first": { "row": 1, "rows": 3, "column": 3, "columns": 1 }
+    },
+    {
+      "name": "first slot: a panel too wide for every run goes after the last row",
+      "panels": [{ "id": "a", "width": 2, "height": 3, "row": 1, "column": 1 }, { "id": "b", "width": 1, "height": 1, "row": 1, "column": 4 }],
+      "op": { "kind": "first", "width": 3 },
+      "places": ["a@1,1", "b@1,4"],
+      "first": { "row": 4, "rows": 1, "column": 1, "columns": 4 }
+    },
+    {
+      "name": "place: refused when a panel pushed down would start below row 1000",
+      "panels": [{ "id": "low", "width": 1, "height": 1, "row": 1000, "column": 1 }, { "id": "high", "width": 1, "height": 1, "row": 1, "column": 3 }],
+      "op": { "kind": "place", "panel": { "id": "high", "width": 1, "height": 1 }, "row": 1000, "column": 1, "columns": 1 },
+      "refused": true,
+      "places": []
+    },
+    {
+      "name": "place: on row 1000 beside the panel there is not refused",
+      "panels": [{ "id": "low", "width": 1, "height": 1, "row": 1000, "column": 1 }, { "id": "high", "width": 1, "height": 1, "row": 1, "column": 3 }],
+      "op": { "kind": "place", "panel": { "id": "high", "width": 1, "height": 1 }, "row": 1000, "column": 2, "columns": 1 },
+      "places": ["low@1000,1", "high@1000,2"]
+    },
+    {
+      "name": "resize: refused when a panel it reaches would start below row 1000",
+      "panels": [{ "id": "a", "width": 1, "height": 1, "row": 1000, "column": 1 }, { "id": "b", "width": 1, "height": 1, "row": 1000, "column": 2 }],
+      "op": { "kind": "resize", "id": "a", "width": 2, "height": 1 },
+      "refused": true,
+      "places": []
+    },
+    {
+      "name": "step: refused when the swap would push a panel below row 1000",
+      "panels": [{ "id": "a", "width": 2, "height": 1, "row": 1, "column": 1 }, { "id": "b", "width": 1, "height": 1, "row": 1000, "column": 1 }, { "id": "c", "width": 1, "height": 1, "row": 1000, "column": 2 }],
+      "op": { "kind": "step", "id": "a", "step": 1 },
+      "refused": true,
+      "places": []
+    }
+  ]
+}

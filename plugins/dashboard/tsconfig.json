@@ -1,0 +1,21 @@
+{
+  // Typechecks the view, the shared layout and the tests (`pnpm typecheck`); nothing is emitted:
+  // esbuild bundles the view. The backend is Rust (backend/).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": false
+  },
+  "include": ["views", "shared", "test"]
+}

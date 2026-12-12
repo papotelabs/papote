@@ -1,0 +1,117 @@
+// The file pane's header (filePane.ts): a `ui-page-header` with the path, cut in its middle, and its
+// mark (Unsaved, Read-only), then a toolbar whose controls are Copy path, Save and the switch
+// (Text | Rendered for Markdown, Code | Preview for an SVG) and whose action is Refresh. Its props
+// are set in place, each sent only when it changes; Copy path, Save and the switch stay while
+// theirs are shown, so the focus on them does. The box around it is the `files.editor` place
+// (headMenu.ts). The pane keeps the state; this draws it.
+
+import { LiveProp, Region, el, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { HeadMenu } from "./headMenu.ts";
+import { isMode, type Mode } from "./mode.ts";
+import { markOf, modeLabel, modeOptions } from "./paneNodes.ts";
+import { SaveButton } from "./saveButton.ts";
+import type { Strings } from "./strings.ts";
+
+/** What the header shows of the file. */
+export interface HeadState {
+  path: string | null;
+  readOnly: boolean;
+  dirty: boolean;
+  /** Save is shown: the file is edited in the editor. */
+  editing: boolean;
+}
+
+/** What the header's controls do. */
+export interface HeadActions {
+  save(): void;
+  refresh(): void;
+  mode(mode: Mode): void;
+}
+
+export class PaneHead {
+  private readonly saveButton = new SaveButton();
+  private readonly switchBox = new Region({ gap: 2 });
+  /** Copy path, while a file is shown. */
+  private readonly copyBox = new Region({ gap: 0 });
+  private readonly header: ElementNode<"ui-page-header">;
+  private readonly toolbar: ElementNode<"ui-page-toolbar">;
+  private readonly live: {
+    title: LiveProp<"ui-page-header", "title">;
+    badge: LiveProp<"ui-page-header", "badge">;
+    label: LiveProp<"ui-page-toolbar", "label">;
+    overflow: LiveProp<"ui-page-toolbar", "overflowLabel">;
+    items: LiveProp<"ui-page-toolbar", "items">;
+  };
+  private readonly headMenu: HeadMenu;
+  /** The switch, while one is shown. */
+  private switcher: ElementNode<"ui-segmented"> | null = null;
+  private readonly actions: HeadActions;
+
+  constructor(s: Strings, actions: HeadActions) {
+    this.actions = actions;
+    // Save and the switch are controls, not items: their nodes stay while their file is shown, so the focus on them does.
+    this.toolbar = el("ui-page-toolbar", { label: s.t("fileActions"), overflowLabel: s.t("moreActions"), items: [] }, [this.copyBox.node, this.saveButton.box.node, this.switchBox.node], {
+      press: ({ key }) => {
+        if (key === "refresh") actions.refresh();
+      },
+    });
+    this.header = el("ui-page-header", { title: s.t("noFile"), truncate: "middle" }, [this.toolbar]);
+    this.live = {
+      title: new LiveProp(this.header, "title"),
+      badge: new LiveProp(this.header, "badge"),
+      label: new LiveProp(this.toolbar, "label"),
+      overflow: new LiveProp(this.toolbar, "overflowLabel"),
+      items: new LiveProp(this.toolbar, "items"),
+    };
+    this.headMenu = new HeadMenu(el("ui-stack", { gap: 0 }, [this.header]));
+  }
+
+  /** The header's node, placed by the pane. */
+  get row(): ElementNode<"ui-stack"> {
+    return this.headMenu.row;
+  }
+
+  /** The path and its mark, Copy path, Save, Refresh; never the switch. `rebuild`: for new words. */
+  records(state: HeadState, s: Strings, rebuild = false): MutationRecord[] {
+    const { path } = state;
+    const show = path !== null && state.editing && !state.readOnly;
+    const save = this.saveButton.records(show, path === null || !state.dirty, s.t("save"), () => this.actions.save(), rebuild);
+    const copy = this.copyBox.show([path, s], () =>
+      path === null ? null : el("ui-copy-button", { text: path, copyLabel: s.t("copyPath"), copiedLabel: s.t("pathCopied"), size: "small" }),
+    );
+    const items: ToolbarItem[] = path === null ? [] : [{ key: "refresh", label: s.t("refreshFile"), icon: "refresh-cw", iconOnly: true }];
+    return [
+      ...this.headMenu.update(path),
+      ...this.live.title.set(path ?? s.t("noFile")),
+      ...this.live.badge.set(path === null ? null : markOf(s, state.readOnly, state.dirty)),
+      ...this.live.label.set(s.t("fileActions")),
+      ...this.live.overflow.set(s.t("moreActions")),
+      ...this.live.items.set(items),
+      ...copy,
+      ...save,
+    ];
+  }
+
+  /** A new switch showing `mode` (null: none), of an SVG when `svg`. */
+  switchRecords(mode: Mode | null, svg: boolean, s: Strings): MutationRecord[] {
+    this.switcher = null;
+    if (mode !== null) {
+      this.switcher = el("ui-segmented", { value: mode, label: modeLabel(s, svg), options: modeOptions(s, svg) }, [], {
+        change: ({ value }) => {
+          if (isMode(value)) this.actions.mode(value);
+        },
+      });
+    }
+    return this.switchBox.fill(this.switcher);
+  }
+
+  /** The switch shown, set to `mode` in place. */
+  switchValue(mode: Mode): MutationRecord[] {
+    return this.switcher ? [setProp(this.switcher, "value", mode)] : [];
+  }
+
+  /** The switch shown, in new words. */
+  relabelSwitch(svg: boolean, s: Strings): MutationRecord[] {
+    return this.switcher ? [setProp(this.switcher, "label", modeLabel(s, svg)), setProp(this.switcher, "options", modeOptions(s, svg))] : [];
+  }
+}

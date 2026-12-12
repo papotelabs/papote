@@ -1,0 +1,21 @@
+[package]
+name = "papote-plugin-common"
+description = "What plugin backends that drive a language server share: LSP framing, the client's session, paths and places, the agent's tools and Files' editor slots, parameterised by a small `Server` trait."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+publish.workspace = true
+
+# A plugin backend is its own Cargo workspace (plugins/<id>/backend) and depends on this crate by
+# path, as it does on papote-plugin-sdk; it is also a member of Papote's workspace, where it
+# builds and tests natively. It is plain Rust over the SDK (no threads, no I/O of its own: the
+# runner's pipes and files come in through the `Host` trait), so it builds for wasm32-wasip2 too.
+
+[dependencies]
+papote-plugin-sdk = { path = "../papote-plugin-sdk" }
+# Not the workspace's: that one enables `float_roundtrip`, which a plugin need not carry.
+serde_json = "1.0"
+
+[lints]
+workspace = true

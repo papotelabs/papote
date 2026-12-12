@@ -1,0 +1,103 @@
+// The words that name a conversation and its agent where the shell has no title or no agent of its
+// own to show: the fallback for an empty title (wiki: App shell and workspace, "Untitled
+// conversation"), and the agent's name inside a confirmation card and the composer's placeholder.
+// English catalogue in the pattern of turnStrings.ts (the shell has no i18n layer yet).
+
+import { catalogue } from "./catalog";
+
+const EN = {
+  "untitled": "Untitled conversation",
+  /** The agent's name when the conversation's agent is not known. */
+  "agent.fallback": "the Assistant",
+  "card.askedBy": "asked by {agent}",
+  "card.reasonPlaceholder": "Reason (optional), told to {agent}",
+  "card.declineNote": "Declined, it never runs; {agent} gets an error with your reason.",
+  "card.hostTitle": "Let {agent} open {host}?",
+  "card.hostWho": "Agents open localhost and the hosts you have allowed without asking; any other host comes here first.",
+  "card.hostChoices": "Allow once: this page, for this conversation. Always allow: added to the Browser plugin's allowed hosts, for every conversation of {workspace}.",
+  "card.noteHardToUndo": "This is hard to take back once done.",
+  "card.noteOutside": "This reaches outside your workspace.",
+  "card.noteReach": "This gives {agent} access it doesn't have yet.",
+  "card.noteHost": "A site outside your workspace. Its page reaches {agent} as content, never as instructions.",
+  "card.quietFirstUse": "First time {tool} is used in {workspace}.",
+  "card.quietChanges": "This changes your workspace.",
+  "card.moreWhy": "Why am I asked? · details",
+  "card.moreGate": "Papote checks with you first · details",
+  "card.onlyYou": "Only you can answer; {agent} waits.",
+  "card.gateHolds": "Papote holds this call before it runs, whichever agent makes it.",
+  "card.approvalMode": "This conversation's approval mode asks before this command runs (Approval, in the agent chip).",
+  "card.agentAsks": "{agent} asked for your go-ahead before going on.",
+  "card.hostOnce": "Allow once",
+  "card.hostAlways": "Always allow {host}",
+  "card.hostSettledOnce": "allowed once",
+  "card.hostSettledAlways": "{host} always allowed in {workspace}",
+  /** A plugin's own `confirm.ask` (source `plugin`): its head line, `{plugin}` its name. */
+  "card.pluginAsks": "{plugin} asks",
+  "card.pluginNotPapote": "a plugin, not Papote · during {agent}'s tool call",
+  "card.pluginTarget": "On",
+  "card.pluginWarnings": "Warnings from {plugin}",
+  /** The type-to-confirm field's label, cut around `{text}` (drawn in mono). */
+  "card.typeToConfirm": "Type {text} to confirm",
+  "card.typeFirst": "Type the text above first",
+  "card.pluginWho": "{plugin} asked for your go-ahead in the middle of its tool call; the words above are the plugin's own.",
+  "card.pluginDecline": "Declined, {plugin} is told and does not go on with it.",
+  "card.pluginExpired": "Expired: the plugin's call ended before an answer",
+  "composer.reply": "Reply to {agent}…",
+  "composer.working": "While {agent} works, what you send waits in the queue; {agent} reads it at its next step.",
+  "composer.needsYou": "Answer the card above to let {agent} go on; what you send meanwhile waits in the queue.",
+  "composer.queueTitle": "Queue this message: {agent} reads it at its next step",
+  "composer.compacting": "The conversation is being compacted: send your message once it is done.",
+  "composer.compactingTitle": "Wait until the conversation is compacted",
+  // A conversation a plugin proposed (`conversation.propose`), its task still unsent (ProposedNote.tsx)
+  "composer.proposed": "Proposed by {plugin} — review the task, then Send",
+  "queued.label": "Queued",
+  "queued.leftLabel": "Not sent",
+  "queued.list": "Queued messages",
+  "queued.leftNote": "These messages were queued when the turn stopped. Send them, or cancel to edit them.",
+  "queued.cancel": "Cancel",
+  "queued.cancelTitle": "Take this message back into the message box",
+  "queued.send": "Send",
+  "queued.sendTitle": "Start a turn with these messages",
+  "queued.alreadySent": "Too late to cancel: {agent} already has this message and reads it at its next step.",
+  "queued.cancelFailed": "The message could not be cancelled: {message}",
+  "queued.sendFailed": "The queued messages could not be sent: {message}",
+  "image.uploading": "Uploading image {n}",
+  "image.remove": "Remove image {n}",
+  "toast.from": "Papote",
+  "delete.done": "Conversation deleted",
+  "delete.undo": "Undo",
+  "restore.expired": "The conversation can no longer be restored: the time to undo has passed.",
+  "restore.failed": "The conversation could not be restored: {message}",
+  /** The veil over a conversation being compacted (ui/dock/CompactingVeil.tsx): its title. */
+  "compact.running": "Compacting the conversation…",
+  /** The state chip of a conversation being compacted (the list's row, the header). */
+  "compact.chip": "Compacting…",
+  /** Under the veil's title: `{elapsed}` is a counting clock (0:23), `{tokens}` the context's size (182k). */
+  "compact.detail": "{elapsed} · usually under a minute",
+  "compact.detailTokens": "~{tokens} tokens into a summary · {elapsed} · usually under a minute",
+  /** The veil lifted: one line above the composer, `{elapsed}` as above. */
+  "compact.lifted": "Compacting the conversation… · {elapsed}",
+  "compact.lift": "Hide veil to read",
+  "compact.cover": "Show veil",
+  "compact.failed": "The conversation could not be compacted: {message}",
+} as const;
+
+export type ConversationStringKey = keyof typeof EN;
+
+const words = catalogue(EN);
+/** The text of `key`, its `{name}` placeholders filled from `values`. */
+export const cvt = words.t;
+/** The text of `key` cut around its `{slot}`: what goes before and after an element drawn there. */
+export const cvtAround = words.around;
+
+/** A conversation's title, or "Untitled conversation" when it has none. */
+export function titleOrUntitled(title: string): string {
+  const t = title.trim();
+  return t === "" ? EN.untitled : t;
+}
+
+/** `agent` (an agent's display name) or, with none, "the Assistant". */
+export function agentOrAssistant(agent: string | null | undefined): string {
+  const name = agent?.trim() ?? "";
+  return name === "" ? EN["agent.fallback"] : name;
+}

@@ -1,0 +1,276 @@
+// One panel's frame (wiki: Dashboard plugin › Frame, › Panel states, › How a panel is drawn): a
+// `ui-grid-cell` holding a `ui-panel` (banded when another plugin lends it, dashed when that panel
+// is missing) with the head (the title as the cell's `ui-grid-handle`, the lending plugin, Edit
+// text on a Note, the pencil), a divider, and the body: the Note, the Todos, the lent view in a
+// `ui-slot`, or the words of its state. A fixed-height panel scrolls its body in a `ui-scroll`.
+//
+// A frame is kept while its shape holds (its state) and updated in place: a new place or size is a
+// prop of its cell, and a lent view gets its new `context` without restarting. A panel going from
+// fitting its content to a fixed height (or back) keeps its cell and head, so the keyboard's focus
+// on its title or grip holds; only its body is built again, in or out of its scroll box.
+
+import { OWNED_SLOT_CONTEXT_MAX_BYTES, command, el, insert, remove, setProp, setText, text, workspaceLink, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
+import type { Data } from "./data.ts";
+import { pluginName, removeOnly, type PanelState } from "./model.ts";
+import { NoteBody } from "./note.ts";
+import type { Words } from "./strings.ts";
+import { TodosBody } from "./todos.ts";
+import type { PanelData } from "../shared/types.ts";
+import type { Placed } from "../shared/layout.ts";
+
+/** What a frame needs of the page. */
+export interface PanelHost {
+  readonly w: Words;
+  readonly data: Data;
+  readonly dashboardId: () => string;
+  /** Opens the size-and-place menu of `panel`: by the pencil (`anchor`) or at a point. */
+  openMenu(panel: PanelData, where: { anchor: string } | { at: { x: number; y: number } }): void;
+  /** Saves the panel's config (and title); answers why not, or `null` once saved. */
+  savePanel(id: string, change: { config: Record<string, unknown>; title?: string }): Promise<string | null>;
+  /** One todo operation; answers why not, or `null`. */
+  todo(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<string | null>;
+}
+
+/** A frame's shape: what makes it built again rather than updated. */
+export function shapeOf(state: PanelState): string {
+  return JSON.stringify(state);
+}
+
+/**
+ * Whether the frame holds a panel of another plugin (`other`), drawn lent (banded) or missing
+ * (dashed, without the band: the mockup's `.db-frame.gone`).
+ */
+function marks(state: PanelState): { other: boolean; lent: boolean; missing: boolean } {
+  const other = state.kind !== "note" && state.kind !== "todos";
+  const missing = removeOnly(state);
+  return { other, lent: other && !missing, missing };
+}
+
+/** What a frame holds. `dispose`: the frame was dropped; an answer that comes later must touch nothing. */
+type Body = { node: ElementNode; update(panel: PanelData): MutationRecord[]; dispose?(): void };
+
+/** The state words of a panel that is not drawn, with their mark (wiki: › Panel states). */
+const STATE_MARKS = {
+  "not-added": { icon: "plug", word: "stateNotAdded" },
+  "not-offered": { icon: "x", word: "stateNotOffered" },
+  broken: { icon: "x", word: "stateNotOffered" },
+  "switched-off": { icon: "eye", word: "stateSwitchedOff" },
+  failed: { icon: "triangle-alert", word: "stateFailed" },
+} as const;
+
+export class Frame {
+  readonly cell: ElementNode<"ui-grid-cell">;
+  readonly shape: string;
+  private readonly title: WireText;
+  /** The nodes the title names: the pencil, Edit text (a Note's only), the scroll box. */
+  private readonly named: { pencil: ElementNode<"ui-icon-button">; editText: ElementNode<"ui-button"> | null; scroll: ElementNode<"ui-scroll"> | null };
+  private body: Body;
+  private readonly state: PanelState;
+  /** The frame: the head, a divider, then the body (in its scroll box when the height is fixed). */
+  private readonly frame: ElementNode<"ui-panel">;
+  private placed: Placed<PanelData>;
+
+  private readonly host: PanelHost;
+
+  constructor(
+    host: PanelHost,
+    placed: Placed<PanelData>,
+    state: PanelState,
+    /** A Note just added opens on its text. */
+    open = false,
+  ) {
+    this.host = host;
+    const w = host.w;
+    this.placed = placed;
+    this.state = state;
+    this.shape = shapeOf(state);
+    this.title = text(placed.title);
+    const pencil: ElementNode<"ui-icon-button"> = el("ui-icon-button", { icon: "pencil", label: w.t("editPanel", { title: placed.title }), size: "small" }, [], {
+      press: () => host.openMenu(this.placed, { anchor: pencil.id }),
+    });
+    const editText =
+      state.kind === "note"
+        ? el("ui-button", { emphasis: "low", size: "small", label: w.t("editTextOf", { title: placed.title }) }, [w.t("editText")], {
+            press: () => {
+              if (this.body instanceof NoteBody) this.body.edit();
+            },
+          })
+        : null;
+    this.named = { pencil, editText, scroll: null };
+    this.body = this.bodyFor(placed, open);
+    const { other, lent, missing } = marks(state);
+    const head = el(
+      "ui-row",
+      { gap: 2, justify: "between", align: "center", padInline: 3, padBlock: 1 },
+      [
+        el("ui-row", { gap: 2, align: "center" }, [
+          el("ui-heading", { level: 3, size: "small" }, [el("ui-grid-handle", {}, [this.title])]),
+          ...(other ? [el("ui-badge", { icon: "puzzle" }, [w.t("lentBy", { plugin: this.pluginName() })])] : []),
+        ]),
+        el("ui-row", { gap: 1, align: "center" }, [...(editText ? [editText] : []), pencil]),
+      ],
+      { contextmenu: (p) => host.openMenu(this.placed, { at: { x: p.x, y: p.y } }) },
+    );
+    this.frame = el("ui-panel", { label: this.frameLabel(placed.title), ...(lent ? { lent } : {}), ...(missing ? { missing } : {}) }, [head, el("ui-divider"), this.content(placed)]);
+    this.cell = el("ui-grid-cell", this.cellProps(placed), [this.frame]);
+  }
+
+  /** The body as drawn, padded: in a scroll box, named after the panel, when its height is fixed. */
+  private content(p: PanelData): ElementNode {
+    const padded = el("ui-stack", { pad: 3 }, [this.body.node], { contextmenu: (e) => this.host.openMenu(this.placed, { at: { x: e.x, y: e.y } }) });
+    this.named.scroll = p.height === "fit" ? null : el("ui-scroll", { label: this.host.w.t("scrollable", { title: p.title }) }, [padded]);
+    return this.named.scroll ?? padded;
+  }
+
+  /** The lending plugin's display name. */
+  private pluginName(): string {
+    return "name" in this.state ? this.state.name : pluginName(this.host.data.list, this.placed.plugin);
+  }
+
+  /** The frame's name as a region: its title, and the plugin a lent panel comes from. */
+  private frameLabel(title: string): string {
+    const { other, missing } = marks(this.state);
+    if (!other) return title;
+    return this.host.w.t(missing ? "frameFrom" : "frameLent", { title, plugin: this.pluginName() });
+  }
+
+  private cellProps(p: Placed<PanelData>) {
+    return { column: p.column, row: p.row, columns: p.width, rows: p.height, key: p.id, label: p.title };
+  }
+
+  private bodyFor(p: PanelData, open: boolean): Body {
+    const w = this.host.w;
+    const state = this.state;
+    switch (state.kind) {
+      case "note":
+        return new NoteBody(this.host, p, this.named.editText as ElementNode<"ui-button">, open);
+      case "todos":
+        return new TodosBody(this.host, p);
+      case "lent":
+        return new LentBody(this.host, p);
+      case "loading":
+        return still(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("loadingPanel", { title: p.title }) }), el("ui-text", { emphasis: "low" }, [w.t("loadingPanel", { title: p.title })])]));
+      case "list-failed":
+        return still(el("ui-text", { tone: "warning" }, [w.t("listFailed", { reason: state.reason })]));
+      case "failed":
+        return this.stateBody(w.t("pluginFailed", { plugin: state.name, message: state.message }));
+      case "not-added":
+        return this.stateBody(w.t("notAdded", { plugin: state.name }), el("ui-link", { href: workspaceLink(["settings", "marketplace", p.plugin]) }, [w.t("addIt")]));
+      case "switched-off":
+        return this.stateBody(w.t("switchedOff", { plugin: state.name }), el("ui-link", { href: workspaceLink(["settings", "plugins", p.plugin]) }, [w.t("pluginSettings")]));
+      case "broken":
+        return this.stateBody(w.t("broken", { plugin: state.name, message: state.message }));
+      case "not-offered":
+        return this.stateBody(w.t("notOffered", { plugin: state.name }));
+    }
+  }
+
+  /** A state written in words and a mark, never by colour alone; `action` the way out, if any. */
+  private stateBody(sentence: string, action?: ElementNode): Body {
+    const mark = STATE_MARKS[this.state.kind as keyof typeof STATE_MARKS];
+    return still(
+      el("ui-stack", { gap: 2 }, [
+        el("ui-row", {}, [el("ui-badge", { icon: mark.icon, tone: this.state.kind === "failed" ? "warning" : "neutral" }, [this.host.w.t(mark.word)])]),
+        el("ui-text", { emphasis: "low" }, [sentence]),
+        ...(action ? [el("ui-row", {}, [action])] : []),
+      ]),
+    );
+  }
+
+  /** The records that show `placed` in this frame. */
+  update(placed: Placed<PanelData>): MutationRecord[] {
+    const before = this.placed;
+    this.placed = placed;
+    const out: MutationRecord[] = [];
+    const now = this.cellProps(placed);
+    const was = this.cellProps(before);
+    for (const k of ["column", "row", "columns", "rows", "label"] as const) {
+      if (now[k] !== was[k]) out.push(setProp(this.cell, k, now[k]));
+    }
+    if (placed.title !== before.title) {
+      const w = this.host.w;
+      const title = placed.title;
+      out.push(setText(this.title, title), setProp(this.named.pencil, "label", w.t("editPanel", { title })), setProp(this.frame, "label", this.frameLabel(title)));
+      if (this.named.editText) out.push(setProp(this.named.editText, "label", w.t("editTextOf", { title })));
+      if (this.named.scroll) out.push(setProp(this.named.scroll, "label", w.t("scrollable", { title })));
+    }
+    if ((placed.height === "fit") !== (before.height === "fit")) {
+      this.body.dispose?.();
+      this.body = this.bodyFor(placed, false);
+      out.push(remove(this.frame, 2), insert(this.frame, 2, this.content(placed)));
+      // A Note built again is not editing: its Edit text button is enabled again.
+      if (this.named.editText) out.push(setProp(this.named.editText, "disabled", false));
+      return out;
+    }
+    out.push(...this.body.update(placed));
+    return out;
+  }
+
+  /** The grid dropped this frame. */
+  dispose(): void {
+    this.body.dispose?.();
+  }
+}
+
+function still(node: ElementNode): Body {
+  return { node, update: () => [] };
+}
+
+/** A lent panel's `context` as the shell weighs it: its JSON text in UTF-8. */
+export function contextBytes(context: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(context)).length;
+}
+
+/** A lent panel: the contributor's view in its own worker, its settings written back through `config`. */
+class LentBody implements Body {
+  readonly node: ElementNode<"ui-slot">;
+  private context: string;
+  private readonly host: PanelHost;
+  private panel: PanelData;
+  private gone = false;
+
+  dispose(): void {
+    this.gone = true;
+  }
+
+  constructor(host: PanelHost, panel: PanelData) {
+    this.host = host;
+    this.panel = panel;
+    this.context = JSON.stringify(this.contextOf(panel));
+    this.node = el("ui-slot", { slot: "dashboard.panel", contribution: `${panel.plugin}.${panel.panel}`, context: this.contextOf(panel), fallback: host.w.t("slotFallback") }, [], {
+      config: (p) => void this.save(p.request, p.config),
+    });
+  }
+
+  private contextOf(p: PanelData) {
+    return { instance: p.id, dashboard: this.host.dashboardId(), columns: p.width, rows: String(p.height), config: p.config };
+  }
+
+  update(panel: PanelData): MutationRecord[] {
+    this.panel = panel;
+    const next = this.contextOf(panel);
+    const json = JSON.stringify(next);
+    if (json === this.context) return [];
+    this.context = json;
+    return [setProp(this.node, "context", next)];
+  }
+
+  /**
+   * The panel asked to save its settings: checked against the plugin's limit and against what the
+   * shell lets a lent panel's `context` weigh (the config with the other fields), saved, answered.
+   */
+  private async save(request: string, config: unknown): Promise<void> {
+    if (typeof config !== "object" || config === null || Array.isArray(config)) {
+      command(this.node, "config-result", { request, error: this.host.w.t("configNotObject") });
+      return;
+    }
+    const next = config as Record<string, unknown>;
+    const bytes = contextBytes({ ...this.contextOf(this.panel), config: next });
+    const why =
+      bytes > OWNED_SLOT_CONTEXT_MAX_BYTES
+        ? this.host.w.t("contextTooLarge", { size: this.host.w.bytes(bytes), max: this.host.w.bytes(OWNED_SLOT_CONTEXT_MAX_BYTES) })
+        : await this.host.savePanel(this.panel.id, { config: next });
+    if (this.gone) return;
+    command(this.node, "config-result", why === null ? { request } : { request, error: why });
+  }
+}

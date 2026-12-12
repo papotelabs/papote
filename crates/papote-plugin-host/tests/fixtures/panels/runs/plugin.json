@@ -1,0 +1,15 @@
+{
+  "id": "runs",
+  "name": "Runs",
+  "version": "0.0.1",
+  "api": 1,
+  "contribute": {
+    "board.panel": [
+      { "id": "latest", "title": "Runs", "icon": "play", "view": "panels/latest.js",
+        "description": "The latest runs and their state.", "width": 2, "height": 3 },
+      { "id": "branch", "title": "Branch", "view": "panels/branch.js", "height": "fit",
+        "priority": 5, "when": { "workspaceHas": [".git/"] } },
+      { "id": "broken", "view": "panels/latest.js", "width": "half" }
+    ]
+  }
+}

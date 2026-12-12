@@ -1,0 +1,83 @@
+[package]
+name = "papote-server"
+description = "The Papote sidecar: one WebSocket on 127.0.0.1 speaking JSON-RPC, wiring the adapters to the core."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+# The integration tests are one binary (tests/main.rs declares each file as a module): a binary
+# per file compiled and linked the dependency graph once per file.
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"
+
+# Each in a binary of its own: under the shared binary's load they hit races of the engine
+# (two concurrent `conversation.stop` both report the turn stopped; `conversation.move` right
+# after the `needs-you` patch is told busy, not waiting on a card). Back into tests/main.rs once
+# those are fixed.
+[[test]]
+name = "hostile_turns"
+path = "tests/hostile_turns.rs"
+
+[[test]]
+name = "home_ws"
+path = "tests/home_ws.rs"
+
+[[bin]]
+name = "papote-server"
+path = "src/main.rs"
+
+[dependencies]
+papote-core.workspace = true
+# The reader of a plugin source (`client`): TUF over https or from a folder, and its index.
+papote-artifacts.workspace = true
+papote-store-sqlite.workspace = true
+# The MCP client of the links (wiki: External MCP servers): the engine's McpClient port.
+papote-mcp-client.workspace = true
+papote-provider-anthropic.workspace = true
+papote-provider-claude-code.workspace = true
+papote-plugin-host.workspace = true
+papote-proxy.workspace = true
+papote-process.workspace = true
+# The core browser the Browser plugin's `browser.*` requests reach (wiki: Browser plugin).
+papote-browser.workspace = true
+# The terminal sessions the `pty.*` wire streams to the widgets (wiki: Terminal widget).
+papote-terminal.workspace = true
+papote-secret-store.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+async-trait.workspace = true
+futures-util.workspace = true
+# The times a source's check reads (RFC 3339 in its index, an expiry), as milliseconds.
+jiff.workspace = true
+# `papote.lock`: one server per data folder (src/data_lock.rs).
+fs4.workspace = true
+# `hello`'s `host`: the machine the server runs on, for the shell to name it.
+gethostname.workspace = true
+# Detect asks Ollama on loopback (Settings › Providers & models); already in the tree.
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# `signal`: the graceful stop on SIGTERM and Ctrl-C (src/os_signals.rs).
+tokio = { workspace = true, features = ["signal"] }
+tokio-tungstenite.workspace = true
+# `workspace.delete` with `deleteFolder`: the folder to the system trash (src/folder_trash.rs).
+trash.workspace = true
+ts-rs.workspace = true
+ulid.workspace = true
+
+[dev-dependencies]
+papote-plugin-host.workspace = true
+# source_check_ws makes a repository with papote-publish's operations: a throwaway signing key and
+# a plugin zip.
+aws-lc-rs.workspace = true
+zip.workspace = true
+tempfile.workspace = true
+papote-core = { workspace = true, features = ["fakes"] }
+
+[lints]
+workspace = true

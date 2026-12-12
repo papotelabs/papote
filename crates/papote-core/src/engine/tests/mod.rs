@@ -1,0 +1,294 @@
+//! Engine tests over the fakes: a scripted provider, a memory store, a fixed clock.
+
+mod activity_settings;
+mod add_plugin_source_card;
+mod add_plugin_source_tool;
+mod add_plugin_source_world;
+mod agent_defaults;
+mod agent_switch;
+mod agent_writer;
+mod agents;
+mod answer_hostile;
+mod attachments;
+mod auto_title;
+mod avatar;
+mod bell;
+mod call_agent;
+mod call_card;
+mod call_level;
+mod caps;
+mod choose;
+mod claude_limits;
+mod command;
+mod command_gate;
+mod command_limits;
+mod command_output;
+mod compact;
+mod compact_outside;
+mod compact_title;
+mod confirm_notify;
+mod create_workspace;
+mod delete_workspace_tool;
+mod feedback;
+mod find_place;
+mod grant_hold;
+mod handoff_bound;
+mod holds;
+mod home;
+mod housekeeping;
+mod images;
+mod instructions;
+mod learn;
+mod learn_agent_writer;
+mod learn_hostile;
+mod learn_sources;
+mod lending;
+mod lent_slots_tool;
+mod levels;
+mod lifecycle;
+mod link_mcp;
+mod links;
+mod memory;
+mod model_notice;
+mod next_message;
+mod origin_gate;
+mod outside;
+mod outside_fake;
+mod outside_hostile;
+mod outside_purge;
+mod outside_steps;
+mod permission_steps;
+mod permission_tools;
+mod plugin_asks;
+mod plugin_confirm;
+mod plugin_gate;
+mod plugin_tags;
+mod plugins;
+mod presets;
+mod propose;
+mod propose_experimental;
+mod propose_install;
+mod queue;
+mod queue_outside;
+mod read_page_settings;
+mod refusal_steps;
+mod refused;
+mod refused_kept;
+mod reload_plugin_source_tool;
+mod request_restart;
+mod restart;
+mod restart_plugin_tool;
+mod run_gate;
+mod search_plugins;
+mod secret_reveal;
+mod settings;
+mod settings_hostile;
+mod settings_tool;
+mod shutdown;
+mod stop;
+mod streaming;
+mod terminal_gate;
+mod timing;
+mod tool_calls_hostile;
+mod tool_images;
+mod turn;
+mod turn_failed;
+mod turn_watch;
+mod window_console;
+mod working_folder;
+mod working_folder_resolve;
+mod workspace_delete_folder;
+mod workspace_hold;
+mod workspaces;
+
+use super::{DEFAULT_SYSTEM_PROMPT, Engine, EngineConfig, Ports};
+use crate::card::{Card, CardStatus};
+use crate::conversation::{Conversation, Turn, Workspace, WorkspaceSettings};
+use crate::fakes::{
+    CountingIds, FakeClock, MemoryStore, RecordingSink, ScriptedProvider, block_on,
+};
+use crate::ids::{ConversationId, RunId, WorkspaceSlug};
+use crate::message::Message;
+use crate::plugin::fake::FakePlugins;
+use crate::providers::Providers;
+use crate::store::{ChangeSet, Store};
+use crate::view::Topic;
+use serde_json::{Value, json};
+use std::future::{Future, poll_fn};
+use std::pin::pin;
+use std::sync::Arc;
+use std::task::Poll;
+
+pub(super) struct World {
+    pub engine: Engine,
+    pub store: Arc<MemoryStore>,
+    pub provider: Arc<ScriptedProvider>,
+    pub sink: Arc<RecordingSink>,
+    pub ids: Arc<CountingIds>,
+    pub clock: Arc<FakeClock>,
+    pub plugins: Arc<FakePlugins>,
+    pub slug: WorkspaceSlug,
+    pub conv: ConversationId,
+}
+
+pub(super) fn config() -> EngineConfig {
+    EngineConfig {
+        system_prompt: DEFAULT_SYSTEM_PROMPT.into(),
+        max_tokens: 1024,
+    }
+}
+
+pub(super) fn world() -> World {
+    let store = Arc::new(MemoryStore::default());
+    let provider = Arc::new(ScriptedProvider::default());
+    let sink = Arc::new(RecordingSink::default());
+    let ids = Arc::new(CountingIds::default());
+    let clock = Arc::new(FakeClock::default());
+    let plugins = Arc::new(FakePlugins::default());
+    let engine = engine_over(&store, &provider, &sink, &ids, &clock, &plugins);
+    // Seeded as one already in the database: not created, which would publish and tell the
+    // host, so the tests count only what they do.
+    let slug = WorkspaceSlug::parse("dev").unwrap();
+    let dev = Workspace {
+        slug: slug.clone(),
+        name: "Dev".into(),
+        settings: WorkspaceSettings::default(),
+        folder: None,
+        avatar: None,
+    };
+    let seed = ChangeSet {
+        workspaces: vec![dev],
+        ..Default::default()
+    };
+    block_on(store.commit(seed)).unwrap();
+    let conv = block_on(engine.create_conversation(Some(&slug), &Default::default()))
+        .unwrap()
+        .id;
+    World {
+        engine,
+        store,
+        provider,
+        sink,
+        ids,
+        clock,
+        plugins,
+        slug,
+        conv,
+    }
+}
+
+fn engine_over(
+    store: &Arc<MemoryStore>,
+    provider: &Arc<ScriptedProvider>,
+    sink: &Arc<RecordingSink>,
+    ids: &Arc<CountingIds>,
+    clock: &Arc<FakeClock>,
+    plugins: &Arc<FakePlugins>,
+) -> Engine {
+    Engine::new(
+        Ports {
+            store: store.clone(),
+            providers: Providers::new(provider.clone(), "fake-model").into(),
+            plugins: plugins.clone(),
+            clock: clock.clone(),
+            ids: ids.clone(),
+            sink: sink.clone(),
+        },
+        config(),
+    )
+    // Its own ids, so the bell never shifts the ids the other tests expect.
+    .with_notifications(Arc::new(crate::notification::Notifications::new(
+        Arc::new(crate::notification::fake::MemoryNotificationStore::default()),
+        sink.clone(),
+        clock.clone(),
+        Arc::new(CountingIds::default()),
+    )))
+}
+
+impl World {
+    /// A second engine over the same store and ids, as after a restart.
+    pub fn restarted(&self) -> Engine {
+        engine_over(
+            &self.store,
+            &self.provider,
+            &self.sink,
+            &self.ids,
+            &self.clock,
+            &self.plugins,
+        )
+    }
+
+    pub fn send(&self, text: &str) -> RunId {
+        let run = block_on(self.engine.send(&self.conv, text)).unwrap();
+        block_on(self.engine.drive(&run)).unwrap();
+        run
+    }
+
+    pub fn conversation(&self) -> Conversation {
+        block_on(self.store.conversation(&self.conv))
+            .unwrap()
+            .unwrap()
+    }
+
+    pub fn turn(&self, id: &RunId) -> Turn {
+        block_on(self.store.turn(id)).unwrap().unwrap()
+    }
+
+    pub fn messages(&self) -> Vec<Message> {
+        block_on(self.store.messages(&self.conv)).unwrap()
+    }
+
+    pub fn cards(&self) -> Vec<Card> {
+        block_on(self.store.cards(&self.conv)).unwrap()
+    }
+
+    pub fn pending_card(&self) -> Card {
+        let pending: Vec<Card> = self
+            .cards()
+            .into_iter()
+            .filter(|c| c.status == Some(CardStatus::Pending))
+            .collect();
+        assert_eq!(pending.len(), 1, "expected one pending card: {pending:?}");
+        pending.into_iter().next().unwrap()
+    }
+
+    pub fn topic(&self) -> Topic {
+        Topic::Conversation(self.conv.clone())
+    }
+}
+
+pub(super) fn ask_input() -> Value {
+    json!({ "questions": [ {
+        "question": "Which database?", "header": "Database",
+        "options": [ { "label": "SQLite", "description": "One file" },
+                     { "label": "Postgres", "description": "A server" } ] } ] })
+}
+
+/// Runs two futures on this thread until both are done, polling `a` first: a turn and the
+/// person's action on it (a stop) at the same time.
+pub(super) fn both<A: Future, B: Future>(a: A, b: B) -> (A::Output, B::Output) {
+    block_on(async {
+        let (mut a, mut b) = (pin!(a), pin!(b));
+        let (mut ra, mut rb) = (None, None);
+        poll_fn(|cx| {
+            if ra.is_none()
+                && let Poll::Ready(v) = a.as_mut().poll(cx)
+            {
+                ra = Some(v);
+            }
+            if rb.is_none()
+                && let Poll::Ready(v) = b.as_mut().poll(cx)
+            {
+                rb = Some(v);
+            }
+            match (ra.take(), rb.take()) {
+                (Some(x), Some(y)) => Poll::Ready((x, y)),
+                (x, y) => {
+                    (ra, rb) = (x, y);
+                    Poll::Pending
+                }
+            }
+        })
+        .await
+    })
+}

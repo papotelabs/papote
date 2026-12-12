@@ -1,0 +1,41 @@
+# Monitor's backend: a native program (a power plugin's, `backend.kind: "native"`), started by
+# papote-server from plugin.json's `backend.windows` / `backend.run` and speaking JSON-RPC, one
+# message per line, on its stdio. Built by `pnpm build` (scripts/build-backend.mjs) into
+# dist/backend/. Its own workspace, not part of Papote's; built on papote-plugin-sdk, whose
+# dispatcher runs natively too. `cargo test` runs its logic away from live processes.
+[package]
+name = "papote-plugin-monitor"
+version = "0.1.8"
+edition = "2024"
+rust-version = "1.89"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[dependencies]
+# The protocol (crates/papote-plugin-sdk): its `Server` serves the plugin natively.
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+serde_json = "1.0"
+# The process table, CPU and memory. 0.38 is the last line before 0.39, which needs Rust 1.95;
+# the crate itself needs 1.89, as papote-plugin-sdk does.
+# `disk`: the data folder volume's total and free space. `network`: the interfaces' addresses,
+# for the LAN address.
+sysinfo = { version = "0.38.4", default-features = false, features = ["system", "disk", "network"] }
+# The public IP's one HTTPS GET (api.ipify.org), blocking on its own thread, through the
+# proxy Papote gives a native backend. rustls with ring and webpki-roots: no OpenSSL, no
+# aws-lc (no cmake or nasm on Windows). 3.5 needs Rust 1.85.
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
+# The app's data and log folders as Tauri finds them (Tauri uses dirs 6 too): a native backend
+# is given neither APPDATA nor LOCALAPPDATA, and dirs reads the known folders on Windows.
+dirs = "6.0.0"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

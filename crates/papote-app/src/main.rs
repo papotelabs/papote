@@ -1,0 +1,392 @@
+//! The Papote desktop app: one window showing the shell, and `papote-server` as its sidecar.
+//!
+//! At start the app makes a per-launch token, starts the sidecar with it on stdin, reads the
+//! ready line, and gives `{ port, token }` to the shell through the `launch` command, reached
+//! by `window.__PAPOTE_LAUNCH__()` (defined with the app's launch key by an initialization
+//! script before the page's own scripts run, [`init_scripts`]). Started in safe mode
+//! ([`safe_mode`]), the page is told to leave plugins' interface changes off. If the sidecar dies it is started again with a new token and port, which the
+//! shell picks up on its next reconnect. Closing the app closes the sidecar's stdin, which
+//! stops it; on Windows a Job object kills it even if the app crashes.
+//!
+//! While it starts, the boot screen follows it through the `boot-status` event and the
+//! `boot_status`, `boot_retry` and `boot_open_logs` commands ([`boot_status`]); the server's
+//! log and the start-up lines are kept in `papote.log` ([`log_file`]).
+//!
+//! The Screenshot plugin's screen capture and system-wide keys are [`screenshot_commands`].
+//!
+//! Started by its dev script, a debug build runs in the dev loop ([`dev_loop`]): the shell can
+//! ask it to exit to be rebuilt and relaunched (`dev_restart`), and the sidecar is told
+//! (`--dev-loop`) so agents may ask the person for that restart.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app_events;
+mod app_logger;
+mod boot_commands;
+mod boot_read;
+mod boot_status;
+mod capture_store;
+mod check_limit;
+#[cfg(windows)]
+mod close_source;
+mod dev_loop;
+mod download_guard;
+mod error_chain;
+mod experimental_flag;
+mod flavour;
+mod frame_protocol;
+mod global_keys;
+mod init_scripts;
+mod log_file;
+mod main_window;
+#[cfg(test)]
+mod mock_ipc;
+mod native_menu;
+mod native_menu_items;
+mod options;
+mod policy;
+#[cfg(windows)]
+mod quiet_open;
+mod release_mirrors;
+mod safe_mode;
+mod screen_capture;
+mod screenshot_commands;
+mod sidecar;
+mod start_failure;
+mod supervisor;
+mod token;
+mod update_commands;
+mod update_offer;
+mod update_settings;
+mod update_source;
+mod update_state;
+mod updater;
+#[cfg(windows)]
+mod window_icon;
+
+use anyhow::Context;
+use boot_status::{BootFailure, Tracker};
+use init_scripts::LaunchKey;
+use log_file::{LogFile, now_ms};
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::webview::PageLoadEvent;
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+use updater::Updates;
+
+/// The main window's label. `capabilities/default.json` grants the app's own commands (and the
+/// few plugin permissions the shell uses) to it alone, and each command checks it again
+/// ([`main_window`]).
+pub(crate) const MAIN: &str = "main";
+
+/// How long the exit waits for `papote.log` to reach the disk, so a stuck writer cannot hang
+/// it.
+const LOG_FLUSH: Duration = Duration::from_millis(500);
+
+fn main() -> anyhow::Result<()> {
+    let mut context = tauri::generate_context!();
+    flavour::prepare(context.config_mut());
+    let app = match builder().build(context).context("building the Tauri app") {
+        Ok(app) => app,
+        Err(e) => {
+            // No console in a release build: say it where the person looks.
+            start_failure::show(&e);
+            return Err(e);
+        }
+    };
+    let mut exit_requested = false;
+    app.run(move |app, event| app_events::on_event(app, event, &mut exit_requested));
+    Ok(())
+}
+
+/// The app: its plugins, its state and its commands.
+fn builder() -> tauri::Builder<tauri::Wry> {
+    tauri::Builder::default()
+        // Must come first: a second launch is turned away before any other plugin or window
+        // exists. It exits at once and this instance's window comes forward; the server holds
+        // an exclusive lock on the data folder, so a second instance could only fail to boot.
+        // Keyed on the identifier, which a dev build has of its own (`flavour`): an installed
+        // Papote and a dev build run side by side, each still single.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            screenshot_commands::bring_to_front(app, "Papote was launched again");
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        // External links (the store page's Homepage, Repository, ...) open in the default
+        // browser through the shell's `openUrl`; the capability limits it to https, and to
+        // http on this machine (`localhost`, `127.0.0.1`, `[::1]`: a dev server's page). The
+        // plugin's own click interceptor stays off: it would be injected into every frame,
+        // and one explicit path is easier to audit.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
+        // Papote's own updates: the shell drives them through the update_* commands only;
+        // none of the plugin's own JS commands is granted.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        // The system-wide keys of `global` commands (the Screenshot plugin's), registered and
+        // released by `global_key_set` only; none of the plugin's own JS commands is granted.
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // Desktop notifications for the bell: the shell checks for it with
+        // `plugin:notification|is_permission_granted` and uses the page's `Notification`, which
+        // the plugin replaces with the system's own notifications.
+        .plugin(tauri_plugin_notification::init())
+        // The render frames' loader page (Diagrams plugin): one static page with its own,
+        // sandboxed policy, framed hidden by the shell to draw in a realm Tauri has not frozen.
+        .register_uri_scheme_protocol(frame_protocol::SCHEME, |ctx, request| {
+            let dev = main_window::dev_origin(ctx.app_handle().config());
+            frame_protocol::respond(&request, dev.as_deref())
+        })
+        .manage(capture_store::Captures::default())
+        .manage(global_keys::GlobalKeys::default())
+        .manage(native_menu::Ready::default())
+        // Behind `shell_only`: a request from another origin than the main page's (a plugin's
+        // render frame, were its isolation to fail) is refused before any command runs.
+        .invoke_handler(main_window::shell_only(tauri::generate_handler![
+            boot_commands::launch,
+            boot_commands::boot_status,
+            boot_commands::boot_retry,
+            boot_commands::boot_open_logs,
+            update_commands::update_status,
+            update_commands::update_check,
+            update_commands::update_download,
+            update_commands::update_cancel,
+            update_commands::update_install,
+            update_commands::update_settings_get,
+            update_commands::update_settings_set,
+            screenshot_commands::capture_screen,
+            screenshot_commands::take_capture,
+            screenshot_commands::global_key_set,
+            dev_loop::dev_loop_status,
+            dev_loop::dev_restart,
+            dev_loop::dev_open_build_log,
+            native_menu::native_menu_ready,
+            native_menu::native_menu_pick,
+            flavour::app_flavour,
+        ]))
+        .setup(|app| {
+            // The log first, so that a failed setup is in it.
+            let logs = open_log(app);
+            let log = logs.as_ref().ok().cloned();
+            if let Err(e) = setup(app, logs) {
+                if let Some(log) = log {
+                    log.write(now_ms(), "app", &start_failure::message(&e));
+                    log.flush(LOG_FLUSH);
+                }
+                return Err(e.into());
+            }
+            Ok(())
+        })
+}
+
+/// Writes an app line to stderr and `papote.log`, so the log says why the app quit.
+fn say<R: tauri::Runtime>(app: &tauri::AppHandle<R>, text: &str) {
+    eprintln!("papote-app: {text}");
+    if let Some(Ok(log)) = app.try_state::<boot_commands::Logs>().as_deref() {
+        log.write(now_ms(), "app", &format!("papote-app: {text}"));
+    }
+}
+
+/// Everything the app needs before its window opens; `logs` is `papote.log`, already open.
+fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> {
+    // Read first, while the key the person holds to ask for it is still down.
+    let safe_mode = safe_mode::requested(
+        std::env::args_os(),
+        std::env::var_os(safe_mode::ENV).as_deref(),
+        safe_mode::shift_held(),
+    );
+    let mut data_dir = flavour::release_folder(
+        app.path()
+            .app_data_dir()
+            .context("finding the app data folder")?,
+    );
+    if cfg!(debug_assertions) {
+        // Development builds keep their conversations apart from the installed app's.
+        data_dir.push("dev");
+    }
+
+    let dev_loop = dev_loop::DevLoop::from_env(cfg!(debug_assertions), |name| {
+        std::env::var_os(name).filter(|v| !v.is_empty())
+    });
+    let forced =
+        papote_core::provider_pick::forced(std::env::var("PAPOTE_PROVIDER").ok().as_deref())?;
+    match &logs {
+        // The updater plugin logs through `log`; without a logger its lines vanish.
+        Ok(file) => app_logger::install(file.clone()),
+        Err(why) => eprintln!("papote-app: {why}"),
+    }
+
+    // The dev server's origin, allowed only in a debug build that loads the dev server.
+    let dev_origin = main_window::dev_origin(app.config());
+
+    let exe = std::env::current_exe().context("finding the app's executable")?;
+    let program = sidecar::server_beside(&exe).context("finding papote-server")?;
+    let starter = sidecar::SidecarStarter {
+        program,
+        data_dir: data_dir.clone(),
+        dev_origin,
+        // The sidecar detects and chooses the providers; only a force is passed on.
+        forced,
+        dev_loop: dev_loop.active(),
+        log: logs.as_ref().ok().cloned(),
+    };
+    if dev_loop.active() {
+        say(app.handle(), "running in the dev loop");
+    }
+    if safe_mode {
+        say(
+            app.handle(),
+            "safe mode: plugins' interface changes are off",
+        );
+    }
+    let launch_key = LaunchKey::generate().context("making the launch key")?;
+    let scripts = init_scripts::scripts(safe_mode, &launch_key);
+    app.manage(launch_key);
+    app.manage(dev_loop);
+
+    let tracker = Arc::new(tracker(app.handle().clone(), &logs));
+    let handle = app.handle().clone();
+    let log_path = logs.as_ref().ok().map(|l| l.path().display().to_string());
+    let shown_by = tracker.clone();
+    let (sidecar, task) = supervisor::supervise(
+        Arc::new(starter),
+        policy::RestartPolicy::default(),
+        tracker.clone(),
+        move |failure| gave_up(&handle, &shown_by, failure, log_path.as_deref()),
+    );
+    tauri::async_runtime::spawn(task);
+
+    let pubkey = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|u| u.get("pubkey"))
+        .and_then(|k| k.as_str());
+    let repositories = update_source::resolve(
+        update_source::compiled_override(),
+        update_source::compiled_list(),
+        pubkey,
+    );
+    let (updates, warning) = Updates::new(
+        app.package_info().version.to_string(),
+        &data_dir,
+        repositories,
+        sidecar.clone(),
+        MAIN,
+    );
+    if let Some(warning) = warning {
+        eprintln!("papote-app: {warning}; using the default update settings");
+    }
+    updates.schedule(app.handle().clone());
+    app.manage(updates);
+    app.manage(sidecar);
+    app.manage(tracker);
+    app.manage::<boot_commands::Logs>(logs);
+
+    #[cfg(windows)]
+    let in_front = quiet_open::foreground();
+    let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
+        .title(flavour::Flavour::current().title())
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(720.0, 480.0)
+        .maximized(true)
+        // Opens behind the app the person is using; see `quiet_open` for Windows.
+        .focused(false);
+    // All main frame only (`initialization_script`, not `…_for_all_frames`); the freeze first.
+    for script in &scripts {
+        builder = builder.initialization_script(script);
+    }
+    let window = builder
+        // A reload or navigation: the new page registers its system-wide keys again.
+        .on_page_load(|window, page| {
+            if page.event() == PageLoadEvent::Started {
+                screenshot_commands::page_load_started(window.app_handle());
+            }
+        })
+        .build()
+        .context("opening the window")?;
+    // The spelling suggestions of the shell's right-click menu; without them its menu still opens.
+    if let Err(e) = native_menu::install(&window) {
+        eprintln!("papote-app: the spelling suggestions' hook could not be put in place: {e:#}");
+    }
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        quiet_open::give_back(in_front, windows::Win32::Foundation::HWND(hwnd.0));
+    }
+    #[cfg(windows)]
+    if let Err(e) = window_icon::apply(&window) {
+        eprintln!("papote-app: setting the window's icons: {e:#}");
+    }
+    // Diagnostics: the `close requested` line says how the close arrived.
+    #[cfg(windows)]
+    if let Err(e) = close_source::install(&window) {
+        eprintln!("papote-app: the close hook could not be put in place: {e:#}");
+    }
+    #[cfg(not(windows))]
+    let _ = window;
+    Ok(())
+}
+
+/// Opens `papote.log` in the app's log folder (a `dev` subfolder in a debug build, as for
+/// the data), or says why it could not.
+fn open_log(app: &tauri::App) -> boot_commands::Logs {
+    let mut dir = flavour::release_folder(
+        app.path()
+            .app_log_dir()
+            .map_err(|e| format!("Papote's log folder could not be found ({e})."))?,
+    );
+    if cfg!(debug_assertions) {
+        dir.push("dev");
+    }
+    let path = dir.join(log_file::FILE_NAME);
+    LogFile::open(&path).map_err(|e| {
+        format!(
+            "Papote's log file {} could not be opened ({e}).",
+            path.display()
+        )
+    })
+}
+
+/// The boot tracker: each status goes to the main window as a `boot-status` event, each log
+/// line to `papote.log`.
+fn tracker(app: tauri::AppHandle, logs: &boot_commands::Logs) -> Tracker {
+    let log = logs.as_ref().ok().cloned();
+    let log_file = log.as_ref().map(|l| l.path().display().to_string());
+    Tracker::new(
+        // Before the window exists there is no one to tell: the page reads `boot_status`.
+        Box::new(move |status| {
+            let _ = app.emit_to(MAIN, boot_status::EVENT, status);
+        }),
+        Box::new(move |line| {
+            if let Some(log) = &log {
+                log.write(line.at_ms, line.source.name(), &line.text);
+            }
+        }),
+        now_ms,
+        log_file,
+    )
+}
+
+/// Tells of a give-up. The boot screen shows it, with Retry and Open logs, while it is up: for a
+/// give-up before any start was ready, and for one the page reads when it loads (`boot_status`).
+/// Once a start was ready the screen has handed over to the shell, whose connection banner would
+/// only say it is reconnecting, with no Retry: there, and only there, a dialog says it plainly.
+fn gave_up(app: &tauri::AppHandle, tracker: &Tracker, failure: &BootFailure, log: Option<&str>) {
+    let reason = &failure.reason;
+    eprintln!("papote-app: giving up on papote-server: {reason}");
+    if !tracker.has_been_ready() {
+        return;
+    }
+    let log = log.map(|p| format!(" Its log is {p}.")).unwrap_or_default();
+    app.dialog()
+        .message(format!(
+            "Papote's backend stopped and could not be started again, so conversations cannot \
+             be opened.\n\nPapote couldn't start: {reason}\n\nClose Papote and open it again. \
+             If this happens again, the message above says what went wrong.{log}"
+        ))
+        .title("Papote stopped working")
+        .kind(MessageDialogKind::Error)
+        .show(|_| {});
+}

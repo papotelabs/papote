@@ -1,0 +1,26 @@
+[package]
+name = "papote-runs"
+description = "The Runner plugin's core: the table of runs of a workspace's scripts, each one process tree with its output in a ring (wiki: Runner plugin)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The run ids (`x_…`), the owner's conversation id, the clock.
+papote-core.workspace = true
+papote-process.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "time"] }
+
+[dev-dependencies]
+# Fake ids and clock for the table's tests.
+papote-core = { workspace = true, features = ["fakes"] }
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

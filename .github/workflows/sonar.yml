@@ -1,0 +1,94 @@
+# SonarQube Cloud analysis (organisation papotelabs) of the crates, the shell, the packages and the
+# plugins, as sonar-project.properties describes them for the local SonarQube.
+#
+# - token:   says whether the SONAR_TOKEN secret is set. It is not on a pull request from a fork,
+#            nor before the project is set up on SonarQube Cloud: the analysis is then skipped.
+# - analyze: the TypeScript coverage (scripts/coverage.mjs ts, coverage/ts.lcov), then the scan.
+#            On Windows, where the tests are known to pass (ci.yml). Rust coverage
+#            (cargo-llvm-cov over every crate and plugin backend) and the clippy report are not
+#            generated: they cost a full instrumented build, and ci.yml already fails on any clippy
+#            warning. The scanner logs that coverage/rust.lcov and coverage/clippy.json are missing.
+#
+# sonar-project.properties serves the local server; the cloud-only values (organisation, project
+# key) are passed as scanner arguments here. Without SONAR_HOST_URL the scanner goes to
+# SonarQube Cloud.
+#
+# Every job is skipped while the repository is private, and runs by itself once it is public.
+name: SonarQube Cloud
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  token:
+    name: SonarQube Cloud token
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      present: ${{ steps.check.outputs.present }}
+    steps:
+      - id: check
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SONAR_TOKEN is not set (or not available to this run): the SonarQube Cloud analysis is skipped"
+          fi
+
+  analyze:
+    name: Analyze
+    needs: token
+    if: ${{ !github.event.repository.private && needs.token.outputs.present == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The whole history: SonarQube assigns new issues by blame and finds the new code.
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      # The plugins import @papote/plugin from its dist/ (tsc only, no cargo).
+      - name: Build @papote/plugin
+        run: pnpm --filter @papote/plugin run build
+
+      # A failing test is ci.yml's to report: the analysis goes on with the coverage written.
+      - name: TypeScript coverage
+        continue-on-error: true
+        run: node scripts/coverage.mjs ts
+
+      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          # The key SonarQube Cloud gives a project imported from GitHub; the local server keeps `papote`.
+          args: >
+            -Dsonar.organization=papotelabs
+            -Dsonar.projectKey=papotelabs_papote

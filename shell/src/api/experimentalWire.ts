@@ -1,0 +1,42 @@
+// Settings › Experimental's methods and wire (wiki: Settings › Experimental): `experimental.get`
+// and `experimental.set`, the `experimental.changed` notification (the whole flags object, to every
+// connection, the sender included) and the `-32008` refusal of a method whose feature is off, its
+// `data` a FeatureDisabledData. What comes off the wire is untrusted: anything else reads as `null`.
+
+import type { ExperimentalFlag } from "@bindings/ExperimentalFlag";
+import type { ExperimentalFlags } from "@bindings/ExperimentalFlags";
+import type { ExperimentalGetParams } from "@bindings/ExperimentalGetParams";
+import type { ExperimentalSetParams } from "@bindings/ExperimentalSetParams";
+import { isRecord } from "./json";
+import { RpcFailure, codes } from "./rpc";
+
+/** The flags' methods, merged into `Methods`. Instance-wide. */
+export interface ExperimentalMethods {
+  /** Every flag as stored. */
+  "experimental.get": { params: ExperimentalGetParams; result: ExperimentalFlags };
+  /** Turns one flag on or off; answers every flag after the change, then `experimental.changed` follows. */
+  "experimental.set": { params: ExperimentalSetParams; result: ExperimentalFlags };
+}
+
+/** Every flag, in the order Settings › Experimental lists them. */
+export const EXPERIMENTAL_FLAGS: readonly ExperimentalFlag[] = ["remoteMarketplace", "updates", "experimentalPlugins"];
+
+/**
+ * The flags object, when it reads as one: each flag a boolean. `experimentalPlugins`, newer, may
+ * be absent (an older server), which reads as off; any other type refuses the whole object.
+ */
+export function experimentalFlagsOf(value: unknown): ExperimentalFlags | null {
+  if (!isRecord(value)) return null;
+  const { remoteMarketplace, updates, experimentalPlugins } = value;
+  if (typeof remoteMarketplace !== "boolean" || typeof updates !== "boolean") return null;
+  if (experimentalPlugins === undefined) return { remoteMarketplace, updates };
+  return typeof experimentalPlugins === "boolean" ? { remoteMarketplace, updates, experimentalPlugins } : null;
+}
+
+/** The flag a `-32008` refusal names, when the error is one and reads as one. */
+export function featureDisabledOf(error: unknown): ExperimentalFlag | null {
+  if (!(error instanceof RpcFailure) || error.code !== codes.featureDisabled) return null;
+  const data: unknown = error.data;
+  if (!isRecord(data)) return null;
+  return EXPERIMENTAL_FLAGS.find((f) => f === data.flag) ?? null;
+}

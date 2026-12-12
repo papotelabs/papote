@@ -1,0 +1,30 @@
+# The Browser plugin's backend (wiki: Browser plugin, piece 8): a WebAssembly component of the
+# `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built for
+# wasm32-wasip2 by `pnpm build` (scripts/build-backend.mjs) into dist/backend/browser.wasm, which
+# plugin.json names. Its own workspace, not part of Papote's; built on papote-plugin-sdk. Its
+# twelve tools each send one request of the core's `browser.*` family through the SDK's
+# `browser` import. `cargo test` runs its logic natively.
+[package]
+name = "papote-plugin-browser"
+version = "0.1.9"
+edition = "2024"
+rust-version = "1.89"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry and the settings.
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

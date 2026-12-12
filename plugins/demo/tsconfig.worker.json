@@ -1,0 +1,10 @@
+{
+  // Typechecks the code a Web Worker runs (the views and the cards), with the worker's globals and
+  // without Node's: `pnpm typecheck` runs it beside tsconfig.json, which covers the rest. Nothing is emitted.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "WebWorker"],
+    "types": []
+  },
+  "include": ["views", "cards", "shared"]
+}

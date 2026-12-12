@@ -1,0 +1,3 @@
+# The built component: `pnpm build` makes it from backend/.
+dist/
+backend/target/

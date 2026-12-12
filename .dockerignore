@@ -1,0 +1,12 @@
+# The context of the papote-server image (Dockerfile at the root). A list of what goes in, not
+# of what stays out: target/ (many GB), node_modules/, .papote/, .sonar/, shell/ and the
+# plugins never reach the daemon, and a new folder at the root stays out until named here.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!tools/rtk/pin.json
+
+# Inside crates/: build output and Tauri's generated schemas.
+crates/**/target/
+crates/papote-app/gen/

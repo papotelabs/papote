@@ -1,0 +1,146 @@
+// Settings › This workspace with hostile input: what a person can type or paste into the cap's
+// fields, and addresses built to slip past the Settings route. Nothing reaches `settings.set`
+// that the backend would refuse, and nothing throws.
+
+import type { SettingsPatch } from "@bindings/SettingsPatch";
+import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
+import { describe, expect, it } from "vitest";
+import { parseRoute, settingsHref } from "../src/state/routes";
+import { MAX_STEPS_LIMIT, parseCost, parseKeepDays, parseMaxEntries, parseSteps, saveCaps, saveRetention } from "../src/state/settingsForm";
+import { findCategory } from "../src/state/settingsCategories";
+
+const categoryOf = (id: string | null) => findCategory([{ id: "this-workspace" }], id);
+
+const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096 };
+
+const HOSTILE_STEPS = [
+  "-1", "-0", "+5", "1e3", "1E3", "0x10", "0b11", "0o7", "1_000", "1,000", "1 000", "١٢", "５",
+  "Infinity", "NaN", "null", "undefined", "true", "[]", "{}", "1.0", "1.", ".5", "100abc", "abc100",
+  "\u0000", "1\u0000", "\u202E1", "4294967296", "99999999999999999999", "9".repeat(400),
+  "<img src=x onerror=alert(1)>", "${1}", "__proto__", "constructor",
+];
+
+const HOSTILE_COSTS = [
+  "-1", "-0.01", "+5", "1e3", "5e-1", "0x10", "1_000", "1,50", "1.000,50", "1 000", "５", "Infinity",
+  "-Infinity", "NaN", "null", "true", "[]", "{}", "..5", "5..", "5.5.5", "$$5", "5$", "€5", "US$5",
+  "0", "0.0", "0.0000004", "\u0000", "5\u0000", "\u202E5", "9".repeat(400), "1" + "0".repeat(309),
+  "<script>", "__proto__",
+];
+
+describe("parseSteps: hostile input", () => {
+  it("refuses every one without throwing", () => {
+    for (const text of HOSTILE_STEPS) {
+      const r = parseSteps(text);
+      expect(r.ok, JSON.stringify(text)).toBe(false);
+    }
+  });
+
+  it("only ever answers a whole number the backend's u32 holds", () => {
+    for (const text of [...HOSTILE_STEPS, "1", "007", String(MAX_STEPS_LIMIT)]) {
+      const r = parseSteps(text);
+      if (r.ok) {
+        expect(Number.isInteger(r.value)).toBe(true);
+        expect(r.value).toBeGreaterThanOrEqual(1);
+        expect(r.value).toBeLessThanOrEqual(MAX_STEPS_LIMIT);
+      }
+    }
+  });
+});
+
+describe("parseCost: hostile input", () => {
+  it("refuses every one without throwing", () => {
+    for (const text of HOSTILE_COSTS) {
+      expect(parseCost(text).ok, JSON.stringify(text)).toBe(false);
+    }
+  });
+
+  it("only ever answers a finite amount that is at least a millionth of a dollar", () => {
+    for (const text of [...HOSTILE_COSTS, "0.0000005", "0.000001", "5", "1" + "0".repeat(300)]) {
+      const r = parseCost(text);
+      if (r.ok) {
+        expect(Number.isFinite(r.value)).toBe(true);
+        expect(Math.round(r.value * 1_000_000)).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+});
+
+describe("saveCaps: hostile input", () => {
+  it("never sends a hostile field, and sends nothing when either is refused", async () => {
+    const sent: SettingsPatch[] = [];
+    const request = (_ws: string, patch: SettingsPatch) => { sent.push(patch); return Promise.resolve(null); };
+    for (const steps of HOSTILE_STEPS) {
+      const outcome = await saveCaps("dev", { steps, cost: "2" }, saved, request);
+      expect(outcome.kind, JSON.stringify(steps)).toBe("invalid");
+    }
+    for (const cost of HOSTILE_COSTS) {
+      const outcome = await saveCaps("dev", { steps: "40", cost }, saved, request);
+      expect(outcome.kind, JSON.stringify(cost)).toBe("invalid");
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it("turns a request that throws synchronously, or rejects with a non-Error, into a failure", async () => {
+    const throws = () => { throw new TypeError("socket gone"); };
+    expect((await saveCaps("dev", { steps: "40", cost: null }, saved, throws)).kind).toBe("failed");
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+    const rejectsText = () => Promise.reject("nope");
+    expect(await saveCaps("dev", { steps: "40", cost: null }, saved, rejectsText)).toEqual({ kind: "failed", error: "nope" });
+  });
+
+  it("sends the patch with only the two known fields, whatever the saved object holds", async () => {
+    const sent: SettingsPatch[] = [];
+    const polluted = JSON.parse('{"maxStepsPerTurn":100,"maxCostPerTurn":5,"__proto__":{"colour":"red"},"colour":"red"}') as WorkspaceSettings;
+    await saveCaps("dev", { steps: "40", cost: "3" }, polluted, (_ws, patch) => { sent.push(patch); return Promise.resolve(null); });
+    expect(sent).toEqual([{ maxStepsPerTurn: 40, maxCostPerTurn: 3 }]);
+    expect(Object.keys(sent[0] ?? {})).toEqual(["maxStepsPerTurn", "maxCostPerTurn"]);
+  });
+});
+
+describe("Settings route: hostile addresses", () => {
+  it("does not read extra parts, odd categories or escapes as a Settings page", () => {
+    for (const path of [
+      "/settings/this-workspace/extra",
+      "/settings/This-Workspace",
+      "/settings/..",
+      "/settings/%2E%2E",
+      "/settings/this-workspace%2Fx",
+      "/settings/-x",
+      "/settings/__proto__",
+      "/settings/%E0%A4%A",
+      "/settingsx",
+    ]) {
+      expect(() => parseRoute(path), path).not.toThrow();
+      expect(parseRoute(path).name, path).toBe("not-found");
+    }
+  });
+
+  it("finds no page for an unknown or prototype-named category", () => {
+    for (const id of ["constructor", "toString", "hasOwnProperty", "providers", ""]) {
+      expect(categoryOf(id), id).toBeUndefined();
+    }
+  });
+
+  it("escapes what it writes into the address", () => {
+    expect(settingsHref("this-workspace", "a&ws=b")).toBe("/settings/this-workspace?ws=a%26ws%3Db");
+    expect(settingsHref("x/../y")).toBe("/settings/x%2F..%2Fy");
+  });
+});
+
+describe("Activity retention with hostile input", () => {
+  it("never accepts what is not a whole number in range, and sends nothing for it", async () => {
+    const sent: SettingsPatch[] = [];
+    const request = (_ws: string, patch: SettingsPatch) => { sent.push(patch); return Promise.resolve(null); };
+    for (const text of [...HOSTILE_STEPS, "0", "3651", "999", "1000001"]) {
+      const days = parseKeepDays(text);
+      const entries = parseMaxEntries(text);
+      if (days.ok) expect(days.value >= 1 && days.value <= 3650 && Number.isInteger(days.value)).toBe(true);
+      if (entries.ok) expect(entries.value >= 1000 && entries.value <= 1_000_000 && Number.isInteger(entries.value)).toBe(true);
+      const outcome = await saveRetention("dev", { days: text, entries: text }, saved, request);
+      if (outcome.kind === "saved") {
+        expect(days.ok && entries.ok).toBe(true);
+      }
+    }
+    expect(sent).toEqual([]);
+  });
+});

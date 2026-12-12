@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">
+  <!-- The dev build's icon: variant B "Corner badge" of the mockup .aide/mockups/dev-build-marker
+       (icons.html). The tile below is the mockup's redrawing of icon.png, for viewing this file
+       alone; make-dev-icon.mjs draws only the group "dev-badge", over icon.ico's own frames. -->
+  <rect x=".15" y=".15" width="7.7" height="7.7" rx=".85" fill="#fff8f1"/>
+  <path fill="#ff7043" d="M.4 .4L7.6 7.6Q7.4 7.85 7 7.85H1Q.15 7.85 .15 7V1Q.15 .6 .4 .4Z"/>
+  <path d="M.35 .35L7.65 7.65M7.65 .35L4 4M0 4L2 2M0 4L3.85 7.85M4 4L2 6M2 6H6" fill="none" stroke="#1f1d1a" stroke-width=".28" stroke-linecap="round"/>
+  <rect x=".15" y=".15" width="7.7" height="7.7" rx=".85" fill="none" stroke="#1f1d1a" stroke-width=".3"/>
+  <g id="dev-badge">
+    <circle cx="5.9" cy="5.9" r="1.9" fill="#1f1d1a" stroke="#fff8f1" stroke-width=".35"/>
+    <path d="M5.35 4.95L6.4 5.9L5.35 6.85" fill="none" stroke="#ffd23f" stroke-width=".6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,4 @@
+node_modules/
+# The built component and views: `pnpm build` makes them.
+dist/
+backend/target/

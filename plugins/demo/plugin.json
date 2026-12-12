@@ -1,0 +1,124 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "demo",
+  "name": "Demo",
+  "description": "An example plugin: an agent tool that rolls dice and returns a card, a status item counting the rolls, a Dice tab, a Log tab, a panel for the Dashboard, probes of its sandbox for the Activity pane, and TODO marks in the Files editor.",
+  "category": "Examples",
+  "icon": "dices",
+  "version": "0.7.0",
+  "api": 1,
+  "logo": "logo.svg",
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "about": "The demo shows each part a plugin can lend Papote, with dice.\n\n- **An agent tool**, `roll_dice`: the agent rolls dice and the result shows as a card in the conversation.\n- **A status item** counting the rolls made in this workspace.\n- **A Dice tab** that follows the rolls as they happen.\n- **A Log tab** showing Papote's log widget: a fake build with colours, levels, a progress line and links written from the tab; a ticker the backend runs on its own clock, which goes on while the tab is hidden; and 100,000 lines sent at once. Find, filter by text and level, wrap, the time column and copy are the widget's toolbar; a path in a line opens the file in Files. Clear empties it.\n- **Its sandbox at work**: its backend is a WebAssembly component. Each roll is recorded in its data folder, and the tab (or the `probe_sandbox` tool) reads the workspace folder, which it may only read, and tries two writes the sandbox refuses. Each shows in the workspace's Activity pane.\n- **A panel for the Dashboard**: with the Dashboard plugin added, its chooser offers **Dice rolls**, the last roll and a button. The dice it rolls are a setting each panel keeps on its dashboard.\n- **Faces lent by another plugin**: the demo requires `dice-faces` and offers it a slot, `demo.face`; dice-faces answers the face of each die of a d6, which the tab, the card and the panel draw. Without it they show plain numbers and say why.\n- **A contribution to another plugin**: with Files added, every line holding `TODO` in Files' editor is underlined and marked in the gutter, as you type and in the saved file. Files asks the demo through Papote, never directly.\n\n![The Dice tab](screenshots/tab.png)\n\nIts views are written with `@papote/plugin`, the TypeScript SDK, and its backend in Rust; read its source in `plugins/demo` to start your own.",
+  "screenshots": [
+    {
+      "path": "screenshots/tab.png",
+      "caption": "The Dice tab follows the rolls"
+    },
+    {
+      "path": "screenshots/card.png",
+      "caption": "A roll shown as a card in a conversation"
+    }
+  ],
+  "keywords": [
+    "example",
+    "dice",
+    "sdk",
+    "tutorial",
+    "log"
+  ],
+  "homepage": "https://papote.dev/plugins/demo",
+  "repository": "https://github.com/papote/papote",
+  "support": "https://papote.dev/support",
+  "license": "MIT",
+  "releaseNotes": "0.7.0: the demo now really uses `dice-faces`, which it `requires`: it offers a slot, `demo.face`, and dice-faces fills it with the face of each die of a d6, which the Dice tab, the dice card and the Dashboard panel draw (⚀ 1). If dice-faces fails or is switched off, they show plain numbers and say why. No new permission.",
+  "requires": {
+    "dice-faces": ">=1.3.0 <2.0.0"
+  },
+  "offer": {
+    "face": {
+      "kind": "one",
+      "accepts": "data",
+      "context": { "values": "array", "sides": "integer" }
+    }
+  },
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/demo.wasm"
+  },
+  "permissions": [
+    "files.read:${workspace}"
+  ],
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "dice",
+        "title": "Dice",
+        "icon": "dices",
+        "view": "dist/views/tab.js"
+      },
+      {
+        "id": "log",
+        "title": "Log",
+        "icon": "square-terminal",
+        "view": "dist/views/log.js"
+      }
+    ],
+    "shell.status": [
+      {
+        "id": "rolls",
+        "title": "Dice rolls",
+        "icon": "dices",
+        "handler": "status",
+        "side": "right"
+      }
+    ],
+    "conversation.card": [
+      {
+        "kind": "dice",
+        "view": "dist/cards/dice.js"
+      }
+    ],
+    "shell.widget": [
+      {
+        "id": "lastroll",
+        "title": "Last roll",
+        "icon": "dices",
+        "view": "dist/views/widget.js",
+        "props": {
+          "label": "string"
+        }
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "rolls",
+        "title": "Dice rolls",
+        "icon": "dices",
+        "description": "The last roll and a button that rolls the dice this panel keeps in its settings.",
+        "view": "dist/views/panel.js",
+        "width": 1,
+        "height": "fit"
+      }
+    ],
+    "files.editor.diagnostics": [
+      {
+        "handler": "todos",
+        "live": true
+      }
+    ],
+    "files.editor.gutter": [
+      {
+        "handler": "todos",
+        "live": true
+      }
+    ]
+  },
+  "tools": {
+    "roll_dice": {},
+    "probe_sandbox": {}
+  }
+}

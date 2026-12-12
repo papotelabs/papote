@@ -1,0 +1,33 @@
+[package]
+name = "papote-plugin-sdk"
+description = "The plumbing every Papote plugin backend shares: JSON-RPC and MCP dispatch, errors, tool results, notifications, checked arguments, and the component's entry."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+publish.workspace = true
+
+# A plugin backend is its own Cargo workspace (plugins/<id>/backend) and depends on this crate by
+# path; it is also a member of Papote's workspace, where it builds and tests natively. Its
+# dependencies are kept to what backends already use, so it adds nothing to a component's size
+# that the backend did not carry before.
+
+[features]
+# `version_of` and `Hasher`: a content's version as a short SHA-256 (adds sha2).
+version = ["dep:sha2"]
+# `http::Get`: a GET over `wasi:http` (no dependency: `wasip2` is already the component's).
+http = []
+
+[dependencies]
+# Not the workspace's: that one enables `float_roundtrip`, which a plugin need not carry.
+serde_json = "1.0"
+sha2 = { version = "0.10.9", default-features = false, optional = true }
+
+# The component's bindings (`wit_bindgen::generate!` of plugin.wit), and `wasi:random` for
+# `ids::random_u64` (std's RandomState costs the demo 6 KB more), for the component only.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen = { version = "0.46", default-features = false, features = ["macros", "realloc"] }
+wasip2 = "1.0.4"
+
+[lints]
+workspace = true

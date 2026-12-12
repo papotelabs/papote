@@ -1,0 +1,35 @@
+{"width":960,"root":{"tag":"ui-stack","props":{"gap":5},"children":[
+{"tag":"ui-stack","props":{"gap":0},"children":[
+ {"tag":"ui-stack","props":{"gap":2,"padInline":3,"padBlock":2},"children":[
+  {"tag":"ui-row","props":{"gap":3,"align":"center","justify":"between"},"children":[
+   {"tag":"ui-row","props":{"gap":2,"align":"center"},"children":[
+    {"tag":"ui-icon-button","props":{"icon":"folder","label":"Folder","size":"small"}},
+    {"tag":"ui-heading","props":{"level":2,"size":"small"},"children":["crates/papote-core/src"]}]},
+   {"tag":"ui-row","props":{"gap":2,"align":"center"},"children":[
+    {"tag":"ui-segmented","props":{"label":"View","value":"list","options":["List","Tree"]}},
+    {"tag":"ui-chip","props":{"label":"Sort: Name","caret":true,"size":"small"}},
+    {"tag":"ui-button","props":{"size":"small","emphasis":"low","icon":"plus"},"children":["New file"]},
+    {"tag":"ui-button","props":{"size":"small","emphasis":"low","icon":"folder-plus"},"children":["New folder"]},
+    {"tag":"ui-icon-button","props":{"icon":"refresh-cw","label":"Refresh","size":"small"}}]}]},
+  {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["42 files · 6 folders · 1.8 MB"]}]},
+ {"tag":"ui-divider"},
+ {"tag":"ui-stack","props":{"gap":1,"pad":3},"children":[
+  {"tag":"ui-text","props":{"size":"small"},"children":["agent.rs · config.rs · plugins/ · wire.rs …"]}]}]},
+{"tag":"ui-stack","props":{"gap":0},"children":[
+ {"tag":"ui-stack","props":{"gap":2,"padInline":3,"padBlock":2},"children":[
+  {"tag":"ui-row","props":{"gap":3,"align":"center","justify":"between"},"children":[
+   {"tag":"ui-row","props":{"gap":2,"align":"center"},"children":[
+    {"tag":"ui-icon-button","props":{"icon":"layout-dashboard","label":"Dashboard","size":"small"}},
+    {"tag":"ui-heading","props":{"level":2,"size":"small"},"children":["Dashboard"]}]},
+   {"tag":"ui-row","props":{"gap":2,"align":"center"},"children":[
+    {"tag":"ui-chip","props":{"label":"Layout: Default","caret":true,"size":"small"}},
+    {"tag":"ui-button","props":{"size":"small","emphasis":"low","icon":"plus"},"children":["Add widget"]},
+    {"tag":"ui-button","props":{"size":"small","emphasis":"low","icon":"pencil"},"children":["Edit layout"]},
+    {"tag":"ui-icon-button","props":{"icon":"refresh-cw","label":"Refresh","size":"small"}}]}]},
+  {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["6 widgets · updated 12:04"]}]},
+ {"tag":"ui-divider"},
+ {"tag":"ui-grid","props":{"columns":3,"gap":3,"pad":3},"children":[
+  {"tag":"ui-panel","props":{"label":"CPU"},"children":[{"tag":"ui-stack","props":{"pad":3},"children":["34 %"]}]},
+  {"tag":"ui-panel","props":{"label":"Memory"},"children":[{"tag":"ui-stack","props":{"pad":3},"children":["11.2 GB"]}]},
+  {"tag":"ui-panel","props":{"label":"Runs"},"children":[{"tag":"ui-stack","props":{"pad":3},"children":["2 active"]}]}]}]}
+]}}

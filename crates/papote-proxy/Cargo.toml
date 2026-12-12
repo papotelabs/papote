@@ -1,0 +1,21 @@
+[package]
+name = "papote-proxy"
+description = "The core proxy (HTTP CONNECT and plain requests, SOCKS5) through which the programs a plugin runs reach the network, each with a per-run credential naming the plugin whose allowlist applies; and the checked dial the runner shares."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+papote-core.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "io-util", "sync", "time", "macros"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+
+[lints]
+workspace = true

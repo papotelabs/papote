@@ -1,0 +1,24 @@
+# cargo-about's settings for the third-party notices the desktop app ships
+# (tools/notices/build.mjs, `pnpm notices`). It lists licences, it does not police them: `accepted`
+# names every licence the shipped crates use, in the order cargo-about picks among an `OR`.
+# A crate under a licence not listed here stops the notices, and so the release build: add the
+# licence once its terms are understood (it ships in THIRD-PARTY-NOTICES.txt with its text).
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+]
+# The installer is Windows x64 only; a plugin's wasm backend passes `--target wasm32-wasip2`.
+targets = ["x86_64-pc-windows-msvc"]
+# What is compiled into the binaries only: build scripts and test-only crates ship nothing.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# Papote's own crates (publish = false) are not third-party.
+private = { ignore = true }

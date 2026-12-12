@@ -1,0 +1,33 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "json-editor",
+  "name": "JSON editor",
+  "description": "Edits data/items.json in a form, and lends a summary panel to the Dashboard.",
+  "version": "0.1.0",
+  "api": 1,
+  "power": true,
+  "icon": "table",
+  "backend": { "kind": "native", "run": ["node", "backend.mjs"] },
+  "permissions": [
+    { "item": "program:node", "why": "Runs the plugin's backend, backend.mjs" },
+    "files.write:${workspace}/data"
+  ],
+  "tools": { "summary": {} },
+  "contribute": {
+    "shell.tab": [
+      { "id": "json-editor", "title": "Items", "icon": "table", "view": "views/editor.js", "runtime": "page" }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "items",
+        "title": "Items",
+        "icon": "table",
+        "description": "How many items data/items.json holds, and how many are done.",
+        "view": "views/summary.js",
+        "runtime": "page",
+        "width": 1,
+        "height": "fit"
+      }
+    ]
+  }
+}

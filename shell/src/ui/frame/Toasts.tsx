@@ -1,0 +1,168 @@
+// The toasts at the bottom right, above the status bar (mockup generic/notifications.html, "A
+// stack of toasts"; on a phone full width above the bottom bar, the older ones folded to their
+// title), newest last, at most three. Two kinds: a bell entry's (a conversation that needs you,
+// an agent's message, a finished turn, a plugin's notice), its kind's colour on the start edge,
+// staying until closed, answered or opened, or for its time with a draining bar; and a plugin
+// view's own toast, with at most one action (Undo), which goes after its time; and the shell's own
+// (the dev loop's failed rebuild, state/devLoopStart.ts), an alert that stays until closed. While the bell is
+// open the stack steps aside: it would cover the dropdown, which lists the same entries. A
+// toast's right-click menu: Dismiss | Copy text.
+
+import { For, Match, Show, Switch } from "solid-js";
+import { externalTitle } from "../../state/external";
+import { cutText } from "../../state/notificationRules";
+import { hostOf } from "../../state/storePage";
+import { entryTitle } from "../../state/bellLinks";
+import { nt } from "../../state/notificationStrings";
+import { bellOpen } from "../../state/notifications";
+import type { AppToast, BellToast, ViewToast } from "../../state/toastList";
+import { toasts } from "../../state/toasts";
+import { Button, IconButton } from "../lib";
+import { contextMenu } from "../lib/contextMenu";
+import { copyText } from "../lib/textMenu";
+import { NMAIN } from "../look";
+import { EntryMeta, KindSign } from "./BellEntry";
+import { EntryActions } from "./EntryActions";
+import { toastEntries } from "./frameMenus";
+import { APP_TOAST, APP_TOAST_DETAIL, APP_TOAST_MARK, STACK, TOAST_ACTS, TOAST_DRAIN, TOAST_EDGE, TOAST_FACE, TOAST_TEXT, TOAST_TIMER, VIEW_TOAST } from "./bellLook";
+
+/** A finished turn's text in a toast is cut to this (mockup: "the reply's first line, cut at 140 characters"). */
+const TURN_TEXT_MAX = 140;
+
+function CloseButton(props: { id: number }) {
+  return <IconButton icon="x" size="small" label={nt("act.close")} onPress={() => { toasts.dismiss(props.id); }} />;
+}
+
+/** Declares a toast's right-click menu: Dismiss | Copy text (its words as shown). */
+function toastMenu(el: HTMLElement, id: number, text: () => string): void {
+  contextMenu(el, () => toastEntries(text(), { dismiss: () => { toasts.dismiss(id); }, copy: (t) => { void copyText(t); } }));
+}
+
+/** Holding the pointer or focus on a toast stops its time. */
+function holdHandlers(id: number) {
+  const hold = (held: boolean) => { toasts.hold(id, held); };
+  return {
+    onPointerEnter: () => { hold(true); },
+    onPointerLeave: () => { hold(false); },
+    onFocusIn: () => { hold(true); },
+    onFocusOut: (e: FocusEvent & { currentTarget: HTMLElement }) => {
+      if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) hold(false);
+    },
+  };
+}
+
+function BellToastItem(props: { id: number; toast: BellToast }) {
+  const n = () => props.toast.entry;
+  const body = () => {
+    const b = n().body;
+    if (b === undefined) return null;
+    return n().kind === "turn-finished" ? cutText(b, TURN_TEXT_MAX) : b;
+  };
+  const drain = () => props.toast.ms;
+  return (
+    <output
+      ref={(el) => { toastMenu(el, props.id, () => [entryTitle(n()), body()].filter((t) => t !== null && t !== "").join("\n")); }}
+      class={TOAST_EDGE[n().kind]}
+      data-toast={props.id}
+      data-entry={n().id}
+      data-kind={n().kind}
+      {...holdHandlers(props.id)}
+    >
+      <span class={TOAST_FACE[n().kind]} aria-hidden="true"><KindSign kind={n().kind} /></span>
+      <div class={NMAIN}>
+        <b class="text-sm">{entryTitle(n())}</b>
+        <Show when={body()}>{(b) => <span class={TOAST_TEXT} data-fold="">{b()}</span>}</Show>
+        <span data-fold=""><EntryMeta entry={n()} when={false} /></span>
+        <span data-fold=""><EntryActions entry={n()} class={TOAST_ACTS} /></span>
+      </div>
+      <CloseButton id={props.id} />
+      <Show when={drain()}>
+        {(ms) => (
+          <span class={TOAST_TIMER} aria-hidden="true">
+            <i class={TOAST_DRAIN} style={{ "animation-duration": `${ms()}ms` }} data-paused={props.toast.paused ? "" : undefined} />
+          </span>
+        )}
+      </Show>
+    </output>
+  );
+}
+
+/** A view's toast: its time stops while the pointer or focus is on it. */
+function ViewToastItem(props: { id: number; view: ViewToast }) {
+  return (
+    <output
+      ref={(el) => { toastMenu(el, props.id, () => props.view.text); }}
+      class={VIEW_TOAST}
+      data-toast={props.id}
+      data-tone={props.view.tone}
+      title={`From ${props.view.from}`}
+      {...holdHandlers(props.id)}
+    >
+      <div class={NMAIN}>
+        <span class="text-sm">{props.view.text}</span>
+        <span class="sr-only">, from {props.view.from}</span>
+      </div>
+      <Show when={props.view.action}>
+        {(label) => (
+          // An action that opens an address shows its host, and the whole address on hover (as a link: externalTitle).
+          <Button data-action="toast-action" title={props.view.href ? externalTitle(props.view.href, label()) : undefined} onPress={() => { toasts.act(props.id); }}>
+            {label()}
+            <Show when={props.view.href}>
+              {(href) => <span class="ms-1 text-xs text-muted" data-host="">{hostOf(href())}<span aria-hidden="true"> ↗</span></span>}
+            </Show>
+          </Button>
+        )}
+      </Show>
+      <CloseButton id={props.id} />
+    </output>
+  );
+}
+
+/** The shell's own toast (the failed rebuild): an alert, staying until closed or its action pressed. */
+function AppToastItem(props: { id: number; app: AppToast }) {
+  const titleId = () => `toast-${props.id}-title`;
+  return (
+    <div
+      ref={(el) => { toastMenu(el, props.id, () => [props.app.title, props.app.detail].filter((t) => t !== null).join("\n")); }}
+      class={APP_TOAST}
+      role="alert"
+      aria-labelledby={titleId()}
+      data-toast={props.id}
+      data-tone={props.app.tone}
+      data-app-toast=""
+    >
+      <Show when={props.app.tone === "danger"}>
+        <span class={APP_TOAST_MARK} aria-hidden="true">!</span>
+      </Show>
+      <div class={NMAIN}>
+        <b class="text-sm" id={titleId()}>{props.app.title}</b>
+        <Show when={props.app.detail}>{(d) => <span class={APP_TOAST_DETAIL} data-fold="">{d()}</span>}</Show>
+        <Show when={props.app.action}>
+          {(label) => (
+            <span class={TOAST_ACTS} data-fold="">
+              <Button data-action="toast-action" onPress={() => { toasts.act(props.id); }}>{label()}</Button>
+            </span>
+          )}
+        </Show>
+      </div>
+      <CloseButton id={props.id} />
+    </div>
+  );
+}
+
+export function Toasts() {
+  return (
+    // Each toast is its own live region (a status, or the shell's alert), so none is read twice.
+    <section class={STACK} aria-label={nt("toast.region")} data-toasts="" hidden={bellOpen()}>
+      <For each={toasts.list}>
+        {(t) => (
+          <Switch>
+            <Match when={t.kind === "bell" ? t : null}>{(b) => <BellToastItem id={b().id} toast={b().bell} />}</Match>
+            <Match when={t.kind === "view" ? t : null}>{(v) => <ViewToastItem id={v().id} view={v().view} />}</Match>
+            <Match when={t.kind === "app" ? t : null}>{(a) => <AppToastItem id={a().id} app={a().app} />}</Match>
+          </Switch>
+        )}
+      </For>
+    </section>
+  );
+}

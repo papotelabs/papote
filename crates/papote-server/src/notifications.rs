@@ -1,0 +1,249 @@
+//! The person's bell over the API (wiki: MVP scope): the methods
+//! `notifications.list`, `notifications.markRead` and `notifications.markAllRead`, and the
+//! sink that turns a plugin's `notice` into a bell entry too.
+//!
+//! What reaches the connections: each new entry as the notification `notification`, each
+//! change of read state as `notifications.read`, each `needs-you` whose card settled as
+//! `notifications.settled`, all to **every** connection that said
+//! `hello`, whatever it watches ([`crate::hub::Hub`]).
+
+use crate::methods::App;
+use crate::rpc::{RpcError, codes, parse_params, to_json};
+use papote_core::ids::{ConversationId, NotificationId, WorkspaceSlug};
+use papote_core::notification::{
+    NewNotification, Notification, NotificationKind, Notifications, NotificationsRead,
+    NotificationsSettled, ReadScope,
+};
+use papote_core::plugin::activity::Activity;
+use papote_core::plugin::event::PluginEvent;
+use papote_core::plugin::links_changed::LinksChanged;
+use papote_core::store::StoreError;
+use papote_core::view::{EventSink, Notice, PatchOp, Topic};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+use ts_rs::TS;
+
+/// `notifications.list` params: a page of the bell, newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[ts(export)]
+pub struct NotificationsListParams {
+    /// Only those older than this one: the next page after the oldest one shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub before: Option<NotificationId>,
+    /// At most this many: 50 when absent, never more than 200.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub limit: Option<u32>,
+}
+
+/// `notifications.markRead` params.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[ts(export)]
+pub struct NotificationsMarkReadParams {
+    /// The notifications read; those already read or no longer kept are passed over.
+    pub ids: Vec<NotificationId>,
+}
+
+/// `notifications.markAllRead` params: the entries matching every field given, all of them
+/// when none is. `conversation` is what opening a conversation reads: its unread entries the
+/// shell has not loaded (past the newest page) included.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[ts(export)]
+pub struct NotificationsMarkAllReadParams {
+    /// Only this workspace's; every one, in a workspace or outside any, when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub workspace: Option<WorkspaceSlug>,
+    /// Only this conversation's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub conversation: Option<ConversationId>,
+}
+
+fn internal(e: StoreError) -> RpcError {
+    RpcError::new(codes::INTERNAL, e.to_string())
+}
+
+impl App {
+    /// `notifications.*` methods; `None` for another method.
+    pub(crate) async fn call_notification_method(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> Option<Result<Value, RpcError>> {
+        Some(match method {
+            "notifications.list" => self.notifications_list(params).await,
+            "notifications.markRead" => self.notifications_mark_read(params).await,
+            "notifications.markAllRead" => self.notifications_mark_all_read(params).await,
+            _ => return None,
+        })
+    }
+
+    async fn notifications_list(&self, params: Value) -> Result<Value, RpcError> {
+        let p: NotificationsListParams = parse_params(params)?;
+        let page = self
+            .notifications
+            .list(p.before.as_ref(), p.limit)
+            .await
+            .map_err(internal)?;
+        to_json(&page)
+    }
+
+    async fn notifications_mark_read(&self, params: Value) -> Result<Value, RpcError> {
+        let p: NotificationsMarkReadParams = parse_params(params)?;
+        let read: NotificationsRead = self
+            .notifications
+            .mark_read(&p.ids)
+            .await
+            .map_err(internal)?;
+        to_json(&read)
+    }
+
+    async fn notifications_mark_all_read(&self, params: Value) -> Result<Value, RpcError> {
+        let p: NotificationsMarkAllReadParams = parse_params(params)?;
+        let read = self
+            .notifications
+            .mark_all_read(&ReadScope {
+                workspace: p.workspace,
+                conversation: p.conversation,
+            })
+            .await
+            .map_err(internal)?;
+        to_json(&read)
+    }
+}
+
+/// The sink of the refusal desk: every event goes to `inner` (the hub) as it is, and a
+/// `notice` also becomes a bell entry of kind `notice`, saved on a task of its own since a
+/// sink must not wait (outside a tokio runtime it only reaches the hub).
+pub struct NoticeBell {
+    inner: Arc<dyn EventSink>,
+    bell: Arc<Notifications>,
+}
+
+impl NoticeBell {
+    /// Forwards to `inner`, keeping notices in `bell`.
+    pub fn new(inner: Arc<dyn EventSink>, bell: Arc<Notifications>) -> Self {
+        Self { inner, bell }
+    }
+}
+
+/// The bell entry of a `notice`.
+pub fn notice_entry(notice: &Notice) -> NewNotification {
+    NewNotification {
+        workspace: Some(notice.workspace.clone()),
+        body: notice.body.clone(),
+        refused: notice.refused.clone(),
+        secret_store_locked: notice.secret_store_locked,
+        program_missing: notice.program_missing.clone(),
+        ..NewNotification::new(NotificationKind::Notice, notice.title.clone())
+    }
+}
+
+impl EventSink for NoticeBell {
+    fn publish(&self, topic: &Topic, ops: Vec<PatchOp>) {
+        self.inner.publish(topic, ops);
+    }
+
+    fn plugin_event(&self, event: PluginEvent) {
+        self.inner.plugin_event(event);
+    }
+
+    fn plugin_activity(&self, activity: Activity) {
+        self.inner.plugin_activity(activity);
+    }
+
+    fn links_changed(&self, event: LinksChanged) {
+        self.inner.links_changed(event);
+    }
+
+    fn notice(&self, notice: Notice) {
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let (bell, entry) = (self.bell.clone(), notice_entry(&notice));
+            runtime.spawn(async move {
+                if let Err(e) = bell.raise(entry).await {
+                    eprintln!("papote-server: a notice was not kept in the bell: {e}");
+                }
+            });
+        }
+        self.inner.notice(notice);
+    }
+
+    fn notification(&self, notification: Notification) {
+        self.inner.notification(notification);
+    }
+
+    fn notifications_read(&self, read: NotificationsRead) {
+        self.inner.notifications_read(read);
+    }
+
+    fn notifications_settled(&self, settled: NotificationsSettled) {
+        self.inner.notifications_settled(settled);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use papote_core::fakes::{CountingIds, FakeClock, RecordingSink};
+    use papote_core::notification::fake::MemoryNotificationStore;
+
+    #[tokio::test]
+    async fn a_notice_reaches_the_hub_and_is_kept_in_the_bell() {
+        let hub = Arc::new(RecordingSink::default());
+        let store = Arc::new(MemoryNotificationStore::default());
+        let bell = Arc::new(Notifications::new(
+            store.clone(),
+            hub.clone(),
+            Arc::new(FakeClock::default()),
+            Arc::new(CountingIds::default()),
+        ));
+        let sink = NoticeBell::new(hub.clone(), bell);
+        sink.notice(Notice {
+            workspace: WorkspaceSlug::parse("dev").unwrap(),
+            title: "git was refused network https://h.org.".into(),
+            body: Some("Removing the plugin takes back its grants.".into()),
+            refused: None,
+            secret_store_locked: false,
+            program_missing: None,
+        });
+        // The entry is saved on a task of its own.
+        for _ in 0..100 {
+            if !hub.notifications().is_empty() {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        let sent = hub.notifications();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].kind, NotificationKind::Notice);
+        assert_eq!(sent[0].workspace.as_ref().map(|w| w.as_str()), Some("dev"));
+        assert_eq!(sent[0].conversation, None);
+        assert_eq!(store.all(), sent);
+    }
+
+    #[test]
+    fn a_notice_entry_keeps_the_actions_the_toast_offered() {
+        let missing = papote_core::plugin::missing_program::MissingProgram {
+            plugin: papote_core::plugin::names::PluginId::parse("files").unwrap(),
+            program: "rg".into(),
+            reason: "rg has no usable recorded path".into(),
+        };
+        let notice = Notice {
+            workspace: WorkspaceSlug::parse("dev").unwrap(),
+            title: "Files could not run rg".into(),
+            body: None,
+            refused: None,
+            secret_store_locked: true,
+            program_missing: Some(missing.clone()),
+        };
+        let entry = notice_entry(&notice);
+        assert!(entry.secret_store_locked);
+        assert_eq!(entry.program_missing, Some(missing));
+    }
+}

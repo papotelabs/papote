@@ -1,0 +1,16 @@
+{
+  // Emits dist/: JavaScript and .d.ts. rootDir is the repository so that the ts-rs bindings the
+  // contract re-exports (../../bindings) are emitted beside the package's own files, keeping the
+  // same relative path: src/contract.ts → dist/packages/plugin/src/contract.d.ts imports
+  // ../../../bindings/X.js → dist/bindings/X.d.ts. dist/ is then self-contained.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "sourceMap": false,
+    "rootDir": "../..",
+    "outDir": "dist",
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["src"]
+}

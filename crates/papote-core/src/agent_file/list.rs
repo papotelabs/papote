@@ -1,0 +1,250 @@
+//! A workspace's agents from its files and its plugins', with name clashes settled
+//! (wiki: Agent protocol › Names of agents).
+//!
+//! **Clashes:** names are unique per workspace. Papote's own come first (`assistant`, then
+//! `papote.agent-writer`), then the workspace's files by path, then each plugin's by plugin id
+//! and path; a file whose name is already taken is listed with a problem, not loaded, so the
+//! first keeps it. A plugin's agents are `<plugin>.<name>` and a workspace's names have no `.`,
+//! so the two never clash; within one plugin, two files of one name clash the same way.
+//! `papote` is no plugin's id, so nothing but Papote's own agent is `papote.<name>`; were a
+//! plugin of that id read all the same, its file would find the name taken. Personal agents
+//! (`~/.papote/agents/`) are not read: the spec only proposes them.
+
+use super::{
+    Agent, AgentEntry, AgentOrigin, AgentProblem, AgentText, ParsedAgent, parse, parse_override,
+};
+use crate::agents::AGENT_WRITER;
+use crate::choice::ASSISTANT;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// An entry of `name` with nothing read from a file yet.
+fn blank_entry(name: String, origin: AgentOrigin, path: Option<String>) -> AgentEntry {
+    AgentEntry {
+        name,
+        description: String::new(),
+        origin,
+        path,
+        model: None,
+        effort: None,
+        tools: None,
+        disallowed_tools: Vec::new(),
+        ignored_model: None,
+        ignored: Vec::new(),
+        unmapped_tools: Vec::new(),
+        problem: None,
+        override_path: None,
+        override_problem: None,
+    }
+}
+
+/// One of Papote's own agents, named `name`, as its shipped file ([`crate::agents`]) says.
+fn own_agent(name: &str, file: &ParsedAgent) -> Agent {
+    let mut entry = blank_entry(name.to_owned(), AgentOrigin::Papote, None);
+    let instructions = entry.take_parsed(file.clone());
+    Agent {
+        entry,
+        instructions,
+    }
+}
+
+/// Papote's own Assistant, first in every list, as its shipped file
+/// ([`crate::agents::ASSISTANT_FILE`]) says: its description, its model and tools if it names
+/// any, and its body as instructions. What runs where no workspace overrides it.
+pub fn assistant_agent() -> Agent {
+    own_agent(ASSISTANT, crate::agents::assistant())
+}
+
+/// Papote's own agent writer ([`AGENT_WRITER`]), second in every workspace's list, as its
+/// shipped file ([`crate::agents::AGENT_WRITER_FILE`]) says: its description, tier, effort and
+/// body, and its `tools`, which are its filter ([`Agent::filter`]) as a workspace agent's are.
+/// What runs where no workspace overrides it.
+pub fn agent_writer_agent() -> Agent {
+    own_agent(AGENT_WRITER, crate::agents::agent_writer())
+}
+
+/// The Teacher, as its shipped file ([`crate::agents::TEACHER_FILE`]) says: its tier and its
+/// built-in instructions. Listed nowhere (only `conversation.learn` starts it), and run with
+/// [`crate::learn::teacher_filter`], never with this entry's tools.
+pub fn teacher_agent() -> Agent {
+    own_agent(crate::learn::TEACHER, crate::agents::teacher())
+}
+
+/// The Assistant's entry in Settings › Agents, without an override.
+pub fn assistant_entry() -> AgentEntry {
+    assistant_agent().entry
+}
+
+/// Every agent of a workspace: Papote's own (the Assistant, the agent writer), then
+/// `workspace`'s files, then each plugin's (`plugins`: plugin id → its files), each list in
+/// path order.
+pub fn assemble(
+    workspace: Vec<AgentText>,
+    plugins: BTreeMap<String, Vec<AgentText>>,
+) -> Vec<Agent> {
+    assemble_with(workspace, plugins, Vec::new())
+}
+
+/// [`assemble`], with the workspace's `overrides` ([`super::OVERRIDES_DIR`]): the one named
+/// like one of Papote's own agents or a loaded plugin agent replaces its description, model,
+/// effort, tools and instructions; its own `name` is not read (and may be left out), the agent
+/// keeps its name and origin (a plugin's stays bounded by [`super::lent_allowlist`]). One that
+/// does not load leaves the agent as it was, with [`AgentEntry::override_problem`]. Overrides of
+/// no such agent are not listed.
+pub fn assemble_with(
+    mut workspace: Vec<AgentText>,
+    plugins: BTreeMap<String, Vec<AgentText>>,
+    overrides: Vec<AgentText>,
+) -> Vec<Agent> {
+    let mut overrides: BTreeMap<String, AgentText> = overrides
+        .into_iter()
+        .filter_map(|file| {
+            let name = file
+                .path
+                .strip_prefix(super::OVERRIDES_DIR)?
+                .strip_prefix('/')?
+                .strip_suffix(".md")?
+                .to_owned();
+            Some((name, file))
+        })
+        .collect();
+    let mut out = Vec::new();
+    // The name taken → the path that took it (`None`: Papote's own).
+    let mut taken: BTreeMap<String, Option<String>> = BTreeMap::new();
+    for own in [assistant_agent(), agent_writer_agent()] {
+        taken.insert(own.entry.name.clone(), None);
+        let file = overrides.remove(&own.entry.name);
+        out.push(overridden(own, file));
+    }
+    workspace.sort_by(|a, b| a.path.cmp(&b.path));
+    for file in workspace {
+        out.push(one(file, None, &mut taken));
+    }
+    for (plugin, mut files) in plugins {
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        for file in files {
+            let agent = one(file, Some(&plugin), &mut taken);
+            let own = if agent.entry.loaded() {
+                overrides.remove(&agent.entry.name)
+            } else {
+                None
+            };
+            out.push(overridden(agent, own));
+        }
+    }
+    unique_names(&mut out);
+    out
+}
+
+/// Gives each agent not loaded whose name another row already lists a name of its own,
+/// `<name> (<path>)`: a name is unique per workspace (wiki: Agent protocol › Names of agents),
+/// Settings › Agents and the chip key their rows by it, and only a loaded agent holds its name.
+/// A broken file is named after its file, so it may take a loaded agent's name as well as a
+/// clashing one.
+fn unique_names(agents: &mut [Agent]) {
+    let loaded: BTreeSet<String> = agents
+        .iter()
+        .filter(|a| a.entry.loaded())
+        .map(|a| a.entry.name.clone())
+        .collect();
+    let mut listed = BTreeSet::new();
+    for agent in agents.iter_mut().filter(|a| !a.entry.loaded()) {
+        let entry = &mut agent.entry;
+        let clashes = loaded.contains(&entry.name) || !listed.insert(entry.name.clone());
+        if let (true, Some(path)) = (clashes, &entry.path) {
+            entry.name = format!("{} ({path})", entry.name);
+        }
+    }
+}
+
+/// `agent` with its override `file` applied, when there is one.
+fn overridden(mut agent: Agent, file: Option<AgentText>) -> Agent {
+    let Some(file) = file else {
+        return agent;
+    };
+    agent.entry.override_path = Some(file.path);
+    let parsed = file
+        .text
+        .map_err(|e| AgentProblem::file(format!("The file could not be read: {e}")))
+        .and_then(|text| parse_override(&text));
+    match parsed {
+        Err(problem) => agent.entry.override_problem = Some(problem),
+        Ok(p) => agent.instructions = agent.entry.take_parsed(p),
+    }
+    agent
+}
+
+impl AgentEntry {
+    /// Takes what `p` says of the agent, its name aside (the caller settles it): description,
+    /// model, effort, tool lists and warnings. Returns its body, the agent's instructions.
+    fn take_parsed(&mut self, p: ParsedAgent) -> String {
+        self.description = p.description;
+        self.model = p.model;
+        self.effort = p.effort;
+        self.tools = p.tools;
+        self.disallowed_tools = p.disallowed_tools;
+        self.ignored_model = p.ignored_model;
+        self.ignored = p.ignored;
+        self.unmapped_tools = p.unmapped_tools;
+        p.body
+    }
+}
+
+/// One file as an agent: parsed, prefixed with its plugin, checked against the names taken.
+fn one(
+    file: AgentText,
+    plugin: Option<&str>,
+    taken: &mut BTreeMap<String, Option<String>>,
+) -> Agent {
+    let full = |bare: &str| match plugin {
+        Some(p) => format!("{p}.{bare}"),
+        None => bare.to_owned(),
+    };
+    let origin = match plugin {
+        Some(p) => AgentOrigin::Plugin {
+            plugin: p.to_owned(),
+        },
+        None => AgentOrigin::Workspace,
+    };
+    let mut entry = blank_entry(full(stem(&file.path)), origin, Some(file.path.clone()));
+    let parsed = file
+        .text
+        .map_err(|e| AgentProblem::file(format!("The file could not be read: {e}")))
+        .and_then(|text| parse(&text));
+    let parsed = match parsed {
+        Ok(p) => p,
+        Err(problem) => {
+            entry.problem = Some(problem);
+            return Agent {
+                entry,
+                instructions: String::new(),
+            };
+        }
+    };
+    entry.name = full(&parsed.name);
+    let instructions = entry.take_parsed(parsed);
+    if let Some(by) = taken.get(&entry.name) {
+        let by = match by {
+            Some(path) => format!("by {path}"),
+            None => "by Papote's own agent".to_owned(),
+        };
+        entry.problem = Some(AgentProblem::field(
+            "name",
+            format!("The name “{}” is already used {by}.", entry.name),
+        ));
+        return Agent {
+            entry,
+            instructions: String::new(),
+        };
+    }
+    taken.insert(entry.name.clone(), Some(file.path));
+    Agent {
+        entry,
+        instructions,
+    }
+}
+
+/// The file name without its folder and `.md`.
+fn stem(path: &str) -> &str {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    file.strip_suffix(".md").unwrap_or(file)
+}

@@ -1,0 +1,294 @@
+//! A conversation's working folder (the `conversation.workingFolder` slot, part 1): made by the
+//! plugin that fills the slot **before the first turn**, found again after a restart, and
+//! handed to every tool call (wiki: Core slot handlers, `conversation.workingFolder`).
+//!
+//! The choice is made when the conversation is created ([`Conversation::own_working_folder`]);
+//! the folder is made when its first turn is driven, so the title the first message gave is
+//! known. A failure, or a folder found gone, **raises a `working-folder-failed` card and the
+//! turn does not start**; nothing is written in the workspace folder before the person chooses.
+//!
+//! Later parts, not built here: `status`, `remove`, `release` and `workingFolder.changed`.
+
+use super::drive::Run;
+use super::signal::{Flag, race};
+use super::{Engine, EngineError};
+use crate::card::{CardBody, CardStatus, Choice, WorkingFolderChoice, WorkingFolderFailedData};
+use crate::card_answer::CardOutcome;
+use crate::conversation::{Conversation, WorkingFolder};
+use crate::ids::ConversationId;
+use crate::plugin::names::PluginId;
+use crate::plugin::working_folder::{self as filler_calls, Resolved, check_path, join};
+use crate::store::ChangeSet;
+use std::path::{Path, PathBuf};
+
+/// What a `working-folder-failed` card says when `resolve` found the folder gone.
+pub(super) const GONE: &str = "The folder no longer exists";
+
+/// What it says when the saved folder's path is not one inside the workspace folder.
+const BAD_PATH: &str = "The saved folder is not a path inside the workspace folder";
+
+/// The folder `conv` works in, given the workspace's folder `root`: its own folder below it,
+/// else `root`. A saved path that fails [`check_path`] never reaches a turn
+/// ([`Engine::prepare_working_folder`] raises the card first); a reader outside a turn gets
+/// `root`.
+pub(super) fn working_folder_in(conv: &Conversation, root: &Path) -> PathBuf {
+    match &conv.working_folder {
+        // A path read back from the store is checked again: it never leaves `root`.
+        Some(wf) if check_path(&wf.path).is_ok() => join(root, &wf.path),
+        _ => root.to_path_buf(),
+    }
+}
+
+impl Engine {
+    /// The absolute folder `conv` works in: its own, else the workspace's. `None` when it is
+    /// outside a workspace or the workspace has no folder.
+    pub(super) async fn working_folder_of(
+        &self,
+        conv: &Conversation,
+    ) -> Result<Option<PathBuf>, EngineError> {
+        let Some(slug) = &conv.workspace else {
+            return Ok(None);
+        };
+        let folder = self
+            .ports
+            .store
+            .workspace(slug)
+            .await?
+            .and_then(|w| w.folder);
+        Ok(folder.map(|f| working_folder_in(conv, Path::new(&f))))
+    }
+
+    /// Whether a plugin added to the workspace `slug` fills `conversation.workingFolder`.
+    pub(super) async fn has_working_folder_filler(
+        &self,
+        slug: &crate::ids::WorkspaceSlug,
+    ) -> Result<bool, EngineError> {
+        let added: Vec<PluginId> = self
+            .ports
+            .store
+            .added_plugins(slug)
+            .await?
+            .into_iter()
+            .map(|g| g.plugin)
+            .collect();
+        Ok(filler_calls::filler(&added, &self.ports.plugins.found()).is_some())
+    }
+
+    /// Makes `run`'s conversation its own working folder when it is to have one and has none, or
+    /// finds it again (once a session) when it has: `Ok(true)` when the turn may go on, `Ok(false)`
+    /// when it did not: a `working-folder-failed` card is raised and the turn waits on it, or
+    /// the person stopped the turn meanwhile.
+    pub(super) async fn prepare_working_folder(
+        &self,
+        run: &mut Run,
+        stop: &Flag,
+    ) -> Result<bool, EngineError> {
+        let Some(slug) = run.conv.workspace.clone() else {
+            return Ok(true);
+        };
+        if !run.conv.own_working_folder || self.folder_known(&run.conv.id) {
+            return Ok(true);
+        }
+        let added: Vec<PluginId> = self
+            .ports
+            .store
+            .added_plugins(&slug)
+            .await?
+            .into_iter()
+            .map(|g| g.plugin)
+            .collect();
+        let found = self.ports.plugins.found();
+        let host = self.ports.plugins.as_ref();
+        match run.conv.working_folder.clone() {
+            None => {
+                // The filler was removed since the choice: the conversation works in the
+                // workspace folder, as it does without one.
+                let Some(filler) = filler_calls::filler(&added, &found) else {
+                    return Ok(true);
+                };
+                let Some(root) = self.workspace(&slug).await?.folder else {
+                    let why = "the workspace has no folder to make it in".to_owned();
+                    self.working_folder_failed(run, filler.plugin.as_str(), why, false)
+                        .await?;
+                    return Ok(false);
+                };
+                let made = race(
+                    stop,
+                    filler_calls::create(
+                        host,
+                        &slug,
+                        &filler,
+                        &run.conv.id,
+                        &run.conv.title,
+                        Path::new(&root),
+                    ),
+                )
+                .await;
+                match made {
+                    None => {
+                        self.end_stopped_run(run).await?;
+                        Ok(false)
+                    }
+                    Some(Ok(folder)) => {
+                        run.conv.working_folder = Some(Box::new(folder));
+                        self.save_working_folder(run).await?;
+                        Ok(true)
+                    }
+                    Some(Err(why)) => {
+                        self.working_folder_failed(run, filler.plugin.as_str(), why, false)
+                            .await?;
+                        Ok(false)
+                    }
+                }
+            }
+            // A saved path that leaves the workspace folder is no folder to work in, and the
+            // workspace folder is not one the person chose: as a folder found gone.
+            Some(saved) if check_path(&saved.path).is_err() => {
+                let why = format!("{BAD_PATH}: {}", saved.path);
+                self.working_folder_failed(run, &saved.plugin, why, true)
+                    .await?;
+                Ok(false)
+            }
+            Some(saved) => {
+                // Its maker is gone (removed, or no longer filling the slot): what was saved
+                // stays the root, and nobody can be asked.
+                let filler = PluginId::parse(&saved.plugin)
+                    .ok()
+                    .filter(|id| added.contains(id))
+                    .and_then(|id| filler_calls::filler_of(&id, &found));
+                let Some(filler) = filler else {
+                    self.remember_folder(&run.conv.id);
+                    return Ok(true);
+                };
+                let answer = race(
+                    stop,
+                    filler_calls::resolve(host, &slug, &filler, &run.conv.id),
+                )
+                .await;
+                match answer {
+                    None => {
+                        self.end_stopped_run(run).await?;
+                        Ok(false)
+                    }
+                    Some(Ok(Resolved::Found { path, label })) => {
+                        if path != saved.path || label != saved.label {
+                            run.conv.working_folder = Some(Box::new(WorkingFolder {
+                                path,
+                                label,
+                                ..*saved
+                            }));
+                            self.save_working_folder(run).await?;
+                        } else {
+                            self.remember_folder(&run.conv.id);
+                        }
+                        Ok(true)
+                    }
+                    Some(Ok(Resolved::Gone)) => {
+                        let why = GONE.to_owned();
+                        self.working_folder_failed(run, &saved.plugin, why, true)
+                            .await?;
+                        Ok(false)
+                    }
+                    Some(Err(why)) => {
+                        self.working_folder_failed(run, &saved.plugin, why, false)
+                            .await?;
+                        Ok(false)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Saves `run`'s conversation with its new working folder, publishes it, and keeps the
+    /// answer for the session.
+    async fn save_working_folder(&self, run: &mut Run) -> Result<(), EngineError> {
+        run.conv.updated_at = self.ports.clock.now();
+        run.sync_choice();
+        self.commit(ChangeSet {
+            conversations: vec![run.conv.clone()],
+            ..Default::default()
+        })
+        .await?;
+        self.publish_conversation(&run.conv);
+        self.remember_folder(&run.conv.id);
+        Ok(())
+    }
+
+    /// Raises the `working-folder-failed` card and suspends the turn on it. `gone`: `resolve`
+    /// said the folder no longer exists (**Retry** then makes a new one).
+    async fn working_folder_failed(
+        &self,
+        run: &mut Run,
+        plugin: &str,
+        message: String,
+        gone: bool,
+    ) -> Result<(), EngineError> {
+        let fallback = format!("Could not create the working folder ({plugin}): {message}");
+        let data = WorkingFolderFailedData {
+            plugin: plugin.to_owned(),
+            message,
+            gone,
+        };
+        let card = self.new_card(
+            &run.turn,
+            None,
+            CardBody::WorkingFolderFailed(data),
+            fallback,
+        );
+        self.wait_on(run, card).await
+    }
+
+    /// The person's button on a `working-folder-failed` card, applied to `conv` (the caller
+    /// saves it with the card).
+    ///
+    /// **Retry**: the turn goes on and its drive asks the filler again (for a folder found gone,
+    /// the saved one is dropped first, so the filler makes a new one). **Work in the workspace
+    /// folder**: this conversation no longer asks for a folder of its own.
+    pub(super) fn answer_working_folder(
+        &self,
+        conv: &mut Conversation,
+        data: &WorkingFolderFailedData,
+        choice: WorkingFolderChoice,
+    ) -> (CardStatus, Option<CardOutcome>) {
+        let outcome = match choice {
+            WorkingFolderChoice::Retry => {
+                if data.gone {
+                    conv.working_folder = None;
+                }
+                Choice::Retried
+            }
+            WorkingFolderChoice::WorkspaceFolder => {
+                conv.own_working_folder = false;
+                conv.working_folder = None;
+                Choice::WorkspaceFolder
+            }
+        };
+        self.forget_folder(&conv.id);
+        (
+            CardStatus::Answered,
+            Some(super::answer::choice_outcome(outcome)),
+        )
+    }
+
+    /// Whether this session already made or found the folder of `id`.
+    fn folder_known(&self, id: &ConversationId) -> bool {
+        self.folders_known
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(id)
+    }
+
+    fn remember_folder(&self, id: &ConversationId) {
+        self.folders_known
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.clone());
+    }
+
+    fn forget_folder(&self, id: &ConversationId) {
+        self.folders_known
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(id);
+    }
+}

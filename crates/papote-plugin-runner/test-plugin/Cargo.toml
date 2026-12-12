@@ -1,0 +1,27 @@
+# A tiny plugin component for the runner's integration tests (tests/runner.rs). Not part of the
+# Papote workspace: it is built for wasm32-wasip2 and its output is committed as
+# tests/fixtures/test-plugin.wasm. How to rebuild it: README.md beside this file.
+[package]
+name = "papote-test-plugin"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = { version = "0.46", default-features = false, features = ["macros", "realloc"] }
+serde_json = "1.0"
+wasip2 = "1.0.4"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

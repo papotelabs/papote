@@ -1,0 +1,330 @@
+// The Git tab's work area (wiki: Git plugin › The tab and the panes): the overview, or one file's
+// diff, which a row of the Changes pane opens (`/w/<ws>/git/<path>?side=…`). The diff is a
+// `ui-diff` that reads its two sides itself through the backend's `side.open` and `side.read`;
+// above it: the file's counts and letter, which of its changes (staged or not), Unified | Split,
+// the whitespace option (the `whitespace` setting until the person picks one), Open in editor
+// (Files' tab on that file) and Refresh. Binary, submodule, too large (`maxDiffKB`, with Load the
+// diff) and whitespace-only are said in place of the diff. The overview's history, a file's
+// blame and a conflict are `explore.ts`'s sections, the comparison of two refs (`?view=compare`)
+// `compare.ts`'s; the pane does the writes. Each page has one `ui-page-header` (title, letter,
+// counts, controls and actions) above its padded body.
+
+import { ROOT_ID, el, insert, navigate, remove, send, setProp, type DiffLayout, type ElementNode, type MutationRecord, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
+import type { Changes, ChangesOk, DiffSideName, FileDiff } from "../shared/types.ts";
+import { Backend, type Outcome } from "./data.ts";
+import { CompareSection } from "./compare.ts";
+import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
+import { WHITESPACE, changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, viewHref, type Place } from "./model.ts";
+import { branchFacts, letterMeaning, pageHead, stateNotice, type HeadBar, type Page } from "./parts.ts";
+import { words, type Words } from "./strings.ts";
+
+export class GitTab {
+  private w: Words;
+  private backend: Backend;
+  private size: ViewSize;
+  private place: Place = { path: "", side: null };
+  private changes: Changes | null = null;
+  private loadError: string | null = null;
+  private file: Outcome<FileDiff> | null = null;
+  /** The person's choices, kept across files; null: the default (the setting, the view's width). */
+  private whitespace: string | null = null;
+  private layout: DiffLayout | null = null;
+  /** Files over `maxDiffKB` whose diff the person asked for anyway. */
+  private readonly forced = new Set<string>();
+  private root: ElementNode<"ui-stack"> | null = null;
+  private diff: ElementNode<"ui-diff"> | null = null;
+  private asked = 0;
+  /** Reads under way: a notice that comes meanwhile is about one of them, and is not followed. */
+  reading = 0;
+
+  private readonly history: HistorySection;
+  private readonly blame: BlameSection;
+  private readonly conflict: ConflictSection;
+  private readonly compare: CompareSection;
+
+  constructor(locale: string, size: ViewSize) {
+    this.w = words(locale);
+    this.backend = new Backend(this.w.t("answerUnreadable"));
+    this.size = size;
+    const host: SectionHost = { words: () => this.w, backend: () => this.backend, redraw: () => this.render(), reload: () => void this.load() };
+    this.history = new HistorySection(host);
+    this.blame = new BlameSection(host);
+    this.conflict = new ConflictSection(host);
+    this.compare = new CompareSection({ ...host, size: () => this.size });
+  }
+
+  setLocale(locale: string): void {
+    this.w = words(locale);
+    this.backend = new Backend(this.w.t("answerUnreadable"));
+    this.render();
+  }
+
+  setSize(size: ViewSize): void {
+    this.size = size;
+    if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(size)));
+    this.compare.resized();
+  }
+
+  setPlace(place: Place): boolean {
+    const moved =
+      place.path !== this.place.path || place.side !== this.place.side || (place.view ?? null) !== (this.place.view ?? null) || place.base !== this.place.base || place.head !== this.place.head;
+    this.place = place;
+    return moved;
+  }
+
+  get fingerprint(): string | null {
+    return this.changes?.state === "ok" ? this.changes.fingerprint : null;
+  }
+
+  /** Reads the repository's changes, then the file the address names, then draws. */
+  async load(): Promise<void> {
+    const seq = ++this.asked;
+    this.reading += 1;
+    const read = await this.backend.changes().finally(() => (this.reading -= 1));
+    if (seq !== this.asked) return;
+    this.changes = read.ok ? read.value : this.changes;
+    this.loadError = read.ok ? null : read.reason;
+    await this.loadFile(seq);
+  }
+
+  /** What the work area shows: the overview with the history, a file's blame, its conflict, or its diff. */
+  private mode(): "overview" | "blame" | "conflict" | "diff" | "compare" {
+    if (this.place.view === "compare") return "compare";
+    if (this.place.path === "") return "overview";
+    if (this.place.view === "blame") return "blame";
+    return this.current()?.side === "conflict" && this.place.view !== "diff" ? "conflict" : "diff";
+  }
+
+  private async loadFile(seq: number): Promise<void> {
+    const mode = this.mode();
+    const path = this.place.path;
+    const change = this.current();
+    this.file = null;
+    if (this.changes?.state !== "ok") {
+      // Nothing to read: render says why.
+    } else if (mode === "compare") {
+      await this.compare.load(this.place);
+    } else if (mode === "overview") {
+      await this.history.load();
+    } else if (mode === "blame") {
+      await this.blame.load(path);
+    } else if (mode === "conflict") {
+      await this.conflict.load(path);
+    } else if (change !== null) {
+      const read = await this.backend.file(path, change.side, change.row.from, this.whitespace);
+      if (seq !== this.asked) return;
+      this.file = read;
+    }
+    if (seq !== this.asked) return;
+    this.render();
+  }
+
+  /** The change shown: the address's file, on the side asked if it has it. */
+  private current() {
+    if (this.place.path === "" || this.changes?.state !== "ok") return null;
+    return pickChange(changesOf(this.changes, this.place.path), this.place.side);
+  }
+
+  render(): void {
+    const out: MutationRecord[] = [];
+    if (this.root) out.push(remove(ROOT_ID, 0));
+    this.diff = null;
+    const page = this.draw();
+    this.root = el("ui-stack", { gap: 0 }, [page.head, el("ui-stack", { gap: 3, pad: 3 }, page.body)]);
+    out.push(insert(ROOT_ID, 0, this.root));
+    send(...out);
+  }
+
+  private draw(): Page {
+    const w = this.w;
+    if (this.changes === null) {
+      const head = pageHead({ title: w.t("overviewTitle") });
+      if (this.loadError === null) return { head, body: [el("ui-spinner", { label: w.t("loading") })] };
+      return { head, body: [el("ui-error-state", { title: w.t("loadFailed", { reason: this.loadError }), retryLabel: w.t("tryAgain") }, [], { retry: () => void this.load() })] };
+    }
+    if (this.changes.state !== "ok") return { head: this.repoHead(), body: stateNotice(w, this.changes) };
+    const notes: ElementNode[] = [];
+    if (this.loadError !== null) notes.push(el("ui-text", { tone: "danger", size: "small" }, [w.t("loadFailed", { reason: this.loadError })]));
+    if (this.mode() === "compare") {
+      const page = this.compare.draw();
+      return { head: page.head, body: [...notes, ...page.body] };
+    }
+    if (this.changes.operation) notes.push(el("ui-text", { tone: "warning" }, [w.t("operation", { operation: this.changes.operation })]));
+    if (this.place.path === "") {
+      const page = this.overview(this.changes);
+      return { head: page.head, body: [...page.body, ...notes] };
+    }
+    const page = this.fileView(this.changes);
+    return { head: page.head, body: [...notes, ...page.body] };
+  }
+
+  /** The overview's header: Git, the branch line when there is one, and Refresh. */
+  private repoHead(facts: ElementNode[] = []): ElementNode<"ui-page-header"> {
+    const w = this.w;
+    const refresh: ToolbarItem = { key: "refresh", label: w.t("refresh"), icon: "refresh-cw" };
+    return pageHead({ title: w.t("overviewTitle") }, facts, { label: w.t("repoActions"), overflowLabel: w.t("moreActions"), items: [refresh], press: () => void this.load() });
+  }
+
+  private overview(changes: ChangesOk): Page {
+    const w = this.w;
+    return {
+      head: this.repoHead(branchFacts(w, changes)),
+      body: [
+        el("ui-text", {}, [changes.files === 0 ? w.t("overviewClean") : `${w.plural("files", changes.files)}. ${w.t("overviewHint")}`]),
+        el("ui-text", { emphasis: "low", size: "small" }, [w.t("readOnlyNote")]),
+        ...this.history.draw(),
+      ],
+    };
+  }
+
+  private fileView(changes: ChangesOk): Page {
+    const w = this.w;
+    const path = this.place.path;
+    const found = changesOf(changes, path);
+    const change = pickChange(found, this.place.side);
+    const mode = this.mode();
+    const title = { title: path, truncate: "middle" as const };
+    if (mode === "blame") {
+      const items: ToolbarItem[] = change === null ? [] : [{ key: "diff", label: w.t("showDiff"), icon: "file-code", show: "auto" }];
+      return { head: pageHead({ ...title, meta: w.t("blameTitle") }, [], this.fileBar([...items, ...this.editorItem(), this.refreshItem()])), body: this.blame.draw(path) };
+    }
+    if (change === null) {
+      return { head: pageHead(title), body: [el("ui-text", { emphasis: "low" }, [w.t("noSuchChange", { path })]), el("ui-row", {}, [el("ui-link", { href: overviewHref() }, [w.t("backToOverview")])])] };
+    }
+    const letter = change.row.letter;
+    const head = { ...title, badge: { label: letter, tone: letterTone(letter, change.side) }, meta: letterMeaning(w, letter) };
+    const facts: ElementNode[] = [];
+    if (this.file?.ok) {
+      const f = this.file.value;
+      if (!f.binary && f.added > 0) facts.push(el("ui-text", { tone: "success" }, [w.t("added", { count: f.added })]));
+      if (!f.binary && f.removed > 0) facts.push(el("ui-text", { tone: "danger" }, [w.t("removed", { count: f.removed })]));
+    }
+    if (change.row.from !== undefined) facts.push(el("ui-text", { emphasis: "low" }, [w.t("renamedFrom", { from: change.row.from })]));
+    if (mode === "conflict") {
+      const items: ToolbarItem[] = [{ key: "diff", label: w.t("showDiff"), icon: "file-code", show: "auto" }, ...this.editorItem(), this.refreshItem()];
+      return { head: pageHead(head, facts, this.fileBar(items)), body: this.conflict.draw(path) };
+    }
+    const bar = this.fileBar(this.diffActions(change.side), this.controls(found.map((f) => f.side), change.side));
+    return { head: pageHead(head, facts, bar), body: this.body() };
+  }
+
+  /** Open in editor, for a file that is there (a diff says when it is not). */
+  private editorItem(): ToolbarItem[] {
+    return [{ key: "editor", label: this.w.t("openInEditor"), icon: "file-pen", show: "auto" }];
+  }
+
+  private refreshItem(): ToolbarItem {
+    return { key: "refresh", label: this.w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true };
+  }
+
+  /** A file's toolbar: its controls, and actions that open its diff, its blame or the editor, or read the repository again. */
+  private fileBar(items: ToolbarItem[], controls: ElementNode[] = []): HeadBar {
+    const w = this.w;
+    return {
+      label: w.t("actionsLabel"),
+      overflowLabel: w.t("moreActions"),
+      items,
+      controls,
+      press: (key) => {
+        const path = this.place.path;
+        if (key === "editor") navigate({ route: editorHref(path) });
+        else if (key === "blame") navigate({ route: viewHref(path, null, "blame") });
+        else if (key === "resolve") navigate({ route: diffHref(path, "conflict") });
+        else if (key === "diff") navigate({ route: viewHref(path, this.current()?.side ?? this.place.side, "diff") });
+        else void this.load();
+      },
+    };
+  }
+
+  /** The diff's controls: which of the file's changes, Unified | Split, and the whitespace option. */
+  private controls(sides: DiffSideName[], side: DiffSideName): ElementNode[] {
+    const w = this.w;
+    const controls: ElementNode[] = [];
+    if (sides.length > 1) {
+      controls.push(
+        el("ui-segmented", { label: w.t("sideLabel"), value: side, options: sides.map((s) => ({ value: s, label: w.t(`side.${s}`) })) }, [], {
+          change: ({ value }) => {
+            this.place = { ...this.place, side: value as DiffSideName };
+            void this.loadFile(++this.asked);
+          },
+        }),
+      );
+    }
+    controls.push(
+      el("ui-segmented", { label: w.t("layout"), collapse: true, value: this.layout ?? defaultLayout(this.size), options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
+        change: ({ value }) => {
+          this.layout = value === "inline" ? "inline" : "split";
+          if (this.diff) send(setProp(this.diff, "layout", this.layout));
+        },
+      }),
+    );
+    const chosen = this.whitespace ?? (this.file?.ok ? this.file.value.whitespace : "all");
+    controls.push(
+      el("ui-select", { label: w.t("whitespace"), value: chosen, options: WHITESPACE.map((v) => ({ value: v, label: w.t(`ws.${v}`) })) }, [], {
+        change: ({ value }) => {
+          if (!isWhitespace(value)) return;
+          this.whitespace = value;
+          void this.loadFile(++this.asked);
+        },
+      }),
+    );
+    return controls;
+  }
+
+  /** The diff's actions: Open in editor, Resolve conflicts, Blame, Refresh. */
+  private diffActions(side: DiffSideName): ToolbarItem[] {
+    const w = this.w;
+    const actions: ToolbarItem[] = [];
+    if (this.file?.ok && onDisk(this.file.value)) actions.push(...this.editorItem());
+    if (side === "conflict") actions.push({ key: "resolve", label: w.t("resolve"), icon: "git-branch", show: "auto" });
+    if (side !== "untracked") actions.push({ key: "blame", label: w.t("blame"), icon: "clock", show: "auto" });
+    actions.push(this.refreshItem());
+    return actions;
+  }
+
+  private body(): ElementNode[] {
+    const w = this.w;
+    const path = this.place.path;
+    if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
+    if (!this.file.ok) return [el("ui-text", { tone: "danger" }, [w.t("fileFailed", { path, reason: this.file.reason })])];
+    const f = this.file.value;
+    const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
+    if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];
+    if (f.binary) return [el("ui-text", { emphasis: "low" }, [w.t("binaryFile", { path })])];
+    if (f.noChange) {
+      return [
+        el("ui-text", {}, [w.t("noChangeWs", { path, option })]),
+        el("ui-row", {}, [
+          el("ui-button", { size: "small" }, [w.t("showAll")], {
+            press: () => {
+              this.whitespace = "all";
+              void this.loadFile(++this.asked);
+            },
+          }),
+        ]),
+      ];
+    }
+    if (f.tooLarge && !this.forced.has(path)) {
+      return [
+        el("ui-text", {}, [w.t("tooLarge", { path, limit: f.maxDiffKB })]),
+        el("ui-row", {}, [
+          el("ui-button", { size: "small" }, [w.t("loadDiff")], {
+            press: () => {
+              this.forced.add(path);
+              this.render();
+            },
+          }),
+        ]),
+      ];
+    }
+    return [this.diffNode(f)];
+  }
+
+  /** The diff: ui-diff draws its own count of changes, their previous and next, and its failures. */
+  private diffNode(f: FileDiff): ElementNode<"ui-diff"> {
+    const w = this.w;
+    const { a, b } = diffSides(f, { a: w.t(`label.${f.a.ref}`), b: w.t(`label.${f.b.ref}`) });
+    this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.size), a, b, mode: "view", whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" });
+    return this.diff;
+  }
+}

@@ -1,0 +1,313 @@
+// The right side of the Runner tab for the selected script (wiki: Runner plugin, The Runner tab):
+// its `ui-page-header` (name; state, command, folder and run as facts; Start / Stop / Restart,
+// Edit, Delete as actions),
+// the Run and History tabs, a failed run's banner (the mockup's `failed` page), and what Run or
+// History holds: **Needs your OK** (the exact command, folder and environment, or the old and new
+// lines, with **Allow** and **Edit first**), a script that cannot run, one never run, or the run's
+// log, which the tab places itself (runLog.ts) so a redraw of the head never draws it again. Each
+// builder takes what it shows and its actions.
+
+import { el, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
+import { findQuery, type TailLine } from "./logModel.ts";
+import { changes, isLive, shownOf, visible, type Approved, type Change, type Entry, type EnvVar, type Run, type SavedBy, type ValidScript } from "./model.ts";
+import { stateBadge } from "./rows.ts";
+import type { Strings } from "./strings.ts";
+
+export type ScriptView = "run" | "history";
+
+/** A note shown once under the head, after an action. */
+export type Note = { kind: "allowed" } | { kind: "saved-running" };
+
+export interface DetailState {
+  entry: Entry;
+  path: string;
+  view: ScriptView;
+  busy: boolean;
+  note: Note | null;
+  runsProblem: string | null;
+  /** The last error lines of the run when it failed; null until read. */
+  tail: TailLine[] | null;
+  /** Why the last error lines could not be read (asked again later), or null. */
+  tailProblem: string | null;
+  /** Why the log could not be read, or null. */
+  logProblem: string | null;
+}
+
+export interface DetailActions {
+  start(name: string): void;
+  stop(runId: string, name: string): void;
+  restart(name: string): void;
+  edit(entry: Entry): void;
+  askDelete(entry: Entry): void;
+  cancelDelete(): void;
+  /** Deletes what Delete asked about. */
+  confirmDelete(): void;
+  allow(script: ValidScript): void;
+  view(view: ScriptView): void;
+  dismissNote(): void;
+  /** Shows the line that starts with `query` in the log. */
+  find(query: string): void;
+}
+
+/** Start, or Restart and Stop while a run is live: the head's first actions. */
+function runItems(e: Entry, s: DetailState, w: Strings): ToolbarItem[] {
+  if (!e.valid) return [];
+  if (isLive(e.run)) {
+    const stopping = e.run?.state === "stopping";
+    return [
+      { key: "restart", label: w.t("restart"), icon: "rotate-cw", disabled: s.busy || stopping },
+      { key: "stop", label: w.t("stop"), icon: "square", disabled: s.busy || stopping },
+    ];
+  }
+  return [{ key: "start", label: w.t("start"), icon: "play", tone: e.needsOk ? "neutral" : "primary", disabled: s.busy || e.needsOk }];
+}
+
+/** The page's header: the name, the state and the facts, Start / Stop / Restart, Edit and Delete. */
+function head(s: DetailState, a: DetailActions, w: Strings, now: number): ElementNode {
+  const e = s.entry;
+  const name = e.name ?? w.t("invalid.unnamed");
+  const items = runItems(e, s, w);
+  if (e.name !== null) {
+    items.push(
+      { key: "edit", label: w.t("edit.named", { name }), icon: "pencil", iconOnly: true, disabled: s.busy, show: "auto" },
+      { key: "delete", label: w.t("delete.named", { name }), icon: "trash-2", iconOnly: true, danger: true, disabled: s.busy, show: "auto" },
+    );
+  }
+  const press = (key: string) => {
+    const run = e.run;
+    if (key === "start" && e.name !== null) a.start(e.name);
+    else if (key === "restart" && e.name !== null) a.restart(e.name);
+    else if (key === "stop" && e.name !== null) a.stop(run?.id ?? "", e.name);
+    else if (key === "edit") a.edit(e);
+    else if (key === "delete") a.askDelete(e);
+  };
+  const children: ElementNode[] = [el("ui-page-meta", {}, [stateBadge(e, w, now), ...meta(s, w, now)])];
+  if (items.length > 0) children.push(el("ui-page-toolbar", { label: w.t("actions.named", { name }), overflowLabel: w.t("moreActions"), items }, [], { press: ({ key }) => press(key) }));
+  return el("ui-page-header", { title: name }, children);
+}
+
+/** The facts under the name: the command, its folder, and the live or last run. */
+function meta(s: DetailState, w: Strings, now: number): Child[] {
+  const e = s.entry;
+  const facts: Child[] = [];
+  if (e.valid) {
+    const folder = e.cwd === null ? w.t("meta.workspace") : visible(e.cwd);
+    facts.push(el("ui-code", {}, [visible(e.line)]), el("ui-text", { size: "small" }, [w.t("meta.folder", { folder })]));
+  }
+  if (e.valid && e.needsOk) facts.push(el("ui-text", { size: "small", emphasis: "low" }, [approvalText(s, e, w, now)]));
+  else if (e.run) facts.push(...runFacts(e.run, w, now));
+  return facts;
+}
+
+/** Why the script waits for an OK, as one line. */
+function approvalText(s: DetailState, e: ValidScript, w: Strings, now: number): string {
+  if (e.savedBy) return savedByText(e.savedBy, w, now);
+  return e.allowed ? w.t("meta.changed", { path: s.path }) : w.t("meta.notWritten");
+}
+
+/** The facts of the live or last run, one line each. */
+function runFacts(run: Run, w: Strings, now: number): Child[] {
+  const small = (...children: Child[]) => el("ui-text", { size: "small" }, children);
+  const facts: Child[] = [small(w.t("meta.run", { id: run.id }))];
+  if (run.pid !== null) facts.push(small(w.t("meta.pid", { pid: String(run.pid) })));
+  facts.push(small(...durationText(run, w, now)));
+  if (run.exitCode !== null) facts.push(small(w.t("meta.exit", { code: String(run.exitCode) })));
+  facts.push(el("ui-text", { size: "small", emphasis: "low" }, [startedByText(run, w, now)]));
+  return facts;
+}
+
+function durationText(run: Run, w: Strings, now: number): Child[] {
+  if (isLive(run)) return [w.t("meta.runningFor"), " ", el("ui-time", { at: run.startedAt, mode: "duration", precision: "minute" })];
+  return [w.t("meta.took", { duration: w.duration((run.endedAt ?? now) - run.startedAt) })];
+}
+
+function startedByText(run: Run, w: Strings, now: number): string {
+  const when = w.when(run.startedAt, now);
+  if (run.owner !== "agent") return w.t("meta.byYou", { when });
+  return run.title ? w.t("meta.byAgentTitled", { when, title: run.title }) : w.t("meta.byAgent", { when });
+}
+
+/** "saved by an agent: <conversation>, <when>", each part when known. */
+function savedByText(by: SavedBy, w: Strings, now: number): string {
+  const who = by.title ? w.t("meta.savedByAgentTitled", { title: by.title }) : w.t("meta.savedByAgent");
+  return by.at === null ? who : w.t("meta.savedWhen", { who, when: w.when(by.at, now) });
+}
+
+function viewTabs(s: DetailState, a: DetailActions, w: Strings): ElementNode {
+  return el("ui-tabs", { label: w.t("views.label") }, [
+    el("ui-tab", { key: "run", label: w.t("views.run"), icon: "play", current: s.view === "run" }),
+    el("ui-tab", { key: "history", label: w.t("views.history"), icon: "clock", current: s.view === "history" }),
+  ], { select: ({ key }) => a.view(key === "history" ? "history" : "run") });
+}
+
+/**
+ * A command as it runs: the program, then each argument in a box of its own, so a quote or a
+ * space inside an argument never reads as two; an empty argument says so in words, and a
+ * character that would hide, move or break the text is written out ([`visible`]).
+ */
+export function wordsView(words: readonly string[], w: Strings): ElementNode {
+  const one = (word: string) => (word === "" ? el("ui-text", { size: "small", emphasis: "low" }, [w.t("ok.emptyWord")]) : el("ui-code", {}, [visible(word)]));
+  return el("ui-row", { gap: 1, wrap: true, align: "center" }, words.map(one));
+}
+
+/** The variables a script adds, each on a line of its own, written out where hidden. */
+function envView(env: EnvVar[], w: Strings): ElementNode {
+  if (env.length === 0) return el("ui-code", {}, [w.t("ok.none")]);
+  return el("ui-stack", { gap: 1 }, env.map(([n, v]) => el("ui-code", {}, [`${n}=${visible(v)}`])));
+}
+
+/** The exact command, folder and environment of a script never approved. */
+function exactLines(e: ValidScript, w: Strings): ElementNode {
+  const row = (field: string, value: Child, note?: string) =>
+    el("ui-kv-item", { label: field }, [el("ui-stack", { gap: 1 }, [value, ...(note ? [el("ui-text", { size: "small", emphasis: "low" }, [note])] : [])])]);
+  return el("ui-kv", { label: w.t("ok.diff") }, [
+    row(w.t("ok.command"), wordsView(e.words, w), w.t("ok.commandNote")),
+    row(w.t("ok.folder"), el("ui-code", {}, [e.cwd === null ? w.t("meta.workspace") : visible(e.cwd)])),
+    row(w.t("ok.env"), envView(e.env, w), e.env.length > 0 ? w.t("ok.envNote") : undefined),
+  ]);
+}
+
+const FIELD = { command: "ok.command", folder: "ok.folder", env: "ok.env" } as const;
+
+/** The old and new lines of a script changed since the person approved it. */
+function changedLines(before: Approved, e: ValidScript, w: Strings): ElementNode {
+  const mark = (c: Change) => {
+    if (c.kind === "same") return el("ui-text", {}, [" "]);
+    const removed = c.kind === "removed";
+    return el("ui-text", { tone: removed ? "danger" : "success", emphasis: "high" }, [w.t(removed ? "ok.removed" : "ok.added")]);
+  };
+  const rows = changes(before, e).map((c) =>
+    el("ui-table-row", {}, [mark(c), w.t(FIELD[c.field]), c.words ? wordsView(c.words, w) : el("ui-code", {}, [visible(c.value)])]),
+  );
+  return el("ui-table", { label: w.t("ok.diff"), columns: [{ label: w.t("ok.change") }, { label: w.t("ok.field") }, { label: w.t("ok.value") }] }, rows);
+}
+
+/** **Needs your OK**: what would run, what Allow does not cover, **Allow** and **Edit first**. */
+function needsOk(e: ValidScript, s: DetailState, a: DetailActions, w: Strings): ElementNode {
+  const title = e.allowed ? w.t("ok.changedTitle", { name: e.name }) : w.t("ok.newTitle", { name: e.name });
+  const byAgent = e.savedBy && (e.savedBy.title ? w.t("ok.agentTextTitled", { title: e.savedBy.title }) : w.t("ok.agentText"));
+  const text = byAgent || (e.allowed ? w.t("ok.changedText", { path: s.path }) : w.t("ok.newText"));
+  return el("ui-stack", { gap: 3 }, [
+    el("ui-heading", { level: 3 }, [title]),
+    el("ui-text", { size: "small" }, [text]),
+    e.allowed ? changedLines(e.allowed, e, w) : exactLines(e, w),
+    el("ui-panel", { tone: "warning" }, [el("ui-text", { size: "small" }, [w.t("ok.notCovered", { command: visible(e.line) })])]),
+    el("ui-row", { gap: 2, wrap: true }, [
+      el("ui-button", { tone: "primary", icon: "lock", disabled: s.busy }, [w.t("allow")], { press: () => a.allow(e) }),
+      el("ui-button", { emphasis: "low", disabled: s.busy }, [w.t("editFirst")], { press: () => a.edit(e) }),
+    ]),
+  ]);
+}
+
+function invalid(s: DetailState, w: Strings): ElementNode {
+  const e = s.entry;
+  const name = e.name ?? w.t("invalid.unnamed");
+  const problem = e.valid ? "" : e.problem;
+  return el("ui-panel", { tone: "danger" }, [
+    el("ui-text", { emphasis: "high" }, [w.t("invalid.title", { name })]),
+    el("ui-text", { size: "small" }, [w.t("invalid.text", { problem })]),
+    el("ui-text", { size: "small" }, [w.t("invalid.fix", { path: s.path })]),
+  ]);
+}
+
+function noteView(s: DetailState, a: DetailActions, w: Strings): Child[] {
+  const n = s.note;
+  const e = s.entry;
+  if (!n || e.name === null) return [];
+  const name = e.name;
+  const close = el("ui-icon-button", { icon: "x", label: w.t("dismiss"), size: "small" }, [], { press: () => a.dismissNote() });
+  if (n.kind === "allowed") {
+    return [el("ui-panel", { tone: "success" }, [el("ui-row", { gap: 2, align: "center", justify: "between" }, [el("ui-text", { size: "small" }, [w.t("ok.allowed", { name })]), close])])];
+  }
+  if (!isLive(e.run)) return [];
+  return [el("ui-panel", { tone: "primary" }, [
+    el("ui-row", { gap: 2, align: "center", justify: "between" }, [el("ui-text", { size: "small" }, [w.t("saved.running", { name })]), close]),
+    el("ui-row", {}, [el("ui-button", { size: "small", icon: "rotate-cw", disabled: s.busy }, [w.t("restart")], { press: () => a.restart(name) })]),
+  ])];
+}
+
+/** The run whose log the Run tab shows, or null when it shows something else. */
+export function loggedRun(s: Pick<DetailState, "entry" | "view">): Run | null {
+  const e = s.entry;
+  return s.view === "run" && e.valid && !e.needsOk ? e.run : null;
+}
+
+/**
+ * What the Run tab holds when it is not a log: why the script cannot run, Needs your OK, or a
+ * script never run. History is history.ts's.
+ */
+export function body(s: DetailState, a: DetailActions, w: Strings): ElementNode {
+  const e = s.entry;
+  if (!e.valid) return invalid(s, w);
+  if (e.needsOk) return needsOk(e, s, a, w);
+  return el("ui-empty", { title: w.t("run.neverTitle"), text: w.t("run.neverText", { line: visible(e.line), folder: e.cwd === null ? w.t("meta.workspace") : visible(e.cwd) }), icon: "play" });
+}
+
+/** A failed run in words, above its log, with its last error lines: each finds its line in the log. */
+function failure(s: DetailState, run: Run, a: DetailActions, w: Strings): ElementNode {
+  const name = s.entry.name ?? "";
+  const title = run.exitCode !== null ? w.t("failure.title", { name, code: String(run.exitCode) }) : w.t("failure.titleNoCode", { name });
+  const ended = run.endedAt ?? run.startedAt;
+  const lines = (s.tail ?? []).map((l) =>
+    el("ui-row", { gap: 2, align: "center" }, [
+      el("ui-icon-button", { icon: "search", label: w.t("failure.find"), size: "small" }, [], { press: () => a.find(findQuery(l.text)) }),
+      el("ui-text", { size: "small" }, [l.text]),
+    ]),
+  );
+  return el("ui-panel", { tone: "danger" }, [
+    el("ui-text", { emphasis: "high" }, [title]),
+    el("ui-text", { size: "small" }, [w.t("failure.when", { time: w.clock(ended), duration: w.duration(ended - run.startedAt) })]),
+    ...(lines.length > 0 ? [el("ui-stack", { gap: 1 }, [el("ui-text", { size: "small", emphasis: "low" }, [w.t("failure.lines")]), ...lines])] : []),
+    ...(s.tailProblem ? [el("ui-text", { size: "small", emphasis: "low" }, [w.t("failure.linesProblem", { reason: s.tailProblem })])] : []),
+  ]);
+}
+
+/** The note of Delete's confirmation for one script, `running` being 1 when it runs. */
+function oneNote(running: number, w: Strings): string {
+  return running > 0 ? w.t("delete.running") : w.t("delete.idle");
+}
+
+/** The note of Delete's confirmation for several scripts, `running` of them running. */
+function manyNote(running: number, w: Strings): string {
+  return running > 0 ? w.plural("deleteMany.running", running) : w.t("deleteMany.idle");
+}
+
+/** Delete's confirmation, for one script or several: what goes, and that a running script is stopped first. */
+export function deleteDialog(entries: readonly Entry[], path: string, a: Pick<DetailActions, "cancelDelete" | "confirmDelete">, w: Strings): ElementNode {
+  const names = entries.map((e) => e.name ?? "");
+  const running = entries.filter((e) => isLive(e.run)).length;
+  const name = names[0] ?? "";
+  const one = entries.length === 1;
+  const note = one ? oneNote(running, w) : manyNote(running, w);
+  return el(
+    "ui-confirm",
+    {
+      open: true,
+      title: one ? w.t("delete.title", { name }) : w.plural("deleteMany.title", entries.length),
+      text: one ? w.t("delete.text", { name, path }) : w.t("deleteMany.text", { names: w.list(names), path }),
+      confirmLabel: w.t(running > 0 ? "delete.confirmRunning" : "delete.confirm"),
+      cancelLabel: w.t("cancel"),
+      tone: "danger",
+    },
+    [el("ui-text", { size: "small", emphasis: "low" }, [note])],
+    { confirm: () => a.confirmDelete(), close: () => a.cancelDelete() },
+  );
+}
+
+/**
+ * The selected script's right side above what Run or History holds: the header, then `notes`
+ * (what the tab says of a failed action), the tabs and a failure.
+ */
+export function detail(s: DetailState, a: DetailActions, w: Strings, now: number, notes: ElementNode[] = []): ElementNode {
+  const shown = shownOf(s.entry);
+  const run = loggedRun(s);
+  const warn = (text: string) => el("ui-text", { size: "small", tone: "warning" }, [text]);
+  const body: Child[] = [
+    ...noteView(s, a, w),
+    ...(s.runsProblem ? [warn(w.t("runsProblem", { reason: s.runsProblem }))] : []),
+    ...(shown === "invalid" ? [] : [viewTabs(s, a, w)]),
+    ...(run?.state === "failed" ? [failure(s, run, a, w)] : []),
+    ...(run && s.logProblem ? [warn(s.logProblem)] : []),
+  ];
+  return el("ui-stack", { gap: 0 }, [head(s, a, w, now), ...notes, ...(body.length > 0 ? [el("ui-stack", { gap: 3, pad: 4 }, body)] : [])]);
+}

@@ -1,0 +1,147 @@
+// The open files of the Files tab: their tabs (tabList.ts, drawn by editorTabs.ts), and closing
+// them (wiki: Files plugin › The tab, the editor tab menu). The current tab is the file in the
+// address; this class is told what the address shows (`shown`) and asks the tab to show another
+// file (`hooks.show`), which navigates as opening a file does.
+//
+// Closing: a tab without unsaved edits goes at once (its document was closed when the pane left
+// it, or is closed when the pane leaves it now). A tab with unsaved edits is shown first, so its
+// editor is there to save or drop the buffer, then the dialog "Save changes to <name>?" asks:
+// Save (closed once saved; a refused save keeps it open), Don't save (the buffer is dropped), or
+// Cancel (nothing more is closed). Closing several asks for each unsaved one in turn.
+
+import { moved, nameOf } from "./address.ts";
+import type { SaveDialog } from "./dialogs.ts";
+import { EditorTabs } from "./editorTabs.ts";
+import type { Strings } from "./strings.ts";
+import { TabList } from "./tabList.ts";
+import type { ViewMemory } from "./viewState.ts";
+
+/** What closing needs of the file pane (filePane.ts). */
+export interface ClosingPane {
+  dirty: ReadonlySet<string>;
+  isReadOnly(path: string): boolean;
+  /** Saves the file shown; true once on disk, false when refused or failed. */
+  saveNow(): Promise<boolean>;
+  /** Drops the unsaved edits of the file shown; its tab closes next. */
+  discard(): void;
+}
+
+export interface OpenFilesHooks {
+  strings(): Strings;
+  pane: ClosingPane;
+  dialog: SaveDialog;
+  /** Where each open file was looked at: forgotten when its tab closes. */
+  views: ViewMemory;
+  /** Shows `path` (null: none) as the current file, in the address too (`replace`: no new entry). */
+  show(path: string | null, replace: boolean): Promise<void>;
+}
+
+export class OpenFiles {
+  readonly tabs = new TabList();
+  readonly strip: EditorTabs;
+  private readonly hooks: OpenFilesHooks;
+  /** A close in progress: another waits for it, so two dialogs never overlap. */
+  private closing: Promise<void> = Promise.resolve();
+
+  constructor(hooks: OpenFilesHooks) {
+    this.hooks = hooks;
+    this.strip = new EditorTabs(this.tabs, {
+      strings: hooks.strings,
+      dirty: (path) => hooks.pane.dirty.has(path),
+      readOnly: (path) => hooks.pane.isReadOnly(path),
+      select: (path) => void this.select(path),
+      close: (path) => void this.close([path]),
+    });
+  }
+
+  /** The address shows `path` (null: no file): its tab opens, or becomes current. */
+  shown(path: string | null): void {
+    if (path === null) this.tabs.setCurrent(null);
+    else this.tabs.open(path);
+    this.strip.sync();
+  }
+
+  /** `path` turned out to be a folder: it has no tab. */
+  notAFile(path: string): void {
+    this.tabs.close(path);
+    this.hooks.views.forget(path);
+    this.tabs.setCurrent(null);
+    this.strip.sync();
+  }
+
+  /** A mark changed (unsaved, read-only). */
+  marks(): void {
+    this.strip.sync();
+  }
+
+  renamed(from: string, to: string): void {
+    this.tabs.renamed(from, to);
+    this.hooks.views.renamed(from, to);
+    this.strip.renamed((p) => moved(p, from, to));
+    this.strip.sync();
+  }
+
+  /** The current file, then the next or previous tab (`step` 1 or -1), round the end. */
+  async cycle(step: 1 | -1): Promise<void> {
+    const all = this.tabs.paths;
+    const now = this.tabs.current;
+    if (all.length === 0) return;
+    let i = 0;
+    if (now !== null) i = all.indexOf(now);
+    else if (step === 1) i = -1;
+    const next = all[(i + step + all.length) % all.length];
+    if (next !== undefined) await this.select(next);
+  }
+
+  async select(path: string): Promise<void> {
+    if (path !== this.tabs.current && this.tabs.has(path)) await this.hooks.show(path, false);
+  }
+
+  /** Closes the tabs of `paths` (asking for unsaved ones); `keep` is current after, when still open. */
+  close(paths: readonly string[], keep?: string): Promise<void> {
+    const run = this.closing.then(() => this.closeNow(paths, keep));
+    this.closing = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Saves `path`'s edits, showing its tab first. */
+  async save(path: string): Promise<void> {
+    if (!this.hooks.pane.dirty.has(path)) return;
+    if (path !== this.tabs.current) await this.hooks.show(path, false);
+    await this.hooks.pane.saveNow();
+  }
+
+  private async closeNow(paths: readonly string[], keep?: string): Promise<void> {
+    const before = this.tabs.current;
+    const going = paths.filter((p) => this.tabs.has(p));
+    for (const path of going) {
+      if (this.hooks.pane.dirty.has(path) && !(await this.settle(path))) {
+        // Cancelled, or the save was refused: back to the file shown before, when it stays open.
+        if (before !== null && before !== this.tabs.current && this.tabs.has(before)) await this.hooks.show(before, true);
+        return;
+      }
+    }
+    const shownNow = this.tabs.current;
+    for (const path of going) {
+      this.tabs.close(path);
+      this.hooks.views.forget(path);
+    }
+    const stays = [keep, before].find((p) => p !== undefined && p !== null && this.tabs.has(p));
+    if (stays !== undefined) this.tabs.setCurrent(stays);
+    this.strip.sync();
+    if (this.tabs.current !== shownNow) await this.hooks.show(this.tabs.current, true);
+  }
+
+  /** Shows `path`, asks about its unsaved edits, and saves or drops them; false to stop closing. */
+  private async settle(path: string): Promise<boolean> {
+    if (path !== this.tabs.current) await this.hooks.show(path, true);
+    if (this.tabs.current !== path) return false;
+    const choice = await this.hooks.dialog.ask(nameOf(path));
+    if (choice === "cancel") return false;
+    if (choice === "discard") {
+      this.hooks.pane.discard();
+      return true;
+    }
+    return this.hooks.pane.saveNow();
+  }
+}

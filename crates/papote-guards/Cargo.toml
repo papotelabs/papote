@@ -1,0 +1,16 @@
+[package]
+name = "papote-guards"
+description = "Architecture checks run by `cargo test`: no IO crates in papote-core, no raw process spawns, the 500-line cap."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
+# A crate folder for the fixture of the test-binary check.
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,39 @@
+version: 2
+updates:
+  # cooldown: wait a week after a release before proposing it, so a hijacked version is
+  # usually caught and yanked first (pnpm-workspace.yaml's minimumReleaseAge does the same
+  # for installs).
+  # groups: one pull request per ecosystem and run, not one per dependency: each pull request
+  # runs the whole Windows CI, and twenty of them used up a month of the private repository's
+  # free minutes.
+  - package-ecosystem: cargo
+    directories:
+      - "/"
+      - "/plugins/*/backend"
+      - "/plugins/shared/*"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ["*"]
+  # The workflows pin actions to commit SHAs; Dependabot updates the SHA and its version comment.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

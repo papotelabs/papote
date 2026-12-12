@@ -1,0 +1,37 @@
+[package]
+name = "papote-browser"
+description = "The core browser service of the Browser plugin: finds a Chromium-based browser, starts it headless on Papote's one profile with its debugging channel on a pipe, and stops it when idle."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The `browser.*` family it answers (types, the `BrowserSource` port). No IO in it.
+papote-core.workspace = true
+papote-process.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# A screenshot arrives from the browser as base64; it is decoded to be checked and saved.
+base64.workspace = true
+# Hosts and origins read as the browser reads them (the local-host rule, the `localStorage` origin).
+url.workspace = true
+# `net`: the names agents' pages reach are resolved before their requests go.
+tokio = { workspace = true, features = ["rt", "io-util", "sync", "time", "fs", "macros", "net"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = { workspace = true }
+
+[dev-dependencies]
+# Decodes the screenshot answers of the tests.
+base64.workspace = true
+# Decodes the screenshots the tests take, to look at their pixels.
+png.workspace = true
+tempfile = { workspace = true }
+# `net`: the pages test serves its own page on 127.0.0.1.
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "time", "net"] }
+
+[lints]
+workspace = true

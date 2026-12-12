@@ -1,0 +1,89 @@
+//! Papote's core: the domain, the agent loop (the Engine) and the ports it talks through.
+//!
+//! No IO here. Storage ([`store::Store`]), model providers ([`provider::Provider`] and its three
+//! layers), time ([`time::Clock`]), ids ([`ids::IdGen`]) and publishing ([`view::EventSink`]) are
+//! traits, implemented by adapter crates and faked in tests (feature `fakes`); so are plugins
+//! ([`plugin::PluginHost`]).
+
+pub mod add_plugin_source;
+pub mod agent_default;
+pub mod agent_file;
+pub mod agents;
+pub mod agents_tool;
+pub mod approval_levels;
+pub mod ask;
+pub mod attachment;
+pub mod boot;
+pub mod call_agent;
+pub mod card;
+pub mod card_answer;
+pub mod card_text;
+pub mod choice;
+pub mod claude_limits;
+pub mod command;
+pub mod confirm;
+pub mod conflict;
+pub mod conversation;
+pub mod create_workspace;
+pub(crate) mod defuse;
+pub mod delete_workspace;
+pub mod engine;
+pub mod experimental;
+pub mod export;
+pub mod feedback;
+pub mod find_place;
+pub mod find_place_plugins;
+pub mod general;
+pub mod history;
+pub mod housekeeping;
+pub mod ids;
+pub mod instructions;
+pub mod keymap;
+pub mod learn;
+pub mod link;
+pub mod link_mcp;
+pub mod message;
+pub mod not_found;
+pub mod notification;
+pub mod notify;
+pub mod outside;
+pub mod permission_items;
+pub mod permission_outcome;
+pub mod permission_tools;
+pub mod places;
+pub mod plugin;
+pub(crate) mod present;
+pub mod presets;
+pub mod process_owners;
+pub mod propose;
+pub mod provider;
+pub mod provider_list;
+pub mod provider_pick;
+pub mod providers;
+pub mod release_repositories;
+pub mod request_restart;
+pub mod restart_plugin;
+pub mod search_plugins;
+pub mod secret_store;
+pub mod secret_text;
+pub mod settings_tool;
+pub mod show_link;
+pub mod show_secret;
+pub mod slug;
+pub mod store;
+pub(crate) mod text_file;
+pub mod tiers;
+pub mod time;
+pub mod tools;
+pub mod turn_ended;
+pub mod view;
+pub mod window_console;
+pub mod window_console_tool;
+pub mod workspace_avatar;
+pub mod workspace_entry;
+
+#[cfg(any(test, feature = "fakes"))]
+pub mod fakes;
+
+/// Version of the API between the shell and the backend; `hello` compares it.
+pub const API_VERSION: u32 = 1;

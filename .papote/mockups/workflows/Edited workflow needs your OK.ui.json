@@ -1,0 +1,206 @@
+{
+  "width": 1280,
+  "root": { "tag": "ui-splitter", "props": { "label": "Resize the workflows pane", "value": 22 }, "children": [
+    { "tag": "ui-stack", "props": { "gap": 2, "pad": 3 }, "children": [
+      { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+        { "tag": "ui-heading", "props": { "level": 2 }, "children": ["Workflows"] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Workflows"] }
+      ] },
+      { "tag": "ui-row", "props": { "gap": 1 }, "children": [
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "high" }, "children": ["This repository"] },
+        { "tag": "ui-badge", "children": ["5"] }
+      ] },
+      { "tag": "ui-stack", "props": { "gap": 0, "padInline": 2, "padBlock": 1 }, "children": [
+        { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+          { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Nightly triage"] },
+          { "tag": "ui-text", "props": { "size": "small", "tone": "danger" }, "children": ["✕ tests · 09:12"] }
+        ] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["⏲ Weekdays 09:00"] }
+      ] },
+      { "tag": "ui-stack", "props": { "gap": 0, "padInline": 2, "padBlock": 1 }, "children": [
+        { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+          { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Fix a failed build"] },
+          { "tag": "ui-text", "props": { "size": "small", "tone": "success" }, "children": ["✓ yesterday"] }
+        ] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["⚡ On build failed"] }
+      ] },
+      { "tag": "ui-stack", "props": { "gap": 0, "padInline": 2, "padBlock": 1 }, "children": [
+        { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+          { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Review on commit"] },
+          { "tag": "ui-text", "props": { "size": "small", "tone": "success" }, "children": ["✓ 10:20"] }
+        ] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["⑂ On commit to main"] }
+      ] },
+      { "tag": "ui-stack", "props": { "gap": 0, "padInline": 2, "padBlock": 1 }, "children": [
+        { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+          { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Release notes"] },
+          { "tag": "ui-text", "props": { "size": "small", "tone": "success" }, "children": ["✓ 1 Dec"] }
+        ] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["▶ By hand · 2 inputs"] }
+      ] },
+      { "tag": "ui-panel", "props": { "label": "Weekly deps check (open)", "tone": "warning" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 1, "padInline": 2, "padBlock": 1 }, "children": [
+          { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Weekly deps check"] },
+          { "tag": "ui-row", "props": { "gap": 1 }, "children": [
+            { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["⏲ Mondays 09:00"] },
+            { "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["held"] }
+          ] },
+          { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+            { "tag": "ui-badge", "props": { "tone": "warning", "icon": "pause" }, "children": ["Needs your OK"] },
+            { "tag": "ui-button", "props": { "size": "small" }, "children": ["Allow"] }
+          ] }
+        ] }
+      ] },
+      { "tag": "ui-divider" },
+      { "tag": "ui-row", "props": { "gap": 2, "wrap": true }, "children": [
+        { "tag": "ui-button", "props": { "size": "small", "icon": "plus" }, "children": ["New workflow"] },
+        { "tag": "ui-button", "props": { "size": "small", "emphasis": "low", "icon": "sparkles" }, "children": ["Ask for one"] }
+      ] }
+    ] },
+    { "tag": "ui-stack", "props": { "gap": 3, "pad": 3 }, "children": [
+      { "tag": "ui-row", "props": { "justify": "between", "wrap": true, "gap": 2 }, "children": [
+        { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+          { "tag": "ui-heading", "props": { "level": 1 }, "children": ["Weekly deps check"] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [{ "tag": "ui-code", "children": ["deps-check.json"] }] },
+          { "tag": "ui-badge", "props": { "tone": "warning", "icon": "pause" }, "children": ["Needs your OK"] },
+          { "tag": "ui-chip", "props": { "size": "small", "icon": "clock", "label": "Mondays 09:00 · held", "dashed": true, "tone": "warning" } }
+        ] },
+        { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+          { "tag": "ui-segmented", "props": { "label": "View", "value": "steps", "options": [
+            { "value": "steps", "label": "Steps" },
+            { "value": "runs", "label": "Runs" }
+          ] } },
+          { "tag": "ui-button", "props": { "size": "small", "icon": "play" }, "children": ["Start"] },
+          { "tag": "ui-button", "props": { "size": "small", "tone": "primary", "icon": "check" }, "children": ["Allow"] }
+        ] }
+      ] },
+      { "tag": "ui-panel", "props": { "label": "Needs your OK", "tone": "warning" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 2, "pad": 3 }, "children": [
+          { "tag": "ui-heading", "props": { "level": 4 }, "children": ["⚠ Changed outside Papote: needs your OK"] },
+          { "tag": "ui-text", "props": { "size": "small" }, "children": [
+            { "tag": "ui-code", "children": [".papote/workflows/deps-check.json"] }, " changed on disk at 10:14, by a ", { "tag": "ui-code", "children": ["git pull"] }, " (commit ", { "tag": "ui-code", "children": ["9e3b07f"] }, ", Marc Ollier). ",
+            { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Schedules and events wait until you allow it."] }, " Start by hand still runs it once, as it is now."
+          ] },
+          { "tag": "ui-text", "props": { "size": "small" }, "children": [
+            "This edit adds a command that changes your files, ", { "tag": "ui-code", "children": ["pnpm update --latest"] }, ", and a call to ", { "tag": "ui-code", "children": ["hooks.slack.com"] }, "."
+          ] },
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-button", "props": { "size": "small", "tone": "primary", "icon": "check" }, "children": ["Allow"] },
+            { "tag": "ui-button", "props": { "size": "small", "icon": "git-compare" }, "children": ["Show the change"] },
+            { "tag": "ui-button", "props": { "size": "small", "emphasis": "low", "icon": "file-text" }, "children": ["Open the file"] }
+          ] }
+        ] }
+      ] },
+      { "tag": "ui-splitter", "props": { "label": "Resize the steps and the change", "value": 56 }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 2 }, "children": [
+          { "tag": "ui-panel", "props": { "label": "Triggers, held" }, "children": [
+            { "tag": "ui-stack", "props": { "gap": 1, "pad": 3 }, "children": [
+              { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+                { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+                  { "tag": "ui-badge", "props": { "icon": "zap" }, "children": ["Triggers"] },
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Mondays at 09:00"] },
+                  { "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["held"] }
+                ] },
+                { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["or Start by hand"] }
+              ] },
+              { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [
+                { "tag": "ui-code", "children": ["0 9 * * 1"] }, " · waits until you allow it; Monday 14 Dec will not start otherwise"
+              ] }
+            ] }
+          ] },
+          { "tag": "ui-panel", "props": { "label": "Step 1, Command" }, "children": [
+            { "tag": "ui-stack", "props": { "gap": 1, "pad": 3 }, "children": [
+              { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+                { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+                  { "tag": "ui-badge", "props": { "tone": "primary" }, "children": ["1"] },
+                  { "tag": "ui-badge", "props": { "icon": "terminal" }, "children": ["Command"] },
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": [{ "tag": "ui-code", "children": ["pnpm outdated --json"] }] }
+                ] },
+                { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["id ", { "tag": "ui-code", "children": ["outdated"] }] }
+              ] },
+              { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Output: exit code, last 40 lines · on error: continue"] }
+            ] }
+          ] },
+          { "tag": "ui-panel", "props": { "label": "Step 2, Command, new in this edit", "tone": "warning" }, "children": [
+            { "tag": "ui-stack", "props": { "gap": 1, "pad": 3 }, "children": [
+              { "tag": "ui-text", "props": { "size": "small", "tone": "primary" }, "children": ["if ", { "tag": "ui-code", "children": ["inputs.apply == 'yes'"] }] },
+              { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+                { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+                  { "tag": "ui-badge", "props": { "tone": "primary" }, "children": ["2"] },
+                  { "tag": "ui-badge", "props": { "icon": "terminal" }, "children": ["Command"] },
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": [{ "tag": "ui-code", "children": ["pnpm update --latest"] }] },
+                  { "tag": "ui-badge", "props": { "tone": "warning", "icon": "plus" }, "children": ["new in this edit"] }
+                ] },
+                { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["id ", { "tag": "ui-code", "children": ["update"] }] }
+              ] },
+              { "tag": "ui-text", "props": { "size": "small" }, "children": ["Changes ", { "tag": "ui-code", "children": ["package.json"] }, " and the lockfile in the folder it runs in."] },
+              { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["on error: stop"] }
+            ] }
+          ] },
+          { "tag": "ui-panel", "props": { "label": "Step 3, Agent" }, "children": [
+            { "tag": "ui-stack", "props": { "gap": 1, "pad": 3 }, "children": [
+              { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+                { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+                  { "tag": "ui-badge", "props": { "tone": "primary" }, "children": ["3"] },
+                  { "tag": "ui-badge", "props": { "icon": "bot" }, "children": ["Agent"] },
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Assistant"] }
+                ] },
+                { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["id ", { "tag": "ui-code", "children": ["review"] }] }
+              ] },
+              { "tag": "ui-text", "props": { "size": "small" }, "children": ["“List the updates worth taking this week, and any with breaking changes.”"] },
+              { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Output: its last message, and a link to the conversation"] }
+            ] }
+          ] },
+          { "tag": "ui-panel", "props": { "label": "Step 4, HTTP, new in this edit", "tone": "warning" }, "children": [
+            { "tag": "ui-stack", "props": { "gap": 1, "pad": 3 }, "children": [
+              { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+                { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+                  { "tag": "ui-badge", "props": { "tone": "primary" }, "children": ["4"] },
+                  { "tag": "ui-badge", "props": { "icon": "globe" }, "children": ["HTTP"] },
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": [{ "tag": "ui-code", "children": ["POST hooks.slack.com/services/…"] }] },
+                  { "tag": "ui-badge", "props": { "tone": "warning", "icon": "plus" }, "children": ["new in this edit"] }
+                ] },
+                { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["id ", { "tag": "ui-code", "children": ["post"] }] }
+              ] },
+              { "tag": "ui-text", "props": { "size": "small" }, "children": ["Sends the review to #dev. The URL comes from your secret ", { "tag": "ui-code", "children": ["slack-dev-hook"] }, ", never shown."] },
+              { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["on error: continue"] }
+            ] }
+          ] }
+        ] },
+        { "tag": "ui-stack", "props": { "gap": 3 }, "children": [
+          { "tag": "ui-stack", "props": { "gap": 1 }, "children": [
+            { "tag": "ui-row", "props": { "gap": 1 }, "children": [
+              { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [{ "tag": "ui-code", "children": ["deps-check.json"] }, " · commit 9e3b07f ·"] },
+              { "tag": "ui-text", "props": { "size": "small", "tone": "success" }, "children": ["+10"] },
+              { "tag": "ui-text", "props": { "size": "small", "tone": "danger" }, "children": ["−0"] }
+            ] },
+            { "tag": "ui-markdown", "props": { "text": "```diff\n@@ \"steps\" @@\n   { \"id\": \"outdated\", \"kind\": \"command\",\n     \"program\": \"pnpm\", \"args\": [\"outdated\", \"--json\"],\n     \"onError\": \"continue\" },\n+  { \"id\": \"update\", \"kind\": \"command\",\n+    \"if\": \"inputs.apply == 'yes'\",\n+    \"program\": \"pnpm\", \"args\": [\"update\", \"--latest\"] },\n   { \"id\": \"review\", \"kind\": \"agent\", \"agent\": \"Assistant\", … },\n+  { \"id\": \"post\", \"kind\": \"http\",\n+    \"method\": \"POST\",\n+    \"url\": \"secret:slack-dev-hook\",\n+    \"body\": \"{{steps.review.output}}\",\n+    \"onError\": \"continue\" } ]\n```" } }
+          ] },
+          { "tag": "ui-panel", "props": { "label": "Recent runs" }, "children": [
+            { "tag": "ui-stack", "props": { "gap": 2, "pad": 3 }, "children": [
+              { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+                { "tag": "ui-heading", "props": { "level": 4 }, "children": ["Recent runs"] },
+                { "tag": "ui-link", "children": ["All runs"] }
+              ] },
+              { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+                { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Mon 7 Dec 09:00"] },
+                  { "tag": "ui-badge", "children": ["missed"] }
+                ] },
+                { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["missed 09:00 (Papote closed) · not run late"] }
+              ] },
+              { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+                { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Mon 30 Nov 09:00"] },
+                { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [{ "tag": "ui-text", "props": { "tone": "success" }, "children": ["✓ ended"] }, " · 4 updates listed"] }
+              ] },
+              { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+                { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Mon 23 Nov 09:00"] },
+                { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [{ "tag": "ui-text", "props": { "tone": "success" }, "children": ["✓ ended"] }, " · nothing to update"] }
+              ] }
+            ] }
+          ] }
+        ] }
+      ] }
+    ] }
+  ] }
+}

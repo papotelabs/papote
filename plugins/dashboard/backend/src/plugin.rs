@@ -1,0 +1,306 @@
+//! The protocol part that is the Dashboard's own, on `papote-plugin-sdk` (the SDK answers MCP's
+//! handshake, `tools/list`, errors and settings): the tab's handlers, the `shell.search`
+//! handler, the 13 tools and the notifications `slot.changed` and the settings'.
+//!
+//! Every change goes through [`Dashboard::change`]: read the file, check the version the caller
+//! read (when it gave one), apply, write, then tell every running view `changed { version }`
+//! through the [`Outbox`], which the component sends after each answer.
+
+use crate::model::{self, Book};
+use crate::ops::{self, Limits};
+use crate::slot_list::SlotList;
+use crate::store::{self, Loaded, Store};
+use crate::tools;
+use papote_plugin_sdk::{Args, Outbox, Plugin, RpcError, ToolCall, ToolResult};
+use serde_json::{Value, json};
+
+/// The slot this plugin offers.
+pub const SLOT: &str = "dashboard.panel";
+
+/// The core's `slot.list` (`papote:plugin/slots`.`contributions` in the component).
+pub trait Slots {
+    fn list(&mut self, slot: &str) -> Result<Value, String>;
+}
+
+/// No core: lists nothing (a native test that gives none).
+pub struct NoCore;
+
+impl Slots for NoCore {
+    fn list(&mut self, _slot: &str) -> Result<Value, String> {
+        Ok(json!({ "contributions": [], "unavailable": [], "errors": [], "plugins": [{ "id": model::OWN, "name": "Dashboard" }], "withheld": [] }))
+    }
+}
+
+/// Why a change was not made.
+#[derive(Debug, PartialEq)]
+pub enum Refused {
+    /// The file changed since the caller read it: its version now.
+    Conflict(String),
+    /// One sentence for the person or the model.
+    Failed(String),
+}
+
+pub struct Dashboard {
+    pub store: Store,
+    pub limits: Limits,
+    pub slots: Box<dyn Slots>,
+}
+
+impl Dashboard {
+    pub fn new(store: Store, slots: Box<dyn Slots>) -> Dashboard {
+        Dashboard {
+            store,
+            limits: Limits::default(),
+            slots,
+        }
+    }
+
+    /// Reads the file, applies `f`, writes it and tells the views. `expect`: the version the caller
+    /// read, refused when the file is no longer that.
+    pub fn change<T>(
+        &mut self,
+        out: &mut Outbox,
+        expect: Option<&str>,
+        f: impl FnOnce(&mut Book, &Limits) -> Result<T, String>,
+    ) -> Result<(T, String), Refused> {
+        let loaded = self.store.load().map_err(Refused::Failed)?;
+        if let Some(v) = expect
+            && v != loaded.version()
+        {
+            return Err(Refused::Conflict(loaded.version().to_owned()));
+        }
+        let mut book = match loaded {
+            Loaded::Missing => Book::first(),
+            Loaded::Read { book, .. } => book,
+            Loaded::Unreadable { reason, .. } => {
+                return Err(Refused::Failed(format!(
+                    "Could not read this workspace's dashboards: .papote/dashboard/dashboards.json: {reason}. Nothing is saved over it."
+                )));
+            }
+        };
+        let result = f(&mut book, &self.limits).map_err(Refused::Failed)?;
+        // Never write what the reader would refuse (its size cap, then its parser): that would
+        // make every dashboard read-only.
+        let text = model::to_text(&book);
+        if store::too_large(text.len()) {
+            return Err(Refused::Failed(
+                "This change would make the dashboards file larger than 1 MiB, the most it can read back: nothing is saved. Remove panels, notes or todos first.".into(),
+            ));
+        }
+        if let Err(why) = model::parse(&text) {
+            return Err(Refused::Failed(format!(
+                "This change would make the dashboards file unreadable ({why:?}): nothing is saved."
+            )));
+        }
+        let version = self.store.save(&text).map_err(Refused::Failed)?;
+        out.event("changed", json!({ "version": version }));
+        Ok((result, version))
+    }
+
+    /// A write's result with the file's new version: `{ …result, version }` for an object,
+    /// `{ result, version }` for anything else. Handlers and tools both answer this way.
+    fn with_version(result: Value, version: String) -> Value {
+        match result {
+            Value::Object(mut o) => {
+                o.insert("version".into(), json!(version));
+                Value::Object(o)
+            }
+            other => json!({ "result": other, "version": version }),
+        }
+    }
+
+    /// The answer of a handler that changed the file: `{ version, …out }`, or `{ conflict }`.
+    fn answer(r: Result<(Value, String), Refused>) -> Result<Value, String> {
+        match r {
+            Ok((result, version)) => Ok(Self::with_version(result, version)),
+            Err(Refused::Conflict(version)) => Ok(json!({ "conflict": { "version": version } })),
+            Err(Refused::Failed(why)) => Err(why),
+        }
+    }
+
+    /// Runs a handler; `None` for a name that is none.
+    fn call_handler(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Option<Result<Value, String>> {
+        let args = Args::new(params);
+        let r = match method {
+            "dashboards.read" => args.only(&[]).and_then(|()| self.read()),
+            "contributions.list" => args.only(&[]).and_then(|()| self.slots.list(SLOT)),
+            "dashboard.save" => (|| {
+                args.only(&["version", "dashboard"])?;
+                let expect = args.string("version")?;
+                let d = model::parse_dashboard(args.get("dashboard").ok_or("dashboard is required")?)?;
+                Self::answer(self.change(out, Some(expect), |b, l| ops::save_dashboard(b, d, l).map(|()| json!({}))))
+            })(),
+            "dashboard.create" => (|| {
+                args.only(&["version", "name", "icon"])?;
+                let expect = args.string("version")?;
+                let (name, icon) = (args.opt_string("name")?, args.opt_string("icon")?);
+                Self::answer(self.change(out, Some(expect), |b, l| {
+                    ops::create_dashboard(b, name, icon, l).map(|d| json!({ "id": d.id, "name": d.name }))
+                }))
+            })(),
+            "dashboard.delete" => (|| {
+                args.only(&["version", "id"])?;
+                let (expect, id) = (args.string("version")?, args.string("id")?);
+                Self::answer(self.change(out, Some(expect), |b, _| {
+                    ops::delete_dashboard(b, id).map(|(p, t)| json!({ "deletedPanels": p, "deletedTodoItems": t }))
+                }))
+            })(),
+            "dashboards.order" => (|| {
+                args.only(&["version", "ids"])?;
+                let expect = args.string("version")?;
+                let ids: Vec<String> = args
+                    .get("ids")
+                    .and_then(Value::as_array)
+                    .ok_or("ids is a list")?
+                    .iter()
+                    .map(|v| v.as_str().map(str::to_owned).ok_or("ids is a list of dashboard ids"))
+                    .collect::<Result<_, _>>()?;
+                Self::answer(self.change(out, Some(expect), |b, _| ops::order_dashboards(b, &ids).map(|()| json!({}))))
+            })(),
+            "todo.add" | "todo.set" | "todo.remove" | "todo.clear-done" => self.todo(method, args, out),
+            "search" => self.search(args),
+            _ => return None,
+        };
+        Some(r)
+    }
+
+    /// `dashboards.read`: the file as the view needs it.
+    fn read(&mut self) -> Result<Value, String> {
+        let limits = self.limits.to_value();
+        Ok(match self.store.load()? {
+            Loaded::Missing => json!({ "state": "missing", "version": "", "dashboards": model::book_value(&Book::first())["dashboards"], "limits": limits }),
+            Loaded::Read { book, version } => {
+                json!({ "state": "ok", "version": version, "dashboards": model::book_value(&book)["dashboards"], "limits": limits })
+            }
+            Loaded::Unreadable { reason, version } => {
+                json!({ "state": "unreadable", "version": version, "reason": reason, "dashboards": [], "limits": limits })
+            }
+        })
+    }
+
+    /// The todo operations: applied to the file as it is now, no version (wiki: › Todos).
+    fn todo(&mut self, method: &str, args: Args, out: &mut Outbox) -> Result<Value, String> {
+        let instance = args.string("instance")?;
+        let r = match method {
+            "todo.add" => {
+                args.only(&["instance", "text"])?;
+                let text = args.string("text")?;
+                self.change(out, None, |b, l| ops::todo_add(b, instance, text, l).map(|item| json!({ "item": item })))
+            }
+            "todo.set" => {
+                args.only(&["instance", "todo", "done"])?;
+                let (todo, done) = (args.string("todo")?, args.opt_bool("done")?.ok_or("done is required")?);
+                self.change(out, None, |b, _| ops::todo_check(b, instance, todo, done))
+            }
+            "todo.remove" => {
+                args.only(&["instance", "todo"])?;
+                let todo = args.string("todo")?;
+                self.change(out, None, |b, _| ops::todo_remove(b, instance, todo).map(|()| json!({})))
+            }
+            _ => {
+                args.only(&["instance"])?;
+                self.change(out, None, |b, _| ops::todo_clear_done(b, instance).map(|n| json!({ "cleared": n })))
+            }
+        };
+        Self::answer(r)
+    }
+
+    /// `search`, the `shell.search` provider: the dashboards whose name holds the query.
+    fn search(&mut self, args: Args) -> Result<Value, String> {
+        args.only(&["workspace", "query", "seq", "limit", "context", "locale"])?;
+        let ws = args.string("workspace")?;
+        let query = args.string("query")?.trim().to_lowercase();
+        let seq = args.get("seq").cloned().unwrap_or(Value::Null);
+        let group = crate::words::words(args.opt_string("locale")?).dashboards_group;
+        let limit = args.opt_int("limit", 1..=100)?.unwrap_or(8) as usize;
+        let book = match self.store.load() {
+            Ok(Loaded::Read { book, .. }) => book,
+            Ok(Loaded::Missing) => Book::first(),
+            _ => return Ok(json!({ "seq": seq, "results": [] })),
+        };
+        let results: Vec<Value> = book
+            .dashboards
+            .iter()
+            .filter(|d| !query.is_empty() && d.name.to_lowercase().contains(&query))
+            .take(limit)
+            .map(|d| {
+                let score = if d.name.to_lowercase().starts_with(&query) { 0.9 } else { 0.6 };
+                json!({ "id": d.id, "group": group, "title": d.name, "icon": d.icon, "action": { "route": format!("/w/{ws}/dashboard/{}", d.id) }, "score": score })
+            })
+            .collect();
+        Ok(json!({ "seq": seq, "results": results }))
+    }
+
+    /// One tool: a failure is a result with `isError` (the SDK's), whatever the text.
+    fn run_tool(&mut self, name: &str, args: Args, out: &mut Outbox) -> Result<Value, String> {
+        if tools::writes(name) {
+            self.write_tool(name, args, out)
+        } else if tools::reads(name) {
+            self.read_tool(name, args)
+        } else {
+            Err(format!("Unknown tool {name}."))
+        }
+    }
+
+    fn read_tool(&mut self, name: &str, args: Args) -> Result<Value, String> {
+        match self.store.load()? {
+            Loaded::Missing => tools::read(name, &Book::first(), "", args),
+            Loaded::Read { book, version } => tools::read(name, &book, &version, args),
+            Loaded::Unreadable { reason, .. } => Err(format!(
+                "This workspace's dashboards cannot be read: .papote/dashboard/dashboards.json: {reason}."
+            )),
+        }
+    }
+
+    fn write_tool(&mut self, name: &str, args: Args, out: &mut Outbox) -> Result<Value, String> {
+        let expect = tools::expected(name, args)?;
+        // A lent panel is checked against `slot.list` before the file is read.
+        let lent = name == "add_panel" && args.opt_string("plugin")?.is_some_and(|p| p != model::OWN);
+        let listed = if lent { Some(SlotList::parse(&self.slots.list(SLOT)?)) } else { None };
+        let lookup = |plugin: &str, panel: &str| {
+            listed
+                .as_ref()
+                .ok_or_else(|| "slot.list was not asked".to_owned())
+                .and_then(|l| l.offer(plugin, panel))
+        };
+        match self.change(out, expect, |b, l| tools::write(name, b, args, l, &lookup)) {
+            Ok((result, version)) => Ok(Self::with_version(result, version)),
+            Err(Refused::Conflict(now)) => Err(format!(
+                "The dashboards changed since you read them (version now {now}): read again with get_dashboard and retry."
+            )),
+            Err(Refused::Failed(why)) => Err(why),
+        }
+    }
+}
+
+impl Plugin for Dashboard {
+    const NAME: &'static str = "dashboard";
+    const VERSION: &'static str = env!("CARGO_PKG_VERSION");
+    const SETTINGS: bool = true;
+
+    fn tools(&self) -> Value {
+        tools::tools()
+    }
+
+    fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
+        self.run_tool(call.name, Args::new(call.arguments), out).map(|v| ToolResult::json(&v))
+    }
+
+    fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
+        Ok(self.call_handler(method, params, out).ok_or_else(|| RpcError::no_method(method))??)
+    }
+
+    fn notification(&mut self, method: &str, params: &Value, out: &mut Outbox) {
+        if method == "slot.changed" && params["slot"] == SLOT {
+            out.event("contributions", json!({ "slot": SLOT }));
+        }
+    }
+
+    fn settings(&mut self, values: &Value, out: &mut Outbox) {
+        let before = self.limits.clone();
+        self.limits.apply(values);
+        if before != self.limits {
+            out.event("limits", self.limits.to_value());
+        }
+    }
+}

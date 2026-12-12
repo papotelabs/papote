@@ -1,0 +1,136 @@
+# Security scans, each uploading SARIF to code scanning so its findings show in the Security tab
+# (as the Security plugin runs them locally). The scans report; they do not fail the run.
+#
+# - semgrep:  Semgrep's registry rules (p/default) over the sources, honouring .semgrepignore, in
+#             the official image pinned by digest.
+# - trivy:    Trivy over the checkout: vulnerable dependencies in the lockfiles (Cargo.lock,
+#             pnpm-lock.yaml) and misconfigurations (Dockerfile, compose files, workflows).
+# - gitleaks: Gitleaks over the whole git history, with .gitleaks.toml. The CLI from a pinned
+#             release, checksum verified: gitleaks-action needs a paid licence for organisations.
+#
+# Trivy and Gitleaks are downloaded rather than run through their actions, each checked against
+# the SHA-256 written here; bump VERSION and SHA256 together (from the release's checksums.txt).
+#
+# Every job is skipped while the repository is private, and runs by itself once it is public
+# (code scanning must be enabled in the repository's settings).
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Weekly, so a vulnerability published since the last push is found in code that has not changed.
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  semgrep:
+    name: Semgrep
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # It scans its working folder, the checkout, where it reads .semgrepignore. The SARIF goes
+      # to stdout, so the container's user needs no write access to the checkout.
+      - name: Semgrep scan
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src \
+            semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8 \
+            semgrep scan --config p/default --sarif --metrics=off --disable-version-check --timeout 30 . \
+            > semgrep.sarif
+
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  trivy:
+    name: Trivy
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      TRIVY_VERSION: 0.77.0
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 # trivy_0.77.0_Linux-64bit.tar.gz
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Trivy
+        run: |
+          dir="$RUNNER_TEMP/trivy"
+          mkdir -p "$dir"
+          archive="$dir/trivy.tar.gz"
+          curl -fsSL -o "$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$dir" trivy
+          echo "$dir" >> "$GITHUB_PATH"
+
+      - name: Trivy scan
+        run: |
+          trivy fs --scanners vuln,misconfig --format sarif --output trivy.sarif \
+            --skip-version-check --timeout 15m .
+
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
+
+  gitleaks:
+    name: Gitleaks
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb # gitleaks_8.30.1_linux_x64.tar.gz
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # the whole history
+
+      - name: Install Gitleaks
+        run: |
+          dir="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$dir"
+          archive="$dir/gitleaks.tar.gz"
+          curl -fsSL -o "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$dir" gitleaks
+          echo "$dir" >> "$GITHUB_PATH"
+
+      # It reads .gitleaks.toml from the checkout. --redact keeps the secrets out of the report,
+      # which a public repository's Security tab would otherwise show.
+      - name: Gitleaks scan
+        run: |
+          gitleaks git --redact --no-banner --exit-code 0 \
+            --report-format sarif --report-path gitleaks.sarif .
+
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks

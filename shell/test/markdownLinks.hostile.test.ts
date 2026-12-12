@@ -1,0 +1,287 @@
+// Markdown and the links in it as a hostile document writes them: schemes in every disguise, `?`
+// and bracket floods the link regexes could backtrack on, deep nesting, bidi and control
+// characters, Object.prototype names as heading texts and link labels. Each input is read in
+// linear time into safe nodes; none becomes a link the shell would follow off this origin.
+
+import { describe, expect, it } from "vitest";
+import { growthRatio, linearLimit } from "./timing";
+import { PARSE_BUDGET_MS, parseBudget, parseJob, parsesInline } from "../src/state/markdownJob";
+import { linksOf, linkScheme, splitLinks, MAX_LINKS_PER_TEXT } from "../src/state/linkText";
+import { MAX_MARKDOWN, documentMarkdown, messageMarkdown, renderableMarkdown, tame, type MdBlock, type MdInline } from "../src/state/markdown";
+import { MAX_STRAY_CLOSERS, limitStrayClosers } from "../src/state/markdownGuard";
+import { followLocal, headingSlug, localHref, MAX_LOCAL_HREF, normalisedPath, resolveLocal } from "../src/state/markdownLinks";
+import { wikiHrefs, wikiLinkOf } from "../src/state/wikiLinks";
+
+const BIDI = "\u202E\u2066\u200F";
+
+function timed(fn: () => void): number {
+  const start = performance.now();
+  fn();
+  return performance.now() - start;
+}
+
+/** Every inline of `blocks`, depth first, without recursion. */
+function allInlines(blocks: readonly MdBlock[]): MdInline[] {
+  const out: MdInline[] = [];
+  const stack: (MdBlock | MdInline)[] = [...blocks];
+  while (stack.length > 0) {
+    const n = stack.pop();
+    if (n === undefined) break;
+    if (["p", "heading", "strong", "em", "del", "link", "quote"].includes(n.t) && "children" in n) stack.push(...(n.children as (MdBlock | MdInline)[]));
+    else if (n.t === "list") for (const item of n.items) stack.push(...item.blocks);
+    else if (n.t === "table") for (const row of [n.head, ...n.rows]) for (const cell of row) stack.push(...cell);
+    if (!["p", "heading", "quote", "list", "table", "pre", "hr"].includes(n.t)) out.push(n as MdInline);
+  }
+  return out;
+}
+
+describe("localHref: what stays in the document", () => {
+  it("refuses a scheme however it is dressed, a host, a backslash and a control or C1 character", () => {
+    for (const href of [
+      "javascript:alert(1)", "JaVaScRiPt:alert(1)", " javascript:alert(1)", "data:text/html,x", "vbscript:x", "file:///etc/passwd",
+      "C:\\Windows", "c:/x", "http://evil.example", "mailto:a@b.c", "//evil.example", "///evil.example", "a\\b", "..\\a",
+      "a\u0000b", "a\u001fb", "a\u007fb", "a\u0085b", "a\u009fb", "a\tb", "a\nb", "a\rb", "",
+      "   ", "x".repeat(MAX_LOCAL_HREF + 1),
+    ]) {
+      expect(localHref(href), JSON.stringify(href.slice(0, 40))).toBeNull();
+    }
+  });
+
+  it("keeps a relative path, an anchor, and text with bidi controls as text (they are only drawn escaped)", () => {
+    expect(localHref("docs/setup.md#x")).toBe("docs/setup.md#x");
+    expect(localHref("  #install  ")).toBe("#install");
+    expect(localHref(`a${BIDI}b.md`)).toBe(`a${BIDI}b.md`);
+    expect(localHref("%6Aavascript:alert(1)")).toBe("%6Aavascript:alert(1)");
+    expect(localHref("x".repeat(MAX_LOCAL_HREF))).toHaveLength(MAX_LOCAL_HREF);
+  });
+});
+
+describe("resolveLocal and followLocal", () => {
+  it("climbs only to the root, and gives no path for a link that climbs past it", () => {
+    expect(resolveLocal("../../x.md", "docs/a/README.md")).toEqual({ path: "x.md" });
+    expect(resolveLocal("../../../x.md", "docs/a/README.md")).toEqual({});
+    expect(resolveLocal("../x.md", undefined)).toEqual({});
+    expect(resolveLocal("/../x.md", "a/b.md")).toEqual({});
+    expect(resolveLocal("./././x.md", "a/b.md")).toEqual({ path: "a/x.md" });
+  });
+
+  it("reads an encoded dot as a dot, bounded by the root, and never hands the view a `..`", () => {
+    expect(resolveLocal("%2e%2e/x.md", "a/b.md")).toEqual({ path: "x.md" });
+    expect(resolveLocal("%2e%2e/%2e%2e/secret", "a/b.md")).toEqual({});
+    expect(resolveLocal("%2E./.%2e/%2e%2E/secret", "a/b/c/d.md")).toEqual({ path: "secret" });
+    expect(resolveLocal("%2e/x.md", "a/b.md")).toEqual({ path: "a/x.md" });
+    // Decoded once: `%252e%252e` is the name `%2e%2e`, not a step.
+    expect(resolveLocal("%252e%252e/x.md", "a/b.md")).toEqual({ path: "a/%2e%2e/x.md" });
+  });
+
+  it("gives no path for a segment that decodes to a slash or a backslash", () => {
+    expect(resolveLocal("a%2Fb.md", "z.md")).toEqual({});
+    expect(resolveLocal("..%2F..%2Fsecret", "a/b.md")).toEqual({});
+    expect(resolveLocal("%2e%2e%5C%2e%2e%5Csecret#h", "a/b.md")).toEqual({ anchor: "h" });
+  });
+
+  it("keeps a name that is not valid percent-encoding as written", () => {
+    expect(resolveLocal("%E0%A4%A.md", "z.md")).toEqual({ path: "%E0%A4%A.md" });
+    expect(resolveLocal("x.md#%E0%A4%A", "z.md")).toEqual({ path: "x.md", anchor: "%E0%A4%A" });
+  });
+
+  it("drops the query at the first ? and keeps the anchor, with __proto__ names as plain text", () => {
+    expect(resolveLocal("x.md?a=b#h", "z.md")).toEqual({ path: "x.md", anchor: "h" });
+    expect(resolveLocal("?a=b", "z.md")).toEqual({});
+    expect(resolveLocal("__proto__/constructor.md#__proto__", "z.md")).toEqual({ path: "__proto__/constructor.md", anchor: "__proto__" });
+    expect(({} as Record<string, unknown>).anchor).toBeUndefined();
+  });
+
+  it("takes a million question marks, and a query before a line break, in linear time", () => {
+    const flood = `x.md${"?".repeat(1_000_000)}\u2028y`;
+    expect(timed(() => resolveLocal(flood, "z.md"))).toBeLessThan(300);
+    expect(resolveLocal(flood, "z.md")).toEqual({ path: "x.md" });
+    expect(timed(() => followLocal("?\u2028".repeat(500_000), "z.md"))).toBeLessThan(300);
+  });
+
+  it("says a link is here only for the document itself", () => {
+    expect(followLocal("#a", "docs/x.md").here).toBe(true);
+    expect(followLocal("x.md#a", "docs/x.md").here).toBe(true);
+    expect(followLocal("../x.md#a", "docs/x.md").here).toBe(false);
+    expect(followLocal("docs/x.md", "docs/x.md").here).toBe(false);
+    expect(followLocal("./x.md?q=1#a", "x.md").here).toBe(true);
+    expect(followLocal("y.md", "x.md").here).toBe(false);
+    expect(followLocal("y.md", undefined).here).toBe(false);
+    expect(normalisedPath("./a//./b/")).toBe("a/b");
+  });
+});
+
+describe("headingSlug: anchors from hostile headings", () => {
+  it("counts equal headings without touching Object.prototype names", () => {
+    const seen = new Map<string, number>();
+    expect(headingSlug("__proto__", seen)).toBe("__proto__");
+    expect(headingSlug("__proto__", seen)).toBe("__proto__-1");
+    expect(headingSlug("constructor", seen)).toBe("constructor");
+    expect(headingSlug("Constructor", seen)).toBe("constructor-1");
+    expect(headingSlug("toString", seen)).toBe("tostring");
+    expect(({} as Record<string, unknown>).constructor).toBe(Object);
+  });
+
+  it("drops punctuation, bidi and control characters, and cuts a huge heading to 200", () => {
+    expect(headingSlug(`a${BIDI}b\u0007 c<script>`, new Map())).toBe("ab-cscript");
+    expect(headingSlug("x".repeat(1_000_000), new Map())).toHaveLength(200);
+    expect(headingSlug(" ".repeat(1000), new Map())).toBe("");
+  });
+});
+
+describe("documentMarkdown and messageMarkdown: hostile links", () => {
+  const links = (blocks: MdBlock[]) => allInlines(blocks).filter((n): n is Extract<MdInline, { t: "link" }> => n.t === "link");
+
+  it("opens only https and local links, whatever the scheme looks like", () => {
+    const text = [
+      "[a](javascript:alert(1))", "[b](JAVASCRIPT:x)", "[c](java&#x73;cript:x)", "[d](data:text/html;base64,AAAA)", "[e](vbscript:x)",
+      "[f](http://plain.example)", "[g](https://ok.example/p)", "[h](docs/a.md)", "[i](#frag)", "[j](//evil.example/x)", "[k](\\\\evil\\share)",
+      "<javascript:alert(1)>", "<https://auto.example>", "[l](<javascript:alert(1)>)", "[m](%6Aavascript:alert(1))", "[n](  javascript:alert(1))",
+    ].join("\n\n");
+    const found = links(documentMarkdown(text));
+    for (const l of found) {
+      expect(l.kind === "external" ? /^https:\/\//.test(l.href) : !/^[a-z][a-z0-9+.-]*:/i.test(l.href) && !l.href.startsWith("//") && !l.href.includes("\\")).toBe(true);
+    }
+    expect(found.map((l) => l.href)).toEqual(expect.arrayContaining(["https://ok.example/p", "docs/a.md", "#frag", "https://auto.example/"]));
+    expect(found.some((l) => /javascript|data:|vbscript|http:\/\//i.test(l.href))).toBe(false);
+  });
+
+  it("makes a reply's relative and plain-http links text, and a plugin's link a chip", () => {
+    const blocks = messageMarkdown("[a](docs/x.md) [b](http://x.example) [c](file:src/main.rs) [[file:src/a.rs]]");
+    expect(links(blocks)).toHaveLength(0);
+    const wiki = allInlines(blocks).filter((n) => n.t === "wiki");
+    expect(wiki.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("reads closing brackets, stray or before a parenthesis, in linear time", () => {
+    // The parser looks back over the whole paragraph for each `]` with no `[`: untamed, that is quadratic.
+    // Four times the text must take about four times as long, not sixteen.
+    for (const unit of ["]", "](", "]]", "]\n", "](\n\n"]) {
+      const of = (n: number) => unit.repeat(Math.ceil(n / unit.length));
+      const document = growthRatio((n) => { const text = of(n); return () => { documentMarkdown(text, 0, true); }; }, 15_000);
+      expect(document, `document ${JSON.stringify(unit)}`).toBeLessThan(linearLimit());
+      const store = growthRatio((n) => { const text = of(n).slice(0, MAX_MARKDOWN); return () => { renderableMarkdown(text); }; }, MAX_MARKDOWN / 4);
+      expect(store, `store ${JSON.stringify(unit)}`).toBeLessThan(linearLimit());
+    }
+  }, 60_000);
+
+  it("reads long runs of unbalanced openers, ticks and tags in linear time", () => {
+    for (const unit of ["[", "[[", "`", "[[a|", "![", "<", "> - ", "- ", "# "]) {
+      const text = unit.repeat(Math.ceil(60_000 / unit.length));
+      expect(timed(() => documentMarkdown(text, 0, true)), JSON.stringify(unit)).toBeLessThan(2500);
+    }
+  }, 30_000);
+
+  it("sends the constructs the parser is mildly quadratic on to a worker with a budget, and still reads them", () => {
+    // How long they take is not the claim (it depends on the machine, and micromark is quadratic here);
+    // that the page does not parse them itself is, and that the budget stays finite. The pool's
+    // termination past the budget is covered in markdownPool.test.ts.
+    for (const unit of ["[a](", "*_", "[a][", "[^a", "[a](<"]) {
+      const text = unit.repeat(Math.ceil(MAX_MARKDOWN / unit.length));
+      const job = { kind: "store" as const, text, aboutImages: [] };
+      expect(parsesInline(text), JSON.stringify(unit)).toBe(false);
+      expect(parseBudget(job), JSON.stringify(unit)).toBeLessThanOrEqual(PARSE_BUDGET_MS + 4 * 20);
+      expect(parseJob(job).length, JSON.stringify(unit)).toBeGreaterThan(0);
+    }
+  }, 60_000);
+
+  it("escapes a stray ] only past the budget, and only where no [ is open", () => {
+    expect(limitStrayClosers("[a](b) [c] ]")).toBe("[a](b) [c] ]");
+    expect(limitStrayClosers("]".repeat(MAX_STRAY_CLOSERS))).toBe("]".repeat(MAX_STRAY_CLOSERS));
+    expect(limitStrayClosers("]".repeat(MAX_STRAY_CLOSERS + 2))).toBe("]".repeat(MAX_STRAY_CLOSERS) + "\\]\\]");
+    // A blank line is a new paragraph; an escaped bracket is no bracket; balanced pairs cost nothing.
+    const paragraphs = Array.from({ length: 200 }, () => "]".repeat(MAX_STRAY_CLOSERS)).join("\n\n");
+    expect(limitStrayClosers(paragraphs)).toBe(paragraphs);
+    expect(limitStrayClosers("\\]".repeat(1000))).toBe("\\]".repeat(1000));
+    const balanced = "[a](b) ".repeat(50_000);
+    expect(limitStrayClosers(balanced)).toBe(balanced);
+    expect(limitStrayClosers("[".repeat(MAX_STRAY_CLOSERS + 5) + "]".repeat(MAX_STRAY_CLOSERS + 5))).toContain("[");
+  });
+
+  it("keeps a table of a million cells to its column cap, and a document of deep quotes and lists to its depth", () => {
+    const wide = `${"|a".repeat(5000)}|\n${"|-".repeat(5000)}|\n${"|b".repeat(5000)}|`;
+    const table = documentMarkdown(wide).find((b) => b.t === "table");
+    expect(table?.t === "table" ? table.head.length : 0).toBeLessThanOrEqual(64);
+    const deep = `${"> ".repeat(5000)}x\n\n${"- ".repeat(5000)}y`;
+    expect(timed(() => documentMarkdown(deep))).toBeLessThan(1500);
+  });
+
+  it("shows raw HTML, bidi and control characters as text, never as elements", () => {
+    const blocks = renderableMarkdown(`<img src=x onerror=alert(1)> ${BIDI} \u0007 <!-- c -->`);
+    const nodes = allInlines(blocks);
+    expect(nodes.every((n) => ["text", "code", "break"].includes(n.t))).toBe(true);
+    expect(nodes.map((n) => (n.t === "text" ? n.value : "")).join("")).toContain("<img src=x onerror=alert(1)>");
+  });
+
+  it("tames a line that is nothing but markers, and leaves ordinary text as it is", () => {
+    expect(tame("> ".repeat(100_000)).length).toBeLessThan(200);
+    expect(tame("*".repeat(100_000))).toHaveLength(24);
+    expect(tame("a *b* - c\n> d")).toBe("a *b* - c\n> d");
+    expect(timed(() => tame("\t".repeat(500_000) + "x"))).toBeLessThan(300);
+  });
+});
+
+describe("splitLinks and linksOf: floods", () => {
+  it("makes at most MAX_LINKS_PER_TEXT links of a text of a hundred thousand", () => {
+    const text = "[[file:a]] ".repeat(100_000);
+    const out = splitLinks(text);
+    expect(out.filter((s) => s.t === "link")).toHaveLength(MAX_LINKS_PER_TEXT);
+    expect(out.map((s) => (s.t === "text" ? s.value : "[[]]")).join("").length).toBeGreaterThan(0);
+  });
+
+  it("scans a text of open brackets, targets without their end, and tick runs in linear time", () => {
+    const floods = ["[[".repeat(200_000), "[[a".repeat(100_000), "[a](".repeat(100_000), `[[${"a".repeat(1_000_000)}`, "`".repeat(500_000), "`a".repeat(200_000), "``a`".repeat(100_000), `[x](${"y".repeat(1_000_000)}`];
+    for (const flood of floods) expect(timed(() => splitLinks(flood)), flood.slice(0, 8)).toBeLessThan(1500);
+  });
+
+  it("refuses a link past 2048, with a control character, with a scheme the web owns, or in code", () => {
+    expect(splitLinks(`[[file:${"a".repeat(2050)}]]`).every((s) => s.t === "text")).toBe(true);
+    expect(splitLinks("[[file:a\u0007b]]").every((s) => s.t === "text")).toBe(true);
+    // A scheme no plugin owns is still a candidate: the server answers "no owner" and the shell shows that, it never follows the text.
+    expect(linksOf(["[[https://x.example]]", "`[[file:a]]`", "[[file:a]]", "[[mailto:a@b.c]]"])).toEqual(["file:a"]);
+  });
+
+  it("names a scheme only for a plugin to own, in lowercase, never an Object.prototype name's property", () => {
+    expect(linkScheme("File:src/a.rs")).toBe("file");
+    expect(linkScheme("constructor:x")).toBe("constructor");
+    expect(linkScheme("a:")).toBeNull();
+    expect(linkScheme("1a:x")).toBeNull();
+    expect(linkScheme(`${"a".repeat(33)}:x`)).toBeNull();
+    expect(linkScheme("http:x")).toBeNull();
+    expect(linkScheme("papote:x")).toBeNull();
+  });
+});
+
+describe("wikiHrefs and wikiLinkOf", () => {
+  it("collects hrefs of a hundred-thousand-deep nest without a stack overflow", () => {
+    const nest = { t: "p", children: [] as MdInline[] } as MdBlock & { children: MdInline[] };
+    let node: MdInline = { t: "wiki", href: "file:deep", label: null };
+    for (let i = 0; i < 100_000; i++) node = { t: "em", children: [node] };
+    nest.children.push(node);
+    let quote: MdBlock = nest;
+    for (let i = 0; i < 100_000; i++) quote = { t: "quote", children: [quote] };
+    expect(wikiHrefs([quote])).toEqual(["file:deep"]);
+  });
+
+  it("lists each href once, in reading order, over tables, lists and the same link repeated", () => {
+    const wiki = (href: string): MdInline => ({ t: "wiki", href, label: null });
+    const blocks: MdBlock[] = [
+      { t: "p", children: [wiki("a:1"), wiki("a:2"), wiki("a:1")] },
+      { t: "list", ordered: false, start: null, items: [{ checked: null, blocks: [{ t: "p", children: [wiki("a:3")] }] }, { checked: null, blocks: [{ t: "p", children: [wiki("a:2")] }] }] },
+      { t: "table", align: [null], head: [[wiki("a:4")]], rows: [[[wiki("a:5")]]] },
+      { t: "quote", children: [{ t: "heading", level: 2, slug: "", children: [wiki("a:6")] }] },
+    ];
+    expect(wikiHrefs(blocks)).toEqual(["a:1", "a:2", "a:3", "a:4", "a:5", "a:6"]);
+    expect(wikiHrefs([])).toEqual([]);
+  });
+
+  it("resolves a scheme-less href through the plugin's scheme only when it holds no scheme of its own", () => {
+    expect(wikiLinkOf("src/a.rs", "file")).toBe("file:src/a.rs");
+    expect(wikiLinkOf("src/a.rs", null)).toBeNull();
+    // A browser's own scheme is no plugin's (linkText.ts), nor put under the plugin's.
+    expect(wikiLinkOf("javascript:alert(1)", "file")).toBeNull();
+    expect(wikiLinkOf("a b", "file")).toBe("file:a b");
+    expect(wikiLinkOf("file:a", null)).toBe("file:a");
+    expect(wikiLinkOf("x".repeat(3000), "file")).toBeNull();
+  });
+});

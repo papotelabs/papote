@@ -1,0 +1,24 @@
+{
+  "name": "papote-plugin-diagrams",
+  "private": true,
+  "version": "0.1.9",
+  "description": "Papote's Diagrams plugin: Mermaid diagrams and Salt wireframes drawn in every Markdown document, by a render frame (shell.fence). No backend.",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild frame/draw.ts --bundle --minify --format=esm --platform=browser --target=es2022 --outfile=dist/frame/draw.js --log-level=warning",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary"
+  },
+  "dependencies": {
+    "mermaid": "12.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@vitest/coverage-v8": "5.1.0",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

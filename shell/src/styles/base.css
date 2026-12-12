@@ -1,0 +1,155 @@
+/* The design tokens, the cascade layers' order and the element resets: the first stylesheet the page
+   loads (index.html), so the boot screen (boot.css) has them from the first paint. The tokens are
+   copied from the mockup's stylesheet (.papote/design/papote/generic/styles.css); theme.css gives their
+   dark values; tailwind.css maps them to utilities. Every look is Tailwind's (the look.ts files). */
+@layer theme, preflight, base, components, utilities;
+:root {
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
+  --radius-sm: 0.375rem; --radius-md: 0.75rem; --radius-lg: 0.875rem; --radius-pill: 9999px;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  --fs-xs: 0.6875rem; --fs-sm: 0.8125rem; --fs-md: 0.9375rem; --fs-lg: 1.25rem; --fs-xl: 1.75rem; --fs-xxl: 2.25rem;
+
+  --bg: #f8f6f2;
+  --surface: #ffffff;
+  --surface-2: #f2efe9;
+  --border: #e3ded5;
+  --border-strong: #c9c2b6;
+  --text: #1f1d1a;
+  --muted: #6b665e;
+  --accent: #2a2238;
+  --accent-soft: #efeaf4;
+  --dev: #ffd23f; --dev-ink: #1f1d1a;   /* the dev build's pill: the dev icon's yellow and ink, the same in both themes */
+  --accent-text: #2a2238;
+  --on-accent: #ffffff;       /* text and marks on an accent fill (a primary button, a pressed segment) */
+  --pending-bg: #fdf4e3; --pending-border: #e8c987; --pending-text: #7a5410;
+  --ok-bg: #e9f6ec; --ok-border: #9ed3ac; --ok-text: #1d6b33;
+  --alt-bg: #eaf5f6; --alt-border: #9fd0d5; --alt-text: #0b5e66;
+  --custom-bg: #fbeef4; --custom-border: #e7b0c8; --custom-text: #8a2552;
+  --bad-bg: #fde9df; --bad-border: #f0b49a; --bad-text: #8f2f0c;
+  --need: #e0572e;
+  /* Something live: a running turn, an unread reply, the connection */
+  --run: #2fae55; --run-soft: rgb(47 174 85 / 0.18);
+  --shadow: 0 1px 2px rgb(40 30 10 / 0.06), 0 4px 16px rgb(40 30 10 / 0.06);
+  /* Where a thing comes from: Papote itself, a plugin, or glue you (and the AI) wrote */
+  --core: #5b4fd6; --plug: #0b5e66; --glue: #8a2552;
+  /* Colours the stylesheets had written as literals; theme.css gives their dark values */
+  --accent-hover: #3d3350; --accent-line: #d8cfe4; --focus-ring: rgb(42 34 56 / 0.14);
+  --text-2: #4a463f;          /* a second line of text, between --text and --muted */
+  --review: #b07a12;          /* awaiting review: the badge, a proposed dashed border */
+  --plug-fill: #0b5e66;       /* a plugin colour under white text */
+  --glue-ico-bg: #fffafc;
+  --veil: rgb(255 255 255 / 0.7);  /* hover on the rails */
+  --pop-shadow: 0 8px 28px rgb(40 30 10 / 0.16);
+  --backdrop: rgb(31 29 26 / 0.35);
+  --tip-bg: #1f1d1a; --tip-text: #ece6dc;
+  --code-bg: #1f1d1a; --code-text: #ece6dc;
+  --tint-blue: #e8ecfb; --tint-blue-text: #2d3f8f; --tint-warm: #fdeede; --tint-warm-text: #8a4b12; --tint-green: #e6f4e4;
+  /* The logo (ui/brand): plum ink, cream on dark; tangerine in both */
+  --logo-ink: #2a2238; --logo-acc: #ff7043;
+  /* Avatars (ui/brand/Avatar.tsx): a chosen tangram figure's tile, pair (the two large triangles) and five
+     pieces per colouring; an initial's pale tile (-soft) and its letter (-initial), chat-o.html's k-* classes. */
+  --av-fig-tile: #f6e4ee; --av-fig-pair: #6b2d5c; --av-fig-pieces: #f59e5b;
+  --av-lagoon-tile: #dcf0f1; --av-lagoon-pair: #0b5e66; --av-lagoon-pieces: #ff8a65;
+  --av-sage-tile: #e7efdb; --av-sage-pair: #3f5f1d; --av-sage-pieces: #e9a23b;
+  --av-iris-tile: #e9e6fb; --av-iris-pair: #3d32a8; --av-iris-pieces: #ff7043;
+  --av-honey-tile: #fbedc8; --av-honey-pair: #6b4210; --av-honey-pieces: #e0572e;
+  /* Papote's own, as the app icon (scripts/brand-icons.mjs): the same dark tile in both themes */
+  --av-papote-tile: #211f1c; --av-papote-pair: #fff8f1; --av-papote-pieces: #ff7043;
+  --av-papote-soft: #211f1c; --av-papote-initial: #fff8f1;
+  --av-fig-soft: #f5e8ef; --av-fig-initial: #8a4a72;
+  --av-lagoon-soft: #e1f0f0; --av-lagoon-initial: #2f7178;
+  --av-sage-soft: #e8efdf; --av-sage-initial: #577534;
+  --av-iris-soft: #ebe8f8; --av-iris-initial: #5a50b0;
+  --av-honey-soft: #f7eed6; --av-honey-initial: #85601f;
+  /* The turn mark in a conversation (ui/brand/TurnMark.tsx): a muted plum ink, tangerine on what is alive */
+  --mark-ink: #5f5470; --mark-live: #f0612f;
+  /* The log widget (ui-log, src/log/look.ts): its ground and rules, and the sixteen ANSI colours, each at 4.5:1 on the ground (test/logTokens.test.ts) */
+  --log-ground: #fcfbf8; --log-bar: var(--surface); --log-line: var(--border); --log-text: var(--text); --log-muted: var(--muted); --log-num: #736d63;
+  --log-err-row: var(--bad-bg); --log-warn-row: var(--pending-bg);
+  --log-hit: #ffe08a; --log-hit-cur: #e3a008; --log-hit-cur-text: #1f1d1a; --log-cur-row: var(--accent-soft); --log-link: var(--log-ansi-6); --log-edge: var(--log-ansi-5);
+  --log-ansi-0: #1f1d1a; --log-ansi-1: #b0391a; --log-ansi-2: #1d6b33; --log-ansi-3: #855a00; --log-ansi-4: #2f55b8; --log-ansi-5: #5b4fd6; --log-ansi-6: #0b5e66; --log-ansi-7: #6b665e;
+  --log-ansi-8: #5f5a52; --log-ansi-9: #c0350c; --log-ansi-10: #237a3c; --log-ansi-11: #6e4b00; --log-ansi-12: #3a5fc8; --log-ansi-13: #7a3fc0; --log-ansi-14: #08707a; --log-ansi-15: #3d3a34;
+  /* The terminal widget (ui-terminal, src/terminal/theme.ts): the log's palette by default, so both widgets read alike in each theme; the dark values come through the --log-* of theme.css */
+  --term-bg: var(--log-ground); --term-fg: var(--log-text); --term-cursor: var(--accent); --term-selection: var(--accent-line);
+  /* Find's marks (src/terminal/findAddon.ts): xterm takes only #RRGGBB backgrounds, so the dark ones are the log's blended on its ground in theme.css */
+  --term-find: var(--log-hit); --term-find-cur: var(--log-hit-cur);
+  /* The overview ruler's edge beside the scroll bar: xterm draws it white unless told */
+  --term-ruler-border: var(--log-line);
+  --term-ansi-0: var(--log-ansi-0); --term-ansi-1: var(--log-ansi-1); --term-ansi-2: var(--log-ansi-2); --term-ansi-3: var(--log-ansi-3); --term-ansi-4: var(--log-ansi-4); --term-ansi-5: var(--log-ansi-5); --term-ansi-6: var(--log-ansi-6); --term-ansi-7: var(--log-ansi-7);
+  --term-ansi-8: var(--log-ansi-8); --term-ansi-9: var(--log-ansi-9); --term-ansi-10: var(--log-ansi-10); --term-ansi-11: var(--log-ansi-11); --term-ansi-12: var(--log-ansi-12); --term-ansi-13: var(--log-ansi-13); --term-ansi-14: var(--log-ansi-14); --term-ansi-15: var(--log-ansi-15);
+
+  /* Motion — every duration, curve and distance the mockup animates with (see "Motion" at the end) */
+  --dur-fast: 100ms;    /* hover, press, colour changes */
+  --dur-pop: 140ms;     /* popovers, menus, switcher, tooltips */
+  --dur-med: 180ms;     /* panes, conversation push/pop, dialogs, messages */
+  --dur-slow: 240ms;    /* page content rising in, phone bottom sheet */
+  --dur-flash: 900ms;   /* "just changed" highlight fading out */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);     /* fast start, soft landing, no overshoot */
+  --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);  /* looping pulses */
+  --stagger: 40ms;      /* between page sections / cards */
+  --stagger-msg: 50ms;  /* between messages of a conversation */
+  --rise: 8px;          /* how far content rises in */
+  --slide: 24px;        /* conversation list <-> conversation push */
+  --slide-sm: 12px;     /* a pane coming in from the bar */
+  --press: 0.97;        /* scale of a pressed button */
+  /* Panels collapsing and opening (the right side, Advanced, a message's Thinking): their size or
+     slide, then their fade. Zero with Settings › Appearance › Animate panels off (state/motion.ts);
+     under reduced motion only the fade stays (design principles: "fade under reduced motion"). */
+  --panel-dur: var(--dur-med);
+  --panel-fade: var(--dur-med);
+
+  /* A scroller's bar: thin, its thumb in the border colours over no track (the rules at the end of
+     the base layer). The splitter's 1px line sits against it, so the two read as one edge. */
+  --scrollbar-size: var(--space-2);
+}
+@media (prefers-reduced-motion: reduce) { :root { --panel-dur: 0s; } }
+:root[data-panel-motion="off"] { --panel-dur: 0s; --panel-fade: 0s; }
+/* The element resets, and Papote's element defaults on Tailwind's Preflight (tailwind.css, in the
+   `preflight` layer under this one): the resets keep the boot screen right before the bundle (and
+   Preflight) loads; the defaults give back what Preflight takes and the screens count on: bold
+   headings, a link in the accent, underlined, a placeholder in the muted colour. A utility (the
+   utilities layer) wins over all of them. */
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-md)/1.5 var(--font-sans); }
+  h1, h2, h3, h4, p { margin: 0; }
+  h1, h2, h3, h4, h5, h6 { font-weight: bold; }
+  :any-link { color: var(--accent-text); text-decoration: underline; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  input, select, textarea { font: inherit; color: inherit; }
+  ::placeholder { color: var(--muted); opacity: 1; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Scrollbars. In the base layer, so a utility
+     ([scrollbar-width:none], [&::-webkit-scrollbar]:hidden) still hides one. */
+  :root { scrollbar-color: var(--border-strong) transparent; }
+  /* The width is not inherited, so every element takes it. */
+  * { scrollbar-width: thin; }
+  /* Chromium's thin bar keeps a track as wide again as its thumb, which shows as a gap between a
+     scroller's thumb and the splitter beside it; a styled bar is its thumb and no more. Chromium
+     reads these only where the standard properties are left at auto. */
+  @supports selector(::-webkit-scrollbar) {
+    :root, * { scrollbar-color: auto; scrollbar-width: auto; }
+    ::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    /* Discreet until used: shorter than its stretch by a transparent margin at each end, and
+       halfway between a pane and its border. The radius counts the margin, so the ends stay round. */
+    ::-webkit-scrollbar-thumb {
+      --thumb-margin: var(--space-5);
+      min-block-size: calc(2 * var(--thumb-margin) + var(--space-5));
+      border: solid transparent;
+      border-width: var(--thumb-margin) 0;
+      border-radius: var(--radius-sm) / calc(var(--radius-sm) + var(--thumb-margin));
+      background: color-mix(in srgb, var(--border) 50%, var(--surface)) padding-box;
+    }
+    ::-webkit-scrollbar-thumb:horizontal {
+      border-width: 0 var(--thumb-margin);
+      border-radius: calc(var(--radius-sm) + var(--thumb-margin)) / var(--radius-sm);
+      min-block-size: 0;
+      min-inline-size: calc(2 * var(--thumb-margin) + var(--space-5));
+    }
+    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--border-strong); }
+  }
+}

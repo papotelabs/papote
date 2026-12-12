@@ -1,0 +1,91 @@
+{"width":1040,"root":{"tag":"ui-stack","props":{"gap":3,"pad":3},"children":[
+{"tag":"ui-row","props":{"gap":2,"wrap":true,"justify":"between"},"children":[
+ {"tag":"ui-row","props":{"gap":2},"children":[
+  {"tag":"ui-chip","props":{"icon":"file-text","label":"customers.csv","caret":true,"mono":true}},
+  {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["137 of 1,284 rows match"]}
+ ]},
+ {"tag":"ui-row","props":{"gap":2},"children":[
+  {"tag":"ui-text-field","props":{"label":"Search all columns","labelHidden":true,"placeholder":"Search all columns","search":true}},
+  {"tag":"ui-button","props":{"emphasis":"low","icon":"columns-3"},"children":["Columns 8/8"]},
+  {"tag":"ui-button","props":{"emphasis":"low","icon":"download"},"children":["Export"]}
+ ]}
+]},
+{"tag":"ui-row","props":{"gap":2,"wrap":true},"children":[
+ {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Filters"]},
+ {"tag":"ui-chip","props":{"icon":"filter","label":"Country: France, Spain","tone":"primary","selected":true,"caret":true}},
+ {"tag":"ui-chip","props":{"icon":"filter","label":"Revenue ≥ 1,000","tone":"primary","selected":true,"caret":true}},
+ {"tag":"ui-chip","props":{"icon":"filter","label":"Active: yes","tone":"primary","selected":true,"caret":true}},
+ {"tag":"ui-button","props":{"emphasis":"low","size":"small","icon":"x"},"children":["Clear all"]}
+]},
+{"tag":"ui-panel","props":{"label":"customers.csv"},"children":[
+ {"tag":"ui-table","props":{"label":"customers.csv","columns":["Id","Customer","Country ▾ ●","Signed up ▾",{"label":"Plan ▾","align":"start"},"Active ▾ ●",{"label":"Revenue (EUR) ▼ ●","align":"end"}]},"children":[
+  {"tag":"ui-table-row","children":["49","Tidal Bank","Spain","8 Jul 2025","Team","✓","12,400.00"]},
+  {"tag":"ui-table-row","children":["12","Lumen Labs FR","France","3 Feb 2025","Team","✓","9,310.00"]},
+  {"tag":"ui-table-row","children":["45","Pixel Forge","Spain","21 May 2025","Team","✓","6,045.75"]},
+  {"tag":"ui-table-row","children":["44","Okapi Studio","France","9 May 2025","Pro","✓","2,310.00"]}
+ ]}
+]},
+{"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["The three column menus below open under their header's ▾ button, one at a time (shown side by side here). Changes apply at once; Reset clears that column's filter."]},
+{"tag":"ui-grid","props":{"columns":3,"gap":3,"fold":true},"children":[
+ {"tag":"ui-panel","props":{"label":"Menu of Revenue (number)"},"children":[
+  {"tag":"ui-stack","props":{"gap":2,"pad":3},"children":[
+   {"tag":"ui-heading","props":{"level":3},"children":["Revenue (EUR)"]},
+   {"tag":"ui-segmented","props":{"label":"Sort","value":"desc","options":[{"value":"asc","label":"▲ Ascending"},{"value":"desc","label":"▼ Descending"},{"value":"none","label":"None"}]}},
+   {"tag":"ui-divider"},
+   {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Filter: range"]},
+   {"tag":"ui-row","props":{"gap":2},"children":[
+    {"tag":"ui-text-field","props":{"label":"Min","value":"1000"}},
+    {"tag":"ui-text-field","props":{"label":"Max","placeholder":"12400.00"}}
+   ]},
+   {"tag":"ui-checkbox","props":{"label":"Include empty cells"}},
+   {"tag":"ui-divider"},
+   {"tag":"ui-row","props":{"gap":2,"justify":"between"},"children":[
+    {"tag":"ui-button","props":{"emphasis":"low","icon":"eye-off"},"children":["Hide column"]},
+    {"tag":"ui-button","props":{"emphasis":"low"},"children":["Reset"]}
+   ]}
+  ]}
+ ]},
+ {"tag":"ui-panel","props":{"label":"Menu of Country (values)"},"children":[
+  {"tag":"ui-stack","props":{"gap":2,"pad":3},"children":[
+   {"tag":"ui-heading","props":{"level":3},"children":["Country"]},
+   {"tag":"ui-segmented","props":{"label":"Sort","value":"none","options":[{"value":"asc","label":"▲ A–Z"},{"value":"desc","label":"▼ Z–A"},{"value":"none","label":"None"}]}},
+   {"tag":"ui-divider"},
+   {"tag":"ui-text-field","props":{"label":"Search values","labelHidden":true,"placeholder":"Search 9 values","search":true}},
+   {"tag":"ui-checkbox","props":{"label":"Select all","indeterminate":true}},
+   {"tag":"ui-checkbox","props":{"label":"Belgium","badge":"84"}},
+   {"tag":"ui-checkbox","props":{"label":"France","checked":true,"badge":"312"}},
+   {"tag":"ui-checkbox","props":{"label":"Germany","badge":"290"}},
+   {"tag":"ui-checkbox","props":{"label":"Spain","checked":true,"badge":"201"}},
+   {"tag":"ui-checkbox","props":{"label":"(empty)","badge":"6"}},
+   {"tag":"ui-divider"},
+   {"tag":"ui-row","props":{"gap":2,"justify":"between"},"children":[
+    {"tag":"ui-button","props":{"emphasis":"low","icon":"eye-off"},"children":["Hide column"]},
+    {"tag":"ui-button","props":{"emphasis":"low"},"children":["Reset"]}
+   ]}
+  ]}
+ ]},
+ {"tag":"ui-panel","props":{"label":"Menu of Signed up (date)"},"children":[
+  {"tag":"ui-stack","props":{"gap":2,"pad":3},"children":[
+   {"tag":"ui-heading","props":{"level":3},"children":["Signed up"]},
+   {"tag":"ui-segmented","props":{"label":"Sort","value":"none","options":[{"value":"asc","label":"▲ Oldest"},{"value":"desc","label":"▼ Newest"},{"value":"none","label":"None"}]}},
+   {"tag":"ui-divider"},
+   {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Filter: date range"]},
+   {"tag":"ui-row","props":{"gap":2},"children":[
+    {"tag":"ui-text-field","props":{"label":"From","placeholder":"2025-01-01"}},
+    {"tag":"ui-text-field","props":{"label":"To","placeholder":"2025-12-31"}}
+   ]},
+   {"tag":"ui-row","props":{"gap":1,"wrap":true},"children":[
+    {"tag":"ui-chip","props":{"label":"Last 30 days"}},
+    {"tag":"ui-chip","props":{"label":"This year"}},
+    {"tag":"ui-chip","props":{"label":"Last year"}}
+   ]},
+   {"tag":"ui-divider"},
+   {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Text columns offer Contains, Equals, Starts with; boolean columns offer Yes, No, Empty."]},
+   {"tag":"ui-row","props":{"gap":2,"justify":"between"},"children":[
+    {"tag":"ui-button","props":{"emphasis":"low","icon":"eye-off"},"children":["Hide column"]},
+    {"tag":"ui-button","props":{"emphasis":"low"},"children":["Reset"]}
+   ]}
+  ]}
+ ]}
+]}
+]}}

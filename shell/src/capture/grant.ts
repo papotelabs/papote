@@ -1,0 +1,75 @@
+// Whether a view's `ui-capture` may open (wiki: Screenshot plugin, "3. ui-capture", 6 and 7): the
+// plugin's grant must hold what the route needs (`capture.window` for the window, `capture.screen`
+// for the desktop app's screen, `clipboard.write` for both; `PluginView.host`, the grant as
+// recorded when it was added), and the person must have pressed or typed something just before
+// (the desktop app's system-wide key counts: `noteInput`), so a plugin cannot read the screen
+// silently, whatever its code does. Pure; the page's inputs are watched by `watchInputs`.
+
+import type { CaptureErrorCode } from "@papote/plugin";
+
+/** How recent the person's input must be, in milliseconds ("about a second before"). */
+export const GESTURE_MS = 1000;
+
+/** What the browser route needs of the grant. */
+export const WINDOW_ROUTE_NEEDS = ["capture.window", "clipboard.write"] as const;
+
+/** What the desktop route needs: the screen, a key press's picture included. */
+export const SCREEN_ROUTE_NEEDS = ["capture.screen", "clipboard.write"] as const;
+
+export interface CaptureRefusal {
+  code: Extract<CaptureErrorCode, "no-permission" | "no-gesture">;
+  /** Which capability is missing, for `no-permission`. */
+  missing?: string;
+}
+
+/**
+ * Why a capture may not open, or null when it may. `host`: the plugin's granted capabilities
+ * (none when the plugin is not found). `lastInput`: when the person last pressed or typed, on the
+ * clock of `now` (`performance.now()`), null when never.
+ */
+export function captureRefusal(
+  host: readonly string[] | undefined,
+  lastInput: number | null,
+  now: number,
+  needs: readonly string[] = WINDOW_ROUTE_NEEDS,
+): CaptureRefusal | null {
+  for (const need of needs) {
+    if (!host?.includes(need)) return { code: "no-permission", missing: need };
+  }
+  if (lastInput === null || now - lastInput > GESTURE_MS || now < lastInput) return { code: "no-gesture" };
+  return null;
+}
+
+let last: number | null = null;
+let watching = false;
+
+/**
+ * Starts noting the person's inputs: a press or a key, made by the person (`isTrusted`), never by
+ * a script. Once per page; seen in the capture phase, before any handler can stop it.
+ */
+export function watchInputs(target: Pick<Document, "addEventListener"> = document, clock: () => number = () => performance.now()): void {
+  if (watching) return;
+  watching = true;
+  const note = (e: Event) => { if (e.isTrusted) last = clock(); };
+  target.addEventListener("pointerdown", note, true);
+  target.addEventListener("keydown", note, true);
+}
+
+/**
+ * Notes an input the page did not see: the desktop app's system-wide key, which Windows takes
+ * from every program, Papote included. Only the shell calls it, on the app's `global-key` event.
+ */
+export function noteInput(clock: () => number = () => performance.now()): void {
+  last = clock();
+}
+
+/** When the person last pressed or typed (`performance.now()`), null when never. */
+export function lastInput(): number | null {
+  return last;
+}
+
+/** Forgets what was watched (tests). */
+export function resetInputs(): void {
+  last = null;
+  watching = false;
+}

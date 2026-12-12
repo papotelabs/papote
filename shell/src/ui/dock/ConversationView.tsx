@@ -1,0 +1,463 @@
+// One open conversation: its header, its messages and cards in time order, and the composer.
+// The same in a workspace's panel and on Home's, whose conversation may be outside any
+// workspace (`workspace: null`): its header says so and its menu offers to move it into one. Its
+// messages and its composer are views a power plugin may replace or wrap (Replaceable).
+
+import type { Conversation } from "@bindings/Conversation";
+import type { Message } from "@bindings/Message";
+import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
+import type { Workspace } from "@bindings/Workspace";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { codes } from "../../api/rpc";
+import { chooseFor, choices } from "../../state/choices";
+import { kindOf, liveSession } from "../../state/outside";
+import { knownConversation, useConversation, workspaces } from "../../state/client";
+import { resultsByCall } from "../../state/command";
+import { formatCost, formatTokens, timeline } from "../../state/format";
+import { titleOrUntitled } from "../../state/conversationStrings";
+import { agentLabel } from "../../state/pame";
+import { AskerContext } from "../cards/askerContext";
+import { doneLines, lastTurn, liveTurn, turnHeads } from "../../state/turn";
+import { hiddenByFold } from "../../state/agentCall";
+import { nestedRunsOf, type NestedRun } from "../../state/nestedRuns";
+import { messageCountText, tt } from "../../state/turnStrings";
+import { fragment, navigate, withConversation } from "../../state/router";
+import { AgentAvatar } from "../brand/Avatar";
+import { Loader } from "../brand/Loader";
+import { CardView } from "../cards/CardView";
+import { Replaceable } from "../plugins/Replaceable";
+import { AgentChip } from "./AgentChip";
+import { Composer } from "./Composer";
+import { ConversationMenu } from "./ConversationMenu";
+import { StateChip } from "./Dock";
+import { LinkScopeProvider } from "../links/LinkScope";
+import { FenceWorkspaceContext } from "../lib/diagrams/fenceWorkspace";
+import { MessageView } from "./MessageView";
+import type { ToolsView } from "./ToolGroup";
+import { layoutTools, type Unit, type UnitKind } from "../../state/toolGroups";
+import { CompactedHere } from "./CompactedHere";
+import { Veiled } from "./CompactingVeil";
+import { compacting } from "../../state/conversationCompact";
+import { CostEstimate, RunLines } from "./ProviderNotes";
+import { QueuedMessages } from "./QueuedMessages";
+import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
+import { StopButton } from "./StopButton";
+import { TagList } from "./TagList";
+import { WaitLine, type TurnView } from "./TurnLines";
+import { IconButton } from "../lib";
+import { cx } from "../lib/native";
+import * as L from "./look";
+import { FORM_ERROR, VIEW_ERROR } from "../look";
+
+/** `frame` is the panel's workspace; null on Home. */
+/** `full`: it opens in the page of Home's full view, `/conversations`, whose menu has no link to itself. */
+export function ConversationView(props: { id: string; frame: Workspace | null; full: boolean }) {
+  const topic = useConversation(() => props.id);
+  const back = () => { navigate(withConversation(null)); };
+  return (
+    <Switch>
+      <Match when={topic().status === "error"}>
+        <section class={L.CV} aria-label="Conversation">
+          <Head title="Conversation" onBack={back} />
+          <div class={VIEW_ERROR} role="alert" data-view-error="conversation">
+            {topic().errorCode === codes.notFound
+              ? "This conversation does not exist, or was deleted."
+              : `This conversation could not be opened: ${topic().error ?? "unknown error"}.`}
+          </div>
+        </section>
+      </Match>
+      <Match when={topic().data}>
+        {(data) => <Opened snapshot={data()} frame={props.frame} full={props.full} onBack={back} />}
+      </Match>
+      <Match when={true}>
+        <section class={L.CV} aria-label="Conversation" aria-busy="true">
+          <Head title="Loading…" onBack={back} />
+          <output class={L.OPENING} data-conversation-opening>
+            <Loader size={40} decorative />
+            <p class={L.OPENING_TEXT}>{tt("opening")}</p>
+            <Show when={knownConversation(props.id)}>
+              {(c) => <p class={L.OPENING_COUNT} data-opening-count>{messageCountText(c().messageCount)}</p>}
+            </Show>
+          </output>
+        </section>
+      </Match>
+    </Switch>
+  );
+}
+
+/** How a block groups with its neighbours in a run of tool calls. */
+function unitKindOf(b: Message["blocks"][number], runningCall: string | null): UnitKind {
+  if (b.type === "toolCall") return b.id === runningCall ? "other" : "call";
+  const empty = b.type === "text" && b.text.trim() === "";
+  return b.type === "thinking" || b.type === "redactedThinking" || empty ? "soft" : "other";
+}
+
+/** The header: ←, the agent's avatar (a blank tile while it loads), the title over the chip and the meta line, then the buttons. */
+function Head(props: { title: string; agent?: string; workspace?: string | null; chip?: JSX.Element; meta?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
+  return (
+    <div class={L.CONVO_HEAD} ref={(el) => { props.ref?.(el); }} data-conversation-head="">
+      <IconButton icon="arrow-left" label="Back to the list" class="back-btn" data-action="back-to-list" onPress={() => { props.onBack(); }} />
+      <Show when={props.agent} fallback={<span class={L.FACE_PENDING} aria-hidden="true" />}>
+        {(agent) => <AgentAvatar name={agent()} workspace={props.workspace} size={24} />}
+      </Show>
+      <div class={L.CV_ID}>
+        <h2 class={L.CONVO_TITLE}><span class={L.CONVO_TITLE_TEXT}>{props.title}</span></h2>
+        <Show when={props.chip || props.meta}>
+          <div class={L.CV_SUB}>
+            {props.chip}
+            <Show when={props.meta}><span class={L.CV_META}>{props.meta}</span></Show>
+          </div>
+        </Show>
+      </div>
+      {props.children}
+    </div>
+  );
+}
+
+function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null; full: boolean; onBack: () => void }) {
+  const conv = () => props.snapshot.conversation;
+  // The workspace whose plugins draw the fences of its messages, on any address (null: none).
+  const conversationWorkspace = () => conv().workspace;
+  /** The workspace it lives in: the frame's own record when it is the frame's, else Home's list. */
+  const home = createMemo((): Workspace | null => {
+    const slug = conv().workspace;
+    if (slug === null) return null;
+    return props.frame?.slug === slug ? props.frame : workspaces.list.find((w) => w.slug === slug) ?? null;
+  });
+  // Which keys exist and each one's status, never its text: streamed text does not recompute the
+  // order. A message gone (`null`: read or taken back from the queue) or still queued is not in it.
+  const recorded = createMemo(() => recordedIds(props.snapshot.messages));
+  const items = createMemo(() => timeline(recorded(), Object.keys(props.snapshot.cards)));
+  /** The person's queued messages, drawn after the turn's content until the agent reads them. */
+  const queued = createMemo(() => queuedOf(props.snapshot.messages));
+  /** Whether a change of the chip would make the next turn reread messages in full. */
+  const hasMessages = createMemo(() => recorded().length > 0);
+  // The results of tool calls, by call: reads each message's role, and the blocks of tool messages
+  // only, so text streaming into the agent's message does not recompute it.
+  const results = createMemo(() => resultsByCall(presentMessages(props.snapshot.messages)));
+  const resultOf = (call: string) => results().get(call);
+  const turn = createTurnView(() => props.snapshot, items, (call) => results().has(call));
+  // Tool calls in a row, folded into one group, across replies and around their text. Reads each
+  // message's role, status and block types; the text of complete replies only (an empty one is
+  // folded), so streaming does not recompute it.
+  const layout = createMemo(() => {
+    const live = turn.live();
+    const runningCall = live.kind === "tool" ? live.call : null;
+    const compacted = new Set((conv().compactions ?? []).map((c) => c.upTo));
+    const units: Unit[] = [];
+    for (const key of items()) {
+      const m = key.startsWith("m:") ? props.snapshot.messages[key.slice(2)] : undefined;
+      if (m?.role === "tool") { units.push({ message: null, block: 0, kind: "silent" }); continue; }
+      if (m?.role !== "assistant" || m.status !== "complete" || compacted.has(m.id)) {
+        units.push({ message: null, block: 0, kind: "other" });
+        continue;
+      }
+      m.blocks.forEach((b, block) => {
+        units.push({ message: m.id, block, kind: unitKindOf(b, runningCall) });
+      });
+    }
+    return layoutTools(units);
+  });
+  /** The nested runs (`papote.call_agent`), by turn: drawn set in, under a line naming them. */
+  const nestedRuns = createMemo(() => nestedRunsOf(props.snapshot.turns, conv().agent));
+  const turnOfItem = (key: string): string | undefined =>
+    key.startsWith("m:") ? props.snapshot.messages[key.slice(2)]?.turnId : props.snapshot.cards[key.slice(2)]?.turnId;
+  /** An item of a nested run the person folded away from its `agent-call` card (never one that waits for an answer). */
+  const foldedAway = (key: string): boolean => {
+    const id = turnOfItem(key);
+    if (id === undefined || !nestedRuns().has(id)) return false;
+    return hiddenByFold(id, key.startsWith("k:") && props.snapshot.cards[key.slice(2)]?.status === "pending");
+  };
+  /** The timeline less the replies folded whole into a group drawn earlier, and the runs folded away. */
+  const shown = createMemo(() =>
+    items().filter((key) => !(key.startsWith("m:") && layout().hidden.has(key.slice(2))) && !foldedAway(key)),
+  );
+  /** A tool result's message: MessageView draws nothing for it, so it gets no nested run's frame either. */
+  const isToolMessage = (key: string): boolean => key.startsWith("m:") && props.snapshot.messages[key.slice(2)]?.role === "tool";
+  /** The nested run an item is framed in: none for a tool result, whose empty frame would add a gap. */
+  const runOfItem = (key: string): NestedRun | undefined => {
+    if (isToolMessage(key)) return undefined;
+    const id = turnOfItem(key);
+    return id === undefined ? undefined : nestedRuns().get(id);
+  };
+  /** The first shown item of each nested run, which carries its line. */
+  const nestedHeads = createMemo(() => {
+    const seen = new Set<string>();
+    const heads = new Set<string>();
+    if (nestedRuns().size === 0) return heads;
+    for (const key of shown()) {
+      const id = turnOfItem(key);
+      if (id !== undefined && nestedRuns().has(id) && !seen.has(id) && !isToolMessage(key)) {
+        seen.add(id);
+        heads.add(key);
+      }
+    }
+    return heads;
+  });
+  const label = (agent: string) => agentLabel(agent, choices.options?.agents);
+  /** A nested run's replies carry its agent's name, not the conversation's. */
+  const turnOfRun = (run: NestedRun): TurnView => ({ ...turn, agent: () => label(run.agent) });
+  const tools: ToolsView = {
+    parts: (message) => layout().parts.get(message),
+    members: (key) => layout().groups.get(key),
+    hidden: (message) => layout().hidden.has(message),
+  };
+  /** The plan's usage for the chip's panel: on an outside agent only (null until it reports one). */
+  const plan = () => (kindOf(choices.options, conv().provider) === "outside-agent" ? liveSession(conv())?.plan ?? null : undefined);
+  /** A failed Stop, or a failed item of the ⋯ menu (Mark done, End, Reopen, Delete…), under the head. */
+  const [actionError, setActionError] = createSignal<string | null>(null);
+  const [head, setHead] = createSignal<HTMLDivElement>();
+  let list: HTMLDivElement | undefined;
+  let stick = true;
+
+  onMount(() => {
+    const el = list;
+    if (!el) return;
+    // Follow the end while text streams in, unless the person scrolled up to read.
+    // A panel shown after being hidden (the phone's other tab; a collapsed one keeps its size) has no height
+    // until then: its size change brings it to the end too.
+    const onScroll = () => {
+      if (el.clientHeight > 0) stick = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    };
+    let queued = false;
+    const follow = () => {
+      if (!stick || queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; el.scrollTop = el.scrollHeight; });
+    };
+    const mutations = new MutationObserver(follow);
+    mutations.observe(el, { childList: true, subtree: true, characterData: true });
+    const sizes = new ResizeObserver(follow);
+    sizes.observe(el);
+    el.addEventListener("scroll", onScroll, { passive: true });
+    el.scrollTop = el.scrollHeight;
+    onCleanup(() => {
+      mutations.disconnect();
+      sizes.disconnect();
+      el.removeEventListener("scroll", onScroll);
+    });
+  });
+
+  // `/c/<id>#m_…` lands here with the message id as fragment: bring it into view once.
+  createEffect(on(fragment, (target) => {
+    if (!target.startsWith("m_")) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(target);
+      // A message folded into a tool group: open the group so it can be seen.
+      const folded = el?.closest("details");
+      if (folded) folded.open = true;
+      if (el) { stick = false; el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }
+    });
+  }));
+
+  const asker = createMemo(() => agentLabel(conv().agent, choices.options?.agents));
+
+  return (
+    <section class={L.CV} id="cv-open" aria-label={titleOrUntitled(conv().title)} data-conversation={conv().id}>
+      <Head
+        title={titleOrUntitled(conv().title)}
+        agent={conv().agent}
+        workspace={conv().workspace}
+        chip={
+          <AgentChip
+            value={conv()}
+            workspace={conv().workspace}
+            panelId={`pame-${conv().id}`}
+            noAvatar
+            hasMessages={hasMessages()}
+            plan={plan()}
+            onChoose={(choice) => chooseFor(conv().id, choice)}
+          />
+        }
+        meta={<><CostAndContext conversation={conv()} /><TagList tags={conv().tags} /></>}
+        onBack={props.onBack}
+        ref={setHead}
+      >
+        <StateChip state={conv().state} compacting={compacting(conv().id)} />
+        <StopButton conversation={conv()} onError={setActionError} />
+        <ConversationMenu
+          conversation={conv()}
+          frame={props.frame?.slug ?? null}
+          full={props.full}
+          onBack={props.onBack}
+          onError={setActionError}
+          head={head()}
+        />
+      </Head>
+      <RunLines conversation={conv()} />
+      <Show when={actionError()}>
+        {(m) => <p class={cx(FORM_ERROR, L.STOP_ERROR)} role="alert" data-stop-error>{m()}</p>}
+      </Show>
+      <AskerContext.Provider value={asker}>
+      {/* The messages and the composer, under the veil while the conversation is compacted; the head above stays out of it. */}
+      <Veiled
+        conversation={conv().id}
+        tokens={conv().contextTokens}
+        messages={
+      <Replaceable id="conversation.transcript">
+      <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0">
+        <Show when={items().length === 0}>
+          <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
+        </Show>
+        <LinkScopeProvider workspace={conv().workspace} conversation={conv().id}>
+         <FenceWorkspaceContext.Provider value={conversationWorkspace}>
+          <For each={shown()}>
+            {(key) => {
+              const item = (run: NestedRun | undefined) => (
+                <Switch>
+                  <Match when={key.startsWith("m:") && props.snapshot.messages[key.slice(2)]}>
+                    {(m) => (
+                      <>
+                        <MessageView
+                          message={m()}
+                          resultOf={resultOf}
+                          turn={run ? turnOfRun(run) : turn}
+                          tools={tools}
+                          messageOf={(id) => props.snapshot.messages[id]}
+                          task={run ? label(run.caller) : undefined}
+                        />
+                        <For each={(conv().compactions ?? []).filter((c) => c.upTo === m().id)}>
+                          {(c) => <CompactedHere compaction={c} />}
+                        </For>
+                      </>
+                    )}
+                  </Match>
+                  <Match when={key.startsWith("k:") && props.snapshot.cards[key.slice(2)]}>
+                    {(c) => <CardView card={c()} settings={home()?.settings ?? null} workspace={conv().workspace} turns={props.snapshot.turns} />}
+                  </Match>
+                </Switch>
+              );
+              return (
+                <Show when={runOfItem(key)} fallback={item(undefined)}>
+                  {(run) => (
+                    <div class={L.NESTED} style={{ "--nest": String(Math.min(run().depth, 3)) }} data-nested-turn={turnOfItem(key)}>
+                      <Show when={nestedHeads().has(key)}>
+                        <p class={L.NESTED_HEAD} data-nested-head>{tt("nested.head", { agent: label(run().agent), caller: label(run().caller) })}</p>
+                      </Show>
+                      {item(run())}
+                    </div>
+                  )}
+                </Show>
+              );
+            }}
+          </For>
+          <Show when={pendingReply(turn)}>
+            {(l) => (
+              <div class={L.MSG_AGENT} data-turn-pending>
+                <div class={L.MSG_BODY}><WaitLine agent={turn.agent()} since={l().since} /></div>
+              </div>
+            )}
+          </Show>
+          <QueuedMessages conversation={conv()} queued={queued()} agent={asker()} />
+         </FenceWorkspaceContext.Provider>
+        </LinkScopeProvider>
+      </div>
+      </Replaceable>
+        }
+        composer={
+      <Replaceable id="conversation.composer">
+        <Composer conversation={conv()} onBack={props.onBack} />
+      </Replaceable>
+        }
+      />
+      </AskerContext.Provider>
+    </section>
+  );
+}
+
+/**
+ * Where the conversation's turns stand, for its messages (TurnLines.tsx): the first reply of each
+ * turn, the live turn's place and state, and how long each completed turn took (its record in
+ * `turns`, so a reload says it too). None of it reads streamed text, so tokens coming in do not rerun it.
+ */
+function createTurnView(snapshot: () => ConversationSnapshot, items: () => readonly string[], hasResult: (call: string) => boolean): TurnView {
+  const ordered = createMemo(() => {
+    const out: Message[] = [];
+    for (const key of items()) {
+      const m = key.startsWith("m:") ? snapshot().messages[key.slice(2)] : undefined;
+      if (m) out.push(m);
+    }
+    return out;
+  });
+  const heads = createMemo(() => turnHeads(ordered()));
+  const failedTurns = createMemo(() => {
+    const out = new Set<string>();
+    for (const c of Object.values(snapshot().cards)) if (c.kind === "turn-failed" && c.owner === "papote") out.add(c.turnId);
+    return out;
+  });
+  const current = createMemo(() => lastTurn(ordered()));
+  const working = () => snapshot().conversation.state === "working";
+  const live = createMemo(() => {
+    const t = current();
+    const id = t[0]?.turnId;
+    return liveTurn(t, {
+      working: working(),
+      failed: id !== undefined && failedTurns().has(id),
+      hasResult,
+      startedAt: id === undefined ? null : snapshot().turns[id]?.startedAt ?? null,
+    });
+  });
+  const done = createMemo(() => doneLines(ordered(), snapshot().turns));
+  return {
+    agent: () => agentLabel(snapshot().conversation.agent, choices.options?.agents),
+    isHead: (id) => heads().has(id),
+    live,
+    done: (id) => done().get(id),
+  };
+}
+
+/** The live turn's wait, when its reply has no message yet: drawn after the person's message. */
+function pendingReply(turn: TurnView) {
+  const l = turn.live();
+  return l.kind === "thinking" && l.at === null ? l : false;
+}
+
+/**
+ * "12% context": the context's size after the latest model call as a share of the model's
+ * window; "84k tokens" while no provider has reported the window; nothing before the first call.
+ */
+function ContextSize(props: { tokens: number; window: number | undefined }) {
+  const exact = () => props.tokens.toLocaleString("en-US");
+  return (
+    <Show
+      when={props.window}
+      fallback={
+        <span class={L.CONTEXT_SIZE} data-context-tokens={props.tokens} title={`Context: ${exact()} tokens after the latest model call`}>
+          {formatTokens(props.tokens)} tokens
+        </span>
+      }
+    >
+      {(w) => (
+        <span
+          class={L.CONTEXT_SIZE}
+          data-context-tokens={props.tokens}
+          data-context-window={w()}
+          title={`Context: ${exact()} of ${w().toLocaleString("en-US")} tokens after the latest model call`}
+        >
+          {formatShare(props.tokens, w())} context
+        </span>
+      )}
+    </Show>
+  );
+}
+
+/** "<1%", "8%", "100%": whole percents, never 0% for a context that holds something. */
+function formatShare(tokens: number, window: number): string {
+  const share = (tokens / window) * 100;
+  return share < 1 ? "<1%" : `${Math.round(share)}%`;
+}
+
+/**
+ * "· <cost> · <context>", after the chip: "est." after an outside agent's cost, then the
+ * context's size once a model call has reported it.
+ */
+function CostAndContext(props: { conversation: Conversation }) {
+  return (
+    <>
+      · {formatCost(props.conversation.costMicros)}<CostEstimate conversation={props.conversation} />
+      <Show when={props.conversation.contextTokens}>
+        {(tokens) => <>{" "}· <ContextSize tokens={tokens()} window={props.conversation.contextWindow} /></>}
+      </Show>
+    </>
+  );
+}

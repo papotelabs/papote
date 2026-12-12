@@ -1,0 +1,50 @@
+// The words of Settings › This workspace's own cards (ThisWorkspace.tsx, TurnCap.tsx,
+// WorkspaceFolder.tsx), as the other `*Strings.ts`: the shell's English catalogue for them, values
+// put in by name, numbers in the locale, plurals by the locale's rules (state/catalog.ts). The
+// shared Save, Saved. and the database note are limitStrings.ts's.
+
+import { catalogue } from "../../state/catalog";
+
+const EN = {
+  // The page
+  title: "This workspace",
+  intro: "Settings that hold for {workspace} alone. The other workspaces keep their own.",
+  // The per-turn cap
+  "cap.title": "Per-turn cap",
+  "cap.intro": "Stops a runaway turn early, whatever the monthly budget says. Either limit reached, the running call or tool finishes, then the turn pauses on a card.",
+  "cap.steps": "Max steps per turn",
+  "cap.stepsHint": "One step is one model call. Default {default}.",
+  "cap.stepsUnit.one": "step",
+  "cap.stepsUnit.other": "steps",
+  "cap.cost": "Max cost per turn",
+  "cap.costLabel": "Max cost per turn, in dollars",
+  "cap.costHint": "The turn's cost, agents it calls with {tool} included. Default {default}.",
+  "cap.currency": "$",
+  "cap.reached": "When one is reached: {continue} allows another {steps} or {cost}; {stop} ends the turn.",
+  "cap.continue": "Continue once",
+  "cap.stop": "Stop",
+  "cap.stepsCount.one": "{count} step",
+  "cap.stepsCount.other": "{count} steps",
+  "cap.statusLead": "In the status bar:",
+  "cap.status": "Per-turn cap: {steps} · {cost}",
+  "cap.statusTitle": "Papote: Settings › This workspace",
+  "cap.failed": "The cap was not saved: {error}",
+  "cap.applies": "A cloned repository cannot raise its own cap.",
+  // The folder
+  "folder.title": "Folder",
+  "folder.intro": "Plugins that use the workspace folder need it set to start.",
+  "folder.current": "Current folder",
+  "folder.none": "None",
+  "folder.path": "Folder path",
+  "folder.clear": "Clear",
+  "folder.cleared": "Folder cleared.",
+  "folder.unchanged": "Nothing to save: this is the folder in use.",
+} as const;
+
+export type ThisWorkspaceKey = keyof typeof EN;
+
+const words = catalogue(EN);
+/** The text of `key`, with `{name}` put in from `values`. */
+export const tw = words.t;
+/** The text of `base`'s plural form for `count` (`{count}` is put in too). */
+export const twCount = words.count;

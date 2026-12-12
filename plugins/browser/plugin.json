@@ -1,0 +1,91 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "browser",
+  "name": "Browser",
+  "description": "Lets agents open, read, click, type in, screenshot and audit a web page in a headless browser page of their own, without disturbing you.",
+  "category": "Tools",
+  "icon": "globe",
+  "mark": {
+    "colouring": "lagoon",
+    "pieces": [
+      { "tone": "ink", "points": [[0, 5], [5, 0], [6, 0], [6, 16], [5, 16], [0, 11]] },
+      { "tone": "accent", "points": [[6, 0], [10, 0], [10, 16], [6, 16]] },
+      { "tone": "ink", "points": [[10, 0], [11, 0], [16, 5], [16, 11], [11, 16], [10, 16]] },
+      { "tone": "ground", "points": [[0, 7.4], [16, 7.4], [16, 8.6], [0, 8.6]] }
+    ]
+  },
+  "version": "0.1.9",
+  "api": 1,
+  "experimental": true,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": [
+    "browser",
+    "web",
+    "test",
+    "headless",
+    "screenshot",
+    "accessibility"
+  ],
+  "about": "The Browser plugin gives each conversation's agent **a browser page of its own**, headless: nothing opens on your screen and nothing steals focus. The agent uses it to test what it just made, a page its dev server serves or the Runner's app.\n\n**The agent's tools:** `status`, `open`, `read` (the page's text, its accessibility tree or its scroll containers), `logs` (console messages, exceptions, failed and blocked requests), `wait_for`, `resize`, `click`, `type`, `press`, `wheel`, `screenshot` (an image the agent sees, saved in Papote's data folder) and `audit` (axe-core's accessibility rules).\n\n**Where it may go:** `localhost`, `127.0.0.1` and `[::1]` open at once, and the hosts you list in **Other hosts agents may open**. Any other site waits for you on a card in the conversation: **Allow once**, **Always allow** or **Decline**. Private network addresses and `file:` addresses are refused unless you list them. Once a page is approved, its own requests (scripts, fonts, frames) may reach any public host, but never a private address unless listed.\n\n**What the agent reads from a page is marked untrusted**, so a page cannot pass itself off as your instructions. The browser's own shortcuts (Ctrl+W, Ctrl+T, F5…) are refused, so the page stays open.\n\n**One browser profile.** The pages use Papote's own browser profile, not your everyday browser's: a site you sign in to there is signed in for the agents too, and a click by an agent acts as you.\n\nThe browser is the machine's default when it is Chromium-based (Chrome, Edge, Brave…), else Edge or Chrome. Testing Papote's own plugin views works against a development build only.\n\n**The Browser tab** shows your own page of that browser: type an address, go Back, Forward, Reload, and click and type in the page.\n\n**Watching an agent:** the tab's Page picker lists the agents' open pages; you watch one read-only, and **Take over** locks it for you until you **Release** it.\n\n**Links:** `browser:<address>` puts the whole address in the bar of your page in the tab (the chip shows the host), where it opens when you press Enter, and `browser:agent:<conversation id>` opens the watch view of that conversation's page.\n\nNot yet: several pages in the tab.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/browser.wasm"
+  },
+  "permissions": [
+    "capability:browser",
+    "capability:browser.person"
+  ],
+  "settings": {
+    "allowedHosts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "title": "Other hosts agents may open",
+      "sensitive": true,
+      "description": "Besides localhost, 127.0.0.1 and [::1]: one host per row (docs.rs, staging.example.com:8443), whole, without a scheme or a path. A private network address or file: opens only when listed here. Always allow on a card adds the host here.",
+      "default": []
+    },
+    "browser": {
+      "type": "string",
+      "title": "Browser",
+      "description": "The browser program to run. Empty: the machine's default browser when it is Chromium-based, else Edge or Chrome.",
+      "sensitive": true
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "browser",
+        "title": "Browser",
+        "icon": "globe",
+        "view": "dist/views/tab.js",
+        "actsForPerson": true
+      }
+    ],
+    "shell.link": [
+      {
+        "scheme": "browser",
+        "handler": "resolveLink"
+      }
+    ]
+  },
+  "tools": {
+    "status": {},
+    "open": {},
+    "read": {},
+    "logs": {},
+    "wait_for": {},
+    "resize": {},
+    "click": {},
+    "type": {},
+    "press": {},
+    "wheel": {},
+    "screenshot": {},
+    "audit": {}
+  }
+}

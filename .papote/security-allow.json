@@ -1,0 +1,502 @@
+{
+  "accepted": [
+    {
+      "id": "da2d9c3cea8d84a2",
+      "path": "plugins/security/agents/investigator.md",
+      "what": "password in a connection string",
+      "reason": "A masked example in the investigator's instructions (the password is bullet characters), showing how to quote a line without its value; it opens nothing.",
+      "by": "agent",
+      "at": "2026-11-29"
+    },
+    {
+      "id": "d916b74c704ef398",
+      "path": "plugins/security/backend/src/tests.rs",
+      "what": "AWS access key id",
+      "reason": "AWS's documented example key id (AKIA…EXAMPLE), used by a test to check Semgrep's matched text never reaches a finding; it is no one's key.",
+      "by": "agent",
+      "at": "2026-11-29"
+    },
+    {
+      "id": "56173dd4bfec7b1d",
+      "path": "experiments/plugin-runner/component/package-lock.json",
+      "what": "minimatch 7.0.0 - 11.0.0: minimatch has potential denial of service via globparts amplification (moderate)",
+      "reason": "Dev-only transitive dependency of @bytecodealliance/jco-std (pinned to 10.2.6) in a local build experiment; it only matches glob patterns the project writes itself, so no attacker-controlled pattern reaches it.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "3aef3b79141a01eb",
+      "path": "pnpm-lock.yaml",
+      "what": "minimatch 10.2.6: minimatch has potential denial of service via globparts amplification (moderate, GHSA-g3hv-75wg-m249)",
+      "reason": "Pulled in only by eslint and typescript-eslint as devDependencies of shell and packages/plugin, which match the project's own lint and tsconfig globs; nothing shipped uses it and no outside input reaches it.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "path": "crates/papote-provider-claude-code/tests/fixtures/",
+      "reason": "Recorded Claude Code stream events used as parser test fixtures; the flagged lines hold message ids, model names and token counts, no credential.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "e089fab30fbbe657",
+      "path": "crates/papote-server/tests/hostile_auth.rs",
+      "what": "generic api key",
+      "reason": "The Sec-WebSocket-Key on this line is the published sample nonce from RFC 6455, used to build a test handshake; it is not a credential.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "e978b00647386272",
+      "path": "shell/test/launch.hostile.test.ts",
+      "what": "generic api key",
+      "reason": "A made-up launch token built by repeating a hex counting pattern, used only by the shell's launch tests; it opens nothing.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "5cc4488a275404d3",
+      "path": ".sonar/db.env",
+      "what": "generic api key",
+      "reason": "Password of the local SonarQube Postgres container; the file is gitignored and never committed, and the db service publishes no port, so only the Sonar container on its Docker network can use it.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "b12c734b66fc71bd",
+      "path": "shell/scripts/dev-boot.mjs",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+202A–U+202E, U+2066–U+2069) are only the range ends of a regex character class that rejects bidi controls; no other line of the file has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "29dbdf99ca32aa08",
+      "path": "shell/scripts/dev-boot.mjs",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+202A–U+202E, U+2066–U+2069) are only the range ends of a regex character class that rejects bidi controls; no other line of the file has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "6b1cc2d9d94fb48d",
+      "path": "shell/scripts/dev-boot.mjs",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+202A–U+202E, U+2066–U+2069) are only the range ends of a regex character class that rejects bidi controls; no other line of the file has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "1bc794f87f30d710",
+      "path": "shell/scripts/dev-boot.mjs",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+202A–U+202E, U+2066–U+2069) are only the range ends of a regex character class that rejects bidi controls; no other line of the file has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "b68db98808570cfb",
+      "path": "shell/src/state/pluginAddress.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from plugin query values; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "ac7350d3b8f5ce20",
+      "path": "shell/src/state/pluginAddress.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from plugin query values; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "1643b8e0f709f2b6",
+      "path": "shell/src/state/pluginAddress.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from plugin query values; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "a4c344fe3920f59d",
+      "path": "shell/src/state/pluginAddress.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from plugin query values; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "ecaeea25bce26e47",
+      "path": "shell/src/state/query.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from the search text; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "b457f34164e6be1f",
+      "path": "shell/src/state/query.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from the search text; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "ff4f4c37804ea39b",
+      "path": "shell/src/state/query.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from the search text; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "039f8774fb774c4e",
+      "path": "shell/src/state/query.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from the search text; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "42c81c52a0787874",
+      "path": "shell/src/api/patch.ts",
+      "what": "Semgrep Finding: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop",
+      "reason": "Line 57 indexes an array by a checked integer; string segments are refused when they are __proto__ (checkPath) and read only as own properties (own), so a patch path cannot reach a prototype.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "6cf2c9f60cd2ce5e",
+      "path": "shell/src/ui/keys/Palette.tsx",
+      "what": "Semgrep Finding: javascript.lang.security.audit.incomplete-sanitization.incomplete-sanitization",
+      "reason": "The replace only makes a readable data-row attribute for tests and lookups, not a sanitizer; Solid sets it as an attribute, so a remaining newline injects nothing.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "c780cc4178c6280d",
+      "path": "pnpm-workspace.yaml",
+      "what": "Semgrep Finding: package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age",
+      "reason": "Line 14 sets minimumReleaseAge to 1440 minutes (one day), a deliberate choice documented on line 13, under the root pnpm 10.34.9 pin that honours it; the guard is present, not missing.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "d783a3fa4fc5790b",
+      "path": "crates/papote-app/src/update_source.rs",
+      "what": "Semgrep Finding: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket",
+      "reason": "A JavaScript rule matched a Rust unit test: the unencrypted WebSocket URL is one of the bad update bases the test asserts base_url refuses, so it is never connected to.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "12b68328b8b30fd8",
+      "path": "plugins/git/backend/src/tests/paths_tests.rs",
+      "what": "password in a connection string",
+      "reason": "Made-up user and token in a sample git error message, the input of the unit test that checks redact() strips credentials from URLs; it opens nothing.",
+      "by": "agent",
+      "at": "2026-11-24"
+    },
+    {
+      "id": "2b9ecb3c0e36acae",
+      "path": "plugins/git/backend/src/tests/repo_tests.rs",
+      "what": "password in a connection string",
+      "reason": "Made-up password in a remote URL added to a throwaway temp repo, so the test can assert status reports the remote without it (line 74); no fetch or push uses it.",
+      "by": "agent",
+      "at": "2026-11-24"
+    },
+    {
+      "id": "1b884972baef6ed8",
+      "path": "plugins/diagrams/dist/frame/draw.js",
+      "what": "generic api key",
+      "reason": "Gitignored esbuild bundle of the diagrams frame (Mermaid); line 597 is minified library code whose key:\"...\" matches are transpiled class method names, not credentials.",
+      "by": "agent",
+      "at": "2026-12-02"
+    },
+    {
+      "id": "8d1b769977df7fa9",
+      "path": "pnpm-lock.yaml",
+      "what": "minimatch 10.2.6: minimatch: minimatch.escape() output matches more or less than the literal input (moderate, GHSA-c859-jr93-m5j4)",
+      "reason": "Only eslint and typescript-eslint (devDependencies of shell and packages/plugin) pull it in, and no installed package or project source calls minimatch.escape(), the only affected function.",
+      "by": "agent",
+      "at": "2026-12-02"
+    },
+    {
+      "id": "9b4a2d7c5d6ed588",
+      "path": "pnpm-lock.yaml",
+      "what": "cross-spawn 7.0.6: cross-spawn: Command injection on Windows when spawning batch files (critical, GHSA-ghv9-86vm-4v8m)",
+      "reason": "Only eslint (a devDependency) uses it, to run npx/npm with fixed arguments for --init, --inspect-config and --env-info on the developer's own command line; no outside input reaches the spawned arguments, and nothing shipped includes it.",
+      "by": "agent",
+      "at": "2026-12-02"
+    },
+    {
+      "id": "05d8d78bda6af460",
+      "path": "crates/papote-core/src/export/tests.rs",
+      "what": "Anthropic API key",
+      "reason": "Made-up sk-ant-looking constant (sequential letters/digits) used as redaction test input; not a real key.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "aeeffed041ec783d",
+      "path": "crates/papote-core/src/export/tests.rs",
+      "what": "AWS access key id",
+      "reason": "Alphabetic filler (ABCDEFGHIJKLMNOP) in a redaction test case; not a real key id.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "8eb386dabba45cf9",
+      "path": "crates/papote-core/src/export/tests.rs",
+      "what": "Anthropic API key",
+      "reason": "Sequential-letter fake key in a redaction test case; not a real key.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "943963e9f7fb895c",
+      "path": "crates/papote-core/src/export/tests.rs",
+      "what": "GitHub token",
+      "reason": "Alphabet-sequence fake ghp_ token in a redaction test case; not a real token.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "path": "crates/papote-core/src/window_console.rs",
+      "what": "fake tokens in redact test",
+      "reason": "Lines 355-372 are the redact() unit test: alphabet/digit-sequence fake tokens, the published AWS EXAMPLE id and a sample JWT with payload {\"sub\":\"1234\"}; none is a real credential.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "676533f34eb959bc",
+      "path": "crates/papote-server/tests/export_ws.rs",
+      "what": "Anthropic API key",
+      "reason": "Constant is commented as token-shaped and contains \"notarealkey\"; test input only.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "c18b5977e97ba43f",
+      "path": "plugins/git/backend/src/tests/hostile_tests.rs",
+      "what": "password in a connection string",
+      "reason": "user:pass@host in a sample git error that redact() must strip; placeholder, opens nothing.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "81460c2adbaf6bc7",
+      "path": "plugins/security/backend/src/tests/hostile.rs",
+      "what": "password in a connection string",
+      "reason": "user:pass@host placeholder in a redact() test; opens nothing.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "path": "shell/test/windowConsole.test.ts",
+      "what": "fake tokens in redact test",
+      "reason": "Lines 68-88 are the redact() test table: made-up tokens, AWS's published EXAMPLE id, password=hunter2 and a sample JWT; no real credential.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "20c9fc603f796b80",
+      "path": ".aide/security-allow.json",
+      "what": "password in a connection string",
+      "reason": "Old commit's allowlist reason quoting the doc example postgres://app:•••@db, masked with bullets; no password.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "3a6088c4a3a6d83f",
+      "path": "crates/papote-core/src/window_console.rs",
+      "what": "JSON Web Token",
+      "reason": "Line 357 is a hand-made unsigned-looking JWT whose payload decodes to {\"sub\":\"1234\"} and signature to \"signature\"; redact test input.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "e26737972f89227b",
+      "path": "pnpm-lock.yaml",
+      "what": "cross-spawn 7.0.6 argument injection",
+      "reason": "Same transitive path as the accepted cross-spawn finding: only eslint (devDependency) spawns with fixed arguments on the developer's machine; not shipped.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "54fa937dbc5d7b2e",
+      "path": "pnpm-lock.yaml",
+      "what": "cross-spawn 7.0.6 command injection",
+      "reason": "Same transitive path as the accepted cross-spawn finding: only eslint (devDependency) spawns with fixed commands; not shipped.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "d1b53510b2daa649",
+      "path": ".papote/security-allow.json",
+      "what": "password in a connection string",
+      "reason": "Line is an allowlist reason that quotes a placeholder user:pass@host URL from a redact() test, not a credential.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "120edd1ba8c195da",
+      "path": ".papote/security-allow.json",
+      "what": "password in a connection string",
+      "reason": "Line is an allowlist reason quoting the masked doc example or a placeholder URL; it holds no password.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "path": "plugins/browser/e2e/Cargo.lock",
+      "what": "zip and url advisories in e2e test lockfile",
+      "reason": "Lockfile of a local end-to-end test harness crate, not shipped; its zip 4.6.1 and url 2.5.8 only handle files and URLs the tests themselves build.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "path": "plugins/terminal/e2e/Cargo.lock",
+      "what": "zip and url advisories in e2e test lockfile",
+      "reason": "Lockfile of a local end-to-end test harness crate, not shipped; its zip 4.6.1 and url 2.5.8 only handle files and URLs the tests themselves build.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "f5d9491435f3a994",
+      "path": "Cargo.lock",
+      "what": "zip 4.6.1 extract() symlink permissions (RUSTSEC-2026-0369)",
+      "reason": "Not reachable: the only unpacker (papote-plugin-host unzip.rs) never calls ZipArchive::extract; it reads entries one by one, refuses link and device entries, checks every path and writes plain files without Unix modes.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "1aad8ca340d551be",
+      "path": "Cargo.lock",
+      "what": "zip 4.6.1 extract() symlink targets (RUSTSEC-2026-0368)",
+      "reason": "Not reachable: the only unpacker (papote-plugin-host unzip.rs) never calls ZipArchive::extract; it refuses symlink entries, checks every path and writes plain files.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "c0df1835a1e31418",
+      "path": "plugins/security/scanners/Dockerfile",
+      "what": "No HEALTHCHECK defined (DS-0026)",
+      "reason": "Dockerfile of the short-lived scanners image, run as a one-shot command per scan with no service or port; a HEALTHCHECK has no meaning for it.",
+      "by": "agent",
+      "at": "2026-12-07"
+    },
+    {
+      "id": "7cd734444bbdba00",
+      "path": "crates/papote-core/src/export/tests.rs",
+      "what": "password in a connection string",
+      "reason": "Test input for the redaction function: a made-up password (\"hunter2\") in a fake URL with no real host, asserted to be redacted.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "f2bb958338e01ada",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "Anthropic API key",
+      "reason": "Placeholder-pattern string (abcdefghijklmnop1234) in a unit test of the redactor; not a real key.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "16a14f9e13e4a51a",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "GitHub token",
+      "reason": "Alphabet/digit sequence fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "bca1cc461060aedd",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "GitHub token",
+      "reason": "Alphabet/digit sequence fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "2cd93d5ca0fb4f68",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "GitHub token",
+      "reason": "Patterned fixture (11ABCDEFG0abcdefghij_klmnop...) in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "95f07a066b36a3bd",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "Slack token",
+      "reason": "Sequential-digit and alphabet fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "bbc4cec2cacf84b3",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "Slack token",
+      "reason": "Sequential-digit and alphabet fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "5970b1ec0ae93071",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "AWS access key id",
+      "reason": "AWS's published documentation example key id (ends in EXAMPLE); belongs to no account.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "eb5e48400b51c4bb",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "GitLab token",
+      "reason": "Alphabet/digit sequence fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "4fcad107a8816492",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "password in a connection string",
+      "reason": "Test input for the redactor: made-up password \"hunter2\" on a fake host \"h\", asserted to be redacted.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "f45783b7995fcc03",
+      "path": "plugins/git/backend/src/tests/parse_tests.rs",
+      "what": "password in a connection string",
+      "reason": "Fixture for a remote-URL parser test: made-up user \"ada\" and password \"s3cret\" on a URL the test asserts is stripped; not a real credential.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "d9bcfe8bd65a6682",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "JSON Web Token",
+      "reason": "Test fixture in each_token_shape_is_redacted: decodes to {\"alg\":\"HS256\"}.{\"sub\":\"1234\"} with the literal signature \"signature\"; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "f35d7dace40bedf0",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "slack legacy workspace token",
+      "reason": "Test fixture in each_token_shape_is_redacted: sequential digit and alphabet filler; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "0531b969eb23af38",
+      "path": "crates/papote-core/src/export/tests.rs",
+      "what": "curl auth header",
+      "reason": "Test fixture in token_shaped_text_is_scrubbed_and_ordinary_text_kept: Basic dXNlcjpwYXNz is base64 of \"user:pass\", a made-up credential the test asserts is redacted.",
+      "by": "agent",
+      "at": "2026-12-11"
+    }
+  ]
+}

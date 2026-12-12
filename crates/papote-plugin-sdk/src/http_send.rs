@@ -1,0 +1,159 @@
+//! [`Get::send`]: the request through `wasi:http`'s outgoing handler, in the component only.
+
+use super::{Get, Response, duration_words, is_redirect, next_hop, phase_wait, split};
+use std::time::{Duration, Instant};
+use wasip2::clocks::monotonic_clock;
+use wasip2::http::outgoing_handler;
+use wasip2::http::types::{
+    ErrorCode, Fields, IncomingResponse, Method, OutgoingRequest, RequestOptions, Scheme,
+};
+use wasip2::io::poll;
+use wasip2::io::streams::StreamError;
+
+impl Get {
+    /// Sends the GET and reads the whole answer, following redirects as allowed. `Err` says
+    /// why in words: the runner's refusal as it wrote it, a timeout, a name that did not
+    /// resolve, an answer larger than [`Get::max_bytes`].
+    pub fn send(&self) -> Result<Response, String> {
+        let mut url = self.url.clone();
+        let mut headers = self.headers.clone();
+        let mut hops = self.redirects;
+        let started = Instant::now();
+        loop {
+            let response = self.exchange(&url, &headers, started)?;
+            let status = response.status();
+            let answer_headers = response.headers().entries();
+            let location = answer_headers
+                .iter()
+                .find(|(n, _)| n.eq_ignore_ascii_case("location"))
+                .and_then(|(_, v)| String::from_utf8(v.clone()).ok());
+            match location {
+                Some(location) if hops > 0 && is_redirect(status) => {
+                    drop(response);
+                    (url, headers) = next_hop(&url, &location, &headers)?;
+                    hops -= 1;
+                }
+                _ => {
+                    let body = self.read(response, started)?;
+                    return Ok(Response {
+                        status,
+                        headers: answer_headers,
+                        body,
+                    });
+                }
+            }
+        }
+    }
+
+    /// One request, up to the response's head.
+    fn exchange(
+        &self,
+        url: &str,
+        headers: &[(String, Vec<u8>)],
+        started: Instant,
+    ) -> Result<IncomingResponse, String> {
+        let (https, authority, path) = split(url)?;
+        // A request's target starts with `/`, even when the address had only a query.
+        let path = if path.starts_with('?') {
+            format!("/{path}")
+        } else {
+            path.to_owned()
+        };
+        let fields = Fields::new();
+        for (name, value) in headers {
+            fields
+                .append(name, value)
+                .map_err(|e| format!("the header {name} was refused ({e:?})"))?;
+        }
+        let request = OutgoingRequest::new(fields);
+        let scheme = if https { Scheme::Https } else { Scheme::Http };
+        let built = request.set_scheme(Some(&scheme)).is_ok()
+            && request.set_authority(Some(authority)).is_ok()
+            && request.set_path_with_query(Some(&path)).is_ok()
+            && request.set_method(&Method::Get).is_ok();
+        if !built {
+            return Err("could not build the request".into());
+        }
+        let wait = self.wait(started)?;
+        let ns = u64::try_from(wait.as_nanos()).unwrap_or(u64::MAX);
+        let options = RequestOptions::new();
+        // Each is refused only by a host that does not take it; the runner bounds a request anyway.
+        let _ = options.set_connect_timeout(Some(ns));
+        let _ = options.set_first_byte_timeout(Some(ns));
+        let _ = options.set_between_bytes_timeout(Some(ns));
+        let said = |e| self.said(e, authority);
+        let future = outgoing_handler::handle(request, Some(options)).map_err(said)?;
+        future.subscribe().block();
+        future
+            .get()
+            .ok_or("no answer")?
+            .map_err(|()| "the answer was taken twice")?
+            .map_err(said)
+    }
+
+    /// How long the next phase may wait, or the error when the total budget is spent.
+    fn wait(&self, started: Instant) -> Result<Duration, String> {
+        phase_wait(self.timeout, self.total, started.elapsed()).ok_or_else(|| self.late())
+    }
+
+    /// The words of a timeout: the total budget when there is one, else the phase's.
+    fn late(&self) -> String {
+        match self.total {
+            Some(total) => format!("it did not finish within {}", duration_words(total)),
+            None => format!("it did not answer within {}", duration_words(self.timeout)),
+        }
+    }
+
+    /// The whole body, refused past [`Get::max_bytes`], and past the total budget when set.
+    fn read(&self, response: IncomingResponse, started: Instant) -> Result<Vec<u8>, String> {
+        let max = self.max_bytes;
+        let body = response.consume().map_err(|()| "no body")?;
+        let stream = body.stream().map_err(|()| "no body stream")?;
+        let mut bytes = Vec::new();
+        loop {
+            if self.total.is_some() {
+                // Wait for data no longer than what is left, so a slow body cannot overrun it.
+                let wait = self.wait(started)?;
+                let ns = u64::try_from(wait.as_nanos()).unwrap_or(u64::MAX);
+                let data = stream.subscribe();
+                let timer = monotonic_clock::subscribe_duration(ns);
+                poll::poll(&[&data, &timer]);
+                if !data.ready() {
+                    return Err(self.late());
+                }
+            }
+            match stream.blocking_read(64 * 1024) {
+                Ok(chunk) => bytes.extend(chunk),
+                Err(StreamError::Closed) => break,
+                Err(e) => return Err(format!("the answer broke off ({e:?})")),
+            }
+            if bytes.len() > max {
+                return Err(if max >= 1024 {
+                    format!("the answer is larger than {} KiB", max / 1024)
+                } else {
+                    format!("the answer is larger than {max} bytes")
+                });
+            }
+        }
+        Ok(bytes)
+    }
+
+    /// The host's error in words: the runner's refusal as it wrote it.
+    fn said(&self, e: ErrorCode, authority: &str) -> String {
+        match e {
+            ErrorCode::InternalError(Some(text)) => text,
+            ErrorCode::DnsError(_) | ErrorCode::DestinationNotFound => {
+                let host = match authority.rsplit_once(':') {
+                    Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host,
+                    _ => authority,
+                };
+                format!("the name {host} did not resolve")
+            }
+            ErrorCode::ConnectionRefused => "the connection was refused".into(),
+            ErrorCode::ConnectionTimeout
+            | ErrorCode::ConnectionReadTimeout
+            | ErrorCode::HttpResponseTimeout => self.late(),
+            other => format!("{other:?}"),
+        }
+    }
+}

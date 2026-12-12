@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: Apache-2.0
+// This interface file is licensed under the Apache License, Version 2.0 (see the LICENSE file of
+// crates/papote-plugin-sdk), not under Papote's Business Source License, so plugins of any
+// licence may build against it.
+// The contract between the Papote plugin runner and a plugin backend built as a component
+// (wiki: Plugin sandbox › The protocol inside the component). One export that takes a JSON-RPC
+// message and returns the answer, one import to send a notification. Every message keeps the
+// shape of Plugin runtime › Protocol; nothing of MCP is described here.
+package papote:plugin@0.1.0;
+
+/// The plugin's side: the runner calls it once per message read from the core.
+interface rpc {
+  /// One JSON-RPC message (a request or a notification) as JSON text. Answers a request with
+  /// its response as JSON text, and a notification with none.
+  handle: func(message: string) -> option<string>;
+}
+
+/// The runner's side: what a plugin can send without being asked.
+interface host {
+  /// Sends one JSON-RPC notification (`status.changed`, `view.event`) to the core, as JSON
+  /// text. The runner relays it, one line on its stdout; anything else is dropped.
+  notify: func(message: string);
+}
+
+/// The programs the plugin was granted, run by name, as the person, in a clean environment
+/// (wiki: Plugin sandbox › Programs). The component gets a `child`, never a process id or an
+/// OS handle; the runner holds the process, its whole tree and its folders.
+interface process {
+  /// What to start.
+  record request {
+    /// The granted name (`git`), never a path.
+    program: string,
+    /// Passed verbatim; only `${workspace}`, `${data}` and `${cache}` are replaced, as text,
+    /// by the folders they name. Other users can read arguments in a process list: never a secret.
+    args: list<string>,
+    /// The folder to run in, by its name in the component (`/workspace/sub`), inside a
+    /// pre-opened folder; none: `/data`.
+    cwd: option<string>,
+    /// Variables to add to the clean environment, by any name but those Papote sets or denies
+    /// (`PATH`, the home and temporary folders, the proxy variables, `LD_*`, `DYLD_*`,
+    /// `PAPOTE_*`…). A value is a reference `secret:<plugin id>/<secret id>` the runner
+    /// resolves; an absolute path, which must be a folder inside a read-write pre-open, by its
+    /// name in the component (`CARGO_HOME=/cache/cargo`); or any other text, passed as is.
+    env: list<tuple<string, string>>,
+    /// The time it may take, in milliseconds; none: 120 000. Its whole tree is killed after.
+    timeout-ms: option<u32>,
+  }
+
+  /// How a program ended.
+  record exit-status {
+    /// Its exit code; none when it was killed or ended by a signal.
+    exit-code: option<s32>,
+    /// Killed at its timeout.
+    timed-out: bool,
+    /// Killed by the plugin (`child.kill`, or the child dropped while it ran).
+    killed: bool,
+  }
+
+  /// What a run to completion produced.
+  record run-output {
+    /// Its exit code; none when it was killed or ended by a signal.
+    exit-code: option<s32>,
+    /// Killed at its timeout.
+    timed-out: bool,
+    /// Its standard output, at most 4 MiB.
+    stdout: list<u8>,
+    /// Its standard error, at most 4 MiB.
+    stderr: list<u8>,
+    /// Bytes past the cap, of both outputs together, read and dropped.
+    dropped: u64,
+  }
+
+  /// Why a program did not start. Each is reported to the core.
+  variant run-error {
+    /// Not a program the plugin was granted.
+    not-granted(string),
+    /// Granted, but no path is recorded for it or nothing is there any more: the person
+    /// installs it and detects the programs again.
+    program-missing(string),
+    /// `cwd` is not a folder inside a pre-open.
+    cwd-refused(string),
+    /// An `env` entry is refused: a name Papote sets or denies, a path that is not a folder
+    /// in a read-write pre-open, or a secret this plugin did not declare.
+    env-refused(string),
+    /// Too many programs of this plugin at once (8).
+    busy,
+    /// It could not be started.
+    failed(string),
+  }
+
+  /// A program started by `spawn`. Its standard input, output and error are pipes. Dropping
+  /// it kills the program's whole tree if it still runs. A call of the plugin's that waits
+  /// here is bounded by the call's own limit, past which the component is started again (its
+  /// children dropped, so killed).
+  resource child {
+    /// Writes all of `bytes` to its standard input, waiting while the pipe is full. An error
+    /// once the input is closed or the program stopped reading.
+    write-stdin: func(bytes: list<u8>) -> result<_, string>;
+    /// Closes its standard input: the program reads the end of it.
+    close-stdin: func();
+    /// Up to `max` bytes of its standard output (at most 1 MiB at once) as soon as there are
+    /// some, waiting at most `wait-ms`: an empty list when none came in that time, none at the
+    /// end of the stream. Unread output stays in the pipe: a program blocks when the plugin
+    /// reads neither stream of a chatty program.
+    read-stdout: func(max: u32, wait-ms: u32) -> option<list<u8>>;
+    /// As `read-stdout`, for its standard error.
+    read-stderr: func(max: u32, wait-ms: u32) -> option<list<u8>>;
+    /// Waits for it to end and for its folders to be removed.
+    wait: func() -> exit-status;
+    /// How it ended, if it has; never waits.
+    status: func() -> option<exit-status>;
+    /// Kills its whole tree, then waits as `wait` does. Once it has ended, says how.
+    kill: func() -> exit-status;
+  }
+
+  /// Starts a granted program. At most 8 of the plugin's programs run at once; one counts
+  /// until it ends and its folders are removed.
+  spawn: func(request: request) -> result<child, run-error>;
+
+  /// Starts a granted program, writes `stdin` to it (none: its input is closed at once),
+  /// reads both outputs to the end and waits for it: `spawn` and the child's methods, for a
+  /// program run to completion.
+  run: func(request: request, stdin: option<list<u8>>) -> result<run-output, run-error>;
+}
+
+/// The plugin's declared secrets, for code that must hold the value itself (an in-process
+/// database driver). A `secret:` reference in a header or a program's `env` is preferred: the
+/// component never holds the value then. Every read is logged.
+interface secrets {
+  /// The value of the secret `id` (declared in `permissions.secrets`), or why not.
+  read: func(id: string) -> result<string, string>;
+}
+
+/// The plugin's settings in its workspace (wiki: Plugin manifest, Stored values): the same
+/// object `initialize` carried in `_meta["papote/settings"]`, for a component that lost it (a
+/// restart after a trap). Changes arrive as the `papote/settings.changed` notification.
+interface settings {
+  /// The resolved settings as a JSON object text, keyed by setting key, or why not.
+  get: func() -> result<string, string>;
+}
+
+/// The contributors of a slot the plugin offers, called through the core (wiki: Plugin runtime,
+/// Calling the contributors of a slot). Only the slot's owner may call it; there is no other
+/// way to reach another plugin.
+interface slots {
+  /// Sends the core `slot.call` with `params`, a JSON object as text:
+  /// `{ "slot": "<this plugin's id>.<name>", "args": { … }, "live": false }`. Answers the
+  /// core's answer as JSON text, `{ results, steps?, result?, errors }`, or why the call was
+  /// refused whole (not this plugin's slot, not offered, not data, `args` lacking the
+  /// offer's `context`). Waits for the contributors, at most two thirds of the handler timeout.
+  call: func(params: string) -> result<string, string>;
+
+  /// Sends the core `slot.list` with `params`, a JSON object as text:
+  /// `{ "slot": "<this plugin's id>.<name>" }`, a `view` slot the plugin offers. Answers the
+  /// core's answer as JSON text, `{ contributions, unavailable, errors }`, or why it was
+  /// refused (not this plugin's slot, not offered, not a view slot). Calls no one. When the
+  /// list may have changed, the core sends the plugin the notification `slot.changed`
+  /// `{ "slot": … }` through `rpc.handle`, and the plugin asks again.
+  contributions: func(params: string) -> result<string, string>;
+}
+
+/// What the core's Claude Code provider knows (wiki: Claude plugin, The core request). Open to
+/// every plugin, read-only: the answer holds no credential.
+interface claude {
+  /// Sends the core `claude.status` with `params`, a JSON object as text: `{ "refresh"?: bool }`,
+  /// default false. False runs nothing and answers what the core holds; true first runs the
+  /// provider's Detect (joining one already running, about 10 s at most), which also chooses
+  /// the default provider again as Settings' Detect does. Answers JSON text,
+  /// `{ cli: { found, path, version, signedIn, signInMethod, subscription, email, orgName,
+  /// problem, configDir, detectedAt }, plan }`, `plan` the latest usage report across every
+  /// conversation or null;
+  /// or why not (params that are not an object, a `refresh` that is not a boolean, the core
+  /// stopping, a Detect that could not be applied).
+  status: func(params: string) -> result<string, string>;
+}
+
+/// The core's browser (wiki: Browser plugin, decisions 11 and 14): the `browser.*` request family,
+/// versioned (`browser.status` answers `api`; a request may carry `"v"`). Answered only for a
+/// plugin granted `permissions.host: ["browser"]` (large); any other is refused, whatever it
+/// asks. Whose page a request acts on is never the plugin's to say, and an `owner` in the params
+/// is refused: the core takes it from the call the plugin is serving, an agent's tool call (that
+/// conversation's page) or the person's view (the person's page). A request made while serving
+/// neither (a timer's tick) is refused.
+interface browser {
+  /// Sends the core request `method` (`browser.status`, `browser.open`, `browser.read`,
+  /// `browser.logs`, `browser.wait_for`, `browser.resize`; a method not starting with
+  /// `browser.` is refused here) with `params`, a JSON object as text. Answers the core's
+  /// answer as JSON text, or why not (no grant, no caller, bad params, a page that failed to
+  /// load, no browser on this machine). Waits as long as a tool call may run.
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
+/// The core's terminals (wiki: Terminal plugin, Where the PTY lives; Decisions 1 to 3): the
+/// `terminal.*` request family, versioned (a request may carry `"v"`). The sessions live in the
+/// core, not in the component, so they outlive its idle stop and a Reload. Answered only for a
+/// plugin granted `permissions.host: ["terminal"]` (large); any other is refused, whatever it
+/// asks. Whose request it is (an agent's conversation, or the person through a view marked
+/// `actsForPerson`) is never the plugin's to say, and an `owner` in the params is refused: the
+/// core takes it from the call the plugin is serving. A request made while serving neither (a
+/// timer's tick) is refused.
+interface terminal {
+  /// Sends the core request `method` (`terminal.list_profiles`, `terminal.list_sessions`,
+  /// `terminal.create`, `terminal.write`, `terminal.read`, `terminal.close`, …; a method not
+  /// starting with `terminal.` is refused here) with `params`, a JSON object as text. Answers
+  /// the core's answer as JSON text, or why not (no grant, no caller, bad params, a limit, a
+  /// session the caller may not use). Waits as long as a tool call may run: a `write` may wait
+  /// for the program's output.
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
+/// The core's runs of the workspace's scripts (wiki: Runner plugin, Where the processes live;
+/// Agent tools): the `run.*` request family, versioned (a request may carry `"v"`). The runs
+/// live in the core, not in the component, so they outlive its idle stop and a Reload. Answered
+/// only for a plugin granted `permissions.host: ["run"]` (large); any other is refused,
+/// whatever it asks. Whose request it is (an agent's conversation, or the person through a view
+/// marked `actsForPerson` with `run.person` granted) is never the plugin's to say, and an
+/// `owner` in the params is refused: the core takes it from the call the plugin is serving. A
+/// request made while serving neither (a timer's tick) is refused, except `run.list`,
+/// `run.read` and `run.forget`: they act for no one, and the backend `pump` timer reads runs
+/// with no view open to store their logs.
+interface run {
+  /// Sends the core request `method` (`run.start`, `run.stop`, `run.list`, `run.read`; a
+  /// method not starting with `run.` is refused here) with `params`, a JSON object as text.
+  /// Answers the core's answer as JSON text, or why not (no grant, no caller, bad params, a
+  /// limit, a script already running, a program not found, a start held for the person). Waits
+  /// as long as a tool call may run: a `stop` waits for the process tree to end.
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
+/// The conversations of the plugin's workspace (wiki: Plugin runtime › Protocol,
+/// `conversation.*`): the `conversation.*` request family. Open to every plugin; it reaches only
+/// the plugin's own tags, kept as `<plugin id>:<tag>`. Which conversation is never the plugin's
+/// to say: the core takes it from the call the plugin is serving, an agent's tool call.
+interface conversation {
+  /// Sends the core request `method` with `params`, a JSON object as text; a method not
+  /// starting with `conversation.` is refused here.
+  /// - `conversation.tags.set` `{ "add"?: [tag], "remove"?: [tag] }`: changes the tags of the
+  ///   conversation whose tool call is being served; answers `{ "tags": [...] }`, all its tags
+  ///   after. Refused outside such a call ("no conversation is calling") and past 12 tags.
+  /// - `conversation.find` `{ "tag": tag }`: answers `{ "conversations": [{ "id", "title" }] }`,
+  ///   the workspace's conversations carrying the plugin's tag, newest first, at most 200.
+  /// Answers the core's answer as JSON text, or why not.
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
+/// The person's go-ahead, asked by the plugin itself (wiki: Plugin runtime › Protocol,
+/// `confirm.ask`): before an action it will not take without them, whatever the agent does and
+/// whatever the approval level. Open to every plugin, only while it serves a conversation's
+/// tool call, which the core takes from the call being served, never from the plugin.
+interface confirm {
+  /// Sends the core request `method` with `params`, a JSON object as text; a method not
+  /// starting with `confirm.` is refused here.
+  /// - `confirm.ask` `{ "action", "target"?, "details", "warnings"?: [string],
+  ///   "typeToConfirm"? }`: shows the person a confirmation card in the conversation and waits
+  ///   for their answer, `{ "decision": "confirmed" | "declined", "reason"? }`; a stop of the
+  ///   turn answers `declined` with the reason `stopped`. The call's timeout is paused while it
+  ///   waits, and the wait has no cap. Refused outside a conversation's tool call ("no
+  ///   conversation is calling") and while another ask of the same call waits.
+  /// Answers the core's answer as JSON text, or why not.
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
+/// The plugin's own clock (wiki: Plugin runtime › As built: timers). A component runs only
+/// inside a call; a timer has the runner call it. Each tick is the notification `papote/timer`
+/// `{ "id": … }` handed to `rpc.handle` between the core's messages, which go first; what the
+/// component sends through `host.notify` then goes out as from any call. A tick due while the
+/// component is busy comes once it is free, the missed ones skipped. Timers end when the
+/// component is started again (a timeout, a trap) and with the runner (Reload, the idle stop,
+/// which a tick does not hold off).
+interface timers {
+  /// Starts timer `id` (a letter, then letters, digits, `_` or `.`; at most 64), or changes
+  /// it: a tick every `every-ms` milliseconds (at least 50), the first `every-ms` from now.
+  /// Refused, with why, for a bad id, a shorter period, or a 17th timer.
+  set: func(id: string, every-ms: u32) -> result<_, string>;
+  /// Stops timer `id`; nothing if it is not set.
+  clear: func(id: string);
+}
+
+/// The system trash (wiki: Plugin sandbox › papote:trash, decisions 8 and 28): moves a file or
+/// folder inside a read-write pre-open to the system trash, and puts it back from the host's own
+/// copy (kept 10 minutes, up to 256 MiB, in a folder the component cannot reach). The host never
+/// deletes for good.
+interface trash {
+  variant trash-error {
+    /// Not inside a read-write pre-open, or the pre-open's root itself.
+    not-granted(string),
+    not-found(string),
+    /// A volume with no trash: the host never deletes for good; the plugin tells the person.
+    unsupported(string),
+    /// restore: something is at the original place now.
+    exists(string),
+    /// restore: the token is unknown or its copy expired.
+    expired,
+    failed(string),
+  }
+  /// Moves the file or folder at `path` (a guest path, `/workspace/src/a.rs`) to the system trash.
+  /// Answers a token for `restore`, or none when no undo copy was kept (over the size cap).
+  trash: func(path: string) -> result<option<string>, trash-error>;
+  /// Puts the item of `token` back at its place, from the host's copy.
+  restore: func(token: string) -> result<_, trash-error>;
+}
+
+/// A plugin backend: the runner gives the host interface, timers, programs, secrets, settings, slot
+/// calls, the Claude Code status, the core's browser, terminals and runs, the system trash and WASI 0.2 (with
+/// `wasi:http` and `wasi:sockets` checked against the grant), and calls `rpc`. An import added
+/// here keeps the package's version: a component built before it does not import it and still
+/// links.
+world plugin {
+  import host;
+  import timers;
+  import process;
+  import secrets;
+  import settings;
+  import slots;
+  import claude;
+  import browser;
+  import terminal;
+  import run;
+  import trash;
+  import conversation;
+  import confirm;
+  export rpc;
+}

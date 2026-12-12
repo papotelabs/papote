@@ -1,0 +1,209 @@
+// Draws the safe Markdown tree of state/markdown.ts with Solid: every node is an element or a
+// text, no HTML string is ever parsed. What differs by where it shows (a store page's About,
+// a view's `ui-markdown`) comes in `draw`: the classes, the heading levels, how an image and a
+// local link are handled. An `https:` link opens outside Papote (`onExternalClick`); a local link
+// (relative, `#anchor`) never navigates the page: it goes to `draw.local`. A file of the workspace
+// is an image `draw.fileImage` fetches; an `https:` image loads on a click of its placeholder
+// where `draw.webImages` is on; any other image is a placeholder with its alt text.
+
+import { For, Index, Match, Show, Switch, type JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import { externalTitle, onExternalClick } from "../../state/external";
+import type { MdAlign, MdBlock, MdHeadingLevel, MdInline, MdItem } from "../../state/markdown";
+import { Glyph } from "./Icon";
+import { lib } from "./libStrings";
+import { MdPicture, MdWebImage } from "./MarkdownImages";
+import { mdt } from "./markdownStrings";
+import { wikiSource } from "./markdownLook";
+import { cx } from "./native";
+
+/** The classes of each node. */
+export interface MdLook {
+  p: string;
+  heading: Record<MdHeadingLevel, string>;
+  pre: string;
+  preCode: string;
+  quote: string;
+  list: string;
+  /** A task list's item: its box, then its text. */
+  task: string;
+  code: string;
+  link: string;
+  hr: string;
+  tableWrap: string;
+  table: string;
+  th: string;
+  td: string;
+  /** An image's placeholder: one that is not loaded, or not yet. */
+  picture: string;
+}
+
+export interface MdDraw {
+  look: MdLook;
+  /** The DOM id of the heading whose anchor is `slug`; none where anchors are not kept. */
+  headingId?: (slug: string) => string | undefined;
+  /** An image the tree may show (a store page's listed `aboutImages`). */
+  image: (path: string, alt: string) => JSX.Element;
+  /** A file of the workspace shown as an image, `path` from its root (MarkdownFileImage.tsx); without it, a placeholder. */
+  fileImage?: (path: string, alt: string) => JSX.Element;
+  /** Whether an `https:` image's placeholder loads it on a click (MarkdownImages.tsx); else it is a plain placeholder. */
+  webImages?: boolean;
+  /** A local link was followed (click, Enter); the page does not navigate. */
+  local: (href: string) => void;
+  /** A `[[target]]` link (with `wikiLinks`); without it, the brackets are drawn as written. */
+  wiki?: (href: string, label: string | null) => JSX.Element;
+  /** Fenced blocks of the languages in `langs` (`mermaid`, `salt`) drawn as pictures by `draw`; others stay code. */
+  diagram?: { langs: ReadonlySet<string>; draw: (lang: string, source: string) => JSX.Element };
+}
+
+const ALIGN: Record<Exclude<MdAlign, null>, string> = { start: "text-start", center: "text-center", end: "text-end" };
+const alignOf = (a: MdAlign | undefined) => (a ? ALIGN[a] : "text-start");
+
+export function MdBlocks(props: { blocks: MdBlock[]; draw: MdDraw }) {
+  const look = () => props.draw.look;
+  return (
+    <For each={props.blocks}>
+      {(b) => (
+        <Switch>
+          <Match when={b.t === "p" && b}>{(p) => <p class={look().p}><MdInlines nodes={p().children} draw={props.draw} /></p>}</Match>
+          <Match when={b.t === "heading" && b}>
+            {(h) => {
+              const id = () => (h().slug === "" ? undefined : props.draw.headingId?.(h().slug));
+              return (
+                <Dynamic component={`h${h().level}`} class={look().heading[h().level]} id={id()} tabindex={id() === undefined ? undefined : -1}>
+                  <MdInlines nodes={h().children} draw={props.draw} />
+                </Dynamic>
+              );
+            }}
+          </Match>
+          <Match when={b.t === "pre" && b.lang !== null && props.draw.diagram?.langs.has(b.lang.toLowerCase()) === true && b}>
+            {(c) => props.draw.diagram?.draw((c().lang ?? "").toLowerCase(), c().value)}
+          </Match>
+          <Match when={b.t === "pre" && b}>
+            {(c) => (
+              // Focusable, so a long line scrolls by the keyboard too.
+              <pre class={look().pre} tabindex="0" data-lang={c().lang ?? undefined}><code class={look().preCode}>{c().value}</code></pre>
+            )}
+          </Match>
+          <Match when={b.t === "quote" && b}>{(q) => <blockquote class={look().quote}><MdBlocks blocks={q().children} draw={props.draw} /></blockquote>}</Match>
+          <Match when={b.t === "list" && b}>
+            {(l) => (
+              <Dynamic component={l().ordered ? "ol" : "ul"} class={look().list} start={l().start ?? undefined}>
+                <For each={l().items}>{(item) => <MdListItem item={item} draw={props.draw} />}</For>
+              </Dynamic>
+            )}
+          </Match>
+          <Match when={b.t === "table" && b}>{(t) => <MdTable table={t()} draw={props.draw} />}</Match>
+          <Match when={b.t === "hr"}><hr class={look().hr} /></Match>
+        </Switch>
+      )}
+    </For>
+  );
+}
+
+function MdListItem(props: { item: MdItem; draw: MdDraw }) {
+  return (
+    <Show when={props.item.checked !== null} fallback={<li><MdBlocks blocks={props.item.blocks} draw={props.draw} /></li>}>
+      <li class={props.draw.look.task} data-checked={props.item.checked ? "true" : "false"}>
+        <span role="img" aria-label={mdt(props.item.checked ? "task.done" : "task.open")}>
+          <Glyph name={props.item.checked ? "square-check" : "square"} />
+        </span>
+        <div><MdBlocks blocks={props.item.blocks} draw={props.draw} /></div>
+      </li>
+    </Show>
+  );
+}
+
+function MdTable(props: { table: Extract<MdBlock, { t: "table" }>; draw: MdDraw }) {
+  const look = () => props.draw.look;
+  return (
+    // Scrolls sideways when wider than the text; focusable for the keyboard.
+    <div class={look().tableWrap} tabindex="0">
+      <table class={look().table}>
+        <thead>
+          <tr>
+            <Index each={props.table.head}>
+              {(cell, i) => <th scope="col" class={cx(look().th, alignOf(props.table.align[i]))}><MdInlines nodes={cell()} draw={props.draw} /></th>}
+            </Index>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={props.table.rows}>
+            {(row) => (
+              <tr>
+                <Index each={row}>
+                  {(cell, i) => <td class={cx(look().td, alignOf(props.table.align[i]))}><MdInlines nodes={cell()} draw={props.draw} /></td>}
+                </Index>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function MdInlines(props: { nodes: MdInline[]; draw: MdDraw }) {
+  const look = () => props.draw.look;
+  return (
+    <For each={props.nodes}>
+      {(n) => (
+        <Switch>
+          <Match when={n.t === "text" && n}>{(t) => t().value}</Match>
+          <Match when={n.t === "code" && n}>{(c) => <code class={look().code}>{c().value}</code>}</Match>
+          <Match when={n.t === "strong" && n}>{(s) => <strong><MdInlines nodes={s().children} draw={props.draw} /></strong>}</Match>
+          <Match when={n.t === "em" && n}>{(s) => <em><MdInlines nodes={s().children} draw={props.draw} /></em>}</Match>
+          <Match when={n.t === "del" && n}>{(s) => <del><MdInlines nodes={s().children} draw={props.draw} /></del>}</Match>
+          <Match when={n.t === "link" && n.kind === "external" && n}>
+            {(a) => (
+              <a
+                class={look().link}
+                href={a().href}
+                title={externalTitle(a().href, a().title)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => { onExternalClick(e, a().href); }}
+                onAuxClick={(e) => { onExternalClick(e, a().href); }}
+              >
+                <MdInlines nodes={a().children} draw={props.draw} />
+                <span class="sr-only">{" "}{lib("link.outside")}</span>
+              </a>
+            )}
+          </Match>
+          <Match when={n.t === "link" && n.kind === "local" && n}>
+            {(a) => (
+              <a
+                class={look().link}
+                href={a().href}
+                title={a().title ?? a().href}
+                data-local-link=""
+                onClick={(e) => {
+                  e.preventDefault();
+                  props.draw.local(a().href);
+                }}
+                // A middle click would open the shell's own address at that path: nothing happens.
+                onAuxClick={(e) => { e.preventDefault(); }}
+              >
+                <MdInlines nodes={a().children} draw={props.draw} />
+              </a>
+            )}
+          </Match>
+          <Match when={n.t === "image" && n}>{(i) => props.draw.image(i().path, i().alt)}</Match>
+          <Match when={n.t === "fileImage" && n}>
+            {(i) => props.draw.fileImage?.(i().path, i().alt) ?? <MdPicture class={look().picture} alt={i().alt} />}
+          </Match>
+          <Match when={n.t === "webImage" && props.draw.webImages === true && n}>
+            {(i) => <MdWebImage class={look().picture} src={i().src} host={i().host} alt={i().alt} />}
+          </Match>
+          <Match when={(n.t === "picture" || n.t === "webImage") && n}>
+            {(i) => <MdPicture class={look().picture} alt={i().alt} />}
+          </Match>
+          <Match when={n.t === "wiki" && n}>
+            {(w) => props.draw.wiki?.(w().href, w().label) ?? wikiSource(w().href, w().label)}
+          </Match>
+          <Match when={n.t === "break"}><br /></Match>
+        </Switch>
+      )}
+    </For>
+  );
+}

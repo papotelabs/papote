@@ -1,0 +1,57 @@
+// The page header family: `ui-page-header`, the one head of every plugin tab and sub-view, with
+// its `ui-page-meta` line, and `ui-page-toolbar`, the row of view controls and actions it holds.
+// The shell draws the look (one compact title size, a 32 px row, fixed padding, a divider) and
+// folds the header when narrow; a view sends the words and the nodes, never a size or a gap.
+// Their entries in `ComponentProps`, `ComponentEvents` and `COMPONENTS` are in components.ts.
+
+import type { Tone } from "./contract.js";
+import type { ToolbarEvents, ToolbarItem } from "./navigation.js";
+
+/** A short status mark before the title (a file's `M`), in a tone. */
+export interface PageHeaderBadge {
+  label: string;
+  tone?: Tone;
+}
+
+/**
+ * The head of a tab or of a sub-view. `title` is one line, a heading (level 2 in a tab), cut with
+ * an ellipsis when it has no room: at its end, or with `truncate: "middle"` in its middle, the
+ * end kept (a path keeps its file name: `.papote/wiki/…/todo.md`); its tooltip and accessible
+ * name keep it whole. `icon` (a Lucide name) and `badge` stand before it. `meta` is a small quiet
+ * line under the title (`42 files · 6 folders`); a `ui-page-meta` child holds richer facts
+ * (`Modified +28 −29` in tones), after `meta` when both are given.
+ *
+ * Children other than `ui-page-meta` stand on the title row, after the title: one
+ * `ui-page-toolbar`, typically. When narrow, the toolbar's `auto` actions fold into its ⋯ menu
+ * first, then its controls move to a row of their own under the title, then the title is cut.
+ *
+ * `menu`, `menuContext`: as a `ui-stack`'s, right-click, the Menu key or Shift+F10 on the header
+ * opens the `shell.menu` place `menu` with the facts `menuContext` (an object), drawn by the
+ * shell, and the shell draws the place's wand at the end of the title row, after the actions. A
+ * `wandSlot` inside the header takes that wand instead.
+ */
+export interface PageHeaderProps {
+  title: string;
+  icon?: string;
+  badge?: PageHeaderBadge;
+  meta?: string;
+  truncate?: "end" | "middle";
+  menu?: string;
+  menuContext?: Record<string, unknown>;
+}
+
+/**
+ * A page header's toolbar: the view's controls (its children: `ui-segmented`, `ui-select`,
+ * `ui-chip`, `ui-picker`, `ui-button`…) at its start, and its actions (`items`, drawn and folded
+ * as a `ui-toolbar`'s, each `press`ed by its `key`) at its end. Every control is drawn at the small
+ * size and one row's height (32 px), and a `ui-select` shows its label inline (`Whitespace: All`)
+ * instead of above it. `label` names the actions' toolbar; `overflowLabel` its ⋯ button (`More`).
+ */
+export interface PageToolbarProps {
+  label: string;
+  items?: ToolbarItem[];
+  overflowLabel?: string;
+}
+
+/** `press`: an action was pressed, in the bar or in the ⋯ menu. */
+export type PageToolbarEvents = ToolbarEvents;

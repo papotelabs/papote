@@ -1,0 +1,198 @@
+// The Files tab's words, by key, with named placeholders, and the locale's formats (wiki: UI
+// component guidelines › Text: i18n). English only until Papote gives plugins catalogues: a
+// locale without its own falls back to `en`; numbers, sizes, plurals and sorting follow the
+// view's locale all the same.
+
+import { fillerFor, formats, supported } from "@papote/plugin/view";
+
+const EN = {
+  treeLabel: "Workspace files",
+  splitLabel: "Resize the file tree",
+  sideLabel: "Explorer, search and references",
+  explorer: "Explorer",
+  search: "Search",
+  readOnly: "Read-only",
+  unsaved: "Unsaved",
+  containsChanges: "Contains changes",
+  copyPath: "Copy path",
+  pathCopied: "Copied",
+  save: "Save",
+  saved: "Saved {name}.",
+  modeLabel: "Show the Markdown file as",
+  modeText: "Text",
+  modeRendered: "Rendered",
+  renderedUnsaved: "Shown as last saved: your unsaved edits are not in this view. Switch to Text to see them.",
+  svgModeLabel: "Show the SVG file as",
+  modeCode: "Code",
+  modePreview: "Preview",
+  previewUnsaved: "Shown as last saved: your unsaved edits are not in this preview. Switch to Code to see them.",
+  imagePng: "PNG image",
+  imageJpeg: "JPEG image",
+  imageWebp: "WebP image",
+  imageGif: "GIF image",
+  imageSvg: "SVG image",
+  imagePixels: "{width} × {height}",
+  imageFacts: "{type} · {size}",
+  imageFactsPixels: "{type} · {pixels} · {size}",
+  imageTooLarge: "Too large to preview: images over {limit} are not shown.",
+  imageFailed: "The preview could not be shown. Read the file from disk again to retry.",
+  linkFailed: "Could not open {path}: {reason}",
+  pick: "Pick a file in the tree to see it here.",
+  empty: "Nothing here yet.",
+  loading: "Loading…",
+  binary: "{type}, {size}. A binary file: its contents are not shown.",
+  binaryNoType: "{size}. A binary file: its contents are not shown.",
+  tooLarge: "{size}: larger than the {limit} the Files tab opens (setting “Largest file the editor opens”). Not shown.",
+  notUtf8: "Opened read-only: the file is not UTF-8 ({encoding}), and Files saves only UTF-8 text.",
+  listFailed: "Could not list {path}: {reason}",
+  openFailed: "Could not open {path}: {reason}",
+  saveFailed: "Could not save {name}: {reason}",
+  editorProblem: "The editor of {name} hit a problem (what other plugins add to it may be missing): {reason}",
+  "mergedNote.one": "Merged from disk: {count} change that doesn’t touch your unsaved lines ({lines}) is now in your buffer.",
+  "mergedNote.other": "Merged from disk: {count} changes that don’t touch your unsaved lines ({lines}) are now in your buffer.",
+  "lines.one": "line {list}",
+  "lines.other": "lines {list}",
+  "mergedToast.one": "{name} changed on disk: {count} change merged into your unsaved edits.",
+  "mergedToast.other": "{name} changed on disk: {count} changes merged into your unsaved edits.",
+  undoMerge: "Undo the merge",
+  unmergedNote: "Merge undone: those lines are as you had them; saving writes them over the disk’s.",
+  unmergedToast: "Merge undone in {name}.",
+  clashNote: "{name} changed on disk while you were editing it, and a change touches your unsaved lines. Nothing was merged.",
+  clashToast: "{name} changed on disk: a change clashes with your unsaved lines.",
+  askNote: "{name} changed on disk while you were editing it. Nothing was merged: compare, keep yours or take theirs.",
+  askToast: "{name} changed on disk while you were editing it.",
+  compare: "Compare",
+  keepMine: "Keep mine",
+  takeTheirs: "Take theirs",
+  keptNote: "Kept yours: saving writes it over the disk.",
+  tookNote: "Took the disk’s version: your unsaved edits are gone (Undo in the editor brings them back).",
+  dismiss: "Dismiss",
+  onDisk: "On disk",
+  yours: "Yours",
+  agentEdit: "Agent’s edit",
+  compareDisk: "Your version against the disk",
+  compareProposal: "The agent’s edit against your version",
+  closeCompare: "Close",
+  noDifference: "{name} is now the same as on disk.",
+  proposalLabel: "Edit by the agent",
+  staleNote: "The agent’s edit to {name} is out of date: your edits touch its lines, so it was not applied.",
+  cancel: "Cancel",
+  tabsLabel: "Open files",
+  tabWithFolder: "{name} — {folder}",
+  closeTitle: "Save changes to {name}?",
+  closeBody: "Your changes will be lost if you don’t save them.",
+  closeSave: "Save",
+  closeDiscard: "Don’t save",
+  workspace: "the workspace folder",
+  newFile: "New file…",
+  newFolder: "New folder…",
+  explorerTitle: "Workspace files",
+  explorerActions: "File list actions",
+  fileActions: "File actions",
+  moreActions: "More actions",
+  noFile: "No file open",
+  refreshTree: "Refresh the file list",
+  treeRefreshed: "File list refreshed.",
+  refreshFile: "Read the file from disk again",
+  fileUpToDate: "{name} is the same as on disk.",
+  fileReloaded: "Reloaded {name} from disk.",
+  newFileTitle: "New file",
+  newFolderTitle: "New folder",
+  renameTitle: "Rename or move",
+  pathLabel: "Path, from the workspace folder",
+  create: "Create",
+  rename: "Rename",
+  unsavedRename: "{name} has unsaved edits: save them before renaming or moving it.",
+  copied: "Copied {name}: paste it in a folder with Paste or Ctrl V.",
+  pasteFailed: "Could not paste {name}: {reason}",
+  trashed: "Moved {name} to the trash.",
+  trashedNoUndo: "Moved {name} to the trash. It is too large to undo here: restore it from the system trash.",
+  trashFailed: "Could not delete {name}: {reason}",
+  undo: "Undo",
+  restored: "Restored {name}.",
+  restoreFailed: "Could not restore {name}: {reason}",
+  quickTitle: "Go to file",
+  quickLabel: "File name",
+  quickHint: "Type letters of the name; add :12 for a line.",
+  quickResults: "Matching files",
+  quickLine: "{name}:{line}",
+  quickNone: "No file matches.",
+  searchLabel: "Search in all files",
+  matchCase: "Match case",
+  regex: "Regular expression",
+  searching: "Searching…",
+  searchNone: "No match. Excluded, .gitignored and binary files are not searched.",
+  searchResults: "Search results",
+  searchLine: "{line}: {text}",
+  searchMore: "{summary} {more}",
+  searchFailed: "Search failed: {reason}",
+  "more.one": "{count} more entry not listed",
+  "more.other": "{count} more entries not listed",
+  "matches.one": "{count} match in {files}",
+  "matches.other": "{count} matches in {files}",
+  "files.one": "{count} file",
+  "files.other": "{count} files",
+  "moreFiles.one": "{count} more file not listed",
+  "moreFiles.other": "{count} more files not listed",
+  references: "References",
+  referencesTo: "References to `{word}`",
+  referencesNone: "No references found",
+  referencesHint: "Press Shift F12 on a symbol in the editor, or choose Find references in its menu.",
+  referencesResults: "References",
+  "referencesCount.one": "{count} reference in {files}",
+  "referencesCount.other": "{count} references in {files}",
+  "moreLines.one": "{count} more match in this file",
+  "moreLines.other": "{count} more matches in this file",
+} as const;
+
+export type Key = keyof typeof EN;
+type Plural = Key extends infer K ? (K extends `${infer B}.other` ? B : never) : never;
+
+const CATALOGUES: Record<string, Partial<Record<Key, string>>> = { en: EN };
+
+/** The words and formats of one locale. */
+export interface Strings {
+  locale: string;
+  t(key: Key, vars?: Record<string, string | number>): string;
+  /** A plural key (`more`), by `count`. */
+  plural(key: Plural, count: number, vars?: Record<string, string | number>): string;
+  /** A size in bytes, in the locale's units: `1.5 MB`. */
+  size(bytes: number): string;
+  /** A number of megabytes: `10 MB`. */
+  megabytes(mb: number): string;
+  /** A count in the locale's digits. */
+  count(n: number): string;
+  /** The locale's order of names. */
+  compare(a: string, b: string): number;
+  /** Items joined as the locale does: `3, 8 and 41`. */
+  list(items: string[]): string;
+}
+
+const UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
+
+export function strings(locale: string): Strings {
+  const loc = supported(locale);
+  const words = { ...EN, ...CATALOGUES[loc.split("-")[0] ?? "en"] };
+  const number = new Intl.NumberFormat(loc);
+  const rules = new Intl.PluralRules(loc);
+  const collator = new Intl.Collator(loc, { numeric: true, sensitivity: "base" });
+  const lists = new Intl.ListFormat(loc, { type: "conjunction" });
+  const fill = fillerFor(loc);
+  const format = formats(loc);
+  const unit = (value: number, u: (typeof UNITS)[number]) =>
+    new Intl.NumberFormat(loc, { style: "unit", unit: u, unitDisplay: "short", maximumFractionDigits: u === "byte" ? 0 : 1 }).format(value);
+  return {
+    locale: loc,
+    t: (key, vars) => fill(words[key], vars),
+    plural: (key, count, vars) => {
+      const form = `${key}.${rules.select(count)}` as Key;
+      return fill(form in words ? words[form] : words[`${key}.other` as Key], { count, ...vars });
+    },
+    size: (bytes) => format.bytes(bytes),
+    megabytes: (mb) => unit(mb, "megabyte"),
+    count: (n) => number.format(n),
+    compare: (a, b) => collator.compare(a, b),
+    list: (items) => lists.format(items),
+  };
+}
+

@@ -1,0 +1,17 @@
+{
+  "name": "papote-plugin-typescript",
+  "private": true,
+  "version": "0.0.10",
+  "description": "Papote's TypeScript plugin: typescript-language-server as the language server, the agent's navigation tools, the Files editor's definition, hover and diagnostics, and four TypeScript agents; its backend a WebAssembly component in Rust, on the Rust plugin's model.",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-backend.mjs",
+    "build:backend": "node scripts/build-backend.mjs",
+    "test": "cargo fmt --check --manifest-path backend/Cargo.toml && cargo fmt --check --manifest-path ../shared/language-server/Cargo.toml && cargo test --manifest-path backend/Cargo.toml && cargo test --manifest-path ../shared/language-server/Cargo.toml",
+    "lint": "cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings && cargo clippy --manifest-path ../shared/language-server/Cargo.toml --all-targets --features testing -- -D warnings"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*"
+  }
+}

@@ -1,0 +1,33 @@
+[package]
+name = "papote-core"
+description = "Papote's domain: conversations, turns, cards and the agent loop. No IO: every effect goes through a trait."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Fakes of the core's traits (Store, Provider, Clock, IdGen, EventSink) for tests in other crates.
+fakes = []
+
+[dependencies]
+async-trait.workspace = true
+# `join_all`, to ask the owners of a batch of links at once. No IO.
+futures-util.workspace = true
+# A workspace avatar image arrives as base64 and is checked (decoded, magic bytes). Pure.
+base64.workspace = true
+# A plugin setting's `pattern` and the hash of an approved value. Pure, no IO.
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The YAML front matter of agent files (`.papote/agents/*.md`). Pure, no IO.
+serde_yaml_ng.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+ts-rs.workspace = true
+# The Browser plugin's origin rules read an address as the browser does (WHATWG). Pure, no IO.
+url.workspace = true
+
+[lints]
+workspace = true

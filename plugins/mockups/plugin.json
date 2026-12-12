@@ -1,0 +1,157 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "mockups",
+  "name": "Mockups",
+  "description": "Proposed screens, written by you or an agent and kept in .papote/mockups: Papote UI components drawn live, Salt wireframes, or HTML pages. A Mockups tab and pane, mockup: links, a designer agent with its tools, and mockup blocks drawn in every Markdown document, so a Wiki page or a reply shows them.",
+  "category": "Writing",
+  "icon": "pen-tool",
+  "mark": {
+    "colouring": "iris",
+    "pieces": [
+      { "tone": "ink", "points": [[0, 16], [2.5, 10.5], [5.5, 13.5]] },
+      { "tone": "accent", "points": [[3, 10], [6, 13], [14, 5], [11, 2]] },
+      { "tone": "ink", "points": [[11.8, 1.2], [14.8, 4.2], [16, 3], [13, 0]] }
+    ]
+  },
+  "version": "0.1.9",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": ["mockup", "wireframe", "design", "ui", "html", "salt", "prototype"],
+  "about": "Mockups gives agents and people a place to **propose screens**. Each mockup is one file of `.papote/mockups/`, in folders, so a team shares them through git. It is one of three kinds:\n\n- **Papote UI** (`.ui.json`): a tree of Papote's own components (stacks, rows, buttons, fields, tabs, tables, panels…) as JSON. The Mockups tab draws it **live**, with the real components: fields take typing, buttons do nothing. For a screen of Papote or of a Papote plugin.\n- **Wireframe** (`.salt`): [PlantUML Salt](https://plantuml.com/salt)'s notation, for a quick sketch of any screen.\n- **HTML** (`.html`): a page in HTML and CSS, for any other product. No script runs and nothing is loaded; images, videos and frames are drawn as named boxes.\n\n**The tab** lists a folder's mockups and opens one as a view: **Live** (Papote UI), **Picture** (as other documents show it) or **Source**, with the block that embeds it. **New mockup**, **Rename or move** and **Delete** are there; the text is edited in Files (**Edit**). The **Mockups** pane beside it holds the folder tree and a filter. **Ctrl K** finds mockups by name, and `mockup:folder/Name` links open one from anywhere.\n\n**Everywhere else:** a fenced block `mockup-ui`, `mockup-wireframe` or `mockup-html` (or just `mockup`) holding a mockup's text is drawn as its picture in every Markdown document Papote shows: a Wiki page, an agent's reply, a Dashboard note, a Markdown file in Files. Hover it to zoom, pan or maximise.\n\n**Agents:** the tools `mockups.list`, `read`, `write`, `show`, `move` and `delete`. A mockup the agent writes or shows appears as a card in the conversation. The **designer** agent proposes screens with them: right-click a mockup, or press its wand, for **Revise this mockup**, **Propose alternatives** or **Write a Wiki page about it**.\n\n**Permissions:** it reads and writes only the workspace's `.papote/mockups` folder, which Papote creates when the plugin starts. Its drawing code runs in a hidden, sandboxed frame that can make no request and sees nothing of Papote; it is sent the block's text and answers a picture, which Papote cleans before showing it.\n\nNeeds a workspace folder.",
+  "releaseNotes": "First release: the Mockups tab and pane, three kinds of mockup, the mockup fences, mockup: links, the conversation card, six tools and the designer agent.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/mockups.wasm"
+  },
+  "permissions": [
+    "files.write:${workspace}/.papote/mockups",
+    "capability:clipboard.write"
+  ],
+  "offer": {
+    "mockup": {
+      "kind": "menu",
+      "context": {
+        "id": "string",
+        "name": "string",
+        "dir": "string",
+        "path": "string",
+        "kind": "string",
+        "link": "string"
+      }
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "mockups",
+        "title": "Mockups",
+        "icon": "palette",
+        "view": "dist/views/tab.js"
+      }
+    ],
+    "shell.pane": [
+      {
+        "id": "mockups",
+        "title": "Mockups",
+        "icon": "folder",
+        "bar": "tab:mockups",
+        "view": "dist/views/pane.js"
+      }
+    ],
+    "conversation.card": [
+      {
+        "kind": "mockup",
+        "view": "dist/views/card.js"
+      }
+    ],
+    "shell.fence": [
+      {
+        "id": "mockup",
+        "title": "Mockups",
+        "langs": ["mockup", "mockup-ui", "mockup-wireframe", "mockup-html"],
+        "frame": "dist/frame/draw.js"
+      }
+    ],
+    "shell.link": [
+      {
+        "scheme": "mockup",
+        "handler": "resolveLink"
+      }
+    ],
+    "shell.search": [
+      {
+        "id": "mockups",
+        "title": "Mockups",
+        "icon": "palette",
+        "handler": "search.palette"
+      }
+    ],
+    "shell.command": [
+      {
+        "id": "new",
+        "title": "New mockup",
+        "icon": "plus",
+        "handler": "newMockup",
+        "group": "mockups"
+      }
+    ],
+    "shell.menu": [
+      {
+        "id": "revise",
+        "place": "mockups.mockup",
+        "title": "Revise this mockup",
+        "group": "ask",
+        "priority": 30,
+        "prepared": {
+          "prompt": "Revise the mockup “{name}” ({path}, id {id}, kind {kind}). Read it with mockups.read, then change it as follows: ",
+          "choice": {
+            "agent": "mockups.designer"
+          }
+        }
+      },
+      {
+        "id": "alternatives",
+        "place": "mockups.mockup",
+        "title": "Propose alternatives",
+        "group": "ask",
+        "priority": 20,
+        "prepared": {
+          "prompt": "Read the mockup “{name}” ({path}, id {id}) and propose two alternatives that solve the same problem differently. Write each as a new mockup of the same kind in the folder “{dir}”, named “{name} (B)” and “{name} (C)”, and say in a few lines what each one trades.",
+          "choice": {
+            "agent": "mockups.designer"
+          }
+        }
+      },
+      {
+        "id": "wiki-page",
+        "place": "mockups.mockup",
+        "title": "Write a Wiki page about it",
+        "group": "ask",
+        "priority": 10,
+        "prepared": {
+          "prompt": "Write a Wiki page that presents the mockup “{name}” ({path}, id {id}): what problem the screen solves, what it shows, how the person uses it, and what is left open. Embed the mockup as a fenced block of its kind, holding its text as mockups.read gives it, and link to it with {link} as the link's target, exactly as written here.",
+          "choice": {
+            "agent": "mockups.designer"
+          }
+        }
+      }
+    ]
+  },
+  "agents": [
+    "agents/designer.md"
+  ],
+  "tools": {
+    "list": {},
+    "read": {},
+    "write": { "size": "medium" },
+    "show": {},
+    "move": { "size": "medium" },
+    "delete": { "size": "large" }
+  },
+  "guide": "GUIDE.md",
+  "note": "\"Mockup\" means a proposed screen kept by the Mockups plugin in .papote/mockups (kinds: ui, wireframe, html), written with mockups.write and shown in Markdown as a ```mockup-<kind> fenced block. Call guide for mockups before writing one."
+}

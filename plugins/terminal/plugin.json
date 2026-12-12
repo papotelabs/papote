@@ -1,0 +1,313 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "terminal",
+  "name": "Terminal",
+  "description": "Real terminals in the workspace: several shell sessions at once, each of the shells found on your computer (PowerShell, Command Prompt, Git Bash, WSL, zsh…).",
+  "category": "Development",
+  "icon": "terminal",
+  "version": "0.1.8",
+  "api": 1,
+  "experimental": true,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": ["terminal", "shell", "console", "powershell", "bash", "wsl", "pty"],
+  "about": "A **Terminal** tab with real terminals: several shell sessions at once, each of a shell found on your computer (PowerShell 7, Windows PowerShell, Command Prompt, Git Bash, each WSL distribution, the Visual Studio developer shells, or the shells of `/etc/shells`).\n\n**Sessions belong to Papote, not to this plugin:** a running dev server survives the plugin's Reload and its idle stop. They end when Papote quits or the plugin is removed from the workspace; the tab then remembers each one's shell, name and folder, never its output.\n\n**It runs shells as you.** A session has your whole environment and reaches every program, file and network address you can, outside Papote's proxy and allowlist.\n\nThis release has the tab: its sessions, the shells to start, the terminal itself, renaming a session (F2, or right-click a tab), duplicating it, and putting the tabs in your order (drag them, Ctrl+Shift+← →, or Move left and Move right); the order is kept. After Papote restarts, the tabs come back ended, each with Restart (same shell, folder and name, in the same place); Close all ended clears them. Your own custom profiles (a program, its arguments, a folder, environment additions, an icon) are made in the + menu's Custom profiles…; they are kept in Terminal's own data for this workspace, never in the repository, and only you start them.\n\nAgents can list the shells and the sessions (never their output), open a session of their own conversation and close it; your approval mode decides whether they ask first, and they never see or start your custom profiles. Typing into a session and reading it, and the Dashboard panels, come in later releases.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/terminal.wasm"
+  },
+  "permissions": [
+    "capability:terminal",
+    "capability:terminal.person"
+  ],
+  "tools": { "list_profiles": {}, "list_sessions": {}, "create_session": {}, "close": {} },
+  "settings": {
+    "defaultProfile": {
+      "type": "string",
+      "default": "",
+      "title": "Default profile",
+      "description": "The id of the profile a new session starts (pwsh, powershell, cmd, gitbash, wsl:Ubuntu…). Empty: your $SHELL, else PowerShell 7 when found, else Windows PowerShell. An id that no longer exists counts as empty."
+    },
+    "scrollbackLines": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 50000,
+      "default": 10000,
+      "unit": "lines",
+      "title": "Scrollback lines",
+      "description": "Lines each terminal keeps to scroll back through. Papote holds them for every running session, shown or not: about 30 MiB a session at 10,000 lines."
+    },
+    "fontSize": { "type": "integer", "minimum": 8, "maximum": 32, "default": 13, "unit": "px", "title": "Font size" },
+    "fontFamily": {
+      "type": "string",
+      "default": "",
+      "title": "Font family",
+      "description": "A CSS font family list. Empty: Papote's code font."
+    },
+    "cursorStyle": {
+      "type": "string",
+      "oneOf": [
+        { "const": "block", "title": "Block" },
+        { "const": "bar", "title": "Bar" },
+        { "const": "underline", "title": "Underline" }
+      ],
+      "default": "block",
+      "title": "Cursor"
+    },
+    "cursorBlink": { "type": "boolean", "default": true, "title": "Blinking cursor", "description": "Off anyway when your system asks for reduced motion." },
+    "bell": {
+      "type": "string",
+      "oneOf": [
+        { "const": "off", "title": "Off" },
+        { "const": "visual", "title": "Visual" },
+        { "const": "sound", "title": "Sound" }
+      ],
+      "default": "visual",
+      "title": "Bell"
+    },
+    "copyOnSelect": { "type": "boolean", "default": false, "title": "Copy on select" },
+    "warnMultilinePaste": {
+      "type": "boolean",
+      "default": true,
+      "title": "Warn on multi-line paste",
+      "sensitive": true,
+      "description": "Asks before text with a line break is pasted into a program that did not ask for bracketed paste. Turning it off removes a guard, so a value from the workspace's settings file applies only once you approve it."
+    },
+    "closeOnExit": {
+      "type": "string",
+      "oneOf": [
+        { "const": "never", "title": "Never" },
+        { "const": "clean", "title": "When it exits cleanly (code 0)" },
+        { "const": "always", "title": "Always" }
+      ],
+      "default": "never",
+      "title": "Close the tab when the shell exits"
+    },
+    "screenReader": {
+      "type": "boolean",
+      "default": false,
+      "title": "Screen reader support",
+      "advanced": true,
+      "description": "Gives screen readers the terminal's rows. It costs time on every row drawn."
+    },
+    "maxSessions": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64,
+      "default": 16,
+      "unit": "sessions",
+      "title": "Sessions at most",
+      "description": "Running and ended sessions of this workspace, together. An ended session counts until it is closed."
+    },
+    "shareNewSessions": {
+      "type": "string",
+      "oneOf": [
+        { "const": "none", "title": "Not shared" },
+        { "const": "read", "title": "Read" }
+      ],
+      "default": "none",
+      "title": "Share new sessions with agents",
+      "sensitive": true,
+      "description": "What agents of other conversations may do with a session you open. Not shared: they see it in a list, never its output. Read: they read its output, secrets it prints included. Each session can be changed from its tab. A value from the workspace's settings file applies only once you approve it."
+    },
+    "agentsMayCreate": {
+      "type": "boolean",
+      "default": true,
+      "title": "Agents may open sessions",
+      "description": "Off: an agent cannot start a terminal; it still uses the sessions you shared."
+    },
+    "agentReadChars": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 200000,
+      "default": 20000,
+      "unit": "characters",
+      "title": "Longest read",
+      "description": "A read returns at most this much, the colours stripped; the agent asks for more with a cursor."
+    },
+    "agentReadLines": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2000,
+      "default": 200,
+      "unit": "lines",
+      "title": "Lines a read returns",
+      "advanced": true,
+      "description": "The lines a read returns when the agent asks for none, and the most it may ask for."
+    },
+    "agentWaitMaxS": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 110,
+      "default": 100,
+      "unit": "seconds",
+      "title": "Longest wait",
+      "advanced": true,
+      "description": "How long an agent may wait for a program's output after typing."
+    },
+    "agentLogLines": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 50000,
+      "default": 5000,
+      "unit": "lines",
+      "title": "Lines kept for agents",
+      "advanced": true,
+      "description": "Output lines each session keeps, colours stripped, for agents to read."
+    },
+    "replayKiB": {
+      "type": "integer",
+      "minimum": 256,
+      "maximum": 32768,
+      "default": 2048,
+      "unit": "KiB",
+      "title": "Replay buffer",
+      "advanced": true,
+      "description": "Raw output each session keeps to resume a terminal whose connection dropped."
+    }
+  },
+  "offer": {
+    "tab": {
+      "kind": "menu",
+      "context": {
+        "session": "string",
+        "named": "string",
+        "first": "bool",
+        "last": "bool",
+        "ended": "bool",
+        "restartable": "bool",
+        "restored": "bool"
+      }
+    }
+  },
+  "contribute": {
+    "shell.menu": [
+      {
+        "id": "restart",
+        "place": "terminal.tab",
+        "title": "Restart",
+        "icon": "rotate-ccw",
+        "handler": "menu.run",
+        "group": "restart",
+        "when": {
+          "context": {
+            "restartable": true
+          }
+        }
+      },
+      {
+        "id": "rename",
+        "place": "terminal.tab",
+        "title": "Rename",
+        "icon": "pencil",
+        "handler": "menu.run",
+        "keys": "F2",
+        "group": "edit",
+        "when": {
+          "context": {
+            "restored": false
+          }
+        }
+      },
+      {
+        "id": "reset",
+        "place": "terminal.tab",
+        "title": "Reset name",
+        "icon": "undo",
+        "handler": "menu.run",
+        "group": "edit",
+        "when": {
+          "context": {
+            "named": "?*",
+            "restored": false
+          }
+        }
+      },
+      {
+        "id": "duplicate",
+        "place": "terminal.tab",
+        "title": "Duplicate",
+        "icon": "copy",
+        "handler": "menu.run",
+        "group": "edit"
+      },
+      {
+        "id": "move-left",
+        "place": "terminal.tab",
+        "title": "Move left",
+        "icon": "arrow-left",
+        "handler": "menu.run",
+        "group": "move",
+        "when": {
+          "context": {
+            "first": false
+          }
+        }
+      },
+      {
+        "id": "move-right",
+        "place": "terminal.tab",
+        "title": "Move right",
+        "icon": "arrow-right",
+        "handler": "menu.run",
+        "group": "move",
+        "when": {
+          "context": {
+            "last": false
+          }
+        }
+      },
+      {
+        "id": "close",
+        "place": "terminal.tab",
+        "title": "Close",
+        "icon": "x",
+        "handler": "menu.run",
+        "group": "close"
+      },
+      {
+        "id": "close-ended",
+        "place": "terminal.tab",
+        "title": "Close all ended",
+        "icon": "x",
+        "handler": "menu.run",
+        "group": "close",
+        "when": {
+          "context": {
+            "ended": true
+          }
+        }
+      }
+    ],
+    "shell.tab": [
+      {
+        "id": "terminal",
+        "title": "Terminal",
+        "icon": "terminal",
+        "view": "dist/views/tab.js",
+        "actsForPerson": true
+      }
+    ],
+    "shell.status": [
+      {
+        "id": "sessions",
+        "title": "Terminals",
+        "icon": "terminal",
+        "handler": "status",
+        "side": "right"
+      }
+    ],
+    "shell.command": [
+      {
+        "id": "new",
+        "title": "New terminal",
+        "icon": "terminal",
+        "handler": "newTerminal",
+        "group": "terminal"
+      }
+    ]
+  }
+}

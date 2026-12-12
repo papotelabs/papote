@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest something Papote or a plugin could do.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: The task or problem, rather than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you suggest
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead

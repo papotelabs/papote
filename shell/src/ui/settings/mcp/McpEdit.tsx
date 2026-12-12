@@ -1,0 +1,97 @@
+// Edit a link (wiki: "Row" › Edit; `mcp.update`): its fields in the add form's layout, the id fixed.
+// The saved secret is kept unless one is typed; a new origin or a new kind of authentication that
+// takes one needs it typed again (the server refuses the update without). A local address the
+// server met is asked about beside the address, and Save sends it confirmed. On an OAuth link, a
+// new address, kind or client id signs it out (the server clears its tokens): its note says so.
+
+import type { LocalAddress } from "@bindings/LocalAddress";
+import type { McpLinkView } from "@bindings/McpLinkView";
+import { Show, createSignal, untrack } from "solid-js";
+import { createStore } from "solid-js/store";
+import { messageOf } from "../../../state/client";
+import { draftOf, editNeedsSecret, fieldOfInvalid, fieldsOf, mcpRefusalOf, takesSecret, type DraftField, type DraftFields } from "../../../state/mcpLinkRules";
+import { updateLink } from "../../../state/mcpLinks";
+import { askUnlock } from "../../../state/unlockPrompt";
+import { Button, Glyph } from "../../lib";
+import { DraftForm, type SavedSecret } from "./DraftForm";
+import { lockedOpensPrompt, mcpErrorText } from "./McpParts";
+import { FOOT } from "./look";
+import { mcx } from "./mcpStrings";
+
+/** The page's anchor for Edit: the row menu's Edit and Set token… lead there. */
+export const MCP_EDIT_ANCHOR = "mcp-edit";
+
+/** Whether the secret this link's authentication takes is saved; `locked` while the store is. */
+export function savedSecret(link: McpLinkView): SavedSecret {
+  if (!takesSecret(link.auth)) return null;
+  if (link.secrets === null) return "locked";
+  const set = link.auth === "bearer" ? link.secrets.token : link.secrets.header;
+  return set ? "set" : "unset";
+}
+
+export function McpEdit(props: { link: McpLinkView; workspaceName: string; onDone: () => void }) {
+  // A copy: the link is a live proxy of the topic, and the form starts from it as it is now.
+  const [fields, setFields] = createStore<DraftFields>({ ...fieldsOf(untrack(() => props.link)) });
+  const [errors, setErrors] = createStore<Partial<Record<DraftField | "form", string>>>({});
+  const [busy, setBusy] = createSignal(false);
+  const [confirm, setConfirm] = createSignal<LocalAddress | null>(null);
+  let secretEl: HTMLInputElement | undefined;
+
+  const onField = <K extends keyof DraftFields>(key: K, value: DraftFields[K]) => {
+    setFields(key, value);
+    if (key === "url") { setFields("localAddress", null); setConfirm(null); }
+    setErrors({ [key]: undefined, form: undefined });
+  };
+  const required = () => editNeedsSecret(props.link, fields);
+
+  const save = async () => {
+    if (busy()) return;
+    setBusy(true);
+    setErrors({ id: undefined, name: undefined, url: undefined, headerName: undefined, clientId: undefined, secret: undefined, timeout: undefined, form: undefined });
+    try {
+      await updateLink(draftOf(fields, secretEl?.value ?? ""));
+      if (secretEl) secretEl.value = "";
+      setConfirm(null);
+      props.onDone();
+    } catch (err) {
+      const refusal = mcpRefusalOf(err);
+      if (refusal?.reason === "needs-confirmation") {
+        setConfirm(refusal.local);
+      } else if (lockedOpensPrompt(err, props.workspaceName)) {
+        setErrors("form", messageOf(err));
+      } else {
+        setErrors(fieldOfInvalid(err) ?? "form", mcpErrorText(err, props.workspaceName, messageOf));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div class="flex flex-col gap-4" id={MCP_EDIT_ANCHOR} data-mcp-section="edit">
+      <h2 class="text-md">{mcx("detail.editTitle", { name: props.link.name })}</h2>
+      <DraftForm
+        fields={fields}
+        errors={errors}
+        onField={onField}
+        editing
+        secretField={(el) => { secretEl = el; }}
+        onSecretInput={() => { setErrors("secret", undefined); }}
+        saved={savedSecret(props.link)}
+        secretRequired={required()}
+        onUnlock={() => { askUnlock({ workspace: props.workspaceName }); }}
+        confirm={confirm()}
+        disabled={busy()}
+      />
+      <Show when={errors.form}>
+        {(m) => <p class="m-0 text-sm text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p>}
+      </Show>
+      <div class={FOOT}>
+        <Button emphasis="low" disabled={busy()} data-action="mcp-edit-cancel" onPress={() => { props.onDone(); }}>{mcx("add.cancel")}</Button>
+        <Button tone="primary" disabled={busy()} aria-busy={busy()} data-action="mcp-edit-save" onPress={() => void save()}>
+          {busy() ? mcx("detail.saving") : mcx("detail.save")}
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,77 @@
+// A stand-in for the shell, to run the tab view (views/tab.ts) in a test: the common FakeShell
+// (@papote/plugin-common/testing), which applies the view's records to a tree as the shell's
+// `plugins/tree.ts` does and answers the view's calls, with what only the Files view needs: it sends
+// `range` to each `ui-tree` as the shell's virtual list does (on mount, and when its count moves the
+// visible range), and has list rows, selection and the text of a node.
+
+import { FakeShell as CommonFakeShell, type Node, type Props } from "@papote/plugin-common/testing";
+
+export type { Handler } from "@papote/plugin-common/testing";
+
+/** Rows a `ui-tree` asks for: the first screen. */
+const SCREEN = 40;
+
+export class FakeShell extends CommonFakeShell {
+  private readonly ranges = new Map<string, string>();
+
+  protected override textSeparator = "";
+  /** Some tests hold a handler's answer on purpose, and `settle` must not wait for it. */
+  protected override settleWaitsForCalls = false;
+  /** Three quiet turns, not more: a test checks nothing was sent before the view's own delayed checks. */
+  protected override settleQuietTurns = 3;
+
+  init(context: Record<string, unknown> = { tab: "files", path: [], query: {} }, size = "regular", locale = "en"): void {
+    this.initView("shell.tab", context, size, locale);
+  }
+
+  /**
+   * The person selects row `key` of a list as the shell's list does: `select` with how
+   * (`via`, `mods`) and the selection the shell now shows (that row alone, or added to with Ctrl).
+   */
+  select(list: Node, key: string, via: "click" | "key" | "menu" = "click", mods: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {}): void {
+    const index = this.rows(list).indexOf(key.split("/").pop() ?? key);
+    const before = Array.isArray(list.props.selected) ? (list.props.selected as string[]) : [];
+    const selected = mods.ctrl ? [...before.filter((k) => k !== key), key] : [key];
+    list.props.selected = selected;
+    this.event(list, "select", { key, index, via, mods: { ctrl: false, shift: false, alt: false, ...mods }, selected });
+  }
+
+  /** Every element of `tag` in the tree, in tree order. */
+  override all(tag: string, props: Props = {}): Node[] {
+    return [...this.walk()].filter((n) => n.tag === tag && Object.entries(props).every(([k, v]) => n.props[k] === v));
+  }
+
+  /** The labels of a list's rows the shell holds, by index. */
+  rows(list: Node): string[] {
+    return list.children
+      .map((id) => this.nodes.get(id))
+      .filter((n): n is Node => n !== undefined)
+      .sort((a, b) => Number(a.props.index) - Number(b.props.index))
+      .map((n) => String(n.props.label));
+  }
+
+  protected override failure(e: unknown): { code: string; message: string } {
+    return { code: "error", message: String(e) };
+  }
+
+  protected override afterRecords(): void {
+    this.askRanges();
+  }
+
+  protected override drop(id: string): void {
+    this.ranges.delete(id);
+    super.drop(id);
+  }
+
+  /** Each `ui-tree` asks for its first screen when mounted and when its count moves it. */
+  private askRanges(): void {
+    for (const n of this.walk()) {
+      if (n.tag !== "ui-tree" || !n.events.includes("range")) continue;
+      const to = Math.min(SCREEN, Math.max(0, Number(n.props.count ?? 0)));
+      const key = `0-${to}`;
+      if (this.ranges.get(n.id) === key) continue;
+      this.ranges.set(n.id, key);
+      this.event(n, "range", { from: 0, to, seq: 1 });
+    }
+  }
+}

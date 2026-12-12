@@ -1,0 +1,34 @@
+# The Files plugin's backend, slice F1: a WebAssembly component of the `papote:plugin@0.1.0`
+# world (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
+# (scripts/build-backend.mjs) into dist/backend/files.wasm, which plugin.json names. Its own
+# workspace, not part of Papote's. `cargo test` runs its logic natively.
+[package]
+name = "papote-plugin-files"
+version = "0.14.0"
+edition = "2024"
+rust-version = "1.89"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json = "1.0"
+# The protocol, the component entry, the program runner and the file version (decision 16: SHA-256 of
+# its content, 12 hex digits).
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["version"] }
+# Files' own search when `rg` is missing, and `regex: true`; the dialect rg uses too.
+regex = { version = "1.13.1", default-features = false, features = ["std", "unicode", "perf"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen = { version = "0.46", default-features = false, features = ["macros", "realloc"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

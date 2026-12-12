@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:*; worker-src 'self' blob:; frame-src http://papote-frame.localhost papote-frame://localhost http: https:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Papote</title>
+    <script src="/theme-boot.js"></script>
+    <!-- The tokens and the boot screen's styles, linked here (not imported by the bundle) so the
+         screen below is styled from the first paint, before the bundle has loaded. -->
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <link rel="stylesheet" href="/src/styles/theme.css" />
+    <link rel="stylesheet" href="/src/styles/boot.css" />
+  </head>
+  <body>
+    <!-- The boot screen (mockup papote/generic, boot.html), drawn before any script runs: the
+         tangram loader (CSS keyframes, boot.css), the wordmark (ui/brand/Logo.tsx's Wordmark;
+         test/boot.test.ts keeps them equal) and the first step. main.tsx fills #boot-live with
+         the live status and removes the whole screen once Papote is ready. -->
+    <main class="boot" id="boot" aria-label="Papote is starting">
+      <div class="boot-main">
+        <svg class="boot-loader" width="120" height="120" viewBox="0 0 13 13" role="img" aria-label="Loading">
+          <defs>
+            <polygon id="bt-l" points="0,0 5.6569,0 0,5.6569" />
+            <polygon id="bt-m" points="0,0 4,0 0,4" />
+            <polygon id="bt-s" points="0,0 2.8284,0 0,2.8284" />
+            <polygon id="bt-q" points="0,0 2.8284,0 2.8284,2.8284 0,2.8284" />
+            <polygon id="bt-p" points="0,0 4,0 6,2 2,2" />
+          </defs>
+          <g>
+            <use href="#bt-l" class="tg-l1 ink" transform="translate(6.5 6.5) rotate(-135)" />
+            <use href="#bt-l" class="tg-l2 ink" transform="translate(6.5 6.5) rotate(-45)" />
+            <use href="#bt-m" class="tg-m acc" transform="translate(2.5 10.5) rotate(-90)" />
+            <use href="#bt-s" class="tg-s1 acc" transform="translate(4.5 4.5) rotate(135)" />
+            <use href="#bt-s" class="tg-s2 acc" transform="translate(6.5 6.5) rotate(45)" />
+            <use href="#bt-q" class="tg-q acc" transform="translate(2.5 6.5) rotate(-45)" />
+            <use href="#bt-p" class="tg-p acc" transform="translate(4.5 8.5)" />
+          </g>
+        </svg>
+        <svg class="boot-word" width="120" height="34" viewBox="5.5 7.5 257 72" role="img" aria-label="Papote">
+          <g class="ink" fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 25.5 V74" /><circle cx="25.5" cy="40" r="14.5" />
+            <circle cx="71.5" cy="40" r="14.5" /><path d="M86 25.5 V54.5" />
+            <path d="M107 25.5 V74" /><circle cx="121.5" cy="40" r="14.5" />
+            <path d="M203 13 V45.5 Q203 54.5 213 54.5 M194 25.5 H212" />
+            <path d="M227.5 40 H256.5 A14.5 14.5 0 1 0 252.25 50.25" />
+          </g>
+          <circle class="acc" cx="167.5" cy="40" r="14.5" fill="none" stroke-width="11" />
+          <path class="acc-fill" d="M152.1 47.2 L160.3 55.4 L147.5 64 Z" stroke-width="3" stroke-linejoin="round" />
+        </svg>
+        <div class="boot-live" id="boot-live">
+          <p class="boot-status" role="status" aria-live="polite"><span>Starting the server…</span></p>
+        </div>
+      </div>
+    </main>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

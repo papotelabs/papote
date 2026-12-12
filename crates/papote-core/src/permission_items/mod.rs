@@ -1,0 +1,36 @@
+//! Permission items (wiki: Permissions and approval levels, build order step 1): one vocabulary
+//! for what may be done in Papote, as pure logic.
+//!
+//! - [`Item`]: a kind and a target, `kind:target`, a value or a glob; [`Act`] is one that is a
+//!   value, what is checked.
+//! - Matching: [`Item::covers`] and [`Item::precision`].
+//! - [`Permissions`]: a plugin's Granted and Blocked lists.
+//! - [`RiskSizes`]: the table of sizes, and [`Size`].
+//! - [`ApprovalLevel`]: rules, the locked rows, the [`Preset`]s.
+//! - [`Item::words`]: the sentence for the person.
+
+mod cover;
+mod item;
+pub mod legacy;
+mod level;
+mod list;
+pub mod request;
+mod size;
+mod target;
+mod words;
+
+#[cfg(test)]
+mod level_tests;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod words_tests;
+
+pub use cover::{Precision, host_glob_covers, network_exceptions};
+pub use item::{Act, Item, ItemError, Kind};
+pub use level::{
+    ApprovalLevel, LevelOverride, Matched, NeverUsed, Preset, Rule, SizeCondition, State,
+    StateOverride, Verdict, locked_rules,
+};
+pub use list::{Decision, Permissions};
+pub use size::{RiskSizes, Size, SizeRow};

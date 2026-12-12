@@ -1,0 +1,3 @@
+node_modules/
+# The built backend: `pnpm build` makes it from backend/.
+dist/

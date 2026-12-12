@@ -1,0 +1,100 @@
+// What a conversation's menus offer, shared by the ⋯ menu of an open conversation and the
+// right-click menu of the list's rows (wiki: App shell and workspace, The panel). The state items
+// follow `conversation.setState`'s rule (wiki: Conversations and agents, Conversation states).
+
+import type { Conversation } from "@bindings/Conversation";
+import type { ConversationState } from "@bindings/ConversationState";
+import { renameWhy } from "./conversationRename";
+import { learnWhy } from "./learnOffers";
+
+/** Where the menu opens: the panel's workspace (null on Home), and whether Home's full view shows. */
+export interface MenuPlace {
+  frame: string | null;
+  full: boolean;
+}
+
+/** A state the person sets from a menu, by the item's name. */
+export type StateAction = "done" | "ended" | "reopen";
+
+/** One state item: what it does and, when it cannot be chosen now, why (`null`: it can). */
+export interface StateOffer {
+  action: StateAction;
+  /** The state `conversation.setState` is given. */
+  to: Exclude<ConversationState, "working" | "needs-you">;
+  why: string | null;
+}
+
+export interface ConversationOffers {
+  /** "Open in full view": on Home, outside the full view. */
+  fullView: boolean;
+  /** "Move to a workspace…": only a conversation outside any workspace moves. */
+  move: boolean;
+  /** Mark done, Reopen, End conversation: those allowed from its state, in the menu's order. */
+  states: StateOffer[];
+  /** Why Rename… cannot be chosen now; `null`: it can (not while a turn runs or a card waits). */
+  renameWhy: string | null;
+  /** Why Delete… cannot be chosen now; `null`: it can. */
+  deleteWhy: string | null;
+  /** Why Compact cannot be chosen now; `null`: it can (on the person's turn, with messages). */
+  compactWhy: string | null;
+  /** Why "Learn from this conversation" cannot be chosen now; `null`: it can (state/learn.ts). */
+  learnWhy: string | null;
+}
+
+/** What to do first, as every item disabled by a running turn or a waiting card says it. */
+const STOP_FIRST = "stop it first";
+const ANSWER_FIRST = "answer it first";
+
+/** Why a conversation cannot be compacted now, `null` when it can: only on the person's turn. */
+export function compactWhy(state: ConversationState, messageCount: number | undefined): string | null {
+  switch (state) {
+    case "working":
+      return STOP_FIRST;
+    case "needs-you":
+      return ANSWER_FIRST;
+    case "ended":
+      return "reopen it first";
+    default:
+      return messageCount === 0 ? "nothing to compact yet" : null;
+  }
+}
+
+/**
+ * The state items of each state. While a turn runs or waits on a card, only End shows, disabled
+ * with what to do first: the person learns it exists without a row of greyed items.
+ */
+export function stateOffers(state: ConversationState): StateOffer[] {
+  switch (state) {
+    case "your-turn":
+      return [{ action: "done", to: "done", why: null }, { action: "ended", to: "ended", why: null }];
+    case "done":
+      return [{ action: "reopen", to: "your-turn", why: null }, { action: "ended", to: "ended", why: null }];
+    case "ended":
+      return [{ action: "reopen", to: "your-turn", why: null }];
+    case "working":
+      return [{ action: "ended", to: "ended", why: STOP_FIRST }];
+    case "needs-you":
+      return [{ action: "ended", to: "ended", why: ANSWER_FIRST }];
+  }
+}
+
+export function conversationOffers(
+  conversation: Pick<Conversation, "workspace" | "state"> & Partial<Pick<Conversation, "messageCount">>,
+  place: MenuPlace,
+): ConversationOffers {
+  return {
+    fullView: place.frame === null && !place.full,
+    move: conversation.workspace === null,
+    states: stateOffers(conversation.state),
+    renameWhy: renameWhy(conversation.state),
+    // A waiting conversation can be deleted (its card goes with it); a running turn is stopped first.
+    deleteWhy: conversation.state === "working" ? STOP_FIRST : null,
+    compactWhy: compactWhy(conversation.state, conversation.messageCount),
+    learnWhy: learnWhy(conversation),
+  };
+}
+
+/** Whether a conversation outside any workspace can be moved now: on the person's turn, or done. */
+export function canMove(state: ConversationState): boolean {
+  return state === "your-turn" || state === "done";
+}

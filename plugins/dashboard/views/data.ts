@@ -1,0 +1,91 @@
+// The view's side of the file (wiki: Dashboard plugin › Storage): what the backend last answered,
+// the version it was read at, and each change sent with that version. A change over a file that
+// changed since is refused by the backend (`conflict`): the data is read again and the caller says
+// so. Todo changes are the backend's small operations, sent without a version.
+
+import { call } from "@papote/plugin/view";
+import { asReadAnswer, asSlotList, type DashboardData, type Limits, type ReadAnswer, type SlotList, type Written } from "../shared/types.ts";
+
+/** How a change ended: saved, refused because the file changed, or failed with a reason. */
+export type Outcome<T = object> = { ok: true; value: T } | { ok: false; conflict: true } | { ok: false; conflict: false; reason: string };
+
+function reasonOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export class Data {
+  answer: ReadAnswer | null = null;
+  /** Why the last read failed (the backend did not answer). */
+  readError: string | null = null;
+  /** The lent panels; `null` while asked; `{ error }` when asking failed. */
+  list: SlotList | null | { error: string } = null;
+
+  get version(): string {
+    return this.answer?.version ?? "";
+  }
+
+  get dashboards(): DashboardData[] {
+    return this.answer?.dashboards ?? [];
+  }
+
+  get limits(): Limits {
+    return this.answer?.limits ?? { maxDashboards: 9, maxPanels: 12, maxConfigKB: 16 };
+  }
+
+  /** Whether the file can be changed: read, and not unreadable. */
+  get writable(): boolean {
+    return this.answer !== null && this.answer.state !== "unreadable";
+  }
+
+  async read(): Promise<void> {
+    try {
+      const a = asReadAnswer(await call("dashboards.read"));
+      this.answer = a;
+      this.readError = a ? null : "the backend answered something else than dashboards";
+    } catch (e) {
+      this.readError = reasonOf(e);
+    }
+  }
+
+  async readList(): Promise<void> {
+    try {
+      const l = asSlotList(await call("contributions.list"));
+      this.list = l ?? { error: "the core answered something else than a list" };
+    } catch (e) {
+      this.list = { error: reasonOf(e) };
+    }
+  }
+
+  /** Sends a change made with the version read; reads the file again after it, whatever happened. */
+  private async write<T extends object>(handler: string, args: Record<string, unknown>, versioned = true): Promise<Outcome<T>> {
+    let out: Outcome<T>;
+    try {
+      const v = await call<Written<T>>(handler, versioned ? { version: this.version, ...args } : args);
+      out = "conflict" in v ? { ok: false, conflict: true } : { ok: true, value: v };
+    } catch (e) {
+      out = { ok: false, conflict: false, reason: reasonOf(e) };
+    }
+    await this.read();
+    return out;
+  }
+
+  saveDashboard(dashboard: DashboardData): Promise<Outcome> {
+    return this.write("dashboard.save", { dashboard });
+  }
+
+  createDashboard(): Promise<Outcome<{ id: string }>> {
+    return this.write("dashboard.create", {});
+  }
+
+  deleteDashboard(id: string): Promise<Outcome> {
+    return this.write("dashboard.delete", { id });
+  }
+
+  order(ids: string[]): Promise<Outcome> {
+    return this.write("dashboards.order", { ids });
+  }
+
+  todo(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<Outcome> {
+    return this.write(`todo.${op}`, args, false);
+  }
+}

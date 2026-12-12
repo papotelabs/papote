@@ -1,0 +1,27 @@
+{
+  "name": "papote-plugin-demo",
+  "private": true,
+  "version": "0.7.0",
+  "description": "Papote example plugin: a dice tool with a card, a status item, a Dice tab, a Log tab and a Dashboard panel, its backend a WebAssembly component in Rust.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm run build:views && pnpm run build:backend",
+    "build:views": "esbuild views/tab.ts views/log.ts views/panel.ts views/widget.ts cards/dice.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "build:backend": "node scripts/build-backend.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
+    "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",
+    "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary"
+  },
+  "dependencies": {
+    "@papote/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*",
+    "@types/node": "22.20.5",
+    "@vitest/coverage-v8": "5.1.0",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

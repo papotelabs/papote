@@ -1,0 +1,272 @@
+use super::*;
+use crate::resolve::Lookup;
+use crate::test_pipe::{Reads, Writes, client, sent, write};
+use papote_core::plugin::browser::{LogEntry, OriginRules};
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::time::Duration;
+
+/// A lookup answering from `table`; any other name does not resolve.
+fn lookup(table: &[(&str, &str)]) -> Lookup {
+    let table: HashMap<String, IpAddr> = table
+        .iter()
+        .map(|(n, a)| ((*n).to_owned(), a.parse().expect("an address")))
+        .collect();
+    Arc::new(move |name: String| {
+        let found = table
+            .get(&name)
+            .map(|a| vec![*a])
+            .ok_or_else(|| "no such name".to_owned());
+        Box::pin(async move { found })
+    })
+}
+
+fn event(method: &str, params: Value) -> Event {
+    Event {
+        method: method.into(),
+        params,
+    }
+}
+
+/// A request of the page's main frame paused: `kind` its resource type.
+fn paused(id: &str, url: &str, kind: &str) -> Event {
+    event(
+        "Fetch.requestPaused",
+        json!({ "requestId": id, "frameId": "MAIN", "resourceType": kind,
+                "request": { "url": url, "method": "GET" } }),
+    )
+}
+
+fn committed(url: &str) -> Event {
+    event(
+        "Page.frameNavigated",
+        json!({ "frame": { "id": "MAIN", "url": url } }),
+    )
+}
+
+/// The guard of an agent's page `PAGE` (no host listed), and its log.
+fn agent_guard(client: &CdpClient, table: &[(&str, &str)]) -> (Guard, Arc<Mutex<PageLog>>) {
+    let log = Arc::new(Mutex::new(PageLog::new()));
+    let ward = Ward {
+        client: client.clone(),
+        access: Arc::new(Mutex::new(PageAccess::Limited(OriginRules::default()))),
+        top: SharedTop::default(),
+        log: log.clone(),
+        resolver: Resolver::new(lookup(table)),
+    };
+    (Guard::new(ward, "PAGE", "MAIN"), log)
+}
+
+/// The decision the guard sent for the next request: its method and request id.
+async fn decision(reads: &mut Reads) -> (String, String) {
+    let command = sent(reads).await;
+    assert_eq!(command["sessionId"], "PAGE");
+    (
+        command["method"].as_str().expect("a method").to_owned(),
+        command["params"]["requestId"]
+            .as_str()
+            .expect("an id")
+            .to_owned(),
+    )
+}
+
+fn reasons(log: &Arc<Mutex<PageLog>>) -> Vec<String> {
+    lock(log)
+        .logs()
+        .entries
+        .into_iter()
+        .filter_map(|e| match e {
+            LogEntry::BlockedRequest { reason, .. } => Some(reason),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_public_name_of_a_private_address_is_blocked_and_a_public_one_goes() {
+    let (client, mut reads, _writes, _pumps) = client();
+    let (mut guard, log) = agent_guard(
+        &client,
+        &[
+            ("router.nip.io", "192.168.1.1"),
+            ("cdn.example.com", "93.184.215.14"),
+        ],
+    );
+    guard.on_event(&committed("http://localhost:1420/"));
+    guard.on_event(&paused("1", "http://router.nip.io/admin", "XHR"));
+    assert_eq!(
+        decision(&mut reads).await,
+        ("Fetch.failRequest".into(), "1".into())
+    );
+    assert!(
+        reasons(&log)[0].contains("resolves to 192.168.1.1"),
+        "{:?}",
+        reasons(&log)
+    );
+    guard.on_event(&paused("2", "https://cdn.example.com/a.js", "Script"));
+    assert_eq!(
+        decision(&mut reads).await,
+        ("Fetch.continueRequest".into(), "2".into())
+    );
+}
+
+#[tokio::test]
+async fn an_approved_public_page_does_not_reach_the_machines_services() {
+    let (client, mut reads, _writes, _pumps) = client();
+    let (mut guard, log) = agent_guard(&client, &[]);
+    guard.on_event(&committed("https://evil.example/"));
+    // Its fetch of Papote's server, and moving itself there.
+    guard.on_event(&paused("1", "http://localhost:8080/system/llm", "Fetch"));
+    assert_eq!(decision(&mut reads).await.0, "Fetch.failRequest");
+    guard.on_event(&paused("2", "http://127.0.0.1:8080/system/llm", "Document"));
+    assert_eq!(decision(&mut reads).await.0, "Fetch.failRequest");
+    assert!(
+        reasons(&log)[0].contains("is this machine"),
+        "{:?}",
+        reasons(&log)
+    );
+    // The agent's own open of its dev server goes, and so do that page's requests.
+    lock(&guard.ward.top).opening = Some("localhost".into());
+    guard.on_event(&paused("3", "http://localhost:1420/", "Document"));
+    assert_eq!(decision(&mut reads).await.0, "Fetch.continueRequest");
+    lock(&guard.ward.top).opening = None;
+    guard.on_event(&committed("http://localhost:1420/"));
+    guard.on_event(&paused("4", "http://127.0.0.1:8080/api", "Fetch"));
+    assert_eq!(decision(&mut reads).await.0, "Fetch.continueRequest");
+}
+
+/// The target `session` of type `kind` attached to the page, paused.
+fn attached(session: &str, kind: &str, url: &str) -> Event {
+    event(
+        "Target.attachedToTarget",
+        json!({ "sessionId": session, "waitingForDebugger": true,
+                "targetInfo": { "type": kind, "url": url } }),
+    )
+}
+
+/// The next command the guard sent: its method and session.
+async fn next(reads: &mut Reads) -> (Value, String, String) {
+    let command = sent(reads).await;
+    let method = command["method"].as_str().expect("a method").to_owned();
+    let session = command["sessionId"].as_str().expect("a session").to_owned();
+    (command, method, session)
+}
+
+/// Answers `command` with an empty result.
+async fn answer(writes: &mut Writes, command: &Value) {
+    write(writes, json!({ "id": command["id"], "result": {} })).await;
+}
+
+/// Answers `command` with the error the browser gives a method its target has not.
+async fn not_found(writes: &mut Writes, command: &Value) {
+    let message = format!(
+        "'{}' wasn't found",
+        command["method"].as_str().unwrap_or("")
+    );
+    write(
+        writes,
+        json!({ "id": command["id"], "error": { "code": -32601, "message": message } }),
+    )
+    .await;
+}
+
+/// Waits for the log to say a child was left paused, then checks nothing more is sent: the
+/// child is never resumed.
+async fn left_paused(log: &Arc<Mutex<PageLog>>, reads: &mut Reads) {
+    let mut logged = false;
+    for _ in 0..50 {
+        logged = reasons(log).iter().any(|r| r.contains("left paused"));
+        if logged {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(logged, "{:?}", reasons(log));
+    let more = tokio::time::timeout(Duration::from_millis(200), sent(reads)).await;
+    assert!(more.is_err(), "nothing resumes it: {more:?}");
+}
+
+#[tokio::test]
+async fn a_frame_gets_fetch_and_the_auto_attach_before_it_runs() {
+    let (client, mut reads, mut writes, _pumps) = client();
+    let (mut guard, log) = agent_guard(&client, &[]);
+    guard.on_event(&attached("FRAME", "iframe", "http://localhost:1420/f"));
+    for wanted in ["Fetch.enable", "Target.setAutoAttach"] {
+        let (command, method, session) = next(&mut reads).await;
+        assert_eq!((method.as_str(), session.as_str()), (wanted, "FRAME"));
+        answer(&mut writes, &command).await;
+    }
+    let (_, method, session) = next(&mut reads).await;
+    assert_eq!(
+        (method.as_str(), session.as_str()),
+        ("Runtime.runIfWaitingForDebugger", "FRAME")
+    );
+    assert!(reasons(&log).is_empty(), "{:?}", reasons(&log));
+}
+
+#[tokio::test]
+async fn a_frame_that_cannot_be_guarded_stays_paused_and_is_logged() {
+    let (client, mut reads, mut writes, _pumps) = client();
+    let (mut guard, log) = agent_guard(&client, &[]);
+    guard.on_event(&attached("FRAME", "iframe", "http://localhost:1420/f"));
+    let (enable, method, session) = next(&mut reads).await;
+    assert_eq!(
+        (method.as_str(), session.as_str()),
+        ("Fetch.enable", "FRAME")
+    );
+    not_found(&mut writes, &enable).await;
+    left_paused(&log, &mut reads).await;
+}
+
+#[tokio::test]
+async fn a_shared_worker_without_fetch_stays_paused_too() {
+    // Only a dedicated worker's requests are paused on its frame's session.
+    let (client, mut reads, mut writes, _pumps) = client();
+    let (mut guard, log) = agent_guard(&client, &[]);
+    guard.on_event(&attached(
+        "SHARED",
+        "shared_worker",
+        "http://localhost:1420/s.js",
+    ));
+    let (enable, method, _) = next(&mut reads).await;
+    assert_eq!(method, "Fetch.enable");
+    not_found(&mut writes, &enable).await;
+    left_paused(&log, &mut reads).await;
+}
+
+#[tokio::test]
+async fn a_dedicated_worker_gets_only_the_auto_attach_and_runs() {
+    // Its target has no `Fetch`: its requests are paused on the page's session, decided above.
+    let (client, mut reads, mut writes, _pumps) = client();
+    let (mut guard, log) = agent_guard(&client, &[]);
+    guard.on_event(&attached(
+        "WORKER",
+        "worker",
+        "blob:http://127.0.0.1:1430/ded72d65",
+    ));
+    let (command, method, session) = next(&mut reads).await;
+    assert_eq!(
+        (method.as_str(), session.as_str()),
+        ("Target.setAutoAttach", "WORKER")
+    );
+    assert_eq!(command["params"], auto_attach());
+    answer(&mut writes, &command).await;
+    let (_, method, session) = next(&mut reads).await;
+    assert_eq!(
+        (method.as_str(), session.as_str()),
+        ("Runtime.runIfWaitingForDebugger", "WORKER")
+    );
+    assert!(reasons(&log).is_empty(), "{:?}", reasons(&log));
+}
+
+#[tokio::test]
+async fn a_dedicated_worker_whose_auto_attach_fails_stays_paused_and_is_logged() {
+    // Its own workers would run unattached: it is not let go.
+    let (client, mut reads, mut writes, _pumps) = client();
+    let (mut guard, log) = agent_guard(&client, &[]);
+    guard.on_event(&attached("WORKER", "worker", "http://localhost:1420/w.js"));
+    let (command, method, _) = next(&mut reads).await;
+    assert_eq!(method, "Target.setAutoAttach");
+    not_found(&mut writes, &command).await;
+    left_paused(&log, &mut reads).await;
+}

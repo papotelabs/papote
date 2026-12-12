@@ -1,0 +1,396 @@
+// `@papote/plugin/view`: a plugin view, run by the shell in a Web Worker. It cannot touch the
+// page: it describes a tree of `ui-*` components, the shell draws it and sends back the
+// person's actions. Bundle the view into one module (plugin.json's `view` path).
+//
+//   const count = text("0");
+//   onInit(() => send(insert(ROOT_ID, 0, el("ui-stack", { gap: 2 }, [
+//     el("ui-button", { tone: "primary" }, ["Count"], { press: () => send(setText(count, ++n)) }),
+//     el("ui-text", {}, [count]),
+//   ]))));
+
+import type { NodeProps, Tag } from "../components.js";
+import type { CommandTag, WidgetCommands } from "../diff.js";
+import { createLogAppender, type LogAppender, type LogAppenderOptions } from "./logAppender.js";
+import { askWith, type Outcome } from "./ask.js";
+import { createHost, type Host } from "./host.js";
+import { createPoller, type Poller, type PollerOptions } from "./poller.js";
+import type { InitMessage, MutationRecord, SuggestItem, ViewWorkspace, WireElement, WireText } from "../protocol.js";
+import type { NotifyOptions, ProposeOptions, ProposeResult, TurnEnd } from "../viewAsks.js";
+import type { ViewStateStore } from "../viewState.js";
+import {
+  createView,
+  type CallOptions,
+  type Child,
+  type ElementNode,
+  type EnvironmentChange,
+  type EventHandlers,
+  type AnnounceOptions,
+  type NavigateOptions,
+  type Parent,
+  type ToastOptions,
+  type View,
+  type ViewEnvironment,
+} from "./view.js";
+
+export {
+  CallError,
+  createView,
+  type CallOptions,
+  type Child,
+  type ElementNode,
+  type EnvironmentChange,
+  type ViewEnvironment,
+  type EventHandlers,
+  type AnnounceOptions,
+  type NavigateOptions,
+  type Parent,
+  type Port,
+  type ToastOptions,
+  type View,
+} from "./view.js";
+export * from "../protocol.js";
+export type * from "../components.js";
+export type * from "../list.js";
+export type * from "../display.js";
+export * from "../chart.js";
+export * from "../navigation.js";
+export type * from "../pageHeader.js";
+export * from "../forms.js";
+export * from "../meter.js";
+export * from "../data.js";
+export * from "../fileIcon.js";
+export type * from "../feedback.js";
+export * from "../slot.js";
+export * from "../links.js";
+export * from "../hostActs.js";
+export * from "../viewAsks.js";
+export * from "../viewState.js";
+export * from "../editor.js";
+export * from "../diff.js";
+export * from "../log.js";
+export { createLogAppender, type AppendSender, type LogAppender, type LogAppenderOptions } from "./logAppender.js";
+export { richText, type RichPart } from "./richText.js";
+export { virtualRows, type RowRecords, type VirtualRows, type VirtualRowsOptions } from "./rows.js";
+export type { Tone } from "../contract.js";
+export * from "./i18n.js";
+export * from "./format.js";
+export * from "./util.js";
+export * from "./redraw.js";
+export * from "./treeModel.js";
+export * from "./folders.js";
+export { askWith, type Caller, type Outcome } from "./ask.js";
+export { createPoller, type Poller, type PollerOptions, type PollTimers } from "./poller.js";
+export { createHost, FS_CHANGED, WATCH_MAX_PATHS, WATCH_MAX_WATCHES, type Host, type HostLink, type PathWatch } from "./host.js";
+
+let current: View | null = null;
+
+/** The worker's view, made on first use: it listens to the shell from then on. */
+function view(): View {
+  if (!current) {
+    const scope = globalThis as { postMessage?: unknown; addEventListener?: unknown };
+    if (typeof scope.postMessage !== "function" || typeof scope.addEventListener !== "function") {
+      throw new TypeError("@papote/plugin/view runs in a Papote view's Web Worker");
+    }
+    current = createView(globalThis);
+  }
+  return current;
+}
+
+/** A text node; keep it to change its text with `setText`. */
+export function text(data: string | number): WireText {
+  return view().text(data);
+}
+
+/** An element: a `ui-*` tag, its props, its children (strings become text), handlers of its events. */
+export function el<T extends Tag>(tag: T, props?: NodeProps<T>, children?: readonly Child[], on?: EventHandlers<T>): ElementNode<T> {
+  return view().el(tag, props, children, on);
+}
+
+/** Inserts `node` as child `index` of `parent` (an element, or `ROOT_ID`). */
+export function insert(parent: Parent, index: number, node: WireText | WireElement): MutationRecord {
+  return view().insert(parent, index, node);
+}
+
+/** Removes child `index` of `parent` and everything under it. */
+export function remove(parent: Parent, index: number): MutationRecord {
+  return view().remove(parent, index);
+}
+
+/** Sets a text node's text. */
+export function setText(node: WireText, data: string | number): MutationRecord {
+  return view().setText(node, data);
+}
+
+/**
+ * Sets one prop; `null` removes it. On a text field's `value` or a list's `selected` that answers
+ * an event, pass its `seq`; left out, the latest the node has had is used.
+ */
+export function setProp<T extends Tag, K extends keyof NodeProps<T> & string>(
+  node: ElementNode<T>,
+  name: K,
+  value: NodeProps<T>[K] | null,
+  seq?: number,
+): MutationRecord {
+  return view().setProp(node, name, value, seq);
+}
+
+/** Sends records to the shell in one message: one batch per update. */
+export function send(...records: MutationRecord[]): void {
+  view().send(...records);
+}
+
+/**
+ * Calls a handler of this plugin's backend; rejects with a `CallError` (its `data`: the
+ * handler's own error data, when an object). With `{ onProgress }`, each progress report the
+ * handler sends runs it, in order, before the promise settles, and keeps a long call alive
+ * (15 s from the last report, 10 minutes at most).
+ */
+export function call<T = unknown>(handler: string, args?: Record<string, unknown>, options?: CallOptions): Promise<T> {
+  return view().call<T>(handler, args, options);
+}
+
+/**
+ * In a view another plugin hosts (a Dashboard panel): asks the host to save `config` as this
+ * view's settings. Resolves once saved, the new settings coming back through `onContext`;
+ * rejects with a `CallError` (`no-host`, `timeout`, `refused` with the host's reason, `disposed`).
+ */
+export function saveConfig(config: Record<string, unknown>): Promise<void> {
+  return view().saveConfig(config);
+}
+
+/** Runs `fn` when the shell is ready, with the slot's context (shaped as `TabContext`, `CardContext`, `StatusContext`). */
+export function onInit(fn: (context: Record<string, unknown>, init: InitMessage) => unknown): void {
+  view().onInit(fn);
+}
+
+/**
+ * Runs `fn(data)` each time this plugin's backend sends the event `name` with `pushEvent`;
+ * every running view of the plugin in the workspace gets it. Nothing is replayed: read the
+ * current state with `call` in `onInit`, and check `data`. A throw fails the view, as in `onInit`.
+ */
+export function onViewEvent(name: string, fn: (data: unknown) => unknown): void {
+  view().onViewEvent(name, fn);
+}
+
+/** @deprecated Renamed {@link onViewEvent}; kept so views built against the old name still compile. */
+export const onNotice = onViewEvent;
+
+/** The slot's size class (`compact`, `regular`, `wide`), the theme and the locale as last told; `null` before `init`. */
+export function environment(): ViewEnvironment | null {
+  return view().environment();
+}
+
+/**
+ * The workspace the view is drawn in, `{ slug, name }` (`init.workspace`, as when the view
+ * started); `null` before `init`, outside a workspace, or from an older shell. A route to a page of
+ * it is `/w/<slug>/<tab>/<path>`; `workspaceLink` builds one without the slug.
+ */
+export function viewWorkspace(): ViewWorkspace | null {
+  return view().workspace();
+}
+
+/**
+ * The route of this view's plugin's settings page in its workspace,
+ * `/settings/plugins/<plugin>?ws=<slug>`, and with `key` `#setting-<key>`, which brings that
+ * setting into view and rings it: a `ui-link` `href` or a `navigate` route ("Check the token in
+ * Settings"). `null` before `init` or from a shell that does not send the workspace and plugin.
+ */
+export function settingsRoute(key?: string): string | null {
+  return view().settingsRoute(key);
+}
+
+/**
+ * Runs `fn(environment, changed)` when the shell resends `init` with another size class, theme
+ * or locale (the slot was resized, the person switched theme or language). The view is not
+ * remounted: change the layout with records. Not run for the first `init`: read
+ * `init.size` in `onInit`. A throw fails the view, as in `onInit`.
+ */
+export function onEnvironmentChange(fn: (environment: ViewEnvironment, changed: readonly EnvironmentChange[]) => unknown): void {
+  view().onEnvironmentChange(fn);
+}
+
+/** Whether the view is shown, as the shell last said; `true` until it says otherwise. */
+export function visible(): boolean {
+  return view().visible();
+}
+
+/**
+ * Runs `fn(visible)` when the view stops or starts being shown (a card or a Dashboard panel
+ * scrolled out of sight, the window minimised; told after a second out of sight). The shell still
+ * applies what a hidden view sends: pause your own work (polling, timers) if you like, and send
+ * what changed when `visible` is true again. A throw fails the view, as in `onInit`.
+ */
+export function onVisibilityChange(fn: (visible: boolean) => unknown): void {
+  view().onVisibilityChange(fn);
+}
+
+/**
+ * Answers a text field's `input` of `seq` (the handler's second argument) with suggestions,
+ * shown by the shell in a popup under the field: at most 20, each `{ value, label?, detail? }`;
+ * an empty list closes it. Answer every input: the list shown stays until the next answer. The
+ * person's choice is put in the field and comes back as its `pick` event `{ value }`.
+ */
+export function suggest(node: ElementNode<"ui-text-field">, seq: number, items: readonly SuggestItem[]): void {
+  view().suggest(node, seq, items);
+}
+
+/**
+ * Says `text` to a screen reader without showing it (polite unless `assertive`): the result of
+ * an action the screen does not say by itself, "Runs moved to place 2". See {@link View.announce}.
+ */
+export function announce(text: string, options?: AnnounceOptions): void {
+  view().announce(text, options);
+}
+
+/**
+ * Shows a toast at the bottom of the window, with at most one action (`{ label: "Undo", run }`);
+ * answers its id, which a later `toast` may pass to replace it.
+ */
+export function toast(text: string, options?: ToastOptions): string {
+  return view().toast(text, options);
+}
+
+/**
+ * Opens `url`, an `https:` address, in the system's browser, from an event handler: honoured only
+ * within about a second of the person's press that reached this view, one address per press.
+ * Rejects with a `CallError`: `not-https`, `no-gesture`, `open-failed`, `disposed`. See
+ * {@link View.openExternal}.
+ */
+export function openExternal(url: string): Promise<void> {
+  return view().openExternal(url);
+}
+
+/**
+ * Puts `text` on the clipboard, from an event handler: needs `capability:clipboard.write` and the
+ * person's press within about a second. Rejects with a `CallError`: `too-large`, `not-granted`,
+ * `no-gesture`, `clipboard-failed`, `disposed`. See {@link View.copyText}.
+ */
+export function copyText(text: string): Promise<void> {
+  return view().copyText(text);
+}
+
+/**
+ * Proposes a new conversation in the view's workspace, from an event handler (the person's press
+ * within about a second, one per press): `agent`, its `task` put in the composer unsent, `title?`,
+ * `workingFolder?`. The shell opens it with "Proposed by <plugin> — review the task, then Send";
+ * nothing is sent by itself. Resolves with `{ conversation }`. Rejects with a `CallError`:
+ * `invalid`, `no-gesture`, `no-workspace`, `disposed`, or the core's code and words (-32602 for an
+ * agent the workspace lacks, -32001 for a refused folder or the rate). See {@link View.proposeConversation}.
+ */
+export function proposeConversation(options: ProposeOptions): Promise<ProposeResult> {
+  return view().proposeConversation(options);
+}
+
+/**
+ * Raises a notification in the bell, "<Plugin>: <title>", with `body?` and a button
+ * `action?: { label, route }` that opens a page of the view's workspace (`papote:<route>`, `/w/…`,
+ * `show:…`). No press needed; five a minute at most. See {@link View.notify}.
+ */
+export function notify(options: NotifyOptions): Promise<void> {
+  return view().notify(options);
+}
+
+/**
+ * Runs `handler({ conversation, outcome })` each time a turn of a conversation of the view's
+ * workspace ends; answers what removes it. Only a view with a handler hears turn ends. See
+ * {@link View.onTurnEnd}.
+ */
+export function onTurnEnd(handler: (end: TurnEnd) => unknown): () => void {
+  return view().onTurnEnd(handler);
+}
+
+/**
+ * The view's own small store, kept by Papote for its plugin in its workspace across restarts (a
+ * sort, a collapsed group, a last filter): `get(key)`, `getAll(keys?)`, `set(key, value)` with
+ * `null` removing it. Keys are 1 to 64 characters of `[A-Za-z0-9._-]`; a value is JSON of at most
+ * 16 KiB; at most 200 keys and 256 KiB in all. Every view of the plugin in the workspace shares
+ * it. See {@link View.state}.
+ */
+export const viewState: ViewStateStore = {
+  get: <T>(key: string) => view().state.get<T>(key),
+  getAll: (keys) => view().state.getAll(keys),
+  set: (key, value) => view().state.set(key, value),
+};
+
+/**
+ * Runs `fn(context)` each time the shell sends the slot's context again: a tab's address moved
+ * (`TabContext`: `path` and `query`), or, in a pane, the work area moved (`PaneContext`).
+ */
+export function onContext(fn: (context: Record<string, unknown>) => unknown): void {
+  view().onContext(fn);
+}
+
+/**
+ * Changes the address: in a tab, `{ path, query }` replace its part (`/w/dev/files/<path>?<query>`);
+ * `{ route }`, or the route alone as a string, goes to a page of the view's own workspace written
+ * `papote:<route>` (`navigate(workspaceLink(["files", "a.rs"], { line: "12" }))`) or to any in-app
+ * address (`/…`). `replace: true` for hints and scrolling, so Back skips them. A refused one moves
+ * nothing and is answered with a `bad-navigate` error.
+ */
+export function navigate(to: NavigateOptions | string): void {
+  view().navigate(to);
+}
+
+/** Sends a command to a `ui-code-editor`, a `ui-diff` or a `ui-log` the view placed; its effects come back as events. */
+export function command<T extends CommandTag, N extends keyof WidgetCommands[T] & string>(node: ElementNode<T>, name: N, args?: WidgetCommands[T][N]): void {
+  view().command(node, name, args);
+}
+
+/**
+ * Collects output for a `ui-log` and sends it as `append` commands every `flushMs` (50), so a
+ * chatty program never posts one message per line. A view that only relays a backend's output
+ * should name the view event in the node's `feed` instead: it then skips the worker.
+ */
+export function logAppender(node: ElementNode<"ui-log">, options?: LogAppenderOptions): LogAppender {
+  return createLogAppender((args) => { view().command(node, "append", args); }, options);
+}
+
+/** Runs `fn` when the view goes away. */
+export function onDispose(fn: () => unknown): void {
+  view().onDispose(fn);
+}
+
+/** Gives up: the shell stops the view and shows `message`. */
+export function fail(message: string): void {
+  view().fail(message);
+}
+
+/**
+ * Calls a handler of this plugin's backend and checks the answer's shape with `check` (null: wrong
+ * shape). Never rejects: a failed call is `{ ok: false, reason }` with the call's message, a wrong
+ * shape `reason: unreadable`.
+ */
+export function ask<T>(handler: string, args: Record<string, unknown>, check: (v: unknown) => T | null, unreadable: string): Promise<Outcome<T>> {
+  return askWith((h, a) => call(h, a), handler, args, check, unreadable);
+}
+
+/**
+ * A poller that reads on a timer, never twice at once, drops the answer of an overtaken read, and
+ * stops while the view is hidden (`visible`, `onVisibilityChange`), reading again when it is shown.
+ * Call `start()`; pass `timers` in a test. Call it once the view is running (it registers a
+ * visibility handler).
+ */
+export function poller<T>(options: PollerOptions<T>): Poller {
+  const made = createPoller<T>({
+    read: () => options.read(),
+    onAnswer: (value) => { options.onAnswer(value); },
+    onError: (e) => { options.onError?.(e); },
+    everyMs: options.everyMs,
+    isVisible: () => (options.isVisible ? options.isVisible() : visible()),
+    ...(options.timers ? { timers: options.timers } : {}),
+    ...(options.readOnStart === undefined ? {} : { readOnStart: options.readOnStart }),
+  });
+  onVisibilityChange((shown) => { made.setVisible(shown); });
+  return made;
+}
+
+const host = createHost({ call: (handler, args) => call(handler, args), onEvent: (name, fn) => { onViewEvent(name, fn); } });
+
+/**
+ * Watches paths of the plugin's granted folders (`papote:watch`): `onChange` gets the paths that
+ * changed, within a second or two. See {@link Host.watch}. Needs a running view (`onInit` or later).
+ */
+export const watchPaths: Host["watch"] = (id, paths, onChange) => host.watch(id, paths, onChange);
+
+/** Shows a folder in the computer's file manager (`papote:reveal`); needs `permissions.host: ["reveal"]`. See {@link Host.reveal}. */
+export const revealFolder: Host["reveal"] = (path) => host.reveal(path);

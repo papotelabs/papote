@@ -1,0 +1,47 @@
+{
+  "width": 420,
+  "root": { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+    { "tag": "ui-row", "props": { "gap": 2, "padInline": 3, "padBlock": 2, "justify": "between" }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+        { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+        { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Ripgrep fallback in search"] },
+        { "tag": "ui-badge", "props": { "tone": "primary" }, "children": ["Compacting…"] }
+      ] },
+      { "tag": "ui-row", "props": { "gap": 1 }, "children": [
+        { "tag": "ui-button", "props": { "size": "small", "icon": "square" }, "children": ["Stop"] },
+        { "tag": "ui-icon-button", "props": { "icon": "ellipsis", "label": "More", "size": "small" } }
+      ] }
+    ] },
+    { "tag": "ui-divider" },
+    { "tag": "ui-panel", "props": { "label": "Veil over messages and composer" }, "children": [
+      { "tag": "ui-stack", "props": { "gap": 3, "pad": 3 }, "children": [
+        { "tag": "ui-row", "props": { "justify": "end" }, "children": [
+          { "tag": "ui-panel", "children": [
+            { "tag": "ui-stack", "props": { "pad": 2 }, "children": [
+              { "tag": "ui-text", "props": { "emphasis": "low" }, "children": ["When rg is missing, fall back to the walker but keep the same result shape."] }
+            ] }
+          ] }
+        ] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["▸ files.read shell/src/search/ripgrep.ts · 3 more steps"] },
+        { "tag": "ui-stack", "props": { "gap": 2, "align": "center", "padBlock": 4 }, "children": [
+          { "tag": "ui-spinner", "props": { "label": "Compacting" } },
+          { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Compacting the conversation…"] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["~182k tokens into a summary · 0:23 · usually under a minute"] },
+          { "tag": "ui-progress", "props": { "label": "Compacting" } },
+          { "tag": "ui-button", "props": { "size": "small", "emphasis": "low", "icon": "eye" }, "children": ["Hide veil to read"] }
+        ] },
+        { "tag": "ui-row", "props": { "gap": 2, "align": "start" }, "children": [
+          { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+          { "tag": "ui-text", "props": { "emphasis": "low" }, "children": ["Done: search.rs now tries rg first and walks the tree when it is not on PATH. Both return the same Hit list; 14 tests pass."] }
+        ] },
+        { "tag": "ui-divider" },
+        { "tag": "ui-text-area", "props": { "label": "Message", "placeholder": "Write a message…", "rows": 2, "disabled": true } },
+        { "tag": "ui-row", "props": { "gap": 2, "justify": "end" }, "children": [
+          { "tag": "ui-button", "props": { "size": "small", "emphasis": "low", "disabled": true }, "children": ["Done"] },
+          { "tag": "ui-button", "props": { "size": "small", "emphasis": "low", "disabled": true }, "children": ["End"] },
+          { "tag": "ui-button", "props": { "size": "small", "tone": "primary", "disabled": true }, "children": ["Send ↵"] }
+        ] }
+      ] }
+    ] }
+  ] }
+}
