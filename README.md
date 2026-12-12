@@ -35,6 +35,7 @@ Papote's source is public, under the [Business Source License 1.1](LICENSE). In 
 - **Not allowed without a commercial license:** offering Papote to others as a hosted service, or selling a product that includes Papote once your revenue is above USD 1M a year.
 - **Credit Papote:** software you distribute with Papote in it keeps the [NOTICE](NOTICE) and shows "Built with Papote".
 - **Plugins are yours:** the plugin SDK and the message types it shares with Papote (`bindings/`) are [Apache-2.0](crates/papote-plugin-sdk/LICENSE), and a plugin that only uses it may be licensed and sold on any terms.
+- **Third-party software:** the licences of the dependencies the desktop app bundles are in `THIRD-PARTY-NOTICES.txt` beside the installed app, made by `pnpm notices`.
 - **Becomes open source:** four years after its release, each version of Papote turns Apache-2.0.
 
 Contributions are welcome under the [Contributor License Agreement](CLA.md), which a bot asks you to sign on your first pull request. For a commercial license, see the contact in [LICENSE](LICENSE).

@@ -28,11 +28,12 @@ instead: `--build-only` with no key in the environment, then `--skip-build --req
 1. builds each plugin for release with `pnpm … run build` (the wasm backend with
    `cargo build --release --locked --target wasm32-wasip2`, held to the backend's own `Cargo.lock`
    through `PAPOTE_CARGO_LOCKED=1`, the views with esbuild; needs Rust with the `wasm32-wasip2`
-   target); `--build-only` stops here;
+   target), then writes its third-party notices (below) into
+   `../papote-target/builtin-plugins-work/notices/<id>-<version>.txt`; `--build-only` stops here;
 2. packs it as the zip Install from zip takes: `plugin.json`, `dist/`, and each file the manifest
-   names (`zip.mjs`, deterministic). Only regular files inside the plugin's folder are packed: a
-   symbolic link or junction, a file reached through one that leads outside, or a `dist/` that is
-   one, is left out;
+   names (`zip.mjs`, deterministic), plus its notices as `THIRD-PARTY-NOTICES.txt` at the zip's
+   root. Only regular files inside the plugin's folder are packed: a symbolic link or junction, a
+   file reached through one that leads outside, or a `dist/` that is one, is left out;
 3. makes a throwaway TUF repository in `../papote-target/builtin-plugins-work/repo`, signs it, `add-plugin`s
    each package (refused when installing it would be) and exports it with `papote-publish export
    --plugins-only` into `../papote-target/builtin-plugins/`.
@@ -47,6 +48,36 @@ and a warning says so: the bundle still verifies against its own root. `--requir
 Metadata dates: a folder source enforces only the root's (3 years) and targets' (1 year) expiry, so
 an installed copy reads for a year; Papote updates before that.
 
+## Third-party notices
+
+Decided by the person (2026-12-12): each plugin's package carries its own `THIRD-PARTY-NOTICES.txt`,
+so a plugin installed or updated apart from the app (from the catalogue, a zip) still carries the
+licences of what it bundles. `tools/notices/plugin.mjs` makes it from:
+
+- the backend's crates, when the plugin has `backend/Cargo.toml`: cargo-about 0.9.3 with the root
+  `about.toml`, on the backend's own `Cargo.lock`, for `wasm32-wasip2` (Monitor's native backend:
+  Windows x64). Papote's own crates (`publish = false`: the plugin's, `papote-plugin-sdk`,
+  `papote-plugin-common`, `plugins/shared/*`) are left out;
+- the production npm packages of the plugin's `package.json` (`@types/*` left out), and esbuild
+  when there are any (its helpers go into the bundle). Only Diagrams has some: Mermaid and what it
+  pulls in. A package the bundle tree-shakes away is still listed;
+- nothing vendored: no released plugin copies a script, icon set or font (Browser's audit runs the
+  server's axe-core, listed in the app's notices).
+
+A plugin with none of these (Screenshot) gets a two-line file saying it holds no third-party
+software, so every package has one. A licence `about.toml` does not accept, a package without a
+licence file, or a missing cargo-about fails the build; a `--skip-build` whose notices were not
+made by an earlier build fails the packing. To make them alone:
+
+```text
+node tools/notices/build.mjs plugin <id> [--out <file>]
+node tools/notices/build.mjs plugins
+```
+
+The zip is published and exported as packed, notices included. Installing it keeps only what
+`plugin.json` names (`crates/papote-plugin-host/src/named_files.rs`): the installed copy does not
+keep `THIRD-PARTY-NOTICES.txt` yet, which needs it added to that file's `CONVENTIONAL` list.
+
 ## Bundled and registered
 
 `tauri.conf.json` `bundle.resources` maps `../papote-target/builtin-plugins` to `builtin-plugins/`, which the
@@ -57,6 +88,6 @@ At start an installed (non-debug) server calls `papote_server::builtin_source::r
 ## Check
 
 ```text
-node --test tools/release-plugins/build.test.mjs tools/release-test/bundle.test.mjs
+node --test tools/release-plugins/build.test.mjs tools/release-test/bundle.test.mjs tools/notices/notices.test.mjs tools/notices/plugin.test.mjs
 node tools/release-test/bundle.mjs check [folder...]
 ```

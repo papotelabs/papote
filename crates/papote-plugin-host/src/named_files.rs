@@ -4,7 +4,8 @@
 //!
 //! - A **dev copy** ([`crate::devcopy`]) takes the files a start runs ([`Named::runs`]).
 //! - An **installed copy** ([`crate::installed`]) takes every file of the list: what runs, what
-//!   the store page and the agents show, and the conventional `README.md` and `GUIDE.md`. The
+//!   the store page and the agents show, and the conventional `README.md`, `GUIDE.md` and
+//!   `THIRD-PARTY-NOTICES.txt` (the licences of what the package bundles). The
 //!   rest of the folder (`.git/`, `target/`, `node_modules/`) stays behind.
 //!
 //! Paths are relative to the folder, `/`-separated, without a leading `./`, each once.
@@ -16,7 +17,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Files taken when present though no key names them.
-const CONVENTIONAL: [&str; 2] = ["README.md", "GUIDE.md"];
+const CONVENTIONAL: [&str; 3] = ["README.md", "GUIDE.md", "THIRD-PARTY-NOTICES.txt"];
 
 /// What a file of the list is for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

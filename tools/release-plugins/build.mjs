@@ -6,11 +6,14 @@
 //
 // 1. builds the plugins listed in plugins.json for release (`pnpm run build` of each: the wasm
 //    backend with `cargo build --release --locked`, through PAPOTE_CARGO_LOCKED=1, the views with
-//    esbuild); `--build-only` stops there, so the production build (tools/release/build.mjs)
+//    esbuild), then writes each one's third-party notices (tools/notices/plugin.mjs) into
+//    papote-target/builtin-plugins-work/notices/<id>-<version>.txt; a failure of either fails the
+//    build. `--build-only` stops there, so the production build (tools/release/build.mjs)
 //    compiles with no key in the environment and signs in a later step;
 // 2. packs each into the zip Install from zip takes (plugin.json, dist/ and the other files its
 //    manifest names), deterministically: regular files inside the plugin's folder only, never a
-//    symbolic link or junction (packageFiles);
+//    symbolic link or junction (packageFiles); plus its notices as THIRD-PARTY-NOTICES.txt at the
+//    zip's root (withNotices; a `--skip-build` without them, made by an earlier build, fails);
 // 3. makes a throwaway TUF repository in papote-target/builtin-plugins-work/repo (beside the repository), signed with the
 //    release's keys, adds each package with `papote-publish add-plugin` (which refuses what
 //    installing would), and writes the export with `papote-publish export --plugins-only` into
@@ -36,9 +39,11 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { cargoTargetDir } from "../cargo-target-dir.mjs";
+import { buildPluginNotices } from "../notices/build.mjs";
+import { NOTICES_FILE } from "../notices/notices.mjs";
 import { ReleaseError, isInside } from "../release-common/common.mjs";
 import { pathOnlyEnv, tool } from "../release-common/which.mjs";
-import { exportedPlugins, bundleDir, loadList, repo, targetDir } from "./list.mjs";
+import { exportedPlugins, bundleDir, loadList, noticesFile, repo, targetDir } from "./list.mjs";
 import { zip } from "./zip.mjs";
 
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -125,6 +130,26 @@ export function packageFiles(dir, manifest) {
 }
 
 /**
+ * A package's entries with the plugin's third-party notices added at the root as
+ * THIRD-PARTY-NOTICES.txt, sorted by name. Refused when the plugin's own files already hold one:
+ * Papote's file would hide or be hidden by it.
+ * @param {{ name: string, data: Buffer }[]} entries @param {Buffer} notices
+ */
+export function withNotices(entries, notices) {
+  if (entries.some((e) => e.name.toLowerCase() === NOTICES_FILE.toLowerCase())) {
+    throw new ReleaseError(`the plugin has its own ${NOTICES_FILE}: the build writes it, remove the plugin's`);
+  }
+  return [...entries, { name: NOTICES_FILE, data: notices }].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** The notices the build wrote for a plugin version. @param {string} id @param {string} version */
+function readNotices(id, version) {
+  const file = noticesFile(id, version);
+  if (!existsSync(file)) fail(`${file} is missing: build the plugins first (without --skip-build), which writes each one's third-party notices`);
+  return readFileSync(file);
+}
+
+/**
  * The plugin's manifest, checked to be the plugin the list means.
  * @param {string} pluginsDir @param {string} id
  */
@@ -193,6 +218,7 @@ async function main() {
     const filters = ["--filter", "@papote/plugin", ...ids.flatMap((id) => ["--filter", `./plugins/${id}`])];
     // A release build holds each plugin backend to its own Cargo.lock (build-backend.mjs).
     run("pnpm", [...filters, "-r", "run", "build"], { ...process.env, PAPOTE_CARGO_LOCKED: "1" });
+    buildPluginNotices(ids, { pluginsDir });
   }
   if (args.includes("--build-only")) return console.log(`release-plugins: built the ${ids.length} plugins (--build-only: not packed or signed)`);
 
@@ -204,7 +230,8 @@ async function main() {
   for (const id of ids) {
     const manifest = manifests.get(id);
     const dir = join(pluginsDir, id);
-    const entries = packageFiles(dir, manifest).map((name) => ({ name, data: readPackageFile(dir, name) }));
+    const files = packageFiles(dir, manifest).map((name) => ({ name, data: readPackageFile(dir, name) }));
+    const entries = withNotices(files, readNotices(id, String(manifest?.version)));
     const file = join(zips, `${id}-${String(manifest?.version)}.zip`);
     writeFileSync(file, zip(entries));
     packages.push(file);

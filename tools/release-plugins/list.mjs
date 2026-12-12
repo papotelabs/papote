@@ -16,6 +16,13 @@ export const NEVER = ["demo", "dice-faces"];
 export const targetDir = configuredTargetDir(repo);
 /** The Tauri resource's folder: tauri.conf.json's bundle.resources names it. */
 export const bundleDir = join(targetDir, "builtin-plugins");
+/** Where the build leaves each plugin's third-party notices for its package (tools/notices/plugin.mjs). */
+export const noticesDir = join(targetDir, "builtin-plugins-work", "notices");
+
+/** The notices file of one plugin version, in noticesDir. @param {string} id @param {string} version */
+export function noticesFile(id, version) {
+  return join(noticesDir, `${id}-${version}.txt`);
+}
 
 /**
  * The ids in plugins.json, in its order. Throws when one is not a plugin id, is listed twice, or

@@ -66,7 +66,9 @@ A key inside the checkout or the repository is refused. `papote-publish` is buil
 2. **The public update key** is the `.pub` contents in `crates/papote-app/tauri.conf.json`
    (`plugins.updater.pubkey`). Commit it. `build` refuses a `.pub` that differs from it.
 3. **Build tools**: `pnpm install --frozen-lockfile` at the root (`build` runs it again first),
-   Rust with the `wasm32-wasip2` target (for the plugins), and Node 22. `cargo`, `pnpm` and `git`
+   Rust with the `wasm32-wasip2` target (for the plugins), Node 22, and cargo-about for the
+   third-party notices (`cargo install cargo-about --locked --version 0.9.3 --features cli`;
+   `build` refuses to start without it). `cargo`, `pnpm` and `git`
    must be on `PATH`: the scripts look for them there only, never in the checkout.
 4. **The server**: Caddy serves `/var/www/releases` at both addresses; the user `ssh <host>` logs in
    as can write that folder; `ssh <host> true` works from Git Bash without a question.
@@ -151,6 +153,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    | `pnpm install --frozen-lockfile` | no key |
    | `cargo build --release --locked -p papote-server -p papote-plugin-runner`, then `-p papote-artifacts --bin papote-publish` | no key; `PAPOTE_CATALOGUE_ROOT=<repo>\metadata\1.root.json` (embedded in `papote-server` as the Papote catalogue's trust anchor) |
    | `node tools/rtk/fetch.mjs release` | no key |
+   | `node tools/notices/build.mjs app`: `THIRD-PARTY-NOTICES.txt` in `..papote-targetelease`, which the installer puts beside the app | no key |
    | `node tools/release-plugins/build.mjs --build-only`: the 16 plugins, each backend `cargo build --locked` against its own `Cargo.lock` (`PAPOTE_CARGO_LOCKED=1`) | no key |
    | `pnpm --dir shell build` | no key |
    | `node tools/release-plugins/build.mjs --skip-build --require-keys --publish <the papote-publish just built>`: packs and signs the export; compiles nothing | the four `PAPOTE_TUF_<ROLE>_KEY` paths only |

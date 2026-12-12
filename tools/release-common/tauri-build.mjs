@@ -8,7 +8,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { cargoTargetDir, configuredTargetDir } from "../cargo-target-dir.mjs";
 import { bundleProblems } from "../release-test/bundle.mjs";
+import { checkCargoAbout } from "../notices/notices.mjs";
 import { checkout, fail, installerName } from "./common.mjs";
+import { tool } from "./which.mjs";
 
 export const appDir = path.join(checkout, "crates", "papote-app");
 export const tauriCli = path.join(checkout, "shell", "node_modules", "@tauri-apps", "cli", "tauri.js");
@@ -25,6 +27,12 @@ export const NO_BUILD_HOOK = JSON.stringify({ build: { beforeBuildCommand: null 
 /** Refuses what would make the build fail late or wrong, before it starts. */
 export function checkBuildTools() {
   if (!fs.existsSync(tauriCli)) fail(`${tauriCli} is missing: run \`pnpm --dir shell install\``);
+  // The third-party notices (tools/notices/build.mjs) need the pinned cargo-about: say so now, not mid-build.
+  try {
+    checkCargoAbout({ cargo: tool("cargo").command, cwd: checkout });
+  } catch (e) {
+    fail(e instanceof Error ? e.message : String(e));
+  }
   // installer-hooks.nsh takes papote-server from <repo>/../papote-target/release, and
   // tauri.conf.json the plugins from papote-target/builtin-plugins: cargo must build there.
   const actual = cargoTargetDir(checkout);

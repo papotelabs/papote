@@ -113,6 +113,7 @@ export function buildSteps({ env, root, tuf, key, password }) {
       step("papote-server and papote-plugin-runner", "cargo", ["build", "--release", "--locked", "-p", "papote-server", "-p", "papote-plugin-runner"]),
       step("papote-publish", "cargo", ["build", "--release", "--locked", "-p", "papote-artifacts", "--bin", "papote-publish"]),
       step("rtk", "node", [path.join(checkout, "tools", "rtk", "fetch.mjs"), "release"]),
+      step("the third-party notices", "node", [path.join(checkout, "tools", "notices", "build.mjs"), "app"]),
       step("the built-in plugins", "node", [releasePlugins, "--build-only"]),
       step("the shell", "pnpm", ["--dir", "shell", "build"]),
       step("the built-in plugins' export, signed with the TUF keys", "node",

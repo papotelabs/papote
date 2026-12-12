@@ -4,7 +4,9 @@
 ; (src/sidecar.rs, server_beside), and papote-plugin-runner beside the server, where the server
 ; looks for it to start wasm plugins (papote-server/src/main.rs, papote-plugin-host's
 ; sandbox.rs). rtk goes there too, with its licence: the server runs it from beside the runner,
-; never from PATH, and checks its version at start (papote-server/src/rtk.rs). None is a Tauri
+; never from PATH, and checks its version at start (papote-server/src/rtk.rs). THIRD-PARTY-NOTICES.txt,
+; the licences of the crates, npm packages and vendored files the app carries, goes beside
+; papote-app.exe; tools/notices/build.mjs writes it into the same release folder. None is a Tauri
 ; externalBin: tauri-build would then copy them into <target>/<profile>/ on every build, debug
 ; ones included, over the binaries cargo builds there.
 ; The installer takes them from cargo's release folder, papote-target/release beside the
@@ -20,6 +22,7 @@
 !define PAPOTE_RUNNER_EXE "${__FILEDIR__}\..\..\..\..\papote-target\release\papote-plugin-runner.exe"
 !define PAPOTE_RTK_EXE "${__FILEDIR__}\..\..\..\..\papote-target\release\rtk.exe"
 !define PAPOTE_RTK_LICENSE "${__FILEDIR__}\..\..\..\..\papote-target\release\rtk-LICENSE.txt"
+!define PAPOTE_NOTICES "${__FILEDIR__}\..\..\..\..\papote-target\release\THIRD-PARTY-NOTICES.txt"
 
 !macro NSIS_HOOK_POSTINSTALL
   SetOutPath "$INSTDIR"
@@ -27,6 +30,7 @@
   File "/oname=papote-plugin-runner.exe" "${PAPOTE_RUNNER_EXE}"
   File "/oname=rtk.exe" "${PAPOTE_RTK_EXE}"
   File "/oname=rtk-LICENSE.txt" "${PAPOTE_RTK_LICENSE}"
+  File "/oname=THIRD-PARTY-NOTICES.txt" "${PAPOTE_NOTICES}"
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
@@ -34,4 +38,5 @@
   Delete "$INSTDIR\papote-plugin-runner.exe"
   Delete "$INSTDIR\rtk.exe"
   Delete "$INSTDIR\rtk-LICENSE.txt"
+  Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
 !macroend

@@ -11,7 +11,7 @@
       "wait": false
     },
     "beforeBuildCommand": {
-      "script": "cargo build --release --locked -p papote-server -p papote-plugin-runner && node tools/rtk/fetch.mjs release && node tools/release-plugins/build.mjs && pnpm --dir shell build",
+      "script": "cargo build --release --locked -p papote-server -p papote-plugin-runner && node tools/rtk/fetch.mjs release && node tools/notices/build.mjs app && node tools/release-plugins/build.mjs && pnpm --dir shell build",
       "cwd": "../.."
     }
   },

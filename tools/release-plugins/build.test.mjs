@@ -6,8 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isPackable, packageFiles } from "./build.mjs";
-import { NEVER, loadList } from "./list.mjs";
+import { isPackable, packageFiles, withNotices } from "./build.mjs";
+import { NEVER, loadList, noticesDir, noticesFile } from "./list.mjs";
 import { zip } from "./zip.mjs";
 
 /** Reads a zip through its central directory, as any reader does. @param {Buffer} bytes */
@@ -59,6 +59,19 @@ test("a package holds plugin.json, dist and what the manifest names, nothing els
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a package carries the plugin's notices at its root, in name order, and refuses a second copy", () => {
+  const entries = [
+    { name: "README.md", data: Buffer.from("r") },
+    { name: "dist/views/tab.js", data: Buffer.from("t") },
+    { name: "plugin.json", data: Buffer.from("{}") },
+  ];
+  const packed = withNotices(entries, Buffer.from("THIRD-PARTY NOTICES: P\n"));
+  assert.deepEqual(packed.map((e) => e.name), ["README.md", "THIRD-PARTY-NOTICES.txt", "dist/views/tab.js", "plugin.json"]);
+  assert.equal(unzip(zip(packed))["THIRD-PARTY-NOTICES.txt"], "THIRD-PARTY NOTICES: P\n");
+  assert.throws(() => withNotices([...entries, { name: "third-party-notices.txt", data: Buffer.from("") }], Buffer.from("")), /its own THIRD-PARTY-NOTICES\.txt/);
+  assert.equal(noticesFile("diagrams", "0.1.9"), join(noticesDir, "diagrams-0.1.9.txt"));
 });
 
 /** Makes a link at `at` to `target` (a junction for a folder on Windows); false when the system refuses it. @param {string} target @param {string} at @param {"file" | "dir"} kind */

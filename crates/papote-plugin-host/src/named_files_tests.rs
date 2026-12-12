@@ -8,7 +8,12 @@ use serde_json::json;
 #[test]
 fn what_runs_is_a_part_of_what_is_named() {
     let src = tempfile::tempdir().unwrap();
-    for file in ["main.mjs", "README.md", "agents/a.md"] {
+    for file in [
+        "main.mjs",
+        "README.md",
+        "THIRD-PARTY-NOTICES.txt",
+        "agents/a.md",
+    ] {
         let path = src.path().join(file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "").unwrap();
@@ -30,6 +35,7 @@ fn what_runs_is_a_part_of_what_is_named() {
         [
             ("GUIDE.md", need(false, true)),
             ("README.md", need(false, false)),
+            ("THIRD-PARTY-NOTICES.txt", need(false, false)),
             ("agents/a.md", need(false, false)),
             ("agents/b.md", need(false, true)),
             ("main.mjs", need(true, false)),

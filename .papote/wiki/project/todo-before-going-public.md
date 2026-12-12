@@ -5,7 +5,7 @@ What must be done before the repository (`github.com/papotelabs/papote`) and the
 ## Licence
 
 - Once on GitHub: check the CLA workflow (`.github/workflows/cla.yml`) runs on the first outside pull request, with Actions allowed to write and the `cla-signatures` branch left unprotected.
-- Third-party notices: list the licences of every bundled dependency (choose and set up `cargo deny` or `cargo about`, and the same for npm) and ship them with the app, including axe-core (MPL-2.0, `crates/papote-browser/vendor/axe-core`), `rtk`, CodeMirror, Mermaid and Lucide icons.
+- Review elkjs (`EPL-2.0 OR GPL-3.0-or-later`), which Mermaid bundles into Diagrams: EPL-2.0 asks that recipients of the object code be told where its source is; the notices give only its repository URL.
 
 ## Secrets
 
