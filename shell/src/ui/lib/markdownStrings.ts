@@ -9,8 +9,16 @@ const EN = {
   "cut": "Shown up to its first {size} KiB.",
   "task.done": "Done",
   "task.open": "Not done",
+  /** An image without alt text. */
   "picture": "Image",
-  "picture.hidden": "Images are not shown here",
+  /** A placeholder's tooltip: an image that is never loaded, one being fetched, one that could not be shown. */
+  "picture.hidden": "This image is not loaded",
+  "picture.loading": "Loading this image…",
+  "picture.failed": "This image could not be loaded",
+  /** A web image's placeholder, a button: its accessible name, and its tooltip. */
+  "picture.load": "Load the image “{alt}” from {host}",
+  "picture.loadUnnamed": "Load an image from {host}",
+  "picture.web": "Not loaded: loading it tells {host} that it is read here. Click to load it.",
 } as const;
 
 type MarkdownStringKey = keyof typeof EN;

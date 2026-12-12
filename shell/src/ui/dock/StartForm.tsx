@@ -67,7 +67,7 @@ function createStagedImages(admit: () => { ok: true } | { ok: false; reason: str
     let said: string | null = !quiet && images.length < blobs.length ? WORDS.notImage : null;
     const room = LIMITS.perMessage - list().length;
     if (images.length > room) said = WORDS.tooMany;
-    // A `data:` URL, not an object URL: the page's policy (img-src 'self' data:) has no `blob:`.
+    // A `data:` URL, not an object URL: the page's policy (img-src 'self' data: https:) has no `blob:`.
     const taken = images.slice(0, Math.max(0, room)).map((blob) => ({ key: `new-${++nextStaged}`, blob, src: null }));
     setNotice(said);
     setList((l) => [...l, ...taken]);

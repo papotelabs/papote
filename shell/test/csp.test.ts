@@ -62,6 +62,11 @@ describe("the window's content security policies", () => {
     for (const policy of [metaPolicy(), appPolicy()]) expect(sourcesOf(policy, "script-src")).toContain("blob:");
   });
 
+  it("let an image come from the app, a `data:` URL or an `https:` address a click asked for, and nowhere else", () => {
+    // `https:` is for a Markdown text's web images (ui/lib/MarkdownImages.tsx), loaded on a click only.
+    for (const policy of [metaPolicy(), appPolicy()]) expect(sourcesOf(policy, "img-src")).toEqual(["'self'", "data:", "https:"]);
+  });
+
   it("reads a directive's sources whatever their order or spacing", () => {
     expect(sourcesOf("default-src 'self';  FRAME-SRC  https:   http: ; img-src data:", "frame-src")).toEqual(["http:", "https:"]);
     expect(sourcesOf("default-src 'self'", "frame-src")).toBeNull();

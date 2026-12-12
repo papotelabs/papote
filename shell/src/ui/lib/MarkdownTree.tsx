@@ -2,7 +2,9 @@
 // text, no HTML string is ever parsed. What differs by where it shows (a store page's About,
 // a view's `ui-markdown`) comes in `draw`: the classes, the heading levels, how an image and a
 // local link are handled. An `https:` link opens outside Papote (`onExternalClick`); a local link
-// (relative, `#anchor`) never navigates the page: it goes to `draw.local`.
+// (relative, `#anchor`) never navigates the page: it goes to `draw.local`. A file of the workspace
+// is an image `draw.fileImage` fetches; an `https:` image loads on a click of its placeholder
+// where `draw.webImages` is on; any other image is a placeholder with its alt text.
 
 import { For, Index, Match, Show, Switch, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
@@ -10,6 +12,7 @@ import { externalTitle, onExternalClick } from "../../state/external";
 import type { MdAlign, MdBlock, MdHeadingLevel, MdInline, MdItem } from "../../state/markdown";
 import { Glyph } from "./Icon";
 import { lib } from "./libStrings";
+import { MdPicture, MdWebImage } from "./MarkdownImages";
 import { mdt } from "./markdownStrings";
 import { wikiSource } from "./markdownLook";
 import { cx } from "./native";
@@ -31,7 +34,7 @@ export interface MdLook {
   table: string;
   th: string;
   td: string;
-  /** An image that is not loaded. */
+  /** An image's placeholder: one that is not loaded, or not yet. */
   picture: string;
 }
 
@@ -41,6 +44,10 @@ export interface MdDraw {
   headingId?: (slug: string) => string | undefined;
   /** An image the tree may show (a store page's listed `aboutImages`). */
   image: (path: string, alt: string) => JSX.Element;
+  /** A file of the workspace shown as an image, `path` from its root (MarkdownFileImage.tsx); without it, a placeholder. */
+  fileImage?: (path: string, alt: string) => JSX.Element;
+  /** Whether an `https:` image's placeholder loads it on a click (MarkdownImages.tsx); else it is a plain placeholder. */
+  webImages?: boolean;
   /** A local link was followed (click, Enter); the page does not navigate. */
   local: (href: string) => void;
   /** A `[[target]]` link (with `wikiLinks`); without it, the brackets are drawn as written. */
@@ -182,13 +189,14 @@ export function MdInlines(props: { nodes: MdInline[]; draw: MdDraw }) {
             )}
           </Match>
           <Match when={n.t === "image" && n}>{(i) => props.draw.image(i().path, i().alt)}</Match>
-          <Match when={n.t === "picture" && n}>
-            {(i) => (
-              <span class={look().picture} role="img" aria-label={i().alt || mdt("picture")} title={mdt("picture.hidden")}>
-                <Glyph name="image" />
-                {i().alt || mdt("picture")}
-              </span>
-            )}
+          <Match when={n.t === "fileImage" && n}>
+            {(i) => props.draw.fileImage?.(i().path, i().alt) ?? <MdPicture class={look().picture} alt={i().alt} />}
+          </Match>
+          <Match when={n.t === "webImage" && props.draw.webImages === true && n}>
+            {(i) => <MdWebImage class={look().picture} src={i().src} host={i().host} alt={i().alt} />}
+          </Match>
+          <Match when={(n.t === "picture" || n.t === "webImage") && n}>
+            {(i) => <MdPicture class={look().picture} alt={i().alt} />}
           </Match>
           <Match when={n.t === "wiki" && n}>
             {(w) => props.draw.wiki?.(w().href, w().label) ?? wikiSource(w().href, w().label)}

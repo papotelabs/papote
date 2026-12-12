@@ -2,6 +2,8 @@
 // (messageMarkdown), never from HTML. `https:` links open outside Papote; a plugin's links
 // (`[[file:src/main.rs]]`, `[words](file:src/main.rs)`) are link chips, which the message asks for
 // in one go (MessageView.tsx); fenced blocks of a language a plugin draws (`shell.fence`) are drawn once settled.
+// Once settled too, an image that is a file of the workspace is loaded (its path read from the
+// workspace's root), and an `https:` image on a click of its placeholder; any other never.
 // While it streams (`streaming`), the text is parsed again at most every PARSE_MS, not on every
 // append, diagrams stay code, and the caret follows its last block (tailwind.css, data-md-streaming).
 // The wrapper carries `data-message-text`, so the message's Copy text reads it as shown.
@@ -11,6 +13,7 @@ import { createParsedMarkdown } from "../../state/parsedMarkdown";
 import { wikiLinkOf } from "../../state/wikiLinks";
 import { LinkChip } from "../links/LinkChip";
 import { useFenceDiagrams } from "../lib/diagrams/fenceDiagrams";
+import { MdFileImage } from "../lib/MarkdownFileImage";
 import { MarkdownPlain } from "../lib/MarkdownPlain";
 import { MdBlocks, type MdDraw } from "../lib/MarkdownTree";
 import { MSG_MD, MSG_MD_LOOK } from "./look";
@@ -25,7 +28,8 @@ function wikiLinkText(href: string, label: string | null): string {
 
 const STREAMING: MdDraw = {
   look: MSG_MD_LOOK,
-  // messageMarkdown loads no image: each is a placeholder.
+  // A store page's image: messageMarkdown makes none. While the text streams it is drawn again
+  // many times a second: every image is a placeholder until it settles.
   image: () => null,
   // messageMarkdown keeps no local link.
   local: () => undefined,
@@ -40,6 +44,9 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
   const diagrams = useFenceDiagrams();
   const settled: MdDraw = {
     ...STREAMING,
+    // A file of the workspace, its path read from the workspace's root (a reply has no folder).
+    fileImage: (path, alt) => <MdFileImage class={MSG_MD_LOOK.picture} path={path} alt={alt} />,
+    webImages: true,
     get diagram() {
       return diagrams();
     },

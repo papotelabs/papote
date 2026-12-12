@@ -1,7 +1,8 @@
 // The links and anchors of a Markdown document a view shows (`ui-markdown`): which link stays
 // inside the document or the workspace, where a relative link points once resolved against the
 // document's own path, and the anchors of its headings (GitHub's way, so `#install` in a README
-// reaches `## Install`). Pure, so the rules are tested without a page.
+// reaches `## Install`); and the file of the workspace an image's address names (`imagePath`).
+// Pure, so the rules are tested without a page.
 
 /** Longest `href` a local link may have; past it, the link is text (the file selectors' cap). */
 export const MAX_LOCAL_HREF = 4096;
@@ -86,6 +87,33 @@ export function resolveLocal(href: string, document: string | undefined): LocalT
   if (parts === null) return target;
   if (parts.length > 0) target.path = parts.join("/");
   return target;
+}
+
+/** A `file:` link's start, as a plugin's link writes a workspace file (`file:docs/logo.png`). */
+const FILE_SCHEME = /^file:/i;
+/** A drive letter at the start of a segment (`C:`), once the segments are decoded (`%43%3A`). */
+const DRIVE = /(?:^|\/)[a-z]:/i;
+
+/**
+ * The file of the workspace an image's address names, from the workspace's root and
+ * `/`-separated, or null when it names none inside it. Three ways to write one:
+ * - relative (`logo.png`, `../img/a.png`), from the folder of `document` (the document's own
+ *   path), or from the root without one (an agent's reply);
+ * - `/docs/a.png`, from the workspace's root, as a document's links read it;
+ * - `file:docs/a.png`, a `file:` link's path, from the root.
+ *
+ * Null for any other scheme, a `file:` address of elsewhere (`file:///etc/passwd`, `file:/x`,
+ * `file:C:/x`), a `//host` address, a backslash, a control character, a drive letter, an anchor
+ * alone, and a path that climbs above the root (`..`, also written `%2e%2e`). A `?query` and a
+ * `#fragment` are dropped. The handler that reads the file checks the path again.
+ */
+export function imagePath(url: string, document: string | undefined): string | null {
+  const trimmed = url.trim();
+  const fromFile = FILE_SCHEME.test(trimmed);
+  const href = localHref(fromFile ? trimmed.slice(5) : trimmed);
+  if (href === null || (fromFile && href.startsWith("/"))) return null;
+  const path = resolveLocal(fromFile ? `/${href}` : href, document).path;
+  return path === undefined || DRIVE.test(path) ? null : path;
 }
 
 /** The path with `./`, empty and `.` segments taken out, to compare with a resolved one. */

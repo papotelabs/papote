@@ -1,7 +1,9 @@
 // `ui-markdown`: a Markdown document (a README, a wiki page) drawn from the safe tree of
 // state/markdown.ts, never from HTML. An `https:` link opens outside Papote; a `#anchor` of a
 // heading of this document is scrolled to here; any other local link (a relative path, an
-// anchor of no heading here) goes to `onLink`, resolved against `path`. No image is loaded.
+// anchor of no heading here) goes to `onLink`, resolved against `path`. An image that is a file
+// of the workspace (a relative path, read from `path`'s folder) is loaded at once, through the
+// Files plugin; an `https:` one on a click of its placeholder; any other never (state/markdown.ts).
 // While it scrolls itself, `onPlace` hears where (markdownScroll.ts) and `scrollTo` goes back there.
 // With `wikiLinks`, `[[target]]` links are drawn as link chips, all of the document resolved in one
 // batch (state/wikiLinks.ts). A fenced block of a language a plugin draws (`shell.fence`, the Diagrams plugin's `mermaid` and
@@ -17,6 +19,7 @@ import { throttle } from "../../editor/throttle";
 import { MAX_DOCUMENT } from "../../state/markdown";
 import { createParsedMarkdown } from "../../state/parsedMarkdown";
 import { followLocal, type LocalTarget } from "../../state/markdownLinks";
+import { MdFileImage } from "./MarkdownFileImage";
 import { MarkdownPlain } from "./MarkdownPlain";
 import { MdBlocks, type MdDraw } from "./MarkdownTree";
 import { mdt } from "./markdownStrings";
@@ -55,7 +58,7 @@ export function Markdown(props: MarkdownProps) {
   let root: HTMLDivElement | undefined;
   let body: HTMLElement | undefined;
   // Parsed on the page when small, else in a worker (state/parsedMarkdown.ts).
-  const parsed = createParsedMarkdown(() => ({ kind: "document", text: own.text, headingOffset: own.headingOffset ?? 0, wikiLinks: own.wikiLinks === true }));
+  const parsed = createParsedMarkdown(() => ({ kind: "document", text: own.text, headingOffset: own.headingOffset ?? 0, wikiLinks: own.wikiLinks === true, path: own.path }));
   const tree = () => parsed().blocks;
   const scheme = () => own.linkScheme ?? null;
   // Every link of the document, asked in one batch (and again when one is dropped from the cache).
@@ -122,8 +125,11 @@ export function Markdown(props: MarkdownProps) {
   const draw: MdDraw = {
     look: DOC_LOOK,
     headingId: idOf,
-    // documentMarkdown keeps no image to load: each is a placeholder.
+    // A store page's image: documentMarkdown makes none.
     image: () => null,
+    // A file of the workspace, its path already resolved against `path`'s folder by the parse.
+    fileImage: (file, alt) => <MdFileImage class={DOC_LOOK.picture} path={file} alt={alt} />,
+    webImages: true,
     local: follow,
     wiki: (href, label) => (
       <Show when={wikiLinkOf(href, scheme())} fallback={wikiSource(href, label)}>

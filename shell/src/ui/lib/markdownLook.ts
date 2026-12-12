@@ -26,6 +26,12 @@ export const MD_TD = "border border-border px-2 py-1 align-top [overflow-wrap:no
 export const MD_TASK = "-ms-5 flex list-none items-baseline gap-[0.4rem] [&>div]:min-inline-0 [&>div]:flex-1 [&>span]:text-muted";
 export const MD_PICTURE =
   "inline-flex items-center gap-1 rounded-sm border border-dashed border-border-strong px-[0.35rem] py-0 text-[0.85em] text-muted";
+/** An image shown (MarkdownImages.tsx): never wider than its line, its proportions kept. */
+export const MD_IMAGE = "inline-block block-auto max-inline-full rounded-sm align-middle";
+/** A web image's placeholder, which loads it: MD_PICTURE's box as a button, in the text's own font. */
+export const MD_PICTURE_LOAD = "cursor-pointer bg-transparent font-[inherit] hover:border-accent hover:text-text";
+/** The host in it, after the alt text. */
+export const MD_PICTURE_HOST = "border-s border-border-strong ps-1 font-mono text-[0.9em]";
 export const MD_LINK = "text-accent-text underline underline-offset-2";
 
 export const DOC_LOOK: MdLook = {

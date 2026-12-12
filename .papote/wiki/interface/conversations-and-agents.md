@@ -65,7 +65,7 @@ A person pastes or drops an image into the composer, sees it as a thumbnail, rem
 | A sent message | `MessageView` draws the images first, then the text | `shell/src/ui/dock/MessageView.tsx`, `MessageImages.tsx` |
 | Store | The SQLite table `attachments` (`id` as `a_…`, `conversation_id`, `message_id`, `mime`, `width`, `height`, `size`, `created_at`, `bytes` BLOB), migration 15 | `crates/papote-store-sqlite/src/attachments.rs` |
 | WebSocket | No size configuration, so tungstenite's defaults: a test pins 16 MiB per frame | `crates/papote-server/src/connection.rs`, `tests/hostile_rpc.rs` |
-| Page security policy | `img-src 'self' data:`: a `data:` image shows, a `blob:` one does not | `crates/papote-app/tauri.conf.json` |
+| Page security policy | `img-src 'self' data: https:`, no `blob:`: a `data:` image shows, a `blob:` one does not. `https:` is there for the Markdown images the person clicks to load (below, [[#Images in a reply's text]]) | `shell/index.html`, `crates/papote-app/tauri.conf.json`, tested in `shell/test/csp.test.ts` |
 
 Why the bytes are in SQLite, in a table of its own: the engine rereads every message at every step and the conversation snapshot sends them all on `sub`, so a 5 MiB image inside the message would be reread and resent each time. Files in the workspace folder are no fit either: the folder may be in git, and a conversation outside a workspace has none ([[Backend design#Storage]]).
 
@@ -145,6 +145,19 @@ Providers built: Anthropic, Claude Code and the demo (`Picked` in `crates/papote
 **Placeholders** keep a history valid when the model cannot see an image: `not_sent()` writes `[image 1280×720 PNG: not sent, this model cannot read images]` for a model that takes none (the person switched provider midway); `unavailable()` writes `[image 1280×720 PNG: unavailable]` for bytes the store no longer has, so a missing image does not fail the turn. Papote's record is whole; only the request changes.
 
 **Capability.** `ModelOption` has `takesImages` (`crates/papote-core/src/choice.rs`, beside `takesEffort`); the chip and the composer read it from `conversation.choices`. Anthropic's models and Claude Code's four aliases (`default`, `opus`, `sonnet`, `haiku`) say true; the demo false.
+
+#### Images in a reply's text
+An image an agent writes in Markdown (`![alt](address)`) is not an attachment: the shell draws it from the reply's text, by the same rules as a `ui-markdown` document ([[Remote rendering#`ui-markdown`, a Markdown document]]). **Built 2026-12-12.** Code: `imagePolicy` and `messageMarkdown` in `shell/src/state/markdown.ts`, `shell/src/ui/dock/MessageMarkdown.tsx`, `shell/src/ui/lib/MarkdownImages.tsx`, `MarkdownFileImage.tsx`, `shell/src/state/workspaceImages.ts`.
+
+| Address | What shows |
+|---|---|
+| A file of the workspace: a relative path (from the workspace's root, as a reply has no folder), `/x`, or `file:x` | Loaded at once, when its placeholder comes within 400 px of the window: read through the Files plugin's handler `file.image { path }` (the path resolved inside the workspace folder again, the type read from the first bytes, PNG, JPEG, GIF, WebP or SVG, over 2.5 MiB refused) and drawn as an `<img>` on a `data:` URL. An answer is kept 30 s. Without the Files plugin, or for a missing file or no image, the placeholder stays. A path above the root, another disk or a `file:` address of elsewhere is never loaded |
+| `https:` | A button with the alt text and the host, loaded only when the person clicks it (a remote image tells its host who reads); the address is then shown wherever it is drawn again until the window closes. Sent without a referrer |
+| Any other (`http:`, `data:`, `javascript:`, `blob:`…) | A placeholder with the alt text, never loaded |
+
+- An image among a link's words stays a placeholder, since a click there follows the link.
+- **While a reply streams**, every image is a placeholder; files load and `https:` buttons appear once it is settled.
+- At most 64 images (`MAX_IMAGES`) load per reply, files and web images together; the rest are placeholders.
 
 ## Agents
 - The Assistant is the main agent; plugins lend others (`runner.engineer`). Outside their plugin they are prefixed with its id; a workspace's own agents (`.papote/agents/`) have bare names ([[Agent protocol#Names of agents]]).

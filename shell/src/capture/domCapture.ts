@@ -1,7 +1,7 @@
 // Papote's window, rebuilt from the page (wiki: Screenshot plugin, decision 2: the browser route).
 // The library (`modern-screenshot`; `html-to-image` failed the trial: it drew a
 // scrolled panel from its top) clones the page into an SVG `foreignObject`, loads it as a `data:`
-// image (the page's policy allows `img-src 'self' data:`, not `blob:`) and draws it on a canvas.
+// image (the page's policy allows `img-src 'self' data: https:`, not `blob:`) and draws it on a canvas.
 // Loaded on first use only. What the DOM does not hold (a frame from another origin) is blank. The
 // widget's own veil and modal, marked `data-capture-skip` (SKIP_ATTRIBUTE), are left out.
 

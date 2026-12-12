@@ -14,8 +14,16 @@
 //   as linkText.ts reads them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
 //   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together.
 // - Images: a store page shows only a relative path the manifest lists in `aboutImages`, any
-//   other keeps its alt text; a document loads none (a view serves no file, and a remote image
-//   would tell its host who reads) and shows each as a placeholder with its alt text.
+//   other keeps its alt text. A document and a reply show three kinds (`imagePolicy`):
+//   - a file of the workspace (`fileImage`), loaded at once: a relative path (from the document's
+//     folder; from the workspace's root in a reply), `/x` from the root, or `file:x`; never a
+//     path above the root, another disk or a `file:` address of elsewhere (markdownLinks.ts's
+//     `imagePath`);
+//   - an `https:` image (`webImage`), not loaded until the person clicks its placeholder, which
+//     shows its alt text and its host: a remote image tells its host who reads. Inside a link's
+//     words, where a click follows the link, it stays a plain placeholder;
+//   - anything else (`http:`, `data:`, `javascript:`, any other scheme, an image past
+//     MAX_IMAGES): a plain placeholder with its alt text (`picture`), never loaded.
 // - Depth and size are capped, so a hostile text cannot blow the stack or the page.
 
 import type { Nodes, Parent, Root, RootContent } from "mdast";
@@ -24,8 +32,8 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { chipLink } from "./linkText";
 import { limitStrayClosers } from "./markdownGuard";
-import { headingSlug, localHref } from "./markdownLinks";
-import { aboutImagePath, safeHttpsUrl } from "./storePage";
+import { headingSlug, imagePath, localHref } from "./markdownLinks";
+import { aboutImagePath, hostOf, safeHttpsUrl } from "./storePage";
 import { MAX_WIKI_LINKS, splitWikiLinks, type WikiBudget } from "./wikiLinks";
 
 export type MdInline =
@@ -34,8 +42,13 @@ export type MdInline =
   | { t: "strong" | "em" | "del"; children: MdInline[] }
   /** `external`: an `https:` address, opened outside Papote; `local`: relative or `#anchor`, for the view. */
   | { t: "link"; kind: "external" | "local"; href: string; title: string | null; children: MdInline[] }
+  /** A store page's image: `path` as the manifest lists it in `aboutImages`. */
   | { t: "image"; path: string; alt: string }
-  /** An image that is not loaded: a placeholder with its alt text. */
+  /** A file of the workspace, loaded as an image at once: `path` from the workspace's root, `/`-separated, never above it. */
+  | { t: "fileImage"; path: string; alt: string }
+  /** An `https:` image, loaded only once the person clicks its placeholder: `src` the parsed address, `host` its host. */
+  | { t: "webImage"; src: string; host: string; alt: string }
+  /** An image that is never loaded (any other address, or past MAX_IMAGES): a placeholder with its alt text. */
   | { t: "picture"; alt: string }
   /** `[[target]]` or `[[target|label]]` (state/wikiLinks.ts): `href` the target as written, resolved through `shell.link`. */
   | { t: "wiki"; href: string; label: string | null }
@@ -75,6 +88,8 @@ export const MAX_INDENT = 40;
 export const MAX_RUN = 24;
 /** Most columns of a table drawn; the cells past them are dropped. */
 export const MAX_COLUMNS = 64;
+/** Most images one document or reply may load (files and web images together); the ones past it are placeholders. */
+export const MAX_IMAGES = 64;
 /** Longest code block language kept (` ```rust `). */
 const MAX_LANG = 32;
 
@@ -123,8 +138,8 @@ interface Policy {
   max: number;
   /** The link a URL makes, or null: its text stays, without a link. */
   link: (url: string) => { kind: "external" | "local"; href: string } | null;
-  /** The node an image makes, or null: nothing (an image without alt text). */
-  image: (url: string | undefined, alt: string) => MdInline | null;
+  /** The node an image makes, or null: nothing (an image without alt text). `inLink`: among a link's words. */
+  image: (url: string | undefined, alt: string, inLink: boolean) => MdInline | null;
   /** The level a `#` heading of `depth` is drawn at. */
   level: (depth: MdHeadingLevel) => MdHeadingLevel;
   /** Whether a `[words](url)` link is a plugin's, drawn as a link chip (a `wiki` node); none: never. */
@@ -150,14 +165,39 @@ function storePolicy(aboutImages: readonly string[]): Policy {
   };
 }
 
-function documentPolicy(headingOffset: number): Policy {
+/**
+ * The images of one document or reply (one call per text: it counts them). `document`: the
+ * document's own path, against whose folder a relative path resolves; none: the workspace's root.
+ * - A file of the workspace is loaded at once (`fileImage`), wherever it stands.
+ * - An `https:` address is a `webImage`, loaded on a click of its placeholder; among a link's
+ *   words, where a click follows the link, it is a plain placeholder.
+ * - Any other address (`http:`, `data:`, `javascript:`, `file:///…`, a path above the root), a
+ *   reference without a definition and every image past MAX_IMAGES is a plain placeholder.
+ */
+function imagePolicy(document: string | undefined): Policy["image"] {
+  let left = MAX_IMAGES;
+  const loadable = (url: string, alt: string, inLink: boolean): MdInline | null => {
+    const src = safeHttpsUrl(url);
+    if (src !== null) return inLink ? null : { t: "webImage", src, host: hostOf(src), alt };
+    const path = imagePath(url, document);
+    return path === null ? null : { t: "fileImage", path, alt };
+  };
+  return (url, alt, inLink) => {
+    const shown = left > 0 && url !== undefined ? loadable(url, alt, inLink) : null;
+    if (shown === null) return { t: "picture", alt };
+    left -= 1;
+    return shown;
+  };
+}
+
+function documentPolicy(headingOffset: number, path: string | undefined): Policy {
   return {
     max: MAX_DOCUMENT,
     link: (url) => {
       const local = localHref(url);
       return local === null ? external(url) : { kind: "local", href: local };
     },
-    image: (_url, alt) => ({ t: "picture", alt }),
+    image: imagePolicy(path),
     level: (depth) => Math.min(6, depth + headingOffset) as MdHeadingLevel,
   };
 }
@@ -242,7 +282,7 @@ function linkNodes(node: Extract<Nodes, { type: "link" | "linkReference" }>, ctx
 /** What an image or image reference makes under the policy: its node, or nothing. */
 function imageNodes(node: Extract<Nodes, { type: "image" | "imageReference" }>, ctx: Context): MdInline[] {
   const url = node.type === "image" ? node.url : ctx.definitions.get(label(node.identifier))?.url;
-  const shown = ctx.policy.image(url, node.alt ?? "");
+  const shown = ctx.policy.image(url, node.alt ?? "", ctx.inLink);
   return shown === null ? [] : [shown];
 }
 
@@ -382,26 +422,32 @@ export function renderableMarkdown(text: string, aboutImages: readonly string[] 
 
 /**
  * The blocks of a document a view shows (`ui-markdown`): headings at their own level, relative
- * links and anchors kept as `local`, no image loaded. Over {@link MAX_DOCUMENT}, the rest is cut.
+ * links and anchors kept as `local`. Over {@link MAX_DOCUMENT}, the rest is cut.
  * `headingOffset`: added to each heading's level, at most h6 (a view in a card puts `#` under the card's title).
  * `wikiLinks`: `[[target]]` and `[[target|label]]` outside code become `wiki` links (state/wikiLinks.ts).
+ * `path`: the document's own path in the workspace (`docs/README.md`), against whose folder an
+ * image's relative path resolves; without it, against the workspace's root.
+ * Images: a file of the workspace is a `fileImage`, loaded at once; an `https:` one a `webImage`,
+ * loaded on a click; any other a `picture`, never loaded (`imagePolicy`).
  */
-export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = false): MdBlock[] {
+export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = false, path?: string): MdBlock[] {
   const offset = Number.isFinite(headingOffset) ? Math.min(5, Math.max(0, Math.trunc(headingOffset))) : 0;
-  return render(text, documentPolicy(offset), wikiLinks);
+  return render(text, documentPolicy(offset, typeof path === "string" ? path : undefined), wikiLinks);
 }
 
 
 /**
  * The blocks of an agent's reply in a conversation: `https:` links open outside Papote, links of a
  * plugin's scheme (`[[file:src/main.rs]]`, `[the entry](file:src/main.rs)`) become `wiki` nodes
- * drawn as link chips, a relative link stays its words (a reply has no folder), no image is loaded.
+ * drawn as link chips, a relative link stays its words (a reply has no folder). Images as a
+ * document's (`imagePolicy`), a relative path read from the workspace's root: a file of the
+ * workspace is loaded at once, an `https:` one on a click, any other never.
  */
 export function messageMarkdown(text: string): MdBlock[] {
   const policy: Policy = {
     max: MAX_DOCUMENT,
     link: external,
-    image: (_url, alt) => ({ t: "picture", alt }),
+    image: imagePolicy(undefined),
     level: (depth) => depth,
     // A plugin's scheme, or a valid `show:` link (state/linkText.ts's rules).
     chip: chipLink,

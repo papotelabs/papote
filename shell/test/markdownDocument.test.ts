@@ -104,9 +104,12 @@ describe("a README, as it should be", () => {
     ]);
   });
 
-  it("loads no image: each is a placeholder with its alt text, local or remote", () => {
-    const pictures = inlinesOf(tree).filter((n) => n.t === "picture" || n.t === "image");
-    expect(pictures).toEqual([{ t: "picture", alt: "logo" }, { t: "picture", alt: "badge" }]);
+  it("keeps a workspace image as a file to load and a web image as one to load on a click", () => {
+    const pictures = inlinesOf(tree).filter((n) => n.t === "picture" || n.t === "image" || n.t === "fileImage" || n.t === "webImage");
+    expect(pictures).toEqual([
+      { t: "fileImage", path: "docs/logo.png", alt: "logo" },
+      { t: "webImage", src: "https://img.shields.io/x.svg", host: "img.shields.io", alt: "badge" },
+    ]);
   });
 
   it("pads a short table row and drops columns past the cap", () => {
