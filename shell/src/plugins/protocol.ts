@@ -35,6 +35,14 @@ export type ReceivedMessage =
   | ReadState
   | NavigateRefusal;
 
+function parseError(data: Record<string, unknown>): ReceivedMessage {
+  return {
+    t: "error",
+    code: typeof data.code === "string" ? data.code : "exception",
+    message: typeof data.message === "string" ? data.message : "The view reported an error.",
+  };
+}
+
 /** Sorts what a worker posted; `null` for anything that is not a message of the contract. */
 export function parseWorkerMessage(data: unknown): ReceivedMessage | null {
   if (!isRecord(data)) return null;
@@ -46,11 +54,7 @@ export function parseWorkerMessage(data: unknown): ReceivedMessage | null {
     case "pong":
       return { t: "pong" };
     case "error":
-      return {
-        t: "error",
-        code: typeof data.code === "string" ? data.code : "exception",
-        message: typeof data.message === "string" ? data.message : "The view reported an error.",
-      };
+      return parseError(data);
     case "toast":
       return parseToast(data);
     case "navigate":

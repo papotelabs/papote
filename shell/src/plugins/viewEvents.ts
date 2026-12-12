@@ -33,7 +33,7 @@ export class ViewEvents {
   dropFeeds(workspace: string, plugin: string): void {
     const prefix = `${keyOf(workspace, plugin)}
 `;
-    for (const key of [...this.feeds.keys()]) if (key.startsWith(prefix)) this.feeds.delete(key);
+    for (const key of this.feeds.keys()) if (key.startsWith(prefix)) this.feeds.delete(key);
   }
 
   /** How many feed routes there are (tests). */

@@ -174,14 +174,16 @@ function walkObject(c: Count, object: object): void {
   c.ancestors.delete(object);
 }
 
+/** The `Object.prototype.toString` tags of the small clonable kinds: a Date, a RegExp, an Error, a boxed primitive. */
+const CLONABLE_TAGS: ReadonlySet<string> = new Set(["[object Date]", "[object RegExp]", "[object Error]", "[object Boolean]", "[object Number]", "[object String]"]);
+
 /**
  * An object whose keys are all a clone holds: a plain object, or one of the small clonable kinds
  * (a Date, a RegExp, an Error, a boxed primitive) whose own keys JSON would write.
  */
 function plainRecord(object: object): boolean {
   const proto: unknown = Object.getPrototypeOf(object);
-  return proto === Object.prototype || proto === null || object instanceof Date || object instanceof RegExp
-    || object instanceof Error || object instanceof Boolean || object instanceof Number || object instanceof String;
+  return proto === Object.prototype || proto === null || CLONABLE_TAGS.has(Object.prototype.toString.call(object));
 }
 
 function walkEach(c: Count, items: Iterable<unknown>): void {

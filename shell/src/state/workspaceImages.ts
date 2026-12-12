@@ -51,15 +51,13 @@ export function createWorkspaceImages(call: ImageCall, options: WorkspaceImagesO
   return {
     get(workspace, path) {
       const key = `${workspace}\n${path}`;
+      const forgetLater = () => { later(() => { cache.forget((k) => k === key); }, FRESH_MS); };
       return cache.get(key, () => {
         const loading = call(workspace, path).then((answer) => {
           const image = imageUrlOf(answer);
           return image.ok ? image.url : null;
         });
-        loading.then(
-          () => { later(() => { cache.forget((k) => k === key); }, FRESH_MS); },
-          () => undefined,
-        );
+        loading.then(forgetLater, () => undefined);
         return loading;
       });
     },

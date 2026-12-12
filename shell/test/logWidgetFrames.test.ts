@@ -30,7 +30,7 @@ describe("the log widget's frames", () => {
     log.command("clear");
     log.command("append", lines("1", "2", "3", "4", "5"));
     await frames();
-    expect(log.root.getElementsByClassName(LOG_ROW_ALL).length).toBe(0);
+    expect(log.root.getElementsByClassName(LOG_ROW_ALL)).toHaveLength(0);
   });
 
   it("gives the filter the whole-word option find has", async () => {

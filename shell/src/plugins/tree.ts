@@ -219,16 +219,12 @@ export class ViewTree {
     const spec = componentSpec(node.tag);
     if (!spec) return bad("bad-tag", node.id, `No component ${node.tag}.`);
     if (spec.within && !spec.within.includes(parentTag)) return bad("bad-node", node.id, `${node.tag} goes only in ${spec.within.join(", ")}.`);
-    const unknown = Object.keys(node.props).find((p) => !takesProp(spec, p));
-    if (unknown !== undefined) return bad("bad-prop", node.id, `${node.tag} has no prop ${unknown}.`);
-    const fault = sharedPropFault(spec, "anchor", node.props.anchor);
-    if (fault !== null) return bad("bad-prop", node.id, `${node.tag}: ${fault}`);
-    if (!spec.children && node.children.length > 0) return bad("bad-node", node.id, `${node.tag} holds no children.`);
-    const over = tooMany(node.tag, node.children.map((c) => (c.kind === "element" ? c.tag : "")));
-    if (over !== null) return bad("bad-node", node.id, over);
+    const faulty = elementFault(spec, node);
+    if (faulty) return faulty;
     // A submenu item in a submenu item: as many of its own tag above it as its spec allows.
     const nest = spec.nest !== undefined && parentTag === node.tag ? parentNest + 1 : 0;
-    if (spec.nest !== undefined && nest > spec.nest) return bad("bad-node", node.id, `${node.tag} nests at most ${String(spec.nest)} deep in itself.`);
+    const tooDeep = nestFault(spec.nest, nest, node);
+    if (tooDeep) return tooDeep;
     out.push([{
       id: node.id,
       kind: "element",
@@ -263,6 +259,24 @@ type Flat = [TreeNode, number, number];
 
 function bad(code: RefusalCode, node: string | null, message: string): Refusal {
   return { code, node, message };
+}
+
+/** The refusal of an element nested deeper in itself than its spec's `nest` allows, or null when it is not. */
+function nestFault(limit: number | undefined, nest: number, node: Extract<WireNode, { kind: "element" }>): Refusal | null {
+  if (limit === undefined || nest <= limit) return null;
+  return bad("bad-node", node.id, `${node.tag} nests at most ${String(limit)} deep in itself.`);
+}
+
+/** What is wrong with an element's props and children against its spec, or null when nothing is. */
+function elementFault(spec: NonNullable<ReturnType<typeof componentSpec>>, node: Extract<WireNode, { kind: "element" }>): Refusal | null {
+  const unknown = Object.keys(node.props).find((p) => !takesProp(spec, p));
+  if (unknown !== undefined) return bad("bad-prop", node.id, `${node.tag} has no prop ${unknown}.`);
+  const fault = sharedPropFault(spec, "anchor", node.props.anchor);
+  if (fault !== null) return bad("bad-prop", node.id, `${node.tag}: ${fault}`);
+  if (!spec.children && node.children.length > 0) return bad("bad-node", node.id, `${node.tag} holds no children.`);
+  const over = tooMany(node.tag, node.children.map((c) => (c.kind === "element" ? c.tag : "")));
+  if (over !== null) return bad("bad-node", node.id, over);
+  return null;
 }
 
 /** Why a `parentTag` holding children of these tags breaks its spec's `most`, or null when it does not. */

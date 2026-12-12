@@ -63,23 +63,48 @@ fn walk(
                 found.push(annotation(node, name, path, reachable)?);
             }
             for (key, value) in map {
-                if key == "properties" {
-                    let Some(properties) = value.as_object() else {
-                        continue;
-                    };
-                    for (property, schema) in properties {
-                        path.push(property.clone());
-                        walk(schema, path, reachable, found)?;
-                        path.pop();
-                    }
-                } else if key != KEYWORD && !DATA_KEYWORDS.contains(&key.as_str()) {
-                    walk(value, path, false, found)?;
-                }
+                walk_member(key, value, path, reachable, found)?;
             }
             Ok(())
         }
         _ => Ok(()),
     }
+}
+
+/// One keyword of a schema object: `properties` is walked by name, a schema keyword as a
+/// non-reachable subschema, the annotation and data keywords not at all.
+fn walk_member(
+    key: &str,
+    value: &Value,
+    path: &mut Vec<String>,
+    reachable: bool,
+    found: &mut Vec<HeaderParam>,
+) -> Result<(), String> {
+    if key == "properties" {
+        match value.as_object() {
+            Some(properties) => walk_properties(properties, path, reachable, found),
+            None => Ok(()),
+        }
+    } else if key != KEYWORD && !DATA_KEYWORDS.contains(&key) {
+        walk(value, path, false, found)
+    } else {
+        Ok(())
+    }
+}
+
+/// Every schema of a `properties` object, each under its property name.
+fn walk_properties(
+    properties: &serde_json::Map<String, Value>,
+    path: &mut Vec<String>,
+    reachable: bool,
+    found: &mut Vec<HeaderParam>,
+) -> Result<(), String> {
+    for (property, schema) in properties {
+        path.push(property.clone());
+        walk(schema, path, reachable, found)?;
+        path.pop();
+    }
+    Ok(())
 }
 
 /// The annotation `name` on `schema` at `path`, checked.

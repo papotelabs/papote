@@ -82,7 +82,7 @@ let layer: Layer | null = null;
 function theLayer(): Layer {
   if (layer) return layer;
   const host = document.createElement("div");
-  host.setAttribute("data-papote-consent", "");
+  host.dataset.papoteConsent = "";
   host.setAttribute("popover", "manual");
   host.setAttribute("style", IDLE);
   const root = nativeAttachShadow(host, { mode: "closed" });
@@ -105,10 +105,10 @@ export function appSheetTexts(doc: Document): string[] {
   const texts: string[] = [];
   for (const sheet of Array.from(doc.styleSheets)) {
     const owner = sheet.ownerNode;
-    if (!(owner instanceof Element) || owner.hasAttribute("data-plugin-style")) continue;
+    if (!(owner instanceof HTMLElement) || "pluginStyle" in owner.dataset) continue;
     if (owner instanceof HTMLLinkElement) {
       if (new URL(owner.href, doc.baseURI).origin !== new URL(doc.baseURI).origin) continue;
-    } else if (!(owner instanceof HTMLStyleElement && owner.hasAttribute("data-vite-dev-id"))) {
+    } else if (!(owner instanceof HTMLStyleElement && "viteDevId" in owner.dataset)) {
       continue;
     }
     try {
@@ -143,7 +143,7 @@ function copySheets(l: Layer): void {
   for (const old of Array.from(l.root.querySelectorAll("style[data-consent-style]"))) old.remove();
   for (const text of texts) {
     const style = document.createElement("style");
-    style.setAttribute("data-consent-style", "");
+    style.dataset.consentStyle = "";
     style.textContent = text;
     l.root.insertBefore(style, l.mount);
   }
@@ -257,7 +257,6 @@ export function ConsentLayer(props: { guard?: Partial<PressDeps>; probe?: (root:
     <Portal mount={l.mount}>
       <Show when={wanted()}>
         <section
-          role="region"
           aria-labelledby={headId}
           class="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 text-sm shadow-card"
           data-consent-panel=""

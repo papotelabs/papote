@@ -329,7 +329,7 @@ export class Explorer {
           this.tree.setOpen(dir, false);
         }
       }
-      if (this.selected !== null && this.tree.indexOf(this.selected) < 0) this.selected = null;
+      if (this.selected !== null && !this.tree.rows().some((r) => r.key === this.selected)) this.selected = null;
       this.draw(this.tree.rows().length === 0 ? s.t("empty") : "");
       announce(s.t("treeRefreshed"));
     } finally {

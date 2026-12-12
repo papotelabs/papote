@@ -97,7 +97,7 @@ export const DETAIL_HEAD = "flex flex-wrap items-center gap-3 [&_h1]:text-xl [&_
 export const DETAIL_TITLE = "flex min-inline-0 flex-1 flex-col gap-[0.15rem]";
 export const WS_LIST = "m-0 flex list-none flex-col p-0";
 export const WS_ROW = "flex items-center gap-3 border-bs border-border py-2 text-sm first:border-bs-0";
-export const WS_PICK = "flex flex-wrap gap-x-4 gap-y-2 text-sm";
+export const WS_PICK = "m-0 min-inline-0 border-0 p-0 flex flex-wrap gap-x-4 gap-y-2 text-sm";
 
 /* The browser sign-in, waiting (`.mc-signin`) */
 export const SIGN_IN_WAIT = "flex flex-wrap items-center gap-2 rounded-sm border border-border bg-alt-bg px-3 py-2 text-xs text-alt-text [&_b]:text-text";

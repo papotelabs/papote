@@ -62,9 +62,7 @@ pub fn parse_challenge(header: &str) -> Option<SignInChallenge> {
             reader.at += 1;
             reader.skip(|c| c == b' ' || c == b'\t');
             let value = reader.value();
-            if let (true, Some(found)) = (in_bearer, bearer.as_mut()) {
-                set_param(found, &word, value);
-            }
+            apply_param(in_bearer, bearer.as_mut(), &word, value);
         } else {
             // A token not followed by `=` starts a challenge (its scheme). Only the first
             // `Bearer` challenge counts.
@@ -75,6 +73,18 @@ pub fn parse_challenge(header: &str) -> Option<SignInChallenge> {
         }
     }
     bearer
+}
+
+/// Sets the parameter on the Bearer challenge being read, when the reader is inside it.
+fn apply_param(
+    in_bearer: bool,
+    challenge: Option<&mut SignInChallenge>,
+    name: &str,
+    value: String,
+) {
+    if let (true, Some(found)) = (in_bearer, challenge) {
+        set_param(found, name, value);
+    }
 }
 
 fn set_param(challenge: &mut SignInChallenge, name: &str, value: String) {

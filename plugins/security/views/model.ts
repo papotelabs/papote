@@ -86,7 +86,7 @@ export const REACH: Record<string, Key> = {
 
 const isString = (v: unknown): v is string => typeof v === "string";
 const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
-const CHECK_STATES = ["running", "done", "failed", "interrupted", "notRun"];
+const CHECK_STATES = new Set(["running", "done", "failed", "interrupted", "notRun"]);
 
 /** The states of an answer as the tab can draw them: what is not the shape it expects is left out. */
 export function asStates(v: unknown): States {
@@ -97,7 +97,7 @@ export function asStates(v: unknown): States {
     .map((x) => ({ ...x, on: x.on === true }) as unknown as ScanState);
   const image = isObject(o.image) && (o.image.state === "building" || o.image.state === "failed") ? (o.image as unknown as ImageState) : undefined;
   const c = isObject(o.checks) ? o.checks : {};
-  const checks: ChecksState = { state: CHECK_STATES.includes(c.state as string) ? (c.state as ChecksState["state"]) : "done" };
+  const checks: ChecksState = { state: CHECK_STATES.has(c.state as string) ? (c.state as ChecksState["state"]) : "done" };
   if (typeof c.finishedAt === "number") checks.finishedAt = c.finishedAt;
   if (isString(c.message)) checks.message = c.message;
   if (isObject(c.history) && typeof c.history.read === "number" && typeof c.history.total === "number") checks.history = { read: c.history.read, total: c.history.total };

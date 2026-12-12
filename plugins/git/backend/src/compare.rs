@@ -135,13 +135,17 @@ fn diff_base(whitespace: Whitespace) -> Vec<&'static str> {
     args
 }
 
-/// The handler `compare`.
-pub fn compare(git: &mut Git, limits: &Limits, base: &str, head: &str) -> Result<Value, String> {
+/// Both sides of a comparison resolved, or the state answer for the one that is not.
+fn resolve_sides(
+    git: &mut Git,
+    base: &str,
+    head: &str,
+) -> Result<Result<Vec<(String, Resolved)>, Value>, String> {
     let mut sides = Vec::new();
     for (which, given) in [("base", base), ("head", head)] {
         let name = match ref_name(given) {
             Ok(name) => name,
-            Err(message) => return Ok(state("bad-ref", message, Some(which))),
+            Err(message) => return Ok(Err(state("bad-ref", message, Some(which)))),
         };
         match resolve(git, &name)? {
             Some(found) => sides.push((name, found)),
@@ -149,10 +153,19 @@ pub fn compare(git: &mut Git, limits: &Limits, base: &str, head: &str) -> Result
                 let message = format!(
                     "{name} is not in this repository: fetch it first (Fetch in the branch switcher, or git fetch origin {name} in a terminal), then open the comparison again. Git does not fetch for a comparison"
                 );
-                return Ok(state("missing-ref", message, Some(which)));
+                return Ok(Err(state("missing-ref", message, Some(which))));
             }
         }
     }
+    Ok(Ok(sides))
+}
+
+/// The handler `compare`.
+pub fn compare(git: &mut Git, limits: &Limits, base: &str, head: &str) -> Result<Value, String> {
+    let mut sides = match resolve_sides(git, base, head)? {
+        Ok(sides) => sides,
+        Err(answer) => return Ok(answer),
+    };
     let (head_name, head_ref) = sides.pop().unwrap_or_default();
     let (base_name, base_ref) = sides.pop().unwrap_or_default();
     let merge_base = git.run(&["merge-base", &base_ref.commit, &head_ref.commit], None)?;

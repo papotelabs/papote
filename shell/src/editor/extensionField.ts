@@ -129,7 +129,8 @@ function markBars(at: LineAt, doc: Text, c: ChangeMark, within: Within): void {
  * Each line's change marks, by the line's start, for the lines starting in `within` (all by
  * default); a `modified` bar wins over an `added` one on a shared line.
  */
-export function changesByLine(marks: readonly ContributionMarks[], doc: Text, within: Within = { from: 0, to: doc.length }): Map<number, LineChange> {
+export function changesByLine(marks: readonly ContributionMarks[], doc: Text, within?: Within): Map<number, LineChange> {
+  const range = within ?? { from: 0, to: doc.length };
   const out = new Map<number, LineChange>();
   const at: LineAt = (from) => {
     const found = out.get(from);
@@ -140,8 +141,8 @@ export function changesByLine(marks: readonly ContributionMarks[], doc: Text, wi
   };
   for (const m of marks) {
     for (const c of m.changes) {
-      if (c.kind === "removed") markRemoved(at, doc, c, within);
-      else if (c.to >= within.from && c.from <= within.to) markBars(at, doc, c, within);
+      if (c.kind === "removed") markRemoved(at, doc, c, range);
+      else if (c.to >= range.from && c.from <= range.to) markBars(at, doc, c, range);
     }
   }
   return out;

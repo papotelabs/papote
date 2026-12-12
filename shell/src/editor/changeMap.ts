@@ -49,9 +49,9 @@ export function placeChanges(ranges: readonly ChangeLines[], lines: number): Map
     .sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.first - b.first);
   const merged: ChangeLines[] = [];
   for (const r of sorted) {
-    const last = merged[merged.length - 1];
+    const last = merged.at(-1);
     // Bars of neighbouring lines join; two wedges only on the same edge.
-    if (last && last.kind === r.kind && r.first <= last.last + (r.kind === "removed" ? 0 : 1)) last.last = Math.max(last.last, r.last);
+    if (last?.kind === r.kind && r.first <= last.last + (r.kind === "removed" ? 0 : 1)) last.last = Math.max(last.last, r.last);
     else merged.push(r);
   }
   return thinned(merged).map((r) => (r.kind === "removed"
@@ -92,6 +92,6 @@ export function changeMapMoved(u: ViewUpdate): boolean {
 export function sameMap(a: readonly MapMark[], b: readonly MapMark[]): boolean {
   return a === b || (a.length === b.length && a.every((m, i) => {
     const n = b[i];
-    return n !== undefined && m.kind === n.kind && m.at === n.at && m.size === n.size;
+    return m.kind === n?.kind && m.at === n.at && m.size === n.size;
   }));
 }

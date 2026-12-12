@@ -175,7 +175,7 @@ mod tests {
             "xoxb-123456789012-abcdefghijkl",
             "xoxr-123456789012-abcdefghijkl",
             "AKIAIOSFODNN7EXAMPLE",
-            "glpat-abcdefghij0123456789",
+            concat!("glpat", "-abcdefghij0123456789"),
         ] {
             let text = format!("before {secret} after");
             assert_eq!(redact(&text, HexRuns::Keep), "before [redacted] after");

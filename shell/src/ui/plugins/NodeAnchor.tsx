@@ -8,16 +8,16 @@ import { children, createRenderEffect, type JSX } from "solid-js";
 /** `children`, its first element marked with `anchor` (remoteCtx.ts's anchorOf) while there is one. */
 export function NodeAnchor(props: { anchor: string | undefined; children: JSX.Element }) {
   const drawn = children(() => props.children);
-  let marked: Element | undefined;
+  let marked: HTMLElement | SVGElement | undefined;
   createRenderEffect(() => {
     const anchor = props.anchor;
     // The common case, a node that never had an anchor, reads nothing more.
     if (anchor === undefined && marked === undefined) return;
-    const el = drawn.toArray().find((n): n is Element => n instanceof Element);
-    if (marked !== undefined && (marked !== el || anchor === undefined)) marked.removeAttribute("data-anchor");
+    const el = drawn.toArray().find((n): n is HTMLElement | SVGElement => n instanceof HTMLElement || n instanceof SVGElement);
+    if (marked !== undefined && (marked !== el || anchor === undefined)) delete marked.dataset.anchor;
     marked = undefined;
     if (el !== undefined && anchor !== undefined) {
-      el.setAttribute("data-anchor", anchor);
+      el.dataset.anchor = anchor;
       marked = el;
     }
   });

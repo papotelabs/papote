@@ -329,13 +329,26 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
             if let Some(answer) = settings {
                 return answer;
             }
-            if method != SECRET_READ {
-                return Err((NO_METHOD, format!("the core answers no {method:?}")));
-            }
-            let id = crate::requests_secret::id_param(&params)?;
-            crate::requests_secret::read(&secrets, &ws, &plugin, &declared, id, &locked).await
+            read_secret(method, params, secrets, ws, plugin, declared, locked).await
         })
     })
+}
+
+/// The `secret.read` a runner makes; any other method is not the core's.
+async fn read_secret(
+    method: String,
+    params: Value,
+    secrets: Secrets,
+    ws: WorkspaceSlug,
+    plugin: PluginId,
+    declared: Vec<String>,
+    locked: LockedReads,
+) -> Answer {
+    if method != SECRET_READ {
+        return Err((NO_METHOD, format!("the core answers no {method:?}")));
+    }
+    let id = crate::requests_secret::id_param(&params)?;
+    crate::requests_secret::read(&secrets, &ws, &plugin, &declared, id, &locked).await
 }
 
 /// `claude.status`: no gate, as `settings.get` has none; the answer holds no credential.

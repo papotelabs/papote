@@ -143,8 +143,8 @@ const HIDDEN = /[\p{Cc}\p{Cf}\u{2028}\u{2029}\u{a0}\u{1680}\u{2000}-\u{200a}\u{2
 export function visible(text: string): string {
   const code = (c: string) => `⟨U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`;
   const shown = text.replace(HIDDEN, code);
-  const lead = /^ +/.exec(shown)?.[0].length ?? 0;
-  const trail = lead === shown.length ? 0 : (/ +$/.exec(shown)?.[0].length ?? 0);
+  const lead = shown.length - shown.trimStart().length;
+  const trail = lead === shown.length ? 0 : shown.length - shown.trimEnd().length;
   return code(" ").repeat(lead) + shown.slice(lead, shown.length - trail) + code(" ").repeat(trail);
 }
 

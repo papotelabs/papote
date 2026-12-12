@@ -62,7 +62,7 @@ export function markOf(name: string): string {
 /** One of eight hues for a link's mark, the same for an id every time. */
 export function hueOf(id: string): number {
   let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 8;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + (id.codePointAt(i) ?? 0)) % 8;
   return h;
 }
 
@@ -149,9 +149,10 @@ export function suggestId(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^[^a-z]+/, "")
-    .slice(0, 24)
-    .replace(/-+$/, "");
-  return slug;
+    .slice(0, 24);
+  let end = slug.length;
+  while (end > 0 && slug[end - 1] === "-") end--;
+  return slug.slice(0, end);
 }
 
 /**

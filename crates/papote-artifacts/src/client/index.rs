@@ -171,22 +171,7 @@ pub fn plugins_of(
     }
     let mut plugins = BTreeMap::new();
     for (id, versions) in found {
-        let mut plugin = IndexedPlugin {
-            versions: Vec::new(),
-            yanked: Vec::new(),
-        };
-        for (version, packages) in versions.into_iter().rev() {
-            let [(name, target, record)] = packages.as_slice() else {
-                continue;
-            };
-            if record.yanked {
-                plugin.yanked.push(version.to_string());
-            } else if record.offered_on(channel) {
-                plugin
-                    .versions
-                    .push(indexed(name, target, record, &version, targets));
-            }
-        }
+        let plugin = indexed_plugin(versions, channel, targets);
         // A plugin whose every version is yanked stays, with no versions: its `yanked` list is
         // what tells an installed copy it was withdrawn.
         if !plugin.versions.is_empty() || !plugin.yanked.is_empty() {
@@ -194,6 +179,31 @@ pub fn plugins_of(
         }
     }
     plugins
+}
+
+/// One plugin's offered and yanked versions, newest first, from its version folders.
+fn indexed_plugin(
+    versions: Folders<'_>,
+    channel: Channel,
+    targets: &BTreeMap<String, Target>,
+) -> IndexedPlugin {
+    let mut plugin = IndexedPlugin {
+        versions: Vec::new(),
+        yanked: Vec::new(),
+    };
+    for (version, packages) in versions.into_iter().rev() {
+        let [(name, target, record)] = packages.as_slice() else {
+            continue;
+        };
+        if record.yanked {
+            plugin.yanked.push(version.to_string());
+        } else if record.offered_on(channel) {
+            plugin
+                .versions
+                .push(indexed(name, target, record, &version, targets));
+        }
+    }
+    plugin
 }
 
 /// Whether the target's `papote` range, when it has one, is a line of text an index may carry.

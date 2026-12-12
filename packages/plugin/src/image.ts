@@ -85,7 +85,9 @@ export function imagePropsProblem(props: unknown): string | null {
 
 /** The decoded size of padded base64 `data` (whose length is a multiple of 4). */
 export function base64Bytes(data: string): number {
-  const pad = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
+  let pad = 0;
+  if (data.endsWith("==")) pad = 2;
+  else if (data.endsWith("=")) pad = 1;
   return (data.length / 4) * 3 - pad;
 }
 

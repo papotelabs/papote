@@ -59,9 +59,11 @@ export function LogFindBar(props: FindBarProps) {
       props.onClose();
     }
   };
+  /** F3 pressed anywhere in the bar but its field (which has its own handler) steps to the next match. */
+  const onBarKey = (e: KeyboardEvent) => { if (e.key === "F3" && e.target !== field) onKey(e); };
   const count = () => findCountText({ query: props.state.query, invalid: props.invalid, total: props.total, overflow: props.overflow, current: props.current }, props.locale);
   return (
-    <div class={LOG_FINDBAR} role="search" aria-label={t("find.region")} data-log-find-bar onKeyDown={(e) => { if (e.key === "F3" && e.target !== field) onKey(e); }}>
+    <div class={LOG_FINDBAR} role="search" aria-label={t("find.region")} data-log-find-bar ref={(el: HTMLDivElement) => { el.addEventListener("keydown", onBarKey); }}>
       <div class={cx(LOG_FIELD, LOG_FIND_FIELD, props.invalid && LOG_FIELD_BAD)}>
         <Icon name="search" />
         <TextField

@@ -16,8 +16,8 @@ import type { UiElement, UiNode } from "../shared/format.ts";
  */
 export function inertMarkdown(text: string): string {
   return text.replace(/[[<]|(https?):(?=\/\/)|(www)\./gi, (match, scheme: string | undefined, www: string | undefined) => {
-    if (scheme !== undefined) return `${scheme}\\:`;
-    if (www !== undefined) return `${www}\\.`;
+    if (scheme !== undefined) return String.raw`${scheme}\:`;
+    if (www !== undefined) return String.raw`${www}\.`;
     return `\\${match}`;
   });
 }

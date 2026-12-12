@@ -59,7 +59,7 @@ export function createLinkCache(request: ResolveRequest) {
   const sweep = () => {
     sweeping = false;
     let over = idle.size - IDLE_LINKS;
-    for (const key of [...idle]) {
+    for (const key of new Set(idle)) {
       if (over <= 0) return;
       if (entries[key]?.kind === "pending") continue;
       put(key, undefined);

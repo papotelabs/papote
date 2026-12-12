@@ -43,7 +43,7 @@ export function presentMessages(messages: Readonly<Record<string, MessageSlot>>)
 /** The queued messages, oldest first: the order the model reads them in. */
 export function queuedOf(messages: Readonly<Record<string, MessageSlot>>): Message[] {
   return Object.values(messages)
-    .filter((m): m is Message => m !== null && m !== undefined && m.status === "queued")
+    .filter((m): m is Message => m?.status === "queued")
     .sort((a, b) => compareText(ulidOf(a.id), ulidOf(b.id)));
 }
 

@@ -59,7 +59,7 @@ export function SignInWaiting(props: { link: McpLinkView; text: string; class?: 
   const phase = () => signIns.entry(props.link.id).phase;
   return (
     <Show when={phase() !== "idle"}>
-      <div class={`${SIGN_IN_WAIT} ${props.class ?? ""}`} role="status" data-mcp-sign-in={phase()}>
+      <output class={`${SIGN_IN_WAIT} ${props.class ?? ""}`} data-mcp-sign-in={phase()}>
         <Spinner />
         <span class="min-inline-0 flex-1">
           <Show when={phase() === "waiting"} fallback={<b>{mcx("signIn.starting")}</b>}>
@@ -74,7 +74,7 @@ export function SignInWaiting(props: { link: McpLinkView; text: string; class?: 
         >
           {mcx("signIn.cancel")}
         </Button>
-      </div>
+      </output>
     </Show>
   );
 }

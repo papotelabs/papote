@@ -55,10 +55,18 @@ function anchorWords(anchor: string): string {
   return own.replace(/[-_]+/g, " ").trim();
 }
 
+/** The last item that is not empty, if any (`findLast` is not in the shell's `lib`). */
+function lastNonEmpty(items: string[]): string | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i] !== "") return items[i];
+  }
+  return undefined;
+}
+
 /** The route's last path segment, decoded when it can be: `/settings/agents?ws=dev` → `agents`. */
 function lastSegment(route: string): string {
   const path = route.split("?")[0] ?? route;
-  const last = path.split("/").filter((s) => s !== "").at(-1);
+  const last = lastNonEmpty(path.split("/"));
   if (last === undefined) return route;
   try {
     return decodeURIComponent(last);

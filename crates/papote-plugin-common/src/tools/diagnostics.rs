@@ -109,6 +109,27 @@ pub(super) fn diagnostics<S: Server>(
     Ok(answer)
 }
 
+/// Adds to `kept` the (file, item) positions whose item has rank `wanted`, until it holds
+/// [`MAX_DIAGNOSTICS`].
+fn keep_ranked(
+    files: &[(String, Vec<Value>)],
+    wanted: u8,
+    rank: impl Fn(&Value) -> u8,
+    kept: &mut std::collections::BTreeSet<(usize, usize)>,
+) {
+    let positions = files.iter().enumerate().flat_map(|(f, (_, items))| {
+        items
+            .iter()
+            .enumerate()
+            .map(move |(i, item)| ((f, i), item))
+    });
+    for (position, item) in positions {
+        if kept.len() < MAX_DIAGNOSTICS && rank(item) == wanted {
+            kept.insert(position);
+        }
+    }
+}
+
 /// `files` (each a path and its items) as the answer lists them: at most [`MAX_DIAGNOSTICS`]
 /// items, errors first, then warnings, then the rest, each file's in their order, a file left
 /// with none left out; and the whole count when some were cut.
@@ -122,13 +143,7 @@ fn capped(files: Vec<(String, Vec<Value>)>) -> (Vec<Value>, Option<usize>) {
     let mut kept = std::collections::BTreeSet::new();
     if total > MAX_DIAGNOSTICS {
         for wanted in 0..3 {
-            for (f, (_, items)) in files.iter().enumerate() {
-                for (i, item) in items.iter().enumerate() {
-                    if kept.len() < MAX_DIAGNOSTICS && rank(item) == wanted {
-                        kept.insert((f, i));
-                    }
-                }
-            }
+            keep_ranked(&files, wanted, rank, &mut kept);
         }
     }
     let cut = total > MAX_DIAGNOSTICS;

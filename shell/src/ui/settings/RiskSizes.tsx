@@ -133,7 +133,7 @@ function SizeLine(props: {
   kind: string;
   shipped: readonly SizeRow[];
   /** The size the tool's plugin declares, for a `tool:` row that overrides it. */
-  declared?: DeclaredSize | undefined;
+  declared?: DeclaredSize;
   busy: boolean;
   /** Saves the row with this size. */
   onSize: (size: Size) => void;

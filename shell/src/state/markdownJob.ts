@@ -9,7 +9,7 @@ export type MarkdownJob =
   /** A plugin's store page (`about`, `releaseNotes`): renderableMarkdown. */
   | { kind: "store"; text: string; aboutImages: readonly string[] }
   /** A document a view shows (`ui-markdown`): documentMarkdown. `path`: its own path in the workspace, for its images. */
-  | { kind: "document"; text: string; headingOffset: number; wikiLinks: boolean; path?: string | undefined }
+  | { kind: "document"; text: string; headingOffset: number; wikiLinks: boolean; path?: string }
   /** An agent's reply: messageMarkdown. */
   | { kind: "message"; text: string };
 

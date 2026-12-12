@@ -131,7 +131,7 @@ describe("with a page view mounted", () => {
     expect(transcript.querySelector('[data-action="confirm"]')).toBeNull();
     expect(transcript.textContent).not.toContain("Delete the build folder");
 
-    const region = root.querySelector('[role="region"]');
+    const region = root.querySelector("section[data-consent-panel]");
     expect(region?.textContent).toContain("Papote is asking");
     expect(region?.textContent).toContain("Drawn by Papote, not by a plugin.");
     const name = region?.getAttribute("aria-labelledby") ?? "";

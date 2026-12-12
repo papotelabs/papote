@@ -45,7 +45,7 @@ export function TestOutcome(props: {
       <Match when={connected()}>
         {(r) => (
           <div class="flex flex-col gap-3" data-test-outcome="connected">
-            <div class={TEST_OK} role="status">
+            <output class={TEST_OK}>
               <span class={RING_OK}><Glyph name="check" /></span>
               <div class={NMAIN}>
                 <b>{mcx("add.connected", { server: r().serverName ?? props.link })}</b>
@@ -54,7 +54,7 @@ export function TestOutcome(props: {
                   <span class={NMETA}>{mcx("add.faults", { faults: r().faults.join("; ") })}</span>
                 </Show>
               </div>
-            </div>
+            </output>
             <Show when={r().tools.length > 0} fallback={<p class="m-0 text-sm text-muted">{mcx("add.noTools")}</p>}>
               <ToolSwitches link={props.link} tools={r().tools} ticked={props.ticked} onTick={props.onTick} disabled={props.disabled} label={mcx("add.toolsLabel")} />
               <p class="m-0 text-xs text-muted">

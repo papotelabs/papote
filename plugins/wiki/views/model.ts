@@ -104,11 +104,11 @@ export function headings(markdown: string): { level: number; text: string; ancho
   const seen = new Map<string, number>();
   let fence: string | null = null;
   for (const line of markdown.split("\n")) {
-    const found = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const found = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     const marker = found?.[1];
     if (marker !== undefined) {
       // A closing fence carries no info string: "```rust" inside a block is its text.
-      const bare = (found?.[2] ?? "").trim() === "";
+      const bare = line.slice(found?.[0].length).trim() === "";
       if (fence === null) fence = marker;
       else if (bare && marker.startsWith(fence[0] as string) && marker.length >= fence.length) fence = null;
       continue;

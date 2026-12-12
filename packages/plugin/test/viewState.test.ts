@@ -45,7 +45,7 @@ describe("view.state", () => {
     await expect(v.state.get("a b")).rejects.toMatchObject({ code: "invalid" });
     await expect(v.state.getAll(["ok", ""])).rejects.toMatchObject({ code: "invalid" });
     await expect(v.state.set("k", undefined)).rejects.toMatchObject({ code: "invalid" });
-    expect(posted.length).toBe(before);
+    expect(posted).toHaveLength(before);
   });
 
   it("gets one key and reads it from the shell's values; absent is undefined", async () => {

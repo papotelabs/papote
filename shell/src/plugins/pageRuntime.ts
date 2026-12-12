@@ -178,18 +178,16 @@ export class PageRuntime {
       this.fail(`The view failed: ${reasonOf(error)}`);
       return;
     }
-    if (typeof answer === "function") {
-      const cleanup = answer as () => void;
-      if (this.isEnded()) {
-        // Disposed or failed while it mounted: its cleanup runs at once.
-        this.runCleanup(cleanup);
-        return;
-      }
-      this.cleanup = cleanup;
-    }
+    if (typeof answer === "function") this.keepCleanup(answer as () => void);
     if (this.isEnded()) return;
     this.setState({ kind: "running", drawn: true });
     if (!this.shown) this.emit("hidden", undefined);
+  }
+
+  /** Keeps what the module's mount answered to end it with; runs it at once when the view ended while it mounted. */
+  private keepCleanup(cleanup: () => void): void {
+    if (this.isEnded()) this.runCleanup(cleanup);
+    else this.cleanup = cleanup;
   }
 
   /** Whether it was disposed or failed: read after each wait, as either may come meanwhile. */
@@ -279,7 +277,7 @@ export class PageRuntime {
 
   private emit<E extends PageEvent>(name: E, payload: PageEventPayloads[E]): void {
     // A copy: a callback may stop listening, or fail the view, while it runs.
-    for (const fn of [...this.listeners[name]]) {
+    for (const fn of new Set(this.listeners[name])) {
       if (this.ended) return;
       // Read as answering anything: an async callback's rejection fails the view too.
       const listener: (payload: PageEventPayloads[E]) => unknown = fn;
@@ -306,10 +304,17 @@ export class PageRuntime {
     this.navigations = this.navigations.filter((at) => now - at < 1000);
     if (this.navigations.length >= NAVIGATE_PER_SECOND) return;
     this.navigations.push(now);
-    const read = typeof to === "string" ? parseNavigate({ route: to }) : isRecord(to) ? parseNavigate(to) : null;
-    const move = read === null ? null : read.t === "navigate" ? resolveNavigate(read, this.deps.workspace) : read;
+    const read = this.readNavigate(to);
+    let move = read;
+    if (read?.t === "navigate") move = resolveNavigate(read, this.deps.workspace);
     if (move?.t === "navigate") this.deps.navigate(move);
     else this.deps.warn(`Papote refused a navigate: bad-navigate: ${move?.message ?? "navigate: give a route or an object."}`);
+  }
+
+  /** What a navigate call asked for, read; null when it is neither a route nor an object. */
+  private readNavigate(to: PageNavigate): ReturnType<typeof parseNavigate> | null {
+    if (typeof to === "string") return parseNavigate({ route: to });
+    return isRecord(to) ? parseNavigate(to) : null;
   }
 
   private toast(toast: PageToast): void {
@@ -333,15 +338,9 @@ export class PageRuntime {
   }
 
   private makeContext(): PageContext {
-    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the getters below read the runtime, not the context object.
-    const rt = this;
-    const ctx: PageContext = {
+    const ctx: Omit<PageContext, "context" | "theme" | "locale" | "size"> = {
       api: VIEW_API,
       slot: this.setup.slot,
-      get context() { return rt.context; },
-      get theme() { return rt.env.theme; },
-      get locale() { return rt.env.locale; },
-      get size() { return rt.env.size; },
       workspace: this.deps.workspace ?? "",
       ...(this.setup.workspace ? { workspaceName: this.setup.workspace.name } : {}),
       plugin: this.deps.plugin,
@@ -360,6 +359,12 @@ export class PageRuntime {
       ...(this.deps.original ? { original: this.deps.original } : {}),
       ...(this.deps.emit ? { emit: (name: string, payload?: unknown) => { this.emitNode(name, payload); } } : {}),
     };
-    return ctx;
+    // Getters, read from the runtime (not the context object) each time.
+    return Object.defineProperties(ctx, {
+      context: { get: () => this.context, enumerable: true },
+      theme: { get: () => this.env.theme, enumerable: true },
+      locale: { get: () => this.env.locale, enumerable: true },
+      size: { get: () => this.env.size, enumerable: true },
+    }) as PageContext;
   }
 }

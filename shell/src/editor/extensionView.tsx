@@ -77,7 +77,7 @@ const markerIcons = new WeakMap<HTMLElement, () => void>();
 function sameMarks(a: readonly LineMark[], b: readonly LineMark[]): boolean {
   return a.length === b.length && a.every((m, i) => {
     const n = b[i];
-    return n !== undefined && m.plugin === n.plugin && m.icon === n.icon && m.tone === n.tone && m.title === n.title && m.action === n.action;
+    return m.plugin === n?.plugin && m.icon === n.icon && m.tone === n.tone && m.title === n.title && m.action === n.action;
   });
 }
 
@@ -92,7 +92,7 @@ function sameDiagnostic(a: LineDiagnostics | null, b: LineDiagnostics | null): b
  */
 function cachedMarkers<T extends GutterMarker>(cache: WeakMap<EditorView, { key: readonly unknown[]; set: RangeSet<T> }>, view: EditorView, key: readonly unknown[], build: () => RangeSet<T>): RangeSet<T> {
   const last = cache.get(view);
-  if (last && last.key.length === key.length && last.key.every((k, i) => k === key[i])) return last.set;
+  if (last?.key.length === key.length && last.key.every((k, i) => k === key[i])) return last.set;
   const set = build();
   cache.set(view, { key, set });
   return set;

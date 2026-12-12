@@ -116,7 +116,7 @@ describe("a frame that does not load", () => {
     const { line, box } = watched();
     vi.advanceTimersByTime(TIMEOUT_MS);
     document.dispatchEvent(violation());
-    expect(box.querySelectorAll("[data-frame-refused]").length).toBe(1);
+    expect(box.querySelectorAll("[data-frame-refused]")).toHaveLength(1);
     expect(line()?.dataset.frameFailed).toBe("csp");
   });
 

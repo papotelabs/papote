@@ -44,7 +44,7 @@ export class TurnEnds {
     if (!set) return;
     const end: TurnEnd = { conversation: ended.conversation, outcome: ended.outcome };
     // A copy: a listener may stop while it hears.
-    for (const listener of [...set]) listener({ ...end });
+    for (const listener of new Set(set)) listener({ ...end });
   }
 
   /** How many listeners `workspace` has (tests). */

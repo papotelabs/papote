@@ -22,7 +22,8 @@ use crate::add_plugin_source::{
 use crate::card::CardBody;
 use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
-use crate::plugin::folder_sources::{FolderSources, FoundPath, SourceEntry};
+use crate::permission_outcome::Gap;
+use crate::plugin::folder_sources::{FolderRead, FolderSources, FoundPath, SourceEntry};
 use crate::plugin::granted_roots::is_network_path;
 use crate::plugin::lent_slots::{
     check_lent_slots, push_warnings, refused_on_add, refused_on_reload,
@@ -121,31 +122,16 @@ impl Engine {
         }
         match self.folder_sources.reload(&id).await {
             Ok(read) => {
-                let mut gaps = BTreeMap::new();
-                for p in &read.plugins {
-                    let found = self.grant_gaps(run, ws, p.plugin.as_str()).await;
-                    if !found.is_empty() {
-                        gaps.insert(p.plugin.to_string(), found);
-                    }
-                }
+                let gaps = self.reload_gaps(run, ws, &read).await;
                 let (mut content, mut is_error) =
                     crate::add_plugin_source::reloaded(&id, &read, ws, &gaps);
                 // A folder of several plugins has no plugin.json of its own: each plugin is
                 // judged as read, and a fault is said, though it is now in force.
-                let mut faults = Vec::new();
-                if own.is_none() {
-                    let found = self.ports.plugins.found();
-                    for m in read
-                        .plugins
-                        .iter()
-                        .filter_map(|p| found.get(p.plugin.as_str()))
-                    {
-                        match check_lent_slots(m, &found) {
-                            Ok(w) => warnings.extend(w),
-                            Err(fault) => faults.push(format!("{}: {fault}", m.id)),
-                        }
-                    }
-                }
+                let faults = if own.is_none() {
+                    self.read_plugin_faults(&read, &mut warnings)
+                } else {
+                    Vec::new()
+                };
                 for fault in &faults {
                     content.push_str(&format!(
                         "\nLends to a slot wrongly (fix it, then read it again): {fault}"
@@ -157,6 +143,42 @@ impl Engine {
             }
             Err(e) => ToolStep::error(format!("The source {id} was not read again: {e}")),
         }
+    }
+
+    /// For each plugin of `read` that is added to `ws`, what its manifest asks for beyond its
+    /// grant there.
+    async fn reload_gaps(
+        &self,
+        run: &Run,
+        ws: &WorkspaceSlug,
+        read: &FolderRead,
+    ) -> BTreeMap<String, Vec<Gap>> {
+        let mut gaps = BTreeMap::new();
+        for p in &read.plugins {
+            let found = self.grant_gaps(run, ws, p.plugin.as_str()).await;
+            if !found.is_empty() {
+                gaps.insert(p.plugin.to_string(), found);
+            }
+        }
+        gaps
+    }
+
+    /// Each plugin of `read` judged by its lent slots: the warnings are added to `warnings`,
+    /// the faults returned, each with its plugin's id.
+    fn read_plugin_faults(&self, read: &FolderRead, warnings: &mut Vec<String>) -> Vec<String> {
+        let found = self.ports.plugins.found();
+        let mut faults = Vec::new();
+        for m in read
+            .plugins
+            .iter()
+            .filter_map(|p| found.get(p.plugin.as_str()))
+        {
+            match check_lent_slots(m, &found) {
+                Ok(w) => warnings.extend(w),
+                Err(fault) => faults.push(format!("{}: {fault}", m.id)),
+            }
+        }
+        faults
     }
 
     /// The call checked against the disk and the sources now, with the warnings on the slots

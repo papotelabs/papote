@@ -118,6 +118,12 @@ function relabel(): void {
 
 const mine = () => watching === MINE;
 
+/** The tone of the note under the bar: danger on an error, warning on a link's ask, else neutral. */
+function noteTone(s: TabState, own: boolean): "danger" | "warning" | "neutral" {
+  if (s.error) return "danger";
+  return s.asked !== null && own ? "warning" : "neutral";
+}
+
 /** What the note under the bar says: the error, a link's ask, else what the person sees of the page. */
 function noteOf(own: boolean): string {
   if (s.error) return s.error;
@@ -135,7 +141,7 @@ function draw(): void {
     // Release goes back to watching; Take over locks the page for the person.
     setProp(bar, "items", barItems(own && s.live && h?.canGoBack === true, own && s.live && h?.canGoForward === true, own && (s.live || s.busy), !own && s.live)),
     setProp(field, "disabled", !own),
-    setProp(note, "tone", s.error ? "danger" : s.asked !== null && own ? "warning" : "neutral"),
+    setProp(note, "tone", noteTone(s, own)),
     setText(noteText, noteOf(own)),
   ];
   if (!own) out.push(setProp(field, "value", agent?.url ?? ""));

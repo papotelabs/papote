@@ -300,6 +300,34 @@ pub struct Added {
     pub unreadable: usize,
 }
 
+/// Reads a line of a file's header; whether the header goes on after it. Sets `path` from the
+/// `+++ ` line and counts a quoted one in `unreadable`.
+fn read_header_line<'a>(line: &'a str, path: &mut Option<&'a str>, unreadable: &mut usize) -> bool {
+    if line.starts_with("@@") {
+        return false;
+    }
+    if let Some(name) = line.strip_prefix("+++ ") {
+        // `+++ /dev/null` for a deleted file: nothing is added to it.
+        *path = name.strip_prefix("b/");
+        *unreadable += usize::from(name.starts_with('"'));
+    }
+    true
+}
+
+/// Adds the token found on the `added` line of `path`, or moves the commit of the one already found.
+fn record_token(found: &mut Vec<(String, Issue)>, commit: &str, path: &str, added: &str, token: &shapes::Found<'_>) {
+    let id = token_id(path, token.value);
+    // The log is newest first, so the last commit seen adding it is the oldest.
+    if let Some((_, issue)) = found.iter_mut().find(|(_, issue)| issue.id == id) {
+        issue.commit = Some(commit.to_owned());
+        return;
+    }
+    let mut issue = Issue::new(id, IssueKind::History, path.to_owned(), token.what.to_owned());
+    issue.commit = Some(commit.to_owned());
+    issue.accepted = marked_on(added);
+    found.push((token.value.to_owned(), issue));
+}
+
 /// The tokens the added lines of `git log -p -U0 --format=%x1e%h` add, each once per file and
 /// value, with its value and the oldest commit of the log that added it. A file's header runs from
 /// its `diff --git` line to its first `@@`: only there is `+++ ` the file's name, so an added line
@@ -318,29 +346,14 @@ pub fn added_tokens(log: &str) -> Added {
                 continue;
             }
             if header {
-                if line.starts_with("@@") {
-                    header = false;
-                } else if let Some(name) = line.strip_prefix("+++ ") {
-                    // `+++ /dev/null` for a deleted file: nothing is added to it.
-                    path = name.strip_prefix("b/");
-                    unreadable += usize::from(name.starts_with('"'));
-                }
+                header = read_header_line(line, &mut path, &mut unreadable);
                 continue;
             }
             let (Some(path), Some(added)) = (path, line.strip_prefix('+')) else {
                 continue;
             };
             for token in shapes::find(added) {
-                let id = token_id(path, token.value);
-                // The log is newest first, so the last commit seen adding it is the oldest.
-                if let Some((_, issue)) = found.iter_mut().find(|(_, issue)| issue.id == id) {
-                    issue.commit = Some(commit.to_owned());
-                    continue;
-                }
-                let mut issue = Issue::new(id, IssueKind::History, path.to_owned(), token.what.to_owned());
-                issue.commit = Some(commit.to_owned());
-                issue.accepted = marked_on(added);
-                found.push((token.value.to_owned(), issue));
+                record_token(&mut found, commit, path, added, &token);
             }
         }
     }

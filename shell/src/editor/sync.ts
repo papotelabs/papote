@@ -60,6 +60,28 @@ export async function rebaseDocument(doc: EditorDocument, opts: { resave?: boole
   if (run.again) await rebaseDocument(doc);
 }
 
+/** The disk changed past what a change set can say: reads it whole, unless the buffer has edits to keep. */
+async function reloadWhole(doc: EditorDocument, base: string, version: string, run: { again: boolean }): Promise<boolean> {
+  if (doc.info.dirty) {
+    doc.emit?.("conflict", { theirs: version });
+    return false;
+  }
+  const generation = doc.generation;
+  const whole = await readWhole(doc);
+  // The read takes several calls on a large file: what changed meanwhile decides again.
+  if (movedSince(doc, base, generation)) {
+    run.again = true;
+    return false;
+  }
+  if (dirtyNow(doc)) {
+    // Typed during the read: the buffer is no longer a copy of the disk to replace.
+    doc.emit?.("conflict", { theirs: whole.version });
+    return false;
+  }
+  doc.rebaseOnto(whole.version, textOf(whole.text), "theirs", false);
+  return true;
+}
+
 /** One rebase; answers whether the buffer took the disk's changes without a conflict. */
 async function rebaseOnce(doc: EditorDocument, theirs: string | undefined, run: { again: boolean }): Promise<boolean> {
   const base = doc.base;
@@ -74,26 +96,7 @@ async function rebaseOnce(doc: EditorDocument, theirs: string | undefined, run: 
     if (theirs !== undefined && theirs !== base) doc.emit?.("conflict", { theirs });
     return false;
   }
-  if ("reload" in answer) {
-    if (doc.info.dirty) {
-      doc.emit?.("conflict", { theirs: answer.version });
-      return false;
-    }
-    const generation = doc.generation;
-    const whole = await readWhole(doc);
-    // The read takes several calls on a large file: what changed meanwhile decides again.
-    if (movedSince(doc, base, generation)) {
-      run.again = true;
-      return false;
-    }
-    if (dirtyNow(doc)) {
-      // Typed during the read: the buffer is no longer a copy of the disk to replace.
-      doc.emit?.("conflict", { theirs: whole.version });
-      return false;
-    }
-    doc.rebaseOnto(whole.version, textOf(whole.text), "theirs", false);
-    return true;
-  }
+  if ("reload" in answer) return reloadWhole(doc, base, answer.version, run);
   const disk = changeSetOf(answer.changes, doc.baseText.length);
   if (!disk) throw new BadAnswer("changes did not fit the base text.");
   if (!doc.info.dirty && doc.mine.empty) {
@@ -180,7 +183,8 @@ export function showProposalOf(doc: EditorDocument, args: Record<string, unknown
   const set = refused ? null : changeSetOf(changes, doc.baseText.length);
   // What differs from the base now (a line typed on and put back as it was does not count); a
   // clean buffer is the base, and the whole-file diff on the UI thread is skipped.
-  const mine = set ? (doc.info.dirty ? diffChanges(doc.baseText, state.doc) : ChangeSet.empty(doc.baseText.length)) : null;
+  let mine: ChangeSet | null = null;
+  if (set) mine = doc.info.dirty ? diffChanges(doc.baseText, state.doc) : ChangeSet.empty(doc.baseText.length);
   // Its lines edited since the base: it cannot be applied as the agent meant it.
   const live = set && mine && !spansMeet(touchedLines(set, doc.baseText), touchedLines(mine, doc.baseText)) ? set.map(mine) : null;
   const staleAt = () => (set && mine ? mine.mapPos(firstChange(set)) : (changes[0]?.from ?? 0));

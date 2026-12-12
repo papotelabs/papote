@@ -133,7 +133,10 @@ export function mount(root, ctx) {
     const item = {};
     for (const key of columns) {
       const kind = columnKind(key);
-      item[key] = kind === "boolean" ? false : kind === "number" ? null : "";
+      let empty = "";
+      if (kind === "boolean") empty = false;
+      else if (kind === "number") empty = null;
+      item[key] = empty;
     }
     items.push(item);
     drawTable();

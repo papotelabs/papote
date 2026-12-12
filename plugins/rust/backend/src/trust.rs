@@ -109,9 +109,23 @@ fn is_plain_name(name: &str) -> bool {
 /// to be data. Dotted, as `build.rustc-wrapper`.
 pub fn refused_keys(config: &toml::Table) -> Vec<String> {
     let mut refused = Vec::new();
-    let keys = |value: &toml::Value| value.as_table().map(|table| table.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>()).unwrap_or_default();
     for (key, value) in config {
-        match key.as_str() {
+        refused.extend(refused_in(key, value));
+    }
+    refused
+}
+
+/// The entries of `value` when it is a table.
+fn table_entries(value: &toml::Value) -> Vec<(String, toml::Value)> {
+    value.as_table().map(|table| table.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>()).unwrap_or_default()
+}
+
+/// The refused keys under the configuration key `key`, dotted.
+fn refused_in(key: &str, value: &toml::Value) -> Vec<String> {
+    let keys = table_entries;
+    let mut refused = Vec::new();
+    {
+        match key {
             "alias" | "term" | "cargo-new" | "future-incompat-report" | "profile" | "patch" | "resolver" | "source" | "paths" | "install" => {}
             "build" => {
                 for (name, value) in keys(value) {
@@ -143,7 +157,7 @@ pub fn refused_keys(config: &toml::Table) -> Vec<String> {
                 }
             }
             // `env`, `unstable`, `include`, `host`, `doc`, `credential-alias` and anything unknown.
-            _ => refused.push(key.clone()),
+            _ => refused.push(key.to_owned()),
         }
     }
     refused

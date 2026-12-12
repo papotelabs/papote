@@ -34,8 +34,10 @@ export function stripLine(
     return alone.join(" · ");
   }
   const parts = papote === null ? [] : [ux("strip.papote", { from: papote.from, to: papote.to })];
-  parts.push(...offers.map((o) => offerText(o, nameOf(o.plugin))));
-  parts.push(ux(papote === null ? "strip.from" : "strip.fromPlugins"));
+  parts.push(
+    ...offers.map((o) => offerText(o, nameOf(o.plugin))),
+    ux(papote === null ? "strip.from" : "strip.fromPlugins"),
+  );
   const reviewed = offers.filter(review).map((o) => nameOf(o.plugin));
   if (reviewed.length > 0) parts.push(uxCount("strip.review", reviewed.length, { names: listText(reviewed) }));
   return parts.join(" · ");

@@ -118,6 +118,10 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
   const mode = () => sendMode(props.conversation.state);
   /** A compaction holds the conversation: the server refuses a message, Done and End as busy until it ends. In a conversation's pane the whole form is inert meanwhile (CompactingVeil.tsx). */
   const held = () => compacting(id());
+  const sendTitle = () => {
+    if (held()) return cvt("composer.compactingTitle");
+    return mode() === "queue" ? cvt("composer.queueTitle", { agent: asker() }) : undefined;
+  };
   // Text or at least one ready image; never while an image is still uploading or refused.
   const canSend = () =>
     mode() !== null &&
@@ -293,7 +297,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
             tone="primary"
             type="submit"
             disabled={!canSend()}
-            title={held() ? cvt("composer.compactingTitle") : mode() === "queue" ? cvt("composer.queueTitle", { agent: asker() }) : undefined}
+            title={sendTitle()}
             data-action="send"
             data-held={held() ? "compacting" : undefined}
             data-send-mode={mode() ?? undefined}

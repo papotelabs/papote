@@ -69,7 +69,7 @@ export function createAsks(deps: AsksDeps): Asks {
     turnEnded(data) {
       const { conversation, outcome } = data;
       if (typeof conversation !== "string" || !isTurnOutcome(outcome)) return;
-      for (const entry of [...turnHandlers]) deps.guard(() => entry.fn({ conversation, outcome }));
+      for (const entry of new Set(turnHandlers)) deps.guard(() => entry.fn({ conversation, outcome }));
     },
   };
 }

@@ -63,6 +63,17 @@ function onDisk(row: TreeRow): boolean {
   return row.change?.letter !== "D";
 }
 
+/** The one file's path, when its change leaves a file there. */
+function pathOnDisk(one: TreeRow | null): string | null {
+  const path = one?.paths[0];
+  return one !== null && path !== undefined && onDisk(one) ? path : null;
+}
+
+/** `act` when `allowed`, else null (a greyed entry). */
+function when(allowed: boolean, act: () => void): (() => void) | null {
+  return allowed ? act : null;
+}
+
 export interface MenuActions {
   /** Opens the file's diff, as Enter does. */
   open(row: TreeRow): void;
@@ -106,16 +117,15 @@ export function fileMenu(targets: readonly TreeRow[], at: { x: number; y: number
   const [first] = targets;
   const label = targets.length === 1 && first ? w.t("menu.of", { name: first.label }) : w.plural("menu.ofMany", plan.count);
   const { item, menu } = menuOf(label, at, a.close);
-  const path = one?.paths[0];
-  /** The one file's path, when its change leaves a file there. */
-  const there = one !== null && path !== undefined && onDisk(one) ? path : null;
+  const there = pathOnDisk(one);
+  const canBlame = one?.side !== "untracked";
   return menu([
-    item(one?.side === "conflict" ? w.t("resolve") : w.t("menu.open"), "file-code", one ? () => a.open(one) : null, w.t("menu.enterKey")),
-    item(w.t("openInEditor"), "file-pen", there !== null ? () => a.editor(there) : null),
-    item(w.t("blame"), "clock", there !== null && one?.side !== "untracked" ? () => a.blame(there) : null),
+    item(one?.side === "conflict" ? w.t("resolve") : w.t("menu.open"), "file-code", when(one !== null, () => a.open(one as TreeRow)), w.t("menu.enterKey")),
+    item(w.t("openInEditor"), "file-pen", when(there !== null, () => a.editor(there as string))),
+    item(w.t("blame"), "clock", when(there !== null && canBlame, () => a.blame(there as string))),
     el("ui-divider", {}),
-    item(words.stage, "plus", !busy && plan.stage.length > 0 ? () => a.stage(plan.stage) : null),
-    item(words.unstage, "minus", !busy && plan.unstage.length > 0 ? () => a.unstage(plan.unstage) : null),
+    item(words.stage, "plus", when(!busy && plan.stage.length > 0, () => a.stage(plan.stage))),
+    item(words.unstage, "minus", when(!busy && plan.unstage.length > 0, () => a.unstage(plan.unstage))),
   ]);
 }
 

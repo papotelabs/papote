@@ -9,6 +9,7 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { UiHook } from "@bindings/UiHook";
 import type { UiMode } from "@bindings/UiMode";
 import type { UiPlace } from "@bindings/UiPlace";
+import type { UiReplace } from "@bindings/UiReplace";
 import { pluginList } from "./slots";
 
 /**
@@ -98,6 +99,19 @@ export interface Takeover {
 /** Nothing changes the interface. */
 export const NO_TAKEOVER: Takeover = { workspace: null, replaces: [], injects: [], styles: [], modules: [], hooks: [], conflicts: [] };
 
+/** Adds a plugin's replacements to `out`; one whose target an earlier plugin took is a conflict instead. */
+function addReplaces(out: Takeover, taken: Map<string, string>, by: { plugin: string; pluginName: string }, plugin: string, replaces: readonly UiReplace[]): void {
+  for (const r of replaces) {
+    const winner = taken.get(r.target);
+    if (winner !== undefined) {
+      out.conflicts.push({ target: r.target, winner, loser: plugin });
+      continue;
+    }
+    taken.set(r.target, plugin);
+    out.replaces.push({ ...by, target: r.target, view: r.view, mode: r.mode, shadow: r.shadow !== false });
+  }
+}
+
 /**
  * What the plugins of `workspace` change in the interface, from its plugins snapshot: only a
  * plugin added with a grant that records `power`, whose state is not `failed` and whose `ui` is
@@ -111,15 +125,7 @@ export function computeTakeover(workspace: string | null, snapshot: PluginsSnaps
     const ui = view.ui;
     if (ui === null || view.added?.power !== true || view.state === "failed") continue;
     const by = { plugin: view.id, pluginName: view.name };
-    for (const r of ui.replace) {
-      const winner = taken.get(r.target);
-      if (winner !== undefined) {
-        out.conflicts.push({ target: r.target, winner, loser: view.id });
-        continue;
-      }
-      taken.set(r.target, view.id);
-      out.replaces.push({ ...by, target: r.target, view: r.view, mode: r.mode, shadow: r.shadow !== false });
-    }
+    addReplaces(out, taken, by, view.id, ui.replace);
     for (const i of ui.inject) out.injects.push({ ...by, id: i.id, place: i.place, view: i.view, shadow: i.shadow !== false });
     for (const path of ui.styles) out.styles.push({ ...by, path });
     if (ui.module !== undefined) out.modules.push({ ...by, path: ui.module });
@@ -150,7 +156,8 @@ export function anyTakeover(takeover: Takeover): boolean {
 
 /** The console line for targets a later plugin also claims. */
 export function conflictLine(conflicts: readonly TakeoverConflict[]): string {
-  return `Papote: two plugins change the same part of the interface; the first by id draws it: ${conflicts.map((c) => `${c.target} (${c.winner} draws it, ${c.loser} is left out)`).join(", ")}.`;
+  const lines = conflicts.map((c) => `${c.target} (${c.winner} draws it, ${c.loser} is left out)`);
+  return `Papote: two plugins change the same part of the interface; the first by id draws it: ${lines.join(", ")}.`;
 }
 
 /** Same takeover: a new snapshot that changes nothing of it keeps every view running. */

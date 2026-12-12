@@ -85,7 +85,7 @@ export interface PressOutcome {
 
 /** The card frame (`data-card`) around a node of the layer, and its id. */
 function cardOf(el: Element): string | null {
-  return el.closest("[data-card]")?.getAttribute("data-card") ?? null;
+  return el.closest<HTMLElement>("[data-card]")?.dataset.card ?? null;
 }
 
 /**

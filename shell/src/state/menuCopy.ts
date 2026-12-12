@@ -8,7 +8,9 @@ import { copyWithGrant, type CopyFailure, type TextClipboard } from "../ui/lib/c
 /** `rel` (a `/` path inside the workspace) joined to `folder`, with the folder's separator. */
 export function joinToFolder(folder: string, rel: string): string {
   const sep = folder.includes("\\") ? "\\" : "/";
-  const base = folder.replace(/[\\/]+$/, "");
+  let end = folder.length;
+  while (end > 0 && (folder[end - 1] === "/" || folder[end - 1] === "\\")) end--;
+  const base = folder.slice(0, end);
   const tail = rel.split("/").filter((p) => p !== "").join(sep);
   if (tail === "") return base === "" ? folder : base;
   return `${base}${sep}${tail}`;

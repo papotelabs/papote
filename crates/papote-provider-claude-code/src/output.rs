@@ -80,11 +80,7 @@ async fn read_line<R: AsyncBufRead + Unpin>(r: &mut R) -> std::io::Result<Line> 
     loop {
         let buf = r.fill_buf().await?;
         if buf.is_empty() {
-            return Ok(if line.is_empty() {
-                Line::End
-            } else {
-                Line::Read(line)
-            });
+            return Ok(end_of_stream(line));
         }
         let (taken, done) = match buf.iter().position(|b| *b == b'\n') {
             Some(i) => (i + 1, true),
@@ -96,12 +92,26 @@ async fn read_line<R: AsyncBufRead + Unpin>(r: &mut R) -> std::io::Result<Line> 
             return Ok(Line::TooLong);
         }
         if done {
-            while matches!(line.last(), Some(b'\n' | b'\r')) {
-                line.pop();
-            }
-            return Ok(Line::Read(line));
+            return Ok(Line::Read(without_end(line)));
         }
     }
+}
+
+/// What the stream's end leaves: [`Line::End`], or the last line when it had no newline.
+fn end_of_stream(line: Vec<u8>) -> Line {
+    if line.is_empty() {
+        Line::End
+    } else {
+        Line::Read(line)
+    }
+}
+
+/// `line` without its trailing newline and carriage returns.
+fn without_end(mut line: Vec<u8>) -> Vec<u8> {
+    while matches!(line.last(), Some(b'\n' | b'\r')) {
+        line.pop();
+    }
+    line
 }
 
 /// Logs claude's stderr, credential removed, and keeps its last [`STDERR_TAIL`] bytes.

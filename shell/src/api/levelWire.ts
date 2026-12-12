@@ -6,8 +6,6 @@
 // `LevelEntry` (its `builtIn` and `locked` rows with it); one sent is an `ApprovalLevel`.
 
 import type { ApprovalLevel } from "@bindings/ApprovalLevel";
-import type { LevelEntry } from "@bindings/LevelEntry";
-import type { LevelOverride } from "@bindings/LevelOverride";
 import type { LevelUses } from "@bindings/LevelUses";
 import type { LevelView } from "@bindings/LevelView";
 import type { PermissionsView } from "@bindings/PermissionsView";
@@ -28,10 +26,12 @@ import type { SettingsSaveLevelOverrideResult } from "@bindings/SettingsSaveLeve
 import type { SettingsSaveLevelParams } from "@bindings/SettingsSaveLevelParams";
 import type { SettingsSaveRiskSizesParams } from "@bindings/SettingsSaveRiskSizesParams";
 import type { SettingsTryLevelParams } from "@bindings/SettingsTryLevelParams";
-import type { SizeRow } from "@bindings/SizeRow";
 import type { Verdict } from "@bindings/Verdict";
 
-export type { ApprovalLevel, LevelEntry, LevelOverride, LevelUses, LevelView, RiskSizesView, SizeRow, Verdict };
+export type { ApprovalLevel, LevelUses, LevelView, RiskSizesView, Verdict };
+export type { LevelEntry } from "@bindings/LevelEntry";
+export type { LevelOverride } from "@bindings/LevelOverride";
+export type { SizeRow } from "@bindings/SizeRow";
 export type { DeclaredSize } from "@bindings/DeclaredSize";
 export type { LevelRule } from "@bindings/LevelRule";
 export type { LevelState } from "@bindings/LevelState";

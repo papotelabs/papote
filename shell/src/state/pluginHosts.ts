@@ -41,7 +41,7 @@ function setPluginTokens(plugin: string, tokens: Record<string, string> | null):
   if (tokens === null || Object.keys(tokens).length === 0) tokenSets.delete(plugin);
   else tokenSets.set(plugin, tokens);
   const style = document.documentElement.style;
-  const owners = [...tokenSets.keys()].sort();
+  const owners = [...tokenSets.keys()].sort((a, b) => a.localeCompare(b));
   for (const name of new Set([...Object.keys(before), ...Object.keys(tokens ?? {})])) {
     const owner = owners.find((id) => Object.hasOwn(tokenSets.get(id) ?? {}, name));
     const value = owner === undefined ? undefined : tokenSets.get(owner)?.[name];

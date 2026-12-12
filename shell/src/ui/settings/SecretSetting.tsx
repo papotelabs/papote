@@ -194,10 +194,9 @@ export function SecretSetting(props: SecretSettingProps) {
         </Switch>
       </div>
       {/* The value is written into this span on Show and wiped on hide; it is never in a signal. */}
-      <div
-        class={cx(SX_SHOWN, "col-span-full")}
+      <fieldset
+        class={cx(SX_SHOWN, "col-span-full m-0 min-inline-0")}
         hidden={!reveal.shown()}
-        role="group"
         aria-label={secx("setting.shownLabel", { setting: props.title })}
         data-secret-value=""
         data-no-selection-copy=""
@@ -205,7 +204,7 @@ export function SecretSetting(props: SecretSettingProps) {
       >
         <span ref={reveal.target} class="min-inline-0 [overflow-wrap:anywhere]" />
         <span class={SX_LEFT} aria-live="off">{secx("setting.hidesIn", { seconds: reveal.left() })}</span>
-      </div>
+      </fieldset>
       <Show when={editing() && !locked()}>
         <div class={SX_EDIT} data-secret-edit="">
           <TextField

@@ -65,7 +65,7 @@ describe("prepared-setup notes", () => {
     expect(noteOf("c_1")).toEqual(note);
     dropNote("c_1");
     expect(noteOf("c_1")).toEqual([]);
-    expect(store.length).toBe(0);
+    expect(store).toHaveLength(0);
   });
 
   it("prunes the notes of conversations no longer listed, stored or in memory", () => {

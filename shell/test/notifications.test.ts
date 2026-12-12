@@ -129,6 +129,6 @@ describe("a plugin's notification (no conversation, a link button)", () => {
     const before = h.navigated.length;
     openEntry(plugin("show:/w/dev/runner#runs-list"));
     expect(h.shown.at(-1)).toEqual({ route: "/w/dev/runner", anchor: "runs-list" });
-    expect(h.navigated.length).toBe(before);
+    expect(h.navigated).toHaveLength(before);
   });
 });

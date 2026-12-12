@@ -81,6 +81,10 @@ function LinkPage(props: { link: McpLinkView; snapshot: WorkspaceSnapshot; onRem
   const needsSignIn = () => oauth() && props.link.status.state === "needsSignIn";
   // Just added with OAuth: never checked, so never signed in.
   const neverSignedIn = () => needsSignIn() && props.link.checkedAt === null;
+  const checkedText = () => {
+    if (props.link.checkedAt !== null) return formatTime(props.link.checkedAt);
+    return mcx(neverSignedIn() ? "detail.neverSignedIn" : "detail.never");
+  };
   const signingIn = () => signIns.running(props.link.id);
   const signIn = () => { startSignIn(props.link, wsName()); };
   const secretWord = () => {
@@ -161,7 +165,7 @@ function LinkPage(props: { link: McpLinkView; snapshot: WorkspaceSnapshot; onRem
           <Show when={props.link.localAddress}>
             {(a) => <div><dt>{mcx("detail.factLocal")}</dt><dd>{hostLine(props.link)} <span class="font-mono">({a()})</span></dd></div>}
           </Show>
-          <div><dt>{mcx("detail.factChecked")}</dt><dd>{props.link.checkedAt === null ? mcx(neverSignedIn() ? "detail.neverSignedIn" : "detail.never") : formatTime(props.link.checkedAt)}</dd></div>
+          <div><dt>{mcx("detail.factChecked")}</dt><dd>{checkedText()}</dd></div>
           <div><dt>{mcx("detail.factTimeout")}</dt><dd>{mcx("detail.seconds", { seconds: props.link.callTimeoutSeconds })}</dd></div>
         </dl>
       </section>

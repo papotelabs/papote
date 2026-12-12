@@ -56,7 +56,7 @@ export function LinkChip(props: ChipProps) {
  * fragment, so a modified click and Copy link act as a link's; a plain press opens it and rings
  * the anchor (state/showFollow.ts). Nothing is pending and no owner is asked: it is never dashed.
  */
-function ShowChip(props: { link: string; show: ShowLink; label: string | null; children?: JSX.Element; onFollow?: (() => void) | undefined }) {
+function ShowChip(props: { link: string; show: ShowLink; label: string | null; children?: JSX.Element; onFollow?: () => void }) {
   return (
     <a
       class={cx(CHIP, LIVE)}

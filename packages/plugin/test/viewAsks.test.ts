@@ -33,7 +33,7 @@ describe("proposeConversation", () => {
       await expect(refused).rejects.toBeInstanceOf(CallError);
       await expect(refused).rejects.toMatchObject({ code: "invalid" });
     }
-    expect(posted.length).toBe(before);
+    expect(posted).toHaveLength(before);
   });
 
   it("sends propose with only the fields given and resolves with the shell's conversation", async () => {
@@ -77,7 +77,7 @@ describe("notify", () => {
     ]) {
       await expect(v.notify(bad)).rejects.toMatchObject({ code: "invalid" });
     }
-    expect(posted.length).toBe(before);
+    expect(posted).toHaveLength(before);
   });
 
   it("sends notify and settles on the shell's result", async () => {

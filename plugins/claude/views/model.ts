@@ -58,7 +58,7 @@ export function meters(plan: PlanUsage, now: number): Meter[] {
   const legacyOverage = models.find(([name]) => name === OLD_OVERAGE_KEY)?.[1];
   const overage: unknown = plan.sevenDayOverage ?? legacyOverage;
   if (isWindow(overage)) out.push(meter("sevenDayOverage", overage, now));
-  for (const [name, value] of models.sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [name, value] of models.toSorted(([a], [b]) => a.localeCompare(b))) {
     if (name !== OLD_OVERAGE_KEY && name.trim() !== "" && isWindow(value)) out.push(meter(`model:${modelName(name)}`, value, now));
   }
   return out;

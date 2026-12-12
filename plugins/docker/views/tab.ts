@@ -499,8 +499,7 @@ function render(): void {
   }
   if (error) main.push(errorView(error));
   const now = Date.now() / 1000;
-  main.push(...actions.filter((a) => a.state === "running" || now - (a.endedAt ?? now) < ACTION_SHOWN_S).map(actionRow));
-  main.push(...body);
+  main.push(...actions.filter((a) => a.state === "running" || now - (a.endedAt ?? now) < ACTION_SHOWN_S).map(actionRow), ...body);
   const log = tab === "containers" ? logsView() : null;
   const content: Child = log
     ? el("ui-splitter", { label: "Containers and log", value: 55, min: 30, max: 75 }, [

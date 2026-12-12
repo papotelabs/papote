@@ -101,38 +101,50 @@ pub(crate) async fn read_stdout<R: AsyncBufRead + Unpin>(
                 });
             }
             (Some(method), Some(id)) => {
-                // Answered by `crate::requests` (settings for every plugin, secrets for a
-                // runner); without it, by none.
-                let Some(requests) = &requests else {
-                    let reply = json!({ "jsonrpc": "2.0", "id": id, "error": {
-                        "code": NO_METHOD, "message": format!("the core answers no {method:?}") } });
-                    let _ = out.send(reply.to_string());
-                    continue;
-                };
-                while answering.try_join_next().is_some() {}
-                if answering.len() >= MAX_REQUESTS_IN_FLIGHT {
-                    let reply = json!({ "jsonrpc": "2.0", "id": id, "error": {
-                        "code": REFUSED, "message": format!(
-                            "the core answers at most {MAX_REQUESTS_IN_FLIGHT} requests of a                              plugin at once; ask again once one is answered") } });
-                    let _ = out.send(reply.to_string());
-                    continue;
-                }
-                let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
-                let (answer, out, id) =
-                    (requests(method.to_owned(), params), out.clone(), id.clone());
-                // In a task: the answer may wait on the secret store, and stdout must go on.
-                answering.spawn(async move {
-                    let reply = match answer.await {
-                        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-                        Err(refusal) => json!({ "jsonrpc": "2.0", "id": id,
-                            "error": error_of(refusal) }),
-                    };
-                    let _ = out.send(reply.to_string());
-                });
+                answer_request(requests.as_ref(), &mut answering, &out, method, id, &msg);
             }
             (None, None) => {}
         }
     }
+}
+
+/// Answers the request `method` (with `id`) the process made: refused when there is no
+/// `requests` or too many are under way, else in a task of `answering`.
+fn answer_request(
+    requests: Option<&Requests>,
+    answering: &mut tokio::task::JoinSet<()>,
+    out: &mpsc::UnboundedSender<String>,
+    method: &str,
+    id: &Value,
+    msg: &Value,
+) {
+    // Answered by `crate::requests` (settings for every plugin, secrets for a
+    // runner); without it, by none.
+    let Some(requests) = requests else {
+        let reply = json!({ "jsonrpc": "2.0", "id": id, "error": {
+                "code": NO_METHOD, "message": format!("the core answers no {method:?}") } });
+        let _ = out.send(reply.to_string());
+        return;
+    };
+    while answering.try_join_next().is_some() {}
+    if answering.len() >= MAX_REQUESTS_IN_FLIGHT {
+        let reply = json!({ "jsonrpc": "2.0", "id": id, "error": {
+                "code": REFUSED, "message": format!(
+                    "the core answers at most {MAX_REQUESTS_IN_FLIGHT} requests of a                              plugin at once; ask again once one is answered") } });
+        let _ = out.send(reply.to_string());
+        return;
+    }
+    let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
+    let (answer, out, id) = (requests(method.to_owned(), params), out.clone(), id.clone());
+    // In a task: the answer may wait on the secret store, and stdout must go on.
+    answering.spawn(async move {
+        let reply = match answer.await {
+            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Err(refusal) => json!({ "jsonrpc": "2.0", "id": id,
+                    "error": error_of(refusal) }),
+        };
+        let _ = out.send(reply.to_string());
+    });
 }
 
 fn response(msg: &Value) -> Result<Value, PluginError> {

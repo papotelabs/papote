@@ -151,7 +151,7 @@ describe("the veil over a conversation being compacted", () => {
     expect(v.veil.getAttribute("role")).toBe("status");
     expect(v.veil.getAttribute("aria-live")).toBe("polite");
     expect(v.veil.dataset.compactingVeil).toBe("off");
-    expect(v.veil.childNodes.length).toBe(0);
+    expect(v.veil.childNodes).toHaveLength(0);
     expect(v.messagesPart.hasAttribute("inert")).toBe(false);
     expect(v.composerPart.hasAttribute("inert")).toBe(false);
     // The veil sits between the two parts it covers, in the box they share.
@@ -178,7 +178,7 @@ describe("the veil over a conversation being compacted", () => {
     run.end();
     await run.done;
     expect(v.veil.dataset.compactingVeil).toBe("off");
-    expect(v.veil.childNodes.length).toBe(0);
+    expect(v.veil.childNodes).toHaveLength(0);
     expect(v.messagesPart.hasAttribute("inert")).toBe(false);
     expect(v.composerPart.hasAttribute("inert")).toBe(false);
   });

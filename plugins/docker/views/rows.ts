@@ -27,7 +27,8 @@ function upState(state: string): StatusState {
 }
 
 /** Terminal escape sequences (CSI: `ESC [ … letter`, and lone `ESC x`), which compose's progress output is full of. */
-const ESCAPES = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b[@-Z\\-_]/g;
+const ESC = String.fromCodePoint(0x1b);
+const ESCAPES = new RegExp(String.raw`${ESC}\[[0-9;?]*[ -/]*[@-~]|${ESC}[@-Z\\-_]`, "g");
 
 /** The last `count` lines of a program's output, escape sequences dropped, blank lines skipped. */
 export function lastLines(output: string, count: number): string[] {

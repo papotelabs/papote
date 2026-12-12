@@ -50,11 +50,7 @@ fn without_comments(text: &str) -> String {
     while let Some(c) = chars.next() {
         if in_string {
             out.push(c);
-            if c == '\\' {
-                out.extend(chars.next());
-            } else if c == '"' {
-                in_string = false;
-            }
+            in_string = string_continues(c, &mut chars, &mut out);
             continue;
         }
         match (c, chars.peek()) {
@@ -65,18 +61,36 @@ fn without_comments(text: &str) -> String {
             ('/', Some('/')) => while chars.next_if(|next| *next != '\n').is_some() {},
             ('/', Some('*')) => {
                 chars.next();
-                let mut last = ' ';
-                for next in chars.by_ref() {
-                    if last == '*' && next == '/' {
-                        break;
-                    }
-                    last = next;
-                }
+                skip_block_comment(&mut chars);
             }
             _ => out.push(c),
         }
     }
     without_trailing_commas(&out)
+}
+
+/// Whether the string goes on after `c`, one of its characters: an escape takes the next one too.
+fn string_continues(c: char, chars: &mut std::iter::Peekable<std::str::Chars<'_>>, out: &mut String) -> bool {
+    if c == '\\' {
+        out.extend(chars.next());
+    }
+    c != '"'
+}
+
+/// Skips the rest of a block comment, whose `/*` is read, up to and including its `*/`.
+fn skip_block_comment(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    let mut last = ' ';
+    for next in chars.by_ref() {
+        if last == '*' && next == '/' {
+            break;
+        }
+        last = next;
+    }
+}
+
+/// Whether a comma, followed by `rest`, is a trailing one: the next thing is a closing bracket.
+fn is_trailing_comma(rest: &[char]) -> bool {
+    rest.iter().find(|next| !next.is_whitespace()).is_some_and(|next| *next == '}' || *next == ']')
 }
 
 /// JSON with trailing commas (`[1, 2,]`) as JSON.
@@ -91,12 +105,11 @@ fn without_trailing_commas(text: &str) -> String {
             if c == '\\' {
                 out.push(c);
                 i += 1;
-            } else if c == '"' {
-                in_string = false;
             }
+            in_string = c != '"';
         } else if c == '"' {
             in_string = true;
-        } else if c == ',' && chars[i + 1..].iter().find(|next| !next.is_whitespace()).is_some_and(|next| *next == '}' || *next == ']') {
+        } else if c == ',' && is_trailing_comma(&chars[i + 1..]) {
             i += 1;
             continue;
         }
@@ -117,18 +130,32 @@ fn first_source(base: &Path, start: &str, budget: &mut usize, configs: bool) -> 
             return None;
         }
         *budget -= 1;
-        for (name, is_dir) in sorted_entries(base, &folder) {
-            let path = if folder.is_empty() { name.clone() } else { format!("{folder}/{name}") };
-            if is_dir {
-                if !skipped_folder(&name) && !configs {
-                    folders.push_back(path);
-                }
-            } else if paths::is_source(&path) && !name.ends_with(".d.ts") && (folder.is_empty() && is_tool_config(&name)) == configs {
-                return Some(path);
-            }
+        if let Some(found) = scan_folder(base, &folder, configs, &mut folders) {
+            return Some(found);
         }
     }
     None
+}
+
+/// The first wanted source file directly in `folder`, queueing its subfolders on `folders`.
+fn scan_folder(base: &Path, folder: &str, configs: bool, folders: &mut VecDeque<String>) -> Option<String> {
+    for (name, is_dir) in sorted_entries(base, folder) {
+        let path = if folder.is_empty() { name.clone() } else { format!("{folder}/{name}") };
+        if is_dir {
+            if !skipped_folder(&name) && !configs {
+                folders.push_back(path);
+            }
+        } else if is_wanted_source(&path, &name, folder.is_empty(), configs) {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Whether the file `name` at `path` is a source file of the kind asked: a tool's config file at
+/// the top when `configs`, any other when not.
+fn is_wanted_source(path: &str, name: &str, at_top: bool, configs: bool) -> bool {
+    paths::is_source(path) && !name.ends_with(".d.ts") && (at_top && is_tool_config(name)) == configs
 }
 
 /// A tool's config file at the top (`vite.config.ts`, `eslint.config.mjs`).

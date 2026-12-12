@@ -154,7 +154,10 @@ export function createLinkCard(data: () => LinkMcpData, deps: LinkCardDeps) {
     }
     const refusal = mcpRefusalOf(error);
     if (refusal?.reason === "needs-confirmation") {
-      setState(produce((s) => { if (data().local === null) s.asked = refusal.local; s.localConfirmed = false; }));
+      setState(produce((s) => {
+        if (data().local === null) s.asked = refusal.local;
+        s.localConfirmed = false;
+      }));
       return;
     }
     setState("errors", errorKeyOf(error), deps.messageOf(error));

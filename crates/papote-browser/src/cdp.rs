@@ -120,17 +120,7 @@ async fn read_messages<R: AsyncRead + Unpin>(mut pipe: R, queue: mpsc::Sender<St
         };
         let mut rest = &chunk[..n];
         while let Some(end) = rest.iter().position(|&b| b == 0) {
-            let message = match skipping.take() {
-                Some(answer) => answer.map(too_large),
-                None => {
-                    pending.extend_from_slice(&rest[..end]);
-                    let bytes = std::mem::take(&mut pending);
-                    match bytes.len() > MAX_MESSAGE {
-                        true => answer_id(&bytes).map(too_large),
-                        false => Some(text_of(bytes)),
-                    }
-                }
-            };
+            let message = finished_message(&mut skipping, &mut pending, &rest[..end]);
             rest = &rest[end + 1..];
             if let Some(message) = message
                 && queue.send(message).await.is_err()
@@ -145,6 +135,25 @@ async fn read_messages<R: AsyncRead + Unpin>(mut pipe: R, queue: mpsc::Sender<St
                 pending = Vec::new();
             }
         }
+    }
+}
+
+/// The message that ends with `tail` (the bytes before a NUL), if any: the error standing for an
+/// oversized answer, the text of a whole message, or nothing for an oversized event.
+fn finished_message(
+    skipping: &mut Option<Option<u64>>,
+    pending: &mut Vec<u8>,
+    tail: &[u8],
+) -> Option<String> {
+    if let Some(answer) = skipping.take() {
+        return answer.map(too_large);
+    }
+    pending.extend_from_slice(tail);
+    let bytes = std::mem::take(pending);
+    if bytes.len() > MAX_MESSAGE {
+        answer_id(&bytes).map(too_large)
+    } else {
+        Some(text_of(bytes))
     }
 }
 

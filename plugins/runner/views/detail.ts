@@ -262,13 +262,23 @@ function failure(s: DetailState, run: Run, a: DetailActions, w: Strings): Elemen
   ]);
 }
 
+/** The note of Delete's confirmation for one script, `running` being 1 when it runs. */
+function oneNote(running: number, w: Strings): string {
+  return running > 0 ? w.t("delete.running") : w.t("delete.idle");
+}
+
+/** The note of Delete's confirmation for several scripts, `running` of them running. */
+function manyNote(running: number, w: Strings): string {
+  return running > 0 ? w.plural("deleteMany.running", running) : w.t("deleteMany.idle");
+}
+
 /** Delete's confirmation, for one script or several: what goes, and that a running script is stopped first. */
 export function deleteDialog(entries: readonly Entry[], path: string, a: Pick<DetailActions, "cancelDelete" | "confirmDelete">, w: Strings): ElementNode {
   const names = entries.map((e) => e.name ?? "");
   const running = entries.filter((e) => isLive(e.run)).length;
   const name = names[0] ?? "";
   const one = entries.length === 1;
-  const note = one ? w.t(running > 0 ? "delete.running" : "delete.idle") : running > 0 ? w.plural("deleteMany.running", running) : w.t("deleteMany.idle");
+  const note = one ? oneNote(running, w) : manyNote(running, w);
   return el(
     "ui-confirm",
     {

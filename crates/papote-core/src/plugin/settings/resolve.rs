@@ -66,12 +66,6 @@ pub fn resolve_with(
             Map::new()
         }
     };
-    let issue = |key: &str, kind, reason: String, value: &Value| SettingIssue {
-        key: key.to_owned(),
-        kind,
-        reason,
-        value: value.clone(),
-    };
     for (key, value) in &file {
         if key == DISABLED_KEY {
             continue;
@@ -80,55 +74,13 @@ pub fn resolve_with(
             values.insert(key.clone(), value.clone());
             continue;
         }
-        let Some(schema) = schemas.get(key).filter(|s| s.kind != SettingType::Secret) else {
-            let unknown = match schemas.get(key) {
-                // Never echoed: the page and the plugins topic would show the secret.
-                Some(_) => issue(
-                    key,
-                    SettingIssueKind::Unknown,
-                    "a secret is never read from the settings file: remove it from the file \
-                     and set it in the secret store"
-                        .into(),
-                    &Value::Null,
-                ),
-                None => issue(
-                    key,
-                    SettingIssueKind::Unknown,
-                    "this plugin declares no such setting".into(),
-                    value,
-                ),
-            };
-            out.issues.push(unknown);
-            continue;
-        };
-        if is_absolute(schema) {
-            out.issues.push(issue(
-                key,
-                SettingIssueKind::Unknown,
-                "a folder outside the workspace is never read from the settings file: remove it \
-                 from the file and choose it on the settings page"
-                    .into(),
-                value,
-            ));
-            continue;
+        match file_issue(key, value, schemas, approved) {
+            Some(found) => out.issues.push(found),
+            None => {
+                values.insert(key.clone(), value.clone());
+                out.overridden.push(key.clone());
+            }
         }
-        if let Err(why) = schema.check(value) {
-            out.issues
-                .push(issue(key, SettingIssueKind::Invalid, why, value));
-            continue;
-        }
-        if schema.sensitive && approved.get(key) != Some(&value_hash(value)) {
-            out.issues.push(issue(
-                key,
-                SettingIssueKind::NeedsApproval,
-                "a command or a path to run, read from the file: it applies once you approve it"
-                    .into(),
-                value,
-            ));
-            continue;
-        }
-        values.insert(key.clone(), value.clone());
-        out.overridden.push(key.clone());
     }
     for (key, value) in local {
         let fits = schemas
@@ -141,6 +93,65 @@ pub fn resolve_with(
     }
     out.values = values;
     out
+}
+
+fn setting_issue(key: &str, kind: SettingIssueKind, reason: String, value: &Value) -> SettingIssue {
+    SettingIssue {
+        key: key.to_owned(),
+        kind,
+        reason,
+        value: value.clone(),
+    }
+}
+
+/// What is wrong with `key`'s `value` read from the settings file; `None` when it applies.
+fn file_issue(
+    key: &str,
+    value: &Value,
+    schemas: &BTreeMap<String, SettingSchema>,
+    approved: &BTreeMap<String, String>,
+) -> Option<SettingIssue> {
+    let declared = schemas.get(key);
+    let Some(schema) = declared.filter(|s| s.kind != SettingType::Secret) else {
+        return Some(if declared.is_some() {
+            // Never echoed: the page and the plugins topic would show the secret.
+            setting_issue(
+                key,
+                SettingIssueKind::Unknown,
+                "a secret is never read from the settings file: remove it from the file                  and set it in the secret store"
+                    .into(),
+                &Value::Null,
+            )
+        } else {
+            setting_issue(
+                key,
+                SettingIssueKind::Unknown,
+                "this plugin declares no such setting".into(),
+                value,
+            )
+        });
+    };
+    if is_absolute(schema) {
+        return Some(setting_issue(
+            key,
+            SettingIssueKind::Unknown,
+            "a folder outside the workspace is never read from the settings file: remove it              from the file and choose it on the settings page"
+                .into(),
+            value,
+        ));
+    }
+    if let Err(why) = schema.check(value) {
+        return Some(setting_issue(key, SettingIssueKind::Invalid, why, value));
+    }
+    if schema.sensitive && approved.get(key) != Some(&value_hash(value)) {
+        return Some(setting_issue(
+            key,
+            SettingIssueKind::NeedsApproval,
+            "a command or a path to run, read from the file: it applies once you approve it".into(),
+            value,
+        ));
+    }
+    None
 }
 
 /// The values of `now` that differ from `before`: each new or changed value, and `null` for a

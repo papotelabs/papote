@@ -89,7 +89,7 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot }) {
             <h2 id="mcp-ws-h">{mcx("add.workspaces")}</h2>
             <p class="m-0 text-xs text-muted">{mcx("add.workspacesLead")}</p>
           </div>
-          <div class={WS_PICK} role="group" aria-labelledby="mcp-ws-h">
+          <fieldset class={WS_PICK} aria-labelledby="mcp-ws-h">
             <For each={workspaces.list}>
               {(w) => (
                 <Checkbox
@@ -101,7 +101,7 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot }) {
                 />
               )}
             </For>
-          </div>
+          </fieldset>
         </section>
       </Show>
 

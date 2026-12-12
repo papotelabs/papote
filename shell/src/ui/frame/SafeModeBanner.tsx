@@ -10,9 +10,9 @@ const STRIP = "flex flex-none items-center gap-2 border-be px-4 py-[0.35rem] tex
 export function SafeModeBanner() {
   return (
     <Show when={safeMode()}>
-      <div class={STRIP} role="status" data-safe-mode="">
+      <output class={STRIP} data-safe-mode="">
         {SAFE_MODE_TEXT}
-      </div>
+      </output>
     </Show>
   );
 }

@@ -101,13 +101,17 @@ export function TableRow(props: TableRowProps) {
       own.onMenu(menuPoint(e.currentTarget), "key");
       return;
     }
-    const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
-    if (arrow && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && own.onMove) {
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && own.onMove) {
       e.preventDefault();
       own.onMove(e.key === "ArrowUp" ? -1 : 1);
       return;
     }
+    pressKey(e);
+  };
+  /** A plain key: Space and Enter act, the arrows step, and the side arrows fold or unfold. */
+  const pressKey = (e: KeyboardEvent & { currentTarget: HTMLTableRowElement }) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
     const fold = own.expanded == null ? null : !own.expanded;
     const folds = (e.key === "ArrowRight" && fold === true) || (e.key === "ArrowLeft" && fold === false);
     if (e.key !== " " && e.key !== "Enter" && !arrow && !folds) return;

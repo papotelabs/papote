@@ -48,7 +48,7 @@ export interface AuthWords {
 export interface AuthFieldsProps {
   auth: LinkAuth;
   headerName: string;
-  errors: { secret?: string | undefined; headerName?: string | undefined };
+  errors: { secret?: string; headerName?: string };
   onAuth: (auth: LinkAuth) => void;
   onHeaderName: (name: string) => void;
   secretField: (el: HTMLInputElement) => void;

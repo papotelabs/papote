@@ -60,6 +60,27 @@ function stateBadge(ui: Ui, scan: ScanState): ElementNode {
 
 const isActive = (scan: ScanState): boolean => scan.state === "running" || scan.state === "queued";
 
+/** The label of a scanner's run button. */
+function runLabel(scan: ScanState, w: SecurityWords): string {
+  if (scan.state === "notRun") return w.t("run");
+  return scan.state === "unavailable" ? w.t("tryAgain") : w.t("runAgain");
+}
+
+/** The label of the details button while the details are open. */
+function hideLabel(w: SecurityWords, scan: ScanState): string {
+  return hasLongMessage(scan) ? w.t("hideDetails") : w.t("hideNotes");
+}
+
+/** The label of the details button while the details are closed. */
+function showLabel(w: SecurityWords, scan: ScanState, notes: number): string {
+  return hasLongMessage(scan) ? w.t("showDetails") : w.plural("notes", notes);
+}
+
+/** Whether a scanner's message says more than its one-line summary. */
+function hasLongMessage(scan: ScanState): boolean {
+  return scan.message !== undefined && scan.message.trim() !== summaryOf(scan.message);
+}
+
 /** The buttons and links beside a scanner's name. */
 function scannerActions(ui: Ui, scan: ScanState): Child[] {
   const { w } = ui;
@@ -69,7 +90,7 @@ function scannerActions(ui: Ui, scan: ScanState): Child[] {
   }
   if (scan.on && !isActive(scan)) {
     const quiet = (scan.state === "done" && scan.fresh) || scan.state === "unavailable";
-    const label = scan.state === "notRun" ? w.t("run") : scan.state === "unavailable" ? w.t("tryAgain") : w.t("runAgain");
+    const label = runLabel(scan, w);
     actions.push(el("ui-button", { size: "small", emphasis: quiet ? "low" : "high", disabled: ui.loading }, [label], { press: () => ui.run(scan.id) }));
   }
   if (scan.on) return actions;
@@ -102,8 +123,8 @@ function noteList(ui: Ui, lines: NoteLine[]): ElementNode {
 function detailsSection(ui: Ui, scan: ScanState, noteLines: NoteLine[]): Child[] {
   const { w } = ui;
   const open = ui.openScans.has(scan.id);
-  const withMessage = scan.message !== undefined && scan.message.trim() !== summaryOf(scan.message);
-  const label = open ? (withMessage ? w.t("hideDetails") : w.t("hideNotes")) : withMessage ? w.t("showDetails") : w.plural("notes", noteLines.length);
+  const withMessage = hasLongMessage(scan);
+  const label = open ? hideLabel(w, scan) : showLabel(w, scan, noteLines.length);
   const out: Child[] = [el("ui-button", { size: "small", emphasis: "low" }, [label], { press: () => ui.toggleScan(scan.id) })];
   if (!open) return out;
   if (withMessage && scan.message) out.push(el("ui-code", {}, [scan.message]));

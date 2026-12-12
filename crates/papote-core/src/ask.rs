@@ -102,44 +102,56 @@ pub fn check_answers(data: &QuestionData, answers: &[QuestionAnswer]) -> Result<
         ));
     }
     for (i, (q, a)) in data.questions.iter().zip(answers).enumerate() {
-        if a.index as usize != i {
-            return Err(format!("answer {i} has index {}", a.index));
-        }
-        if a.dismissed {
-            continue;
-        }
-        if !q.multi_select && a.selected.len() > 1 {
-            return Err(format!("question {i} takes one choice"));
-        }
-        if let Some(bad) = a
-            .selected
-            .iter()
-            .find(|l| !q.options.iter().any(|o| &o.label == *l))
+        check_answer(i, q, a)?;
+    }
+    Ok(())
+}
+
+/// The answer `a` to question `i`, `q`, checked.
+fn check_answer(i: usize, q: &Question, a: &QuestionAnswer) -> Result<(), String> {
+    if a.index as usize != i {
+        return Err(format!("answer {i} has index {}", a.index));
+    }
+    if a.dismissed {
+        return Ok(());
+    }
+    if !q.multi_select && a.selected.len() > 1 {
+        return Err(format!("question {i} takes one choice"));
+    }
+    if let Some(bad) = a
+        .selected
+        .iter()
+        .find(|l| !q.options.iter().any(|o| &o.label == *l))
+    {
+        return Err(format!("question {i} has no option {bad:?}"));
+    }
+    if let Some((j, twice)) = a
+        .selected
+        .iter()
+        .enumerate()
+        .find(|(j, l)| a.selected[..*j].contains(l))
+    {
+        return Err(format!("question {i} chooses {twice:?} twice (at {j})"));
+    }
+    check_typed_lengths(i, a)?;
+    let typed = a.other.as_deref().is_some_and(|t| !t.trim().is_empty());
+    if a.selected.is_empty() && !typed {
+        return Err(format!(
+            "question {i} has no choice: choose, type or dismiss"
+        ));
+    }
+    Ok(())
+}
+
+/// The typed text and notes of the answer to question `i`, within [`TYPED_MAX`].
+fn check_typed_lengths(i: usize, a: &QuestionAnswer) -> Result<(), String> {
+    for (field, text) in [("other", &a.other), ("notes", &a.notes)] {
+        if text
+            .as_deref()
+            .is_some_and(|t| t.chars().count() > TYPED_MAX)
         {
-            return Err(format!("question {i} has no option {bad:?}"));
-        }
-        if let Some((j, twice)) = a
-            .selected
-            .iter()
-            .enumerate()
-            .find(|(j, l)| a.selected[..*j].contains(l))
-        {
-            return Err(format!("question {i} chooses {twice:?} twice (at {j})"));
-        }
-        for (field, text) in [("other", &a.other), ("notes", &a.notes)] {
-            if text
-                .as_deref()
-                .is_some_and(|t| t.chars().count() > TYPED_MAX)
-            {
-                return Err(format!(
-                    "question {i}: {field} is over {TYPED_MAX} characters"
-                ));
-            }
-        }
-        let typed = a.other.as_deref().is_some_and(|t| !t.trim().is_empty());
-        if a.selected.is_empty() && !typed {
             return Err(format!(
-                "question {i} has no choice: choose, type or dismiss"
+                "question {i}: {field} is over {TYPED_MAX} characters"
             ));
         }
     }

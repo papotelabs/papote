@@ -48,15 +48,7 @@ export function bulkLabels(plan: Plan, many: boolean, w: Strings): { start: stri
  * script). Choosing an entry closes the menu, then acts.
  */
 export function scriptMenu(targets: readonly Entry[], at: { x: number; y: number }, busy: (name: string) => boolean, a: MenuActions, w: Strings): ElementNode {
-  /** An entry; `act` null greys it. */
-  const item = (label: string, icon: string, act: (() => void) | null, more: { danger?: boolean; keys?: string } = {}) =>
-    el("ui-menu-item", { label, icon, disabled: act === null, ...more }, [], {
-      select: () => {
-        a.close();
-        act?.();
-      },
-    });
-  const menu = (label: string, items: ElementNode[]) => el("ui-menu", { open: true, at, label }, items, { close: () => a.close() });
+  const { item, menu } = menuOf(at, a);
   if (targets.length === 0) return menu(w.t("scripts"), [item(w.t("newScript"), "plus", () => a.newScript())]);
 
   const plan = planOf(targets, busy);
@@ -68,14 +60,42 @@ export function scriptMenu(targets: readonly Entry[], at: { x: number; y: number
   const label = many ? w.plural("menu.ofMany", targets.length) : w.t("menu.of", { name: first?.name ?? w.t("invalid.unnamed") });
   return menu(label, [
     item(w.t("menu.open"), "panel-right", one ? () => a.open(one.name) : null, { keys: "Enter" }),
-    item(words.start, "play", plan.start.length > 0 ? () => a.start(plan.start) : null),
-    item(words.restart, "rotate-cw", plan.live.length > 0 ? () => a.restart(plan.live) : null),
-    item(words.stop, "square", plan.live.length > 0 ? () => a.stop(plan.live) : null),
+    item(words.start, "play", when(plan.start.length > 0, () => a.start(plan.start))),
+    item(words.restart, "rotate-cw", when(plan.live.length > 0, () => a.restart(plan.live))),
+    item(words.stop, "square", when(plan.live.length > 0, () => a.stop(plan.live))),
     el("ui-divider", {}),
-    ...(one?.valid && one.needsOk ? [item(w.t("menu.review"), "lock", () => a.open(one.name))] : []),
-    ...(many && plan.allow.length > 0 ? [item(words.allow, "lock", () => a.allow(plan.allow))] : []),
+    ...reviewItems(one, many ? plan.allow : [], words.allow, a, w, item),
     item(w.t("edit"), "pencil", one ? () => a.edit(one) : null),
     el("ui-divider", {}),
-    item(words.remove, "trash-2", plan.remove.length > 0 ? () => a.remove(plan.remove) : null, { danger: true, keys: "Delete" }),
+    item(words.remove, "trash-2", when(plan.remove.length > 0, () => a.remove(plan.remove)), { danger: true, keys: "Delete" }),
   ]);
+}
+
+type ItemOf = (label: string, icon: string, act: (() => void) | null, more?: { danger?: boolean; keys?: string }) => ElementNode;
+
+/** `act` when `allowed`, else null (a greyed entry). */
+function when(allowed: boolean, act: () => void): (() => void) | null {
+  return allowed ? act : null;
+}
+
+/** A menu at `at`; choosing an entry closes it, then acts. */
+function menuOf(at: { x: number; y: number }, a: MenuActions): { item: ItemOf; menu: (label: string, items: ElementNode[]) => ElementNode } {
+  /** An entry; `act` null greys it. */
+  const item: ItemOf = (label, icon, act, more = {}) =>
+    el("ui-menu-item", { label, icon, disabled: act === null, ...more }, [], {
+      select: () => {
+        a.close();
+        act?.();
+      },
+    });
+  const menu = (label: string, items: ElementNode[]) => el("ui-menu", { open: true, at, label }, items, { close: () => a.close() });
+  return { item, menu };
+}
+
+/** The entries that only some selections have: Review (one script that needs approval) and Allow (several, some not allowed). */
+function reviewItems(one: Entry | undefined, allow: Plan["allow"], allowLabel: string, a: MenuActions, w: Strings, item: ItemOf): ElementNode[] {
+  const out: ElementNode[] = [];
+  if (one?.valid && one.needsOk) out.push(item(w.t("menu.review"), "lock", () => a.open(one.name)));
+  if (allow.length > 0) out.push(item(allowLabel, "lock", () => a.allow(allow)));
+  return out;
 }

@@ -254,21 +254,25 @@ export class ChangeList {
     for (const key of next.show) rowsChanged = this.collapsed.delete(key) || rowsChanged;
     this.sel = { keys: next.keys, anchor: next.anchor };
     // A click acts at once, as the links did; the arrows only move, Enter acts.
-    if (p.via === "click" && row) {
-      if (row.kind === "file") {
-        // The diff shown is the last file clicked, unless the click took it out of the selection.
-        if (next.keys.includes(row.key)) this.open(row);
-      } else if (!p.mods.ctrl && !p.mods.shift) {
-        if (row.expanded) this.collapsed.add(row.key);
-        else this.collapsed.delete(row.key);
-        rowsChanged = true;
-      }
-    }
+    if (p.via === "click" && row && this.clicked(row, p, next.keys)) rowsChanged = true;
     // Rows that did not change still hold every file selected: only their order is set.
     if (rowsChanged) this.rebuild();
     else this.sel = { keys: prune(this.sel.keys, this.rows), anchor: this.sel.anchor };
     // A right-click's `contextmenu` follows at once, and says what is shown selected.
     if (p.via !== "menu") this.sync(rowsChanged);
+  }
+
+  /** A click on `row`, `keys` selected after it: opens the file's diff, or toggles the group or folder; true when the rows changed. */
+  private clicked(row: TreeRow, p: SelectPayload, keys: readonly string[]): boolean {
+    if (row.kind === "file") {
+      // The diff shown is the last file clicked, unless the click took it out of the selection.
+      if (keys.includes(row.key)) this.open(row);
+      return false;
+    }
+    if (p.mods.ctrl || p.mods.shift) return false;
+    if (row.expanded) this.collapsed.add(row.key);
+    else this.collapsed.delete(row.key);
+    return true;
   }
 
   private open(row: TreeRow): void {

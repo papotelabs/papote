@@ -36,7 +36,7 @@ describe("openExternal", () => {
     const refused = v.openExternal("http://example.com");
     await expect(refused).rejects.toBeInstanceOf(CallError);
     await expect(refused).rejects.toMatchObject({ code: "not-https" });
-    expect(posted.length).toBe(before);
+    expect(posted).toHaveLength(before);
   });
 
   it("sends open-external with the next call id and settles on the shell's result", async () => {
@@ -56,7 +56,7 @@ describe("copyText", () => {
     const { v, posted } = started();
     const before = posted.length;
     await expect(v.copyText("x".repeat(COPY_TEXT_MAX_BYTES))).rejects.toMatchObject({ code: "too-large" });
-    expect(posted.length).toBe(before);
+    expect(posted).toHaveLength(before);
     expect(copyTextBytes("é\n")).toBe(2 + 2 + 2);
   });
 

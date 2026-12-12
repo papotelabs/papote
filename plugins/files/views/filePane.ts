@@ -178,6 +178,13 @@ export class FilePane {
     }
   }
 
+  /** The mode of a Markdown file or an SVG just opened: the hints, else the session's, else the default. */
+  private chooseMode(path: string, hints: Hints): void {
+    if (!isMarkdown(path) && !this.image) return;
+    this.mode = modeFor(hints, this.modes.get(path), this.image ? SVG_DEFAULT_MODE : DEFAULT_MODE);
+    this.modes.set(path, this.mode);
+  }
+
   /**
    * Shows `path` (`null`: nothing) in the mode the hints ask, then applies `line` and `find` once
    * the editor is there (both need Text, which they choose for a Markdown file).
@@ -217,10 +224,7 @@ export class FilePane {
       if (info.binary) return this.draw({ kind: "binary", info });
       this.image = image;
       // A Markdown file opens Rendered, an SVG as its code, unless the address or the session says otherwise.
-      if (isMarkdown(path) || this.image) {
-        this.mode = modeFor(hints, this.modes.get(path), this.image ? SVG_DEFAULT_MODE : DEFAULT_MODE);
-        this.modes.set(path, this.mode);
-      }
+      this.chooseMode(path, hints);
       this.draw(this.modeBody());
       if (this.shown.kind === "rendered") void this.render(path);
       this.apply(hints);

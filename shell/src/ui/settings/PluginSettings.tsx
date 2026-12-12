@@ -126,6 +126,25 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
     return null;
   };
 
+  /** A refusal of the field is shown on it; anything else is the form's. True when it stops the save. */
+  const showSaveError = (key: string, error: unknown, value: unknown): boolean => {
+    const own = fieldErrorOf(error, value);
+    if (own !== null) {
+      setErrors(key, own);
+      return false;
+    }
+    setFormError(messageOf(error));
+    return true;
+  };
+
+  /** A saved field: shows the page the call answered, counts a grant, clears the field's draft and error. */
+  const settled = (key: string, done: { page: SettingsPage; granted?: boolean }, mine: number) => {
+    answered(mine, done.page);
+    if (done.granted) setGranted((n) => n + 1);
+    setDrafts(key, undefined);
+    setErrors(key, undefined);
+  };
+
   /** Sends the changes one by one; true when a field was refused or the save stopped on an error. */
   const sendChanges = async (changes: [string, unknown][], mine: number): Promise<boolean> => {
     const [s, plugin] = [slug(), props.plugin];
@@ -141,20 +160,11 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
           setErrors(key, st("grant.declined"));
           continue;
         }
-        answered(mine, done.page);
-        if (done.granted) setGranted((n) => n + 1);
-        setDrafts(key, undefined);
-        setErrors(key, undefined);
+        settled(key, done, mine);
       } catch (error) {
         if (mine !== ticket) break;
         failed = true;
-        // A refusal of the field is shown on it; anything else stops the save.
-        const own = fieldErrorOf(error, value);
-        if (own !== null) setErrors(key, own);
-        else {
-          setFormError(messageOf(error));
-          break;
-        }
+        if (showSaveError(key, error, value)) break;
       }
     }
     return failed;

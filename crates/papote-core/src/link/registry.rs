@@ -42,6 +42,28 @@ pub struct TurnLinks {
     pub refresh_later: Vec<LinkId>,
 }
 
+impl TurnLinks {
+    /// Puts `link` in the turn by its status: offered when connected (its changed tools noted),
+    /// else left out with a notice.
+    fn offer(&mut self, link: Link, allowed: BTreeSet<String>) {
+        match link.status {
+            LinkStatus::Connected => {
+                let changed: Vec<&LinkTool> =
+                    link.tools.iter().filter(|t| t.on && !t.approved).collect();
+                if !changed.is_empty() {
+                    self.notices.push(LinkNotice::held_back(&link, &changed));
+                }
+                self.snapshot.push(link, allowed);
+            }
+            LinkStatus::Failing { .. } => self.notices.push(LinkNotice::not_answering(&link)),
+            LinkStatus::NeedsSignIn { .. } => {
+                self.notices.push(LinkNotice::needs_sign_in(&link));
+            }
+            LinkStatus::Unchecked => {}
+        }
+    }
+}
+
 /// The links' domain service: pure, every effect through its ports.
 pub struct LinkRegistry {
     store: Arc<dyn LinkStore>,
@@ -82,12 +104,7 @@ impl LinkRegistry {
     /// whose tools on changed and are held back for review ([`LinkNotice::held_back`]).
     pub async fn start_turn(&self, workspace: &WorkspaceSlug) -> Result<TurnLinks, LinkError> {
         let now = self.clock.now();
-        let mut found = Vec::new();
-        for row in self.store.enabled(workspace).await? {
-            if let Some(link) = self.store.link(&row.link).await? {
-                found.push((link, row.allowed_tools));
-            }
-        }
+        let found = self.enabled_links(workspace).await?;
         let mut turn = TurnLinks::default();
         let mut wait = Vec::new();
         for (link, _) in &found {
@@ -110,23 +127,23 @@ impl LinkRegistry {
                 },
                 None => link,
             };
-            match link.status {
-                LinkStatus::Connected => {
-                    let changed: Vec<&LinkTool> =
-                        link.tools.iter().filter(|t| t.on && !t.approved).collect();
-                    if !changed.is_empty() {
-                        turn.notices.push(LinkNotice::held_back(&link, &changed));
-                    }
-                    turn.snapshot.push(link, allowed);
-                }
-                LinkStatus::Failing { .. } => turn.notices.push(LinkNotice::not_answering(&link)),
-                LinkStatus::NeedsSignIn { .. } => {
-                    turn.notices.push(LinkNotice::needs_sign_in(&link));
-                }
-                LinkStatus::Unchecked => {}
-            }
+            turn.offer(link, allowed);
         }
         Ok(turn)
+    }
+
+    /// The links on in `workspace`, each with the tools the person allowed.
+    async fn enabled_links(
+        &self,
+        workspace: &WorkspaceSlug,
+    ) -> Result<Vec<(Link, BTreeSet<String>)>, LinkError> {
+        let mut found = Vec::new();
+        for row in self.store.enabled(workspace).await? {
+            if let Some(link) = self.store.link(&row.link).await? {
+                found.push((link, row.allowed_tools));
+            }
+        }
+        Ok(found)
     }
 
     /// Whether `link`'s list should be read again: never read, marked stale, older than

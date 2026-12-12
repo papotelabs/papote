@@ -70,7 +70,7 @@ export function fenceOf(kind: Kind, source: string): string {
  * and `-._~`), so `(`, `)` and spaces cannot end a Markdown link's destination.
  */
 function encodeSegment(segment: string): string {
-  return encodeURIComponent(segment).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return encodeURIComponent(segment).replace(/[!'()*]/g, (c) => `%${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}`);
 }
 
 /** The `mockup:` link of a mockup's id: `mockup:auth/Sign%20in`. */
@@ -80,7 +80,8 @@ export function mockupLink(id: string): string {
 
 /** A Markdown link to a mockup, its name as the text (brackets and backslashes escaped). */
 export function markdownLink(name: string, id: string): string {
-  return `[${name.replace(/[\\[\]]/g, "\\$&")}](${mockupLink(id)})`;
+  const text = name.replace(/[\\[\]]/g, String.raw`\$&`);
+  return `[${text}](${mockupLink(id)})`;
 }
 
 // The `ui` kind: a tree of components.

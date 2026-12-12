@@ -131,7 +131,7 @@ export class ScreencastReader {
   /** A frame that came before its stream's `screencast.start` answer, kept until it comes. */
   private early: ScreencastFrameParams | null = null;
   /** `screencast.live` notices that came before the start answer, the latest per stream. */
-  private earlyLive = new Map<number, boolean>();
+  private readonly earlyLive = new Map<number, boolean>();
   private resizeTimer: unknown = null;
   private readonly unlisten: (() => void)[];
 

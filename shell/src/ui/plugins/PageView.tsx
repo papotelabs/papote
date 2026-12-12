@@ -124,7 +124,7 @@ export function PageView(props: PageViewProps) {
     onCleanup(() => {
       unlisten();
       rt.dispose();
-      for (const stop of [...frameWatches]) stop();
+      for (const stop of frameWatches) stop();
       frameWatches.clear();
     });
   });
@@ -150,7 +150,7 @@ export function PageView(props: PageViewProps) {
   };
 
   return (
-    <div
+    <section
       ref={frame}
       class="remote-view page-view flex min-block-0 flex-col"
       classList={{ compact: props.compact === true }}
@@ -159,7 +159,6 @@ export function PageView(props: PageViewProps) {
       data-view-runtime="page"
       data-view-state={drawn() ? "drawn" : state().kind}
       data-size={size()}
-      role={props.label === undefined ? undefined : "region"}
       aria-label={props.label}
     >
       <Switch>
@@ -174,6 +173,6 @@ export function PageView(props: PageViewProps) {
       </Switch>
       {/* There while it mounts, so the module draws into a host in the page; gone once it failed. */}
       <Show when={state().kind !== "failed"}>{runtime().host}</Show>
-    </div>
+    </section>
   );
 }

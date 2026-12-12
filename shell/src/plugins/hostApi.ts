@@ -88,6 +88,147 @@ function isOwnAddress(to: unknown): to is string {
   return typeof to === "string" && to.startsWith("/") && !to.startsWith("//") && !to.includes("\\");
 }
 
+/** What each namespace builder shares: whether the host has ended, and the guarded subscribe. */
+interface HostContext {
+  plugin: HostPlugin;
+  deps: HostDeps;
+  /** Whether the host was disposed. */
+  ended: () => boolean;
+  /** A writer's check: refused once ended. */
+  live: () => boolean;
+  /** Runs plugin code: a throw or a rejection is logged, never thrown into the shell. */
+  guard: (fn: () => unknown) => void;
+  /** Follows `read`, telling `fn` what `pick` takes of each new value. */
+  subscribe: <T>(read: () => T, fn: unknown, pick?: (value: T) => unknown) => PapoteUnsubscribe;
+}
+
+/** The custom properties a `setTokens` call names, with their `--` prefix; throws a `TypeError` for a refused one. */
+function cleanTokens(tokens: Record<string, unknown>): Record<string, string> {
+  const clean: Record<string, string> = {};
+  for (const [name, value] of Object.entries(tokens)) {
+    if (typeof value !== "string") throw new TypeError(`theme.setTokens: the value of ${name} must be text.`);
+    const prop = name.startsWith("--") ? name : `--${name}`;
+    if (!/^--[A-Za-z0-9_-]{1,64}$/.test(prop)) throw new TypeError(`theme.setTokens: ${name} is not a custom property name.`);
+    clean[prop] = value;
+  }
+  return clean;
+}
+
+/** Checks the argument of `commands.add`; throws a `TypeError` for a refused one. */
+function checkCommand(command: unknown): asserts command is PapoteCommand {
+  if (!isRecord(command)) throw new TypeError("commands.add: give { id, title, run }.");
+  const { id, title, keys, run } = command as Partial<PapoteCommand>;
+  if (typeof id !== "string" || !COMMAND_ID.test(id)) throw new TypeError("commands.add: id must be letters, digits, _, - and ., at most 64.");
+  if (typeof title !== "string" || title.trim() === "") throw new TypeError("commands.add: give a title.");
+  if (typeof run !== "function") throw new TypeError("commands.add: give a run function.");
+  if (keys !== undefined && !(Array.isArray(keys) && keys.every((k) => typeof k === "string"))) throw new TypeError("commands.add: keys must be a list of keys.");
+}
+
+function navigationApi(c: HostContext, write: boolean): PapoteNavigation {
+  const { deps } = c;
+  const navigation: PapoteNavigation = {
+    current: () => (c.ended() ? "" : deps.navigation.current()),
+    onChange: (fn) => c.subscribe(deps.navigation.current, fn),
+  };
+  if (write) {
+    navigation.go = (to, options) => {
+      if (!isOwnAddress(to)) throw new TypeError("navigation.go: give an address of Papote's, starting with /.");
+      if (c.live()) deps.navigation.go(to, { replace: isRecord(options) && options.replace === true });
+    };
+  }
+  return Object.freeze(navigation);
+}
+
+function workspacesApi(c: HostContext, write: boolean): PapoteWorkspaces {
+  const { deps } = c;
+  const workspaces: PapoteWorkspaces = {
+    list: () => (c.ended() ? [] : deps.workspaces.list()),
+    current: () => (c.ended() ? null : deps.workspaces.current()),
+    onChange: (fn) => c.subscribe(() => ({ current: deps.workspaces.current(), list: deps.workspaces.list() }), fn, (v) => v.current),
+  };
+  if (write) {
+    workspaces.open = (slug) => {
+      if (!deps.workspaces.list().some((w) => w.slug === slug)) throw new TypeError(`workspaces.open: there is no workspace ${slug}.`);
+      if (c.live()) deps.workspaces.open(slug);
+    };
+  }
+  return Object.freeze(workspaces);
+}
+
+function tabsApi(c: HostContext, write: boolean): PapoteTabs {
+  const { deps } = c;
+  const tabs: PapoteTabs = {
+    list: () => (c.ended() ? [] : deps.tabs.list()),
+    current: () => (c.ended() ? null : deps.tabs.current()),
+    onChange: (fn) => c.subscribe(() => ({ current: deps.tabs.current(), list: deps.tabs.list() }), fn, (v) => v.current),
+  };
+  if (write) {
+    tabs.open = (id) => {
+      if (!deps.tabs.list().some((t) => t.id === id)) throw new TypeError(`tabs.open: there is no tab ${id}.`);
+      if (c.live()) deps.tabs.open(id);
+    };
+  }
+  return Object.freeze(tabs);
+}
+
+function conversationsApi(c: HostContext, write: boolean): PapoteConversations {
+  const { deps } = c;
+  const conversations: PapoteConversations = {
+    list: () => (c.ended() ? [] : deps.conversations.list()),
+    current: () => (c.ended() ? null : deps.conversations.current()),
+    onChange: (fn) => c.subscribe(() => ({ current: deps.conversations.current(), list: deps.conversations.list() }), fn, (v) => v.current),
+  };
+  if (write) {
+    conversations.open = (id) => {
+      if (!deps.conversations.list().some((x) => x.id === id)) throw new TypeError(`conversations.open: there is no conversation ${id} here.`);
+      if (c.live()) deps.conversations.open(id);
+    };
+    conversations.start = (options) => {
+      const prompt: unknown = isRecord(options) ? options.prompt : undefined;
+      if (prompt !== undefined && typeof prompt !== "string") throw new TypeError("conversations.start: prompt must be text.");
+      if (c.live()) deps.conversations.start(prompt ?? "");
+    };
+  }
+  return Object.freeze(conversations);
+}
+
+function themeApi(c: HostContext, write: boolean): PapoteTheme {
+  const { deps } = c;
+  const read = (): PapoteThemeChange => ({ mode: deps.theme.mode(), tokens: deps.theme.tokens() });
+  const theme: PapoteTheme = {
+    mode: () => deps.theme.mode(),
+    tokens: () => (c.ended() ? {} : deps.theme.tokens()),
+    onChange: (fn) => c.subscribe(read, fn),
+  };
+  if (write) {
+    theme.setTokens = (tokens) => {
+      if (tokens !== null && !isRecord(tokens)) throw new TypeError("theme.setTokens: give a record of names and values, or null.");
+      const clean = tokens === null ? null : cleanTokens(tokens);
+      if (c.live()) deps.theme.setTokens(c.plugin.id, clean);
+    };
+  }
+  return Object.freeze(theme);
+}
+
+function commandsApi(c: HostContext, write: boolean): PapoteCommands {
+  const { deps, plugin } = c;
+  const commands: PapoteCommands = {
+    list: () => (c.ended() ? [] : deps.commands.list()),
+  };
+  if (write) {
+    commands.add = (command: PapoteCommand) => {
+      checkCommand(command);
+      const { id, title, keys, run } = command;
+      if (!c.live()) return;
+      deps.commands.add(plugin.id, plugin.name, { id, title, keys: keys ?? [], run: () => { if (!c.ended()) c.guard(() => run.call(command)); } });
+    };
+    commands.remove = (id) => {
+      if (c.live() && typeof id === "string") deps.commands.remove(plugin.id, id);
+    };
+  }
+  return Object.freeze(commands);
+}
+
 /**
  * The host API for `plugin`, with the namespaces of `hooks` (writers only with `"write"`). Its
  * methods throw a `TypeError` for an argument they refuse; once disposed, reads answer nothing
@@ -98,7 +239,6 @@ export function makeHost(plugin: HostPlugin, hooks: Partial<Record<UiHook, HookA
   const stops = new Set<() => void>();
   const report = deps.error ?? ((message: string, detail: unknown) => { console.error(message, detail); });
   const failed = (error: unknown) => { report(`Papote: ${plugin.name}'s interface code failed: ${reasonOf(error)}`, error); };
-  /** Runs plugin code: a throw or a rejection is logged, never thrown into the shell. */
   const guard = (fn: () => unknown) => {
     try {
       const answer = fn();
@@ -107,7 +247,6 @@ export function makeHost(plugin: HostPlugin, hooks: Partial<Record<UiHook, HookA
       failed(error);
     }
   };
-  /** Follows `read`, telling `fn` what `pick` takes of each new value. */
   const subscribe = <T, U = T>(read: () => T, fn: unknown, pick: (value: T) => U = (v) => v as unknown as U): PapoteUnsubscribe => {
     if (ended || typeof fn !== "function") return () => undefined;
     const call = fn as (value: U) => unknown;
@@ -119,128 +258,22 @@ export function makeHost(plugin: HostPlugin, hooks: Partial<Record<UiHook, HookA
     stops.add(unsubscribe);
     return unsubscribe;
   };
-  /** A writer: refused once ended. */
-  const live = () => !ended;
+  const context: HostContext = { plugin, deps, ended: () => ended, live: () => !ended, guard, subscribe };
   const writes = (hook: UiHook) => hooks[hook] === "write";
   const has = (hook: UiHook) => hooks[hook] === "read" || hooks[hook] === "write";
 
   const host: { -readonly [K in keyof PapoteHost]: PapoteHost[K] } = {};
-
-  if (has("navigation")) {
-    const navigation: PapoteNavigation = {
-      current: () => (ended ? "" : deps.navigation.current()),
-      onChange: (fn) => subscribe(deps.navigation.current, fn),
-    };
-    if (writes("navigation")) {
-      navigation.go = (to, options) => {
-        if (!isOwnAddress(to)) throw new TypeError("navigation.go: give an address of Papote's, starting with /.");
-        if (live()) deps.navigation.go(to, { replace: isRecord(options) && options.replace === true });
-      };
-    }
-    host.navigation = Object.freeze(navigation);
-  }
-
-  if (has("workspaces")) {
-    const workspaces: PapoteWorkspaces = {
-      list: () => (ended ? [] : deps.workspaces.list()),
-      current: () => (ended ? null : deps.workspaces.current()),
-      onChange: (fn) => subscribe(() => ({ current: deps.workspaces.current(), list: deps.workspaces.list() }), fn, (v) => v.current),
-    };
-    if (writes("workspaces")) {
-      workspaces.open = (slug) => {
-        if (!deps.workspaces.list().some((w) => w.slug === slug)) throw new TypeError(`workspaces.open: there is no workspace ${slug}.`);
-        if (live()) deps.workspaces.open(slug);
-      };
-    }
-    host.workspaces = Object.freeze(workspaces);
-  }
-
-  if (has("tabs")) {
-    const tabs: PapoteTabs = {
-      list: () => (ended ? [] : deps.tabs.list()),
-      current: () => (ended ? null : deps.tabs.current()),
-      onChange: (fn) => subscribe(() => ({ current: deps.tabs.current(), list: deps.tabs.list() }), fn, (v) => v.current),
-    };
-    if (writes("tabs")) {
-      tabs.open = (id) => {
-        if (!deps.tabs.list().some((t) => t.id === id)) throw new TypeError(`tabs.open: there is no tab ${id}.`);
-        if (live()) deps.tabs.open(id);
-      };
-    }
-    host.tabs = Object.freeze(tabs);
-  }
-
-  if (has("conversations")) {
-    const conversations: PapoteConversations = {
-      list: () => (ended ? [] : deps.conversations.list()),
-      current: () => (ended ? null : deps.conversations.current()),
-      onChange: (fn) => subscribe(() => ({ current: deps.conversations.current(), list: deps.conversations.list() }), fn, (v) => v.current),
-    };
-    if (writes("conversations")) {
-      conversations.open = (id) => {
-        if (!deps.conversations.list().some((c) => c.id === id)) throw new TypeError(`conversations.open: there is no conversation ${id} here.`);
-        if (live()) deps.conversations.open(id);
-      };
-      conversations.start = (options) => {
-        const prompt: unknown = isRecord(options) ? options.prompt : undefined;
-        if (prompt !== undefined && typeof prompt !== "string") throw new TypeError("conversations.start: prompt must be text.");
-        if (live()) deps.conversations.start(prompt ?? "");
-      };
-    }
-    host.conversations = Object.freeze(conversations);
-  }
-
-  if (has("theme")) {
-    const read = (): PapoteThemeChange => ({ mode: deps.theme.mode(), tokens: deps.theme.tokens() });
-    const theme: PapoteTheme = {
-      mode: () => deps.theme.mode(),
-      tokens: () => (ended ? {} : deps.theme.tokens()),
-      onChange: (fn) => subscribe(read, fn),
-    };
-    if (writes("theme")) {
-      theme.setTokens = (tokens) => {
-        if (tokens !== null && !isRecord(tokens)) throw new TypeError("theme.setTokens: give a record of names and values, or null.");
-        const clean: Record<string, string> = {};
-        if (tokens !== null) {
-          for (const [name, value] of Object.entries(tokens)) {
-            if (typeof value !== "string") throw new TypeError(`theme.setTokens: the value of ${name} must be text.`);
-            const prop = name.startsWith("--") ? name : `--${name}`;
-            if (!/^--[A-Za-z0-9_-]{1,64}$/.test(prop)) throw new TypeError(`theme.setTokens: ${name} is not a custom property name.`);
-            clean[prop] = value;
-          }
-        }
-        if (live()) deps.theme.setTokens(plugin.id, tokens === null ? null : clean);
-      };
-    }
-    host.theme = Object.freeze(theme);
-  }
-
-  if (has("commands")) {
-    const commands: PapoteCommands = {
-      list: () => (ended ? [] : deps.commands.list()),
-    };
-    if (writes("commands")) {
-      commands.add = (command: PapoteCommand) => {
-        if (!isRecord(command)) throw new TypeError("commands.add: give { id, title, run }.");
-        const { id, title, keys, run } = command as Partial<PapoteCommand>;
-        if (typeof id !== "string" || !COMMAND_ID.test(id)) throw new TypeError("commands.add: id must be letters, digits, _, - and ., at most 64.");
-        if (typeof title !== "string" || title.trim() === "") throw new TypeError("commands.add: give a title.");
-        if (typeof run !== "function") throw new TypeError("commands.add: give a run function.");
-        if (keys !== undefined && !(Array.isArray(keys) && keys.every((k) => typeof k === "string"))) throw new TypeError("commands.add: keys must be a list of keys.");
-        if (!live()) return;
-        deps.commands.add(plugin.id, plugin.name, { id, title, keys: keys ?? [], run: () => { if (!ended) guard(() => run.call(command)); } });
-      };
-      commands.remove = (id) => {
-        if (live() && typeof id === "string") deps.commands.remove(plugin.id, id);
-      };
-    }
-    host.commands = Object.freeze(commands);
-  }
+  if (has("navigation")) host.navigation = navigationApi(context, writes("navigation"));
+  if (has("workspaces")) host.workspaces = workspacesApi(context, writes("workspaces"));
+  if (has("tabs")) host.tabs = tabsApi(context, writes("tabs"));
+  if (has("conversations")) host.conversations = conversationsApi(context, writes("conversations"));
+  if (has("theme")) host.theme = themeApi(context, writes("theme"));
+  if (has("commands")) host.commands = commandsApi(context, writes("commands"));
 
   const dispose = () => {
     if (ended) return;
     ended = true;
-    for (const stop of [...stops]) stop();
+    for (const stop of stops) stop();
     stops.clear();
     if (writes("theme")) deps.theme.setTokens(plugin.id, null);
     if (writes("commands")) deps.commands.removeAll(plugin.id);

@@ -18,6 +18,13 @@ export const DEBOUNCE_MS = 300;
 /** The workspace folder as a watched path: the plugin's first granted folder itself. */
 export const ROOT = ".";
 
+/** `path` without the `/` or `\` that end it. */
+function withoutTrailingSlashes(path: string): string {
+  let end = path.length;
+  while (end > 0 && (path[end - 1] === "/" || path[end - 1] === "\\")) end--;
+  return path.slice(0, end);
+}
+
 export interface TreeWatchHooks {
   /** Watches `paths` under one id, replacing what it watched; rejects when the server refuses. */
   watch(paths: string[], onChange: (changed: string[]) => void): Promise<unknown>;
@@ -84,8 +91,8 @@ export class TreeWatch {
   /** The server told `changed`: gathered, then told the Explorer once. */
   private noticed(changed: readonly string[]): void {
     for (const p of changed) {
-      const dir = p.replace(/[/\\]+$/, "");
-      this.pending.add(dir === ROOT || dir === "" ? "" : dir.replace(/\\/g, "/"));
+      const dir = withoutTrailingSlashes(p);
+      this.pending.add(dir === ROOT || dir === "" ? "" : dir.replaceAll("\\", "/"));
     }
     if (this.pending.size === 0 || this.timer !== null) return;
     this.timer = this.hooks.schedule(() => {

@@ -48,6 +48,17 @@ function rangeStart(sel: Selection, p: Gesture, rows: readonly TreeRow[], at: nu
   return p.anchor !== undefined && Number.isInteger(p.anchor) && rows[p.anchor] !== undefined ? p.anchor : at;
 }
 
+/** The selection after a Shift gesture `p` on the row at `at`: the files from the anchor to it (added to the selection with `ctrl`). */
+function afterRange(sel: Selection, p: Gesture, rows: readonly TreeRow[], at: number, ctrl: boolean): Selected {
+  const row = rows[at] as TreeRow;
+  const from = rangeStart(sel, p, rows, at);
+  const between = rows.slice(Math.min(from, at), Math.max(from, at) + 1).filter((r) => r.kind === "file").map((r) => r.key);
+  // A click on a folder means the folder: all of it. Arrowing onto one does not.
+  const whole = row.kind !== "file" && p.via === "click";
+  const taken = whole ? union(between, filesUnder(row)) : between;
+  return { keys: ctrl ? union(sel.keys, taken) : taken, anchor: rows[from]?.key ?? row.key, show: whole ? keysToShow(row) : [] };
+}
+
 /** The selection after the gesture `p` on a row of `rows`; a row that is not there changes nothing. */
 export function afterSelect(sel: Selection, p: Gesture, rows: readonly TreeRow[]): Selected {
   const at = rows.findIndex((r) => r.key === p.key);
@@ -55,14 +66,7 @@ export function afterSelect(sel: Selection, p: Gesture, rows: readonly TreeRow[]
   if (row === undefined) return { keys: [...sel.keys], anchor: sel.anchor, show: [] };
   const under = filesUnder(row);
   const ctrl = p.mods.ctrl === true;
-  if (p.mods.shift === true) {
-    const from = rangeStart(sel, p, rows, at);
-    const between = rows.slice(Math.min(from, at), Math.max(from, at) + 1).filter((r) => r.kind === "file").map((r) => r.key);
-    // A click on a folder means the folder: all of it. Arrowing onto one does not.
-    const whole = row.kind !== "file" && p.via === "click";
-    const taken = whole ? union(between, under) : between;
-    return { keys: ctrl ? union(sel.keys, taken) : taken, anchor: rows[from]?.key ?? row.key, show: whole ? keysToShow(row) : [] };
-  }
+  if (p.mods.shift === true) return afterRange(sel, p, rows, at, ctrl);
   if (ctrl) {
     const all = under.every((k) => sel.keys.includes(k));
     if (all) return { keys: sel.keys.filter((k) => !under.includes(k)), anchor: row.key, show: [] };

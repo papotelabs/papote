@@ -103,7 +103,7 @@ export class LogStore {
       return gone(workspace, plugin);
     };
     for (const [key, entry] of this.logs) if (entry.emit === null && isGone(key)) this.logs.delete(key);
-    for (const key of [...this.waiting.keys()]) if (isGone(key)) this.waiting.delete(key);
+    for (const key of this.waiting.keys()) if (isGone(key)) this.waiting.delete(key);
   }
 
   /** Past {@link LOGS_KEPT} logs, the empty ones no node shows are forgotten, the longest idle first. */

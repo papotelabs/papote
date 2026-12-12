@@ -102,7 +102,7 @@ export function pastePlan(text: string, opts: { bracketed: boolean; warn: boolea
   if (size > max) return { kind: "refuse", bytes: size };
   const clean = pasteText(text);
   if (clean === "") return { kind: "empty" };
-  const body = clean.replace(/\n/g, "\r");
+  const body = clean.replaceAll("\n", "\r");
   if (opts.bracketed) return { kind: "send", data: textBytes(BRACKET_OPEN + body + BRACKET_CLOSE) };
   const data = textBytes(body);
   if (!opts.warn || !clean.includes("\n")) return { kind: "send", data };

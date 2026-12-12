@@ -8,8 +8,8 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 /** The modules a file imports: `import`/`export … from`, a bare `import "x"`, and `import("x")` types; never text in a string. */
 const SPECIFIERS = [
-  /^\s*(?:import|export)\s[^"';]*?\bfrom\s*["']([^"'\s]+)["']/gm,
-  /^\s*import\s*["']([^"'\s]+)["']/gm,
+  /^[ \t]*(?:import|export)\b[^"';]*?\bfrom\s*["']([^"'\s]+)["']/gm,
+  /^[ \t]*import\s*["']([^"'\s]+)["']/gm,
   /\bimport\(\s*["']([^"'\s]+)["']\s*\)/g,
 ];
 
@@ -28,6 +28,19 @@ function packageOf(specifier) {
   return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
 }
 
+/** What is wrong with one import of `file` (named `name` in messages), or null. */
+function importProblem(specifier, file, name, root, declared) {
+  if (!specifier.startsWith(".")) {
+    const undeclared = !specifier.startsWith("node:") && !declared.includes(packageOf(specifier));
+    return undeclared ? `${name}: imports ${specifier}, which the package does not declare` : null;
+  }
+  const target = resolve(dirname(file), specifier);
+  if (target !== root && !target.startsWith(root + sep)) return `${name}: imports ${specifier}, outside dist/`;
+  if (!specifier.endsWith(".js")) return `${name}: imports ${specifier} without its .js`;
+  if (![target, target.replace(/\.js$/, ".d.ts")].some((t) => existsSync(t))) return `${name}: imports ${specifier}, which is not in dist/`;
+  return null;
+}
+
 /**
  * The problems of `dist`, one line each (empty: none). `declared`: the packages a bare import may
  * name (the package's dependencies and peerDependencies); `node:` built-ins are always allowed.
@@ -39,14 +52,8 @@ export function distProblems(dist, declared = []) {
     if (!file.endsWith(".js") && !file.endsWith(".d.ts")) continue;
     const name = relative(root, file).split(sep).join("/");
     for (const specifier of specifiersOf(readFileSync(file, "utf8"))) {
-      if (!specifier.startsWith(".")) {
-        if (!specifier.startsWith("node:") && !declared.includes(packageOf(specifier))) problems.push(`${name}: imports ${specifier}, which the package does not declare`);
-        continue;
-      }
-      const target = resolve(dirname(file), specifier);
-      if (target !== root && !target.startsWith(root + sep)) problems.push(`${name}: imports ${specifier}, outside dist/`);
-      else if (!specifier.endsWith(".js")) problems.push(`${name}: imports ${specifier} without its .js`);
-      else if (![target, target.replace(/\.js$/, ".d.ts")].some((t) => existsSync(t))) problems.push(`${name}: imports ${specifier}, which is not in dist/`);
+      const problem = importProblem(specifier, file, name, root, declared);
+      if (problem !== null) problems.push(problem);
     }
   }
   return problems;

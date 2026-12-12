@@ -39,6 +39,10 @@ export const RemoteImage: Part = (props) => {
   const [url, setUrl] = createSignal<string | null>(null);
   const [drawn, setDrawn] = createSignal(false);
   const [failure, setFailure] = createSignal<Failure | null>(null);
+  const phase = () => {
+    if (failure()) return "failed";
+    return drawn() ? "ready" : "loading";
+  };
   /** The handler and args the image shown came from: a new `rev` of them keeps it until the next one comes. */
   let shownPlace: string | null = null;
   let size: Size | null = null;
@@ -97,7 +101,7 @@ export const RemoteImage: Part = (props) => {
       data-node={id()}
       data-fit={fit()}
       data-backdrop={backdrop()}
-      data-phase={failure() ? "failed" : drawn() ? "ready" : "loading"}
+      data-phase={phase()}
     >
       <Switch>
         <Match when={failure()}>

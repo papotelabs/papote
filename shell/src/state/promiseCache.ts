@@ -58,7 +58,7 @@ export function createPromiseCache<T>(options: PromiseCacheOptions<T> = {}): Pro
       return loading;
     },
     forget(matches) {
-      for (const key of [...entries.keys()]) if (matches(key)) entries.delete(key);
+      for (const key of new Set(entries.keys())) if (matches(key)) entries.delete(key);
     },
     clear() {
       entries.clear();
