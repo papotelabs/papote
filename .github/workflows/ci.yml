@@ -125,7 +125,11 @@ jobs:
       - name: pnpm install
         run: pnpm install --frozen-lockfile
 
-      # The shell reads @papote/plugin from its source and bindings/ as committed: nothing to build.
+      # The shell reads @papote/plugin's root from its source, but its subpaths (`/page`, `/view`)
+      # through the package's exports, which point at dist/: build it first.
+      - name: Build @papote/plugin
+        run: pnpm --filter @papote/plugin run build
+
       - name: Typecheck
         working-directory: shell
         run: pnpm typecheck

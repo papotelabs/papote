@@ -210,14 +210,8 @@ impl DockerPlugin {
     fn start_scan(&mut self, program: &str, params: &Value) -> Result<Value, String> {
         let ScanArgs { project, seconds } = args(params)?;
         let seconds = seconds.unwrap_or_else(|| self.setting("scanSeconds", 20, 5, 120)).min(600);
-        let image = self
-            .settings
-            .get("helperImage")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|image| !image.is_empty())
-            .unwrap_or(image::DEFAULT)
-            .to_owned();
+        let image =
+            self.settings.get("helperImage").and_then(Value::as_str).map(str::trim).filter(|image| !image.is_empty()).unwrap_or(image::DEFAULT).to_owned();
         if !image::is_reference(&image) {
             return Err(format!(
                 "the setting helperImage ({image:?}) is not an image reference such as {}: fix it in the Docker plugin's settings",
