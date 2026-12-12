@@ -44,7 +44,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # rustup reads rust-toolchain.toml (1.89.0 with rustfmt and clippy). wasm32-wasip2 builds
       # the demo plugin's backend, which papote-server's and papote-plugin-host's tests run.
@@ -56,14 +56,14 @@ jobs:
           rustup show active-toolchain
           cargo --version
 
-      - uses: pnpm/action-setup@v4 # the version is package.json's packageManager
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0; the pnpm version is package.json's packageManager
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22 # engines.node: >=22.6
           cache: pnpm
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: . -> ../papote-target
           # Pull requests read main's cache and never write their own (the repository's quota).
@@ -113,11 +113,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -147,7 +147,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install the Rust toolchain
         run: |
@@ -175,16 +175,16 @@ jobs:
           echo "::error::clang not found: the Monitor backend's ring dependency needs clang and llvm-ar to build for wasm32-wasip2"
           exit 1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
 
       # Each backend is a workspace of its own; all build into one folder. The demo's stands for
       # them, and the key follows every backend's lockfile.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: plugins/demo/backend -> ../../../../papote-target/plugins
           key: ${{ hashFiles('plugins/*/backend/Cargo.lock', 'plugins/shared/*/Cargo.lock') }}

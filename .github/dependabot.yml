@@ -1,5 +1,8 @@
 version: 2
 updates:
+  # cooldown: wait a week after a release before proposing it, so a hijacked version is
+  # usually caught and yanked first (pnpm-workspace.yaml's minimumReleaseAge does the same
+  # for installs).
   - package-ecosystem: cargo
     directories:
       - "/"
@@ -7,13 +10,20 @@ updates:
       - "/plugins/shared/*"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
   - package-ecosystem: npm
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
+  # The workflows pin actions to commit SHAs; Dependabot updates the SHA and its version comment.
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
