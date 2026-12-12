@@ -3065,6 +3065,51 @@
       "page": "wiki/project/todo-before-beta-testing.md"
     },
     {
+      "id": "1dd91b7b-12fc-40a0-ac9d-9eefddeca47a",
+      "name": "CI pipeline",
+      "description": "The GitHub Actions workflows (CI on Windows, CLA, and the CodeQL, SonarQube Cloud and Security scans that run only once the repository is public) and Dependabot: what each job checks, caching, action pinning, how to reproduce CI locally, the setup left on GitHub, and the status of the first runs.",
+      "dir": "Project",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-12: write a wiki page about the CI pipeline; Dependabot grouped after about twenty single-dependency pull requests used up December's free private-repository minutes (about 1,180 Windows and 100 Linux minutes)."
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/ci.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/cla.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/codeql.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/sonar.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/security.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/dependabot.yml"
+        },
+        {
+          "kind": "file",
+          "path": "CONTRIBUTING.md"
+        },
+        {
+          "kind": "file",
+          "path": "sonar-project.properties"
+        }
+      ],
+      "page": "wiki/project/ci-pipeline.md"
+    },
+    {
       "id": "82fa28c9-a7be-472c-a417-064c427a566f",
       "name": "Terminal plugin",
       "description": "The Terminal plugin (design, not built): several shell sessions of different kinds in a Terminal tab, the shells found on the machine, the PTY as a core host capability, MCP tools that let agents open, type into and read sessions, the person's control over them, Dashboard and Files integration, the `terminal.operator` agent, the build order and the open questions.",

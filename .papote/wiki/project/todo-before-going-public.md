@@ -21,11 +21,13 @@ What must be done before the repository (`github.com/papotelabs/papote`) and the
 - `README.md`: add a screenshot, install, build from source and the state of the project.
 - `CONTRIBUTING.md`: settle and write the commit convention; state the supported OSes.
 - Plugins' changelogs: align Dashboard's, Demo's and Files' on Keep a Changelog and add the missing ones, or drop them for the root `CHANGELOG.md`.
-- GitHub settings: labels (the issue templates use `bug` and `enhancement`), branch protection on `main` with the CI checks "Rust (windows-latest)", "Shell (windows-latest)" and "Plugins (windows-latest)" required, Dependabot alerts on (`.github/dependabot.yml` exists), private vulnerability reporting on (`SECURITY.md` and the issue template link rely on it). If the organisation requires actions pinned by commit SHA, pin those in `.github/workflows/ci.yml`.
+- GitHub settings: labels (the issue templates use `bug` and `enhancement`), branch protection on `main` with the CI checks "Rust (windows-latest)", "Shell (windows-latest)" and "Plugins (windows-latest)" required, Dependabot alerts on (`.github/dependabot.yml` exists), private vulnerability reporting on (`SECURITY.md` and the issue template link rely on it).
 
 ## CI
 
-- Run `.github/workflows/ci.yml` on GitHub once pushed and fix what fails: it was only checked locally, where tests needing `cmd`, `powershell` or a loopback server could not run, nor the Monitor plugin's wasm build (needs `clang`, which the Windows runner has).
+What the workflows run, and the setup left on GitHub once public: [[CI pipeline]].
+
+- See a green run of `.github/workflows/ci.yml` on GitHub: the first runs failed on three bugs, fixed in `921ef46a` (`permissions.md` checked out with CRLF, the shell typecheck needing `@papote/plugin`'s `dist/`, the Docker backend not `cargo fmt`-ed), which have not run yet: Actions are blocked by the spent free minutes until 2027-01-01 or until the repository is public ([[CI pipeline#Status]]).
 - Decide the OSes the release supports and add them to the workflow's `os` list.
 
 ## Release builds

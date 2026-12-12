@@ -55,7 +55,7 @@ Run these before opening a pull request.
 
 A plugin's `pnpm test` runs vitest, then `cargo fmt --check` and `cargo test` on its backend; its `pnpm lint` runs `cargo clippy ... -- -D warnings` on the backend (see for example `plugins/git/package.json`). `cargo test` also regenerates the TypeScript types in `bindings/` (ts-rs, `TS_RS_EXPORT_DIR` in `.cargo/config.toml`): commit them with the change that alters the Rust types.
 
-There is no CI workflow in the repository yet apart from the CLA check. The `-D warnings` flag on the workspace-level `cargo clippy` is the convention of the plugin backends and the design's planned CI; it is not set in a config file.
+CI (`.github/workflows/ci.yml`) runs these checks on every pull request, on Windows: the jobs "Rust", "Shell" and "Plugins" must pass before a merge. It runs the workspace-level `cargo clippy` with `-D warnings`, so a warning fails it; the flag is not set in a config file. The [CI pipeline](.papote/wiki/project/ci-pipeline.md) page describes every workflow.
 
 ## Rules the design sets
 
