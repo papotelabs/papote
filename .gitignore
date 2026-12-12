@@ -47,7 +47,8 @@ coverage/
 .aide/
 
 # README screenshots, kept local for now
-docs/images/
+docs/images/*
+!docs/images/docker-setup.gif
 
 # Local scratch work
 /tmp/
