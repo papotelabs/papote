@@ -42,6 +42,7 @@ pub(crate) fn capture_cursor_monitor() -> Result<Shot, CaptureFailure> {
 
 /// A PNG of `bgra` pixels (GDI's byte order, rows from the top), `width` by `height`. Opaque:
 /// GDI's fourth byte is not an alpha channel and is dropped.
+#[cfg(any(windows, test))]
 pub(crate) fn encode_png(width: u32, height: u32, bgra: &[u8]) -> Result<Vec<u8>, CaptureFailure> {
     let rgb: Vec<u8> = bgra
         .chunks_exact(4)

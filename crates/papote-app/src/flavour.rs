@@ -69,6 +69,7 @@ impl Flavour {
     /// The AppUserModelID the process takes, when it must set one: a release keeps the one its
     /// Start-menu shortcut gives it (the installer's, the identifier); a dev build takes its own,
     /// so the taskbar does not group its window under the installed Papote's button.
+    #[cfg(any(windows, test))]
     pub(crate) const fn app_user_model_id(self) -> Option<&'static str> {
         match self {
             Flavour::Release => None,

@@ -61,7 +61,7 @@ export function signInErrorText(error: unknown, words: SignInWords, messageOf: (
 
 /** Whether the view moved on from where the sign-in started: its status or time of check changed. */
 export function signInEnded(from: NonNullable<SignInEntry["from"]>, view: McpLinkView | undefined): boolean {
-  return view?.status.state !== from.state || view?.checkedAt !== from.checkedAt;
+  return view?.status.state !== from.state || view.checkedAt !== from.checkedAt;
 }
 
 export function createSignInFlow(deps: SignInDeps) {

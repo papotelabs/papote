@@ -209,6 +209,17 @@ async fn wsl_shows_nothing_in_front_its_helpers_are_not_programs() {
         eprintln!("WSL is not installed: skipped");
         return;
     }
+    // GitHub's Windows runners have wsl.exe but no distribution: it exits at once, closing the pipe.
+    let has_distribution = std::process::Command::new(&wsl)
+        .args(["--list", "--quiet"])
+        .output()
+        .is_ok_and(|out| {
+            out.status.success() && out.stdout.iter().any(|b| b.is_ascii_alphanumeric())
+        });
+    if !has_distribution {
+        eprintln!("WSL has no distribution: skipped");
+        return;
+    }
     let (pty, mut input, _counting) = start(&Spec::new(&wsl)).await;
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert_eq!(

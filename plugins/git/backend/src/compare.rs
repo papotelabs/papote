@@ -136,11 +136,7 @@ fn diff_base(whitespace: Whitespace) -> Vec<&'static str> {
 }
 
 /// Both sides of a comparison resolved, or the state answer for the one that is not.
-fn resolve_sides(
-    git: &mut Git,
-    base: &str,
-    head: &str,
-) -> Result<Result<Vec<(String, Resolved)>, Value>, String> {
+fn resolve_sides(git: &mut Git, base: &str, head: &str) -> Result<Result<Vec<(String, Resolved)>, Value>, String> {
     let mut sides = Vec::new();
     for (which, given) in [("base", base), ("head", head)] {
         let name = match ref_name(given) {
