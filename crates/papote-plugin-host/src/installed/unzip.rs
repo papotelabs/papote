@@ -42,7 +42,7 @@ pub(crate) fn unzip(zip: &Path, to: &Path, limits: Limits) -> Result<(), Package
     let mut left = limits.bytes;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(bad_zip)?;
-        let name = entry.name().to_owned();
+        let name = entry.name().map_err(bad_zip)?.into_owned();
         if is_finder_litter(&name) {
             continue;
         }
