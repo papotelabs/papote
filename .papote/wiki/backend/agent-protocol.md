@@ -1,6 +1,6 @@
 # Agent protocol
 
-How agents run and talk to Papote, so a plugin's agent and the Assistant behave alike. What agents are: [[Conversations and agents]]. How they address the person: [[Agent–user interaction]]. Open points: [[Open questions]].
+How agents run and talk to Papote, so a plugin's agent and the Assistant behave alike. What agents are: [[Conversations and agents]]. How they address the person: [[Agent–user interaction]]. Open points: [[Roadmap]], section 10.
 
 ## One layer over every provider
 The protocol erases the differences between providers and models; the person picks a provider for cost or quality, not for its extra features.

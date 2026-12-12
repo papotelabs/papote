@@ -510,67 +510,6 @@
       "page": "wiki/interface/frontend-performance-principles.md"
     },
     {
-      "id": "06d3cebd-e458-4f38-926f-700f88c70fbf",
-      "name": "Open questions",
-      "description": "Questions about Papote that nobody has settled yet, grouped by topic and each linking the page it concerns. Planned work is on the Roadmap, not here.",
-      "dir": "Project",
-      "sources": [
-        {
-          "kind": "file",
-          "path": ".papote/wiki/overview.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/interface/app-shell-and-workspace.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/interface/conversations-and-agents.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/backend/providers.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/interface/customisation.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/backend/backend-design.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/interface/agent-user-interaction.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/interface/url-format.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/backend/updates-and-distribution.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/interface/frontend-performance-principles.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/plugin-system/plugin-anatomy.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/design-principles.md"
-        }
-      ],
-      "page": "wiki/project/open-questions.md"
-    },
-    {
       "id": "b1858409-3aba-4086-aeb7-26ef937937e4",
       "name": "Secrets",
       "description": "How Papote keeps provider keys, connector credentials and plugin secrets: one encrypted file with its key in the OS vault or under a master password, plugins declaring the secrets they use, the runner resolving references, and the shell's Settings › Secrets, unlock prompt and secret card.",
@@ -977,10 +916,6 @@
         {
           "kind": "file",
           "path": ".papote/wiki/project/mvp-scope.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/project/open-questions.md"
         }
       ],
       "page": "wiki/backend/token-savings.md"
@@ -1516,10 +1451,6 @@
         {
           "kind": "file",
           "path": ".papote/wiki/backend/core-tools-and-cards.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/project/open-questions.md"
         },
         {
           "kind": "file",
@@ -2387,10 +2318,6 @@
         },
         {
           "kind": "file",
-          "path": ".papote/wiki/project/open-questions.md"
-        },
-        {
-          "kind": "file",
           "path": ".papote/wiki/security/secrets.md"
         },
         {
@@ -3077,10 +3004,6 @@
           "path": ".papote/wiki/project/mvp-build-log.md"
         },
         {
-          "kind": "file",
-          "path": ".papote/wiki/project/open-questions.md"
-        },
-        {
           "kind": "text",
           "text": "Person, 2026-12-01: redo the slice; everything not necessary for a first release moves to a roadmap page; keep unfinished features, security, performance and housekeeping in the release. Plugins in the release: Files, Git, Wiki, Claude; Diagrams, Mockups, Screenshot, Dashboard, Browser, Security; Rust, TypeScript, Docker. Runner: top of the roadmap."
         },
@@ -3104,10 +3027,6 @@
         {
           "kind": "file",
           "path": ".papote/wiki/project/mvp-scope.md"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/wiki/project/open-questions.md"
         },
         {
           "kind": "file",
@@ -3311,35 +3230,6 @@
         }
       ],
       "page": "wiki/plugins/monitor-plugin.md"
-    },
-    {
-      "id": "7cf926a9-774c-4b2f-a3af-c2f008dc22e1",
-      "name": "Review 2026-12-05: performance, quality and open decisions",
-      "description": "What the performance-and-security code review of 2026-12-05 left open once its security findings were fixed: performance, code quality, spec contradictions and decisions for the person, and the small gaps the fixes left, each as file:line, defect and fix.",
-      "dir": "Project",
-      "sources": [
-        {
-          "kind": "text",
-          "text": "From the review todo source of 2026-12-05 (a full performance-and-security code review of Papote by twelve reviewers, one per area; every item verified in the code at the lines given), plus two items on Windows batch files: the terminal custom-profile decision and the check of papote-process's hand-built command line."
-        },
-        {
-          "kind": "file",
-          "path": "crates/papote-process/src/windows/block.rs"
-        },
-        {
-          "kind": "file",
-          "path": "crates/papote-process/src/child.rs"
-        },
-        {
-          "kind": "file",
-          "path": "crates/papote-terminal/src/profiles/program.rs"
-        },
-        {
-          "kind": "file",
-          "path": "crates/papote-plugin-runner/src/programs_spawn_tests.rs"
-        }
-      ],
-      "page": "wiki/project/review-2026-12-05-performance-quality-and-open-decisions.md"
     },
     {
       "id": "c50af8c4-11a3-4fec-8746-140674bbae46",
@@ -3632,23 +3522,6 @@
         }
       ],
       "page": "wiki/backend/external-mcp-servers.md"
-    },
-    {
-      "id": "6c22e55e-d263-4761-a761-25b7cb2c4b78",
-      "name": "Review 2026-12-07: open points",
-      "description": "What the full code review of 2026-12-07 and its fixes left for the person to decide or finish, by area, each with why it was not done and where.",
-      "dir": "Project",
-      "sources": [
-        {
-          "kind": "file",
-          "path": "tmp/review/README.md"
-        },
-        {
-          "kind": "file",
-          "path": "tmp/review/OPEN-raw.md"
-        }
-      ],
-      "page": "wiki/project/review-2026-12-07-open-points.md"
     },
     {
       "id": "141443d2-1a61-4128-a021-3e95fe8506ca",

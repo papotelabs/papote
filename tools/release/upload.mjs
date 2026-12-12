@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fail } from "../release-common/common.mjs";
 import { METADATA_ORDER, fetchBytes, sha256, syncTimestamp } from "./metadata.mjs";
+import { server } from "./paths.mjs";
 import { writeTar } from "./tar.mjs";
 
 /** The staging folder inside the served one: same filesystem, so `mv` is a rename. */
@@ -132,7 +133,7 @@ function sshOutput(host, command) {
  * @param {import("./paths.mjs").Settings} s @param {string[]} names @param {string | null} serverTimestamp
  */
 async function send(s, names, serverTimestamp) {
-  const child = spawn("ssh", [s.host, applyScript(s.remoteDir, names, serverTimestamp)], { stdio: ["pipe", "inherit", "inherit"] });
+  const child = spawn("ssh", [server(s), applyScript(s.remoteDir, names, serverTimestamp)], { stdio: ["pipe", "inherit", "inherit"] });
   const exited = new Promise((resolve, reject) => {
     child.on("error", reject);
     child.on("close", resolve);
@@ -174,9 +175,10 @@ async function confirm(repoDir, bases) {
  * @param {import("./paths.mjs").Settings} s @param {string[]} bases The release addresses.
  */
 export async function upload(s, bases) {
+  const host = server(s);
   const serverTimestamp = (await syncTimestamp(s.repoDir, bases[0])) ?? null;
-  console.log(`Listing ${s.host}:${s.remoteDir} …`);
-  const remote = parseListing(sshOutput(s.host, listCommand(s.remoteDir)));
+  console.log(`Listing ${host}:${s.remoteDir} …`);
+  const remote = parseListing(sshOutput(host, listCommand(s.remoteDir)));
   const { send: names, extra } = uploadPlan(localFiles(s.repoDir), remote);
   for (const n of extra) console.warn(`warning: only the server has ${n} (left in place)`);
   if (names.length === 0) {

@@ -15,7 +15,7 @@ import { samePublicKey, verifyMinisign } from "../release-common/keys.mjs";
 import { tauriCli } from "../release-common/tauri-build.mjs";
 import { checkUpdateKey } from "./build.mjs";
 import { askHidden, updateKeyPassword } from "./password.mjs";
-import { DEFAULT_KEYS, releaseRepositories, settings, tufKeys, updateKey } from "./paths.mjs";
+import { releaseRepositories, server, settings, tufKeys, updateKey } from "./paths.mjs";
 import { packageOf, publishState } from "./release.mjs";
 import { compareVersions, roleLines, statusLines } from "./status.mjs";
 
@@ -29,12 +29,15 @@ async function inTemp(use) {
   }
 }
 
-test("settings default to the local folder, the keys' folder and ovh", () => {
+test("settings default to the local folder, and to no keys' folder or server", () => {
   const s = settings([], { LOCALAPPDATA: "C:\\L" });
   assert.equal(s.root, path.resolve("C:\\L\\papote-release"));
   assert.equal(s.repoDir, path.join(s.root, "repo"));
-  assert.equal(s.keysDir, path.resolve(DEFAULT_KEYS));
-  assert.equal(s.host, "ovh");
+  assert.equal(s.keysDir, null);
+  assert.equal(s.host, null);
+  assert.throws(() => server(s), /set PAPOTE_RELEASE_SSH/);
+  assert.throws(() => tufKeys(s, {}), /no keys' folder: set PAPOTE_TUF_ROOT_KEY or --keys <dir>/);
+  assert.throws(() => updateKey(s, {}), /no keys' folder: set TAURI_SIGNING_PRIVATE_KEY/);
   assert.equal(s.remoteDir, "/var/www/releases");
   const o = settings(["--keys", "D:\\k"], { PAPOTE_RELEASE_DIR: "D:\\r", PAPOTE_RELEASE_SSH: "me@vps", PAPOTE_RELEASE_REMOTE_DIR: "/srv/rel/" });
   assert.deepEqual([o.root, o.keysDir, o.host, o.remoteDir], [path.resolve("D:\\r"), path.resolve("D:\\k"), "me@vps", "/srv/rel"]);

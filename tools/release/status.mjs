@@ -52,7 +52,11 @@ export function compareVersions(a, b) {
  * @param {import("./paths.mjs").Settings} s @param {Date} now
  */
 export function statusLines(s, now) {
-  const out = [`Release folder: ${s.root}`, `Keys folder:    ${s.keysDir}`, `Server:         ${s.host}:${s.remoteDir}`];
+  const out = [
+    `Release folder: ${s.root}`,
+    `Keys folder:    ${s.keysDir ?? "(not set: PAPOTE_RELEASE_KEYS or --keys <dir>)"}`,
+    `Server:         ${s.host === null ? "(not set: PAPOTE_RELEASE_SSH)" : `${s.host}:${s.remoteDir}`}`,
+  ];
   if (!hasRepository(s)) {
     out.push(`No release repository in ${s.repoDir}: run \`node tools/release/release.mjs init\`.`);
     return out;

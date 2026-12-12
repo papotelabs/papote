@@ -2,7 +2,7 @@
 
 Builds, signs, publishes and uploads a Papote release to the release repository served at
 `https://papotelabs.com/releases` and `https://51.79.72.130/releases` (one folder,
-`/var/www/releases` on the OVH VPS, served by Caddy). The design is
+`/var/www/releases` on the release server, served by Caddy). The design is
 `.papote/wiki/backend/updates-and-distribution.md` (Artifact server, Publishing, Papote updates, Keys:
 rotation and loss). `tools/release-test/` is the same path on `localhost`, with test keys.
 
@@ -30,7 +30,7 @@ published, `upload` sends only what differs.
 
 | What | Default | Override |
 |---|---|---|
-| Keys folder | `C:\projects\keys\release\` | `--keys <dir>` or `PAPOTE_RELEASE_KEYS` |
+| Keys folder | none: the commands that sign refuse without one | `--keys <dir>` or `PAPOTE_RELEASE_KEYS` |
 | Update key (minisign) | `<keys>\papote-update.key`, `.pub` beside it | `TAURI_SIGNING_PRIVATE_KEY` (a **path**), `PAPOTE_UPDATE_PUBKEY` |
 | TUF keys, one per role | `<keys>\tuf-root.der`, `tuf-targets.der`, `tuf-snapshot.der`, `tuf-timestamp.der` | `PAPOTE_TUF_ROOT_KEY`, `…_TARGETS_KEY`, `…_SNAPSHOT_KEY`, `…_TIMESTAMP_KEY` |
 | Update key's password | asked, hidden | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
@@ -39,7 +39,7 @@ published, `upload` sends only what differs.
 | … signed installers | `installers\Papote_<v>_x64-setup.exe` and `.sig` | |
 | … plugin packages | `plugins\<papote version>\<id>-<version>.zip` (the 16 the build carried) | |
 | … build records | `installers\build-<v>.json`: the commit built, when, and the sha256 of the installer, its `.sig` and each package | |
-| Server | `ssh ovh`, folder `/var/www/releases` | `PAPOTE_RELEASE_SSH`, `PAPOTE_RELEASE_REMOTE_DIR` |
+| Server | no host: `upload` and `server-setup` refuse without one; folder `/var/www/releases` | `PAPOTE_RELEASE_SSH` (an ssh host, `<host>` below), `PAPOTE_RELEASE_REMOTE_DIR` |
 | Release addresses | `crates/release-repositories.json`; the feed uses the first | edit that file (it is compiled in) |
 
 A key inside the checkout or the repository is refused. `papote-publish` is built by cargo in
@@ -55,10 +55,11 @@ A key inside the checkout or the repository is refused. `papote-publish` is buil
    Keys: rotation and loss). Write down who holds the root key. In PowerShell:
 
    ```powershell
-   New-Item -ItemType Directory -Force C:\projects\keys\release
-   pnpm --dir shell tauri signer generate -w C:\projects\keys\release\papote-update.key
+   $keys = "<a folder outside the checkout>"
+   New-Item -ItemType Directory -Force $keys
+   pnpm --dir shell tauri signer generate -w "$keys\papote-update.key"
    foreach ($r in "root","targets","snapshot","timestamp") {
-     openssl genpkey -algorithm ed25519 -outform DER -out "C:\projects\keys\release\tuf-$r.der" }
+     openssl genpkey -algorithm ed25519 -outform DER -out "$keys\tuf-$r.der" }
    ```
 
    `signer generate` asks for a password. Git Bash cannot answer that prompt: use PowerShell.
@@ -67,8 +68,8 @@ A key inside the checkout or the repository is refused. `papote-publish` is buil
 3. **Build tools**: `pnpm install --frozen-lockfile` at the root (`build` runs it again first),
    Rust with the `wasm32-wasip2` target (for the plugins), and Node 22. `cargo`, `pnpm` and `git`
    must be on `PATH`: the scripts look for them there only, never in the checkout.
-4. **The server**: Caddy serves `/var/www/releases` at both addresses; the user `ssh ovh` logs in
-   as can write that folder; `ssh ovh true` works from Git Bash without a question.
+4. **The server**: Caddy serves `/var/www/releases` at both addresses; the user `ssh <host>` logs in
+   as can write that folder; `ssh <host> true` works from Git Bash without a question.
 5. **The repository**, once:
 
    ```bash
@@ -203,7 +204,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    wrote it, or the server has metadata the PC lacks. A 404 means nothing
    has been uploaded yet. When the server cannot be reached, `publish` and `refresh` refuse unless
    you pass `--offline`.
-2. `ssh ovh` lists `/var/www/releases` with `sha256sum`. Only files that differ are sent.
+2. `ssh <host>` lists `/var/www/releases` with `sha256sum`. Only files that differ are sent.
 3. One tar stream goes over ssh into `/var/www/releases/.upload/`. It is written by Node, so no
    rsync is needed and Git Bash's tar is not used.
 4. Each file is moved into place with `mv`, which is a rename on the same filesystem, so a client
@@ -304,7 +305,7 @@ takes about 15 minutes, most of it the build; a re-run builds only what changed.
 `crates/papote-artifacts` changes, so the server signs as your PC does. `--keep-key` updates the
 rest and leaves the key already on the server.
 
-What it does on the server (`ssh ovh`, as `ubuntu` with sudo):
+What it does on the server (`ssh <host>`, as `ubuntu` with sudo):
 
 1. Installs `build-essential cmake pkg-config curl` when missing, and rustup for `ubuntu` with the
    workspace's Rust (`rust-version` in `Cargo.toml`).
@@ -331,8 +332,8 @@ What it does on the server (`ssh ovh`, as `ubuntu` with sudo):
 The job refuses, and writes nothing, once `snapshot.json` has expired. Its log then says which
 refresh is due, and your PC must run `refresh --only snapshot`. Its stderr warns ahead of time
 when the snapshot or targets will lapse before the new timestamp. Read its log with
-`ssh ovh 'sudo journalctl -u papote-timestamp --no-pager | tail -20'`, its next run with
-`ssh ovh 'systemctl list-timers papote-timestamp.timer'`.
+`ssh <host> 'sudo journalctl -u papote-timestamp --no-pager | tail -20'`, its next run with
+`ssh <host> 'systemctl list-timers papote-timestamp.timer'`.
 
 Your PC's next `publish`, `refresh` or `upload` adopts the job's newer timestamp (How `upload`
 works, above). `upload` moves the metadata under the job's lock, and stops if the job re-signed the
@@ -340,12 +341,12 @@ timestamp after it was read. Then run `upload` again.
 
 If `upload` then says it cannot give a file the group of `metadata`, its ssh session predates
 `ubuntu`'s joining `papote-release`. With ssh connection sharing (`ControlMaster`), close the
-shared connection with `ssh -O exit ovh`.
+shared connection with `ssh -O exit <host>`.
 
 **To stop the job and remove the key:**
 
 ```bash
-ssh ovh 'sudo systemctl disable --now papote-timestamp.timer && sudo shred -u /etc/papote-release/tuf-timestamp.der'
+ssh <host> 'sudo systemctl disable --now papote-timestamp.timer && sudo shred -u /etc/papote-release/tuf-timestamp.der'
 ```
 
 From then on, run `refresh --only timestamp` from your PC at least every 6 days. To remove the rest

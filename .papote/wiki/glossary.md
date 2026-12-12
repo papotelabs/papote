@@ -179,7 +179,7 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 
 **One (slot kind)** — A slot where one contribution is active and the person picks. See **Many**, **Chain**. [[Plugin runtime]]
 
-**Open question** — An undecided point, collected on one page. [[Open questions]]
+**Open question** — An undecided point, collected in section 10 of the roadmap. [[Roadmap]]
 
 **Origin badge** — Mark of where a plugin comes from (Papote, community, local), granted by the key that signed it. [[Plugin manifest]]
 
@@ -357,7 +357,7 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 | **DNS** | Domain Name System | DNS rebinding is a threat answered by the `Host` check. [[Threat model]] |
 | **DOM** | Document Object Model | See **Remote DOM**. |
 | **GC** | Garbage collection | Why per-worker memory cannot be measured. [[Remote rendering]] |
-| **GPU** | Graphics processing unit | Remote boxes may carry Ollama/GPU. [[Open questions]] |
+| **GPU** | Graphics processing unit | Remote boxes may carry Ollama/GPU. [[Roadmap]] |
 | **HTML** | HyperText Markup Language | Raw HTML is never drawn by the shell. [[Threat model]] |
 | **HTTP / HTTPS** | HyperText Transfer Protocol (Secure) | Provider traffic, the proxy, `https:`-only links. [[Plugin runtime]] |
 | **IDE** | Integrated development environment | The Dev workspace is an AI IDE. [[Overview]] |

@@ -175,46 +175,6 @@
       "at": "2026-11-22"
     },
     {
-      "id": "2a5d05affecc7609",
-      "path": "tools/triangle-morph/cli.js",
-      "what": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
-      "reason": "A local logo-rendering CLI that reads the shape files the developer names on its own command line or config; no other party supplies the path and it is not shipped.",
-      "by": "agent",
-      "at": "2026-11-22"
-    },
-    {
-      "id": "ebc1f9f6153bcd03",
-      "path": "tools/triangle-morph/cli.js",
-      "what": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
-      "reason": "A local logo-rendering CLI that reads the shape files the developer names on its own command line or config; no other party supplies the path and it is not shipped.",
-      "by": "agent",
-      "at": "2026-11-22"
-    },
-    {
-      "id": "9d874660b42a68df",
-      "path": "tools/triangle-morph/cli.js",
-      "what": "Semgrep Finding: javascript.lang.security.insecure-object-assign.insecure-object-assign",
-      "reason": "Object.assign merges the developer's own command-line flags into the config of a local, unshipped CLI; the values are strings, numbers or booleans, so nothing reaches a prototype.",
-      "by": "agent",
-      "at": "2026-11-22"
-    },
-    {
-      "id": "22e27d4d1c0f2b41",
-      "path": "tools/triangle-morph/mockup.js",
-      "what": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
-      "reason": "example() is only called with the literal name rooster.json, under the tool's own examples folder; no input reaches the joined path.",
-      "by": "agent",
-      "at": "2026-11-22"
-    },
-    {
-      "id": "435574cfc14ac36c",
-      "path": "tools/triangle-morph/morph.js",
-      "what": "Semgrep Finding: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
-      "reason": "attr() builds its regex only from literal attribute names (fill, d, x, r…) written in the file, in a local unshipped tool; no input reaches the pattern.",
-      "by": "agent",
-      "at": "2026-11-22"
-    },
-    {
       "id": "c780cc4178c6280d",
       "path": "pnpm-workspace.yaml",
       "what": "Semgrep Finding: package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age",

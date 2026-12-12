@@ -4,10 +4,8 @@ What must be done before the repository (`github.com/papotelabs/papote`) and the
 
 ## Licence
 
-- Have a lawyer review the Additional Use Grant in `LICENSE` and `CLA.md`, including whether "Papote Labs" (also in `NOTICE`) can be the Licensor, or the person's own name must be.
 - Once on GitHub: check the CLA workflow (`.github/workflows/cla.yml`) runs on the first outside pull request, with Actions allowed to write and the `cla-signatures` branch left unprotected.
 - Third-party notices: list the licences of every bundled dependency (choose and set up `cargo deny` or `cargo about`, and the same for npm) and ship them with the app, including axe-core (MPL-2.0, `crates/papote-browser/vendor/axe-core`), `rtk`, CodeMirror, Mermaid and Lucide icons.
-- Check the name "Papote" is free to use, and consider registering it as a trademark.
 
 ## Secrets
 
@@ -16,11 +14,7 @@ What must be done before the repository (`github.com/papotelabs/papote`) and the
 
 ## What the repository holds
 
-- Decide what of `.papote/` (wiki, design mockups, agents, instructions, runner scripts) goes public; move internal notes out.
-- If the wiki or design do not go public, change the links to `.papote/wiki/` in `SECURITY.md` and `CONTRIBUTING.md`, and to `.papote/design/` and `.papote/wiki/` in `README.md`.
-- Private paths and hosts left: `C:\projects\papote-target-agent` in `.papote/runner/runner.json`; the release tools' defaults, the ssh host `ovh` (`tools/release/paths.mjs`, its test) and `C:\projects\keys\release` and the OVH VPS in `tools/release/README.md`.
-- Un-ignore `docs/images/` in `.gitignore`, or put the README screenshots elsewhere.
-- Decide on the example plugins Demo and dice-faces (keep, clearly marked, or remove) and on `tools/release-test` and `tools/triangle-morph`.
+- Before publishing, start a fresh history (or strip it with git filter-repo): past commits hold the deleted notes, `tools/triangle-morph`, the old `C:\projects\papote-target-agent` path in `.papote/runner/runner.json` and the release tools' old private defaults.
 
 ## Community files
 
@@ -36,7 +30,6 @@ What must be done before the repository (`github.com/papotelabs/papote`) and the
 
 ## Release builds
 
-- A Windows code-signing certificate for the installers; Apple notarisation if macOS ships.
 - Keep the updater key and the TUF root keys offline, backed up in two places, with who holds them written down ([[Updates and distribution#Keys: rotation and loss]]).
 - Try the installer on a clean machine with no dev tools, including the first run with no provider ([[Providers#No AI provider found dialog]]), a real update end to end, and a `release.mjs build` after a `rotate-root` that changes a key.
 - Build the release from CI rather than the person's PC.
@@ -51,4 +44,4 @@ What must be done before the repository (`github.com/papotelabs/papote`) and the
 
 - User docs: getting started, providers and keys, workspaces, the shipped plugins.
 - Plugin author docs: the manifest, the SDK, a walkthrough from the Demo plugin ([[Plugin SDK]], [[Plugin manifest]]).
-- Decide whether this wiki is published as the design docs, and mark pages that are proposals.
+- Mark the wiki pages that are proposals (the wiki is published as the design docs, decided).

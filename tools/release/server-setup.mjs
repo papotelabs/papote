@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { checkout, fail, isFile } from "../release-common/common.mjs";
 import { fetchBytes, latestRoot, syncTimestamp } from "./metadata.mjs";
-import { requireRepository, tufKeys } from "./paths.mjs";
+import { requireRepository, server, tufKeys } from "./paths.mjs";
 import { buildScript, keyScript, prepareScript, sourcesScript, unitsScript } from "./server-units.mjs";
 import { printStatus } from "./status.mjs";
 import { writeTar } from "./tar.mjs";
@@ -129,6 +129,7 @@ async function remoteTimestamp(base) {
  */
 export async function serverSetup(s, args, env, bases) {
   requireRepository(s);
+  const host = server(s);
   const keepKey = args.includes("--keep-key");
   /** @type {{ bytes: Buffer, keyId: string } | undefined} */
   let key;
@@ -146,26 +147,26 @@ export async function serverSetup(s, args, env, bases) {
     if (!before) fail(`${bases[0]} serves no metadata/timestamp.json: run release.mjs upload first`);
     console.log(`The server's timestamp now: version ${before.version}, expires ${before.expires}.`);
 
-    console.log(`\n[1/5] Preparing ${s.host}: packages, the user papote-release, ${s.remoteDir}/metadata, Rust ${toolchain}`);
-    check(await ssh(s.host, prepareScript(s.remoteDir, toolchain)), "Preparing");
+    console.log(`\n[1/5] Preparing ${host}: packages, the user papote-release, ${s.remoteDir}/metadata, Rust ${toolchain}`);
+    check(await ssh(host, prepareScript(s.remoteDir, toolchain)), "Preparing");
 
     console.log(`\n[2/5] Sending ${names.length} source files (${label})`);
     const files = names.map((n) => ({ name: n, path: path.join(checkout, ...n.split("/")) }));
-    check(await ssh(s.host, sourcesScript(), (stdin) => writeTar(files, stdin)), "Sending the sources");
+    check(await ssh(host, sourcesScript(), (stdin) => writeTar(files, stdin)), "Sending the sources");
 
     console.log("\n[3/5] Building papote-publish on the server (about 10 minutes the first time, less after)");
-    check(await ssh(s.host, buildScript(toolchain)), "The build");
+    check(await ssh(host, buildScript(toolchain)), "The build");
 
     if (key) {
       console.log("\n[4/5] Sending the timestamp key over ssh");
       const bytes = key.bytes;
-      check(await ssh(s.host, keyScript(bytes.length), async (stdin) => void stdin.end(bytes)), "Installing the key");
+      check(await ssh(host, keyScript(bytes.length), async (stdin) => void stdin.end(bytes)), "Installing the key");
     } else {
       console.log("\n[4/5] Keeping the key already on the server (--keep-key)");
     }
 
     console.log("\n[5/5] Installing the timer and running the job once");
-    check(await ssh(s.host, unitsScript(s.remoteDir)), "The job's first run");
+    check(await ssh(host, unitsScript(s.remoteDir)), "The job's first run");
   } finally {
     key?.bytes.fill(0);
   }

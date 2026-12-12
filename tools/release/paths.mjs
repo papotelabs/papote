@@ -5,8 +5,8 @@
 //     installers/               the signed installers and their .sig, one pair per version
 //     plugins/<papote version>/ the 16 plugin packages that build carried, published by `publish`
 //     build/                    scratch (the update key's password check)
-//   PAPOTE_RELEASE_KEYS / --keys <dir>   the keys' folder; default C:\projects\keys\release
-//   PAPOTE_RELEASE_SSH          the ssh host of the server; default "ovh"
+//   PAPOTE_RELEASE_KEYS / --keys <dir>   the keys' folder; no default, needed by the commands that sign
+//   PAPOTE_RELEASE_SSH          the ssh host of the server; no default, needed by those that reach it
 //   PAPOTE_RELEASE_REMOTE_DIR   the served folder on it; default /var/www/releases
 //
 // Everything here is a pure function of the arguments and environment given, so it is tested.
@@ -16,9 +16,6 @@ import os from "node:os";
 import path from "node:path";
 import { checkout, fail, isInside, option } from "../release-common/common.mjs";
 import { ROLES, keyFile } from "../release-common/keys.mjs";
-
-/** The keys' folder when none is given: outside the checkout, where the person keeps them. */
-export const DEFAULT_KEYS = path.join("C:\\", "projects", "keys", "release");
 
 /** The file each key has in the keys' folder. */
 export const KEY_FILES = {
@@ -40,15 +37,15 @@ export function settings(args, env) {
   if (!/^\/[A-Za-z0-9._/-]+$/.test(remoteDir) || remoteDir.split("/").includes("..")) {
     fail(`PAPOTE_RELEASE_REMOTE_DIR ${remoteDir} must be an absolute path of plain characters`);
   }
-  const host = env.PAPOTE_RELEASE_SSH || "ovh";
-  if (!/^[A-Za-z0-9._@-]+$/.test(host)) fail(`PAPOTE_RELEASE_SSH ${host} is not a plain ssh host`);
+  const host = env.PAPOTE_RELEASE_SSH || null;
+  if (host !== null && !/^[A-Za-z0-9._@-]+$/.test(host)) fail(`PAPOTE_RELEASE_SSH ${host} is not a plain ssh host`);
   const s = {
     root,
     repoDir: path.join(root, "repo"),
     installersDir: path.join(root, "installers"),
     pluginsRoot: path.join(root, "plugins"),
     buildDir: path.join(root, "build"),
-    keysDir: path.resolve(option(args, "keys") ?? env.PAPOTE_RELEASE_KEYS ?? DEFAULT_KEYS),
+    keysDir: keysOption(args, env),
     host,
     remoteDir: remoteDir.replace(/\/+$/, ""),
   };
@@ -58,7 +55,28 @@ export function settings(args, env) {
   return s;
 }
 
+/** The keys' folder given, or null. @param {string[]} args @param {NodeJS.ProcessEnv} env */
+function keysOption(args, env) {
+  const dir = option(args, "keys") ?? env.PAPOTE_RELEASE_KEYS;
+  return dir ? path.resolve(dir) : null;
+}
+
 /** @typedef {ReturnType<typeof settings>} Settings */
+
+/** The server's ssh host; refuses when PAPOTE_RELEASE_SSH is not set. @param {Settings} s */
+export function server(s) {
+  if (s.host === null) fail("no release server: set PAPOTE_RELEASE_SSH to its ssh host");
+  return s.host;
+}
+
+/**
+ * `file` in the keys' folder; refuses when no folder was given.
+ * @param {Settings} s @param {string} file @param {string} hint What else can name this key.
+ */
+function inKeysDir(s, file, hint) {
+  if (s.keysDir === null) fail(`no keys' folder: ${hint}`);
+  return path.join(s.keysDir, file);
+}
 
 /** Folders no key may sit in. @param {Settings} s */
 function outside(s) {
@@ -79,8 +97,9 @@ export function tufKeys(s, env, roles = ROLES) {
   const keys = {};
   for (const r of roles) {
     const name = `PAPOTE_TUF_${r.toUpperCase()}_KEY`;
-    const value = env[name] || path.join(s.keysDir, KEY_FILES[/** @type {keyof KEY_FILES} */ (r)]);
-    keys[r] = keyFile(`the ${r} key`, value, outside(s), `set ${name} or --keys <dir>`);
+    const hint = `set ${name} or --keys <dir>`;
+    const value = env[name] || inKeysDir(s, KEY_FILES[/** @type {keyof KEY_FILES} */ (r)], hint);
+    keys[r] = keyFile(`the ${r} key`, value, outside(s), hint);
   }
   return keys;
 }
@@ -95,8 +114,8 @@ export function updateKey(s, env) {
   if (given && (given.includes("\n") || given.length > 400 || /^[A-Za-z0-9+/=]{100,}$/.test(given))) {
     fail("TAURI_SIGNING_PRIVATE_KEY holds a key, not a path: give the key file's path (or unset it)");
   }
-  const key = keyFile("the update key", given || path.join(s.keysDir, KEY_FILES.update), outside(s),
-    "set TAURI_SIGNING_PRIVATE_KEY to its path, or --keys <dir>");
+  const hint = "set TAURI_SIGNING_PRIVATE_KEY to its path, or --keys <dir>";
+  const key = keyFile("the update key", given || inKeysDir(s, KEY_FILES.update, hint), outside(s), hint);
   const pub = path.resolve(env.PAPOTE_UPDATE_PUBKEY || `${key}.pub`);
   if (pub === key) fail("PAPOTE_UPDATE_PUBKEY names the private key: give the .pub");
   return { key, pub };

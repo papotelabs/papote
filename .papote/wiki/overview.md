@@ -36,4 +36,4 @@ A Rust backend (`crates/`: server, core, store, providers, plugin host and runne
 - The backbone: [[App shell and workspace]], [[Conversations and agents]], [[Providers]], [[Customisation]], [[Backend design]], [[Agent protocol]], [[URL format]].
 - Plugins: [[Plugin anatomy]], [[Plugin manifest]], [[Plugin runtime]], [[Plugin SDK]].
 - Security: [[Threat model]], [[Plugin sandbox]], [[Secrets]].
-- Planning: [[MVP scope]], [[Roadmap]], [[Open questions]].
+- Planning: [[MVP scope]], [[Roadmap]].

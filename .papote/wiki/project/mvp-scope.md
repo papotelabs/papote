@@ -1,6 +1,6 @@
 # MVP scope
 
-What the first release of Papote is, what is left before it, and where each part of the design is described. What comes after the release is on the [[Roadmap]]. What must be done before the repository goes public is on [[TODO before going public]]. The release's open bugs and checks are on [[TODO summary]]. Unsettled questions are on [[Open questions]].
+What the first release of Papote is, what is left before it, and where each part of the design is described. What comes after the release is on the [[Roadmap]]. What must be done before the repository goes public is on [[TODO before going public]]. The release's open bugs and checks are on [[TODO summary]]. Unsettled questions are in section 10 of the [[Roadmap]].
 
 ## What the first release is
 
@@ -62,9 +62,9 @@ Each item is to finish (an unfinished feature), to decide (a choice for the pers
 ### Security
 
 - **Decision 2026-12-04: this release allows native backends** in power plugins. The manifest reader refuses a `"kind": "native"` backend unless the manifest says `"power": true` (`check_backend` in `crates/papote-core/src/plugin/manifest.rs`); with `"power": true` it is accepted, and the add card shows its warning. A native backend is the one path with no sandbox ([[Plugin sandbox]]). The separate confirmation step and safe mode stay on the [[Roadmap]].
-- Settle or accept in writing each proposed mitigation of the [[Threat model]] and each leftover of the abuse review. The review's page was deleted; what remains is listed on [[Review 2026-12-05: performance, quality and open decisions]].
+- Settle or accept in writing each proposed mitigation of the [[Threat model]] and each leftover of the abuse review. The decisions still open are listed on [[TODO summary#Decisions to settle before the release]].
 - Try the secret store paths never run: switching to the OS vault, Show and Copy, the locked line and toast ([[Secrets]]).
-- Check junctions and symbolic links in a workspace ([[Open questions]]).
+- Check junctions and symbolic links in a workspace ([[TODO summary]]).
 - The CSP item is on [[TODO summary]].
 
 ### Performance
@@ -74,7 +74,7 @@ Each item is to finish (an unfinished feature), to decide (a choice for the pers
 ### Housekeeping
 
 - Work through [[TODO summary]], then the bugs of the release's plugins. The Demo's items matter only as far as it is the SDK's example.
-- Fix stale docs. Triage [[Open questions]]: what blocks the release stays, the rest moves to the [[Roadmap]].
+- Fix stale docs. Triage the open questions in section 10 of the [[Roadmap]] and the decisions on [[TODO summary]]: what blocks the release stays on the summary, the rest stays on the roadmap.
 - To check: a real `tauri build` with the real TUF keys (`node tools/release-plugins/build.mjs --require-keys`, or `PAPOTE_BUNDLE_REQUIRE_KEYS=1`), then an install. `../papote-target/release/builtin-plugins` holds the 15 plugins (`node tools/release-test/release.mjs build`). The NSIS installer puts `builtin-plugins` beside `papote-server.exe`. `node tools/release-test/bundle.mjs check "%LOCALAPPDATA%\Papote\builtin-plugins"` is ok. The source "Papote (built in)" lists and installs a plugin with `remoteMarketplace` off ([[Updates and distribution]]).
 
 ## Index of the design
@@ -100,4 +100,4 @@ Each item is to finish (an unfinished feature), to decide (a choice for the pers
 | Security | [[Threat model]], [[Plugin sandbox]], [[Plugin isolation]], [[Secrets]] |
 | Widgets | [[Widgets]], [[Code editor widget]], [[Log widget]], [[Diff widget]], [[Grid widget]], [[Graph widget]] |
 | Shipped plugins | [[Files plugin]], [[Git plugin]], [[Wiki plugin]], [[Claude plugin]], [[Diagrams plugin]], [[Mockups plugin]], [[Screenshot plugin]], [[Dashboard plugin]], [[Security plugin]], [[Rust plugin]], [[TypeScript plugin]], [[Browser plugin]], [[Docker plugin]] |
-| Planning | [[Roadmap]], [[TODO summary]], [[TODO before going public]], [[Open questions]] |
+| Planning | [[Roadmap]], [[TODO summary]], [[TODO before going public]] |

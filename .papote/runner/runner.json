@@ -85,7 +85,7 @@
       "command": "node scripts/papote-dev.mjs --port 1430",
       "cwd": "shell",
       "env": {
-        "CARGO_TARGET_DIR": "C:\\projects\\papote-target-agent"
+        "CARGO_TARGET_DIR": "../papote-target-agent"
       }
     },
     {
