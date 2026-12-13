@@ -24,11 +24,6 @@
             "items": [
               {
                 "done": false,
-                "id": "t_01M9FGG22BXKKS4H5Y934W9PZK",
-                "text": "squash git"
-              },
-              {
-                "done": false,
                 "id": "t_01M9G1BRRX7GH0B2G436TRWND8",
                 "text": "wf plugin"
               },
@@ -51,6 +46,11 @@
                 "done": false,
                 "id": "t_01M9H3CRTME0S3P96F14446P9S",
                 "text": "define a dev process for the assistant, when huge task, give to project owner that write specs, then split into stories, then dev then test ..."
+              },
+              {
+                "done": false,
+                "id": "t_01M9QE8T0C3S2YH8ZRY87KRJTH",
+                "text": "an agent should be able to start another convo without the user validating if it has the permission to"
               }
             ]
           },
