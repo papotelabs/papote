@@ -131,8 +131,10 @@ fn a_delete_ends_its_proposals_and_old_ones_expire() {
 #[test]
 fn a_move_into_itself_is_caught_under_another_spelling() {
     let mut ws = Ws::new("write-into", &[("A/x.txt", b"x")]);
+    // Asked before the move, which creates `a` on a disk that minds case (Linux).
+    let ignores_case = ws.path("a").exists();
     let r = ws.handler("file.rename", json!({ "from": "A", "to": "a/b" }));
-    if ws.path("a").exists() {
+    if ignores_case {
         // A disk that ignores case: `a` is `A`.
         assert_eq!(r.unwrap_err(), "A cannot be moved into itself");
         assert!(ws.path("A/x.txt").exists());

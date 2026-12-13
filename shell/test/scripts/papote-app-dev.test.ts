@@ -134,7 +134,8 @@ describe("papote-app-dev loop", () => {
   it("does not run the old app beside a server that was rebuilt without it", async () => {
     const debug = join(target, "debug");
     mkdirSync(debug, { recursive: true });
-    const server = join(debug, "papote-server.exe");
+    // The loop names the binaries as cargo does on this system: `.exe` only on Windows.
+    const server = join(debug, `papote-server${process.platform === "win32" ? ".exe" : ""}`);
     writeFileSync(appExe, "");
     writeFileSync(server, "");
     // The restart request marks the old set as consistent; the failed build then wrote a newer server.

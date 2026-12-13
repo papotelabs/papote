@@ -15,7 +15,8 @@ use papote_store_sqlite::SqliteStore;
 use papote_terminal::emulator::TermSize;
 use papote_terminal::profiles::{Profile, ProfileId, ProfileSource};
 use papote_terminal::session::{
-    Caller, FLOW_PAUSE_BYTES, FLOW_RESUME_BYTES, Limits, NewSession, Owner, Session, Share,
+    Caller, FLOW_PAUSE_BYTES, FLOW_PAUSE_MESSAGES, FLOW_RESUME_BYTES, FLOW_RESUME_MESSAGES, Limits,
+    NewSession, Owner, Session, Share,
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -371,22 +372,28 @@ async fn a_widget_that_does_not_ack_stops_the_reader_until_it_acks() {
 
     // Acks what arrived, until the reader goes on.
     let mut parsed = seq;
+    let mut messages = 0;
     let deadline = tokio::time::Instant::now() + LIMIT;
     while session.reading_paused() {
         assert!(tokio::time::Instant::now() < deadline, "never resumed");
         let m = next_pty(&mut c).await;
         if m["method"] == "pty.data" {
             parsed = m["params"]["seq"].as_u64().unwrap() + bytes_of(&m).len() as u64;
+            messages += 1;
             let acked = c
                 .call("pty.ack", json!({ "stream": stream, "seq": parsed }))
                 .await;
             assert!(acked.get("error").is_none(), "{acked}");
         }
     }
-    // Resumed once the acks came within 256 KiB of the end, past 1 MiB from the start.
+    // Resumed once the acks came back under both lower marks: within 256 KiB of the end, past
+    // 1 MiB from the start; or within 64 messages, past 256 (the reader stops on the first limit
+    // reached: on a slow machine ConPTY hands `type`'s output over in chunks of a few KiB).
     assert!(
-        parsed - seq >= FLOW_PAUSE_BYTES - FLOW_RESUME_BYTES,
-        "{parsed}"
+        parsed - seq >= FLOW_PAUSE_BYTES - FLOW_RESUME_BYTES
+            || messages > FLOW_PAUSE_MESSAGES - FLOW_RESUME_MESSAGES,
+        "{} bytes in {messages} messages",
+        parsed - seq
     );
 }
 

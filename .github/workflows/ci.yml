@@ -92,10 +92,11 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # papote-server's and papote-plugin-host's tests start the demo as it ships:
-      # plugins/demo/dist/backend/demo.wasm and its views. `...` builds what it depends on first
+      # plugins/demo/dist/backend/demo.wasm and its views, and dice-faces, the plugin the demo
+      # requires (its dist/backend/dice-faces.wasm). `...` builds what the demo depends on first
       # (@papote/plugin).
-      - name: Build the demo plugin
-        run: pnpm --filter "papote-plugin-demo..." run build
+      - name: Build the demo plugin and dice-faces
+        run: pnpm --filter "papote-plugin-demo..." --filter papote-plugin-dice-faces run build
 
       # The pinned rtk (tools/rtk/pin.json, hash-checked), placed beside the test binaries:
       # without it papote-server's command_process tests skip their rtk cases.

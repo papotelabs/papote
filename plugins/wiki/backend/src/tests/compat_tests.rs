@@ -17,6 +17,16 @@ fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("..")
 }
 
+/// Whether this checkout holds the wiki: a public clone does not (the wiki is kept out of the
+/// repository), and then the two tests below have nothing to read and say so.
+fn wiki_present() -> bool {
+    let present = repository().join(".papote").join("wiki.json").is_file();
+    if !present {
+        eprintln!("skipped: this checkout has no .papote/wiki.json, the wiki these tests read");
+    }
+    present
+}
+
 /// Every file under `dir`, by its path relative to `dir`, with its bytes.
 fn files_under(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut files = BTreeMap::new();
@@ -66,6 +76,9 @@ fn without_final_newline(bytes: &[u8]) -> &[u8] {
 
 #[test]
 fn this_repositorys_wiki_reads_without_a_rewrite() {
+    if !wiki_present() {
+        return;
+    }
     let mut store = store_in(&repository(), FOLDER);
 
     // `read_listing` never writes; `rewrite` says whether `list` would.
@@ -78,6 +91,9 @@ fn this_repositorys_wiki_reads_without_a_rewrite() {
 
 #[test]
 fn this_repositorys_wiki_loads_lists_and_survives_a_no_op_update_byte_for_byte() {
+    if !wiki_present() {
+        return;
+    }
     let dir = TempDir::new();
     copy_of_the_wiki(dir.path());
     let before = wiki_files(dir.path());

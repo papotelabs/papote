@@ -1,8 +1,11 @@
 //! An `installed.json` that exists but cannot be read now (another program holds it), and
 //! corrupt ones set aside one after another: the original record is never lost.
 
-use super::tests::{store_with, write_plugin};
+use super::tests::store_with;
+#[cfg(windows)]
+use super::tests::write_plugin;
 use super::*;
+#[cfg(windows)]
 use papote_core::plugin::install::InstallOrigin;
 use std::fs;
 

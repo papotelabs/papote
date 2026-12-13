@@ -4,7 +4,9 @@
 //! holder's disconnect, `mode: "view"`, a stream that falls behind, and a session closed under
 //! its streams. On real shells, through the helpers of `pty_ws`.
 
-use crate::pty_ws::{attach, client, code, live_until, next_pty, server, session, start, until};
+use crate::pty_ws::{
+    LIMIT, attach, client, code, live_until, next_pty, server, session, start, until,
+};
 use base64::Engine as _;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::names::PluginId;
@@ -33,13 +35,15 @@ fn typed(stream: &Value, text: &str) -> Value {
     json!({ "stream": stream, "data": data })
 }
 
-/// The next `pty.state` of `c`, skipping output.
+/// The next `pty.state` of `c`. Output before it is kept, in order, for a `live_until` to
+/// read: a shell slow to start (a CI runner's) prints its banner while a test waits for a state.
 async fn next_state(c: &mut Client) -> Value {
     loop {
-        let m = next_pty(c).await;
-        if m["method"] == "pty.state" {
-            return m["params"].clone();
+        if let Some(i) = c.notes.iter().position(|m| m["method"] == "pty.state") {
+            return c.notes.remove(i).unwrap()["params"].clone();
         }
+        let m = c.recv_within(LIMIT).await;
+        c.notes.push_back(m);
     }
 }
 

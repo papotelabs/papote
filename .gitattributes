@@ -6,3 +6,7 @@
 # every system, whatever core.autocrlf says.
 crates/papote-core/src/agents/*.md text eol=lf
 crates/papote-core/src/*.md text eol=lf
+
+# Its test reads it raw and checks its lines end one way (shell/test/launch.encoding.test.ts):
+# LF on every checkout, a Windows one with core.autocrlf (GitHub's runners) included.
+shell/src/api/launch.ts text eol=lf

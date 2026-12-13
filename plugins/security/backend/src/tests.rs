@@ -28,13 +28,26 @@ use crate::scanner::Scanner;
 use crate::shapes;
 use crate::tools;
 
+/// The system's temp folder under its long name. A CI runner's is an 8.3 short name
+/// (`C:\Users\RUNNER~1\...`) that git never prints back, so every repository made there would
+/// seem outside its workspace. `canonicalize` gives Windows' verbatim form (`\\?\C:\...`),
+/// which git does not print either: the prefix goes.
+fn temp_root() -> PathBuf {
+    let tmp = std::env::temp_dir();
+    let long = std::fs::canonicalize(&tmp).unwrap_or(tmp);
+    match long.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(plain) if !plain.starts_with("UNC") => PathBuf::from(plain),
+        _ => long,
+    }
+}
+
 struct Lab(PathBuf);
 
 impl Lab {
     fn new() -> Self {
         static N: AtomicU32 = AtomicU32::new(0);
         let n = N.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("papote-security-{}-{n}", std::process::id()));
+        let dir = temp_root().join(format!("papote-security-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for sub in ["ws", "data", "home"] {
             std::fs::create_dir_all(dir.join(sub)).unwrap();
