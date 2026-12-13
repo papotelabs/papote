@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # CodeRabbit's review of pull requests (the CodeRabbit GitHub app, installed on papotelabs/papote).
 # CI (ci.yml), SonarQube Cloud (sonar.yml) and CodeQL already run the linters, tests and static
-# analysis: CodeRabbit reviews the change itself, against the specification in doc.old/wiki/.
+# analysis: CodeRabbit reviews the change itself, against the rules in CONTRIBUTING.md. The design
+# docs are not published yet; once they are, point the instructions below at them.
 language: en-US
 
 reviews:
@@ -25,17 +26,21 @@ reviews:
   path_instructions:
     - path: "crates/**/*.rs"
       instructions: >-
-        Rust workspace (server, core, Tauri app). The design is the specification in
-        doc.old/wiki/ and doc.old/design/: flag behaviour that departs from it. CI already fails
-        on clippy warnings and rustfmt, so do not repeat lint findings.
+        Rust workspace (server, core, Tauri app). Check the rules CONTRIBUTING.md sets: no IO
+        crates in papote-core (domain types and traits only), no raw std::process::Command or
+        tokio::process::Command outside papote-process, no file over 500 lines, and an
+        architectural decision stated and justified in the pull request. CI already fails on
+        clippy warnings and rustfmt, so do not repeat lint findings.
     - path: "shell/**"
       instructions: >-
         SolidJS shell. Check reactivity (signals read outside a tracking scope, effects without
-        cleanup) and that UI changes match the wiki and the mockups in .aide/mockups/.
+        cleanup), and that UI changes match the mockups in .papote/mockups/ where one covers
+        the screen.
     - path: "plugins/**"
       instructions: >-
-        Papote plugins: a manifest, views and a backend built for wasm32-wasip2. Check the
-        manifest against the plugin specification in doc.old/wiki/.
+        Papote plugins: a manifest, views and a backend built for wasm32-wasip2. Check that the
+        manifest declares what the views and backend use, and that the views follow the same
+        SolidJS reactivity rules as the shell.
     - path: "**/package.json"
       instructions: >-
         A dependency change must come with the regenerated pnpm-lock.yaml in the same pull
