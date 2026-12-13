@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit's review of pull requests (the CodeRabbit GitHub app, installed on papotelabs/papote).
+# CI (ci.yml), SonarQube Cloud (sonar.yml) and CodeQL already run the linters, tests and static
+# analysis: CodeRabbit reviews the change itself, against the specification in doc.old/wiki/.
+language: en-US
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  # Generated or locked files: reviewed through the change that produced them.
+  path_filters:
+    - "!bindings/**"
+    - "!crates/papote-app/gen/**"
+    - "!pnpm-lock.yaml"
+    - "!**/Cargo.lock"
+    - "!**/dist/**"
+    - "!coverage/**"
+  path_instructions:
+    - path: "crates/**/*.rs"
+      instructions: >-
+        Rust workspace (server, core, Tauri app). The design is the specification in
+        doc.old/wiki/ and doc.old/design/: flag behaviour that departs from it. CI already fails
+        on clippy warnings and rustfmt, so do not repeat lint findings.
+    - path: "shell/**"
+      instructions: >-
+        SolidJS shell. Check reactivity (signals read outside a tracking scope, effects without
+        cleanup) and that UI changes match the wiki and the mockups in .aide/mockups/.
+    - path: "plugins/**"
+      instructions: >-
+        Papote plugins: a manifest, views and a backend built for wasm32-wasip2. Check the
+        manifest against the plugin specification in doc.old/wiki/.
+    - path: "**/package.json"
+      instructions: >-
+        A dependency change must come with the regenerated pnpm-lock.yaml in the same pull
+        request: CI installs with --frozen-lockfile.
+
+chat:
+  auto_reply: true
