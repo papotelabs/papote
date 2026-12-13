@@ -6,6 +6,13 @@ use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
 use tauri::webview::InvokeRequest;
 use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 
+/// The app's own pages' URL on this system, as Tauri tells local from remote: any other is
+/// remote, and a remote page's call to an app command is refused ("not allowed").
+#[cfg(windows)]
+const LOCAL_URL: &str = "http://tauri.localhost";
+#[cfg(not(windows))]
+const LOCAL_URL: &str = "tauri://localhost";
+
 /// A window of `app` labelled `label` (`main` is Papote's main window).
 pub fn window(app: &App<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
     WebviewWindowBuilder::new(app, label, Default::default())
@@ -43,9 +50,7 @@ fn send(
         cmd: cmd.into(),
         callback: tauri::ipc::CallbackFn(0),
         error: tauri::ipc::CallbackFn(1),
-        url: "http://tauri.localhost"
-            .parse()
-            .unwrap_or_else(|e| panic!("{e}")),
+        url: LOCAL_URL.parse().unwrap_or_else(|e| panic!("{e}")),
         body: tauri::ipc::InvokeBody::Json(args),
         headers,
         invoke_key: INVOKE_KEY.to_string(),

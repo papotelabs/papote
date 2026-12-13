@@ -180,13 +180,19 @@ async fn a_fifo_in_place_of_the_file_does_not_hang_the_read() {
     let folder = dir.path().join("work");
     let settings = folder.join(".papote/settings");
     std::fs::create_dir_all(&settings).unwrap();
-    // The `mkfifo` program, not libc's: the workspace denies unsafe code, tests included.
-    let made = std::process::Command::new("mkfifo")
-        .args(["-m", "600"])
-        .arg(settings.join("tidy.json"))
-        .status()
-        .unwrap();
-    assert!(made.success());
+    let fifo = std::ffi::CString::new(
+        settings
+            .join("tidy.json")
+            .to_str()
+            .unwrap()
+            .as_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    // SAFETY: `fifo` is a NUL-terminated path that outlives the call.
+    #[allow(unsafe_code)] // reason: libc's mkfifo; std makes no FIFO.
+    let made = unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) };
+    assert_eq!(made, 0);
     let (host, _) = host(dir.path(), &folder);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
