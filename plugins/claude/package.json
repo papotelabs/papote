@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-claude",
   "private": true,
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Papote's Claude plugin: Claude Code as Papote's provider detected it, the plan quota of the last Claude Code turn and the status of Claude's services, on a tab and as a Dashboard panel; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

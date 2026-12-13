@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-docker",
   "private": true,
-  "version": "0.0.10",
+  "version": "0.0.11",
   "description": "Papote's Docker plugin: the workspace's Dockerfiles and compose files, its containers with compose up and logs, which compose services talk to which, and the docker engineer agent (wiki: Docker plugin); its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

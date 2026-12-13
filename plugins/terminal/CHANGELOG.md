@@ -6,6 +6,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-13
+
+### Changed
+
+- After a server restart, the tabs it ended start again by themselves, once, each in its place with its profile, folder and name; their earlier output is still not kept. Only a tab whose restart is refused stays shown ended, with Restart and Close, and the error says why. An address naming a tab's old session leads to the one started in its place.
+- Rebuilt for Papote 0.1.12.
+
 ## [0.1.8] - 2026-12-11
 
 ### Changed

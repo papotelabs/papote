@@ -6,6 +6,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.0.11] - 2026-12-13
+
+### Changed
+
+- The scanners image is built on a newer Node 22 base and takes in Debian's latest security fixes when it is built.
+- Rebuilt for Papote 0.1.12.
+
 ## [0.0.10] - 2026-12-11
 
 ### Changed

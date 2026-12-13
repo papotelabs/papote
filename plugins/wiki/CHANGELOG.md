@@ -6,6 +6,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.3.10] - 2026-12-13
+
+### Changed
+
+- Rebuilt for Papote 0.1.12.
+
+### Fixed
+
+- On Windows, a write that came just as another write was releasing the wiki's lock could fail with "access denied": that moment is now waited out like a held lock.
+
 ## [0.3.9] - 2026-12-11
 
 ### Changed

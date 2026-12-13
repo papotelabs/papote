@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-diagrams",
   "private": true,
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Papote's Diagrams plugin: Mermaid diagrams and Salt wireframes drawn in every Markdown document, by a render frame (shell.fence). No backend.",
   "license": "BUSL-1.1",
   "type": "module",
