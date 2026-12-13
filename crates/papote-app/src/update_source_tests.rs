@@ -33,15 +33,22 @@ fn the_feed_is_per_channel() {
 #[test]
 fn the_key_is_vetted_before_the_base() {
     assert_eq!(
-        resolve(Some("https://r.example.test"), Some(EMPTY), None).unwrap_err(),
+        resolve(Some("https://r.example.test"), None, Some(EMPTY), None).unwrap_err(),
         NO_KEY
     );
     assert_eq!(
-        resolve(None, Some(EMPTY), Some("key")).unwrap_err(),
+        resolve(None, None, Some(EMPTY), Some("key")).unwrap_err(),
         NO_REPOSITORY
     );
     assert_eq!(
-        resolve(Some("https://r.example.test"), Some(EMPTY), Some("key")).unwrap(),
+        resolve(
+            Some("https://r.example.test"),
+            None,
+            Some(EMPTY),
+            Some("key")
+        )
+        .unwrap()
+        .repositories,
         vec!["https://r.example.test".to_string()]
     );
 }
@@ -50,17 +57,26 @@ fn the_key_is_vetted_before_the_base() {
 fn the_list_is_resolved_and_the_override_replaces_it() {
     let file = r#"{ "repositories": ["https://a.test/r", "https://b.test/r"] }"#;
     assert_eq!(
-        resolve(None, Some(file), Some("key")).unwrap(),
+        resolve(None, None, Some(file), Some("key"))
+            .unwrap()
+            .repositories,
         vec![
             "https://a.test/r".to_string(),
             "https://b.test/r".to_string()
         ]
     );
     assert_eq!(
-        resolve(Some("https://localhost:8443"), Some(file), Some("key")).unwrap(),
+        resolve(
+            Some("https://localhost:8443"),
+            None,
+            Some(file),
+            Some("key")
+        )
+        .unwrap()
+        .repositories,
         vec!["https://localhost:8443".to_string()]
     );
-    assert!(resolve(None, Some("not json"), Some("key")).is_err());
+    assert!(resolve(None, None, Some("not json"), Some("key")).is_err());
 }
 
 #[test]
@@ -69,7 +85,10 @@ fn the_build_reads_the_list_only_when_it_is_a_release_build() {
     match cfg!(debug_assertions) {
         true => {
             assert_eq!(list, None, "a debug build ignores the list");
-            assert_eq!(resolve(None, list, Some("key")).unwrap_err(), NO_REPOSITORY);
+            assert_eq!(
+                resolve(None, None, list, Some("key")).unwrap_err(),
+                NO_REPOSITORY
+            );
         }
         false => assert_eq!(list, Some(REPOSITORIES_FILE)),
     }
@@ -95,7 +114,7 @@ fn a_padded_or_shortened_placeholder_is_still_no_key() {
     assert!(!key_is_set(Some("SET-ME")));
     assert!(!key_is_set(Some("\t\n")));
     assert_eq!(
-        resolve(None, Some(EMPTY), Some("SET-ME: later")).unwrap_err(),
+        resolve(None, None, Some(EMPTY), Some("SET-ME: later")).unwrap_err(),
         NO_KEY
     );
 }
@@ -115,4 +134,50 @@ fn the_updater_requires_the_signed_version() {
         unsigned["plugins"]["updater"].is_null(),
         "the unsigned build overrides it"
     );
+}
+
+#[test]
+fn the_installers_prefix_comes_from_the_list_or_with_the_override() {
+    let file = r#"{ "repositories": ["https://a.test/r"], "installers": "https://dl.test/v/" }"#;
+    let listed = resolve(None, None, Some(file), Some("key")).unwrap();
+    assert_eq!(listed.installers.as_deref(), Some("https://dl.test/v/"));
+    let test_build = resolve(
+        Some("https://localhost:8443"),
+        None,
+        Some(file),
+        Some("key"),
+    );
+    assert_eq!(
+        test_build.unwrap().installers,
+        None,
+        "the override replaces it"
+    );
+    let test_prefix = resolve(
+        Some("https://localhost:8443"),
+        Some("https://localhost:8444/gh/"),
+        Some(file),
+        Some("key"),
+    );
+    assert_eq!(
+        test_prefix.unwrap().installers.as_deref(),
+        Some("https://localhost:8444/gh/")
+    );
+    let alone = resolve(
+        None,
+        Some("https://localhost:8444/gh/"),
+        Some(file),
+        Some("key"),
+    );
+    assert!(alone.unwrap_err().contains("PAPOTE_RELEASE_URL"));
+}
+
+#[test]
+fn a_test_prefix_inside_the_test_repository_is_refused() {
+    let inside = resolve(
+        Some("https://localhost:8443"),
+        Some("https://localhost:8443/gh/"),
+        None,
+        Some("key"),
+    );
+    assert!(inside.unwrap_err().contains("overlaps"));
 }

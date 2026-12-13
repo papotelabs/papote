@@ -7,9 +7,12 @@ use crate::update_source::NO_REPOSITORY;
 const NAMED: &str = "https://papotelabs.test/releases";
 const BY_IP: &str = "https://192.0.2.7/releases";
 
-fn list() -> Vec<String> {
-    vec![NAMED.into(), BY_IP.into()]
+fn list() -> ReleaseSources {
+    vec![NAMED.to_string(), BY_IP.to_string()].into()
 }
+
+/// The version every installer of these tests is.
+const VERSION: &str = "1.2.0";
 
 fn url(text: &str) -> Url {
     Url::parse(text).unwrap()
@@ -29,17 +32,17 @@ fn the_feed_of_a_mirror_names_the_other_and_the_download_stays_on_the_mirror() {
 
 #[test]
 fn mirrors_at_different_paths_and_ports_keep_the_installer_path() {
-    let repos = vec![
+    let repos = ReleaseSources::from(vec![
         "https://a.test".to_string(),
         "https://b.test:8443/mirror/papote".to_string(),
-    ];
+    ]);
     let announced = url("https://a.test/targets/papote/1.2.0/Papote_1.2.0_x64-setup.exe?x=1");
-    let moved = onto_repository(&announced, &repos, &repos[1]).unwrap();
+    let moved = onto_repository(&announced, &repos, &repos.repositories[1]).unwrap();
     assert_eq!(
         moved.as_str(),
         "https://b.test:8443/mirror/papote/targets/papote/1.2.0/Papote_1.2.0_x64-setup.exe?x=1"
     );
-    vet_installer_url(&moved, &repos[1]).unwrap();
+    vet_installer_url(&moved, &repos.repositories[1]).unwrap();
 }
 
 #[test]
@@ -74,11 +77,11 @@ fn a_host_outside_the_list_is_named_in_the_refusal() {
 #[test]
 fn the_download_is_vetted_against_every_repository() {
     let on_mirror = url(&format!("{BY_IP}/{INSTALLER}"));
-    assert_eq!(vet_installer_url_in(&on_mirror, &list()), Ok(()));
+    assert_eq!(vet_installer_url_in(&on_mirror, &list(), VERSION), Ok(()));
     let elsewhere = url(&format!("https://evil.test/releases/{INSTALLER}"));
-    assert!(vet_installer_url_in(&elsewhere, &list()).is_err());
+    assert!(vet_installer_url_in(&elsewhere, &list(), VERSION).is_err());
     assert_eq!(
-        vet_installer_url_in(&on_mirror, &[]).unwrap_err(),
+        vet_installer_url_in(&on_mirror, &Vec::new().into(), VERSION).unwrap_err(),
         NO_REPOSITORY
     );
 }

@@ -3757,6 +3757,7 @@ dependencies = [
  "papote-core",
  "papote-process",
  "png 0.18.1",
+ "reqwest 0.13.5",
  "semver",
  "serde",
  "serde_json",

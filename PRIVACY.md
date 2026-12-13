@@ -40,12 +40,12 @@ Papote makes a request that is not to a provider only in these cases:
 
 | What | When | To |
 |---|---|---|
-| **Update check** for Papote itself | On by default. Off if you turn **Updates** off in Settings › Experimental. The first check is 20 seconds after start, then daily. | `https://papotelabs.com/releases`, and `https://51.79.72.130/releases` if the first does not answer. It fetches `updater/<channel>/latest.json`, then downloads an installer that is signed with Papote's update key. |
-| **Plugin catalogue and plugin updates** | Off by default (Settings › Experimental › `remoteMarketplace`). Plugin updates need this and **Updates** both on. | The Papote catalogue at the same release address, and any plugin source you add. |
+| **Update check** for Papote itself | On by default. Off if you turn **Updates** off in Settings › Experimental. The first check is 20 seconds after start, then daily. | `https://papotelabs.github.io/releases` (GitHub Pages). It fetches `updater/<channel>/latest.json`, then downloads an installer that is signed with Papote's update key from `https://github.com/papotelabs/papote/releases/download/`, which GitHub answers by sending the download on to `release-assets.githubusercontent.com` or `objects.githubusercontent.com`; Papote follows no other redirect. |
+| **Plugin catalogue and plugin updates** | Off by default (Settings › Experimental › `remoteMarketplace`). Plugin updates need this and **Updates** both on. | The Papote catalogue at `https://papotelabs.github.io/releases` (GitHub Pages), and any plugin source you add. |
 | **Outside MCP servers** | Only if you add a link to one. | The address you gave. Calls to it carry the arguments the agent passes. |
 | **A plugin's own network grant** | Only for a plugin you added, and only to the hosts you granted it. | See below. |
 
-The update check is a plain `GET` of a static file. Papote adds no identifier to it. As with any HTTPS request, the server sees your IP address. Papote does not run a service that logs these requests; whoever hosts the release address may.
+The update check is a plain `GET` of a static file. Papote adds no identifier to it. As with any HTTPS request, the server sees your IP address. Papote does not run a service that logs these requests; GitHub hosts them, so it sees them and [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies to them.
 
 ### Plugins that reach the network
 

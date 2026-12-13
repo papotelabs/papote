@@ -95,7 +95,7 @@ async fn publish_promote_yank_refresh_and_export() {
     .unwrap();
 
     let base = "https://releases.example.test/repo";
-    ops::write_feeds(&repo, base).await.unwrap();
+    ops::write_feeds(&repo, Some(base), None).await.unwrap();
     let s = feed(&repo, Channel::Stable).unwrap();
     assert_eq!(s["version"], "0.2.0");
     assert_eq!(
@@ -110,10 +110,25 @@ async fn publish_promote_yank_refresh_and_export() {
         "https://releases.example.test/repo/targets/papote/0.3.0-beta.1/Papote_0.3.0-beta.1_x64-setup.exe"
     );
 
+    // `feed --installer-base`: the same feed, installers on GitHub Releases by tag.
+    let github = "https://github.com/papotelabs/papote/releases/download/";
+    ops::write_feeds(&repo, None, Some(github)).await.unwrap();
+    let b = feed(&repo, Channel::Beta).unwrap();
+    assert_eq!(
+        b["platforms"]["windows-x86_64"]["url"],
+        "https://github.com/papotelabs/papote/releases/download/v0.3.0-beta.1/Papote_0.3.0-beta.1_x64-setup.exe"
+    );
+    assert!(
+        ops::write_feeds(&repo, Some(base), Some("http://github.com/x/"))
+            .await
+            .is_err()
+    );
+    assert!(ops::write_feeds(&repo, None, None).await.is_err());
+
     ops::promote(&repo, &keys, "papote/0.3.0-beta.1", Channel::Stable)
         .await
         .unwrap();
-    ops::write_feeds(&repo, base).await.unwrap();
+    ops::write_feeds(&repo, Some(base), None).await.unwrap();
     assert_eq!(
         feed(&repo, Channel::Stable).unwrap()["version"],
         "0.3.0-beta.1"
@@ -123,7 +138,7 @@ async fn publish_promote_yank_refresh_and_export() {
         .await
         .unwrap();
     ops::yank(&repo, &keys, "papote/0.2.0").await.unwrap();
-    ops::write_feeds(&repo, base).await.unwrap();
+    ops::write_feeds(&repo, Some(base), None).await.unwrap();
     assert!(
         feed(&repo, Channel::Stable).is_none(),
         "nothing offered, no feed"
@@ -297,7 +312,7 @@ async fn a_server_image_is_recorded_verified_promoted_and_yanked() {
     );
 
     // No feed ever offers an image as an installer.
-    ops::write_feeds(&repo, "https://releases.example.test/repo")
+    ops::write_feeds(&repo, Some("https://releases.example.test/repo"), None)
         .await
         .unwrap();
     assert!(feed(&repo, Channel::Stable).is_none());

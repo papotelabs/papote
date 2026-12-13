@@ -212,9 +212,17 @@ enum Command {
     /// Writes updater/<channel>/latest.json, Tauri's feed, for each channel.
     Feed {
         /// The address the repository folder is served at (https), e.g. what the app was
-        /// built with as PAPOTE_RELEASE_URL.
+        /// built with as PAPOTE_RELEASE_URL: installers are written under its
+        /// targets/papote/. Needed only without --installer-base (the feed holds no other
+        /// address); given with it, it is checked but unused.
+        #[arg(long, required_unless_present = "installer_base")]
+        base_url: Option<String>,
+        /// Where installers are downloaded from instead of the repository (https, ending
+        /// with /), e.g. https://github.com/<owner>/<repo>/releases/download/: each is
+        /// written as <installer-base>v<version>/<file>, the release asset of the tag
+        /// v<version>. The `installers` of crates/release-repositories.json.
         #[arg(long)]
-        base_url: String,
+        installer_base: Option<String>,
     },
 }
 
@@ -323,7 +331,10 @@ async fn main() -> anyhow::Result<()> {
             let keys = keys.read(&repo).await?;
             let added = ops::add_release(&repo, &keys, &installer, channel, notes).await?;
             print_list("Added on the release repository", &added);
-            println!("Run `papote-publish feed --base-url <url>` to offer it to the updater.");
+            println!(
+                "Run `papote-publish feed --base-url <url>` (or `--installer-base <url>` when \
+                 installers are served from GitHub Releases) to offer it to the updater."
+            );
         }
         Command::AddPlugin {
             package,
@@ -420,8 +431,12 @@ async fn main() -> anyhow::Result<()> {
             let copied = ops::export(&repo, &dest, channel, plugins_only).await?;
             print_list(&format!("Exported to {}", dest.display()), &copied);
         }
-        Command::Feed { base_url } => {
-            print_feeds(&ops::write_feeds(&repo, &base_url).await?);
+        Command::Feed {
+            base_url,
+            installer_base,
+        } => {
+            let installers = installer_base.as_deref();
+            print_feeds(&ops::write_feeds(&repo, base_url.as_deref(), installers).await?);
         }
     }
     Ok(())

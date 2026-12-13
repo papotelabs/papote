@@ -12,7 +12,10 @@
 //! - the installer's address is https, on the release repository's own origin, under its
 //!   `targets/papote/` folder ([`vet_installer_url`]). With several repositories (mirrors of
 //!   one folder), the address the feed announces must be under one of them, and is moved onto
-//!   the repository the feed was read from ([`onto_repository`]) before it is vetted.
+//!   the repository the feed was read from ([`onto_repository`]) before it is vetted;
+//! - or, when the build names an installers prefix (GitHub Releases' download address,
+//!   `crates/release-repositories.json`), the address is exactly
+//!   `<prefix>v<version>/Papote_<version>_...` ([`vet_release_asset`]), left as it is.
 //!
 //! The address and version agreement is a **consistency check only**, not a rollback defence:
 //! whoever writes the unsigned feed writes the address too, so it proves nothing about which
@@ -20,6 +23,7 @@
 //! (`tauri.conf.json`): the version the installer was signed for, inside its minisign trusted
 //! comment, must equal the version offered, which this module requires to be strictly newer.
 
+use papote_core::release_repositories::{self, ReleaseSources};
 use semver::Version;
 use std::cmp::Ordering;
 use tauri::Url;
@@ -42,8 +46,11 @@ pub struct Offer<'a> {
     pub version: &'a str,
     /// Where the installer would be downloaded from.
     pub download_url: &'a Url,
-    /// The release repository's vetted base URL, which the installer must be under.
+    /// The release repository's vetted base URL, which the installer must be under unless it
+    /// is under `installers`.
     pub base: &'a str,
+    /// The build's installers prefix ([`ReleaseSources::installers`]), if any.
+    pub installers: Option<&'a str>,
 }
 
 /// Parses a version as the feed may write it: one leading `v` allowed (Tauri's updater allows
@@ -84,6 +91,13 @@ fn versions_in_url(url: &Url) -> Vec<Version> {
 /// (`<base>/targets/papote/...`, the layout `papote-publish feed` writes).
 const INSTALLERS_FOLDER: &str = "/targets/papote/";
 
+/// Whether `rest`, a path below a vetted folder, holds an encoded `/` or `\`: a server may
+/// decode `%2F` or `%5C` into a separator and leave the folder.
+fn encodes_a_separator(rest: &str) -> bool {
+    let lower = rest.to_ascii_lowercase();
+    lower.contains("%2f") || lower.contains("%5c")
+}
+
 /// Vets where the installer would be downloaded from: https, the same origin (scheme, host,
 /// port) as the release repository's `base` URL, no credentials, and a
 /// path under `<base>/targets/papote/`. The feed is unsigned, so without this it could send the
@@ -108,11 +122,9 @@ pub fn vet_installer_url(url: &Url, base: &str) -> Result<(), String> {
     }
     let folder = format!("{}{INSTALLERS_FOLDER}", base.path().trim_end_matches('/'));
     let path = url.path();
-    let inside = path.strip_prefix(folder.as_str()).is_some_and(|rest| {
-        // A server may decode `%2F` or `%5C` into a separator and leave the folder.
-        let lower = rest.to_ascii_lowercase();
-        !rest.is_empty() && !lower.contains("%2f") && !lower.contains("%5c")
-    });
+    let inside = path
+        .strip_prefix(folder.as_str())
+        .is_some_and(|rest| !rest.is_empty() && !encodes_a_separator(rest));
     if !inside {
         return Err(
             "The update feed points the installer outside the release repository's \
@@ -123,10 +135,41 @@ pub fn vet_installer_url(url: &Url, base: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The repository of `repositories` whose installers folder holds `url` (the first that
-/// does), or why none does: the error of vetting against the first, which names the host.
-/// None at all is [`NO_REPOSITORY`](crate::update_source::NO_REPOSITORY).
-fn announcing_repository<'a>(url: &Url, repositories: &'a [String]) -> Result<&'a str, String> {
+/// Vets an installer address under the installers prefix `installers` (GitHub Releases'
+/// download address, `https://github.com/<owner>/<repo>/releases/download/`), for the offered
+/// `version`, by core's one rule ([`release_repositories::check_release_asset`]): exactly
+/// `<prefix>v<version>/Papote_<version>_...`, no credentials, query, fragment or `%`. Unlike a
+/// repository's installer it is not moved onto the repository that served the feed: there is
+/// one such host. Its download follows GitHub's redirect to its asset host
+/// ([`crate::download_redirect`]). The minisign signature still guards the bytes; this keeps
+/// the unsigned feed from pointing the download at another release, repository or host.
+pub fn vet_release_asset(url: &Url, installers: &str, version: &str) -> Result<(), String> {
+    release_repositories::check_release_asset(url, installers, version)
+        .map_err(|why| format!("The update feed points the installer at {why}: refused."))
+}
+
+/// The one vetting of an installer address of `version`: under the installers prefix
+/// `installers`, by [`vet_release_asset`]; anywhere else, by [`vet_installer_url`] against one
+/// of `repositories` (the first that accepts it), or the error of the first, which names the
+/// host. Returns the repository it is under, `None` for a release asset.
+pub fn vet_address<'a>(
+    url: &Url,
+    installers: Option<&str>,
+    repositories: &[&'a str],
+    version: &str,
+) -> Result<Option<&'a str>, String> {
+    if let Some(installers) = installers
+        && release_repositories::below_installers(url, installers).is_some()
+    {
+        return vet_release_asset(url, installers, version).map(|()| None);
+    }
+    under_repository(url, repositories).map(Some)
+}
+
+/// The first of `repositories` whose installers folder holds `url` ([`vet_installer_url`]),
+/// or the error of the first, which names the host; none at all is
+/// [`NO_REPOSITORY`](crate::update_source::NO_REPOSITORY).
+fn under_repository<'a>(url: &Url, repositories: &[&'a str]) -> Result<&'a str, String> {
     let mut first_error = None;
     for base in repositories {
         match vet_installer_url(url, base) {
@@ -139,22 +182,45 @@ fn announcing_repository<'a>(url: &Url, repositories: &'a [String]) -> Result<&'
     Err(first_error.unwrap_or_else(|| crate::update_source::NO_REPOSITORY.into()))
 }
 
-/// Vets an installer address against every repository of this build: [`vet_installer_url`]
-/// must accept it for one of them. Used just before a download, of an address
-/// [`onto_repository`] already moved onto the repository whose feed offered it.
-pub fn vet_installer_url_in(url: &Url, repositories: &[String]) -> Result<(), String> {
-    announcing_repository(url, repositories).map(|_| ())
+/// [`vet_address`] against every repository of `sources` and its installers prefix.
+fn vet_download<'a>(
+    url: &Url,
+    sources: &'a ReleaseSources,
+    version: &str,
+) -> Result<Option<&'a str>, String> {
+    let repositories: Vec<&str> = sources.repositories.iter().map(String::as_str).collect();
+    vet_address(url, sources.installers.as_deref(), &repositories, version)
+}
+
+/// Vets an installer address of `version` against this build's `sources`: under the
+/// installers prefix, or under the installers folder of one of the repositories. Used just
+/// before a download, of an address [`vet_offer`] accepted (and, for a repository's,
+/// [`onto_repository`] moved onto the repository whose feed offered it).
+pub fn vet_installer_url_in(
+    url: &Url,
+    sources: &ReleaseSources,
+    version: &str,
+) -> Result<(), String> {
+    vet_download(url, sources, version).map(|_| ())
 }
 
 /// Moves the installer address a feed announced onto `fetched`, the repository that feed
 /// was read from. The repositories are one folder served at several addresses, so the feed
 /// (which Tauri needs absolute) names the address of whichever repository it was written
 /// for: the announced address must be under the installers folder of one of this build's
-/// `repositories`, and the download then comes from the same place under `fetched`. So the
+/// repositories, and the download then comes from the same place under `fetched`. So the
 /// installer always comes from the origin whose feed offered it, and a feed can never send
-/// the download to a host outside the list. The query, if any, is kept.
-pub fn onto_repository(url: &Url, repositories: &[String], fetched: &str) -> Result<Url, String> {
-    let announced = announcing_repository(url, repositories)?;
+/// the download to a host outside the list. The query, if any, is kept. An address under the
+/// installers prefix is not a repository's: it is returned unchanged and **unvetted**, for
+/// [`vet_offer`] to vet once.
+pub fn onto_repository(url: &Url, sources: &ReleaseSources, fetched: &str) -> Result<Url, String> {
+    if let Some(installers) = sources.installers.as_deref()
+        && release_repositories::below_installers(url, installers).is_some()
+    {
+        return Ok(url.clone());
+    }
+    let repositories: Vec<&str> = sources.repositories.iter().map(String::as_str).collect();
+    let announced = under_repository(url, &repositories)?;
     let announced_path = Url::parse(announced)
         .map_err(|e| format!("The release repository address {announced:?} is not a URL ({e})."))?
         .path()
@@ -199,7 +265,13 @@ pub fn vet_offer(running: &str, offer: Offer<'_>) -> Result<(), String> {
              refused."
         ));
     }
-    vet_installer_url(offer.download_url, offer.base)
+    vet_address(
+        offer.download_url,
+        offer.installers,
+        &[offer.base],
+        &offered.to_string(),
+    )
+    .map(|_| ())
 }
 
 #[cfg(test)]
@@ -209,3 +281,7 @@ mod hostile;
 #[cfg(test)]
 #[path = "update_offer_mirrors.rs"]
 mod mirrors;
+
+#[cfg(test)]
+#[path = "update_offer_releases.rs"]
+mod releases;

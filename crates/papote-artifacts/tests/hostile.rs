@@ -103,7 +103,7 @@ async fn tampered_metadata_is_never_turned_into_a_feed() {
     // Someone moves the release to beta by hand, without the key.
     std::fs::write(&targets, text.replace("\"stable\"", "\"beta\"")).unwrap();
     assert!(
-        ops::write_feeds(&s.repo, BASE).await.is_err(),
+        ops::write_feeds(&s.repo, Some(BASE), None).await.is_err(),
         "a feed was written from metadata whose signature no longer holds"
     );
     assert!(feed(&s.repo, Channel::Stable).is_none());
@@ -119,7 +119,7 @@ async fn a_feed_never_names_a_beta_on_stable_whatever_the_order_of_publishing() 
         .await;
     s.release("Papote_0.6.0-beta.1_x64-setup.exe", Channel::Beta)
         .await;
-    ops::write_feeds(&s.repo, BASE).await.unwrap();
+    ops::write_feeds(&s.repo, Some(BASE), None).await.unwrap();
     let stable = feed(&s.repo, Channel::Stable).unwrap();
     assert_eq!(stable["version"], "0.4.0");
     let url = stable["platforms"]["windows-x86_64"]["url"]
@@ -139,10 +139,10 @@ async fn yanking_the_newest_falls_back_and_the_feed_is_rewritten() {
         .await;
     s.release("Papote_1.1.0_x64-setup.exe", Channel::Stable)
         .await;
-    ops::write_feeds(&s.repo, BASE).await.unwrap();
+    ops::write_feeds(&s.repo, Some(BASE), None).await.unwrap();
     assert_eq!(feed(&s.repo, Channel::Stable).unwrap()["version"], "1.1.0");
     ops::yank(&s.repo, &s.keys, "papote/1.1.0").await.unwrap();
-    ops::write_feeds(&s.repo, BASE).await.unwrap();
+    ops::write_feeds(&s.repo, Some(BASE), None).await.unwrap();
     assert_eq!(feed(&s.repo, Channel::Stable).unwrap()["version"], "1.0.0");
     assert_eq!(feed(&s.repo, Channel::Beta).unwrap()["version"], "1.0.0");
 }
@@ -153,7 +153,7 @@ async fn an_empty_signature_never_reaches_a_feed() {
     let path = installer(&s.build(), "Papote_1.0.0_x64-setup.exe", "\n");
     let added = ops::add_release(&s.repo, &s.keys, &path, Channel::Stable, None).await;
     // Refused when adding, or refused when feeding: never a feed with a blank signature.
-    let fed = ops::write_feeds(&s.repo, BASE).await;
+    let fed = ops::write_feeds(&s.repo, Some(BASE), None).await;
     assert!(added.is_err() || fed.is_err());
     assert!(feed(&s.repo, Channel::Stable).is_none());
 }

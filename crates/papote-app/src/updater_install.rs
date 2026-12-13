@@ -19,10 +19,10 @@ impl Updates {
     pub fn download<R: Runtime>(&self, app: &AppHandle<R>) -> Result<UpdateStatus, String> {
         let mut inner = self.lock();
         let (update, offered) = inner.offered.clone().ok_or(NOTHING_TO_DOWNLOAD)?;
-        let repositories = self.0.repositories.as_deref().map_err(Clone::clone)?;
+        let sources = self.0.sources.as_ref().map_err(Clone::clone)?;
         // Vetted when offered too (and moved onto the repository whose feed offered it);
         // vetted again here, the last moment before bytes come in.
-        update_offer::vet_installer_url_in(&update.download_url, repositories)?;
+        update_offer::vet_installer_url_in(&update.download_url, sources, &update.version)?;
         inner.machine.start_download()?;
         let task = self
             .clone()

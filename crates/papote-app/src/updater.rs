@@ -24,6 +24,7 @@
 //! nothing installs on quit, and the commands refuse.
 
 use crate::check_limit::{self, CHECK_TIMEOUT};
+use crate::download_redirect;
 use crate::error_chain::{full_chain, with_cause};
 use crate::experimental_flag::{self, UpdatesFlag};
 use crate::log_file::now_ms;
@@ -33,13 +34,14 @@ use crate::update_offer::{self, Offer};
 use crate::update_settings::{self, UpdateChannel, UpdateCheck, UpdateInstall, UpdateSettings};
 use crate::update_source;
 use crate::update_state::{CheckStart, Machine, Offered, UpdateStatus, check_due};
+use papote_core::release_repositories::ReleaseSources;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::async_runtime::JoinHandle;
-use tauri::{AppHandle, Emitter, Runtime};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri::{AppHandle, Emitter, Runtime, Url};
+use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
 /// The event the shell listens to; its payload is an [`UpdateStatus`].
 pub const EVENT: &str = "update-status";
@@ -63,9 +65,9 @@ struct Shared {
     /// Held from writing the settings file to applying them: saves never interleave (they
     /// share the file's `.tmp`) and the last one written is the one in memory.
     saving: tokio::sync::Mutex<()>,
-    /// The vetted release repositories, in the order they are tried, or why this build
-    /// cannot update.
-    repositories: Result<Vec<String>, String>,
+    /// The vetted release repositories, in the order they are tried, and the installers
+    /// prefix, or why this build cannot update.
+    sources: Result<ReleaseSources, String>,
     /// The sidecar, stopped before an install.
     sidecar: Handle,
     /// The window to tell.
@@ -96,18 +98,18 @@ impl Updates {
     pub fn new(
         version: String,
         data_dir: &Path,
-        repositories: Result<Vec<String>, String>,
+        sources: Result<ReleaseSources, String>,
         sidecar: Handle,
         window: &str,
     ) -> (Self, Option<String>) {
         let settings_path = update_settings::path_in(data_dir);
         let (settings, warning) = update_settings::load(&settings_path);
-        let machine = Machine::new(repositories.as_ref().map(|_| ()).map_err(Clone::clone));
+        let machine = Machine::new(sources.as_ref().map(|_| ()).map_err(Clone::clone));
         let shared = Shared {
             version,
             settings_path,
             saving: tokio::sync::Mutex::new(()),
-            repositories,
+            sources,
             sidecar,
             window: window.to_string(),
             flag: UpdatesFlag::read(data_dir),
@@ -227,7 +229,12 @@ impl Updates {
         let fetch = move |channel| async move { this.fetch(&handle, channel).await };
         // Each repository is bounded by the limit on its own, so a mirror that hangs leaves
         // the next one its whole time.
-        let tries = self.0.repositories.as_ref().map_or(1, Vec::len).max(1);
+        let tries = self
+            .0
+            .sources
+            .as_ref()
+            .map_or(1, |s| s.repositories.len())
+            .max(1);
         let limit = CHECK_TIMEOUT.saturating_mul(u32::try_from(tries).unwrap_or(u32::MAX));
         self.check_with(app, limit, fetch).await
     }
@@ -304,37 +311,24 @@ impl Updates {
         app: &AppHandle<R>,
         channel: UpdateChannel,
     ) -> Result<Option<(Update, Offered)>, String> {
-        let repositories = self.0.repositories.clone()?;
-        let listed = repositories.as_slice();
-        let ask = |base: String| async move { self.fetch_from(app, channel, listed, &base).await };
-        release_mirrors::first_answer(listed, CHECK_TIMEOUT, ask).await
+        let sources = self.0.sources.clone()?;
+        let sources = &sources;
+        let ask = |base: String| async move { self.fetch_from(app, channel, sources, &base).await };
+        release_mirrors::first_answer(&sources.repositories, CHECK_TIMEOUT, ask).await
     }
 
-    /// Asks the feed of the repository at `base`, one of `repositories`; an offer's installer
-    /// address is moved onto `base` ([`update_offer::onto_repository`]).
+    /// Asks the feed of the repository at `base`, one of `sources`' repositories; an offer's
+    /// installer address in a repository is moved onto `base`
+    /// ([`update_offer::onto_repository`]).
     async fn fetch_from<R: Runtime>(
         &self,
         app: &AppHandle<R>,
         channel: UpdateChannel,
-        repositories: &[String],
+        sources: &ReleaseSources,
         base: &str,
     ) -> Result<Option<(Update, Offered)>, String> {
         let feed = update_source::feed_url(base, channel)?;
-        let sidecar = self.0.sidecar.clone();
-        let updater = app
-            .updater_builder()
-            .endpoints(vec![feed])
-            .map_err(|e| e.to_string())?
-            // The request's own limit, so its connection is dropped too; `check_with` bounds
-            // the whole check with the same limit whatever the updater does.
-            .timeout(CHECK_TIMEOUT)
-            // Called on Windows just before the installer starts and the app exits: the
-            // sidecar closes its database cleanly instead of being killed with the app.
-            .on_before_exit(move || {
-                tauri::async_runtime::block_on(sidecar.shutdown(STOP_WAIT));
-            })
-            .build()
-            .map_err(|e| format!("Papote's updater could not start: {e}"))?;
+        let updater = self.updater(app, feed, sources.installers.clone())?;
         let update = updater.check().await.map_err(|e| {
             log::warn!("update check error, full chain: {}", full_chain(&e));
             format!("Checking for a Papote update failed: {}", with_cause(&e))
@@ -342,8 +336,38 @@ impl Updates {
         let Some(mut update) = update else {
             return Ok(None);
         };
-        let offered = accept(&self.0.version, repositories, base, &mut update)?;
+        let offered = accept(&self.0.version, sources, base, &mut update)?;
         Ok(Some((update, offered)))
+    }
+
+    /// Tauri's updater for `feed`, as every check builds it: bounded, given the redirect
+    /// policy for the build's installers prefix `installers`, and stopping the sidecar before
+    /// an installer runs.
+    fn updater<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        feed: Url,
+        installers: Option<String>,
+    ) -> Result<Updater, String> {
+        let sidecar = self.0.sidecar.clone();
+        app.updater_builder()
+            .endpoints(vec![feed])
+            .map_err(|e| e.to_string())?
+            // The request's own limit, so its connection is dropped too; `check_with` bounds
+            // the whole check with the same limit whatever the updater does.
+            .timeout(CHECK_TIMEOUT)
+            // Kept by the update it returns, so its download follows the same policy: only
+            // GitHub's redirect of a release asset to its asset host is followed.
+            .configure_client(move |client| {
+                client.redirect(download_redirect::policy(installers.clone()))
+            })
+            // Called on Windows just before the installer starts and the app exits: the
+            // sidecar closes its database cleanly instead of being killed with the app.
+            .on_before_exit(move || {
+                tauri::async_runtime::block_on(sidecar.shutdown(STOP_WAIT));
+            })
+            .build()
+            .map_err(|e| format!("Papote's updater could not start: {e}"))
     }
 
     /// `Ok` while the `updates` experimental flag is on, read from its file afresh; else the
@@ -412,16 +436,16 @@ impl Updates {
 }
 
 /// Vets what the feed read from `fetched` offered (see [`update_offer`]) and returns it as
-/// [`Offered`]. The installer address is moved onto `fetched` first, so the download comes
-/// from the repository that offered it. Tauri compared versions already; this does not rely on
-/// it (the feed is unsigned).
+/// [`Offered`]. An installer address in a repository is moved onto `fetched` first, so the
+/// download comes from the repository that offered it; one under the installers prefix stays.
+/// Tauri compared versions already; this does not rely on it (the feed is unsigned).
 fn accept(
     running: &str,
-    repositories: &[String],
+    sources: &ReleaseSources,
     fetched: &str,
     update: &mut Update,
 ) -> Result<Offered, String> {
-    let download_url = update_offer::onto_repository(&update.download_url, repositories, fetched)?;
+    let download_url = update_offer::onto_repository(&update.download_url, sources, fetched)?;
     let field = |key: &str| update.raw_json.get(key).and_then(|v| v.as_str());
     update_offer::vet_offer(
         running,
@@ -430,6 +454,7 @@ fn accept(
             version: &update.version,
             download_url: &download_url,
             base: fetched,
+            installers: sources.installers.as_deref(),
         },
     )?;
     update.download_url = download_url;

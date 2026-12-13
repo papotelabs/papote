@@ -6,7 +6,9 @@
 //! release repositories of `crates/release-repositories.json` with its one address (a debug
 //! build reads no list: only this override gives it a repository); a change of it
 //! must rebuild the app. The list file itself is embedded with `include_str!`, which already
-//! rebuilds on its change.
+//! rebuilds on its change. `PAPOTE_RELEASE_INSTALLERS_URL`, the installers prefix of a build
+//! made with that override, must rebuild it too; both are vetted here, and a build setting the
+//! prefix without the override, or a bad address, is refused ([`vet_release_overrides`]).
 //!
 //! A debug build (the dev flavour, `Flavour::Dev` in src/flavour.rs) gets its own exe icon,
 //! [`DEV_ICON`], so the taskbar tells it from the installed Papote: Windows and
@@ -47,8 +49,30 @@ const BUILTIN_PLUGINS: &str = "../../../papote-target/builtin-plugins";
 /// `icons/make-dev-icon.mjs`. A release embeds tauri.conf.json's `icons/icon.ico`.
 const DEV_ICON: &str = "icons/icon-dev.ico";
 
+/// Refuses to build with release overrides the app would refuse at run time: an installers
+/// prefix without `PAPOTE_RELEASE_URL`, or a bad address in either, would otherwise ship a
+/// build that never updates. The same rule as the app's, from `papote_core`. Neither set (or
+/// both blank): nothing to vet, the list is read.
+fn vet_release_overrides() {
+    let read = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    let repository = read("PAPOTE_RELEASE_URL");
+    let installers = read("PAPOTE_RELEASE_INSTALLERS_URL");
+    if repository.is_none() && installers.is_none() {
+        return;
+    }
+    if let Err(e) = papote_core::release_repositories::sources(
+        repository.as_deref(),
+        installers.as_deref(),
+        None,
+    ) {
+        panic!("refusing to build with these release overrides: {e}");
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=PAPOTE_RELEASE_URL");
+    println!("cargo:rerun-if-env-changed=PAPOTE_RELEASE_INSTALLERS_URL");
+    vet_release_overrides();
     // Tauri refuses a resource that does not exist, and a debug or `cargo check` build never ran
     // the export: an empty folder stands in (a release build runs the script first).
     // A new export is a change of the folder, which bundles it again.

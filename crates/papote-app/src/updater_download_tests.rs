@@ -29,6 +29,8 @@ enum Installer {
     Huge,
     /// `500 Internal Server Error`.
     Fails,
+    /// `302 Found` to `/elsewhere.exe` of the same server, which answers as [`Self::Whole`].
+    Redirect,
 }
 
 /// Serves `/feed.json` (version `version`, the installer at `/installer.exe` of this server)
@@ -75,6 +77,9 @@ fn answer(head: &str, version: &str, url: &str, installer: Installer) -> Vec<u8>
         .to_string();
         return ok(feed.len() as u64, feed.as_bytes());
     }
+    if head.starts_with("GET /elsewhere.exe") {
+        return ok(5, b"MZ\x90\0\x03");
+    }
     match installer {
         Installer::Whole => ok(5, b"MZ\x90\0\x03"),
         Installer::CutShort => ok(1000, b"MZ12345678"),
@@ -82,6 +87,14 @@ fn answer(head: &str, version: &str, url: &str, installer: Installer) -> Vec<u8>
         Installer::Fails => {
             b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 .to_vec()
+        }
+        Installer::Redirect => {
+            let elsewhere = url.replace("/installer.exe", "/elsewhere.exe");
+            format!(
+                "HTTP/1.1 302 Found\r\nLocation: {elsewhere}\r\nContent-Length: 0\r\n\
+                 Connection: close\r\n\r\n"
+            )
+            .into_bytes()
         }
     }
 }
@@ -121,9 +134,14 @@ async fn checked(app: &tauri::App<MockRuntime>, base: &str, any_version: bool) -
 
 /// Downloads `update` as the download command's task does, from the start of a download.
 async fn download(u: &Updates, app: &tauri::App<MockRuntime>, update: Update) -> UpdateStatus {
-    let unused = ["http://unused.invalid".to_string()];
-    let offered = accept("0.1.0", &unused, &unused[0], &mut update.clone())
-        .unwrap_or_else(|_| crate::update_state::fixtures::offered(&update.version));
+    let unused = ReleaseSources::from(vec!["http://unused.invalid".to_string()]);
+    let offered = accept(
+        "0.1.0",
+        &unused,
+        &unused.repositories[0],
+        &mut update.clone(),
+    )
+    .unwrap_or_else(|_| crate::update_state::fixtures::offered(&update.version));
     let generation = {
         let mut inner = u.lock();
         inner.offered = Some((update.clone(), offered.clone()));
@@ -215,14 +233,24 @@ async fn a_feed_offering_a_downgrade_or_an_installer_elsewhere_is_refused() {
     let app = app();
     let base = serve("0.0.9", Installer::Whole).await;
     let downgrade = checked(&app, &base, true).await;
-    let refused = accept("0.1.0", &[BASE.into()], BASE, &mut downgrade.clone());
+    let refused = accept(
+        "0.1.0",
+        &vec![BASE.to_string()].into(),
+        BASE,
+        &mut downgrade.clone(),
+    );
     assert!(refused.is_err(), "{refused:?}");
 
     let base = serve("9.9.9", Installer::Whole).await;
     let update = checked(&app, &base, false).await;
     // The feed served over http from 127.0.0.1: not the release repository, not https.
-    let refused =
-        accept("0.1.0", &[BASE.into()], BASE, &mut update.clone()).expect_err("off the repository");
+    let refused = accept(
+        "0.1.0",
+        &vec![BASE.to_string()].into(),
+        BASE,
+        &mut update.clone(),
+    )
+    .expect_err("off the repository");
     assert!(refused.contains("refused"), "{refused}");
 
     // The download command vets the address again before any byte comes in.
@@ -307,7 +335,7 @@ async fn check_mirrors(bases: Vec<String>, what: &str) -> UpdateStatus {
     let app = app();
     let dir = Dir::new(what);
     updates_flag_on(&dir.0);
-    let (u, _) = Updates::new("0.1.0".into(), &dir.0, Ok(bases), sidecar(), "main");
+    let (u, _) = Updates::new("0.1.0".into(), &dir.0, Ok(bases.into()), sidecar(), "main");
     u.check(app.handle()).await
 }
 
@@ -339,4 +367,45 @@ async fn when_every_repository_fails_the_first_error_is_said() {
     let message = error_of(&status);
     assert!(message.contains("not https"), "{message}");
     assert!(message.ends_with("failed too."), "{message}");
+}
+
+/// What the feed at `base` offers, checked by the updater [`Updates::updater`] builds for a
+/// build whose installers prefix is `installers`: the production setup, redirect policy
+/// included.
+async fn checked_as_built(
+    u: &Updates,
+    app: &tauri::App<MockRuntime>,
+    base: &str,
+    installers: Option<String>,
+) -> Update {
+    let feed = format!("{base}/feed.json").parse().unwrap();
+    u.updater(app.handle(), feed, installers)
+        .unwrap()
+        .check()
+        .await
+        .unwrap()
+        .expect("an update offered")
+}
+
+#[tokio::test]
+async fn a_redirect_off_githubs_asset_hosts_is_not_followed() {
+    let base = serve("9.9.9", Installer::Redirect).await;
+    // Not from the installers prefix, or not to GitHub's asset hosts over https: the download
+    // fails before any byte, and nothing is kept. Without the policy the redirect would be
+    // followed to `/elsewhere.exe` and fail on the signature instead.
+    for (installers, why) in [
+        (None, "do not redirect"),
+        (Some(format!("{base}/")), "not to GitHub"),
+    ] {
+        let app = app();
+        let u = configured(&Dir::new("redirect-refused"));
+        let update = checked_as_built(&u, &app, &base, installers).await;
+        let message = error_of(&download(&u, &app, update).await);
+        assert!(
+            message.starts_with("Downloading Papote 9.9.9 failed: "),
+            "{message}"
+        );
+        assert!(message.contains(why), "{message}");
+        assert!(u.lock().installer.is_none());
+    }
 }

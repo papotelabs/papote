@@ -11,6 +11,7 @@ use crate::Error;
 use crate::names::{Preference, TargetPath, installer_platform, parse_target};
 use crate::record::{Channel, Record};
 use jiff::Timestamp;
+use papote_core::release_repositories;
 use semver::Version;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -56,6 +57,8 @@ pub struct Installer<'a> {
     pub listed: &'a ListedTarget,
     /// Its version.
     pub version: Version,
+    /// Its file name, the last segment of its target name.
+    pub file: String,
     /// Its platform key.
     pub platform: &'static str,
     /// Whether it is the preferred kind for the platform.
@@ -76,6 +79,7 @@ pub fn newest<'a>(channel: Channel, listed: &'a [ListedTarget]) -> Vec<Installer
                 Some(Installer {
                     listed: l,
                     version,
+                    file,
                     platform,
                     preference,
                 })
@@ -113,22 +117,66 @@ pub fn target_url(base: &Url, name: &str) -> Result<Url, Error> {
     Ok(url)
 }
 
-/// Checks the public base URL `feed` writes download addresses under: https, no query.
+/// Checks the public base URL `feed` writes download addresses under, by the rule the app's
+/// build applies to its repositories (`papote_core::release_repositories::base_url`): https,
+/// no user name, password, query or fragment.
 pub fn base_url(raw: &str) -> Result<Url, Error> {
-    let url = Url::parse(raw.trim())
-        .map_err(|e| Error::Invalid(format!("{raw:?} is not a URL ({e}).")))?;
-    if url.scheme() != "https" || url.query().is_some() || url.fragment().is_some() {
-        return Err(Error::Invalid(format!(
-            "The base URL {raw:?} must be https, without query or fragment: Papote's updater \
-             refuses anything else."
-        )));
+    let vetted = release_repositories::base_url(Some(raw)).map_err(invalid)?;
+    Url::parse(&vetted).map_err(|e| Error::Invalid(format!("{vetted:?} is not a URL ({e}).")))
+}
+
+/// Checks the installers prefix `feed --installer-base` writes download addresses under, by
+/// the rule the app's build applies to its own (`release_repositories::installers_prefix`):
+/// https, no user name, password, query or fragment, a path ending with `/`.
+pub fn installers_base(raw: &str) -> Result<String, Error> {
+    release_repositories::installers_prefix(raw).map_err(invalid)
+}
+
+/// A refusal of core's, as this crate's error.
+fn invalid(e: impl std::fmt::Display) -> Error {
+    Error::Invalid(e.to_string())
+}
+
+/// Where the feed says each installer is downloaded from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Downloads {
+    /// From the repository served at this base URL ([`base_url`]):
+    /// `<base>/targets/papote/<version>/<file>`.
+    Repository(Url),
+    /// From under this installers prefix ([`installers_base`]): `<prefix>v<version>/<file>`,
+    /// the asset of the GitHub release tagged `v<version>`.
+    Releases(String),
+}
+
+impl Downloads {
+    /// The download URL of `installer`. Under an installers prefix it is built and checked by
+    /// core's one rule (`release_repositories::release_asset_url`), so the feed never offers
+    /// an address Papote's updater refuses.
+    fn installer_url(&self, installer: &Installer<'_>) -> Result<Url, Error> {
+        match self {
+            Downloads::Repository(base) => target_url(base, &installer.listed.name),
+            Downloads::Releases(prefix) => {
+                let version = installer.version.to_string();
+                release_repositories::release_asset_url(prefix, &version, &installer.file).map_err(
+                    |why| {
+                        Error::Invalid(format!(
+                            "{} cannot be offered under {prefix}: the feed would point the \
+                             installer at {why} (Papote's updater accepts only \
+                             Papote_{version}_..., of letters, digits, `.`, `_` and `-`).",
+                            installer.listed.name
+                        ))
+                    },
+                )
+            }
+        }
     }
-    Ok(url)
 }
 
 /// The feed of `channel`, or `None` when it offers no release. `signature` gives the content
 /// of a target's `.sig` (by the installer's target name); an installer without one is an
-/// error, never published unsigned.
+/// error, never published unsigned. `downloads` says where each installer is downloaded from:
+/// the repository, or the installers prefix (the installer stays a target of the repository
+/// either way, so its hash is still signed there).
 ///
 /// Tauri's feed has one `version` for every platform, and the updater installs a platform's
 /// file whenever `version` is above the running one, without checking what the file holds. So
@@ -141,7 +189,7 @@ pub fn base_url(raw: &str) -> Result<Url, Error> {
 pub fn build(
     channel: Channel,
     listed: &[ListedTarget],
-    base: &Url,
+    downloads: &Downloads,
     signature: impl Fn(&str) -> Option<String>,
 ) -> Result<Option<LatestJson>, Error> {
     let chosen = newest(channel, listed);
@@ -163,7 +211,7 @@ pub fn build(
             i.platform.to_string(),
             Platform {
                 signature: sig.trim().to_string(),
-                url: target_url(base, &i.listed.name)?.to_string(),
+                url: downloads.installer_url(i)?.to_string(),
             },
         );
     }
@@ -227,9 +275,9 @@ mod fixtures {
         )
     }
 
-    /// The repository's public address.
-    pub fn base() -> Url {
-        base_url("https://releases.example.test/repo/").unwrap()
+    /// The repository's public address, installers in it.
+    pub fn base() -> Downloads {
+        Downloads::Repository(base_url("https://releases.example.test/repo/").unwrap())
     }
 
     /// A `.sig` for every target, ending in a newline as the Tauri build writes it.
@@ -363,6 +411,8 @@ mod tests {
     fn the_base_must_be_https() {
         assert!(base_url("http://r.example.test").is_err());
         assert!(base_url("https://r.example.test/?a").is_err());
+        assert!(base_url("https://user:pw@r.example.test").is_err());
+        assert!(base_url("https://user@r.example.test").is_err());
         assert_eq!(
             target_url(&base_url("https://r.example.test").unwrap(), "a/b")
                 .unwrap()
@@ -375,3 +425,7 @@ mod tests {
 #[cfg(test)]
 #[path = "feed_hostile.rs"]
 mod hostile;
+
+#[cfg(test)]
+#[path = "feed_releases.rs"]
+mod releases;

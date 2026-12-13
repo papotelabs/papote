@@ -85,7 +85,7 @@ fn updates_flag_off(dir: &Path) {
 /// `base` is the one release repository, or why there is none.
 fn updates(dir: &Dir, base: Result<String, String>) -> Updates {
     updates_flag_on(&dir.0);
-    let repositories = base.map(|b| vec![b]);
+    let repositories = base.map(|b| vec![b].into());
     let (u, warning) = Updates::new("0.1.0".into(), &dir.0, repositories, sidecar(), "main");
     assert_eq!(warning, None);
     u
@@ -137,7 +137,7 @@ fn a_corrupt_settings_file_warns_and_falls_back_to_stable() {
         let (u, warning) = Updates::new(
             "0.1.0".into(),
             &dir.0,
-            Ok(vec![BASE.into()]),
+            Ok(vec![BASE.into()].into()),
             sidecar(),
             "main",
         );
@@ -277,7 +277,7 @@ async fn the_commands_refuse_while_updates_are_off_and_answer_once_on() {
     let (u, _) = Updates::new(
         "0.1.0".into(),
         &dir.0,
-        Ok(vec![BASE.into()]),
+        Ok(vec![BASE.into()].into()),
         sidecar(),
         "main",
     );
@@ -426,7 +426,7 @@ async fn a_failed_install_after_the_sidecar_stopped_starts_it_again() {
 
     let dir = Dir::new("install-failed");
     updates_flag_on(&dir.0);
-    let repositories = Ok(vec![BASE.to_owned()]);
+    let repositories = Ok(vec![BASE.to_owned()].into());
     let (u, _) = Updates::new(
         "0.1.0".into(),
         &dir.0,

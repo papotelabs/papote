@@ -87,7 +87,11 @@ fn hostile_file_names_stay_inside_targets_in_the_url() {
         "a?b_1.0.0_x64-setup.exe",
         "a%2F.._1.0.0_x64-setup.exe",
     ] {
-        let url = target_url(&base(), &format!("papote/1.0.0/{file}")).unwrap();
+        let url = target_url(
+            &base_url("https://releases.example.test/repo/").unwrap(),
+            &format!("papote/1.0.0/{file}"),
+        )
+        .unwrap();
         assert_eq!(url.query(), None, "{url}");
         assert_eq!(url.fragment(), None, "{url}");
         assert!(

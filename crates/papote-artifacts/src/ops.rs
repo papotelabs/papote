@@ -273,15 +273,32 @@ pub async fn listed(repo: &Repo) -> Result<Vec<ListedTarget>, Error> {
     Ok(out)
 }
 
-/// Writes `updater/<channel>/latest.json` for each channel, download addresses under `base`;
-/// removes the feed of a channel that offers no release. Returns each channel's version.
-pub async fn write_feeds(repo: &Repo, base: &str) -> Result<Vec<(Channel, Option<String>)>, Error> {
-    let base = feed::base_url(base)?;
+/// Writes `updater/<channel>/latest.json` for each channel, download addresses under
+/// `installers` when given (`<installers>v<version>/<file>`, GitHub Releases), else under the
+/// repository's public address `base`; removes the feed of a channel that offers no release.
+/// Returns each channel's version. The feed holds no other address, so `base` is needed only
+/// without `installers` (given with it, it is still vetted, but unused).
+pub async fn write_feeds(
+    repo: &Repo,
+    base: Option<&str>,
+    installers: Option<&str>,
+) -> Result<Vec<(Channel, Option<String>)>, Error> {
+    let base = base.map(feed::base_url).transpose()?;
+    let downloads = match (installers, base) {
+        (Some(installers), _) => feed::Downloads::Releases(feed::installers_base(installers)?),
+        (None, Some(base)) => feed::Downloads::Repository(base),
+        (None, None) => {
+            return Err(Error::Invalid(
+                "The feed needs --base-url or --installer-base: where installers are \n                 downloaded from."
+                    .into(),
+            ));
+        }
+    };
     let listed = listed(repo).await?;
     let signatures = read_signatures(repo, &listed).await?;
     let mut written = Vec::new();
     for channel in Channel::ALL {
-        let latest = feed::build(channel, &listed, &base, |n| signatures.get(n).cloned())?;
+        let latest = feed::build(channel, &listed, &downloads, |n| signatures.get(n).cloned())?;
         write_feed(&repo.feed_file(channel), latest.as_ref()).await?;
         written.push((channel, latest.map(|l| l.version)));
     }

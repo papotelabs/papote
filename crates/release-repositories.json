@@ -1,6 +1,4 @@
 {
-  "repositories": [
-    "https://papotelabs.com/releases",
-    "https://51.79.72.130/releases"
-  ]
+  "repositories": ["https://papotelabs.github.io/releases"],
+  "installers": "https://github.com/papotelabs/papote/releases/download/"
 }

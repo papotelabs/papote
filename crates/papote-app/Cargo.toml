@@ -19,6 +19,8 @@ custom-protocol = ["tauri/custom-protocol"]
 
 [build-dependencies]
 tauri-build.workspace = true
+# `build.rs` vets PAPOTE_RELEASE_URL and PAPOTE_RELEASE_INSTALLERS_URL by the app's own rule.
+papote-core.workspace = true
 
 [dependencies]
 papote-core.workspace = true
@@ -42,6 +44,12 @@ png.workspace = true
 ts-rs.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "sync", "time", "macros"] }
+# The redirect policy of the updater's HTTP client (`download_redirect`), given through its
+# `configure_client`: the reqwest tauri-plugin-updater 2.12 builds with (already in the lock),
+# not the workspace's 0.12. No features of its own: the plugin's are unified in. The compiler
+# guards the version: `configure_client` type-checks only with the plugin's own reqwest, so a
+# plugin moving to another reqwest fails the build here rather than at run time.
+reqwest-updater = { package = "reqwest", version = "0.13.5", default-features = false }
 
 # Giving the window icons at the sizes Windows draws them (`window_icon`), which tauri 2.11
 # does not, copying the screen under the mouse for the Screenshot plugin (`screen_capture`), and

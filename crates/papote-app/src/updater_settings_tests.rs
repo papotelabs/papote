@@ -72,7 +72,7 @@ async fn settings_that_cannot_be_saved_are_refused_and_not_applied() {
     let (u, _) = Updates::new(
         "0.1.0".into(),
         &blocked,
-        Ok(vec![BASE.into()]),
+        Ok(vec![BASE.into()].into()),
         sidecar(),
         "main",
     );

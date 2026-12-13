@@ -7,6 +7,9 @@
 //!   vetted by [`papote_core::release_repositories`] (embedded when the app is compiled; a
 //!   debug build reads none), unless `PAPOTE_RELEASE_URL` is set at build time, which then
 //!   replaces the whole list with its one address (the local release test builds with it);
+//!   the list may also name an **installers prefix** (GitHub Releases' download address)
+//!   installers are downloaded from instead of the repository, which the override replaces
+//!   too: a test build has one only through `PAPOTE_RELEASE_INSTALLERS_URL`;
 //! - **Papote's update public key** in `tauri.conf.json` (`plugins.updater.pubkey`), which the
 //!   person generates with `tauri signer generate`. Until then the file holds
 //!   [`PUBKEY_PLACEHOLDER`].
@@ -17,7 +20,7 @@
 //! another address, so each has its own copy of the same feed.
 
 use crate::update_settings::UpdateChannel;
-use papote_core::release_repositories;
+use papote_core::release_repositories::{self, ReleaseSources};
 use tauri::Url;
 
 /// The value of `plugins.updater.pubkey` until the person puts their public key there. The
@@ -43,6 +46,14 @@ pub fn compiled_override() -> Option<&'static str> {
     option_env!("PAPOTE_RELEASE_URL").filter(|u| !u.trim().is_empty())
 }
 
+/// The build-time installers override, if any (`PAPOTE_RELEASE_INSTALLERS_URL`): the prefix
+/// installers may be downloaded from in a build made with [`compiled_override`] (a test
+/// release), which ignores the list's. Blank counts as unset (in core); `build.rs` refuses a
+/// build that sets it without `PAPOTE_RELEASE_URL`, or with a bad value.
+pub fn compiled_installers_override() -> Option<&'static str> {
+    option_env!("PAPOTE_RELEASE_INSTALLERS_URL")
+}
+
 /// Whether `pubkey` looks like a key rather than the placeholder or nothing. The updater
 /// reads the key itself when it verifies an installer; this only tells "not set" apart.
 pub fn key_is_set(pubkey: Option<&str>) -> bool {
@@ -59,18 +70,21 @@ pub fn feed_url(base: &str, channel: UpdateChannel) -> Result<Url, String> {
 }
 
 /// Whether this build can update: the vetted repositories in the order they are tried (the
-/// override's one address, else the entries of `list`, a [`compiled_list`]), or the sentence
-/// saying why not. The key is vetted first: without it nothing can be installed, wherever it
-/// comes from.
+/// override's one address, else the entries of `list`, a [`compiled_list`]) with the
+/// installers prefix (`installers_override` with the override, else the list's), or the
+/// sentence saying why not. The key is vetted first: without it nothing can be installed,
+/// wherever it comes from.
 pub fn resolve(
     override_url: Option<&str>,
+    installers_override: Option<&str>,
     list: Option<&str>,
     pubkey: Option<&str>,
-) -> Result<Vec<String>, String> {
+) -> Result<ReleaseSources, String> {
     if !key_is_set(pubkey) {
         return Err(NO_KEY.into());
     }
-    release_repositories::repositories(override_url, list).map_err(|e| e.to_string())
+    release_repositories::sources(override_url, installers_override, list)
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -25,6 +25,7 @@ fn offer<'a>(v: &'a str, address: &'a Url) -> Offer<'a> {
         version: v,
         download_url: address,
         base: BASE,
+        installers: None,
     }
 }
 
@@ -117,6 +118,7 @@ fn a_feed_field_that_disagrees_with_the_parsed_version_is_refused() {
             version: "2.0.0",
             download_url: &address,
             base: BASE,
+            installers: None,
         };
         assert!(vet_offer(RUNNING, offer).is_err(), "{feed:?}");
     }
@@ -125,6 +127,7 @@ fn a_feed_field_that_disagrees_with_the_parsed_version_is_refused() {
         version: "2.0.0",
         download_url: &address,
         base: BASE,
+        installers: None,
     };
     assert!(vet_offer(RUNNING, no_field).is_ok());
 }

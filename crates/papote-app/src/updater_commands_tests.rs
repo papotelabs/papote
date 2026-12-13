@@ -65,7 +65,7 @@ fn every_command_is_refused_while_the_flag_is_off() {
     let (u, _) = Updates::new(
         "0.1.0".into(),
         &dir.0,
-        Ok(vec![BASE.into()]),
+        Ok(vec![BASE.into()].into()),
         sidecar(),
         "main",
     );

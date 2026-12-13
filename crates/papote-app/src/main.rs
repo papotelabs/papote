@@ -31,6 +31,7 @@ mod check_limit;
 mod close_source;
 mod dev_loop;
 mod download_guard;
+mod download_redirect;
 mod error_chain;
 mod experimental_flag;
 mod flavour;
@@ -264,15 +265,16 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
         .get("updater")
         .and_then(|u| u.get("pubkey"))
         .and_then(|k| k.as_str());
-    let repositories = update_source::resolve(
+    let sources = update_source::resolve(
         update_source::compiled_override(),
+        update_source::compiled_installers_override(),
         update_source::compiled_list(),
         pubkey,
     );
     let (updates, warning) = Updates::new(
         app.package_info().version.to_string(),
         &data_dir,
-        repositories,
+        sources,
         sidecar.clone(),
         MAIN,
     );

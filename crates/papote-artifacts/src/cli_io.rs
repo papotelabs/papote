@@ -37,8 +37,8 @@ Example, a new root key and the other roles keeping theirs:
     papote-publish rotate-root --old-root-key <old root key> --root-key <new root key> \\
         --targets-key <k> --snapshot-key <k> --timestamp-key <k>
 Make the new keys first, outside the repository. With the same root key it renews the root \
-(3 years) or replaces another role's key. Then run `feed --base-url <url>` and publish the \
-whole folder: clients trusting 1.root.json follow the chain on their next read. A new \
+(3 years) or replaces another role's key. Then run `feed --base-url <url>` (or `feed \
+--installer-base <url>`) and publish the whole folder: clients trusting 1.root.json follow the chain on their next read. A new \
 timestamp key must also reach the release server's scheduled `refresh --only timestamp`.";
 
 pub(crate) const KEYS_HELP: &str = "\
