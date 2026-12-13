@@ -41,28 +41,29 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /tmp/dl
+# Every download is HTTPS only, redirects included: GitHub serves its release assets from another host.
 RUN set -eu; \
     gh=https://github.com; \
-    curl -fsSLo gitleaks.tgz "$gh/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; \
+    curl --proto '=https' --proto-redir '=https' -fsSLo gitleaks.tgz "$gh/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; \
     echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -; \
     tar -xzf gitleaks.tgz gitleaks; \
-    curl -fsSLo trufflehog.tgz "$gh/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz"; \
+    curl --proto '=https' --proto-redir '=https' -fsSLo trufflehog.tgz "$gh/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz"; \
     echo "${TRUFFLEHOG_SHA256}  trufflehog.tgz" | sha256sum -c -; \
     tar -xzf trufflehog.tgz trufflehog; \
-    curl -fsSLo osv-scanner "$gh/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"; \
+    curl --proto '=https' --proto-redir '=https' -fsSLo osv-scanner "$gh/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"; \
     echo "${OSV_SHA256}  osv-scanner" | sha256sum -c -; \
-    curl -fsSLo trivy.tgz "$gh/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"; \
+    curl --proto '=https' --proto-redir '=https' -fsSLo trivy.tgz "$gh/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"; \
     echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c -; \
     tar -xzf trivy.tgz trivy; \
-    curl -fsSLo cargo-audit.tgz "$gh/rustsec/rustsec/releases/download/cargo-audit/v${CARGO_AUDIT_VERSION}/cargo-audit-x86_64-unknown-linux-musl-v${CARGO_AUDIT_VERSION}.tgz"; \
+    curl --proto '=https' --proto-redir '=https' -fsSLo cargo-audit.tgz "$gh/rustsec/rustsec/releases/download/cargo-audit/v${CARGO_AUDIT_VERSION}/cargo-audit-x86_64-unknown-linux-musl-v${CARGO_AUDIT_VERSION}.tgz"; \
     echo "${CARGO_AUDIT_SHA256}  cargo-audit.tgz" | sha256sum -c -; \
     mkdir audit && tar -xzf cargo-audit.tgz -C audit; \
     find audit -type f -name cargo-audit -exec mv {} . \; ; \
     install -m 0755 gitleaks trufflehog osv-scanner trivy cargo-audit /usr/local/bin/; \
 # pnpm from its tarball, checked like the others, then installed from the file.
-    curl -fsSLo pnpm.tgz "https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz"; \
+    curl --proto '=https' --proto-redir '=https' -fsSLo pnpm.tgz "https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz"; \
     echo "${PNPM_SHA512}  pnpm.tgz" | sha512sum -c -; \
-    npm install -g --no-fund --no-audit ./pnpm.tgz; \
+    npm install -g --ignore-scripts --no-fund --no-audit ./pnpm.tgz; \
     npm cache clean --force; \
     cd / && rm -rf /tmp/dl; \
 # Semgrep in its own venv, pinned by version (its dependencies are not hashed yet).
