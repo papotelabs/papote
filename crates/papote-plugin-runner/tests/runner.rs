@@ -49,7 +49,7 @@ async fn initialize_list_and_call_tools() {
     let unknown = r.request("nope", json!({})).await;
     assert_eq!(unknown["error"]["code"], -32601);
     assert!(
-        r.log().contains("a stray print"),
+        r.log_shows("a stray print").await,
         "the component's stdout goes to stderr: {}",
         r.log()
     );

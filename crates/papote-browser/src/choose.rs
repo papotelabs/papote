@@ -95,10 +95,19 @@ impl fmt::Display for Choice {
 /// The program's file name without its extension, in lower case: what the known names are
 /// compared to.
 fn stem(program: &Path) -> String {
-    program
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_lowercase())
-        .unwrap_or_default()
+    file_stem(program).to_lowercase()
+}
+
+/// The program's file name without its extension, its folders cut at `/` or `\` on every
+/// system: `Path::file_stem` knows only the running system's separators, so a Windows path
+/// read on Linux (the tests', a setting copied over) would keep its folders.
+fn file_stem(program: &Path) -> String {
+    let path = program.to_string_lossy();
+    let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => name[..dot].to_owned(),
+        _ => name.to_owned(),
+    }
 }
 
 /// The program names of the Chromium-based browsers Papote knows, on Windows (`chrome.exe`,
@@ -142,12 +151,10 @@ fn name_of(program: &Path) -> String {
         .find(|(name, _)| *name == stem)
         .map(|(_, label)| (*label).to_owned())
         .or_else(|| (stem == "firefox").then(|| "Firefox".to_owned()))
-        .or_else(|| {
-            program
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| match file_stem(program) {
+            name if name.is_empty() => program.display().to_string(),
+            name => name,
         })
-        .unwrap_or_else(|| program.display().to_string())
 }
 
 /// Why the default browser is not the engine, in words. Called only when it is not a

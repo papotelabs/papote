@@ -347,8 +347,14 @@ async fn the_params_are_strict() {
         NO_METHOD
     );
 
-    // The folder stays in the workspace: no `..`, no network path, said for the person.
-    for cwd in ["..", "//server/share", r"\\server\share"] {
+    // The folder stays in the workspace: no `..`, no network path, said for the person. A
+    // backslash path is a network one only on Windows: elsewhere it is a folder's name.
+    let windows_only: &[&str] = if cfg!(windows) {
+        &[r"\\server\share"]
+    } else {
+        &[]
+    };
+    for &cwd in ["..", "//server/share"].iter().chain(windows_only) {
         let mut p = long("dev");
         p["cwd"] = cwd.into();
         let (code, why) = error_of(&r.ask(PERSON, RUN_START, p).await);

@@ -330,16 +330,24 @@ async fn the_calls_climb_nowhere_and_report_each_outcome() {
         }],
         dir.path().join("app"),
     );
-    for guest in [
+    // A drive inside the path climbs out only on Windows: elsewhere `C:` is a folder's name.
+    let windows_only: &[&str] = if cfg!(windows) {
+        &["/workspace/C:/Windows/win.ini"]
+    } else {
+        &[]
+    };
+    for &guest in [
         "/workspace/../outside.txt",
         "/workspace/./a.txt",
         "/workspace/a/../../outside.txt",
         "/workspace\\..\\outside.txt",
-        "/workspace/C:/Windows/win.ini",
         "/workspacex/a.txt",
         "workspace/a.txt",
         "",
-    ] {
+    ]
+    .iter()
+    .chain(windows_only)
+    {
         let r = calls::trash_with(&b, guest.into(), counting_remove).await;
         assert!(matches!(r, Err(Failure::NotGranted(_))), "{guest}: {r:?}");
     }

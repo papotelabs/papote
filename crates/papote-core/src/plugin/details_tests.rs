@@ -183,14 +183,13 @@ fn the_store_page_flags_roots_unusable_here_with_why() {
         workspace_has_folder: None,
     };
     let d = details(&p, &[&p], Vec::new(), &place);
-    let os_root = match HostOs::current() {
-        HostOs::Windows => "/opt/tool",
-        HostOs::Unix => "C:/tools",
+    // In the manifest's order, reads then writes: on Windows the Unix root is the first read,
+    // elsewhere the Windows one is a write, after `${home}`.
+    let home = json!({ "root": "${home}", "reason": "appData" });
+    let expected = match HostOs::current() {
+        HostOs::Windows => json!([{ "root": "/opt/tool", "reason": "os" }, home]),
+        HostOs::Unix => json!([home, { "root": "C:/tools", "reason": "os" }]),
     };
-    let expected = json!([
-        { "root": os_root, "reason": "os" },
-        { "root": "${home}", "reason": "appData" },
-    ]);
     let value = serde_json::to_value(&d).unwrap();
     assert_eq!(value["unusableHere"], expected);
     assert_eq!(serde_json::to_value(&d.unusable_here).unwrap(), expected);
