@@ -1,5 +1,5 @@
 // The plugins the release carries (plugins.json) and where the export holding them is made.
-// Shared by build.mjs and tools/release-test/bundle.mjs, so the list lives in one place.
+// Shared by build.mjs and bundle.mjs, so the list lives in one place.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

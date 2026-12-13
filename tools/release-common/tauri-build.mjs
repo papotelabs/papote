@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { cargoTargetDir, configuredTargetDir } from "../cargo-target-dir.mjs";
-import { bundleProblems } from "../release-test/bundle.mjs";
+import { bundleProblems } from "../release-plugins/bundle.mjs";
 import { checkCargoAbout } from "../notices/notices.mjs";
 import { checkout, fail, installerName } from "./common.mjs";
 import { tool } from "./which.mjs";

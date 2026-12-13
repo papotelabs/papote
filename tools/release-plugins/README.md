@@ -11,7 +11,7 @@ through `papote.propose_plugin`, adds what is wanted.
 
 `plugins.json` is the one place that lists them (16: files, git, wiki, claude, diagrams, mockups,
 screenshot, dashboard, browser, security, rust, typescript, docker, terminal, monitor, runner). `demo` and `dice-faces` are
-test plugins: `list.mjs` refuses a list that names them, and `tools/release-test/bundle.mjs`
+test plugins: `list.mjs` refuses a list that names them, and `tools/release-plugins/bundle.mjs`
 fails a bundle that holds them.
 
 ## Make the export
@@ -88,6 +88,6 @@ At start an installed (non-debug) server calls `papote_server::builtin_source::r
 ## Check
 
 ```text
-node --test tools/release-plugins/build.test.mjs tools/release-test/bundle.test.mjs tools/notices/notices.test.mjs tools/notices/plugin.test.mjs
-node tools/release-test/bundle.mjs check [folder...]
+node --test tools/release-plugins/build.test.mjs tools/release-plugins/bundle.test.mjs tools/notices/notices.test.mjs tools/notices/plugin.test.mjs
+node tools/release-plugins/bundle.mjs check [folder...]
 ```
