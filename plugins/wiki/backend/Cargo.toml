@@ -6,7 +6,7 @@
 name = "papote-plugin-wiki"
 version = "0.3.10"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.90"
 license = "BUSL-1.1"
 publish = false
 

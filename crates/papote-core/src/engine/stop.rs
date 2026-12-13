@@ -62,7 +62,7 @@ impl Engine {
     ) -> Result<Option<RunId>, EngineError> {
         let run = signals.run.clone();
         // Ended stopped by the loop or by another stop: this call's if it raised the stop.
-        let stopped_here = |status: TurnStatus| (first && status == TurnStatus::Stopped);
+        let stopped_here = |status: TurnStatus| first && status == TurnStatus::Stopped;
         loop {
             // The loop ends the turn itself; wait until it lets go of the conversation.
             signals.ended.wait().await;

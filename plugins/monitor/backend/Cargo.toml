@@ -7,7 +7,7 @@
 name = "papote-plugin-monitor"
 version = "0.1.9"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.90"
 license = "BUSL-1.1"
 publish = false
 
@@ -19,7 +19,7 @@ resolver = "3"
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
 serde_json = "1.0"
 # The process table, CPU and memory. 0.38 is the last line before 0.39, which needs Rust 1.95;
-# the crate itself needs 1.89, as papote-plugin-sdk does.
+# the crate itself needs 1.90, as papote-plugin-sdk does.
 # `disk`: the data folder volume's total and free space. `network`: the interfaces' addresses,
 # for the LAN address.
 sysinfo = { version = "0.38.4", default-features = false, features = ["system", "disk", "network"] }

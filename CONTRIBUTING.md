@@ -18,11 +18,11 @@ Comment `recheck` to run the check again. You keep the copyright in your contrib
 
 ## Prerequisites
 
-- Rust 1.89 or later (`rust-version` in `Cargo.toml`, edition 2024; `rust-toolchain.toml` makes rustup use 1.89.0), with the `wasm32-wasip2` target for the plugin backends: `rustup target add wasm32-wasip2`.
+- Rust 1.90 or later (`rust-version` in `Cargo.toml`, edition 2024; `rust-toolchain.toml` makes rustup use 1.90.0), with the `wasm32-wasip2` target for the plugin backends: `rustup target add wasm32-wasip2`.
 - Node.js 22.6 or later and pnpm (the root `package.json` pins the version in `packageManager`).
 - The Tauri prerequisites for your OS, to build the desktop app.
 
-`rust-toolchain.toml` pins 1.89.0 with rustfmt and clippy. `.cargo/config.toml` links with `rust-lld` on `x86_64-pc-windows-msvc`; Windows is the platform the scripts are written and used on.
+`rust-toolchain.toml` pins 1.90.0 with rustfmt and clippy. `.cargo/config.toml` links with `rust-lld` on `x86_64-pc-windows-msvc`; Windows is the platform the scripts are written and used on.
 
 **Supported OSes: Windows; other platforms untested.** The only installer built is the Windows NSIS one. The Rust code has Unix branches (`cfg(unix)`) and the manifest has Linux and macOS run overrides, but nothing has been run off Windows. CI also builds and tests on `ubuntu-latest`: that shows the code compiles and the tests pass there, not that the app is supported on Linux. macOS and Linux bundles are planned.
 

@@ -113,6 +113,7 @@ pub struct ScreencastStopResult {
 /// The `screencast.frame` notification: one frame of a stream, to its connection only.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
+#[allow(dead_code)] // reason: only the exported TypeScript type is read.
 pub struct ScreencastFrameParams {
     /// The stream.
     pub stream: StreamId,

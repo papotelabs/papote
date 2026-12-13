@@ -3,13 +3,13 @@
 # typescript-language-server through the runner's `papote:plugin/process` and speaks LSP to it.
 # Built for wasm32-wasip2 by `pnpm build` (scripts/build-backend.mjs) into
 # dist/backend/typescript.wasm, which plugin.json names. Its own workspace, not part of Papote's.
-# `cargo test` runs its logic natively, against a fake server. Needs Rust 1.89 (the SDK's): where
-# the shell sets an older RUSTUP_TOOLCHAIN, run `cargo +1.89.0 …` or `RUSTUP_TOOLCHAIN=1.89.0 pnpm …`.
+# `cargo test` runs its logic natively, against a fake server. Needs Rust 1.90 (the SDK's): where
+# the shell sets an older RUSTUP_TOOLCHAIN, run `cargo +1.90.0 …` or `RUSTUP_TOOLCHAIN=1.90.0 pnpm …`.
 [package]
 name = "papote-plugin-typescript"
 version = "0.0.11"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.90"
 license = "BUSL-1.1"
 publish = false
 

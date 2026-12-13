@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.12"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.90"
 license = "BUSL-1.1"
 publish = false
 
@@ -47,13 +47,13 @@ base64 = "0.23"
 process-wrap = { version = "10.0.1", default-features = false, features = ["tokio1", "job-object", "creation-flags", "kill-on-drop", "process-group"] }
 windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
 # The desktop app (papote-app only).
-tauri = { version = "2.11.6", features = [] }
+tauri = { version = "2.12.7", features = [] }
 tauri-build = { version = "2.6.3", features = [] }
 tauri-plugin-dialog = "2.7.3"
-# `~2.5`: 2.6 and later need tauri 2.12 and Rust 1.90; the workspace is on tauri 2.11 and Rust 1.89.
+# `~2.5`: held at the line that was current when the workspace was on tauri 2.11; 2.6 and later need tauri 2.12, which the updater now brings, so this can move up.
 tauri-plugin-opener = "~2.5.5"
-# `~2.12`: 2.13 and later need Rust 1.90; 2.12 needs tauri ^2.10 (papote-app only).
-tauri-plugin-updater = "~2.12.0"
+# `~2.14`: 2.14.1 is the first on zip 9 (2.12 pulled zip 4.6, which has three advisories) and needs Rust 1.90 (papote-app only).
+tauri-plugin-updater = "~2.14.1"
 # The `log` facade the updater plugin logs through; papote-app installs the logger that feeds papote.log.
 log = "0.4.35"
 # The Screenshot plugin's system-wide key (papote-app only). `~2.3`: 2.4 and later need Rust 1.90.
@@ -82,7 +82,7 @@ gethostname = "1.1.0"
 # `kill(pid, 0)` in papote-process: is a run folder's owner alive (Unix only; already in the lock through tokio).
 libc = "0.2.191"
 # The plugin runner (papote-plugin-runner only). 36 is a wasmtime LTS release that builds on
-# Rust 1.86; the workspace is on 1.89 (rust-toolchain.toml) and stays on this LTS line (wiki:
+# Rust 1.86; the workspace is on 1.90 (rust-toolchain.toml) and stays on this LTS line (wiki:
 # Plugin sandbox › Versions to pin). Exact pins: wasmtime and its WASI host move together.
 wasmtime = { version = "=36.0.24", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation"] }
 wasmtime-wasi = { version = "=36.0.24", default-features = false }
@@ -111,7 +111,7 @@ regex = "1.13"
 serde_yaml_ng = "0.10.0"
 # The secret store (papote-secret-store only): XChaCha20-Poly1305 for the file, Argon2id for
 # the master password, the OS vault (Credential Manager, Keychain, Secret Service over zbus:
-# no C library) for its key. keyring 4.2 needs Rust 1.88; the workspace is on 1.89.
+# no C library) for its key. keyring 4.2 needs Rust 1.88; the workspace is on 1.90.
 chacha20poly1305 = "0.11.0"
 argon2 = "0.6.0"
 keyring = "4.2.0"

@@ -156,6 +156,7 @@ pub struct TopicParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
 #[ts(export)]
+#[allow(dead_code)] // reason: only the exported TypeScript type is read.
 pub enum Snapshot {
     /// For `workspace/<slug>`.
     Workspace(WorkspaceSnapshot),
@@ -176,6 +177,7 @@ pub enum Snapshot {
 /// `sub` result: the snapshot at `seq`; the next patch of the topic has `seq + 1`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
+#[allow(dead_code)] // reason: only the exported TypeScript type is read.
 pub struct SubResult {
     /// The topic.
     pub topic: String,

@@ -100,7 +100,7 @@ mod win {
         ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2Deferral,
     };
     use webview2_com::{ContextMenuRequestedEventHandler, take_pwstr};
-    use windows_core_61::{Interface, PWSTR};
+    use windows_core::{Interface, PWSTR};
 
     /// A right-click held for the shell.
     struct Held {
@@ -119,7 +119,7 @@ mod win {
     pub(super) unsafe fn register(
         app: &tauri::AppHandle,
         webview: &tauri::webview::PlatformWebview,
-    ) -> windows_core_61::Result<()> {
+    ) -> windows_core::Result<()> {
         let core = unsafe { webview.controller().CoreWebView2()? }.cast::<ICoreWebView2_11>()?;
         let app = app.clone();
         let handler = ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
@@ -183,7 +183,7 @@ mod win {
 
     unsafe fn spelling(
         list: &ICoreWebView2ContextMenuItemCollection,
-    ) -> windows_core_61::Result<Vec<NativeItem>> {
+    ) -> windows_core::Result<Vec<NativeItem>> {
         let mut count = 0u32;
         unsafe { list.Count(&mut count)? };
         let mut out = Vec::new();
@@ -196,7 +196,7 @@ mod win {
                 item.Kind(&mut kind)?;
             }
             let name = take_pwstr(name);
-            let read = || -> windows_core_61::Result<(String, i32, bool)> {
+            let read = || -> windows_core::Result<(String, i32, bool)> {
                 let mut label = PWSTR::null();
                 let mut command = 0i32;
                 // A BOOL, named by its type only: it moved between crates across windows-rs

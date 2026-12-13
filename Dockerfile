@@ -16,7 +16,7 @@
 #   docker buildx imagetools inspect rust:<version>-bookworm   (the "Digest:" line)
 #   docker buildx imagetools inspect debian:bookworm-slim
 # Digests read 2026-11-22.
-ARG RUST_IMAGE=rust:1.88-bookworm@sha256:af306cfa71d987911a781c37b59d7d67d934f49684058f96cf72079c3626bfe0
+ARG RUST_IMAGE=rust:1.90-bookworm@sha256:3914072ca0c3b8aad871db9169a651ccfce30cf58303e5d6f2db16d1d8a7e58f
 ARG RUNTIME_IMAGE=debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
 
 # ---------------------------------------------------------------------------------------------

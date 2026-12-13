@@ -1,5 +1,5 @@
-# The workspace needs Rust 1.89 (`rust-version` in Cargo.toml, raised for rusqlite 0.41).
+# The workspace needs Rust 1.90 (`rust-version` in Cargo.toml, raised for tauri-plugin-updater 2.14, which moved to zip 9).
 # rustup reads this file, so rust.build, rust.test and plain `cargo` agree.
 [toolchain]
-channel = "1.89.0"
+channel = "1.90.0"
 components = ["rustfmt", "clippy"]
