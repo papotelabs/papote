@@ -4,7 +4,7 @@
 name: papote-sonar
 services:
   sonarqube:
-    image: sonarqube:25.10.0.114319-community
+    image: sonarqube:26.12.0.136340-community
     depends_on:
       db:
         condition: service_healthy
@@ -13,7 +13,7 @@ services:
       SONAR_JDBC_USERNAME: sonarqube
       SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:?set SONAR_DB_PASSWORD in .sonar/db.env}
     ports:
-      - "${SONAR_HOST_PORT:-9001}:9000"
+      - "127.0.0.1:${SONAR_HOST_PORT:-9001}:9000"
     volumes:
       - sonarqube_data:/opt/sonarqube/data
       - sonarqube_extensions:/opt/sonarqube/extensions

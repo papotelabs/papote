@@ -107,7 +107,9 @@ LABEL org.opencontainers.image.title="papote-server" \
 # own, and what they leave orphaned is re-parented to PID 1, which must reap it. It forwards
 # SIGTERM to the server, which stops gracefully within 8 s (inside `docker stop`'s 10 s).
 # ca-certificates: for the programs run in the box (the server's own TLS carries its roots).
+# The upgrade brings in Debian security fixes newer than the pinned base's digest.
 RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
  && apt-get install -y --no-install-recommends tini ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --user-group --create-home --home-dir /home/papote papote \

@@ -11,7 +11,7 @@
 # To bump a program, change its version ARG and its SHA-256 ARG together, the checksum taken from
 # the project's own release checksums file. linux/amd64 only.
 
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 # https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt
 ARG GITLEAKS_VERSION=8.30.1
@@ -34,7 +34,9 @@ ARG PNPM_VERSION=10.34.9
 ARG PNPM_SHA512=f49b5a8ea0fdedb44bb3c0c1d6575092a53c2950d95b7ad15df11f17974877a2de3a01c07e934e9b28ce716e51c09a94962c7306d09be2e1e4b18a8c8762fd32
 
 # git for the history scans; python for semgrep; curl and ca-certificates for the downloads below.
+# The upgrade brings in Debian security fixes newer than the pinned base's digest.
 RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
  && apt-get install -y --no-install-recommends git ca-certificates curl python3 python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
