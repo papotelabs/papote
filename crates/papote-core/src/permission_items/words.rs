@@ -57,6 +57,11 @@ impl Item {
             Kind::Secret => phrase("Uses", "use", secret_object(t)),
             Kind::Capability => capability(t),
             Kind::Tool => phrase("Uses", "use", tool_object(t, glob)),
+            Kind::ToolAdd => phrase(
+                "Adds",
+                "add",
+                format!("{} to a conversation", tool_object(t, glob)),
+            ),
             Kind::AgentCall => agent_call(t),
             Kind::SettingsChange => named("Changes", "change", "setting", t),
             Kind::PluginAdd => named("Adds", "add", "plugin", t),

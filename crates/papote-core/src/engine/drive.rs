@@ -16,7 +16,7 @@ use crate::provider::{
 };
 use crate::store::ChangeSet;
 use crate::time::Timestamp;
-use crate::tools::{core_tools_for, dotted_name, offered_to};
+use crate::tools::{dotted_name, offered_to};
 use crate::view::PatchOp;
 use std::sync::Arc;
 
@@ -297,34 +297,14 @@ impl Engine {
         })
     }
 
-    /// The tools offered to the conversation's next step: the core's, the command tools in a
-    /// workspace, and the plugins' and MCP links' there, those the agent may use. `None` when the person
-    /// stopped the turn meanwhile.
+    /// The tools offered to the conversation's next step: those of the place it runs in
+    /// ([`Engine::tools_here`]) that the agent may use, its file with the conversation's
+    /// changes read now ([`Run::tool_filter`]). `None` when the person stopped the turn
+    /// meanwhile.
     pub(super) async fn tools_for(&self, run: &Run, stop: &Flag) -> Option<Vec<ToolSpec>> {
-        let mut tools = core_tools_for(run.conv.workspace.is_some());
-        // Offered to no other agent, whatever its file's `tools` say.
-        if run.choice.agent == crate::learn::TEACHER && run.conv.workspace.is_some() {
-            tools.extend(crate::learn::teacher_tools());
-        }
-        if self.dev_loop {
-            tools.push(crate::tools::request_restart_tool());
-        }
-        // The command tools run in a workspace's folder, under its core grant.
-        if run.conv.workspace.is_some() && self.commands.is_some() {
-            tools.extend(crate::command::command_tools());
-        }
-        // Outside any workspace there are no plugins: the host is not asked.
-        if let Some(slug) = &run.conv.workspace {
-            tools.extend(race(stop, self.ports.plugins.tools(slug)).await?);
-            // The links' tools as the turn's start found them, the same for all its steps.
-            tools.extend(race(stop, self.turn_links(run)).await?.specs());
-        }
-        // An agent proposes a link only where a card's **Link** can make one.
-        let can_link = self.link_ports().is_some();
-        tools.retain(|t| {
-            let name = dotted_name(&t.name);
-            offered_to(&run.agent.filter, &name) && (can_link || name != crate::link_mcp::LINK_MCP)
-        });
+        let mut tools = race(stop, self.tools_here(run)).await?;
+        let filter = run.tool_filter();
+        tools.retain(|t| offered_to(&filter, &dotted_name(&t.name)));
         Some(tools)
     }
 

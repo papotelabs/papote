@@ -163,6 +163,20 @@ impl Engine {
             .clone()
     }
 
+    /// The links on in `ws` as a turn starting now would take them, for listing a
+    /// conversation's tools outside a turn: no notice is told, nothing refreshed, nothing kept.
+    /// Empty without links or when they cannot be read.
+    pub(super) async fn links_now(&self, ws: &crate::ids::WorkspaceSlug) -> LinkSnapshot {
+        match &self.links.registry {
+            Some(registry) => registry
+                .current(ws)
+                .await
+                .map(|t| t.snapshot)
+                .unwrap_or_default(),
+            None => LinkSnapshot::default(),
+        }
+    }
+
     /// The ids of the links of `run`'s turn, for marking a result as an outside server's.
     pub(super) async fn turn_link_ids(&self, run: &Run) -> Vec<LinkId> {
         self.turn_links(run).await.link_ids().cloned().collect()

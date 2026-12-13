@@ -54,6 +54,9 @@ impl App {
             "conversation.unqueue" | "conversation.sendQueued" => {
                 return self.call_queue_method(method, params).await;
             }
+            "conversation.tools" | "conversation.setTools" => {
+                return self.call_tools_method(method, params).await;
+            }
             _ => return self.call_learn_method(method, params).await,
         })
     }

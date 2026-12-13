@@ -7,6 +7,7 @@ import type { Effort } from "./Effort";
 import type { OutsideSession } from "./OutsideSession";
 import type { PluginId } from "./PluginId";
 import type { Timestamp } from "./Timestamp";
+import type { ToolChange } from "./ToolChange";
 import type { WorkingFolder } from "./WorkingFolder";
 import type { WorkspaceSlug } from "./WorkspaceSlug";
 
@@ -119,6 +120,13 @@ contextWindow?: number,
  * the teacher's prompt. Empty for any other conversation.
  */
 learningFrom?: Array<ConversationId>, 
+/**
+ * The changes made to its tools while it ran, oldest first: what an agent added with
+ * `papote.request_tool` and what the person added or removed
+ * ([`crate::conversation_tools`]). Read at every step on top of the agent's file. Rows
+ * written before it existed load none.
+ */
+toolChanges?: Array<ToolChange>, 
 /**
  * Whether it is to work in a folder of its own, made by the plugin filling
  * `conversation.workingFolder` before its first turn: the choice at the start, from

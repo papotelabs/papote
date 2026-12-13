@@ -33,7 +33,7 @@ pub const LIST_PERMISSIONS_DESCRIPTION: &str = "What a plugin's code may reach i
 workspace: its Granted items with their size and where each came from, and its Blocked items \
 (refused at once); and this conversation's approval level with its rules, which says what you \
 may do without asking: the first rule that matches an act answers it (allow, ask on a card, \
-deny), the two `lockedRulesFirst` before any of the level's, `everythingElse` last. `plugin` is \
+deny), the `lockedRulesFirst` rows before any of the level's, `everythingElse` last. `plugin` is \
 a plugin id, or `papote` for Papote's own permissions (the programs and hosts \
 `papote.run_trimmed` may reach); absent: every plugin added here and Papote's.";
 

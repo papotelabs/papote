@@ -13,7 +13,7 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2);
+    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 9);
     for p in [
         "bash",
         "sh",
@@ -80,7 +80,9 @@ fn a_glob_takes_the_largest_row_it_covers_and_at_least_its_kind() {
     assert_eq!(size(&s, "files.write:${workspace}/src/**"), Size::Medium);
     assert_eq!(size(&s, "files.write:${home}/**"), Size::Large);
     assert_eq!(size(&s, "files.read:${home}/**"), Size::Small);
-    assert_eq!(size(&s, "tool:*"), Size::Small);
+    // Papote sizes some of its own tools large (setting changes, plugins, links, workspaces).
+    assert_eq!(size(&s, "tool:*"), Size::Large);
+    assert_eq!(size(&s, "tool:git.*"), Size::Small);
 }
 
 #[test]
@@ -283,7 +285,9 @@ fn the_locked_rows_cannot_be_made_allow() {
     let deny_all = level(vec![], State::Deny);
     assert_eq!(state(&deny_all, "workspace.delete:x"), State::Ask);
     let locked = locked_rules();
-    assert_eq!(locked.len(), 2);
+    assert_eq!(locked.len(), 3);
+    assert_eq!(locked[2].item, Item::parse("tool.add:*").unwrap());
+    assert_eq!(locked[2].size, SizeCondition::Large);
     // Built without parsing, they are the items the page writes.
     assert_eq!(locked[0].item, Item::parse("plugin.grant:*").unwrap());
     assert_eq!(locked[1].item, Item::parse("workspace.delete:*").unwrap());
@@ -392,6 +396,7 @@ fn the_four_presets_are_the_pages_table() {
             "agent.call:*",
             "settings.change:*",
             "plugin.add:*",
+            "tool.add:*",
             "plugin.grant:*"
         ]
     );
@@ -418,6 +423,7 @@ fn the_four_presets_are_the_pages_table() {
             "agent.call:*",
             "settings.change:*",
             "plugin.add:*",
+            "tool.add:*",
             "plugin.grant:*",
             "page:*"
         ]

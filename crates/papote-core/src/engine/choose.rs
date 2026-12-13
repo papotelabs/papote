@@ -143,6 +143,7 @@ impl Engine {
             context_tokens: None,
             context_window: None,
             learning_from: Vec::new(),
+            tool_changes: Vec::new(),
             own_working_folder: false,
             working_folder: None,
             proposed_by: None,
@@ -295,7 +296,8 @@ impl Engine {
         let choice = self.settle_choice(signals, id).await;
         let title = self.settle_title(signals, id).await;
         let tags = self.settle_tags(signals, id).await;
-        choice.and(title).and(tags)
+        let tools = self.settle_tools(signals, id).await;
+        choice.and(title).and(tags).and(tools)
     }
 
     /// Closes the slot and saves a change the loop's saves did not carry.

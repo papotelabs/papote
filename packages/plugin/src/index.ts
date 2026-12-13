@@ -26,6 +26,7 @@ export type * from "./browser.js";
 export type * from "./capture.js";
 export * from "./copy.js";
 export * from "./hostActs.js";
+export * from "./callError.js";
 export * from "./viewAsks.js";
 export * from "./viewState.js";
 export * from "./slot.js";

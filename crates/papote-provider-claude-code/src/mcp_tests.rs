@@ -176,20 +176,38 @@ async fn a_held_call_ends_only_with_its_segment() {
 }
 
 #[tokio::test]
-async fn an_unknown_tool_or_an_unannounced_call_is_an_error_result() {
+async fn an_unannounced_call_is_an_error_result() {
     let endpoint = Endpoint::start().await.unwrap();
     let port = endpoint.port();
     let (tx, _rx) = mpsc::channel(crate::segment::CHANNEL);
     let _route = endpoint.register("r_1", "c0ffee".into(), vec![tool()], tx);
-    let call = |name: &str, meta: Value| {
-        json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-            "params": {"name": name, "_meta": meta}})
-    };
-    let (_, body) = post(port, "/mcp/r_1", &[AUTH], &call("Bash", json!({}))).await;
-    let text = body.unwrap()["result"]["content"][0]["text"].clone();
-    assert_eq!(text, "unknown tool: Bash");
-    let (_, body) = post(port, "/mcp/r_1", &[AUTH], &call("files__read", json!({}))).await;
+    let call = json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+        "params": {"name": "files__read", "_meta": {}}});
+    let (_, body) = post(port, "/mcp/r_1", &[AUTH], &call).await;
     assert_eq!(body.unwrap()["result"]["isError"], true);
+}
+
+#[tokio::test]
+async fn a_name_the_segment_does_not_list_goes_to_the_engine_whose_answer_is_sent() {
+    // The engine names a tool of the workspace that is not offered; the route never words it.
+    let endpoint = Endpoint::start().await.unwrap();
+    let port = endpoint.port();
+    let (tx, mut rx) = mpsc::channel(crate::segment::CHANNEL);
+    let route = endpoint.register("r_1", "c0ffee".into(), vec![tool()], tx);
+    let call = json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {
+        "name": "papote__read_conversation", "_meta": {"claudecode/toolUseId": "toolu_2"}}});
+    let asking = tokio::spawn(async move { post(port, "/mcp/r_1", &[AUTH], &call).await });
+    route.seen.add("toolu_2");
+    let Some(Item::Request(request)) = rx.recv().await else {
+        panic!("the call did not reach the engine");
+    };
+    assert_eq!(request.call_id.0, "toolu_2");
+    let named = "papote.read_conversation exists but is not available to this conversation.";
+    request.reply.send(ToolAnswer::text(named, true));
+    let (_, body) = asking.await.unwrap();
+    let result = body.unwrap()["result"].clone();
+    assert_eq!(result["content"][0]["text"], named);
+    assert_eq!(result["isError"], true);
 }
 
 #[tokio::test]

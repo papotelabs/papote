@@ -5,6 +5,7 @@
 // right-click on the chip or its panel offers Copy name (dockMenus.ts).
 
 import type { ChoicePatch } from "@bindings/ChoicePatch";
+import type { Conversation } from "@bindings/Conversation";
 import type { PlanUsage } from "@bindings/PlanUsage";
 import { Show, createEffect, createSignal, on } from "solid-js";
 import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
@@ -27,6 +28,8 @@ export function AgentChip(props: {
   noAvatar?: boolean;
   /** An open conversation that has messages: a change makes the next turn reread it in full. */
   hasMessages?: boolean;
+  /** The open conversation: its panel gets the Tools entry. */
+  conversation?: Conversation;
   /**
    * The plan's usage, shown in the panel, for a conversation on an outside agent (null: none
    * reported yet); left out where it does not apply.
@@ -99,6 +102,7 @@ export function AgentChip(props: {
           value={props.value}
           workspace={props.workspace}
           hasMessages={props.hasMessages ?? false}
+          conversation={props.conversation}
           plan={props.plan}
           onChoose={props.onChoose}
           onLeave={() => setOpen(false)}

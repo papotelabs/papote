@@ -5,7 +5,10 @@
 // told this view, as an event or a toast action. The runtime notes each as it posts it (`note`),
 // reading the DOM event being dispatched then (`window.event`): an event a widget sends on its
 // own (a terminal's output, a scroll, a blur when the person clicks elsewhere) is not the person's
-// press, and a press elsewhere in the window reaches no view. One press opens one address.
+// press, and a press elsewhere in the window reaches no view. A page view, which handles its own
+// DOM events, has its runtime listen for these on the view's host and shadow root instead, and hand
+// each event to `note`. One press opens one address and proposes one conversation: the events
+// that follow its start (a pointerdown's click, a keydown's click) do not make it a new one.
 // Copying also needs the plugin's grant `clipboard.write`, as the core serves it
 // (`PluginView.host`), and a text within COPY_TEXT_MAX_BYTES.
 
@@ -42,10 +45,13 @@ export const VIEW_ACT_WORDS: Record<ViewActCode, string> = {
 const refuse = (code: ViewActCode) => new ViewActRefusal(code, VIEW_ACT_WORDS[code]);
 
 /** The DOM events that are the person's own press or key, or what one makes at once (a field's input). */
-const PERSON_EVENTS: ReadonlySet<string> = new Set([
+export const PERSON_EVENTS: ReadonlySet<string> = new Set([
   "click", "auxclick", "dblclick", "contextmenu", "pointerdown", "pointerup", "mousedown", "mouseup",
   "touchend", "keydown", "keyup", "input", "beforeinput", "change", "submit",
 ]);
+
+/** The events that start a press; the others follow one, or stand alone when none started within the window. */
+const PRESS_STARTS: ReadonlySet<string> = new Set(["pointerdown", "mousedown", "keydown"]);
 
 export interface ViewActDeps {
   /** The plugin's granted capabilities, as the core serves them (`PluginView.host`); undefined: not known, so none. */
@@ -55,6 +61,8 @@ export interface ViewActDeps {
   clipboard?: () => TextClipboard | undefined;
   /** The DOM event being dispatched now (`window.event`); undefined outside one. */
   currentEvent?: () => Event | undefined;
+  /** Whether the person made `e` (`isTrusted`); a test's fake, as jsdom makes no trusted event. */
+  trusted?: (e: Event) => boolean;
   now?: () => number;
 }
 
@@ -72,24 +80,38 @@ export class ViewActs {
   private opened = false;
   /** That press proposed a conversation already. */
   private proposed = false;
+  /** When the press heard last began (a pointerdown, a mousedown, a first keydown); null: never. */
+  private started: number | null = null;
 
   constructor(deps: ViewActDeps) {
     this.deps = {
       open: openExternal,
       clipboard: () => (typeof navigator === "undefined" ? undefined : navigator.clipboard),
       currentEvent: dispatching,
+      trusted: (e) => e.isTrusted,
       now: () => performance.now(),
       ...deps,
     };
   }
 
-  /** The runtime posts the view an event or a toast action: noted when it is the person's own press. */
-  note(): void {
-    const e = this.deps.currentEvent();
-    if (!e?.isTrusted || !PERSON_EVENTS.has(e.type)) return;
-    this.heard = this.deps.now();
-    this.opened = false;
-    this.proposed = false;
+  /**
+   * The runtime posts the view an event or a toast action (the event being dispatched), or a page
+   * view's listener heard `e`: noted when it is the person's own press. A new press frees one more
+   * address and proposal; an event that follows the start of the press heard last does not, nor a
+   * held key's repeat.
+   */
+  note(e: Event | undefined = this.deps.currentEvent()): void {
+    if (e === undefined || !this.deps.trusted(e) || !PERSON_EVENTS.has(e.type)) return;
+    const now = this.deps.now();
+    const repeat = (e as { repeat?: unknown }).repeat === true;
+    const starts = PRESS_STARTS.has(e.type) && !repeat;
+    const followsStart = this.started !== null && now - this.started <= ACT_GESTURE_MS;
+    if (starts || (!repeat && !followsStart)) {
+      this.opened = false;
+      this.proposed = false;
+    }
+    if (starts) this.started = now;
+    this.heard = now;
   }
 
   /** Whether a conversation may be proposed now: within the person's press, the first for it. Takes the press when it may. */

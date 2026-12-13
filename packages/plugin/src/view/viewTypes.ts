@@ -65,21 +65,7 @@ export interface AnnounceOptions {
 /** Where {@link View.navigate} goes: see {@link NavigateMessage}. */
 export type NavigateOptions = Omit<NavigateMessage, "t">;
 
-/**
- * A failed `call`: the handler's own error when it threw one. `data` is that error's own `data`
- * when it is an object of at most 4 KiB of JSON (`{ reason: "needs-approval" }`), so a view can
- * act on why; absent when the handler gave none or gave something else.
- */
-export class CallError extends Error {
-  override name = "CallError";
-  constructor(
-    readonly code: number | string,
-    message: string,
-    readonly data?: Readonly<Record<string, unknown>>,
-  ) {
-    super(message);
-  }
-}
+export { CallError } from "../callError.js";
 
 /**
  * How {@link View.call} runs. `onProgress`: the call asks for the handler's progress (the backend's

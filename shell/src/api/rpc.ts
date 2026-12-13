@@ -32,6 +32,9 @@ import type { ConversationSetStateParams } from "@bindings/ConversationSetStateP
 import type { ConversationSetStateResult } from "@bindings/ConversationSetStateResult";
 import type { ConversationCompactParams } from "@bindings/ConversationCompactParams";
 import type { ConversationCompactResult } from "@bindings/ConversationCompactResult";
+import type { ConversationSetToolsParams } from "@bindings/ConversationSetToolsParams";
+import type { ConversationTools } from "@bindings/ConversationTools";
+import type { ConversationToolsParams } from "@bindings/ConversationToolsParams";
 import type { CoreGrantView } from "@bindings/CoreGrantView";
 import type { OutputPage } from "@bindings/OutputPage";
 import type { PluginSourcePlanParams } from "@bindings/PluginSourcePlanParams";
@@ -213,6 +216,10 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   /** A new title (trimmed, 1 to 60 characters, one line): `-32602` for a refused one, `-32002` while `working` or `needs-you`. */
   "conversation.rename": { params: ConversationRenameParams; result: ConversationRenameResult };
   "conversation.compact": { params: ConversationCompactParams; result: ConversationCompactResult };
+  /** The tools a conversation has and those of its workspace it lacks (wiki: Conversations and agents › Tools of a conversation). */
+  "conversation.tools": { params: ConversationToolsParams; result: ConversationTools };
+  /** The person adds or removes tools, for the conversation or also in its agent's file (`file`); `-32602` refused, `-32001` unknown, `-32002` ended. */
+  "conversation.setTools": { params: ConversationSetToolsParams; result: ConversationTools };
   /** Hides it at once (its header `set` to `null`); `conversation.restore` brings it back within `undoMs`. */
   "conversation.delete": { params: ConversationIdParams; result: ConversationDeleteResult };
   "conversation.restore": { params: ConversationIdParams; result: ConversationRestoreResult };

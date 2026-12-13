@@ -36,6 +36,8 @@ import { MessageView } from "./MessageView";
 import type { ToolsView } from "./ToolGroup";
 import { layoutTools, type Unit, type UnitKind } from "../../state/toolGroups";
 import { CompactedHere } from "./CompactedHere";
+import { ToolChangeLine } from "./ToolChangeLine";
+import { withToolLines } from "../../state/conversationTools";
 import { Veiled } from "./CompactingVeil";
 import { compacting } from "../../state/conversationCompact";
 import { CostEstimate, RunLines } from "./ProviderNotes";
@@ -127,7 +129,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   // Which keys exist and each one's status, never its text: streamed text does not recompute the
   // order. A message gone (`null`: read or taken back from the queue) or still queued is not in it.
   const recorded = createMemo(() => recordedIds(props.snapshot.messages));
-  const items = createMemo(() => timeline(recorded(), Object.keys(props.snapshot.cards)));
+  // The tool changes (`t:<index>` in `toolChanges`) go between them by time.
+  const items = createMemo(() => withToolLines(timeline(recorded(), Object.keys(props.snapshot.cards)), conv().toolChanges));
   /** The person's queued messages, drawn after the turn's content until the agent reads them. */
   const queued = createMemo(() => queuedOf(props.snapshot.messages));
   /** Whether a change of the chip would make the next turn reread messages in full. */
@@ -265,6 +268,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
             panelId={`pame-${conv().id}`}
             noAvatar
             hasMessages={hasMessages()}
+            conversation={conv()}
             plan={plan()}
             onChoose={(choice) => chooseFor(conv().id, choice)}
           />
@@ -324,6 +328,9 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                   </Match>
                   <Match when={key.startsWith("k:") && props.snapshot.cards[key.slice(2)]}>
                     {(c) => <CardView card={c()} settings={home()?.settings ?? null} workspace={conv().workspace} turns={props.snapshot.turns} />}
+                  </Match>
+                  <Match when={key.startsWith("t:") && conv().toolChanges?.[Number(key.slice(2))]}>
+                    {(c) => <ToolChangeLine change={c()} agentName={label} />}
                   </Match>
                 </Switch>
               );

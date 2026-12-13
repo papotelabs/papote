@@ -2,7 +2,7 @@
 //! into Papote's record (steps, calls, the session's header) until one ends the segment.
 
 use super::drive::{Run, cap_reached};
-use super::outside::{Segment, SegmentEnd};
+use super::outside::{AgentResult, Segment, SegmentEnd};
 use super::signal::Flag;
 use super::{Engine, EngineError};
 use crate::card::TurnCap;
@@ -76,6 +76,16 @@ impl Engine {
             SegmentEvent::ToolRequest(request) => {
                 return self.serve_call(run, seg, request, stop).await;
             }
+            // Claude Code runs a call as soon as its block is whole, before the step ends.
+            SegmentEvent::ToolResult {
+                call_id,
+                content,
+                is_error,
+            } if seg.msg.is_some() => seg.agent_results.push(AgentResult {
+                call_id,
+                content,
+                is_error,
+            }),
             SegmentEvent::ToolResult {
                 call_id,
                 content,

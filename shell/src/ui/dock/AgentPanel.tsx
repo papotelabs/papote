@@ -1,12 +1,13 @@
 // The agent chip's panel (wiki: Agent protocol, The agent chip): Agent, Provider, Model and
-// Effort sections, the Approval entry (an open conversation's: when Papote asks before a command;
-// not part of PAME, so not in the New-conversation form), then the link to the workspace's defaults
+// Effort sections, the Approval entry and the Tools entry (an open conversation's: when Papote asks
+// before a command, and the tools it has; not part of PAME, so not in the New-conversation form), then the link to the workspace's defaults
 // in Settings › Agents. Disabled states
 // live here: a model that takes no effort, the Assistant alone outside a workspace, a model its
 // provider no longer offers (shown current but greyed). A right-click on it offers Copy name, as
 // on the chip.
 
 import type { ChoicePatch } from "@bindings/ChoicePatch";
+import type { Conversation } from "@bindings/Conversation";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { PlanUsage } from "@bindings/PlanUsage";
 import { Show, createSignal, onMount } from "solid-js";
@@ -32,6 +33,7 @@ import * as L from "./look";
 import { FORM_ERROR } from "../look";
 import { PlanLine } from "./ProviderNotes";
 import { agentMenu } from "./dockMenuDecls";
+import { ToolsSection } from "./ToolsSection";
 
 /** The hint under the Effort section's buttons. */
 const MAX_HINT = "max: the most work per answer, and the costliest.";
@@ -42,6 +44,8 @@ export function AgentPanel(props: {
   value: Pame;
   workspace: string | null;
   hasMessages: boolean;
+  /** The open conversation, for its Tools entry under Approval; absent in the New-conversation form and on Home. */
+  conversation?: Conversation;
   /** The plan's usage on an outside agent (null: none reported yet); undefined where it does not apply. */
   plan?: PlanUsage | null;
   onChoose: (patch: ChoicePatch) => Promise<void>;
@@ -120,6 +124,7 @@ export function AgentPanel(props: {
                   />
                 )}
               </Show>
+              <Show when={props.conversation}>{(c) => <ToolsSection id={props.id} conversation={c()} />}</Show>
             </>
           )}
         </Show>

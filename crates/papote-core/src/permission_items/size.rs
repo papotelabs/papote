@@ -47,7 +47,8 @@ impl Size {
             | Kind::Network
             | Kind::Page
             | Kind::Embed
-            | Kind::Tool => Size::Small,
+            | Kind::Tool
+            | Kind::ToolAdd => Size::Small,
             Kind::FilesWrite | Kind::Capability | Kind::PluginGrant | Kind::WorkspaceDelete => {
                 Size::Large
             }
@@ -103,6 +104,22 @@ const LARGE_PROGRAMS: [&str; 24] = [
     "runas",
 ];
 
+/// The core tools Papote sizes (wiki: Permissions and approval levels › 11): a core tool has no
+/// declared size and is small unless a row says otherwise. Reading other conversations is
+/// medium; the tools that change settings, plugins, links or workspaces are large, so adding
+/// one to a conversation always asks (the locked row `tool.add:*` · large).
+const CORE_TOOL_SIZES: [(&str, Size); 9] = [
+    ("read_conversation", Size::Medium),
+    ("set_settings", Size::Large),
+    ("propose_plugin", Size::Large),
+    ("add_plugin_source", Size::Large),
+    ("reload_plugin_source", Size::Large),
+    ("request_permission", Size::Large),
+    ("link_mcp", Size::Large),
+    ("create_workspace", Size::Large),
+    ("delete_workspace", Size::Large),
+];
+
 impl RiskSizes {
     /// The table Papote ships, read for this build's OS.
     pub fn shipped() -> Self {
@@ -122,6 +139,11 @@ impl RiskSizes {
             .chain(
                 ["clipboard.write", "capture.window"]
                     .map(|c| (format!("capability:{c}"), Size::Small)),
+            )
+            .chain(
+                CORE_TOOL_SIZES
+                    .iter()
+                    .map(|(t, s)| (format!("tool:papote.{t}"), *s)),
             )
             .filter_map(|(text, size)| {
                 Item::parse_for(&text, os)
@@ -175,6 +197,12 @@ impl RiskSizes {
         let kind_size = Size::of_kind(item.kind());
         if let Some(size) = self.row_size(item) {
             return size;
+        }
+        // Adding a tool is as big as calling it.
+        if item.kind() == Kind::ToolAdd
+            && let Ok(tool) = Item::with_kind(Kind::Tool, item.target(), HostOs::current())
+        {
+            return self.size_of(&tool);
         }
         if !item.is_glob() {
             return kind_size;

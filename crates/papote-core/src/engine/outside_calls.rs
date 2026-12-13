@@ -148,6 +148,13 @@ impl Engine {
                 drop(reply);
                 Ok(Some(SegmentEnd::HandedOff))
             }
+            // Held the same way: the segment's list cannot grow, so the next one, which lists
+            // the tool, reads the result from Papote's record (wiki: Agent protocol › Tools of
+            // a conversation).
+            CallEnd::Recorded { .. } if run.added_by(&call_id) => {
+                drop(reply);
+                Ok(Some(SegmentEnd::ToolsChanged))
+            }
             CallEnd::Recorded {
                 content,
                 is_error,

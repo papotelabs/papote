@@ -89,7 +89,10 @@ fn a_handoff_to_a_wider_agent_cannot_use_the_tool_its_caller_lacks() {
     assert!(w.plugins.calls().is_empty(), "never reached the plugin");
     let (text, is_error) = result_of(&w, "g1");
     assert!(is_error);
-    assert!(text.contains("unknown tool: git.push"), "{text}");
+    assert!(
+        text.ends_with("The agent that called you does not have it either."),
+        "{text}"
+    );
 }
 
 #[test]

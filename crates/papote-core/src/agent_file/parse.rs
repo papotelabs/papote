@@ -107,7 +107,7 @@ fn parsed(
 }
 
 /// The header and the body, when the text opens with a `---` line closed by another.
-fn split(text: &str) -> Option<(&str, &str)> {
+pub(super) fn split(text: &str) -> Option<(&str, &str)> {
     let text = crate::text_file::without_bom(text);
     let mut lines = text.split_inclusive('\n');
     if lines.next()?.trim_end() != "---" {
@@ -124,7 +124,7 @@ fn split(text: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn header_fields(header: &str) -> Result<Map<String, Value>, AgentProblem> {
+pub(super) fn header_fields(header: &str) -> Result<Map<String, Value>, AgentProblem> {
     let value: Value = serde_yaml_ng::from_str(header)
         .map_err(|e| AgentProblem::file(format!("The header is not valid YAML: {e}")))?;
     match value {

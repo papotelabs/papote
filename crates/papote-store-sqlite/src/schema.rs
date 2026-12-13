@@ -322,6 +322,19 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          value TEXT NOT NULL,
          PRIMARY KEY (workspace, plugin, key)
      ) WITHOUT ROWID;",
+    // 27: adding a tool to a conversation is an act of the approval level, `tool.add:<tool>`
+    // (wiki: Permissions and approval levels › 11). Papote's levels gained `tool.add:*` → Ask;
+    // a level the person saved before has no such row, so one that allows everything would let
+    // an agent add tools silently. Each gets the row once, last of its rules (right above
+    // Everything else), unless it has a `tool.add` row already. *Never ask* as edited is left
+    // as it is: Papote's has no such row either.
+    "UPDATE approval_levels
+        SET body = json_insert(body, '$.rules[#]', json('{\"item\":\"tool.add:*\",\"state\":\"ask\"}'))
+      WHERE id <> 'never'
+        AND NOT EXISTS (
+            SELECT 1 FROM json_each(approval_levels.body, '$.rules') AS r
+             WHERE json_extract(r.value, '$.item') LIKE 'tool.add:%'
+        );",
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].

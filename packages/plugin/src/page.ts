@@ -4,6 +4,12 @@
 // `mount(root, ctx)`; these types are what it receives.
 
 import type { NavigateMessage, ThemeInfo, ToastMessage, ViewSize } from "./protocol.js";
+import type { ProposeOptions, ProposeResult } from "./viewAsks.js";
+
+// What `ctx.proposeConversation` takes, answers and rejects with: the worker view's own, one copy.
+export { CallError } from "./callError.js";
+export { ACT_GESTURE_MS } from "./hostActs.js";
+export { ASK_TITLE_MAX, PROPOSE_TASK_MAX, type ProposeOptions, type ProposeResult, type ViewAskErrorCode } from "./viewAsks.js";
 
 /** Stops a host API subscription (`onChange`); calling it again does nothing. */
 export type PapoteUnsubscribe = () => void;
@@ -227,6 +233,15 @@ export interface PageContext {
   readonly plugin: string;
   /** Calls a handler of the plugin's backend (`plugin.call`); rejects with its error. */
   call(handler: string, args?: Record<string, unknown>): Promise<unknown>;
+  /**
+   * Proposes a new conversation of the view's workspace to `agent`, `task` put in its composer
+   * unsent and marked "Proposed by <plugin>"; the shell opens it. Only within {@link ACT_GESTURE_MS}
+   * of the person's own press inside this view (its host element or shadow root), one proposal per
+   * press: call it straight from the event handler, not after awaiting `call`. Checked as a worker
+   * view's `proposeConversation` is. Rejects with a {@link CallError}: `invalid`, `no-gesture`,
+   * `no-workspace`, `disposed`, or the core's `-32602` / `-32001`.
+   */
+  proposeConversation(options: ProposeOptions): Promise<ProposeResult>;
   /** Shows a toast signed with the plugin's name. */
   toast(toast: PageToast): void;
   /** Moves the address, checked as a worker view's `navigate` is; a refused one moves nothing. */

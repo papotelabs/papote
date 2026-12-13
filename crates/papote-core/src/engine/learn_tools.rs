@@ -76,11 +76,16 @@ impl Engine {
             return None;
         }
         let ws = run.conv.workspace.as_ref();
+        // Added to an ordinary conversation (`papote.request_tool`, the person): reached only
+        // once the call check found it offered; any conversation of the workspace.
+        if name == READ_CONVERSATION && !teacher && ws.is_some() {
+            return Some(self.read_conversation(run, input, false).await);
+        }
         let (true, Some(ws)) = (teacher, ws) else {
             return Some(failed(format!("unknown tool: {name}")));
         };
         Some(match name {
-            READ_CONVERSATION => self.read_conversation(run, input).await,
+            READ_CONVERSATION => self.read_conversation(run, input, true).await,
             READ_INSTRUCTIONS => match self.read_instructions(ws, input).await {
                 Ok(text) => done(text),
                 Err(e) => failed(e),
@@ -90,7 +95,10 @@ impl Engine {
         })
     }
 
-    async fn read_conversation(&self, run: &Run, input: &Value) -> ToolStep {
+    /// `papote.read_conversation`: the teacher's reads only the conversations selected for its
+    /// lesson run (`selected_only`); one added to an ordinary conversation reads any
+    /// conversation of its workspace.
+    async fn read_conversation(&self, run: &Run, input: &Value, selected_only: bool) -> ToolStep {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Args {
@@ -102,7 +110,7 @@ impl Engine {
             Ok(a) => a,
             Err(e) => return failed(format!("invalid params: {e}")),
         };
-        if !run.conv.learning_from.contains(&args.conversation) {
+        if selected_only && !run.conv.learning_from.contains(&args.conversation) {
             return failed("conversation not selected for this run");
         }
         let id = &args.conversation;
@@ -124,6 +132,10 @@ impl Engine {
             Ok::<_, EngineError>(Some((conv, turns, messages, cards, feedback)))
         };
         match read.await {
+            // Another workspace's reads as no conversation at all.
+            Ok(Some((conv, ..))) if conv.workspace.as_ref() != Some(slug) => {
+                failed("unknown conversation: this workspace has none with that id")
+            }
             Ok(Some((conv, turns, messages, cards, feedback))) => {
                 if args.from > 0 && args.from >= messages.len() {
                     return failed(format!(

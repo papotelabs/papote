@@ -42,8 +42,7 @@ export function parseAsk(data: Record<string, unknown>): ReadAsk | null {
   switch (data.t) {
     case "propose": {
       if (!isId(data.id)) return null;
-      const problem = proposeProblem(data);
-      return { t: "propose", id: data.id, ask: problem ?? proposeOf(data) };
+      return { t: "propose", id: data.id, ask: readPropose(data) };
     }
     case "notify": {
       if (!isId(data.id)) return null;
@@ -55,6 +54,11 @@ export function parseAsk(data: Record<string, unknown>): ReadAsk | null {
     default:
       return null;
   }
+}
+
+/** What a view proposes, checked (a worker's `propose` or a page view's `ctx.proposeConversation`); a string: why it was refused. */
+export function readPropose(options: unknown): ProposeOptions | string {
+  return proposeProblem(options) ?? proposeOf(options as Record<string, unknown>);
 }
 
 /** The fields of a checked `propose`, and only those: the server refuses any other. */

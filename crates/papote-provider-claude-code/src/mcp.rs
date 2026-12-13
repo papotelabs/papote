@@ -295,12 +295,11 @@ impl Endpoint {
 
 /// Runs a `tools/call` through the engine and answers its result. When the engine holds the
 /// result (a card waits, the cap is reached) the call is never answered: it waits until the
-/// segment is over, its process killed.
+/// segment is over, its process killed. A name the segment does not list goes to the engine
+/// too: it answers a tool of the workspace that is not offered with the way to get it, and
+/// any other name with `unknown tool` (wiki: Core tools and cards › A missing tool is named).
 pub(crate) async fn call(route: &Route, params: &Value) -> Value {
     let name = params["name"].as_str().unwrap_or_default();
-    if !route.tools.iter().any(|t| t.name == name) {
-        return tool_error(format!("unknown tool: {name}"));
-    }
     let Some(id) = params["_meta"]["claudecode/toolUseId"].as_str() else {
         return tool_error("Papote cannot match this call: it has no toolUseId".into());
     };

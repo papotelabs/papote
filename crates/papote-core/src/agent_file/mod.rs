@@ -15,10 +15,12 @@
 //! Papote does not know is kept in [`AgentEntry::ignored`], and a Claude Code tool name with no
 //! equivalent in [`AgentEntry::unmapped_tools`]; a bare model id in [`AgentEntry::ignored_model`]; none stops the file from loading.
 
+mod edit;
 mod filter;
 mod list;
 mod parse;
 
+pub use edit::{FileEdit, edit_tools};
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
 pub use list::{
     agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, teacher_agent,

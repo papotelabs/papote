@@ -54,6 +54,7 @@ impl Engine {
             crate::permission_tools::REQUEST_PERMISSION => {
                 self.apply_permission_call(run, input).await
             }
+            crate::request_tool::REQUEST_TOOL => self.apply_request_tool_call(run, id, input).await,
             crate::delete_workspace::DELETE_WORKSPACE => {
                 self.apply_delete_workspace_call(run, input).await
             }

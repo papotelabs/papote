@@ -153,7 +153,7 @@ fn a_run_of_it_gets_its_files_body_effort_and_tools() {
     assert!(w.plugins.calls().is_empty(), "never reached the plugin");
     let (text, is_error) = result_of(&w, "t1");
     assert!(
-        is_error && text.contains("unknown tool: git.push"),
+        is_error && text.starts_with("git.push exists but is not available to this conversation."),
         "{text}"
     );
 }

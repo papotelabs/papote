@@ -20,6 +20,7 @@ use crate::agent_file::{
 };
 use crate::agents::AGENT_WRITER;
 use crate::choice::{ASSISTANT, AgentOption, ChoiceOptions};
+use crate::conversation_tools::LiveTools;
 use crate::ids::WorkspaceSlug;
 use crate::learn::{TEACHER, teacher_filter, teacher_instructions, teacher_override_body};
 use std::collections::BTreeMap;
@@ -37,10 +38,52 @@ const AGENT_WRITER_LABEL: &str = "Agent writer";
 pub(super) struct RunAgent {
     /// Layer 4.
     pub instructions: Option<String>,
-    /// The tools it may be offered and call.
-    pub filter: ToolFilter,
+    /// The tools its own file gives. What a step may use is [`RunAgent::effective`], with the
+    /// conversation's live changes and the bounds below.
+    pub own: ToolFilter,
+    /// The files of the agents the turn was handed over from, first first: the bound of a
+    /// handoff, each layer taking the conversation's live changes too.
+    pub handed: Vec<ToolFilter>,
+    /// A nested run's caller's tools as they stood when it called: the bound of the call.
+    pub caller: Option<ToolFilter>,
     /// Taken outside any workspace: no longer the conversation's once it moves into one.
     pub outside: bool,
+}
+
+impl RunAgent {
+    /// The tools a step may be offered and call, `live` being the conversation's changes that
+    /// bear on the run: its file with them, within each agent it was handed over from (with
+    /// them too: the person's decision does not lapse because the work moved agent), within
+    /// its caller's.
+    pub fn effective(&self, live: &LiveTools) -> ToolFilter {
+        let layer = |f: &ToolFilter| {
+            f.clone()
+                .with_changes(live.added.clone(), live.removed.clone())
+        };
+        let mut filter = layer(&self.own);
+        for from in &self.handed {
+            filter = filter.within(layer(from));
+        }
+        if let Some(caller) = &self.caller {
+            filter = filter.within(caller.clone());
+        }
+        filter
+    }
+
+    /// Check 4 of `papote.request_tool`: whether every filter the run is bounded by (each agent
+    /// it was handed over from, with `live`; its caller) lets `name` through.
+    pub fn within_bounds(&self, live: &LiveTools, name: &str) -> bool {
+        let handed = self.handed.iter().all(|f| {
+            f.clone()
+                .with_changes(live.added.clone(), live.removed.clone())
+                .allows(name)
+        });
+        handed
+            && self
+                .caller
+                .as_ref()
+                .is_none_or(|c| crate::tools::offered_to(c, name))
+    }
 }
 
 impl Engine {
@@ -214,7 +257,7 @@ impl Engine {
         let mut own = self.run_agent(slug, agent).await?;
         for from in &turn.handed_from {
             let caller = self.run_agent(slug, from).await?;
-            own.filter = own.filter.within(caller.filter);
+            own.handed.push(caller.own);
         }
         Ok(own)
     }
@@ -238,7 +281,9 @@ impl Engine {
             let Some(slug) = slug else {
                 return Ok(RunAgent {
                     instructions: Some(crate::agents::home().body.clone()),
-                    filter: ToolFilter::default(),
+                    own: ToolFilter::default(),
+                    handed: Vec::new(),
+                    caller: None,
                     outside,
                 });
             };
@@ -246,7 +291,9 @@ impl Engine {
             // file (also for a workspace that no longer exists).
             let a = (self.assistant(slug).await?).unwrap_or_else(assistant_agent);
             return Ok(RunAgent {
-                filter: a.filter(),
+                own: a.filter(),
+                handed: Vec::new(),
+                caller: None,
                 instructions: Some(a.instructions),
                 outside,
             });
@@ -255,7 +302,9 @@ impl Engine {
             // The tools are the teacher's whatever its override says.
             return Ok(RunAgent {
                 instructions: Some(self.teacher_instructions(slug).await),
-                filter: teacher_filter(),
+                own: teacher_filter(),
+                handed: Vec::new(),
+                caller: None,
                 outside,
             });
         }
@@ -265,7 +314,9 @@ impl Engine {
         };
         Ok(match found {
             Some(a) => RunAgent {
-                filter: a.filter(),
+                own: a.filter(),
+                handed: Vec::new(),
+                caller: None,
                 instructions: Some(a.instructions),
                 outside,
             },
@@ -274,7 +325,9 @@ impl Engine {
                     "Your agent file (`{agent}`) is no longer found or no longer loads, so you \
                      have only papote__ask, papote__confirm and papote__notify. Tell the person."
                 )),
-                filter: ToolFilter::always_present_only(),
+                own: ToolFilter::always_present_only(),
+                handed: Vec::new(),
+                caller: None,
                 outside,
             },
         })

@@ -5,7 +5,8 @@
 //! answer that have no result (an answered card, a cut-off call) get one, then the per-turn cap
 //! is checked. A segment then runs until the agent finishes, fails, or the engine ends it:
 //! a card that waits, the cap reached at the end of a step (the last result of that step is
-//! held, never sent), or Stop. Ending it is dropping its stream: the adapter kills the process
+//! held, never sent), a handoff or a tool the agent added (their result held the same way), or
+//! Stop. Ending it is dropping its stream: the adapter kills the process
 //! tree. The next segment resumes the agent's session with a note of what it missed.
 
 use super::drive::{Driven, Flow, Run, cap_reached};
@@ -37,6 +38,17 @@ pub(super) enum SegmentEnd {
     SessionLost,
     /// A `papote.call_agent` handoff: the agent got its result, the turn goes on with another.
     HandedOff,
+    /// The agent's `papote.request_tool` added a tool at once: its result is held, as a
+    /// handoff's, and the turn goes on in a new segment whose list holds the tool (a segment's
+    /// list is fixed when it starts).
+    ToolsChanged,
+}
+
+/// A result the agent made itself for one of its calls.
+pub(super) struct AgentResult {
+    pub(super) call_id: crate::ids::ToolCallId,
+    pub(super) content: String,
+    pub(super) is_error: bool,
 }
 
 /// One segment's state while the loop reads it.
@@ -51,6 +63,9 @@ pub(super) struct Segment {
     pub(super) usage: Usage,
     /// Calls the agent asked for while a step was open: served once it is whole.
     pub(super) queued: VecDeque<ToolRequest>,
+    /// Results the agent made itself while a step was open (it refused a call, a name it does
+    /// not list among them): the call is not in the record yet, so they are kept once it is.
+    pub(super) agent_results: Vec<AgentResult>,
     /// Set at the end of a step that reached the cap: its last result is held.
     pub cap: Option<TurnCap>,
     /// Whether a step started: a lost session is replaced only before any.
@@ -109,6 +124,8 @@ impl Engine {
                 }
                 // The agent got the handoff's result; its segment ends, the new agent's starts.
                 SegmentEnd::HandedOff => return Ok(Driven::HandedOff),
+                // The next segment resumes the session with the held result and the new list.
+                SegmentEnd::ToolsChanged => {}
                 SegmentEnd::SessionLost if replaced.is_none() => {
                     *run.session_mut() = None;
                     replaced = Some(format!(
@@ -215,6 +232,7 @@ impl Engine {
             msg: None,
             usage: Usage::default(),
             queued: VecDeque::new(),
+            agent_results: Vec::new(),
             cap: None,
             stepped: false,
             suggestion: None,
@@ -278,8 +296,9 @@ impl Engine {
         Ok(None)
     }
 
-    /// The step's answer is whole: its cost is counted, it is saved, and the cap is checked
-    /// when it asked for tools. Nothing when no step is open.
+    /// The step's answer is whole: its cost is counted, it is saved with the results the agent
+    /// made itself meanwhile, and the cap is checked when it asked for tools. Nothing when no
+    /// step is open.
     pub(super) async fn end_step(
         &self,
         run: &mut Run,
@@ -293,6 +312,15 @@ impl Engine {
         msg.status = MessageStatus::Complete;
         let has_calls = msg.tool_calls().next().is_some();
         self.keep_step(run, msg).await?;
+        for AgentResult {
+            call_id,
+            content,
+            is_error,
+        } in std::mem::take(&mut seg.agent_results)
+        {
+            self.record_agent_result(run, &call_id, content, is_error)
+                .await?;
+        }
         if has_calls {
             seg.cap = cap_reached(&run.turn);
         }

@@ -275,7 +275,7 @@ impl Engine {
         let slug = run.conv.workspace.clone();
         let choice = self.nested_choice(run, &plan.agent).await?;
         let mut agent = self.run_agent(slug.as_ref(), &plan.agent).await?;
-        agent.filter = agent.filter.within(run.agent.filter.clone());
+        agent.caller = Some(run.tool_filter());
         let history = self.history_of(&run.conv.id, &turn).await?;
         let spent = turn.cost_micros;
         let provider = self.ports.providers.get(&choice.provider);

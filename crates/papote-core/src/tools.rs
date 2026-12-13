@@ -34,6 +34,7 @@ use crate::provider::ToolSpec;
 use crate::request_restart::{
     REQUEST_RESTART, REQUEST_RESTART_DESCRIPTION, request_restart_schema,
 };
+use crate::request_tool::{REQUEST_TOOL, REQUEST_TOOL_DESCRIPTION, request_tool_schema};
 use crate::restart_plugin::{RESTART_PLUGIN, RESTART_PLUGIN_DESCRIPTION, restart_plugin_schema};
 use crate::search_plugins::{SEARCH_PLUGINS, SEARCH_PLUGINS_DESCRIPTION, search_plugins_schema};
 use crate::settings_tool::{
@@ -125,6 +126,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
             REQUEST_PERMISSION_DESCRIPTION,
             request_permission_schema(),
         ),
+        tool(
+            REQUEST_TOOL,
+            REQUEST_TOOL_DESCRIPTION,
+            request_tool_schema(),
+        ),
         tool(LIST_AGENTS, LIST_AGENTS_DESCRIPTION, list_agents_schema()),
         tool(CALL_AGENT, CALL_AGENT_DESCRIPTION, call_agent_schema()),
         tool(
@@ -168,6 +174,7 @@ pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     SET_SETTINGS,
     LIST_PERMISSIONS,
     REQUEST_PERMISSION,
+    REQUEST_TOOL,
     LIST_AGENTS,
 ];
 
@@ -176,11 +183,19 @@ pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
 /// make offered, the ids that tool takes, so an agent allowed to propose may use them, whether
 /// or not its file names the newer tools; unless its denylist names them.
 pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
+    if BY_NAME_ONLY.contains(&name) {
+        return filter.allows(name) && filter.names(name);
+    }
     filter.allows(name)
         || (FOLLOW_PROPOSE_PLUGIN.contains(&name)
             && filter.allows(PROPOSE_PLUGIN)
             && !filter.denies(name))
 }
+
+/// The core's tools offered only where the agent's file or the conversation names them, never
+/// through a glob (`papote.*`, or no `tools` at all): reading another conversation is the
+/// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`).
+pub const BY_NAME_ONLY: &[&str] = &[crate::learn::READ_CONVERSATION];
 
 /// The core's tools an agent is offered wherever it may call `papote.propose_plugin`
 /// ([`offered_to`]).
@@ -236,8 +251,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            23,
-            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, the two settings tools, the two permission tools, list_agents and delete_workspace: {inside:?}"
+            24,
+            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, the two settings tools, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);

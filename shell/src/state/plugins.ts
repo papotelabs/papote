@@ -288,7 +288,7 @@ function listenWindowErrors(fn: (error: WindowError) => void): () => void {
 
 /**
  * What a page view's runtime needs, bound to one plugin's view in one workspace: the same source
- * cache, calls and toasts as a worker view's (`viewDeps`), its module imported from a Blob URL, its
+ * cache, calls, toasts and asks as a worker view's (`viewDeps`), its module imported from a Blob URL, its
  * shadow root attached with the function taken at boot (api/guard.ts).
  */
 export function pageDeps(workspace: string, plugin: string, path: string, view: string, pluginName: string = plugin): PageDeps {
@@ -298,6 +298,7 @@ export function pageDeps(workspace: string, plugin: string, path: string, view: 
     call: worker.call,
     ...(worker.toast ? { toast: worker.toast } : {}),
     ...(worker.endToasts ? { endToasts: worker.endToasts } : {}),
+    ...(worker.asks ? { asks: worker.asks } : {}),
     workspace,
     plugin,
     moduleUrl: (source) => URL.createObjectURL(new Blob([source], { type: "text/javascript" })),

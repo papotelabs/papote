@@ -132,6 +132,18 @@ impl LinkRegistry {
         Ok(turn)
     }
 
+    /// The links on in `workspace` as they stand in the store, offered by their status as a
+    /// turn would offer them, but read-only: nothing is refreshed, no list is read from a
+    /// server, nothing is saved, and a link with no cache is left out. For listing outside a
+    /// turn ([`LinkRegistry::start_turn`] is for a turn's start).
+    pub async fn current(&self, workspace: &WorkspaceSlug) -> Result<TurnLinks, LinkError> {
+        let mut turn = TurnLinks::default();
+        for (link, allowed) in self.enabled_links(workspace).await? {
+            turn.offer(link, allowed);
+        }
+        Ok(turn)
+    }
+
     /// The links on in `workspace`, each with the tools the person allowed.
     async fn enabled_links(
         &self,

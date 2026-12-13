@@ -58,6 +58,21 @@ describe("openExternal from a view", () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  it("counts the events that follow a press's start as that press, and a held key's repeat as no new one", () => {
+    const { a, told, later } = acts();
+    told(press("keydown"));
+    expect(a.takeProposal()).toBe(true);
+    later(50);
+    told(press("click"));
+    expect(a.takeProposal()).toBe(false);
+    later(400);
+    told({ type: "keydown", isTrusted: true, repeat: true } as unknown as Event);
+    expect(a.takeProposal()).toBe(false);
+    later(ACT_GESTURE_MS);
+    told(press("click"));
+    expect(a.takeProposal()).toBe(true);
+  });
+
   it("does not count an untrusted event, nor one that is not a press (a scroll, a blur, a socket message)", async () => {
     const { a, told } = acts();
     for (const e of [press("click", false), press("scroll"), press("blur"), press("message"), null]) {

@@ -1,0 +1,101 @@
+//! What the approval level judges a call of a tool by (wiki: Core tools and cards › The
+//! confirmation gate, "Core tools through the gate"). A plugin's or a link's tool is judged as
+//! `tool:<name>` at its size, and so is `papote.restart_plugin`; the other core tools are not:
+//! most are judged by an act of their own that the call's arguments name
+//! (`papote.set_settings` is `settings.change:<setting>`), three always show the person's own
+//! card, and the rest are not judged at all. What the Tools list, the request card and adding
+//! a tool say of a tool's calls follows this, so they describe the check that runs.
+
+use crate::add_plugin_source::ADD_PLUGIN_SOURCE;
+use crate::call_agent::CALL_AGENT;
+use crate::card::CORE_OWNER;
+use crate::command::input::RUN_TRIMMED;
+use crate::delete_workspace::DELETE_WORKSPACE;
+use crate::link_mcp::LINK_MCP;
+use crate::permission_tools::REQUEST_PERMISSION;
+use crate::propose::PROPOSE_PLUGIN;
+use crate::request_tool::REQUEST_TOOL;
+use crate::restart_plugin::RESTART_PLUGIN;
+use crate::settings_tool::SET_SETTINGS;
+
+/// How a call of a tool is judged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallGate {
+    /// As `tool:<name>`, at the tool's size: a plugin's or a link's tool,
+    /// `papote.restart_plugin`.
+    Tool,
+    /// As an act its arguments name, of the kind of this glob (`settings.change:*`): what the
+    /// level answers depends on the call.
+    Act(&'static str),
+    /// On the person's own card, whatever the level (`papote.propose_plugin`).
+    Card,
+    /// Not at all: the level is not asked (`papote.get_settings`, `papote.ask`).
+    None,
+}
+
+impl CallGate {
+    /// The act's kind as the card names it (`settings.change:…`); `None` but for
+    /// [`CallGate::Act`].
+    pub fn act_family(self) -> Option<String> {
+        match self {
+            CallGate::Act(glob) => Some(format!("{}…", glob.trim_end_matches('*'))),
+            _ => None,
+        }
+    }
+}
+
+/// The gate of a call of the dotted tool `name` (`git.push`, `papote.set_settings`), as the
+/// engine applies it ([`crate::engine`]'s `core_tool`, `command_tool` and `plugin_call_step`).
+pub fn call_gate(name: &str) -> CallGate {
+    match name {
+        RESTART_PLUGIN => CallGate::Tool,
+        SET_SETTINGS => CallGate::Act("settings.change:*"),
+        // Modes `nested` and `handoff`; a `new` conversation is not judged.
+        CALL_AGENT => CallGate::Act("agent.call:*"),
+        RUN_TRIMMED => CallGate::Act("program:*"),
+        REQUEST_PERMISSION => CallGate::Act("plugin.grant:*"),
+        REQUEST_TOOL => CallGate::Act("tool.add:*"),
+        // A locked row: it always asks.
+        DELETE_WORKSPACE => CallGate::Act("workspace.delete:*"),
+        ADD_PLUGIN_SOURCE | PROPOSE_PLUGIN | LINK_MCP => CallGate::Card,
+        _ if name.split_once('.').is_some_and(|(o, _)| o == CORE_OWNER) => CallGate::None,
+        _ => CallGate::Tool,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)] // a broken test setup panics: that is a failing test
+mod tests {
+    use super::*;
+    use crate::permission_items::Item;
+
+    #[test]
+    fn a_core_tool_is_judged_by_its_own_act_and_a_plugins_by_tool() {
+        assert_eq!(call_gate("git.push"), CallGate::Tool);
+        assert_eq!(call_gate(RESTART_PLUGIN), CallGate::Tool);
+        assert_eq!(call_gate(SET_SETTINGS), CallGate::Act("settings.change:*"));
+        assert_eq!(call_gate(PROPOSE_PLUGIN), CallGate::Card);
+        assert_eq!(call_gate("papote.get_settings"), CallGate::None);
+        assert_eq!(
+            call_gate(SET_SETTINGS).act_family().as_deref(),
+            Some("settings.change:…")
+        );
+    }
+
+    #[test]
+    fn every_act_glob_is_a_glob_item() {
+        for name in [
+            SET_SETTINGS,
+            CALL_AGENT,
+            RUN_TRIMMED,
+            REQUEST_PERMISSION,
+            REQUEST_TOOL,
+            DELETE_WORKSPACE,
+        ] {
+            let CallGate::Act(glob) = call_gate(name) else {
+                panic!("{name} has no act")
+            };
+            assert!(Item::parse(glob).is_ok_and(|i| i.is_glob()), "{glob}");
+        }
+    }
+}

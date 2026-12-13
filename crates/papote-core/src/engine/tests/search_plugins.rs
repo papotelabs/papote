@@ -141,7 +141,11 @@ fn an_agent_allowed_to_propose_may_search_and_one_that_may_not_cannot() {
     assert_eq!(
         (result, is_error),
         (
-            Value::String("unknown tool: papote.search_plugins".into()),
+            Value::String(
+                "papote.search_plugins exists but is not available to this conversation. Only \
+                 the person can add it, in this conversation's tools."
+                    .into()
+            ),
             true
         )
     );

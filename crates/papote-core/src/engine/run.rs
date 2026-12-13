@@ -2,8 +2,10 @@
 //! and an outside agent's session take from it.
 
 use super::signal::RunSignals;
+use crate::agent_file::ToolFilter;
 use crate::choice::Choice;
 use crate::conversation::{Conversation, Turn};
+use crate::conversation_tools::LiveTools;
 use crate::message::Message;
 use crate::permission_items::{ApprovalLevel, RiskSizes};
 use crate::provider::Provider;
@@ -43,6 +45,44 @@ impl Run {
         }
         self.sync_title();
         self.sync_tags();
+        self.sync_tools();
+    }
+
+    /// Puts the person's changes of the conversation's tools made meanwhile
+    /// ([`super::conversation_tools`]) into `conv`, so the save carries them. Whether there
+    /// were any.
+    pub fn sync_tools(&mut self) -> bool {
+        let pending = self.signals.take_tools();
+        let changed = !pending.is_empty();
+        self.conv.tool_changes.extend(pending);
+        changed
+    }
+
+    /// The conversation's changes of its tools that bear on this run, those not saved yet
+    /// included: what [`Run::tool_filter`] puts on the agent's file.
+    pub fn live_tools(&self) -> LiveTools {
+        let pending = self.signals.pending_tools();
+        LiveTools::of(
+            self.conv.tool_changes.iter().chain(pending.iter()),
+            Some(&self.turn.id),
+            self.turn.is_nested(),
+        )
+    }
+
+    /// The tools this run may be offered and call now: read at every step and at every call,
+    /// so a change made while a step runs applies to the next (wiki: Agent protocol › Tools of
+    /// a conversation).
+    pub fn tool_filter(&self) -> ToolFilter {
+        self.agent.effective(&self.live_tools())
+    }
+
+    /// Whether call `id` added a tool in this run's turn (a granted `papote.request_tool`): only
+    /// an agent's change carries its call, and an agent may reuse a call id in a later turn.
+    pub fn added_by(&self, id: &crate::ids::ToolCallId) -> bool {
+        self.conv
+            .tool_changes
+            .iter()
+            .any(|c| c.tool_call.as_ref() == Some(id) && c.turn.as_ref() == Some(&self.turn.id))
     }
 
     /// Puts the tag changes plugins made meanwhile into `conv` ([`super::plugin_tags`]),

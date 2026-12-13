@@ -186,7 +186,14 @@ fn a_tool_not_offered_to_the_agent_cannot_be_called() {
     w.send("Read it.");
     assert!(w.plugins.calls().is_empty(), "never reached the plugin");
     let results = format!("{:?}", w.messages());
-    assert!(results.contains("unknown tool: files.read"), "{results}");
+    // Named, with the way to get it (a lent agent with no `request_tool`: the person).
+    assert!(
+        results.contains(
+            "files.read exists but is not available to this conversation. Only the person can \
+             add it, in this conversation's tools."
+        ),
+        "{results}"
+    );
 }
 
 #[test]

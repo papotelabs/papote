@@ -297,7 +297,11 @@ fn other_agents_get_no_teacher_tool_and_a_busy_conversation_cannot_be_learned_fr
             .any(|t| t.name.contains("read_conversation"))
     );
     let (text, is_error) = result_of(&w, "toolu_1");
-    assert!(is_error && text.contains("unknown tool"), "{text}");
+    // Named: an ordinary conversation may be given it (`papote.request_tool`).
+    assert!(
+        is_error && text.starts_with("papote.read_conversation exists but is not available"),
+        "{text}"
+    );
 
     // A conversation waiting on a card is refused, and so is an empty selection.
     w.provider

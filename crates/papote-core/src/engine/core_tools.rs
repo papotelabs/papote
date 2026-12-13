@@ -29,6 +29,7 @@ use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::secrets::{SecretReadError, SecretSource};
 use crate::request_restart::{self, REQUEST_RESTART, parse_request_restart};
+use crate::request_tool::REQUEST_TOOL;
 use crate::restart_plugin::RESTART_PLUGIN;
 use crate::search_plugins::SEARCH_PLUGINS;
 use crate::settings_tool::{self, GET_SETTINGS, SET_SETTINGS};
@@ -111,12 +112,14 @@ impl Engine {
                 Ok(data) => self.show_notification(run, id, data, request_restart::ASKED),
                 Err(e) => failed(e),
             },
-            GET_SETTINGS | SET_SETTINGS | LIST_PERMISSIONS | REQUEST_PERMISSION | LIST_AGENTS
-            | CALL_AGENT | SHOW_SECRET | GUIDE | SEARCH_PLUGINS | ADD_PLUGIN_SOURCE
-            | RELOAD_PLUGIN_SOURCE | RESTART_PLUGIN => match &run.conv.workspace {
-                None => failed(format!("unknown tool: {name}")),
-                Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
-            },
+            GET_SETTINGS | SET_SETTINGS | LIST_PERMISSIONS | REQUEST_PERMISSION | REQUEST_TOOL
+            | LIST_AGENTS | CALL_AGENT | SHOW_SECRET | GUIDE | SEARCH_PLUGINS
+            | ADD_PLUGIN_SOURCE | RELOAD_PLUGIN_SOURCE | RESTART_PLUGIN => {
+                match &run.conv.workspace {
+                    None => failed(format!("unknown tool: {name}")),
+                    Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
+                }
+            }
             CLOSE if run.turn.is_nested() => failed("a called agent cannot close the conversation"),
             TAG => self.tag_tool(run, input),
             RENAME => self.rename_tool(run, input),
@@ -147,6 +150,7 @@ impl Engine {
             SET_SETTINGS => self.set_settings_tool(run, ws, id, input).await,
             LIST_PERMISSIONS => self.list_permissions_tool(run, ws, input).await,
             REQUEST_PERMISSION => self.request_permission_tool(run, ws, id, input).await,
+            REQUEST_TOOL => self.request_tool_tool(run, id, input).await,
             LIST_AGENTS => self.list_agents_tool(run, ws, input).await,
             CALL_AGENT => self.call_agent_tool(run, id, input).await,
             SHOW_SECRET => self.show_secret(run, ws, id, input, added).await,

@@ -237,4 +237,56 @@ mod tests {
         assert!(store.overrides(&one).await.unwrap().is_empty());
         assert!(store.overrides(&two).await.unwrap().is_empty());
     }
+
+    /// Migration 27: a level saved before `tool.add` existed gets `tool.add:*` → Ask once,
+    /// last of its rules; one that has a `tool.add` row, and an edited *Never ask*, are kept.
+    #[test]
+    fn a_level_saved_before_gets_the_tool_add_row_once() {
+        use papote_core::permission_items::{Item, Rule, SizeCondition};
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        let migrations = crate::schema::MIGRATIONS;
+        let at = migrations.len() - 1;
+        crate::schema::run_steps(&mut conn, &migrations[..at], 0).unwrap();
+        let mut mine = level("mine");
+        mine.rules.push(Rule {
+            item: Item::parse("program:cargo").unwrap(),
+            size: SizeCondition::Any,
+            state: State::Allow,
+            once_a_turn: false,
+        });
+        let mut has = level("has");
+        has.rules.push(Rule {
+            item: Item::parse("tool.add:git.push").unwrap(),
+            size: SizeCondition::Any,
+            state: State::Deny,
+            once_a_turn: false,
+        });
+        for (i, l) in [&mine, &has, &level("never")].into_iter().enumerate() {
+            conn.execute(
+                "INSERT INTO approval_levels (id, position, body) VALUES (?1, ?2, ?3)",
+                params![l.id, i as i64, serde_json::to_string(l).unwrap()],
+            )
+            .unwrap();
+        }
+        crate::schema::run_steps(&mut conn, migrations, at).unwrap();
+        let read = |id: &str| -> ApprovalLevel {
+            let body: String = conn
+                .query_row(
+                    "SELECT body FROM approval_levels WHERE id = ?1",
+                    [id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            serde_json::from_str(&body).unwrap()
+        };
+        let migrated = read("mine");
+        assert_eq!(migrated.rules.len(), mine.rules.len() + 1);
+        let last = migrated.rules.last().unwrap();
+        assert_eq!(
+            (last.item.to_string(), last.state),
+            ("tool.add:*".to_owned(), State::Ask)
+        );
+        assert_eq!(read("has"), has);
+        assert_eq!(read("never"), level("never"));
+    }
 }

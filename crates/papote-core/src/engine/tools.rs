@@ -380,9 +380,9 @@ impl Engine {
         if run.turn.interrupted {
             return ToolStep::error(CUT_OFF);
         }
-        // Not offered to this agent (its file's `tools`/`disallowedTools`): as if unknown.
-        if !crate::tools::offered_to(&run.agent.filter, name) {
-            return unknown(name);
+        // Not offered (file and conversation's changes, read now): named, or unknown.
+        if !crate::tools::offered_to(&run.tool_filter(), name) {
+            return self.missing_tool(run, name).await;
         }
         if let Some(step) = self.teacher_tool(run, id, name, input).await {
             return step;

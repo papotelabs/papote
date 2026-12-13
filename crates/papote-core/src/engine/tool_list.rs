@@ -1,0 +1,180 @@
+//! The tools a conversation's place has (wiki: Agent protocol › Tools of a conversation): the
+//! list a step's offer is cut from ([`Engine::tools_for`]), what `papote.request_tool` and the
+//! person may add from, and what a tool's size and the level's answer for it are.
+
+use super::Engine;
+use super::drive::Run;
+use crate::conversation::Conversation;
+use crate::learn::TEACHER;
+use crate::link::snapshot::LinkSnapshot;
+use crate::link_mcp::LINK_MCP;
+use crate::permission_items::{
+    Act, ApprovalLevel, Item, Kind, Matched, RiskSizes, Size, State, locked_rules,
+};
+use crate::plugin::permissions::HostOs;
+use crate::provider::ToolSpec;
+use crate::tool_gate::{CallGate, call_gate};
+use crate::tools::{core_tools_for, dotted_name};
+
+/// What a level answers for a tool: each call of it, by the act the engine judges it by
+/// ([`call_gate`]: `tool:<tool>` at the tool's size for a plugin's or a link's tool, a core
+/// tool's own act, its own card, or nothing), and adding it to a conversation
+/// (`tool.add:<tool>`, at the tool's size).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ToolStanding {
+    pub size: Size,
+    /// Deny only where every call is refused; [`State::Ask`] for a card the person always
+    /// gets, [`State::Allow`] for a tool the level does not judge.
+    pub call: State,
+    pub gate: CallGate,
+    pub add: State,
+}
+
+impl Engine {
+    /// Every tool `run`'s conversation could have where it runs, before its agent's tools are
+    /// applied ([`Engine::tools_in`]), the links being those its turn took.
+    pub(super) async fn tools_here(&self, run: &Run) -> Vec<ToolSpec> {
+        let links = match &run.conv.workspace {
+            Some(_) => Some(self.turn_links(run).await),
+            None => None,
+        };
+        self.tools_in(&run.conv, &run.choice.agent, links.as_deref())
+            .await
+    }
+
+    /// Every tool conversation `conv`, run by `agent`, could have: the core's for its place,
+    /// the teacher's to the teacher (and to any other agent `papote.read_conversation`, which
+    /// is offered only where it is named, [`crate::tools::BY_NAME_ONLY`]), `request_restart` in
+    /// the dev loop, and in a workspace the command tools, the plugins' and `links`' tools.
+    /// `link_mcp` only where a card's **Link** can make a link.
+    pub(super) async fn tools_in(
+        &self,
+        conv: &Conversation,
+        agent: &str,
+        links: Option<&LinkSnapshot>,
+    ) -> Vec<ToolSpec> {
+        let in_workspace = conv.workspace.is_some();
+        let mut tools = core_tools_for(in_workspace);
+        if in_workspace {
+            if agent == TEACHER {
+                tools.extend(crate::learn::teacher_tools());
+            } else {
+                tools.push(crate::learn::read_conversation_tool());
+            }
+        }
+        if self.dev_loop {
+            tools.push(crate::tools::request_restart_tool());
+        }
+        // The command tools run in a workspace's folder, under its core grant.
+        if in_workspace && self.commands.is_some() {
+            tools.extend(crate::command::command_tools());
+        }
+        // Outside any workspace there are no plugins: the host is not asked.
+        if let Some(slug) = &conv.workspace {
+            tools.extend(self.ports.plugins.tools(slug).await);
+            // The links' tools as the turn's start found them, the same for all its steps.
+            if let Some(links) = links {
+                tools.extend(links.specs());
+            }
+        }
+        if self.link_ports().is_none() {
+            tools.retain(|t| dotted_name(&t.name) != LINK_MCP);
+        }
+        tools
+    }
+
+    /// The size of the tool `name`: as `links` sizes a link's tool, else as its plugin's
+    /// manifest declares it (small when it says nothing), the person's `sizes` table winning
+    /// when a row covers it; a core tool by the table alone.
+    pub(super) fn tool_size(
+        &self,
+        sizes: &RiskSizes,
+        links: Option<&LinkSnapshot>,
+        name: &str,
+    ) -> Size {
+        let Ok(item) = Item::with_kind(Kind::Tool, name, HostOs::current()) else {
+            return Size::Large;
+        };
+        if let Some(size) = links.and_then(|l| l.size(name)) {
+            return sizes.size_of_declared(&item, size);
+        }
+        match super::tools::plugin_tool(name) {
+            Some((plugin, tool)) => {
+                let declared = self
+                    .ports
+                    .plugins
+                    .found()
+                    .get(plugin.as_str())
+                    .and_then(|m| m.tool_sizes.get(&tool).copied())
+                    .unwrap_or(Size::Small);
+                sizes.size_of_declared(&item, declared)
+            }
+            None => sizes.size_of(&item),
+        }
+    }
+
+    /// What `level` answers for the tool `name` ([`ToolStanding`]). A name that is no act asks.
+    pub(super) fn tool_standing(
+        &self,
+        level: &ApprovalLevel,
+        sizes: &RiskSizes,
+        links: Option<&LinkSnapshot>,
+        name: &str,
+    ) -> ToolStanding {
+        let size = self.tool_size(sizes, links, name);
+        let state = |text: String| match Act::parse(&text) {
+            Ok(act) => level.decide_item(act.item(), size).state,
+            Err(_) => State::Ask,
+        };
+        let gate = call_gate(name);
+        let call = match gate {
+            CallGate::Tool => state(format!("tool:{name}")),
+            CallGate::Act(glob) => act_state(level, sizes, glob),
+            // The person's own card, at every level.
+            CallGate::Card => State::Ask,
+            CallGate::None => State::Allow,
+        };
+        ToolStanding {
+            size,
+            call,
+            gate,
+            add: state(format!("tool.add:{name}")),
+        }
+    }
+
+    /// [`Engine::tool_standing`] at `run`'s level, with the links its turn took.
+    pub(super) fn run_tool_standing(&self, run: &Run, name: &str) -> ToolStanding {
+        let links = self.frozen_links(&run.turn.id);
+        self.tool_standing(&run.level, &run.sizes, links.as_deref(), name)
+    }
+}
+
+/// What `level` answers the calls of a tool judged by acts of `glob`'s kind, which its
+/// arguments name: the answer for the whole glob, sized as the table sizes it. A Deny counts
+/// only when every call is denied: a row above it of the same kind that does not deny (a
+/// narrower rule, a locked row of another size) lets some calls through, so they are said to
+/// ask.
+fn act_state(level: &ApprovalLevel, sizes: &RiskSizes, glob: &str) -> State {
+    let Ok(item) = Item::parse(glob) else {
+        return State::Ask;
+    };
+    let verdict = level.decide_item(&item, sizes.size_of(&item));
+    if verdict.state != State::Deny {
+        return verdict.state;
+    }
+    let above = match verdict.matched {
+        Matched::Locked(_) => 0,
+        Matched::Rule(i) => i,
+        Matched::EverythingElse => level.rules.len(),
+    };
+    let kind = item.kind();
+    let lets_some_through = locked_rules()
+        .iter()
+        .chain(&level.rules[..above])
+        .any(|r| r.item.kind() == kind && r.state != State::Deny);
+    if lets_some_through {
+        State::Ask
+    } else {
+        State::Deny
+    }
+}

@@ -93,6 +93,7 @@ mod sources_rpc;
 mod stores;
 mod stream_lanes;
 pub mod system;
+mod tools_methods;
 mod updates_methods;
 mod view_state_methods;
 mod window_console_methods;

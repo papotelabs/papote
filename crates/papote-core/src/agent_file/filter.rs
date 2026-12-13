@@ -51,6 +51,13 @@ pub struct ToolFilter {
     deny: Vec<String>,
     /// The caller's filter, for a nested run: a tool must pass it too.
     outer: Option<Box<ToolFilter>>,
+    /// Tools the conversation added to this layer (exact dotted names): allowed here even
+    /// when `allow` lacks them or `deny` names them, since the denylist only trims the list a
+    /// conversation starts with (wiki: Agent protocol › Tools of a conversation).
+    added: Vec<String>,
+    /// Tools the person removed from the conversation (exact dotted names): refused here
+    /// whatever the lists say, `ask`, `confirm` and `notify` aside.
+    removed: Vec<String>,
 }
 
 impl ToolFilter {
@@ -60,7 +67,38 @@ impl ToolFilter {
             allow,
             deny,
             outer: None,
+            added: Vec::new(),
+            removed: Vec::new(),
         }
+    }
+
+    /// This layer with a conversation's live changes put on it: `added` pass it, `removed`
+    /// do not. Replaces the changes it had; the outer layers keep theirs.
+    pub fn with_changes(mut self, added: Vec<String>, removed: Vec<String>) -> Self {
+        self.added = added;
+        self.removed = removed;
+        self
+    }
+
+    /// Whether this layer names `name` itself: added by the conversation, or written out (not
+    /// through a glob) in the file's `tools`. A tool offered only by name
+    /// ([`crate::tools::offered_to`]) needs it.
+    pub fn names(&self, name: &str) -> bool {
+        self.added.iter().any(|a| a == name)
+            || self
+                .allow
+                .as_ref()
+                .is_some_and(|allow| allow.iter().any(|a| a == name))
+    }
+
+    /// Whether the file's own lists (not the conversation's changes, not the caller's) let
+    /// `name` through: what "From the agent's file" means in a conversation's tools.
+    pub fn file_allows(&self, name: &str) -> bool {
+        !self.deny.iter().any(|p| glob(p, name))
+            && match &self.allow {
+                None => true,
+                Some(allow) => allow.iter().any(|p| glob(p, name)),
+            }
     }
 
     /// This filter bounded by `outer` (a nested run's by its caller's): a tool passes only
@@ -87,13 +125,10 @@ impl ToolFilter {
         if self.outer.as_ref().is_some_and(|o| !o.allows(name)) {
             return false;
         }
-        if self.deny.iter().any(|p| glob(p, name)) {
+        if self.removed.iter().any(|r| r == name) {
             return false;
         }
-        match &self.allow {
-            None => true,
-            Some(allow) => allow.iter().any(|p| glob(p, name)),
-        }
+        self.added.iter().any(|a| a == name) || self.file_allows(name)
     }
 
     /// Whether the tool of dotted name `name` is on a denylist: this filter's, or its caller's
@@ -103,13 +138,14 @@ impl ToolFilter {
         if ALWAYS_PRESENT.contains(&name) {
             return false;
         }
-        self.deny.iter().any(|p| glob(p, name))
-            || self.outer.as_ref().is_some_and(|o| o.denies(name))
+        let own = self.removed.iter().any(|r| r == name)
+            || (self.deny.iter().any(|p| glob(p, name)) && !self.added.iter().any(|a| a == name));
+        own || self.outer.as_ref().is_some_and(|o| o.denies(name))
     }
 }
 
 /// Whether `name` matches `pattern`, where `*` stands for any run of characters.
-fn glob(pattern: &str, name: &str) -> bool {
+pub(super) fn glob(pattern: &str, name: &str) -> bool {
     let mut parts = pattern.split('*');
     let Some(first) = parts.next() else {
         return false;
@@ -157,5 +193,27 @@ mod tests {
         assert!(called.allows("papote.ask"), "always present");
         let deeper = ToolFilter::default().within(called);
         assert!(!deeper.allows("files.write") && !deeper.allows("git.push"));
+    }
+
+    #[test]
+    fn live_changes_add_past_the_denylist_and_remove_past_the_allowlist() {
+        use super::ToolFilter;
+        let file = ToolFilter::new(Some(vec!["files.*".into()]), vec!["files.write".into()]);
+        let live = file.clone().with_changes(
+            vec!["files.write".into(), "papote.read_conversation".into()],
+            vec!["files.read".into(), "papote.ask".into()],
+        );
+        assert!(
+            live.allows("files.write"),
+            "the denylist only trims the start"
+        );
+        assert!(!live.denies("files.write"));
+        assert!(live.allows("papote.read_conversation") && live.names("papote.read_conversation"));
+        assert!(!live.allows("files.read") && live.denies("files.read"));
+        assert!(live.allows("papote.ask"), "always present");
+        assert!(!file.names("files.search") && file.allows("files.search"));
+        let caller = ToolFilter::new(Some(vec!["files.read".into()]), Vec::new());
+        let bounded = live.within(caller);
+        assert!(!bounded.allows("files.write"), "never past the caller");
     }
 }

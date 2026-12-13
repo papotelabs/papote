@@ -1,5 +1,5 @@
 //! Approval levels (wiki: Permissions and approval levels › 4): an ordered list of rules, each
-//! Allow, Ask or Deny, first match wins, with two locked rows first and Everything else last.
+//! Allow, Ask or Deny, first match wins, with the locked rows first and Everything else last.
 
 use super::item::{Act, Item, Kind};
 use super::size::{RiskSizes, Size};
@@ -82,7 +82,8 @@ pub struct Rule {
 #[serde(tag = "row", content = "index", rename_all = "kebab-case")]
 #[ts(export)]
 pub enum Matched {
-    /// A locked row: 0 is `plugin.grant:*` · large, 1 is `workspace.delete:*`.
+    /// A locked row: 0 is `plugin.grant:*` · large, 1 is `workspace.delete:*`, 2 is
+    /// `tool.add:*` · large.
     Locked(usize),
     /// The rule at this index of [`ApprovalLevel::rules`].
     Rule(usize),
@@ -113,7 +114,7 @@ pub struct NeverUsed {
     pub covered_by: Matched,
 }
 
-/// A level: `{ id, name, description, rules }`. The two locked rows are not stored: they are
+/// A level: `{ id, name, description, rules }`. The locked rows are not stored: they are
 /// always first, so no rule can make them Allow. `everything_else` is the last row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -131,12 +132,14 @@ pub struct ApprovalLevel {
     pub everything_else: State,
 }
 
-/// The two locked rows: `plugin.grant:*` · large → Ask, `workspace.delete:*` → Ask. Built
-/// once, without parsing, so they can never go missing.
-static LOCKED: LazyLock<[Rule; 2]> = LazyLock::new(|| {
+/// The locked rows: `plugin.grant:*` · large → Ask, `workspace.delete:*` → Ask, and
+/// `tool.add:*` · large → Ask (an agent never adds a large tool to a conversation without the
+/// person, wiki § 11). Built once, without parsing, so they can never go missing.
+static LOCKED: LazyLock<[Rule; 3]> = LazyLock::new(|| {
     [
         (Kind::PluginGrant, SizeCondition::Large),
         (Kind::WorkspaceDelete, SizeCondition::Any),
+        (Kind::ToolAdd, SizeCondition::Large),
     ]
     .map(|(kind, size)| Rule {
         item: Item::any_of(kind),
@@ -146,7 +149,7 @@ static LOCKED: LazyLock<[Rule; 2]> = LazyLock::new(|| {
     })
 });
 
-/// The two locked rows, as a level's editor shows them above its rules.
+/// The locked rows, as a level's editor shows them above its rules.
 pub fn locked_rules() -> Vec<Rule> {
     LOCKED.to_vec()
 }
@@ -330,6 +333,7 @@ impl ApprovalLevel {
                     ("agent.call:*", Any, false),
                     ("settings.change:*", Any, false),
                     ("plugin.add:*", Any, false),
+                    ("tool.add:*", Any, false),
                     ("plugin.grant:*", Any, false),
                 ],
                 State::Allow,
@@ -340,6 +344,7 @@ impl ApprovalLevel {
                     ("agent.call:*", Any, false),
                     ("settings.change:*", Any, false),
                     ("plugin.add:*", Any, false),
+                    ("tool.add:*", Any, false),
                     ("plugin.grant:*", Any, false),
                     ("page:*", Any, false),
                 ],

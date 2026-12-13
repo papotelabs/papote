@@ -258,6 +258,18 @@ pub(super) struct RunSignals {
     title: Mutex<TitleSlot>,
     /// The tag changes plugins made while the loop runs ([`super::plugin_tags`]).
     tags: Mutex<TagSlot>,
+    /// The changes the person made to the conversation's tools while the loop runs
+    /// ([`super::conversation_tools`]).
+    tools: Mutex<ToolSlot>,
+}
+
+/// The person's changes of the conversation's tools while the loop runs, in order, not yet in
+/// the loop's record. Read by the loop's next tool list and call check
+/// ([`RunSignals::pending_tools`]), taken by its next save; closed once the loop is done saving.
+#[derive(Debug, Default)]
+struct ToolSlot {
+    closed: bool,
+    pending: Vec<crate::conversation_tools::ToolChange>,
 }
 
 /// What plugins changed of the conversation's tags while the loop runs, in order, not yet put
@@ -307,7 +319,36 @@ impl RunSignals {
             choice: Mutex::default(),
             title: Mutex::default(),
             tags: Mutex::default(),
+            tools: Mutex::default(),
         }
+    }
+
+    /// Hands the loop the person's `changes` of the conversation's tools. `false` once the loop
+    /// is done saving: the caller waits for it to let go and saves on its own.
+    pub fn change_tools(&self, changes: Vec<crate::conversation_tools::ToolChange>) -> bool {
+        let mut slot = lock(&self.tools);
+        if slot.closed {
+            return false;
+        }
+        slot.pending.extend(changes);
+        true
+    }
+
+    /// The changes pending, left in place: a step reads them before its save takes them.
+    pub fn pending_tools(&self) -> Vec<crate::conversation_tools::ToolChange> {
+        lock(&self.tools).pending.clone()
+    }
+
+    /// The changes pending, which this call takes.
+    pub fn take_tools(&self) -> Vec<crate::conversation_tools::ToolChange> {
+        std::mem::take(&mut lock(&self.tools).pending)
+    }
+
+    /// Closes the slot and returns what [`RunSignals::take_tools`] would, for the loop's last
+    /// save.
+    pub fn close_tools(&self) -> Vec<crate::conversation_tools::ToolChange> {
+        lock(&self.tools).closed = true;
+        self.take_tools()
     }
 
     /// Runs `change` on the tag changes pending for the loop, under the slot's lock, so two

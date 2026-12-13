@@ -64,6 +64,7 @@ fn base(title: &str) -> ChangeSet {
             context_tokens: None,
             context_window: None,
             learning_from: Vec::new(),
+            tool_changes: Vec::new(),
             own_working_folder: false,
             working_folder: None,
             proposed_by: None,

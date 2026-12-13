@@ -46,6 +46,10 @@ pub enum Kind {
     /// Calling a plugin's tool.
     #[serde(rename = "tool")]
     Tool,
+    /// Adding a tool to a conversation: `tool.add:<plugin>.<tool>`, at the size of
+    /// `tool:<plugin>.<tool>` (wiki: Permissions and approval levels › 11).
+    #[serde(rename = "tool.add")]
+    ToolAdd,
     /// Calling another agent (`handoff:<agent>` or `nested:<agent>`).
     #[serde(rename = "agent.call")]
     AgentCall,
@@ -65,7 +69,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order of the wiki's table.
-    pub const ALL: [Kind; 15] = [
+    pub const ALL: [Kind; 16] = [
         Kind::Program,
         Kind::FilesRead,
         Kind::FilesWrite,
@@ -76,6 +80,7 @@ impl Kind {
         Kind::Secret,
         Kind::Capability,
         Kind::Tool,
+        Kind::ToolAdd,
         Kind::AgentCall,
         Kind::SettingsChange,
         Kind::PluginAdd,
@@ -96,6 +101,7 @@ impl Kind {
             Kind::Secret => "secret",
             Kind::Capability => "capability",
             Kind::Tool => "tool",
+            Kind::ToolAdd => "tool.add",
             Kind::AgentCall => "agent.call",
             Kind::SettingsChange => "settings.change",
             Kind::PluginAdd => "plugin.add",

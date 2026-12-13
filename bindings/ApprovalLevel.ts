@@ -3,7 +3,7 @@ import type { LevelRule } from "./LevelRule";
 import type { LevelState } from "./LevelState";
 
 /**
- * A level: `{ id, name, description, rules }`. The two locked rows are not stored: they are
+ * A level: `{ id, name, description, rules }`. The locked rows are not stored: they are
  * always first, so no rule can make them Allow. `everything_else` is the last row.
  */
 export type ApprovalLevel = { 

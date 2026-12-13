@@ -1,6 +1,6 @@
 //! An outside agent's stream out of the usual order: a step that starts before the last one
-//! ended, and the end of the turn while a call it asked for waits; and a plan report, saved with
-//! the time the core saved it.
+//! ended, the end of the turn while a call it asked for waits, and a result the agent made itself
+//! before its step ended; and a plan report, saved with the time the core saved it.
 
 use super::outside::cc;
 use super::outside_fake::Do;
@@ -46,6 +46,35 @@ fn a_plan_report_is_saved_with_the_time_the_core_saved_it() {
     assert!(
         plan.reported_at.is_some_and(|at| at >= conv.created_at),
         "{plan:?}"
+    );
+}
+
+#[test]
+fn a_result_the_agent_made_before_its_step_ended_is_recorded_with_the_step() {
+    // Claude Code refuses a name it does not list as soon as the call's block is whole.
+    let w = cc();
+    let refused = "<tool_use_error>Error: No such tool available:                    mcp__papote__papote__read_conversation</tool_use_error>";
+    w.agent.script(vec![
+        Do::Start("claude-ran"),
+        Do::Step,
+        Do::Call("t1", "papote__read_conversation", json!({})),
+        Do::Refused("t1", refused),
+        Do::EndStep,
+        Do::Step,
+        Do::Text("It is not there."),
+        Do::EndStep,
+        Do::Finish,
+    ]);
+    w.send("Read the other one");
+    let roles: Vec<Role> = w.messages().iter().map(|m| m.role).collect();
+    assert_eq!(
+        roles,
+        [Role::User, Role::Assistant, Role::Tool, Role::Assistant]
+    );
+    let tool = &w.messages()[2];
+    assert!(
+        matches!(&tool.blocks[..], [Block::ToolResult { content, is_error: true, .. }]
+        if content == refused)
     );
 }
 

@@ -150,6 +150,13 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<ConversationId>>", optional)]
     pub learning_from: Vec<ConversationId>,
+    /// The changes made to its tools while it ran, oldest first: what an agent added with
+    /// `papote.request_tool` and what the person added or removed
+    /// ([`crate::conversation_tools`]). Read at every step on top of the agent's file. Rows
+    /// written before it existed load none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<crate::conversation_tools::ToolChange>>", optional)]
+    pub tool_changes: Vec<crate::conversation_tools::ToolChange>,
     /// Whether it is to work in a folder of its own, made by the plugin filling
     /// `conversation.workingFolder` before its first turn: the choice at the start, from
     /// `conversation.create`'s `ownWorkingFolder` or the workspace's default, `false` without a

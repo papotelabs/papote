@@ -4,15 +4,21 @@
 // failures in its slot: a throw or rejection of `mount`, a `ctx.on` callback that throws, or a
 // window `error` / `unhandledrejection` whose file or stack names the module's Blob URL. Then the
 // slot shows the same failure line, with Reload, as a worker view's.
+// `ctx.proposeConversation` is a worker view's `proposeConversation`, checked and sent by the same
+// ViewActs and ViewAsks: only the press is heard differently, by capture listeners on the host and
+// on its shadow root, as no message to the view passes through here.
 // Everything the browser provides comes through `PageDeps`, so tests drive it with fakes.
 
 import type { PageContext, PageEnvironment, PageEvent, PageEventPayloads, PageFrameOptions, PageModule, PageNavigate, PageToast, PapoteHost } from "@papote/plugin/page";
+import { CallError, type ProposeResult } from "@papote/plugin";
 import { createSignal, type Accessor } from "solid-js";
 import { isRecord } from "../api/patch";
 import { parseNavigate, resolveNavigate } from "./navigate";
 import { VIEW_API, parseToast, type NavigateMessage, type ToastMessage } from "./protocol";
 import { NAVIGATE_PER_SECOND, plainCopy, sameTheme, type ViewEnvironment, type ViewSetup, type ViewState } from "./runtime";
-import { reasonOf } from "./runtimeErrors";
+import { callError, reasonOf } from "./runtimeErrors";
+import { PERSON_EVENTS, ViewActRefusal, ViewActs, type ViewActDeps } from "./viewActs";
+import { ViewAsks, readPropose, type ViewAskDeps } from "./viewAsks";
 
 /** A window error as the page runtime reads it: where it came from, if the browser says. */
 export interface WindowError {
@@ -41,6 +47,10 @@ export interface PageDeps {
   /** The view asked to change the address (checked, a `papote:` route made one in `workspace`; none: ignored). */
   navigate?: (message: NavigateMessage) => void;
   workspace?: string | null;
+  /** `ctx.proposeConversation`, bound to the view's workspace and plugin (none: refused, `no-workspace`). */
+  asks?: ViewAskDeps | null;
+  /** How the person's press is told (its clock, a test's trusted events); no grant is read. */
+  acts?: ViewActDeps;
   /** The view's plugin id, in `ctx.plugin`. */
   plugin: string;
   /** Listens to the window's errors and unhandled rejections; answers what stops listening. */
@@ -74,6 +84,9 @@ export interface PageSetup extends ViewSetup {
   hostClass?: string;
 }
 
+/** Why a page view's ask was dropped: it went away first. */
+const DISPOSED = "The view was closed before the call was answered.";
+
 /** The tag of a page view's host element. */
 export const PAGE_VIEW_TAG = "papote-view";
 
@@ -86,6 +99,8 @@ export class PageRuntime {
   readonly host: HTMLElement;
   private readonly deps: Required<Omit<PageDeps, "papote" | "original" | "emit">> & Pick<PageDeps, "papote" | "original" | "emit">;
   private readonly abort = new AbortController();
+  private readonly acts: ViewActs;
+  private readonly asks: ViewAsks;
   private ended = false;
   private url: string | null = null;
   private cleanup: (() => void) | null = null;
@@ -104,6 +119,8 @@ export class PageRuntime {
       endToasts: () => undefined,
       navigate: () => undefined,
       workspace: null,
+      asks: null,
+      acts: { grant: () => undefined },
       listenErrors: () => () => undefined,
       attachShadow: (host) => host.attachShadow({ mode: "open" }),
       frame: () => { throw new Error("ctx.frame is not available here."); },
@@ -128,6 +145,18 @@ export class PageRuntime {
     if (setup.hostClass) host.className = setup.hostClass;
     if (this.deps.original) host.append(this.deps.original);
     this.host = host;
+    this.acts = new ViewActs(this.deps.acts);
+    this.asks = new ViewAsks(this.deps.asks, this.acts, this.deps.workspace, () => undefined);
+    this.listenPresses(host);
+  }
+
+  /**
+   * Notes the person's presses inside the view, before its own handlers run (capture). On the host
+   * for what crosses a shadow root, and on the root itself for what does not (`change`, `submit`).
+   */
+  private listenPresses(target: EventTarget): void {
+    const options = { capture: true, signal: this.abort.signal };
+    for (const type of PERSON_EVENTS) target.addEventListener(type, (e) => { this.acts.note(e); }, options);
   }
 
   /** Fetches the module, imports it, and mounts it into the host. */
@@ -166,6 +195,7 @@ export class PageRuntime {
     let root: ShadowRoot | HTMLElement;
     try {
       root = this.setup.shadow === false ? this.host : this.deps.attachShadow(this.host);
+      if (root !== this.host) this.listenPresses(root);
     } catch (error) {
       this.fail(`The view could not start: ${reasonOf(error)}`);
       return;
@@ -250,6 +280,7 @@ export class PageRuntime {
     this.cleanup = null;
     if (cleanup) this.runCleanup(cleanup);
     this.abort.abort();
+    this.asks.end();
     this.deps.endToasts();
     this.host.remove();
     if (this.url !== null) this.deps.revokeUrl(this.url);
@@ -337,6 +368,25 @@ export class PageRuntime {
     }
   }
 
+  /**
+   * `ctx.proposeConversation`: refused at once outside a press (ViewAsks checks before any wait),
+   * else sent; a refusal or the core's failure as a `CallError`, `disposed` once the view went.
+   */
+  private async propose(options: unknown): Promise<ProposeResult> {
+    if (this.ended) throw new CallError("disposed", DISPOSED);
+    let value: unknown;
+    try {
+      value = await this.asks.answer({ t: "propose", id: 0, ask: readPropose(options) });
+    } catch (error) {
+      if (this.isEnded()) throw new CallError("disposed", DISPOSED);
+      if (error instanceof ViewActRefusal) throw new CallError(error.code, error.message);
+      const failure = callError(error);
+      throw new CallError(failure.code, failure.message, failure.data);
+    }
+    if (this.isEnded()) throw new CallError("disposed", DISPOSED);
+    return { conversation: (value as ProposeResult).conversation };
+  }
+
   private makeContext(): PageContext {
     const ctx: Omit<PageContext, "context" | "theme" | "locale" | "size"> = {
       api: VIEW_API,
@@ -355,6 +405,7 @@ export class PageRuntime {
       },
       signal: this.abort.signal,
       frame: (options) => this.deps.frame(options),
+      proposeConversation: (options) => this.propose(options),
       ...(this.deps.papote ? { papote: this.deps.papote } : {}),
       ...(this.deps.original ? { original: this.deps.original } : {}),
       ...(this.deps.emit ? { emit: (name: string, payload?: unknown) => { this.emitNode(name, payload); } } : {}),

@@ -94,6 +94,102 @@ impl Outcome {
     }
 }
 
+/// What `papote.request_tool` would come to for a tool that exists in the workspace and is not
+/// offered to the conversation (wiki: Core tools and cards › A missing tool is named). The
+/// request decides with [`tool_outcome`] and a call of the missing tool words its error from
+/// the same value ([`ToolOutcome::missing_text`]), so the two cannot drift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ToolOutcome {
+    /// The person removed it from this conversation, at this time (RFC 3339).
+    Removed(String),
+    /// A called or handed-over agent asks for a tool its caller does not have.
+    OutsideCaller,
+    /// The level denies adding it, or calling it.
+    Refused,
+    /// The agent has no `papote.request_tool`: only the person can add it.
+    PersonOnly,
+    /// The level allows adding it: added at once, with no card.
+    AtOnce,
+    /// The level asks: the person gets a card.
+    Card,
+}
+
+/// What asking for a missing tool comes to, in the order of the checks: the person's removal,
+/// the caller's bound, the level (a Deny of `add` or of `call` refuses), whether the agent can
+/// ask at all, then what the level does with `tool.add`.
+pub fn tool_outcome(
+    removed_at: Option<String>,
+    within_caller: bool,
+    add: State,
+    call: State,
+    can_request: bool,
+) -> ToolOutcome {
+    if let Some(at) = removed_at {
+        return ToolOutcome::Removed(at);
+    }
+    if !within_caller {
+        return ToolOutcome::OutsideCaller;
+    }
+    if add == State::Deny || call == State::Deny {
+        return ToolOutcome::Refused;
+    }
+    if !can_request {
+        return ToolOutcome::PersonOnly;
+    }
+    match add {
+        State::Allow => ToolOutcome::AtOnce,
+        _ => ToolOutcome::Card,
+    }
+}
+
+impl ToolOutcome {
+    /// The error a call of `tool`, which exists here but is not offered, answers.
+    pub fn missing_text(&self, tool: &str) -> String {
+        let request = wire_name(crate::request_tool::REQUEST_TOOL);
+        let lead = format!("{tool} exists but is not available to this conversation.");
+        match self {
+            ToolOutcome::Removed(at) => format!(
+                "{tool} was removed from this conversation by the person at {at}. Only they can \
+                 add it again."
+            ),
+            ToolOutcome::OutsideCaller => {
+                format!("{lead} The agent that called you does not have it either.")
+            }
+            ToolOutcome::Refused => format!(
+                "{lead} Your approval level refuses to add it; only the person can, in this \
+                 conversation's tools."
+            ),
+            ToolOutcome::PersonOnly => {
+                format!("{lead} Only the person can add it, in this conversation's tools.")
+            }
+            ToolOutcome::AtOnce => {
+                format!("{lead} {request} adds it at once at your approval level.")
+            }
+            ToolOutcome::Card => format!("{lead} {request} asks the person on a card."),
+        }
+    }
+
+    /// The error `papote.request_tool` answers for `tool`, or `None` when the request goes on
+    /// ([`ToolOutcome::AtOnce`], [`ToolOutcome::Card`]).
+    pub fn refusal(&self, tool: &str) -> Option<String> {
+        match self {
+            ToolOutcome::Removed(at) => Some(format!(
+                "removed by the person at {at}. Only they can add it again, in this \
+                 conversation's tools."
+            )),
+            ToolOutcome::OutsideCaller => Some(format!(
+                "{tool} is not available to the agent that called you: a called agent never gets \
+                 more than its caller. Ask the person, or tell your caller."
+            )),
+            ToolOutcome::Refused => Some(format!(
+                "refused by the agent's approval level: it may not add {tool}. Only the person can \
+                 change the level."
+            )),
+            ToolOutcome::PersonOnly | ToolOutcome::AtOnce | ToolOutcome::Card => None,
+        }
+    }
+}
+
 /// An item a plugin's manifest requests that its grant in the workspace does not cover.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gap {

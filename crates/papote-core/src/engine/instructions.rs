@@ -41,7 +41,7 @@ impl Engine {
         run: &Run,
         slug: &WorkspaceSlug,
     ) -> Result<WorkspaceLayer, EngineError> {
-        let filter = &run.agent.filter;
+        let filter = &run.tool_filter();
         let mut layer = self
             .workspace_layer(slug, filter.allows(PROPOSE_PLUGIN))
             .await?;

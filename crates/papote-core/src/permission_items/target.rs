@@ -59,9 +59,11 @@ pub(super) fn normalise(
         Kind::Secret => secret(raw),
         Kind::Capability => capability(raw),
         Kind::AgentCall => agent_call(raw),
-        Kind::Tool | Kind::SettingsChange | Kind::PluginAdd | Kind::WorkspaceDelete => {
-            name(raw, "._-*").map(str::to_owned)
-        }
+        Kind::Tool
+        | Kind::ToolAdd
+        | Kind::SettingsChange
+        | Kind::PluginAdd
+        | Kind::WorkspaceDelete => name(raw, "._-*").map(str::to_owned),
         Kind::PluginGrant => return Err(fail("unreachable".into())),
     };
     target.map(|t| (t, None)).map_err(fail)

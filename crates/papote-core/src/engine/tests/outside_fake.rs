@@ -43,6 +43,8 @@ pub(super) enum Do {
     Yield,
     /// Reports reading the next message of the inbox.
     Read,
+    /// A result the agent made itself for this call, an error.
+    Refused(&'static str, &'static str),
 }
 
 /// The fake's inbox: the texts handed to it, in order, and the segment waiting on it.
@@ -178,6 +180,11 @@ impl SegmentStream for Stream {
         let step = self.left.pop_front()?;
         let event = match step {
             Do::Read => SegmentEvent::UserMessageRead,
+            Do::Refused(id, text) => SegmentEvent::ToolResult {
+                call_id: ToolCallId(id.into()),
+                content: text.into(),
+                is_error: true,
+            },
             Do::WaitInbox(_) | Do::Yield => unreachable!("waited on above"),
             Do::Start(model) => SegmentEvent::Started {
                 session_id: "s-1".into(),

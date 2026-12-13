@@ -398,3 +398,26 @@ fn a_call_of_a_tool_held_back_for_review_says_so_with_one_notice() {
     );
     assert_eq!(notices[0].mcp_link, Some(acme()));
 }
+
+#[test]
+fn listing_the_links_outside_a_turn_refreshes_and_saves_nothing() {
+    let l = linked(Size::Medium);
+    l.w.clock.advance(crate::link::registry::FRESH_FOR_MS);
+    let (listed, probed) = (l.client.listed(), l.client.probed());
+    let before = l.store.saved(&acme()).unwrap();
+
+    let due = block_on(l.engine.links_now(&l.w.slug));
+    assert!(due.has_link("acme"), "a due cache is offered as it stands");
+
+    let mut failing = before.clone();
+    failing.status = LinkStatus::Failing {
+        reason: "did not answer in 10 s".into(),
+    };
+    block_on(l.store.put(failing.clone())).unwrap();
+    let left_out = block_on(l.engine.links_now(&l.w.slug));
+    assert!(!left_out.has_link("acme"), "a failing link is left out");
+
+    assert_eq!((l.client.listed(), l.client.probed()), (listed, probed));
+    assert_eq!(l.store.saved(&acme()), Some(failing), "nothing was saved");
+    assert!(l.refreshed.lock().unwrap().is_empty());
+}
