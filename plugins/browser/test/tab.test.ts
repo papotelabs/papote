@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
 
 let shell: FakeShell;
+/** Every shell a test started: each tab keeps polling through the global `postMessage` until disposed. */
+let started: FakeShell[] = [];
 
 const at = (url: string, over: Record<string, unknown> = {}) => ({ url, title: "", canGoBack: false, canGoForward: false, ...over });
 
@@ -19,19 +21,26 @@ function backend(overrides: Record<string, Handler> = {}): Record<string, Handle
   };
 }
 
+/** Lets the tab and the stand-in shell finish what they were told: the shell's own wait, or, under fake timers (which stop its `setTimeout`), turns of the fake clock. */
+async function settled(): Promise<void> {
+  if (!vi.isFakeTimers()) return shell.settle();
+  for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(1);
+}
+
 async function start(handlers: Record<string, Handler> = backend(), query: Record<string, unknown> = {}): Promise<void> {
   shell = new FakeShell(handlers);
+  started.push(shell);
   shell.install();
   vi.resetModules();
   await import("../views/tab.ts");
   shell.init(query);
-  await shell.settle();
+  await settled();
   expect(shell.refused).toEqual([]);
 }
 
 async function send(n: Node, name: string, payload: unknown = null): Promise<void> {
   shell.event(n, name, payload);
-  await shell.settle();
+  await settled();
   expect(shell.refused).toEqual([]);
 }
 
@@ -63,7 +72,12 @@ beforeEach(() => {
   }) as typeof setInterval;
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // A tab left running keeps polling through the next test's shell, and its answers land on that test's calls: dispose every one.
+  vi.useRealTimers();
+  for (const each of started) each.dispose();
+  await started[0]?.settle();
+  started = [];
   for (const timer of intervals) clearInterval(timer);
   intervals = [];
   globalThis.setInterval = realSetInterval;
@@ -84,7 +98,7 @@ describe("the bar before a page is open", () => {
 
   it("stays quiet when the screencast never starts: no live event, nothing to read or reload", async () => {
     await start();
-    await shell.settle();
+    await settled();
     expect(button("Reload").disabled).toBe(true);
     expect(note()).toContain("No page is open");
     expect(shell.calls.filter((c) => c.handler === "page.history")).toEqual([]);
@@ -151,10 +165,10 @@ describe("the buttons", () => {
     await start(backend({ "page.history": () => at("http://a.test/"), "page.navigate": () => new Promise((r) => { release = r; }) }));
     await send(page(), "live", { live: true });
     shell.event(bar(), "press", { key: "reload" });
-    for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+    await vi.waitFor(() => { expect(button("Stop").icon).toBe("x"); });
     expect(button("Stop").icon).toBe("x");
     release(at("http://a.test/b"));
-    await shell.settle();
+    await settled();
     expect(button("Reload").icon).toBe("rotate-cw");
     expect(field().props.value).toBe("http://a.test/b");
   });
@@ -175,25 +189,35 @@ describe("the buttons", () => {
 
 describe("following the page", () => {
   it("reads the page's history each second while shown, and stops when hidden or disposed", async () => {
+    // The shell hands each answer over in a timer turn of its own, and the poll is a timer: both run on the fake clock, so no loaded machine can make one late.
+    vi.useFakeTimers();
     let url = "http://a.test/";
     await start(backend({ "page.history": () => at(url) }));
     await send(page(), "live", { live: true });
     const reads = () => shell.calls.filter((c) => c.handler === "page.history").length;
     const before = reads();
     url = "http://a.test/clicked";
-    await new Promise((r) => setTimeout(r, 1150));
-    expect(reads()).toBeGreaterThan(before);
-    expect(field().props.value).toBe("http://a.test/clicked");
+    await vi.advanceTimersByTimeAsync(1000);
+    await settled();
+    await vi.waitFor(() => { expect(reads()).toBeGreaterThan(before); });
+    await vi.waitFor(() => { expect(field().props.value).toBe("http://a.test/clicked"); });
     shell.shown(false);
-    await shell.settle();
+    await settled();
     const hidden = reads();
-    await new Promise((r) => setTimeout(r, 1100));
+    await vi.advanceTimersByTimeAsync(5000);
+    await settled();
     expect(reads()).toBe(hidden);
     shell.shown(true);
-    await shell.settle();
-    expect(reads()).toBeGreaterThan(hidden);
+    await vi.waitFor(() => { expect(reads()).toBeGreaterThan(hidden); });
+    const shownAgain = reads();
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() => { expect(reads()).toBeGreaterThan(shownAgain); });
     shell.dispose();
-    await shell.settle();
+    await settled();
+    const disposed = reads();
+    await vi.advanceTimersByTimeAsync(5000);
+    await settled();
+    expect(reads()).toBe(disposed);
   });
 
   it("ignores a read that fails: the stream says the page closed", async () => {
@@ -245,9 +269,9 @@ describe("the agents' pages", () => {
     expect(note()).toContain("The agents' pages could not be listed: no pages");
     fail = false;
     shell.shown(false);
-    await shell.settle();
+    await settled();
     shell.shown(true);
-    await shell.settle();
+    await settled();
     expect(note()).not.toContain("no pages");
   });
 
@@ -261,15 +285,14 @@ describe("the agents' pages", () => {
     }));
     await send(page(), "live", { live: true });
     shell.event(bar(), "press", { key: "reload" });
-    for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+    await vi.waitFor(() => { expect(button("Stop").icon).toBe("x"); });
     failAgents = true;
     shell.shown(false);
     shell.shown(true);
-    for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
-    expect(note()).toContain("could not be listed");
+    await vi.waitFor(() => { expect(note()).toContain("could not be listed"); });
     expect(button("Stop").icon).toBe("x");
     release(at("http://a.test/b"));
-    await shell.settle();
+    await settled();
     expect(button("Reload").icon).toBe("rotate-cw");
   });
 
@@ -278,13 +301,12 @@ describe("the agents' pages", () => {
     await start(backend({ "page.history": () => at("http://a.test/"), "page.navigate": () => new Promise((r) => { release = r; }) }));
     await send(page(), "live", { live: true });
     shell.event(bar(), "press", { key: "reload" });
-    for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+    await vi.waitFor(() => { expect(button("Stop").icon).toBe("x"); });
     shell.context({ agent: "c_gone" });
-    for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
-    expect(note()).toContain("That agent has no open page now.");
+    await vi.waitFor(() => { expect(note()).toContain("That agent has no open page now."); });
     expect(button("Stop").icon).toBe("x");
     release(at("http://a.test/b"));
-    await shell.settle();
+    await settled();
   });
 
   it("falls back to the person's page when the watched agent's page closes", async () => {
@@ -293,9 +315,9 @@ describe("the agents' pages", () => {
     await send(shell.one("ui-select"), "change", { value: "c_abc123def" });
     pages = [];
     shell.shown(false);
-    await shell.settle();
+    await settled();
     shell.shown(true);
-    await shell.settle();
+    await settled();
     expect(page().props.page).toBe("person");
   });
 
@@ -342,7 +364,7 @@ describe("a browser: link's arrival", () => {
   it("follows a later context", async () => {
     await start();
     shell.context({ open: "http://localhost:3000/" });
-    await shell.settle();
+    await settled();
     expect(opened()).toEqual([]);
     expect(field().props.value).toBe("http://localhost:3000/");
   });
