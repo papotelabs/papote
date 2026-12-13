@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { languageEntries, type LanguageActions } from "../src/editor/editorMenus";
 import type { MenuEntry } from "../src/ui/lib/contextMenu";
 
-const view = {} as EditorView;
+const view = {} as unknown as EditorView;
 
 function actions(offered: readonly string[]) {
   const run = { definition: vi.fn(() => true), typeDefinition: vi.fn(() => true), implementation: vi.fn(() => true), references: vi.fn(() => true) };
