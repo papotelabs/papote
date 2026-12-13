@@ -329,8 +329,19 @@ async fn an_attach_gets_the_snapshot_then_live_output_and_a_resume_gets_the_ring
         )
         .await;
     let fallback = start(&mut again, r["result"]["seq"].as_u64().unwrap()).await;
+    // Live output of the stream it replaces (a prompt printed late) may come first.
+    let new_stream = &r["result"]["stream"];
     assert!(
-        fallback.iter().all(|m| m["params"]["snapshot"] == true),
+        fallback
+            .iter()
+            .filter(|m| m["params"]["stream"] == *new_stream)
+            .all(|m| m["params"]["snapshot"] == true),
+        "{fallback:?}"
+    );
+    assert!(
+        fallback
+            .iter()
+            .any(|m| m["params"]["stream"] == *new_stream),
         "{fallback:?}"
     );
 }

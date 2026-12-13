@@ -74,6 +74,9 @@ async fn a_write_waits_for_its_pattern_then_for_quiet() {
     let sessions = sessions();
     let session = create(&sessions, agents_shell()).await;
     let owner = agent(1);
+    // Typed once the prompt is up: typed sooner, the terminal echoes the line before the
+    // shell prints its prompt, which then starts the output's line (`$ DONE`).
+    wait_log(&session, 0, if cfg!(windows) { ">" } else { "$" }).await;
     // Typed with a quote or caret inside, so the echo of the line does not match.
     let line: &[u8] = if cfg!(windows) {
         b"echo DO^NE\r"
@@ -223,9 +226,10 @@ const FULL_SCREEN: &[u8] = if cfg!(windows) {
 
 /// The screen is the emulator's, exact, with the cursor. Whether the alternate-screen flag is
 /// seen depends on the platform: on Unix the program's own `?1049h` reaches the emulator; on
-/// Windows (*verified* on Windows 11 23H2, build 22631) ConPTY's console host keeps the
+/// Windows it depends on ConPTY's version: Windows 11 23H2 (build 22631, *verified*) keeps the
 /// alternate screen itself and sends a repaint of it, without `?1049h`, so the flag stays off
-/// and the repaint reaches the line log.
+/// and the repaint reaches the line log; the console host of GitHub's Windows Server runners
+/// passes `?1049h` through, as on Unix. Either way the flag, the session and the line log agree.
 #[tokio::test]
 async fn the_screen_of_a_full_screen_program_is_read_from_the_emulator() {
     let sessions = sessions();
@@ -251,8 +255,11 @@ async fn the_screen_of_a_full_screen_program_is_read_from_the_emulator() {
         "the cleared screen: {screen:?}"
     );
     assert_eq!((screen.cursor_row, screen.cursor_col), (2, 14));
-    let alternate = !cfg!(windows);
-    assert_eq!(screen.alternate_screen, alternate);
+    let alternate = screen.alternate_screen;
+    assert!(
+        alternate || cfg!(windows),
+        "on Unix the switch reaches the emulator"
+    );
     assert_eq!(session.alternate_screen(), alternate);
     assert_eq!(
         session.read_since(0).text.contains("ALT-SCREEN"),
