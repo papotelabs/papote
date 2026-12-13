@@ -106,7 +106,7 @@ impl Engine {
     /// still in use after a few seconds is left to the next start's sweep).
     pub async fn stop(mut self) -> Result<(), BrowserError> {
         let stopped = self.child.stop(STOP_GRACE).await;
-        self.pumps.abort();
+        self.pumps.end().await;
         self.drain.abort();
         if let Some(temp) = self.temp.take() {
             temp.remove().await;
@@ -285,7 +285,7 @@ async fn fail(
     error: BrowserError,
 ) -> Result<Engine, BrowserError> {
     let _ = child.kill().await;
-    pumps.abort();
+    pumps.end().await;
     drain.abort();
     Err(error)
 }

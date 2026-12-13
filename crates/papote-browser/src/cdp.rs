@@ -71,6 +71,16 @@ impl Pumps {
         self.reader.abort();
         self.writer.abort();
     }
+
+    /// Aborts both tasks and waits until they are gone: once this answers, the channel refuses
+    /// a send and its reader gets the end. An abort alone only asks; a task still alive a moment
+    /// later keeps the queue open.
+    pub(crate) async fn end(self) {
+        self.abort();
+        // Cancelled, or ended on its own before: gone either way.
+        let _ = self.reader.await;
+        let _ = self.writer.await;
+    }
 }
 
 /// Opens the channel over `to_browser` (the browser's descriptor 3) and `from_browser` (its 4).
