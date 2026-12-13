@@ -604,3 +604,25 @@ fn an_index_that_is_not_json_names_the_file() {
 
     assert!(error.starts_with(".papote/wiki.json is not a valid doc index"), "{error}");
 }
+
+/// A folder the writer may not write in refuses the lock with access denied, which may be a
+/// lock being removed (Windows says so for a moment): it is waited for, then said as it is,
+/// not as a busy wiki.
+#[cfg(unix)]
+#[test]
+fn a_lock_denied_throughout_is_the_error_after_the_wait() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new();
+    let locked = dir.path().join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+    if std::fs::File::create(locked.join("probe")).is_ok() {
+        eprintln!("this user writes in a read-only folder (root): skipped");
+        return;
+    }
+    let mut clock = super::FakeClock::default();
+    let error = lock::take(&locked.join("wiki.lock"), &mut clock, "me").expect_err("denied");
+    assert!(matches!(&error, lock::LockError::Failed(why) if why.contains("failed to take")), "{error:?}");
+    assert!(clock.at >= lock::WAIT_AT_MOST, "waited first: {:?}", clock.at);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+}

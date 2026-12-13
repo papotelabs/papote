@@ -97,22 +97,28 @@ impl Drop for WikiLock {
 pub(crate) fn take(file: &Path, clock: &mut dyn Clock, token: &str) -> Result<WikiLock, LockError> {
     let note = format!("papote wiki plugin {token}\n");
     let deadline = clock.now() + WAIT_AT_MOST;
+    // On Windows, a lock its writer is removing ("delete pending") refuses a new one with
+    // access denied for a moment: waited for as a held lock, said as the error if it lasts.
     loop {
-        match try_create(file, &note) {
+        let denied = match try_create(file, &note) {
             Ok(()) => {
                 return Ok(WikiLock {
                     file: file.to_path_buf(),
                     note,
                 });
             }
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => None,
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => Some(error),
             Err(error) => return Err(LockError::Failed(format!("failed to take {}: {error}", file.display()))),
-        }
+        };
         if is_stale(file) && take_over(file)? {
             continue;
         }
         if clock.now() >= deadline {
-            return Err(LockError::Busy);
+            return Err(match denied {
+                Some(error) => LockError::Failed(format!("failed to take {}: {error}", file.display())),
+                None => LockError::Busy,
+            });
         }
         clock.sleep(RETRY_EVERY);
     }
