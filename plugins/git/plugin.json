@@ -15,7 +15,7 @@
       { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
     ]
   },
-  "version": "0.2.7",
+  "version": "0.2.8",
   "api": 1,
   "publisher": {
     "name": "Papote",

@@ -6,7 +6,7 @@
 # runs its logic natively against a stand-in core.
 [package]
 name = "papote-plugin-terminal"
-version = "0.1.9"
+version = "0.1.10"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
