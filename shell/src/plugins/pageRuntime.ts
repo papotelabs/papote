@@ -136,6 +136,7 @@ export class PageRuntime {
       size: setup.size ?? "regular",
       theme: setup.theme ?? { mode: "light", tokens: {} },
       locale: setup.locale ?? "en",
+      worktree: setup.worktree ?? null,
     };
     this.contextJson = JSON.stringify(setup.context);
     this.context = plainCopy(setup.context);
@@ -234,14 +235,15 @@ export class PageRuntime {
     if (this.state().kind === "running") this.emit("context", this.context);
   }
 
-  /** A new size class, theme or locale: told as `environment` while it runs; nothing when nothing changed. */
+  /** A new size class, theme, locale or worktree: told as `environment` while it runs; nothing when nothing changed. */
   setEnvironment(next: Partial<ViewEnvironment>): void {
     const env = this.env;
     const size = next.size ?? env.size;
     const theme = next.theme && !sameTheme(next.theme, env.theme) ? next.theme : env.theme;
     const locale = next.locale ?? env.locale;
-    if (size === env.size && theme === env.theme && locale === env.locale) return;
-    this.env = { size, theme, locale };
+    const worktree = next.worktree === undefined ? env.worktree : next.worktree;
+    if (size === env.size && theme === env.theme && locale === env.locale && worktree === env.worktree) return;
+    this.env = { size, theme, locale, worktree };
     if (this.state().kind === "running") this.emit("environment", this.environment());
   }
 
@@ -303,7 +305,7 @@ export class PageRuntime {
   }
 
   private environment(): PageEnvironment {
-    return { size: this.env.size, theme: this.env.theme, locale: this.env.locale };
+    return { size: this.env.size, theme: this.env.theme, locale: this.env.locale, worktree: this.env.worktree };
   }
 
   private emit<E extends PageEvent>(name: E, payload: PageEventPayloads[E]): void {
@@ -388,7 +390,7 @@ export class PageRuntime {
   }
 
   private makeContext(): PageContext {
-    const ctx: Omit<PageContext, "context" | "theme" | "locale" | "size"> = {
+    const ctx: Omit<PageContext, "context" | "theme" | "locale" | "size" | "worktree"> = {
       api: VIEW_API,
       slot: this.setup.slot,
       workspace: this.deps.workspace ?? "",
@@ -416,6 +418,7 @@ export class PageRuntime {
       theme: { get: () => this.env.theme, enumerable: true },
       locale: { get: () => this.env.locale, enumerable: true },
       size: { get: () => this.env.size, enumerable: true },
+      worktree: { get: () => this.env.worktree, enumerable: true },
     }) as PageContext;
   }
 }

@@ -198,7 +198,7 @@ pub fn unstage(git: &mut Git, repo: &Repo, targets: &Targets) -> Result<Value, V
 
 /// The `-c user.…` options of a commit: the settings first, else what the repository's config
 /// has; a refusal naming what is missing.
-fn identity(git: &mut Git, limits: &Limits) -> Result<Vec<String>, Value> {
+pub fn identity(git: &mut Git, limits: &Limits) -> Result<Vec<String>, Value> {
     let mut options = Vec::new();
     let mut missing = Vec::new();
     for (key, setting, name) in [("user.name", &limits.user_name, "userName"), ("user.email", &limits.user_email, "userEmail")] {

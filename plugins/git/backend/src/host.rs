@@ -24,6 +24,21 @@ pub fn write_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::write(path, bytes).map_err(|e| e.to_string())
 }
 
+/// Writes a whole file, creating it and its folder when missing (the worktree record in `/data`,
+/// `.git/info/exclude`): never through a symbolic link, and never over a folder.
+pub fn put_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if !meta.is_file() => return Err("it is not a regular file".to_owned()),
+        Ok(_) => {}
+        Err(_) => {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
 pub trait Host {
     /// Runs the granted program `git`. `${workspace}` in an argument is replaced by the runner
     /// with the workspace folder's host path.
@@ -41,6 +56,11 @@ pub trait Host {
     /// Replaces a file's content, by its name in the component; Err with why when it cannot (a
     /// symbolic link or a folder is never written through). A host that cannot write keeps this.
     fn write(&self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
+        Err("this host cannot write files".to_owned())
+    }
+    /// Writes a whole file, by its name in the component, creating it when missing
+    /// ([`put_file`]); Err with why when it cannot. A host that cannot write keeps this.
+    fn put(&self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("this host cannot write files".to_owned())
     }
 }

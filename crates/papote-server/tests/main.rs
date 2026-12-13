@@ -24,6 +24,7 @@ mod command_process;
 mod command_ws;
 mod core_tools_ws;
 mod create_workspace_ws;
+mod end_ws;
 mod experimental_ws;
 mod export_ws;
 mod feedback_ws;

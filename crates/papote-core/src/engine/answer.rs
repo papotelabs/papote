@@ -97,7 +97,20 @@ impl Engine {
             (CardBody::Question(data), CardAnswer::Question { answers }) => {
                 question_outcome(data, answers)
             }
-            (CardBody::Confirmation(data), CardAnswer::Confirmation { choice, reason, .. }) => {
+            (
+                CardBody::Confirmation(data),
+                CardAnswer::Confirmation {
+                    choice,
+                    reason,
+                    pick,
+                    ..
+                },
+            ) => {
+                if pick.is_some() {
+                    return Err(EngineError::Invalid(
+                        "this card lists no choices to pick from".into(),
+                    ));
+                }
                 let outcome =
                     outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
                 self.answer_origin(conv, data, outcome.decision).await?;

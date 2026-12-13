@@ -8,7 +8,7 @@
 import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
 import type { TopicState } from "../../api/topics";
 import type { PluginTab } from "../../state/plugins";
-import { conversationParam, navigate } from "../../state/router";
+import { conversationParam, navigate, viewWorktree } from "../../state/router";
 import { tabPlaceHref } from "../../state/tabPlaces";
 import { tabt } from "../../state/tabStrings";
 import { Button, IconButton, Popover, SelectList } from "../lib";
@@ -54,7 +54,7 @@ export function AllTabs(props: AllTabsProps) {
   const close = () => setOpen(false);
   const go = (t: PluginTab) => {
     close();
-    navigate(tabPlaceHref(props.slug, t.segment, conversationParam()));
+    navigate(tabPlaceHref(props.slug, t.segment, conversationParam(), viewWorktree(props.slug)));
   };
   const label = () => {
     const t = props.hiddenCurrent;

@@ -4,6 +4,7 @@
 // its `navigate` moves the address (wiki: URL format, "A plugin's part of the address").
 
 import { Show } from "solid-js";
+import { withWorktree } from "../../plugins/navigate";
 import type { NavigateMessage } from "../../plugins/protocol";
 import { tabHref, type PluginQuery } from "../../state/pluginAddress";
 import type { PluginTab } from "../../state/plugins";
@@ -15,14 +16,13 @@ import { TAB_PAGE, VIEW_FAILED_PAGE } from "./viewLook";
 
 export function PluginTabPage(props: { workspace: string; entry: PluginTab; path: string[]; query: PluginQuery }) {
   const plugin = () => props.entry.plugin;
-  /** `path` and `query` replace the tab's part (the shell's own parameters stay); `route` goes anywhere in the app. */
+  /**
+   * `path` and `query` replace the tab's part (the shell's own parameters stay); `route` goes
+   * anywhere in the app; `worktree` sets `wt` on where either leads, or on the tab as it stands.
+   */
   const onNavigate = (m: NavigateMessage) => {
-    const replace = m.replace === true;
-    if (m.route !== undefined) {
-      navigate(m.route, { replace });
-      return;
-    }
-    navigate(tabHref(props.workspace, props.entry.segment, m.path ?? props.path, m.query ?? props.query, currentSearch()), { replace });
+    const to = m.route ?? tabHref(props.workspace, props.entry.segment, m.path ?? props.path, m.query ?? props.query, currentSearch());
+    navigate(withWorktree(to, m), { replace: m.replace === true, dropWorktree: m.worktree === null });
   };
   return (
     <main class={TAB_PAGE} id="work-area" data-slot="shell.tab" data-plugin={plugin().id} data-tab={props.entry.tab.id}>

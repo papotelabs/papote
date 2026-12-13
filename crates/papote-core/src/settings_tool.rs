@@ -244,6 +244,7 @@ pub fn confirmation(now: &WorkspaceSettings, patch: &SettingsPatch) -> Confirmat
         target: None,
         warnings: Vec::new(),
         type_to_confirm: None,
+        choices: Vec::new(),
     }
 }
 

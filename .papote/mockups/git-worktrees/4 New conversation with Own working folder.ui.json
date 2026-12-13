@@ -1,0 +1,40 @@
+{
+  "width": 420,
+  "root": { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+    { "tag": "ui-row", "props": { "gap": 2, "padInline": 3, "padBlock": 2 }, "children": [
+      { "tag": "ui-icon-button", "props": { "icon": "arrow-left", "label": "Back to the list", "size": "small" } },
+      { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+      { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+        { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["New conversation"] },
+        { "tag": "ui-row", "props": { "gap": 1 }, "children": [
+          { "tag": "ui-chip", "props": { "size": "small", "caret": true }, "children": ["Assistant · Claude Opus · high"] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["in papote"] }
+        ] }
+      ] }
+    ] },
+    { "tag": "ui-divider" },
+    { "tag": "ui-stack", "props": { "gap": 3, "pad": 3 }, "children": [
+      { "tag": "ui-text-area", "props": { "label": "Message", "rows": 4, "value": "The runner restarts the app twice when a build fails halfway. Find why and fix it, with a test." } },
+      { "tag": "ui-panel", "children": [
+        { "tag": "ui-stack", "props": { "gap": 1, "pad": 2 }, "children": [
+          { "tag": "ui-switch", "props": { "label": "Own working folder", "checked": true } },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["A Git worktree on its own branch, made when you send the first message. Other agents can work in the workspace meanwhile."] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [
+            "On by default in this workspace: ",
+            { "tag": "ui-link", "children": ["Settings › This workspace"] }
+          ] }
+        ] }
+      ] },
+      { "tag": "ui-row", "props": { "gap": 2, "justify": "between" }, "children": [
+        { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+          { "tag": "ui-icon-button", "props": { "icon": "wand-sparkles", "label": "Write the message for me", "size": "small" } },
+          { "tag": "ui-chip", "props": { "icon": "paperclip", "label": "Attach" } }
+        ] },
+        { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+          { "tag": "ui-button", "props": { "size": "large", "emphasis": "low" }, "children": ["Cancel"] },
+          { "tag": "ui-button", "props": { "size": "large", "tone": "primary" }, "children": ["Start"] }
+        ] }
+      ] }
+    ] }
+  ] }
+}

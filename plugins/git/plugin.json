@@ -235,6 +235,11 @@
           }
         }
       }
+    ],
+    "conversation.workingFolder": [
+      {
+        "handler": "worktree"
+      }
     ]
   },
   "tools": {

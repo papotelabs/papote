@@ -57,6 +57,12 @@ impl FakePlugins {
         lock(&self.handler_answers).insert(plugin.to_owned(), outcome);
     }
 
+    /// Every call of `method` (`worktree.end`) to `plugin` answers `outcome` from now on, before
+    /// [`FakePlugins::answer_handler`] and the queue: a plugin whose methods answer differently.
+    pub fn answer_method(&self, plugin: &str, method: &str, outcome: Result<Value, PluginError>) {
+        lock(&self.method_answers).insert((plugin.to_owned(), method.to_owned()), outcome);
+    }
+
     /// The handler calls so far.
     pub fn handler_calls(&self) -> Vec<FakeCall> {
         lock(&self.handler_calls).clone()

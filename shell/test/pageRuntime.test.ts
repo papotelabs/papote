@@ -81,13 +81,16 @@ describe("a page view", () => {
     rt.viewEvent("changed", { n: 1 });
     expect(heard).toEqual([
       ["context", { tab: "board", path: ["a"] }],
-      ["environment", { size: "wide", theme: { mode: "light", tokens: {} }, locale: "en" }],
+      ["environment", { size: "wide", theme: { mode: "light", tokens: {} }, locale: "en", worktree: null }],
       ["hidden"],
       ["visible"],
       ["event", { name: "changed", data: { n: 1 } }],
     ]);
     expect((ctx as unknown as PageContext).context).toEqual({ tab: "board", path: ["a"] });
     expect((ctx as unknown as PageContext).size).toBe("wide");
+    rt.setEnvironment({ worktree: "fix-runner" });
+    expect(heard.at(-1)).toEqual(["environment", { size: "wide", theme: { mode: "light", tokens: {} }, locale: "en", worktree: "fix-runner" }]);
+    expect((ctx as unknown as PageContext).worktree).toBe("fix-runner");
   });
 
   it("runs its cleanup, aborts its signal and removes its host at dispose", async () => {

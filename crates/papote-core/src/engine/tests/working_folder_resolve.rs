@@ -31,7 +31,11 @@ fn after_a_restart_resolve_is_asked_once_a_session_before_the_next_turn() {
     block_on(engine.drive(&run)).unwrap();
     assert_eq!(methods(&w), ["worktree.create", "worktree.resolve"]);
     let resolve = &w.plugins.handler_calls()[1];
-    assert_eq!(resolve.2, json!({ "conversation": w.conv }));
+    // The saved path goes with it: the filler needs no record to find the folder.
+    assert_eq!(
+        resolve.2,
+        json!({ "conversation": w.conv, "path": ".papote/work/a" })
+    );
     let folder = w.conversation().working_folder.unwrap();
     assert_eq!(
         (folder.path.as_str(), folder.label.as_str()),
@@ -150,7 +154,7 @@ fn links_a_conversation_wrote_resolve_under_its_folder_as_base() {
         refused: Default::default(),
     });
     block_on(w.store.set_added_plugins(&w.slug, vec![grant("wt")])).unwrap();
-    w.conv = new_conversation(&w, None);
+    w.conv = new_conversation(&w, Some(true));
     let plain = new_conversation(&w, Some(false));
 
     let answer = || Ok(json!({ "results": [{ "route": "/w/dev/wt/a", "title": "a" }] }));
@@ -181,14 +185,13 @@ fn links_a_conversation_wrote_resolve_under_its_folder_as_base() {
 fn the_setting_is_stored_and_old_rows_load_the_default() {
     let old: WorkspaceSettings =
         serde_json::from_str(r#"{"maxStepsPerTurn":100,"maxCostPerTurn":5.0}"#).unwrap();
-    assert!(old.own_working_folder_by_default);
-    let off: SettingsPatch =
-        serde_json::from_str(r#"{"ownWorkingFolderByDefault":false}"#).unwrap();
-    assert_eq!(off.own_working_folder_by_default, Some(false));
+    assert!(!old.own_working_folder_by_default);
+    let on: SettingsPatch = serde_json::from_str(r#"{"ownWorkingFolderByDefault":true}"#).unwrap();
+    assert_eq!(on.own_working_folder_by_default, Some(true));
     let w = world();
-    block_on(w.engine.set_settings(&w.slug, &off)).unwrap();
+    block_on(w.engine.set_settings(&w.slug, &on)).unwrap();
     let ws = block_on(w.store.workspace(&w.slug)).unwrap().unwrap();
-    assert!(!ws.settings.own_working_folder_by_default);
+    assert!(ws.settings.own_working_folder_by_default);
 }
 
 #[test]

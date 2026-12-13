@@ -99,6 +99,7 @@ impl Engine {
             target: None,
             warnings: Vec::new(),
             type_to_confirm: None,
+            choices: Vec::new(),
         };
         let text = fallback(&data);
         self.new_card(

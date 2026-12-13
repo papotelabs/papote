@@ -4,7 +4,8 @@
 //!
 //! The filler of a workspace is the first plugin **added** to it whose manifest fills the slot
 //! (as the owner of a `shell.link` scheme is). Its `handler` is a prefix: the core calls
-//! `<handler>.create` and `<handler>.resolve`. What a plugin answers is data, checked here: a
+//! `<handler>.create` and `<handler>.resolve`, and to end a conversation `<handler>.endPlan` and
+//! `<handler>.end` ([`super::working_folder_end`]). What a plugin answers is data, checked here: a
 //! `path` that is absolute, leaves the workspace folder or holds a control character makes the
 //! call a failure, never a folder.
 //!
@@ -43,7 +44,7 @@ pub struct Filler {
 }
 
 impl Filler {
-    fn method(&self, name: &str) -> String {
+    pub(super) fn method(&self, name: &str) -> String {
         format!("{}.{name}", self.prefix)
     }
 }
@@ -127,19 +128,21 @@ pub async fn create(
     })
 }
 
-/// Asks `filler` whether the folder of `conversation` is still there, and where.
+/// Asks `filler` whether the folder of `conversation`, saved as `path`, is still there, and
+/// where. The saved `path` is sent so a filler needs no record of its own to find the folder.
 pub async fn resolve(
     host: &dyn PluginHost,
     workspace: &WorkspaceSlug,
     filler: &Filler,
     conversation: &ConversationId,
+    path: &str,
 ) -> Result<Resolved, String> {
     let answer = host
         .call_handler(
             workspace,
             filler.plugin.as_str(),
             &filler.method("resolve"),
-            json!({ "conversation": conversation }),
+            json!({ "conversation": conversation, "path": path }),
         )
         .await
         .map_err(|e| reason_of(&e))?;
@@ -237,7 +240,7 @@ pub fn join(workspace_folder: &Path, path: &str) -> std::path::PathBuf {
 }
 
 /// The text of a failed call, for the card: the plugin's words, cut.
-fn reason_of(e: &PluginError) -> String {
+pub(super) fn reason_of(e: &PluginError) -> String {
     let text = match e {
         PluginError::Remote { message, .. } => message.clone(),
         other => other.to_string(),
@@ -245,7 +248,8 @@ fn reason_of(e: &PluginError) -> String {
     cut(&text, MAX_REASON)
 }
 
-fn cut(text: &str, max: usize) -> String {
+/// `text`, at most `max` characters.
+pub(super) fn cut(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 

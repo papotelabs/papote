@@ -19,7 +19,9 @@
 use super::drive::Run;
 use super::{Engine, EngineError};
 use crate::card::{Card, CardAnswer, CardBody, CardOutcome, CardStatus};
-use crate::confirm::{ConfirmChoice, ConfirmDecision, ConfirmSource, outcome_of};
+use crate::confirm::{
+    ConfirmChoice, ConfirmDecision, ConfirmSource, ConfirmationOutcome, PluginChoice, outcome_of,
+};
 use crate::conversation::ConversationState;
 use crate::ids::{CardId, ConversationId, RunId, ToolCallId};
 use crate::plugin::call_desk::{CallPump, Taken};
@@ -131,6 +133,7 @@ impl Engine {
             choice,
             reason,
             typed,
+            pick,
         } = answer
         else {
             return Err(EngineError::Invalid(
@@ -138,9 +141,9 @@ impl Engine {
             ));
         };
         let _answering = self.answering(card)?;
-        let mut card = self.card(card).await?;
-        let wanted = match &card.body {
-            CardBody::Confirmation(data) => data.type_to_confirm.clone(),
+        let card = self.card(card).await?;
+        let (wanted, choices) = match &card.body {
+            CardBody::Confirmation(data) => (data.type_to_confirm.clone(), data.choices.clone()),
             _ => return Err(EngineError::Invalid("not a confirmation card".into())),
         };
         if card.status != Some(CardStatus::Pending) {
@@ -160,15 +163,26 @@ impl Engine {
                 wanted.unwrap_or_default()
             )));
         }
-        let outcome = outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
+        let mut outcome = outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
+        outcome.pick = picked(&choices, *choice, pick.as_deref())?;
         let Some(taken) = self.permits().confirms.remove(&card.id) else {
             // Nobody waits any more (its call ended, Papote restarted): the card closes.
             let conv = card.conversation_id.clone();
             self.settle_plugin_cards(&conv, vec![card]).await?;
-            return Err(EngineError::Conflict(
-                "the plugin no longer waits for this answer: its tool call has ended".into(),
-            ));
+            return Err(EngineError::Conflict(NO_LONGER_WAITS.into()));
         };
+        self.settle_plugin_confirm(card, outcome, taken).await
+    }
+
+    /// Saves `card` settled with `outcome` (answered, or declined) and tells the plugin waiting
+    /// on `taken`. When the save fails the question is held on the card again, still pending,
+    /// so the person may answer again.
+    pub(super) async fn settle_plugin_confirm(
+        &self,
+        mut card: Card,
+        outcome: ConfirmationOutcome,
+        taken: HeldAsk,
+    ) -> Result<(), EngineError> {
         card.status = Some(match outcome.decision {
             ConfirmDecision::Declined => CardStatus::Declined,
             ConfirmDecision::Confirmed | ConfirmDecision::AlwaysAllowed => CardStatus::Answered,
@@ -179,7 +193,6 @@ impl Engine {
             .settle_plugin_cards(&card.conversation_id, vec![card.clone()])
             .await
         {
-            // Still pending: the person may answer again.
             self.permits().confirms.insert(card.id.clone(), taken);
             return Err(e);
         }
@@ -296,5 +309,31 @@ impl Drop for HeldCards<'_> {
         };
         // Dropped once the lock is released: a dropped question wakes the host.
         drop(dropped);
+    }
+}
+
+/// Why an answer to a plugin's card finds nobody to tell.
+pub(super) const NO_LONGER_WAITS: &str =
+    "the plugin no longer waits for this answer: its tool call has ended";
+
+/// The choice a `card.answer` picked on a card listing `choices`: required on **Confirm** of
+/// such a card and one it lists; refused on a card without; ignored on **Decline**.
+fn picked(
+    choices: &[PluginChoice],
+    button: ConfirmChoice,
+    pick: Option<&str>,
+) -> Result<Option<String>, EngineError> {
+    match (choices.is_empty(), button, pick) {
+        (true, _, None) | (false, ConfirmChoice::Decline, _) => Ok(None),
+        (true, _, Some(_)) => Err(EngineError::Invalid(
+            "this card lists no choices to pick from".into(),
+        )),
+        (false, _, None) => Err(EngineError::Invalid(
+            "pick one of the card's choices".into(),
+        )),
+        (false, _, Some(id)) if choices.iter().any(|c| c.id == id) => Ok(Some(id.to_owned())),
+        (false, _, Some(id)) => Err(EngineError::Invalid(format!(
+            "{id:?} is not one of the card's choices"
+        ))),
     }
 }

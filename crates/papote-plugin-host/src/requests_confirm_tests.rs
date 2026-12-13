@@ -99,6 +99,8 @@ async fn the_answer_comes_from_the_desk_and_the_call_is_held_meanwhile() {
         assert_eq!(again, Err(REFUSED));
         taken.answer(ConfirmAskAnswer {
             decision: ConfirmAskDecision::Confirmed,
+            choice: None,
+            result: None,
             reason: None,
         });
     };

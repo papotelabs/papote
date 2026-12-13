@@ -122,11 +122,11 @@ fn branches_lists_head_locals_remote_only_branches_and_remotes() {
 fn branches_names_the_worktree_that_has_a_branch() {
     let lab = repo();
     let ws = lab.ws();
-    sh(&ws, &["worktree", "add", "-q", "-b", "papote/fix-it", ".git/papote-worktrees/fix-it"]);
+    sh(&ws, &["worktree", "add", "-q", "-b", "papote/fix-it", ".papote/work/fix-it"]);
     let mut p = plugin(&lab);
     let list = handler(&mut p, "branches", json!({})).unwrap();
     let fix = list["local"].as_array().unwrap().iter().find(|l| l["name"] == "papote/fix-it").unwrap();
-    assert_eq!(fix["worktree"], json!({ "path": ".git/papote-worktrees/fix-it", "inWorkspace": true, "papote": true, "slug": "fix-it" }));
+    assert_eq!(fix["worktree"], json!({ "path": ".papote/work/fix-it", "inWorkspace": true, "papote": true, "slug": "fix-it" }));
 }
 
 #[test]

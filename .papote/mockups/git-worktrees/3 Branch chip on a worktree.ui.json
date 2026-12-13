@@ -1,0 +1,63 @@
+{
+  "width": 1200,
+  "root": { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+    { "tag": "ui-row", "props": { "gap": 2, "padInline": 4, "padBlock": 1, "justify": "between" }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+        { "tag": "ui-avatar", "props": { "name": "Papote", "shape": "square", "size": "small" } },
+        { "tag": "ui-icon-button", "props": { "icon": "arrow-left", "label": "Back", "size": "small" } },
+        { "tag": "ui-icon-button", "props": { "icon": "arrow-right", "label": "Forward", "size": "small" } },
+        { "tag": "ui-button", "props": { "emphasis": "low", "size": "small" }, "children": ["papote ▾"] },
+        { "tag": "ui-chip", "props": { "icon": "folder-git-2", "tone": "primary", "size": "small", "mono": true, "caret": true, "label": "papote/fix-runner · Fix runner restart" }, "children": [
+          { "tag": "ui-text", "props": { "size": "small" }, "children": ["↑3"] }
+        ] },
+        { "tag": "ui-tabs", "props": { "label": "Workspace tabs" }, "children": [
+          { "tag": "ui-tab", "props": { "label": "Dashboard", "icon": "layout-dashboard" } },
+          { "tag": "ui-tab", "props": { "label": "Files", "icon": "folder" } },
+          { "tag": "ui-tab", "props": { "label": "Git", "icon": "git-branch", "current": true, "dot": true } },
+          { "tag": "ui-tab", "props": { "label": "Wiki", "icon": "book-open" } },
+          { "tag": "ui-tab", "props": { "label": "Mockups", "icon": "layout-template" } }
+        ] }
+      ] },
+      { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+        { "tag": "ui-text-field", "props": { "label": "Search", "labelHidden": true, "search": true, "placeholder": "Search…", "keyHint": "Ctrl K" } },
+        { "tag": "ui-icon-button", "props": { "icon": "bell", "label": "Notifications", "size": "small" } },
+        { "tag": "ui-icon-button", "props": { "icon": "settings", "label": "Settings", "size": "small" } }
+      ] }
+    ] },
+    { "tag": "ui-divider" },
+    { "tag": "ui-stack", "props": { "gap": 3, "pad": 3 }, "children": [
+      { "tag": "ui-panel", "props": { "label": "Viewing a worktree", "tone": "primary" }, "children": [
+        { "tag": "ui-row", "props": { "gap": 3, "pad": 2, "justify": "between" }, "children": [
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-badge", "props": { "icon": "folder-git-2", "tone": "primary" } },
+            { "tag": "ui-text", "children": [
+              "You are viewing the worktree of ",
+              { "tag": "ui-link", "props": { "tone": "primary" }, "children": ["Fix runner restart"] },
+              ": ",
+              { "tag": "ui-code", "children": [".papote/work/fix-runner"] },
+              " on ",
+              { "tag": "ui-code", "children": ["papote/fix-runner"] },
+              ". Git and Files show this folder, not the main checkout."
+            ] }
+          ] },
+          { "tag": "ui-button", "props": { "size": "small", "icon": "arrow-left" }, "children": ["Back to the main checkout"] }
+        ] }
+      ] },
+      { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+        { "tag": "ui-heading", "props": { "level": 1 }, "children": ["Changes"] },
+        { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+          { "tag": "ui-button", "props": { "size": "small", "emphasis": "low", "icon": "upload" }, "children": ["Push"] },
+          { "tag": "ui-icon-button", "props": { "icon": "refresh-cw", "label": "Refresh", "size": "small" } }
+        ] }
+      ] },
+      { "tag": "ui-table", "props": { "label": "Changed files in the worktree", "columns": ["Status", "File", { "label": "Lines", "align": "end" }] }, "children": [
+        { "tag": "ui-table-row", "children": [{ "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["M"] }, { "tag": "ui-code", "children": ["crates/papote-core/src/runner/restart.rs"] }, "+41 −12"] },
+        { "tag": "ui-table-row", "children": [{ "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["M"] }, { "tag": "ui-code", "children": ["crates/papote-core/src/runner/mod.rs"] }, "+6 −2"] },
+        { "tag": "ui-table-row", "children": [{ "tag": "ui-badge", "props": { "tone": "success" }, "children": ["A"] }, { "tag": "ui-code", "children": ["crates/papote-core/tests/runner_restart.rs"] }, "+37"] },
+        { "tag": "ui-table-row", "children": [{ "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["M"] }, { "tag": "ui-code", "children": ["plugins/runner/views/tab.ts"] }, "+3 −1"] },
+        { "tag": "ui-table-row", "children": [{ "tag": "ui-badge", "props": { "tone": "danger" }, "children": ["D"] }, { "tag": "ui-code", "children": ["crates/papote-core/src/runner/retry.rs"] }, "−6"] }
+      ] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The chip turns accent with a worktree icon and names the branch and the conversation. Its dropdown then starts with “Back to the main checkout”; Switch, Create and Track are refused here, Fetch works. The open conversation does not change."] }
+    ] }
+  ] }
+}

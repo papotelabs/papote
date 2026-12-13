@@ -246,6 +246,12 @@ pub enum CardAnswer {
         #[serde(default)]
         #[ts(optional)]
         typed: Option<String>,
+        /// On **Confirm** of a plugin's card with `choices`, required: the `id` of the choice
+        /// pressed. An id the card does not list, or a pick on a card without choices, is
+        /// refused (`-32602`). Ignored on **Decline** (the card's **Cancel**).
+        #[serde(default)]
+        #[ts(optional)]
+        pick: Option<String>,
     },
     /// The person pressed a `notification` card's button: the shell ran its link or command
     /// and records it. The card waits for nobody; this only sets its outcome.
@@ -326,10 +332,7 @@ mod tests {
             ("working-folder-failed", choice(Choice::WorkspaceFolder)),
             (
                 "confirmation",
-                CardOutcome::Confirmation(ConfirmationOutcome {
-                    decision: ConfirmDecision::Declined,
-                    reason: Some("no".into()),
-                }),
+                CardOutcome::Confirmation(ConfirmationOutcome::of(ConfirmDecision::Declined, Some("no".into()))),
             ),
             (
                 "add-plugin",

@@ -10,10 +10,14 @@
 //!   conversation ([`card_data`]), made visible and cut as every confirmation card is
 //!   ([`crate::card_text::shown`]). It is always shown: no approval level, rule or agent tool
 //!   answers it. The turn shows *needs you* while it waits.
-//! - **The answer** is the person's: `{ decision: "confirmed" | "declined", reason? }`
-//!   ([`ConfirmAskAnswer`]). A card with `typeToConfirm` takes **Confirm** only with exactly
-//!   that text typed. A Stop, or the call ending first, answers `declined` with the reason
-//!   [`STOPPED`].
+//! - **Choices.** A plugin may list 2 to 4 `choices` (`{ id, title, icon?, danger? }`): the card
+//!   draws one button each in place of **Confirm**, and **Cancel** for **Decline**. A choice
+//!   naming an end action of the plugin's working folder opens the end dialog, whose
+//!   `conversation.end` answers the card once the action is done (`engine/end.rs`).
+//! - **The answer** is the person's: `{ decision: "confirmed" | "declined", choice?, result?,
+//!   reason? }` ([`ConfirmAskAnswer`]). A card with `typeToConfirm` takes **Confirm** only with
+//!   exactly that text typed. A Stop, or the call ending first, answers `declined` with the
+//!   reason [`STOPPED`]; a cancelled end dialog, with [`CANCELLED`].
 //! - **Time.** The host pauses the 120 s clock of that tool call while the question waits; the
 //!   wait itself has no cap.
 //!
@@ -24,7 +28,7 @@ use super::names::PluginId;
 use crate::card_text::is_one_line;
 use crate::confirm::{
     ACTION_MAX, ConfirmDecision, ConfirmPlugin, ConfirmSource, ConfirmWhy, ConfirmationData,
-    ConfirmationOutcome, DETAILS_MAX,
+    ConfirmationOutcome, DETAILS_MAX, PluginChoice,
 };
 use crate::ids::{ConversationId, WorkspaceSlug};
 use serde::{Deserialize, Serialize};
@@ -45,6 +49,17 @@ pub const TYPE_TO_CONFIRM_MAX: usize = 100;
 /// The reason of the decline a plugin is answered when nobody answered: the turn was stopped,
 /// or the tool call ended before the person did.
 pub const STOPPED: &str = "stopped";
+/// The reason of the decline the shell answers when the person cancels the end dialog a choice
+/// opened, as **Cancel** on the card does.
+pub const CANCELLED: &str = "cancelled";
+/// Fewest `choices`, when there are any.
+pub const CHOICES_MIN: usize = 2;
+/// Most `choices`.
+pub const CHOICES_MAX: usize = 4;
+/// Most characters of a choice's `title`.
+pub const CHOICE_TITLE_MAX: usize = 40;
+/// Most characters of a choice's `id`.
+pub const CHOICE_ID_MAX: usize = 32;
 
 /// Where a plugin's `confirm.ask` waits for the turn whose tool call it serves.
 pub type ConfirmDesk = CallDesk<PluginConfirmAsk, ConfirmAskAnswer>;
@@ -99,6 +114,11 @@ pub struct ConfirmAskParams {
     /// characters, no white space at either end.
     #[serde(default)]
     pub type_to_confirm: Option<String>,
+    /// [`CHOICES_MIN`] to [`CHOICES_MAX`] buttons in place of **Confirm**: unique ids
+    /// `[a-z][a-z0-9-]{0,31}`, titles one line of 1 to [`CHOICE_TITLE_MAX`] visible
+    /// characters, icons as a manifest's. Not with `typeToConfirm`.
+    #[serde(default)]
+    pub choices: Option<Vec<PluginChoice>>,
 }
 
 fn invalid(text: String) -> ConfirmRefusal {
@@ -154,14 +174,81 @@ impl ConfirmAskParams {
                  white space at either end"
             )));
         }
+        let choices = match &raw.choices {
+            None => None,
+            Some(_) if raw.type_to_confirm.is_some() => {
+                return Err(invalid(
+                    "typeToConfirm and choices do not go together".into(),
+                ));
+            }
+            Some(choices) => Some(check_choices(choices)?),
+        };
         Ok(Self {
             action,
             target,
             details: raw.details,
             warnings,
             type_to_confirm: raw.type_to_confirm,
+            choices,
         })
     }
+
+    /// The ids of its `choices`, none without.
+    pub fn choice_ids(&self) -> impl Iterator<Item = &str> {
+        self.choices.iter().flatten().map(|c| c.id.as_str())
+    }
+}
+
+/// `choices` checked: their number, unique well-formed ids, titles trimmed, icons.
+fn check_choices(choices: &[PluginChoice]) -> Result<Vec<PluginChoice>, ConfirmRefusal> {
+    if !(CHOICES_MIN..=CHOICES_MAX).contains(&choices.len()) {
+        return Err(invalid(format!(
+            "choices must list {CHOICES_MIN} to {CHOICES_MAX} choices"
+        )));
+    }
+    let mut checked: Vec<PluginChoice> = Vec::with_capacity(choices.len());
+    for choice in choices {
+        if !is_choice_id(&choice.id) {
+            return Err(invalid(format!(
+                "choice id {:?} must be [a-z][a-z0-9-]{{0,{}}}",
+                choice.id,
+                CHOICE_ID_MAX - 1
+            )));
+        }
+        if checked.iter().any(|c| c.id == choice.id) {
+            return Err(invalid(format!("choice id {:?} is listed twice", choice.id)));
+        }
+        let title = one_line("a choice's title", &choice.title, CHOICE_TITLE_MAX)?;
+        if let Some(icon) = &choice.icon
+            && !is_lucide_name(icon)
+        {
+            return Err(invalid(format!(
+                "icon {icon:?} must be a Lucide icon name (a-z, 0-9 and -)"
+            )));
+        }
+        checked.push(PluginChoice {
+            title,
+            ..choice.clone()
+        });
+    }
+    Ok(checked)
+}
+
+/// Whether `icon` is a Lucide name: 1 to 64 of `a-z`, `0-9` and `-`. A plugin's own `.svg` is
+/// not taken: the card is the core's, drawn without the plugin's files.
+fn is_lucide_name(icon: &str) -> bool {
+    (1..=64).contains(&icon.len())
+        && icon
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// Whether `id` is `[a-z][a-z0-9-]{0,31}`.
+fn is_choice_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && id.len() <= CHOICE_ID_MAX
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// A plugin's `confirm.ask`, as the host passes it to the engine: who asks, for which
@@ -200,13 +287,21 @@ pub enum ConfirmAskDecision {
     Declined,
 }
 
-/// The answer to a [`CONFIRM_ASK`]: `{ decision, reason? }`.
+/// The answer to a [`CONFIRM_ASK`]: `{ decision, choice?, result?, reason? }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfirmAskAnswer {
     /// What the person decided.
     pub decision: ConfirmAskDecision,
-    /// The person's reason for a decline, or [`STOPPED`] when nobody answered.
+    /// Confirmed on a card with `choices`: the `id` of the choice picked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<String>,
+    /// Confirmed through `conversation.end` with the card: what the end action did, one line
+    /// (the filler's `message`, else the choice's title).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    /// The person's reason for a decline ([`CANCELLED`] for a cancelled end dialog), or
+    /// [`STOPPED`] when nobody answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -216,6 +311,8 @@ impl ConfirmAskAnswer {
     pub fn declined(reason: &str) -> Self {
         Self {
             decision: ConfirmAskDecision::Declined,
+            choice: None,
+            result: None,
             reason: Some(reason.to_owned()),
         }
     }
@@ -225,10 +322,14 @@ impl ConfirmAskAnswer {
         match outcome.decision {
             ConfirmDecision::Confirmed | ConfirmDecision::AlwaysAllowed => Self {
                 decision: ConfirmAskDecision::Confirmed,
+                choice: outcome.pick.clone(),
+                result: outcome.result.clone(),
                 reason: None,
             },
             ConfirmDecision::Declined => Self {
                 decision: ConfirmAskDecision::Declined,
+                choice: None,
+                result: None,
                 reason: outcome.reason.clone(),
             },
         }
@@ -255,6 +356,7 @@ pub fn card_data(ask: &PluginConfirmAsk) -> ConfirmationData {
         target: p.target.clone(),
         warnings: p.warnings.clone(),
         type_to_confirm: p.type_to_confirm.clone(),
+        choices: p.choices.clone().unwrap_or_default(),
         ..ConfirmationData::of(
             ConfirmSource::Plugin,
             p.action.clone(),

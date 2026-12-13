@@ -9,8 +9,9 @@ use crate::plugin::names::{RESERVED_IDS, check_view_path};
 use crate::plugin::power_ui::{ViewRuntime, check_lent_runtime, check_runtime};
 use crate::plugin::slots::{
     CommandEntry, FenceEntry, LinkEntry, MenuEntry, PaneEntry, SearchEntry, ViewerEntry,
-    WidgetEntry, WorkingFolderEntry, check_bar, check_fence_langs, check_match, check_menu_action,
-    check_opt_icon, check_place, check_scheme, check_scope, check_title, check_widget_props,
+    WidgetEntry, WorkingFolderEntry, check_bar, check_end_actions, check_fence_langs, check_match,
+    check_menu_action, check_opt_icon, check_place, check_scheme, check_scope, check_title,
+    check_widget_props,
 };
 use crate::plugin::tab_places::{check_places, check_unique_anchors};
 use crate::plugin::when::check_when;
@@ -254,6 +255,7 @@ fn working_folder(slot: &str, list: Vec<Value>) -> Result<Vec<WorkingFolderEntry
     let list: Vec<WorkingFolderEntry> = entries(slot, list)?;
     for (i, w) in list.iter().enumerate() {
         at(slot, i, check_handler(&w.handler))?;
+        at(slot, i, check_end_actions(&w.end))?;
     }
     if list.len() > 1 {
         return Err(format!(

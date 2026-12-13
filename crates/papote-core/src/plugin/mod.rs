@@ -98,6 +98,7 @@ pub mod view_ref;
 pub mod view_state;
 pub mod when;
 pub mod working_folder;
+pub mod working_folder_end;
 
 #[cfg(any(test, feature = "fakes"))]
 pub mod activity_fake;

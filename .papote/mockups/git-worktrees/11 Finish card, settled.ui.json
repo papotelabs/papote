@@ -1,0 +1,52 @@
+{
+  "width": 420,
+  "root": { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+    { "tag": "ui-row", "props": { "gap": 2, "padInline": 3, "padBlock": 2, "justify": "between", "align": "start" }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2, "align": "start" }, "children": [
+        { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+        { "tag": "ui-stack", "props": { "gap": 1 }, "children": [
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Fix runner restart"] },
+            { "tag": "ui-badge", "props": { "tone": "neutral" }, "children": ["Ended"] }
+          ] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Claude Opus · high"] }
+        ] }
+      ] },
+      { "tag": "ui-icon-button", "props": { "icon": "ellipsis", "label": "More", "size": "small" } }
+    ] },
+    { "tag": "ui-divider" },
+    { "tag": "ui-stack", "props": { "gap": 3, "pad": 3 }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2, "align": "start" }, "children": [
+        { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+        { "tag": "ui-text", "props": { "emphasis": "low" }, "children": ["Fixed: the runner waited for the restart timer even when the build had already failed, so it restarted twice. Everything is committed and the 38 runner tests pass. Here is how this branch can end."] }
+      ] },
+      { "tag": "ui-panel", "props": { "label": "Finish this conversation's work" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 2, "pad": 3 }, "children": [
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-badge", "props": { "icon": "git-branch" } },
+            { "tag": "ui-text", "props": { "emphasis": "low" }, "children": ["Finish ", { "tag": "ui-code", "children": ["papote/fix-runner"] }] }
+          ] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["3 commits ahead of develop · 5 files · +87 −21"] },
+          { "tag": "ui-divider" },
+          { "tag": "ui-text", "props": { "tone": "success", "emphasis": "high" }, "children": ["✓ Pushed to origin/papote/fix-runner, worktree removed"] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [
+            "The local branch ",
+            { "tag": "ui-code", "children": ["papote/fix-runner"] },
+            " stays. Today 11:58, by you."
+          ] },
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-link", "props": { "tone": "primary" }, "children": ["Open on GitHub"] },
+            { "tag": "ui-link", "props": { "tone": "primary" }, "children": ["Compare with develop"] }
+          ] }
+        ] }
+      ] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The conversation ended; the header's worktree chip is gone. Reopen and a message would make a new worktree."] }
+    ] },
+    { "tag": "ui-stack", "props": { "gap": 2, "padInline": 3, "padBlock": 2 }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2, "justify": "between" }, "children": [
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["This conversation has ended."] },
+        { "tag": "ui-button", "props": { "size": "small" }, "children": ["Reopen"] }
+      ] }
+    ] }
+  ] }
+}

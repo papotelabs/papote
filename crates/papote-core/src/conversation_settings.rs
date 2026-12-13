@@ -48,8 +48,9 @@ pub struct WorkspaceSettings {
     pub read_page_max_bytes: u32,
     /// "Own working folder by default": whether a new conversation gets its own working folder
     /// (made by the plugin filling `conversation.workingFolder`) when `conversation.create` does
-    /// not say. Default `true`; only meaningful when the workspace has a filler. Rows written
-    /// before it existed load the default.
+    /// not say. Default `false`: a filler such as Git is opt-in per workspace, since each folder
+    /// it makes leaves a branch behind. Only meaningful when the workspace has a filler. Rows
+    /// written before it existed load the default.
     #[serde(default = "default_own_working_folder")]
     pub own_working_folder_by_default: bool,
     /// Seconds a `papote.run_trimmed` run may take when the call gives no timeout, 5 to 3600
@@ -104,7 +105,7 @@ pub struct WorkspaceSettings {
 }
 
 fn default_own_working_folder() -> bool {
-    true
+    false
 }
 
 /// Allowed values of [`WorkspaceSettings::instructions_max_bytes`].

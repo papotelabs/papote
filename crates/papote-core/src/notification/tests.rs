@@ -250,10 +250,7 @@ fn needs_you(card: &Card) -> NewNotification {
 fn declined(mut card: Card, reason: Option<&str>) -> Card {
     card.status = Some(CardStatus::Declined);
     card.settled_at = Some(Timestamp(7));
-    card.outcome = Some(CardOutcome::Confirmation(ConfirmationOutcome {
-        decision: ConfirmDecision::Declined,
-        reason: reason.map(str::to_owned),
-    }));
+    card.outcome = Some(CardOutcome::Confirmation(ConfirmationOutcome::of(ConfirmDecision::Declined, reason.map(str::to_owned))));
     card
 }
 

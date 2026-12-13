@@ -30,6 +30,7 @@ mod confirm_notify;
 mod conversation_tools;
 mod create_workspace;
 mod delete_workspace_tool;
+mod end;
 mod feedback;
 mod find_place;
 mod grant_hold;

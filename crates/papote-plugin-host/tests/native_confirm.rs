@@ -11,7 +11,7 @@ use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome};
 use papote_core::plugin::added::PluginGrant;
 use papote_core::plugin::confirm_ask::{
-    ConfirmAskAnswer, ConfirmAskDecision, ConfirmDesk, STOPPED,
+    CANCELLED, ConfirmAskAnswer, ConfirmAskDecision, ConfirmDesk, STOPPED,
 };
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::{ConversationRef, PluginHost};
@@ -139,6 +139,8 @@ impl World {
 fn confirmed() -> ConfirmAskAnswer {
     ConfirmAskAnswer {
         decision: ConfirmAskDecision::Confirmed,
+        choice: None,
+        result: None,
         reason: None,
     }
 }
@@ -266,4 +268,60 @@ async fn a_stop_answers_the_plugin_declined_stopped() {
         last,
         json!({ "result": { "decision": "declined", "reason": STOPPED } })
     );
+}
+
+#[tokio::test]
+async fn choices_reach_the_card_and_the_pick_reaches_the_plugin() {
+    let w = world(Duration::from_secs(30));
+    let pump = w.desk.pump(&conv(), &gatekeeper());
+    let with_choices = json!({ "action": "Finish the worktree", "details": "3 commits ahead.",
+        "choices": [
+            { "id": "push", "title": "End and push to a branch", "icon": "upload" },
+            { "id": "discard", "title": "End and discard", "danger": true },
+        ] });
+    let picked = ConfirmAskAnswer {
+        choice: Some("push".into()),
+        result: Some("Pushed to origin/papote/fix-runner, worktree removed".into()),
+        ..confirmed()
+    };
+    let cancelled = ConfirmAskAnswer::declined(CANCELLED);
+    for (given, said) in [
+        (
+            picked,
+            json!({ "decision": "confirmed", "choice": "push",
+                "result": "Pushed to origin/papote/fix-runner, worktree removed" }),
+        ),
+        (
+            cancelled,
+            json!({ "decision": "declined", "reason": "cancelled" }),
+        ),
+    ] {
+        let engine = async {
+            let taken = pump.next().await;
+            let ids: Vec<&str> = taken.question.params.choice_ids().collect();
+            assert_eq!(ids, ["push", "discard"]);
+            taken.answer(given);
+        };
+        let (answer, ()) = tokio::join!(w.call(json!({ "ask": with_choices.clone() })), engine);
+        assert_eq!(answer, json!({ "result": said }));
+    }
+    let reasons: Vec<String> = w.logged().into_iter().map(|l| l.2).collect();
+    assert_eq!(
+        reasons,
+        [
+            "asked the person: Finish the worktree",
+            "confirmed by the person: Finish the worktree (push)",
+            "asked the person: Finish the worktree",
+            "declined (cancelled): Finish the worktree",
+        ]
+    );
+    // Choices with `typeToConfirm`, or a single one, are bad params.
+    let mut typed = with_choices.clone();
+    typed["typeToConfirm"] = json!("production");
+    let one = json!({ "action": "Finish", "details": "d",
+        "choices": [{ "id": "push", "title": "Push" }] });
+    for bad in [typed, one] {
+        let refused = w.call(json!({ "ask": bad })).await;
+        assert_eq!(refused["error"]["code"], -32602, "{refused}");
+    }
 }

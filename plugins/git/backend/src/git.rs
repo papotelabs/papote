@@ -106,6 +106,17 @@ impl<'a> Git<'a> {
         self.timeout_ms = timeout_ms;
     }
 
+    /// Runs the later commands in another folder of the workspace (a conversation's worktree),
+    /// `cwd` by its name in the component and `host` its host path, which becomes a safe
+    /// directory too. The config listing is read again there: a worktree has its own scope.
+    pub fn set_cwd(&mut self, cwd: &str, host: &str) {
+        self.cwd = cwd.to_owned();
+        if !self.safe.iter().any(|s| s == host) {
+            self.safe.push(host.to_owned());
+        }
+        self.config = None;
+    }
+
     /// Takes `key` out of the environment added by [`Git::env`].
     pub fn remove_env(&mut self, key: &str) {
         self.extra_env.retain(|(k, _)| k != key);

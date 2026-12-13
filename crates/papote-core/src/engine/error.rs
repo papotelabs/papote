@@ -59,6 +59,14 @@ pub enum EngineError {
     /// the shell offers its usual unlock. Its words are the store's own.
     #[error("{}", crate::secret_store::SecretStoreError::Locked)]
     SecretStoreLocked,
+    /// A plugin the engine called for the person failed (the filler's `endPlan`): answered as
+    /// `plugin.call` answers it (`-32005`, or `-32006` with the plugin's own error).
+    #[error(transparent)]
+    Plugin(crate::plugin::PluginError),
+    /// The filler's `end` refused, failed or timed out: the conversation is unchanged
+    /// (`-32002` with the refusal as `data`).
+    #[error("conflict: {}", .0.message)]
+    EndRefused(crate::plugin::working_folder_end::EndRefusal),
     /// Another action on the same conversation is in progress; try again.
     #[error("busy: another action on this conversation is in progress")]
     Busy,

@@ -134,12 +134,14 @@ export function useConversations(): Accessor<TopicState<ConversationsSnapshot>> 
 
 /**
  * Creates a conversation in `workspace`, or outside any workspace when it is null, with the agent,
- * provider, model and effort of `choice` where they differ from the defaults.
+ * provider, model and effort of `choice` where they differ from the defaults. `ownWorkingFolder`:
+ * whether it works in a folder of its own (the form's switch); absent, the workspace's setting decides.
  */
-export async function createConversation(workspace: string | null, choice?: ChoicePatch): Promise<string> {
+export async function createConversation(workspace: string | null, choice?: ChoicePatch, ownWorkingFolder?: boolean): Promise<string> {
   const result = await connection.request("conversation.create", {
     ...(workspace === null ? {} : { workspace }),
     ...(choice === undefined ? {} : { choice }),
+    ...(ownWorkingFolder === undefined ? {} : { ownWorkingFolder }),
   });
   return result.conversation.id;
 }
@@ -155,8 +157,9 @@ export async function startConversation(
   text: string,
   choice?: ChoicePatch,
   images?: FirstImages,
+  ownWorkingFolder?: boolean,
 ): Promise<string> {
-  const id = await createConversation(workspace, choice);
+  const id = await createConversation(workspace, choice, ownWorkingFolder);
   try {
     // The images go up once the conversation exists (`attachment.add` names it); one that fails
     // stays on its thumbnail in the composer, and the message goes with those that are up.

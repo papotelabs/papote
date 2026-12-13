@@ -79,6 +79,17 @@ fn confirm(choice: ConfirmChoice, reason: Option<&str>, typed: Option<&str>) -> 
         choice,
         reason: reason.map(str::to_owned),
         typed: typed.map(str::to_owned),
+        pick: None,
+    }
+}
+
+/// **Confirm** pressing the choice `id` (`None`: no pick sent).
+fn pick(id: Option<&str>) -> CardAnswer {
+    CardAnswer::Confirmation {
+        choice: ConfirmChoice::Confirm,
+        reason: None,
+        typed: None,
+        pick: id.map(str::to_owned),
     }
 }
 

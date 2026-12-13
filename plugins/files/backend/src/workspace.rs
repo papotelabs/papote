@@ -12,10 +12,14 @@ use std::path::{Path, PathBuf};
 /// Bytes looked at for a NUL (decision 6, as Git does).
 pub const BINARY_PROBE: usize = 8 * 1024;
 
-/// The workspace folder.
+/// The folder Files works in: the workspace folder, or a folder inside it such as a worktree
+/// ([`Workspace::within`], `root.rs`).
 #[derive(Debug, Clone)]
 pub struct Workspace {
     pub root: PathBuf,
+    /// The root's path from the workspace folder, `/`-separated; empty for the workspace folder.
+    /// What Files keeps by path is keyed by it with the path.
+    pub folder: String,
 }
 
 /// A path the agent gave, resolved.
@@ -29,7 +33,7 @@ pub struct Target {
 
 impl Workspace {
     pub fn new(root: impl Into<PathBuf>) -> Workspace {
-        Workspace { root: root.into() }
+        Workspace { root: root.into(), folder: String::new() }
     }
 
     /// The folder must be there (decision 7: the core owns this state; Files only says so).

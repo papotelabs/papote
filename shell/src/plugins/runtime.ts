@@ -137,6 +137,7 @@ export class ViewRuntime {
       size: setup.size ?? "regular",
       theme: setup.theme ?? { mode: "light", tokens: {} },
       locale: setup.locale ?? "en",
+      worktree: setup.worktree ?? null,
     };
     this.contextJson = JSON.stringify(setup.context);
     this.context = plainCopy(setup.context);
@@ -182,9 +183,9 @@ export class ViewRuntime {
   }
 
   /**
-   * The slot changed size class, or the person switched theme or language: `init` is sent again
-   * with the new values (wiki: UI component guidelines, Decided 2: a repeated `init`, not a
-   * message of its own). Nothing is sent when nothing changed; before the worker starts, the
+   * The slot changed size class, the person switched theme or language, or the address shows
+   * another worktree (`?wt`): `init` is sent again with the new values (wiki: UI component
+   * guidelines, Decided 2: a repeated `init`, not a message of its own). Nothing is sent when nothing changed; before the worker starts, the
    * values are only kept for its first `init`.
    */
   setEnvironment(next: Partial<ViewEnvironment>): void {
@@ -192,8 +193,9 @@ export class ViewRuntime {
     const size = next.size ?? env.size;
     const theme = next.theme && !sameTheme(next.theme, env.theme) ? next.theme : env.theme;
     const locale = next.locale ?? env.locale;
-    if (size === env.size && theme === env.theme && locale === env.locale) return;
-    this.env = { size, theme, locale };
+    const worktree = next.worktree === undefined ? env.worktree : next.worktree;
+    if (size === env.size && theme === env.theme && locale === env.locale && worktree === env.worktree) return;
+    this.env = { size, theme, locale, worktree };
     if (this.state().kind === "running") this.post(this.initMessage());
   }
 
@@ -469,6 +471,7 @@ export class ViewRuntime {
       theme: this.env.theme,
       locale: this.env.locale,
       size: this.env.size,
+      worktree: this.env.worktree,
       ...(this.setup.workspace ? { workspace: { ...this.setup.workspace } } : {}),
       ...(this.setup.plugin ? { plugin: this.setup.plugin } : {}),
     };

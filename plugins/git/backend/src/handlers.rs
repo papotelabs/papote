@@ -5,14 +5,16 @@
 //! `branches` (`branches.rs`), the writes `branch.switch`, `branch.create`, `branch.track`
 //! (`switch.rs`) and `fetch` (`fetch.rs`), and slice G2's writes [`EDITS`]: `stage`, `unstage`,
 //! `commit` and `push` (`edit.rs`); and the read-only comparison of two refs, `compare` and
-//! `compare.file` (`compare.rs`), whose sides `side.open` reads as `ref: "commit"`. A handler has 15 s in all (wiki:
+//! `compare.file` (`compare.rs`), whose sides `side.open` reads as `ref: "commit"`; and the core's
+//! `conversation.workingFolder` slot, `worktree.create` and `worktree.resolve` (`worktree.rs`,
+//! [`worktree`]). A handler has 15 s in all (wiki:
 //! Plugin runtime), so the git commands of one call share [`HANDLER_MS`]: each gets what is left,
 //! at most `timeoutReadS`. A repository Git cannot read is an answer, not an error, for
 //! `changes` (the pane draws the edge state) and `badge` (no badge).
 
 use serde_json::{Value, json};
 
-use papote_plugin_sdk::Args;
+use papote_plugin_sdk::{Args, RpcError};
 
 use crate::branches;
 use crate::changes;
@@ -28,6 +30,7 @@ use crate::linechanges::{self, HeadCache};
 use crate::paths::{repo_path, revision};
 use crate::sides::{self, FileArgs, Ref, Side, SideText};
 use crate::switch;
+use crate::worktree;
 
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
@@ -344,8 +347,24 @@ pub fn git_for<'a>(host: &'a mut dyn crate::host::Host, workspace: &str, timeout
 }
 
 /// The end of a handler call's time, from now: shorter for the handlers Files' `slot.call`
-/// reaches (`gutter`, `decorations`, `line.changes`).
+/// reaches (`gutter`, `decorations`, `line.changes`), longer for `worktree.create`, which the
+/// core gives 60 s.
 pub fn deadline(method: &str) -> std::time::Instant {
-    let slot = matches!(method, gutter::NAME | decorations::NAME | linechanges::NAME);
-    deadline_in(if slot { gutter::GUTTER_MS } else { HANDLER_MS })
+    deadline_in(match method {
+        gutter::NAME | decorations::NAME | linechanges::NAME => gutter::GUTTER_MS,
+        worktree::CREATE => worktree::CREATE_MS,
+        _ => HANDLER_MS,
+    })
+}
+
+/// Runs a handler of the core's `conversation.workingFolder` slot (one of [`worktree::NAMES`]) in
+/// the workspace folder: `worktree.create`, whose checkout may take most of its time, and
+/// `worktree.resolve`. A refusal is an error carrying its `reason` (`worktree.rs`).
+pub fn worktree(git: &mut Git, workspace: &str, method: &str, params: &Value) -> Result<Value, RpcError> {
+    if method == worktree::CREATE {
+        git.set_timeout(u32::try_from(worktree::CREATE_MS).unwrap_or(u32::MAX));
+        worktree::create(git, workspace, params)
+    } else {
+        worktree::resolve(git, workspace, params)
+    }
 }

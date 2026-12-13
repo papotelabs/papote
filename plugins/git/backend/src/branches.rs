@@ -12,8 +12,9 @@ use crate::limits::Limits;
 use crate::paths::{normalize, redact, relative_to};
 use crate::status;
 
-/// Where Papote's worktrees live, under the workspace folder (decision 2).
-pub const PAPOTE_WORKTREES: &str = ".git/papote-worktrees/";
+/// Where Papote's worktrees live, under the workspace folder: `.papote/work/<slug>`, on the branch
+/// `papote/<slug>` (wiki: Git plugin › Worktrees › Names). `worktree.rs` makes them there.
+pub const PAPOTE_WORKTREES: &str = ".papote/work/";
 
 /// A local branch, as `for-each-ref refs/heads` gives it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,7 +180,7 @@ fn rebase_onto(git: &Git, repo: &Repo, locals: &[Local]) -> Option<String> {
 }
 
 /// A worktree's path for the view: relative to the workspace folder when inside it, and the
-/// slug when it is one of Papote's (`.git/papote-worktrees/<slug>`), whose conversation the view
+/// slug when it is one of Papote's (`.papote/work/<slug>`), whose conversation the view
 /// may name.
 pub fn worktree_json(path: &str, workspace: &str) -> Value {
     let relative = relative_to(path, workspace);

@@ -15,7 +15,7 @@ import { TAB_LEFT_COMMAND, TAB_RIGHT_COMMAND } from "../../state/shellCommands";
 import { TAB_STRIP_SCOPE, lendTabMove } from "../../state/tabStripKeys";
 import { lentLabel } from "../../plugins/viewLabel";
 import { pluginTabs, tabAt, usePlugins, useWorkFacts, type PluginTab } from "../../state/plugins";
-import { conversationParam, followLink, route } from "../../state/router";
+import { conversationParam, followLink, route, viewWorktree } from "../../state/router";
 import { openShellMenu } from "../../state/shellMenu";
 import { arrangeTabs, movedBefore, movedTo, resetOrder, saveTabPrefs, steppedTo, tabPrefs, withHidden, type TabPrefs } from "../../state/tabOrder";
 import { tabPlaceHref } from "../../state/tabPlaces";
@@ -135,7 +135,7 @@ export function HeaderTabs(props: { slug: string }) {
         <For each={shown()}>
           {(t) => {
             // Switching tabs keeps the open conversation, and goes back to where the tab was left.
-            const href = () => tabPlaceHref(props.slug, t.segment, conversationParam());
+            const href = () => tabPlaceHref(props.slug, t.segment, conversationParam(), viewWorktree(props.slug));
             return (
               <a
                 class={TAB}

@@ -1,0 +1,42 @@
+{
+  "width": 420,
+  "root": { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+    { "tag": "ui-row", "props": { "gap": 2, "padInline": 3, "padBlock": 2, "justify": "between", "align": "start" }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2, "align": "start" }, "children": [
+        { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+        { "tag": "ui-stack", "props": { "gap": 1 }, "children": [
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Fix runner restart"] },
+            { "tag": "ui-badge", "props": { "tone": "primary" }, "children": ["Running"] }
+          ] },
+          { "tag": "ui-row", "props": { "gap": 1, "wrap": true }, "children": [
+            { "tag": "ui-chip", "props": { "size": "small", "caret": true }, "children": ["Claude Opus · high"] },
+            { "tag": "ui-chip", "props": { "size": "small", "icon": "folder-git-2", "mono": true, "selected": true, "label": "worktree papote/fix-runner" } }
+          ] }
+        ] }
+      ] },
+      { "tag": "ui-row", "props": { "gap": 1 }, "children": [
+        { "tag": "ui-button", "props": { "size": "small", "icon": "square" }, "children": ["Stop"] },
+        { "tag": "ui-icon-button", "props": { "icon": "ellipsis", "label": "More", "size": "small" } }
+      ] }
+    ] },
+    { "tag": "ui-row", "props": { "padInline": 6 }, "children": [
+      { "tag": "ui-panel", "props": { "label": "Worktree details" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 1, "pad": 2 }, "children": [
+          { "tag": "ui-text", "props": { "size": "small" }, "children": ["Branch ", { "tag": "ui-code", "children": ["papote/fix-runner"] }, ", 3 commits ahead"] },
+          { "tag": "ui-text", "props": { "size": "small" }, "children": ["From ", { "tag": "ui-code", "children": ["develop"] }, " at ", { "tag": "ui-code", "children": ["4e1c2a9"] }, ", today 10:42"] },
+          { "tag": "ui-text", "props": { "size": "small" }, "children": ["Folder ", { "tag": "ui-code", "children": [".papote/work/fix-runner"] }] },
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-link", "props": { "tone": "primary" }, "children": ["View it in Git"] },
+            { "tag": "ui-link", "props": { "tone": "primary" }, "children": ["Open in Files"] }
+          ] }
+        ] }
+      ] }
+    ] },
+    { "tag": "ui-divider" },
+    { "tag": "ui-stack", "props": { "gap": 2, "pad": 3 }, "children": [
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["▸ files.edit crates/papote-core/src/runner/restart.rs · 6 more steps"] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The chip under the title says the conversation works in its own worktree. Pressing it opens its details (shown open); “View it in Git” points the branch chip at the worktree, as in “3 Branch chip on a worktree”. The ⋯ menu opens “6 End menu with a worktree”."] }
+    ] }
+  ] }
+}

@@ -37,6 +37,7 @@ pub struct FakePlugins {
     handler_outcomes: Mutex<VecDeque<Result<Value, PluginError>>>,
     handler_calls: Mutex<Vec<FakeCall>>,
     handler_answers: Mutex<BTreeMap<String, Result<Value, PluginError>>>,
+    method_answers: Mutex<BTreeMap<(String, String), Result<Value, PluginError>>>,
     handler_timeouts: Mutex<Vec<(String, std::time::Duration)>>,
     tool_folders: Mutex<Vec<Option<PathBuf>>>,
     tool_titles: Mutex<Vec<String>>,
@@ -175,6 +176,10 @@ impl PluginHost for FakePlugins {
         args: Value,
     ) -> Result<Value, PluginError> {
         lock(&self.handler_calls).push((plugin.to_owned(), handler.to_owned(), args));
+        let key = (plugin.to_owned(), handler.to_owned());
+        if let Some(outcome) = lock(&self.method_answers).get(&key) {
+            return outcome.clone();
+        }
         if let Some(outcome) = lock(&self.handler_answers).get(plugin) {
             return outcome.clone();
         }

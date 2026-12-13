@@ -91,11 +91,14 @@ pub fn visible(text: &str) -> String {
 /// `data` as the person may see it: its `action` and `details` [`visible`], then cut to
 /// [`ACTION_MAX`] and [`DETAILS_MAX`] (an escape is longer than the character it shows), so no
 /// card stored and published to every window is larger. A plugin's own fields (`target`,
-/// `warnings`, `typeToConfirm`) are made visible and cut to their bounds too
+/// `warnings`, `typeToConfirm`, the titles of `choices`) are made visible and cut to their
+/// bounds too
 /// ([`crate::plugin::confirm_ask`]). The engine applies it to every `confirmation` card it
 /// raises, whichever gate built it.
 pub fn shown(mut data: ConfirmationData) -> ConfirmationData {
-    use crate::plugin::confirm_ask::{TARGET_MAX, TYPE_TO_CONFIRM_MAX, WARNING_MAX, WARNINGS_MAX};
+    use crate::plugin::confirm_ask::{
+        CHOICE_TITLE_MAX, CHOICES_MAX, TARGET_MAX, TYPE_TO_CONFIRM_MAX, WARNING_MAX, WARNINGS_MAX,
+    };
     data.action = cut(&visible(&data.action), ACTION_MAX);
     data.details = cut(&visible(&data.details), DETAILS_MAX);
     data.target = data.target.map(|t| cut(&visible(&t), TARGET_MAX));
@@ -107,6 +110,10 @@ pub fn shown(mut data: ConfirmationData) -> ConfirmationData {
     data.type_to_confirm = data
         .type_to_confirm
         .map(|t| cut(&visible(&t), TYPE_TO_CONFIRM_MAX));
+    data.choices.truncate(CHOICES_MAX);
+    for choice in &mut data.choices {
+        choice.title = cut(&visible(&choice.title), CHOICE_TITLE_MAX);
+    }
     data
 }
 

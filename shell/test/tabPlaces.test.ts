@@ -21,3 +21,16 @@ describe("tabPlaces", () => {
     expect(tabPlaceHref("other", "files", null)).toBe("/w/other/files");
   });
 });
+
+describe("tabPlaces and the worktree", () => {
+  it("writes wt after c, and wt alone, so a tab click keeps the worktree viewed", () => {
+    expect(tabPlaceHref("dev", "git", "c_1", "fix-x")).toBe("/w/dev/git?c=c_1&wt=fix-x");
+    expect(tabPlaceHref("dev", "git", null, "fix-x")).toBe("/w/dev/git?wt=fix-x");
+    expect(tabPlaceHref("dev", "git", null, null)).toBe("/w/dev/git");
+  });
+
+  it("keeps wt next to the remembered place, which never holds it", () => {
+    rememberTabPlace("dev", "wt-files", ["a.rs"], { wt: "old", line: "2" });
+    expect(tabPlaceHref("dev", "wt-files", null, "fix-x")).toBe("/w/dev/wt-files/a.rs?wt=fix-x&line=2");
+  });
+});

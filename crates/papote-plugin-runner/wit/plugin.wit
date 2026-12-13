@@ -251,11 +251,17 @@ interface confirm {
   /// Sends the core request `method` with `params`, a JSON object as text; a method not
   /// starting with `confirm.` is refused here.
   /// - `confirm.ask` `{ "action", "target"?, "details", "warnings"?: [string],
-  ///   "typeToConfirm"? }`: shows the person a confirmation card in the conversation and waits
-  ///   for their answer, `{ "decision": "confirmed" | "declined", "reason"? }`; a stop of the
-  ///   turn answers `declined` with the reason `stopped`. The call's timeout is paused while it
-  ///   waits, and the wait has no cap. Refused outside a conversation's tool call ("no
-  ///   conversation is calling") and while another ask of the same call waits.
+  ///   "typeToConfirm"?, "choices"?: [{ "id", "title", "icon"?, "danger"? }] }`: shows the
+  ///   person a confirmation card in the conversation and waits for their answer,
+  ///   `{ "decision": "confirmed" | "declined", "choice"?, "result"?, "reason"? }`; a stop of
+  ///   the turn answers `declined` with the reason `stopped`. With 2 to 4 `choices` (ids
+  ///   `[a-z][a-z0-9-]{0,31}`, titles of 1 to 40 characters; not with `typeToConfirm`) the card
+  ///   shows one button per choice and Cancel: a confirmed answer names the `choice`, and
+  ///   carries a one-line `result` when the choice was an end action of the plugin's working
+  ///   folder that the core ran from its end dialog; Cancel in that dialog answers `declined`
+  ///   with the reason `cancelled`. The call's timeout is paused while it waits, and the wait
+  ///   has no cap. Refused outside a conversation's tool call ("no conversation is calling")
+  ///   and while another ask of the same call waits.
   /// Answers the core's answer as JSON text, or why not.
   request: func(method: string, params: string) -> result<string, string>;
 }

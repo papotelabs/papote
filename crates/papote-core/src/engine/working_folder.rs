@@ -162,7 +162,7 @@ impl Engine {
                 };
                 let answer = race(
                     stop,
-                    filler_calls::resolve(host, &slug, &filler, &run.conv.id),
+                    filler_calls::resolve(host, &slug, &filler, &run.conv.id, &saved.path),
                 )
                 .await;
                 match answer {
@@ -285,7 +285,7 @@ impl Engine {
             .insert(id.clone());
     }
 
-    fn forget_folder(&self, id: &ConversationId) {
+    pub(super) fn forget_folder(&self, id: &ConversationId) {
         self.folders_known
             .lock()
             .unwrap_or_else(|p| p.into_inner())

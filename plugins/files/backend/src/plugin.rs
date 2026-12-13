@@ -22,6 +22,7 @@ use crate::proposals::{self, Proposals};
 use crate::quick::{self, FileList};
 use crate::read;
 use crate::rg::{Budget, Programs, RunOutput};
+use crate::root::{self, WORKING_FOLDER};
 use crate::save;
 use crate::search;
 use crate::tools::tools;
@@ -43,7 +44,7 @@ pub const LINKS_CHANGED_EVERY: Duration = Duration::from_secs(2);
 pub struct NoPrograms;
 
 impl Programs for NoPrograms {
-    fn run(&mut self, program: &str, _: &[String], _: Option<u32>) -> Result<RunOutput, String> {
+    fn run(&mut self, _: &Path, program: &str, _: &[String], _: Option<u32>) -> Result<RunOutput, String> {
         Err(format!("program-missing: {program}"))
     }
 }
@@ -74,6 +75,9 @@ pub struct Files {
     undos: Undos,
     /// The unsaved texts and contributors the editor's extensions keep between calls.
     extensions: Extensions,
+    /// The workspace folder's host path, or why it could not be learnt: asked of `rg` once per
+    /// start, at the first tool call that names a working folder ([`root`]).
+    pub workspace_host: Option<Result<String, String>>,
 }
 
 impl Files {
@@ -93,6 +97,7 @@ impl Files {
             trash: Box::new(NoTrash),
             undos: Undos::default(),
             extensions: Extensions::default(),
+            workspace_host: None,
         }
     }
 
@@ -148,7 +153,7 @@ impl Files {
                 let r = actions::rename(ws, params);
                 if let Ok(v) = &r {
                     self.proposals
-                        .moved(v["from"].as_str().unwrap_or_default(), v["to"].as_str().unwrap_or_default());
+                        .moved("", v["from"].as_str().unwrap_or_default(), v["to"].as_str().unwrap_or_default());
                 }
                 self.changed(r)
             }
@@ -159,7 +164,7 @@ impl Files {
             "file.trash" => {
                 let r = actions::trash(ws, self.trash.as_mut(), &mut self.undos, params);
                 if let Ok(v) = &r {
-                    self.proposals.gone(v["path"].as_str().unwrap_or_default());
+                    self.proposals.gone("", v["path"].as_str().unwrap_or_default());
                 }
                 self.changed(r)
             }

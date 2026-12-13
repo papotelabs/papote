@@ -72,6 +72,8 @@ impl Status {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
     pub id: String,
+    /// The root of the file ([`crate::workspace::Workspace::folder`]): empty for the workspace folder.
+    pub folder: String,
     pub path: String,
     /// The file's version the changes start from.
     pub base: String,
@@ -85,7 +87,7 @@ pub struct Proposal {
 
 impl Proposal {
     fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "id": self.id,
             "path": self.path,
             "base": self.base,
@@ -93,13 +95,19 @@ impl Proposal {
             "changes": changes_json(&self.changes),
             "status": self.status.name(),
             "at": self.at,
-        })
+        });
+        if !self.folder.is_empty() {
+            v["folder"] = json!(self.folder);
+        }
+        v
     }
 
     fn from_json(v: &Value) -> Option<Proposal> {
         let s = |k: &str| v[k].as_str().map(str::to_owned);
         Some(Proposal {
             id: s("id")?,
+            // Kept before roots were: the workspace folder's.
+            folder: s("folder").unwrap_or_default(),
             path: s("path")?,
             base: s("base")?,
             after: s("after")?,
@@ -116,11 +124,11 @@ pub fn changes_json(changes: &[Change]) -> Value {
     Value::Array(changes.iter().map(|c| json!({ "from": c.from, "to": c.to, "insert": c.insert })).collect())
 }
 
-/// The dirty files and the proposals.
+/// The dirty files and the proposals, each by its root's folder and its path in it.
 #[derive(Debug)]
 pub struct Proposals {
     file: PathBuf,
-    dirty: HashSet<String>,
+    dirty: HashSet<(String, String)>,
     list: Vec<Proposal>,
     next: u64,
     loaded: bool,
@@ -162,9 +170,9 @@ impl Proposals {
         }
     }
 
-    /// `from` (a file, or a folder and all in it) was renamed or moved to `to`: its proposals and
-    /// its unsaved-edits mark follow it.
-    pub fn moved(&mut self, from: &str, to: &str) {
+    /// `from` (a file, or a folder and all in it) of the root `folder` was renamed or moved to
+    /// `to`: its proposals and its unsaved-edits mark follow it.
+    pub fn moved(&mut self, folder: &str, from: &str, to: &str) {
         self.load();
         let moved = |path: &str| -> Option<String> {
             if path == from {
@@ -176,29 +184,36 @@ impl Proposals {
             }
         };
         let mut changed = false;
-        for p in &mut self.list {
+        for p in self.list.iter_mut().filter(|p| p.folder == folder) {
             if let Some(path) = moved(&p.path) {
                 p.path = path;
                 changed = true;
             }
         }
-        self.dirty = self.dirty.drain().map(|d| moved(&d).unwrap_or(d)).collect();
+        self.dirty = self
+            .dirty
+            .drain()
+            .map(|(f, d)| match moved(&d) {
+                Some(to) if f == folder => (f, to),
+                _ => (f, d),
+            })
+            .collect();
         if changed {
             self.store();
         }
     }
 
-    /// `path` (a file, or a folder and all in it) was deleted: its pending proposals are stale, and
-    /// it has no unsaved edits left to guard.
-    pub fn gone(&mut self, path: &str) {
+    /// `path` (a file, or a folder and all in it) of the root `folder` was deleted: its pending
+    /// proposals are stale, and it has no unsaved edits left to guard.
+    pub fn gone(&mut self, folder: &str, path: &str) {
         self.load();
         let under = |p: &str| p == path || p.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'));
         let mut changed = false;
-        for p in self.list.iter_mut().filter(|p| p.status == Status::Pending && under(&p.path)) {
+        for p in self.list.iter_mut().filter(|p| p.status == Status::Pending && p.folder == folder && under(&p.path)) {
             p.status = Status::Stale;
             changed = true;
         }
-        self.dirty.retain(|d| !under(d));
+        self.dirty.retain(|(f, d)| f != folder || !under(d));
         if changed {
             self.forget_settled();
             self.store();
@@ -212,26 +227,28 @@ impl Proposals {
         }
     }
 
-    /// Whether the Files tab has unsaved edits in `path`.
-    pub fn is_dirty(&self, path: &str) -> bool {
-        self.dirty.contains(path)
+    /// Whether the Files tab has unsaved edits in `path` of the root `folder`.
+    pub fn is_dirty(&self, folder: &str, path: &str) -> bool {
+        self.dirty.contains(&(folder.to_owned(), path.to_owned()))
     }
 
-    /// `editor.dirty { path, dirty }`, from the view at each flip.
+    /// `editor.dirty { path, dirty }`, from the view at each flip. The view shows the workspace
+    /// folder only: its files are the root `""`'s.
     pub fn set_dirty(&mut self, params: &Value) -> Result<Value, String> {
         let args = Args::new(params);
         args.only_for(&["path", "dirty"], "this tool")?;
         let path = args.string("path")?;
         if args.flag("dirty")? {
-            self.dirty.insert(path.to_owned());
+            self.dirty.insert((String::new(), path.to_owned()));
         } else {
-            self.dirty.remove(path);
+            self.dirty.remove(&(String::new(), path.to_owned()));
         }
         Ok(json!({}))
     }
 
-    /// Holds `planned` as a proposal: the agent's answer, with `pending: true`.
-    pub fn hold(&mut self, planned: Planned, bases: &Bases) -> Result<Value, String> {
+    /// Holds `planned`, a change of a file of the root `folder`, as a proposal: the agent's
+    /// answer, with `pending: true`.
+    pub fn hold(&mut self, folder: &str, planned: Planned, bases: &Bases) -> Result<Value, String> {
         self.load();
         let rel = planned.rel.clone();
         let (before, after) = (editor_text(&planned.before), editor_text(&planned.after));
@@ -247,6 +264,7 @@ impl Proposals {
         self.next += 1;
         self.list.push(Proposal {
             id: id.clone(),
+            folder: folder.to_owned(),
             path: rel.clone(),
             base: base.clone(),
             after: after_v,
@@ -264,7 +282,8 @@ impl Proposals {
         Ok(answer)
     }
 
-    /// `editor.proposals { path }`: the pending proposals of `path`, oldest first.
+    /// `editor.proposals { path }`: the pending proposals of `path` of the workspace folder, the
+    /// one root the view shows, oldest first.
     pub fn pending(&mut self, params: &Value) -> Result<Value, String> {
         self.load();
         let args = Args::new(params);
@@ -273,7 +292,7 @@ impl Proposals {
         let list: Vec<Value> = self
             .list
             .iter()
-            .filter(|p| p.path == path && p.status == Status::Pending)
+            .filter(|p| p.folder.is_empty() && p.path == path && p.status == Status::Pending)
             .map(|p| json!({ "id": p.id, "base": p.base, "changes": changes_json(&p.changes) }))
             .collect();
         Ok(json!({ "proposals": list }))

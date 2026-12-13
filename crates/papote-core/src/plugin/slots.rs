@@ -384,6 +384,31 @@ pub struct LinkEntry {
 pub struct WorkingFolderEntry {
     /// The prefix of the methods the core calls: `<handler>.create`, `<handler>.resolve`, ...
     pub handler: String,
+    /// The ways a conversation with this plugin's folder may end (at most 5, ids unique), in
+    /// the menu's order. Static, so the menu needs no call; empty: the plain **End**.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<EndAction>>")]
+    pub end: Vec<EndAction>,
+}
+
+/// One way to end a conversation whose folder a filler made: the core calls
+/// `<handler>.endPlan` and `<handler>.end` with its `id`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct EndAction {
+    /// `[a-z][a-z0-9-]{0,31}`, unique in the entry's list.
+    pub id: String,
+    /// The menu item's words: one line, 1 to 40 characters.
+    pub title: String,
+    /// The item and the dialog's button are red: the action destroys work.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub danger: bool,
+    /// A Lucide name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<String>,
 }
 
 /// `keys` of a command: one binding or a list in the manifest, always a list when served.
@@ -414,6 +439,6 @@ impl<'de> Deserialize<'de> for KeyList {
 #[path = "slot_checks.rs"]
 mod checks;
 pub(super) use checks::{
-    check_bar, check_fence_langs, check_match, check_menu_action, check_opt_icon, check_place,
-    check_scheme, check_scope, check_title, check_widget_props,
+    check_bar, check_end_actions, check_fence_langs, check_match, check_menu_action,
+    check_opt_icon, check_place, check_scheme, check_scope, check_title, check_widget_props,
 };

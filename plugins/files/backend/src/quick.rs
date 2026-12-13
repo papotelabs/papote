@@ -45,7 +45,7 @@ impl FileList {
     fn get(&mut self, ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, fresh: bool) -> &[String] {
         let stale = self.at.is_none_or(|at| fresh || at.elapsed() > Duration::from_secs(LIST_FRESH_SECS));
         if stale {
-            self.files = match rg::files(programs, limits, &Scope { dir: ".", glob: None }) {
+            self.files = match rg::files(programs, limits, &Scope { root: ws, dir: ".", glob: None }) {
                 Ok(f) => f,
                 // Files' own walk would take longer still: the last list stays, listed again next time.
                 Err(why) if rg::is_final(&why) => {

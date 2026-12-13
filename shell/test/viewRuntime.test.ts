@@ -302,8 +302,23 @@ describe("ViewRuntime: environment (a repeated init)", () => {
     expect(inits()).toHaveLength(2);
     expect(inits()[1]).toEqual({
       t: "init", api: 1, slot: "shell.tab", context: { tab: "t" },
-      theme: { mode: "dark", tokens: {} }, locale: "en-GB", size: "regular",
+      theme: { mode: "dark", tokens: {} }, locale: "en-GB", size: "regular", worktree: null,
     });
+  });
+
+  it("resends init when the worktree shown changes, back to the main checkout too", async () => {
+    const { rt, inits } = make();
+    await rt.start();
+    rt.setEnvironment({ worktree: null });
+    expect(inits()).toHaveLength(1);
+    rt.setEnvironment({ worktree: "fix-runner" });
+    rt.setEnvironment({ worktree: "fix-runner" });
+    rt.setEnvironment({ size: "regular" });
+    expect(inits()).toHaveLength(2);
+    expect(inits()[1]).toMatchObject({ worktree: "fix-runner", size: "regular", locale: "en-GB" });
+    rt.setEnvironment({ worktree: null });
+    expect(inits()).toHaveLength(3);
+    expect(inits()[2]).toMatchObject({ worktree: null });
   });
 
   it("an equal theme, even as a fresh object or with tokens in another order, sends nothing", async () => {

@@ -53,6 +53,34 @@ impl Whitespace {
     }
 }
 
+/// How **End and merge** joins a worktree's branch to the current branch (the setting
+/// `worktreeMerge`, wiki: Git plugin › End and merge).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeHow {
+    /// One commit on the target, the branch's changes and its uncommitted files together.
+    Squash,
+    /// The branch's commits replayed onto the target in the worktree, then a fast-forward.
+    Rebase,
+    /// A merge commit with the target and the branch as parents.
+    Merge,
+}
+
+impl MergeHow {
+    pub const ALL: [Self; 3] = [Self::Squash, Self::Rebase, Self::Merge];
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|how| how.name() == text)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Squash => "squash",
+            Self::Rebase => "rebase",
+            Self::Merge => "merge",
+        }
+    }
+}
+
 /// The settings' maximums, as `plugin.json` declares them.
 pub const MAX_DIFF_KB: u64 = 2048;
 pub const MAX_AGENT_DIFF_KB: u64 = 1024;
@@ -76,6 +104,10 @@ pub struct Limits {
     pub user_name: Option<String>,
     /// The setting Commit author email (`userEmail`), likewise.
     pub user_email: Option<String>,
+    /// What the end dialog of **End and merge** preselects (`worktreeMerge`).
+    pub worktree_merge: MergeHow,
+    /// The most worktrees the branch chip lists (`worktreesListed`).
+    pub worktrees_listed: usize,
 }
 
 impl Default for Limits {
@@ -92,6 +124,8 @@ impl Default for Limits {
             branches_listed: 200,
             user_name: None,
             user_email: None,
+            worktree_merge: MergeHow::Squash,
+            worktrees_listed: 50,
         }
     }
 }
@@ -125,6 +159,12 @@ impl Limits {
         }
         if let Some(n) = count("branchesListed", 1) {
             self.branches_listed = size(n.min(2000));
+        }
+        if let Some(n) = count("worktreesListed", 1) {
+            self.worktrees_listed = size(n.min(500));
+        }
+        if let Some(how) = settings["worktreeMerge"].as_str().and_then(MergeHow::parse) {
+            self.worktree_merge = how;
         }
         if let Some(n) = count("timeoutReadS", 1) {
             self.timeout_read_ms = u32::try_from(n.min(110) * 1000).unwrap_or(110_000);

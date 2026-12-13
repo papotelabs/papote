@@ -121,6 +121,10 @@ impl From<EngineError> for RpcError {
                     reason: SecretsRefusal::Locked,
                 }),
             ),
+            // The filler's refusal, for the dialog: `reason` and `message`.
+            EngineError::EndRefused(refusal) => (codes::CONFLICT, data(refusal)),
+            // As `plugin.call` answers a failing plugin.
+            EngineError::Plugin(p) => return p.clone().into(),
             EngineError::Busy => (codes::BUSY, None),
             EngineError::Store(_) => (codes::INTERNAL, None),
             // Not the server's fault: the person may retry or pick another model.

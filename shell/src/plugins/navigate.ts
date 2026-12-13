@@ -4,7 +4,7 @@
 // answered to the view (`bad-navigate`), never dropped without a word. Pure.
 
 import type { NavigateMessage } from "@papote/plugin";
-import { checkPath, checkQuery } from "../state/pluginAddress";
+import { checkPath, checkQuery, checkWorktree, hrefWithWorktree } from "../state/pluginAddress";
 import { statusLinkRoute } from "../state/statusLink";
 import { isWorkspaceLink, workspaceLinkRoute } from "../state/workspaceLink";
 
@@ -33,9 +33,11 @@ function quote(route: string): string {
  */
 export function parseNavigate(data: Record<string, unknown>): NavigateMessage | NavigateRefusal {
   const message: NavigateMessage = { t: "navigate" };
-  const refused = readPlace(data, message) ?? readRoute(data, message);
+  const refused = readPlace(data, message) ?? readRoute(data, message) ?? readWorktree(data, message);
   if (refused) return refused;
-  if (message.path === undefined && message.query === undefined && message.route === undefined) return refuse("navigate: nothing to go to (no `path`, `query` or `route`).");
+  if (message.path === undefined && message.query === undefined && message.route === undefined && message.worktree === undefined) {
+    return refuse("navigate: nothing to go to (no `path`, `query`, `route` or `worktree`).");
+  }
   if (data.replace === true) message.replace = true;
   return message;
 }
@@ -73,6 +75,18 @@ function readRoute(data: Record<string, unknown>, message: NavigateMessage): Nav
 }
 
 /**
+ * Reads `worktree` (the shell's key `wt`, which a view sets only this way: `query` drops it, and
+ * a `route` written with it would have to repeat the whole address) into `message`.
+ */
+function readWorktree(data: Record<string, unknown>, message: NavigateMessage): NavigateRefusal | null {
+  if (data.worktree === undefined) return null;
+  const worktree = checkWorktree(data.worktree);
+  if (worktree === undefined) return refuse("navigate: `worktree` must be null or a slug of lowercase letters, digits and -, at most 64 characters, not starting or ending with -.");
+  message.worktree = worktree;
+  return null;
+}
+
+/**
  * `message` with a `papote:` route made an in-app one in `workspace`, the workspace the view is
  * drawn in; refused when there is none, or when the address is one a `ui-link` would not follow
  * (a route starting with `/`, a `\`, an empty, `.` or `..` segment). Anything else is as it came.
@@ -88,8 +102,15 @@ export function resolveNavigate(message: NavigateMessage, workspace: string | nu
 
 /**
  * Where a view that only goes to routes moves (a pane, a status item): its `route` (already
- * checked and resolved), or null for a `path` or `query`, which only a tab has.
+ * checked and resolved), or `here` (the address as it stands) for a `worktree` alone, with `wt`
+ * set as it asks; null for a `path` or `query`, which only a tab has.
  */
-export function routeMove(message: NavigateMessage): { to: string; replace: boolean } | null {
-  return message.route === undefined ? null : { to: message.route, replace: message.replace === true };
+export function routeMove(message: NavigateMessage, here: string): { to: string; replace: boolean } | null {
+  const to = message.route ?? (message.worktree !== undefined && message.path === undefined && message.query === undefined ? here : null);
+  return to === null ? null : { to: withWorktree(to, message), replace: message.replace === true };
+}
+
+/** `to` with `wt` set as `message` asks, or as it is when the message names no worktree. */
+export function withWorktree(to: string, message: NavigateMessage): string {
+  return message.worktree === undefined ? to : hrefWithWorktree(to, message.worktree);
 }

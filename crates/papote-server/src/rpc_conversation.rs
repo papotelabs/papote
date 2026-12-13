@@ -3,7 +3,8 @@
 
 use papote_core::choice::ChoicePatch;
 use papote_core::conversation::{Conversation, ConversationState};
-use papote_core::ids::{AttachmentId, ConversationId, MessageId, RunId, WorkspaceSlug};
+use papote_core::ids::{AttachmentId, CardId, ConversationId, MessageId, RunId, WorkspaceSlug};
+use papote_core::plugin::working_folder_end::EndPlan;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -163,6 +164,75 @@ pub struct ConversationSetStateParams {
 pub struct ConversationSetStateResult {
     /// The conversation, in its new state.
     pub conversation: Conversation,
+}
+
+/// `conversation.endPlan` params: what ending a conversation with an end action of the plugin
+/// that made its folder would do. Changes nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ConversationEndPlanParams {
+    /// The conversation, which has a folder of its own made by a plugin still added.
+    pub conversation: ConversationId,
+    /// One of the `end` actions of that plugin's `WorkingFolderEntry` (`-32602` otherwise).
+    pub action: String,
+    /// The dialog's values so far, keyed by the plan's option ids: strings or booleans, at most
+    /// 6. Absent at the dialog's first ask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "Record<string, string | boolean>")]
+    pub options: Option<serde_json::Value>,
+}
+
+/// `conversation.endPlan` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConversationEndPlanResult {
+    /// What the plugin said the action would do: `summary`, `warnings`, `blockers`, `options`.
+    pub plan: EndPlan,
+}
+
+/// `conversation.end` params: the person ends a conversation, on their turn (`your-turn` or
+/// `done`), with an end action of the plugin that made its folder; or, with `card`, from the
+/// end dialog a choice of that plugin's pending `confirm.ask` card opened, while its turn waits
+/// on that card.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ConversationEndParams {
+    /// The conversation.
+    pub conversation: ConversationId,
+    /// One of the plugin's declared `end` actions.
+    pub action: String,
+    /// The dialog's values, as for `conversation.endPlan`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "Record<string, string | boolean>")]
+    pub options: Option<serde_json::Value>,
+    /// The pending `confirmation` card of this conversation, raised by the plugin that made
+    /// the folder with a choice `action`, whose end dialog this is. With it the conversation
+    /// may be working: the card is answered `{ decision: "confirmed", choice: action, result }`
+    /// once the plugin's `end` succeeded, and the conversation ends once the turn has stopped,
+    /// which this call waits for. A failed `end` leaves the card pending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub card: Option<CardId>,
+}
+
+/// `conversation.end` result. Its patches (`conversation/<id>`, `conversations`,
+/// `workspace/<slug>`) precede it. A refusal of the plugin is `-32002` with `EndRefusal` as
+/// `data`, the conversation unchanged.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConversationEndResult {
+    /// The conversation, `ended`; without `workingFolder` when the plugin removed the folder.
+    pub conversation: Conversation,
+    /// The plugin's words, for a toast.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub message: Option<String>,
+    /// At most 5 lines, for the same toast.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub warnings: Vec<String>,
 }
 
 /// `conversation.compact` params: the person compacts a conversation on their turn.

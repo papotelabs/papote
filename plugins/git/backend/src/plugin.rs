@@ -1,6 +1,7 @@
 //! The plugin's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`'s
 //! [`Plugin`]: the agent's tools (five that read, four that write: `tools.rs`), and the Git tab's
-//! handlers (`handlers.rs`), whose notices go out as `view.event` through the SDK's [`Outbox`].
+//! handlers (`handlers.rs`), whose notices go out as `view.event` through the SDK's [`Outbox`],
+//! and the methods of the core's `conversation.workingFolder` slot (`worktree.rs`).
 
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
@@ -10,6 +11,7 @@ use crate::handlers::{self, State};
 use crate::host::Host;
 use crate::limits::Limits;
 use crate::tools;
+use crate::worktree;
 
 /// The key the core sets on a tool call to the conversation's working folder (wiki: Core slot
 /// handlers › How the path reaches tools; proposed, not set by the core yet).
@@ -104,6 +106,19 @@ impl GitPlugin {
         }
         Ok(answer)
     }
+
+    /// A method the core calls on the filler of `conversation.workingFolder`. A worktree made
+    /// adds a branch: the branch switcher reads again.
+    fn call_worktree(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
+        let deadline = handlers::deadline(method);
+        let workspace = self.workspace_path(Some(deadline)).map_err(worktree::Failure::from)?;
+        let mut git = handlers::git_for(self.host.as_mut(), &workspace, self.limits.timeout_read_ms, deadline);
+        let answer = handlers::worktree(&mut git, &workspace, method, params)?;
+        if method == worktree::CREATE {
+            out.event("branch", serde_json::json!({ "method": method }));
+        }
+        Ok(answer)
+    }
 }
 
 impl Plugin for GitPlugin {
@@ -121,7 +136,13 @@ impl Plugin for GitPlugin {
     }
 
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
-        if handlers::NAMES.contains(&method) { Ok(self.call_handler(method, params, out)?) } else { Err(RpcError::no_method(method)) }
+        if handlers::NAMES.contains(&method) {
+            Ok(self.call_handler(method, params, out)?)
+        } else if worktree::NAMES.contains(&method) {
+            self.call_worktree(method, params, out)
+        } else {
+            Err(RpcError::no_method(method))
+        }
     }
 
     fn settings(&mut self, values: &Value, _out: &mut Outbox) {

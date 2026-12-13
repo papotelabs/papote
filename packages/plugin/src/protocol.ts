@@ -87,10 +87,19 @@ export interface NavigateMessage {
   t: "navigate";
   /** Decoded segments, each non-empty, not `.` or `..`, without control characters. */
   path?: string[];
-  /** String values; the shell's own keys (`c`, `pane`, `rpane`, `palette`, `preview`, `ws`, `q`) are dropped. */
+  /** String values; the shell's own keys (`c`, `pane`, `rpane`, `palette`, `preview`, `ws`, `q`, `plugin`, `show`, `wt`, `end`) are dropped. */
   query?: Record<string, string>;
   /** `papote:<route>` (the view's own workspace) or `/…` (any in-app address); not with `path` or `query`. */
   route?: string;
+  /**
+   * The worktree to show, the shell's key `wt`: a slug of `.papote/work/` (lowercase letters,
+   * digits and `-`, neither first nor last, at most 64 characters), or `null` for the main
+   * checkout. Alone, it changes only `wt` on the address as it stands, so any view that may
+   * navigate can send it (a tab, a pane, a status item); with `path`, `query` or `route`, it sets
+   * `wt` on the address they lead to. Every view of the workspace is then told it as its
+   * environment's `worktree`.
+   */
+  worktree?: string | null;
   replace?: boolean;
 }
 
@@ -232,6 +241,12 @@ export interface InitMessage {
   workspace?: ViewWorkspace;
   /** The view's own plugin id; absent from a shell older than this field. */
   plugin?: string;
+  /**
+   * The worktree the address shows (the shell's key `wt`, a slug of `.papote/work/`), `null` for
+   * the main checkout, told again when it changes as the size, theme and locale are. Only a view
+   * of the workspace on screen is told one. Absent from a shell older than this field: `null`.
+   */
+  worktree?: string | null;
 }
 
 /** The workspace a view is drawn in (`init.workspace`): its slug, as in `/w/<slug>`, and its name. */

@@ -261,6 +261,7 @@ pub fn confirmation(request: &PermissionRequest, size: Size) -> ConfirmationData
         target: None,
         warnings: Vec::new(),
         type_to_confirm: None,
+        choices: Vec::new(),
     }
 }
 

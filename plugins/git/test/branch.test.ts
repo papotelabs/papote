@@ -32,7 +32,7 @@ function list(more: Partial<BranchesOk> = {}): BranchesOk {
       local("main", { current: true, ahead: 3, behind: 1 }),
       local("release/0.4", { behind: 2 }),
       local("spike/wasm-component-model-async-exports", { upstream: null, ahead: null, behind: null }),
-      local("fix/runner-restart", { ahead: 3, upstream: null, worktree: { path: ".git/papote-worktrees/fix-runner-restart-race", inWorkspace: true, papote: true, slug: "fix-runner-restart-race" } }),
+      local("fix/runner-restart", { ahead: 3, upstream: null, worktree: { path: ".papote/work/fix-runner-restart-race", inWorkspace: true, papote: true, slug: "fix-runner-restart-race" } }),
     ],
     localTotal: 4,
     remote: [{ ref: "origin/fix/ci-cache", remote: "origin", name: "fix/ci-cache", date: "2026-11-27T07:00:00Z" }],

@@ -93,16 +93,10 @@ fn bad_params_are_refused_as_invalid() {
 
 #[test]
 fn the_answer_says_what_the_person_chose_or_that_nobody_did() {
-    let confirmed = ConfirmationOutcome {
-        decision: ConfirmDecision::Confirmed,
-        reason: None,
-    };
+    let confirmed = ConfirmationOutcome::of(ConfirmDecision::Confirmed, None);
     let wire = serde_json::to_value(ConfirmAskAnswer::of(&confirmed)).unwrap_or_default();
     assert_eq!(wire, json!({ "decision": "confirmed" }));
-    let declined = ConfirmationOutcome {
-        decision: ConfirmDecision::Declined,
-        reason: Some("Not today".into()),
-    };
+    let declined = ConfirmationOutcome::of(ConfirmDecision::Declined, Some("Not today".into()));
     let wire = serde_json::to_value(ConfirmAskAnswer::of(&declined)).unwrap_or_default();
     assert_eq!(
         wire,

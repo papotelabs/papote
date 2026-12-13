@@ -4,7 +4,7 @@
 import type { PluginView } from "@bindings/PluginView";
 import { routeMove } from "../../plugins/navigate";
 import type { NavigateMessage } from "../../plugins/protocol";
-import { navigate } from "../../state/router";
+import { currentAddress, navigate } from "../../state/router";
 
 /** The plugin's view in its workspace's snapshot, own keys only. */
 export function pluginOf(plugins: Record<string, PluginView | null> | undefined, id: string): PluginView | undefined {
@@ -12,10 +12,10 @@ export function pluginOf(plugins: Record<string, PluginView | null> | undefined,
 }
 
 /**
- * Follows a view's `navigate` (checked already, at most 10 a second) when it names a route; a
- * `path` or `query` is a tab's alone and is ignored here.
+ * Follows a view's `navigate` (checked already, at most 10 a second) when it names a route or a
+ * worktree alone; a `path` or `query` is a tab's alone and is ignored here.
  */
 export function goToRoute(m: NavigateMessage): void {
-  const move = routeMove(m);
-  if (move) navigate(move.to, { replace: move.replace });
+  const move = routeMove(m, currentAddress());
+  if (move) navigate(move.to, { replace: move.replace, dropWorktree: m.worktree === null });
 }

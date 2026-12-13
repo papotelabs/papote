@@ -253,6 +253,7 @@ fn a_conversation_that_asks_shows_the_gate_card_first() {
         choice: ConfirmChoice::Confirm,
         reason: None,
         typed: None,
+        pick: None,
     };
     let resumed = block_on(w.engine.answer_card(&card.id, &answer))
         .unwrap()
@@ -380,6 +381,7 @@ fn a_reused_call_id_does_not_take_up_another_agents_run_unasked() {
         choice: ConfirmChoice::Confirm,
         reason: None,
         typed: None,
+        pick: None,
     };
     let run = block_on(w.engine.answer_card(&card.id, &answer))
         .unwrap()

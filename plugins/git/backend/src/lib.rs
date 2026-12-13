@@ -34,6 +34,7 @@ pub mod sides;
 pub mod status;
 pub mod switch;
 pub mod tools;
+pub mod worktree;
 
 #[cfg(test)]
 mod tests;
@@ -80,6 +81,10 @@ mod component {
 
         fn write(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
             crate::host::write_file(std::path::Path::new(path), bytes)
+        }
+
+        fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+            crate::host::put_file(std::path::Path::new(path), bytes)
         }
     }
 
