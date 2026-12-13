@@ -103,8 +103,17 @@ jobs:
       - name: Fetch rtk
         run: node tools/rtk/fetch.mjs debug
 
+      # papote-browser's tests start the runner image's Microsoft Edge. Ubuntu 24.04's AppArmor
+      # forbids the unprivileged user namespaces Chromium's sandbox makes, and Edge then aborts
+      # ("The SUID sandbox helper binary was found, but is not configured correctly").
+      - name: Allow unprivileged user namespaces (Edge's sandbox)
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # --no-fail-fast: every failing test of the workspace in one run, not those of the first
+      # failing test binary only.
       - name: cargo test
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
 
       # cargo test regenerates the ts-rs bindings (TS_RS_EXPORT_DIR); they are committed with the
       # Rust change that alters them. `git status` also catches a new file, which `git diff` would not.

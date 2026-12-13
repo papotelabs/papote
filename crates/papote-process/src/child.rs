@@ -257,3 +257,18 @@ impl Supervised {
         self.kill().await
     }
 }
+
+/// On Unix, tokio's kill-on-drop ([`KillOnDrop`]) kills the group's leader only: what it
+/// started (a shell's program, claude's tools) would live on, holding the pipes. The whole
+/// group is killed here, unless it is already gone (a group's `try_wait` answers once every
+/// process of the group is reaped, so its id names no other group). On Windows the Job
+/// object, closed with the child, ends the tree.
+#[cfg(unix)]
+impl Drop for Supervised {
+    fn drop(&mut self) {
+        let Child::Wrapped(child) = &mut self.child;
+        if matches!(child.try_wait(), Ok(None)) {
+            let _ = child.start_kill();
+        }
+    }
+}

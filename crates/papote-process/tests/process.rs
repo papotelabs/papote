@@ -211,9 +211,12 @@ async fn stop_kills_a_child_that_ignores_the_signal() {
 async fn a_grandchild_holding_stdout_cannot_keep_the_run_open() {
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("pid");
+    // The shell waits for the pid file, written once `setsid` has left the group: ending
+    // sooner, it would have its group killed with `setsid` still in it on a slow machine.
     let script = format!(
         "command -v setsid >/dev/null || exit 77; \
-         setsid sh -c 'echo $$ > \"{}\"; exec sleep 1000' & echo hi",
+         setsid sh -c 'echo $$ > \"{0}.tmp\"; mv \"{0}.tmp\" \"{0}\"; exec sleep 1000' & \
+         while [ ! -e \"{0}\" ]; do sleep 0.01; done; echo hi",
         pid_file.display()
     );
     let start = Instant::now();
@@ -240,4 +243,25 @@ async fn a_grandchild_holding_stdout_cannot_keep_the_run_open() {
         elapsed < papote_process::OUTPUT_GRACE + Duration::from_secs(5),
         "{elapsed:?}"
     );
+}
+
+/// Dropping a supervised child ends its whole tree, not its first process only: a shell's
+/// program would otherwise live on, holding the pipe, and its output never end. (On Windows
+/// the Job object does it.)
+#[cfg(unix)]
+#[tokio::test]
+async fn dropping_the_child_ends_its_whole_tree() {
+    let mut child = spawn(&shell("sleep 60 & echo started; wait").stdout(Io::Piped)).unwrap();
+    let mut stdout = BufReader::new(child.take_stdout().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).await.unwrap();
+    assert_eq!(line.trim(), "started");
+    drop(child);
+    let mut rest = Vec::new();
+    let ended = tokio::time::timeout(
+        Duration::from_secs(10),
+        tokio::io::AsyncReadExt::read_to_end(&mut stdout, &mut rest),
+    )
+    .await;
+    assert!(ended.is_ok(), "a process of the tree still holds stdout");
 }

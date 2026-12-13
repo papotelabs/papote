@@ -143,6 +143,15 @@ async fn rustups_cargo_runs_with_the_real_home_folders() {
         eprintln!("no cargo on PATH: skipped");
         return;
     };
+    // A run gets the real home folders, not this process's variables: rustup moved out of the
+    // home folder by RUSTUP_HOME (the rust Docker images' /usr/local/rustup) is not found there.
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    if let (Some(set), Some(home)) = (std::env::var_os("RUSTUP_HOME"), home)
+        && Path::new(&set) != Path::new(&home).join(".rustup")
+    {
+        eprintln!("RUSTUP_HOME is {set:?}, not the home folder's .rustup: skipped");
+        return;
+    }
     let app_data = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
     let ports = commands(app_data.path(), None);

@@ -92,25 +92,35 @@ impl ServerClaudeStatus {
     }
 
     /// Runs the provider Detect for a `refresh`, unless one ran less than [`REFRESH_EVERY`]
-    /// ago (or while this one waited its turn). Answers whether it ran: only then is `/usage`
-    /// read again too.
-    async fn refresh(&self) -> Result<bool, ClaudeStatusUnavailable> {
+    /// ago (or while this one waited its turn). Answers when it started, if it ran: only then
+    /// is `/usage` read again too.
+    async fn refresh(&self) -> Result<Option<Instant>, ClaudeStatusUnavailable> {
         let mut refreshed = self.refreshed.lock().await;
         if refreshed.is_some_and(|t| t.elapsed() < REFRESH_EVERY) {
-            return Ok(false);
+            return Ok(None);
         }
-        *refreshed = Some(Instant::now());
+        let started = Instant::now();
+        *refreshed = Some(started);
         self.providers.detect().await.map_err(detect_failed)?;
-        Ok(true)
+        Ok(Some(started))
     }
 
-    /// The plan `/usage` last gave: read again when `refresh` or the reading is older than
-    /// [`USAGE_EVERY`], and never without a signed-in `claude`. A failure keeps the previous
-    /// plan and is logged once.
-    async fn usage_plan(&self, program: Option<&Path>, refresh: bool) -> Option<PlanUsage> {
+    /// The plan `/usage` last gave: read again when the reading is older than [`USAGE_EVERY`],
+    /// or than the refresh that started at `refreshed`, and never without a signed-in `claude`.
+    /// A reading another caller took after the refresh started answers it: callers asking at
+    /// once run `/usage` once, whichever reaches it first. A failure keeps the previous plan
+    /// and is logged once.
+    async fn usage_plan(
+        &self,
+        program: Option<&Path>,
+        refreshed: Option<Instant>,
+    ) -> Option<PlanUsage> {
         let program = program?;
         let mut reading = self.reading.lock().await;
-        let due = refresh || reading.tried.is_none_or(|t| t.elapsed() >= USAGE_EVERY);
+        let due = reading.tried.is_none_or(|t| match refreshed {
+            Some(started) => t < started,
+            None => t.elapsed() >= USAGE_EVERY,
+        });
         if due {
             reading.tried = Some(Instant::now());
             match self.reader.read(program).await {
@@ -143,7 +153,7 @@ fn now() -> Timestamp {
 #[async_trait]
 impl ClaudeStatusSource for ServerClaudeStatus {
     async fn status(&self, refresh: bool) -> Result<ClaudeStatus, ClaudeStatusUnavailable> {
-        let refresh = refresh && self.refresh().await?;
+        let refreshed = if refresh { self.refresh().await? } else { None };
         let (check, detected_at) = self.providers.claude().await;
         // Headers only, never messages; those pending deletion are left out by the store.
         let conversations = self.store.all_conversations().await.map_err(|e| {
@@ -152,7 +162,7 @@ impl ClaudeStatusSource for ServerClaudeStatus {
         let usable = check.sign_in.is_some() && check.problem.is_none();
         let program = check.path.as_deref().filter(|_| usable);
         let reported = latest_plan(&conversations);
-        let plan = match self.usage_plan(program, refresh).await {
+        let plan = match self.usage_plan(program, refreshed).await {
             Some(mut plan) => {
                 if let Some(older) = &reported {
                     plan.fill_from(older);
