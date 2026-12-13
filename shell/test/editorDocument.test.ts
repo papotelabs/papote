@@ -173,7 +173,9 @@ describe("find in the buffer", () => {
 
   it("stops counting at the cap", () => {
     const many = EditorState.create({ doc: "a".repeat(MAX_MATCHES + 5) });
-    expect(scanMatches(many, queryOf(model("a")))).toMatchObject({ total: MAX_MATCHES, capped: true });
+    // A clock that stands still: the count's cap, not the time budget a slow machine reaches first.
+    const still = () => 0;
+    expect(scanMatches(many, queryOf(model("a")), 100, still)).toMatchObject({ total: MAX_MATCHES, capped: true });
   });
 });
 

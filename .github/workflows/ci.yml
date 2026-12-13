@@ -106,9 +106,19 @@ jobs:
       # papote-browser's tests start the runner image's Microsoft Edge. Ubuntu 24.04's AppArmor
       # forbids the unprivileged user namespaces Chromium's sandbox makes, and Edge then aborts
       # ("The SUID sandbox helper binary was found, but is not configured correctly").
-      - name: Allow unprivileged user namespaces (Edge's sandbox)
+      # Edge's first start on a fresh runner takes over 30 s (papote-browser's start time-out),
+      # three test engines starting at once longer still: it is started once here first.
+      - name: Allow unprivileged user namespaces and warm Edge (papote-browser's tests)
         if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          edge="$(command -v microsoft-edge || command -v microsoft-edge-stable || true)"
+          if [ -n "$edge" ]; then
+            profile="$(mktemp -d)"
+            timeout 180 "$edge" --headless=new --no-first-run --user-data-dir="$profile" \
+              --dump-dom about:blank >/dev/null 2>&1 || echo "::warning::Edge's warm-up start failed"
+            rm -rf "$profile"
+          fi
 
       # --no-fail-fast: every failing test of the workspace in one run, not those of the first
       # failing test binary only.

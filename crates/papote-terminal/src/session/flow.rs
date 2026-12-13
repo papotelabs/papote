@@ -139,6 +139,12 @@ impl Flow {
         }
     }
 
+    /// The most un-acked messages of a seat, for the tests telling which limit stopped it.
+    #[cfg(test)]
+    pub(crate) fn most_unacked_messages(&self) -> usize {
+        self.marks.values().map(|m| m.sent.len()).max().unwrap_or(0)
+    }
+
     /// Whether any seat holds the reader.
     pub(crate) fn paused(&self) -> bool {
         !self.off && self.marks.values().any(|m| m.over)

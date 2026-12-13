@@ -50,7 +50,14 @@ async fn a_seat_that_does_not_ack_stops_the_reader_and_its_acks_resume_it() {
 
     until("the reader to stop", || session.reading_paused()).await;
     let stopped_at = end(&session);
-    assert!(stopped_at - attach.seq > FLOW_PAUSE_BYTES);
+    // Past either limit: 1 MiB, or 256 messages when the chunks are small (ConPTY on a slow
+    // machine hands `type`'s output over a few KiB at a time).
+    let messages = session.shared().lock().flow.most_unacked_messages();
+    assert!(
+        stopped_at - attach.seq > FLOW_PAUSE_BYTES || messages > FLOW_PAUSE_MESSAGES,
+        "{} bytes in {messages} messages",
+        stopped_at - attach.seq
+    );
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(end(&session), stopped_at, "nothing is read while paused");
     assert!(!session.read_since(0).text.contains("END-OF-FLOOD"));
