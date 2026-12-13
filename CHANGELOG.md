@@ -6,6 +6,21 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-13
+
+### Added
+
+- A conversation's tools can change while it runs. The agent chip's panel has a Tools entry under Approval ("Tools · 2 changed"): the tools the conversation has, grouped by plugin, with Remove, and the workspace's tools it lacks, with Add. **Also in the agent's file** writes the change into the agent's `tools` or `disallowedTools` too, where that file can be written. Each change shows as a line in the conversation.
+- An agent can ask for a tool it was not given with the new core tool `papote.request_tool`, giving a reason. The conversation's approval level decides: the tool is added at once, you are asked on a card, or it is refused. It is always refused for a tool you removed from the conversation, and for an agent another one called, a tool its caller lacks.
+- A plugin's page view can propose a new conversation on your press, with `ctx.proposeConversation`, as a worker view already could; both reject with the same `CallError`.
+
+### Changed
+
+- Papote now checks for updates on GitHub: the signed release repository and plugin catalogue are at `https://papotelabs.github.io/releases`, and installers download from the project's GitHub Releases. Papote follows only GitHub's own download redirects. Papote 0.1.12 and earlier look at papotelabs.com and are not offered 0.1.13: install it by hand once from https://github.com/papotelabs/papote/releases. PRIVACY.md says what the update check now reaches.
+- The update installer is fetched with tauri-plugin-updater 2.14.1, which closes the security alerts on the zip crate it used.
+- Papote and its plugins build with Rust 1.90.
+- The 16 bundled plugins are rebuilt for Papote 0.1.13: Browser 0.1.11, Claude 0.1.11, Dashboard 0.1.13, Diagrams 0.1.11, Docker 0.0.12, Files 0.14.2, Git 0.2.8, Mockups 0.1.11, Monitor 0.1.10, Runner 0.1.9, Rust 0.0.12, Screenshot 1.0.11, Security 0.0.12, Terminal 0.1.10, TypeScript 0.0.12 and Wiki 0.3.11.
+
 ## [0.1.12] - 2026-12-13
 
 ### Changed
