@@ -9,9 +9,10 @@
 // double-click, F2 or the menu. The strip's order is the backend's layout (`layout`, `order`):
 // a drag, Ctrl+Shift+← → or a Move item changes it, a Duplicate goes right after its original,
 // any other new session of the person's after the placed tabs. A tab the layout keeps whose session
-// the core lost (a server restart) is shown ended, with Restart and Close (`restore.ts`,
-// `ended.ts`); a session whose program exited keeps its last screen, with Restart and Close above it
-// (`closeOnExit`: or closes). An agent's session (step 20b) has a `bot` icon and a header above the
+// the core lost (a server restart) starts again by itself, once, in its place; refused, it is shown
+// ended, with Restart and Close (`restore.ts`, `ended.ts`). A session whose program exited keeps its
+// last screen, with Restart and Close above it (`closeOnExit`: or closes). The empty state is
+// `empty.ts`. An agent's session (step 20b) has a `bot` icon and a header above the
 // screen (`agentbar.ts`); it stays at the end until the person moves it (decision 23, `order.ts`).
 // The inline rename is `renaming.ts`.
 //
@@ -30,13 +31,14 @@ import {
 import { AgentBar, agentMark } from "./agentbar.ts";
 import { closeOnExitOf, closingOnExit, type CloseOnExit } from "./closeonexit.ts";
 import { CloseDialog } from "./dialog.ts";
+import { emptyState } from "./empty.ts";
 import { ExitLine, restoredPanel, type EndedActions } from "./ended.ts";
 import { PlusMenu } from "./plusmenu.ts";
 import { ProfilesDialog } from "./profiles.ts";
 import { afterMove, moveTo, placeAfter, sameOrder, settle, step } from "./order.ts";
 import { Renaming } from "./renaming.ts";
 import { newAsked, oneAtATime } from "./serial.ts";
-import { afterRemoving, closeEach, layoutTabs, restartable, restoredOf, type LayoutTab } from "./restore.ts";
+import { afterRemoving, closeEach, layoutTabs, restartable, restoredOf, reviveEach, type LayoutTab } from "./restore.ts";
 import { strings, type Strings } from "./strings.ts";
 import { Strip } from "./strip.ts";
 
@@ -69,8 +71,10 @@ let screenListed = false;
 let ready = false, creating = false;
 /** The layout's tabs as read at the start, until the first listing tells which are restored. */
 let remembered: LayoutTab[] | null = null;
-/** Tabs whose session ended with a server restart, shown ended until restarted or closed. */
+/** Tabs whose session ended with a server restart and whose restart was refused: shown ended until restarted or closed. */
 let restored: Session[] = [];
+/** The session started again in the place of each tab a server restart ended, by the old session's id. */
+let revived = new Map<string, string>();
 /** Lists the sessions every POLL_MS while the tab is shown (and again as soon as it is shown), once ready. */
 const poll = poller<void>({ read: () => refresh(), onAnswer: () => undefined, everyMs: POLL_MS, readOnStart: false });
 /** The terminal drawn last, until it first attached: it then takes the focus. */
@@ -110,7 +114,7 @@ function build(): ElementNode<"ui-stack"> {
   profilesDialog = new ProfilesDialog(words, () => { void loadProfiles(); });
   errorText = text("");
   bar = el("ui-row", { gap: 1, align: "center", padInline: 2 }, [strip.node, plus.button, plus.menu]);
-  screen = el("ui-empty", { icon: "terminal", title: words.t("title"), text: words.t("reading") });
+  screen = emptyState(false, profiles, words, () => undefined);
   body = el("ui-stack", {}, [screen]);
   exitLine = new ExitLine();
   agentBar = new AgentBar();
@@ -169,7 +173,7 @@ function screenRecords(id: string | null): MutationRecord[] {
     focusOnReady = term;
     screen = term;
   } else {
-    screen = emptyState();
+    screen = emptyState(listed, profiles, words, (profile) => { void create(profile); });
   }
   out.push(insert(body, 0, screen));
   return out;
@@ -178,16 +182,6 @@ function screenRecords(id: string | null): MutationRecord[] {
 /** The Restart and Close of an ended tab's panel or line. */
 function endedActions(id: string): EndedActions {
   return { restart: () => { void restart(id); }, close: () => { void askClose(id); } };
-}
-
-/** No session: a New button for the default profile, or why there is none. */
-function emptyState(): ElementNode<"ui-empty"> {
-  if (!listed) return el("ui-empty", { icon: "terminal", title: words.t("title"), text: words.t("reading") });
-  const first = defaultProfile(profiles);
-  if (!first) return el("ui-empty", { icon: "terminal", title: words.t("empty.title"), text: words.t("empty.noProfile") });
-  return el("ui-empty", { icon: "terminal", title: words.t("empty.title"), text: words.t("empty.text", { profile: first.name }) }, [
-    el("ui-button", { tone: "primary", icon: "plus" }, [words.t("newTerminal")], { press: () => { void create(first.id); } }),
-  ]);
 }
 
 /** Sessions whose close is under way: a listing meanwhile does not close them again (`closeOnExit`). */
@@ -210,10 +204,17 @@ async function listOnce(again: () => void): Promise<void> {
   }
   if (list === null) return showError(words.t("failed.list", { reason: words.t("otherAnswer") }));
   showError("");
-  // The first listing tells which tabs of the layout lost their session (a server restart).
-  if (remembered !== null) {
-    restored = restoredOf(remembered, list);
-    remembered = null;
+  // The first listing tells which tabs of the layout lost their session (a server restart): each
+  // starts again in its place, once, and the sessions are listed anew. A refused one stays, ended.
+  const lost = remembered === null ? [] : restoredOf(remembered, list);
+  remembered = null;
+  if (lost.length > 0) {
+    const { refused, ...next } = await reviveEach(lost, order, call);
+    ({ made: revived, left: restored, order } = next);
+    if (asked !== null) asked = revived.get(asked) ?? asked;
+    await listOnce(again);
+    if (refused && listed) showError(words.t("failed.restart", { name: nameOf(refused.session, profiles), reason: refused.error === null ? words.t("otherAnswer") : reasonOf(refused.error) }));
+    return;
   }
   setSessions(list);
   listed = true;
@@ -450,7 +451,10 @@ async function follow(context: Record<string, unknown>): Promise<void> {
     }
     return;
   }
-  asked = sessionAsked(context);
+  const named = sessionAsked(context);
+  // An address naming a session a server restart ended leads to the one started again in its place.
+  asked = named === null ? null : revived.get(named) ?? named;
+  if (asked !== named && asked !== null) navigate({ query: { session: asked }, replace: true });
   // A session not listed yet (just created, or an agent's) is listed before it is shown.
   if (asked !== null && !sessions.some((s) => s.id === asked)) await refresh();
   else if (listed) draw();

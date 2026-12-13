@@ -141,11 +141,26 @@ describe("the place of an agent's session", () => {
     expect(keys()).toEqual(["t_3", "t_2", "t_5", "t_1", "t_4"]);
   });
 
-  it("comes back marked and ended after a server restart when it was placed, with Restart", async () => {
+  it("starts again by itself after a server restart when it was placed, in its place, as the person's", async () => {
     await start({}, (b) => {
       b.add("pwsh");
       b.remember("t_8", "cmd", "build", "C:\\work\\api", "c_9");
       b.layout = ["t_8", "t_1"];
+    });
+    expect(handlerCalls("restart").map((c) => c.args)).toEqual([{ session: "t_8" }]);
+    expect(backend.sessions.find((s) => s.session === "t_2")).toMatchObject({ profile: "cmd", name: "build", cwd: "C:\\work\\api", owner: { kind: "person" } });
+    expect(keys()).toEqual(["t_2", "t_1"]);
+    expect(tabOf("t_2")?.props).toMatchObject({ icon: "terminal", label: "build" });
+    expect(tabOf("t_2")?.props.mark).toBeUndefined();
+    expect(backend.layout).toEqual(["t_2", "t_1"]);
+  });
+
+  it("comes back marked and ended after a server restart when its restart is refused, with Restart", async () => {
+    await start({}, (b) => {
+      b.add("pwsh");
+      b.remember("t_8", "cmd", "build", "C:\\work\\api", "c_9");
+      b.layout = ["t_8", "t_1"];
+      b.refuseRestart = "terminal.create: the folder C:\\work\\api is gone";
     });
     expect(keys()).toEqual(["t_8", "t_1"]);
     expect(tabOf("t_8")?.props).toMatchObject({ icon: "bot", label: "build · ended" });

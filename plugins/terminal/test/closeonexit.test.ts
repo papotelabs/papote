@@ -94,12 +94,13 @@ describe("closing by itself", () => {
     expect(keys()).toEqual(["t_1", "t_2"]);
   });
 
-  it("leaves a restored tab, ended by a server restart", async () => {
+  it("leaves a restored tab, ended by a server restart, whose restart was refused", async () => {
     await start({}, (b) => {
       b.look = { closeOnExit: "always" };
       b.remember("t_50", "cmd");
       b.add("pwsh");
       b.layout.push("t_1");
+      b.refuseRestart = "terminal.create: too many sessions";
     });
     expect(keys()).toEqual(["t_50", "t_1"]);
     expect(handlerCalls("forget")).toEqual([]);

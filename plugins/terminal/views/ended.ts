@@ -1,8 +1,9 @@
 // What the Terminal tab draws for an ended session (wiki: Terminal plugin, What happens to a
-// session; step 18 part 3a): in place of the screen, a panel for a tab restored after a server
-// restart (no screen to show: its output is gone), and above the screen, a line for a session
-// whose program exited (its last screen stays readable). Both offer Restart and Close. An agent's
-// session gets them too: its Restart starts a session of the person's (step 20b).
+// session; step 18 part 3a): in place of the screen, a panel for a tab a server restart ended and
+// whose automatic restart was refused (no screen to show: its output is gone), and above the
+// screen, a line for a session whose program exited (its last screen stays readable). Both offer
+// Restart and Close. An agent's session gets them too: its Restart starts a session of the
+// person's (step 20b).
 
 import { Region, el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { nameOf, type Profile, type Session } from "./model.ts";
@@ -21,7 +22,7 @@ function buttons(words: Strings, actions: EndedActions): ElementNode<"ui-row"> {
   ]);
 }
 
-/** The screen of a restored tab: why there is nothing to show, Restart (primary) and Close. */
+/** The screen of a restored tab that could not be started again: why there is nothing to show, Restart (primary) and Close. */
 export function restoredPanel(session: Session, profiles: readonly Profile[], words: Strings, actions: EndedActions): ElementNode<"ui-empty"> {
   const name = nameOf(session, profiles);
   return el("ui-empty", { icon: "terminal", title: words.t("ended.title", { name }), text: words.t("ended.restarted") }, [buttons(words, actions)]);

@@ -24,8 +24,10 @@ export class Backend {
   layout: string[] = [];
   /** What the layout keeps of a session the core no longer has (a server restart), by id. */
   kept: Record<string, Row> = {};
-  /** A refusal every `restart` gets. */
+  /** A refusal every `restart` gets, or only those of `refuseRestartOf` when it names sessions. */
   refuseRestart: string | null = null;
+  /** The sessions whose `restart` gets `refuseRestart`; `null` for every one. */
+  refuseRestartOf: string[] | null = null;
 
   /** A tab the layout keeps for a session that died with the server, at the end of the layout (an agent's names its `conversation`). */
   remember(session: string, profile: string, name: string | null = null, cwd = "C:\\work", conversation: string | null = null): void {
@@ -101,8 +103,8 @@ export class Backend {
       layout: () => ({ tabs: this.layout.map((id) => this.tabOf(id)) }),
       // The backend's rules: a new session from the kept tab, in its place; tabs dropped without the core.
       restart: (args: Row) => {
-        if (this.refuseRestart) throw new Error(this.refuseRestart);
         const old = String(args.session);
+        if (this.refuseRestart && (this.refuseRestartOf === null || this.refuseRestartOf.includes(old))) throw new Error(this.refuseRestart);
         // Without a tab, the session the core still lists (an agent's that exited), at the end.
         const listed = this.sessions.some((s) => s.session === old);
         if (!this.layout.includes(old) && !listed) throw new Error(`restart: no tab of ${old} is kept`);
