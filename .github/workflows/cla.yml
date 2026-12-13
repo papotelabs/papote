@@ -1,7 +1,7 @@
 # Contributor License Agreement check (CLA.md), by CLA Assistant Lite: a pull request from someone
 # who has not signed is marked failing until they comment the sentence the bot asks for. The
-# signatures are stored in signatures/cla.json on the cla-signatures branch, which the action
-# creates; leave that branch unprotected so it can write to it.
+# signatures are stored in signatures/cla.json on the cla-signatures branch. The action creates the
+# file but not the branch, which must exist; leave it unprotected so the action can write to it.
 name: CLA
 
 on:
