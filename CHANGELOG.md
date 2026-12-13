@@ -6,6 +6,21 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-13
+
+### Changed
+
+- After a server restart, the Terminal tabs it ended start again by themselves, once, each in its place with its profile, folder and name. Only a tab whose restart is refused stays shown ended, with Restart and Close, and says why.
+- A plugin whose start times out names the step it was waiting on ("it did not answer initialize in time"), whatever the machine's load.
+- Papote's Docker image and the Security plugin's scanners image take in Debian's latest security fixes when they are built.
+- The 16 bundled plugins are rebuilt for Papote 0.1.12: Browser 0.1.10, Claude 0.1.10, Dashboard 0.1.12, Diagrams 0.1.10, Docker 0.0.11, Files 0.14.1, Git 0.2.7, Mockups 0.1.10, Monitor 0.1.9, Runner 0.1.8, Rust 0.0.11, Screenshot 1.0.10, Security 0.0.11, Terminal 0.1.9, TypeScript 0.0.11 and Wiki 0.3.10.
+
+### Fixed
+
+- On Windows, two Wiki writes at once could fail with "Access is denied" while the first one released the wiki's lock; the second now waits for it.
+- Several callers asking for the Claude status at once no longer run Claude Code's `/usage` twice.
+- The Browser engine's channel refuses messages as soon as a stop answers, rather than a moment later.
+
 ## [0.1.11] - 2026-12-12
 
 ### Added
