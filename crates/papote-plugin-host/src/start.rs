@@ -395,6 +395,9 @@ impl Inner {
             rx,
             copy,
         ));
+        // The step the start is on, for the time-out's message: the call's own time-out and the
+        // start's end at about the same moment, and either may be seen first.
+        let step = std::sync::Mutex::new("initialize");
         let started = async {
             let settings = self.settings_of(&slot.ws, &slot.manifest).settings.values;
             let mut params = initialize_params(&self.version, &settings);
@@ -404,6 +407,7 @@ impl Inner {
                 .call("initialize", params, self.timeouts.start)
                 .await?;
             client.notify("notifications/initialized", json!({}));
+            *step.lock().unwrap_or_else(|p| p.into_inner()) = "tools/list";
             let ask = |params| client.call("tools/list", params, self.timeouts.start);
             let listed = crate::tool_pages::list_tools(id, ask).await?;
             for fault in &listed.faults {
@@ -414,7 +418,13 @@ impl Inner {
         match tokio::time::timeout(self.timeouts.start, started).await {
             Ok(Ok(tools)) => Ok((client, tools)),
             Ok(Err(e)) => Err(start_failure(&client, &e.to_string())),
-            Err(_) => Err(start_failure(&client, "it did not start in time")),
+            Err(_) => {
+                let step = *step.lock().unwrap_or_else(|p| p.into_inner());
+                Err(start_failure(
+                    &client,
+                    &format!("it did not answer {step} in time"),
+                ))
+            }
         }
     }
 }

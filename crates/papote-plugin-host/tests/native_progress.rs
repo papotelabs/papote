@@ -217,6 +217,12 @@ async fn only_a_views_call_that_asks_for_progress_carries_a_token() {
 #[tokio::test]
 async fn a_views_call_that_did_not_ask_keeps_the_fixed_timeout_whatever_it_reports() {
     let w = world(Duration::from_millis(1_500), Duration::from_secs(600));
+    // Started first: the process's own start (seconds on a loaded runner) is not the call's.
+    let warm = w
+        .host
+        .call_handler(&ws(), "waiter", "meta", json!({}))
+        .await;
+    assert_eq!(warm.unwrap(), Value::Null);
     let started = Instant::now();
     let ended = w
         .host
