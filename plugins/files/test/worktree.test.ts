@@ -157,7 +157,7 @@ describe("when the worktree changes", () => {
   it("gives a row's Copy path and link the file's path from the workspace folder", async () => {
     await start("fix-x");
     const row = shell.all("ui-list-item").find((n) => n.props.key === "wt.txt");
-    expect(row?.props.menuContext).toMatchObject({ path: "wt.txt", fullPath: ".papote/work/fix-x/wt.txt", link: "file:.papote/work/fix-x/wt.txt" });
+    expect(row?.props.menuContext).toMatchObject({ path: "wt.txt", full_path: ".papote/work/fix-x/wt.txt", link: "file:.papote/work/fix-x/wt.txt" });
   });
 
   it("closes a Rename dialog asked at the root left, which then renames nothing", async () => {

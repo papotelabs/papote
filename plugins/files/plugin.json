@@ -381,7 +381,7 @@
         "place": "files.tree-row",
         "title": "Copy path",
         "icon": "link",
-        "copy": { "fact": "fullPath", "absolute": true },
+        "copy": { "fact": "full_path", "absolute": true },
         "group": "clipboard"
       },
       {
@@ -463,7 +463,7 @@
         "title": "Explain this file",
         "group": "ask",
         "prepared": {
-          "prompt": "Explain what {fullPath} does: its main parts, and how it fits in the project."
+          "prompt": "Explain what {full_path} does: its main parts, and how it fits in the project."
         }
       },
       {

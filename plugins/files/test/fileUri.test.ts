@@ -15,13 +15,13 @@ describe("fileUri", () => {
   });
 
   it("is the link of the open file's menu", () => {
-    expect(fileMenuContext("C#/x.md")).toEqual({ path: "C#/x.md", fullPath: "C#/x.md", link: "file:C%23/x.md" });
+    expect(fileMenuContext("C#/x.md")).toEqual({ path: "C#/x.md", full_path: "C#/x.md", link: "file:C%23/x.md" });
   });
 
   it("names a worktree's file from the workspace folder, its path staying the root's", () => {
     setWorktree("fix-x");
     try {
-      expect(fileMenuContext("src/a.rs")).toEqual({ path: "src/a.rs", fullPath: ".papote/work/fix-x/src/a.rs", link: "file:.papote/work/fix-x/src/a.rs" });
+      expect(fileMenuContext("src/a.rs")).toEqual({ path: "src/a.rs", full_path: ".papote/work/fix-x/src/a.rs", link: "file:.papote/work/fix-x/src/a.rs" });
     } finally {
       setWorktree(null);
     }
