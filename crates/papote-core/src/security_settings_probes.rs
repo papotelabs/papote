@@ -82,11 +82,15 @@ fn inside(
         });
     }
     let mut inside: Vec<Item> = Vec::new();
-    // A level's rows, and the item a `plugin.grant` row gives: its size moves the grant's.
+    // A level's rows, the item a `plugin.grant` row gives (its size moves the grant's), and the
+    // tool a `tool.add` row adds (adding is sized as calling it).
     let named = levels.iter().flat_map(|(_, l)| {
         l.rules.iter().flat_map(|r| {
             let inner = r.item.grant_parts().and_then(|(_, inner)| inner.cloned());
-            std::iter::once(r.item.clone()).chain(inner)
+            let added = (r.item.kind() == Kind::ToolAdd)
+                .then(|| Item::with_kind(Kind::Tool, r.item.target(), HostOs::current()).ok())
+                .flatten();
+            std::iter::once(r.item.clone()).chain(inner).chain(added)
         })
     });
     let tools = declared

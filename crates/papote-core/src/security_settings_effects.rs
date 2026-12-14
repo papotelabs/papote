@@ -14,8 +14,9 @@
 //! after, and only the levels whose answer moves make the line ([`size_lines`]).
 
 use crate::permission_items::{
-    ApprovalLevel, Item, Kind, RiskSizes, Rule, Size, SizeCondition, State,
+    ApprovalLevel, Item, Kind, RiskSizes, Rule, Size, SizeCondition, State, globs_meet, text_covers,
 };
+use crate::permission_tools::grantable;
 use crate::security_settings_probes::{Probe, probes};
 use crate::security_settings_tool::state_word;
 use std::collections::BTreeMap;
@@ -270,7 +271,9 @@ fn overlap_lines(before: &ApprovalLevel, after: &ApprovalLevel) -> Vec<Line> {
 /// the acts it names and the rows of a level inside it, each asked at its own sizes, and the
 /// acts sized after any of those, adding a tool or granting an item ([`probes`]). A glob item
 /// one of the levels names only in part, or another row of the table sizes in part, may be
-/// answered differently beyond what is asked: said as "may widen".
+/// answered differently beyond what is asked: said as "may widen", as are the grants of a
+/// plugin that two of a level's grant rows name by plugin globs neither covering the other
+/// ([`grant_overlaps`]).
 pub fn size_lines(
     before: &RiskSizes,
     after: &RiskSizes,
@@ -345,7 +348,17 @@ pub fn size_lines(
                 ),
             ));
         }
-        if !moves && !named_in_part && !sized_in_part {
+        let shared = grant_overlaps(levels, item);
+        for (a, b) in &shared {
+            lines.push(Line::new(
+                Effect::MayWiden,
+                format!(
+                    "{head}: a plugin both `{a}` and `{b}` name may have its grant answered \
+                     differently; the card does not work out which way"
+                ),
+            ));
+        }
+        if !moves && !named_in_part && !sized_in_part && shared.is_empty() {
             lines.push(Line::new(
                 Effect::Same,
                 format!("{head}; no level answers it differently"),
@@ -365,6 +378,50 @@ fn crossed(table: &RiskSizes, item: &Item) -> bool {
             && !item.covers(&r.item)
             && r.item.may_overlap(item)
     })
+}
+
+/// The pairs of a level's `plugin.grant` rows whose plugin globs share plugins, neither naming
+/// all of the other's (`doc*` and `*ker` both name `docker`), whose items may both be acts of
+/// `item`, and which answer otherwise: the grant probes ask each plugin pattern apart, so
+/// which of the two answers a plugin both name, at the new size, is not worked out.
+fn grant_overlaps(levels: &[(String, ApprovalLevel)], item: &Item) -> Vec<(Item, Item)> {
+    if !grantable(item.kind()) {
+        return Vec::new();
+    }
+    // The plugin pattern and the item given, `None` for any item, of a grant row reaching
+    // `item`'s acts.
+    fn parts<'a>(r: &'a Rule, item: &Item) -> Option<(&'a str, Option<&'a Item>)> {
+        match r.item.grant_parts() {
+            Some((owner, None)) => Some((owner, None)),
+            Some((owner, Some(given))) if given.may_overlap(item) => Some((owner, Some(given))),
+            _ => None,
+        }
+    }
+    let mut pairs = Vec::new();
+    for (_, level) in levels {
+        let rows: Vec<(&Rule, (&str, Option<&Item>))> = level
+            .rules
+            .iter()
+            .filter_map(|r| parts(r, item).map(|p| (r, p)))
+            .collect();
+        for (at, (a, (owner_a, given_a))) in rows.iter().enumerate() {
+            for (b, (owner_b, given_b)) in &rows[at + 1..] {
+                let crossed = globs_meet(owner_a, owner_b)
+                    && !text_covers(owner_a, owner_b)
+                    && !text_covers(owner_b, owner_a);
+                let same_acts = match (given_a, given_b) {
+                    (Some(x), Some(y)) => x.may_overlap(y),
+                    _ => true,
+                };
+                let answers = |r: &Rule| (r.state, r.once_a_turn, r.size);
+                let pair = (a.item.clone(), b.item.clone());
+                if crossed && same_acts && answers(a) != answers(b) && !pairs.contains(&pair) {
+                    pairs.push(pair);
+                }
+            }
+        }
+    }
+    pairs
 }
 
 /// Whether `level` answers the acts of `item` differently at some size: only then can a size
@@ -398,3 +455,7 @@ fn by_effect(levels: &[(String, ApprovalLevel)], probe: &Probe) -> Vec<(Effect, 
 #[cfg(test)]
 #[path = "security_settings_effects_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "security_settings_probes_tests.rs"]
+mod probes_tests;
