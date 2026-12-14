@@ -113,7 +113,8 @@ fn the_add_card_lists_each_request_with_its_size_and_each_tool_with_its_own() {
     assert_eq!(tool("commit"), Size::Medium);
     assert_eq!(tool("status"), Size::Small);
     assert_eq!(tool("finish"), Size::Small);
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tool("create_pull_request"), Size::Large);
+    assert_eq!(tools.len(), 11);
 }
 
 #[test]
@@ -131,12 +132,15 @@ fn what_adding_a_shipped_plugin_grants_is_what_it_granted_before() {
     assert_eq!(m.permissions.files.read, ["${workspace}"]);
     assert_eq!(m.permissions.files.write, ["${workspace}"]);
     assert_eq!(m.permissions.files.cache, ["${data}"]);
-    assert_eq!(m.permissions.network, ["https://github.com"]);
+    assert_eq!(
+        m.permissions.network,
+        ["https://github.com", "https://api.github.com"]
+    );
     assert_eq!(m.permissions.secrets[0].id, "token");
     assert_eq!(m.permissions.secrets[0].label, "Git token");
     let grant = PluginGrant::of(&m, Timestamp(0));
     assert_eq!(grant.permissions, m.permissions);
-    assert_eq!(grant.granted_items().len(), 7);
+    assert_eq!(grant.granted_items().len(), 8);
     // The Rust plugin keeps the tool folders its programs are given.
     let rust = plugins()
         .into_iter()

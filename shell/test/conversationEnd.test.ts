@@ -8,7 +8,7 @@ import type { EndPlan } from "@bindings/EndPlan";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { describe, expect, it } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
-import { endActionOfChoice, endActionsOf, endBlocked, endRefusalText, endValues, pendingEndCard, validEdits } from "../src/state/conversationEnd";
+import { endActionOfChoice, endActionsOf, endBlocked, endRefusalText, endValues, folderEndActions, pendingEndCard, validEdits } from "../src/state/conversationEnd";
 
 const merge = { id: "merge", title: "End and merge into the current branch", icon: "git-merge" };
 const discard = { id: "discard", title: "End and discard", danger: true };
@@ -33,16 +33,24 @@ function card(over: Record<string, unknown> = {}, data: Record<string, unknown> 
 type Confirmation = Extract<Card, { kind: "confirmation" }>;
 
 describe("endActionsOf", () => {
+  const own = { workingFolder: folder, ownWorkingFolder: true };
   it("gives the actions of the plugin that made the folder", () => {
-    expect(endActionsOf({ workingFolder: folder }, plugins({}))).toEqual([merge, discard]);
+    expect(endActionsOf(own, plugins({}))).toEqual([merge, discard]);
   });
   it("gives none without a folder, or once that plugin is gone, removed or fills no more", () => {
     expect(endActionsOf({}, plugins({}))).toEqual([]);
-    expect(endActionsOf({ workingFolder: folder }, undefined)).toEqual([]);
-    expect(endActionsOf({ workingFolder: folder }, plugins(null))).toEqual([]);
-    expect(endActionsOf({ workingFolder: folder }, plugins({ added: null }))).toEqual([]);
-    expect(endActionsOf({ workingFolder: folder }, plugins({ workingFolder: [] }))).toEqual([]);
-    expect(endActionsOf({ workingFolder: { ...folder, plugin: "other" } }, plugins({}))).toEqual([]);
+    expect(endActionsOf({ ownWorkingFolder: true }, plugins({}))).toEqual([]);
+    expect(endActionsOf(own, undefined)).toEqual([]);
+    expect(endActionsOf(own, plugins(null))).toEqual([]);
+    expect(endActionsOf(own, plugins({ added: null }))).toEqual([]);
+    expect(endActionsOf(own, plugins({ workingFolder: [] }))).toEqual([]);
+    expect(endActionsOf({ ...own, workingFolder: { ...folder, plugin: "other" } }, plugins({}))).toEqual([]);
+  });
+  it("gives none for a folder the conversation does not own, whose filler still declares them", () => {
+    // Prepared by an agent in its caller's folder, or proposed in one: `ownWorkingFolder` false or absent.
+    expect(endActionsOf({ workingFolder: folder }, plugins({}))).toEqual([]);
+    expect(endActionsOf({ workingFolder: folder, ownWorkingFolder: false }, plugins({}))).toEqual([]);
+    expect(folderEndActions({ workingFolder: folder }, plugins({}))).toEqual([merge, discard]);
   });
 });
 

@@ -7,6 +7,7 @@ import type { ConversationState } from "./ConversationState";
 import type { Effort } from "./Effort";
 import type { OutsideSession } from "./OutsideSession";
 import type { PluginId } from "./PluginId";
+import type { PreparedBy } from "./PreparedBy";
 import type { Timestamp } from "./Timestamp";
 import type { ToolChange } from "./ToolChange";
 import type { WorkingFolder } from "./WorkingFolder";
@@ -147,6 +148,12 @@ workingFolder?: WorkingFolder,
  * rows written before it existed load none.
  */
 proposedBy?: PluginId, 
+/**
+ * The agent that prepared it (`papote.call_agent` in mode `new`), with the task unsent in
+ * its composer: the shell shows it for review. Kept once the task is sent. Absent for any
+ * other conversation; rows written before it existed load none.
+ */
+preparedBy?: PreparedBy, 
 /**
  * The automation it is a run of (wiki: Automated notes › A run): a **hidden**
  * conversation, holding one unattended turn. It is in no list (the `conversations` and

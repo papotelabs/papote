@@ -385,3 +385,24 @@ export const PROPOSED_NOTE = "mbe-2 rounded-md border border-border bg-surface-2
 /** What the preset's setup asked for and the workspace lacked: above the composer's box. */
 export const PREPARED_NOTE = "mbe-2 flex items-start gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs text-muted";
 export const PREPARED_NOTE_LINES = "m-0 flex min-inline-0 flex-1 flex-col gap-1 p-0 list-none [overflow-wrap:anywhere]";
+
+/* ---------- The review of a conversation an agent prepared (ReviewPanel.tsx) ---------- */
+
+/** The messages' region while the review stands in its place: out of the layout, still in the page, so its scroll following stays attached. */
+export const MESSAGES_AWAY = "hidden";
+/** The panel: the conversation's body under its head, scrolled when the task is long. */
+export const REVIEW = "flex min-block-0 flex-1 flex-col gap-3 overflow-auto p-4 @max-[26rem]/dock:p-3";
+export const REVIEW_TITLE = "m-0 text-md font-semibold";
+export const REVIEW_LEAD = "m-0 text-sm text-muted [overflow-wrap:anywhere]";
+/** Runs with, Approval, Works in: a name and its value a row; in a narrow panel the value goes under its name. */
+export const REVIEW_FACTS = cx(
+  "m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm",
+  "[&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted",
+  "[&_dd]:m-0 [&_dd]:flex [&_dd]:min-inline-0 [&_dd]:flex-wrap [&_dd]:items-center [&_dd]:gap-2 [&_dd]:[overflow-wrap:anywhere]",
+  "@max-[26rem]/dock:grid-cols-1 @max-[26rem]/dock:gap-y-1 @max-[26rem]/dock:[&_dd]:mbe-1",
+);
+export const REVIEW_FORM = "flex flex-col gap-2";
+/** The task's box: many rows, resized by its corner, never narrower than the panel. */
+export const REVIEW_TASK = "min-block-[8rem] inline-full resize-y";
+/** The hint, then Send at the end, also when the row wraps. */
+export const REVIEW_TOOLS = "flex flex-wrap items-center gap-2 [&>.ui-button]:ms-auto";

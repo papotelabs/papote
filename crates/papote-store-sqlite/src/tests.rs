@@ -4,7 +4,7 @@ use super::SqliteStore;
 use papote_core::agent_default::AgentDefault;
 use papote_core::card::{Card, CardBody, CardStatus, TurnFailedData, TurnFailedReason};
 use papote_core::conversation::{
-    Conversation, ConversationState, Turn, TurnStatus, Workspace, WorkspaceSettings,
+    Conversation, ConversationState, PreparedBy, Turn, TurnStatus, Workspace, WorkspaceSettings,
 };
 use papote_core::feedback::{Feedback, Rating};
 use papote_core::ids::{CardId, ConversationId, MessageId, RunId, WorkspaceSlug};
@@ -46,6 +46,7 @@ pub(crate) fn records() -> ChangeSet {
         own_working_folder: false,
         working_folder: None,
         proposed_by: None,
+        prepared_by: None,
         automation: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(2),
@@ -228,6 +229,36 @@ async fn round_trips_every_record() {
     let changes = records();
     store.commit(changes.clone()).await.unwrap();
     check_reads(&store, &changes).await;
+}
+
+#[tokio::test]
+async fn who_prepared_a_conversation_is_kept_in_its_row() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let mut changes = records();
+    changes.conversations[0].prepared_by = Some(PreparedBy {
+        conversation: ConversationId::parse(&format!("c_{}", id(9))).unwrap(),
+        agent: "assistant".into(),
+        shared_folder: true,
+    });
+    store.commit(changes.clone()).await.unwrap();
+    let conv = &changes.conversations[0];
+    assert_eq!(
+        store.conversation(&conv.id).await.unwrap().as_ref(),
+        Some(conv)
+    );
+    // The record is the JSON `body`: a row written before the field existed loads none.
+    store
+        .conn
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE conversations SET body = json_remove(body, '$.preparedBy') WHERE id = ?1",
+            [conv.id.as_str()],
+        )
+        .unwrap();
+    let old = store.conversation(&conv.id).await.unwrap().unwrap();
+    assert_eq!(old.prepared_by, None);
+    assert_eq!(old.title, conv.title);
 }
 
 #[tokio::test]

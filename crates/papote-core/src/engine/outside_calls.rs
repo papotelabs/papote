@@ -7,6 +7,7 @@ use super::outside::{Segment, SegmentEnd};
 use super::signal::Flag;
 use super::tools::{CallEnd, PendingCall};
 use super::{Engine, EngineError};
+use crate::conversation::Conversation;
 use crate::ids::ToolCallId;
 use crate::link::text::mark_result;
 use crate::message::{Block, Message, Role, ToolImage};
@@ -73,17 +74,22 @@ impl Engine {
         }
     }
 
-    /// The folder the agent runs in: the workspace's, when it has one.
+    /// The folder the agent runs in: the conversation's working folder (its own, or the one it
+    /// shares with the conversation that prepared it), else the workspace's, when it has one.
     pub(super) async fn folder_of(&self, run: &Run) -> Result<Option<String>, EngineError> {
-        let Some(slug) = &run.conv.workspace else {
-            return Ok(None);
-        };
+        self.outside_folder_of(&run.conv).await
+    }
+
+    /// [`Self::folder_of`] for a conversation outside a turn (a native compaction): the same
+    /// folder, so the agent finds its session where the turns left it.
+    pub(super) async fn outside_folder_of(
+        &self,
+        conv: &Conversation,
+    ) -> Result<Option<String>, EngineError> {
         Ok(self
-            .ports
-            .store
-            .workspace(slug)
+            .working_folder_of(conv)
             .await?
-            .and_then(|w| w.folder))
+            .map(|p| p.to_string_lossy().into_owned()))
     }
 
     /// Runs the call the agent asked for and sends it the result, unless the turn must stop

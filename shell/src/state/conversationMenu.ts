@@ -7,6 +7,7 @@ import type { ConversationState } from "@bindings/ConversationState";
 import type { EndAction } from "@bindings/EndAction";
 import { renameWhy } from "./conversationRename";
 import { learnWhy } from "./learnOffers";
+import { sharedFolderEndDetail } from "./sharedFolder";
 
 /** Where the menu opens: the panel's workspace (null on Home), and whether Home's full view shows. */
 export interface MenuPlace {
@@ -23,6 +24,11 @@ export interface StateOffer {
   /** The state `conversation.setState` is given. */
   to: Exclude<ConversationState, "working" | "needs-you">;
   why: string | null;
+  /**
+   * Under an item that can be chosen, what it leaves as is: End conversation in a folder the
+   * conversation does not own says the folder stays with its owner (state/sharedFolder.ts).
+   */
+  detail?: string;
 }
 
 export interface ConversationOffers {
@@ -92,15 +98,17 @@ export function endsNow(state: ConversationState): boolean {
 /**
  * `ends`: the end actions of the conversation's folder filler (state/conversationEnd.ts's
  * `endActionsOf`). On the person's turn or once done they replace End conversation; while a turn
- * runs or a card waits, the one disabled End stays.
+ * runs or a card waits, the one disabled End stays. A conversation that works in a folder it does
+ * not own has no end actions (`endActionsOf` gives none): its End conversation says the folder stays.
  */
 export function conversationOffers(
-  conversation: Pick<Conversation, "workspace" | "state"> & Partial<Pick<Conversation, "messageCount">>,
+  conversation: Pick<Conversation, "workspace" | "state"> & Partial<Pick<Conversation, "messageCount" | "workingFolder" | "ownWorkingFolder" | "preparedBy">>,
   place: MenuPlace,
   ends: readonly EndAction[] = [],
 ): ConversationOffers {
   const replaced = ends.length > 0 && endsNow(conversation.state);
-  const states = stateOffers(conversation.state);
+  const kept = sharedFolderEndDetail(conversation);
+  const states = stateOffers(conversation.state).map((s) => (kept !== null && s.action === "ended" && s.why === null ? { ...s, detail: kept } : s));
   return {
     fullView: place.frame === null && !place.full,
     move: conversation.workspace === null,

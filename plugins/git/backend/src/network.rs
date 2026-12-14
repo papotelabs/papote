@@ -121,7 +121,11 @@ pub fn failed(command: &str, output: &RunOutput, remote: &str) -> Value {
             reason = "rejected";
             sentence = "the remote has commits this branch does not: fetch and bring them in (merge or rebase) first; Git never forces a push";
         } else if sentence == "git failed" {
-            sentence = if command == "push" { "git push failed" } else { "git fetch failed" };
+            sentence = match command {
+                "push" => "git push failed",
+                "fetch" => "git fetch failed",
+                _ => "git could not read the remote's branches",
+            };
         }
     }
     let mut answer = refusal(reason, format!("{sentence}. {message}"));

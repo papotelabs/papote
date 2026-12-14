@@ -376,8 +376,13 @@ fn the_manifest_lists_the_tools_confirms_the_writes_and_declares_the_token_and_s
     assert_eq!(described, crate::tools::NAMES);
     // The sizes: the writes ask under the default level (medium or large), the reads never.
     let sized: Vec<&str> = tools.iter().filter(|(_, t)| t.get("size").is_some()).map(|(n, _)| n.as_str()).collect();
-    assert_eq!(sized, ["commit", "push", "stage", "unstage"]);
-    assert_eq!(tools["push"]["size"], "large");
+    assert_eq!(sized, ["commit", "create_pull_request", "push", "stage", "unstage"]);
+    for tool in ["push", "create_pull_request"] {
+        assert_eq!(tools[tool]["size"], "large", "{tool}");
+    }
+    // GitHub's API is its own origin, beside the one git itself reaches.
+    let network: Vec<&str> = manifest["permissions"].as_array().unwrap().iter().filter_map(Value::as_str).filter(|p| p.starts_with("network:")).collect();
+    assert_eq!(network, ["network:https://github.com", "network:https://api.github.com"]);
     for tool in ["stage", "unstage", "commit"] {
         assert_eq!(tools[tool]["size"], "medium", "{tool}");
     }

@@ -32,6 +32,9 @@ import { AgentChip } from "./AgentChip";
 import { RunAgent, RunBanner } from "./AutomatedRun";
 import { WorkingFolderChip } from "./WorkingFolderChip";
 import { Composer } from "./Composer";
+import { ReviewPanel } from "./ReviewPanel";
+import { preparedReview } from "./suggestion";
+import { sharedFolderNote } from "../../state/sharedFolder";
 import { ConversationMenu } from "./ConversationMenu";
 import { StateChip } from "./Dock";
 import { LinkScopeProvider } from "../links/LinkScope";
@@ -260,6 +263,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   }));
 
   const asker = createMemo(() => agentLabel(conv().agent, choices.options?.agents));
+  /** The review of what an agent prepared, while its task is unsent (ReviewPanel.tsx). */
+  const review = () => preparedReview(conv());
 
   return (
     <section class={L.CV} id="cv-open" aria-label={titleOrUntitled(conv().title)} data-conversation={conv().id}>
@@ -279,7 +284,11 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
               plan={plan()}
               onChoose={(choice) => chooseFor(conv().id, choice)}
             />
-            <Show when={conv().workingFolder}>{(folder) => <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} workspace={conv().workspace} />}</Show>
+            <Show when={conv().workingFolder}>
+              {(folder) => (
+                <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} workspace={conv().workspace} note={sharedFolderNote(conv())} />
+              )}
+            </Show>
           </Show>
         }
         meta={<><CostAndContext conversation={conv()} /><TagList tags={conv().tags} /></>}
@@ -311,7 +320,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         tokens={conv().contextTokens}
         messages={
       <Replaceable id="conversation.transcript">
-      <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0">
+      <div class={review() ? L.MESSAGES_AWAY : L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0">
         <Show when={items().length === 0 && !run()}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
         </Show>
@@ -374,10 +383,15 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
       </Replaceable>
         }
         composer={
+      // A hidden automated run is read only: no composer. An agent prepared it and its task is
+      // unsent: the review stands in the messages' and the composer's place.
       <Show when={!run()}>
-        <Replaceable id="conversation.composer">
-          <Composer conversation={conv()} onBack={props.onBack} />
-        </Replaceable>
+        <Show
+          when={review()}
+          fallback={<Replaceable id="conversation.composer"><Composer conversation={conv()} onBack={props.onBack} /></Replaceable>}
+        >
+          {(r) => <ReviewPanel conversation={conv()} review={r()} frame={props.frame?.slug ?? null} workspaceFolder={home()?.folder ?? null} />}
+        </Show>
       </Show>
         }
       />
