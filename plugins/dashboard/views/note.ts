@@ -164,6 +164,12 @@ export class NoteBody {
 
   private async save(error: ReturnType<typeof text>): Promise<void> {
     const w = this.host.w;
+    // Automated since this editor opened (a form's save that ended late): its text would not be
+    // shown. Nothing is saved, and the draft stays for the person to keep elsewhere.
+    if (automationOf(this.panel.config) !== null) {
+      send(setText(error, w.t("noteAutomatedSince")));
+      return;
+    }
     const config = { ...this.panel.config, text: this.draft.text };
     const max = this.host.data.limits.maxConfigKB;
     const bytes = configBytes(config);

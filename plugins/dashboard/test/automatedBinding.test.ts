@@ -120,6 +120,13 @@ describe("late answers", () => {
     // Still the text editor, with what was typed in it.
     expect(shell.all("ui-text-area", { label: "Text, in Markdown" })).toHaveLength(1);
     expect(shell.all("ui-text-area", { label: "Prompt" })).toHaveLength(0);
+    // The note is automated now: its Save keeps the draft and writes no text it would not show.
+    const saves = shell.calls.filter((c) => c.handler === "dashboard.save").length;
+    await press(button("Save"));
+    expect(cell()).toContain("Not saved: this note was automated since you opened it");
+    expect(shell.calls.filter((c) => c.handler === "dashboard.save").length).toBe(saves);
+    expect(backend.dashboards[0]?.panels[0]?.config).not.toHaveProperty("text");
+    expect(shell.all("ui-text-area", { label: "Text, in Markdown" })).toHaveLength(1);
   });
 
   it("a dashboard no longer shown stops following its notes' states and outputs", async () => {

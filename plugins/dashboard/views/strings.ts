@@ -144,6 +144,7 @@ const EN = {
   timeBad: "Not saved: the time is written HH:MM, from 00:00 to 23:59.",
   automationTooLarge: "Not saved: the settings are {size}, and a panel keeps {max} at most. Shorten the prompt, or raise the limit in the Dashboard's settings.",
   savedNotApproved: "Saved, but not approved in the same press. Press Run here to run it on this computer.",
+  noteAutomatedSince: "Not saved: this note was automated since you opened it, so its text would not be shown. Copy your text, then press Cancel.",
   wordChecking: "Checking",
   wordNever: "Never run",
   wordRunning: "Running",
