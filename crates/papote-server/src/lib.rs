@@ -42,6 +42,7 @@ mod install_pending;
 mod install_rpc;
 pub mod installed_methods;
 mod keys_methods;
+mod late_app;
 mod learn_methods;
 mod levels_methods;
 pub mod local_sources;
@@ -301,10 +302,7 @@ pub fn app(
         sink: hub.clone(),
         clock: clock.clone(),
     });
-    let late_folders = Arc::new(folder_sources::LateFolderSources::default());
-    // Papote's own settings are changed by the two tools as by `experimental.set`,
-    // `providers.set*` and `general.set`, over the app too.
-    let late_settings = Arc::new(global_settings::LateGlobalSettings::default());
+    let late = late_app::LateApp::default();
     // The workspaces' agent files, and the agent files of the plugins the host reads from a
     // folder of a workspace: a lesson may edit those at their source.
     let agent_files = Arc::new(agent_files::DiskAgentFiles::new(host.clone()));
@@ -352,10 +350,12 @@ pub fn app(
         stores.general.clone(),
         stores.git.clone(),
     )))
-    // `papote.add_plugin_source` adds a local folder source as `plugin.sourceAdd` does, over
-    // the app, bound below once it exists.
-    .with_folder_sources(late_folders.clone())
-    .with_global_settings(late_settings.clone());
+    // `papote.add_plugin_source` adds a local folder source as `plugin.sourceAdd` does, the
+    // global settings tools change Papote's own settings, and a turn `papote.send_message`
+    // starts is spawned, over the app, bound below once it exists.
+    .with_folder_sources(late.folders.clone())
+    .with_global_settings(late.settings.clone())
+    .with_turn_starter(late.turns.clone());
     let engine = match commands {
         Some(ports) => engine.with_commands(ports),
         None => engine,
@@ -395,8 +395,7 @@ pub fn app(
         window_console,
         watches: Default::default(),
     });
-    late_folders.bind(&app);
-    late_settings.bind(&app);
+    late.bind(&app);
     if let Some(sources) = &app.sources {
         auto_updates::start(Arc::downgrade(&app), sources.auto.clone());
     }

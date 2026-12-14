@@ -4,6 +4,9 @@
 // scrolled to goes as `scroll` to a view that listens, and its `scrollTo` prop goes back there.
 // With `wikiLinks`, `[[target]]` links are chips resolved through `shell.link`, a target with no
 // scheme through the first scheme the view's plugin owns; one followed is reported as `link { href }`.
+// The text is the plugin's, so a code block's copy button is a write of the plugin's, as a
+// `ui-code-block`'s (RemoteCopy.tsx): drawn only while its grant holds `clipboard.write`, and
+// written through that grant.
 
 import type { MarkdownLinkPayload, MarkdownScroll } from "@papote/plugin";
 import { MAX_PATH_PROP } from "../../plugins/components";
@@ -11,6 +14,7 @@ import { pluginScheme } from "../../state/wikiLinks";
 import { useLinkScope } from "../links/LinkChip";
 import { Markdown } from "../lib/Markdown";
 import { markdownScrollToOf } from "../lib/markdownScroll";
+import { useGrantCodeCopy } from "./RemoteCopy";
 import { bind, type Part } from "./remoteCtx";
 
 /** A `path` prop as text within the file selectors' cap; none otherwise. */
@@ -21,6 +25,8 @@ function documentPath(value: unknown): string | undefined {
 export const RemoteMarkdown: Part = (props) => {
   const scope = useLinkScope();
   const sendLink = (payload: MarkdownLinkPayload) => { props.ctx.rt.event(props.node.id, "link", payload); };
+  // Read where the button is drawn: none while the grant lacks `clipboard.write`; its press checks the grant again.
+  const copyCode = useGrantCodeCopy(() => props.ctx);
   return (
     <Markdown
       ref={(el) => { bind(el, props.node.id, props.ctx); }}
@@ -39,6 +45,7 @@ export const RemoteMarkdown: Part = (props) => {
         : undefined}
       onLink={(link) => { sendLink(link); }}
       onWikiLink={(href) => { sendLink({ href }); }}
+      copyCode={copyCode()}
     />
   );
 };

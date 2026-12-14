@@ -7,10 +7,14 @@ import type { WorkingFolder } from "@bindings/WorkingFolder";
 import { Show, createSignal } from "solid-js";
 import { cvt } from "../../state/conversationStrings";
 import { Chip, Code, Popover } from "../lib";
+import { useGrantCodeCopy } from "../plugins/RemoteCopy";
 import { MarkdownView } from "../settings/MarkdownView";
 
-export function WorkingFolderChip(props: { folder: WorkingFolder; panelId: string }) {
+/** `workspace`: the conversation's, where the filler's grant lets the code of its details be copied. */
+export function WorkingFolderChip(props: { folder: WorkingFolder; panelId: string; workspace: string | null }) {
   const [open, setOpen] = createSignal(false);
+  // The filler plugin wrote the details: copied only through its grant.
+  const copyCode = useGrantCodeCopy(() => ({ workspace: props.workspace, plugin: props.folder.plugin }));
   const [chip, setChip] = createSignal<HTMLElement>();
   return (
     <>
@@ -31,7 +35,7 @@ export function WorkingFolderChip(props: { folder: WorkingFolder; panelId: strin
             when={props.folder.details}
             fallback={<p class="m-0">{cvt("folderChip.folder")} <Code>{props.folder.path}</Code></p>}
           >
-            {(details) => <MarkdownView text={details()} plugin={props.folder.plugin} look="notes" />}
+            {(details) => <MarkdownView text={details()} plugin={props.folder.plugin} look="notes" copyCode={copyCode()} />}
           </Show>
         </div>
       </Popover>

@@ -106,10 +106,12 @@ const LARGE_PROGRAMS: [&str; 24] = [
 
 /// The core tools Papote sizes (wiki: Permissions and approval levels › 11): a core tool has no
 /// declared size and is small unless a row says otherwise. Reading other conversations is
-/// medium; the tools that change settings, plugins, links or workspaces are large, so adding
-/// one to a conversation always asks (the locked row `tool.add:*` · large).
-const CORE_TOOL_SIZES: [(&str, Size); 12] = [
+/// medium; the tools that change settings, plugins, links or workspaces, and the one that
+/// sends a message into another conversation, are large, so adding one to a conversation
+/// always asks (the locked row `tool.add:*` · large).
+const CORE_TOOL_SIZES: [(&str, Size); 13] = [
     ("read_conversation", Size::Medium),
+    ("send_message", Size::Large),
     ("set_settings", Size::Large),
     ("set_agent_defaults", Size::Large),
     ("set_global_settings", Size::Large),

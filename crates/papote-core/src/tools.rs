@@ -243,8 +243,13 @@ pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
 
 /// The core's tools offered only where the agent's file or the conversation names them, never
 /// through a glob (`papote.*`, or no `tools` at all): reading another conversation is the
-/// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`).
-pub const BY_NAME_ONLY: &[&str] = &[crate::learn::READ_CONVERSATION];
+/// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`), and so
+/// is sending a message into one ([`crate::send_message`]). A called agent has one only when
+/// its caller has it too ([`crate::agent_file::ToolFilter::names`]).
+pub const BY_NAME_ONLY: &[&str] = &[
+    crate::learn::READ_CONVERSATION,
+    crate::send_message::SEND_MESSAGE,
+];
 
 /// The core's tools an agent is offered wherever it may call `papote.propose_plugin`
 /// ([`offered_to`]).

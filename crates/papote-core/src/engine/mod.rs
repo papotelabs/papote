@@ -12,6 +12,7 @@ mod answer;
 mod attachments;
 mod auto_title;
 mod bell;
+mod beside;
 mod call_agent;
 mod call_answer;
 mod call_card;
@@ -79,6 +80,7 @@ mod search_plugins;
 mod secret_reveal;
 mod security_settings_tool;
 mod send;
+mod send_message;
 mod settings;
 mod settings_claude;
 mod settings_command;
@@ -269,6 +271,9 @@ pub struct Engine {
     /// The secrets' names and the removal of a value, for the two security settings tools
     /// ([`Engine::with_secret_names`]); `None`: their `secrets` section is not available.
     secret_names: Option<Arc<dyn crate::security_settings::SecretNames>>,
+    /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
+    /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
+    turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
 }
 
 impl Engine {
@@ -323,6 +328,7 @@ impl Engine {
             asks: Default::default(),
             global_settings: Arc::new(crate::global_settings::NoGlobalSettings),
             secret_names: None,
+            turn_starter: None,
         }
     }
 

@@ -1,4 +1,5 @@
 use super::{CannedRg, NoRg, RealRg, Ws};
+use crate::pattern::SEARCHED_PLAIN as PLAIN;
 use crate::workspace::version_of;
 use serde_json::{Value, json};
 
@@ -84,6 +85,111 @@ fn names_lists_files_by_path() {
         ws.err("search", json!({ "query": "a", "names": true, "path": "src/a.rs" }))
             .contains("not one file")
     );
+}
+
+#[test]
+fn a_plain_query_that_reads_as_a_pattern_and_finds_nothing_says_so() {
+    let mut ws = tree();
+    // A folder, a glob or no path; one file; names.
+    let v = search(&mut ws, json!({ "query": "restart|other" }));
+    assert_eq!((&v["matches"], &v["files"]), (&json!(0), &json!([])), "what is searched does not change");
+    assert_eq!(v["note"], format!("0 files; {PLAIN}"));
+    let v = search(&mut ws, json!({ "query": "restart|other", "path": "src/*.rs", "lines": true }));
+    assert_eq!(v["note"], format!("0 files; {PLAIN}"));
+    let v = search(&mut ws, json!({ "query": "restart|other", "path": "src/a.rs" }));
+    assert_eq!((&v["total"], &v["note"]), (&json!(0), &json!(format!("0 matches; {PLAIN}"))));
+    let v = search(&mut ws, json!({ "query": "a\\.rs|b\\.rs", "names": true }));
+    assert_eq!((&v["count"], &v["note"]), (&json!(0), &json!(format!("0 files; {PLAIN}"))));
+    // With rg too.
+    let (text, _) = ws.call_with("search", json!({ "query": "restart|other" }), CannedRg::new(vec![]));
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!((&v["searchedWith"], &v["note"]), (&json!("rg"), &json!(format!("0 files; {PLAIN}"))));
+    // The same queries as patterns find, and say nothing of it.
+    let v = search(&mut ws, json!({ "query": "restart|other", "regex": true }));
+    assert_eq!((&v["matches"], &v["note"]), (&json!(4), &json!("4 matching lines in 3 files")));
+    let v = search(&mut ws, json!({ "query": "a\\.rs|b\\.rs", "names": true, "regex": true }));
+    assert_eq!(v["files"], json!(["src/a.rs", "src/b.rs"]));
+    assert!(v.get("note").is_none());
+}
+
+#[test]
+fn no_word_about_plain_text_with_matches_with_regex_or_for_plain_words() {
+    let mut ws = Ws::new("search-plain", &[("x.+y.md", b"| a|b |\nfn x() {}\n"), ("b.bin", b"\0a|b")]);
+    let silent = |v: &Value| !v["note"].as_str().unwrap_or_default().contains("plain text");
+    // Matches: the operator was in the text.
+    let v = search(&mut ws, json!({ "query": "a|b" }));
+    assert_eq!(v["note"], "1 matching lines in 1 files");
+    let v = search(&mut ws, json!({ "query": "a|b", "path": "x.+y.md" }));
+    assert_eq!(v["note"], "1 match");
+    let v = search(&mut ws, json!({ "query": "x.+y", "names": true }));
+    assert!(v["files"] == json!(["x.+y.md"]) && v.get("note").is_none(), "{v}");
+    // regex: true and no match.
+    for args in [
+        json!({ "query": "q|z", "regex": true }),
+        json!({ "query": "q|z", "regex": true, "path": "x.+y.md" }),
+        json!({ "query": "q|z", "regex": true, "names": true }),
+    ] {
+        let v = search(&mut ws, args.clone());
+        assert!(silent(&v), "{args}: {v}");
+    }
+    // Plain words and no match.
+    let v = search(&mut ws, json!({ "query": "nothing like it" }));
+    assert_eq!(v["note"], "0 files");
+    let v = search(&mut ws, json!({ "query": "nothing like it", "path": "x.+y.md" }));
+    assert_eq!(v["note"], "0 matches");
+    let v = search(&mut ws, json!({ "query": "nothing", "names": true }));
+    assert_eq!(v["note"], "0 files");
+    // A binary file has no count of matches: nothing to say.
+    let v = search(&mut ws, json!({ "query": "q|z", "path": "b.bin" }));
+    assert!(v["binary"] == true && v.get("note").is_none());
+    // The Files tab's own search has a regex switch and no note line: its answer is unchanged.
+    let v = ws.handler("search.run", json!({ "query": "q|z" })).unwrap();
+    assert_eq!(v["note"], "0 files");
+}
+
+#[test]
+fn which_plain_queries_read_as_a_pattern() {
+    use crate::pattern::reads_as_pattern;
+    for q in [
+        "shiftKey|ctrlKey|metaKey",
+        "ui-tree|ui-list",
+        "(a|b)",
+        "fn .*restart",
+        "x.+y",
+        "\\bword\\b",
+        "\\d+",
+        "foo\\s",
+        "\\w+_tests",
+        "a\\.rs",
+        "call\\(",
+        "^fn",
+        "\\.rs$",
+        "end$",
+    ] {
+        assert!(reads_as_pattern(q), "{q}");
+    }
+    for q in [
+        "",
+        "restart",
+        "fn restart() {}",
+        "a.rs",
+        "Vec<u8>",
+        "x * y",
+        "a[0]",
+        "{ a: 1 }",
+        "C:\\projects\\papote",
+        // A pipe that is no alternation: a closure, an operator, a table, a shell line.
+        "|x|",
+        "|a, b| a + b",
+        "a || b",
+        "| a | b |",
+        "ls | wc",
+        // An operator's character alone.
+        "^",
+        "$",
+    ] {
+        assert!(!reads_as_pattern(q), "{q}");
+    }
 }
 
 #[test]

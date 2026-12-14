@@ -136,6 +136,7 @@ export function EndDialog() {
           {(p) => (
             <>
               <Show when={p().summary.trim() !== ""}>
+                {/* The plugin's end action wrote the summary: no code copy button, as no grant is read here. */}
                 <div data-end-summary=""><MarkdownView text={p().summary} plugin="papote" look="notes" /></div>
               </Show>
               <Show when={p().warnings.length > 0}>

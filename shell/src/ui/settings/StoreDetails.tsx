@@ -13,6 +13,7 @@ import { TOOL_LINK } from "../dock/look";
 import { Glyph } from "../lib";
 import { cx } from "../lib/native";
 import { NMETA } from "../look";
+import { useGrantCodeCopy } from "../plugins/RemoteCopy";
 import { MarkdownView } from "./MarkdownView";
 import { mp, type StoreKey } from "./storeStrings";
 import { MP_CATNOTE, MP_DD, MP_DD_MONO, MP_DL, MP_DL_ROW, MP_DT, MP_LINK, MP_LINKS, MP_SEC, MP_SIDE, MP_WARN } from "./storeLook";
@@ -26,8 +27,11 @@ const LINKS: readonly { key: "homepage" | "repository" | "support"; label: Store
 /**
  * `source`: the Source row's value, for a plugin installed from a file or a source; absent for the
  * local folder's, whose row and note `local` draws. `sourceRows`: the rows its source owns after it.
+ * `workspace`: the page's workspace, where the plugin's grant (if added) lets its notes' code be copied.
  */
-export function DetailsSection(props: { details: PluginDetails; source?: JSX.Element; sourceRows?: JSX.Element; local: boolean }) {
+export function DetailsSection(props: { details: PluginDetails; workspace: string; source?: JSX.Element; sourceRows?: JSX.Element; local: boolean }) {
+  // The plugin's release notes: copied only through its grant here, so none before it is added.
+  const copyCode = useGrantCodeCopy(() => ({ workspace: props.workspace, plugin: props.details.id }));
   const links = createMemo(() =>
     LINKS.map((l) => ({ ...l, href: safeHttpsUrl(props.details[l.key]) })).filter((l): l is typeof l & { href: string } => l.href !== null),
   );
@@ -44,7 +48,7 @@ export function DetailsSection(props: { details: PluginDetails; source?: JSX.Ele
             {(notes) => (
               <div class={MP_DL_ROW} data-part="release-notes">
                 <dt class={MP_DT}>{mp("details.whatsNew", { version: props.details.version })}</dt>
-                <dd class={MP_DD}><MarkdownView text={notes()} plugin={props.details.id} look="notes" /></dd>
+                <dd class={MP_DD}><MarkdownView text={notes()} plugin={props.details.id} look="notes" copyCode={copyCode()} /></dd>
               </div>
             )}
           </Show>

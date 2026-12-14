@@ -13,7 +13,7 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 12);
+    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 13);
     for p in [
         "bash",
         "sh",

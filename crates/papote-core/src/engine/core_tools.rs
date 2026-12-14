@@ -35,6 +35,7 @@ use crate::request_tool::REQUEST_TOOL;
 use crate::restart_plugin::RESTART_PLUGIN;
 use crate::search_plugins::SEARCH_PLUGINS;
 use crate::security_settings_tool::{GET_SECURITY_SETTINGS, SET_SECURITY_SETTINGS};
+use crate::send_message::SEND_MESSAGE;
 use crate::settings_tool::{self, GET_SETTINGS, SET_SETTINGS};
 use crate::show_secret::{
     self, LOCKED, NOT_SET, SHOW_SECRET, SecretRef, UNKNOWN_REFERENCE, parse_show_secret,
@@ -131,7 +132,8 @@ impl Engine {
             | SEARCH_PLUGINS
             | ADD_PLUGIN_SOURCE
             | RELOAD_PLUGIN_SOURCE
-            | RESTART_PLUGIN => match &run.conv.workspace {
+            | RESTART_PLUGIN
+            | SEND_MESSAGE => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
                 Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
             },
@@ -186,6 +188,8 @@ impl Engine {
             RELOAD_PLUGIN_SOURCE => self.reload_plugin_source_tool(run, ws, input).await,
             // Held on the gate's card when the turn's level asks; else restarted at once.
             RESTART_PLUGIN => self.restart_plugin_tool(run, ws, id, input).await,
+            // Always the gate's card, whatever the approval level.
+            SEND_MESSAGE => self.send_message_tool(run, ws, id, input).await,
             _ => failed(format!("unknown tool: {name}")),
         }
     }

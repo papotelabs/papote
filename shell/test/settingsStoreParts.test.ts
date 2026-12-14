@@ -134,13 +134,13 @@ describe("the Details column", () => {
   } as unknown as PluginDetails;
 
   it("says local folders are unsigned only for a plugin from the local folder", () => {
-    const host = mount(() => createComponent(DetailsSection, { details, local: true }));
+    const host = mount(() => createComponent(DetailsSection, { details, workspace: "w1", local: true }));
     expect(host.querySelector('[data-part="local-note"]')).not.toBeNull();
     expect(q(host, '[data-part="source"]').textContent).toContain("unsigned");
   });
 
   it("leaves it out for one installed from a source, whose row says where from", () => {
-    const host = mount(() => createComponent(DetailsSection, { details, local: false, source: "Acme · signed" }));
+    const host = mount(() => createComponent(DetailsSection, { details, workspace: "w1", local: false, source: "Acme · signed" }));
     expect(host.querySelector('[data-part="local-note"]')).toBeNull();
     expect(q(host, '[data-part="source"]').textContent).toContain("Acme · signed");
   });

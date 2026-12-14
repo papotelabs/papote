@@ -202,6 +202,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
         )}
       </Show>
       <Show when={careful() && data().details.trim()}>
+        {/* No code copy: the core may quote a plugin's words here (a tool's description), so who raised the card says not who wrote each block. */}
         <div class={CONFIRM_DETAILS}><MarkdownView text={data().details} plugin="papote" look="notes" /></div>
       </Show>
       <Show when={want()}>
