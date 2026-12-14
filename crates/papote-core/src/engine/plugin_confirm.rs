@@ -10,9 +10,10 @@
 //!   answered or declined and the plugin is told; a **Confirm** of a card with `typeToConfirm`
 //!   must carry that text typed, else `-32602` and the card stays pending; a **Confirm** of a
 //!   card with `choices` must `pick` one it lists, optionally with a dialog's `options`, both
-//!   handed to the plugin. A card with `plans` (an end card) is confirmed only through
-//!   `conversation.end` with the card (`engine/end.rs`), which checks the stored plan and
-//!   marks the end; its Decline still comes here.
+//!   handed to the plugin. A choice that is an end action of the conversation's folder filler,
+//!   on a card that filler's plugin raised, is confirmed only through `conversation.end` with
+//!   the card (`engine/end.rs`), which checks it (against a stored plan, if any) and marks the
+//!   end; the card's other choices and its Decline still come here.
 //! - **The call ends first** (the plugin answered its call, or its process died): the card
 //!   expires and the plugin, if it still waits, is answered `declined` / [`STOPPED`]
 //!   ([`Engine::close_plugin_confirms`]).
@@ -149,12 +150,8 @@ impl Engine {
         };
         let _answering = self.answering(card)?;
         let card = self.card(card).await?;
-        let (wanted, choices, ends) = match &card.body {
-            CardBody::Confirmation(data) => (
-                data.type_to_confirm.clone(),
-                data.choices.clone(),
-                data.plans.is_some(),
-            ),
+        let (wanted, choices) = match &card.body {
+            CardBody::Confirmation(data) => (data.type_to_confirm.clone(), data.choices.clone()),
             _ => return Err(EngineError::Invalid("not a confirmation card".into())),
         };
         if card.status != Some(CardStatus::Pending) {
@@ -162,11 +159,15 @@ impl Engine {
                 "this card was already answered".into(),
             ));
         }
-        // An end card's choices end the conversation: only `conversation.end` with the card
-        // checks them against the stored plans and marks the end. Decline still comes here.
-        if ends && *choice == ConfirmChoice::Confirm {
+        // A choice that is an end action of the folder's filler ends the conversation: only
+        // `conversation.end` with the card checks it (against a stored plan, if any) and marks
+        // the end. Other choices, and Decline, still come here.
+        if *choice == ConfirmChoice::Confirm
+            && let Some(pick) = pick.as_deref()
+            && self.picks_end_action(&card, pick).await?
+        {
             return Err(EngineError::Invalid(
-                "this card ends the conversation: confirm it with conversation.end".into(),
+                "this choice ends the conversation: confirm it with conversation.end".into(),
             ));
         }
         if *choice == ConfirmChoice::AlwaysAllow {

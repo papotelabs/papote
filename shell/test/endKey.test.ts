@@ -51,4 +51,12 @@ describe("the shell key end", () => {
     expect(endRequest()).toBeNull();
     expect(location.search).toBe("?c=c_1");
   });
+
+  it("takes the key out of a bare workspace address too, keeping the conversation, worktree and fragment", async () => {
+    navigate("/w/dev?c=c_1&wt=fix&end=merge#m_1", { exact: true });
+    dispose = render(() => createComponent(EndKey, {}), document.body.appendChild(document.createElement("div")));
+    await flush();
+    expect(endRequest()?.action.id).toBe("merge");
+    expect(location.pathname + location.search + location.hash).toBe("/w/dev?c=c_1&wt=fix#m_1");
+  });
 });

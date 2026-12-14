@@ -168,12 +168,13 @@ fn create_refuses_no_commits_an_operation_and_a_config_that_runs_a_program() {
 }
 
 #[test]
-fn a_record_that_cannot_be_written_removes_the_worktree_again() {
+fn a_record_that_cannot_be_read_refuses_before_anything_is_made() {
     let lab = repo();
     let ws = lab.ws();
+    // A folder where the record is: there, but not readable, unlike a record not there yet.
     std::fs::create_dir_all(lab.path().join("data").join("worktrees.json")).unwrap();
     let (reason, message) = create(&mut plugin(&lab), "c_1", "Fix").unwrap_err();
-    assert_eq!(reason, "failed", "{message}");
+    assert_eq!(reason, "record", "{message}");
     assert_eq!(branches(&ws), "");
     assert!(!ws.join(".papote").join("work").join("fix").exists());
     assert_eq!(sh(&ws, &["worktree", "list", "--porcelain"]).matches("worktree ").count(), 1);
@@ -322,4 +323,17 @@ fn put_file_replaces_the_file_whole_and_leaves_no_temporary_file() {
     assert_eq!(names, ["record.json"]);
     std::fs::create_dir_all(lab.path().join("data").join("folder")).unwrap();
     assert!(crate::host::put_file(&lab.path().join("data").join("folder"), b"x").is_err());
+}
+
+#[test]
+fn a_symbolic_ref_under_the_name_is_taken_and_kept() {
+    let lab = repo();
+    let ws = lab.ws();
+    // Dangling: rev-parse does not see it, and update-ref would follow it to `victim`.
+    sh(&ws, &["symbolic-ref", "refs/heads/papote/fix", "refs/heads/victim"]);
+    let made = create(&mut plugin(&lab), "c_1", "Fix").unwrap();
+    assert_eq!(made["path"], ".papote/work/fix-2");
+    assert_eq!(sh(&ws.join(".papote").join("work").join("fix-2"), &["symbolic-ref", "--short", "HEAD"]), "papote/fix-2");
+    assert_eq!(sh(&ws, &["symbolic-ref", "refs/heads/papote/fix"]), "refs/heads/victim");
+    assert!(!ws.join(".git").join("refs").join("heads").join("victim").exists());
 }

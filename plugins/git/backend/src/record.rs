@@ -23,10 +23,14 @@ pub(crate) fn read_record(git: &Git) -> Map<String, Value> {
     })
 }
 
-/// [`read_record`], but Err when the record is there and is not a JSON object: `create` refuses
-/// then, since a damaged record has lost the slugs it must never hand out again.
+/// [`read_record`], but Err when the record is there and cannot be read or is not a JSON object:
+/// `create` refuses then, since such a record has lost the slugs it must never hand out again.
+/// Only a record that is not there at all is empty.
 pub(crate) fn read_checked(git: &Git) -> Result<Map<String, Value>, ()> {
-    let Some(bytes) = git.host().read(RECORD) else { return Ok(Map::new()) };
+    let Some(bytes) = git.host().read(RECORD) else {
+        // `read` is None for any error: only a missing record is a first one.
+        return if git.host().exists(RECORD) { Err(()) } else { Ok(Map::new()) };
+    };
     let Ok(Value::Object(mut record)) = serde_json::from_slice::<Value>(&bytes) else { return Err(()) };
     record.retain(|slug, entry| is_slug(slug) && entry.is_object());
     Ok(record)

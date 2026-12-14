@@ -314,8 +314,15 @@ fn a_card_without_a_plan_for_the_action_or_not_pending_refuses_the_plan() {
 }
 
 #[test]
-fn a_card_with_plans_confirms_only_through_conversation_end_and_declines_through_card_answer() {
-    let (w, answers) = finishing_asking(false, json!({ "plans": { "merge": merge_plan() } }));
+fn an_end_action_choice_confirms_only_through_conversation_end_and_declines_through_card_answer() {
+    // With a stored plan for `merge`, and without.
+    for extra in [json!({ "plans": { "merge": merge_plan() } }), json!({})] {
+        an_end_action_choice_is_refused_by_card_answer(extra);
+    }
+}
+
+fn an_end_action_choice_is_refused_by_card_answer(extra: Value) {
+    let (w, answers) = finishing_asking(false, extra);
     let (_, results, _) = while_card_waits(&w, |card| {
         let answer = |choice, pick: Option<&str>| CardAnswer::Confirmation {
             choice,
@@ -346,6 +353,30 @@ fn a_card_with_plans_confirms_only_through_conversation_end_and_declines_through
     );
     let conv = w.conversation();
     assert_eq!(conv.state, ConversationState::YourTurn);
+    assert!(conv.working_folder.is_some());
+}
+
+#[test]
+fn a_choice_that_is_no_end_action_is_answered_through_card_answer() {
+    // `keep` is no end action of the filler, `merge` is (with a plan): `keep` is ordinary.
+    let (w, answers) = finishing_asking(false, json!({ "plans": { "merge": merge_plan() } }));
+    let (_, kept, _) = while_card_waits(&w, |card| {
+        let keep = CardAnswer::Confirmation {
+            choice: ConfirmChoice::Confirm,
+            reason: None,
+            typed: None,
+            pick: Some("keep".into()),
+            options: None,
+        };
+        block_on(w.engine.answer_card(card, &keep))
+    });
+    assert_eq!(kept.unwrap(), None);
+    assert_eq!(
+        serde_json::to_value(&*answers.lock().unwrap()).unwrap(),
+        json!([{ "decision": "confirmed", "choice": "keep" }])
+    );
+    let conv = w.conversation();
+    assert_eq!(conv.state, ConversationState::YourTurn, "not ended");
     assert!(conv.working_folder.is_some());
 }
 

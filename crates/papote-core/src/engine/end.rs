@@ -252,6 +252,25 @@ impl Engine {
         ends
     }
 
+    /// Whether `pick`, a choice of the plugin confirmation `card`, is an end action of its
+    /// conversation's folder: the card was raised by the plugin that made the folder, still
+    /// added and declaring `pick` (as [`Engine::end_through_card`] would accept). Such a choice
+    /// is confirmed only through `conversation.end`, which marks the end.
+    pub(super) async fn picks_end_action(
+        &self,
+        card: &Card,
+        pick: &str,
+    ) -> Result<bool, EngineError> {
+        let conv = self.conversation(&card.conversation_id).await?;
+        let folder = match self.end_filler(&conv, pick).await {
+            Ok((_, _, folder)) => folder,
+            Err(EngineError::Invalid(_)) => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        Ok(matches!(&card.body, CardBody::Confirmation(data)
+            if data.plugin.as_ref().is_some_and(|p| p.id == folder.plugin)))
+    }
+
     /// The workspace, the filler and the saved folder of `conv` for `action`: the plugin that
     /// made the folder, still added to the workspace, still filling the slot and declaring
     /// `action`. `Invalid` otherwise.

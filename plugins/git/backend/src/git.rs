@@ -137,6 +137,11 @@ impl<'a> Git<'a> {
         self.deadline = deadline;
     }
 
+    /// What is left of the call's time; None when it has no deadline.
+    pub fn time_left(&self) -> Option<Duration> {
+        self.deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()))
+    }
+
     /// Adds `key=value` to the environment of every later run; only a key of
     /// [`hardening::ENV_ALLOWED`], any other is dropped and logged (a bug, never the repository's).
     pub fn env(&mut self, key: &str, value: &str) {

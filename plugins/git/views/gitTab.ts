@@ -88,6 +88,7 @@ export class GitTab {
     this.loadError = null;
     this.file = null;
     this.conflict.reset();
+    this.history.reset();
     this.render();
     await this.load();
   }

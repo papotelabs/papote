@@ -138,6 +138,20 @@ fn unsaved_edits_of_the_main_checkout_do_not_hold_the_worktrees_file() {
 }
 
 #[test]
+fn a_file_dirty_in_a_root_not_shown_is_not_renamed_from_another() {
+    let mut ws = workspace("wt-dirty-rename");
+    ws.handler("wt.sfix.editor.dirty", json!({ "path": "a.txt", "dirty": true })).unwrap();
+    for from in [".papote/work/fix/a.txt", ".papote/work/fix"] {
+        let why = ws.handler("file.rename", json!({ "from": from, "to": "moved" })).unwrap_err();
+        assert!(why.contains("unsaved edits"), "{why}");
+    }
+    assert_eq!(ws.file(".papote/work/fix/a.txt"), "worktree\n");
+    // A clean file still is.
+    ws.handler("file.rename", json!({ "from": "a.txt", "to": "b.txt" })).unwrap();
+    assert_eq!(ws.file("b.txt"), "main\n");
+}
+
+#[test]
 fn a_worktree_file_dirty_in_its_editor_is_held_when_named_from_the_workspace_folder() {
     let mut ws = workspace("wt-dirty-id");
     ws.handler("wt.sfix.editor.dirty", json!({ "path": "a.txt", "dirty": true })).unwrap();

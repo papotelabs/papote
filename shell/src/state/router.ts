@@ -126,10 +126,11 @@ export function currentSearch(): string {
  * workspace on screen (`/w/<ws>?c=<id>`) keeps the tab shown (`keepTab`), rather than fall back
  * to the first tab: to reach a tab, name it. Between pages framed on the same workspace (its tabs
  * and its Settings pages), the open conversation and the worktree stay (`keepConversationAcross`);
- * `dropWorktree`: a view asked for the main checkout, so `wt` is not put back.
+ * `dropWorktree`: a view asked for the main checkout, so `wt` is not put back. `exact`: `to` is
+ * taken as it is, with none of the above restored (removing a parameter the address carries).
  */
-export function navigate(to: string, options: { replace?: boolean; dropWorktree?: boolean } = {}): void {
-  const target = new URL(keepConversationAcross(keepTab(to, window.location), window.location, options.dropWorktree !== true), window.location.href);
+export function navigate(to: string, options: { replace?: boolean; dropWorktree?: boolean; exact?: boolean } = {}): void {
+  const target = new URL(options.exact === true ? to : keepConversationAcross(keepTab(to, window.location), window.location, options.dropWorktree !== true), window.location.href);
   const now = window.location;
   if (target.pathname === now.pathname && target.search === now.search && target.hash === now.hash) return;
   const url = target.pathname + target.search + target.hash;

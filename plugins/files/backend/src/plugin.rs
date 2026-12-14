@@ -168,7 +168,7 @@ impl Files {
                 self.changed(r)
             }
             "file.rename" => {
-                let r = actions::rename(ws, params);
+                let r = self.refuse_dirty_rename(ws, params).and_then(|()| actions::rename(ws, params));
                 if let Ok(v) = &r {
                     self.proposals
                         .moved(&ws.folder, v["from"].as_str().unwrap_or_default(), v["to"].as_str().unwrap_or_default());
@@ -224,6 +224,25 @@ impl Files {
             out.event("contributors", json!({}));
         }
         result
+    }
+
+    /// `file.rename` of a path holding unsaved edits in a root the Files tab keeps but does not
+    /// show (whose buffer would stay on the old path) is refused. The root shown refuses its own
+    /// dirty files in the view, and its marks follow a rename ([`Proposals::moved`]).
+    fn refuse_dirty_rename(&self, ws: &Workspace, params: &Value) -> Result<(), String> {
+        let Some(from) = params["from"].as_str().and_then(|f| ws.resolve(f).ok()) else {
+            return Ok(()); // `actions::rename` says what is wrong with it.
+        };
+        match self.proposals.dirty_elsewhere(&ws.folder, &from.rel) {
+            Some((folder, path)) => {
+                let shown = if folder.is_empty() { path } else { format!("{folder}/{path}") };
+                Err(format!(
+                    "{shown} has unsaved edits in the Files tab: save or drop them before renaming {}; nothing was renamed",
+                    from.rel
+                ))
+            }
+            None => Ok(()),
+        }
     }
 
     /// After a change of names on disk: the file list and the links on screen are stale.

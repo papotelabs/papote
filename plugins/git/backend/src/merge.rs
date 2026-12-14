@@ -9,17 +9,23 @@
 //! It is refused when it would overwrite the person's uncommitted, untracked or ignored files
 //! (`overwrite`), and when the target moved meanwhile (`target-moved`).
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
 use crate::edit::{self, MAX_MESSAGE};
 use crate::finish::{Facts, Inputs, commit_of, failed, in_folder};
 use crate::finish_end::{Mark, after_commit, commit_first, delete_branch, done, remove_folder, short, update_record};
-use crate::git::{Git, WORKSPACE, failure};
+use crate::git::{Git, Kind, WORKSPACE, failure};
 use crate::limits::{Limits, MergeHow};
 use crate::paths::clip;
 use crate::switch::{MAX_FILES, not_run, refusal};
 use crate::worktree;
 
+/// The least of the call's time the fast-forward starts with.
+const START_MS: u64 = 5_000;
+/// The time moving the files back has, of its own.
+const CLEANUP_MS: u64 = 4_000;
 /// The most conflicted files a refusal's message names; `files` lists up to [`MAX_FILES`].
 const NAMED: usize = 10;
 
@@ -240,21 +246,54 @@ fn fast_forward(git: &mut Git, target: &str, target_tip: &str, commit: &str) -> 
     if !in_the_way.is_empty() {
         return Err(overwrite(in_the_way.into_iter().map(|path| (path, true)).collect()));
     }
-    let output = git.run(&["read-tree", "-m", "-u", target_tip, commit], None).map_err(|m| not_run(git, m))?;
+    // Never started short of time: a read-tree stopped halfway leaves the files half moved.
+    if git.time_left().is_some_and(|left| left < Duration::from_millis(START_MS)) {
+        return Err(refusal("timeout", "too little of the call's time is left to move the workspace folder's files: nothing was changed; try again"));
+    }
+    let output = match git.run(&["read-tree", "-m", "-u", target_tip, commit], None) {
+        Ok(output) => output,
+        Err(message) if git.refused == Some(Kind::Timeout) => return Err(undo(git, target, target_tip, commit, refusal("timeout", message))),
+        Err(message) => return Err(not_run(git, message)),
+    };
     if output.exit_code != Some(0) {
         return Err(read_tree_failed(&output));
     }
-    let moved_meanwhile = on_target(git, target, target_tip).is_err();
     let message = format!("merge {commit}: Fast-forward (Papote)");
     let full = format!("refs/heads/{target}");
-    if moved_meanwhile || !matches!(git.run(&["update-ref", "-m", &message, &full, commit, target_tip], None), Ok(out) if out.exit_code == Some(0)) {
-        // The files back to `target_tip`; the person's own changes stay, as read-tree kept them.
-        if let Err(message) = git.ok(&["read-tree", "-m", "-u", commit, target_tip]) {
-            eprintln!("git: moving the main checkout's files back after {target} moved: {message}");
-        }
-        return Err(moved(target));
+    let refused = match on_target(git, target, target_tip) {
+        Err(refused) => Some(refused),
+        Ok(()) => match git.run(&["update-ref", "-m", &message, &full, commit, target_tip], None) {
+            Ok(output) if output.exit_code == Some(0) => None,
+            Ok(_) => Some(moved(target)),
+            Err(message) => Some(not_run(git, message)),
+        },
+    };
+    match refused {
+        Some(refused) => Err(undo(git, target, target_tip, commit, refused)),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// Moves the main checkout's files back from `commit` to `target_tip` after the fast-forward
+/// could not finish, with its own [`CLEANUP_MS`] (the call's time may be spent): `refused` when
+/// that worked (the person's own changes stay, as read-tree kept them), else `partial`, which
+/// says what state the folder is in and how to put it back.
+fn undo(git: &mut Git, target: &str, target_tip: &str, commit: &str, refused: Value) -> Value {
+    git.set_deadline(Some(crate::git::deadline_in(CLEANUP_MS)));
+    let why = match git.run(&["read-tree", "-m", "-u", commit, target_tip], None) {
+        Ok(output) if output.exit_code == Some(0) => return refused,
+        Ok(output) => failure("read-tree", &output),
+        Err(message) => message,
+    };
+    eprintln!("git: moving the main checkout's files back to {target}: {why}");
+    let said = refused["message"].as_str().unwrap_or_default();
+    refusal(
+        "partial",
+        format!(
+            "{said}. But the workspace folder's files and index could not be moved back ({why}): they may hold the merge's changes, staged, while {target} is still at {}. To put them back, run there: git read-tree -m -u {commit} {target_tip} (your own changes stay)",
+            short(target_tip)
+        ),
+    )
 }
 
 /// Refuses `target-moved` unless the main checkout is on `target` at `target_tip`.
@@ -287,7 +326,8 @@ fn in_the_way(git: &mut Git, from: &str, commit: &str) -> Result<Vec<String>, Va
     for path in added {
         let mut parents = path.match_indices('/').map(|(i, _)| &path[..i]);
         let blocking = parents.find(|p| !deleted.contains(p) && git.host().file_size(&format!("{WORKSPACE}/{p}")).is_some());
-        let hit = if git.host().exists(&format!("{WORKSPACE}/{path}")) { Some(path) } else { blocking };
+        let there = git.host().exists(&format!("{WORKSPACE}/{path}"));
+        let hit = if there && !replaced_folder_is_clean(git, path, &deleted)? { Some(path) } else { blocking };
         if let Some(hit) = hit
             && !found.iter().any(|f| f == hit)
         {
@@ -295,6 +335,19 @@ fn in_the_way(git: &mut Git, from: &str, commit: &str) -> Result<Vec<String>, Va
         }
     }
     Ok(found)
+}
+
+/// Whether `path`, which a file replaces, is a tracked folder the fast-forward deletes and which
+/// holds no untracked or ignored file: read-tree then replaces it with nothing lost (a changed
+/// tracked file in it, read-tree refuses itself).
+fn replaced_folder_is_clean(git: &mut Git, path: &str, deleted: &std::collections::BTreeSet<&str>) -> Result<bool, Value> {
+    let inside = format!("{path}/");
+    if !deleted.iter().any(|d| d.starts_with(&inside)) {
+        return Ok(false);
+    }
+    // No `--exclude-standard`: ignored files are listed too.
+    let out = git.ok(&["ls-files", "-z", "--others", "--", path]).map_err(|m| not_run(git, m))?;
+    Ok(out.is_empty())
 }
 
 /// What a `read-tree -m -u` that refused means: the files it would overwrite, from its standard

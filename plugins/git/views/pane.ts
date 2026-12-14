@@ -57,6 +57,8 @@ class ChangesPane {
   private body: ElementNode<"ui-stack"> | null = null;
   private ui: Ui | null = null;
   private asked = 0;
+  /** Counts the folders looked at: a write started in an earlier one says nothing here. */
+  private folders = 0;
   /** Reads under way: a notice that comes meanwhile is about one of them, and is not followed. */
   reading = 0;
   private filterShown = false;
@@ -99,8 +101,10 @@ class ChangesPane {
   /** Another folder is looked at: drops the old folder's changes, so no control writes there, then reads the new one. */
   async switchFolder(): Promise<void> {
     this.asked += 1;
+    this.folders += 1;
     this.changes = null;
     this.error = null;
+    this.note = null;
     this.render();
     await this.load();
   }
@@ -294,12 +298,15 @@ class ChangesPane {
     this.busy = true;
     this.note = null;
     this.render();
+    const folder = this.folders;
     try {
-      this.note = await run();
+      const note = await run();
+      if (folder === this.folders) this.note = note;
     } finally {
       this.busy = false;
     }
-    await this.load();
+    if (folder === this.folders) await this.load();
+    else this.render();
   }
 
   /** The words of a refused write: ours for the reasons that need a setting, else the backend's. */

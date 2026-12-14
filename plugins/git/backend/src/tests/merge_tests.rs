@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::json;
 
 use super::branch_tests::commit;
-use super::finish_tests::{assert_buried, blockers, branches, end, end_raw, ended, lab, option, plan, record, refused, worktree};
+use super::finish_tests::{assert_buried, blockers, branches, end, end_raw, ended, lab, option, plan, refused, worktree};
 use super::{plugin, sh, write};
 
 /// The main checkout as it stands: HEAD, the status and every file's bytes outside `.git`
@@ -326,10 +326,32 @@ fn a_removal_that_failed_after_the_merge_is_finished_by_a_retry() {
     let message = refused(&end(&mut p, "merge", json!({ "message": "Add b" })), "remove-failed");
     assert!(message.starts_with("Merged papote/fix into main"), "{message}");
     assert_eq!(sh(&ws, &["log", "-1", "--format=%s"]), "Add b");
-    assert_eq!(record(&lab)["fix"]["merged"], true);
+    assert_eq!(super::finish_tests::record(&lab)["fix"]["merged"], true);
     drop(held);
     let message = ended(&end(&mut p, "merge", json!({ "message": "Add b" })));
     assert!(message.contains("already"), "{message}");
     assert_eq!(sh(&ws, &["rev-list", "--count", "HEAD"]), "2", "no second commit");
     assert_eq!(branches(&ws), "");
+}
+
+#[test]
+fn a_file_may_replace_a_clean_tracked_folder_but_not_one_holding_local_files() {
+    let lab = lab();
+    let ws = lab.ws();
+    commit(&ws, "cfg/app.toml", "x = 1\n", "Track cfg/app.toml");
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    sh(&folder, &["rm", "-q", "-r", "cfg"]);
+    commit(&folder, "cfg", "a file now\n", "cfg becomes a file");
+    // An untracked file in the folder would be lost: refused.
+    write(&ws, "cfg/local.txt", "mine\n");
+    let before = snapshot(&ws);
+    let answer = end(&mut p, "merge", json!({ "message": "cfg becomes a file" }));
+    assert!(refused(&answer, "overwrite").contains("cfg"), "{answer}");
+    assert_eq!(snapshot(&ws), before);
+    // Without it, the tracked folder is replaced.
+    std::fs::remove_file(ws.join("cfg").join("local.txt")).unwrap();
+    ended(&end(&mut p, "merge", json!({ "message": "cfg becomes a file" })));
+    assert_eq!(std::fs::read_to_string(ws.join("cfg")).unwrap(), "a file now\n");
+    assert_eq!(sh(&ws, &["status", "--porcelain"]), "");
 }

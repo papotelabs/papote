@@ -46,6 +46,17 @@ export class HistorySection {
     this.host = host;
   }
 
+  /** Forgets the commits listed and refuses the pages still on their way: they belong to the folder left. */
+  reset(): void {
+    this.generation += 1;
+    this.commits = [];
+    this.more = false;
+    this.error = null;
+    this.loaded = false;
+    this.busy = false;
+    this.selected = null;
+  }
+
   /** Reads the first page again, replacing what was listed. */
   async load(): Promise<void> {
     const generation = ++this.generation;

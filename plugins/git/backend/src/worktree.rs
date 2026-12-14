@@ -245,7 +245,7 @@ fn make(git: &mut Git, workspace: &str, conversation: &str, title: &str) -> Resu
     let mut record = read_checked(git).map_err(|()| {
         Failure::new(
             "record",
-            format!("Git's record of its worktrees ({RECORD}) is damaged, so Git cannot tell which names it gave already: restore it or delete it, then retry"),
+            format!("Git's record of its worktrees ({RECORD}) cannot be read or is damaged, so Git cannot tell which names it gave already: restore it or delete it, then retry"),
         )
     })?;
     if let Some(slug) = recorded(&record, conversation).map(str::to_owned) {
@@ -313,20 +313,31 @@ fn claim(git: &mut Git, workspace: &str, record: &Map<String, Value>, worktrees:
         let taken = record.contains_key(&slug)
             || git.host().exists(&format!("{WORKSPACE}/{}", folder(&slug)))
             || listed(worktrees, workspace, &slug).is_some()
-            || ref_exists(git, &full)?;
+            || occupied(git, &full)?;
         if taken {
             continue;
         }
-        // The empty old value: only when the branch does not exist.
-        let output = git.run(&["update-ref", "-m", "papote: worktree branch", &full, base, ""], None).map_err(|m| Failure::of(git, m))?;
+        // The empty old value: only when the branch does not exist; `--no-deref`: a symbolic ref
+        // made meanwhile is never followed to the branch it names.
+        let output = git.run(&["update-ref", "--no-deref", "-m", "papote: worktree branch", &full, base, ""], None).map_err(|m| Failure::of(git, m))?;
         if output.exit_code == Some(0) {
             return Ok(slug);
         }
-        if !ref_exists(git, &full)? {
+        if !occupied(git, &full)? {
             return Err(Failure::new("failed", failure("update-ref", &output)));
         }
     }
     Err(Failure::new("failed", format!("no free name for a worktree from {stem:?}: {MAX_TRIES} are taken")))
+}
+
+/// Whether `full` names anything: a ref that resolves, or a symbolic ref, even one whose target
+/// is missing (`rev-parse` does not see it, and `update-ref` would follow it to that target).
+fn occupied(git: &mut Git, full: &str) -> Result<bool, Failure> {
+    if ref_exists(git, full)? {
+        return Ok(true);
+    }
+    let output = git.run(&["symbolic-ref", "-q", full], None).map_err(|m| Failure::of(git, m))?;
+    Ok(output.exit_code == Some(0))
 }
 
 pub(crate) fn ref_exists(git: &mut Git, full: &str) -> Result<bool, Failure> {

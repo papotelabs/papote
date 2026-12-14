@@ -128,6 +128,11 @@ fn identity(folder: &str, path: &str) -> String {
     }
 }
 
+/// Whether the identity `id` is `target`, or inside the folder `target`.
+fn is_under(id: &str, target: &str) -> bool {
+    id == target || id.strip_prefix(target).is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// The path from the root `folder` of the file whose identity is `id`; none when outside it.
 fn in_root<'a>(folder: &str, id: &'a str) -> Option<&'a str> {
     if folder.is_empty() {
@@ -191,8 +196,9 @@ impl Proposals {
     }
 
     /// `from` (a file, or a folder and all in it) of the root `folder` was renamed or moved to
-    /// `to`: its proposals and its unsaved-edits mark follow it, whichever root named them. Each
-    /// stays with its root while it is still inside it, else goes to `folder`.
+    /// `to`: its proposals and the unsaved-edits marks of `folder` follow it, whichever root named
+    /// them. Each stays with its root while it is still inside it, else goes to `folder`. Another
+    /// root's marks never move: [`Proposals::dirty_elsewhere`] refuses such a rename first.
     pub fn moved(&mut self, folder: &str, from: &str, to: &str) {
         self.load();
         let (from, to) = (identity(folder, from), identity(folder, to));
@@ -225,10 +231,7 @@ impl Proposals {
     pub fn gone(&mut self, folder: &str, path: &str) {
         self.load();
         let target = identity(folder, path);
-        let under = |root: &str, p: &str| {
-            let id = identity(root, p);
-            id == target || id.strip_prefix(&target).is_some_and(|rest| rest.starts_with('/'))
-        };
+        let under = |root: &str, p: &str| is_under(&identity(root, p), &target);
         let mut changed = false;
         for p in self.list.iter_mut().filter(|p| p.status == Status::Pending && under(&p.folder, &p.path)) {
             p.status = Status::Stale;
@@ -260,6 +263,14 @@ impl Proposals {
     pub fn dirty_in(&self, folder: &str, path: &str) -> Option<(String, String)> {
         let id = identity(folder, path);
         self.dirty.iter().find(|(f, d)| identity(f, d) == id).cloned()
+    }
+
+    /// A file with unsaved edits at or under `path` of the root `folder` that the Files tab has
+    /// in another root than `folder` (one not shown, whose buffer stays on its path): such a path
+    /// is not renamed from `folder`, since that buffer and its mark would part.
+    pub fn dirty_elsewhere(&self, folder: &str, path: &str) -> Option<(String, String)> {
+        let target = identity(folder, path);
+        self.dirty.iter().find(|(f, d)| f != folder && is_under(&identity(f, d), &target)).cloned()
     }
 
     /// `editor.dirty { path, dirty }` of a file of the root `folder` (the one the view shows),
