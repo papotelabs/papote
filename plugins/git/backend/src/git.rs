@@ -55,6 +55,9 @@ pub enum Kind {
     GitMissing,
     Timeout,
     Failed,
+    /// A view asked for a worktree (`folder`) that git does not list at `.papote/work/<slug>`:
+    /// the view falls back to the main checkout (`viewed.rs`).
+    WorktreeGone,
 }
 
 impl Kind {
@@ -66,6 +69,7 @@ impl Kind {
             Self::GitMissing => "git-missing",
             Self::Timeout => "timeout",
             Self::Failed => "failed",
+            Self::WorktreeGone => "worktree-gone",
         }
     }
 }

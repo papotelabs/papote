@@ -15,8 +15,12 @@ export interface ChangeRow {
   submodule?: boolean;
 }
 
-/** Why the repository cannot be read, as `changes` answers it. */
-export type RefusedState = "not-repository" | "outside" | "bare" | "git-missing" | "timeout" | "failed";
+/**
+ * Why the repository cannot be read, as `changes` answers it; `worktree-gone`: the worktree the
+ * view looks at (`folder`) is not there any more, and the view goes back to the main checkout.
+ */
+export const REFUSED_STATES = ["not-repository", "outside", "bare", "git-missing", "timeout", "failed", "worktree-gone"] as const;
+export type RefusedState = (typeof REFUSED_STATES)[number];
 
 export interface ChangesOk {
   state: "ok";
@@ -71,7 +75,7 @@ export interface FileDiff {
   noChange: boolean;
 }
 
-const REFUSED: ReadonlySet<string> = new Set(["not-repository", "outside", "bare", "git-missing", "timeout", "failed"]);
+const REFUSED: ReadonlySet<string> = new Set(REFUSED_STATES);
 const REFS: ReadonlySet<string> = new Set(["head", "index", "worktree", "empty"]);
 const SIDES: ReadonlySet<string> = new Set(["staged", "unstaged", "untracked", "conflict"]);
 

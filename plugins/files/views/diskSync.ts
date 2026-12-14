@@ -21,9 +21,10 @@
 //   gets a strip with **Compare**: a read-only diff of the agent's text (`proposal.open`) against
 //   the buffer.
 
-import { call, command, el, onVisibilityChange, remove, setProp, setText, text, toast, visible, watchPaths, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { command, el, onVisibilityChange, remove, setProp, setText, text, toast, visible, watchPaths, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
 import type { CodeEditorEvents, TextChange } from "@papote/plugin";
 import { nameOf } from "./address.ts";
+import { atRoot, call, docId, watchPath } from "./root.ts";
 import { DiskWatch } from "./diskWatch.ts";
 import { EDGE } from "./inset.ts";
 import type { Strings } from "./strings.ts";
@@ -92,7 +93,7 @@ export class DiskSync {
     this.watch = new DiskWatch({
       version: (path) => call("editor.version", { path }),
       // `${workspace}` is Files' one folder, so a workspace path is a path of its grant.
-      watchFiles: (path, onChange) => watchPaths(`disk-${String(++watchCount)}`, [path], () => { onChange(); }),
+      watchFiles: (path, onChange) => watchPaths(`disk-${String(++watchCount)}`, [watchPath(path)], () => { onChange(); }),
       changed: (path) => {
         this.send(path, "rebase");
         this.hooks.changed?.(path);
@@ -298,7 +299,7 @@ export class DiskSync {
     const close = () => this.set(this.note, null);
     const diff =
       c.kind === "disk"
-        ? el("ui-diff", { path, mode: "resolve", a: { label: s.t("onDisk"), source: "editor", args: { path } }, b: { label: s.t("yours"), doc: path } }, [], {
+        ? el("ui-diff", { path, mode: "resolve", a: { label: s.t("onDisk"), source: "editor", args: atRoot({ path }) }, b: { label: s.t("yours"), doc: docId(path) } }, [], {
             hunks: ({ count }) => {
               if (count === 0) {
                 toast(s.t("noDifference", { name: nameOf(path) }), { id: "files-disk", timeoutMs: 3000 });
@@ -306,7 +307,7 @@ export class DiskSync {
               }
             },
           })
-        : el("ui-diff", { path, mode: "view", a: { label: s.t("agentEdit"), source: "proposal", args: { id: c.id } }, b: { label: s.t("yours"), doc: path } });
+        : el("ui-diff", { path, mode: "view", a: { label: s.t("agentEdit"), source: "proposal", args: { id: c.id } }, b: { label: s.t("yours"), doc: docId(path) } });
     return el("ui-stack", { gap: 1 }, [
       el("ui-row", { gap: 2, align: "center", justify: "between", ...EDGE }, [
         el("ui-text", { emphasis: "low" }, [s.t(c.kind === "disk" ? "compareDisk" : "compareProposal")]),

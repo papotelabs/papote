@@ -9,6 +9,7 @@
 import { el, navigate, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { Compare, CompareFile, CompareOk, CompareRow, CompareSide } from "../shared/compare.ts";
 import type { Backend, Outcome } from "./data.ts";
+import { withFolder } from "./folder.ts";
 import { WHITESPACE, compareHref, defaultLayout, isWhitespace, letterTone, type Place } from "./model.ts";
 import { letterBadge, letterMeaning, pageHead, type HeadBar, type Page } from "./parts.ts";
 import type { Words } from "./strings.ts";
@@ -243,6 +244,6 @@ export class CompareSection {
 
 /** A side `ui-diff` reads through `side.open`: a commit's blob, or nothing. */
 export function compareSide(side: CompareSide, label: string, w: Words): DiffSide {
-  if (side.ref === "commit" && side.commit !== undefined) return { label, source: "side", args: { path: side.path, ref: "commit", commit: side.commit } };
-  return { label: w.t("label.empty"), source: "side", args: { path: side.path, ref: "empty" } };
+  if (side.ref === "commit" && side.commit !== undefined) return { label, source: "side", args: withFolder({ path: side.path, ref: "commit", commit: side.commit }) };
+  return { label: w.t("label.empty"), source: "side", args: withFolder({ path: side.path, ref: "empty" }) };
 }

@@ -2,11 +2,28 @@
 // papote/dev#dev-branch): the chip in the top bar and its dropdown, a `ui-popover` the shell
 // portals above the bar. The filter and the new branch's name are fields the shell owns, so they
 // are made once and kept; the parts around them are drawn again when what they show changes.
+// With worktrees (wiki: Git plugin › Worktrees › The worktree selector; mockups git-worktrees 2
+// and 3), a Worktrees section above the branches picks the folder looked at (`navigate` with
+// `worktree`); while a worktree is looked at the chip is accent with its branch and conversation,
+// the dropdown starts with Back to the main checkout, and Switch, Create and Track are off.
 
 import { ROOT_ID, call, el, insert, refill, send, setProp, setText, text, type ElementNode, type ViewSize, type WireText } from "@papote/plugin/view";
 import { asBranches, asFetched, asSwitched, type Branches, type BranchesOk, type Fetched, type Refusal } from "../shared/branches.ts";
 import { BRANCH_ICON, CHIP_REM, CHIP_REM_COMPACT, LOCAL_GROUP, REMOTE_GROUP, chipFace, fetchNote, fetchRemote, fetchedWords, localOption, localValue, matches, operationTitle, parseValue, refusalBox, remoteOption, type Action } from "./branchModel.ts";
 import { words, type Words } from "./strings.ts";
+import { asWorktrees, type WorktreesOk } from "../shared/worktrees.ts";
+import { fallBack, goneFolder, lookAt, viewedFolder, withFolder } from "./folder.ts";
+import { MAIN_VALUE, WORKTREE_GROUP, parseWorktreeValue, rowOf, worktreeFace, worktreeOptions, worktreeTrailing, worktreeValue } from "./worktreeModel.ts";
+
+/** The worktrees, or null when the backend cannot list them (an older one, a refusal): the section is left out. */
+async function readWorktrees(): Promise<WorktreesOk | null> {
+  try {
+    const list = asWorktrees(await call("worktrees"));
+    return list?.state === "ok" ? list : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Where "Open them in Git › Changes" goes: the Git tab with its Changes pane. */
 export const CHANGES_ROUTE = "papote:git?pane=git:changes";
@@ -42,6 +59,12 @@ export class BranchSwitcher {
   private readonly filterField: ElementNode<"ui-text-field">;
   private readonly notices: Box = el("ui-stack", { gap: 2 });
   private readonly lists: Box = el("ui-stack", { gap: 1 });
+  /** Back to the main checkout, first in the dropdown while a worktree is looked at. */
+  private readonly back: Box = el("ui-stack", { gap: 1 });
+  /** The Worktrees section, above the branches, when the repository has a worktree. */
+  private readonly trees: Box = el("ui-stack", { gap: 2 });
+  /** The worktrees, read while the dropdown is open or a worktree is looked at. */
+  private worktrees: WorktreesOk | null = null;
   private readonly createBox: Box = el("ui-stack", { gap: 2 });
   private readonly fetchBox: Box = el("ui-stack", { gap: 1 });
   private nameField: ElementNode<"ui-text-field"> | null = null;
@@ -60,7 +83,7 @@ export class BranchSwitcher {
       },
     });
     this.popover = el("ui-popover", { open: false, anchor: this.chip.id, placement: "bottom-start", label: this.w.t("br.switch"), width: POPOVER_REM, compactWidth: "fill" }, [
-      el("ui-stack", { gap: 2 }, [this.filterField, this.notices, this.lists, el("ui-divider"), this.createBox, this.fetchBox]),
+      el("ui-stack", { gap: 2 }, [this.back, this.filterField, this.notices, this.trees, this.lists, el("ui-divider"), this.createBox, this.fetchBox]),
     ], { close: () => this.close() });
   }
 
@@ -92,21 +115,32 @@ export class BranchSwitcher {
     return this.working !== null;
   }
 
-  /** Reads the branches again; a later read wins over an earlier one. */
+  /**
+   * Reads the branches of the folder looked at again, and the worktrees while the dropdown is
+   * open or a worktree is looked at; a later read wins over an earlier one. A worktree found gone
+   * sends the address back to the main checkout, and the chip keeps what it showed meanwhile.
+   */
   async load(): Promise<void> {
     const ask = ++this.asked;
+    const trees = this.open || viewedFolder() !== null ? readWorktrees() : Promise.resolve(null);
     let answer: Branches | null = null;
     let failed = false;
     try {
-      answer = asBranches(await call("branches"));
+      answer = asBranches(await call("branches", withFolder({})));
       failed = answer === null;
     } catch (e) {
       failed = true;
       console.error("git: branches", e);
     }
+    const worktrees = await trees;
     if (ask !== this.asked) return;
+    if (answer?.state === "worktree-gone") {
+      fallBack();
+      answer = null;
+    }
     if (answer || !this.list) this.list = answer;
     this.failed = failed;
+    this.worktrees = worktrees;
     this.drawAll();
   }
 
@@ -134,10 +168,48 @@ export class BranchSwitcher {
 
   private drawAll(): void {
     this.drawChip();
+    this.drawBack();
     this.drawNotices();
+    this.drawTrees();
     this.drawLists();
     this.drawCreate();
     this.drawFetch();
+  }
+
+  /** Branch writes but Fetch are off: an operation, a write under way, or a worktree looked at (its branch is its conversation's). */
+  private off(b: BranchesOk): boolean {
+    return this.working !== null || b.operation !== null || viewedFolder() !== null;
+  }
+
+  private drawBack(): void {
+    if (!this.open || viewedFolder() === null) return this.fill(this.back, []);
+    this.fill(this.back, [
+      el("ui-row", {}, [el("ui-button", { emphasis: "low", icon: "arrow-left" }, [this.w.t("wt.back")], { press: () => this.lookAt(MAIN_VALUE) })]),
+    ]);
+  }
+
+  private drawTrees(): void {
+    const list = this.worktrees;
+    const slug = viewedFolder();
+    if (!this.open || list === null || (list.total === 0 && slug === null)) return this.fill(this.trees, []);
+    this.fill(this.trees, [
+      el("ui-listbox", {
+        label: this.w.t("wt.listLabel"),
+        value: slug === null ? MAIN_VALUE : worktreeValue(slug),
+        check: "start",
+        groups: [{ key: WORKTREE_GROUP, label: this.w.t("wt.section"), trailing: worktreeTrailing(this.w, list) }],
+        options: worktreeOptions(this.w, list, this.filter),
+      }, [], { change: ({ value }) => this.lookAt(value) }),
+      el("ui-divider"),
+    ]);
+  }
+
+  /** A row of the Worktrees section chosen: the shell looks at that folder, and every view is told. */
+  private lookAt(value: string): void {
+    const slug = parseWorktreeValue(value);
+    if (slug === undefined) return this.drawTrees();
+    this.close();
+    if (slug !== viewedFolder()) lookAt(slug);
   }
 
   private fill(box: ElementNode, nodes: ElementNode[]): void {
@@ -146,7 +218,9 @@ export class BranchSwitcher {
   }
 
   private drawChip(): void {
-    const face = chipFace(this.w, this.list, this.failed);
+    const slug = viewedFolder();
+    const plain = chipFace(this.w, this.list, this.failed);
+    const face = slug !== null && this.ok() ? worktreeFace(this.w, plain, slug, rowOf(this.worktrees, slug)) : plain;
     const compact = this.size === "compact";
     // The name is the label, the one part the shell cuts; the children keep the chip's colour.
     const children: ElementNode[] = [];
@@ -178,6 +252,9 @@ export class BranchSwitcher {
     if (this.refusal) nodes.push(this.refusalPanel(this.refusal.action, this.refusal.refusal));
     if (this.fetched) nodes.push(el("ui-text", { size: "small", tone: "success" }, [this.fetched]));
     if (this.warning) nodes.push(el("ui-text", { size: "small", tone: "warning" }, [this.warning]));
+    const gone = goneFolder();
+    if (viewedFolder() === null && gone !== null) nodes.push(el("ui-text", { size: "small", tone: "warning" }, [this.w.t("wt.wentBack", { slug: gone })]));
+    if (this.open && viewedFolder() !== null) nodes.push(small(this.w.t("wt.branchesOff")));
     this.fill(this.notices, nodes);
   }
 
@@ -218,7 +295,7 @@ export class BranchSwitcher {
   private drawLists(): void {
     const b = this.ok();
     if (!b || !this.open) return this.fill(this.lists, []);
-    const off = this.working !== null || b.operation !== null;
+    const off = this.off(b);
     const now = Date.now();
     const locals = b.local.filter((l) => matches(this.filter, l.name));
     const remotes = b.remote.filter((r) => matches(this.filter, r.ref));
@@ -259,7 +336,7 @@ export class BranchSwitcher {
       return this.fill(this.createBox, []);
     }
     const from = this.w.t("br.createFrom", { branch: b.detached ? "HEAD" : (b.branch ?? "HEAD"), head: b.head ?? "—" });
-    const off = this.working !== null || b.operation !== null;
+    const off = this.off(b);
     if (!this.creating) {
       this.nameField = null;
       return this.fill(this.createBox, [
@@ -331,7 +408,7 @@ export class BranchSwitcher {
     this.drawAll();
     let answer: T | Refusal | null = null;
     try {
-      answer = check(await call(handler, args));
+      answer = check(await call(handler, withFolder(args)));
     } catch (e) {
       answer = { ok: false, reason: "failed", message: e instanceof Error ? e.message : String(e) };
     }

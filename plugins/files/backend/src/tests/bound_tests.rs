@@ -17,7 +17,7 @@ use std::time::Instant;
 struct Late;
 
 impl Programs for Late {
-    fn run(&mut self, program: &str, _: &[String], _: Option<u32>) -> Result<RunOutput, String> {
+    fn run(&mut self, _: &std::path::Path, program: &str, _: &[String], _: Option<u32>) -> Result<RunOutput, String> {
         Err(format!("program-missing: {program}"))
     }
 
@@ -58,7 +58,7 @@ struct CappedRg {
 }
 
 impl Programs for CappedRg {
-    fn run(&mut self, _: &str, _: &[String], _: Option<u32>) -> Result<RunOutput, String> {
+    fn run(&mut self, _: &std::path::Path, _: &str, _: &[String], _: Option<u32>) -> Result<RunOutput, String> {
         self.runs.set(self.runs.get() + 1);
         Ok(RunOutput {
             exit_code: Some(0),

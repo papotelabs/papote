@@ -105,7 +105,7 @@ fn proposals_file(dir: &std::path::Path, entries: &[(&str, u64)]) -> std::path::
 }
 
 fn count(p: &mut Proposals, path: &str) -> usize {
-    p.pending(&json!({ "path": path })).unwrap()["proposals"].as_array().unwrap().len()
+    p.pending("", &json!({ "path": path })).unwrap()["proposals"].as_array().unwrap().len()
 }
 
 #[test]
@@ -115,10 +115,10 @@ fn a_delete_ends_its_proposals_and_old_ones_expire() {
     let file = proposals_file(&dir, &[("a.txt", now), ("f/b.txt", now), ("old.txt", now - 8 * 24 * 3600), ("keep.txt", now)]);
     let mut p = Proposals::new(&file);
     assert_eq!((count(&mut p, "old.txt"), count(&mut p, "keep.txt")), (0, 1));
-    p.set_dirty(&json!({ "path": "f/b.txt", "dirty": true })).unwrap();
-    p.gone("a.txt");
-    p.gone("f");
-    assert_eq!((count(&mut p, "a.txt"), count(&mut p, "f/b.txt"), p.is_dirty("f/b.txt")), (0, 0, false));
+    p.set_dirty("", &json!({ "path": "f/b.txt", "dirty": true })).unwrap();
+    p.gone("", "a.txt");
+    p.gone("", "f");
+    assert_eq!((count(&mut p, "a.txt"), count(&mut p, "f/b.txt"), p.is_dirty("", "f/b.txt")), (0, 0, false));
     // As kept on disk.
     let mut again = Proposals::new(&file);
     assert_eq!(

@@ -19,6 +19,9 @@ pub mod diff;
 pub mod edit;
 pub mod explore;
 pub mod fetch;
+pub mod finish;
+pub mod finish_end;
+pub mod finish_plan;
 pub mod git;
 pub mod gutter;
 pub mod handlers;
@@ -27,6 +30,7 @@ pub mod history;
 pub mod host;
 pub mod limits;
 pub mod linechanges;
+pub mod merge;
 pub mod network;
 pub mod paths;
 pub mod plugin;
@@ -34,6 +38,7 @@ pub mod sides;
 pub mod status;
 pub mod switch;
 pub mod tools;
+pub mod viewed;
 pub mod worktree;
 
 #[cfg(test)]

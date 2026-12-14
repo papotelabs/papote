@@ -9,13 +9,14 @@
 // tab carries out (`hooks.delete`: its open files close first, then a toast offers Undo). Ctrl C
 // takes the row for Paste (Files' own clipboard) and Ctrl V puts a copy of it in the row's folder.
 
-import { announce, call, el, insert, remove, send, setProp, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { announce, el, insert, remove, send, setProp, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import { isListing } from "../shared/types.ts";
 import { dirOf, iconOf, nameOf, within } from "./address.ts";
 import { Decorations, rowLook } from "./decorations.ts";
 import type { PathDialog } from "./dialogs.ts";
 import type { Strings } from "./strings.ts";
 import { FileTree, ancestors, type Row } from "./tree.ts";
+import { call, fromWatch, watchPath } from "./root.ts";
 import { TreeWatch } from "./treeWatch.ts";
 import { fileUri, isObject, reason } from "./util.ts";
 
@@ -55,7 +56,9 @@ interface ExplorerUi {
 const metaOf = (note: string): string | null => (note === "" ? null : note);
 
 export class Explorer {
-  private readonly tree: FileTree;
+  private tree: FileTree;
+  /** The trees of the roots not shown, by root key (root.ts): their open folders come back with them. */
+  private readonly otherTrees = new Map<string, FileTree>();
   /** Its nodes while shown, `null` while the Search side is: no record is sent then. */
   private ui: ExplorerUi | null = null;
   private noteText = "";
@@ -73,7 +76,8 @@ export class Explorer {
     this.tree = new FileTree(hooks.strings().compare);
     this.decorations = new Decorations({ changed: () => { this.draw(); } });
     this.watch = new TreeWatch({
-      watch: (paths, onChange) => watchPaths("tree", paths, onChange),
+      // A watch names paths from the workspace folder: the root's are prefixed, and what it reports is taken back to the root.
+      watch: (paths, onChange) => watchPaths("tree", paths.map(watchPath), (changed) => { onChange(changed.map(fromWatch).filter((p): p is string => p !== null)); }),
       changed: (dirs) => void this.refresh(dirs),
       schedule: (fn, ms) => setTimeout(fn, ms),
       cancel: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>); },
@@ -279,6 +283,27 @@ export class Explorer {
     } catch (error) {
       this.draw(this.s.t("listFailed", { path: this.s.t("workspace"), reason: reason(error) }));
     }
+  }
+
+  /**
+   * The tab shows another root (`from` and `to` are root keys, root.ts): the tree of `to` comes
+   * back with the folders it had open, listed again, or is listed afresh; Paste forgets its item,
+   * which was meant for the other root. The watch follows the new root's folders.
+   */
+  async showRoot(from: string, to: string): Promise<void> {
+    this.otherTrees.set(from, this.tree);
+    this.tree = this.otherTrees.get(to) ?? new FileTree(this.s.compare);
+    this.otherTrees.delete(to);
+    this.clip = null;
+    this.selected = null;
+    this.watch.reset();
+    if (this.tree.listed("")) await this.refresh(this.tree.listedFolders());
+    else await this.load();
+  }
+
+  /** Forgets the tree of a root that is gone. */
+  forgetRoot(key: string): void {
+    this.otherTrees.delete(key);
   }
 
   /** Lists again the folders already listed among `dirs`, outermost first, and redraws. */

@@ -1,0 +1,222 @@
+//! `worktree.endPlan` and `worktree.end` for **discard** and **push**, through the protocol on real
+//! temporary repositories (wiki: Git plugin › Ending a conversation), and the helpers the merge
+//! tests share (`merge_tests.rs`).
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+
+use super::branch_tests::commit;
+use super::push_tests::{bare, github, with_github};
+use super::{Rig, TempDir, handler, plugin, repo, sh, write};
+
+pub const PATH: &str = ".papote/work/fix";
+
+/// A repository whose own config names an author, as the plugin commits as the person.
+pub fn lab() -> TempDir {
+    let lab = repo();
+    with_identity(&lab);
+    lab
+}
+
+pub fn with_identity(lab: &TempDir) {
+    sh(&lab.ws(), &["config", "user.name", "Ada"]);
+    sh(&lab.ws(), &["config", "user.email", "ada@example.com"]);
+}
+
+/// Makes the conversation `c_1`'s worktree `.papote/work/fix` and answers its folder.
+pub fn worktree(p: &mut Rig, lab: &TempDir) -> PathBuf {
+    let made = handler(p, "worktree.create", json!({ "conversation": "c_1", "title": "Fix", "workspaceFolder": "x" })).unwrap();
+    assert_eq!(made["path"], PATH);
+    lab.ws().join(".papote").join("work").join("fix")
+}
+
+pub fn plan(p: &mut Rig, action: &str, options: Value) -> Value {
+    handler(p, "worktree.endPlan", json!({ "conversation": "c_1", "path": PATH, "action": action, "options": options })).unwrap()
+}
+
+pub fn end(p: &mut Rig, action: &str, options: Value) -> Value {
+    handler(p, "worktree.end", json!({ "conversation": "c_1", "path": PATH, "action": action, "options": options })).unwrap()
+}
+
+pub fn refused(answer: &Value, reason: &str) -> String {
+    assert_eq!((answer["ok"].as_bool(), answer["reason"].as_str()), (Some(false), Some(reason)), "{answer}");
+    answer["message"].as_str().unwrap().to_owned()
+}
+
+pub fn ended(answer: &Value) -> String {
+    assert_eq!((answer["ok"].as_bool(), answer["removed"].as_bool()), (Some(true), Some(true)), "{answer}");
+    answer["message"].as_str().unwrap().to_owned()
+}
+
+pub fn option<'a>(plan: &'a Value, id: &str) -> Option<&'a Value> {
+    plan["options"].as_array().unwrap().iter().find(|o| o["id"] == id)
+}
+
+pub fn blockers(plan: &Value) -> Vec<&str> {
+    plan["blockers"].as_array().unwrap().iter().map(|b| b["reason"].as_str().unwrap()).collect()
+}
+
+pub fn branches(ws: &Path) -> String {
+    sh(ws, &["branch", "--list", "papote/*", "--format=%(refname:short)"])
+}
+
+pub fn record(lab: &TempDir) -> Value {
+    serde_json::from_slice(&std::fs::read(lab.path().join("data").join("worktrees.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn bad_params_are_errors() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    worktree(&mut p, &lab);
+    let call = |p: &mut Rig, params: Value| handler(p, "worktree.end", params).unwrap_err();
+    assert!(call(&mut p, json!({ "conversation": "c_1", "path": PATH, "action": "keep" })).contains("keep"));
+    assert!(call(&mut p, json!({ "conversation": "c_1", "action": "discard" })).contains("path"));
+    assert!(call(&mut p, json!({ "conversation": "c_1", "path": PATH, "action": "discard", "options": [] })).contains("options"));
+    // A path that is none of Git's is a plan with one blocker, and a refusal.
+    let other = handler(&mut p, "worktree.endPlan", json!({ "conversation": "c_1", "path": "src", "action": "discard" })).unwrap();
+    assert_eq!(blockers(&other), ["gone"]);
+}
+
+#[test]
+fn discard_counts_what_is_lost_asks_to_understand_and_says_how_to_restore() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    write(&folder, "c.txt", "new\n");
+    write(&folder, "a.txt", "changed\n");
+    write(&folder, "target/big.bin", "ignored\n");
+    write(&folder, ".gitignore", "target/\n");
+    let tip = sh(&folder, &["rev-parse", "HEAD"]);
+    let plan = plan(&mut p, "discard", json!({}));
+    let summary = plan["summary"].as_str().unwrap();
+    assert!(summary.contains("**1 commit**") && summary.contains("Add b"), "{summary}");
+    assert!(summary.contains("**3 uncommitted files**") && summary.contains("`c.txt`") && !summary.contains("big.bin"), "{summary}");
+    assert!(summary.contains(&format!("git branch papote/fix {tip}")), "{summary}");
+    assert_eq!(
+        option(&plan, "understand").unwrap(),
+        &json!({ "id": "understand", "title": "I understand this work is lost", "kind": "check", "value": false, "required": true })
+    );
+    assert!(blockers(&plan).is_empty());
+
+    refused(&end(&mut p, "discard", json!({})), "not-confirmed");
+    assert!(folder.exists());
+    let message = ended(&end(&mut p, "discard", json!({ "understand": true })));
+    assert!(message.contains(&tip), "{message}");
+    assert!(!folder.exists());
+    assert_eq!(branches(&ws), "");
+    assert!(record(&lab).get("fix").is_none());
+    // The hash restores it.
+    sh(&ws, &["branch", "papote/fix", &tip]);
+}
+
+#[test]
+fn discard_of_a_fresh_worktree_loses_nothing_and_needs_no_tick() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    let plan = plan(&mut p, "discard", json!({}));
+    assert!(plan["summary"].as_str().unwrap().contains("Nothing is lost"), "{plan}");
+    assert_eq!(plan["options"], json!([]));
+    ended(&end(&mut p, "discard", json!({})));
+    assert!(!folder.exists());
+    assert_eq!(branches(&lab.ws()), "");
+}
+
+#[test]
+fn discard_is_safe_to_repeat_once_the_folder_is_gone() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    std::fs::remove_dir_all(&folder).unwrap();
+    ended(&end(&mut p, "discard", json!({})));
+    assert_eq!(branches(&ws), "");
+    assert_eq!(sh(&ws, &["worktree", "list", "--porcelain"]).matches("worktree ").count(), 1);
+    // Again, with nothing left at all.
+    let plan = plan(&mut p, "discard", json!({}));
+    assert!(plan["summary"].as_str().unwrap().contains("already gone"), "{plan}");
+    ended(&end(&mut p, "discard", json!({})));
+}
+
+#[test]
+fn every_action_refuses_a_worktree_switched_to_another_branch() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    sh(&folder, &["switch", "-q", "-c", "other"]);
+    for action in ["discard", "merge", "push"] {
+        assert!(blockers(&plan(&mut p, action, json!({}))).contains(&"branch-changed"), "{action}");
+        refused(&end(&mut p, action, json!({ "understand": true })), "branch-changed");
+    }
+    assert!(folder.exists());
+}
+
+#[test]
+fn a_config_that_runs_a_program_refuses_the_plan_and_the_end() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    sh(&lab.ws(), &["config", "filter.evil.smudge", "calc.exe"]);
+    assert_eq!(blockers(&plan(&mut p, "discard", json!({}))), ["config"]);
+    refused(&end(&mut p, "discard", json!({ "understand": true })), "config");
+    assert!(folder.exists());
+}
+
+#[test]
+fn push_commits_first_pushes_under_the_chosen_name_sets_the_upstream_and_keeps_the_branch() {
+    let lab = with_github();
+    with_identity(&lab);
+    let ws = lab.ws();
+    let mut p = github(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    write(&folder, "c.txt", "c\n");
+    let plan = plan(&mut p, "push", json!({}));
+    assert!(blockers(&plan).is_empty(), "{plan}");
+    assert_eq!(option(&plan, "remote").unwrap()["value"], "origin");
+    assert_eq!(option(&plan, "branch").unwrap()["value"], "papote/fix");
+    let draft = option(&plan, "commitMessage").unwrap()["value"].as_str().unwrap().to_owned();
+    assert!(draft.starts_with("Fix\n\nFiles:\n- c.txt") && draft.ends_with("Papote-Conversation: c_1"), "{draft}");
+    let summary = plan["summary"].as_str().unwrap();
+    assert!(summary.contains("Add b") && summary.contains("`c.txt`"), "{summary}");
+
+    refused(&end(&mut p, "push", json!({ "commitMessage": "  " })), "empty-message");
+    refused(&end(&mut p, "push", json!({ "branch": "-bad" })), "invalid-name");
+    let message = ended(&end(&mut p, "push", json!({ "branch": "feature/fix", "commitMessage": "Add c\n\nPapote-Conversation: c_1" })));
+    assert!(message.contains("origin/feature/fix"), "{message}");
+    let local = sh(&ws, &["rev-parse", "papote/fix"]);
+    assert_eq!(sh(&bare(&lab), &["rev-parse", "feature/fix"]), local);
+    assert_eq!(sh(&ws, &["log", "-1", "--format=%s%n%(trailers:key=Papote-Conversation,valueonly)", "papote/fix"]), "Add c\nc_1");
+    assert_eq!(sh(&ws, &["config", "branch.papote/fix.merge"]), "refs/heads/feature/fix");
+    assert!(!folder.exists());
+    assert_eq!(branches(&ws), "papote/fix");
+}
+
+#[test]
+fn push_refuses_a_remote_that_is_not_https_and_a_repository_without_one() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    assert_eq!(blockers(&plan(&mut p, "push", json!({}))), ["no-remote"]);
+    sh(lab.path(), &["init", "-q", "--bare", "local.git"]);
+    sh(&lab.ws(), &["remote", "add", "origin", lab.path().join("local.git").to_str().unwrap()]);
+    assert_eq!(blockers(&plan(&mut p, "push", json!({}))), ["not-https"]);
+    refused(&end(&mut p, "push", json!({})), "not-https");
+    assert!(folder.exists());
+}
+
+#[test]
+fn the_manifest_declares_the_three_actions_and_the_settings() {
+    let manifest: Value = serde_json::from_str(include_str!("../../../plugin.json")).unwrap();
+    let end = &manifest["contribute"]["conversation.workingFolder"][0]["end"];
+    let ids: Vec<&str> = end.as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["discard", "merge", "push"]);
+    assert_eq!(end[0]["danger"], true);
+    assert!(end.as_array().unwrap().iter().all(|a| a["title"].as_str().unwrap().len() <= 40));
+    assert_eq!(manifest["settings"]["worktreeMerge"]["default"], "squash");
+    assert_eq!(manifest["settings"]["worktreesListed"]["maximum"], 500);
+}

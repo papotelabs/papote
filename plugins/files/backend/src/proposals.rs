@@ -209,7 +209,11 @@ impl Proposals {
         self.load();
         let under = |p: &str| p == path || p.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'));
         let mut changed = false;
-        for p in self.list.iter_mut().filter(|p| p.status == Status::Pending && p.folder == folder && under(&p.path)) {
+        for p in self
+            .list
+            .iter_mut()
+            .filter(|p| p.status == Status::Pending && p.folder == folder && under(&p.path))
+        {
             p.status = Status::Stale;
             changed = true;
         }
@@ -232,16 +236,16 @@ impl Proposals {
         self.dirty.contains(&(folder.to_owned(), path.to_owned()))
     }
 
-    /// `editor.dirty { path, dirty }`, from the view at each flip. The view shows the workspace
-    /// folder only: its files are the root `""`'s.
-    pub fn set_dirty(&mut self, params: &Value) -> Result<Value, String> {
+    /// `editor.dirty { path, dirty }` of a file of the root `folder` (the one the view shows),
+    /// from the view at each flip.
+    pub fn set_dirty(&mut self, folder: &str, params: &Value) -> Result<Value, String> {
         let args = Args::new(params);
         args.only_for(&["path", "dirty"], "this tool")?;
         let path = args.string("path")?;
         if args.flag("dirty")? {
-            self.dirty.insert((String::new(), path.to_owned()));
+            self.dirty.insert((folder.to_owned(), path.to_owned()));
         } else {
-            self.dirty.remove(&(String::new(), path.to_owned()));
+            self.dirty.remove(&(folder.to_owned(), path.to_owned()));
         }
         Ok(json!({}))
     }
@@ -282,9 +286,9 @@ impl Proposals {
         Ok(answer)
     }
 
-    /// `editor.proposals { path }`: the pending proposals of `path` of the workspace folder, the
-    /// one root the view shows, oldest first.
-    pub fn pending(&mut self, params: &Value) -> Result<Value, String> {
+    /// `editor.proposals { path }`: the pending proposals of `path` of the root `folder` (the one
+    /// the view shows), oldest first.
+    pub fn pending(&mut self, folder: &str, params: &Value) -> Result<Value, String> {
         self.load();
         let args = Args::new(params);
         args.only_for(&["path"], "this tool")?;
@@ -292,7 +296,7 @@ impl Proposals {
         let list: Vec<Value> = self
             .list
             .iter()
-            .filter(|p| p.folder.is_empty() && p.path == path && p.status == Status::Pending)
+            .filter(|p| p.folder == folder && p.path == path && p.status == Status::Pending)
             .map(|p| json!({ "id": p.id, "base": p.base, "changes": changes_json(&p.changes) }))
             .collect();
         Ok(json!({ "proposals": list }))

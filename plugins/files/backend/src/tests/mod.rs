@@ -21,6 +21,8 @@ mod tab_tests;
 mod trash_tests;
 mod unit_tests;
 mod view_tests;
+mod view_worktree_tests;
+mod worktree_tests;
 mod write_tests;
 
 use crate::plugin::Files;
@@ -50,7 +52,7 @@ pub struct NoRg {
 }
 
 impl Programs for NoRg {
-    fn run(&mut self, program: &str, _: &[String], _: Option<u32>) -> Result<RunOutput, String> {
+    fn run(&mut self, _: &std::path::Path, program: &str, _: &[String], _: Option<u32>) -> Result<RunOutput, String> {
         self.calls.set(self.calls.get() + 1);
         Err(format!("program-missing: {program}"))
     }
@@ -74,7 +76,7 @@ impl CannedRg {
 }
 
 impl Programs for CannedRg {
-    fn run(&mut self, _: &str, args: &[String], _: Option<u32>) -> Result<RunOutput, String> {
+    fn run(&mut self, _: &std::path::Path, _: &str, args: &[String], _: Option<u32>) -> Result<RunOutput, String> {
         self.args.borrow_mut().push(args.to_vec());
         let out = if self.outputs.borrow().is_empty() {
             ""
@@ -90,11 +92,9 @@ impl Programs for CannedRg {
     }
 }
 
-/// The real `rg`, in the workspace folder, when it is on the PATH.
+/// The real `rg`, in the folder the call gives, when it is on the PATH.
 #[derive(Clone)]
-pub struct RealRg {
-    pub root: PathBuf,
-}
+pub struct RealRg;
 
 impl RealRg {
     pub fn installed() -> bool {
@@ -103,10 +103,10 @@ impl RealRg {
 }
 
 impl Programs for RealRg {
-    fn run(&mut self, program: &str, args: &[String], _: Option<u32>) -> Result<RunOutput, String> {
+    fn run(&mut self, cwd: &std::path::Path, program: &str, args: &[String], _: Option<u32>) -> Result<RunOutput, String> {
         let out = std::process::Command::new(program)
             .args(args)
-            .current_dir(&self.root)
+            .current_dir(cwd)
             .output()
             .map_err(|e| format!("failed: {e}"))?;
         Ok(RunOutput {
@@ -165,7 +165,12 @@ impl Ws {
 
     /// Calls a tool through `tools/call`: its text and whether it is an error.
     pub fn call_with(&mut self, tool: &str, args: Value, programs: impl Programs + 'static) -> (String, bool) {
-        let msg = json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+        self.tools_call(json!({ "name": tool, "arguments": args }), programs)
+    }
+
+    /// Sends `tools/call` with `params`: the tool's text and whether it is an error.
+    fn tools_call(&mut self, params: Value, programs: impl Programs + 'static) -> (String, bool) {
+        let msg = json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": params });
         let answer: Value = serde_json::from_str(&self.send_with(&msg, programs).unwrap()).unwrap();
         assert_eq!(answer["id"], 7);
         let r = &answer["result"];
@@ -174,6 +179,15 @@ impl Ws {
 
     pub fn call(&mut self, tool: &str, args: Value) -> (String, bool) {
         self.call_with(tool, args, NoRg::default())
+    }
+
+    /// Calls a tool as a conversation whose working folder is the host path `folder`
+    /// (`_meta["papote/workingFolder"]`).
+    pub fn call_in(&mut self, folder: &str, tool: &str, args: Value, programs: impl Programs + 'static) -> (String, bool) {
+        self.tools_call(
+            json!({ "name": tool, "arguments": args, "_meta": { "papote/workingFolder": folder } }),
+            programs,
+        )
     }
 
     /// A call that must succeed, its text parsed as JSON.

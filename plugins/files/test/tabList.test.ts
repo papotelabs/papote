@@ -82,3 +82,19 @@ describe("the open files' tabs", () => {
     expect(t.folderShown("README.md")).toBeNull();
   });
 });
+
+describe("the tabs of a root not shown", () => {
+  it("are kept as they were, and come back as they were", () => {
+    const t = list("a.rs", "b.rs");
+    t.setCurrent("a.rs");
+    const kept = t.keep();
+    t.restore(undefined);
+    expect([t.paths, t.current]).toEqual([[], null]);
+    t.open("c.rs");
+    t.restore(kept);
+    expect([t.paths, t.current]).toEqual([["a.rs", "b.rs"], "a.rs"]);
+    // The copy kept is the root's own: a later change of the strip leaves it.
+    t.open("d.rs");
+    expect(kept.paths).toEqual(["a.rs", "b.rs"]);
+  });
+});

@@ -13,6 +13,7 @@ import type { Changes, ChangesOk, EditRefusal } from "../shared/types.ts";
 import { ChangeList } from "./changeList.ts";
 import { fileKey } from "./changeTree.ts";
 import { Backend, type EditTarget } from "./data.ts";
+import { fallBack, setViewedFolder, worktreeOf } from "./folder.ts";
 import { changesOf, pickChange, routePlace, type Place } from "./model.ts";
 import { branchLine, readOnNotices, stateNotice } from "./parts.ts";
 import { words, type Words } from "./strings.ts";
@@ -100,6 +101,7 @@ class ChangesPane {
     this.reading += 1;
     const read = await this.backend.changes(this.filter).finally(() => (this.reading -= 1));
     if (seq !== this.asked) return;
+    if (read.ok && read.value.state === "worktree-gone") fallBack();
     this.changes = read.ok ? read.value : this.changes;
     this.error = read.ok ? null : read.reason;
     this.render();
@@ -348,6 +350,7 @@ class ChangesPane {
 let pane: ChangesPane | null = null;
 
 onInit(async (context, init) => {
+  setViewedFolder(worktreeOf(init));
   pane = new ChangesPane(init.locale);
   pane.setRoute(context);
   pane.mount();
@@ -363,6 +366,8 @@ onContext((context) => {
 
 onEnvironmentChange((env, changed) => {
   if (changed.includes("locale")) pane?.setLocale(env.locale);
+  // Another folder looked at: its changes, staged and committed there.
+  if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void pane?.load();
 });
 
 readOnNotices(() => pane);

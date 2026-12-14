@@ -56,9 +56,17 @@ export function textKey(text: string): string {
   return `${text.length}:${(hash >>> 0).toString(36)}`;
 }
 
-/** The view state of each open file, by path. */
+/** The view state of each open file, by path, for the root shown (root.ts); the other roots' kept aside. */
 export class ViewMemory {
-  private readonly states = new Map<string, ViewState>();
+  private states = new Map<string, ViewState>();
+  private readonly otherRoots = new Map<string, Map<string, ViewState>>();
+
+  /** The tab shows the root `to` instead of `from` (root keys): each keeps its own files' places. */
+  showRoot(from: string, to: string): void {
+    this.otherRoots.set(from, this.states);
+    this.states = this.otherRoots.get(to) ?? new Map<string, ViewState>();
+    this.otherRoots.delete(to);
+  }
 
   get(path: string): ViewState | undefined {
     return this.states.get(path);

@@ -34,10 +34,60 @@ impl Workspace {
         self.refuse_links(&rel, true, "nothing was read or changed")?;
         let root = parts.iter().fold(self.root.clone(), |at, seg| at.join(seg));
         if !root.is_dir() {
-            return Err(format!("the folder {rel} is not there (a worktree ended or deleted?): nothing was read or changed"));
+            return Err(format!(
+                "the folder {rel} is not there (a worktree ended or deleted?): nothing was read or changed"
+            ));
         }
         let folder = if self.folder.is_empty() { rel } else { format!("{}/{rel}", self.folder) };
         Ok(Workspace { root, folder })
+    }
+
+    /// The worktree `slug` as a root, `.papote/work/<slug>`: the root a Files view shows while
+    /// the address holds `wt=<slug>`. The slug is checked again (the shell checks its form
+    /// first), the folders on the way must be real folders, and the worktree must hold its
+    /// `.git` entry. Any refusal starts with [`WORKTREE_GONE`], which the view acts on.
+    pub fn under(&self, slug: &str) -> Result<Workspace, String> {
+        if !is_slug(slug) {
+            return Err(format!("{WORKTREE_GONE}: {slug:?} is not the name of a worktree"));
+        }
+        let root = self
+            .within(&format!("{WORKTREES}/{slug}"))
+            .map_err(|why| format!("{WORKTREE_GONE}: the worktree {slug} is not there ({why})"))?;
+        if std::fs::symlink_metadata(root.root.join(".git")).is_err() {
+            return Err(format!("{WORKTREE_GONE}: {WORKTREES}/{slug} is not a worktree (it has no .git)"));
+        }
+        Ok(root)
+    }
+}
+
+/// The folder of the conversations' worktrees, in the workspace folder.
+pub const WORKTREES: &str = ".papote/work";
+
+/// The start of a view handler's error when the worktree it names is not there.
+pub const WORKTREE_GONE: &str = "worktree-gone";
+
+/// A worktree's slug: `[a-z0-9-]`, 1 to 64, not starting or ending with `-`.
+pub fn is_slug(slug: &str) -> bool {
+    (1..=64).contains(&slug.len())
+        && slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !slug.starts_with('-')
+        && !slug.ends_with('-')
+}
+
+/// The handler prefix of the editor of a worktree's file: `wt.<slug>.` with each `-` written
+/// `_`, since a handler name holds no `-` (the editor widget calls `<source>.open` with the
+/// path only, so its source carries the root). A slug never holds `_`.
+pub const EDITOR_PREFIX: &str = "wt.";
+
+/// A view handler's name and the worktree it names: `wt.<slug>.<name>` is `<name>` in the
+/// worktree `<slug>`, any other name is itself with none.
+pub fn split_worktree(method: &str) -> (&str, Option<String>) {
+    let Some(rest) = method.strip_prefix(EDITOR_PREFIX) else {
+        return (method, None);
+    };
+    match rest.split_once('.') {
+        Some((slug, name)) if !slug.is_empty() && !name.is_empty() => (name, Some(slug.replace('_', "-"))),
+        _ => (method, None),
     }
 }
 

@@ -13,7 +13,7 @@ import { moved, nameOf } from "./address.ts";
 import type { SaveDialog } from "./dialogs.ts";
 import { EditorTabs } from "./editorTabs.ts";
 import type { Strings } from "./strings.ts";
-import { TabList } from "./tabList.ts";
+import { TabList, type TabsKept } from "./tabList.ts";
 import type { ViewMemory } from "./viewState.ts";
 
 /** What closing needs of the file pane (filePane.ts). */
@@ -42,6 +42,8 @@ export class OpenFiles {
   private readonly hooks: OpenFilesHooks;
   /** A close in progress: another waits for it, so two dialogs never overlap. */
   private closing: Promise<void> = Promise.resolve();
+  /** The tabs of the roots not shown, by root key (root.ts). */
+  private readonly otherRoots = new Map<string, TabsKept>();
 
   constructor(hooks: OpenFilesHooks) {
     this.hooks = hooks;
@@ -67,6 +69,26 @@ export class OpenFiles {
     this.hooks.views.forget(path);
     this.tabs.setCurrent(null);
     this.strip.sync();
+  }
+
+  /** The tab shows the root `to` instead of `from` (root keys, root.ts): the strip shows its tabs, as they were. */
+  showRoot(from: string, to: string): void {
+    this.otherRoots.set(from, this.tabs.keep());
+    this.tabs.restore(this.otherRoots.get(to));
+    this.otherRoots.delete(to);
+    this.strip.sync();
+  }
+
+  /**
+   * The root `key`, not shown, is gone: its tabs without unsaved edits (`dirty`) are dropped, the
+   * others kept in memory, never shown in another root. Answers how many are kept.
+   */
+  dropClean(key: string, dirty: ReadonlySet<string>): number {
+    const kept = this.otherRoots.get(key);
+    const paths = kept?.paths.filter((p) => dirty.has(p)) ?? [];
+    if (paths.length === 0) this.otherRoots.delete(key);
+    else this.otherRoots.set(key, { paths, current: null });
+    return paths.length;
   }
 
   /** A mark changed (unsaved, read-only). */

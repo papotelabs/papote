@@ -1,0 +1,214 @@
+//! The answer of `worktree.endPlan` (`finish.rs`): the dialog's Markdown summary, its warnings,
+//! its blockers and its fields, in the core's shapes (`EndPlan`, `EndOption`). Read-only: what it
+//! says comes from git, and the drafted messages call no model.
+
+use serde_json::{Value, json};
+
+use crate::edit::TRAILER;
+use crate::finish::{Action, Call, FILES_SHOWN, Facts, Inputs, lost_commits, subjects};
+use crate::git::Git;
+use crate::limits::MergeHow;
+use crate::worktree;
+
+/// The most choices of a field (the core's bound).
+const MAX_CHOICES: usize = 20;
+
+/// A drafted commit message: `subject`, a section per heading that has items (with a count of
+/// those not named), and the `Papote-Conversation` trailer.
+pub fn draft(subject: &str, sections: &[(&str, &(Vec<String>, usize))], trailer: Option<&str>) -> String {
+    let mut text = subject.to_owned();
+    for (heading, (items, total)) in sections {
+        if items.is_empty() {
+            continue;
+        }
+        text.push_str("\n\n");
+        text.push_str(heading);
+        for item in items {
+            text.push_str("\n- ");
+            text.push_str(item);
+        }
+        if *total > items.len() {
+            text.push_str(&format!("\n- … and {} more", total - items.len()));
+        }
+    }
+    if let Some(id) = trailer {
+        text.push_str(&format!("\n\n{TRAILER}: {id}"));
+    }
+    text
+}
+
+/// The plan when Git cannot go on at all: the refusal as its one blocker.
+pub fn refused(refusal: &Value) -> Value {
+    let message = refusal["message"].as_str().unwrap_or_default();
+    json!({ "summary": format!("Git cannot end this worktree now: {message}"), "warnings": [], "blockers": [blocker(refusal)], "options": [] })
+}
+
+fn blocker(refusal: &Value) -> Value {
+    json!({ "reason": refusal["reason"], "message": refusal["message"] })
+}
+
+/// `text` as inline code, its backticks taken out.
+fn code(text: &str) -> String {
+    format!("`{}`", text.replace('`', "'"))
+}
+
+/// A Markdown list of `items`, then how many more there are.
+fn bullets(out: &mut String, items: &[String], total: usize, as_code: bool) {
+    for item in items {
+        out.push_str(&format!("\n- {}", if as_code { code(item) } else { item.replace('`', "'") }));
+    }
+    if total > items.len() {
+        out.push_str(&format!("\n- … and {} more", total - items.len()));
+    }
+    out.push('\n');
+}
+
+fn plural(n: usize, one: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
+}
+
+/// The uncommitted files, at most [`FILES_SHOWN`], after `heading`.
+fn uncommitted(out: &mut String, facts: &Facts, heading: &str) {
+    let dirty = facts.dirty();
+    if dirty.is_empty() {
+        return;
+    }
+    out.push_str(&format!("\n**{}** {heading}:\n", plural(dirty.len(), "uncommitted file")));
+    let shown: Vec<String> = dirty.iter().take(FILES_SHOWN).cloned().collect();
+    bullets(out, &shown, dirty.len(), true);
+}
+
+const IGNORED: &str = "\nIgnored files (a `target` or `node_modules` folder) are not counted and go with the folder.\n";
+
+fn text_field(id: &str, title: &str, kind: &str, value: &str) -> Value {
+    json!({ "id": id, "title": title, "kind": kind, "value": value, "required": true })
+}
+
+/// The plan of `call`, whose checks found `blockers`.
+pub fn plan(git: &mut Git, facts: &Facts, call: &Call, inputs: &Inputs, blockers: &[Value]) -> Result<Value, Value> {
+    let mut warnings: Vec<String> = Vec::new();
+    let (summary, options) = match call.action {
+        Action::Discard => discard(git, facts, inputs)?,
+        Action::Merge => merge(git, facts, inputs)?,
+        Action::Push => push(git, facts, inputs)?,
+    };
+    if facts.stray && facts.folder.is_none() {
+        warnings.push(format!("{} is there but is no worktree git lists: Git leaves it", worktree::folder(&facts.slug)));
+    }
+    Ok(json!({ "summary": summary, "warnings": warnings, "blockers": blockers.iter().map(blocker).collect::<Vec<_>>(), "options": options }))
+}
+
+fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>), Value> {
+    let folder = worktree::folder(&facts.slug);
+    if facts.folder.is_none() && facts.tip.is_none() {
+        let summary = format!("The worktree {} and its branch {} are already gone: ending removes what is left of them.\n", code(&folder), code(&facts.branch));
+        return Ok((summary, Vec::new()));
+    }
+    let mut out = format!("Removes the worktree {} and its branch {}.\n", code(&folder), code(&facts.branch));
+    let (commits, lost) = lost_commits(git, facts)?;
+    if lost > 0 {
+        out.push_str(&format!(
+            "\n**{}** that no other branch, remote branch or tag holds {} lost:\n",
+            plural(lost, "commit"),
+            if lost == 1 { "is" } else { "are" }
+        ));
+        bullets(&mut out, &commits, lost, false);
+    }
+    uncommitted(&mut out, facts, "are lost");
+    if let Some(tip) = &facts.tip {
+        out.push_str(&format!(
+            "\nIts last commit is {}: {} restores the branch until git collects it.\n",
+            code(&tip[..tip.len().min(12)]),
+            code(&format!("git branch {} {tip}", facts.branch))
+        ));
+    }
+    let loses = lost > 0 || !facts.dirty().is_empty();
+    if !loses {
+        out.push_str("\nNothing is lost: every commit is on another branch, and there is no uncommitted file.\n");
+    }
+    out.push_str(IGNORED);
+    let options = if loses {
+        vec![json!({ "id": "understand", "title": "I understand this work is lost", "kind": "check", "value": inputs.understand, "required": true })]
+    } else {
+        Vec::new()
+    };
+    Ok((out, options))
+}
+
+fn merge(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>), Value> {
+    let target = facts.target.as_deref().unwrap_or("the current branch");
+    let how = match inputs.how {
+        MergeHow::Squash => "as one squash commit".to_owned(),
+        MergeHow::Rebase => format!("by rebasing its commits onto {} in the worktree", code(target)),
+        MergeHow::Merge => "with a merge commit".to_owned(),
+    };
+    let mut out =
+        format!("Brings {} into {}, the workspace's current branch, {how}, then removes the worktree and the branch.\n", code(&facts.branch), code(target));
+    if facts.merged() {
+        out.push_str("\nIt was merged already: ending finishes removing the worktree.\n");
+    }
+    if let (Some(target_tip), Some(tip)) = (&facts.target_tip, &facts.tip) {
+        let (commits, total) = subjects(git, &[&format!("{target_tip}..{tip}")])?;
+        if total > 0 {
+            out.push_str(&format!("\n**{}** ahead of {}:\n", plural(total, "commit"), code(target)));
+            bullets(&mut out, &commits, total, false);
+        }
+    }
+    let heading =
+        if inputs.how == MergeHow::Squash { "go into the squash commit" } else { "are committed first, with the commit message of the uncommitted files" };
+    uncommitted(&mut out, facts, heading);
+    out.push_str(&format!(
+        "\nOnly a fast-forward touches the workspace folder: a conflict is refused and changes nothing there. Nothing reaches a remote: push {} from the Git tab.\n",
+        code(target)
+    ));
+    let choices: Vec<Value> = MergeHow::ALL
+        .iter()
+        .map(|how| {
+            let title = match how {
+                MergeHow::Squash => "Squash into one commit".to_owned(),
+                MergeHow::Rebase => format!("Rebase onto {target}"),
+                MergeHow::Merge => "Merge commit".to_owned(),
+            };
+            json!({ "id": how.name(), "title": title })
+        })
+        .collect();
+    let mut options = vec![json!({ "id": "how", "title": "How", "kind": "choice", "value": inputs.how.name(), "choices": choices })];
+    if !facts.dirty().is_empty() && inputs.how != MergeHow::Squash {
+        options.push(text_field("commitMessage", "Commit message of the uncommitted files", "multiline", &inputs.commit_message));
+    }
+    if inputs.how != MergeHow::Rebase {
+        options.push(text_field("message", "Commit message", "multiline", &inputs.message));
+    }
+    Ok((out, options))
+}
+
+fn push(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>), Value> {
+    let remote = inputs.remote.as_deref().unwrap_or("a remote");
+    let mut out = format!(
+        "Pushes {} to {} as {}, sets it as the branch's upstream, then removes the worktree. The local branch {} stays. The push is never forced.\n",
+        code(&facts.branch),
+        code(remote),
+        code(&inputs.name),
+        code(&facts.branch)
+    );
+    if let Some(tip) = &facts.tip {
+        let (commits, total) = subjects(git, &[tip.as_str(), "--not", "--remotes"])?;
+        if total > 0 {
+            out.push_str(&format!("\n**{}** no remote branch has yet:\n", plural(total, "commit")));
+            bullets(&mut out, &commits, total, false);
+        }
+    }
+    uncommitted(&mut out, facts, "are committed first, with the commit message below");
+    let mut options = Vec::new();
+    let names: Vec<&String> = inputs.remotes.iter().take(MAX_CHOICES).collect();
+    if let Some(first) = names.first() {
+        let value = inputs.remote.as_ref().filter(|r| names.contains(r)).unwrap_or(first);
+        let choices: Vec<Value> = names.iter().map(|name| json!({ "id": name, "title": name })).collect();
+        options.push(json!({ "id": "remote", "title": "Remote", "kind": "choice", "value": value, "choices": choices }));
+    }
+    options.push(text_field("branch", "Branch name", "text", &inputs.name));
+    if !facts.dirty().is_empty() {
+        options.push(text_field("commitMessage", "Commit message of the uncommitted files", "multiline", &inputs.commit_message));
+    }
+    Ok((out, options))
+}

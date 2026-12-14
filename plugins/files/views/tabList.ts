@@ -5,9 +5,26 @@
 
 import { dirOf, moved, nameOf, within } from "./address.ts";
 
+/** The tabs of a root not shown: kept as they were, to come back when it is shown again. */
+export interface TabsKept {
+  paths: readonly string[];
+  current: string | null;
+}
+
 export class TabList {
   private list: string[] = [];
   private now: string | null = null;
+
+  /** The tabs as they are, to keep while another root is shown. */
+  keep(): TabsKept {
+    return { paths: [...this.list], current: this.now };
+  }
+
+  /** The tabs of another root, as kept (none: no tab). */
+  restore(kept: TabsKept | undefined): void {
+    this.list = kept ? [...kept.paths] : [];
+    this.now = kept?.current ?? null;
+  }
 
   /** The open files, in tab order. */
   get paths(): readonly string[] {

@@ -26,7 +26,7 @@ use serde_json::{Map, Value, json};
 use papote_plugin_sdk::{Args, RpcError};
 
 use crate::branches;
-use crate::edit::{self, CommitArgs, Targets};
+use crate::finish_end;
 use crate::finish_plan;
 use crate::git::{Git, WORKSPACE, open_repo};
 use crate::limits::{Limits, MergeHow};
@@ -63,7 +63,8 @@ pub enum Action {
 }
 
 impl Action {
-    fn parse(text: &str) -> Option<Self> {
+    /// The action of a manifest id.
+    pub fn parse(text: &str) -> Option<Self> {
         match text {
             "discard" => Some(Self::Discard),
             "merge" => Some(Self::Merge),
@@ -317,7 +318,10 @@ pub fn ahead(git: &mut Git, facts: &Facts) -> Result<usize, Value> {
 pub fn blockers(git: &mut Git, facts: &Facts, action: Action, inputs: &Inputs) -> Result<Vec<Value>, Value> {
     let mut out = Vec::new();
     if action != Action::Discard && facts.tip.is_none() {
-        out.push(refusal("gone", format!("the branch {} is gone, and with it the work to {}", facts.branch, if action == Action::Merge { "merge" } else { "push" })));
+        out.push(refusal(
+            "gone",
+            format!("the branch {} is gone, and with it the work to {}", facts.branch, if action == Action::Merge { "merge" } else { "push" }),
+        ));
         return Ok(out);
     }
     if let Some(folder) = &facts.folder {
@@ -325,13 +329,19 @@ pub fn blockers(git: &mut Git, facts: &Facts, action: Action, inputs: &Inputs) -
             let now = folder.checked_out.as_deref().map_or_else(|| "a detached HEAD".to_owned(), |b| format!("the branch {b}"));
             out.push(refusal(
                 "branch-changed",
-                format!("the worktree has {now} checked out, not {}: switch it back (git switch {} in the worktree), then end again", facts.branch, facts.branch),
+                format!(
+                    "the worktree has {now} checked out, not {}: switch it back (git switch {} in the worktree), then end again",
+                    facts.branch, facts.branch
+                ),
             ));
         }
         if action != Action::Discard
             && let Some(kind) = folder.operation
         {
-            out.push(refusal("operation", format!("a {kind} is in progress in the worktree: finish it or abort it there (git {kind} --continue or --abort) first")));
+            out.push(refusal(
+                "operation",
+                format!("a {kind} is in progress in the worktree: finish it or abort it there (git {kind} --continue or --abort) first"),
+            ));
         }
     }
     match action {
@@ -348,7 +358,10 @@ fn merge_blockers(git: &mut Git, facts: &Facts, inputs: &Inputs, out: &mut Vec<V
         return Ok(());
     };
     if let Some(kind) = facts.main_operation {
-        out.push(refusal("operation", format!("a {kind} is in progress in the workspace folder: finish it or abort it (git {kind} --continue or --abort) first")));
+        out.push(refusal(
+            "operation",
+            format!("a {kind} is in progress in the workspace folder: finish it or abort it (git {kind} --continue or --abort) first"),
+        ));
     }
     if facts.folder.is_none() && inputs.how == MergeHow::Rebase {
         out.push(refusal("gone", "the worktree's folder is gone, and a rebase runs there: choose a squash or a merge commit"));
@@ -356,7 +369,10 @@ fn merge_blockers(git: &mut Git, facts: &Facts, inputs: &Inputs, out: &mut Vec<V
     if facts.dirty().is_empty() && !facts.merged() && ahead(git, facts)? == 0 {
         out.push(refusal(
             "nothing-to-merge",
-            format!("{} has no commit that {target} lacks and no uncommitted file: there is nothing to merge (End and discard removes the worktree)", facts.branch),
+            format!(
+                "{} has no commit that {target} lacks and no uncommitted file: there is nothing to merge (End and discard removes the worktree)",
+                facts.branch
+            ),
         ));
     }
     Ok(())
@@ -398,20 +414,29 @@ pub fn plan(git: &mut Git, workspace: &str, limits: &Limits, targets: &mut PlanT
 }
 
 /// `worktree.end`: does the action. `{ ok: true, removed, message, warnings }` or a refusal.
-pub fn end(git: &mut Git, workspace: &str, limits: &Limits, targets: &mut PlanTargets, params: &Value) -> Result<Value, RpcError> {
+pub fn end(git: &mut Git, workspace: &str, limits: &Limits, targets: &PlanTargets, params: &Value) -> Result<Value, RpcError> {
     let call = call_of(params)?;
+    let planned = worktree::slug_of_path(&call.path).and_then(|slug| targets.get(slug)).map(String::as_str);
+    Ok(run(git, workspace, limits, &call, planned))
+}
+
+/// Ends the worktree at `call.path` with `call.action` and `call.options`, as the person chose:
+/// the facts read again, the checks run again, then the action. The answer of `worktree.end`;
+/// a plain function so that a tool that asked the person itself (`git.finish`) runs the same
+/// action in its own call. `planned` is the current branch the plan named, if one did.
+pub fn run(git: &mut Git, workspace: &str, limits: &Limits, call: &Call, planned: Option<&str>) -> Value {
+    git.set_timeout(u32::try_from(END_MS).unwrap_or(u32::MAX));
     let answer = (|| {
         let facts = gather(git, workspace, &call.path)?;
-        let inputs = inputs(git, limits, &facts, &call)?;
+        let inputs = inputs(git, limits, &facts, call)?;
         if let Some(first) = blockers(git, &facts, call.action, &inputs)?.into_iter().next() {
             return Err(first);
         }
         match call.action {
             Action::Discard => finish_end::discard(git, &facts, &inputs),
-            Action::Merge => merge::merge(git, limits, &facts, &inputs, targets.get(&facts.slug).map(String::as_str)),
+            Action::Merge => merge::merge(git, limits, &facts, &inputs, planned),
             Action::Push => finish_end::push(git, limits, &facts, &inputs),
         }
     })();
-    Ok(answer.unwrap_or_else(|refusal| refusal))
+    answer.unwrap_or_else(|refusal| refusal)
 }
-

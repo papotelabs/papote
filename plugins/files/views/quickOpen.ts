@@ -6,9 +6,10 @@
 // that one. `main.rs:12` opens line 12. The names are those search sees: excluded and .gitignored files
 // are left out (decision 12).
 
-import { call, el, send, setProp, setText, text, type ChoiceOption, type ElementNode } from "@papote/plugin/view";
+import { el, send, setProp, setText, text, type ChoiceOption, type ElementNode } from "@papote/plugin/view";
 import { isFound } from "../shared/types.ts";
 import { dirOf, iconOf, nameOf } from "./address.ts";
+import { call } from "./root.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
 

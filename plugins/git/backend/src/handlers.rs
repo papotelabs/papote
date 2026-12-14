@@ -7,10 +7,14 @@
 //! `commit` and `push` (`edit.rs`); and the read-only comparison of two refs, `compare` and
 //! `compare.file` (`compare.rs`), whose sides `side.open` reads as `ref: "commit"`; and the core's
 //! `conversation.workingFolder` slot, `worktree.create` and `worktree.resolve` (`worktree.rs`,
-//! [`worktree`]). A handler has 15 s in all (wiki:
+//! [`worktree`]). Every view handler takes an optional `folder`, the slug of the conversation's
+//! worktree the person looks at, and `worktrees` lists them for the branch chip (`viewed.rs`);
+//! in a worktree the branch writes but `fetch` are refused. A handler has 15 s in all (wiki:
 //! Plugin runtime), so the git commands of one call share [`HANDLER_MS`]: each gets what is left,
 //! at most `timeoutReadS`. A repository Git cannot read is an answer, not an error, for
 //! `changes` (the pane draws the edge state) and `badge` (no badge).
+
+use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
@@ -23,6 +27,7 @@ use crate::decorations;
 use crate::edit;
 use crate::explore;
 use crate::fetch;
+use crate::finish;
 use crate::git::{Git, Refusal, Repo, WORKSPACE, deadline_in, open_repo};
 use crate::gutter;
 use crate::limits::{Limits, Whitespace};
@@ -30,12 +35,13 @@ use crate::linechanges::{self, HeadCache};
 use crate::paths::{repo_path, revision};
 use crate::sides::{self, FileArgs, Ref, Side, SideText};
 use crate::switch;
+use crate::viewed;
 use crate::worktree;
 
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 23] = [
+pub const NAMES: [&str; 24] = [
     "changes",
     "badge",
     "file",
@@ -59,6 +65,7 @@ pub const NAMES: [&str; 23] = [
     "resolve",
     "compare",
     "compare.file",
+    viewed::WORKTREES,
 ];
 /// The handlers that write: each answers `{ ok, … }`, and on success the branch list as `list`.
 pub const WRITES: [&str; 4] = ["branch.switch", "branch.create", "branch.track", "fetch"];
@@ -76,14 +83,17 @@ pub struct Cached {
 /// What the handlers keep between calls.
 #[derive(Default)]
 pub struct State {
-    /// The fingerprint of the last `changes`: a new one is told to the views.
-    pub fingerprint: Option<String>,
+    /// The fingerprint of the last `changes` of each folder looked at, by slug (`""` for the main
+    /// checkout): a new one is told to the views of that folder.
+    pub fingerprints: BTreeMap<String, String>,
     /// The last sides read, at most two (a diff's pair).
     pub sides: Vec<Cached>,
     /// How many writes of `edit.rs` told the views: a notice with no fingerprint of its own.
     pub edits: u64,
     /// HEAD's text of the files the change bars were asked about (`linechanges.rs`).
     pub heads: HeadCache,
+    /// The current branch each worktree's last end plan named (`finish.rs`).
+    pub end_targets: finish::PlanTargets,
 }
 
 fn string<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
@@ -115,15 +125,20 @@ pub fn refused(method: &str, refusal: Refusal) -> Result<Value, String> {
         "changes" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
         "badge" => Ok(json!({ "text": "" })),
         gutter::NAME | decorations::NAME | linechanges::NAME => Ok(json!({ "items": [] })),
-        "branches" | "compare" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
+        "branches" | "compare" | viewed::WORKTREES => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
         _ if WRITES.contains(&method) || EDITS.contains(&method) => Ok(switch::refusal(refusal.kind.name(), refusal.message)),
         _ => Err(refusal.message),
     }
 }
 
-/// Runs handler `method` (one of [`NAMES`]) in the workspace folder, whose host path is `workspace`.
+/// Runs handler `method` (one of [`NAMES`]) in the folder looked at: the workspace folder, whose
+/// host path is `workspace`, or the worktree its optional `folder` names (`viewed.rs`), where the
+/// git commands of the call then run. `worktrees` lists them all, whatever `folder` says.
 pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, method: &str, params: &Value) -> Result<Value, String> {
-    let repo = match open_repo(git, workspace, workspace) {
+    let (folder, params) = viewed::take_folder(params)?;
+    let params = params.as_ref();
+    let folder = folder.filter(|_| method != viewed::WORKTREES);
+    let repo = match viewed::open(git, workspace, folder.as_deref()) {
         Ok(repo) => repo,
         // The change bars echo `rev`, so the editor does not drop the answer as stale.
         Err(_) if method == linechanges::NAME => return Ok(linechanges::empty(params)),
@@ -171,6 +186,10 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             Ok(answer)
         }
         "branches" => match branches::list(git, &repo, workspace, limits) {
+            Ok(answer) => Ok(answer),
+            Err(message) => refused(method, git.refusal(message)),
+        },
+        viewed::WORKTREES => match viewed::worktrees(git, &repo, workspace, limits) {
             Ok(answer) => Ok(answer),
             Err(message) => refused(method, git.refusal(message)),
         },
@@ -222,16 +241,17 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             };
             compare::file(git, limits, &file)
         }
-        _ if WRITES.contains(&method) => Ok(write(git, &repo, workspace, limits, method, params)?),
+        _ if WRITES.contains(&method) => Ok(write(git, &repo, workspace, limits, method, params, folder.is_some())?),
         _ if EDITS.contains(&method) => edit_write(git, &repo, workspace, limits, method, params),
         _ => Err(format!("no handler {method}")),
     }
 }
 
-/// Adds the branch list as it is now to a write's answer.
-fn with_list(git: &mut Git, workspace: &str, limits: &Limits, answer: &mut Value) {
+/// Adds the branch list of the folder looked at (whose host path is `top`), as it is now, to a
+/// write's answer.
+fn with_list(git: &mut Git, workspace: &str, top: &str, limits: &Limits, answer: &mut Value) {
     // HEAD may have moved: open_repo's unborn flag is read again.
-    answer["list"] = match open_repo(git, workspace, workspace).map_err(String::from).and_then(|repo| branches::list(git, &repo, workspace, limits)) {
+    answer["list"] = match open_repo(git, workspace, top).map_err(String::from).and_then(|repo| branches::list(git, &repo, workspace, limits)) {
         Ok(list) => list,
         Err(message) => json!({ "state": git.refusal(message.clone()).kind.name(), "message": message }),
     };
@@ -249,24 +269,35 @@ fn edit_write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, meth
     };
     let mut answer = answer.unwrap_or_else(|refusal| refusal);
     if answer["ok"] == json!(true) && matches!(method, "commit" | "push") {
-        with_list(git, workspace, limits, &mut answer);
+        with_list(git, workspace, &repo.top, limits, &mut answer);
     }
     Ok(answer)
 }
 
-/// The `changes` notice after a write of `edit.rs` that worked, whether or not what the pane
-/// shows differs: the fingerprint of the repository as it is now (the repository at `top`), or,
-/// when git cannot be asked any more (the call ran out of time), one of its own.
-pub fn changed(git: &mut Git, workspace: &str, top: &str, limits: &Limits, state: &mut State) -> Value {
-    let read = open_repo(git, workspace, top).map_err(String::from).and_then(|repo| changes::changes(git, &repo, limits, ""));
+/// The `changes` notice after a write that worked, whether or not what the pane shows differs:
+/// the fingerprint of the folder `git` runs in as it is now, or, when git cannot be asked any
+/// more (the call ran out of time), one of its own. It names that folder (`folder`: its slug, null
+/// for the main checkout), so the views of another folder do not read again for it.
+pub fn changed(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State) -> Value {
+    let top = viewed::top_of(git, workspace);
+    let read = open_repo(git, workspace, &top).map_err(String::from).and_then(|repo| changes::changes(git, &repo, limits, ""));
     state.edits += 1;
     let fingerprint = read.ok().and_then(|answer| answer["fingerprint"].as_str().map(str::to_owned)).unwrap_or_else(|| format!("edit-{}", state.edits));
-    state.fingerprint = Some(fingerprint.clone());
-    json!({ "fingerprint": fingerprint })
+    let folder = viewed::slug_of(git).map(str::to_owned);
+    state.fingerprints.insert(folder.clone().unwrap_or_default(), fingerprint.clone());
+    json!({ "fingerprint": fingerprint, "folder": folder })
 }
 
-/// Runs a write of the branch switcher; on success adds the branch list as it is now.
-fn write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &str, params: &Value) -> Result<Value, String> {
+/// Runs a write of the branch switcher; on success adds the branch list as it is now. In a
+/// worktree (`in_worktree`) only `fetch` runs: its branch is its conversation's, which the end
+/// actions rely on.
+fn write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &str, params: &Value, in_worktree: bool) -> Result<Value, String> {
+    if in_worktree && method != "fetch" {
+        return Ok(switch::refusal(
+            "worktree",
+            "this folder belongs to a conversation: its branch is its own. Go back to the main checkout to switch, create or track a branch",
+        ));
+    }
     let args = Args::new(params);
     let answer = match method {
         "branch.switch" => {
@@ -288,7 +319,7 @@ fn write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &
     };
     let mut answer = answer.unwrap_or_else(|refusal| refusal);
     if answer["ok"] == json!(true) {
-        with_list(git, workspace, limits, &mut answer);
+        with_list(git, workspace, &repo.top, limits, &mut answer);
     }
     Ok(answer)
 }
@@ -331,14 +362,17 @@ fn keep(state: &mut State, key: String, side: SideText) {
     }
 }
 
-/// The `view.event` data that tells the views what the pane shows changed, when it did.
-pub fn notice(state: &mut State, answer: &Value) -> Option<Value> {
+/// The `view.event` data that tells the views of the folder `git` runs in that what the pane
+/// shows changed, when it did.
+pub fn notice(git: &Git, state: &mut State, answer: &Value) -> Option<Value> {
     let fingerprint = answer["fingerprint"].as_str()?;
-    if state.fingerprint.as_deref() == Some(fingerprint) {
+    let folder = viewed::slug_of(git).map(str::to_owned);
+    let key = folder.clone().unwrap_or_default();
+    if state.fingerprints.get(&key).map(String::as_str) == Some(fingerprint) {
         return None;
     }
-    state.fingerprint = Some(fingerprint.to_owned());
-    Some(json!({ "fingerprint": fingerprint }))
+    state.fingerprints.insert(key, fingerprint.to_owned());
+    Some(json!({ "fingerprint": fingerprint, "folder": folder }))
 }
 
 /// A git for a handler call: in the workspace folder, bounded by the call's time.
@@ -348,11 +382,12 @@ pub fn git_for<'a>(host: &'a mut dyn crate::host::Host, workspace: &str, timeout
 
 /// The end of a handler call's time, from now: shorter for the handlers Files' `slot.call`
 /// reaches (`gutter`, `decorations`, `line.changes`), longer for `worktree.create`, which the
-/// core gives 60 s.
+/// core gives 60 s, and `worktree.end`, which it gives 120 s.
 pub fn deadline(method: &str) -> std::time::Instant {
     deadline_in(match method {
         gutter::NAME | decorations::NAME | linechanges::NAME => gutter::GUTTER_MS,
         worktree::CREATE => worktree::CREATE_MS,
+        finish::END => finish::END_MS,
         _ => HANDLER_MS,
     })
 }

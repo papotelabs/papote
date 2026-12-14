@@ -4,7 +4,7 @@
 // passed one.
 
 import { isNum, isRec, isStr } from "./guards.ts";
-import type { RefusedState } from "./types.ts";
+import { REFUSED_STATES, type RefusedState } from "./types.ts";
 
 /** One end of a comparison: the ref asked, the commit it names, and the remote branch it was found as. */
 export interface CompareEnd {
@@ -52,7 +52,7 @@ export interface CompareRefused {
 
 export type Compare = CompareOk | CompareRefused;
 
-const REFUSED: ReadonlySet<string> = new Set(["bad-ref", "missing-ref", "no-merge-base", "not-repository", "outside", "bare", "git-missing", "timeout", "failed"]);
+const REFUSED: ReadonlySet<string> = new Set(["bad-ref", "missing-ref", "no-merge-base", ...REFUSED_STATES]);
 
 const numOrNull = (v: unknown): v is number | null => v === null || isNum(v);
 

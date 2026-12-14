@@ -15,7 +15,10 @@ import { Backend, type Outcome } from "./data.ts";
 import { CompareSection } from "./compare.ts";
 import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
 import { WHITESPACE, changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, viewHref, type Place } from "./model.ts";
-import { branchFacts, letterMeaning, pageHead, stateNotice, type HeadBar, type Page } from "./parts.ts";
+import { branchFacts, letterMeaning, pageHead, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
+import type { WorktreeRow } from "../shared/worktrees.ts";
+import { fallBack, goneFolder, lookAt, viewedFolder } from "./folder.ts";
+import { rowOf } from "./worktreeModel.ts";
 import { words, type Words } from "./strings.ts";
 
 export class GitTab {
@@ -26,6 +29,8 @@ export class GitTab {
   private changes: Changes | null = null;
   private loadError: string | null = null;
   private file: Outcome<FileDiff> | null = null;
+  /** The worktree looked at, as the list names it; null for the main checkout or before the list says. */
+  private worktree: WorktreeRow | null = null;
   /** The person's choices, kept across files; null: the default (the setting, the view's width). */
   private whitespace: string | null = null;
   private layout: DiffLayout | null = null;
@@ -80,8 +85,14 @@ export class GitTab {
   async load(): Promise<void> {
     const seq = ++this.asked;
     this.reading += 1;
+    // A worktree looked at is named in the banner by its row of the list.
+    const slug = viewedFolder();
+    const trees = slug === null ? null : this.backend.worktrees();
     const read = await this.backend.changes().finally(() => (this.reading -= 1));
+    const listed = trees === null ? null : await trees;
     if (seq !== this.asked) return;
+    this.worktree = listed?.ok && listed.value.state === "ok" ? rowOf(listed.value, slug) : null;
+    if (read.ok && read.value.state === "worktree-gone") fallBack();
     this.changes = read.ok ? read.value : this.changes;
     this.loadError = read.ok ? null : read.reason;
     await this.loadFile(seq);
@@ -135,7 +146,20 @@ export class GitTab {
     send(...out);
   }
 
+  /** The page, under the banner of the worktree looked at, or the note that it was gone. */
   private draw(): Page {
+    const page = this.drawPage();
+    return { head: page.head, body: [...this.folderNotes(), ...page.body] };
+  }
+
+  private folderNotes(): ElementNode[] {
+    const slug = viewedFolder();
+    if (slug !== null) return this.changes?.state === "ok" ? [worktreeBanner(this.w, slug, this.worktree, () => lookAt(null))] : [];
+    const gone = goneFolder();
+    return gone === null ? [] : [el("ui-text", { size: "small", tone: "warning" }, [this.w.t("wt.wentBack", { slug: gone })])];
+  }
+
+  private drawPage(): Page {
     const w = this.w;
     if (this.changes === null) {
       const head = pageHead({ title: w.t("overviewTitle") });

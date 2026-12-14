@@ -29,9 +29,9 @@
 // Refresh), then three boxes each refilled alone: the notice line, the compare, the body. The
 // editor node stays in the body while its file is shown, so focus stays on it.
 
-import { Region, call, command, el, send, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { Region, command, el, send, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { AutoSave, type SaveAttempt } from "./autoSave.ts";
-import { EDITOR_SOURCE, isFileInfo, isFolderInfo, type PreviewInfo } from "../shared/types.ts";
+import { isFileInfo, isFolderInfo, type PreviewInfo } from "../shared/types.ts";
 import { moved, nameOf, within, type Lines } from "./address.ts";
 import { DiskSync } from "./diskSync.ts";
 import { editorEvents, type EditorHost } from "./editorEvents.ts";
@@ -42,6 +42,7 @@ import type { Mode } from "./mode.ts";
 import { EDGE } from "./inset.ts";
 import { PaneHead } from "./paneHead.ts";
 import { messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
+import { call, docId, editorSource } from "./root.ts";
 import { savedText } from "./savedText.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
@@ -72,7 +73,9 @@ export interface Hints extends ModeHints {
 
 export class FilePane {
   /** Files whose buffer has unsaved edits, kept in the shell's store. */
-  readonly dirty = new Set<string>();
+  dirty = new Set<string>();
+  /** The unsaved files and the read-only ones of the roots not shown, by root key (root.ts). */
+  private readonly otherRoots = new Map<string, { dirty: Set<string>; readOnly: Set<string> }>();
   private readonly notice = new Region({ gap: 2, ...EDGE });
   private readonly compareBox = new Region({ gap: 2 });
   /** The editor or the message; its `blur` is focus leaving the editor (auto save on focus change). */
@@ -93,7 +96,7 @@ export class FilePane {
   private readonly modes = new ModeMemory();
   private readOnly = false;
   /** Files shown read-only (not UTF-8), so their tabs keep the lock while another is shown. */
-  private readonly readOnlyFiles = new Set<string>();
+  private readOnlyFiles = new Set<string>();
   /** Waiting on the save of the file shown (`saveNow`): told true once saved, false when refused. */
   private saving: ((ok: boolean) => void)[] = [];
   /** Rises with each file, and each rendered text, asked for, so a slow answer for an older one is dropped. */
@@ -165,6 +168,24 @@ export class FilePane {
 
   isReadOnly(path: string): boolean {
     return this.readOnlyFiles.has(path);
+  }
+
+  /**
+   * The tab shows the root `to` instead of `from` (root keys, root.ts), the pane showing no file
+   * (`show(null)` first, at the old root, so its editor is left there): each root keeps its own
+   * unsaved files, whose buffers stay in the shell's store under the root's document ids.
+   */
+  showRoot(from: string, to: string): void {
+    this.otherRoots.set(from, { dirty: this.dirty, readOnly: this.readOnlyFiles });
+    const kept = this.otherRoots.get(to);
+    this.otherRoots.delete(to);
+    this.dirty = kept?.dirty ?? new Set<string>();
+    this.readOnlyFiles = kept?.readOnly ?? new Set<string>();
+  }
+
+  /** The unsaved files of a root not shown. */
+  dirtyAt(key: string): ReadonlySet<string> {
+    return this.otherRoots.get(key)?.dirty ?? new Set<string>();
   }
 
   /** A file or folder was renamed or moved: its Markdown files keep their modes, its files their lock. */
@@ -536,7 +557,7 @@ export class FilePane {
     this.restorer.arm(this.dirty.has(path) ? null : path);
     const node: ElementNode<"ui-code-editor"> = el(
       "ui-code-editor",
-      { doc: path, path, source: EDITOR_SOURCE, menu: "files.editor-selection", ...this.extensions.props() },
+      { doc: docId(path), path, source: editorSource(), menu: "files.editor-selection", ...this.extensions.props() },
       [],
       editorEvents(this.host, path, () => node),
     );

@@ -22,7 +22,7 @@ use crate::proposals::{self, Proposals};
 use crate::quick::{self, FileList};
 use crate::read;
 use crate::rg::{Budget, Programs, RunOutput};
-use crate::root::{self, WORKING_FOLDER};
+use crate::root::{self, WORKING_FOLDER, WORKTREE_GONE};
 use crate::save;
 use crate::search;
 use crate::tools::tools;
@@ -30,6 +30,7 @@ use crate::trash::{NoTrash, Trash, Undos};
 use crate::workspace::Workspace;
 use papote_plugin_sdk::{Args, Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -104,8 +105,25 @@ impl Files {
     /// Runs a handler; `None` for a name that is none. Most fail with a message alone; `file.image`
     /// adds the reason a view acts on (`too-large`, `not-image`).
     fn dispatch(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Option<Result<Value, RpcError>> {
+        let (method, folder) = root::split_worktree(method);
+        let (params, folder) = match take_folder(params, folder) {
+            Ok(taken) => taken,
+            Err(why) => return Some(Err(RpcError::invalid_params(why))),
+        };
+        let ws = match folder.as_deref() {
+            None => self.ws.clone(),
+            Some(slug) => match self.ws.under(slug) {
+                Ok(ws) => ws,
+                Err(why) => return Some(Err(RpcError::failed(why).with_data(json!({ "reason": WORKTREE_GONE })))),
+            },
+        };
+        self.dispatch_in(&ws, method, &params, out)
+    }
+
+    /// Runs a handler in the root `ws`: the workspace folder, or the worktree the view shows.
+    fn dispatch_in(&mut self, ws: &Workspace, method: &str, params: &Value, out: &mut Outbox) -> Option<Result<Value, RpcError>> {
         let started = Instant::now();
-        let (ws, limits) = (&self.ws, &self.limits);
+        let limits = &self.limits;
         let result = match method {
             "tree.list" => browse::list(ws, limits, params),
             "file.info" => browse::info(ws, limits, params),
@@ -113,8 +131,8 @@ impl Files {
             "editor.open" => editor::open(ws, limits, &self.bases, params),
             "editor.changes" => editor::changes(ws, limits, &self.bases, params),
             "editor.version" => editor::version(ws, params),
-            "editor.dirty" => self.proposals.set_dirty(params),
-            "editor.proposals" => self.proposals.pending(params),
+            "editor.dirty" => self.proposals.set_dirty(&ws.folder, params),
+            "editor.proposals" => self.proposals.pending(&ws.folder, params),
             "editor.proposal" => self.proposals.settle(params),
             "proposal.open" => proposals::source(&mut self.proposals, &self.bases, "open", params),
             "proposal.read" => proposals::source(&mut self.proposals, &self.bases, "read", params),
@@ -153,7 +171,7 @@ impl Files {
                 let r = actions::rename(ws, params);
                 if let Ok(v) = &r {
                     self.proposals
-                        .moved("", v["from"].as_str().unwrap_or_default(), v["to"].as_str().unwrap_or_default());
+                        .moved(&ws.folder, v["from"].as_str().unwrap_or_default(), v["to"].as_str().unwrap_or_default());
                 }
                 self.changed(r)
             }
@@ -164,7 +182,7 @@ impl Files {
             "file.trash" => {
                 let r = actions::trash(ws, self.trash.as_mut(), &mut self.undos, params);
                 if let Ok(v) = &r {
-                    self.proposals.gone("", v["path"].as_str().unwrap_or_default());
+                    self.proposals.gone(&ws.folder, v["path"].as_str().unwrap_or_default());
                 }
                 self.changed(r)
             }
@@ -227,14 +245,16 @@ impl Files {
         }
     }
 
-    /// Runs a tool: its text, or its failure.
+    /// Runs a tool: its text, or its failure. It works in the call's root: the conversation's
+    /// working folder (`_meta["papote/workingFolder"]`) when it lies inside the workspace folder.
     fn run_tool(&mut self, call: &ToolCall<'_>, out: &mut Outbox) -> Result<String, String> {
         let args = Args::new(call.arguments);
+        let ws = self.root_of(call.meta[WORKING_FOLDER].as_str())?;
         match call.name {
-            "read" => read::read(&self.ws, &self.limits, &args),
-            "search" => search::search(&self.ws, &self.limits, &mut Budget::new(self.programs.as_mut(), TOOL_PROGRAMS_MS), &args),
+            "read" => read::read(&ws, &self.limits, &args),
+            "search" => search::search(&ws, &self.limits, &mut Budget::new(self.programs.as_mut(), TOOL_PROGRAMS_MS), &args),
             name @ ("edit" | "write") => {
-                let written = self.write_tool(name, &args, out);
+                let written = self.write_tool(&ws, name, &args, out);
                 if written.as_ref().is_ok_and(|v| v["created"] == true) {
                     self.files.drop_list();
                     self.links_dirty = true;
@@ -243,28 +263,48 @@ impl Files {
             }
             "delete" => {
                 let proposals = &self.proposals;
-                let (answer, token) = edit::delete(&self.ws, &args, |rel| proposals.is_dirty(rel), self.trash.as_mut(), &mut self.undos)?;
-                self.proposals.gone(answer["path"].as_str().unwrap_or_default());
+                let dirty = |rel: &str| proposals.is_dirty(&ws.folder, rel);
+                let (answer, token) = edit::delete(&ws, &args, dirty, self.trash.as_mut(), &mut self.undos)?;
+                self.proposals.gone(&ws.folder, answer["path"].as_str().unwrap_or_default());
                 self.files.drop_list();
                 self.links_dirty = true;
                 // The Files tab closes the file's tab, lists its folder again and offers Undo.
-                out.event("trashed", json!({ "path": answer["path"], "dir": false, "token": token }));
+                out.event("trashed", notice(&ws, json!({ "path": answer["path"], "dir": false, "token": token })));
                 Ok(answer.to_string())
             }
             other => Err(format!("Unknown tool {other}.")),
         }
     }
 
-    /// `edit` or `write`: a file the Files tab has unsaved edits in is not written but held as a
-    /// proposal (decision 13), and the view is told to show it; a file written is told to the view
-    /// as `disk`, so an open editor brings the change in without waiting for its next look.
-    fn write_tool(&mut self, name: &str, args: &Args, out: &mut Outbox) -> Result<Value, String> {
+    /// The root of a tool call whose working folder is `meta` (a host path), learning the
+    /// workspace folder's host path from `rg` the first time a call names one ([`root`]).
+    fn root_of(&mut self, meta: Option<&str>) -> Result<Workspace, String> {
+        if meta.is_none_or(|m| m.trim().is_empty()) {
+            return Ok(self.ws.clone());
+        }
+        let ws = &self.ws;
+        let programs = self.programs.as_mut();
+        let host = self.workspace_host.get_or_insert_with(|| {
+            let learnt = workspace_host_path(ws, programs);
+            if let Err(why) = &learnt {
+                eprintln!("files: the workspace folder's host path is unknown: {why}");
+            }
+            learnt
+        });
+        root::working_root(ws, host.as_deref().map_err(String::as_str), meta)
+    }
+
+    /// `edit` or `write` in the root `ws`: a file the Files tab has unsaved edits in is not
+    /// written but held as a proposal (decision 13), and the view is told to show it; a file
+    /// written is told to the view as `disk`, so an open editor brings the change in without
+    /// waiting for its next look.
+    fn write_tool(&mut self, ws: &Workspace, name: &str, args: &Args, out: &mut Outbox) -> Result<Value, String> {
         let (proposals, bases) = (&mut self.proposals, &self.bases);
         let mut event: Option<(&str, String)> = None;
         let mut decide = |p: Planned| {
             let rel = p.rel.clone();
-            let (kind, answer) = if proposals.is_dirty(&rel) {
-                ("proposal", proposals.hold(p, bases))
+            let (kind, answer) = if proposals.is_dirty(&ws.folder, &rel) {
+                ("proposal", proposals.hold(&ws.folder, p, bases))
             } else {
                 ("disk", p.commit())
             };
@@ -274,15 +314,51 @@ impl Files {
             answer
         };
         let answer = if name == "edit" {
-            edit::edit(&self.ws, &self.limits, args, &mut decide)
+            edit::edit(ws, &self.limits, args, &mut decide)
         } else {
-            edit::write(&self.ws, &self.limits, args, &mut decide)
+            edit::write(ws, &self.limits, args, &mut decide)
         };
         if let Some((kind, path)) = event {
-            out.event(kind, json!({ "path": path }));
+            out.event(kind, notice(ws, json!({ "path": path })));
         }
         answer
     }
+}
+
+/// The view's `folder` taken out of a handler's `params` (each handler checks its own keys), with
+/// the worktree it names: the one of the handler's name (`wt.<slug>.`) first, else `folder`'s
+/// slug; none for an absent, `null` or empty `folder`.
+fn take_folder(params: &Value, named: Option<String>) -> Result<(Cow<'_, Value>, Option<String>), String> {
+    let Some(given) = params.get("folder") else {
+        return Ok((Cow::Borrowed(params), named));
+    };
+    let slug = match given {
+        Value::Null => None,
+        Value::String(s) if s.is_empty() => None,
+        Value::String(s) => Some(s.clone()),
+        _ => return Err("folder must be a worktree's name, or null".to_owned()),
+    };
+    let mut rest = params.clone();
+    if let Some(map) = rest.as_object_mut() {
+        map.remove("folder");
+    }
+    Ok((Cow::Owned(rest), named.or(slug)))
+}
+
+/// A notice to the view about a file of the root `ws`: with the root's `folder` when it is
+/// not the workspace folder, so that a view acts on it only while it shows that root.
+fn notice(ws: &Workspace, mut data: Value) -> Value {
+    if !ws.folder.is_empty() {
+        data["folder"] = json!(ws.folder);
+    }
+    data
+}
+
+/// The workspace folder's host path: `rg` names back the path the runner put in place of
+/// `${workspace}` ([`root::probe_args`]).
+fn workspace_host_path(ws: &Workspace, programs: &mut dyn Programs) -> Result<String, String> {
+    let out = programs.run(&ws.root, "rg", &root::probe_args(), Some(10_000))?;
+    root::parse_probe(&String::from_utf8_lossy(&out.stderr)).ok_or_else(|| "rg did not name the workspace folder back".to_owned())
 }
 
 impl Plugin for Files {

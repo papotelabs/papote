@@ -6,6 +6,7 @@
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
 
+use crate::finish;
 use crate::git::{Git, Refusal, deadline_in, open_repo, working_folder, workspace_host_path};
 use crate::handlers::{self, State};
 use crate::host::Host;
@@ -55,7 +56,7 @@ impl GitPlugin {
         if tools::WRITES.contains(&name) {
             git.set_timeout(timeout);
             git.set_deadline(Some(deadline_in(AFTER_WRITE_MS)));
-            out.event("changes", handlers::changed(&mut git, &workspace, &top, &self.limits, &mut self.handlers));
+            out.event("changes", handlers::changed(&mut git, &workspace, &self.limits, &mut self.handlers));
             // The rail's badge counts the changes: the shell asks its handler again now.
             out.event("badge.changed", serde_json::json!({}));
             if matches!(name, "commit" | "push") {
@@ -85,7 +86,7 @@ impl GitPlugin {
         let mut git = handlers::git_for(self.host.as_mut(), &workspace, self.limits.timeout_read_ms, deadline);
         let answer = handlers::call(&mut git, &workspace, &self.limits, &mut self.handlers, method, params)?;
         if method == "changes"
-            && let Some(data) = handlers::notice(&mut self.handlers, &answer)
+            && let Some(data) = handlers::notice(&git, &mut self.handlers, &answer)
         {
             out.event("changes", data);
             out.event("badge.changed", serde_json::json!({}));
@@ -94,10 +95,10 @@ impl GitPlugin {
         if handlers::WRITES.contains(&method) && answer["ok"] == serde_json::json!(true) {
             out.event("branch", serde_json::json!({ "method": method, "branch": answer["list"]["branch"], "head": answer["list"]["head"] }));
         }
-        // A stage, unstage, commit or push that worked: the Changes pane reads again, and after
-        // a commit or a push so does the branch switcher.
+        // A stage, unstage, commit or push that worked: the Changes pane of the folder it ran in
+        // reads again, and after a commit or a push so does the branch switcher.
         if handlers::EDITS.contains(&method) && answer["ok"] == serde_json::json!(true) {
-            let data = handlers::changed(&mut git, &workspace, &workspace, &self.limits, &mut self.handlers);
+            let data = handlers::changed(&mut git, &workspace, &self.limits, &mut self.handlers);
             out.event("changes", data);
             out.event("badge.changed", serde_json::json!({}));
             if !answer["list"].is_null() {
@@ -107,14 +108,26 @@ impl GitPlugin {
         Ok(answer)
     }
 
-    /// A method the core calls on the filler of `conversation.workingFolder`. A worktree made
-    /// adds a branch: the branch switcher reads again.
+    /// A method the core calls on the filler of `conversation.workingFolder`: `worktree.create`
+    /// and `worktree.resolve` (`worktree.rs`), `worktree.endPlan` and `worktree.end` (`finish.rs`).
+    /// A worktree made or ended changes the branches: the branch switcher reads again.
     fn call_worktree(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
         let deadline = handlers::deadline(method);
         let workspace = self.workspace_path(Some(deadline)).map_err(worktree::Failure::from)?;
         let mut git = handlers::git_for(self.host.as_mut(), &workspace, self.limits.timeout_read_ms, deadline);
-        let answer = handlers::worktree(&mut git, &workspace, method, params)?;
+        let answer = match method {
+            finish::PLAN => finish::plan(&mut git, &workspace, &self.limits, &mut self.handlers.end_targets, params)?,
+            finish::END => finish::end(&mut git, &workspace, &self.limits, &self.handlers.end_targets, params)?,
+            _ => handlers::worktree(&mut git, &workspace, method, params)?,
+        };
         if method == worktree::CREATE {
+            out.event("branch", serde_json::json!({ "method": method }));
+        }
+        // An end commits, merges, pushes or removes a branch: the views read again.
+        if method == finish::END {
+            let data = handlers::changed(&mut git, &workspace, &self.limits, &mut self.handlers);
+            out.event("changes", data);
+            out.event("badge.changed", serde_json::json!({}));
             out.event("branch", serde_json::json!({ "method": method }));
         }
         Ok(answer)
@@ -138,7 +151,7 @@ impl Plugin for GitPlugin {
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
         if handlers::NAMES.contains(&method) {
             Ok(self.call_handler(method, params, out)?)
-        } else if worktree::NAMES.contains(&method) {
+        } else if worktree::NAMES.contains(&method) || finish::NAMES.contains(&method) {
             self.call_worktree(method, params, out)
         } else {
             Err(RpcError::no_method(method))

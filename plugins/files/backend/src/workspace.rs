@@ -33,7 +33,10 @@ pub struct Target {
 
 impl Workspace {
     pub fn new(root: impl Into<PathBuf>) -> Workspace {
-        Workspace { root: root.into(), folder: String::new() }
+        Workspace {
+            root: root.into(),
+            folder: String::new(),
+        }
     }
 
     /// The folder must be there (decision 7: the core owns this state; Files only says so).

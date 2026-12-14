@@ -6,6 +6,19 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-14
+
+### Added
+
+- **The Files tab follows the worktree you view.** When you pick a conversation's worktree in the Git branch chip, the Files tab shows `.papote/work/<slug>` instead of the main checkout: the tree, quick open, search, the editor, saves, rename, copy and delete all act there, and a banner above the tree names the worktree with **Back to the main checkout**. Viewing a worktree changes only what you see: no conversation moves.
+  - Each root keeps its own editor tabs and unsaved buffers; switching back brings them back as they were. The file you had open stays open when the other root has it.
+  - A worktree that was ended or deleted brings you back to the main checkout, with a toast; its files with unsaved edits stay in memory, never opened in the main checkout.
+  - For developers: every view handler takes an optional `folder` (the worktree's slug), and the editor's handlers are reached as `wt.<slug, - written _>.editor.*`; an unknown or unsafe slug answers an error starting with `worktree-gone`.
+
+### Changed
+
+- The agent's tools work in the conversation's working folder when it is a worktree inside the workspace folder, and refuse a working folder outside it. Notices about a file of another root carry its `folder`, and the Files tab acts on them only while it shows that root.
+
 ## [0.14.2] - 2026-12-13
 
 ### Changed

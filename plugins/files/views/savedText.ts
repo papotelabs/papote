@@ -1,7 +1,7 @@
 // The saved text of a file, for a rendered Markdown document (filePane.ts): the editor keeps its
 // buffer in the shell, so the pane asks the backend for the file as on disk.
 
-import { call } from "@papote/plugin/view";
+import { call } from "./root.ts";
 
 import { isObject } from "./util.ts";
 
