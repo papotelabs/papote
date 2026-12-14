@@ -11,6 +11,7 @@ mod answer;
 mod attachments;
 mod auto_title;
 mod bell;
+mod beside;
 mod call_agent;
 mod call_answer;
 mod call_card;

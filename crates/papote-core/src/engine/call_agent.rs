@@ -17,7 +17,6 @@
 //! it gets its caller's, neither stricter nor more lenient, whatever its default names.
 
 use super::drive::Run;
-use super::signal::Flag;
 use super::tools::ToolStep;
 use super::{Engine, EngineError};
 use crate::call_agent::{self, CallPlan, MAX_DEPTH, Mode};
@@ -47,7 +46,7 @@ pub(super) enum AgentEnd {
     HandedOff { content: String },
 }
 
-/// [`Engine::run_agent_call`]'s future: boxed, as a nested run's calls can call again.
+/// [`Engine::run_agent_call`]'s future: boxed, so the call's size is not its caller's.
 type AgentCall<'a> = Pin<Box<dyn Future<Output = Result<AgentEnd, EngineError>> + Send + 'a>>;
 
 fn failed(content: impl Into<String>) -> ToolStep {
@@ -188,14 +187,13 @@ impl Engine {
     pub(super) fn run_agent_call<'a>(
         &'a self,
         run: &'a mut Run,
-        stop: &'a Flag,
         id: &'a ToolCallId,
         plan: CallPlan,
     ) -> AgentCall<'a> {
         Box::pin(async move {
             match plan.mode {
                 Mode::Handoff => self.hand_over(run, &plan).await,
-                Mode::Nested => self.run_nested(run, stop, id, &plan).await,
+                Mode::Nested => self.run_nested(run, id, &plan).await,
                 Mode::New => Ok(AgentEnd::Result {
                     content: "a new conversation runs nothing here".into(),
                     is_error: true,
@@ -237,12 +235,12 @@ impl Engine {
         })
     }
 
-    /// `nested`: starts the run, or takes it up where a card left it, and drives it until it
-    /// ends or waits.
+    /// `nested`: starts the run, or takes it up where a card left it, and has it driven until
+    /// it ends or waits: by the turn's driver, beside this call, never inside it
+    /// ([`super::beside`]), so a call tree's depth adds nothing to the stack.
     async fn run_nested(
         &self,
         run: &mut Run,
-        stop: &Flag,
         id: &ToolCallId,
         plan: &CallPlan,
     ) -> Result<AgentEnd, EngineError> {
@@ -280,8 +278,8 @@ impl Engine {
         let spent = turn.cost_micros;
         let provider = self.ports.providers.get(&choice.provider);
         let level = self.level_for(slug.as_ref(), &choice.approval_mode).await;
-        let mut nested = run.nested(turn, history, choice, level, provider, agent);
-        self.drive_run(&mut nested, stop).await?;
+        let nested = run.nested(turn, history, choice, level, provider, agent);
+        let nested = super::beside::drive_beside(nested).await?;
         // Back in the caller: the conversation's counts as the run left them, its cost in the
         // caller's turn too, so the caller's cap counts it.
         let cost = nested.turn.cost_micros.saturating_sub(spent);

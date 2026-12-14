@@ -53,6 +53,7 @@ mod link_mcp;
 mod links;
 mod memory;
 mod model_notice;
+mod nested_stack;
 mod next_message;
 mod origin_gate;
 mod outside;
