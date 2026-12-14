@@ -10,7 +10,7 @@ import { render } from "solid-js/web";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { messageMarkdown } from "../src/state/markdown";
 import { DOC_LOOK } from "../src/ui/lib/markdownLook";
-import { MdBlocks } from "../src/ui/lib/MarkdownTree";
+import { MdBlocks, copyShownCode } from "../src/ui/lib/MarkdownTree";
 import { NOT_TEXT, shownText } from "../src/ui/lib/shownText";
 import { settle } from "./fakes";
 
@@ -45,7 +45,7 @@ function draw(text: string): void {
   wrapper = document.createElement("div");
   wrapper.dataset.messageText = "";
   document.body.append(wrapper);
-  dispose = render(() => createComponent(MdBlocks, { blocks: messageMarkdown(text), draw: { look: DOC_LOOK, image: () => null, local: () => undefined } }), wrapper);
+  dispose = render(() => createComponent(MdBlocks, { blocks: messageMarkdown(text), draw: { look: DOC_LOOK, image: () => null, local: () => undefined, copyCode: copyShownCode } }), wrapper);
 }
 const corner = () => wrapper.querySelector<HTMLElement>(`[${NOT_TEXT}]`);
 const press = () => { wrapper.querySelector("button")?.dispatchEvent(new MouseEvent("click", { bubbles: true })); };

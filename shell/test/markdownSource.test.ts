@@ -78,6 +78,33 @@ describe("a code block's source", () => {
     expect(closed.source).toBe(closers);
   });
 
+  it("keeps a line whose tab the block's indentation cut in two, the tab's kept columns as spaces", () => {
+    // A fence two columns in takes two of the tab's four: the parser writes the other two as spaces.
+    const fenced = only(messageMarkdown(`  \`\`\`\n\t${RULER}\n  \`\`\``));
+    expect(fenced.value).toBe(`  ${"_".repeat(MAX_RUN)}`);
+    expect(fenced.source).toBe(`  ${RULER}`);
+    // A quote's marker takes one column of the first tab, the indented block two of the second.
+    const quoted = only(messageMarkdown(`>\t\t${RULER}`));
+    expect(quoted.value).toBe(`  ${"_".repeat(MAX_RUN)}`);
+    expect(quoted.source).toBe(`  ${RULER}`);
+  });
+
+  it("leaves out of a deep indentation of tabs the columns the block took, not as many characters", () => {
+    // 20 tabs are read as MAX_INDENT spaces: an indented block takes four columns, one tab as written.
+    const tabs = "\t".repeat(20);
+    const indented = only(messageMarkdown(`${tabs}x`));
+    expect(indented.value).toBe(`${" ".repeat(MAX_INDENT - 4)}x`);
+    expect(indented.source).toBe(`${"\t".repeat(19)}x`);
+    // Spaces before the tabs count for their own columns: three and the tab make the four.
+    expect(only(messageMarkdown(`   ${tabs}x`)).source).toBe(`${"\t".repeat(19)}x`);
+    // In a list item two columns in, the first tab is cut in two.
+    const inList = only(messageMarkdown(`- item\n\n  \`\`\`\n${tabs}x\n  \`\`\`\n`));
+    expect(inList.value).toBe(`${" ".repeat(MAX_INDENT - 2)}x`);
+    expect(inList.source).toBe(`  ${"\t".repeat(19)}x`);
+    // A fence takes nothing: every tab is kept.
+    expect(only(messageMarkdown(`\`\`\`\n${tabs}x\n\`\`\``)).source).toBe(`${tabs}x`);
+  });
+
   it("keeps the line breaks of the block as parsed", () => {
     const block = only(messageMarkdown(`\`\`\`\r\n${RULER}\r\nb\r\n\`\`\`\r\n`));
     expect(block.value).toContain("_".repeat(MAX_RUN));
@@ -97,10 +124,29 @@ describe("codeSource", () => {
     expect(sourceLines("a\r\nb\rc", "x\r\nb\rc")).toEqual({ written: ["a", "b", "c"], tamed: ["x", "b", "c"] });
   });
 
-  it("leaves a line as parsed when it is not the end of its tamed line, and an empty block alone", () => {
+  it("restores a line whose tab was cut in two, and leaves an empty block alone", () => {
     const lines = { written: ["```", `\t${RULER}`, "```"], tamed: ["```", `\t${"_".repeat(MAX_RUN)}`, "```"] };
-    expect(codeSource(`  ${"_".repeat(MAX_RUN)}`, 1, 3, lines)).toBeUndefined();
+    // One, two or three columns of the tab kept: as many spaces, then the line as written.
+    expect(codeSource(`  ${"_".repeat(MAX_RUN)}`, 1, 3, lines)).toBe(`  ${RULER}`);
+    expect(codeSource(` ${"_".repeat(MAX_RUN)}`, 1, 3, lines)).toBe(` ${RULER}`);
+    expect(codeSource(`   ${"_".repeat(MAX_RUN)}`, 1, 3, lines)).toBe(`   ${RULER}`);
     expect(codeSource("", 1, 3, lines)).toBeUndefined();
     expect(codeSource("_".repeat(MAX_RUN), 1, 3, lines)).toBe(RULER);
+    expect(codeSource(`\t${"_".repeat(MAX_RUN)}`, 1, 3, lines)).toBe(`\t${RULER}`);
+  });
+
+  it("leaves a line as parsed when its start has no place in the line as written", () => {
+    const short = "_".repeat(MAX_RUN);
+    // Not the end of its tamed line, with or without a tab before it.
+    const lines = { written: ["```", `\t${RULER}`, "```"], tamed: ["```", `\t${short}`, "```"] };
+    expect(codeSource(`x${short}`, 1, 3, lines)).toBeUndefined();
+    expect(codeSource(`    ${short}`, 1, 3, lines)).toBeUndefined();
+    // A deep indentation tamed to spaces: fewer columns as written than the block took, or a cut past them.
+    const deep = { written: [`\t${RULER}`], tamed: [`${" ".repeat(MAX_INDENT)}${short}`] };
+    expect(codeSource(`${" ".repeat(MAX_INDENT - 8)}${short}`, 1, 1, deep)).toBeUndefined();
+    expect(codeSource(short.slice(1), 1, 1, deep)).toBeUndefined();
+    // The columns it took are there: the tab is left out whole, or cut in two.
+    expect(codeSource(`${" ".repeat(MAX_INDENT - 4)}${short}`, 1, 1, deep)).toBe(RULER);
+    expect(codeSource(`${" ".repeat(MAX_INDENT - 3)}${short}`, 1, 1, deep)).toBe(` ${RULER}`);
   });
 });

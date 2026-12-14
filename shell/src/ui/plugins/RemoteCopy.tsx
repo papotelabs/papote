@@ -7,24 +7,41 @@ import { usePlugins } from "../../state/plugins";
 import { textOf, toneOf } from "../../plugins/components";
 import { CodeBlock as LibCodeBlock, CopyButton as LibCopyButton } from "../lib/copy/Copy";
 import { copyTextOf, copyWithGrant, mayCopy, type CopyFailure } from "../lib/copy/copyModel";
+import type { CodeCopy } from "../lib/MarkdownTree";
 import { sizeOf } from "./RemoteControls";
 import { bind, flag, type Ctx, type Part } from "./remoteCtx";
 import { pluginOf } from "./viewHelpers";
 
 type PartProps = Parameters<Part>[0];
 
+/** Whose text it is: a plugin, in a workspace (none: no plugin is added there, so no grant holds). */
+export interface GrantOwner {
+  workspace: string | null;
+  plugin: string;
+}
+
 /**
- * The clipboard as a view's plugin may use it: `granted`, whether its grant holds `clipboard.write`
+ * The clipboard as a plugin may use it: `granted`, whether its grant holds `clipboard.write`
  * now (reactive), and `copy`, the write of a press, which checks the grant again.
- * `ctx`: the view's context, read when asked.
+ * `owner`: the view's context, or the plugin whose text the shell draws; read when asked.
  */
-export function useGrantCopy(ctx: () => Pick<Ctx, "workspace" | "plugin">): { granted: () => boolean; copy: (text: string) => Promise<CopyFailure | null> } {
-  const plugins = usePlugins(() => ctx().workspace);
-  const host = () => pluginOf(plugins().data?.plugins, ctx().plugin)?.host;
+export function useGrantCopy(owner: () => Pick<Ctx, "workspace" | "plugin"> | GrantOwner): { granted: () => boolean; copy: CodeCopy } {
+  const plugins = usePlugins(() => owner().workspace);
+  const host = () => pluginOf(plugins().data?.plugins, owner().plugin)?.host;
   return {
     granted: () => mayCopy(host()),
     copy: (text) => copyWithGrant(host(), text, typeof navigator === "undefined" ? undefined : navigator.clipboard),
   };
+}
+
+/**
+ * A Markdown code block's copy (MdDraw.copyCode) for a text a plugin wrote: its write through the
+ * plugin's grant while that grant holds `clipboard.write`, else none, so no button is drawn (a
+ * plugin not added in `owner`'s workspace has no grant there). Read it in a tracking scope.
+ */
+export function useGrantCodeCopy(owner: () => GrantOwner): () => CodeCopy | undefined {
+  const clipboard = useGrantCopy(owner);
+  return () => (clipboard.granted() ? clipboard.copy : undefined);
 }
 
 /** The write a node's press makes, and the events it sends. */

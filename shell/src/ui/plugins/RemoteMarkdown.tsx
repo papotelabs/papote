@@ -14,7 +14,7 @@ import { pluginScheme } from "../../state/wikiLinks";
 import { useLinkScope } from "../links/LinkChip";
 import { Markdown } from "../lib/Markdown";
 import { markdownScrollToOf } from "../lib/markdownScroll";
-import { useGrantCopy } from "./RemoteCopy";
+import { useGrantCodeCopy } from "./RemoteCopy";
 import { bind, type Part } from "./remoteCtx";
 
 /** A `path` prop as text within the file selectors' cap; none otherwise. */
@@ -25,9 +25,8 @@ function documentPath(value: unknown): string | undefined {
 export const RemoteMarkdown: Part = (props) => {
   const scope = useLinkScope();
   const sendLink = (payload: MarkdownLinkPayload) => { props.ctx.rt.event(props.node.id, "link", payload); };
-  const clipboard = useGrantCopy(() => props.ctx);
-  // A function, not a condition written in the prop: the button reads it again at its press, outside any owner.
-  const copyCode = () => (clipboard.granted() ? clipboard.copy : false);
+  // Read where the button is drawn: none while the grant lacks `clipboard.write`; its press checks the grant again.
+  const copyCode = useGrantCodeCopy(() => props.ctx);
   return (
     <Markdown
       ref={(el) => { bind(el, props.node.id, props.ctx); }}

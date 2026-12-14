@@ -9,7 +9,7 @@ import { parsesInline } from "../../state/markdownJob";
 import { createParsedMarkdown } from "../../state/parsedMarkdown";
 import { MarkdownPlain } from "../lib/MarkdownPlain";
 import { usePluginAsset } from "../../state/pluginDetails";
-import { MdBlocks, type MdDraw, type MdLook } from "../lib/MarkdownTree";
+import { MdBlocks, type CodeCopy, type MdDraw, type MdLook } from "../lib/MarkdownTree";
 import { MD_PICTURE, MD_TABLE, MD_TABLE_WRAP, MD_TASK, MD_TD, MD_TH } from "../lib/markdownLook";
 import {
   MD_CODE,
@@ -49,8 +49,12 @@ function lookOf(where: MarkdownLook): MdLook {
   };
 }
 
-/** `look`: where it shows (storeLook.ts's MD_ROOT); a store page's About when absent. */
-export function MarkdownView(props: { text: string; plugin: string; aboutImages?: readonly string[]; look?: MarkdownLook }) {
+/**
+ * `look`: where it shows (storeLook.ts's MD_ROOT); a store page's About when absent. `copyCode`:
+ * the write of a code block's copy button, as MdDraw's; absent, no button. A plugin's text gives
+ * its grant's (RemoteCopy.tsx's useGrantCodeCopy) or nothing, never the shell's own write.
+ */
+export function MarkdownView(props: { text: string; plugin: string; aboutImages?: readonly string[]; look?: MarkdownLook; copyCode?: CodeCopy }) {
   // Parsed on the page when small, else in a worker (state/parsedMarkdown.ts).
   const parsed = createParsedMarkdown(() => ({ kind: "store", text: props.text, aboutImages: props.aboutImages ?? [] }));
   const look = () => props.look ?? "about";
@@ -59,6 +63,10 @@ export function MarkdownView(props: { text: string; plugin: string; aboutImages?
     image: (path, alt) => <MdImage plugin={props.plugin} path={path} alt={alt} />,
     // renderableMarkdown keeps no local link.
     local: () => undefined,
+    // Read where the button is drawn and at its press: a grant given or taken back shows at once.
+    get copyCode() {
+      return props.copyCode;
+    },
   }));
   return (
     <div class={MD_ROOT[look()]} data-markdown={look()} aria-busy={parsed().ready ? undefined : "true"}>

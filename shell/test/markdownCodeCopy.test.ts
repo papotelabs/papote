@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 // A Markdown code block's copy button, as drawn (MarkdownTree.tsx): one per block that stays code,
 // named "Copy code", which puts the block's source on the clipboard as written; none on a block a
-// plugin draws as a diagram, none where the text still streams (`copyCode: false`); the caller's
-// own write where `copyCode` is one (a plugin's view, remoteMarkdownCopy.test.ts).
+// plugin draws as a diagram. The clipboard is the caller's choice: a button only where it gives a
+// write (`copyCode`: the shell's own `copyShownCode`, or a plugin's grant, remoteMarkdownCopy.test.ts),
+// none where it gives none (a text that streams, a text a plugin wrote with no grant read).
 
-import { createComponent } from "solid-js";
+import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { documentMarkdown, messageMarkdown, type MdBlock } from "../src/state/markdown";
 import { DOC_LOOK } from "../src/ui/lib/markdownLook";
-import { MdBlocks, type MdDraw } from "../src/ui/lib/MarkdownTree";
+import { MdBlocks, copyShownCode, type MdDraw } from "../src/ui/lib/MarkdownTree";
 import { settle } from "./fakes";
 
 const writeText = vi.fn<(text: string) => Promise<void>>();
@@ -28,10 +29,11 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "clipboard");
 });
 
+/** Draws `blocks` with the shell's own write, unless `more` says otherwise. */
 function draw(blocks: MdBlock[], more: Partial<MdDraw> = {}): void {
   host = document.createElement("div");
   document.body.append(host);
-  dispose = render(() => createComponent(MdBlocks, { blocks, draw: { look: DOC_LOOK, image: () => null, local: () => undefined, ...more } }), host);
+  dispose = render(() => createComponent(MdBlocks, { blocks, draw: { look: DOC_LOOK, image: () => null, local: () => undefined, copyCode: copyShownCode, ...more } }), host);
 }
 
 const buttons = () => [...host.querySelectorAll("button")];
@@ -108,9 +110,29 @@ describe("a code block's copy button", () => {
     expect(writeText.mock.calls).toEqual([["let a = 1;"]]);
   });
 
-  it("is left out where the text still streams, the block's box kept", () => {
-    draw(messageMarkdown("```ts\nlet a = 1;\n```"), { copyCode: false });
+  it("is not drawn where the renderer is given no write, the block's box kept", () => {
+    // No `copyCode` at all: what a text that streams, or a plugin's text with no grant read, is drawn with.
+    host = document.createElement("div");
+    document.body.append(host);
+    const blocks = messageMarkdown("```ts\nlet a = 1;\n```\n\n- item\n\n  ```\n  two\n  ```\n\ntext\n\n    three\n");
+    dispose = render(() => createComponent(MdBlocks, { blocks, draw: { look: DOC_LOOK, image: () => null, local: () => undefined } }), host);
+    expect(host.querySelectorAll("[data-md-code] > pre")).toHaveLength(3);
     expect(host.querySelector("[data-md-code] > pre")?.textContent).toBe("let a = 1;");
+    expect(buttons()).toHaveLength(0);
+    expect(host.querySelector("[data-not-text]")).toBeNull();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("is left out where the write is given as none, and drawn once one is given", () => {
+    const [copy, setCopy] = createSignal<MdDraw["copyCode"]>(undefined);
+    host = document.createElement("div");
+    document.body.append(host);
+    const blocks = messageMarkdown("```\nx\n```");
+    dispose = render(() => createComponent(MdBlocks, { blocks, draw: { look: DOC_LOOK, image: () => null, local: () => undefined, get copyCode() { return copy(); } } }), host);
+    expect(buttons()).toHaveLength(0);
+    setCopy(() => copyShownCode);
+    expect(buttons()).toHaveLength(1);
+    setCopy(undefined);
     expect(buttons()).toHaveLength(0);
   });
 });

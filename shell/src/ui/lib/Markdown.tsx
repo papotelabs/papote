@@ -47,7 +47,7 @@ export interface MarkdownProps extends Native<HTMLDivElement> {
   scrollTo?: MarkdownScrollTo;
   /** Where it is scrolled to, at most every 100 ms; asked only while it is given. */
   onPlace?: ((place: MarkdownScroll) => void);
-  /** A code block's copy button, as `MdDraw.copyCode`: false for none, a function for the write its press makes (a plugin's view: its grant). */
+  /** The write a code block's copy button makes, as `MdDraw.copyCode`; absent: no button (a plugin's text copies only through its grant). */
   copyCode?: MdDraw["copyCode"];
 }
 

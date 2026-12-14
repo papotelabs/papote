@@ -16,7 +16,7 @@ import { LinkChip } from "../links/LinkChip";
 import { useFenceDiagrams } from "../lib/diagrams/fenceDiagrams";
 import { MdFileImage } from "../lib/MarkdownFileImage";
 import { MarkdownPlain } from "../lib/MarkdownPlain";
-import { MdBlocks, type MdDraw } from "../lib/MarkdownTree";
+import { MdBlocks, copyShownCode, type MdDraw } from "../lib/MarkdownTree";
 import { MSG_MD, MSG_MD_LOOK } from "./look";
 
 /** How often a streaming text is parsed again, at most. */
@@ -29,8 +29,7 @@ function wikiLinkText(href: string, label: string | null): string {
 
 const STREAMING: MdDraw = {
   look: MSG_MD_LOOK,
-  // Drawn again many times a second: a press would miss the button. A settled text has it.
-  copyCode: false,
+  // No code copy button: drawn again many times a second, a press would miss it. A settled text has it.
   // A store page's image: messageMarkdown makes none. While the text streams it is drawn again
   // many times a second: every image is a placeholder until it settles.
   image: () => null,
@@ -47,7 +46,8 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
   const diagrams = useFenceDiagrams();
   const settled: MdDraw = {
     ...STREAMING,
-    copyCode: true,
+    // An agent's reply, which the person reads and could select: the shell's own write, no grant.
+    copyCode: copyShownCode,
     // A file of the workspace, its path read from the workspace's root (a reply has no folder).
     fileImage: (path, alt) => <MdFileImage class={MSG_MD_LOOK.picture} path={path} alt={alt} />,
     webImages: true,

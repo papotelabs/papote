@@ -5,9 +5,11 @@
 // (relative, `#anchor`) never navigates the page: it goes to `draw.local`. A file of the workspace
 // is an image `draw.fileImage` fetches; an `https:` image loads on a click of its placeholder
 // where `draw.webImages` is on; any other image is a placeholder with its alt text. A code block
-// that stays code (no diagram) has a copy button in its corner, unless `draw.copyCode` is false;
-// it copies the block's source as written, through `draw.copyCode` where that is a write of the
-// caller's (a plugin's view: its grant). The corner is no part of the text (shownText.ts).
+// that stays code (no diagram) has a copy button in its corner only where the caller gives
+// `draw.copyCode`, the write its press makes: the clipboard is the caller's choice, never a
+// default. The shell's own text (a settled reply) gives `copyShownCode`; a text a plugin wrote,
+// the plugin's grant (ui/plugins/RemoteCopy.tsx) or nothing. The button copies the block's source
+// as written; the corner is no part of the text (shownText.ts).
 
 import { For, Index, Match, Show, Switch, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
@@ -60,11 +62,11 @@ export interface MdDraw {
   /** Fenced blocks of the languages in `langs` (`mermaid`, `salt`) drawn as pictures by `draw`; others stay code. */
   diagram?: { langs: ReadonlySet<string>; draw: (lang: string, source: string) => JSX.Element };
   /**
-   * A code block's copy button. Absent or true: it has one, the shell's own write of a text it shows.
-   * False: none (a text that streams is drawn again many times a second: a press would miss it).
-   * A function: it has one, and this is the write its press makes (a plugin's view: through the plugin's grant).
+   * The write a code block's copy button makes; absent: no button. The shell's own text gives
+   * {@link copyShownCode}; a text a plugin wrote gives the plugin's grant (RemoteCopy.tsx's
+   * useGrantCodeCopy), or nothing. Read where the button is drawn and again at its press.
    */
-  copyCode?: boolean | CodeCopy;
+  copyCode?: CodeCopy;
 }
 
 /** The write a code block's copy button makes: `null` when the text is on the clipboard, else why not. */
@@ -118,25 +120,28 @@ const CODE_ROOM = "pe-[2.25rem]";
 const CODE_COPY =
   "absolute inset-bs-1 inset-e-1 flex rounded-sm border border-border bg-surface opacity-0 transition-opacity select-none group-hover/code:opacity-100 group-focus-within/code:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100";
 
-/** The shell's own write of a code block's text: what the person sees, so no grant is asked (copyModel.ts). */
-const copyOwn: CodeCopy = (text) => copyShown(text, typeof navigator === "undefined" ? undefined : navigator.clipboard);
+/**
+ * The shell's own write of a code block's text, for a text the shell itself writes or an agent's
+ * settled reply: what the person sees, so no grant is asked (copyModel.ts). Never for a text a
+ * plugin wrote.
+ */
+export const copyShownCode: CodeCopy = (text) => copyShown(text, typeof navigator === "undefined" ? undefined : navigator.clipboard);
 
 /**
  * A fenced or indented code block, with a button that copies its source as written: `source`
  * where the parser's safeguards changed the text drawn (state/markdownSource.ts), else `value`.
  */
 function MdCode(props: { code: Extract<MdBlock, { t: "pre" }>; draw: MdDraw }) {
-  /** The caller's write where it gave one, read at the press; nothing is written where the button is going (a grant just taken back). */
+  /** The caller's write, read at the press; nothing is written where the button is going (a grant just taken back). */
   const copy: CodeCopy = (text) => {
     const own = props.draw.copyCode;
-    if (own === false) return Promise.resolve(clipboardFailed());
-    return typeof own === "function" ? own(text) : copyOwn(text);
+    return own === undefined ? Promise.resolve(clipboardFailed()) : own(text);
   };
   return (
     <div class={CODE_BOX} data-md-code="">
       {/* Focusable, so a long line scrolls by the keyboard too. */}
       <pre class={cx(props.draw.look.pre, CODE_ROOM)} tabindex="0" data-lang={props.code.lang ?? undefined}><code class={props.draw.look.preCode}>{props.code.value}</code></pre>
-      <Show when={props.draw.copyCode !== false}>
+      <Show when={props.draw.copyCode !== undefined}>
         {/* The button and its status for a screen reader ("Copied") are no part of the block's text (shownText.ts's NOT_TEXT). */}
         <span class={CODE_COPY} data-not-text="">
           <CopyButton size="small" text={props.code.source ?? props.code.value} copy={copy} copyLabel={mdt("code.copy")} copiedLabel={mdt("code.copied")} />

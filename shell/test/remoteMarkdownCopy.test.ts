@@ -2,7 +2,8 @@
 // A view's `ui-markdown` (RemoteMarkdown.tsx): its text is the plugin's, so a code block's copy
 // button is a write of the plugin's, as a `ui-code-block`'s. It is drawn only while the plugin's
 // grant, as the core serves it (`PluginView.host`), holds `clipboard.write`, and its press checks
-// that grant again before it writes.
+// that grant again before it writes. The same holds for a plugin's text the shell draws itself
+// (MarkdownView: a store page's About, a filler's details): no grant, or no plugin added, no button.
 
 import type { PluginGrant } from "@bindings/PluginGrant";
 import type { PluginView } from "@bindings/PluginView";
@@ -36,6 +37,8 @@ vi.mock("../src/state/plugins", async (importOriginal) => ({
 }));
 
 const { RemoteView } = await import("../src/ui/plugins/RemoteView");
+const { useGrantCodeCopy } = await import("../src/ui/plugins/RemoteCopy");
+const { MarkdownView } = await import("../src/ui/settings/MarkdownView");
 
 function snapshot(host: PluginView["host"]): PluginsSnapshot {
   const added: PluginGrant = { plugin: "wiki", version: "1.0.0", permissions: { host } as PluginGrant["permissions"], programPaths: {},
@@ -124,5 +127,46 @@ describe("a ui-markdown's code copy button", () => {
     expect(writeText).not.toHaveBeenCalled();
     expect(button?.getAttribute("aria-label")).toBe("Copy code");
     expect(button?.title).toBe("Could not copy: the clipboard refused it.");
+  });
+});
+
+/** Draws the Wiki plugin's Markdown as the shell's own pages do; `grant`: whether it copies through the plugin's grant. */
+async function drawView(snap: PluginsSnapshot, grant = true): Promise<HTMLElement> {
+  world.snapshot = snap;
+  const el = document.createElement("div");
+  document.body.append(el);
+  dispose = render(() => {
+    const copy = useGrantCodeCopy(() => ({ workspace: "w", plugin: "wiki" }));
+    return createComponent(MarkdownView, { text: TEXT, plugin: "wiki", get copyCode() { return grant ? copy() : undefined; } });
+  }, el);
+  await flush();
+  return el;
+}
+
+describe("a plugin's Markdown the shell draws (MarkdownView)", () => {
+  it("has a copy button only through the plugin's grant, and its press writes", async () => {
+    const el = await drawView(snapshot(["clipboard.write"]));
+    expect(copyButton(el)?.getAttribute("aria-label")).toBe("Copy code");
+    press(copyButton(el));
+    await flush();
+    expect(writeText.mock.calls).toEqual([["pnpm install"]]);
+  });
+
+  it("has none for a plugin whose grant lacks clipboard.write", async () => {
+    const el = await drawView(snapshot([]));
+    expect(el.querySelector("[data-md-code] > pre")?.textContent).toBe("pnpm install");
+    expect(copyButton(el)).toBeNull();
+  });
+
+  it("has none for a plugin not added in the workspace (a store page before Add)", async () => {
+    const el = await drawView({ plugins: {} });
+    expect(el.querySelector("[data-md-code] > pre")?.textContent).toBe("pnpm install");
+    expect(copyButton(el)).toBeNull();
+  });
+
+  it("has none where its caller gives no write, whatever the grant (a hover card, an end summary)", async () => {
+    const el = await drawView(snapshot(["clipboard.write"]), false);
+    expect(el.querySelector("[data-md-code] > pre")?.textContent).toBe("pnpm install");
+    expect(copyButton(el)).toBeNull();
   });
 });
