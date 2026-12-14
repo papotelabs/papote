@@ -129,6 +129,11 @@ const explorer = new Explorer({
     const now = pane.current();
     if (now !== null && within(now, from)) navigate({ path: segmentsOf(moved(now, from, to)), query: {}, replace: true });
   },
+  renamedAt: (key, from, to) => {
+    pane.marks.renamedAt(key, from, to);
+    open.renamedAt(key, from, to);
+    views.renamedAt(key, from, to);
+  },
   delete: (path) => void trashEntry(path),
 });
 
@@ -144,6 +149,7 @@ const isTrashed = (v: unknown): v is { path: string; token: string | null } =>
  * the host keeps its copy. The host never deletes for good: a drive with no trash is said.
  */
 async function trashEntry(path: string): Promise<void> {
+  const key = rootKey();
   const name = nameOf(path);
   const inside = open.tabs.paths.filter((p) => within(p, path));
   if (inside.length > 0) {
@@ -158,14 +164,17 @@ async function trashEntry(path: string): Promise<void> {
     toast(s.t("trashFailed", { name, reason: reason(error) }), { id: "files-trash", tone: "danger" });
     return;
   }
-  await trashed(done.path, done.token);
+  await trashed(done.path, done.token, key);
 }
 
-/** `path` went to the trash (from this tab, or the agent's delete): the tree and the toast. */
-async function trashed(path: string, token: string | null): Promise<void> {
+/**
+ * `path` of the root `key` went to the trash (from this tab, or the agent's delete): the tree
+ * and the toast. The root is the one the delete named, taken before any wait: the tab may show
+ * another by now, whose tree is not touched.
+ */
+async function trashed(path: string, token: string | null, key: string): Promise<void> {
   const name = nameOf(path);
-  await explorer.removed(path);
-  const key = rootKey();
+  if (rootKey() === key) await explorer.removed(path);
   if (token === null) toast(s.t("trashedNoUndo", { name }), { id: "files-trash" });
   else toast(s.t("trashed", { name }), { id: "files-trash", action: { label: s.t("undo"), run: () => void restoreEntry(token, name, key) } });
 }
@@ -176,10 +185,11 @@ onViewEvent("trashed", (data) => {
   const path = noticePath(data);
   const token = (data as { token?: unknown } | null)?.token;
   if (path === null) return;
+  const key = rootKey();
   void (async () => {
     const inside = open.tabs.paths.filter((p) => within(p, path) && !pane.dirty.has(p));
     if (inside.length > 0) await open.close(inside);
-    await trashed(path, typeof token === "string" ? token : null);
+    await trashed(path, typeof token === "string" ? token : null, key);
   })();
 });
 

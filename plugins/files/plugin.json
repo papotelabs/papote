@@ -183,6 +183,7 @@
       "kind": "menu",
       "context": {
         "path": "string",
+        "full_path": "string",
         "link": "string"
       }
     },

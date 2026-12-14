@@ -16,7 +16,7 @@ import type { EndPlan } from "@bindings/EndPlan";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { createSignal, type Accessor } from "solid-js";
 import { RpcFailure, codes } from "../api/rpc";
-import { answerCard, connection, messageOf } from "./client";
+import { answerCard, connection, messageOf, topics } from "./client";
 import { cvt } from "./conversationStrings";
 import { et } from "./endStrings";
 import { endsNow } from "./conversationMenu";
@@ -43,8 +43,17 @@ export function useEndActions(conversation: Accessor<Pick<Conversation, "working
   return useEndActionState(conversation).actions;
 }
 
-/** The end actions of `conversation()`, and whether they are known: false while its workspace's plugins are still loading. */
-export function useEndActionState(conversation: Accessor<Pick<Conversation, "workingFolder" | "workspace">>): { actions: Accessor<EndAction[]>; ready: Accessor<boolean> } {
+/**
+ * The end actions of `conversation()`, and whether they are known: `ready` is false while its
+ * workspace's plugins are loading or failed to load (an error is not readiness). `error` says why
+ * the first read failed, and `retry` subscribes again.
+ */
+export function useEndActionState(conversation: Accessor<Pick<Conversation, "workingFolder" | "workspace">>): {
+  actions: Accessor<EndAction[]>;
+  ready: Accessor<boolean>;
+  error: Accessor<string | null>;
+  retry: () => void;
+} {
   const plugins = usePlugins(() => {
     const c = conversation();
     return c.workingFolder === undefined ? null : c.workspace;
@@ -52,6 +61,11 @@ export function useEndActionState(conversation: Accessor<Pick<Conversation, "wor
   return {
     actions: () => endActionsOf(conversation(), plugins().data),
     ready: () => conversation().workingFolder === undefined || plugins().data !== undefined,
+    error: () => (plugins().data === undefined && plugins().status === "error" ? plugins().error ?? "" : null),
+    retry: () => {
+      const workspace = conversation().workspace;
+      if (workspace !== null) topics.refresh((topic) => topic === `workspace/${workspace}/plugins`);
+    },
   };
 }
 
@@ -170,6 +184,20 @@ export function endValues(options: readonly EndOption[], edits: Readonly<EndValu
   const values: EndValues = {};
   for (const o of options) values[o.id] = edits[o.id] ?? o.value;
   return values;
+}
+
+/**
+ * The edits that still name something the plan offers: a refreshed plan may drop a choice an
+ * earlier edit picked, and that edit would otherwise be submitted with no control left to change it.
+ */
+export function validEdits(options: readonly EndOption[], edits: Readonly<EndValues>): EndValues {
+  const kept: EndValues = {};
+  for (const [id, value] of Object.entries(edits)) {
+    const option = options.find((o) => o.id === id);
+    if (option?.kind === "choice" && !(option.choices ?? []).some((c) => c.id === value)) continue;
+    kept[id] = value;
+  }
+  return kept;
 }
 
 /** Why the dialog's button is off, `null` when it may be pressed: a blocker, a required tick or text missing. */

@@ -45,6 +45,14 @@ export class CompareSection {
     this.host = host;
   }
 
+  /** Another folder is looked at: drops the old comparison and invalidates its reads under way. */
+  reset(): void {
+    this.loads += 1;
+    this.list = null;
+    this.file = null;
+    this.missing = false;
+  }
+
   /** Reads the comparison the address names, then its file when it names one. */
   async load(place: Place): Promise<void> {
     const seq = ++this.loads;

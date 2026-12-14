@@ -26,6 +26,7 @@ import {
   openEnd,
   pendingEndCard,
   runEnd,
+  validEdits,
   type EndRequest,
   type EndValues,
 } from "../../state/conversationEnd";
@@ -66,7 +67,7 @@ export function EndDialog() {
     setAsking(true);
     setPlanError(null);
     fetchEndPlan(r, values).then(
-      (p) => { if (n === asked && endRequest() === r) setPlan(p); },
+      (p) => { if (n === asked && endRequest() === r) { setEdits((e) => validEdits(p.options, e)); setPlan(p); } },
       (err: unknown) => { if (n === asked && endRequest() === r) setPlanError(messageOf(err)); },
     ).finally(() => { if (n === asked) setAsking(false); });
   };
@@ -222,7 +223,8 @@ function EndField(props: { option: EndOption; value: string | boolean; disabled:
  * The shell key `end=<action>`: opens the end dialog for the open conversation (`c`) once its
  * header and its workspace's plugins are known, answering the filler's pending card that offers
  * that action if there is one, then takes the key out of the address. Ignored when the
- * conversation has no such action.
+ * conversation has no such action. While a turn runs with no card to answer, the key stays in the
+ * address and the dialog opens when the turn ends (a click on a card left mid-turn is not lost).
  */
 export function EndKey() {
   const wanted = () => (endParam() === null ? null : conversationParam());
@@ -242,7 +244,9 @@ export function EndKey() {
     if (c.workingFolder !== undefined && c.workspace !== null && plugins().data === undefined && plugins().status !== "error") return;
     const found = endActionsOf(c, plugins().data).find((a) => a.id === action);
     const card = pendingEndCard(snapshot.cards, c.workingFolder?.plugin, action);
-    // Working, or waiting on a card of another kind: nothing here ends it yet.
+    // A turn is running: the person's click waits for it to end, then opens the dialog.
+    if (found !== undefined && card === null && c.state === "working") return;
+    // Waiting on a card of another kind: nothing here ends it.
     if (found !== undefined && (card !== null || endsNow(c.state))) openEnd({ conversation: c.id, action: found, card });
     dropKey();
   });

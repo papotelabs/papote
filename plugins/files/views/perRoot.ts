@@ -23,6 +23,12 @@ export class PerRoot<T> {
     return this.kept.get(key);
   }
 
+  /** Changes the value kept for a root not shown, if it has one. */
+  update(key: string, change: (value: T) => void): void {
+    const value = this.kept.get(key);
+    if (value !== undefined) change(value);
+  }
+
   set(key: string, value: T): void {
     this.kept.set(key, value);
   }

@@ -105,6 +105,7 @@ class ChangesPane {
     this.changes = null;
     this.error = null;
     this.note = null;
+    this.clearBox = false;
     this.render();
     await this.load();
   }

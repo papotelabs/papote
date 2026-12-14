@@ -263,6 +263,10 @@ impl Proposals {
     /// file's path in it: a worktree's file is `a.txt` in its own root and
     /// `.papote/work/<slug>/a.txt` in the workspace folder's, and both name one file.
     pub fn dirty_in(&self, folder: &str, path: &str) -> Option<(String, String)> {
+        let exact = (folder.to_owned(), path.to_owned());
+        if self.dirty.contains(&exact) {
+            return Some(exact);
+        }
         let id = identity(folder, path);
         self.dirty.iter().find(|(f, d)| identity(f, d) == id).cloned()
     }

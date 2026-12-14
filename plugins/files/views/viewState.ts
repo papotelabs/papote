@@ -104,11 +104,20 @@ export class ViewMemory {
 
   /** A file or folder was renamed or moved: the files in it keep their places. */
   renamed(from: string, to: string): void {
-    for (const [path, state] of [...this.states]) {
-      if (!within(path, from)) continue;
-      this.states.delete(path);
-      this.states.set(moved(path, from, to), state);
-    }
+    renameStates(this.states, from, to);
+  }
+
+  /** The same for the root `key`, not shown. */
+  renamedAt(key: string, from: string, to: string): void {
+    this.roots.update(key, (states) => { renameStates(states, from, to); });
+  }
+}
+
+function renameStates(states: Map<string, ViewState>, from: string, to: string): void {
+  for (const [path, state] of [...states]) {
+    if (!within(path, from)) continue;
+    states.delete(path);
+    states.set(moved(path, from, to), state);
   }
 }
 

@@ -28,7 +28,7 @@ const ACTION_ID = /^[a-z][a-z0-9-]{0,31}$/;
 const WORDS: Record<string, Record<string, string>> = {
   en: {
     title: "How should this worktree end?",
-    hint: "Each choice opens a dialog that says what it does before anything changes. To keep working, leave this card.",
+    hint: "Each choice opens a dialog that says what it does before anything changes. To keep working, leave this card. A choice made while the agent is still working opens its dialog when the turn ends.",
     unreadable: "This card cannot be read: end the worktree from the conversation's End menu.",
   },
 };

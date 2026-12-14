@@ -96,6 +96,7 @@ export class GitTab {
     this.folderMoved = true;
     this.conflict.reset();
     this.history.reset();
+    this.compare.reset();
     this.render();
     await this.load();
   }

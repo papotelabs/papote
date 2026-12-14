@@ -17,7 +17,7 @@ import type { PathDialog } from "./dialogs.ts";
 import type { Strings } from "./strings.ts";
 import { FileTree, ancestors, type Row } from "./tree.ts";
 import { PerRoot } from "./perRoot.ts";
-import { call, callAt, fromWatch, slugOf, watchPath, worktree } from "./root.ts";
+import { call, callAt, fromWatch, rootKey, slugOf, watchPath, worktree } from "./root.ts";
 import { TreeWatch } from "./treeWatch.ts";
 import { fileMenuContext } from "./headMenu.ts";
 import { reason } from "./util.ts";
@@ -37,6 +37,8 @@ export interface ExplorerHooks {
   dirty(): ReadonlySet<string>;
   /** `from` became `to` on disk. */
   renamed(from: string, to: string): unknown;
+  /** `from` became `to` on disk in the root `key`, which is not the one shown now (root.ts): its saved tabs, marks and places follow. */
+  renamedAt(key: string, from: string, to: string): unknown;
   /** Sends `path` (a file or a folder) to the trash: the Delete key. */
   delete(path: string): unknown;
   dialog: PathDialog;
@@ -480,10 +482,15 @@ export class Explorer {
       confirm: s.t("rename"),
       run: async (value) => {
         const tree = this.tree;
+        const key = rootKey();
         const done = await call<unknown>("file.rename", { from: path, to: value });
-        // Another root is shown now: its tabs, buffers and rows are not these.
-        if (this.left(tree)) return;
         if (!isRenamed(done)) throw new Error("the backend answered something else");
+        // Another root is shown now: its rows and clipboard are not these, but the saved tabs, marks
+        // and places of the root renamed in follow (never the root shown's).
+        if (this.left(tree)) {
+          this.hooks.renamedAt(key, done.from, done.to);
+          return;
+        }
         if (this.clip !== null && within(this.clip, done.from)) this.clip = done.to + this.clip.slice(done.from.length);
         if (tree.isOpen(done.from)) {
           tree.setOpen(done.from, false);

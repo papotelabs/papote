@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TabList } from "../views/tabList.ts";
+import { TabList, renameKept } from "../views/tabList.ts";
 
 const list = (...paths: string[]) => {
   const t = new TabList();
@@ -65,6 +65,13 @@ describe("the open files' tabs", () => {
     expect(t.current).toBe("lib/b.rs");
     t.renamed("x.md", "y.md");
     expect(t.paths).toEqual(["lib/a.rs", "lib/b.rs", "y.md"]);
+  });
+
+  it("renames the tabs kept for a root not shown, as the live ones", () => {
+    const kept = { paths: ["src/a.rs", "x.md"], current: "src/a.rs" };
+    expect(renameKept(kept, "src", "lib")).toEqual({ paths: ["lib/a.rs", "x.md"], current: "lib/a.rs" });
+    expect(renameKept({ paths: ["a", "b"], current: null }, "a", "b")).toEqual({ paths: ["b"], current: null });
+    expect(kept.paths).toEqual(["src/a.rs", "x.md"]);
   });
 
   it("a rename onto a file already open keeps one tab", () => {

@@ -14,7 +14,7 @@ import type { SaveDialog } from "./dialogs.ts";
 import { EditorTabs } from "./editorTabs.ts";
 import type { Strings } from "./strings.ts";
 import { PerRoot } from "./perRoot.ts";
-import { TabList, type TabsKept } from "./tabList.ts";
+import { TabList, renameKept, type TabsKept } from "./tabList.ts";
 import type { ViewMemory } from "./viewState.ts";
 
 /** What closing needs of the file pane (filePane.ts). */
@@ -94,6 +94,12 @@ export class OpenFiles {
     if (paths.length === 0) this.roots.forget(key);
     else this.roots.set(key, { paths, current: null });
     return paths.length;
+  }
+
+  /** A file or folder of the root `key`, not shown, was renamed or moved: its kept tabs follow. */
+  renamedAt(key: string, from: string, to: string): void {
+    const kept = this.roots.get(key);
+    if (kept !== undefined) this.roots.set(key, renameKept(kept, from, to));
   }
 
   /** A mark changed (unsaved, read-only). */

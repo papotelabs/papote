@@ -9,6 +9,7 @@ const EN = {
   "loading": "Reading what this would do…",
   "planFailed": "What this would do could not be read: {message}",
   "retry": "Try again",
+  "pluginsFailed": "What this card's choices do could not be read: {message}",
   "blockers": "This cannot be done yet",
   "warnings": "Warnings",
   "required": "{field} first",

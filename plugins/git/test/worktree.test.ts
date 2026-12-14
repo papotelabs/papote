@@ -250,4 +250,22 @@ describe("the Changes pane on a worktree", () => {
     await act(shell.byText("ui-button", "Commit"), "press");
     expect(calls("commit").at(-1)).toEqual({ message: "Fix it", folder: "fix-runner" });
   });
+  it("does not carry a pending box clearing over to the next folder", async () => {
+    const staged = ok({ staged: [{ path: "a.rs", letter: "M", added: 1, removed: 0 }] });
+    let answer: unknown = staged;
+    const context = { pane: "changes", tab: "git", route: { tab: "git", path: [], query: {} } };
+    await load("../views/pane.ts", { changes: () => answer, commit: () => { answer = { state: "failed", message: "git failed" }; return { ok: true, commit: "1", branch: "main", summary: "s", amended: false, list: null }; } },
+      "shell.pane", context, null);
+    await act(shell.one("ui-text-area"), "input", { value: "Fix it" });
+    await act(shell.byText("ui-button", "Commit"), "press");
+    // The read after the commit failed: the box was not drawn, so its clearing is still pending.
+    expect(shell.all("ui-text-area")).toHaveLength(0);
+    answer = staged;
+    await lookAt("shell.pane", context, "fix-runner");
+    const area = shell.one("ui-text-area");
+    area.props.value = "Another draft";
+    await act(area, "input", { value: "Another draft" });
+    await act(shell.one("ui-icon-button", { label: w.t("refreshLabel") }), "press");
+    expect(shell.one("ui-text-area").props.value).toBe("Another draft");
+  });
 });

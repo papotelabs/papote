@@ -3,14 +3,15 @@
 // open conversation, on the folder filler's pending card that offers the action, then leaves the
 // address; an action the conversation does not have only leaves the address.
 
-import { createComponent } from "solid-js";
+import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const [turnState, setTurnState] = createSignal("your-turn");
 vi.mock("../src/state/client", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/state/client")>();
   const ready = (data: unknown) => () => ({ status: "ready", error: null, errorCode: null, data });
-  const header = { id: "c_1", workspace: "dev", get state() { return (globalThis as { __endState?: string }).__endState ?? "your-turn"; }, workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } };
+  const header = { id: "c_1", workspace: "dev", get state() { return turnState(); }, workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } };
   const card = {
     id: "k1", conversationId: "c_1", owner: "papote", kind: "confirmation", status: "pending",
     data: { source: "plugin", action: "Finish", details: "", why: "hard-to-undo", plugin: { id: "git", name: "Git" }, choices: [{ id: "merge", title: "Merge" }, { id: "push", title: "Push" }] },
@@ -28,7 +29,7 @@ const { endRequest, closeEnd } = await import("../src/state/conversationEnd");
 const { navigate } = await import("../src/state/router");
 
 let dispose: (() => void) | undefined;
-afterEach(() => { closeEnd(); dispose?.(); dispose = undefined; });
+afterEach(() => { setTurnState("your-turn"); closeEnd(); dispose?.(); dispose = undefined; });
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("the shell key end", () => {
@@ -60,17 +61,24 @@ describe("the shell key end", () => {
     expect(location.pathname + location.search + location.hash).toBe("/w/dev?c=c_1&wt=fix#m_1");
   });
 
-  it("drops a key that names no conversation, and one for a conversation that is working with no card to answer", async () => {
+  it("drops a key that names no conversation", async () => {
     navigate("/w/dev/files?end=merge", { exact: true });
     dispose = render(() => createComponent(EndKey, {}), document.body.appendChild(document.createElement("div")));
     await flush();
     expect(endRequest()).toBeNull();
     expect(location.search).toBe("");
-    (globalThis as { __endState?: string }).__endState = "working";
+  });
+
+  it("keeps the key while the conversation is working with no card to answer, and opens the dialog when the turn ends", async () => {
+    setTurnState("working");
     navigate("/w/dev/files?c=c_1&end=discard", { exact: true });
+    dispose = render(() => createComponent(EndKey, {}), document.body.appendChild(document.createElement("div")));
     await flush();
     expect(endRequest()).toBeNull();
+    expect(location.search).toBe("?c=c_1&end=discard");
+    setTurnState("your-turn");
+    await flush();
+    expect(endRequest()?.action.id).toBe("discard");
     expect(location.search).toBe("?c=c_1");
-    delete (globalThis as { __endState?: string }).__endState;
   });
 });

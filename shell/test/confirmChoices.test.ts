@@ -9,6 +9,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const fakes = vi.hoisted(() => ({
+  pluginsFailed: false,
   answerCard: vi.fn<(id: string, answer: unknown) => Promise<void>>(() => Promise.resolve()),
 }));
 vi.mock("../src/state/client", async (importOriginal) => {
@@ -20,7 +21,8 @@ vi.mock("../src/state/client", async (importOriginal) => {
     ...real,
     answerCard: fakes.answerCard,
     useConversation: () => ready({ conversation: header, cards: {} }),
-    useTopic: (name: () => string | null) => () => ready(name() === "workspace/dev/plugins" ? plugins : undefined)(),
+    useTopic: (name: () => string | null) => () =>
+      fakes.pluginsFailed ? { status: "error", error: "offline", errorCode: null, data: undefined } : ready(name() === "workspace/dev/plugins" ? plugins : undefined)(),
   };
 });
 
@@ -46,7 +48,7 @@ function choiceCard(over: Record<string, unknown> = {}): Card {
 
 let dispose: (() => void) | undefined;
 beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } disconnect(): void { /* none */ } }); });
-afterEach(() => { closeEnd(); dispose?.(); dispose = undefined; document.body.innerHTML = ""; fakes.answerCard.mockClear(); });
+afterEach(() => { fakes.pluginsFailed = false; closeEnd(); dispose?.(); dispose = undefined; document.body.innerHTML = ""; fakes.answerCard.mockClear(); });
 
 function mount(card: Card): HTMLElement {
   const host = document.createElement("div");
@@ -81,6 +83,19 @@ describe("a card with choices", () => {
     await flush();
     expect(fakes.answerCard).toHaveBeenCalledWith("k1", { kind: "confirmation", choice: "confirm", pick: "later" });
     expect(endRequest()).toBeNull();
+  });
+
+  it("says why the choices are off when the plugins could not be read, and retries the subscription", async () => {
+    const { topics } = await import("../src/state/client");
+    const refresh = vi.spyOn(topics, "refresh").mockImplementation(() => undefined);
+    fakes.pluginsFailed = true;
+    const host = mount(choiceCard());
+    expect(host.querySelector("[data-choices-error]")?.textContent).toContain("offline");
+    expect(choice(host, "push")?.hasAttribute("disabled")).toBe(true);
+    host.querySelector<HTMLButtonElement>('[data-action="retry"]')?.click();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh.mock.calls[0]?.[0]("workspace/dev/plugins")).toBe(true);
+    refresh.mockRestore();
   });
 
   it("settles to the choice picked", () => {

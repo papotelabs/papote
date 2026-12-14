@@ -7,11 +7,12 @@
 import type { Card } from "@bindings/Card";
 import type { CardAnswer } from "@bindings/CardAnswer";
 import type { PluginChoice } from "@bindings/PluginChoice";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { useConversation } from "../../state/client";
 import { endActionOfChoice, openEnd, useEndActionState } from "../../state/conversationEnd";
 import { et } from "../../state/endStrings";
 import { Button } from "../lib";
+import { FORM_ERROR } from "../look";
 
 type ConfirmationRecord = Extract<Card, { kind: "confirmation" }>;
 
@@ -38,7 +39,16 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
     else props.send({ kind: "confirmation", choice: "confirm", pick: choice.id });
   };
   return (
-    <For each={choicesOf(props.card)}>
+    <>
+      <Show when={ends.error()}>
+        {(message) => (
+          <>
+            <p class={FORM_ERROR} role="alert" data-choices-error="">{et("pluginsFailed", { message: message() })}</p>
+            <Button emphasis="low" data-action="retry" onPress={ends.retry}>{et("retry")}</Button>
+          </>
+        )}
+      </Show>
+      <For each={choicesOf(props.card)}>
       {(choice, i) => (
         <Button
           tone={choice.danger === true ? "danger" : i() === 0 ? "primary" : undefined}
@@ -52,6 +62,7 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
           {choice.title}
         </Button>
       )}
-    </For>
+      </For>
+    </>
   );
 }

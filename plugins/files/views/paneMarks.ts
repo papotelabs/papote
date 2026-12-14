@@ -66,12 +66,21 @@ export class PaneMarks {
 
   /** A file or folder was renamed or moved: its Markdown files keep their modes, its files their lock. */
   renamed(from: string, to: string): void {
-    this.now.modes.moved(from, to);
-    for (const p of [...this.now.readOnly]) {
-      if (within(p, from)) {
-        this.now.readOnly.delete(p);
-        this.now.readOnly.add(moved(p, from, to));
-      }
+    renameMarks(this.now, from, to);
+  }
+
+  /** The same for the root `key`, not shown. */
+  renamedAt(key: string, from: string, to: string): void {
+    this.roots.update(key, (marks) => { renameMarks(marks, from, to); });
+  }
+}
+
+function renameMarks(marks: Marks, from: string, to: string): void {
+  marks.modes.moved(from, to);
+  for (const p of [...marks.readOnly]) {
+    if (within(p, from)) {
+      marks.readOnly.delete(p);
+      marks.readOnly.add(moved(p, from, to));
     }
   }
 }

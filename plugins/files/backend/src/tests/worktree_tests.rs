@@ -150,6 +150,27 @@ fn a_delete_from_one_root_leaves_the_unsaved_mark_of_another() {
 }
 
 #[test]
+fn the_exact_dirty_owner_comes_before_an_alias_owner() {
+    let dir = std::env::temp_dir().join("papote-files-exact-owner");
+    let mut p = crate::proposals::Proposals::new(dir.join("proposals.json"));
+    p.set_dirty("", &json!({ "path": ".papote/work/fix/a.txt", "dirty": true })).unwrap();
+    p.set_dirty(".papote/work/fix", &json!({ "path": "a.txt", "dirty": true })).unwrap();
+    let own = (".papote/work/fix".to_owned(), "a.txt".to_owned());
+    // Named from the worktree, or from the workspace folder, each root's own mark answers first.
+    assert_eq!(p.dirty_in(".papote/work/fix", "a.txt"), Some(own));
+    assert_eq!(
+        p.dirty_in("", ".papote/work/fix/a.txt"),
+        Some(("".to_owned(), ".papote/work/fix/a.txt".to_owned()))
+    );
+    // With only the other root dirty, the alias still answers.
+    p.set_dirty("", &json!({ "path": ".papote/work/fix/a.txt", "dirty": false })).unwrap();
+    assert_eq!(
+        p.dirty_in("", ".papote/work/fix/a.txt"),
+        Some((".papote/work/fix".to_owned(), "a.txt".to_owned()))
+    );
+}
+
+#[test]
 fn a_file_dirty_in_a_root_not_shown_is_not_renamed_or_deleted_from_another() {
     let mut ws = workspace("wt-dirty-rename");
     ws.handler("wt.sfix.editor.dirty", json!({ "path": "a.txt", "dirty": true })).unwrap();

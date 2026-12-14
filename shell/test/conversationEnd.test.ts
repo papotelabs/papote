@@ -8,7 +8,7 @@ import type { EndPlan } from "@bindings/EndPlan";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { describe, expect, it } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
-import { endActionOfChoice, endActionsOf, endBlocked, endRefusalText, endValues, pendingEndCard } from "../src/state/conversationEnd";
+import { endActionOfChoice, endActionsOf, endBlocked, endRefusalText, endValues, pendingEndCard, validEdits } from "../src/state/conversationEnd";
 
 const merge = { id: "merge", title: "End and merge into the current branch", icon: "git-merge" };
 const discard = { id: "discard", title: "End and discard", danger: true };
@@ -93,5 +93,17 @@ describe("the dialog's values and button", () => {
     expect(endRefusalText(refusal)).toBe("src/a.rs conflicts");
     expect(endRefusalText(new RpcFailure({ code: codes.conflict, message: "it is working" }))).toBe("it is working");
     expect(endRefusalText(new Error("boom"))).toBe("boom");
+  });
+});
+
+describe("validEdits", () => {
+  const options = [
+    { id: "mode", title: "Mode", kind: "choice", value: "main", choices: [{ id: "main", title: "Main" }] },
+    { id: "message", title: "Message", kind: "text", value: "" },
+    { id: "how", title: "How", kind: "choice", value: "squash", choices: [{ id: "squash", title: "Squash" }, { id: "rebase", title: "Rebase" }] },
+  ] as EndPlan["options"];
+  it("drops an edit whose choice the refreshed plan no longer offers, and keeps the valid ones", () => {
+    expect(validEdits(options, { mode: "dev", message: "Fix", how: "rebase" })).toEqual({ message: "Fix", how: "rebase" });
+    expect(endValues(options, validEdits(options, { mode: "dev" })).mode).toBe("main");
   });
 });
