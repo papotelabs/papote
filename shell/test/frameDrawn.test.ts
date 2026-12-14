@@ -19,6 +19,11 @@ vi.mock("../src/state/router", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   conversationParam: () => address.conversation,
 }));
+const opened = vi.hoisted(() => ({ entries: [] as string[] }));
+vi.mock("../src/state/notifications", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  openEntry: (n: { id: string }, href: string | null) => { opened.entries.push(`${n.id} ${String(href)}`); },
+}));
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import type { Boot } from "../src/state/bootController";
@@ -118,6 +123,41 @@ describe("the toast stack", () => {
     expect(host.querySelector(`[data-toast="${String(app)}"]`)?.getAttribute("role")).toBe("alert");
     toasts.dismiss(id);
     toasts.dismiss(app);
+  });
+
+  it("a press on a bell entry's toast opens its conversation; its buttons keep their own action", () => {
+    const host = mount(() => createComponent(Toasts, {}));
+    const entry = { id: "n_1", kind: "needs-you" as const, title: "Plan", body: "Which colour?", workspace: "diet", conversation: "c_1", read: false, at: 0 };
+    const id = toasts.pushBell(entry, null);
+    const toast = host.querySelector<HTMLElement>(`[data-toast="${String(id)}"]`);
+    expect(toast?.dataset.opens).toBe("open");
+    // The title, the text and the card itself open it.
+    toast?.querySelector<HTMLElement>("b")?.click();
+    toast?.querySelector<HTMLElement>("[data-fold]")?.click();
+    toast?.click();
+    expect(opened.entries).toEqual(Array.from({ length: 3 }, () => "n_1 /w/diet?c=c_1"));
+    // Answer opens it once, not once more for the card under it.
+    toast?.querySelector<HTMLElement>("[data-action='entry-answer']")?.click();
+    expect(opened.entries).toHaveLength(4);
+    // No button sits in another: the card is no button itself.
+    expect(toast?.closest("button")).toBeNull();
+    expect(toast?.querySelector("button button")).toBeNull();
+    // The ✕ closes the toast and opens nothing.
+    const buttons = toast?.querySelectorAll<HTMLElement>("button") ?? [];
+    buttons[buttons.length - 1]?.click();
+    expect(opened.entries).toHaveLength(4);
+    expect(host.querySelector(`[data-toast="${String(id)}"]`)).toBeNull();
+    opened.entries.length = 0;
+  });
+
+  it("a toast whose buttons do something else (Unlock…) opens nothing when pressed", () => {
+    const host = mount(() => createComponent(Toasts, {}));
+    const id = toasts.pushBell({ id: "n_2", kind: "notice", title: "The secret store is locked", workspace: "diet", secretStoreLocked: true, read: false, at: 0 }, null);
+    const toast = host.querySelector<HTMLElement>(`[data-toast="${String(id)}"]`);
+    expect(toast?.dataset.opens).toBeUndefined();
+    toast?.querySelector<HTMLElement>("b")?.click();
+    expect(opened.entries).toEqual([]);
+    toasts.dismiss(id);
   });
 });
 

@@ -1,15 +1,31 @@
 // Desktop notifications while Papote is not in front (row 190). In a browser: the Web Notification
-// API. In the desktop app: Tauri's notification plugin (tauri-plugin-notification), through its own
-// commands, never through the `Notification` its script puts in the page: on Windows that script
-// sets `Notification.permission` to "denied" at load (it compares "default" with "granted"), while
-// the plugin's `is_permission_granted` answers true, so reading the page's `Notification` would
-// show "blocked" and never offer Allow. Without the plugin the app says it needs an update. The
-// permission is asked from Settings › Notifications only (a press), never on load.
+// API. In the desktop app: Tauri's notification plugin (tauri-plugin-notification) for the
+// permission, through its own commands, never through the `Notification` its script puts in the
+// page: on Windows that script sets `Notification.permission` to "denied" at load (it compares
+// "default" with "granted"), while the plugin's `is_permission_granted` answers true, so reading
+// the page's `Notification` would show "blocked" and never offer Allow. Without the plugin the app
+// says it needs an update. The permission is asked from Settings › Notifications only (a press),
+// never on load.
 //
-// In the app a click on the system's notification does nothing: the plugin's desktop side sends
-// no click back (2.4.0), so the entry is opened from the bell or its toast.
+// A click on the notification opens its entry (`DesktopNote.onClick`). In a browser the
+// notification's own `onclick` says it. In the app the plugin's desktop side sends no click back
+// (2.4.0), so the notification is shown by the app's own command, `notify_clickable`
+// (crates/papote-app/src/notify_click.rs), which on a click sends `papote://notification-click`
+// with the notification's tag and the click's number, and waits for the page's
+// `notification_click_ack` of that number before it brings the window to the front (1.5 s at
+// most; the late ack of an older click does not focus for a newer one): the last `CLICKS_KEPT`
+// tags are kept here with what their click does, and the event is heard from the first check, so
+// a click on one shown before a reload is heard too. Any click, its tag known or not, is first
+// told to `DesktopDeps.clicked`, then acknowledged, then its entry opens: the conversation open
+// until then is held before the window comes to the front, so it is not seen on the way
+// (notifications.ts). An app built before the ack refuses it and has focused already. An app
+// built before `notify_clickable` refuses that too, and a page that could not hear the clicks does
+// not ask for it: the notification is then the plugin's, and its click does nothing (the entry is
+// in the bell).
 
+import type { NotificationClick } from "@bindings/NotificationClick";
 import { createSignal } from "solid-js";
+import { isRecord } from "../api/patch";
 import { isTauri } from "./external";
 import { tauriBridge, type TauriBridge } from "./tauriBridge";
 
@@ -25,9 +41,16 @@ export interface NotificationCtor {
 export interface DesktopNote {
   title: string;
   body: string | null;
-  /** One per entry: the system replaces an older notification with the same tag (browser only). */
+  /**
+   * One per entry. In a browser the system replaces an older notification with the same tag; in
+   * the app it names the notification in the click sent back.
+   */
   tag: string;
-  /** Browser only: the app's notifications report no click. */
+  /**
+   * The person clicked the notification, in a browser or in the app (on Windows; elsewhere, and
+   * in an app built before `notify_clickable`, no click is reported). `DesktopDeps.clicked` was
+   * told first.
+   */
   onClick: () => void;
 }
 
@@ -39,11 +62,25 @@ export interface DesktopDeps {
   web: () => NotificationCtor | null;
   /** Brings Papote's window to the front (a browser notification's click). */
   focus: () => void;
+  /**
+   * A notification was clicked, its tag known or not: told before the window is brought to the
+   * front (in a browser, and in the app, which waits for `notification_click_ack`), and before the
+   * entry opens.
+   */
+  clicked: () => void;
 }
 
 const IS_GRANTED = "plugin:notification|is_permission_granted";
 const REQUEST = "plugin:notification|request_permission";
 const NOTIFY = "plugin:notification|notify";
+/** The app's own command: `{ title, body, tag }`; the notification, and its click sent back. */
+const NOTIFY_CLICKABLE = "notify_clickable";
+/** The event a click on such a notification sends the window, with a `NotificationClick`. */
+export const NOTIFICATION_CLICK_EVENT = "papote://notification-click";
+/** The page's answer to such a click, once it is told: the app brings the window to the front then. */
+export const NOTIFICATION_CLICK_ACK = "notification_click_ack";
+/** How many of the app's notifications keep what their click does: the newest ones. */
+export const CLICKS_KEPT = 50;
 
 /** The plugin's `is_permission_granted` answer: true, false, or null while never asked. */
 function fromGranted(answer: unknown): DesktopPermission {
@@ -59,15 +96,66 @@ function fromRequest(answer: unknown): DesktopPermission {
   return "default";
 }
 
+function isClick(payload: unknown): payload is NotificationClick {
+  return isRecord(payload) && typeof payload.tag === "string" && typeof payload.click === "number";
+}
+
 export function createDesktopNotify(deps: DesktopDeps) {
   const [permission, setPermission] = createSignal<DesktopPermission>("checking");
 
-  /** Reads where things stand, asking nothing. */
+  /** What a click on each of the app's last notifications does, by tag, oldest first. */
+  const clicks = new Map<string, () => void>();
+  /** Hearing the app's clicks: whether the listen took; null before it, or after one that failed. */
+  let listening: Promise<boolean> | null = null;
+
+  const keepClick = (tag: string, onClick: () => void): void => {
+    clicks.delete(tag);
+    clicks.set(tag, onClick);
+    for (const oldest of clicks.keys()) {
+      if (clicks.size <= CLICKS_KEPT) break;
+      clicks.delete(oldest);
+    }
+  };
+
+  /**
+   * The app says a notification was clicked: told to `deps.clicked` (the hold is recorded), then
+   * acknowledged with its number, so the app brings the window to the front only now, then its
+   * entry's click, once. An unknown tag (one of the oldest, or shown before a reload) opens nothing.
+   * An ack refused is an app built before it, which has focused the window by itself.
+   */
+  const clicked = (bridge: TauriBridge, payload: unknown): void => {
+    if (!isClick(payload)) return;
+    deps.clicked();
+    bridge.invoke(NOTIFICATION_CLICK_ACK, { click: payload.click }).catch(() => undefined);
+    const onClick = clicks.get(payload.tag);
+    if (onClick === undefined) return;
+    clicks.delete(payload.tag);
+    onClick();
+  };
+
+  /**
+   * Hears the app's clicks, once; answers whether it does. A listen that failed is tried again at
+   * the next check or notification.
+   */
+  const hearClicks = (bridge: TauriBridge): Promise<boolean> => {
+    listening ??= bridge.listen(NOTIFICATION_CLICK_EVENT, (payload) => { clicked(bridge, payload); }).then(
+      () => true,
+      () => {
+        listening = null;
+        return false;
+      },
+    );
+    return listening;
+  };
+
+  /** Reads where things stand, asking nothing; in the app, starts hearing the clicks. */
   const check = async (): Promise<DesktopPermission> => {
     let now: DesktopPermission;
     if (deps.inApp()) {
       try {
-        now = fromGranted(await (await deps.bridge()).invoke<unknown>(IS_GRANTED));
+        const bridge = await deps.bridge();
+        void hearClicks(bridge);
+        now = fromGranted(await bridge.invoke<unknown>(IS_GRANTED));
       } catch {
         now = "app-missing";
       }
@@ -98,12 +186,32 @@ export function createDesktopNotify(deps: DesktopDeps) {
     }
   };
 
+  const showInApp = async (note: DesktopNote): Promise<void> => {
+    const bridge = await deps.bridge();
+    const plain = () => {
+      const options = note.body === null ? { title: note.title } : { title: note.title, body: note.body };
+      return bridge.invoke(NOTIFY, { options });
+    };
+    // Its click would reach nobody: never shown as clickable.
+    if (!(await hearClicks(bridge))) {
+      await plain();
+      return;
+    }
+    keepClick(note.tag, note.onClick);
+    try {
+      await bridge.invoke(NOTIFY_CLICKABLE, { title: note.title, body: note.body, tag: note.tag });
+    } catch {
+      // An app built before the command (or a window it refuses): the plugin's, which reports no click.
+      clicks.delete(note.tag);
+      await plain();
+    }
+  };
+
   /** Shows one, when the permission is granted; answers whether it was handed to the system. */
   const show = (note: DesktopNote): boolean => {
     if (permission() !== "granted") return false;
     if (deps.inApp()) {
-      const options = note.body === null ? { title: note.title } : { title: note.title, body: note.body };
-      void deps.bridge().then((b) => b.invoke(NOTIFY, { options })).catch(() => undefined);
+      void showInApp(note).catch(() => undefined);
       return true;
     }
     const N = deps.web();
@@ -111,6 +219,7 @@ export function createDesktopNotify(deps: DesktopDeps) {
     try {
       const shown = new N(note.title, { tag: note.tag, ...(note.body === null ? {} : { body: note.body }) });
       shown.onclick = () => {
+        deps.clicked();
         deps.focus();
         note.onClick();
         shown.close();
@@ -130,11 +239,15 @@ function webNotification(): NotificationCtor | null {
   return typeof n === "function" ? (n as NotificationCtor) : null;
 }
 
+/** What a click on any desktop notification tells first; set by the notifications (notifications.ts). */
+let heardClick: () => void = () => undefined;
+
 const desktop = createDesktopNotify({
   inApp: isTauri,
   bridge: tauriBridge,
   web: webNotification,
   focus: () => { window.focus(); },
+  clicked: () => { heardClick(); },
 });
 
 /** The permission as the settings page shows it. */
@@ -142,3 +255,8 @@ export const desktopPermission = desktop.permission;
 export const checkDesktopPermission = desktop.check;
 export const requestDesktopPermission = desktop.request;
 export const showDesktop = desktop.show;
+
+/** Tells `fn` of every click on a desktop notification, before the window comes to the front. */
+export function onDesktopClick(fn: () => void): void {
+  heardClick = fn;
+}
