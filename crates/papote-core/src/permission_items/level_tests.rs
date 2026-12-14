@@ -444,12 +444,14 @@ fn the_four_presets_are_the_pages_table() {
     assert_eq!(Preset::default(), Preset::OnlyMostImportant);
 
     let never = ApprovalLevel::preset(Preset::NeverAsk);
-    assert_eq!(never.rules.len(), 1);
+    assert!(never.rules.is_empty());
     assert_eq!(ask(&never, "tool:git.push"), State::Allow);
     assert_eq!(
         ask(&never, "plugin.grant:docker:network:https://ghcr.io"),
-        State::Ask
+        State::Allow
     );
+    // The locked row: a large grant still asks.
+    assert_eq!(ask(&never, "plugin.grant:docker:program:bash"), State::Ask);
     assert_eq!(ask(&never, "workspace.delete:x"), State::Ask);
 
     for p in Preset::ALL {

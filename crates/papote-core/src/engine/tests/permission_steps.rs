@@ -71,8 +71,8 @@ pub(super) fn choose(w: &World, mode: ApprovalMode) {
 }
 
 /// The person's levels holding one of their own, `custom`: Papote's *Never ask* with its
-/// `plugin.grant:*` row set to `state`. The four shipped levels all ask before adding a
-/// permission, so only such a level adds or refuses one by itself.
+/// `plugin.grant:*` row set to `state`, so it can ask, add or refuse a small or medium
+/// permission whatever the shipped *Never ask* does.
 pub(super) fn levels_with_custom(state: State) -> Arc<MemoryLevels> {
     let store = Arc::new(MemoryLevels::default());
     let mut level = ApprovalLevel::preset(Preset::NeverAsk);
@@ -184,11 +184,11 @@ fn a_reload_says_what_a_request_would_do_with_a_small_a_large_and_a_blocked_item
 
 #[test]
 fn at_a_shipped_level_a_small_item_needs_the_persons_card_and_the_reload_says_so() {
+    // Never ask adds a small item at once: only the three levels that ask are checked here.
     for mode in [
         ApprovalMode::AskEvery,
         ApprovalMode::AskLarge,
         ApprovalMode::ImportantOnly,
-        ApprovalMode::Never,
     ] {
         let w = changed_world(None, &[SMALL], &[]);
         choose(&w, mode.clone());
@@ -201,6 +201,20 @@ fn at_a_shipped_level_a_small_item_needs_the_persons_card_and_the_reload_says_so
         );
         assert!(!text.to_lowercase().contains("settings"), "{mode}: {text}");
     }
+}
+
+#[test]
+fn at_never_ask_a_small_item_is_added_at_once_and_the_reload_says_so() {
+    let w = changed_world(None, &[SMALL], &[]);
+    choose(&w, ApprovalMode::Never);
+    let text = reload(&w, "toolu_1");
+    assert!(
+        text.ends_with(&format!(
+            "\n- {SMALL} (small): papote__request_permission adds it at once at your approval \
+             level."
+        )),
+        "{text}"
+    );
 }
 
 #[test]

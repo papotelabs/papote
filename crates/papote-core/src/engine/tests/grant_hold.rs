@@ -200,12 +200,11 @@ fn never_blocks_the_item_and_refuses_the_access() {
 }
 
 #[test]
-fn every_approval_mode_asks_before_adding_a_permission() {
+fn every_approval_mode_but_never_ask_asks_before_adding_a_permission() {
     for mode in [
         ApprovalMode::AskEvery,
         ApprovalMode::AskLarge,
         ApprovalMode::ImportantOnly,
-        ApprovalMode::Never,
     ] {
         let (w, answers) = asking_world("network:https://quay.io", mode.clone());
         script(&w);
@@ -213,6 +212,27 @@ fn every_approval_mode_asks_before_adding_a_permission() {
         assert_eq!(refusal_cards(&w).len(), 1, "{mode:?}");
         assert_eq!(answers.lock().unwrap().len(), 1, "{mode:?}");
     }
+}
+
+#[test]
+fn never_ask_adds_a_small_permission_at_once_and_asks_for_a_large_one() {
+    let (w, answers) = asking_world("network:https://quay.io", ApprovalMode::Never);
+    script(&w);
+    send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
+    assert!(refusal_cards(&w).is_empty());
+    assert_eq!(*answers.lock().unwrap(), [GrantAnswer::Granted]);
+    assert_eq!(
+        stored(&w).granted_items(),
+        [Item::parse("network:https://quay.io").unwrap()]
+    );
+
+    // The locked row: a large item asks the person at every level.
+    let (w, answers) = asking_world("program:bash", ApprovalMode::Never);
+    script(&w);
+    send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
+    assert_eq!(refusal_cards(&w).len(), 1);
+    assert_eq!(answers.lock().unwrap().len(), 1);
+    assert!(stored(&w).granted_items().is_empty());
 }
 
 #[test]

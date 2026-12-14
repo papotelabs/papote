@@ -151,10 +151,8 @@ async fn a_workspaces_changes_show_in_its_view_and_are_reverted_with_the_level_i
         "{here}"
     );
     let global = c.call("settings.level", json!({ "level": "never" })).await;
-    assert_ne!(
-        global["result"]["level"]["rules"][0]["item"],
-        "program:docker"
-    );
+    // Papote's *Never ask* has no rules of its own: the workspace's row is not the global's.
+    assert_eq!(global["result"]["level"]["rules"], json!([]), "{global}");
     let reverted = c
         .call(
             "settings.revertLevelOverride",

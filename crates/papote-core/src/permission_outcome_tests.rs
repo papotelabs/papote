@@ -9,8 +9,8 @@ fn item(text: &str) -> Item {
     Item::parse(text).unwrap_or_else(|e| panic!("{text}: {e}"))
 }
 
-/// Papote's *Never ask* with its `plugin.grant:*` row set to `state`: the only way a level adds
-/// or refuses a permission by itself, since the four shipped levels all ask.
+/// A level of the person's own: Papote's *Never ask* with a `plugin.grant:*` row set to
+/// `state`, so it adds or refuses a small or medium permission by itself.
 fn custom(state: State) -> ApprovalLevel {
     let mut level = ApprovalLevel::preset(Preset::NeverAsk);
     level.id = "custom".into();
@@ -41,18 +41,20 @@ const SMALL: &str = "embed:http://localhost:8766";
 const MEDIUM: &str = "program:cargo";
 const LARGE: &str = "program:bash";
 
-/// What the permissions text tells every agent of the shipped levels: each asks on a card
-/// before adding an item of any size, and none adds or refuses one by itself.
+/// What the permissions text tells every agent of the shipped levels: Ask every, Ask for shells
+/// and Only most important ask on a card before adding an item of any size; Never ask adds a
+/// small or medium one at once and asks for a large one (the locked row). None refuses one.
 #[test]
-fn the_four_shipped_levels_ask_on_a_card_for_every_size() {
+fn the_shipped_levels_ask_on_a_card_but_never_ask_adds_small_and_medium() {
     for preset in Preset::ALL {
         let level = ApprovalLevel::preset(preset);
         for text in [SMALL, MEDIUM, LARGE] {
-            assert_eq!(
-                at(&level, text, &[], &[]),
-                Outcome::Card,
-                "{preset:?} {text}"
-            );
+            let expected = if preset == Preset::NeverAsk && text != LARGE {
+                Outcome::AtOnce
+            } else {
+                Outcome::Card
+            };
+            assert_eq!(at(&level, text, &[], &[]), expected, "{preset:?} {text}");
         }
     }
 }

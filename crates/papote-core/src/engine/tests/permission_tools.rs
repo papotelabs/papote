@@ -155,8 +155,8 @@ fn a_decline_adds_nothing() {
 }
 
 /// A world on a level of the person's own, `custom`, that is Papote's *Never ask* with its
-/// `plugin.grant:*` row set to `state` (the four shipped levels all ask before adding a
-/// permission, so they never Allow or Deny one).
+/// `plugin.grant:*` row set to `state`, so it can ask, add or refuse a small or medium
+/// permission whatever the shipped *Never ask* does.
 fn world_on_custom(state: State) -> World {
     let mut w = world_with(ApprovalMode::Never, |_| {});
     let store = Arc::new(MemoryLevels::default());
@@ -290,17 +290,38 @@ fn papotes_own_permissions_are_listed_and_a_program_is_added_to_them() {
 }
 
 #[test]
-fn the_shipped_levels_ask_before_adding_a_permission() {
+fn the_shipped_levels_ask_before_adding_a_permission_but_never_ask() {
+    for mode in [
+        ApprovalMode::AskEvery,
+        ApprovalMode::AskLarge,
+        ApprovalMode::ImportantOnly,
+    ] {
+        let w = world_with(mode.clone(), |_| {});
+        w.provider.push_tool_call(
+            "toolu_1",
+            "papote__request_permission",
+            request("demo", "network:https://quay.io"),
+        );
+        w.provider.push_text("Asked.");
+        let run = w.send("Get ready to pull.");
+        assert_eq!(w.turn(&run).status, TurnStatus::Waiting, "{mode:?}");
+        assert_eq!(confirmation_cards(&w), 1, "{mode:?}");
+    }
+
     let w = world_with(ApprovalMode::Never, |_| {});
     w.provider.push_tool_call(
         "toolu_1",
         "papote__request_permission",
         request("demo", "network:https://quay.io"),
     );
-    w.provider.push_text("Asked.");
+    w.provider.push_text("Added.");
     let run = w.send("Get ready to pull.");
-    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
-    assert_eq!(confirmation_cards(&w), 1);
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    assert_eq!(confirmation_cards(&w), 0);
+    assert_eq!(
+        stored(&w).granted_items(),
+        [item("network:https://quay.io")]
+    );
 }
 
 #[test]

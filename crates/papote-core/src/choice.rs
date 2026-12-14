@@ -78,7 +78,8 @@ impl ApprovalMode {
     pub const AskLarge: Self = Self(std::borrow::Cow::Borrowed("ask-large"));
     /// Asks only before the most important acts. The default.
     pub const ImportantOnly: Self = Self(std::borrow::Cow::Borrowed("important-only"));
-    /// Never asks, but for adding a permission to a plugin.
+    /// Never asks, but for adding a large permission to a plugin, adding a large tool and
+    /// deleting a workspace (the locked rows).
     pub const Never: Self = Self(std::borrow::Cow::Borrowed("never"));
 
     /// The level with id `id`, which must be well formed (it may name no level).

@@ -350,7 +350,8 @@ impl ApprovalLevel {
                 ],
                 State::Allow,
             ),
-            Preset::NeverAsk => (&[("plugin.grant:*", Any, false)], State::Allow),
+            // A large grant still asks: the locked row answers it before any rule.
+            Preset::NeverAsk => (&[], State::Allow),
         };
         Self {
             id: preset.id().to_owned(),
@@ -385,7 +386,8 @@ pub enum Preset {
     #[default]
     #[serde(rename = "important-only")]
     OnlyMostImportant,
-    /// Never asks, but for adding a permission to a plugin.
+    /// Never asks, but for the locked rows (a large permission for a plugin, a large tool,
+    /// deleting a workspace).
     #[serde(rename = "never")]
     NeverAsk,
 }
@@ -432,7 +434,7 @@ impl Preset {
                 "Asks before a shell or an interpreter, and before the most important acts."
             }
             Preset::OnlyMostImportant => "Asks only before the most important acts.",
-            Preset::NeverAsk => "Never asks, except before giving a plugin a permission.",
+            Preset::NeverAsk => "Never asks, except before giving a plugin a large permission.",
         }
     }
 }
