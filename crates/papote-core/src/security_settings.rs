@@ -46,6 +46,10 @@ pub struct SecretsNow {
     /// References the store holds a value for that no found plugin declares
     /// (`secret:mcp/github.token`, a link's; a secret its plugin stopped declaring), sorted.
     pub undeclared: Vec<String>,
+    /// Why which secrets hold a value is not known although the store is open: reading its
+    /// keys failed. Every secret's `set` is then `None`, as while locked: a failed read is no
+    /// proof that a secret is unset.
+    pub unread: Option<String>,
 }
 
 /// One plugin's declared secrets.
@@ -60,13 +64,28 @@ pub struct DeclaredSecrets {
 }
 
 impl SecretsNow {
-    /// What `kept` (the store's state and the ids that hold a value) says of the secrets
-    /// `manifests` declare.
-    pub fn of(kept: &SecretsSnapshot, manifests: &[Manifest]) -> Self {
+    /// What `kept` ([`SecretNames::kept`]) says of the secrets `manifests` declare: whether
+    /// each holds a value is known only from an open store whose keys were read.
+    pub fn of(kept: &Kept, manifests: &[Manifest]) -> Self {
+        match kept {
+            Ok(snapshot) => Self::read(&snapshot.status, Some(&snapshot.set), None, manifests),
+            Err((status, why)) => Self::read(status, None, Some(why.clone()), manifests),
+        }
+    }
+
+    /// `set` is `None` when the keys could not be read (`unread` says why).
+    fn read(
+        status: &SecretStoreStatus,
+        set: Option<&BTreeMap<String, Vec<String>>>,
+        unread: Option<String>,
+        manifests: &[Manifest],
+    ) -> Self {
+        let set = set.filter(|_| !status.locked);
         let held = |plugin: &str, id: &str| {
-            kept.set
-                .get(plugin)
-                .is_some_and(|ids| ids.iter().any(|i| i == id))
+            set.map(|set| {
+                set.get(plugin)
+                    .is_some_and(|ids| ids.iter().any(|i| i == id))
+            })
         };
         let plugins: Vec<DeclaredSecrets> = manifests
             .iter()
@@ -82,7 +101,7 @@ impl SecretsNow {
                         id: d.id.clone(),
                         label: d.label.clone(),
                         description: d.description.clone(),
-                        set: (!kept.status.locked).then(|| held(m.id.as_str(), &d.id)),
+                        set: held(m.id.as_str(), &d.id),
                     })
                     .collect(),
             })
@@ -92,20 +111,25 @@ impl SecretsNow {
                 .iter()
                 .any(|p| p.plugin == owner && p.secrets.iter().any(|s| s.id == id))
         };
-        let undeclared = kept
-            .set
-            .iter()
+        let undeclared = set
+            .into_iter()
+            .flatten()
             .flat_map(|(owner, ids)| ids.iter().map(move |id| (owner, id)))
             .filter(|(owner, id)| !declared(owner, id))
             .map(|(owner, id)| format!("secret:{owner}/{id}"))
             .collect();
         Self {
-            status: kept.status.clone(),
+            status: status.clone(),
             plugins,
             undeclared,
+            unread,
         }
     }
 }
+
+/// What [`SecretNames::kept`] answers: the store's state and the ids that hold a value, or
+/// the state and why the ids could not be read although the store is open.
+pub type Kept = Result<SecretsSnapshot, (SecretStoreStatus, String)>;
 
 /// Why the secrets are neither listed nor removed by an engine with no [`SecretNames`].
 pub const NO_SECRET_STORE: &str = "the secret store is not available here";
@@ -115,23 +139,27 @@ pub const NO_SECRET_STORE: &str = "the secret store is not available here";
 /// values in Settings.
 #[async_trait]
 pub trait SecretNames: Send + Sync {
-    /// The store's state and, by owner, the ids that hold a value (none while it is locked).
-    async fn kept(&self) -> SecretsSnapshot;
+    /// The store's state and, by owner, the ids that hold a value (none while it is locked);
+    /// `Err` when the ids could not be read on an open store, which proves nothing unset.
+    async fn kept(&self) -> Kept;
 
     /// Removes the value of `plugin`'s declared secret `id`, as `secrets.clear` does: saved,
-    /// told to every window and to the plugin's running processes. An `Err` is the refusal's
-    /// words (the store is locked, the secret is not declared), and nothing changed.
+    /// told to every window and to the plugin's running processes. `Ok` once the removal is
+    /// saved, with no read after it that could fail; an `Err` is the refusal's words (the store
+    /// is locked, the secret is not declared), and nothing changed.
     async fn remove(&self, plugin: &str, id: &str) -> Result<(), String>;
 }
 
 #[async_trait]
 impl SecretNames for SecretService {
-    async fn kept(&self) -> SecretsSnapshot {
-        self.snapshot().await
+    async fn kept(&self) -> Kept {
+        self.names()
+            .await
+            .map_err(|(status, e)| (status, e.to_string()))
     }
 
     async fn remove(&self, plugin: &str, id: &str) -> Result<(), String> {
-        let cleared = self.clear(plugin, id).await;
-        cleared.map(|_| ()).map_err(|e| e.to_string())
+        let removed = self.remove_value(plugin, id).await;
+        removed.map_err(|e| e.to_string())
     }
 }

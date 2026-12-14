@@ -11,12 +11,16 @@ use super::tools::ToolStep;
 use crate::agent_default::AgentDefaultView;
 use crate::agent_defaults_plan::{self as planning, Plan};
 use crate::agent_defaults_tool::{self as tool, SET_AGENT_DEFAULTS};
-use crate::card::CardBody;
+use crate::card::{Card, CardBody};
 use crate::choice::{AgentOption, ChoiceOptions};
 use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::permission_items::State;
 use serde_json::Value;
+
+/// The refusal of a level that denies [`tool::CHANGE_ACT`].
+const DENIED: &str =
+    "refused by the agent's approval level: it may not change the agents' defaults here";
 
 impl Engine {
     /// `papote.get_agent_defaults`: read again at each call, so an agent file edited or a
@@ -50,6 +54,9 @@ impl Engine {
         id: &ToolCallId,
         input: &Value,
     ) -> ToolStep {
+        // From the read to the write: the plan is a whole default built over the one read, so
+        // a change saved in between would be written over.
+        let _edit = self.edit_workspace(ws).await;
         let plan = match self.plan_agent_defaults(ws, input).await {
             Ok(plan) => plan,
             Err(e) => return failed(e),
@@ -58,10 +65,7 @@ impl Engine {
             return done(planning::unchanged_text(&plan));
         }
         match self.judge(run, tool::CHANGE_ACT).state {
-            State::Deny => failed(
-                "refused by the agent's approval level: it may not change the agents' defaults \
-                 here",
-            ),
+            State::Deny => failed(DENIED),
             State::Allow => self.apply_agent_defaults(ws, &plan, false).await,
             State::Ask => {
                 let data = planning::confirmation(&plan);
@@ -77,17 +81,37 @@ impl Engine {
         }
     }
 
-    /// Runs a `papote.set_agent_defaults` call the person confirmed on the gate's card,
-    /// planned again: the agents and the providers may have changed while the card waited.
-    pub(super) async fn apply_agent_defaults_call(&self, run: &Run, input: &Value) -> ToolStep {
+    /// Runs a `papote.set_agent_defaults` call the person confirmed on the gate's `card`,
+    /// planned again: the agents and the providers may have changed while the card waited. The
+    /// change is judged again by the resumed run's level (a Deny refuses), and a plan with a
+    /// line the card did not show (another provider resolved for a model named alone) waits on
+    /// a new card ([`Engine::reconfirm`]).
+    pub(super) async fn apply_agent_defaults_call(
+        &self,
+        run: &Run,
+        card: &Card,
+        id: &ToolCallId,
+        input: &Value,
+    ) -> ToolStep {
         let Some(ws) = &run.conv.workspace else {
             return failed(format!("unknown tool: {SET_AGENT_DEFAULTS}"));
         };
-        match self.plan_agent_defaults(ws, input).await {
-            Ok(plan) if plan.unchanged() => done(planning::unchanged_text(&plan)),
-            Ok(plan) => self.apply_agent_defaults(ws, &plan, true).await,
-            Err(e) => failed(e),
+        // From the read to the write, as at the call.
+        let _edit = self.edit_workspace(ws).await;
+        let plan = match self.plan_agent_defaults(ws, input).await {
+            Ok(plan) => plan,
+            Err(e) => return failed(e),
+        };
+        if plan.unchanged() {
+            return done(planning::unchanged_text(&plan));
         }
+        if matches!(self.judge(run, tool::CHANGE_ACT).state, State::Deny) {
+            return failed(DENIED);
+        }
+        if let Some(again) = self.reconfirm(run, id, card, planning::confirmation(&plan)) {
+            return again;
+        }
+        self.apply_agent_defaults(ws, &plan, true).await
     }
 
     /// The call `input` checked against the workspace as it is now; the error is the call's.
@@ -97,9 +121,10 @@ impl Engine {
         planning::plan(&rows, &options, &change)
     }
 
+    /// Writes `plan`; the caller holds the workspace since it planned.
     async fn apply_agent_defaults(&self, ws: &WorkspaceSlug, plan: &Plan, asked: bool) -> ToolStep {
         let after = Some(plan.after.clone());
-        match self.set_agent_default(ws, &plan.agent, after).await {
+        match self.write_agent_default(ws, &plan.agent, after).await {
             Ok(row) => done(planning::changed_text(plan, &row.resolved, asked)),
             Err(e) => failed(e.to_string()),
         }

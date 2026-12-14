@@ -261,7 +261,7 @@ pub struct Notice {
     #[ts(optional)]
     pub body: Option<String>,
     /// For a refusal outside any turn: what was refused (the shell can link to
-    /// `#/settings/plugins/<plugin>`).
+    /// `/settings/plugins/plugin/<plugin>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub refused: Option<crate::plugin::refused::Refusal>,

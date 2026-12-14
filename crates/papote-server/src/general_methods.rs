@@ -111,11 +111,56 @@ pub(crate) async fn checked_root(text: &str) -> Result<String, RpcError> {
     if !path.is_absolute() {
         return invalid(format!("folder {text:?} is not an absolute path"));
     }
-    let is_file = tokio::task::spawn_blocking(move || path.is_file())
+    let file = tokio::task::spawn_blocking(move || file_on_the_way(&path))
         .await
-        .unwrap_or(false);
-    if is_file {
-        return invalid(format!("folder {text:?} is a file"));
+        .unwrap_or(None);
+    match file {
+        Some(file) if file.as_os_str() == text.as_str() => {
+            invalid(format!("folder {text:?} is a file"))
+        }
+        Some(file) => invalid(format!(
+            "folder {text:?} cannot be made: {:?} is a file",
+            file.display().to_string()
+        )),
+        None => Ok(text),
     }
-    Ok(text)
+}
+
+/// The first of `path` and its parents, nearest first, that exists and is not a folder:
+/// `path` could never be made a folder then. A path missing under a folder has none. A
+/// lookup that fails for another reason than a missing entry ends the walk with none, as a
+/// failed lookup was always taken: the folder is made, or refused, when first needed.
+fn file_on_the_way(path: &std::path::Path) -> Option<PathBuf> {
+    use std::io::ErrorKind;
+    for at in path.ancestors() {
+        match std::fs::metadata(at) {
+            Ok(meta) if meta.is_dir() => return None,
+            Ok(_) => return Some(at.to_path_buf()),
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {}
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_on_the_way;
+
+    #[test]
+    fn a_folder_under_a_file_is_found_and_a_missing_one_under_a_folder_is_not() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(file_on_the_way(&file), Some(file.clone()));
+        assert_eq!(
+            file_on_the_way(&file.join("sub").join("deeper")),
+            Some(file)
+        );
+        assert_eq!(
+            file_on_the_way(&tmp.path().join("new").join("deeper")),
+            None
+        );
+        assert_eq!(file_on_the_way(tmp.path()), None);
+    }
 }

@@ -38,8 +38,9 @@ pub(crate) fn options() -> Vec<ProviderOption> {
 }
 
 /// Papote as installed over [`options`]: the default flags (updates alone on); `claude` the
-/// automatic default, `other` available, `ollama` found but not supported; the person's one
-/// tier choice, `best` on `claude` is Sonnet 5.5; Settings › General at its defaults.
+/// automatic default, `other` available, `ollama` found but not supported; the person's
+/// tier choices, `best` on `claude` is Sonnet 5.5 and `best` on `openai` (not offered) is
+/// gpt-9; Settings › General at its defaults, nothing saved.
 pub(crate) fn now() -> GlobalSettingsNow {
     let options = options();
     let row = |id: &str, label: &str, state, is_default| ProviderStatus {
@@ -54,11 +55,19 @@ pub(crate) fn now() -> GlobalSettingsNow {
         default_reason: None,
         problem: None,
     };
-    let saved = [SavedTier {
-        provider: "claude".into(),
-        tier: Tier::Best,
-        model: "claude-sonnet-5-5".into(),
-    }];
+    let saved = [
+        SavedTier {
+            provider: "claude".into(),
+            tier: Tier::Best,
+            model: "claude-sonnet-5-5".into(),
+        },
+        // A choice left on a provider not offered now: kept, not shown.
+        SavedTier {
+            provider: "openai".into(),
+            tier: Tier::Best,
+            model: "gpt-9".into(),
+        },
+    ];
     GlobalSettingsNow {
         flags: ExperimentalFlags::default(),
         providers: ProvidersView {
@@ -72,7 +81,9 @@ pub(crate) fn now() -> GlobalSettingsNow {
             saved_default: None,
         },
         tiers: tiers_view(&options, &saved),
+        saved_tiers: saved.to_vec(),
         general: GeneralSettings::default().view(Some("/home/me/Papote".into())),
+        saved_title_model: None,
     }
 }
 

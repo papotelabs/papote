@@ -197,7 +197,16 @@ pub(crate) fn secret_steps(
                 )
             })?;
         match secret.set {
-            None => return Err(STORE_LOCKED.to_owned()),
+            // Unknown: a failed read of the keys is no proof that the value is gone.
+            None => {
+                return Err(match &secrets.unread {
+                    Some(why) => format!(
+                        "which secrets hold a value cannot be read now ({why}): nothing is \
+                         removed; try again once the secret store reads"
+                    ),
+                    None => STORE_LOCKED.to_owned(),
+                });
+            }
             Some(false) => {}
             Some(true) => steps.push(Step {
                 area: Area::Secrets,

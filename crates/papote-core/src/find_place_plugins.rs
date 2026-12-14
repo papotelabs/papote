@@ -62,7 +62,9 @@ pub fn plugin_places(
             title: schema.title.clone().unwrap_or_else(|| key.clone()),
             description: schema.description.clone().unwrap_or_default(),
             where_,
-            link: format!("{SHOW_PREFIX}/settings/plugins/{plugin}?ws={workspace}#setting-{key}"),
+            link: format!(
+                "{SHOW_PREFIX}/settings/plugins/plugin/{plugin}?ws={workspace}#setting-{key}"
+            ),
             plugin: Some(plugin.to_owned()),
         }
     });

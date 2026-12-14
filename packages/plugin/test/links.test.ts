@@ -1,11 +1,13 @@
 // `workspaceLink`: a `ui-link` href to a page of the view's own workspace, its segments encoded.
 
 import { describe, expect, it } from "vitest";
-import { WORKSPACE_LINK_SCHEME, workspaceLink } from "../src/links";
+import { PLUGIN_SETTINGS_SEGMENT, WORKSPACE_LINK_SCHEME, workspaceLink } from "../src/links";
 import * as view from "../src/view/index";
 
 describe("workspaceLink", () => {
   it("writes papote: and the segments, each percent-encoded", () => {
+    expect(workspaceLink(["settings", "plugins", PLUGIN_SETTINGS_SEGMENT, "runner"])).toBe("papote:settings/plugins/plugin/runner");
+    // The earlier form, which the shell still leads to the same page, is still written as given.
     expect(workspaceLink(["settings", "plugins", "runner"])).toBe("papote:settings/plugins/runner");
     expect(workspaceLink(["files", ".papote", "dashboard"])).toBe("papote:files/.papote/dashboard");
     expect(workspaceLink(["files", "a b/c#d?e"])).toBe("papote:files/a%20b%2Fc%23d%3Fe");

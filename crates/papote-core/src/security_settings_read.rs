@@ -121,9 +121,16 @@ fn secrets(now: &SecurityNow) -> Value {
             json!({ "plugin": p.plugin, "name": p.name, "secrets": declared })
         })
         .collect();
-    json!({
+    let mut read = json!({
         "store": value(&secrets.status),
         "plugins": plugins,
         "undeclared": secrets.undeclared,
-    })
+    });
+    // Each `set` is null then: unknown, not unset.
+    if let Some(why) = &secrets.unread {
+        read["unread"] = json!(format!(
+            "which secrets hold a value cannot be read now: {why}"
+        ));
+    }
+    read
 }

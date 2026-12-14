@@ -11,10 +11,13 @@ use crate::confirm::ConfirmChoice;
 use crate::engine::EngineError;
 use crate::experimental::{ExperimentalFlag, ExperimentalFlags, FlagSource};
 use crate::fakes::block_on;
+use crate::ids::WorkspaceSlug;
 use crate::instructions::LINKS_HEADING;
-use crate::link::LinkStore;
+use crate::link::ports::WorkspaceLink;
+use crate::link::{Link, LinkError, LinkId, LinkRegistry, LinkStore};
 use crate::link_mcp::{LinkMcpChoice, LinkMcpDecision, MCP_SERVERS_OFF};
 use crate::permission_items::Size;
+use async_trait::async_trait;
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -149,6 +152,106 @@ fn turned_off_while_a_call_waits_on_its_card_the_call_is_not_sent() {
     // The turn's snapshot, taken while on, lends nothing once off.
     let last = l.w.provider.requests().pop().unwrap();
     assert!(last.tools.iter().all(|t| t.name != "acme__search"));
+}
+
+/// The links' store, that turns the switch off the first time a turn's start reads the links
+/// on in a workspace: the switch is turned off while the turn takes its snapshot.
+struct OffWhileRead {
+    store: Arc<dyn LinkStore>,
+    switch: Arc<Switch>,
+    armed: AtomicBool,
+}
+
+#[async_trait]
+impl LinkStore for OffWhileRead {
+    async fn links(&self) -> Result<Vec<Link>, LinkError> {
+        self.store.links().await
+    }
+    async fn link(&self, id: &LinkId) -> Result<Option<Link>, LinkError> {
+        self.store.link(id).await
+    }
+    async fn put(&self, link: Link) -> Result<(), LinkError> {
+        self.store.put(link).await
+    }
+    async fn remove(&self, id: &LinkId) -> Result<(), LinkError> {
+        self.store.remove(id).await
+    }
+    async fn enabled(&self, ws: &WorkspaceSlug) -> Result<Vec<WorkspaceLink>, LinkError> {
+        let rows = self.store.enabled(ws).await;
+        if self.armed.swap(false, Ordering::SeqCst) {
+            self.switch.set(false);
+        }
+        rows
+    }
+    async fn on_in(&self, link: &LinkId) -> Result<Vec<WorkspaceSlug>, LinkError> {
+        self.store.on_in(link).await
+    }
+    async fn set_enabled(&self, ws: &WorkspaceSlug, link: &LinkId, on: bool) -> LinkResult {
+        self.store.set_enabled(ws, link, on).await
+    }
+    async fn allow_tool(&self, ws: &WorkspaceSlug, link: &LinkId, tool: &str) -> LinkResult {
+        self.store.allow_tool(ws, link, tool).await
+    }
+    async fn disallow_tools(&self, link: &LinkId, tools: &[String]) -> LinkResult {
+        self.store.disallow_tools(link, tools).await
+    }
+}
+
+type LinkResult = Result<(), LinkError>;
+
+#[test]
+fn turned_off_while_a_turn_reads_its_links_the_turn_offers_and_refreshes_none() {
+    let (mut l, switch) = linked_off(Size::Small);
+    switch.set(true);
+    // Due, so the turn's start hands it to be refreshed unless the switch is read again.
+    l.w.clock.advance(crate::link::registry::FRESH_FOR_MS);
+    let store = Arc::new(OffWhileRead {
+        store: l.store.clone(),
+        switch: switch.clone(),
+        armed: AtomicBool::new(true),
+    });
+    let registry = Arc::new(LinkRegistry::new(
+        store.clone(),
+        l.client.clone(),
+        l.w.clock.clone(),
+    ));
+    let seen = l.refreshed.clone();
+    let hook = Arc::new(move |ids: Vec<LinkId>| seen.lock().unwrap().extend(ids));
+    l.engine =
+        l.w.restarted()
+            .with_flag_source(switch.clone())
+            .with_links(registry, hook);
+
+    l.w.provider.push_text("Hello.");
+    l.send("Hi.");
+    assert!(!store.armed.load(Ordering::SeqCst), "turned off mid-read");
+    assert!(!offered(&l, 0).contains(&"acme__search".to_owned()));
+    assert!(l.refreshed.lock().unwrap().is_empty(), "nothing refreshed");
+}
+
+#[test]
+fn always_allow_on_a_links_card_is_refused_once_off_never_taken_for_a_plugins() {
+    let (l, switch) = linked_off(Size::Small);
+    switch.set(true);
+    l.w.provider
+        .push_tool_call("toolu_1", "acme__search", json!({ "q": "a" }));
+    l.w.provider.push_text("Done.");
+    l.send("Search a.");
+    let card = l.w.pending_card();
+
+    switch.set(false);
+    let answer = CardAnswer::Confirmation {
+        choice: ConfirmChoice::AlwaysAllow,
+        reason: None,
+        typed: None,
+        pick: None,
+        options: None,
+    };
+    let e = block_on(l.engine.answer_card(&card.id, &answer)).unwrap_err();
+    assert_eq!(e, EngineError::Conflict(MCP_SERVERS_OFF.into()));
+    let rows = block_on(l.store.enabled(&l.w.slug)).unwrap();
+    assert!(rows[0].allowed_tools.is_empty(), "nothing allowed");
+    assert!(l.client.calls().is_empty(), "nothing reached the server");
 }
 
 #[test]

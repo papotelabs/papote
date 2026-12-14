@@ -40,7 +40,8 @@ export function RiskSizesPage(props: { snapshot: WorkspaceSnapshot }) {
   });
   return (
     <div class={SETTINGS_MAIN} data-settings-page="risk-sizes">
-      <SettingsHead title={pageLabel("security/risk-sizes")} scope="all" lead={sv("lead.security/risk-sizes")} />
+      {/* Sizes hold everywhere; the picker chooses whose plugins' tools are offered to size. */}
+      <SettingsHead title={pageLabel("security/risk-sizes")} scope="all" workspace={props.snapshot.workspace} lead={sv("lead.security/risk-sizes")} />
       <RiskSizes workspace={slug()} plugins={added()} />
     </div>
   );

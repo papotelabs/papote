@@ -92,7 +92,7 @@ describe("Settings' side list", () => {
     expect(pages(nav)).toEqual(["plugins/marketplace"]);
     const plugin = [...nav.querySelectorAll<HTMLAnchorElement>("a[data-plugin-settings-link]")];
     expect(plugin.map((a) => a.dataset.pluginSettingsLink)).toEqual(["git"]);
-    expect(plugin[0]?.getAttribute("href")).toBe("/settings/plugins/git?ws=dev");
+    expect(plugin[0]?.getAttribute("href")).toBe("/settings/plugins/plugin/git?ws=dev");
     expect(page(nav, "plugins/marketplace")?.getAttribute("aria-current")).toBe("page");
 
     // A store page is under the Marketplace: its entry stays marked, as the section.

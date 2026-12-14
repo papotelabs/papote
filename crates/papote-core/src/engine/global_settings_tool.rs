@@ -10,7 +10,7 @@ use super::Engine;
 use super::core_tools::{done, failed};
 use super::drive::Run;
 use super::tools::ToolStep;
-use crate::card::CardBody;
+use crate::card::{Card, CardBody};
 use crate::confirm;
 use crate::global_settings::GlobalSettings;
 use crate::global_settings_plan::{self as planning, Op, Plan};
@@ -59,23 +59,11 @@ impl Engine {
         if plan.unchanged() {
             return done(planning::UNCHANGED);
         }
-        let verdicts: Vec<(Area, State)> = plan
-            .areas()
-            .into_iter()
-            .map(|area| (area, self.judge(run, &area.act()).state))
-            .collect();
-        let denied: Vec<Area> = verdicts
-            .iter()
-            .filter(|(_, state)| matches!(state, State::Deny))
-            .map(|(area, _)| *area)
-            .collect();
-        if !denied.is_empty() {
-            return failed(planning::denied_text(&denied));
-        }
-        if verdicts
-            .iter()
-            .all(|(_, state)| matches!(state, State::Allow))
-        {
+        let verdicts = match self.global_verdicts(run, &plan) {
+            Ok(verdicts) => verdicts,
+            Err(refused) => return refused,
+        };
+        if verdicts.iter().all(|state| matches!(state, State::Allow)) {
             return self.apply_global_settings(&plan, false).await;
         }
         let data = planning::confirmation(&plan);
@@ -89,14 +77,50 @@ impl Engine {
         ToolStep::Show(Box::new(card))
     }
 
-    /// Runs a `papote.set_global_settings` call the person confirmed on the gate's card,
+    /// Runs a `papote.set_global_settings` call the person confirmed on the gate's `card`,
     /// planned again: the settings and the providers may have changed while the card waited.
-    pub(super) async fn apply_global_settings_call(&self, input: &Value) -> ToolStep {
-        match self.plan_global_settings(input).await {
-            Ok(plan) if plan.unchanged() => done(planning::UNCHANGED),
-            Ok(plan) => self.apply_global_settings(&plan, true).await,
-            Err(e) => failed(e),
+    /// Each area of the fresh plan is judged again by the resumed run's level (a Deny
+    /// refuses), and a plan with a line the card did not show waits on a new card
+    /// ([`Engine::reconfirm`]).
+    pub(super) async fn apply_global_settings_call(
+        &self,
+        run: &Run,
+        card: &Card,
+        id: &ToolCallId,
+        input: &Value,
+    ) -> ToolStep {
+        let plan = match self.plan_global_settings(input).await {
+            Ok(plan) => plan,
+            Err(e) => return failed(e),
+        };
+        if plan.unchanged() {
+            return done(planning::UNCHANGED);
         }
+        if let Err(refused) = self.global_verdicts(run, &plan) {
+            return refused;
+        }
+        if let Some(again) = self.reconfirm(run, id, card, planning::confirmation(&plan)) {
+            return again;
+        }
+        self.apply_global_settings(&plan, true).await
+    }
+
+    /// What `run`'s level says of each area the plan touches; the refusal when it denies one.
+    fn global_verdicts(&self, run: &Run, plan: &Plan) -> Result<Vec<State>, ToolStep> {
+        let verdicts: Vec<(Area, State)> = plan
+            .areas()
+            .into_iter()
+            .map(|area| (area, self.judge(run, &area.act()).state))
+            .collect();
+        let denied: Vec<Area> = verdicts
+            .iter()
+            .filter(|(_, state)| matches!(state, State::Deny))
+            .map(|(area, _)| *area)
+            .collect();
+        if !denied.is_empty() {
+            return Err(failed(planning::denied_text(&denied)));
+        }
+        Ok(verdicts.into_iter().map(|(_, state)| state).collect())
     }
 
     /// The call `input` checked against the settings as they are now; the error is the call's.

@@ -158,13 +158,30 @@ fn level_steps(
         if after == before {
             continue;
         }
+        let mut lines = level_lines(&before, &after, &now.sizes, &now.declared);
+        // This workspace's own change of the level is read over the new rows: a state it
+        // changes on a row removed, or a row it adds above one changed, answers otherwise here.
+        if let Some(own) = now.overrides.iter().find(|o| o.level == wanted.id) {
+            let here = level_lines(
+                &before.with_overrides(own),
+                &after.with_overrides(own),
+                &now.sizes,
+                &now.declared,
+            );
+            if here != lines {
+                lines.extend(here.into_iter().map(|l| {
+                    let text = format!("in this workspace, with its own changes: {}", l.text);
+                    Line::new(l.effect, text)
+                }));
+            }
+        }
         steps.push(Step {
             area: Area::ApprovalLevels,
             title: format!(
                 "Approval level {} (`{}`), in every workspace",
                 before.name, before.id
             ),
-            lines: level_lines(&before, &after, &now.sizes, &now.declared),
+            lines,
             op,
         });
         if let Some(at) = levels.iter_mut().find(|l| l.id == wanted.id) {
@@ -289,7 +306,7 @@ fn size_step(now: &SecurityNow, change: &SecurityChange) -> Result<Option<Step>,
             items.push(row.item.clone());
         }
     }
-    let mut lines = size_lines(&now.sizes, &after, &now.declared, &items);
+    let mut lines = size_lines(&now.sizes, &after, &now.declared, &items, &judged(now));
     if lines.is_empty() {
         // The same rows in another order: saved, and nothing is sized differently.
         lines.push(Line::new(
@@ -303,6 +320,20 @@ fn size_step(now: &SecurityNow, change: &SecurityChange) -> Result<Option<Step>,
         lines,
         op,
     }))
+}
+
+/// The levels a size change is judged by, named for the card: each level, and each as this
+/// workspace changes it, where it does.
+fn judged(now: &SecurityNow) -> Vec<(String, ApprovalLevel)> {
+    let mut levels = Vec::new();
+    for level in &now.levels {
+        levels.push((level.name.clone(), level.clone()));
+        if let Some(own) = now.overrides.iter().find(|o| o.level == level.id) {
+            let here = format!("{} in this workspace", level.name);
+            levels.push((here, level.with_overrides(own)));
+        }
+    }
+    levels
 }
 
 #[cfg(test)]

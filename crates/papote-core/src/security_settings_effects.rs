@@ -1,13 +1,21 @@
 //! What a change of a security setting comes to, in words the gate's card shows
 //! ([`crate::security_settings_plan`]): each [`Line`] says whether it **widens** (agents do
-//! more without asking the person) or **narrows** (they do less, or are asked more).
+//! more without asking the person), **narrows** (they do less, or are asked more), or **may
+//! widen**, where the card cannot tell which way without an analysis it does not make.
 //!
 //! A level is compared by what it answers, not by its rows: every row of the level before and
 //! after is asked of both, at each size the row admits, and a line is written where the answer
-//! differs. So a row moved above another, or removed, reads as what it lets through. It is
-//! sound for the acts the rows name; an act no row names is covered by "Everything else".
+//! (its state, and "once a turn" for an Ask) differs. So a row moved above another, or removed,
+//! reads as what it lets through. It is sound for the acts the rows name whole; acts that two
+//! glob rows both name in part, which no row names whole, are said as "may widen" when either
+//! row changes ([`overlap_lines`]). An act no row names is covered by "Everything else".
+//!
+//! A size is compared the same way: each level is asked about the item at the size before and
+//! after, and only the levels whose answer moves make the line ([`size_lines`]).
 
-use crate::permission_items::{ApprovalLevel, Item, Kind, RiskSizes, Size, SizeCondition, State};
+use crate::permission_items::{
+    ApprovalLevel, Item, Kind, RiskSizes, Rule, Size, SizeCondition, State,
+};
 use crate::security_settings_tool::state_word;
 use std::collections::BTreeMap;
 
@@ -18,6 +26,9 @@ pub enum Effect {
     Widens,
     /// Less is done without asking.
     Narrows,
+    /// Acts the card cannot classify may be answered differently, possibly more loosely: read
+    /// as widening, never as "no effect".
+    MayWiden,
     /// Neither: nothing is answered differently.
     Same,
 }
@@ -28,6 +39,7 @@ impl Effect {
         match self {
             Effect::Widens => "Widens",
             Effect::Narrows => "Narrows",
+            Effect::MayWiden => "May widen",
             Effect::Same => "No effect",
         }
     }
@@ -52,24 +64,48 @@ impl Line {
     }
 }
 
-/// How much a state lets through: Deny least, Allow most.
-fn rank(state: State) -> u8 {
+/// What a level answers for an act: its state, and whether an Ask is "once a turn" (a
+/// confirmed card then covers later runs in the turn, so it asks less than a plain Ask).
+type Answer = (State, bool);
+
+/// The answer `level` gives `item` of `size`.
+fn answer(level: &ApprovalLevel, item: &Item, size: Size) -> Answer {
+    let verdict = level.decide_item(item, size);
+    (verdict.state, verdict.once_a_turn)
+}
+
+/// How much an answer lets through: Deny least, then Ask, Ask once a turn, Allow most.
+fn rank((state, once): Answer) -> u8 {
     match state {
         State::Deny => 0,
+        State::Ask if once => 2,
         State::Ask => 1,
-        State::Allow => 2,
+        State::Allow => 3,
+    }
+}
+
+/// An answer as the card writes it: `ask, once a turn`.
+fn answer_word((state, once): Answer) -> String {
+    if once && state == State::Ask {
+        format!("{}, once a turn", state_word(state))
+    } else {
+        state_word(state).to_owned()
+    }
+}
+
+/// The effect of an answer going from `before` to `after`.
+fn moved(before: Answer, after: Answer) -> Effect {
+    match rank(after).cmp(&rank(before)) {
+        std::cmp::Ordering::Greater => Effect::Widens,
+        std::cmp::Ordering::Less => Effect::Narrows,
+        std::cmp::Ordering::Equal => Effect::Same,
     }
 }
 
 /// The line of something whose answer goes from `before` to `after`.
-fn answered(what: String, before: State, after: State) -> Line {
-    let effect = match rank(after).cmp(&rank(before)) {
-        std::cmp::Ordering::Greater => Effect::Widens,
-        std::cmp::Ordering::Less => Effect::Narrows,
-        std::cmp::Ordering::Equal => Effect::Same,
-    };
-    let (before, after) = (state_word(before), state_word(after));
-    Line::new(effect, format!("{what}: {before} → {after}"))
+fn answered(what: String, before: Answer, after: Answer) -> Line {
+    let (b, a) = (answer_word(before), answer_word(after));
+    Line::new(moved(before, after), format!("{what}: {b} → {a}"))
 }
 
 /// The size of `item` under `table`: for a plugin's tool with no row, what its plugin
@@ -91,8 +127,8 @@ pub fn row_text(item: &Item, condition: SizeCondition) -> String {
 }
 
 /// What differs between what `before` and `after` answer, one line per row whose acts are
-/// answered differently, then Everything else. Never empty: two levels that differ only in
-/// rows nothing reaches say so.
+/// answered differently, then the acts two glob rows share, then Everything else. Never
+/// empty: two levels that differ only in rows nothing reaches say so.
 pub fn level_lines(
     before: &ApprovalLevel,
     after: &ApprovalLevel,
@@ -117,19 +153,22 @@ pub fn level_lines(
             let size = sized(sizes, declared, item);
             condition.admits(size).then_some(size).into_iter().collect()
         };
-        let moved: Vec<(Size, State, State)> = tried
+        let changed: Vec<(Size, Answer, Answer)> = tried
             .iter()
             .map(|size| {
-                let was = before.decide_item(item, *size).state;
-                (*size, was, after.decide_item(item, *size).state)
+                (
+                    *size,
+                    answer(before, item, *size),
+                    answer(after, item, *size),
+                )
             })
             .filter(|(_, was, now)| was != now)
             .collect();
-        let Some(&(_, was, now)) = moved.first() else {
+        let Some(&(_, was, now)) = changed.first() else {
             continue;
         };
-        let alike = moved.iter().all(|(_, b, a)| (*b, *a) == (was, now));
-        let new = if moved.len() == tried.len() && alike {
+        let alike = changed.iter().all(|(_, b, a)| (*b, *a) == (was, now));
+        let new = if changed.len() == tried.len() && alike {
             let what = if item.is_glob() {
                 row_text(item, condition)
             } else {
@@ -137,22 +176,19 @@ pub fn level_lines(
             };
             vec![answered(what, was, now)]
         } else {
-            moved
+            changed
                 .iter()
                 .map(|(size, b, a)| answered(format!("`{item}` · {size}"), *b, *a))
                 .collect()
         };
-        for line in new {
-            if !lines.contains(&line) {
-                lines.push(line);
-            }
-        }
+        push_new(&mut lines, new);
     }
+    push_new(&mut lines, overlap_lines(before, after));
     if before.everything_else != after.everything_else {
         lines.push(answered(
             "Everything else".to_owned(),
-            before.everything_else,
-            after.everything_else,
+            (before.everything_else, false),
+            (after.everything_else, false),
         ));
     }
     if lines.is_empty() {
@@ -164,14 +200,81 @@ pub fn level_lines(
     lines
 }
 
+fn push_new(lines: &mut Vec<Line>, new: Vec<Line>) {
+    for line in new {
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+}
+
+/// The acts two glob rows both name, neither naming all of the other's: no probe asks them,
+/// so where the rows of those two items differ between the levels (one added, removed, moved
+/// past the other, or answering otherwise) and do not all answer alike, the shared acts may be
+/// answered differently. Said as "may widen" rather than worked out act by act: an exact
+/// answer needs every region the rows cut, which the card does not compute.
+fn overlap_lines(before: &ApprovalLevel, after: &ApprovalLevel) -> Vec<Line> {
+    let mut globs: Vec<&Item> = Vec::new();
+    for rule in before.rules.iter().chain(&after.rules) {
+        if rule.item.is_glob() && !globs.contains(&&rule.item) {
+            globs.push(&rule.item);
+        }
+    }
+    let of = |level: &ApprovalLevel, a: &Item, b: &Item| -> Vec<Rule> {
+        let rules = level.rules.iter();
+        rules
+            .filter(|r| r.item == *a || r.item == *b)
+            .cloned()
+            .collect()
+    };
+    let mut lines = Vec::new();
+    for (at, &a) in globs.iter().enumerate() {
+        for &b in &globs[at + 1..] {
+            if a.covers(b) || b.covers(a) || !a.may_overlap(b) {
+                continue;
+            }
+            let (was, now) = (of(before, a, b), of(after, a, b));
+            if was == now {
+                continue;
+            }
+            let both: Vec<&Rule> = was.iter().chain(&now).collect();
+            let shares_a_size = both.iter().any(|x| {
+                both.iter().any(|y| {
+                    x.item != y.item
+                        && [Size::Small, Size::Medium, Size::Large]
+                            .into_iter()
+                            .any(|s| x.size.admits(s) && y.size.admits(s))
+                })
+            });
+            let first = (both[0].state, both[0].once_a_turn);
+            let alike = both.iter().all(|r| (r.state, r.once_a_turn) == first);
+            if !shares_a_size || alike {
+                continue;
+            }
+            lines.push(Line::new(
+                Effect::MayWiden,
+                format!(
+                    "acts that both `{a}` and `{b}` name: their rows change, so these may be \
+                     answered differently; the card does not work out which way"
+                ),
+            ));
+        }
+    }
+    lines
+}
+
 /// What differs between the sizes `before` and `after` give `items` (the rows set or
-/// removed): a smaller size widens, since a level's rule on larger acts no longer reaches the
-/// item; a larger one narrows.
+/// removed), judged by what each of `levels` (a name, and the level as it answers) answers the
+/// item at each size: a size moves an act past a rule's size condition, which may widen in one
+/// level and narrow in another, so the size order alone says nothing. A glob item one of the
+/// levels names only in part may be answered differently beyond what is asked: said as "may
+/// widen".
 pub fn size_lines(
     before: &RiskSizes,
     after: &RiskSizes,
     declared: &BTreeMap<String, Size>,
     items: &[Item],
+    levels: &[(String, ApprovalLevel)],
 ) -> Vec<Line> {
     let row = |table: &RiskSizes, item: &Item| {
         let found = table.rows().iter().find(|r| r.item == *item);
@@ -189,14 +292,54 @@ pub fn size_lines(
             (None, Some(_)) => format!("`{item}`, a new row"),
             _ => format!("`{item}`"),
         };
-        let line = match now.cmp(&was) {
-            std::cmp::Ordering::Less => Line::new(Effect::Widens, format!("{what}: {was} → {now}")),
-            std::cmp::Ordering::Greater => {
-                Line::new(Effect::Narrows, format!("{what}: {was} → {now}"))
-            }
-            std::cmp::Ordering::Equal => Line::new(Effect::Same, format!("{what}: stays {now}")),
+        if was == now {
+            lines.push(Line::new(Effect::Same, format!("{what}: stays {now}")));
+            continue;
+        }
+        let mut by: BTreeMap<u8, Vec<String>> = BTreeMap::new();
+        for (name, level) in levels {
+            let (b, a) = (answer(level, item, was), answer(level, item, now));
+            let effect = match moved(b, a) {
+                Effect::Widens => 0,
+                Effect::Narrows => 1,
+                _ => continue,
+            };
+            let said = format!("{name}: {} → {}", answer_word(b), answer_word(a));
+            by.entry(effect).or_default().push(said);
+        }
+        let head = format!("{what}: {was} → {now}");
+        for (effect, said) in &by {
+            let effect = if *effect == 0 {
+                Effect::Widens
+            } else {
+                Effect::Narrows
+            };
+            lines.push(Line::new(effect, format!("{head}; {}", said.join(", "))));
+        }
+        let in_part = |level: &ApprovalLevel| {
+            let rules = level.rules.iter();
+            rules
+                .filter(|r| !r.item.covers(item) && !item.covers(&r.item))
+                .any(|r| r.item.may_overlap(item))
         };
-        lines.push(line);
+        if item.is_glob() && levels.iter().any(|(_, l)| in_part(l)) {
+            lines.push(Line::new(
+                Effect::MayWiden,
+                format!(
+                    "{head}: acts it sizes that a level's row names only in part may be \
+                     answered differently; the card does not work out which way"
+                ),
+            ));
+        } else if by.is_empty() {
+            lines.push(Line::new(
+                Effect::Same,
+                format!("{head}; no level answers it differently"),
+            ));
+        }
     }
     lines
 }
+
+#[cfg(test)]
+#[path = "security_settings_effects_tests.rs"]
+mod tests;

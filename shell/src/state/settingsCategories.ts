@@ -9,7 +9,7 @@ export const SETTINGS_TREE = [
   { id: "workspace", pages: ["folder", "limits", "prepared-conversations"] },
   { id: "agents", pages: ["providers", "model-tiers", "agent-defaults"] },
   { id: "security", pages: ["approval-levels", "risk-sizes", "permissions", "secrets"] },
-  // Then one page per plugin added to the workspace, `/settings/plugins/<plugin id>`.
+  // Then one page per plugin added to the workspace, `/settings/plugins/plugin/<plugin id>`.
   { id: "plugins", pages: ["marketplace"] },
   // `mcp-servers` is listed only while the experimental flag `mcpServers` is on.
   { id: "experimental", pages: ["features", "mcp-servers"] },
@@ -30,6 +30,12 @@ export const DEFAULT_PAGE: SettingsPageId = "workspace/folder";
 
 /** The Marketplace, under which the store and install pages are. */
 export const MARKETPLACE_PAGE: SettingsPageId = "plugins/marketplace";
+/**
+ * The segment under `/settings/plugins/` before a plugin's id on its settings page
+ * (`/settings/plugins/plugin/<id>`): no page of the Plugins category has it, so every id has an
+ * address, `marketplace` included.
+ */
+export const PLUGIN_PAGE_SEGMENT = "plugin";
 /** Experimental › MCP servers, under which the add form and a link's page are. */
 export const MCP_PAGE: SettingsPageId = "experimental/mcp-servers";
 
@@ -94,6 +100,10 @@ export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, Sett
   general: {
     papote: "papote/updates",
     advanced: "papote/updates",
+    // The update settings' own sections (GeneralAdvanced.tsx), now on Updates.
+    ch: "papote/updates",
+    chk: "papote/updates",
+    inst: "papote/updates",
   },
   "this-workspace": {
     "per-turn-cap": "workspace/limits",
@@ -101,6 +111,7 @@ export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, Sett
     "activity-retention": "workspace/limits",
     "command-settings": "workspace/limits",
     "command-limits": "workspace/limits",
+    "command-limits-section": "workspace/limits",
     "claude-settings": "workspace/limits",
     advanced: "workspace/limits",
     "core-grant": "security/permissions",

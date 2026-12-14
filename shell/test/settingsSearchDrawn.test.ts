@@ -15,6 +15,9 @@ vi.mock("../src/state/plugins", async (importOriginal) => ({
   pluginList: () => [{ id: "git", name: "Git", added: {} }, { id: "files", name: "Files", added: null }],
 }));
 
+const ring = vi.hoisted(() => vi.fn<(selector: string, root?: string | null) => void>());
+vi.mock("../src/state/links", async (importOriginal) => ({ ...(await importOriginal<object>()), ring }));
+
 const startPrepared = vi.hoisted(() => vi.fn<(preset: PresetToStart, request: PlaceRequest) => Promise<PreparedOutcome>>());
 vi.mock("../src/state/preparedStart", async (importOriginal) => ({ ...(await importOriginal<object>()), startPrepared }));
 
@@ -36,6 +39,8 @@ afterEach(() => {
   takeFlags({ remoteMarketplace: false, updates: false });
   window.history.replaceState(null, "", "/");
   startPrepared.mockReset();
+  ring.mockReset();
+  vi.unstubAllGlobals();
 });
 
 function mount(place: NavPlace = HERE) {
@@ -110,7 +115,7 @@ describe("Settings' search box", () => {
     const { nav, box } = mount();
     type(box, "git");
     expect(pagesFound(nav)).toContain("plugin:git");
-    expect(nav.querySelector("a[data-plugin-settings-link=git]")?.getAttribute("href")).toBe("/settings/plugins/git?ws=dev");
+    expect(nav.querySelector("a[data-plugin-settings-link=git]")?.getAttribute("href")).toBe("/settings/plugins/plugin/git?ws=dev");
     // Files is installed, not added: it has no page here.
     type(box, "files");
     expect(pagesFound(nav)).not.toContain("plugin:files");
@@ -171,6 +176,40 @@ describe("Settings' search box", () => {
     expect(here()).toBe("/settings/security/permissions?ws=dev");
     expect(box.value).toBe("");
     expect(hits(nav)).toEqual([]);
+  });
+
+  it("brings the card found into view again when the address already names it, by Enter or a click", () => {
+    // jsdom has no CSS.escape; an anchor's charset needs none.
+    vi.stubGlobal("CSS", { escape: (s: string) => s });
+    const card = '[data-anchor="idle-stop"], [id="idle-stop"]';
+    window.history.replaceState(null, "", "/settings/workspace/limits?ws=dev#idle-stop");
+    const { nav, box } = mount();
+    type(box, "idle stop");
+    hits(nav)[0]?.click();
+    expect(here()).toBe("/settings/workspace/limits?ws=dev#idle-stop");
+    expect(ring).toHaveBeenCalledWith(card, "settings");
+    expect(box.value).toBe("");
+
+    type(box, "idle stop");
+    key(box, "Enter");
+    expect(ring).toHaveBeenCalledTimes(2);
+    expect(ring).toHaveBeenLastCalledWith(card, "settings");
+
+    // Another address: it moves, and the page rings what its fragment names (SettingsView).
+    type(box, "notification sounds");
+    key(box, "Enter");
+    expect(here()).toBe("/settings/papote/notifications?ws=dev#notifications-sounds");
+    expect(ring).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a modified click to the browser, the search kept", () => {
+    const { nav, box } = mount();
+    type(box, "security");
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+    hits(nav)[2]?.dispatchEvent(click);
+    expect(here()).toBe("/");
+    expect(box.value).toBe("security");
+    expect(ring).not.toHaveBeenCalled();
   });
 
   it("moves through the pages found with the arrows, and back to the box", () => {

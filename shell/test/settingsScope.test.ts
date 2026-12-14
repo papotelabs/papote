@@ -9,7 +9,8 @@ describe("the Settings workspace picker", () => {
     expect(pick("/settings/workspace/limits", "blog")).toBe("/settings/workspace/limits?ws=blog");
     expect(pick("/settings/agents/agent-defaults", "blog")).toBe("/settings/agents/agent-defaults?ws=blog");
     expect(pick("/settings/papote/keyboard-shortcuts", "diet-plan")).toBe("/settings/papote/keyboard-shortcuts?ws=diet-plan");
-    expect(pick("/settings/plugins/files", "blog")).toBe("/settings/plugins/files?ws=blog");
+    expect(pick("/settings/plugins/plugin/files", "blog")).toBe("/settings/plugins/plugin/files?ws=blog");
+    expect(pick("/settings/plugins/plugin/marketplace", "blog")).toBe("/settings/plugins/plugin/marketplace?ws=blog");
     expect(pick("/settings/experimental/mcp-servers/linear", "blog")).toBe("/settings/experimental/mcp-servers/linear?ws=blog");
   });
 

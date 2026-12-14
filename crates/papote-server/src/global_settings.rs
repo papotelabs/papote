@@ -47,7 +47,9 @@ impl GlobalSettings for LateGlobalSettings {
             flags: app.experimental.now(),
             providers: app.providers.list().await,
             tiers: app.providers.tiers(),
+            saved_tiers: app.providers.saved_tiers(),
             general: app.general.view(),
+            saved_title_model: app.general.settings().auto_title_model,
         })
     }
 

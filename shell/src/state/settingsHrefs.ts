@@ -4,7 +4,7 @@
 
 import { queryParamOf } from "./query";
 import type { McpPage, Route, SourcePlugin } from "./routes";
-import { MARKETPLACE_PAGE, MCP_PAGE, type SettingsPageId } from "./settingsCategories";
+import { MARKETPLACE_PAGE, MCP_PAGE, PLUGIN_PAGE_SEGMENT, type SettingsPageId } from "./settingsCategories";
 
 /**
  * The Marketplace's filter to the plugins added to the `?ws` workspace, `?show=added`: the
@@ -67,9 +67,9 @@ export function mcpHref(page: McpPage | null, ws: string | null = null): string 
   return `/settings/${MCP_PAGE}${tail}${settingsSearch(ws, null)}`;
 }
 
-/** A plugin's settings page in the workspace `ws`, `/settings/plugins/<plugin>?ws=<ws>`. */
+/** A plugin's settings page in the workspace `ws`, `/settings/plugins/plugin/<plugin>?ws=<ws>`. */
 export function pluginSettingsHref(plugin: string, ws: string | null = null): string {
-  return `/settings/plugins/${encodeURIComponent(plugin)}${settingsSearch(ws, null)}`;
+  return `/settings/plugins/${PLUGIN_PAGE_SEGMENT}/${encodeURIComponent(plugin)}${settingsSearch(ws, null)}`;
 }
 
 /**

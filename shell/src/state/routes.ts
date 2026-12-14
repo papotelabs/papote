@@ -1,8 +1,8 @@
 // The URL format's addresses, read and written (wiki: URL format). Pure: no window here.
 
 import { queryParamOf } from "./query";
-import { MARKETPLACE_PAGE, MCP_PAGE, MOVED_PAGES, firstPage, isCategory, movedPage } from "./settingsCategories";
-import { SHOW_ADDED, marketplaceHref } from "./settingsHrefs";
+import { MARKETPLACE_PAGE, MCP_PAGE, MOVED_PAGES, PLUGIN_PAGE_SEGMENT, firstPage, isCategory, movedPage } from "./settingsCategories";
+import { SHOW_ADDED, marketplaceHref, pluginSettingsHref } from "./settingsHrefs";
 import { withoutTrailing } from "./trimEnd";
 
 export type Route =
@@ -18,7 +18,7 @@ export type Route =
   /**
    * `/settings[/<category>/<page>]`; `/settings` alone (both null) opens Workspace › Folder.
    * `plugin` is a store page's plugin id, `/settings/plugins/marketplace/<plugin>`, or a plugin's
-   * settings page's, `/settings/plugins/<plugin>` (category `plugins`, no `page`); null on every
+   * settings page's, `/settings/plugins/plugin/<plugin>` (category `plugins`, no `page`); null on every
    * other Settings page. `install`: the install view of a folder or a zip,
    * `/settings/plugins/marketplace/install/file` (one segment more than a store page, so no plugin
    * id's store page can be it); absent elsewhere. With `from`, the install view of a plugin a
@@ -155,11 +155,17 @@ function settingsAlone(segment: string): Route | null {
 
 /**
  * Under `/settings/plugins/`: the Marketplace with its store and install pages, or a plugin's
- * settings page. `marketplace` is the Marketplace, so a plugin of that id has no settings address.
+ * settings page, `/settings/plugins/plugin/<id>`, under a segment of its own so that any id has
+ * one (`marketplace` too). The earlier `/settings/plugins/<id>` leads there, but for `marketplace`,
+ * which was always the Marketplace.
  */
 function pluginsRoute(third: string, rest: readonly string[]): Route | null {
+  if (third === PLUGIN_PAGE_SEGMENT && rest.length === 1) {
+    const [id = ""] = rest;
+    return PLUGIN_ID.test(id) ? { name: "settings", category: "plugins", page: null, plugin: id } : null;
+  }
   if (`plugins/${third}` !== MARKETPLACE_PAGE) {
-    return rest.length === 0 && PLUGIN_ID.test(third) ? { name: "settings", category: "plugins", page: null, plugin: third } : null;
+    return rest.length === 0 && PLUGIN_ID.test(third) ? { name: "redirect", to: pluginSettingsHref(third), keep: true } : null;
   }
   const base = { name: "settings", category: "plugins", page: third } as const;
   const [first, source, plugin] = rest;

@@ -13,14 +13,14 @@ import { mcpServersOn } from "../../state/experimental";
 import { pluginUpdates } from "../../state/pluginUpdates";
 import { uxCount } from "../../state/pluginUpdateStrings";
 import { pluginList, usePlugins } from "../../state/plugins";
-import { followLink, navigate, pluginSettingsHref, settingsHref } from "../../state/router";
+import { followLink, pluginSettingsHref, settingsHref } from "../../state/router";
 import { firstPage, visiblePages, type SettingsCategoryId, type SettingsPageId } from "../../state/settingsCategories";
 import { searchSettings, searchWords } from "../../state/settingsSearch";
 import { Glyph } from "../lib";
 import { AskSettingsAgent } from "./AskSettingsAgent";
 import { SETTINGS_CATEGORIES, SETTINGS_PAGES, type SettingsCategory } from "./categories";
 import { NAV_COUNT, NAV_DETAIL, SIDENAV, SIDENAV_LINK, SIDENAV_NONE, SIDENAV_SUB, SIDENAV_SUBLINK, SIDENAV_TOP } from "./look";
-import { Found, HIT, SearchBox, hitHref } from "./SettingsSearch";
+import { Found, HIT, SearchBox, openHit } from "./SettingsSearch";
 import { settingsSearchEntries } from "./settingsSearchIndex";
 import { sv, svCount } from "./settingsViewStrings";
 
@@ -63,7 +63,7 @@ export function SettingsNav(props: { place: NavPlace; snapshot: WorkspaceSnapsho
   const openFirst = () => {
     const first = hits()?.[0];
     if (first === undefined) return;
-    navigate(hitHref(first, slug()));
+    openHit(first, slug());
     setQuery("");
   };
   /** A page found was opened from its entry, which goes with the search: the focus moves to the page's entry in the list. */

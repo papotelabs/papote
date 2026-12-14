@@ -133,7 +133,7 @@ mod tests {
             "show:/#home-prompt",
             "show:/",
             "show:/?x=1",
-            "show:/settings/plugins/git?ws=dev#setting-max_size",
+            "show:/settings/plugins/plugin/git?ws=dev#setting-max_size",
             "show:/w/dev/files/a%2e.rs",
             "show:/w/dev?rpane=activity#pane-activity",
         ] {

@@ -115,15 +115,20 @@ impl App {
         if before.mcp_servers && !after.mcp_servers {
             self.disconnect_links();
         }
+        if !before.mcp_servers && after.mcp_servers {
+            self.links.admin.reopen();
+        }
         self.plugin_updates_changed(before, after);
     }
 
-    /// MCP servers turned off: every saved link's session and sign-in ends, in the background
-    /// (a session's end is a request to its server). Nothing saved changes. Turning them on
-    /// has nothing to start: as after a start of the server, each link is connected to again
-    /// at its first use.
+    /// MCP servers turned off: the registry is closed at once (no refresh or call admitted
+    /// before reaches a server again), then every saved link's session and sign-in ends, in
+    /// the background (a session's end is a request to its server). Nothing saved changes.
+    /// Turning them on opens the registry and starts nothing: as after a start of the server,
+    /// each link is connected to again at its first use.
     fn disconnect_links(&self) {
         let admin = self.links.admin.clone();
+        admin.close();
         tokio::spawn(async move {
             if let Err(e) = admin.disconnect_all().await {
                 eprintln!("papote-server: the MCP links were not disconnected: {e}");

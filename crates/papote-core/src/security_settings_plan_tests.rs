@@ -72,6 +72,7 @@ pub(crate) fn now() -> SecurityNow {
                 ],
             }],
             undeclared: vec!["secret:mcp/docs.token".into()],
+            unread: None,
         }),
     }
 }
@@ -305,14 +306,18 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
     .unwrap();
     assert_eq!(plan.areas(), [Area::RiskSizes]);
     assert_eq!(plan.steps[0].title, "Risk sizes");
+    // Each judged by the levels whose answer it moves, and only by them.
     assert_eq!(
         lines(&plan),
         [
-            "Widens: `program:bash`: large → small",
-            "Widens: `tool:papote.set_settings`, its row removed: large → small",
-            "Narrows: `program:cargo`, a new row: medium → large",
-            // Its plugin declares it large: the row overrides that.
-            "Widens: `tool:git.push`, a new row: large → small",
+            "Widens: `program:bash`: large → small; Ask for shells: ask, once a turn → allow",
+            "Widens: `tool:papote.set_settings`, its row removed: large → small; Ask for \
+             shells: ask → allow, Only most important: ask → allow",
+            "Narrows: `program:cargo`, a new row: medium → large; Ask for shells: allow → ask, \
+             once a turn",
+            // Its plugin declares it large: the row overrides that. Mine denies it at any size.
+            "Widens: `tool:git.push`, a new row: large → small; Ask for shells: ask → allow, \
+             Only most important: ask → allow",
             // No row makes a security setting's change smaller.
             "No effect: `settings.change:riskSizes`, a new row: stays large",
         ]
@@ -351,9 +356,48 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
     assert_eq!(
         lines(&plan),
         [
-            "Narrows: `program:bash`: small → large",
-            "Widens: `network:https://crates.io`, its row removed: large → small",
+            "Narrows: `program:bash`: small → large; Ask for shells: allow → ask, once a turn",
+            // Smaller, but no level answers a host by its size: not a widening.
+            "No effect: `network:https://crates.io`, its row removed: large → small; no level \
+             answers it differently",
         ]
+    );
+}
+
+#[test]
+fn a_levels_change_says_what_it_does_under_this_workspaces_own_changes() {
+    // The workspace denies bash in Mine; Mine drops its bash row, so bash is allowed there
+    // too, from deny rather than from ask.
+    let mut now = now();
+    now.overrides = vec![LevelOverride {
+        level: "mine".into(),
+        states: vec![StateOverride {
+            item: item("program:bash"),
+            size: SizeCondition::Any,
+            state: State::Deny,
+        }],
+        ..Default::default()
+    }];
+    let input = json!({ "approvalLevels": { "levels": [ { "id": "mine", "rules": [
+        { "item": "tool:git.push", "state": "deny" } ] } ] } });
+    let plan = planned(&now, input).unwrap();
+    assert_eq!(
+        lines(&plan),
+        [
+            "Widens: `program:bash` (large): ask → allow",
+            "Widens: in this workspace, with its own changes: `program:bash` (large): deny → \
+             allow",
+        ]
+    );
+    // A workspace whose change the level's change does not reach adds nothing.
+    now.overrides[0].states[0].item = item("tool:git.push");
+    let input = json!({ "approvalLevels": { "levels": [ { "id": "mine", "rules": [
+        { "item": "program:bash", "state": "deny" },
+        { "item": "tool:git.push", "state": "deny" } ] } ] } });
+    let plan = planned(&now, input).unwrap();
+    assert_eq!(
+        lines(&plan),
+        ["Narrows: `program:bash` (large): ask → deny"]
     );
 }
 

@@ -30,7 +30,7 @@ fn the_card_says_plainly_what_widens_and_what_narrows() {
          \n**Approval level Never ask (`never`), in every workspace**\n\n\
          - **Narrows**: Everything else: allow → ask\n\
          \n**Risk sizes**\n\n\
-         - **Widens**: `program:bash`: large → small\n\
+         - **Widens**: `program:bash`: large → small; Ask for shells: ask, once a turn → allow\n\
          \n**Papote's own permissions, in this workspace**\n\n\
          - **Widens**: papote.run_trimmed may run `bash` as the person (large permission)\n\
          \n**Secret `secret:github/token` (Token) of GitHub**\n\n\
@@ -52,6 +52,30 @@ fn the_card_says_plainly_what_widens_and_what_narrows() {
         "Change security settings: narrows what agents may do"
     );
     assert_eq!(removed.why, ConfirmWhy::HardToUndo);
+    // Acts the card cannot classify are said as "may widen", and read as widening.
+    let mut mine = now();
+    let rows = json!([ { "item": "program:*b", "state": "deny" },
+        { "item": "program:a*", "state": "allow" } ]);
+    mine.levels[4].rules = serde_json::from_value(rows).unwrap();
+    let swap = json!({ "approvalLevels": { "levels": [ { "id": "mine", "rules": [
+        { "item": "program:a*", "state": "allow" }, { "item": "program:*b", "state": "deny" } ] }
+        ] } });
+    let swapped = confirmation(&planned(&mine, swap).unwrap());
+    assert_eq!(
+        swapped.action,
+        "Change security settings: may widen what agents may do"
+    );
+    assert!(
+        swapped.details.contains("- **May widen**: acts that both"),
+        "{}",
+        swapped.details
+    );
+    assert!(
+        swapped
+            .details
+            .contains(" **May widen**: the card cannot tell")
+    );
+    assert_eq!(swapped.why, ConfirmWhy::GrantsReach);
 
     // A long list is cut, and counted.
     let rules: Vec<Value> = (0..40)

@@ -121,7 +121,7 @@ fn a_note_takes_only_a_link_of_its_own_workspace() {
     for link in [
         "/w/other?c=c_1",
         "/w/other",
-        "/settings/plugins/git?ws=other",
+        "/settings/plugins/plugin/git?ws=other",
         "show:/settings/agents?ws=other",
         "https://example.com",
         "//example.com",
@@ -142,7 +142,7 @@ fn own_workspace_links() {
     for ok in [
         "/w/dev",
         "/w/dev/files?c=c_1",
-        "/settings/plugins/git?ws=dev",
+        "/settings/plugins/plugin/git?ws=dev",
         "/settings/notifications",
         "show:/settings/agents?ws=dev#approval-levels",
         "show:/conversations",
@@ -152,7 +152,7 @@ fn own_workspace_links() {
     for bad in [
         "/w/devx",
         "/w/other/files",
-        "/settings/plugins/git?x=1&ws=other",
+        "/settings/plugins/plugin/git?x=1&ws=other",
         "https://dev",
         "",
     ] {

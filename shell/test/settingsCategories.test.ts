@@ -115,7 +115,11 @@ describe("the addresses of the earlier flat list", () => {
     expect(lands("/settings/general", "", "#logs")).toBe("/settings/papote/general#logs");
     expect(lands("/settings/this-workspace", "?ws=dev", "#core-grant")).toBe("/settings/security/permissions?ws=dev#core-grant");
     expect(lands("/settings/this-workspace", "?ws=dev", "#workspace-levels")).toBe("/settings/security/approval-levels?ws=dev#workspace-levels");
-    for (const anchor of ["per-turn-cap", "idle-stop", "activity-retention", "command-settings", "claude-settings"]) {
+    // The update settings' sections, which went with them to Updates.
+    for (const anchor of ["ch", "chk", "inst"]) {
+      expect(lands("/settings/general", "", `#${anchor}`), anchor).toBe(`/settings/papote/updates#${anchor}`);
+    }
+    for (const anchor of ["per-turn-cap", "idle-stop", "activity-retention", "command-settings", "command-limits-section", "claude-settings"]) {
       expect(lands("/settings/this-workspace", "?ws=dev", `#${anchor}`), anchor).toBe(`/settings/workspace/limits?ws=dev#${anchor}`);
     }
     for (const anchor of ["workspace-folder", "workspace-avatar", "own-working-folder"]) {
@@ -144,6 +148,6 @@ describe("the addresses of the earlier flat list", () => {
 
   it("leaves a new address alone", () => {
     for (const id of SETTINGS_PAGE_IDS) expect(parseRoute(settingsHref(id)).name, id).toBe("settings");
-    expect(parseRoute("/settings/plugins/files").name).toBe("settings");
+    expect(parseRoute("/settings/plugins/plugin/files").name).toBe("settings");
   });
 });

@@ -22,6 +22,7 @@ use crate::ids::{RunId, ToolCallId, WorkspaceSlug};
 use crate::link::registry::TurnLinks;
 use crate::link::snapshot::{FoundTool, LinkSnapshot};
 use crate::link::{Link, LinkId, LinkNotice, LinkPorts, LinkRegistry};
+use crate::link_mcp::MCP_SERVERS_OFF;
 use crate::notify::{NotificationData, TITLE_MAX};
 use crate::permission_items::State;
 use crate::store::ChangeSet;
@@ -121,8 +122,9 @@ impl Engine {
 
     /// Whether Settings › Experimental has MCP servers on, read now. While it is off the
     /// engine reads no link, offers none, calls none and makes none: every way to the registry
-    /// below goes through [`Engine::live_registry`], and a turn's snapshot reads as empty even
-    /// when it was taken before the switch was turned off.
+    /// below goes through [`Engine::live_registry`] (but the store read that tells a link's
+    /// card from a plugin's, to refuse it), and a turn's snapshot reads as empty even when it
+    /// was taken before the switch was turned off.
     pub(super) fn mcp_servers_on(&self) -> bool {
         self.flag_source.flags().mcp_servers
     }
@@ -167,6 +169,11 @@ impl Engine {
             );
             TurnLinks::default()
         });
+        // Turned off while the links were read: this step offers none, refreshes none and
+        // keeps nothing, as if it had started off.
+        if !self.mcp_servers_on() {
+            return Arc::default();
+        }
         if !taken.refresh_later.is_empty()
             && let Some(refresh) = &self.links.refresh
         {
@@ -384,19 +391,24 @@ impl Engine {
 
     /// **Always allow** on a first-use card of a link tool: records `tool` as allowed for the
     /// link `link` in `ws`. `Ok(false)` when `link` is no link on there (the card is a
-    /// plugin's).
+    /// plugin's: a link is never on beside a plugin of its id). While MCP servers are off, a
+    /// link on there is refused with [`MCP_SERVERS_OFF`] rather than taken for a plugin's:
+    /// whether it is on is read from the store, the switch only says whether it may be used.
     pub(super) async fn always_allow_link_tool(
         &self,
         ws: &WorkspaceSlug,
         link: &str,
         tool: &str,
     ) -> Result<bool, EngineError> {
-        let (Some(registry), Ok(id)) = (self.live_registry(), LinkId::parse(link)) else {
+        let (Some(registry), Ok(id)) = (self.links.registry.as_ref(), LinkId::parse(link)) else {
             return Ok(false);
         };
         let conflict = |e| EngineError::Conflict(format!("could not allow {link}.{tool}: {e}"));
         if !registry.is_on(ws, &id).await.map_err(conflict)? {
             return Ok(false);
+        }
+        if !self.mcp_servers_on() {
+            return Err(EngineError::Conflict(MCP_SERVERS_OFF.into()));
         }
         registry.allow_tool(ws, &id, tool).await.map_err(conflict)?;
         Ok(true)

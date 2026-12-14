@@ -82,6 +82,7 @@ mod send;
 mod settings;
 mod settings_claude;
 mod settings_command;
+mod settings_reconfirm;
 mod shutdown;
 mod side_call;
 mod signal;

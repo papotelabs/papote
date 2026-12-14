@@ -185,8 +185,9 @@ fn check_model(provider: &ProviderOption, model: &str) -> Result<(), String> {
     ))
 }
 
-/// The step that maps one tier, unless the person's choice is that already. Removing a choice
-/// is always planned for a provider not offered now: what is saved for it is not shown.
+/// The step that maps one tier, unless the person's choice is that already. For a provider
+/// not offered now, removing a choice is planned when one is saved
+/// ([`GlobalSettingsNow::saved_tiers`]), and changes nothing when none is.
 fn tier_step(
     now: &GlobalSettingsNow,
     options: &[ProviderOption],
@@ -215,10 +216,21 @@ fn tier_step(
             };
             (was, default(row.suggested.as_ref()))
         }
-        None => (
-            "not shown (the provider is not offered now)".to_owned(),
-            "Papote's default".to_owned(),
-        ),
+        // Not offered now, so `change.model` is `None`: a reset, planned only over a choice
+        // the person saved for it.
+        None => {
+            let saved = now
+                .saved_tiers
+                .iter()
+                .find(|s| s.provider == change.provider && s.tier == change.tier);
+            let Some(saved) = saved else {
+                return Ok(None);
+            };
+            (
+                format!("{} (the provider is not offered now)", saved.model),
+                "Papote's default".to_owned(),
+            )
+        }
     };
     Ok(Some(Step {
         area: Area::Providers,
@@ -279,7 +291,13 @@ fn general_steps(
     }
     if let Some(wanted) = &change.auto_title_model {
         let after = wanted.clone().unwrap_or(DEFAULT_TITLE_MODEL);
-        if after != view.auto_title_model {
+        // A reset clears a saved choice even when it is the default's model; with none saved
+        // it changes nothing. A model is set when it is not the one in force already.
+        let differs = match wanted {
+            None => now.saved_title_model.is_some(),
+            Some(_) => after != view.auto_title_model,
+        };
+        if differs {
             // A tier always passes: it is mapped when a title is written.
             if let AgentModel::Exact { provider, model } = &after {
                 check_model(offered(options, provider)?, model)?;
@@ -288,10 +306,14 @@ fn general_steps(
                 auto_title_model: Some(wanted.clone()),
                 ..Default::default()
             };
+            let after = match wanted {
+                Some(_) => title_model_text(&after),
+                None => format!("Papote's default ({})", title_model_text(&after)),
+            };
             step(
                 "autoTitleModel",
                 title_model_text(&view.auto_title_model),
-                title_model_text(&after),
+                after,
                 patch,
             );
         }

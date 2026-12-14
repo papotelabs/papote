@@ -7,6 +7,7 @@
 //! shown. A turn waits only for a link with no cache yet or whose last check failed; the
 //! others are offered from their cache and handed back to be refreshed without waiting.
 
+use super::fence::WorkFence;
 use super::id::LinkId;
 use super::notice::LinkNotice;
 use super::ports::{LinkError, LinkStore, McpClient, ServerNews};
@@ -71,6 +72,8 @@ pub struct LinkRegistry {
     clock: Arc<dyn Clock>,
     /// Links whose server said its list changed (`notifications/tools/list_changed`).
     stale: Mutex<BTreeSet<LinkId>>,
+    /// Closed while the MCP servers feature is off: no refresh or call reaches a server.
+    fence: WorkFence,
 }
 
 impl LinkRegistry {
@@ -85,7 +88,25 @@ impl LinkRegistry {
             client,
             clock,
             stale: Mutex::new(BTreeSet::new()),
+            fence: WorkFence::default(),
         }
+    }
+
+    /// The MCP servers feature is off: refuses every refresh and call from now on and aborts
+    /// those running, so none reaches a server after this returns ([`WorkFence`]). Call it
+    /// before the sessions are ended, so none is made again after.
+    pub fn close(&self) {
+        self.fence.close();
+    }
+
+    /// The MCP servers feature is on: refreshes and calls run again.
+    pub fn open(&self) {
+        self.fence.open();
+    }
+
+    /// Whether refreshes and calls may run ([`LinkRegistry::close`]).
+    pub fn is_open(&self) -> bool {
+        self.fence.is_open()
     }
 
     fn stale(&self) -> MutexGuard<'_, BTreeSet<LinkId>> {
@@ -176,8 +197,13 @@ impl LinkRegistry {
     /// is new or was dropped loses its **Always allow** in every workspace first
     /// ([`lost_allowances`]). The reading's faults replace [`Link::faults`] whole. A failure is
     /// saved as the status and returned; the cached tools and faults are kept. A locked secret store is returned and saved as nothing: the server was not
-    /// asked.
+    /// asked. Refused while closed ([`LinkRegistry::close`]), and cut short when it closes,
+    /// changing nothing then.
     pub async fn refresh(&self, id: &LinkId) -> Result<Link, LinkError> {
+        self.fence.run(self.refresh_open(id)).await
+    }
+
+    async fn refresh_open(&self, id: &LinkId) -> Result<Link, LinkError> {
         let mut link = self
             .store
             .link(id)
@@ -256,8 +282,18 @@ impl LinkRegistry {
     /// Calls `tool` (the server's own name) of `link` with `input`, within the link's call
     /// limit, and reads the result. A failure changes the link's saved status (failing, or
     /// needs sign-in), never the turn's snapshot, and is not repeated; a locked secret store
-    /// changes nothing (the call was not sent).
+    /// changes nothing (the call was not sent). Refused while closed
+    /// ([`LinkRegistry::close`]), and cut short when it closes.
     pub async fn call(
+        &self,
+        link: &Link,
+        tool: &str,
+        input: &Value,
+    ) -> Result<LinkOutcome, LinkError> {
+        self.fence.run(self.call_open(link, tool, input)).await
+    }
+
+    async fn call_open(
         &self,
         link: &Link,
         tool: &str,

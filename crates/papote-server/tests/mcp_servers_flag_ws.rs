@@ -1,6 +1,7 @@
 //! Over the WebSocket: MCP servers behind their experimental switch (Settings › Experimental,
-//! `mcpServers`, off by default). While it is off every `mcp.*` method but `mcp.list` answers
-//! `-32008` and no outside server is reached; the links already made stay saved, on where they
+//! `mcpServers`, off by default). While it is off every `mcp.*` method but `mcp.list`,
+//! `mcp.remove` and `mcp.enable` turning a link off answers `-32008` and no outside server is
+//! reached; the links already made stay saved, on where they
 //! were, and lend no tool to a turn; `papote.link_mcp` is refused in words that name the
 //! switch. Turned on, they are connected to and lent again. The switch is saved in
 //! `experimental.json` and told to every window as the other flags are.
@@ -84,7 +85,6 @@ async fn while_off_every_method_but_the_list_is_refused_and_no_server_is_reached
         ),
         ("mcp.update", json!({ "draft": draft("lab", port, true) })),
         ("mcp.check", lab.clone()),
-        ("mcp.remove", lab.clone()),
         (
             "mcp.enable",
             json!({ "workspace": "default", "link": "lab", "on": true }),
@@ -114,7 +114,44 @@ async fn while_off_every_method_but_the_list_is_refused_and_no_server_is_reached
     // A method that does not exist is not one of the feature's.
     let unknown = c.call("mcp.nope", json!({})).await;
     assert_eq!(unknown["error"]["code"], -32601, "{unknown}");
+    // Taking a link's access away is not refused: here there is no such link.
+    let off = json!({ "workspace": "default", "link": "lab", "on": false });
+    for (method, params) in [
+        ("mcp.enable", off),
+        ("mcp.remove", json!({ "link": "lab" })),
+    ] {
+        let answered = c.call(method, params).await;
+        assert_eq!(answered["error"]["code"], -32001, "{method}: {answered}");
+    }
     assert_eq!(sent(&seen), 0, "nothing reached the server");
+}
+
+#[tokio::test]
+async fn while_off_a_saved_link_can_still_be_turned_off_and_removed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let server = papote(tmp.path()).await;
+    let (port, seen) = mcp_server().await;
+    let mut c = client(server.port).await;
+    switch(&mut c, true).await;
+    add_lab(&mut c, port).await;
+    switch(&mut c, false).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let connected = sent(&seen);
+
+    let on = json!({ "workspace": "default", "link": "lab", "on": true });
+    let refused = c.call("mcp.enable", on).await;
+    assert_eq!(
+        refused["error"]["code"], -32008,
+        "on stays refused: {refused}"
+    );
+    let off = json!({ "workspace": "default", "link": "lab", "on": false });
+    let disabled = c.call("mcp.enable", off).await;
+    assert_eq!(disabled["result"]["link"]["on"], json!([]), "{disabled}");
+    let removed = c.call("mcp.remove", json!({ "link": "lab" })).await;
+    assert!(removed.get("error").is_none(), "{removed}");
+    let listed = c.call("mcp.list", json!({})).await;
+    assert_eq!(listed["result"], json!({ "links": [] }), "{listed}");
+    assert_eq!(sent(&seen), connected, "no server was connected to");
 }
 
 #[tokio::test]

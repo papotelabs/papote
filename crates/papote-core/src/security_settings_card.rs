@@ -21,16 +21,28 @@ fn any(plan: &Plan, effect: Effect) -> bool {
 /// The gate card's data for a change: each step with what it widens and narrows.
 pub fn confirmation(plan: &Plan) -> ConfirmationData {
     let (widens, narrows) = (any(plan, Effect::Widens), any(plan, Effect::Narrows));
-    let action = match (widens, narrows) {
-        (true, true) => "Change security settings: widens and narrows what agents may do",
-        (true, false) => "Change security settings: widens what agents may do",
-        (false, true) => "Change security settings: narrows what agents may do",
-        (false, false) => "Change security settings",
+    let may = !widens && any(plan, Effect::MayWiden);
+    let action = match (widens, may, narrows) {
+        (true, _, true) => "Change security settings: widens and narrows what agents may do",
+        (true, _, false) => "Change security settings: widens what agents may do",
+        (false, true, true) => {
+            "Change security settings: may widen, and narrows what agents may do"
+        }
+        (false, true, false) => "Change security settings: may widen what agents may do",
+        (false, false, true) => "Change security settings: narrows what agents may do",
+        (false, false, false) => "Change security settings",
     };
     let mut details = String::from(
         "**Widens**: agents and plugins do more without asking the person. **Narrows**: they \
-         do less, or are asked more.\n",
+         do less, or are asked more.",
     );
+    if any(plan, Effect::MayWiden) {
+        details.push_str(
+            " **May widen**: the card cannot tell which way these acts go; read them as \
+             widening.",
+        );
+    }
+    details.push('\n');
     for step in &plan.steps {
         details.push_str(&format!("\n**{}**\n\n", step.title));
         for line in step.lines.iter().take(MAX_LINES) {
@@ -43,7 +55,7 @@ pub fn confirmation(plan: &Plan) -> ConfirmationData {
     }
     // Reach is what the card is about; a secret removed alone is the one that is not put back.
     let removes = |s: &Step| matches!(s.op, Op::RemoveSecret { .. });
-    let why = if !widens && plan.steps.iter().all(removes) {
+    let why = if !widens && !may && plan.steps.iter().all(removes) {
         ConfirmWhy::HardToUndo
     } else {
         ConfirmWhy::GrantsReach

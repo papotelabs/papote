@@ -102,6 +102,17 @@ fn disconnecting_every_link_ends_its_session_and_keeps_all_that_is_saved() {
     assert_eq!(w.stored(LinkSecret::Token).as_deref(), Some("tok-123456"));
     assert_eq!(w.published(), published, "nothing changed on the topic");
     assert_eq!(w.client.listed(), listed, "no server was read again");
+
+    // Closed until turned on again: no read reaches the server, nor makes a session.
+    let e = block_on(w.admin.check(&id("acme"))).unwrap_err();
+    assert_eq!(
+        e,
+        LinkError::Refused(crate::link_mcp::MCP_SERVERS_OFF.into())
+    );
+    assert_eq!(w.client.listed(), listed, "refused before the server");
+    w.admin.reopen();
+    block_on(w.admin.check(&id("acme"))).unwrap();
+    assert!(w.client.listed().len() > listed.len(), "read again once on");
 }
 
 #[test]

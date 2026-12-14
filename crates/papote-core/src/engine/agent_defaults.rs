@@ -63,6 +63,7 @@ impl Engine {
         slug: &WorkspaceSlug,
         default: Option<AgentDefault>,
     ) -> Result<GeneralAgentDefaultView, EngineError> {
+        let _edit = self.edit_workspace(slug).await;
         self.workspace(slug).await?;
         let options = self.choice_options_in(Some(slug)).await?;
         let default = default.filter(|d| !d.is_empty());
@@ -89,7 +90,22 @@ impl Engine {
     /// [`EngineError::Invalid`], and nothing is written. Clearing needs no check beyond the
     /// agent being available or having a default saved, so a default left by an agent gone
     /// since can be removed. Published at `["agentDefaults", agent]` on the workspace's topic.
+    ///
+    /// Holds the workspace ([`Engine::edit_workspace`]) while it writes, as every writer of
+    /// the agent defaults does, so `papote.set_agent_defaults`, which holds it from its read to
+    /// its write, never saves over a change made in between.
     pub async fn set_agent_default(
+        &self,
+        slug: &WorkspaceSlug,
+        agent: &str,
+        default: Option<AgentDefault>,
+    ) -> Result<AgentDefaultView, EngineError> {
+        let _edit = self.edit_workspace(slug).await;
+        self.write_agent_default(slug, agent, default).await
+    }
+
+    /// [`Engine::set_agent_default`] for a caller that already holds the workspace.
+    pub(super) async fn write_agent_default(
         &self,
         slug: &WorkspaceSlug,
         agent: &str,

@@ -160,8 +160,41 @@ fn a_tier_takes_a_model_its_provider_offers_or_goes_back_to_papotes_default() {
     );
     // A choice left on a provider gone since can still be removed, unseen.
     let p = tiers(json!([ { "provider": "openai", "tier": "best", "model": null } ])).unwrap();
-    assert_eq!(p.steps.len(), 1);
-    assert!(p.steps[0].now.contains("not offered now"));
+    assert_eq!(
+        worded_steps(&p),
+        [(
+            "providers.tiers.openai.best",
+            "gpt-9 (the provider is not offered now)",
+            "Papote's default"
+        )]
+    );
+    // Where it has none, or for a provider never heard of, nothing changes.
+    for provider in ["openai", "mistral"] {
+        let p = tiers(json!([ { "provider": provider, "tier": "fast", "model": null } ]));
+        assert!(p.unwrap().unchanged(), "{provider}");
+    }
+}
+
+#[test]
+fn resetting_the_title_model_clears_a_saved_choice_even_of_the_default_model() {
+    let reset = json!({ "general": { "autoTitleModel": null } });
+    // Saved as `fast`, the default's own model: the reset still clears it.
+    let mut saved = now();
+    saved.saved_title_model = Some(DEFAULT_TITLE_MODEL);
+    let p = planned(&saved, reset.clone()).unwrap();
+    assert_eq!(
+        worded_steps(&p),
+        [("general.autoTitleModel", "fast", "Papote's default (fast)")]
+    );
+    assert_eq!(
+        p.steps[0].op,
+        Op::General(GeneralSetParams {
+            auto_title_model: Some(None),
+            ..Default::default()
+        })
+    );
+    // Nothing saved: nothing to clear.
+    assert!(planned(&now(), reset).unwrap().unchanged());
 }
 
 #[test]

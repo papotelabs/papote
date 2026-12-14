@@ -203,7 +203,7 @@ fn a_plugins_places_and_settings_get_links_for_this_workspace() {
     let lines = by_id("runner.setting.keepLines").unwrap_or_else(|| panic!("{places:?}"));
     assert_eq!(
         lines.link,
-        "show:/settings/plugins/runner?ws=dev#setting-keepLines"
+        "show:/settings/plugins/plugin/runner?ws=dev#setting-keepLines"
     );
     assert_eq!(
         (lines.title.as_str(), lines.where_.as_str()),

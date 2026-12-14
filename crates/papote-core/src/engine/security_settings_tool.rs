@@ -19,7 +19,7 @@ use super::core_tools::{done, failed};
 use super::drive::Run;
 use super::tools::ToolStep;
 use crate::approval_levels::all;
-use crate::card::CardBody;
+use crate::card::{Card, CardBody};
 use crate::choice::ApprovalMode;
 use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
@@ -80,13 +80,8 @@ impl Engine {
         if plan.unchanged() {
             return done(card::UNCHANGED);
         }
-        let denied: Vec<Area> = plan
-            .areas()
-            .into_iter()
-            .filter(|area| matches!(self.judge(run, &area.act()).state, State::Deny))
-            .collect();
-        if !denied.is_empty() {
-            return failed(card::denied_text(&denied));
+        if let Some(refused) = self.security_denied(run, &plan) {
+            return refused;
         }
         // Allow asks too: no level lets an agent change these without the person.
         let data = card::confirmation(&plan);
@@ -100,17 +95,44 @@ impl Engine {
         ToolStep::Show(Box::new(shown))
     }
 
-    /// Runs a `papote.set_security_settings` call the person confirmed on the gate's card,
-    /// planned again: the settings may have changed while the card waited.
-    pub(super) async fn apply_security_settings_call(&self, run: &Run, input: &Value) -> ToolStep {
+    /// Runs a `papote.set_security_settings` call the person confirmed on the gate's `card`,
+    /// planned again: the settings may have changed while the card waited. Each area of the
+    /// fresh plan is judged again by the resumed run's level (a Deny refuses), and a plan with
+    /// a line the card did not show waits on a new card ([`Engine::reconfirm`]).
+    pub(super) async fn apply_security_settings_call(
+        &self,
+        run: &Run,
+        card: &Card,
+        id: &ToolCallId,
+        input: &Value,
+    ) -> ToolStep {
         let Some(ws) = &run.conv.workspace else {
             return failed(format!("unknown tool: {SET_SECURITY_SETTINGS}"));
         };
-        match self.plan_security_settings(ws, input).await {
-            Ok(plan) if plan.unchanged() => done(card::UNCHANGED),
-            Ok(plan) => self.apply_security_settings(ws, &plan).await,
-            Err(e) => failed(e),
+        let plan = match self.plan_security_settings(ws, input).await {
+            Ok(plan) => plan,
+            Err(e) => return failed(e),
+        };
+        if plan.unchanged() {
+            return done(card::UNCHANGED);
         }
+        if let Some(refused) = self.security_denied(run, &plan) {
+            return refused;
+        }
+        if let Some(again) = self.reconfirm(run, id, card, card::confirmation(&plan)) {
+            return again;
+        }
+        self.apply_security_settings(ws, &plan).await
+    }
+
+    /// The refusal of a plan one of whose areas `run`'s level denies.
+    fn security_denied(&self, run: &Run, plan: &Plan) -> Option<ToolStep> {
+        let denied: Vec<Area> = plan
+            .areas()
+            .into_iter()
+            .filter(|area| matches!(self.judge(run, &area.act()).state, State::Deny))
+            .collect();
+        (!denied.is_empty()).then(|| failed(card::denied_text(&denied)))
     }
 
     /// The call `input` checked against the settings as they are now; the error is the call's.

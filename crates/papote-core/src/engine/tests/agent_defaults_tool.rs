@@ -59,6 +59,42 @@ fn never_ask(w: &World) {
 }
 
 #[test]
+fn a_change_saved_while_the_call_waits_for_the_workspace_is_kept_beside_its_own() {
+    use futures_util::FutureExt;
+    let w = world();
+    never_ask(&w);
+    w.provider.push_tool_call(
+        "toolu_1",
+        SET,
+        json!({ "agent": "assistant", "effort": "low" }),
+    );
+    w.provider.push_text("Set.");
+    let run = block_on(w.engine.send(&w.conv, "Make the Assistant think less.")).unwrap();
+
+    // Another writer holds the workspace: the call waits for it before it reads.
+    let held = block_on(w.engine.edit_workspace(&w.slug));
+    let mut drive = Box::pin(w.engine.drive(&run));
+    assert!(drive.as_mut().now_or_never().is_none(), "the call waits");
+    let model = default(json!({ "provider": "fake", "model": "fake-small" }));
+    block_on(crate::store::Store::set_agent_default(
+        w.store.as_ref(),
+        &w.slug,
+        "assistant",
+        Some(model),
+    ))
+    .unwrap();
+    drop(held);
+    block_on(drive).unwrap();
+
+    let both = default(json!({ "provider": "fake", "model": "fake-small", "effort": "low" }));
+    assert_eq!(
+        saved(&w).get("assistant"),
+        Some(&both),
+        "neither change lost"
+    );
+}
+
+#[test]
 fn a_change_waits_for_the_card_applies_once_confirmed_and_reaches_the_workspaces_views() {
     let w = world();
     w.provider.push_tool_call(

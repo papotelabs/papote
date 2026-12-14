@@ -9,11 +9,11 @@
 //! and `general.set`, so a change an agent makes is saved, applied and told to every window
 //! exactly as one the person makes in Settings.
 
-use crate::agent_file::Tier;
+use crate::agent_file::{AgentModel, Tier};
 use crate::experimental::{ExperimentalFlag, ExperimentalFlags};
 use crate::general::{GeneralSetParams, GeneralSettingsView};
 use crate::provider_list::ProvidersView;
-use crate::tiers::TiersView;
+use crate::tiers::{SavedTier, TiersView};
 use async_trait::async_trait;
 
 /// Papote's own settings as they stand now.
@@ -25,8 +25,14 @@ pub struct GlobalSettingsNow {
     pub providers: ProvidersView,
     /// The tier mapping of the providers offered now.
     pub tiers: TiersView,
+    /// Every tier choice the person saved, those of providers not offered now included: a
+    /// reset is planned only where one of them is ([`crate::global_settings_plan`]).
+    pub saved_tiers: Vec<SavedTier>,
     /// Settings › General, with the defaults in force.
     pub general: GeneralSettingsView,
+    /// The title model as saved; `None`: Papote's default. `general` shows the model in force
+    /// only, so a reset could not tell a saved choice of the default from no choice.
+    pub saved_title_model: Option<AgentModel>,
 }
 
 /// The server's side of the two tools. Every change is saved before it is answered and told
@@ -107,7 +113,7 @@ mod fake {
     use crate::plugin::granted_roots::is_network_path;
     use crate::provider_list::{ForcedBy, ProviderState, ProviderStatus, ProvidersView};
     use crate::providers::ProviderSet;
-    use crate::tiers::{SavedTier, check_tier, tiers_view};
+    use crate::tiers::{check_tier, tiers_view, with_tier};
     use async_trait::async_trait;
     use std::sync::{Mutex, MutexGuard};
 
@@ -211,7 +217,9 @@ mod fake {
                     saved_default: state.saved_default.clone(),
                 },
                 tiers: tiers_view(&options, &self.set.saved_tiers()),
+                saved_tiers: self.set.saved_tiers().as_ref().clone(),
                 general: state.general.view(Some(DEFAULT_FOLDER.to_owned())),
+                saved_title_model: state.general.auto_title_model.clone(),
             })
         }
 
@@ -260,15 +268,7 @@ mod fake {
             model: Option<&str>,
         ) -> Result<(), String> {
             check_tier(&self.set.options(), provider, model).map_err(|e| e.to_string())?;
-            let mut saved = self.set.saved_tiers().as_ref().clone();
-            saved.retain(|s| !(s.provider == provider && s.tier == tier));
-            if let Some(model) = model {
-                saved.push(SavedTier {
-                    provider: provider.to_owned(),
-                    tier,
-                    model: model.to_owned(),
-                });
-            }
+            let saved = with_tier(&self.set.saved_tiers(), provider, tier, model);
             self.set.replace_saved_tiers(saved);
             self.lock().applied.push(format!(
                 "tier {provider} {} {}",

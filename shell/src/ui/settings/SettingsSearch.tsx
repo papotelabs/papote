@@ -6,7 +6,9 @@
 // goes from the box to the pages found, ↑ and ↓ move among them, ↑ on the first goes back.
 
 import { For, Show } from "solid-js";
-import { followLink, pluginSettingsHref, settingsHref } from "../../state/router";
+import { ring } from "../../state/links";
+import { navigate, pluginSettingsHref, settingsHref } from "../../state/router";
+import { SETTINGS_ROOT, anchorSelector } from "../../state/settingsAnchor";
 import { hitsByCategory, type SearchHit } from "../../state/settingsSearch";
 import { Glyph, TextField } from "../lib";
 import { SETTINGS_PAGES, settingsCategory } from "./categories";
@@ -22,6 +24,25 @@ export function hitHref(hit: SearchHit, slug: string): string {
   if (page === null) return pluginSettingsHref(plugin ?? "", slug);
   const anchor = hit.card?.anchor ?? null;
   return `${settingsHref(page, slug)}${anchor === null ? "" : `#${encodeURIComponent(anchor)}`}`;
+}
+
+/**
+ * Opens a page found, from Enter in the box or a click on its entry: the address moves to it, and
+ * when it already stood there (the same page, the same card) the card it was found by is brought
+ * into view and ringed all the same, which SettingsView, following the address, would not do.
+ */
+export function openHit(hit: SearchHit, slug: string): void {
+  const at = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const before = at();
+  navigate(hitHref(hit, slug));
+  if (at() !== before) return;
+  const selector = anchorSelector(hit.card?.anchor ?? "");
+  if (selector !== null) ring(selector, SETTINGS_ROOT);
+}
+
+/** A click the shell follows in place: the main button, no modifier (followLink's test). */
+function plainClick(e: MouseEvent): boolean {
+  return !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }
 
 export function SearchBox(props: {
@@ -115,9 +136,11 @@ export function Found(props: {
                     data-settings-link={hit.entry.page ?? undefined}
                     data-plugin-settings-link={hit.entry.plugin ?? undefined}
                     onClick={(e) => {
-                      followLink(e, href());
                       // A modified click opens it elsewhere: the search stays.
-                      if (e.defaultPrevented) props.onOpened();
+                      if (!plainClick(e)) return;
+                      e.preventDefault();
+                      openHit(hit, props.slug);
+                      props.onOpened();
                     }}
                   >
                     <Glyph name={icon()} />
