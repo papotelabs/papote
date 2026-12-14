@@ -42,11 +42,23 @@ export const notificationClock = clock;
 export const dndUntilNow = (): number | null => dndEnd(notificationPrefs, clock());
 
 /**
- * The conversation on screen: the one open, while Papote is in front. Behind another program it is
- * not on screen, though its window may still show: the person is not looking at it.
+ * How long Papote stays in front before the open conversation counts as seen. A click on a desktop
+ * notification brings the window to the front first and only then says which entry was clicked
+ * (desktopNotify.ts): read at once, the conversation that happened to be open would be marked read,
+ * the entries the bell has not loaded too, before the click opens its own.
+ */
+export const SEEN_AFTER_FRONT_MS = 300;
+
+/** Papote has stayed in front that long, or was in front when the notifications started. */
+const [stayedFront, setStayedFront] = createSignal(false);
+
+/**
+ * The conversation on screen: the one open, while Papote is in front and has stayed there
+ * `SEEN_AFTER_FRONT_MS`. Behind another program it is not on screen, though its window may still
+ * show: the person is not looking at it.
  */
 function onScreen(): string | null {
-  return appInFront() ? conversationParam() : null;
+  return appInFront() && stayedFront() ? conversationParam() : null;
 }
 
 function workspaceName(slug: string | undefined): string | null {
@@ -69,13 +81,12 @@ export function openEntry(n: NotificationParams, href: string | null = entryHref
   toasts.dismissEntry(n.id);
 }
 
-/** What one new entry does beyond the bell. */
-function raise(n: NotificationParams): void {
+/** What one new entry does beyond the bell; `front`: Papote is in front, as asked when it came. */
+function raise(n: NotificationParams, front: boolean): void {
   const prefs = notificationPrefs;
-  // Asked now, not as last heard: with the focus in a frame the window hears no blur (appFront.ts).
-  const front = checkAppFront();
-  // Not in front, an entry about the open conversation reacts as any other and stays unread.
-  const r = untrack(() => reactionTo(n, prefs, { now: Date.now(), front, onScreen: conversationParam() }));
+  // Not on screen (Papote behind, or only just in front), an entry about the open conversation
+  // reacts as any other and stays unread.
+  const r = untrack(() => reactionTo(n, prefs, { now: Date.now(), front, onScreen: onScreen() }));
   if (r.markRead) void bell.markRead([n.id]);
   if (r.toast) toasts.pushBell(n, r.toastMs);
   if (r.sound) sounds.play(r.sound, prefs.volume);
@@ -108,8 +119,12 @@ export function startNotifications(): void {
   void checkDesktopPermission();
   connection.onReady(() => { void bell.load(); });
   connection.onNotification((n) => {
+    // Asked now, not as last heard: with the focus in a frame the window hears no blur
+    // (appFront.ts). Before the bell takes the entry, so one that comes while the person is away
+    // is not read as seen.
+    const front = checkAppFront();
     bell.receive(n);
-    raise(n);
+    raise(n, front);
   });
   connection.onNotificationsRead((read) => { bell.applyRead(read); });
   connection.onNotificationsSettled(settle);
@@ -117,6 +132,16 @@ export function startNotifications(): void {
   createRoot(() => {
     // A finished turn's 6 s count only while Papote is in front.
     createEffect(() => { toasts.setAway(!appInFront()); });
+    // In front at the start, Papote is looked at; coming in front later counts once it has stayed
+    // `SEEN_AFTER_FRONT_MS`, and leaving ends it at once.
+    setStayedFront(checkAppFront());
+    let stay: ReturnType<typeof setTimeout> | undefined;
+    createEffect(() => {
+      const front = appInFront();
+      clearTimeout(stay);
+      if (!front) setStayedFront(false);
+      else if (!untrack(stayedFront)) stay = setTimeout(() => setStayedFront(true), SEEN_AFTER_FRONT_MS);
+    });
     // The conversation seen, by whatever route it came on screen (the bell, the list, a toast, a
     // link, Papote coming in front again): its toasts go and its entries are read. On arrival (and again
     // after a reconnect) one conversation-wide mark reads them all on the server, the entries the
@@ -126,6 +151,10 @@ export function startNotifications(): void {
     let wholeSent = false;
     let asked = new Set<string>();
     createEffect(() => {
+      // Asked now, not as last heard (appFront.ts), each time this decides: what comes while the
+      // person is away (a pushed entry, a page of the list, a reconnect) stays unread. Asked before
+      // `onScreen` is read, so the answer is the one this run follows.
+      untrack(checkAppFront);
       const id = onScreen();
       const ready = connection.isReady();
       if (id !== seen) {

@@ -1,9 +1,10 @@
 // The bell wired to the connection (state/notifications.ts): its first page on each ready, the
 // pushed entries and settlements, and the seen conversation: one conversation-wide mark per
-// arrival and again after a reconnect, the entries the bell brings in later marked by id once.
+// arrival and again after a reconnect, the entries the bell brings in later marked by id once;
+// nothing seen while Papote is away (heard or not) or only just in front.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   ready: [] as (() => void)[],
@@ -16,13 +17,22 @@ const h = vi.hoisted(() => ({
   shown: [] as { route: string; anchor: string | null }[],
   desktop: [] as { tag: string; onClick: () => void }[],
   sounds: [] as string[],
+  /**
+   * Whether Papote's window is in front now, as the page answers when asked (`checkAppFront`).
+   * Set alone, it is a change the window has not heard: `signals.front` still says the old one.
+   */
+  frontNow: true,
   signals: null as null | {
     isReady: () => boolean; setReady: (v: boolean) => void;
     /** The conversation open in the window (the address's `c`). */
     onScreen: () => string | null; setOnScreen: (v: string | null) => void;
-    /** Papote's window is in front, as appFront answers. */
-    front: () => boolean; setFront: (v: boolean) => void;
-    entries: NotificationParams[]; setEntries: (e: NotificationParams[]) => void;
+    /** Papote's window is in front, as last heard or asked (`appInFront`). */
+    front: () => boolean;
+    /** What asking the page does: the signal takes the answer. */
+    hear: (v: boolean) => void;
+    /** The window comes in front or leaves, and hears it (a `focus`, a `blur`). */
+    setFront: (v: boolean) => void;
+    setEntries: (e: NotificationParams[]) => void;
   },
 }));
 
@@ -32,16 +42,30 @@ vi.mock("../src/state/bell", async () => {
   const [state, setState] = createStore<{ entries: NotificationParams[] }>({ entries: [] });
   const [isReady, setReady] = createSignal(true);
   const [onScreen, setOnScreen] = createSignal<string | null>(null);
-  const [front, setFront] = createSignal(true);
-  h.signals = { isReady, setReady, onScreen, setOnScreen, front, setFront, entries: state.entries, setEntries: (e) => { setState("entries", e); } };
+  const [front, hear] = createSignal(true);
+  h.signals = {
+    isReady, setReady, onScreen, setOnScreen, front, hear,
+    setFront: (v) => { h.frontNow = v; hear(v); },
+    setEntries: (e) => { setState("entries", e); },
+  };
   return {
     createBell: () => ({
       state,
       load: () => { h.log.push("load"); return Promise.resolve(); },
-      receive: (n: NotificationParams) => { h.log.push(`receive ${n.id}`); },
+      // As the bell: the entry is in the list before anything else hears of it.
+      receive: (n: NotificationParams) => {
+        h.log.push(`receive ${n.id}`);
+        setState("entries", (list) => [n, ...list.filter((e) => e.id !== n.id)]);
+      },
       applyRead: () => { h.log.push("applyRead"); },
       applySettled: (s: { ids: string[] }) => { h.log.push(`settled ${s.ids.join(",")}`); },
-      markRead: (ids: string[]) => { if (ids.length > 0) h.log.push(`markRead ${ids.join(",")}`); return Promise.resolve(); },
+      // As the bell: shown read at once, and an entry it holds already read is not sent again.
+      markRead: (ids: string[]) => {
+        const send = ids.filter((id) => !state.entries.some((e) => e.id === id && e.read));
+        if (send.length > 0) h.log.push(`markRead ${send.join(",")}`);
+        setState("entries", (e) => send.includes(e.id), "read", true);
+        return Promise.resolve();
+      },
       markConversationRead: (id: string) => { h.log.push(`markConversation ${id}`); return Promise.resolve(); },
     }),
   };
@@ -58,10 +82,15 @@ vi.mock("../src/state/client", () => ({
   messageOf: (e: unknown) => String(e),
   workspaces: { list: [] },
 }));
-vi.mock("../src/state/appFront", () => {
-  const front = () => h.signals?.front() ?? true;
-  return { appInFront: front, checkAppFront: front, appVisible: () => true, followAppFront: () => undefined };
-});
+vi.mock("../src/state/appFront", () => ({
+  appInFront: () => h.signals?.front() ?? true,
+  checkAppFront: () => {
+    h.signals?.hear(h.frontNow);
+    return h.frontNow;
+  },
+  appVisible: () => true,
+  followAppFront: () => undefined,
+}));
 vi.mock("../src/state/router", () => ({
   conversationParam: () => h.signals?.onScreen() ?? null,
   framedWorkspace: () => null,
@@ -77,24 +106,50 @@ vi.mock("../src/state/toasts", () => ({
   toasts: { pushBell: () => undefined, dismissEntry: (id: string) => { h.dismissed.push(id); }, setAway: () => undefined },
 }));
 
-const { openEntry, startNotifications } = await import("../src/state/notifications");
+const { openEntry, startNotifications, SEEN_AFTER_FRONT_MS } = await import("../src/state/notifications");
 
 const entry = (id: string, conversation: string, read = false): NotificationParams => ({ id, conversation, read, kind: "notice", title: "t", at: 0 });
+/** A needs-you about conversation `c_5` of workspace `dev`: by default it knocks and shows on the desktop while away. */
+const needs = (id: string): NotificationParams => ({
+  id, workspace: "dev", conversation: "c_5", kind: "needs-you", title: "Plan", body: "Which colour?", read: false, at: 0,
+});
 const take = () => h.log.splice(0);
+const push = (n: NotificationParams) => { for (const p of h.pushed) p(n); };
+const signals = () => {
+  if (h.signals === null) throw new Error("bell not mocked");
+  return h.signals;
+};
+/** Papote stays in front long enough for the open conversation to count as seen. */
+const stay = () => { vi.advanceTimersByTime(SEEN_AFTER_FRONT_MS); };
+
+// Every test starts alone from the same place: notifications started (once, its clock and the wait
+// after coming in front on fake timers), Papote in front for a while, no conversation open, an
+// empty bell, nothing recorded.
+beforeAll(() => {
+  vi.useFakeTimers();
+  startNotifications();
+});
+afterAll(() => { vi.useRealTimers(); });
+beforeEach(() => {
+  const s = signals();
+  s.setOnScreen(null);
+  s.setEntries([]);
+  s.setReady(true);
+  s.setFront(true);
+  stay();
+  for (const list of [h.log, h.dismissed, h.navigated, h.shown, h.desktop, h.sounds]) list.length = 0;
+});
 
 describe("notifications", () => {
   it("wires the bell to the connection and marks the seen conversation once per arrival", () => {
-    vi.useFakeTimers();
+    const s = signals();
+    // A second start adds nothing.
     startNotifications();
-    startNotifications();
-    vi.useRealTimers();
-    const s = h.signals;
-    if (s === null) throw new Error("bell not mocked");
     expect(h.ready).toHaveLength(1);
     for (const r of h.ready) r();
     expect(take()).toEqual(["load"]);
 
-    for (const p of h.pushed) p(entry("n_1", "c_9"));
+    push(entry("n_1", "c_9"));
     expect(take()[0]).toBe("receive n_1");
     for (const f of h.settled) f({ ids: ["n_1"] });
     expect(take()).toEqual(["settled n_1", "markRead n_1"]);
@@ -138,33 +193,23 @@ describe("a plugin's notification (no conversation, a link button)", () => {
   });
 
   it("rings a show: link's anchor rather than going to its address as written", () => {
-    const before = h.navigated.length;
     openEntry(plugin("show:/w/dev/runner#runs-list"));
     expect(h.shown.at(-1)).toEqual({ route: "/w/dev/runner", anchor: "runs-list" });
-    expect(h.navigated).toHaveLength(before);
+    expect(h.navigated).toEqual([]);
   });
 });
 
 describe("an entry arriving while Papote is not in front", () => {
-  const needs = (id: string): NotificationParams => ({
-    id, workspace: "dev", conversation: "c_5", kind: "needs-you", title: "Plan", body: "Which colour?", read: false, at: 0,
-  });
-
   it("plays its sound and shows a desktop notification whose click opens the conversation on the tab shown", () => {
-    vi.useFakeTimers();
-    startNotifications();
-    vi.useRealTimers();
-    const s = h.signals;
-    if (s === null) throw new Error("bell not mocked");
+    const s = signals();
     vi.stubGlobal("window", { location: { pathname: "/w/dev/files", search: "" } });
     // In front: no sound (the default plays them only while away), no desktop notification.
-    s.setFront(true);
-    for (const p of h.pushed) p(needs("n_front"));
+    push(needs("n_front"));
     expect(h.sounds).toEqual([]);
     expect(h.desktop).toEqual([]);
 
     s.setFront(false);
-    for (const p of h.pushed) p(needs("n_away"));
+    push(needs("n_away"));
     s.setFront(true);
     expect(h.sounds).toEqual(["knock"]);
     expect(h.desktop.map((d) => d.tag)).toEqual(["n_away"]);
@@ -177,32 +222,119 @@ describe("an entry arriving while Papote is not in front", () => {
   });
 
   it("about the open conversation: raised and left unread, then read once Papote is in front again", () => {
-    const s = h.signals;
-    if (s === null) throw new Error("bell not mocked");
-    h.sounds.length = 0;
-    h.desktop.length = 0;
-    take();
+    const s = signals();
     // Open behind another program: not on screen, so nothing is marked.
     s.setFront(false);
     s.setOnScreen("c_5");
     expect(take()).toEqual([]);
-    s.setEntries([needs("n_open")]);
-    for (const p of h.pushed) p(needs("n_open"));
+    push(needs("n_open"));
     expect(h.sounds).toEqual(["knock"]);
     expect(h.desktop.map((d) => d.tag)).toEqual(["n_open"]);
     expect(take()).toEqual(["receive n_open"]);
     expect(h.dismissed).not.toContain("n_open");
 
-    // Papote in front again: the conversation is seen, its toast goes and its entries are read.
+    // Papote in front again, and staying: the conversation is seen, its toast goes and its entries are read.
     s.setFront(true);
+    expect(take()).toEqual([]);
+    stay();
     expect(take()).toEqual(["markConversation c_5"]);
     expect(h.dismissed).toContain("n_open");
 
     // In front with it open: silent, and read at once.
-    for (const p of h.pushed) p(needs("n_seen"));
+    push(needs("n_seen"));
     expect(take()).toEqual(["receive n_seen", "markRead n_seen"]);
     expect(h.sounds).toEqual(["knock"]);
     expect(h.desktop.map((d) => d.tag)).toEqual(["n_open"]);
-    s.setOnScreen(null);
+  });
+});
+
+// The focus left from inside a plugin's frame: the window heard no blur, so `appInFront` still says
+// in front until the page is asked (appFront.ts). Each decision asks first.
+describe("what comes while Papote is away and the window has not heard it", () => {
+  it("an entry about the open conversation stays unread and is raised as away", () => {
+    const s = signals();
+    s.setOnScreen("c_5");
+    expect(take()).toEqual(["markConversation c_5"]);
+    h.frontNow = false;
+    expect(s.front()).toBe(true);
+    push(needs("n_unheard"));
+    expect(take()).toEqual(["receive n_unheard"]);
+    expect(h.dismissed).toEqual([]);
+    expect(h.sounds).toEqual(["knock"]);
+    expect(h.desktop.map((d) => d.tag)).toEqual(["n_unheard"]);
+
+    // Back in front, and staying: seen.
+    s.setFront(true);
+    stay();
+    expect(take()).toEqual(["markConversation c_5"]);
+    expect(h.dismissed).toEqual(["n_unheard"]);
+  });
+
+  it("a page of the bell's list stays unread, and a reconnect reads nothing", () => {
+    const s = signals();
+    s.setOnScreen("c_5");
+    expect(take()).toEqual(["markConversation c_5"]);
+    // The first page merged (`bell.load`) while away.
+    h.frontNow = false;
+    s.setEntries([needs("n_page")]);
+    expect(take()).toEqual([]);
+    expect(h.dismissed).toEqual([]);
+
+    s.setFront(true);
+    stay();
+    expect(take()).toEqual(["markConversation c_5"]);
+    // A reconnect while away, unheard again.
+    h.frontNow = false;
+    s.setReady(false);
+    s.setReady(true);
+    expect(take()).toEqual([]);
+  });
+});
+
+// The app brings the window in front, then says which notification was clicked (notify_click.rs):
+// the focus comes first, with another conversation still open.
+describe("a desktop notification's click while another conversation is open", () => {
+  it("opens its conversation without reading the one that was open", () => {
+    const s = signals();
+    vi.stubGlobal("window", { location: { pathname: "/w/dev/files", search: "?c=c_a" } });
+    s.setFront(false);
+    s.setOnScreen("c_a");
+    s.setEntries([entry("n_a", "c_a")]);
+    push(needs("n_b"));
+    expect(take()).toEqual(["receive n_b"]);
+
+    // The window in front: nothing is read yet.
+    s.setFront(true);
+    vi.advanceTimersByTime(SEEN_AFTER_FRONT_MS - 1);
+    expect(take()).toEqual([]);
+    // The click, within the wait: its conversation opens (the router's part is played here).
+    h.desktop[0]?.onClick();
+    expect(h.navigated).toEqual(["/w/dev/files?c=c_5"]);
+    s.setOnScreen("c_5");
+    expect(take()).toEqual(["markRead n_b"]);
+    stay();
+    expect(take()).toEqual(["markConversation c_5"]);
+    expect(h.dismissed).not.toContain("n_a");
+    vi.unstubAllGlobals();
+  });
+
+  it("a window that leaves again within the wait reads nothing; one that stays reads what is open", () => {
+    const s = signals();
+    s.setFront(false);
+    s.setOnScreen("c_a");
+    s.setEntries([entry("n_a", "c_a")]);
+    s.setFront(true);
+    vi.advanceTimersByTime(SEEN_AFTER_FRONT_MS - 1);
+    s.setFront(false);
+    vi.advanceTimersByTime(SEEN_AFTER_FRONT_MS * 3);
+    expect(take()).toEqual([]);
+
+    // A click whose tag is no longer known opens nothing: the conversation shown is seen as on any return.
+    s.setFront(true);
+    vi.advanceTimersByTime(SEEN_AFTER_FRONT_MS - 1);
+    expect(take()).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(take()).toEqual(["markConversation c_a"]);
+    expect(h.dismissed).toEqual(["n_a"]);
   });
 });

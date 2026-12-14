@@ -4,7 +4,9 @@
 //
 // - The bell always gets it (state/bell.ts); nothing here changes that.
 // - A conversation is on screen only while it is open and Papote is in front (its window visible
-//   and focused). Open behind another program, it is not: the person is not looking at it.
+//   and focused) and has stayed there a moment (`SEEN_AFTER_FRONT_MS`, state/notifications.ts: a
+//   desktop notification's click brings the window in front before it opens its own conversation).
+//   Open behind another program, it is not: the person is not looking at it.
 // - Already read, nothing. The conversation on screen: nothing, and it is marked read at once.
 //   Open while Papote is not in front: as any other entry, and it stays unread.
 // - A conversation seen (opened, or on screen when Papote comes in front again, or when the bell's
@@ -22,7 +24,7 @@ export interface Moment {
   now: number;
   /** Papote's window is visible and has the focus. */
   front: boolean;
-  /** The conversation open in this window; null when none. On screen only while `front`. */
+  /** The conversation open in this window; null when none, or not looked at yet. On screen only while `front`. */
   onScreen: string | null;
 }
 
