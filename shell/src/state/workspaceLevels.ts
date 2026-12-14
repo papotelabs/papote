@@ -40,6 +40,8 @@ export interface WorkspaceLevelsPage {
   save: (next: LevelOverride) => Promise<boolean>;
   /** The global `level` was saved or reset: when it is the one shown, it is read again, `stale` until then. */
   globalChanged: (level: string) => void;
+  /** Reads the level shown again, after a read that failed: `stale` stays until it answers. */
+  retry: () => void;
 }
 
 export function createWorkspaceLevelsPage(initial: string, deps: WorkspaceLevelsDeps): WorkspaceLevelsPage {
@@ -56,6 +58,7 @@ export function createWorkspaceLevelsPage(initial: string, deps: WorkspaceLevels
       setState("change", reconcile(overrideOf(base.level, here.level), { key: "item" }));
       setState({ error: null, stale: false });
     } catch (error) {
+      // `stale` is kept: no change is made on a level that may be gone by; `retry` reads again.
       if (mine === asked) setState("error", deps.messageOf(error));
     }
   };
@@ -70,6 +73,12 @@ export function createWorkspaceLevelsPage(initial: string, deps: WorkspaceLevels
     if (shownIn === "" || level !== state.level) return;
     setState("stale", true);
     void read(level, shownIn);
+  };
+
+  const retry = () => {
+    if (shownIn === "") return;
+    setState("error", null);
+    void read(state.level, shownIn);
   };
 
   const save = async (edited: LevelOverride): Promise<boolean> => {
@@ -91,5 +100,5 @@ export function createWorkspaceLevelsPage(initial: string, deps: WorkspaceLevels
     }
   };
 
-  return { state, open, save, globalChanged };
+  return { state, open, save, globalChanged, retry };
 }

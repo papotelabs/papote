@@ -91,4 +91,29 @@ describe("the workspace's approval levels, after a global change", () => {
     expect(page.state.stale).toBe(false);
     expect(page.state.global).toBeNull();
   });
+
+  it("stays locked after a failed read, until a retry answers", async () => {
+    const { page, read, saveOverride, answer } = setup();
+    page.open("pame", "dev");
+    await answer(level("ask", "ask"), level("ask", "ask"));
+    read.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"));
+    page.globalChanged("pame");
+    await vi.waitFor(() => { expect(page.state.error).toBe("Error: offline"); });
+    expect(page.state.stale).toBe(true);
+    expect(await page.save({ level: "pame", added: [], states: [], everythingElse: "allow" })).toBe(false);
+    expect(saveOverride).not.toHaveBeenCalled();
+
+    page.retry();
+    expect(page.state.error).toBeNull();
+    expect(page.state.stale).toBe(true);
+    await answer(level("allow", "deny"), level("allow", "deny"));
+    await vi.waitFor(() => { expect(page.state.stale).toBe(false); });
+    expect(page.state.global?.everythingElse).toBe("deny");
+  });
+
+  it("does not read again before a workspace is shown", () => {
+    const { page, read } = setup();
+    page.retry();
+    expect(read).not.toHaveBeenCalled();
+  });
 });

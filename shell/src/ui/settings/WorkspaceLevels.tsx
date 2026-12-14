@@ -80,7 +80,18 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
           </Button>
         </Show>
       </div>
-      <Show when={s.error}>{(m) => <div class={NOTICE_BAD} role="alert" data-view-error="workspace-levels">{m()}</div>}</Show>
+      <Show when={s.error}>
+        {(m) => (
+          <div class={NOTICE_BAD} role="alert" data-view-error="workspace-levels">
+            {m()}
+            {/* A read that failed leaves the rows locked (or unread): it can be asked again. */}
+            <Show when={s.stale || s.global === null}>
+              {" "}
+              <Button size="small" data-action="retry-read" onPress={() => { page.retry(); }}>{lv("ws.retry")}</Button>
+            </Show>
+          </div>
+        )}
+      </Show>
       <Show when={s.global} fallback={<Show when={s.error === null}><output class={LOADING_LINE}>{lv("ws.loading")}</output></Show>}>
         {(base) => (
           <Show when={s.change}>

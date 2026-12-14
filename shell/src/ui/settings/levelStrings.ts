@@ -94,6 +94,7 @@ const EN = {
   "ws.level": "Level",
   "ws.revertAll": "Revert all",
   "ws.loading": "Loading the level…",
+  "ws.retry": "Try again",
   "ws.rows": "{level} in {workspace}",
   "ws.addedHere": "Added here",
   "ws.overridden": "Overridden",
