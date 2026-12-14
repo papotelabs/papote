@@ -11,6 +11,7 @@ mod answer;
 mod attachments;
 mod auto_title;
 mod bell;
+mod beside;
 mod call_agent;
 mod call_answer;
 mod call_card;
@@ -76,6 +77,7 @@ mod run_gate;
 mod search_plugins;
 mod secret_reveal;
 mod send;
+mod send_message;
 mod settings;
 mod settings_claude;
 mod settings_command;
@@ -262,6 +264,9 @@ pub struct Engine {
     /// The automations' runs going on ([`unattended`]): what each is told, why it failed, and
     /// the monthly budget each is checked against ([`Engine::with_month_budget`]).
     unattended: unattended::Unattended,
+    /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
+    /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
+    turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
 }
 
 impl Engine {
@@ -315,6 +320,7 @@ impl Engine {
             title_jobs: Default::default(),
             asks: Default::default(),
             unattended: Default::default(),
+            turn_starter: None,
         }
     }
 

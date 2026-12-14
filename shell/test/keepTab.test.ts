@@ -40,6 +40,12 @@ describe("a notification's link keeps the tab shown", () => {
     expect(keepTab("/w/dev?rpane=activity", here("/w/dev/files", "?c=c_old"))).toBe("/w/dev/files?rpane=activity");
   });
 
+  it("takes the link's end action, so a card's button opens the end dialog from the tab shown, and drops one the link lacks", () => {
+    expect(keepTab("/w/dev?c=c_1&end=push", here("/w/dev/git", "?c=c_1"))).toBe("/w/dev/git?c=c_1&end=push");
+    expect(keepTab("/w/dev?c=c_1&end=push", here("/settings/plugins/git", "?ws=dev&c=c_1"), "dev")).toBe("/settings/plugins/git?ws=dev&c=c_1&end=push");
+    expect(keepTab("/w/dev?c=c_2", here("/w/dev/git", "?c=c_1&end=merge"))).toBe("/w/dev/git?c=c_2");
+  });
+
   it("keeps the link's fragment", () => {
     expect(keepTab("/w/dev?c=c_new#m_1", here("/w/dev/files"))).toBe("/w/dev/files?c=c_new#m_1");
   });

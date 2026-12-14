@@ -150,14 +150,19 @@ export function workspaceHref(slug: string, conversation: string | null = null, 
   return conversation ? `${path}?c=${encodeURIComponent(conversation)}` : path;
 }
 
-/** The shell's parameters a link to a bare workspace address sets: `keepTab` takes these from the link. */
-const LINK_PARAMS = ["c", "rpane", "plugin"] as const;
+/**
+ * The shell's parameters a link to a bare workspace address sets: `keepTab` takes these from the
+ * link. `end` is one: a card's button opens the end dialog with `/w/<ws>?c=<id>&end=<action>`
+ * (Git's finish card), and without it the link would lead to the address as it stands, a move to
+ * nowhere.
+ */
+const LINK_PARAMS = ["c", "rpane", "plugin", "end"] as const;
 
 /**
  * `to`, kept on the tab shown: a bare workspace address (`/w/<ws>?c=<id>`, `/w/<ws>?rpane=activity`)
  * would fall back to the workspace's first tab, so when `here` is that workspace, the answer is
- * `here`'s path and parameters with the link's `c`, `rpane` and `plugin` (removed when the link has
- * none) and its fragment. Any other link is `to` unchanged. `framed`: the workspace whose panel
+ * `here`'s path and parameters with the link's `c`, `rpane`, `plugin` and `end` (removed when the
+ * link has none) and its fragment. Any other link is `to` unchanged. `framed`: the workspace whose panel
  * `here` holds, when not its own tab (a Settings page framed on it), for a caller that opens a
  * conversation or Activity there in place.
  */

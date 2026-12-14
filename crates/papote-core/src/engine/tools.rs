@@ -149,10 +149,7 @@ impl Engine {
                 name: &name,
                 input: &input,
             };
-            match self
-                .run_call(run, stop, &cards, &added, call, &mut results_at)
-                .await?
-            {
+            match Box::pin(self.run_call(run, stop, &cards, &added, call, &mut results_at)).await? {
                 CallEnd::Recorded { .. } => {}
                 CallEnd::Suspend => return Ok(Flow::Suspend),
                 CallEnd::Stopped => return Ok(Flow::Stopped),
@@ -179,7 +176,8 @@ impl Engine {
 
     /// Runs one call and saves its result in the tool message at `results_at` (made after
     /// the last message when `None`), with the cards it raised; or shows its card and
-    /// suspends the turn; or is stopped. Shared by Papote's loop and an outside agent's.
+    /// suspends the turn; or is stopped. Shared by Papote's loop and an outside agent's, which
+    /// box it: their own futures, and the stack an unoptimised build gives them, stay small.
     pub(super) async fn run_call(
         &self,
         run: &mut Run,
@@ -244,7 +242,8 @@ impl Engine {
 
     /// Carries `step` out: a plugin call, a command or an agent call is run (the first two
     /// raced against Stop), a card is shown. `Ok` with the call's result to save, or `Err`
-    /// with how the call ended without one (a card waits, a stop).
+    /// with how the call ended without one (a card waits, a stop). Each run is boxed: inline,
+    /// its future (18 KB) was in every future up to the turn's, and in their stack frames.
     async fn settle_step(
         &self,
         run: &mut Run,
@@ -269,9 +268,8 @@ impl Engine {
                 }
             }
             ToolStep::Plugin { plugin, tool } => {
-                let Some(ended) =
-                    race(stop, self.call_plugin(run, id, &plugin, &tool, input)).await
-                else {
+                let call = Box::pin(self.call_plugin(run, id, &plugin, &tool, input));
+                let Some(ended) = race(stop, call).await else {
                     return Ok(Err(CallEnd::Stopped));
                 };
                 let ended = ended?;
@@ -288,7 +286,8 @@ impl Engine {
                 }
             }
             ToolStep::Link(call) => {
-                let Some(ended) = race(stop, self.call_link(run, *call, input)).await else {
+                let call = Box::pin(self.call_link(run, *call, input));
+                let Some(ended) = race(stop, call).await else {
                     return Ok(Err(CallEnd::Stopped));
                 };
                 let ended = ended?;
@@ -300,7 +299,8 @@ impl Engine {
             }
             // Dropping the run on a stop kills the process tree.
             ToolStep::Command(plan) => {
-                let Some(ran) = race(stop, self.run_command(run, id, *plan)).await else {
+                let command = Box::pin(self.run_command(run, id, *plan));
+                let Some(ran) = race(stop, command).await else {
                     return Ok(Err(CallEnd::Stopped));
                 };
                 let ran = ran?;
@@ -310,7 +310,7 @@ impl Engine {
                 }
             }
             // Not raced: the nested run checks Stop itself, and ends its turn when it sees it.
-            ToolStep::Agent(plan) => match self.run_agent_call(run, stop, id, *plan).await? {
+            ToolStep::Agent(plan) => match self.run_agent_call(run, id, *plan).await? {
                 AgentEnd::Result { content, is_error } => {
                     CallResult::new(content, is_error, Vec::new())
                 }

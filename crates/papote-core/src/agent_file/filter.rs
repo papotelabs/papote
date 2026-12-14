@@ -92,15 +92,18 @@ impl ToolFilter {
         self
     }
 
-    /// Whether this layer names `name` itself: added by the conversation, or written out (not
-    /// through a glob) in the file's `tools`. A tool offered only by name
-    /// ([`crate::tools::offered_to`]) needs it.
+    /// Whether this layer names `name` itself (added by the conversation, or written out, not
+    /// through a glob, in the file's `tools`), and so does every layer it is bounded by: a
+    /// nested run's caller, the agents a turn was handed over from. A tool offered only by
+    /// name ([`crate::tools::offered_to`]) needs it, so a called agent whose file names such a
+    /// tool has it only when its caller has it too.
     pub fn names(&self, name: &str) -> bool {
-        self.added.iter().any(|a| a == name)
+        let own = self.added.iter().any(|a| a == name)
             || self
                 .allow
                 .as_ref()
-                .is_some_and(|allow| allow.iter().any(|a| a == name))
+                .is_some_and(|allow| allow.iter().any(|a| a == name));
+        own && self.outer.as_ref().is_none_or(|o| o.names(name))
     }
 
     /// Whether the file's own lists (not the conversation's changes, not the caller's) let
@@ -246,5 +249,22 @@ mod tests {
         let caller = ToolFilter::new(Some(vec!["files.read".into()]), Vec::new());
         let bounded = live.within(caller);
         assert!(!bounded.allows("files.write"), "never past the caller");
+    }
+
+    #[test]
+    fn a_layer_names_a_tool_only_when_every_layer_around_it_does() {
+        use super::ToolFilter;
+        let named = || ToolFilter::new(Some(vec!["papote.send_message".into()]), Vec::new());
+        // A caller with every tool allows it, but does not name it: it is not offered it.
+        let under_any = named().within(ToolFilter::default());
+        assert!(under_any.allows("papote.send_message"));
+        assert!(!under_any.names("papote.send_message"));
+        let under_glob = named().within(ToolFilter::new(Some(vec!["papote.*".into()]), Vec::new()));
+        assert!(!under_glob.names("papote.send_message"));
+        assert!(named().within(named()).names("papote.send_message"));
+        // Added by the conversation, a layer names it as its file would.
+        let added =
+            ToolFilter::default().with_changes(vec!["papote.send_message".into()], Vec::new());
+        assert!(named().within(added).names("papote.send_message"));
     }
 }

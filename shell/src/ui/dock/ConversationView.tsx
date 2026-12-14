@@ -279,7 +279,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
               plan={plan()}
               onChoose={(choice) => chooseFor(conv().id, choice)}
             />
-            <Show when={conv().workingFolder}>{(folder) => <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} />}</Show>
+            <Show when={conv().workingFolder}>{(folder) => <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} workspace={conv().workspace} />}</Show>
           </Show>
         }
         meta={<><CostAndContext conversation={conv()} /><TagList tags={conv().tags} /></>}

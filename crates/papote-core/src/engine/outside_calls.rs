@@ -135,9 +135,9 @@ impl Engine {
             name: &name,
             input: &input,
         };
-        let ended = self
-            .run_call(run, stop, &cards, &added, call, &mut results_at)
-            .await?;
+        // Boxed: the segment's futures above stay small ([`Engine::run_call`]).
+        let ended =
+            Box::pin(self.run_call(run, stop, &cards, &added, call, &mut results_at)).await?;
         self.mark_synced(run);
         match ended {
             CallEnd::Stopped => Ok(Some(SegmentEnd::Stopped)),

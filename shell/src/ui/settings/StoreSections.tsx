@@ -34,6 +34,7 @@ import { BADGE_NON } from "./look";
 import { PLABEL, PLABEL_BIG, PLABELS, SANDBOX_NOTE } from "../plugins/grantLook";
 import { NoSandboxNote } from "../plugins/NoSandboxNote";
 import { UiClaimsNote } from "../plugins/UiClaimsNote";
+import { useGrantCodeCopy } from "../plugins/RemoteCopy";
 import {
   BADGE_PROP,
   MP_ADD,
@@ -84,11 +85,13 @@ type P = { details: PluginDetails; workspace: string; workspaceName: string };
 
 export function AboutSection(props: P) {
   const text = () => props.details.about ?? props.details.description;
+  // The plugin's text: copied only through its grant in this workspace, so none before it is added.
+  const copyCode = useGrantCodeCopy(() => ({ workspace: props.workspace, plugin: props.details.id }));
   return (
     <section class={MP_SEC} aria-labelledby="mp-about-h" data-part="about">
       <h2 id="mp-about-h">{mp("about.title")}</h2>
       <Show when={text().trim() !== ""} fallback={<p class={MP_NONE}>{mp("about.none")}</p>}>
-        <MarkdownView text={text()} plugin={props.details.id} aboutImages={props.details.aboutImages} />
+        <MarkdownView text={text()} plugin={props.details.id} aboutImages={props.details.aboutImages} copyCode={copyCode()} />
       </Show>
       <Show when={props.details.screenshots.length > 0}>
         <h3>{mp("shots.title")}</h3>

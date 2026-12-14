@@ -9,6 +9,8 @@ export const MAX_MARKDOWN_TEXT = 512 * 1024;
  * lists, strikethrough and autolinks), at most {@link MAX_MARKDOWN_TEXT} characters drawn; raw
  * HTML shows as text, no image is loaded (each shows its alt text). `path`: the document's own
  * path (`docs/README.md`, at most 4,096 characters), which its relative links resolve against.
+ * A code block has a copy button only while the plugin's grant holds `clipboard.write`, as a
+ * `ui-code-block` needs it.
  */
 export interface MarkdownProps {
   text: string;

@@ -205,6 +205,7 @@ function Loaded(props: { details: PluginDetails; snapshot: WorkspaceSnapshot }) 
         </div>
         <DetailsSection
           details={props.details}
+          workspace={slug()}
           local={filePath() === null && ownSource() === null}
           source={
             <Show when={filePath()} fallback={<Show when={ownSource()}>{(s) => <SourceValue source={s()} />}</Show>}>

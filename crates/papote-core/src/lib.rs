@@ -69,6 +69,7 @@ pub mod restart_plugin;
 pub mod search_plugins;
 pub mod secret_store;
 pub mod secret_text;
+pub mod send_message;
 pub mod settings_tool;
 pub mod show_link;
 pub mod show_secret;

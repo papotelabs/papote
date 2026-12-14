@@ -32,6 +32,9 @@ pub(in crate::engine) struct Run {
     pub agent: super::agents::RunAgent,
     /// Stop, interrupt and PAME changes, shared with the engine (set by [`super::drive`]).
     pub(in crate::engine) signals: Arc<RunSignals>,
+    /// Where this run hands a nested run to the turn's driver ([`super::beside`]); the turn's
+    /// own, shared down its call tree.
+    pub(in crate::engine) beside: Arc<super::beside::NestDesk>,
 }
 
 impl Run {
@@ -130,7 +133,8 @@ impl Run {
     }
 
     /// A nested run inside this one's call: its own turn, history, PAME and agent, the same
-    /// conversation (a copy, taken back when it ends) and the same signals (Stop stops both).
+    /// conversation (a copy, taken back when it ends), the same signals (Stop stops both) and
+    /// the same driver.
     pub(in crate::engine) fn nested(
         &self,
         turn: Turn,
@@ -150,6 +154,7 @@ impl Run {
             provider,
             agent,
             signals: self.signals.clone(),
+            beside: self.beside.clone(),
         }
     }
 

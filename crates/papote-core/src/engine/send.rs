@@ -207,7 +207,8 @@ impl Engine {
         // ([`Engine::auto_title`]), never from images alone.
         let mut titled_from = None;
         if conv.title.is_empty() {
-            let text = first_text(&changes.messages);
+            // From what another conversation's agent wrote, never from its marker line.
+            let text = first_text(&changes.messages).map(crate::send_message::title_source);
             conv.title = text.map_or_else(|| IMAGE_TITLE.to_owned(), title_from);
             titled_from = text.map(str::to_owned);
         }

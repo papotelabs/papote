@@ -2,7 +2,7 @@
 //! confirmation gate, "Core tools through the gate"). A plugin's or a link's tool is judged as
 //! `tool:<name>` at its size, and so is `papote.restart_plugin`; the other core tools are not:
 //! most are judged by an act of their own that the call's arguments name
-//! (`papote.set_settings` is `settings.change:<setting>`), three always show the person's own
+//! (`papote.set_settings` is `settings.change:<setting>`), four always show the person's own
 //! card, and the rest are not judged at all. What the Tools list, the request card and adding
 //! a tool say of a tool's calls follows this, so they describe the check that runs.
 
@@ -16,6 +16,7 @@ use crate::permission_tools::REQUEST_PERMISSION;
 use crate::propose::PROPOSE_PLUGIN;
 use crate::request_tool::REQUEST_TOOL;
 use crate::restart_plugin::RESTART_PLUGIN;
+use crate::send_message::SEND_MESSAGE;
 use crate::settings_tool::SET_SETTINGS;
 
 /// How a call of a tool is judged.
@@ -27,7 +28,8 @@ pub enum CallGate {
     /// As an act its arguments name, of the kind of this glob (`settings.change:*`): what the
     /// level answers depends on the call.
     Act(&'static str),
-    /// On the person's own card, whatever the level (`papote.propose_plugin`).
+    /// On the person's own card, whatever the level (`papote.propose_plugin`,
+    /// `papote.send_message`).
     Card,
     /// Not at all: the level is not asked (`papote.get_settings`, `papote.ask`).
     None,
@@ -57,7 +59,7 @@ pub fn call_gate(name: &str) -> CallGate {
         REQUEST_TOOL => CallGate::Act("tool.add:*"),
         // A locked row: it always asks.
         DELETE_WORKSPACE => CallGate::Act("workspace.delete:*"),
-        ADD_PLUGIN_SOURCE | PROPOSE_PLUGIN | LINK_MCP => CallGate::Card,
+        ADD_PLUGIN_SOURCE | PROPOSE_PLUGIN | LINK_MCP | SEND_MESSAGE => CallGate::Card,
         _ if name.split_once('.').is_some_and(|(o, _)| o == CORE_OWNER) => CallGate::None,
         _ => CallGate::Tool,
     }
@@ -75,6 +77,7 @@ mod tests {
         assert_eq!(call_gate(RESTART_PLUGIN), CallGate::Tool);
         assert_eq!(call_gate(SET_SETTINGS), CallGate::Act("settings.change:*"));
         assert_eq!(call_gate(PROPOSE_PLUGIN), CallGate::Card);
+        assert_eq!(call_gate(SEND_MESSAGE), CallGate::Card);
         assert_eq!(call_gate("papote.get_settings"), CallGate::None);
         assert_eq!(
             call_gate(SET_SETTINGS).act_family().as_deref(),
