@@ -1,6 +1,7 @@
 //! The tools a conversation's place has (wiki: Agent protocol › Tools of a conversation): the
-//! list a step's offer is cut from ([`Engine::tools_for`]), what `papote.request_tool` and the
-//! person may add from, and what a tool's size and the level's answer for it are.
+//! list a step's offer is cut from ([`Engine::tools_for`], by [`Engine::tools_split`]), what
+//! `papote.request_tool` and the person may add from, and what a tool's size and the level's
+//! answer for it are.
 
 use super::Engine;
 use super::drive::Run;
@@ -14,7 +15,7 @@ use crate::permission_items::{
 use crate::plugin::permissions::HostOs;
 use crate::provider::ToolSpec;
 use crate::tool_gate::{CallGate, call_gate};
-use crate::tools::{core_tools_for, dotted_name};
+use crate::tools::{core_tools_for, dotted_name, offered_to};
 
 /// What a level answers for a tool: each call of it, by the act the engine judges it by
 /// ([`call_gate`]: `tool:<tool>` at the tool's size for a plugin's or a link's tool, a core
@@ -40,6 +41,21 @@ impl Engine {
         };
         self.tools_in(&run.conv, &run.choice.agent, links.as_deref())
             .await
+    }
+
+    /// The tools of `run`'s place ([`Engine::tools_here`]) split in two: those its agent may
+    /// use now, its file with the conversation's changes read after the place was
+    /// ([`Run::tool_filter`]), and the rest. The first half **is** the list the next step is
+    /// served ([`Engine::tools_for`]), and the only thing `papote.request_tool` reads to say a
+    /// tool is already offered: a filter alone lets through names no tool of the place has
+    /// (an agent with every tool passes any name; a file may name a tool this place does not
+    /// serve), so asking the filter alone would promise a tool the list lacks.
+    pub(super) async fn tools_split(&self, run: &Run) -> (Vec<ToolSpec>, Vec<ToolSpec>) {
+        let tools = self.tools_here(run).await;
+        let filter = run.tool_filter();
+        tools
+            .into_iter()
+            .partition(|t| offered_to(&filter, &dotted_name(&t.name)))
     }
 
     /// Every tool conversation `conv`, run by `agent`, could have: the core's for its place,

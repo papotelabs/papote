@@ -16,7 +16,7 @@ use crate::provider::{
 };
 use crate::store::ChangeSet;
 use crate::time::Timestamp;
-use crate::tools::{dotted_name, offered_to};
+use crate::tools::dotted_name;
 use crate::view::PatchOp;
 use std::sync::Arc;
 
@@ -300,15 +300,13 @@ impl Engine {
         })
     }
 
-    /// The tools offered to the conversation's next step: those of the place it runs in
-    /// ([`Engine::tools_here`]) that the agent may use, its file with the conversation's
-    /// changes read now ([`Run::tool_filter`]). `None` when the person stopped the turn
-    /// meanwhile.
+    /// The tools offered to the conversation's next step: those of the place it runs in that
+    /// the agent may use, its file with the conversation's changes read now
+    /// ([`Engine::tools_split`], which `papote.request_tool` answers from too). `None` when
+    /// the person stopped the turn meanwhile.
     pub(super) async fn tools_for(&self, run: &Run, stop: &Flag) -> Option<Vec<ToolSpec>> {
-        let mut tools = race(stop, self.tools_here(run)).await?;
-        let filter = run.tool_filter();
-        tools.retain(|t| offered_to(&filter, &dotted_name(&t.name)));
-        Some(tools)
+        let (offered, _) = race(stop, self.tools_split(run)).await?;
+        Some(offered)
     }
 
     /// Counts a model call's usage in the turn and the conversation.

@@ -90,6 +90,7 @@ mod search_plugins;
 mod secret_reveal;
 mod send_message;
 mod send_message_gate;
+mod send_message_offer;
 mod settings;
 mod settings_hostile;
 mod settings_tool;
