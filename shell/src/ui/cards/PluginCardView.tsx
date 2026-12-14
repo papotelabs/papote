@@ -1,7 +1,9 @@
 // A plugin's card: drawn by the plugin's `conversation.card` view for its kind, in a worker, from
 // the card's `data`. While the view loads, when the plugin declares none, is gone or has failed,
 // and when the view fails, the card's plain-text `fallback` shows instead. A card this shell
-// cannot draw offers Copy text and Copy JSON on a right-click (cardMenus.ts).
+// cannot draw offers Copy text and Copy JSON on a right-click (cardMenus.ts). The view may
+// `navigate` with a `route`, as a pane does (Git's finish card opens the end dialog through the
+// shell key `end`); its `path` and `query` are a tab's alone and are ignored.
 
 import type { Card } from "@bindings/Card";
 import { cx } from "../lib/native";
@@ -9,6 +11,7 @@ import { Match, Show, Switch } from "solid-js";
 import { unwrap } from "solid-js/store";
 import { cardViewOf, usePlugins } from "../../state/plugins";
 import { RemoteView } from "../plugins/RemoteView";
+import { goToRoute } from "../plugins/viewHelpers";
 import { REQ, REQ_TITLE } from "./look";
 import { LinkedText } from "../links/LinkedText";
 import { BADGE_CORE, BADGE_PLUG, PLUG_ICO } from "../look";
@@ -56,6 +59,7 @@ export function PluginCardView(props: { card: Card; workspace: string }) {
                   kind: props.card.kind,
                   data: structuredClone(unwrap(props.card.data) ?? null),
                 }}
+                onNavigate={goToRoute}
                 label={props.card.fallback || `${props.card.kind} card`}
                 pending={fallback()}
                 failed={fallback()}

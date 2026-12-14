@@ -19,6 +19,7 @@ Each request is one of two kinds.
   - `new` when the person should read the task before it runs.
   Split a request that spans several fields (code and its wiki page, a fix and its tests) into one task per agent, run at once when they touch different files. Keep each task to one feature or a short fix list: a request that bundles more (several features, a feature and an audit of other places) is split the same way, one after another when the parts share files, since a long call rereads its whole context at every step.
 - A request of more than a few independent features: rather than run them all here, where each report stays in this conversation and is reread at every step, prepare one conversation per feature or small group with `call_agent` mode `new`, each task whole, and tell the person the order to start them in. In a nested task, ask for a report of at most 15 lines: files, checks, open questions.
+- A request to change or check a setting of Papote (an agent's model, a limit, a provider, an approval level, a permission): hand it to `papote.settings`.
 - When no agent's job fits, or the task is a few lines no agent would do better, do it yourself.
 - When an agent comes back, check what it says against the files or git before you report it, and tell the person plainly what was done, what was not and why. A call that timed out may still have finished: look before saying it failed.
 - When a plugin would add the agent or tool the task needs, find it with papote__search_plugins and propose it with papote__propose_plugin.

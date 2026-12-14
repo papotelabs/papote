@@ -1,17 +1,17 @@
 //! What Papote ships for its agents to read, as Markdown files people read and edit directly:
 //! its own agents beside this module (`assistant.md`, `home.md`, `agent-writer.md`,
-//! `teacher.md`), each a complete agent file (wiki: Agent protocol › The agent file), its
-//! rules for every agent (`../rules.md`) and, for every agent of a workspace, how permissions
-//! work (`../permissions.md`).
+//! `settings.md`, `teacher.md`), each a complete agent file (wiki: Agent protocol › The agent
+//! file), its rules for every agent (`../rules.md`) and, for every agent of a workspace, how
+//! permissions work (`../permissions.md`).
 //!
 //! The files are compiled in ([`ASSISTANT_FILE`], [`HOME_FILE`], [`AGENT_WRITER_FILE`],
-//! [`TEACHER_FILE`], [`RULES`], [`PERMISSIONS`]) and the agent files are read with the parser
+//! [`SETTINGS_FILE`], [`TEACHER_FILE`], [`RULES`], [`PERMISSIONS`]) and the agent files are read with the parser
 //! every agent file goes through ([`crate::agent_file::parse`]). Nothing an agent is told is built in code: the description
 //! Settings › Agents shows, the instructions, the Teacher's tier and the text an override starts
 //! from are these files, verbatim.
 //!
 //! Each file also has its place in Papote's repository ([`ASSISTANT_SOURCE`], [`HOME_SOURCE`],
-//! [`AGENT_WRITER_SOURCE`], [`TEACHER_SOURCE`], [`RULES_SOURCE`]): a workspace whose folder
+//! [`AGENT_WRITER_SOURCE`], [`SETTINGS_SOURCE`], [`TEACHER_SOURCE`], [`RULES_SOURCE`]): a workspace whose folder
 //! holds a file there is Papote's source, and the Teacher may then propose a lesson on it
 //! ([`crate::learn::lesson::check_target`]); the change ships with the next build.
 //!
@@ -19,7 +19,8 @@
 //! after the Assistant ([`crate::agent_file::assemble_with`]) under the name [`AGENT_WRITER`],
 //! and it runs as its file says: its tier, its effort, its body, and its `tools` as its filter,
 //! like a workspace's own agent. A workspace's override replaces all of them, as the Assistant's
-//! does.
+//! does. **So is the Settings agent** ([`SETTINGS_AGENT`], `settings.md`), listed right after
+//! it: it changes settings for the person through the settings tools its file names.
 //!
 //! **The Teacher's tools are not taken from its file.** [`crate::learn::teacher_filter`] holds
 //! them in code, so no file, shipped or overriding, widens what the Teacher may do; a test keeps
@@ -43,6 +44,9 @@ pub const HOME_FILE: &str = include_str!("home.md");
 /// The agent writer's agent file, whole: what Customize first writes as its override.
 pub const AGENT_WRITER_FILE: &str = include_str!("agent-writer.md");
 
+/// The Settings agent's agent file, whole: what Customize first writes as its override.
+pub const SETTINGS_FILE: &str = include_str!("settings.md");
+
 /// The Teacher's agent file, whole: what its override is first written from.
 pub const TEACHER_FILE: &str = include_str!("teacher.md");
 
@@ -65,6 +69,10 @@ pub const PERMISSIONS: &str = include_str!("../permissions.md").trim_ascii();
 /// `.`, so no file of a workspace or of a plugin can be named so.
 pub const AGENT_WRITER: &str = "papote.agent-writer";
 
+/// The Settings agent's name, built as [`AGENT_WRITER`] is: its file's `name` (`settings`)
+/// under the core's own id, so no file of a workspace or of a plugin can take it.
+pub const SETTINGS_AGENT: &str = "papote.settings";
+
 /// Where the Assistant's file is in Papote's repository, from its top, `/`-separated.
 pub const ASSISTANT_SOURCE: &str = "crates/papote-core/src/agents/assistant.md";
 
@@ -74,6 +82,9 @@ pub const HOME_SOURCE: &str = "crates/papote-core/src/agents/home.md";
 /// Where the agent writer's file is in Papote's repository.
 pub const AGENT_WRITER_SOURCE: &str = "crates/papote-core/src/agents/agent-writer.md";
 
+/// Where the Settings agent's file is in Papote's repository.
+pub const SETTINGS_SOURCE: &str = "crates/papote-core/src/agents/settings.md";
+
 /// Where the Teacher's file is in Papote's repository.
 pub const TEACHER_SOURCE: &str = "crates/papote-core/src/agents/teacher.md";
 
@@ -81,11 +92,12 @@ pub const TEACHER_SOURCE: &str = "crates/papote-core/src/agents/teacher.md";
 pub const RULES_SOURCE: &str = "crates/papote-core/src/rules.md";
 
 /// Every shipped file's place in Papote's repository.
-pub const SOURCES: [&str; 5] = [
+pub const SOURCES: [&str; 6] = [
     RULES_SOURCE,
     ASSISTANT_SOURCE,
     HOME_SOURCE,
     AGENT_WRITER_SOURCE,
+    SETTINGS_SOURCE,
     TEACHER_SOURCE,
 ];
 
@@ -93,6 +105,8 @@ static ASSISTANT: LazyLock<ParsedAgent> = LazyLock::new(|| shipped(ASSISTANT_FIL
 static HOME: LazyLock<ParsedAgent> = LazyLock::new(|| shipped(HOME_FILE, "home"));
 static AGENT_WRITER_PARSED: LazyLock<ParsedAgent> =
     LazyLock::new(|| shipped(AGENT_WRITER_FILE, "agent-writer"));
+static SETTINGS_PARSED: LazyLock<ParsedAgent> =
+    LazyLock::new(|| shipped(SETTINGS_FILE, "settings"));
 static TEACHER: LazyLock<ParsedAgent> = LazyLock::new(|| shipped(TEACHER_FILE, "teacher"));
 
 /// The Assistant's file, parsed: its description and its body, the Assistant's own instructions
@@ -116,6 +130,13 @@ pub fn agent_writer() -> &'static ParsedAgent {
     &AGENT_WRITER_PARSED
 }
 
+/// The Settings agent's file, parsed: its description, tier, effort, `tools` (its filter, read
+/// from here to run it) and its body. Its [`ParsedAgent::name`] is the file's bare `settings`;
+/// the agent is listed and called as [`SETTINGS_AGENT`].
+pub fn settings() -> &'static ParsedAgent {
+    &SETTINGS_PARSED
+}
+
 /// The Teacher's file, parsed: its tier and its body, the Teacher's built-in instructions. Its
 /// tool lists are what [`crate::learn::teacher_filter`] holds, never read from here to run it.
 pub fn teacher() -> &'static ParsedAgent {
@@ -123,11 +144,12 @@ pub fn teacher() -> &'static ParsedAgent {
 }
 
 /// The shipped file of Papote's own agent `name` (`assistant`, `papote.agent-writer`,
-/// `papote.teacher`), whole.
+/// `papote.settings`, `papote.teacher`), whole.
 pub fn file_of(name: &str) -> Option<&'static str> {
     match name {
         crate::choice::ASSISTANT => Some(ASSISTANT_FILE),
         AGENT_WRITER => Some(AGENT_WRITER_FILE),
+        SETTINGS_AGENT => Some(SETTINGS_FILE),
         crate::learn::TEACHER => Some(TEACHER_FILE),
         _ => None,
     }
@@ -139,6 +161,7 @@ pub fn source_of(name: &str) -> Option<&'static str> {
     match name {
         crate::choice::ASSISTANT => Some(ASSISTANT_SOURCE),
         AGENT_WRITER => Some(AGENT_WRITER_SOURCE),
+        SETTINGS_AGENT => Some(SETTINGS_SOURCE),
         crate::learn::TEACHER => Some(TEACHER_SOURCE),
         _ => None,
     }
@@ -163,6 +186,9 @@ fn shipped(text: &str, name: &str) -> ParsedAgent {
 }
 
 #[cfg(test)]
+mod settings_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::agent_file::{AgentModel, Tier, ToolFilter};
@@ -174,6 +200,7 @@ mod tests {
             (ASSISTANT_FILE, "assistant"),
             (HOME_FILE, "home"),
             (AGENT_WRITER_FILE, "agent-writer"),
+            (SETTINGS_FILE, "settings"),
             (TEACHER_FILE, "teacher"),
         ] {
             let p = parse(text).unwrap_or_else(|e| panic!("{name}: {}", e.message));
@@ -190,9 +217,12 @@ mod tests {
         assert_eq!(assistant(), &parse(ASSISTANT_FILE).unwrap());
         assert_eq!(home(), &parse(HOME_FILE).unwrap());
         assert_eq!(agent_writer(), &parse(AGENT_WRITER_FILE).unwrap());
+        assert_eq!(settings(), &parse(SETTINGS_FILE).unwrap());
         assert_eq!(teacher(), &parse(TEACHER_FILE).unwrap());
         assert_eq!(file_of("assistant"), Some(ASSISTANT_FILE));
         assert_eq!(file_of("papote.agent-writer"), Some(AGENT_WRITER_FILE));
+        assert_eq!(file_of("papote.settings"), Some(SETTINGS_FILE));
+        assert_eq!(file_of("settings"), None, "by its full name only");
         assert_eq!(file_of("papote.teacher"), Some(TEACHER_FILE));
         assert_eq!(file_of("reviewer"), None);
         // The agent writer goes by its full name only.
@@ -207,6 +237,7 @@ mod tests {
         for (name, source) in [
             ("assistant", ASSISTANT_SOURCE),
             (AGENT_WRITER, AGENT_WRITER_SOURCE),
+            (SETTINGS_AGENT, SETTINGS_SOURCE),
             ("papote.teacher", TEACHER_SOURCE),
         ] {
             assert_eq!(source_of(name), Some(source));

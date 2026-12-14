@@ -50,6 +50,11 @@ pub(super) fn papotes_source() -> (World, Arc<Disk>) {
     put(&disk, ASSISTANT_SOURCE, ASSISTANT_FILE);
     put(&disk, HOME_SOURCE, HOME_FILE);
     put(&disk, AGENT_WRITER_SOURCE, AGENT_WRITER_FILE);
+    put(
+        &disk,
+        crate::agents::SETTINGS_SOURCE,
+        crate::agents::SETTINGS_FILE,
+    );
     put(&disk, TEACHER_SOURCE, TEACHER_FILE);
     (w, disk)
 }

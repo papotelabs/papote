@@ -43,7 +43,7 @@ const DF = { id: "dice-faces", name: "Dice faces" };
 
 describe("a -32001 for a removed command output", () => {
   it("says it was removed and where the retention is set", () => {
-    const text = "This output was removed: saved command outputs are kept for a limited time, see Settings › This workspace › Commands.";
+    const text = "This output was removed: saved command outputs are kept for a limited time, see Settings › Workspace › Limits › Commands.";
     expect(notFoundText("output-removed", ctx("add"))).toBe(text);
     expect(changeErrorText(fail(codes.notFound, { reason: "output-removed" }), ctx("add"))).toBe(text);
   });

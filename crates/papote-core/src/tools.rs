@@ -8,6 +8,10 @@ use crate::add_plugin_source::{
     ADD_PLUGIN_SOURCE, ADD_PLUGIN_SOURCE_DESCRIPTION, RELOAD_PLUGIN_SOURCE,
     RELOAD_PLUGIN_SOURCE_DESCRIPTION, add_plugin_source_schema, reload_plugin_source_schema,
 };
+use crate::agent_defaults_tool::{
+    GET_AGENT_DEFAULTS, GET_AGENT_DEFAULTS_DESCRIPTION, SET_AGENT_DEFAULTS,
+    SET_AGENT_DEFAULTS_DESCRIPTION, get_agent_defaults_schema, set_agent_defaults_schema,
+};
 use crate::agents_tool::{LIST_AGENTS, LIST_AGENTS_DESCRIPTION, list_agents_schema};
 use crate::ask::{ASK, ASK_DESCRIPTION, ask_schema};
 use crate::call_agent::{CALL_AGENT, CALL_AGENT_DESCRIPTION, call_agent_schema};
@@ -19,6 +23,10 @@ use crate::delete_workspace::{
     DELETE_WORKSPACE, DELETE_WORKSPACE_DESCRIPTION, delete_workspace_schema,
 };
 use crate::find_place::{FIND_PLACE, FIND_PLACE_DESCRIPTION, find_place_schema};
+use crate::global_settings_tool::{
+    GET_GLOBAL_SETTINGS, GET_GLOBAL_SETTINGS_DESCRIPTION, SET_GLOBAL_SETTINGS,
+    SET_GLOBAL_SETTINGS_DESCRIPTION, get_global_settings_schema, set_global_settings_schema,
+};
 use crate::housekeeping::{
     CLOSE, CLOSE_DESCRIPTION, GUIDE, GUIDE_DESCRIPTION, RENAME, RENAME_DESCRIPTION, TAG,
     TAG_DESCRIPTION, close_schema, guide_schema, rename_schema, tag_schema,
@@ -37,6 +45,10 @@ use crate::request_restart::{
 use crate::request_tool::{REQUEST_TOOL, REQUEST_TOOL_DESCRIPTION, request_tool_schema};
 use crate::restart_plugin::{RESTART_PLUGIN, RESTART_PLUGIN_DESCRIPTION, restart_plugin_schema};
 use crate::search_plugins::{SEARCH_PLUGINS, SEARCH_PLUGINS_DESCRIPTION, search_plugins_schema};
+use crate::security_settings_tool::{
+    GET_SECURITY_SETTINGS, GET_SECURITY_SETTINGS_DESCRIPTION, SET_SECURITY_SETTINGS,
+    SET_SECURITY_SETTINGS_DESCRIPTION, get_security_settings_schema, set_security_settings_schema,
+};
 use crate::settings_tool::{
     GET_SETTINGS, GET_SETTINGS_DESCRIPTION, SET_SETTINGS, SET_SETTINGS_DESCRIPTION,
     get_settings_schema, set_settings_schema,
@@ -117,6 +129,36 @@ pub fn core_tools() -> Vec<ToolSpec> {
             set_settings_schema(),
         ),
         tool(
+            GET_AGENT_DEFAULTS,
+            GET_AGENT_DEFAULTS_DESCRIPTION,
+            get_agent_defaults_schema(),
+        ),
+        tool(
+            SET_AGENT_DEFAULTS,
+            SET_AGENT_DEFAULTS_DESCRIPTION,
+            set_agent_defaults_schema(),
+        ),
+        tool(
+            GET_GLOBAL_SETTINGS,
+            GET_GLOBAL_SETTINGS_DESCRIPTION,
+            get_global_settings_schema(),
+        ),
+        tool(
+            SET_GLOBAL_SETTINGS,
+            SET_GLOBAL_SETTINGS_DESCRIPTION,
+            set_global_settings_schema(),
+        ),
+        tool(
+            GET_SECURITY_SETTINGS,
+            GET_SECURITY_SETTINGS_DESCRIPTION,
+            get_security_settings_schema(),
+        ),
+        tool(
+            SET_SECURITY_SETTINGS,
+            SET_SECURITY_SETTINGS_DESCRIPTION,
+            set_security_settings_schema(),
+        ),
+        tool(
             LIST_PERMISSIONS,
             LIST_PERMISSIONS_DESCRIPTION,
             list_permissions_schema(),
@@ -157,9 +199,12 @@ pub fn request_restart_tool() -> ToolSpec {
 }
 
 /// The core's tools that need a workspace, so are not offered to a conversation outside any:
-/// secrets belong to a plugin or a workspace, there is no other agent to call, no plugin
+/// secrets belong to a plugin or a workspace, there is no other agent to call (nor any whose
+/// defaults to set: they are a workspace's), no plugin
 /// guide, the add-plugin and link-mcp cards add to a workspace, a plugin source is added
 /// from, or read again in, a workspace's folder, and a plugin's process runs in a workspace.
+/// The security settings tools read and change a workspace's own part too (its changes of a
+/// level, Papote's permissions in it), so they are a workspace's as well.
 pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     SHOW_SECRET,
     CALL_AGENT,
@@ -172,6 +217,10 @@ pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     LINK_MCP,
     GET_SETTINGS,
     SET_SETTINGS,
+    GET_AGENT_DEFAULTS,
+    SET_AGENT_DEFAULTS,
+    GET_SECURITY_SETTINGS,
+    SET_SECURITY_SETTINGS,
     LIST_PERMISSIONS,
     REQUEST_PERMISSION,
     REQUEST_TOOL,
@@ -194,8 +243,13 @@ pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
 
 /// The core's tools offered only where the agent's file or the conversation names them, never
 /// through a glob (`papote.*`, or no `tools` at all): reading another conversation is the
-/// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`).
-pub const BY_NAME_ONLY: &[&str] = &[crate::learn::READ_CONVERSATION];
+/// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`), and so
+/// is sending a message into one ([`crate::send_message`]). A called agent has one only when
+/// its caller has it too ([`crate::agent_file::ToolFilter::names`]).
+pub const BY_NAME_ONLY: &[&str] = &[
+    crate::learn::READ_CONVERSATION,
+    crate::send_message::SEND_MESSAGE,
+];
 
 /// The core's tools an agent is offered wherever it may call `papote.propose_plugin`
 /// ([`offered_to`]).
@@ -244,6 +298,8 @@ mod tests {
                 "papote__tag",
                 "papote__rename",
                 "papote__close",
+                "papote__get_global_settings",
+                "papote__set_global_settings",
                 "papote__create_workspace",
                 "papote__delete_workspace"
             ]
@@ -251,8 +307,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            24,
-            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, the two settings tools, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            30,
+            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);
@@ -267,6 +323,6 @@ mod tests {
             assert!(!inside.contains(&wire_name(name)), "{name}");
         }
         // Every core tool is offered on one side or the other.
-        assert_eq!(inside.len() + outside.len(), core_tools().len() + 9);
+        assert_eq!(inside.len() + outside.len(), core_tools().len() + 11);
     }
 }

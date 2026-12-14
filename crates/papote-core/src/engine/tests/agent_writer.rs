@@ -7,7 +7,7 @@ use super::agents::{start_with, tool, with_agents};
 use super::confirm_notify::result_of;
 use super::learn::setup;
 use super::{World, world};
-use crate::agent_file::{AgentOrigin, Tier, agent_writer_agent};
+use crate::agent_file::{AgentOrigin, Tier, agent_writer_agent, settings_agent};
 use crate::agents::{AGENT_WRITER, AGENT_WRITER_FILE, agent_writer};
 use crate::card::{CardBody, TurnFailedReason};
 use crate::choice::{ApprovalMode, ChoicePatch, Effort};
@@ -64,7 +64,11 @@ fn every_workspace_lists_it_second_and_home_offers_the_assistant_alone() {
     let w = world();
     let snapshot = block_on(w.engine.agents_snapshot(&w.slug)).unwrap();
     let names: Vec<&str> = snapshot.agents.iter().map(|a| a.name.as_str()).collect();
-    assert_eq!(names, ["assistant", "papote.agent-writer"]);
+    assert_eq!(
+        names,
+        ["assistant", "papote.agent-writer", "papote.settings"]
+    );
+    assert_eq!(snapshot.agents[2], settings_agent().entry);
     let entry = &snapshot.agents[1];
     assert_eq!(entry, &agent_writer_agent().entry);
     assert_eq!(entry.origin, AgentOrigin::Papote);
@@ -81,11 +85,17 @@ fn every_workspace_lists_it_second_and_home_offers_the_assistant_alone() {
         [
             ("assistant".to_owned(), "Assistant".to_owned()),
             ("papote.agent-writer".to_owned(), "Agent writer".to_owned()),
+            ("papote.settings".to_owned(), "Settings".to_owned()),
         ]
     );
     // Settings › Agents: its row, resolved through its file.
     let rows = block_on(w.engine.agent_defaults(&w.slug)).unwrap();
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        (rows[2].name.as_str(), rows[2].label.as_str()),
+        ("papote.settings", "Settings")
+    );
+    assert_eq!(rows[2].resolved.effort, Some(Effort::Low));
     assert_eq!(
         (rows[1].name.as_str(), rows[1].label.as_str()),
         ("papote.agent-writer", "Agent writer")

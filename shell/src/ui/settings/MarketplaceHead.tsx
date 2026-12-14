@@ -9,8 +9,10 @@ import type { Workspace } from "@bindings/Workspace";
 import { Show } from "solid-js";
 import { mx } from "../../state/marketStrings";
 import { followLink, marketplaceHref } from "../../state/router";
-import { BADGE_NON, PAGE_HEAD, PAGE_TITLE } from "./look";
+import { PAGE_HEAD, PAGE_TITLE } from "./look";
 import { TOOL_LINK } from "../dock/look";
+import { ScopeBadge } from "./SettingsHead";
+import { pageLabel } from "./settingsViewStrings";
 import { WorkspaceScope } from "./WorkspaceScope";
 
 export function MarketplaceHead(props: { workspace: Workspace; added: boolean; query: string | null }) {
@@ -27,8 +29,8 @@ export function MarketplaceHead(props: { workspace: Workspace; added: boolean; q
         fallback={
           <>
             <div class={PAGE_TITLE}>
-              <h1>{mx("head.title")}</h1>
-              <span class={BADGE_NON} title={mx("head.scopeTitle")}>{mx("head.scope")}</span>
+              <h1>{pageLabel("plugins/marketplace")}</h1>
+              <ScopeBadge scope="all" title={mx("head.scopeTitle")} />
             </div>
             <p>
               {mx("head.intro")}{" "}
@@ -39,6 +41,7 @@ export function MarketplaceHead(props: { workspace: Workspace; added: boolean; q
       >
         <div class={PAGE_TITLE}>
           <h1>{mx("head.addedTitle")}</h1>
+          <ScopeBadge scope="workspace" workspace={props.workspace.name} />
           <WorkspaceScope workspace={props.workspace} />
         </div>
         <p>

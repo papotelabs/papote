@@ -18,7 +18,7 @@ import { PluginStatusItems } from "../plugins/StatusItems";
 import { currentSearch, followLink, navigate, pluginSettingsHref, route, settingsHref, workspaceHref } from "../../state/router";
 import { keepConversation } from "../../state/links";
 import { workspaceReturnHref } from "../../state/placeMemory";
-import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
+import { DEFAULT_PAGE } from "../../state/settingsCategories";
 import { updatesOn } from "../../state/experimental";
 import { updates } from "../../state/updateClient";
 import { gearUpdate } from "../../state/updates";
@@ -93,8 +93,8 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
     const ws = props.workspace?.slug ?? null;
     const plugin = tabPlugin();
     let href: string;
-    if (update()) href = settingsHref("general", ws);
-    else href = plugin !== null ? pluginSettingsHref(plugin, ws) : settingsHref(DEFAULT_CATEGORY, ws);
+    if (update()) href = settingsHref("papote/updates", ws);
+    else href = plugin !== null ? pluginSettingsHref(plugin, ws) : settingsHref(DEFAULT_PAGE, ws);
     return ws === null ? href : keepConversation(href, currentSearch());
   };
   const gearLabel = () => {

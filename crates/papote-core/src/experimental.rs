@@ -39,6 +39,35 @@ pub enum ExperimentalFlag {
     /// Plugins whose manifest says `"experimental": true`: the Marketplace lists them, marked,
     /// only while this is on. A plugin already added to a workspace stays added and runs.
     ExperimentalPlugins,
+    /// MCP servers: the links to outside MCP servers (Settings › MCP servers, `mcp.*`,
+    /// `papote.link_mcp`, the tools lent as `<id>__<tool>`). While off the links stay saved,
+    /// but none is connected to, none lends a tool, and none can be made or changed.
+    McpServers,
+}
+
+impl ExperimentalFlag {
+    /// Every flag, in the order Settings › Experimental lists them.
+    pub const ALL: [ExperimentalFlag; 4] = [
+        ExperimentalFlag::RemoteMarketplace,
+        ExperimentalFlag::Updates,
+        ExperimentalFlag::ExperimentalPlugins,
+        ExperimentalFlag::McpServers,
+    ];
+
+    /// Its wire name (`mcpServers`), also its field in [`ExperimentalFlags`].
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ExperimentalFlag::RemoteMarketplace => "remoteMarketplace",
+            ExperimentalFlag::Updates => "updates",
+            ExperimentalFlag::ExperimentalPlugins => "experimentalPlugins",
+            ExperimentalFlag::McpServers => "mcpServers",
+        }
+    }
+
+    /// The flag named `name` (`mcpServers`); `None` for another word.
+    pub fn parse(name: &str) -> Option<ExperimentalFlag> {
+        Self::ALL.into_iter().find(|f| f.as_str() == name)
+    }
 }
 
 /// Every flag, as stored, as `experimental.get` answers and as `experimental.changed` carries.
@@ -56,6 +85,9 @@ pub struct ExperimentalFlags {
     /// [`ExperimentalFlag::ExperimentalPlugins`]. Optional in TypeScript, absent reading as off.
     #[ts(as = "Option<bool>", optional)]
     pub experimental_plugins: bool,
+    /// [`ExperimentalFlag::McpServers`]. Optional in TypeScript, absent reading as off.
+    #[ts(as = "Option<bool>", optional)]
+    pub mcp_servers: bool,
 }
 
 impl Default for ExperimentalFlags {
@@ -65,6 +97,7 @@ impl Default for ExperimentalFlags {
             remote_marketplace: false,
             updates: true,
             experimental_plugins: false,
+            mcp_servers: false,
         }
     }
 }
@@ -75,6 +108,7 @@ impl ExperimentalFlags {
         remote_marketplace: true,
         updates: true,
         experimental_plugins: true,
+        mcp_servers: true,
     };
 
     /// Whether `flag` is on.
@@ -83,6 +117,7 @@ impl ExperimentalFlags {
             ExperimentalFlag::RemoteMarketplace => self.remote_marketplace,
             ExperimentalFlag::Updates => self.updates,
             ExperimentalFlag::ExperimentalPlugins => self.experimental_plugins,
+            ExperimentalFlag::McpServers => self.mcp_servers,
         }
     }
 
@@ -92,6 +127,7 @@ impl ExperimentalFlags {
             ExperimentalFlag::RemoteMarketplace => self.remote_marketplace = enabled,
             ExperimentalFlag::Updates => self.updates = enabled,
             ExperimentalFlag::ExperimentalPlugins => self.experimental_plugins = enabled,
+            ExperimentalFlag::McpServers => self.mcp_servers = enabled,
         }
         self
     }
@@ -110,7 +146,8 @@ pub trait FlagSource: Send + Sync {
     fn flags(&self) -> ExperimentalFlags;
 }
 
-/// Fixed flags: the engine's default (the defaults, so experimental plugins off) and tests.
+/// Fixed flags: the engine's default (the defaults, so experimental plugins and MCP servers
+/// off) and tests.
 impl FlagSource for ExperimentalFlags {
     fn flags(&self) -> ExperimentalFlags {
         *self
@@ -126,7 +163,7 @@ pub fn parse(text: &str) -> Result<ExperimentalFlags, String> {
 
 /// The file's text for `flags`.
 pub fn to_text(flags: ExperimentalFlags) -> String {
-    // Two bools always serialize; the fallback is never taken.
+    // Bools always serialize; the fallback is never taken.
     serde_json::to_string_pretty(&flags).unwrap_or_else(|_| "{}".into())
 }
 
@@ -138,6 +175,7 @@ mod tests {
     fn only_updates_is_on_by_default() {
         let flags = ExperimentalFlags::default();
         assert!(flags.updates && !flags.remote_marketplace && !flags.experimental_plugins);
+        assert!(!flags.mcp_servers);
         assert_eq!(parse("{}"), Ok(flags));
     }
 
@@ -169,12 +207,23 @@ mod tests {
         let text = serde_json::to_string(&ExperimentalFlags::ALL_ON).unwrap();
         assert_eq!(
             text,
-            r#"{"remoteMarketplace":true,"updates":true,"experimentalPlugins":true}"#
+            r#"{"remoteMarketplace":true,"updates":true,"experimentalPlugins":true,"mcpServers":true}"#
         );
+        let flag: ExperimentalFlag = serde_json::from_str("\"mcpServers\"").unwrap();
+        assert_eq!(flag, ExperimentalFlag::McpServers);
+        let on = ExperimentalFlags::default().with(flag, true);
+        assert!(on.mcp_servers && on.get(flag));
+        assert_eq!(parse(&to_text(on)), Ok(on));
         let flag: ExperimentalFlag = serde_json::from_str("\"experimentalPlugins\"").unwrap();
         assert_eq!(flag, ExperimentalFlag::ExperimentalPlugins);
         let flag: ExperimentalFlag = serde_json::from_str("\"remoteMarketplace\"").unwrap();
         assert_eq!(flag, ExperimentalFlag::RemoteMarketplace);
+        // The names written by hand are serde's, and every flag has one.
+        for flag in ExperimentalFlag::ALL {
+            assert_eq!(serde_json::to_value(flag).unwrap(), flag.as_str());
+            assert_eq!(ExperimentalFlag::parse(flag.as_str()), Some(flag));
+        }
+        assert_eq!(ExperimentalFlag::parse("teleport"), None);
     }
 
     #[test]

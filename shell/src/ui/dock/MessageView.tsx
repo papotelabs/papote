@@ -19,6 +19,7 @@ import { ToolGroup, type ToolsView } from "./ToolGroup";
 import { DoneTail, TurnHead, WaitLine, type TurnView } from "./TurnLines";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
+import { shownText } from "../lib/shownText";
 import { copyText } from "../lib/textMenu";
 import { conversationLink, messageEntries } from "./dockMenus";
 import { tt } from "../../state/turnStrings";
@@ -28,7 +29,8 @@ function messageMenu(el: HTMLElement, message: () => Message): void {
   contextMenu(el, () => {
     const m = message();
     const markdown = m.blocks.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n\n");
-    const text = Array.from(el.querySelectorAll<HTMLElement>("[data-message-text]"), (p) => p.innerText).join("\n\n");
+    // Without the controls drawn among the text (a code block's copy button and its "Copied").
+    const text = Array.from(el.querySelectorAll<HTMLElement>("[data-message-text]"), shownText).join("\n\n");
     const link = conversationLink(location.origin, m.conversationId, m.id);
     return messageEntries({ text, markdown, link }, (t) => { void copyText(t); });
   });

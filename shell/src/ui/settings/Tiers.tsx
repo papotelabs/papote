@@ -1,9 +1,10 @@
-// The Tiers card of Settings › Providers & models (wiki: Providers, Tiers): per provider offered,
-// one row per tier (Fast, Balanced, Best) with a select of the provider's models, Papote's default
-// as the first option ("Default: Sonnet 5.5": choosing it clears the person's own choice), and a
-// note saying whose choice runs, or which tier stands in for an unmapped one. A change is saved at
-// once (`providers.setTier`); the Agents page is told. The card reads again when the provider list
-// does (Detect, a new default). The mockup does not draw this card; this build departs from none.
+// Settings › Agents & models › Model tiers (`/settings/agents/model-tiers`; wiki: Providers, Tiers):
+// the page, and its Tiers card: per provider offered, one row per tier (Fast, Balanced, Best) with a
+// select of the provider's models, Papote's default as the first option ("Default: Sonnet 5.5":
+// choosing it clears the person's own choice), and a note saying whose choice runs, or which tier
+// stands in for an unmapped one. A change is saved at once (`providers.setTier`); the Agent defaults
+// page is told. The card reads the tiers when it opens and on each reconnection, so it shows what a
+// Detect on the Providers page changed. The mockup does not draw this card; this build departs from none.
 
 import type { ProviderTiers } from "@bindings/ProviderTiers";
 import type { Tier } from "@bindings/Tier";
@@ -15,13 +16,26 @@ import { pt } from "../../state/providerStrings";
 import { createTiersPage, savedIsGone, tierChoices, tierErrorLine, tierName, tierNote, tiersChanged } from "../../state/tiers";
 import { Button, Select } from "../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
-import { CARD, TV_ERR, TV_NAME, TV_NOTE, TV_NOTE_BAD, TV_PROVIDER, TV_ROW, TV_TIER } from "./look";
+import { CARD, SETTINGS_MAIN, TV_ERR, TV_NAME, TV_NOTE, TV_NOTE_BAD, TV_PROVIDER, TV_ROW, TV_TIER } from "./look";
+import { SettingsHead } from "./SettingsHead";
+import { pageLabel, sv } from "./settingsViewStrings";
+
+/** The page: for this computer, every workspace (the snapshot Settings passes only picks the frame). */
+export function ModelTiers() {
+  return (
+    <div class={SETTINGS_MAIN} data-settings-page="model-tiers">
+      <SettingsHead title={pageLabel("agents/model-tiers")} scope="all" scopeTitle={pt("page.scopeTitle")} lead={sv("lead.agents/model-tiers")} />
+      <Tiers stamp={null} />
+    </div>
+  );
+}
 
 export function Tiers(props: {
   /**
-   * The providers offered, as a key; null until the list is read. The tiers are read at mount and
-   * on each reconnection; afterwards only a change of the list (Detect, a new default) reads them
-   * again: its first reading is no change, so the tiers are not asked for twice.
+   * The providers offered, as a key, for a page that also lists them; null on a page that does
+   * not. The tiers are read at mount and on each reconnection; afterwards only a change of the
+   * list (Detect, a new default) reads them again: its first reading is no change, so the tiers
+   * are not asked for twice.
    */
   stamp: string | null;
 }) {

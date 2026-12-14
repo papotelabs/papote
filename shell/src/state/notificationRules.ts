@@ -3,8 +3,13 @@
 // Papote is in front, which conversation is on screen) is given, so the rules are tested alone.
 //
 // - The bell always gets it (state/bell.ts); nothing here changes that.
+// - A conversation is on screen only while it is open and Papote is in front (its window visible
+//   and focused) and has stayed there a moment (`SEEN_AFTER_FRONT_MS`, state/notifications.ts: a
+//   desktop notification's click brings the window in front before it opens its own conversation).
+//   Open behind another program, it is not: the person is not looking at it.
 // - Already read, nothing. The conversation on screen: nothing, and it is marked read at once.
-// - A conversation seen (opened, or on screen when Papote's window shows again, or when the bell's
+//   Open while Papote is not in front: as any other entry, and it stays unread.
+// - A conversation seen (opened, or on screen when Papote comes in front again, or when the bell's
 //   list loads): every unread entry about it is marked read, the folded earlier ones too (seenToMark).
 // - The workspace's level: Bell only stops everything; Only when it needs me lets `needs-you` alone.
 // - Do not disturb stops toasts, sounds and desktop notifications; with "Let needs you through" a
@@ -19,7 +24,7 @@ export interface Moment {
   now: number;
   /** Papote's window is visible and has the focus. */
   front: boolean;
-  /** The conversation open in a visible window; null when none. */
+  /** The conversation open in this window; null when none, or not looked at yet. On screen only while `front`. */
   onScreen: string | null;
 }
 
@@ -29,7 +34,7 @@ export interface Reaction {
   toastMs: number | null;
   sound: SoundName | null;
   desktop: boolean;
-  /** Marked read at once: it is about the conversation on screen. */
+  /** Marked read at once: it is about the conversation on screen (open, and Papote in front). */
   markRead: boolean;
 }
 
@@ -50,7 +55,7 @@ export function toastMsOf(kind: NotificationParams["kind"], prefs: Pick<Notifica
 
 export function reactionTo(n: NotificationParams, prefs: NotificationPrefs, m: Moment): Reaction {
   if (n.read) return NOTHING;
-  if (n.conversation !== undefined && n.conversation === m.onScreen) return { ...NOTHING, markRead: true };
+  if (m.front && n.conversation !== undefined && n.conversation === m.onScreen) return { ...NOTHING, markRead: true };
   const mode = n.workspace === undefined ? "everything" : (prefs.workspaces[n.workspace] ?? "everything");
   if (mode === "bell-only" || (mode === "needs-me" && n.kind !== "needs-you")) return NOTHING;
   const k = prefs.kinds[n.kind];
@@ -68,9 +73,10 @@ export function reactionTo(n: NotificationParams, prefs: NotificationPrefs, m: M
 }
 
 /**
- * The entries to mark read because their conversation is on screen in a visible window: the unread
- * ones about it, less those already asked for while it stays there (a refused mark is not sent
- * again and again). Only the entries the bell holds: older pages are the server's.
+ * The entries to mark read because their conversation is on screen (open, and Papote in front;
+ * `onScreen` is null otherwise): the unread ones about it, less those already asked for while it
+ * stays there (a refused mark is not sent again and again). Only the entries the bell holds: older
+ * pages are the server's.
  */
 export function seenToMark(entries: readonly NotificationParams[], onScreen: string | null, asked: ReadonlySet<string>): string[] {
   if (onScreen === null) return [];

@@ -127,6 +127,28 @@ impl SecretService {
         SecretsSnapshot { status, set }
     }
 
+    /// The snapshot as a decision reads it, where an empty `set` must mean that no secret holds
+    /// a value: keys the store refuses as locked read as a locked store (unknown), even when
+    /// its state said open a moment before; any other failure to read them is `Err`, with the
+    /// state, since it proves nothing about what is set.
+    pub async fn names(&self) -> Result<SecretsSnapshot, (SecretStoreStatus, SecretStoreError)> {
+        let mut status = self.store.status().await;
+        match self.store.keys().await {
+            Ok(keys) => Ok(SecretsSnapshot {
+                status,
+                set: by_owner(keys),
+            }),
+            Err(SecretStoreError::Locked) => {
+                status.locked = true;
+                Ok(SecretsSnapshot {
+                    status,
+                    set: BTreeMap::new(),
+                })
+            }
+            Err(e) => Err((status, e)),
+        }
+    }
+
     /// Unlocks a `password` store.
     pub async fn unlock(
         &self,
@@ -226,11 +248,21 @@ impl SecretService {
 
     /// Removes the value of `plugin`'s declared secret `id` (nothing when it has none).
     pub async fn clear(&self, plugin: &str, id: &str) -> Result<PluginSecrets, SecretsError> {
+        self.remove_value(plugin, id).await?;
+        self.plugin_secrets(plugin).await
+    }
+
+    /// As [`SecretService::clear`], without reading the plugin's secrets back: `Ok` once the
+    /// removal is saved, told to every window and to the plugin's processes. An `Err` comes
+    /// only before the store took the change, so it always means nothing changed; a caller that
+    /// reports the outcome (`papote.set_security_settings`) cannot then call a saved removal
+    /// unchanged because a later read failed.
+    pub async fn remove_value(&self, plugin: &str, id: &str) -> Result<(), SecretsError> {
         let key = self.declared_key(plugin, id)?;
         self.store.put(&key, None).await?;
         self.changed().await;
         self.tell_plugin(plugin, id, false);
-        self.plugin_secrets(plugin).await
+        Ok(())
     }
 
     /// Tells `plugin`'s running processes that its secret `id` changed (`secret.changed`), after
@@ -264,16 +296,7 @@ impl SecretService {
 
     /// Which secrets hold a value, by plugin; empty while locked or unreadable.
     async fn set_map(&self) -> BTreeMap<String, Vec<String>> {
-        let mut set: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for key in self.store.keys().await.unwrap_or_default() {
-            set.entry(key.owner().to_owned())
-                .or_default()
-                .push(key.id().to_owned());
-        }
-        for ids in set.values_mut() {
-            ids.sort();
-        }
-        set
+        by_owner(self.store.keys().await.unwrap_or_default())
     }
 
     /// The store itself, for the links' port (`links.rs`).
@@ -323,6 +346,20 @@ impl SecretService {
             program_missing: None,
         });
     }
+}
+
+/// `keys` by owner, each owner's ids sorted.
+fn by_owner(keys: Vec<SecretKey>) -> BTreeMap<String, Vec<String>> {
+    let mut set: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for key in keys {
+        set.entry(key.owner().to_owned())
+            .or_default()
+            .push(key.id().to_owned());
+    }
+    for ids in set.values_mut() {
+        ids.sort();
+    }
+    set
 }
 
 /// A secret its plugin does not declare (any more) reads as not set, whatever the caller

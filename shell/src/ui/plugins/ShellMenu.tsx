@@ -85,7 +85,7 @@ function ShellMenu(props: { request: MenuRequest }) {
   const configure = () => {
     const workspace = props.request.workspace;
     closeShellMenu();
-    navigate(settingsHref("prepared-conversations", workspace));
+    navigate(settingsHref("workspace/prepared-conversations", workspace));
   };
   const mac = onMac();
   return (

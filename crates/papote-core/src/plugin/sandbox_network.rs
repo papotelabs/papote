@@ -16,18 +16,27 @@ pub fn network_entries(grant: &PluginGrant) -> Result<Vec<NetworkEntry>, GrantEr
     for text in &grant.permissions.network {
         // A plugin's entry never has the every-port form of the core's grant.
         check_network(text).map_err(GrantError::Network)?;
-        let mut entry = network_entry(text)?;
-        if wildcard_domain(&entry.host).is_some() {
-            entry.except = Item::parse(&format!("network:{text}"))
-                .ok()
-                .and_then(|granted| network_exceptions(&granted, grant.blocked_items()))
-                .ok_or_else(|| GrantError::Network(text.to_owned()))?;
-        }
+        let entry = guarded_entry(text, grant.blocked_items())?;
         if !network.contains(&entry) {
             network.push(entry);
         }
     }
     Ok(network)
+}
+
+/// Reads one entry as [`network_entry`] does; a `*.` entry carries the `blocked` items that
+/// win over it ([`NetworkEntry::except`]). The core's command grant goes through here too, with
+/// its own Blocked list: the proxy reads only the entries, so a host blocked under a wildcard
+/// it grants would otherwise be reached.
+pub fn guarded_entry(text: &str, blocked: &[Item]) -> Result<NetworkEntry, GrantError> {
+    let mut entry = network_entry(text)?;
+    if wildcard_domain(&entry.host).is_some() {
+        entry.except = Item::parse(&format!("network:{text}"))
+            .ok()
+            .and_then(|granted| network_exceptions(&granted, blocked))
+            .ok_or_else(|| GrantError::Network(text.to_owned()))?;
+    }
+    Ok(entry)
 }
 
 /// Reads one entry of the core's own command grant: a `permissions.network` entry, or

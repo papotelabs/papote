@@ -102,7 +102,7 @@ export function NoProviderDialog() {
 
         <div class={L.NP_ACTS}>
           <span class={L.NP_ACTS_LINK} data-np="settings">
-            <Link href={settingsHref("providers")}>{pt("np.settings")}</Link>
+            <Link href={settingsHref("agents/providers")}>{pt("np.settings")}</Link>
           </span>
           <div class={L.NP_ACTS_BUTTONS}>
             <Show

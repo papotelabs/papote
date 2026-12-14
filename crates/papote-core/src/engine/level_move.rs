@@ -105,6 +105,8 @@ impl Engine {
         from: &ApprovalMode,
         to: &ApprovalMode,
     ) -> Result<(), EngineError> {
+        // Read to write, as every writer of the agent defaults holds it.
+        let _edit = self.edit_workspace(slug).await;
         let topic = Topic::Workspace(slug.clone());
         for (agent, mut d) in self.ports.store.agent_defaults(slug).await? {
             if d.approval_mode.as_ref() == Some(from) {

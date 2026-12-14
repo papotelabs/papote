@@ -201,7 +201,7 @@ export function EditorSurface(props: SurfaceProps) {
     return presetEntries(
       presetsAt(facts),
       (item) => { void runPreset({ workspace, context: facts }, item); },
-      () => { navigate(settingsHref("prepared-conversations", workspace)); },
+      () => { navigate(settingsHref("workspace/prepared-conversations", workspace)); },
     );
   };
 

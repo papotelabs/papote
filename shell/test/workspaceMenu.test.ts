@@ -126,7 +126,7 @@ describe("the menu's places", () => {
   it("knows the workspace a page frames: its pages or its Settings frame", () => {
     expect(framedOf({ name: "workspace", slug: "dev", tab: null, path: [] }, null)).toBe("dev");
     expect(framedOf({ name: "workspace", slug: "other", tab: null, path: [] }, "dev")).toBe("other");
-    expect(framedOf({ name: "settings", category: "this-workspace", plugin: null }, "dev")).toBe("dev");
+    expect(framedOf({ name: "settings", category: "workspace", page: "folder", plugin: null }, "dev")).toBe("dev");
     expect(framedOf({ name: "home" }, "dev")).toBeNull();
   });
 });

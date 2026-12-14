@@ -37,6 +37,14 @@ describe("reactionTo", () => {
     expect(reactionTo(n(), DEFAULT_PREFS, { ...front, onScreen: "c_1" })).toEqual({ toast: false, toastMs: null, sound: null, desktop: false, markRead: true });
   });
 
+  it("the open conversation while Papote is not in front: as any other entry, and not marked read", () => {
+    const open: Moment = { ...away, onScreen: "c_1" };
+    expect(reactionTo(n(), DEFAULT_PREFS, open)).toEqual(reactionTo(n(), DEFAULT_PREFS, away));
+    expect(reactionTo(n(), DEFAULT_PREFS, open)).toEqual({ toast: true, toastMs: 8000, sound: "knock", desktop: true, markRead: false });
+    // The prefs still decide: a quiet workspace stays quiet, and nothing is marked read.
+    expect(reactionTo(n(), prefs((p) => { p.workspaces.dev = "bell-only"; }), open)).toMatchObject({ toast: false, sound: null, desktop: false, markRead: false });
+  });
+
   it("follows each workspace's level", () => {
     const bellOnly = prefs((p) => { p.workspaces.dev = "bell-only"; });
     expect(reactionTo(n(), bellOnly, away).toast).toBe(false);
@@ -86,7 +94,7 @@ describe("seenToMark", () => {
     expect(seenToMark(entries, "c_1", new Set())).toEqual(["n_3", "n_1"]);
     expect(seenToMark(entries, "c_2", new Set())).toEqual(["n_0"]);
   });
-  it("marks nothing with no conversation on screen (or the window hidden)", () => {
+  it("marks nothing with no conversation on screen (none open, or Papote not in front)", () => {
     expect(seenToMark(entries, null, new Set())).toEqual([]);
   });
   it("does not ask again for what it asked while the conversation stays on screen", () => {

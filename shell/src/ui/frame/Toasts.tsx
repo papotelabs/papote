@@ -5,8 +5,9 @@
 // staying until closed, answered or opened, or for its time with a draining bar; and a plugin
 // view's own toast, with at most one action (Undo), which goes after its time; and the shell's own
 // (the dev loop's failed rebuild, state/devLoopStart.ts), an alert that stays until closed. While the bell is
-// open the stack steps aside: it would cover the dropdown, which lists the same entries. A
-// toast's right-click menu: Dismiss | Copy text.
+// open the stack steps aside: it would cover the dropdown, which lists the same entries. A press
+// on a bell entry's toast, outside its buttons, opens what its row in the bell opens (its
+// conversation, a notice's Activity, a plugin's link). A toast's right-click menu: Dismiss | Copy text.
 
 import { For, Match, Show, Switch } from "solid-js";
 import { externalTitle } from "../../state/external";
@@ -14,17 +15,18 @@ import { cutText } from "../../state/notificationRules";
 import { hostOf } from "../../state/storePage";
 import { entryTitle } from "../../state/bellLinks";
 import { nt } from "../../state/notificationStrings";
-import { bellOpen } from "../../state/notifications";
+import { bellOpen, openEntry } from "../../state/notifications";
 import type { AppToast, BellToast, ViewToast } from "../../state/toastList";
 import { toasts } from "../../state/toasts";
 import { Button, IconButton } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
+import { cx, inControl } from "../lib/native";
 import { copyText } from "../lib/textMenu";
 import { NMAIN } from "../look";
 import { EntryMeta, KindSign } from "./BellEntry";
 import { EntryActions } from "./EntryActions";
-import { toastEntries } from "./frameMenus";
-import { APP_TOAST, APP_TOAST_DETAIL, APP_TOAST_MARK, STACK, TOAST_ACTS, TOAST_DRAIN, TOAST_EDGE, TOAST_FACE, TOAST_TEXT, TOAST_TIMER, VIEW_TOAST } from "./bellLook";
+import { rowOpenOf, toastEntries } from "./frameMenus";
+import { APP_TOAST, APP_TOAST_DETAIL, APP_TOAST_MARK, STACK, TOAST_ACTS, TOAST_DRAIN, TOAST_EDGE, TOAST_FACE, TOAST_OPENS, TOAST_TEXT, TOAST_TIMER, VIEW_TOAST } from "./bellLook";
 
 /** A finished turn's text in a toast is cut to this (mockup: "the reply's first line, cut at 140 characters"). */
 const TURN_TEXT_MAX = 140;
@@ -36,6 +38,12 @@ function CloseButton(props: { id: number }) {
 /** Declares a toast's right-click menu: Dismiss | Copy text (its words as shown). */
 function toastMenu(el: HTMLElement, id: number, text: () => string): void {
   contextMenu(el, () => toastEntries(text(), { dismiss: () => { toasts.dismiss(id); }, copy: (t) => { void copyText(t); } }));
+}
+
+/** The person is selecting the toast's words: the release that ends the drag is no press on it. */
+function selectingIn(el: HTMLElement): boolean {
+  const s = window.getSelection();
+  return s !== null && !s.isCollapsed && s.anchorNode !== null && el.contains(s.anchorNode);
 }
 
 /** Holding the pointer or focus on a toast stops its time. */
@@ -59,13 +67,24 @@ function BellToastItem(props: { id: number; toast: BellToast }) {
     return n().kind === "turn-finished" ? cutText(b, TURN_TEXT_MAX) : b;
   };
   const drain = () => props.toast.ms;
+  const opening = () => rowOpenOf(n());
+  // A press on the toast outside its buttons opens the entry, as a press on its row in the bell
+  // does. For the pointer only: the toast's button (Answer, Open conversation) and the bell's row
+  // are the keyboard's way, so the toast holds no button within a button.
+  const openOnClick = (e: MouseEvent & { currentTarget: HTMLElement }) => {
+    const o = opening();
+    if (o === null || inControl(e) || selectingIn(e.currentTarget)) return;
+    openEntry(n(), o.href);
+  };
   return (
     <output
       ref={(el) => { toastMenu(el, props.id, () => [entryTitle(n()), body()].filter((t) => t !== null && t !== "").join("\n")); }}
-      class={TOAST_EDGE[n().kind]}
+      class={cx(TOAST_EDGE[n().kind], opening() !== null && TOAST_OPENS)}
       data-toast={props.id}
       data-entry={n().id}
       data-kind={n().kind}
+      data-opens={opening()?.kind}
+      onClick={openOnClick}
       {...holdHandlers(props.id)}
     >
       <span class={TOAST_FACE[n().kind]} aria-hidden="true"><KindSign kind={n().kind} /></span>

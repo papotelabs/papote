@@ -1,6 +1,7 @@
 //! The tools a conversation's place has (wiki: Agent protocol › Tools of a conversation): the
-//! list a step's offer is cut from ([`Engine::tools_for`]), what `papote.request_tool` and the
-//! person may add from, and what a tool's size and the level's answer for it are.
+//! list a step's offer is cut from ([`Engine::tools_for`], by [`Engine::tools_split`]), what
+//! `papote.request_tool` and the person may add from, and what a tool's size and the level's
+//! answer for it are.
 
 use super::Engine;
 use super::drive::Run;
@@ -14,7 +15,7 @@ use crate::permission_items::{
 use crate::plugin::permissions::HostOs;
 use crate::provider::ToolSpec;
 use crate::tool_gate::{CallGate, call_gate};
-use crate::tools::{core_tools_for, dotted_name};
+use crate::tools::{core_tools_for, dotted_name, offered_to};
 
 /// What a level answers for a tool: each call of it, by the act the engine judges it by
 /// ([`call_gate`]: `tool:<tool>` at the tool's size for a plugin's or a link's tool, a core
@@ -42,10 +43,26 @@ impl Engine {
             .await
     }
 
+    /// The tools of `run`'s place ([`Engine::tools_here`]) split in two: those its agent may
+    /// use now, its file with the conversation's changes read after the place was
+    /// ([`Run::tool_filter`]), and the rest. The first half **is** the list the next step is
+    /// served ([`Engine::tools_for`]), and the only thing `papote.request_tool` reads to say a
+    /// tool is already offered: a filter alone lets through names no tool of the place has
+    /// (an agent with every tool passes any name; a file may name a tool this place does not
+    /// serve), so asking the filter alone would promise a tool the list lacks.
+    pub(super) async fn tools_split(&self, run: &Run) -> (Vec<ToolSpec>, Vec<ToolSpec>) {
+        let tools = self.tools_here(run).await;
+        let filter = run.tool_filter();
+        tools
+            .into_iter()
+            .partition(|t| offered_to(&filter, &dotted_name(&t.name)))
+    }
+
     /// Every tool conversation `conv`, run by `agent`, could have: the core's for its place,
-    /// the teacher's to the teacher (and to any other agent `papote.read_conversation`, which
-    /// is offered only where it is named, [`crate::tools::BY_NAME_ONLY`]), `request_restart` in
-    /// the dev loop, and in a workspace the command tools, the plugins' and `links`' tools.
+    /// the teacher's to the teacher (and to any other agent `papote.read_conversation` and
+    /// `papote.send_message`, offered only where named, [`crate::tools::BY_NAME_ONLY`]),
+    /// `request_restart` in the dev loop, and in a workspace the command tools, the plugins'
+    /// and `links`' tools.
     /// `link_mcp` only where a card's **Link** can make a link.
     pub(super) async fn tools_in(
         &self,
@@ -60,6 +77,10 @@ impl Engine {
                 tools.extend(crate::learn::teacher_tools());
             } else {
                 tools.push(crate::learn::read_conversation_tool());
+                // Served only where a turn it starts in another conversation gets driven.
+                if self.turn_starter.is_some() {
+                    tools.push(crate::send_message::send_message_tool());
+                }
             }
         }
         if self.dev_loop {
@@ -129,7 +150,12 @@ impl Engine {
         let gate = call_gate(name);
         let call = match gate {
             CallGate::Tool => state(format!("tool:{name}")),
-            CallGate::Act(glob) => act_state(level, sizes, glob),
+            CallGate::Act(glob) => act_state(level, sizes, glob, None),
+            // Large whatever the table says, and never without the person: Allow asks too.
+            CallGate::AskAct(glob) => match act_state(level, sizes, glob, Some(Size::Large)) {
+                State::Deny => State::Deny,
+                State::Allow | State::Ask => State::Ask,
+            },
             // The person's own card, at every level.
             CallGate::Card => State::Ask,
             CallGate::None => State::Allow,
@@ -150,15 +176,16 @@ impl Engine {
 }
 
 /// What `level` answers the calls of a tool judged by acts of `glob`'s kind, which its
-/// arguments name: the answer for the whole glob, sized as the table sizes it. A Deny counts
-/// only when every call is denied: a row above it of the same kind that does not deny (a
-/// narrower rule, a locked row of another size) lets some calls through, so they are said to
-/// ask.
-fn act_state(level: &ApprovalLevel, sizes: &RiskSizes, glob: &str) -> State {
+/// arguments name: the answer for the whole glob, sized as the table sizes it, or at `size`
+/// for a tool whose acts all have one. A Deny counts only when every call is denied: a row
+/// above it of the same kind that does not deny (a narrower rule, a locked row of another
+/// size) lets some calls through, so they are said to ask.
+fn act_state(level: &ApprovalLevel, sizes: &RiskSizes, glob: &str, size: Option<Size>) -> State {
     let Ok(item) = Item::parse(glob) else {
         return State::Ask;
     };
-    let verdict = level.decide_item(&item, sizes.size_of(&item));
+    let size = size.unwrap_or_else(|| sizes.size_of(&item));
+    let verdict = level.decide_item(&item, size);
     if verdict.state != State::Deny {
         return verdict.state;
     }

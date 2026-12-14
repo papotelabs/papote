@@ -6,7 +6,8 @@
 // workspace's root), and an `https:` image on a click of its placeholder; any other never.
 // While it streams (`streaming`), the text is parsed again at most every PARSE_MS, not on every
 // append, diagrams stay code, and the caret follows its last block (tailwind.css, data-md-streaming).
-// The wrapper carries `data-message-text`, so the message's Copy text reads it as shown.
+// The wrapper carries `data-message-text`, so the message's Copy text reads it as shown, less the
+// code blocks' copy buttons (ui/lib/shownText.ts).
 
 import { Show, createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { createParsedMarkdown } from "../../state/parsedMarkdown";
@@ -15,7 +16,7 @@ import { LinkChip } from "../links/LinkChip";
 import { useFenceDiagrams } from "../lib/diagrams/fenceDiagrams";
 import { MdFileImage } from "../lib/MarkdownFileImage";
 import { MarkdownPlain } from "../lib/MarkdownPlain";
-import { MdBlocks, type MdDraw } from "../lib/MarkdownTree";
+import { MdBlocks, copyShownCode, type MdDraw } from "../lib/MarkdownTree";
 import { MSG_MD, MSG_MD_LOOK } from "./look";
 
 /** How often a streaming text is parsed again, at most. */
@@ -28,6 +29,7 @@ function wikiLinkText(href: string, label: string | null): string {
 
 const STREAMING: MdDraw = {
   look: MSG_MD_LOOK,
+  // No code copy button: drawn again many times a second, a press would miss it. A settled text has it.
   // A store page's image: messageMarkdown makes none. While the text streams it is drawn again
   // many times a second: every image is a placeholder until it settles.
   image: () => null,
@@ -44,6 +46,8 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
   const diagrams = useFenceDiagrams();
   const settled: MdDraw = {
     ...STREAMING,
+    // An agent's reply, which the person reads and could select: the shell's own write, no grant.
+    copyCode: copyShownCode,
     // A file of the workspace, its path read from the workspace's root (a reply has no folder).
     fileImage: (path, alt) => <MdFileImage class={MSG_MD_LOOK.picture} path={path} alt={alt} />,
     webImages: true,

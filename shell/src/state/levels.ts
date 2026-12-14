@@ -5,7 +5,7 @@
 // answered (or when it cannot), Papote's four stand by their built-in words. Which levels are built
 // in, and the locked rows above every level's rules, are the server's (`builtIn`, `locked`).
 
-import { untrack } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { LevelEntry } from "../api/levelWire";
 import { connection, messageOf } from "./client";
@@ -58,18 +58,32 @@ function changedByPage(): void {
   if (levelsState.status === "loading") void readLevels();
 }
 
+/** A level a page has saved, reset or deleted. */
+export interface LevelEdit {
+  level: string;
+}
+
+/**
+ * The last level a page saved, reset or deleted, a new object each time (so the same level twice is
+ * two changes): what reads a level, such as a workspace's changes of it, reads it again.
+ */
+const [lastLevelEdit, setLastLevelEdit] = createSignal<LevelEdit | null>(null, { equals: false });
+export { lastLevelEdit };
+
 /** Puts a level, as a page has just saved it, in the list (a new one at the end). */
 export function levelSaved(level: LevelEntry): void {
   const at = levelsState.levels.findIndex((l) => l.id === level.id);
   if (at >= 0) setLevelsState("levels", at, level);
   else setLevelsState("levels", [...levelsState.levels, level]);
   changedByPage();
+  setLastLevelEdit({ level: level.id });
 }
 
 /** A level taken away (deleted) from the list. */
 export function levelGone(id: string): void {
   setLevelsState("levels", levelsState.levels.filter((l) => l.id !== id));
   changedByPage();
+  setLastLevelEdit({ level: id });
 }
 
 /** One level to choose from. */
@@ -94,5 +108,5 @@ export function levelName(id: string): string {
 export function levelLine(id: string): string {
   const read = levelsState.levels.find((l) => l.id === id)?.description;
   if (read !== undefined && read !== "") return read;
-  return APPROVAL[id]?.line ?? "A level of your own: its rows are in Settings › Agents.";
+  return APPROVAL[id]?.line ?? "A level of your own: its rows are in Settings › Security › Approval levels.";
 }

@@ -26,6 +26,27 @@ fn saved(provider: &str, tier: Tier, model: &str) -> SavedTier {
 }
 
 #[test]
+fn with_tier_replaces_or_removes_one_choice_and_keeps_the_others() {
+    let before = [
+        saved("a", Tier::Best, "a-big"),
+        saved("a", Tier::Fast, "a-small"),
+        saved("gone", Tier::Best, "g-big"),
+    ];
+    let set = with_tier(&before, "a", Tier::Best, Some("a-huge"));
+    assert_eq!(
+        set,
+        [
+            saved("a", Tier::Fast, "a-small"),
+            saved("gone", Tier::Best, "g-big"),
+            saved("a", Tier::Best, "a-huge"),
+        ]
+    );
+    let cleared = with_tier(&before, "gone", Tier::Best, None);
+    assert_eq!(cleared, before[..2]);
+    assert_eq!(with_tier(&before, "a", Tier::Balanced, None), before);
+}
+
+#[test]
 fn the_defaults_pick_each_family_by_name_newest_first() {
     let models = provider(
         "anthropic",

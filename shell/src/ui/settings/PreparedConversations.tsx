@@ -31,6 +31,8 @@ import { GoneRow, PresetRow } from "./PreparedRow";
 import {
   PC_CHIPS, PC_ERR, PC_GROUP, PC_GROUP_NAME, PC_LIST, PC_NOTE, PC_SPACER, PC_WAND_CARD, PC_WAND_ROW,
 } from "./preparedLook";
+import { ScopeBadge } from "./SettingsHead";
+import { pageLabel } from "./settingsViewStrings";
 import { WorkspaceScope } from "./WorkspaceScope";
 
 /** Which preset the editor holds: a preset's id, or a new one of the person's own. */
@@ -127,7 +129,8 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
           <>
             <div class={PAGE_HEAD}>
               <div class={PAGE_TITLE}>
-                <h1 ref={heading} tabindex="-1">{pst("title")}</h1>
+                <h1 ref={heading} tabindex="-1">{pageLabel("workspace/prepared-conversations")}</h1>
+                <ScopeBadge scope="workspace" workspace={ws().name} />
                 <WorkspaceScope workspace={ws()} />
                 <span class={PC_SPACER} />
                 <Button tone="primary" icon="plus" disabled={list() === undefined} data-action="preset-add" onPress={() => { edit(null); }}>

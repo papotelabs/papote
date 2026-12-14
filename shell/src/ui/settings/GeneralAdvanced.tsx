@@ -1,11 +1,11 @@
-// Settings › General › Advanced: how Papote updates itself (wiki: Updates and distribution ›
+// Settings › Papote › Updates › Advanced: how Papote updates itself (wiki: Updates and distribution ›
 // Where it shows). Instance-wide, kept apart from the plugins' policy in Marketplace › Advanced.
 // Each choice is saved through `update_settings_set` as soon as it changes.
 
 import type { UpdateSettings } from "@bindings/UpdateSettings";
 import type { Tone } from "@papote/plugin";
 import { Match, Show, Switch } from "solid-js";
-import { followLink, settingsHref } from "../../state/router";
+import { followLink, marketplaceHref } from "../../state/router";
 import { updates } from "../../state/updateClient";
 import { updateSettingsHint } from "../../state/updates";
 import { Advanced, AdvancedSection } from "./Advanced";
@@ -38,7 +38,7 @@ const INSTALLS: Choice<UpdateSettings["install"]>[] = [
 ];
 
 export function GeneralAdvanced(props: { workspace: string }) {
-  const marketplace = () => settingsHref("marketplace", props.workspace);
+  const marketplace = () => marketplaceHref(props.workspace);
   const pluginsLine = () => gsAround("adv.plugins", "link");
   return (
     <Show when={updates.state.desktop}>

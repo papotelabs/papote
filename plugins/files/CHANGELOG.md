@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The agent's `search` tool says when a query that looks like a regular expression (`a|b`, `.*`, `\b`, `\d`, `^` first, `$` last…) found nothing because it was searched as plain text: its `note` adds that `regex: true` searches it as a pattern. What is searched does not change, and the Files tab's search is unchanged. The descriptions of `query` and `regex` say that `|` and the other operators are literal without `regex: true`.
+
 ## [0.15.0] - 2026-12-14
 
 ### Added

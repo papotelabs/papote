@@ -204,13 +204,13 @@ describe("a notice about a link, drawn", () => {
   it("offers Set token… for a bearer link, Review for a tool held back, nothing for a link not listed", () => {
     setTopicLinks({ links: [view({ auth: "bearer" })] });
     let host = mount(notice("linear"));
-    expect(action(host, "mcp-set-token")?.getAttribute("href")).toBe("/settings/mcp/linear?ws=dev#mcp-edit");
+    expect(action(host, "mcp-set-token")?.getAttribute("href")).toBe("/settings/experimental/mcp-servers/linear?ws=dev#mcp-edit");
     dispose?.();
 
     const tool = { serverName: "a", name: "a", title: null, description: "", inputSchema: {}, hints: { readOnly: null, destructive: null, idempotent: null, openWorld: null }, hash: "h", approved: false, on: false, size: "medium" as const };
     setTopicLinks({ links: [view({ status: { state: "connected" }, tools: [tool] })] });
     host = mount(notice("linear"));
-    expect(action(host, "mcp-review")?.getAttribute("href")).toBe("/settings/mcp/linear?ws=dev");
+    expect(action(host, "mcp-review")?.getAttribute("href")).toBe("/settings/experimental/mcp-servers/linear?ws=dev");
     dispose?.();
 
     host = mount(notice("other"));

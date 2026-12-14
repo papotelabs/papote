@@ -1,14 +1,11 @@
-// The words of Settings › This workspace's own cards (ThisWorkspace.tsx, TurnCap.tsx,
-// WorkspaceFolder.tsx), as the other `*Strings.ts`: the shell's English catalogue for them, values
+// The words of Settings › Workspace's own cards (ThisWorkspace.tsx, TurnCap.tsx,
+// WorkspaceFolder.tsx, OwnFolderByDefault.tsx), as the other `*Strings.ts`: the shell's English catalogue for them, values
 // put in by name, numbers in the locale, plurals by the locale's rules (state/catalog.ts). The
 // shared Save, Saved. and the database note are limitStrings.ts's.
 
 import { catalogue } from "../../state/catalog";
 
 const EN = {
-  // The page
-  title: "This workspace",
-  intro: "Settings that hold for {workspace} alone. The other workspaces keep their own.",
   // The per-turn cap
   "cap.title": "Per-turn cap",
   "cap.intro": "Stops a runaway turn early, whatever the monthly budget says. Either limit reached, the running call or tool finishes, then the turn pauses on a card.",
@@ -27,7 +24,7 @@ const EN = {
   "cap.stepsCount.other": "{count} steps",
   "cap.statusLead": "In the status bar:",
   "cap.status": "Per-turn cap: {steps} · {cost}",
-  "cap.statusTitle": "Papote: Settings › This workspace",
+  "cap.statusTitle": "Papote: Settings › Workspace › Limits",
   "cap.failed": "The cap was not saved: {error}",
   "cap.applies": "A cloned repository cannot raise its own cap.",
   // The folder
@@ -39,8 +36,7 @@ const EN = {
   "folder.clear": "Clear",
   "folder.cleared": "Folder cleared.",
   "folder.unchanged": "Nothing to save: this is the folder in use.",
-  // Advanced
-  "advanced.hint": "own working folder by default, {limits}",
+  // New conversations
   "ownFolder.section": "New conversations",
   "ownFolder.label": "Own working folder by default",
   "ownFolder.hint": "A new conversation starts in a folder of its own, so its changes don't mix with {workspace}'s folder. Each conversation can still switch it in the new-conversation form. Takes effect only when a plugin of {workspace} provides working folders.",

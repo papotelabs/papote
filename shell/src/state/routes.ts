@@ -1,6 +1,8 @@
 // The URL format's addresses, read and written (wiki: URL format). Pure: no window here.
 
 import { queryParamOf } from "./query";
+import { MARKETPLACE_PAGE, MCP_PAGE, MOVED_PAGES, PLUGIN_PAGE_SEGMENT, firstPage, isCategory, movedPage } from "./settingsCategories";
+import { SHOW_ADDED, marketplaceHref, pluginSettingsHref } from "./settingsHrefs";
 import { withoutTrailing } from "./trimEnd";
 
 export type Route =
@@ -14,21 +16,26 @@ export type Route =
   | { name: "workspace"; slug: string; tab: string | null; path: string[] }
   | { name: "entry"; conversation: string }
   /**
-   * `/settings[/<category>]`; no category opens the first (This workspace). `plugin` is a store
-   * page's plugin id, `/settings/marketplace/<plugin>`, or a plugin's settings page's,
-   * `/settings/plugins/<plugin>` (category `plugins`); null on every other Settings page.
-   * `install`: the install view of a folder or a zip, `/settings/marketplace/install/file`
-   * (four segments, so no plugin id's store page can be it); absent elsewhere. With `from`, the
-   * install view of a plugin a source lists, `/settings/marketplace/install/<source>/<plugin>`
-   * (five segments; wiki: Updates and distribution › Installing from a source). `mcp`: a sub page of
-   * Settings › MCP servers, `/settings/mcp/add` or `/settings/mcp/<link>`; absent elsewhere.
+   * `/settings[/<category>/<page>]`; `/settings` alone (both null) opens Workspace › Folder.
+   * `plugin` is a store page's plugin id, `/settings/plugins/marketplace/<plugin>`, or a plugin's
+   * settings page's, `/settings/plugins/plugin/<plugin>` (category `plugins`, no `page`); null on every
+   * other Settings page. `install`: the install view of a folder or a zip,
+   * `/settings/plugins/marketplace/install/file` (one segment more than a store page, so no plugin
+   * id's store page can be it); absent elsewhere. With `from`, the install view of a plugin a
+   * source lists, `/settings/plugins/marketplace/install/<source>/<plugin>` (wiki: Updates and
+   * distribution › Installing from a source). `mcp`: a sub page of Experimental › MCP servers,
+   * `/settings/experimental/mcp-servers/add` or `…/<link>`; absent elsewhere. A category or a page
+   * the tree lacks is still a Settings route: the frame says there is no such page.
    */
-  | { name: "settings"; category: string | null; plugin: string | null; install?: true; from?: SourcePlugin; mcp?: McpPage }
+  | { name: "settings"; category: string | null; page: string | null; plugin: string | null; install?: true; from?: SourcePlugin; mcp?: McpPage }
   /**
    * An address that now lives elsewhere, which the app replaces with `to`: the workspace's Plugins
    * page, `/w/<ws>/plugins[/catalogue]`, is the Marketplace showing that workspace's plugins.
+   * `keep`: the address's own query and fragment go along (a Settings address of the earlier flat
+   * list, or a category alone). `moved`: that flat list's id, whose fragment may name a part that
+   * went to another page (`redirectTarget`).
    */
-  | { name: "redirect"; to: string }
+  | { name: "redirect"; to: string; keep?: true; moved?: string }
   | { name: "not-found"; path: string };
 
 /** A plugin a source lists, as the install view's address names it. */
@@ -107,28 +114,80 @@ function entryRoute(parts: readonly string[]): Route | null {
   return null;
 }
 
-/** The Settings addresses: a category, a plugin's page, or the install view (`/settings/marketplace/install/…`); null otherwise. */
+/** `parts` as an address, each segment percent-encoded. */
+function pathOf(parts: readonly string[]): string {
+  return `/${parts.map(encodeURIComponent).join("/")}`;
+}
+
+/**
+ * The Settings addresses: `/settings`, a category's sub-page, a plugin's page, the pages under the
+ * Marketplace and MCP servers, and the redirect of an address of the earlier flat list or of a
+ * category alone (to its first sub-page); null otherwise.
+ */
 function settingsRoute(parts: readonly string[]): Route | null {
   const [, second, third] = parts;
-  if (parts.length <= 2 && (second === undefined || SLUG.test(second))) {
-    return { name: "settings", category: second ?? null, plugin: null };
+  if (second === undefined) return { name: "settings", category: null, page: null, plugin: null };
+  if (parts.length === 2) return settingsAlone(second);
+  // The pages the flat list had under Marketplace and MCP servers keep their tail under the new page.
+  if (second === "marketplace" || second === "mcp") {
+    const under = ["settings", ...(MOVED_PAGES[second] ?? "").split("/"), ...parts.slice(2)];
+    return settingsRoute(under)?.name === "settings" ? { name: "redirect", to: pathOf(under), keep: true } : null;
   }
-  if ((second === "marketplace" || second === "plugins") && parts.length === 3 && third !== undefined && PLUGIN_ID.test(third)) {
-    return { name: "settings", category: second, plugin: third };
+  if (!isCategory(second) || third === undefined) return null;
+  const rest = parts.slice(3);
+  if (second === "plugins") return pluginsRoute(third, rest);
+  if (`${second}/${third}` === MCP_PAGE && rest.length > 0) {
+    const mcp = rest.length === 1 ? mcpPageOf(rest[0] ?? "") : null;
+    return mcp === null ? null : { name: "settings", category: second, page: third, plugin: null, mcp };
   }
-  if (second === "mcp" && parts.length === 3 && third !== undefined) {
-    const mcp = mcpPageOf(third);
-    return mcp === null ? null : { name: "settings", category: "mcp", plugin: null, mcp };
+  return rest.length === 0 && SLUG.test(third) ? { name: "settings", category: second, page: third, plugin: null } : null;
+}
+
+/** `/settings/<one segment>`: an id of the earlier flat list, a category, or a name the frame says it lacks. */
+function settingsAlone(segment: string): Route | null {
+  if (!SLUG.test(segment)) return null;
+  // The flat list's ids first: `/settings/agents` was a page before `agents` was a category.
+  const moved = movedPage(segment, "");
+  if (moved !== null) return { name: "redirect", to: `/settings/${moved}`, keep: true, moved: segment };
+  if (isCategory(segment)) return { name: "redirect", to: `/settings/${firstPage(segment)}`, keep: true };
+  return { name: "settings", category: segment, page: null, plugin: null };
+}
+
+/**
+ * Under `/settings/plugins/`: the Marketplace with its store and install pages, or a plugin's
+ * settings page, `/settings/plugins/plugin/<id>`, under a segment of its own so that any id has
+ * one (`marketplace` too). The earlier `/settings/plugins/<id>` leads there, but for `marketplace`,
+ * which was always the Marketplace.
+ */
+function pluginsRoute(third: string, rest: readonly string[]): Route | null {
+  if (third === PLUGIN_PAGE_SEGMENT && rest.length === 1) {
+    const [id = ""] = rest;
+    return PLUGIN_ID.test(id) ? { name: "settings", category: "plugins", page: null, plugin: id } : null;
   }
-  if (second !== "marketplace" || third !== "install") return null;
-  if (parts.length === 4 && parts[3] === "file") {
-    return { name: "settings", category: "marketplace", plugin: null, install: true };
+  if (`plugins/${third}` !== MARKETPLACE_PAGE) {
+    return rest.length === 0 && PLUGIN_ID.test(third) ? { name: "redirect", to: pluginSettingsHref(third), keep: true } : null;
   }
-  const [, , , source, plugin] = parts;
-  if (parts.length === 5 && source !== undefined && plugin !== undefined && source !== "file" && SLUG.test(source) && PLUGIN_ID.test(plugin)) {
-    return { name: "settings", category: "marketplace", plugin: null, install: true, from: { source, plugin } };
+  const base = { name: "settings", category: "plugins", page: third } as const;
+  const [first, source, plugin] = rest;
+  if (first === undefined) return { ...base, plugin: null };
+  if (rest.length === 1) return PLUGIN_ID.test(first) ? { ...base, plugin: first } : null;
+  if (first !== "install") return null;
+  if (rest.length === 2 && source === "file") return { ...base, plugin: null, install: true };
+  if (rest.length === 3 && source !== undefined && plugin !== undefined && source !== "file" && SLUG.test(source) && PLUGIN_ID.test(plugin)) {
+    return { ...base, plugin: null, install: true, from: { source, plugin } };
   }
   return null;
+}
+
+/**
+ * Where a redirect leads from the address `search` + `hash` stand at: `to`, with the query and
+ * the fragment when it keeps them, on the page the fragment's part moved to when it names one.
+ */
+export function redirectTarget(redirect: { to: string; keep?: true; moved?: string }, search: string, hash: string): string {
+  if (redirect.keep !== true) return redirect.to;
+  const fragment = safeDecode(hash.replace(/^#/, "")) ?? "";
+  const page = redirect.moved === undefined ? null : movedPage(redirect.moved, fragment);
+  return `${page === null ? redirect.to : `/settings/${page}`}${search}${hash}`;
 }
 
 /** A sub page of Settings › MCP servers: the add form, or one link's page. */
@@ -150,14 +209,19 @@ export function workspaceHref(slug: string, conversation: string | null = null, 
   return conversation ? `${path}?c=${encodeURIComponent(conversation)}` : path;
 }
 
-/** The shell's parameters a link to a bare workspace address sets: `keepTab` takes these from the link. */
-const LINK_PARAMS = ["c", "rpane", "plugin"] as const;
+/**
+ * The shell's parameters a link to a bare workspace address sets: `keepTab` takes these from the
+ * link. `end` is one: a card's button opens the end dialog with `/w/<ws>?c=<id>&end=<action>`
+ * (Git's finish card), and without it the link would lead to the address as it stands, a move to
+ * nowhere.
+ */
+const LINK_PARAMS = ["c", "rpane", "plugin", "end"] as const;
 
 /**
  * `to`, kept on the tab shown: a bare workspace address (`/w/<ws>?c=<id>`, `/w/<ws>?rpane=activity`)
  * would fall back to the workspace's first tab, so when `here` is that workspace, the answer is
- * `here`'s path and parameters with the link's `c`, `rpane` and `plugin` (removed when the link has
- * none) and its fragment. Any other link is `to` unchanged. `framed`: the workspace whose panel
+ * `here`'s path and parameters with the link's `c`, `rpane`, `plugin` and `end` (removed when the
+ * link has none) and its fragment. Any other link is `to` unchanged. `framed`: the workspace whose panel
  * `here` holds, when not its own tab (a Settings page framed on it), for a caller that opens a
  * conversation or Activity there in place.
  */
@@ -182,7 +246,8 @@ export function keepTab(to: string, here: { pathname: string; search: string }, 
  */
 export function framedOf(route: Route, ws: string | null): string | null {
   if (route.name === "workspace") return route.slug;
-  return route.name === "settings" ? ws : null;
+  // A Settings address of the earlier flat list is on its way to a Settings page: framed as one.
+  return route.name === "settings" || (route.name === "redirect" && route.keep === true) ? ws : null;
 }
 
 /** `framedOf` for an address, its `?ws` read and checked. */
@@ -268,12 +333,6 @@ export function entryTarget(conversation: string, workspace: string | null, frag
   return fragment ? `${base}#${fragment}` : base;
 }
 
-/**
- * The Marketplace's filter to the plugins added to the `?ws` workspace, `?show=added`: the
- * workspace's Plugins page (`/w/<ws>/plugins[/catalogue]` leads here).
- */
-export const SHOW_ADDED = "added";
-
 /** Whether an address's query (`?…`) asks for the `?ws` workspace's plugins only (`show=added`). */
 export function parseShowAdded(search: string): boolean {
   return new URLSearchParams(search).get("show") === SHOW_ADDED;
@@ -287,67 +346,6 @@ export function queryString(params: URLSearchParams): string {
   const out = params.toString().replaceAll("+", "%20");
   return out === "" ? "" : `?${out}`;
 }
-
-/** `?ws=<ws>[&q=<text>][&show=added]`, or nothing; `q` only when the cleaned text is not blank. */
-function settingsSearch(ws: string | null, q: string | null, added = false): string {
-  const parts: string[] = [];
-  if (ws) parts.push(`ws=${encodeURIComponent(ws)}`);
-  const text = q === null ? null : queryParamOf(q);
-  if (text !== null) parts.push(`q=${encodeURIComponent(text)}`);
-  if (added) parts.push(`show=${SHOW_ADDED}`);
-  return parts.length > 0 ? `?${parts.join("&")}` : "";
-}
-
-/** A Settings page, for the workspace `ws` (`?ws=`, as the URL format writes it for plugins). */
-export function settingsHref(category: string, ws: string | null = null): string {
-  return `/settings/${encodeURIComponent(category)}${settingsSearch(ws, null)}`;
-}
-
-/**
- * The Marketplace, `/settings/marketplace?ws=<ws>[&q=<text>][&show=added]`, searching `q`
- * (cleaned) if given; `added`: only the plugins added to `ws` (the workspace's Plugins page).
- */
-export function marketplaceHref(ws: string | null = null, q: string | null = null, added = false): string {
-  return `/settings/marketplace${settingsSearch(ws, q, added)}`;
-}
-
-/**
- * A plugin's store page, `/settings/marketplace/<plugin>`, in the frame of the workspace `ws`.
- * `q` and `added` are the Marketplace search and filter it was opened from, which its back link restores.
- */
-export function storeHref(plugin: string, ws: string | null = null, q: string | null = null, added = false): string {
-  return `/settings/marketplace/${encodeURIComponent(plugin)}${settingsSearch(ws, q, added)}`;
-}
-
-/**
- * The install view of a folder or a zip, `/settings/marketplace/install/file`, in the frame of
- * `ws`. It names no plan: the plan shown is kept in memory (state/pluginInstall.ts).
- */
-export function installHref(ws: string | null = null): string {
-  return `/settings/marketplace/install/file${settingsSearch(ws, null)}`;
-}
-
-/**
- * The install view of a plugin a source lists, `/settings/marketplace/install/<source>/<plugin>`,
- * in the frame of the workspace `ws` (the address names the source and the plugin, never a plan).
- */
-export function sourceInstallHref(from: SourcePlugin, ws: string | null = null): string {
-  return `/settings/marketplace/install/${encodeURIComponent(from.source)}/${encodeURIComponent(from.plugin)}${settingsSearch(ws, null)}`;
-}
-
-/** Settings › MCP servers, its add form or a link's page, in the frame of `ws`. */
-export function mcpHref(page: McpPage | null, ws: string | null = null): string {
-  let tail = "";
-  if (page?.page === "add") tail = "/add";
-  else if (page?.page === "link") tail = `/${encodeURIComponent(page.link)}`;
-  return `/settings/mcp${tail}${settingsSearch(ws, null)}`;
-}
-
-/** A plugin's settings page in the workspace `ws`, `/settings/plugins/<plugin>?ws=<ws>`. */
-export function pluginSettingsHref(plugin: string, ws: string | null = null): string {
-  return `/settings/plugins/${encodeURIComponent(plugin)}${settingsSearch(ws, null)}`;
-}
-
 /**
  * The Marketplace search an address carries, `?q=`: its first `q`, cleaned as typed text is,
  * or null when absent or blank. Never a pattern; never trusted beyond plain text.
@@ -369,32 +367,8 @@ export function searchWithQuery(search: string, text: string): string {
   return queryString(params);
 }
 
-/**
- * The Settings address `route` stands at, for the workspace `ws`: the switcher keeps the page,
- * and the Marketplace's search `q` and filter `added` on the Marketplace and its store pages.
- */
-export function settingsRouteHref(
-  route: { category: string | null; plugin: string | null; install?: true; from?: SourcePlugin; mcp?: McpPage },
-  fallback: string,
-  ws: string | null,
-  q: string | null = null,
-  added = false,
-): string {
-  if (route.category === "plugins" && route.plugin !== null) return pluginSettingsHref(route.plugin, ws);
-  if (route.category === "mcp" && route.mcp) return mcpHref(route.mcp, ws);
-  if (route.category === "marketplace" && route.install) return route.from ? sourceInstallHref(route.from, ws) : installHref(ws);
-  if (route.category === "marketplace") return route.plugin !== null ? storeHref(route.plugin, ws, q, added) : marketplaceHref(ws, q, added);
-  return settingsHref(route.category ?? fallback, ws);
-}
-
-/**
- * Where a Settings page's workspace picker leads for `ws`: the same Settings page, `?ws` changed
- * (the search `q` and the filter `added` kept), never the workspace itself. Off Settings, the
- * `fallback` category.
- */
-export function settingsScopeHref(route: Route, fallback: string, ws: string, q: string | null = null, added = false): string {
-  return route.name === "settings" ? settingsRouteHref(route, fallback, ws, q, added) : settingsHref(fallback, ws);
-}
+// The Settings addresses, written (settingsHrefs.ts).
+export { SHOW_ADDED, installHref, marketplaceHref, mcpHref, pluginSettingsHref, settingsHref, settingsRouteHref, settingsScopeHref, sourceInstallHref, storeHref } from "./settingsHrefs";
 
 /** A plugin's pane in the address, `?pane=` or `?rpane=`: `<plugin>:<pane id>`. */
 export const PANE_KEY = /^[a-z0-9][a-z0-9_-]{0,63}:[a-z0-9][a-z0-9_-]{0,63}$/i;

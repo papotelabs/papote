@@ -18,7 +18,7 @@ use crate::agent_file::{
     Agent, AgentEntry, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, ToolFilter,
     assemble_with, assistant_agent, override_path, teacher_agent,
 };
-use crate::agents::AGENT_WRITER;
+use crate::agents::{AGENT_WRITER, SETTINGS_AGENT};
 use crate::choice::{ASSISTANT, AgentOption, ChoiceOptions};
 use crate::conversation_tools::LiveTools;
 use crate::ids::WorkspaceSlug;
@@ -32,6 +32,9 @@ const ASSISTANT_LABEL: &str = "Assistant";
 /// The agent writer's display name; its name ([`AGENT_WRITER`]) stays what a conversation
 /// stores and `papote.call_agent` takes.
 const AGENT_WRITER_LABEL: &str = "Agent writer";
+
+/// The Settings agent's display name; its name ([`SETTINGS_AGENT`]) is what is stored.
+const SETTINGS_LABEL: &str = "Settings";
 
 /// What a turn takes from its agent.
 #[derive(Debug, Clone)]
@@ -399,6 +402,7 @@ fn option_of(entry: &AgentEntry) -> AgentOption {
     let label = match entry.origin {
         AgentOrigin::Papote if entry.name == ASSISTANT => ASSISTANT_LABEL.to_owned(),
         AgentOrigin::Papote if entry.name == AGENT_WRITER => AGENT_WRITER_LABEL.to_owned(),
+        AgentOrigin::Papote if entry.name == SETTINGS_AGENT => SETTINGS_LABEL.to_owned(),
         _ => entry.name.clone(),
     };
     AgentOption {

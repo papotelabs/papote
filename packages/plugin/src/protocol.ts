@@ -77,7 +77,7 @@ export interface ToastMessage {
  * `path` and `query` replace the tab's part of the address (the shell keeps its own parameters,
  * `c` and `pane` among them); either left out stays as it is. `route` goes to another page
  * instead: a page of the view's own workspace as `papote:<route>` (`papote:files/a.rs?line=3`,
- * `papote:settings/plugins/<id>`: what `workspaceLink` builds), resolved against the
+ * `papote:settings/plugins/plugin/<id>`: what `workspaceLink` builds), resolved against the
  * workspace the view is drawn in as a `ui-link`'s `href` is, or an in-app address
  * (`/w/dev/files/a.rs?line=3`), checked as a status item's link is; a pane may only use `route`.
  * `replace`: no new history entry (hints, scrolling, typing). More than 10 a second are dropped;

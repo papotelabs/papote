@@ -1,5 +1,5 @@
-// Settings › This workspace › Advanced › New conversations: **Own working folder by default**
-// (mockup generic/settings-workspace.html, #advanced; wiki: Git plugin › Whether a conversation
+// Settings › Workspace › Folder › New conversations: **Own working folder by default**
+// (mockup generic/settings-workspace.html, where it sits under Advanced; wiki: Git plugin › Whether a conversation
 // gets one). The core's setting `ownWorkingFolderByDefault`, saved at once with `settings.set`;
 // the new value comes back as the workspace snapshot's patch. The new-conversation form's switch
 // starts from it and links here.
@@ -16,9 +16,9 @@ import { tw } from "./thisWorkspaceStrings";
 /** The id of the row, and the address fragment the new-conversation form links here with. */
 export const OWN_FOLDER_ANCHOR = "own-working-folder";
 
-/** Settings › This workspace, at this setting, for the workspace `workspace` (its slug). */
+/** Settings › Workspace › Folder, at this setting, for the workspace `workspace` (its slug). */
 export function ownFolderByDefaultHref(workspace: string): string {
-  return `${settingsHref("this-workspace", workspace)}#${OWN_FOLDER_ANCHOR}`;
+  return `${settingsHref("workspace/folder", workspace)}#${OWN_FOLDER_ANCHOR}`;
 }
 
 export function OwnFolderByDefault(props: { workspace: Workspace }) {

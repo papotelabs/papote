@@ -11,13 +11,17 @@ const base = { t: "init", api: 1, slot: "dashboard.panel", context: {}, theme: {
 
 describe("pluginSettingsRoute", () => {
   it("is the plugin's settings page in the workspace, with a setting's anchor when given a key", () => {
-    expect(pluginSettingsRoute("dev", "acme")).toBe("/settings/plugins/acme?ws=dev");
-    expect(pluginSettingsRoute("dev", "acme", "token")).toBe("/settings/plugins/acme?ws=dev#setting-token");
-    expect(pluginSettingsRoute("dev", "acme", "")).toBe("/settings/plugins/acme?ws=dev");
+    expect(pluginSettingsRoute("dev", "acme")).toBe("/settings/plugins/plugin/acme?ws=dev");
+    expect(pluginSettingsRoute("dev", "acme", "token")).toBe("/settings/plugins/plugin/acme?ws=dev#setting-token");
+    expect(pluginSettingsRoute("dev", "acme", "")).toBe("/settings/plugins/plugin/acme?ws=dev");
+  });
+
+  it("gives a plugin named like a page of the Plugins category its own settings page", () => {
+    expect(pluginSettingsRoute("dev", "marketplace")).toBe("/settings/plugins/plugin/marketplace?ws=dev");
   });
 
   it("encodes what it puts in", () => {
-    expect(pluginSettingsRoute("my ws", "a/b", "x y#z")).toBe("/settings/plugins/a%2Fb?ws=my+ws#setting-x%20y%23z");
+    expect(pluginSettingsRoute("my ws", "a/b", "x y#z")).toBe("/settings/plugins/plugin/a%2Fb?ws=my+ws#setting-x%20y%23z");
   });
 });
 
@@ -37,8 +41,8 @@ describe("a view's workspace and settings route", () => {
     shell({ ...base, workspace: { slug: "dev", name: "Development" }, plugin: "acme" });
     expect(v.workspace()).toEqual({ slug: "dev", name: "Development" });
     expect(seen).toMatchObject({ workspace: { slug: "dev", name: "Development" }, plugin: "acme" });
-    expect(v.settingsRoute()).toBe("/settings/plugins/acme?ws=dev");
-    expect(v.settingsRoute("token")).toBe("/settings/plugins/acme?ws=dev#setting-token");
+    expect(v.settingsRoute()).toBe("/settings/plugins/plugin/acme?ws=dev");
+    expect(v.settingsRoute("token")).toBe("/settings/plugins/plugin/acme?ws=dev#setting-token");
   });
 
   it("keeps the first init's workspace when init is sent again", () => {
@@ -49,7 +53,7 @@ describe("a view's workspace and settings route", () => {
     shell({ ...base, size: "wide", workspace: { slug: "other", name: "Other" }, plugin: "evil" });
     expect(v.environment()?.size).toBe("wide");
     expect(v.workspace()).toEqual({ slug: "dev", name: "Development" });
-    expect(v.settingsRoute()).toBe("/settings/plugins/acme?ws=dev");
+    expect(v.settingsRoute()).toBe("/settings/plugins/plugin/acme?ws=dev");
   });
 
   it("answers null from a shell that sends no workspace or plugin, or a malformed one", () => {
