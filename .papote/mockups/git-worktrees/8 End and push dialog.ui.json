@@ -38,7 +38,7 @@
 
       { "tag": "ui-row", "props": { "gap": 2, "justify": "end" }, "children": [
         { "tag": "ui-button", "props": { "emphasis": "low" }, "children": ["Cancel"] },
-        { "tag": "ui-button", "props": { "tone": "primary", "icon": "upload" }, "children": ["Commit, push and end"] }
+        { "tag": "ui-button", "props": { "tone": "primary", "icon": "upload" }, "children": ["End and push to a branch"] }
       ] }
     ] }
   ] }

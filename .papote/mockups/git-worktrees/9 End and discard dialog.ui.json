@@ -40,10 +40,11 @@
         ", until git collects them. The uncommitted files cannot."
       ] },
       { "tag": "ui-checkbox", "props": { "label": "I understand this work is lost", "checked": false } },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The “I understand” box appears only when something would be lost; with nothing to lose it is absent and the button is enabled."] },
 
       { "tag": "ui-row", "props": { "gap": 2, "justify": "end" }, "children": [
         { "tag": "ui-button", "props": { "emphasis": "low" }, "children": ["Cancel"] },
-        { "tag": "ui-button", "props": { "tone": "danger", "icon": "trash-2", "disabled": true }, "children": ["Discard and end"] }
+        { "tag": "ui-button", "props": { "tone": "danger", "icon": "trash-2", "disabled": true }, "children": ["End and discard"] }
       ] }
     ] }
   ] }

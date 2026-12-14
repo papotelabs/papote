@@ -25,6 +25,20 @@
       ] }
     ] },
     { "tag": "ui-divider" },
+    { "tag": "ui-row", "props": { "padInline": 4 }, "children": [
+      { "tag": "ui-panel", "props": { "label": "Branch menu on a worktree" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 1, "pad": 2 }, "children": [
+          { "tag": "ui-button", "props": { "icon": "arrow-left" }, "children": ["Back to the main checkout"] },
+          { "tag": "ui-divider" },
+          { "tag": "ui-button", "props": { "emphasis": "low", "icon": "git-branch", "disabled": true }, "children": ["Switch branch"] },
+          { "tag": "ui-button", "props": { "emphasis": "low", "icon": "plus", "disabled": true }, "children": ["Create branch from here…"] },
+          { "tag": "ui-button", "props": { "emphasis": "low", "icon": "cloud", "disabled": true }, "children": ["Track a remote branch"] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Switch, Create and Track are off while you view a worktree: it keeps its own branch."] },
+          { "tag": "ui-divider" },
+          { "tag": "ui-button", "props": { "emphasis": "low", "icon": "refresh-cw" }, "children": ["Fetch"] }
+        ] }
+      ] }
+    ] },
     { "tag": "ui-stack", "props": { "gap": 3, "pad": 3 }, "children": [
       { "tag": "ui-panel", "props": { "label": "Viewing a worktree", "tone": "primary" }, "children": [
         { "tag": "ui-row", "props": { "gap": 3, "pad": 2, "justify": "between" }, "children": [
@@ -57,7 +71,7 @@
         { "tag": "ui-table-row", "children": [{ "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["M"] }, { "tag": "ui-code", "children": ["plugins/runner/views/tab.ts"] }, "+3 −1"] },
         { "tag": "ui-table-row", "children": [{ "tag": "ui-badge", "props": { "tone": "danger" }, "children": ["D"] }, { "tag": "ui-code", "children": ["crates/papote-core/src/runner/retry.rs"] }, "−6"] }
       ] },
-      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The chip turns accent with a worktree icon and names the branch and the conversation. Its dropdown then starts with “Back to the main checkout”; Switch, Create and Track are refused here, Fetch works. The open conversation does not change."] }
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The chip turns accent with a worktree icon and names the branch and the conversation. Its dropdown (open above) starts with “Back to the main checkout”; Switch, Create and Track are disabled, with a line saying why; Fetch works. The Git tab's banner links to the conversation and has “Back to the main checkout”; the Changes pane has no banner of its own. The open conversation does not change."] }
     ] }
   ] }
 }

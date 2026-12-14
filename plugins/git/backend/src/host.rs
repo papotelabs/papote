@@ -63,4 +63,10 @@ pub trait Host {
     fn put(&self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("this host cannot write files".to_owned())
     }
+    /// Sends the core's `confirm.ask` with `params` (a JSON object as text) and waits for the
+    /// person: the core's answer as JSON text, or why it could not ask. Only during a
+    /// conversation's tool call (`git.finish`). A host that cannot ask keeps this.
+    fn confirm(&mut self, _params: &str) -> Result<String, String> {
+        Err("this host cannot ask the person".to_owned())
+    }
 }

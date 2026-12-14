@@ -28,19 +28,14 @@
           ] },
           { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["3 commits ahead of develop · 5 files · +87 −21"] },
           { "tag": "ui-divider" },
-          { "tag": "ui-text", "props": { "tone": "success", "emphasis": "high" }, "children": ["✓ Pushed to origin/papote/fix-runner, worktree removed"] },
-          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [
-            "The local branch ",
-            { "tag": "ui-code", "children": ["papote/fix-runner"] },
-            " stays. Today 11:58, by you."
-          ] },
-          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
-            { "tag": "ui-link", "props": { "tone": "primary" }, "children": ["Open on GitHub"] },
-            { "tag": "ui-link", "props": { "tone": "primary" }, "children": ["Compare with develop"] }
-          ] }
+          { "tag": "ui-text", "props": { "tone": "success", "emphasis": "high" }, "children": ["✓ End and push to a branch"] }
         ] }
       ] },
-      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The conversation ended; the header's worktree chip is gone. Reopen and a message would make a new worktree."] }
+      { "tag": "ui-row", "props": { "gap": 2, "align": "start" }, "children": [
+        { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+        { "tag": "ui-text", "children": ["Pushed to origin/papote/fix-runner, worktree removed. The local branch papote/fix-runner stays."] }
+      ] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The card only shows the choice made; the agent's message reports the result. The conversation ended; the header's worktree chip is gone. Reopen and a message would make a new worktree."] }
     ] },
     { "tag": "ui-stack", "props": { "gap": 2, "padInline": 3, "padBlock": 2 }, "children": [
       { "tag": "ui-row", "props": { "gap": 2, "justify": "between" }, "children": [

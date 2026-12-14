@@ -18,7 +18,7 @@
       { "tag": "ui-panel", "children": [
         { "tag": "ui-stack", "props": { "gap": 1, "pad": 2 }, "children": [
           { "tag": "ui-switch", "props": { "label": "Own working folder", "checked": true } },
-          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["A Git worktree on its own branch, made when you send the first message. Other agents can work in the workspace meanwhile."] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["A folder of its own, made when you send the first message. Other agents can work in the workspace meanwhile."] },
           { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [
             "On by default in this workspace: ",
             { "tag": "ui-link", "children": ["Settings › This workspace"] }

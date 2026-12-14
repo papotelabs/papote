@@ -31,8 +31,7 @@
               { "tag": "ui-badge", "props": { "icon": "folder-git-2" } },
               { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
                 { "tag": "ui-row", "props": { "gap": 1 }, "children": [
-                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Fix runner restart"] },
-                  { "tag": "ui-text", "props": { "tone": "primary", "size": "small" }, "children": ["● working"] }
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Fix runner restart"] }
                 ] },
                 { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [{ "tag": "ui-code", "children": ["papote/fix-runner"] }, " ↑3"] }
               ] }
@@ -44,8 +43,7 @@
               { "tag": "ui-badge", "props": { "icon": "folder-git-2" } },
               { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
                 { "tag": "ui-row", "props": { "gap": 1 }, "children": [
-                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Ripgrep fallback in search"] },
-                  { "tag": "ui-text", "props": { "tone": "primary", "size": "small" }, "children": ["● working"] }
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Ripgrep fallback in search"] }
                 ] },
                 { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [{ "tag": "ui-code", "children": ["papote/ripgrep-fallback"] }, " ↑1"] }
               ] }

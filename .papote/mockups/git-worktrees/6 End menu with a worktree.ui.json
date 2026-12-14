@@ -26,18 +26,9 @@
           { "tag": "ui-divider" },
           { "tag": "ui-button", "props": { "emphasis": "low", "icon": "check" }, "children": ["Mark done"] },
           { "tag": "ui-divider" },
-          { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
-            { "tag": "ui-button", "props": { "emphasis": "low", "icon": "git-merge" }, "children": ["End and merge into the current branch…"] },
-            { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["current branch: develop · squash 3 commits, then remove the worktree"] }
-          ] },
-          { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
-            { "tag": "ui-button", "props": { "emphasis": "low", "icon": "upload" }, "children": ["End and push to a branch…"] },
-            { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["origin/papote/fix-runner, then remove the worktree"] }
-          ] },
-          { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
-            { "tag": "ui-button", "props": { "emphasis": "low", "icon": "trash-2", "tone": "danger" }, "children": ["End and discard…"] },
-            { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["removes the worktree and papote/fix-runner"] }
-          ] },
+          { "tag": "ui-button", "props": { "emphasis": "low", "icon": "git-merge" }, "children": ["End and merge into the current branch…"] },
+          { "tag": "ui-button", "props": { "emphasis": "low", "icon": "upload" }, "children": ["End and push to a branch…"] },
+          { "tag": "ui-button", "props": { "emphasis": "low", "icon": "trash-2", "tone": "danger" }, "children": ["End and discard…"] },
           { "tag": "ui-divider" },
           { "tag": "ui-button", "props": { "emphasis": "low", "icon": "file-down" }, "children": ["Export conversation"] },
           { "tag": "ui-button", "props": { "emphasis": "low", "icon": "trash", "tone": "danger" }, "children": ["Delete…"] }
@@ -45,7 +36,7 @@
       ] }
     ] },
     { "tag": "ui-stack", "props": { "gap": 2, "pad": 3 }, "children": [
-      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["With a worktree, the single “End conversation” item becomes three. Each opens its dialog: “7 End and merge dialog”, “8 End and push dialog”, “9 End and discard dialog”. The composer's End button opens the same three."] }
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["With a worktree, the single “End conversation” item becomes three, each “<title>…” with no second line; the one that destroys work (discard) is red. Each opens its dialog: “7 End and merge dialog”, “8 End and push dialog”, “9 End and discard dialog”. The composer's End button opens the same three."] }
     ] }
   ] }
 }

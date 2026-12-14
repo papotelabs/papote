@@ -1,5 +1,6 @@
 //! The plugin's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`'s
-//! [`Plugin`]: the agent's tools (five that read, four that write: `tools.rs`), and the Git tab's
+//! [`Plugin`]: the agent's tools (five that read, four that write: `tools.rs`; `finish`, which asks
+//! the person: `finish_tool.rs`), and the Git tab's
 //! handlers (`handlers.rs`), whose notices go out as `view.event` through the SDK's [`Outbox`],
 //! and the methods of the core's `conversation.workingFolder` slot (`worktree.rs`).
 
@@ -7,6 +8,7 @@ use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
 
 use crate::finish;
+use crate::finish_tool;
 use crate::git::{Git, Refusal, deadline_in, open_repo, working_folder, workspace_host_path};
 use crate::handlers::{self, State};
 use crate::host::Host;
@@ -39,6 +41,9 @@ impl GitPlugin {
 
     fn run_tool(&mut self, name: &str, arguments: &Value, meta: &Value, out: &mut Outbox) -> Result<Value, String> {
         tools::check(name, arguments)?;
+        if name == finish_tool::NAME {
+            return self.run_finish(arguments, meta, out);
+        }
         let (meta, conversation) = (meta[WORKING_FOLDER].as_str(), meta[CONVERSATION]["id"].as_str());
         let timeout = self.limits.timeout_read_ms;
         let workspace = self.workspace_path(None)?;
@@ -62,6 +67,20 @@ impl GitPlugin {
             if matches!(name, "commit" | "push") {
                 out.event("branch", serde_json::json!({ "method": name }));
             }
+        }
+        Ok(answer)
+    }
+
+    /// `git.finish`: asks the person, waits, ends the worktree (`finish_tool.rs`). An end that
+    /// worked changed the branches and the workspace folder: the views read again.
+    fn run_finish(&mut self, arguments: &Value, meta: &Value, out: &mut Outbox) -> Result<Value, String> {
+        let workspace = self.workspace_path(None)?;
+        let (answer, ended) = finish_tool::call(self.host.as_mut(), &workspace, &self.limits, arguments, meta)?;
+        if ended {
+            let mut git = handlers::git_for(self.host.as_mut(), &workspace, self.limits.timeout_read_ms, deadline_in(AFTER_WRITE_MS));
+            out.event("changes", handlers::changed(&mut git, &workspace, &self.limits, &mut self.handlers));
+            out.event("badge.changed", serde_json::json!({}));
+            out.event("branch", serde_json::json!({ "method": finish::END }));
         }
         Ok(answer)
     }

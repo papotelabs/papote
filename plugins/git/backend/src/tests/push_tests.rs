@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use papote_plugin_sdk::Server;
 
 use super::branch_tests::commit;
-use super::{NativeHost, Rig, TempDir, call, handler, repo, sh, write};
+use super::{Confirm, NativeHost, Rig, TempDir, call, handler, repo, sh, write};
 use crate::host::{Host, Run, RunError, RunOutput};
 use crate::network::{TOKEN_ENV, TOKEN_REF};
 use crate::plugin::GitPlugin;
@@ -95,6 +95,9 @@ impl Host for Github {
     fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
         self.inner.put(path, bytes)
     }
+    fn confirm(&mut self, params: &str) -> Result<String, String> {
+        self.inner.confirm(params)
+    }
 }
 
 /// A workspace whose `origin` is [`GITHUB`], with an empty bare folder beside it standing in.
@@ -110,14 +113,24 @@ pub(super) fn bare(lab: &TempDir) -> std::path::PathBuf {
 }
 
 fn host(lab: &TempDir, refuse_token: bool, strict: bool) -> (Rig, Runs) {
+    host_asking(lab, refuse_token, strict, None)
+}
+
+fn host_asking(lab: &TempDir, refuse_token: bool, strict: bool, confirm: Option<Confirm>) -> (Rig, Runs) {
     let runs = Runs::default();
     let path = bare(lab).display().to_string().replace('\\', "/");
-    let host = Github { inner: NativeHost::new(lab), redirect: Some(path), strict, refuse_token, runs: runs.clone() };
+    let inner = NativeHost { confirm, ..NativeHost::new(lab) };
+    let host = Github { inner, redirect: Some(path), strict, refuse_token, runs: runs.clone() };
     (Server::new(GitPlugin::new(Box::new(host))), runs)
 }
 
 pub(super) fn github(lab: &TempDir) -> Rig {
     host(lab, false, false).0
+}
+
+/// [`github`] whose `confirm.ask` the person answers with `confirm`.
+pub(super) fn github_asking(lab: &TempDir, confirm: Confirm) -> Rig {
+    host_asking(lab, false, false, Some(confirm)).0
 }
 
 #[test]

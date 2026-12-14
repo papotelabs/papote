@@ -43,11 +43,11 @@
           { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Merge goes into the workspace's current branch: ", { "tag": "ui-code", "children": ["develop"] }] },
           { "tag": "ui-row", "props": { "justify": "between" }, "children": [
             { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Each opens its dialog to confirm."] },
-            { "tag": "ui-button", "props": { "size": "small", "emphasis": "low" }, "children": ["Cancel"] }
+            { "tag": "ui-button", "props": { "size": "small", "emphasis": "low" }, "children": ["Cancel…"] }
           ] }
         ] }
       ] },
-      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The agent asked with git.finish { action: \"push\" }: push comes first and is highlighted. A choice opens “8 End and push dialog” (or 7, 9); Cancel leaves the worktree as it is and tells the agent."] }
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The agent's card has one button per choice it offered, the first as primary (here push). A choice opens “8 End and push dialog” (or 7, 9); Cancel leaves the worktree as it is and tells the agent."] }
     ] },
     { "tag": "ui-stack", "props": { "gap": 2, "padInline": 3, "padBlock": 2 }, "children": [
       { "tag": "ui-text-area", "props": { "label": "Message", "rows": 2, "placeholder": "Answer or ask for changes…" } }
