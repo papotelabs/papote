@@ -84,6 +84,19 @@ fn a_total_budget_cuts_each_phase_to_what_is_left_and_ends_when_spent() {
 }
 
 #[test]
+fn the_wait_for_the_head_is_what_is_left_of_the_total_not_a_fresh_phase() {
+    let s = Duration::from_secs;
+    // A 9 s connect within a 15 s total: the head may wait 6 s more, not the 10 s a fresh
+    // first-byte phase would give (the request would then end after 19 s, past its total).
+    assert_eq!(total_left(s(15), s(9)), Some(s(6)));
+    assert!(total_left(s(15), s(9)) < phase_wait(s(10), None, s(9)));
+    // Once spent, there is nothing left to wait for.
+    assert_eq!(total_left(s(15), s(15)), None);
+    assert_eq!(total_left(s(15), s(16)), None);
+    assert_eq!(total_left(s(15), s(0)), Some(s(15)));
+}
+
+#[test]
 fn builds_a_get_and_reads_a_response() {
     let get = Get::new("https://a.com")
         .header("Accept", "application/json")

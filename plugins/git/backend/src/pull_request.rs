@@ -237,6 +237,8 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
         let bound = Some(Bound { to: &to, urls: &push_urls });
         let answer = edit::push(git, repo, &PushArgs { remote: Some(&remote), branch: Some(&branch), set_upstream: upstream.is_none(), bound })?;
         if answer["ok"] != json!(true) {
+            // Some push URLs took it before another failed: the views read again all the same.
+            git.pushed = answer["partlyPushed"] == json!(true);
             return Ok(answer);
         }
         // The upstream may be new even when no commit went: the views read again either way.

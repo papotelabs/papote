@@ -5,7 +5,7 @@
 use serde_json::json;
 
 use super::branch_tests::commit;
-use super::pull_request_tests::{notices, opened, reason, rig, sha, with_fix};
+use super::pull_request_tests::{notices, opened, reason, rig, rig_on, sha, with_fix};
 use super::push_tests::{bare, redirected};
 use super::{call, handler, sh};
 use crate::edit::{self, Bound, PushArgs};
@@ -86,6 +86,26 @@ fn a_remote_that_cannot_be_read_is_the_tools_refusal_and_nothing_is_pushed() {
     assert!(error.contains("transport 'file' not allowed"), "{error}");
     assert!(runs.borrow().iter().all(|r| !r.args.contains(&"push".to_owned())), "{:?}", runs.borrow());
     assert!(seen.borrow().is_empty());
+}
+
+#[test]
+fn a_push_that_one_url_took_before_another_failed_is_refused_and_the_views_read_again() {
+    let lab = with_fix();
+    let ws = lab.ws();
+    // Two push URLs of one repository: the first reaches the bare folder, the second a folder
+    // that is not there.
+    sh(&ws, &["remote", "set-url", "--add", "--push", "origin", "https://github.com/ada/x.git"]);
+    sh(&ws, &["remote", "set-url", "--add", "--push", "origin", "https://github.com/ada/x/"]);
+    let (mut inner, runs) = redirected(&lab, false, false);
+    let lost = lab.path().join("lost.git").display().to_string().replace('\\', "/");
+    inner.extra = vec!["-c".to_owned(), format!("url.{lost}/.insteadOf=https://github.com/ada/x/")];
+    let (mut p, seen, _) = rig_on(inner, runs, Vec::new());
+    let error = call(&mut p, "create_pull_request", json!({ "title": "Fix", "base": "main" })).unwrap_err();
+    assert!(error.contains("Some push URLs of origin took fix"), "{error}");
+    assert_eq!(sh(&bare(&lab), &["rev-parse", "fix"]), sha(&lab, "fix"));
+    assert!(seen.borrow().is_empty(), "{:?}", seen.borrow());
+    // The remote changed though the tool refused: the views read again.
+    assert_eq!((notices(&mut p, "changes"), notices(&mut p, "branch")), (1, 1));
 }
 
 #[test]

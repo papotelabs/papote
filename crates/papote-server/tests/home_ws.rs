@@ -159,6 +159,15 @@ async fn move_refuses_unknown_records_bad_params_and_a_waiting_card() {
     .await;
     c.patches_until(&topic, &mut seq, |op| sets_state(op, "needs-you"))
         .await;
-    let waiting = c.call("conversation.move", call("default")).await;
-    assert_eq!(waiting["error"]["code"], -32002);
+    // `needs-you` is published while the turn still holds the conversation: a move then is
+    // `-32003` (busy, retry), as the shell would; the waiting card's refusal comes after.
+    let mut waiting = c.call("conversation.move", call("default")).await;
+    for _ in 0..100 {
+        if waiting["error"]["code"] != -32003 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        waiting = c.call("conversation.move", call("default")).await;
+    }
+    assert_eq!(waiting["error"]["code"], -32002, "{waiting}");
 }

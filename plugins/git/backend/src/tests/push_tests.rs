@@ -48,13 +48,15 @@ pub(super) type Runs = Rc<RefCell<Vec<Seen>>>;
 /// get, right before their command, `-c url.<bare>.insteadOf=<GITHUB>` and, unless `strict`,
 /// `-c protocol.file.allow=always`: they come after the plugin's own options and win, so github.com
 /// is the bare folder. With `refuse_token`, a run that carries the token is refused as the runner
-/// refuses it when no secret is set.
+/// refuses it when no secret is set. `extra` options go with the redirect's (another
+/// `insteadOf`, so that a second push URL reaches a folder of its own).
 pub(super) struct Github {
     inner: NativeHost,
     redirect: Option<String>,
     strict: bool,
     refuse_token: bool,
     runs: Runs,
+    pub(super) extra: Vec<String>,
 }
 
 impl Host for Github {
@@ -73,6 +75,7 @@ impl Host for Github {
             if !self.strict {
                 extra.extend(["-c".to_owned(), "protocol.file.allow=always".to_owned()]);
             }
+            extra.extend(self.extra.iter().cloned());
             args.splice(at..at, extra);
         }
         self.inner.git(&Run { args: &args, cwd: run.cwd, env: run.env, stdin: run.stdin, timeout_ms: run.timeout_ms })
@@ -114,7 +117,7 @@ pub(super) fn redirected(lab: &TempDir, refuse_token: bool, strict: bool) -> (Gi
     let runs = Runs::default();
     let path = bare(lab).display().to_string().replace('\\', "/");
     let inner = NativeHost::new(lab);
-    (Github { inner, redirect: Some(path), strict, refuse_token, runs: runs.clone() }, runs)
+    (Github { inner, redirect: Some(path), strict, refuse_token, runs: runs.clone(), extra: Vec::new() }, runs)
 }
 
 fn host(lab: &TempDir, refuse_token: bool, strict: bool) -> (Rig, Runs) {
@@ -263,7 +266,7 @@ fn a_push_to_a_local_folder_is_refused_and_its_hooks_never_run() {
     let ws = lab.ws();
     sh(&ws, &["remote", "add", "origin", "../target.git"]);
     let runs = Runs::default();
-    let host = Github { inner: NativeHost::new(&lab), redirect: None, strict: false, refuse_token: false, runs: runs.clone() };
+    let host = Github { inner: NativeHost::new(&lab), redirect: None, strict: false, refuse_token: false, runs: runs.clone(), extra: Vec::new() };
     let mut p = Server::new(GitPlugin::new(Box::new(host)));
     let answer = handler(&mut p, "push", json!({ "setUpstream": true })).unwrap();
     let message = refused(&answer, "not-https");

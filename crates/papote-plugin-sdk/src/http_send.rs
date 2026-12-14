@@ -3,7 +3,7 @@
 
 use super::{
     Get, Parts, Post, Response, duration_words, is_redirect, next_hop, phase_wait, split,
-    with_length,
+    total_left, with_length,
 };
 use std::time::{Duration, Instant};
 use wasip2::clocks::monotonic_clock;
@@ -12,7 +12,7 @@ use wasip2::http::types::{
     ErrorCode, Fields, IncomingResponse, Method, OutgoingBody, OutgoingRequest, RequestOptions,
     Scheme,
 };
-use wasip2::io::poll;
+use wasip2::io::poll::{self, Pollable};
 use wasip2::io::streams::StreamError;
 
 /// The most bytes `blocking-write-and-flush` takes in one call (`wasi:io/streams`).
@@ -74,6 +74,14 @@ impl Post {
             body,
         })
     }
+}
+
+/// Waits for `ready` no longer than `wait`; whether it became ready by then.
+fn ready_within(ready: &Pollable, wait: Duration) -> bool {
+    let ns = u64::try_from(wait.as_nanos()).unwrap_or(u64::MAX);
+    let timer = monotonic_clock::subscribe_duration(ns);
+    poll::poll(&[ready, &timer]);
+    ready.ready()
 }
 
 /// Writes `bytes` as a request's body and ends it. Called once the request is handed over, so
@@ -144,7 +152,20 @@ impl Parts {
         if let Some((outgoing, bytes)) = outgoing {
             write_body(outgoing, bytes);
         }
-        future.subscribe().block();
+        // Connecting and the first byte are each bounded by the runner; with a total budget, the
+        // head is awaited no longer than what is left of it. The request is dropped, so aborted,
+        // when the budget runs out first.
+        let ready = future.subscribe();
+        match self.total {
+            Some(total) => {
+                let left = total_left(total, started.elapsed()).ok_or_else(|| self.late())?;
+                if !ready_within(&ready, left) {
+                    return Err(self.late());
+                }
+            }
+            None => ready.block(),
+        }
+        drop(ready);
         future
             .get()
             .ok_or("no answer")?
@@ -175,11 +196,7 @@ impl Parts {
             if self.total.is_some() {
                 // Wait for data no longer than what is left, so a slow body cannot overrun it.
                 let wait = self.wait(started)?;
-                let ns = u64::try_from(wait.as_nanos()).unwrap_or(u64::MAX);
-                let data = stream.subscribe();
-                let timer = monotonic_clock::subscribe_duration(ns);
-                poll::poll(&[&data, &timer]);
-                if !data.ready() {
+                if !ready_within(&stream.subscribe(), wait) {
                     return Err(self.late());
                 }
             }

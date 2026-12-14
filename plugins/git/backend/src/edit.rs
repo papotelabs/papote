@@ -424,6 +424,13 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
     if output.exit_code != Some(0) {
         let mut answer = network::failed("push", &output, &remote);
         answer["branch"] = json!(branch);
+        // With several push URLs, one may take the push before another fails: still a failure,
+        // but the remote changed, which the caller must know to read the branches again.
+        if updated_a_ref(&String::from_utf8_lossy(&output.stdout)) {
+            let message = answer["message"].as_str().unwrap_or_default();
+            answer["message"] = json!(format!("{message}. Some push URLs of {remote} took {branch} before that: the remote may have it in part"));
+            answer["partlyPushed"] = json!(true);
+        }
         return Ok(answer);
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -440,4 +447,11 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
         "upstream": tracks.then(|| format!("{remote}/{name}")),
         "upstreamSet": args.set_upstream,
     }))
+}
+
+/// Whether `git push --porcelain`'s output says a ref was changed on a remote: a line
+/// `<flag>\t<from>:<to>\t…` whose flag is a fast-forward (` `), a forced update (`+`), a deletion
+/// (`-`) or a new ref (`*`); `=` (up to date) and `!` (rejected) change nothing.
+fn updated_a_ref(stdout: &str) -> bool {
+    stdout.lines().filter(|line| line.contains('\t')).filter_map(|line| line.chars().next()).any(|flag| matches!(flag, ' ' | '+' | '-' | '*'))
 }

@@ -9,7 +9,10 @@
 // asks in place of github.com to a bare repository of the lab's (backend/src/pull_request.rs);
 // it is never the one `pnpm build` makes. Build the runner first (`cargo build -p papote-plugin-runner` at the repository's root).
 //
-//   node scripts/pr-smoke.mjs [path to papote-plugin-runner]
+//   node scripts/pr-smoke.mjs
+//
+// The runner is the one in Cargo's target folder, never a path from the command line, and git
+// and cargo are run by the paths `where`/`which` finds, so what runs is known.
 
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -23,12 +26,14 @@ import { cargoTargetDir } from "../../../tools/cargo-target-dir.mjs";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const exe = process.platform === "win32" ? ".exe" : "";
-const runner = process.argv[2] ?? join(cargoTargetDir(join(here, "..", "..")), "debug", `papote-plugin-runner${exe}`);
+const runner = join(cargoTargetDir(join(here, "..", "..")), "debug", `papote-plugin-runner${exe}`);
 const which = (name) => spawnSync(process.platform === "win32" ? "where" : "which", [name], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]?.trim();
 // `where git` finds nothing in an environment without PATHEXT; the full name is found.
-const gitPath = which("git") || (process.platform === "win32" ? which("git.exe") : "");
-if (!gitPath) {
-  console.error("git: no git on PATH to grant");
+const found = (name) => which(name) || (process.platform === "win32" ? which(`${name}.exe`) : "");
+const gitPath = found("git");
+const cargoPath = found("cargo");
+if (!gitPath || !cargoPath) {
+  console.error(`${gitPath ? "cargo" : "git"}: not found on PATH`);
   process.exit(1);
 }
 /** The value the runner puts in place of `secret:git/token`: not a token of anything. */
@@ -75,7 +80,7 @@ const lab = mkdtempSync(join(tmpdir(), "papote-git-pr-smoke-"));
 const p = (...s) => join(lab, ...s);
 for (const d of ["ws", "app/data", "app/cache", "app/compiled"]) mkdirSync(p(d), { recursive: true });
 const gitIn = (cwd, ...args) => {
-  const r = spawnSync("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "init.defaultBranch=main", ...args], { cwd, encoding: "utf8" });
+  const r = spawnSync(gitPath, ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "init.defaultBranch=main", ...args], { cwd, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
   return r.stdout.trim();
 };
@@ -99,7 +104,7 @@ git("config", "branch.fix.merge", "refs/heads/fix");
 
 // The component, with the API's address and the remote's stand-in compiled in.
 const cargo = spawnSync(
-  "cargo",
+  cargoPath,
   ["build", "--target", "wasm32-wasip2", "--features", "smoke-api", "--message-format=json-render-diagnostics", "--manifest-path", join(here, "backend", "Cargo.toml")],
   { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8", maxBuffer: 1024 * 1024 * 1024, env: { ...process.env, PAPOTE_GIT_SMOKE_API: api, PAPOTE_GIT_SMOKE_REMOTE: remote } },
 );

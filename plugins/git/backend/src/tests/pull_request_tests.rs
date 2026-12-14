@@ -69,6 +69,11 @@ pub(super) fn opened(number: u64, base: &str, head: &str, draft: bool, sha: &str
 
 pub(super) fn rig(lab: &TempDir, strict: bool, answers: Vec<Result<HttpResponse, String>>) -> (Rig, Requests, Runs) {
     let (inner, runs) = redirected(lab, false, strict);
+    rig_on(inner, runs, answers)
+}
+
+/// [`rig`] over a host the test set up itself.
+pub(super) fn rig_on(inner: Github, runs: Runs, answers: Vec<Result<HttpResponse, String>>) -> (Rig, Requests, Runs) {
     let seen = Requests::default();
     let host = Api { inner, seen: seen.clone(), answers: Rc::new(RefCell::new(answers.into())) };
     (Server::new(GitPlugin::new(Box::new(host))), seen, runs)

@@ -227,11 +227,16 @@ fn with_length(headers: &[(String, Vec<u8>)], body: usize) -> Headers {
 fn phase_wait(timeout: Duration, total: Option<Duration>, elapsed: Duration) -> Option<Duration> {
     match total {
         None => Some(timeout),
-        Some(total) => match total.checked_sub(elapsed) {
-            Some(left) if !left.is_zero() => Some(timeout.min(left)),
-            _ => None,
-        },
+        Some(total) => total_left(total, elapsed).map(|left| timeout.min(left)),
     }
+}
+
+/// What is left of the `total` budget after `elapsed`; `None` when it is spent. The wait for a
+/// response's head is bounded by it, not by one phase's timeout: the runner times connecting and
+/// the first byte apart, each up to a phase's timeout, so the two together could overrun `total`.
+#[cfg(any(target_arch = "wasm32", test))]
+fn total_left(total: Duration, elapsed: Duration) -> Option<Duration> {
+    total.checked_sub(elapsed).filter(|left| !left.is_zero())
 }
 
 /// Whether `status` is a redirect this module follows.
