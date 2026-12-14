@@ -9,7 +9,7 @@ import type { RunnableCommand } from "./keymap";
 import { collapsed, setCollapsed, showConversations, startNewConversation } from "./layout";
 import { openPalette } from "./palette";
 import { goBack, goForward, homeHref, marketplaceHref, navigate, settingsHref } from "./router";
-import { DEFAULT_CATEGORY } from "./settingsCategories";
+import { DEFAULT_PAGE } from "./settingsCategories";
 import { TAB_STRIP_SCOPE, moveFocusedTab } from "./tabStripKeys";
 
 /** English for now, in one place (wiki: UI component guidelines, "Until the layer exists"). */
@@ -54,7 +54,7 @@ export function shellCommands(workspace: string | null): RunnableCommand[] {
   const go = (href: string) => () => { navigate(href); };
   return [
     { def: PALETTE_COMMAND, run: openPalette },
-    { def: SETTINGS_COMMAND, run: go(settingsHref(DEFAULT_CATEGORY, workspace)) },
+    { def: SETTINGS_COMMAND, run: go(settingsHref(DEFAULT_PAGE, workspace)) },
     // Each menu, dialog and bar closes itself on Esc; listed so the person sees the key is taken.
     { def: DISMISS_COMMAND, run: () => undefined },
     { def: BACK_COMMAND, run: goBack },
@@ -73,7 +73,7 @@ export function shellCommands(workspace: string | null): RunnableCommand[] {
         else setCollapsed(true);
       },
     },
-    { def: def("shortcuts", TITLES.shortcuts, [], { icon: "keyboard" }), run: go(settingsHref("keyboard-shortcuts", workspace)) },
+    { def: def("shortcuts", TITLES.shortcuts, [], { icon: "keyboard" }), run: go(settingsHref("papote/keyboard-shortcuts", workspace)) },
     { def: def("marketplace", TITLES.marketplace, [], { icon: "package" }), run: go(marketplaceHref(workspace)) },
     // The workspace's Plugins page: the Marketplace narrowed to what it has added (`?show=added`).
     ...(workspace === null

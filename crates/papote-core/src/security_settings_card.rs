@@ -1,0 +1,125 @@
+//! The gate card of a `papote.set_security_settings` plan
+//! ([`crate::security_settings_plan`]) and the texts that answer the call. The card says
+//! plainly, line by line, what **widens** and what **narrows**, and its action line says
+//! which of the two the whole change does.
+
+use crate::card_text::cut;
+use crate::confirm::{ACTION_MAX, ConfirmSource, ConfirmWhy, ConfirmationData};
+use crate::security_settings_effects::Effect;
+use crate::security_settings_plan::{Op, Plan, Step};
+use crate::security_settings_tool::{Area, SET_SECURITY_SETTINGS};
+
+/// The most lines of one step the card shows; the rest are counted.
+pub const MAX_LINES: usize = 30;
+
+/// Whether a line of the plan has this effect.
+fn any(plan: &Plan, effect: Effect) -> bool {
+    let mut lines = plan.steps.iter().flat_map(|s| &s.lines);
+    lines.any(|l| l.effect == effect)
+}
+
+/// The gate card's data for a change: each step with what it widens and narrows.
+pub fn confirmation(plan: &Plan) -> ConfirmationData {
+    let (widens, narrows) = (any(plan, Effect::Widens), any(plan, Effect::Narrows));
+    let action = match (widens, narrows) {
+        (true, true) => "Change security settings: widens and narrows what agents may do",
+        (true, false) => "Change security settings: widens what agents may do",
+        (false, true) => "Change security settings: narrows what agents may do",
+        (false, false) => "Change security settings",
+    };
+    let mut details = String::from(
+        "**Widens**: agents and plugins do more without asking the person. **Narrows**: they \
+         do less, or are asked more.\n",
+    );
+    for step in &plan.steps {
+        details.push_str(&format!("\n**{}**\n\n", step.title));
+        for line in step.lines.iter().take(MAX_LINES) {
+            details.push_str(&format!("- **{}**: {}\n", line.effect.word(), line.text));
+        }
+        if step.lines.len() > MAX_LINES {
+            let more = step.lines.len() - MAX_LINES;
+            details.push_str(&format!("- … and {more} more\n"));
+        }
+    }
+    // Reach is what the card is about; a secret removed alone is the one that is not put back.
+    let removes = |s: &Step| matches!(s.op, Op::RemoveSecret { .. });
+    let why = if !widens && plan.steps.iter().all(removes) {
+        ConfirmWhy::HardToUndo
+    } else {
+        ConfirmWhy::GrantsReach
+    };
+    let mut data = ConfirmationData::of(ConfirmSource::Gate, cut(action, ACTION_MAX), details, why);
+    data.tool = Some(SET_SECURITY_SETTINGS.into());
+    data
+}
+
+/// The result of a call that changes nothing.
+pub const UNCHANGED: &str = "Nothing to change: the security settings are already these.";
+
+/// The words of the areas `denied`, for the refusal of a level that denies them.
+pub fn denied_text(denied: &[Area]) -> String {
+    let areas: Vec<&str> = denied.iter().map(|a| a.as_str()).collect();
+    format!(
+        "refused by the agent's approval level: it may not change the {} security settings. \
+         Only the person can change them, in Settings.",
+        areas.join(" and ")
+    )
+}
+
+fn worded(steps: &[Step]) -> String {
+    let list: Vec<String> = steps
+        .iter()
+        .map(|s| {
+            let lines: Vec<String> = s
+                .lines
+                .iter()
+                .take(MAX_LINES)
+                .map(|l| format!("{} ({})", l.text, l.effect.word().to_lowercase()))
+                .collect();
+            format!("{}: {}", s.title, lines.join("; "))
+        })
+        .collect();
+    list.join(". ")
+}
+
+/// The result of an applied change: what changed. Always confirmed by the person.
+pub fn changed_text(plan: &Plan) -> String {
+    let mut text = format!(
+        "Security settings changed, confirmed by the person. {}.",
+        worded(&plan.steps)
+    );
+    if plan
+        .steps
+        .iter()
+        .any(|s| matches!(s.area, Area::ApprovalLevels | Area::RiskSizes))
+    {
+        text.push_str(
+            " A turn running now in another conversation keeps the level and the sizes it \
+             started with.",
+        );
+    }
+    text
+}
+
+/// The error result of a change whose step `failed` (an index of `plan.steps`) was refused
+/// with `why`: the steps before it were applied and stay, the rest were not tried.
+pub fn failed_text(plan: &Plan, failed: usize, why: &str) -> String {
+    let (applied, rest) = plan.steps.split_at(failed.min(plan.steps.len()));
+    let name = rest.first().map_or("The change", |s| s.title.as_str());
+    let why = why.trim_end_matches('.');
+    let mut text = format!("{name} was not changed: {why}.");
+    if applied.is_empty() {
+        text.push_str(" Nothing was changed.");
+    } else {
+        text.push_str(&format!(" Changed before it: {}.", worded(applied)));
+    }
+    if rest.len() > 1 {
+        let names: Vec<&str> = rest.iter().skip(1).map(|s| s.title.as_str()).collect();
+        text.push_str(&format!(" Not tried: {}.", names.join("; ")));
+    }
+    text
+}
+
+#[cfg(test)]
+#[path = "security_settings_card_tests.rs"]
+mod tests;

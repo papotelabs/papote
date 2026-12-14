@@ -51,6 +51,15 @@ impl Engine {
         }
         match name {
             crate::settings_tool::SET_SETTINGS => self.apply_settings_call(run, input).await,
+            crate::agent_defaults_tool::SET_AGENT_DEFAULTS => {
+                self.apply_agent_defaults_call(run, input).await
+            }
+            crate::global_settings_tool::SET_GLOBAL_SETTINGS => {
+                self.apply_global_settings_call(input).await
+            }
+            crate::security_settings_tool::SET_SECURITY_SETTINGS => {
+                self.apply_security_settings_call(run, input).await
+            }
             crate::permission_tools::REQUEST_PERMISSION => {
                 self.apply_permission_call(run, input).await
             }

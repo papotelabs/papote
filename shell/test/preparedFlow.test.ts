@@ -134,8 +134,8 @@ describe("preparedHref", () => {
     expect(preparedHref({ name: "home" }, "c_1", "dev", here)).toBe(here("c_1"));
     expect(preparedHref({ name: "conversations" }, "c_1", "dev", here)).toBe(here("c_1"));
     // A Settings page framed on the workspace (`?ws=dev`) holds its panel: in place too.
-    expect(preparedHref({ name: "settings", category: "marketplace", plugin: "git" }, "c_1", "dev", here, "dev")).toBe(here("c_1"));
-    expect(preparedHref({ name: "settings", category: "marketplace", plugin: "git" }, "c_1", "dev", here, "other")).toBe("/w/dev?c=c_1");
+    expect(preparedHref({ name: "settings", category: "plugins", page: "marketplace", plugin: "git" }, "c_1", "dev", here, "dev")).toBe(here("c_1"));
+    expect(preparedHref({ name: "settings", category: "plugins", page: "marketplace", plugin: "git" }, "c_1", "dev", here, "other")).toBe("/w/dev?c=c_1");
   });
 
   it("leads to the workspace's address from another workspace", () => {

@@ -1,9 +1,9 @@
-// Settings › This workspace › Approval levels (wiki: Permissions and approval levels › 4, 8): each
+// Settings › Security › Approval levels, its workspace card (wiki: Permissions and approval levels › 4, 8): each
 // level's list as this workspace has it. A workspace may **add rows** (they come first, right after
 // the locked ones) and **change the state** of an inherited row (Allow · Ask · Deny), and nothing
 // else: it cannot move or remove an inherited row, nor make a level. A row added here is marked
 // *Added here*, a state changed here *Overridden* with **Revert**; **Revert all** puts the level
-// back as the global one has it. The levels themselves are edited under Settings › Agents.
+// back as the global one has it. The levels themselves are edited in the card above (ApprovalLevels.tsx).
 //
 // The global level is read with `settings.level` and so is the level as this workspace sees it; the
 // difference between them is what the workspace changes (state/levelRules.ts `overrideOf`). What is
@@ -63,7 +63,7 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
   return (
     <section ref={card} class={CARD} aria-labelledby="ws-levels-h" aria-busy={s.global === null || s.busy} id="workspace-levels" data-part="workspace-levels">
       <div>
-        <h2 id="ws-levels-h">{lv("ws.title")}</h2>
+        <h2 id="ws-levels-h">{lv("ws.title", { workspace: props.workspace.name })}</h2>
         <p class="text-xs text-muted">{lv("ws.intro", { workspace: props.workspace.name })}</p>
       </div>
       <div class="flex flex-wrap items-end gap-2">

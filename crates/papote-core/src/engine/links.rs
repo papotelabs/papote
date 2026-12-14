@@ -8,6 +8,9 @@
 //! ([`Engine::forget_links`]); after a restart a turn still running takes a new one. The links
 //! the registry hands back to be refreshed go to the server's hook, which reads them without
 //! holding the turn: the engine never spawns.
+//!
+//! All of it is behind the `mcpServers` experimental feature ([`Engine::mcp_servers_on`]):
+//! while it is off a turn has no link, so no tool of one is offered and no server is reached.
 
 use super::drive::Run;
 use super::gate::{arguments_details, cut};
@@ -90,7 +93,8 @@ impl LinkCall {
 impl Engine {
     /// Offers the tools of the MCP links on in each workspace, through `registry`; `refresh`
     /// reads again, without holding a turn, the links a turn's start offered from a cache that
-    /// is due. Without it no link is offered.
+    /// is due. Without it no link is offered; nor while the flag source says MCP servers are
+    /// off ([`Engine::with_flag_source`]).
     pub fn with_links(mut self, registry: Arc<LinkRegistry>, refresh: LinkRefreshHook) -> Self {
         self.links.registry = Some(registry);
         self.links.refresh = Some(refresh);
@@ -115,8 +119,27 @@ impl Engine {
         self.links.registry.clone()
     }
 
-    /// The snapshot `turn` took, if it took one.
+    /// Whether Settings › Experimental has MCP servers on, read now. While it is off the
+    /// engine reads no link, offers none, calls none and makes none: every way to the registry
+    /// below goes through [`Engine::live_registry`], and a turn's snapshot reads as empty even
+    /// when it was taken before the switch was turned off.
+    pub(super) fn mcp_servers_on(&self) -> bool {
+        self.flag_source.flags().mcp_servers
+    }
+
+    /// The registry, while MCP servers are on.
+    pub(super) fn live_registry(&self) -> Option<&Arc<LinkRegistry>> {
+        self.links
+            .registry
+            .as_ref()
+            .filter(|_| self.mcp_servers_on())
+    }
+
+    /// The snapshot `turn` took, if it took one; none while MCP servers are off.
     pub(super) fn frozen_links(&self, turn: &RunId) -> Option<Arc<LinkSnapshot>> {
+        if !self.mcp_servers_on() {
+            return None;
+        }
         self.links.frozen().get(turn).cloned()
     }
 
@@ -127,12 +150,14 @@ impl Engine {
 
     /// `run`'s snapshot: the one its turn took, else taken now from the registry, with a
     /// notice for each link it leaves out and the due ones handed to be refreshed. Empty
-    /// outside a workspace or without links. A store that fails offers no link this turn.
+    /// outside a workspace, without links, or while MCP servers are off (nothing is then taken
+    /// or kept, so a turn running when they are turned on takes its snapshot at its next
+    /// step). A store that fails offers no link this turn.
     pub(super) async fn turn_links(&self, run: &Run) -> Arc<LinkSnapshot> {
         if let Some(frozen) = self.frozen_links(&run.turn.id) {
             return frozen;
         }
-        let (Some(registry), Some(ws)) = (&self.links.registry, &run.conv.workspace) else {
+        let (Some(registry), Some(ws)) = (self.live_registry(), &run.conv.workspace) else {
             return Arc::default();
         };
         let taken = registry.start_turn(ws).await.unwrap_or_else(|e| {
@@ -165,9 +190,9 @@ impl Engine {
 
     /// The links on in `ws` as a turn starting now would take them, for listing a
     /// conversation's tools outside a turn: no notice is told, nothing refreshed, nothing kept.
-    /// Empty without links or when they cannot be read.
+    /// Empty without links, while MCP servers are off, or when they cannot be read.
     pub(super) async fn links_now(&self, ws: &crate::ids::WorkspaceSlug) -> LinkSnapshot {
-        match &self.links.registry {
+        match self.live_registry() {
             Some(registry) => registry
                 .current(ws)
                 .await
@@ -351,7 +376,7 @@ impl Engine {
     /// Whether the person allowed `tool` of `link` to run without asking in `run`'s workspace,
     /// read now; a store that cannot be read asks rather than lets the call through.
     async fn link_tool_allowed(&self, run: &Run, link: &LinkId, tool: &str) -> bool {
-        let (Some(registry), Some(ws)) = (&self.links.registry, &run.conv.workspace) else {
+        let (Some(registry), Some(ws)) = (self.live_registry(), &run.conv.workspace) else {
             return false;
         };
         registry.allows(ws, link, tool).await.unwrap_or(false)
@@ -366,7 +391,7 @@ impl Engine {
         link: &str,
         tool: &str,
     ) -> Result<bool, EngineError> {
-        let (Some(registry), Ok(id)) = (&self.links.registry, LinkId::parse(link)) else {
+        let (Some(registry), Ok(id)) = (self.live_registry(), LinkId::parse(link)) else {
             return Ok(false);
         };
         let conflict = |e| EngineError::Conflict(format!("could not allow {link}.{tool}: {e}"));

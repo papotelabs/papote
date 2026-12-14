@@ -23,7 +23,8 @@ mod parse;
 pub use edit::{FileEdit, edit_tools};
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
 pub use list::{
-    agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, teacher_agent,
+    agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, settings_agent,
+    teacher_agent,
 };
 pub use parse::{ParsedAgent, parse, parse_override};
 

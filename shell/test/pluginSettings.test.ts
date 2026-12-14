@@ -99,9 +99,13 @@ describe("the file system's refusal", () => {
 
 describe("the plugin settings address", () => {
   it("reads and writes /settings/plugins/<id>?ws=<ws>", () => {
-    expect(parseRoute("/settings/plugins/files")).toEqual({ name: "settings", category: "plugins", plugin: "files" });
+    expect(parseRoute("/settings/plugins/files")).toEqual({ name: "settings", category: "plugins", page: null, plugin: "files" });
     expect(parseRoute("/settings/plugins/..")).toEqual({ name: "not-found", path: "/settings/plugins/.." });
     expect(pluginSettingsHref("files", "dev")).toBe("/settings/plugins/files?ws=dev");
-    expect(settingsRouteHref({ category: "plugins", plugin: "files" }, "this-workspace", "ops")).toBe("/settings/plugins/files?ws=ops");
+    expect(settingsRouteHref({ category: "plugins", page: null, plugin: "files" }, "workspace/folder", "ops")).toBe("/settings/plugins/files?ws=ops");
+  });
+
+  it("gives `marketplace` to the Marketplace, not to a plugin of that id", () => {
+    expect(parseRoute("/settings/plugins/marketplace")).toEqual({ name: "settings", category: "plugins", page: "marketplace", plugin: null });
   });
 });

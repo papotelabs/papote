@@ -5,13 +5,13 @@ import { marketplaceHref, parseRoute, parseSearchQuery, searchWithQuery, setting
 
 describe("the Marketplace search in the address, ?q=", () => {
   it("writes the Marketplace and store page with q, and leaves it out when blank", () => {
-    expect(marketplaceHref("dev", "dice")).toBe("/settings/marketplace?ws=dev&q=dice");
-    expect(marketplaceHref("dev", "two words")).toBe("/settings/marketplace?ws=dev&q=two%20words");
-    expect(marketplaceHref("dev", "   ")).toBe("/settings/marketplace?ws=dev");
-    expect(marketplaceHref("dev", null)).toBe("/settings/marketplace?ws=dev");
-    expect(marketplaceHref(null, "x")).toBe("/settings/marketplace?q=x");
-    expect(storeHref("demo", "dev", " dice ")).toBe("/settings/marketplace/demo?ws=dev&q=dice");
-    expect(storeHref("demo", "dev")).toBe("/settings/marketplace/demo?ws=dev");
+    expect(marketplaceHref("dev", "dice")).toBe("/settings/plugins/marketplace?ws=dev&q=dice");
+    expect(marketplaceHref("dev", "two words")).toBe("/settings/plugins/marketplace?ws=dev&q=two%20words");
+    expect(marketplaceHref("dev", "   ")).toBe("/settings/plugins/marketplace?ws=dev");
+    expect(marketplaceHref("dev", null)).toBe("/settings/plugins/marketplace?ws=dev");
+    expect(marketplaceHref(null, "x")).toBe("/settings/plugins/marketplace?q=x");
+    expect(storeHref("demo", "dev", " dice ")).toBe("/settings/plugins/marketplace/demo?ws=dev&q=dice");
+    expect(storeHref("demo", "dev")).toBe("/settings/plugins/marketplace/demo?ws=dev");
   });
 
   it("reads q back as written: the round trip", () => {
@@ -76,9 +76,9 @@ describe("the Marketplace search in the address, ?q=", () => {
   });
 
   it("keeps q when the workspace switches on the Marketplace or a store page, and only there", () => {
-    expect(settingsRouteHref({ category: "marketplace", plugin: null }, "this-workspace", "work", "dice")).toBe("/settings/marketplace?ws=work&q=dice");
-    expect(settingsRouteHref({ category: "marketplace", plugin: "demo" }, "this-workspace", "work", "dice")).toBe("/settings/marketplace/demo?ws=work&q=dice");
-    expect(settingsRouteHref({ category: "advanced", plugin: null }, "this-workspace", "work", "dice")).toBe("/settings/advanced?ws=work");
+    expect(settingsRouteHref({ category: "plugins", page: "marketplace", plugin: null }, "workspace/folder", "work", "dice")).toBe("/settings/plugins/marketplace?ws=work&q=dice");
+    expect(settingsRouteHref({ category: "plugins", page: "marketplace", plugin: "demo" }, "workspace/folder", "work", "dice")).toBe("/settings/plugins/marketplace/demo?ws=work&q=dice");
+    expect(settingsRouteHref({ category: "workspace", page: "limits", plugin: null }, "workspace/folder", "work", "dice")).toBe("/settings/workspace/limits?ws=work");
   });
 });
 

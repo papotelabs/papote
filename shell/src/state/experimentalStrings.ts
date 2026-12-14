@@ -6,8 +6,6 @@
 import { catalogue } from "./catalog";
 
 const EN = {
-  "page.title": "Experimental",
-  "page.scope": "every workspace",
   "page.scopeTitle": "Applies to this Papote on this computer, every workspace",
   "page.lede":
     "Features that are not finished. They may change or go away in a later version. Updates is on unless you turn it off; the others stay off until you turn them on here. A choice applies to the whole of Papote on this computer, in every workspace.",
@@ -27,12 +25,17 @@ const EN = {
     "Show the plugins their authors mark as experimental in the {link}, with an Experimental badge. Off, they are hidden there; a plugin already added to a workspace stays added.",
   "experimentalPlugins.badge": "Experimental",
   "experimentalPlugins.badgeTitle": "Its author marks this plugin as experimental: it may change or break.",
+  "mcpServers.label": "MCP servers",
+  "mcpServers.hint": "Links to outside MCP servers, whose tools agents can use. While off, the saved servers stay but are not connected.",
+  "mcpServers.now": "Now in the list: {link}",
+  "mcpServers.link": "Experimental › MCP servers",
   "set.failedOn": "{name} could not be turned on: {message}",
   "set.failedOff": "{name} could not be turned off: {message}",
   // The notes where a flag hides something
   "off.link": "Experimental",
   "off.remote": "Remote sources are an experimental feature. Turn them on in {link}.",
   "off.updates": "Updates are an experimental feature. Turn them on in {link}.",
+  "off.mcpServers": "MCP servers are an experimental feature. The saved servers are kept but not connected. Turn them on in {link}.",
   "off.version": "Papote {version} · {channel} channel",
   "off.versionOnly": "Papote {version}",
   "off.updatesVersion": "{version}. Updates are an experimental feature. Turn them on in {link}.",

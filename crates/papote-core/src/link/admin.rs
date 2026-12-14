@@ -22,6 +22,7 @@ use super::sign_in::{NOT_NEEDED, SignInDesk, SignInWorld};
 use super::view::{McpLinkView, McpLinksSnapshot, links_snapshot, saved_view};
 use crate::ids::WorkspaceSlug;
 use crate::permission_items::Size;
+use futures_util::future::join_all;
 use std::sync::Arc;
 
 /// A change to one tool of a link (`mcp.setTool`): each field left out keeps its value.
@@ -257,6 +258,20 @@ impl LinkAdmin {
         if let Some(desk) = &self.sign_ins {
             desk.cancel(id);
         }
+        Ok(())
+    }
+
+    /// Disconnects every saved link: ends its sign-in, if one runs, and its session, all at
+    /// once and best effort. The MCP servers feature was turned off (Settings › Experimental).
+    /// Nothing saved changes: the records, their cached tools and status, their secrets and
+    /// the workspaces they are on in stay, so turning the feature on again finds them as a
+    /// start of Papote does, each connected to again at its first use.
+    pub async fn disconnect_all(&self) -> Result<(), LinkError> {
+        let links = self.ports.store.links().await?;
+        for link in &links {
+            self.stop_sign_in(&link.id);
+        }
+        join_all(links.iter().map(|l| self.client.end_session(&l.id))).await;
         Ok(())
     }
 

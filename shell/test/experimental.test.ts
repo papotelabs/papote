@@ -46,7 +46,7 @@ const { loadSources, sourcesState } = await import("../src/state/pluginSources")
 const { loadRemote, remoteState } = await import("../src/state/remotePlugins");
 const { loadUpdates, pluginUpdates } = await import("../src/state/pluginUpdates");
 const { aroundLink, xp: words } = await import("../src/state/experimentalStrings");
-const { SETTINGS_CATEGORY_IDS, findCategory } = await import("../src/state/settingsCategories");
+const { SETTINGS_CATEGORY_IDS, firstPage, pageIdOf, visiblePages } = await import("../src/state/settingsCategories");
 
 const ON: ExperimentalFlags = { remoteMarketplace: true, updates: true };
 const OFF: ExperimentalFlags = { remoteMarketplace: false, updates: false };
@@ -68,6 +68,18 @@ describe("the wire", () => {
     expect(experimentalFlagsOf(null)).toBeNull();
   });
 
+  it("reads mcpServers when the server sends it, and leaves it out when it does not", () => {
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, mcpServers: true })).toEqual({ remoteMarketplace: false, updates: true, mcpServers: true });
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, experimentalPlugins: false, mcpServers: false })).toEqual({
+      remoteMarketplace: false, updates: true, experimentalPlugins: false, mcpServers: false,
+    });
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true })).not.toHaveProperty("mcpServers");
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, mcpServers: "yes" })).toBeNull();
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, mcpServers: null })).toBeNull();
+    const text = JSON.stringify({ jsonrpc: "2.0", method: "experimental.changed", params: { remoteMarketplace: false, updates: true, mcpServers: true } });
+    expect(parseIncoming(text)).toEqual({ kind: "experimental-changed", flags: { remoteMarketplace: false, updates: true, mcpServers: true } });
+  });
+
   it("parses experimental.changed, and drops a malformed one", () => {
     const text = (params: unknown) => JSON.stringify({ jsonrpc: "2.0", method: "experimental.changed", params });
     expect(parseIncoming(text(ON))).toEqual({ kind: "experimental-changed", flags: ON });
@@ -81,13 +93,17 @@ describe("the wire", () => {
     expect(featureDisabledOf(disabled("teleport"))).toBeNull();
     expect(featureDisabledOf(new RpcFailure({ code: codes.conflict, message: "x", data: { flag: "updates" } }))).toBeNull();
     expect(featureDisabledOf(new Error("x"))).toBeNull();
-    expect(EXPERIMENTAL_FLAGS).toEqual(["remoteMarketplace", "updates", "experimentalPlugins"]);
+    expect(featureDisabledOf(disabled("mcpServers"))).toBe("mcpServers");
+    expect(EXPERIMENTAL_FLAGS).toEqual(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers"]);
   });
 });
 
 describe("the flags' store", () => {
   it("knows which flags changed, and that plugin updates need both", () => {
     expect(changedFlags(OFF, ON)).toEqual(["remoteMarketplace", "updates"]);
+    expect(changedFlags(ON, { ...ON, mcpServers: true })).toEqual(["mcpServers"]);
+    // Absent and off are the same: an older server's answer changes nothing.
+    expect(changedFlags(ON, { ...ON, mcpServers: false })).toEqual([]);
     expect(changedFlags(ON, { remoteMarketplace: true, updates: false })).toEqual(["updates"]);
     expect(changedFlags(ON, ON)).toEqual([]);
     expect(pluginUpdatesAllowed(ON)).toBe(true);
@@ -195,9 +211,27 @@ describe("the gated stores", () => {
 });
 
 describe("the page's place and words", () => {
-  it("is the last category, reached at /settings/experimental", () => {
+  it("is the last category, its Features page reached at /settings/experimental/features", () => {
     expect(SETTINGS_CATEGORY_IDS.at(-1)).toBe("experimental");
-    expect(findCategory(SETTINGS_CATEGORY_IDS.map((id) => ({ id })), "experimental")).toEqual({ id: "experimental" });
+    expect(firstPage("experimental")).toBe("experimental/features");
+    expect(pageIdOf("experimental", "features")).toBe("experimental/features");
+  });
+
+  it("lists MCP servers under it only while the flag is on, as the gate says", () => {
+    expect(xp.mcpServersOn()).toBe(false);
+    expect(visiblePages("experimental", { mcpServers: xp.mcpServersOn() })).toEqual(["experimental/features"]);
+    takeFlags({ ...OFF, mcpServers: true });
+    expect(xp.mcpServersOn()).toBe(true);
+    expect(visiblePages("experimental", { mcpServers: xp.mcpServersOn() })).toEqual(["experimental/features", "experimental/mcp-servers"]);
+    // An older server sends no such flag: off.
+    takeFlags(ON);
+    expect(xp.mcpServersOn()).toBe(false);
+  });
+
+  it("says what MCP servers does, and that the saved servers stay while it is off", () => {
+    expect(words("mcpServers.label")).toBe("MCP servers");
+    expect(words("mcpServers.hint")).toBe("Links to outside MCP servers, whose tools agents can use. While off, the saved servers stay but are not connected.");
+    expect(aroundLink(words("mcpServers.now"))).toEqual({ before: "Now in the list: ", after: "" });
   });
 
   it("splits a note around its link", () => {

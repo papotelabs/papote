@@ -119,12 +119,12 @@ mod tests {
         let ws = WorkspaceSlug::parse("dev").ok();
         assert_eq!(
             levels.and_then(|p| p.link(ws.as_ref())).as_deref(),
-            Some("show:/settings/agents?ws=dev#approval-levels")
+            Some("show:/settings/security/approval-levels?ws=dev#approval-levels")
         );
         let page = shell_places().iter().find(|p| p.id == "shell.settings-mcp");
         assert_eq!(
             page.and_then(|p| p.link(ws.as_ref())).as_deref(),
-            Some("show:/settings/mcp?ws=dev")
+            Some("show:/settings/experimental/mcp-servers?ws=dev")
         );
     }
 }

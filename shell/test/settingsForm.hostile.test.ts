@@ -5,11 +5,9 @@
 import type { SettingsPatch } from "@bindings/SettingsPatch";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { describe, expect, it } from "vitest";
-import { parseRoute, settingsHref } from "../src/state/routes";
+import { parseRoute, redirectTarget, settingsHref, settingsRouteHref } from "../src/state/routes";
 import { MAX_STEPS_LIMIT, parseCost, parseKeepDays, parseMaxEntries, parseSteps, saveCaps, saveRetention } from "../src/state/settingsForm";
-import { findCategory } from "../src/state/settingsCategories";
-
-const categoryOf = (id: string | null) => findCategory([{ id: "this-workspace" }], id);
+import { isCategory, movedPage, pageIdOf } from "../src/state/settingsCategories";
 
 const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096 };
 
@@ -101,12 +99,17 @@ describe("Settings route: hostile addresses", () => {
   it("does not read extra parts, odd categories or escapes as a Settings page", () => {
     for (const path of [
       "/settings/this-workspace/extra",
+      "/settings/workspace/folder/extra",
+      "/settings/workspace/Folder",
       "/settings/This-Workspace",
       "/settings/..",
       "/settings/%2E%2E",
+      "/settings/workspace/..",
       "/settings/this-workspace%2Fx",
+      "/settings/workspace%2Ffolder",
       "/settings/-x",
       "/settings/__proto__",
+      "/settings/constructor/folder",
       "/settings/%E0%A4%A",
       "/settingsx",
     ]) {
@@ -115,15 +118,31 @@ describe("Settings route: hostile addresses", () => {
     }
   });
 
-  it("finds no page for an unknown or prototype-named category", () => {
+  it("finds no page for an unknown or prototype-named category or page", () => {
     for (const id of ["constructor", "toString", "hasOwnProperty", "providers", ""]) {
-      expect(categoryOf(id), id).toBeUndefined();
+      expect(pageIdOf(id, "folder"), id).toBeNull();
+      expect(pageIdOf("workspace", id), id).toBeNull();
+      expect(isCategory(id), id).toBe(false);
+    }
+    // `providers` was a page of the earlier flat list; the prototype names never were.
+    for (const id of ["constructor", "toString", "hasOwnProperty", "__proto__", ""]) expect(movedPage(id, "tiers"), id).toBeNull();
+    expect(movedPage("providers", "__proto__")).toBe("agents/providers");
+    // A name the tree lacks is still a Settings address: the frame says there is no such page.
+    expect(parseRoute("/settings/constructor")).toEqual({ name: "settings", category: "constructor", page: null, plugin: null });
+    expect(parseRoute("/settings/workspace/constructor")).toEqual({ name: "settings", category: "workspace", page: "constructor", plugin: null });
+  });
+
+  it("takes a fragment only as a name to look up, never as a path", () => {
+    const old = parseRoute("/settings/agents");
+    if (old.name !== "redirect") throw new Error("not a redirect");
+    for (const hash of ["#constructor", "#__proto__", "#toString", "#/../../w/dev", "#%E0%A4%A", "#"]) {
+      expect(redirectTarget(old, "?ws=dev", hash), hash).toBe(`/settings/agents/agent-defaults?ws=dev${hash}`);
     }
   });
 
   it("escapes what it writes into the address", () => {
-    expect(settingsHref("this-workspace", "a&ws=b")).toBe("/settings/this-workspace?ws=a%26ws%3Db");
-    expect(settingsHref("x/../y")).toBe("/settings/x%2F..%2Fy");
+    expect(settingsHref("workspace/folder", "a&ws=b")).toBe("/settings/workspace/folder?ws=a%26ws%3Db");
+    expect(settingsRouteHref({ category: "x/../y", page: "a?b", plugin: null }, "workspace/folder", null)).toBe("/settings/x%2F..%2Fy/a%3Fb");
   });
 });
 

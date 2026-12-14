@@ -11,7 +11,7 @@
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use papote_core::agent_file::AgentModel;
-use papote_core::general::GeneralSetParams;
+use papote_core::general::{GeneralSetParams, GeneralSettingsView};
 use papote_core::plugin::granted_roots::is_network_path;
 use papote_core::tiers::check_tier;
 use serde::{Deserialize, Serialize};
@@ -46,7 +46,16 @@ impl App {
     }
 
     async fn general_set(&self, params: Value) -> Result<Value, RpcError> {
-        let mut p: GeneralSetParams = parse_params(params)?;
+        to_json(self.patch_general(parse_params(params)?).await?)
+    }
+
+    /// Applies a patch, for `general.set` and the agents' `papote.set_global_settings`
+    /// ([`crate::global_settings`]) alike: checked, saved and told to every window. Answers
+    /// the view after the change.
+    pub(crate) async fn patch_general(
+        &self,
+        mut p: GeneralSetParams,
+    ) -> Result<GeneralSettingsView, RpcError> {
         if let Some(Some(text)) = &p.new_workspaces_folder {
             p.new_workspaces_folder = Some(Some(checked_root(text).await?));
         }
@@ -61,7 +70,7 @@ impl App {
         if before != after {
             self.hub.general_changed(&after);
         }
-        to_json(after)
+        Ok(after)
     }
 
     /// An exact title model must be one an offered provider has, unless it is the one saved
@@ -85,7 +94,7 @@ impl App {
 
 /// `text` trimmed, when it can be the folder new workspaces go in: absolute, not a network
 /// path, and not a file (it need not exist yet).
-async fn checked_root(text: &str) -> Result<String, RpcError> {
+pub(crate) async fn checked_root(text: &str) -> Result<String, RpcError> {
     let invalid = |why: String| Err(RpcError::new(codes::INVALID_PARAMS, why));
     let text = text.trim().to_owned();
     if text.is_empty() {

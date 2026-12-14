@@ -7,15 +7,18 @@
 //! a tool say of a tool's calls follows this, so they describe the check that runs.
 
 use crate::add_plugin_source::ADD_PLUGIN_SOURCE;
+use crate::agent_defaults_tool::SET_AGENT_DEFAULTS;
 use crate::call_agent::CALL_AGENT;
 use crate::card::CORE_OWNER;
 use crate::command::input::RUN_TRIMMED;
 use crate::delete_workspace::DELETE_WORKSPACE;
+use crate::global_settings_tool::SET_GLOBAL_SETTINGS;
 use crate::link_mcp::LINK_MCP;
 use crate::permission_tools::REQUEST_PERMISSION;
 use crate::propose::PROPOSE_PLUGIN;
 use crate::request_tool::REQUEST_TOOL;
 use crate::restart_plugin::RESTART_PLUGIN;
+use crate::security_settings_tool::SET_SECURITY_SETTINGS;
 use crate::settings_tool::SET_SETTINGS;
 
 /// How a call of a tool is judged.
@@ -27,6 +30,10 @@ pub enum CallGate {
     /// As an act its arguments name, of the kind of this glob (`settings.change:*`): what the
     /// level answers depends on the call.
     Act(&'static str),
+    /// As a large act its arguments name, of the kind of this glob, and never without the
+    /// person: a level that denies it refuses the call, and any other answer, Allow included,
+    /// asks on the gate's card (`papote.set_security_settings`).
+    AskAct(&'static str),
     /// On the person's own card, whatever the level (`papote.propose_plugin`).
     Card,
     /// Not at all: the level is not asked (`papote.get_settings`, `papote.ask`).
@@ -35,10 +42,12 @@ pub enum CallGate {
 
 impl CallGate {
     /// The act's kind as the card names it (`settings.change:…`); `None` but for
-    /// [`CallGate::Act`].
+    /// [`CallGate::Act`] and [`CallGate::AskAct`].
     pub fn act_family(self) -> Option<String> {
         match self {
-            CallGate::Act(glob) => Some(format!("{}…", glob.trim_end_matches('*'))),
+            CallGate::Act(glob) | CallGate::AskAct(glob) => {
+                Some(format!("{}…", glob.trim_end_matches('*')))
+            }
             _ => None,
         }
     }
@@ -49,7 +58,14 @@ impl CallGate {
 pub fn call_gate(name: &str) -> CallGate {
     match name {
         RESTART_PLUGIN => CallGate::Tool,
-        SET_SETTINGS => CallGate::Act("settings.change:*"),
+        // The agents' defaults are settings too (`settings.change:agentDefaults`), and so are
+        // Papote's own, by area (`settings.change:experimental`).
+        SET_SETTINGS | SET_AGENT_DEFAULTS | SET_GLOBAL_SETTINGS => {
+            CallGate::Act("settings.change:*")
+        }
+        // The security settings, by area (`settings.change:riskSizes`): always large, and
+        // always the person's to confirm.
+        SET_SECURITY_SETTINGS => CallGate::AskAct("settings.change:*"),
         // Modes `nested` and `handoff`; a `new` conversation is not judged.
         CALL_AGENT => CallGate::Act("agent.call:*"),
         RUN_TRIMMED => CallGate::Act("program:*"),
@@ -74,8 +90,27 @@ mod tests {
         assert_eq!(call_gate("git.push"), CallGate::Tool);
         assert_eq!(call_gate(RESTART_PLUGIN), CallGate::Tool);
         assert_eq!(call_gate(SET_SETTINGS), CallGate::Act("settings.change:*"));
+        assert_eq!(
+            call_gate(SET_AGENT_DEFAULTS),
+            CallGate::Act("settings.change:*")
+        );
         assert_eq!(call_gate(PROPOSE_PLUGIN), CallGate::Card);
         assert_eq!(call_gate("papote.get_settings"), CallGate::None);
+        assert_eq!(call_gate("papote.get_agent_defaults"), CallGate::None);
+        assert_eq!(
+            call_gate(SET_GLOBAL_SETTINGS),
+            CallGate::Act("settings.change:*")
+        );
+        assert_eq!(call_gate("papote.get_global_settings"), CallGate::None);
+        assert_eq!(
+            call_gate(SET_SECURITY_SETTINGS),
+            CallGate::AskAct("settings.change:*")
+        );
+        assert_eq!(call_gate("papote.get_security_settings"), CallGate::None);
+        assert_eq!(
+            call_gate(SET_SECURITY_SETTINGS).act_family().as_deref(),
+            Some("settings.change:…")
+        );
         assert_eq!(
             call_gate(SET_SETTINGS).act_family().as_deref(),
             Some("settings.change:…")
@@ -86,13 +121,16 @@ mod tests {
     fn every_act_glob_is_a_glob_item() {
         for name in [
             SET_SETTINGS,
+            SET_AGENT_DEFAULTS,
+            SET_GLOBAL_SETTINGS,
+            SET_SECURITY_SETTINGS,
             CALL_AGENT,
             RUN_TRIMMED,
             REQUEST_PERMISSION,
             REQUEST_TOOL,
             DELETE_WORKSPACE,
         ] {
-            let CallGate::Act(glob) = call_gate(name) else {
+            let (CallGate::Act(glob) | CallGate::AskAct(glob)) = call_gate(name) else {
                 panic!("{name} has no act")
             };
             assert!(Item::parse(glob).is_ok_and(|i| i.is_glob()), "{glob}");

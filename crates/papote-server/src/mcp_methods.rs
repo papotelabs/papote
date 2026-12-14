@@ -28,11 +28,21 @@
 //! not) is the link's status on the topic, saved when the browser comes back, the listener
 //! times out (5 minutes) or the person cancels (`mcp.cancelSignIn`).
 //!
+//! **Behind `mcpServers`** (Settings › Experimental, off by default): while it is off every
+//! method but `mcp.list` answers `-32008` with
+//! [`FeatureDisabledData`](crate::error_data::FeatureDisabledData) before its params are read,
+//! so no server is connected to and no link is made or changed. `mcp.list` and the topic
+//! `mcpLinks` still answer the saved links as they stand (records only, nothing is read from
+//! a server), and the shell hides the page on the flag (`experimental.get`,
+//! `experimental.changed`).
+//!
 //! [`McpLinksSnapshot`]: papote_core::link::view::McpLinksSnapshot
 
 use crate::error_data::{InvalidFieldData, NotFoundData, data};
+use crate::experimental_methods::feature_disabled;
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
+use papote_core::experimental::ExperimentalFlag;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::link::local::LocalAddress;
 use papote_core::link::view::McpLinkView;
@@ -188,6 +198,20 @@ impl From<LinkError> for RpcError {
     }
 }
 
+/// The methods refused (`-32008`) while the `mcpServers` experimental feature is off: every
+/// one but `mcp.list`.
+const GATED: [&str; 9] = [
+    "mcp.test",
+    "mcp.add",
+    "mcp.update",
+    "mcp.check",
+    "mcp.remove",
+    "mcp.enable",
+    "mcp.setTool",
+    "mcp.signIn",
+    "mcp.cancelSignIn",
+];
+
 fn not_found(reason: NotFoundReason, message: String) -> RpcError {
     RpcError {
         code: codes::NOT_FOUND,
@@ -204,6 +228,9 @@ impl App {
         params: Value,
     ) -> Option<Result<Value, RpcError>> {
         let admin = &self.links.admin;
+        if GATED.contains(&method) && !self.experimental.now().mcp_servers {
+            return Some(Err(feature_disabled(ExperimentalFlag::McpServers)));
+        }
         Some(match method {
             "mcp.list" => match admin.list().await {
                 Ok(list) => to_json(list),

@@ -1,0 +1,88 @@
+//! The engine's [`GlobalSettings`] over the [`App`]: `papote.get_global_settings` reads what
+//! `experimental.get`, `providers.list`, `providers.tiers` and `general.get` answer, and
+//! `papote.set_global_settings` changes them over the same code as `experimental.set`
+//! ([`App::set_experimental_flag`]), `providers.setDefault`, `providers.setTier` (the
+//! [`crate::provider_admin::ProviderAdmin`]) and `general.set` ([`App::patch_general`]). So a
+//! change an agent makes is saved where Settings saves it, starts and stops what a flag
+//! governs, and is told to every window by the same `experimental.changed` and
+//! `general.changed`. The providers have no notification, for an agent as for Settings: the
+//! engine's set is replaced at once, and a window sees it when it next reads `providers.list`,
+//! `providers.tiers` or `conversation.choices`.
+//!
+//! The engine is built before the [`App`] that holds it, so the app is bound once it exists
+//! ([`LateGlobalSettings::bind`]); a call before that, or after the app is gone, is refused.
+
+use crate::methods::App;
+use async_trait::async_trait;
+use papote_core::agent_file::Tier;
+use papote_core::experimental::ExperimentalFlag;
+use papote_core::general::GeneralSetParams;
+use papote_core::global_settings::{GlobalSettings, GlobalSettingsNow, NO_GLOBAL_SETTINGS};
+use std::sync::{Arc, OnceLock, Weak};
+
+/// The [`GlobalSettings`] the engine is given before the app exists.
+#[derive(Default)]
+pub struct LateGlobalSettings(OnceLock<Weak<App>>);
+
+impl LateGlobalSettings {
+    /// Binds the app; a second call changes nothing.
+    pub fn bind(&self, app: &Arc<App>) {
+        let _ = self.0.set(Arc::downgrade(app));
+    }
+
+    /// The bound app; refused before [`LateGlobalSettings::bind`] or once it is gone.
+    fn app(&self) -> Result<Arc<App>, String> {
+        self.0
+            .get()
+            .and_then(Weak::upgrade)
+            .ok_or_else(|| NO_GLOBAL_SETTINGS.to_owned())
+    }
+}
+
+#[async_trait]
+impl GlobalSettings for LateGlobalSettings {
+    async fn read(&self) -> Result<GlobalSettingsNow, String> {
+        let app = self.app()?;
+        Ok(GlobalSettingsNow {
+            flags: app.experimental.now(),
+            providers: app.providers.list().await,
+            tiers: app.providers.tiers(),
+            general: app.general.view(),
+        })
+    }
+
+    async fn checked_folder(&self, text: &str) -> Result<String, String> {
+        crate::general_methods::checked_root(text)
+            .await
+            .map_err(|e| e.message)
+    }
+
+    async fn set_flag(&self, flag: ExperimentalFlag, enabled: bool) -> Result<(), String> {
+        let app = self.app()?;
+        let set = app.set_experimental_flag(flag, enabled).await;
+        set.map(|_| ()).map_err(|e| e.message)
+    }
+
+    async fn set_default_provider(&self, provider: Option<&str>) -> Result<(), String> {
+        let app = self.app()?;
+        let set = app.providers.set_default(provider).await;
+        set.map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    async fn set_tier(
+        &self,
+        provider: &str,
+        tier: Tier,
+        model: Option<&str>,
+    ) -> Result<(), String> {
+        let app = self.app()?;
+        let set = app.providers.set_tier(provider, tier, model).await;
+        set.map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    async fn set_general(&self, patch: &GeneralSetParams) -> Result<(), String> {
+        let app = self.app()?;
+        let set = app.patch_general(patch.clone()).await;
+        set.map(|_| ()).map_err(|e| e.message)
+    }
+}

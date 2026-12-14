@@ -8,7 +8,7 @@ import { catalogue } from "../../state/catalog";
 
 const EN = {
   title: "Approval levels",
-  intro: "A level says what an agent may do without asking, what it asks about and what is refused. Each conversation picks one in its agent chip; they are the same in every workspace, and a workspace may change one under This workspace.",
+  intro: "A level says what an agent may do without asking, what it asks about and what is refused. Each conversation picks one in its agent chip; they are the same in every workspace, and a workspace may change one for itself, in the card below.",
   loading: "Loading the levels…",
   "new.button": "New level",
   "new.name": "Name of the new level",
@@ -89,8 +89,8 @@ const EN = {
   "sizes.noTools": "No plugin added to this workspace has a tool.",
   "sizes.toolsFailed": "The tools of {plugins} could not be read.",
   // Settings › This workspace › Approval levels (WorkspaceLevels.tsx)
-  "ws.title": "Approval levels",
-  "ws.intro": "Each level is the same in every workspace. {workspace} may add rows to one and change the state of a row it inherits; the rest is edited under Settings › Agents.",
+  "ws.title": "In {workspace}",
+  "ws.intro": "Each level is the same in every workspace. {workspace} may add rows to one and change the state of a row it inherits; the rest is edited in the card above.",
   "ws.level": "Level",
   "ws.revertAll": "Revert all",
   "ws.loading": "Loading the level…",

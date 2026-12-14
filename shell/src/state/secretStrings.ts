@@ -6,9 +6,7 @@
 import { catalogue } from "./catalog";
 
 const EN = {
-  // Settings › Secrets
-  "page.title": "Secrets",
-  "page.scope": "every workspace",
+  // Settings › Security › Secrets
   "page.scopeTitle": "One store for this Papote, every workspace",
   "page.lede": "Where Papote keeps tokens, keys and passwords, and what unlocks them. Values are never shown here.",
   "page.loading": "Loading the secret store…",
@@ -90,7 +88,7 @@ const EN = {
   "unlock.password": "Master password",
   "unlock.placeholder": "Your master password",
   "unlock.noteStart": "It stays unlocked until Papote quits or you lock it in ",
-  "unlock.settings": "Settings › Secrets",
+  "unlock.settings": "Settings › Security › Secrets",
   "unlock.noteEnd": ".",
   "unlock.notNow": "Not now",
   "unlock.submit": "Unlock",
@@ -101,7 +99,7 @@ const EN = {
   // Refusals (SecretsRefusal)
   "refusal.locked": "The secret store is locked.",
   "refusal.wrongPassword": "Wrong password.",
-  "refusal.noPassword": "Set a master password in Settings › Secrets first: this computer has no OS vault.",
+  "refusal.noPassword": "Set a master password in Settings › Security › Secrets first: this computer has no OS vault.",
   "refusal.noVault": "This computer has no OS vault.",
   "refusal.notPasswordMode": "The store does not use a master password.",
   "refusal.weakPassword": "The password is too short: use at least {min} characters.",

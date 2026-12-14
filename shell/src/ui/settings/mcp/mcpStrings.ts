@@ -6,9 +6,7 @@
 import { catalogue } from "../../../state/catalog";
 
 const EN = {
-  "nav.label": "MCP servers",
   "page.title": "MCP servers",
-  "page.scope": "every workspace",
   "page.scopeTitle": "Defined once for this Papote, turned on per workspace",
   "page.lead": "Remote servers whose tools Papote lends to agents, as {pattern}. Defined here once, turned on in each workspace that needs them. Papote connects to HTTP servers only: it never starts a program for one.",
   "page.add": "Add server",

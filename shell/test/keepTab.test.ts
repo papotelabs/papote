@@ -5,13 +5,19 @@ const here = (pathname: string, search = "") => ({ pathname, search });
 
 describe("the open conversation stays open between pages framed on the same workspace", () => {
   it("keeps it from a tab to Settings framed on the workspace, and back", () => {
+    expect(keepConversationAcross("/settings/papote/general?ws=dev", here("/w/dev/files", "?c=c_1"))).toBe("/settings/papote/general?ws=dev&c=c_1");
+    expect(keepConversationAcross("/settings/plugins/git?ws=dev", here("/settings/papote/general", "?ws=dev&c=c_1"))).toBe("/settings/plugins/git?ws=dev&c=c_1");
+    expect(keepConversationAcross("/w/dev/files", here("/settings/papote/general", "?ws=dev&c=c_1"))).toBe("/w/dev/files?c=c_1");
+  });
+
+  it("keeps it on a Settings address of the earlier flat list too, which is on its way to a Settings page", () => {
     expect(keepConversationAcross("/settings/general?ws=dev", here("/w/dev/files", "?c=c_1"))).toBe("/settings/general?ws=dev&c=c_1");
-    expect(keepConversationAcross("/settings/plugins/git?ws=dev", here("/settings/general", "?ws=dev&c=c_1"))).toBe("/settings/plugins/git?ws=dev&c=c_1");
-    expect(keepConversationAcross("/w/dev/files", here("/settings/general", "?ws=dev&c=c_1"))).toBe("/w/dev/files?c=c_1");
+    expect(keepConversationAcross("/settings/mcp/linear?ws=dev", here("/w/dev/files", "?c=c_1"))).toBe("/settings/mcp/linear?ws=dev&c=c_1");
+    expect(keepConversationAcross("/settings/agents?ws=other", here("/w/dev/files", "?c=c_1"))).toBe("/settings/agents?ws=other");
   });
 
   it("keeps the link's other parameters and fragment", () => {
-    expect(keepConversationAcross("/settings/marketplace?ws=dev&q=a%20b#x", here("/w/dev", "?c=c_1"))).toBe("/settings/marketplace?ws=dev&q=a%20b&c=c_1#x");
+    expect(keepConversationAcross("/settings/plugins/marketplace?ws=dev&q=a%20b#x", here("/w/dev", "?c=c_1"))).toBe("/settings/plugins/marketplace?ws=dev&q=a%20b&c=c_1#x");
   });
 
   it("closes it for another workspace, Home, or a Settings page of none", () => {

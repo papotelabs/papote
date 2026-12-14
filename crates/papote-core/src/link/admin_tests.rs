@@ -86,6 +86,25 @@ fn turning_a_link_off_in_its_last_workspace_ends_its_session() {
 }
 
 #[test]
+fn disconnecting_every_link_ends_its_session_and_keeps_all_that_is_saved() {
+    let w = added();
+    let saved = w.store.saved(&id("acme"));
+    let (published, listed) = (w.published(), w.client.listed());
+    block_on(w.admin.disconnect_all()).unwrap();
+    assert_eq!(w.client.ended(), [id("acme")]);
+    // The MCP servers feature turned off changes no record: turned on again, the link is as
+    // it was, on where it was, with its secret.
+    assert_eq!(w.store.saved(&id("acme")), saved);
+    assert_eq!(
+        block_on(w.ports.store.on_in(&id("acme"))).unwrap(),
+        std::slice::from_ref(&w.ws)
+    );
+    assert_eq!(w.stored(LinkSecret::Token).as_deref(), Some("tok-123456"));
+    assert_eq!(w.published(), published, "nothing changed on the topic");
+    assert_eq!(w.client.listed(), listed, "no server was read again");
+}
+
+#[test]
 fn a_link_cannot_be_on_beside_a_plugin_of_its_id() {
     let w = added();
     let other = WorkspaceSlug::parse("other").unwrap();

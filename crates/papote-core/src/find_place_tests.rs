@@ -157,8 +157,8 @@ fn a_result_has_the_pages_fields_and_a_ready_link() {
             "id": "shell.settings-agents.approval-levels",
             "title": "Approval levels",
             "description": first["description"],
-            "where": "Settings › Agents",
-            "link": "show:/settings/agents?ws=dev#approval-levels"
+            "where": "Settings › Security › Approval levels",
+            "link": "show:/settings/security/approval-levels?ws=dev#approval-levels"
         })
     );
 }
@@ -180,7 +180,7 @@ fn outside_a_workspace_only_places_whose_route_needs_none_are_listed() {
     assert!(
         outside
             .iter()
-            .any(|p| p.link == "show:/settings/providers#tiers")
+            .any(|p| p.link == "show:/settings/agents/model-tiers#tiers")
     );
     assert!(!outside.iter().any(|p| p.id.starts_with("shell.workspace.")));
     // The table's order is kept without a query.

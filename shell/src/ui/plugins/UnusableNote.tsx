@@ -17,7 +17,7 @@ import { Glyph } from "../lib";
 
 /** Where the Folder setting is: Settings › This workspace, scrolled to its card. */
 export function folderSettingHref(workspace: string): string {
-  return `${settingsHref("this-workspace", workspace)}#workspace-folder`;
+  return `${settingsHref("workspace/folder", workspace)}#workspace-folder`;
 }
 
 /** The link to the Folder setting, after a folder note or line (`workspace`: its slug). */

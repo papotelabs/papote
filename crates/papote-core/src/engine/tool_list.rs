@@ -129,7 +129,12 @@ impl Engine {
         let gate = call_gate(name);
         let call = match gate {
             CallGate::Tool => state(format!("tool:{name}")),
-            CallGate::Act(glob) => act_state(level, sizes, glob),
+            CallGate::Act(glob) => act_state(level, sizes, glob, None),
+            // Large whatever the table says, and never without the person: Allow asks too.
+            CallGate::AskAct(glob) => match act_state(level, sizes, glob, Some(Size::Large)) {
+                State::Deny => State::Deny,
+                State::Allow | State::Ask => State::Ask,
+            },
             // The person's own card, at every level.
             CallGate::Card => State::Ask,
             CallGate::None => State::Allow,
@@ -150,15 +155,16 @@ impl Engine {
 }
 
 /// What `level` answers the calls of a tool judged by acts of `glob`'s kind, which its
-/// arguments name: the answer for the whole glob, sized as the table sizes it. A Deny counts
-/// only when every call is denied: a row above it of the same kind that does not deny (a
-/// narrower rule, a locked row of another size) lets some calls through, so they are said to
-/// ask.
-fn act_state(level: &ApprovalLevel, sizes: &RiskSizes, glob: &str) -> State {
+/// arguments name: the answer for the whole glob, sized as the table sizes it, or at `size`
+/// for a tool whose acts all have one. A Deny counts only when every call is denied: a row
+/// above it of the same kind that does not deny (a narrower rule, a locked row of another
+/// size) lets some calls through, so they are said to ask.
+fn act_state(level: &ApprovalLevel, sizes: &RiskSizes, glob: &str, size: Option<Size>) -> State {
     let Ok(item) = Item::parse(glob) else {
         return State::Ask;
     };
-    let verdict = level.decide_item(&item, sizes.size_of(&item));
+    let size = size.unwrap_or_else(|| sizes.size_of(&item));
+    let verdict = level.decide_item(&item, size);
     if verdict.state != State::Deny {
         return verdict.state;
     }
