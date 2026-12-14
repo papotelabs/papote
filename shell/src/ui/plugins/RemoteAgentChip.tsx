@@ -53,6 +53,8 @@ export const RemoteAgentChip: Part = (props) => {
     if (!needed) return;
     let live = true;
     onCleanup(() => { live = false; });
+    // The mapping read before may be stale: no model is shown until this read answers.
+    setMaps({ status: "loading" });
     listTiers().then(
       (view) => { if (live) setMaps({ status: "ready", view }); },
       // Without them the chip shows the provider's model as if no tier were asked; the run maps it.

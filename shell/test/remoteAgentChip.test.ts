@@ -7,6 +7,7 @@
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { ModelOption } from "@bindings/ModelOption";
+import type { TiersView } from "@bindings/TiersView";
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -45,6 +46,7 @@ vi.mock("../src/state/plugins", async (importOriginal) => ({
 
 const { RemoteView } = await import("../src/ui/plugins/RemoteView");
 const { setChoices } = await import("../src/state/choices");
+const { tiersChanged } = await import("../src/state/tiers");
 
 const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true });
 const AGENTS = [{ name: "assistant", label: "Assistant" }, { name: "wiki.writer", label: "Wiki writer" }];
@@ -52,7 +54,7 @@ const OPTIONS: ChoiceOptions = {
   agents: AGENTS,
   providers: [
     { id: "anthropic", label: "Anthropic", kind: "api", reason: null, defaultModel: "sonnet", models: [model("sonnet", "Sonnet 5.5"), model("haiku", "Haiku 4.5"), model("balanced", "Balanced")] },
-    { id: "ollama", label: "Ollama", kind: "api", reason: null, defaultModel: "qwen", models: [model("qwen", "Qwen")] },
+    { id: "ollama", label: "Ollama", kind: "api", reason: null, defaultModel: "qwen", models: [model("qwen", "Qwen"), model("llama", "Llama")] },
   ],
 };
 const row = (name: string, id: string, effort: AgentDefaultView["resolved"]["effort"]): AgentDefaultView => ({
@@ -87,10 +89,12 @@ const changes = () => worker.posted.flatMap((m) => {
   return e.t === "event" && e.name === "change" ? [{ node: e.node, payload: e.payload }] : [];
 });
 
+const ROWS = [row("assistant", "haiku", "high"), row("wiki.writer", "sonnet", null)];
+
 /** A view in workspace `dev` holding one `ui-agent-chip` with `value`, listening to `change`. */
-async function mount(value: unknown): Promise<HTMLElement> {
+async function mount(value: unknown, agents: AgentDefaultView[] = ROWS): Promise<HTMLElement> {
   setChoices({ status: "ready", error: null, options: OPTIONS });
-  handlers.set("settings.agents", () => ({ agents: [row("assistant", "haiku", "high"), row("wiki.writer", "sonnet", null)] }));
+  handlers.set("settings.agents", () => ({ agents }));
   handlers.set("conversation.choices", () => ({ ...OPTIONS, agents: AGENTS }));
   const host = document.createElement("div");
   document.body.append(host);
@@ -168,6 +172,27 @@ describe("ui-agent-chip", () => {
     expect(q(host, '[data-chip="agent"]').textContent).toBe("Wiki writer");
     expect(q(host, '[data-chip="model"]').textContent).toBe("Qwen");
     expect(q(host, '[data-chip="effort"]').textContent).toBe("max");
+  });
+
+  it("hides the model of a tier remapped in Settings until the new mapping is read", async () => {
+    const tiers = (fast: string): TiersView => ({
+      providers: [{ provider: "ollama", label: "Ollama", noneMapped: false, tiers: [{ tier: "fast", model: fast, saved: fast, suggested: null, standsIn: null }] }],
+    });
+    handlers.set("providers.tiers", () => tiers("qwen"));
+    // The Assistant's file asks for `fast`; the view names Ollama alone: the chip shows fast there.
+    const asking = { ...row("assistant", "haiku", "high"), tier: { asked: "fast", provider: "anthropic", used: "fast" } } satisfies AgentDefaultView;
+    const host = await mount({ agent: "assistant", provider: "ollama" }, [asking]);
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Qwen");
+    // Fast now runs Llama there: the old model is not shown while the new mapping is read.
+    let answer: (view: TiersView) => void = () => undefined;
+    handlers.set("providers.tiers", () => new Promise<TiersView>((r) => { answer = r; }));
+    tiersChanged();
+    await flush();
+    expect(host.querySelector('[data-chip="model"]')).toBeNull();
+    expect(host.textContent).toContain("Reading the agent's default…");
+    answer(tiers("llama"));
+    await flush();
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Llama");
   });
 
   it("refuses a value that does not read, shows the Assistant, and still sends a clean value on a choice", async () => {
