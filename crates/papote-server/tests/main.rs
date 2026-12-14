@@ -69,6 +69,7 @@ mod remote_list_ws;
 mod screencast_ws;
 mod secret_settings_ws;
 mod secrets_ws;
+mod send_message_ws;
 mod shutdown_ws;
 mod slot_runs_ws;
 mod source_add_ws;

@@ -64,6 +64,7 @@ impl Engine {
             crate::restart_plugin::RESTART_PLUGIN => {
                 self.apply_restart_plugin_call(run, input).await
             }
+            crate::send_message::SEND_MESSAGE => self.apply_send_message_call(run, input).await,
             crate::call_agent::CALL_AGENT => match crate::call_agent::parse_call(input) {
                 Ok(plan) => ToolStep::Agent(Box::new(plan)),
                 Err(e) => ToolStep::error(e),

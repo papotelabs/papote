@@ -43,9 +43,10 @@ impl Engine {
     }
 
     /// Every tool conversation `conv`, run by `agent`, could have: the core's for its place,
-    /// the teacher's to the teacher (and to any other agent `papote.read_conversation`, which
-    /// is offered only where it is named, [`crate::tools::BY_NAME_ONLY`]), `request_restart` in
-    /// the dev loop, and in a workspace the command tools, the plugins' and `links`' tools.
+    /// the teacher's to the teacher (and to any other agent `papote.read_conversation` and
+    /// `papote.send_message`, offered only where named, [`crate::tools::BY_NAME_ONLY`]),
+    /// `request_restart` in the dev loop, and in a workspace the command tools, the plugins'
+    /// and `links`' tools.
     /// `link_mcp` only where a card's **Link** can make a link.
     pub(super) async fn tools_in(
         &self,
@@ -60,6 +61,10 @@ impl Engine {
                 tools.extend(crate::learn::teacher_tools());
             } else {
                 tools.push(crate::learn::read_conversation_tool());
+                // Served only where a turn it starts in another conversation gets driven.
+                if self.turn_starter.is_some() {
+                    tools.push(crate::send_message::send_message_tool());
+                }
             }
         }
         if self.dev_loop {

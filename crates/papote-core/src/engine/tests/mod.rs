@@ -88,6 +88,8 @@ mod restart_plugin_tool;
 mod run_gate;
 mod search_plugins;
 mod secret_reveal;
+mod send_message;
+mod send_message_gate;
 mod settings;
 mod settings_hostile;
 mod settings_tool;

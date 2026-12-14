@@ -77,6 +77,7 @@ mod run_gate;
 mod search_plugins;
 mod secret_reveal;
 mod send;
+mod send_message;
 mod settings;
 mod settings_claude;
 mod settings_command;
@@ -259,6 +260,9 @@ pub struct Engine {
     /// How often each plugin proposed a conversation or notified, for their limits
     /// ([`plugin_asks`]). In memory.
     asks: plugin_asks::AskRates,
+    /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
+    /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
+    turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
 }
 
 impl Engine {
@@ -311,6 +315,7 @@ impl Engine {
             general: Arc::new(crate::general::GeneralSettings::default()),
             title_jobs: Default::default(),
             asks: Default::default(),
+            turn_starter: None,
         }
     }
 
