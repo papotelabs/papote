@@ -30,11 +30,14 @@ export interface PanelHost {
   readonly dashboardId: () => string;
   /** Opens the size-and-place menu of `panel`: by the pencil (`anchor`) or at a point. */
   openMenu(panel: PanelData, where: { anchor: string } | { at: { x: number; y: number } }): void;
-  /** Saves the panel's config (and title); answers why not, or `null` once saved. */
-  savePanel(id: string, change: { config: Record<string, unknown>; title?: string }): Promise<string | null>;
+  /** Saves the panel's config (and title); answers why not, or that it is saved, with its automation's hash if it has one. */
+  savePanel(id: string, change: { config: Record<string, unknown>; title?: string }): Promise<Saved>;
   /** One todo operation; answers why not, or `null`. */
   todo(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<string | null>;
 }
+
+/** How a panel's save ended: why not, or saved, with the approval hash of the automation it saved (the one to approve). */
+export type Saved = { ok: false; why: string } | { ok: true; hash: string | undefined };
 
 /** A frame's shape: what makes it built again rather than updated. */
 export function shapeOf(state: PanelState): string {
@@ -266,10 +269,11 @@ class LentBody implements Body {
     }
     const next = config as Record<string, unknown>;
     const bytes = contextBytes({ ...this.contextOf(this.panel), config: next });
-    const why =
+    const saved: Saved =
       bytes > OWNED_SLOT_CONTEXT_MAX_BYTES
-        ? this.host.w.t("contextTooLarge", { size: this.host.w.bytes(bytes), max: this.host.w.bytes(OWNED_SLOT_CONTEXT_MAX_BYTES) })
+        ? { ok: false, why: this.host.w.t("contextTooLarge", { size: this.host.w.bytes(bytes), max: this.host.w.bytes(OWNED_SLOT_CONTEXT_MAX_BYTES) }) }
         : await this.host.savePanel(this.panel.id, { config: next });
+    const why = saved.ok ? null : saved.why;
     if (this.gone) return;
     command(this.node, "config-result", why === null ? { request } : { request, error: why });
   }

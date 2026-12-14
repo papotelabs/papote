@@ -37,10 +37,17 @@ fn ended(at: i64, error: Option<&str>) -> RunEnd {
     }
 }
 
+/// Starts `r`, its automation approved as `h`.
+async fn start(store: &SqliteStore, r: &AutomationRun) -> Result<bool, StoreError> {
+    let approved = store.approve_automation(&r.automation, "h", "h").await;
+    assert!(approved.unwrap());
+    store.start_automation_run(r, "h").await
+}
+
 /// Starts run `n` at `started` and ends it one millisecond later.
 async fn finished(store: &SqliteStore, automation: &AutomationRef, n: u8, started: i64) {
     let r = run(automation, n, started);
-    assert!(store.start_automation_run(&r).await.unwrap());
+    assert!(start(store, &r).await.unwrap());
     assert!(
         store
             .end_automation_run(&r.run, ended(started + 1, None))
@@ -111,7 +118,7 @@ async fn revoking_removes_the_approval_the_runs_and_the_schedule() {
             .await
             .unwrap();
     }
-    assert!(store.start_automation_run(&run(&a, 2, 200)).await.unwrap());
+    assert!(start(&store, &run(&a, 2, 200)).await.unwrap());
 
     let removed = store.revoke_automation(&a).await.unwrap();
 
@@ -134,21 +141,16 @@ async fn a_run_starts_once_ends_once_and_lists_newest_first() {
     let store = SqliteStore::open_in_memory().unwrap();
     let a = note();
     let first = run(&a, 1, 100);
-    assert!(store.start_automation_run(&first).await.unwrap());
+    assert!(start(&store, &first).await.unwrap());
     assert_eq!(
         store.automation_runs(&a).await.unwrap(),
         std::slice::from_ref(&first)
     );
     // One run at most: a second one does not start while the first goes on.
-    assert!(!store.start_automation_run(&run(&a, 2, 150)).await.unwrap());
+    assert!(!start(&store, &run(&a, 2, 150)).await.unwrap());
     // Another automation is not held back.
     let other = at("dev", "dashboard", "p2");
-    assert!(
-        store
-            .start_automation_run(&run(&other, 3, 150))
-            .await
-            .unwrap()
-    );
+    assert!(start(&store, &run(&other, 3, 150)).await.unwrap());
 
     let failed = ended(180, Some("Turn cap reached: 100 of 100 steps"));
     assert!(
@@ -173,9 +175,9 @@ async fn a_run_starts_once_ends_once_and_lists_newest_first() {
     );
 
     // A run id is never recorded twice.
-    assert!(store.start_automation_run(&run(&a, 3, 190)).await.is_err());
+    assert!(start(&store, &run(&a, 3, 190)).await.is_err());
     let second = run(&a, 2, 200);
-    assert!(store.start_automation_run(&second).await.unwrap());
+    assert!(start(&store, &second).await.unwrap());
     let listed = store.automation_runs(&a).await.unwrap();
     assert_eq!(numbers(&listed), [200, 100]);
     assert_eq!(listed[0], second);
@@ -200,12 +202,7 @@ async fn purging_keeps_the_newest_runs_and_never_removes_one_going() {
     assert_eq!(store.automation_runs(&other).await.unwrap().len(), 1);
 
     // A run still going is kept even past the count: its end must find its row.
-    assert!(
-        store
-            .start_automation_run(&run(&other, 8, 60))
-            .await
-            .unwrap()
-    );
+    assert!(start(&store, &run(&other, 8, 60)).await.unwrap());
     let removed = store.purge_automation_runs(&other, 0).await.unwrap();
     assert_eq!(numbers(&removed), [50]);
     let left = store.automation_runs(&other).await.unwrap();
@@ -218,14 +215,9 @@ async fn runs_left_open_by_a_closed_papote_are_marked_failed() {
     let store = SqliteStore::open_in_memory().unwrap();
     let (a, other) = (note(), at("other", "dashboard", "p1"));
     finished(&store, &a, 1, 100).await;
-    assert!(store.start_automation_run(&run(&a, 2, 200)).await.unwrap());
+    assert!(start(&store, &run(&a, 2, 200)).await.unwrap());
     // Started after the time given (the clock was set back): it never ends before its start.
-    assert!(
-        store
-            .start_automation_run(&run(&other, 3, 900))
-            .await
-            .unwrap()
-    );
+    assert!(start(&store, &run(&other, 3, 900)).await.unwrap());
 
     let closed = store
         .fail_open_automation_runs(Timestamp(500))
@@ -252,7 +244,7 @@ async fn runs_left_open_by_a_closed_papote_are_marked_failed() {
             .unwrap()
             .is_empty()
     );
-    assert!(store.start_automation_run(&run(&a, 4, 700)).await.unwrap());
+    assert!(start(&store, &run(&a, 4, 700)).await.unwrap());
 }
 
 #[tokio::test]
@@ -329,6 +321,12 @@ async fn the_rows_go_with_the_plugin_and_with_the_workspace() {
     assert_eq!(rows(&store), [1, 1, 1]);
     assert_eq!(approved(&store, &notes).await, None);
     assert_eq!(approved(&store, &dashboard).await.as_deref(), Some("h"));
+    // Its run's conversation is marked for the core to purge, in the same write.
+    let marked = store.automation_cleanups().await.unwrap();
+    assert_eq!(
+        marked.iter().map(|r| &r.automation).collect::<Vec<_>>(),
+        [&notes]
+    );
 
     store
         .delete_workspace(&ws.slug, Timestamp(9))
@@ -336,4 +334,67 @@ async fn the_rows_go_with_the_plugin_and_with_the_workspace() {
         .unwrap()
         .unwrap();
     assert_eq!(rows(&store), [0, 0, 0]);
+    // The workspace's runs too; the marks outlive it.
+    let marked = store.automation_cleanups().await.unwrap();
+    assert_eq!(marked.len(), 2);
+}
+
+#[tokio::test]
+async fn a_run_is_admitted_only_under_the_hash_approved_now() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let a = note();
+    let first = run(&a, 1, 100);
+    // Never approved, or approved under another hash: not recorded.
+    assert!(!store.start_automation_run(&first, "h").await.unwrap());
+    assert!(store.approve_automation(&a, "h", "h").await.unwrap());
+    assert!(!store.start_automation_run(&first, "older").await.unwrap());
+    // Turned off before the launch was recorded: the revoke wins.
+    store.revoke_automation(&a).await.unwrap();
+    assert!(!store.start_automation_run(&first, "h").await.unwrap());
+    assert!(store.automation_runs(&a).await.unwrap().is_empty());
+    assert!(store.approve_automation(&a, "h", "h").await.unwrap());
+    assert!(store.start_automation_run(&first, "h").await.unwrap());
+}
+
+#[tokio::test]
+async fn removed_runs_stay_marked_until_their_conversations_are_gone() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let (a, other) = (note(), at("dev", "dashboard", "p2"));
+    for n in 1..=3 {
+        finished(&store, &a, n, i64::from(n) * 100).await;
+    }
+    finished(&store, &other, 4, 50).await;
+    assert!(store.automation_cleanups().await.unwrap().is_empty());
+    // A purge past the count and a revoke each mark what they remove.
+    let purged = store.purge_automation_runs(&a, 2).await.unwrap();
+    assert_eq!(numbers(&purged), [100]);
+    let revoked = store.revoke_automation(&other).await.unwrap();
+    let marked = store.automation_cleanups().await.unwrap();
+    assert_eq!(numbers(&marked), [50, 100], "oldest first");
+    assert_eq!(marked[0], revoked[0]);
+    // A mark goes once its conversation is gone; an unknown one changes nothing.
+    let gone = [purged[0].conversation.clone(), run(&a, 9, 0).conversation];
+    store.automation_cleaned(&gone).await.unwrap();
+    assert_eq!(numbers(&store.automation_cleanups().await.unwrap()), [50]);
+    // Kept apart from the runs: the automation's kept runs are as they were.
+    assert_eq!(
+        numbers(&store.automation_runs(&a).await.unwrap()),
+        [300, 200]
+    );
+}
+
+#[tokio::test]
+async fn a_run_never_recorded_is_marked_alone_and_once() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let unrecorded = run(&note(), 7, 70);
+    store.mark_automation_cleanup(&unrecorded).await.unwrap();
+    store.mark_automation_cleanup(&unrecorded).await.unwrap();
+    let marked = store.automation_cleanups().await.unwrap();
+    assert_eq!(marked, std::slice::from_ref(&unrecorded));
+    assert!(store.automation_runs(&note()).await.unwrap().is_empty());
+    store
+        .automation_cleaned(std::slice::from_ref(&unrecorded.conversation))
+        .await
+        .unwrap();
+    assert!(store.automation_cleanups().await.unwrap().is_empty());
 }

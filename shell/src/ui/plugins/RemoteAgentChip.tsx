@@ -8,8 +8,9 @@
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { textOf } from "../../plugins/components";
-import { BAD_VALUE, UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, shownPame, type AgentRows } from "../../state/agentChipValue";
-import { choices, listAgentDefaults } from "../../state/choices";
+import { BAD_VALUE, UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, fileTier, shownPame, type AgentRows, type TierMaps } from "../../state/agentChipValue";
+import { choices, listAgentDefaults, listTiers } from "../../state/choices";
+import { tiersVersion } from "../../state/tiers";
 import { AgentChip } from "../dock/AgentChip";
 import { bind, type Part } from "./remoteCtx";
 
@@ -43,7 +44,23 @@ export const RemoteAgentChip: Part = (props) => {
     );
   }));
 
-  const shown = createMemo(() => shownPame(value(), chipBase(value().agent, rows(), choices.options), choices.options));
+  // The tiers' models, read only for a provider named without a model, for an agent whose file asks
+  // for a tier; read again when a tier's mapping changes in Settings.
+  const [maps, setMaps] = createSignal<TierMaps>({ status: "loading" });
+  const asked = createMemo(() => fileTier(value().agent, rows()));
+  const needsTiers = createMemo(() => value().provider !== undefined && value().model === undefined && asked() !== null);
+  createEffect(on([needsTiers, tiersVersion], ([needed]) => {
+    if (!needed) return;
+    let live = true;
+    onCleanup(() => { live = false; });
+    listTiers().then(
+      (view) => { if (live) setMaps({ status: "ready", view }); },
+      // Without them the chip shows the provider's model as if no tier were asked; the run maps it.
+      () => { if (live) setMaps({ status: "none" }); },
+    );
+  }));
+
+  const shown = createMemo(() => shownPame(value(), chipBase(value().agent, rows(), choices.options), choices.options, { asked: asked(), maps: maps() }));
   const choose = (patch: ChoicePatch): Promise<void> => {
     const now = shown();
     if (now === null) return Promise.resolve();

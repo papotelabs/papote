@@ -6,8 +6,8 @@
 // An automated note (`config.automation`) shows this computer's last output under its status line
 // (views/automated.ts), with **Run now** and **Edit automation** in the head. Saving the form saves
 // the panel, then approves the automation on this computer in the same press: the save is a call to
-// the backend, the approval the press's one act (`approveAutomation`), sent as soon as the core's
-// new hash is read. A save that outlasts the press leaves the note saved and not approved, and the
+// the backend, the approval the press's one act (`approveAutomation`), of the hash the save answered
+// for what it saved. A save that outlasts the press leaves the note saved and not approved, and the
 // panel offers Run here.
 
 import { el, insert, remove, send, setProp, setText, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
@@ -35,6 +35,11 @@ export class NoteBody {
   /** What the next automated body says first (a save that was not approved). */
   private notice: string | null = null;
   private gone = false;
+  /**
+   * Counts the editors opened and closed: a save or a switch to manual that ends after its editor
+   * was closed (Cancel, Escape, another editor opened) leaves the panel as the person has it now.
+   */
+  private generation = 0;
 
   private readonly host: PanelHost;
 
@@ -69,7 +74,13 @@ export class NoteBody {
   private open(mode: Mode): void {
     if (this.mode === mode) return;
     this.mode = mode;
+    this.generation += 1;
     send(...this.swap());
+  }
+
+  /** Whether the editor of `generation` is still the one open in a panel still shown. */
+  private still(generation: number): boolean {
+    return !this.gone && generation === this.generation;
   }
 
   /** The records that draw the body and the head's buttons again, for the mode and the panel as they are. */
@@ -161,10 +172,11 @@ export class NoteBody {
       return;
     }
     const title = this.draft.title.trim() || this.panel.title;
-    const why = await this.host.savePanel(this.panel.id, { config, title });
-    if (this.gone) return;
-    if (why !== null) {
-      send(setText(error, why));
+    const editor = this.generation;
+    const saved = await this.host.savePanel(this.panel.id, { config, title });
+    if (!this.still(editor)) return;
+    if (!saved.ok) {
+      send(setText(error, saved.why));
       return;
     }
     this.panel = { ...this.panel, config, title };
@@ -174,7 +186,8 @@ export class NoteBody {
   /**
    * The form's Save, within its press: checks the size, saves the panel with its automation (a
    * manual note's text leaves the config: the backend moves it to this computer's output), then
-   * approves it here. Answers why it was not saved, or `null`.
+   * approves here the hash the save answered, the automation just saved. Answers why it was not
+   * saved, or `null`. Ended after its form was closed, it changes nothing more of the panel.
    */
   private async saveAutomation(draft: Draft): Promise<string | null> {
     const w = this.host.w;
@@ -184,11 +197,12 @@ export class NoteBody {
     const max = this.host.data.limits.maxConfigKB * 1024;
     const bytes = configBytes(config);
     if (bytes > max) return w.t("automationTooLarge", { size: w.bytes(bytes), max: w.bytes(max) });
-    const why = await this.host.savePanel(id, { config, title: draft.title.trim() || this.panel.title });
-    if (this.gone) return null;
-    if (why !== null) return why;
-    const approved = await this.host.local.approveSaved(id);
-    if (this.gone) return null;
+    const editor = this.generation;
+    const saved = await this.host.savePanel(id, { config, title: draft.title.trim() || this.panel.title });
+    if (!this.still(editor)) return null;
+    if (!saved.ok) return saved.why;
+    const approved = await this.host.local.approveSaved(id, saved.hash);
+    if (!this.still(editor)) return null;
     this.notice = approved === false ? w.t("savedNotApproved") : null;
     this.open("shown");
     return null;
@@ -198,10 +212,12 @@ export class NoteBody {
   private async makeManual(): Promise<string | null> {
     const config = { ...this.panel.config };
     delete config.automation;
-    const why = await this.host.savePanel(this.panel.id, { config });
-    if (this.gone) return null;
-    if (why !== null) return why;
-    this.host.local.forget(this.panel.id);
+    const id = this.panel.id;
+    const editor = this.generation;
+    const saved = await this.host.savePanel(id, { config });
+    if (saved.ok) this.host.local.forget(id);
+    if (!this.still(editor)) return null;
+    if (!saved.ok) return saved.why;
     this.open("shown");
     return null;
   }

@@ -57,12 +57,12 @@ impl App {
             "providers.tiers" => to_json(self.providers.tiers()),
             "providers.setTier" => self.provider_set_tier(params).await,
             "providers.list" => to_json(self.providers.list().await),
-            "providers.detect" => self
-                .providers
-                .detect()
-                .await
-                .map_err(RpcError::from)
-                .and_then(to_json),
+            "providers.detect" => {
+                let detected = self.providers.detect().await;
+                // The providers offered may have changed: the automations' "Cannot run" follows.
+                self.automation_scheduler.facts_moved();
+                detected.map_err(RpcError::from).and_then(to_json)
+            }
             "providers.setDefault" => self.provider_set_default(params).await,
             _ => return None,
         })

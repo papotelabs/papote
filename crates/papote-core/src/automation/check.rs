@@ -89,6 +89,13 @@ impl Automation {
     }
 }
 
+/// The key an entry names, when it has one that reads as text: also for an entry refused
+/// whole. `None` for an entry that is not an object, or whose `key` is not text: such an entry
+/// may stand for any automation of the list.
+pub(super) fn entry_key(entry: &Value) -> Option<&str> {
+    entry.as_object()?.get("key")?.as_str()
+}
+
 /// Reads one entry: the trigger alone first, so a bad one is named as such.
 fn read(entry: &Value) -> Result<Automation, AutomationRefusal> {
     if let Some(trigger) = entry.get("trigger") {

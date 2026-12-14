@@ -90,6 +90,47 @@ pub fn entries(book: &Book, max_output_kb: usize) -> Vec<Value> {
     book.dashboards.iter().flat_map(|d| &d.panels).filter_map(|p| entry(p, max_output_kb)).collect()
 }
 
+/// `value` with every object's keys sorted, as the core writes it before hashing.
+fn canonical(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort_unstable();
+            Value::Object(keys.into_iter().map(|k| (k.clone(), canonical(&map[k]))).collect())
+        }
+        Value::Array(items) => Value::Array(items.iter().map(canonical).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The approval hash of an automation, as the core computes it (`Automation::hash` in
+/// `crates/papote-core/src/automation/mod.rs`): the SHA-256, lowercase hex, of the canonical JSON
+/// of prompt, agent, provider, model, effort and trigger, an absent option written `null`. The view
+/// approves this hash for the automation it shows: the core refuses it once it holds another.
+pub fn hash(a: &Map<String, Value>) -> String {
+    use sha2::{Digest, Sha256};
+    let field = |k: &str| a.get(k).cloned().unwrap_or(Value::Null);
+    let v = json!({
+        "prompt": field("prompt"),
+        "agent": field("agent"),
+        "provider": field("provider"),
+        "model": field("model"),
+        "effort": field("effort"),
+        "trigger": field("trigger"),
+    });
+    let text = canonical(&v).to_string();
+    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `{ <panel id>: <hash> }` of the automated notes of `panels`, for the view to approve what it shows.
+pub fn hashes<'a>(panels: impl IntoIterator<Item = &'a Panel>) -> Value {
+    let map: Map<String, Value> = panels
+        .into_iter()
+        .filter_map(|p| p.automation().map(|a| (p.id.clone(), json!(hash(a)))))
+        .collect();
+    Value::Object(map)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +225,26 @@ mod tests {
             let got = refused(automation(|a| a["trigger"] = trigger.clone()));
             assert!(got.contains(why), "{trigger}: {got}");
         }
+    }
+
+    #[test]
+    fn the_hash_is_the_cores_whatever_the_files_key_order() {
+        // The SHA-256 of the canonical JSON the core hashes (`Automation::hash`), worked out apart.
+        let a = automation(|_| {});
+        assert_eq!(hash(a.as_object().unwrap()), "07a1ca4dd88cf97043c02954f7d1b5922f54cafd73d6aeacfbf270d9809631a7");
+        let text = r#"{ "trigger": { "kind": "every", "hours": 2 }, "provider": "anthropic", "model": "balanced",
+            "effort": "low", "agent": "wiki.writer", "prompt": "Récap \"x\"\n" }"#;
+        let b: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(hash(b.as_object().unwrap()), "68acd8bd2b6c29b6043da6a255aee978a972fd0fff6021545195e0409881333f");
+        // Only what decides a run counts: the title and the key do not; the trigger does.
+        let book = parse(&file(json!({ "automation": a, "text": "old" }))).unwrap();
+        assert_eq!(
+            hashes(&book.dashboards[0].panels),
+            json!({ "p_n": "07a1ca4dd88cf97043c02954f7d1b5922f54cafd73d6aeacfbf270d9809631a7" })
+        );
+        let other = automation(|a| a["trigger"] = json!({ "kind": "manual" }));
+        assert_ne!(hash(other.as_object().unwrap()), hash(a.as_object().unwrap()));
+        assert_eq!(hashes(&parse(&file(json!({ "text": "hi" }))).unwrap().dashboards[0].panels), json!({}));
     }
 
     #[test]

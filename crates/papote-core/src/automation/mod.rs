@@ -30,10 +30,10 @@ mod tests;
 pub use check::{AutomationRefusal, check_list, parse_time_of_day};
 pub use launch::{NoRunLauncher, OpenedRun, RunFacts, RunLauncher, RunOpened, RunOutcome};
 pub use ports::{
-    AUTOMATION_CHANGED, AUTOMATION_FINISHED, AUTOMATION_PREFIX, AUTOMATION_STATE, AUTOMATION_STOP,
-    AUTOMATION_SYNC, AutomationAgents, AutomationBackend, AutomationError, AutomationFinished,
-    AutomationRefused, ENTRY_REFUSED_CODE, NoAutomations, NoRunStarter, NoRunStopper,
-    PluginAutomations, RunStarter, RunStopper,
+    AUTOMATION_CHANGED, AUTOMATION_CURRENT, AUTOMATION_FINISHED, AUTOMATION_PREFIX,
+    AUTOMATION_STATE, AUTOMATION_STOP, AUTOMATION_SYNC, AutomationAgents, AutomationBackend,
+    AutomationError, AutomationFinished, AutomationRefused, ENTRY_REFUSED_CODE, NoAutomations,
+    NoRunStarter, NoRunStopper, PluginAutomations, RunStarter, RunStopper,
 };
 pub use service::{Automations, Synced};
 pub use store::{AutomationRef, AutomationRun, AutomationSchedule, AutomationStore, RunEnd};

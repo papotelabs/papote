@@ -1,9 +1,13 @@
 use super::*;
 use crate::automation::memory::MemoryAutomations;
+use crate::automation::ports::{
+    AUTOMATION_STATE, AUTOMATION_STOP, AUTOMATION_SYNC, PluginAutomations,
+};
 use crate::automation::{AutomationRun, AutomationSchedule, RunEnd};
 use crate::fakes::block_on;
 use crate::ids::{ConversationId, RunId};
 use crate::time::Timestamp;
+use async_trait::async_trait;
 
 /// The backend, the agents, the scheduler and the run, all recorded.
 #[derive(Default)]
@@ -13,9 +17,15 @@ struct World {
     finished: Mutex<Vec<Value>>,
     /// What the backend answers `automation.finished`.
     answer: Mutex<Option<Result<Value, String>>>,
+    /// What the backend answers `automation.current`; absent: the default's refusal.
+    current: Mutex<Option<Result<Value, String>>>,
     started: Mutex<Vec<String>>,
     stopped: Mutex<Vec<String>>,
     forgotten: Mutex<Vec<RunId>>,
+    /// While set, no conversation is disposed of: each keeps its cleanup marker.
+    keeps_conversations: Mutex<bool>,
+    /// The schedule a review writes, as the scheduler gives one approved its due time.
+    review_moves: Mutex<Option<(Arc<MemoryAutomations>, AutomationRef)>>,
 }
 
 fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -45,6 +55,16 @@ impl AutomationBackend for World {
     fn changed(&self, _ws: &WorkspaceSlug, _plugin: &PluginId, params: Value) {
         held(&self.changed).push(params);
     }
+
+    async fn current(
+        &self,
+        _ws: &WorkspaceSlug,
+        _plugin: &PluginId,
+        _key: &str,
+    ) -> Result<Value, String> {
+        let answer = held(&self.current).clone();
+        answer.unwrap_or_else(|| Err("not in this test".to_owned()))
+    }
 }
 
 #[async_trait]
@@ -52,6 +72,18 @@ impl RunStarter for World {
     async fn start_run(&self, at: &AutomationRef, _: &Automation) -> Result<bool, String> {
         held(&self.started).push(at.key.clone());
         Ok(true)
+    }
+
+    async fn review(&self, _ws: &WorkspaceSlug, _plugin: &PluginId) {
+        let moves = held(&self.review_moves).clone();
+        if let Some((store, at)) = moves {
+            let due = AutomationSchedule {
+                next_due: Some(Timestamp(4_200)),
+                last_skipped: None,
+            };
+            let set = store.set_automation_schedule(&at, due).await;
+            set.unwrap_or_else(|e| panic!("{e}"));
+        }
     }
 }
 
@@ -62,8 +94,12 @@ impl RunStopper for World {
         at.key == "running"
     }
 
-    async fn forget_runs(&self, runs: &[AutomationRun]) {
+    async fn forget_runs(&self, runs: &[AutomationRun]) -> Vec<ConversationId> {
+        if *held(&self.keeps_conversations) {
+            return Vec::new();
+        }
         held(&self.forgotten).extend(runs.iter().map(|r| r.run.clone()));
+        runs.iter().map(|r| r.conversation.clone()).collect()
     }
 }
 
@@ -151,9 +187,11 @@ tests! {
     run_now_approves_then_starts_a_run_unless_one_is_going => run_now,
     revoke_turns_it_off_here_and_keeps_it_listed => revoke,
     a_plugin_reads_states_and_stops_but_never_approves => plugin_requests,
-    an_agent_gone_since_the_sync_blocks_its_automations => agent_gone,
-    finished_is_written_or_says_why_not => finished,
 }
+
+// After the macro, which it uses.
+#[path = "service_upkeep_tests.rs"]
+mod upkeep;
 
 async fn bad_entry() {
     let s = setup();
@@ -222,7 +260,9 @@ async fn sync_removes() {
     }
     let going = s.at("running");
     assert_eq!(
-        s.store.start_automation_run(&run(&going, RUN_A, 10)).await,
+        s.store
+            .start_automation_run(&run(&going, RUN_A, 10), &s.state("running").await.hash)
+            .await,
         Ok(true)
     );
     let due = AutomationSchedule {
@@ -329,7 +369,7 @@ async fn run_now() {
     // A run going on: approved again, nothing more started.
     assert_eq!(
         s.store
-            .start_automation_run(&run(&s.at("a"), RUN_A, 10))
+            .start_automation_run(&run(&s.at("a"), RUN_A, 10), &hash)
             .await,
         Ok(true)
     );
@@ -356,7 +396,7 @@ async fn revoke() {
     assert!(s.automations.approve(&s.at("a"), &hash).await.is_ok());
     assert_eq!(
         s.store
-            .start_automation_run(&run(&s.at("a"), RUN_A, 10))
+            .start_automation_run(&run(&s.at("a"), RUN_A, 10), &hash)
             .await,
         Ok(true)
     );
@@ -431,66 +471,5 @@ async fn plugin_requests() {
             matches!(answer, Err(AutomationError::Invalid(_))),
             "{method}: {answer:?}"
         );
-    }
-}
-
-async fn agent_gone() {
-    let s = setup();
-    s.sync(json!([entry("a", "One")])).await;
-    assert_eq!(s.state("a").await.blocked, None);
-    *held(&s.world.agents) = Some(BTreeSet::new());
-    let blocked = s.state("a").await.blocked;
-    assert_eq!(
-        blocked.map(|b| (b.reason, b.name)),
-        Some((
-            AutomationBlockedReason::UnknownAgent,
-            Some("assistant".to_owned())
-        ))
-    );
-}
-
-async fn finished() {
-    let s = setup();
-    let finished = AutomationFinished {
-        key: "a".into(),
-        run: RunId::parse(RUN_A).unwrap_or_else(|e| panic!("{e}")),
-        conversation: ConversationId::parse("c_01JD3X9A2K0000000000000000")
-            .unwrap_or_else(|e| panic!("{e}")),
-        ok: true,
-        text: Some("# Recap".into()),
-        error: None,
-    };
-    assert_eq!(
-        s.automations.finished(&s.ws, &s.plugin, &finished).await,
-        Ok(())
-    );
-    assert_eq!(
-        *held(&s.world.finished),
-        [
-            json!({ "key": "a", "run": RUN_A, "conversation": "c_01JD3X9A2K0000000000000000",
-                 "ok": true, "text": "# Recap" })
-        ]
-    );
-    for (answer, why) in [
-        (
-            Ok(json!({ "error": "the output is over 32 KB" })),
-            "the output is over 32 KB",
-        ),
-        (
-            Ok(json!({ "written": false })),
-            "the plugin answered neither `written` nor an `error`",
-        ),
-        (
-            Ok(json!({})),
-            "the plugin answered neither `written` nor an `error`",
-        ),
-        (
-            Err("plugin unavailable: it failed".to_owned()),
-            "plugin unavailable: it failed",
-        ),
-    ] {
-        *held(&s.world.answer) = Some(answer);
-        let told = s.automations.finished(&s.ws, &s.plugin, &finished).await;
-        assert_eq!(told, Err(why.to_owned()));
     }
 }

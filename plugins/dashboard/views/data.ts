@@ -32,6 +32,11 @@ export class Data {
     return this.answer?.limits ?? { maxDashboards: 9, maxPanels: 12, maxConfigKB: 16 };
   }
 
+  /** The approval hash of panel `id`'s automation as read with the dashboards shown; `undefined`: none. */
+  hashOf(id: string): string | undefined {
+    return this.answer?.hashes[id];
+  }
+
   /** Whether the file can be changed: read, and not unreadable. */
   get writable(): boolean {
     return this.answer !== null && this.answer.state !== "unreadable";
@@ -69,7 +74,8 @@ export class Data {
     return out;
   }
 
-  saveDashboard(dashboard: DashboardData): Promise<Outcome> {
+  /** Saves `dashboard`; once saved, `hashes` holds the approval hash of each automation saved (unchecked). */
+  saveDashboard(dashboard: DashboardData): Promise<Outcome<{ hashes?: unknown }>> {
     return this.write("dashboard.save", { dashboard });
   }
 

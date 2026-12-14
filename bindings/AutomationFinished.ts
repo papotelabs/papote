@@ -29,4 +29,10 @@ text?: string,
 /**
  * Why it failed, for the person, when not `ok`.
  */
-error?: string, };
+error?: string, 
+/**
+ * The approval hash ([`super::Automation::hash`]) of the definition the run was launched
+ * with: a plugin whose automation changed since drops the output. Absent from a core
+ * that does not say it.
+ */
+hash?: string, };

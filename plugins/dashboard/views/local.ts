@@ -130,17 +130,20 @@ export class Local {
   }
 
   /**
-   * After the form's save, still within the press that saved: reads the hash the core now holds for
-   * `key` and approves it on this computer (the press's one act). Answers whether it is approved:
-   * `false` when the press had passed or the shell refused (the panel then offers Run here), `null`
-   * when the core holds no such automation (the panel says why it cannot run).
+   * After the form's save, still within the press that saved: approves on this computer `hash`,
+   * the hash the save answered for the automation it saved (the press's one act), never one read
+   * since, which may be of a change not shown yet: the core then refuses it. Answers whether it is
+   * approved: `false` when the press had passed, the shell refused or the save gave no hash (the
+   * panel then offers Run here), `null` when the core holds no such automation (the panel says why
+   * it cannot run).
    */
-  async approveSaved(key: string): Promise<boolean | null> {
+  async approveSaved(key: string, hash: string | undefined): Promise<boolean | null> {
     const state = await this.readOne(key);
     if (!state) return null;
-    if (state.approved) return true;
+    if (state.approved && state.hash === hash) return true;
+    if (hash === undefined) return false;
     try {
-      this.put((await approveAutomation(key, state.hash)).state);
+      this.put((await approveAutomation(key, hash)).state);
       return true;
     } catch {
       return false;

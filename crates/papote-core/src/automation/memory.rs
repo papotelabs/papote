@@ -3,7 +3,7 @@
 use super::{
     AutomationRef, AutomationRun, AutomationSchedule, AutomationStore, CLOSED_DURING_RUN, RunEnd,
 };
-use crate::ids::{RunId, WorkspaceSlug};
+use crate::ids::{ConversationId, RunId, WorkspaceSlug};
 use crate::plugin::names::PluginId;
 use crate::store::StoreError;
 use crate::time::Timestamp;
@@ -17,6 +17,19 @@ struct Rows {
     /// In the order they were recorded.
     runs: Vec<AutomationRun>,
     schedules: BTreeMap<AutomationRef, AutomationSchedule>,
+    /// The runs removed whose conversations are not yet known gone, in the order removed.
+    cleanups: Vec<AutomationRun>,
+}
+
+impl Rows {
+    /// Marks `removed` for cleanup, once each.
+    fn mark(&mut self, removed: &[AutomationRun]) {
+        for run in removed {
+            if !self.cleanups.iter().any(|kept| kept.run == run.run) {
+                self.cleanups.push(run.clone());
+            }
+        }
+    }
 }
 
 impl Rows {
@@ -35,11 +48,33 @@ impl Rows {
 
 /// The approvals, runs and schedules of automations, kept in memory.
 #[derive(Default)]
-pub struct MemoryAutomations(Mutex<Rows>);
+pub struct MemoryAutomations(Mutex<Rows>, Mutex<Option<usize>>);
 
 impl MemoryAutomations {
     fn rows(&self) -> MutexGuard<'_, Rows> {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Lets `n` more reads of [`AutomationStore::automation_runs`] through, then fails the
+    /// next one, once: a store error in the middle of an action.
+    pub fn fail_runs_read_after(&self, n: usize) {
+        *self.1.lock().unwrap_or_else(|p| p.into_inner()) = Some(n);
+    }
+
+    /// Whether this read of the runs is the one to fail.
+    fn runs_read_fails(&self) -> bool {
+        let mut countdown = self.1.lock().unwrap_or_else(|p| p.into_inner());
+        match countdown.as_mut() {
+            Some(0) => {
+                *countdown = None;
+                true
+            }
+            Some(n) => {
+                *n -= 1;
+                false
+            }
+            None => false,
+        }
     }
 }
 
@@ -89,11 +124,19 @@ impl AutomationStore for MemoryAutomations {
         rows.approvals.remove(automation);
         rows.schedules.remove(automation);
         rows.runs.retain(|run| &run.automation != automation);
+        rows.mark(&removed);
         Ok(removed)
     }
 
-    async fn start_automation_run(&self, run: &AutomationRun) -> Result<bool, StoreError> {
+    async fn start_automation_run(
+        &self,
+        run: &AutomationRun,
+        approved: &str,
+    ) -> Result<bool, StoreError> {
         let mut rows = self.rows();
+        if rows.approvals.get(&run.automation).map(String::as_str) != Some(approved) {
+            return Ok(false);
+        }
         if rows.runs.iter().any(|r| r.run == run.run) {
             return Err(StoreError::Backend(format!(
                 "run {} is already recorded",
@@ -130,6 +173,9 @@ impl AutomationStore for MemoryAutomations {
         &self,
         automation: &AutomationRef,
     ) -> Result<Vec<AutomationRun>, StoreError> {
+        if self.runs_read_fails() {
+            return Err(StoreError::Backend("runs: failing on purpose".into()));
+        }
         Ok(self.rows().runs_of(automation))
     }
 
@@ -147,6 +193,7 @@ impl AutomationStore for MemoryAutomations {
             .collect();
         rows.runs
             .retain(|run| !removed.iter().any(|gone| gone.run == run.run));
+        rows.mark(&removed);
         Ok(removed)
     }
 
@@ -182,6 +229,22 @@ impl AutomationStore for MemoryAutomations {
         schedule: AutomationSchedule,
     ) -> Result<(), StoreError> {
         self.rows().schedules.insert(automation.clone(), schedule);
+        Ok(())
+    }
+
+    async fn automation_cleanups(&self) -> Result<Vec<AutomationRun>, StoreError> {
+        Ok(self.rows().cleanups.clone())
+    }
+
+    async fn mark_automation_cleanup(&self, run: &AutomationRun) -> Result<(), StoreError> {
+        self.rows().mark(std::slice::from_ref(run));
+        Ok(())
+    }
+
+    async fn automation_cleaned(&self, conversations: &[ConversationId]) -> Result<(), StoreError> {
+        self.rows()
+            .cleanups
+            .retain(|run| !conversations.contains(&run.conversation));
         Ok(())
     }
 }

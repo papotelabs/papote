@@ -44,6 +44,15 @@ export interface ReadAnswer {
   reason?: string;
   dashboards: DashboardData[];
   limits: Limits;
+  /** The approval hash of each automated note as read, by panel id: what approving it names. */
+  hashes: Record<string, string>;
+}
+
+/** `{ <panel id>: <hash> }` of an answer, checked: what is not text is left out. */
+export function asHashes(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (isObject(v)) for (const [id, hash] of Object.entries(v)) if (typeof hash === "string") out[id] = hash;
+  return out;
 }
 
 /** One lent panel, as `slot.list` lists it. */
@@ -124,6 +133,7 @@ export function asReadAnswer(v: unknown): ReadAnswer | null {
     ...(typeof v.reason === "string" ? { reason: v.reason } : {}),
     dashboards: dashboards as DashboardData[],
     limits: { maxDashboards: limit(l.maxDashboards, 9), maxPanels: limit(l.maxPanels, 12), maxConfigKB: limit(l.maxConfigKB, 16) },
+    hashes: asHashes(v.hashes),
   };
 }
 

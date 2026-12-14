@@ -18,11 +18,11 @@ fn names(dir: &Path) -> Vec<String> {
     names
 }
 
-fn finished(key: &str, run: &str, text: &str) -> Value {
+pub(super) fn finished(key: &str, run: &str, text: &str) -> Value {
     json!({ "key": key, "run": run, "conversation": "c_1", "ok": true, "text": text })
 }
 
-fn entry(key: &str, prompt: &str, max: u32) -> Value {
+pub(super) fn entry(key: &str, prompt: &str, max: u32) -> Value {
     let mut e = automation(prompt);
     e["key"] = json!(key);
     e["title"] = json!(format!("Note {key}"));
@@ -57,8 +57,16 @@ fn the_automated_notes_are_listed_at_the_first_message_and_after_each_change_of_
     assert_eq!(names(&local), ["notes.txt", "p_auto.json"]);
     let sent = events(&mut p);
     assert_eq!(sent[0].0, "limits");
+    // A view showing an output that went reads it again.
     assert_eq!(
-        sent[1],
+        sent[1..3],
+        [
+            ("output".to_owned(), json!({ "panel": "p_gone" })),
+            ("output".to_owned(), json!({ "panel": "p_plain" }))
+        ]
+    );
+    assert_eq!(
+        sent[3],
         (
             "automation".to_owned(),
             json!({ "states": [{ "key": "p_auto", "approved": false, "hash": "h" }] })

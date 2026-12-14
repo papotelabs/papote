@@ -13,11 +13,13 @@
 //!   its own.
 //! - **Forgetting runs** purges their hidden conversations, not through the trash.
 
+use crate::automation_scheduler::Upkeep;
 use async_trait::async_trait;
 use papote_core::automation::schedule::LocalZone;
 use papote_core::automation::unattended::run_title;
 use papote_core::automation::{
-    Automation, AutomationRef, AutomationRun, RunLauncher, RunOpened, RunOutcome, RunStopper,
+    Automation, AutomationRef, AutomationRun, AutomationStore, RunLauncher, RunOpened, RunOutcome,
+    RunStopper,
 };
 use papote_core::engine::{Engine, EngineError};
 use papote_core::ids::ConversationId;
@@ -42,6 +44,8 @@ struct Going {
 /// holds the automations, which hold this.
 pub(crate) struct EngineRuns {
     engine: Weak<Engine>,
+    /// Where an unrecorded run's conversation that could not be removed is marked.
+    store: Arc<dyn AutomationStore>,
     clock: Arc<dyn Clock>,
     /// This computer's local time, for the runs' titles.
     zone: Arc<dyn LocalZone>,
@@ -70,14 +74,17 @@ fn failed(error: impl Into<String>) -> RunOutcome {
 }
 
 impl EngineRuns {
-    /// The runs of `engine`, titled on the clock `zone` gives.
+    /// The runs of `engine`, titled on the clock `zone` gives, their leftovers marked in
+    /// `store`.
     pub(crate) fn new(
         engine: &Arc<Engine>,
+        store: Arc<dyn AutomationStore>,
         clock: Arc<dyn Clock>,
         zone: Arc<dyn LocalZone>,
     ) -> Arc<Self> {
         Arc::new(Self {
             engine: Arc::downgrade(engine),
+            store,
             clock,
             zone,
             going: Mutex::default(),
@@ -119,10 +126,21 @@ impl RunLauncher for EngineRuns {
             _ended: ended,
         };
         if !opened.opened(run.clone()).await {
-            // Not recorded: nothing of it is kept, and no model is called.
+            // Not recorded: nothing of it is kept, and no model is called. A conversation
+            // that could not be removed now is marked, for the cleanup to try again.
             if let Err(e) = engine.purge_unattended(&run.conversation).await {
                 let id = &run.conversation;
                 eprintln!("papote-server: automations: the unopened run {id} was not removed: {e}");
+                let record = AutomationRun {
+                    automation: at.clone(),
+                    run: run.run.clone(),
+                    conversation: run.conversation.clone(),
+                    started_at: now,
+                    end: None,
+                };
+                if let Err(e) = self.store.mark_automation_cleanup(&record).await {
+                    eprintln!("papote-server: automations: {id} not marked for cleanup: {e}");
+                }
             }
             return failed("the run could not be recorded as started");
         }
@@ -166,15 +184,30 @@ impl RunStopper for EngineRuns {
         }
     }
 
-    async fn forget_runs(&self, runs: &[AutomationRun]) {
+    async fn forget_runs(&self, runs: &[AutomationRun]) -> Vec<ConversationId> {
         let Some(engine) = self.engine.upgrade() else {
-            return;
+            return Vec::new();
         };
+        let mut gone = Vec::with_capacity(runs.len());
         for run in runs {
-            if let Err(e) = engine.purge_unattended(&run.conversation).await {
-                let id = &run.conversation;
-                eprintln!("papote-server: automations: the run {id} was not purged: {e}");
+            match engine.purge_unattended(&run.conversation).await {
+                // Purged, or gone already.
+                Ok(_) => gone.push(run.conversation.clone()),
+                Err(e) => {
+                    let id = &run.conversation;
+                    eprintln!("papote-server: automations: the run {id} was not purged: {e}");
+                }
             }
+        }
+        gone
+    }
+}
+
+#[async_trait]
+impl Upkeep for EngineRuns {
+    async fn close_left(&self) {
+        if let Some(engine) = self.engine.upgrade() {
+            engine.close_unattended_left().await;
         }
     }
 }

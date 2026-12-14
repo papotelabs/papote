@@ -71,6 +71,13 @@ export class Grid {
     return this.entries.find((e) => e.key === id)?.frame;
   }
 
+  /** The grid leaves the tree: every frame stops watching, so an answer that comes later touches nothing. */
+  dispose(): void {
+    for (const e of this.entries) e.frame?.dispose();
+    this.entries.length = 0;
+    this.buttons.clear();
+  }
+
   render(view: GridView): MutationRecord[] {
     const targets = [
       ...view.panels.map((p) => ({ key: p.id, row: p.row, column: p.column, panel: p })),

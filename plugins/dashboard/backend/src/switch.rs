@@ -64,7 +64,10 @@ pub fn plan(before: &Book, after: &mut Book, outputs: &Outputs, limits: &Limits)
             }
             (true, false) => {
                 if p.is(OWN, NOTE) {
-                    match outputs.read(&p.id, limits.max_output_kb) {
+                    // Read up to the largest output ever stored, not the current limit: an
+                    // output written under a higher one still becomes the text, if the config
+                    // holds it.
+                    match outputs.read(&p.id, outputs::MAX_OUTPUT_KB) {
                         Kept::Read(output) => {
                             p.config.insert("text".into(), json!(output.text));
                             ops::check_config(&p.config, limits)

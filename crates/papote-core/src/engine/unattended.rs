@@ -53,6 +53,10 @@ struct Going {
 /// The runs going on, by their turn, and the budget they are checked against.
 pub(super) struct Unattended {
     going: Mutex<HashMap<RunId, Going>>,
+    /// Runs whose turn could not be written ended (the store failed): their conversation, by
+    /// turn, closed at the next opening or [`Engine::close_unattended_left`]. They hold no
+    /// workspace and no later run back.
+    unclosed: Mutex<HashMap<RunId, ConversationId>>,
     budget: Arc<dyn MonthBudget>,
 }
 
@@ -60,6 +64,7 @@ impl Default for Unattended {
     fn default() -> Self {
         Self {
             going: Mutex::default(),
+            unclosed: Mutex::default(),
             budget: Arc::new(NoMonthBudget),
         }
     }
@@ -76,6 +81,24 @@ impl Engine {
     fn going(&self) -> MutexGuard<'_, HashMap<RunId, Going>> {
         let going = &self.unattended.going;
         going.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn unclosed(&self) -> MutexGuard<'_, HashMap<RunId, ConversationId>> {
+        let unclosed = &self.unattended.unclosed;
+        unclosed.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Takes `run` out of the runs going on, then calls the release hook: the run held its
+    /// workspace's plugins back from an update (`turn_in_progress_where_added`) past the
+    /// release of its conversation, so a postponed update is tried again now.
+    fn leave_going(&self, run: &RunId) -> Option<Going> {
+        let left = self.going().remove(run);
+        if left.is_some()
+            && let Some(hook) = &self.on_release
+        {
+            hook();
+        }
+        left
     }
 
     /// Opens a run of `automation`: a hidden conversation in its workspace, titled `title`,
@@ -102,6 +125,11 @@ impl Engine {
             effort: automation.effort.map(Some),
             approval_mode: None,
         };
+        // A run left unclosed earlier is closed first, now the store may answer again.
+        self.close_unattended_left().await;
+        // Held from the workspace's read until the run is going: a deletion that comes first
+        // leaves no workspace to open in; one that comes after finds the run going.
+        let _edit = self.edit_workspace(&at.workspace).await;
         let slug = Some(&at.workspace);
         let (mut conv, _) = self.resolved_conversation(slug, &patch).await?;
         // A tier is mapped on the provider the run got; one mapped nowhere fails the run once
@@ -167,11 +195,14 @@ impl Engine {
                 }
             }
         }
-        // Not driven, or let go by a failure of the store: the turn does not stay open.
+        // Not driven, or let go by a failure of the store: the turn does not stay open. When
+        // even that write fails, the run is kept apart to close later, never as going.
         if let Err(e) = self.close_unattended(opened).await {
             self.note_unattended_failure(&opened.run, e.to_string());
+            self.unclosed()
+                .insert(opened.run.clone(), opened.conversation.clone());
         }
-        let failure = self.going().remove(&opened.run).and_then(|g| g.failure);
+        let failure = self.leave_going(&opened.run).and_then(|g| g.failure);
         match failure {
             Some(error) => RunOutcome::Failed { error },
             None => self.unattended_outcome(opened).await,
@@ -196,7 +227,8 @@ impl Engine {
         let turns = self.ports.store.turns(id).await?;
         self.ports.store.purge_conversation(id).await?;
         for turn in &turns {
-            self.going().remove(&turn.id);
+            self.leave_going(&turn.id);
+            self.unclosed().remove(&turn.id);
             self.turn_over(&turn.id);
         }
         self.forget(id);
@@ -240,6 +272,33 @@ impl Engine {
         self.end_stopped(turn, conv).await
     }
 
+    /// Ends, as a stop does, the turns of runs whose end could not be written when they
+    /// ended (the store failed); those it still cannot end are tried again at the next call.
+    /// Each run's opening calls it; the server may call it on a timer. A Papote closed
+    /// meanwhile leaves them to `recover`.
+    pub async fn close_unattended_left(&self) {
+        let left: Vec<(RunId, ConversationId)> = self
+            .unclosed()
+            .iter()
+            .map(|(run, conv)| (run.clone(), conv.clone()))
+            .collect();
+        for (run, conversation) in left {
+            let opened = OpenedRun {
+                run: run.clone(),
+                conversation,
+            };
+            let closed = match self.close_unattended(&opened).await {
+                Ok(()) => true,
+                // Purged meanwhile: nothing is left to close.
+                Err(EngineError::NotFound { .. }) => true,
+                Err(_) => false,
+            };
+            if closed {
+                self.unclosed().remove(&run);
+            }
+        }
+    }
+
     /// How the ended turn of `opened` reads, no failure having been noted for it.
     async fn unattended_outcome(&self, opened: &OpenedRun) -> RunOutcome {
         let failed = |error: String| RunOutcome::Failed { error };
@@ -266,8 +325,10 @@ impl Engine {
         let texts: Vec<&str> = last
             .into_iter()
             .flat_map(|m| &m.blocks)
+            // Trimmed only to tell an empty answer: the note keeps its text as written, the
+            // indentation of its first line included.
             .filter_map(|b| match b {
-                Block::Text { text } if !text.trim().is_empty() => Some(text.trim()),
+                Block::Text { text } if !text.trim().is_empty() => Some(text.as_str()),
                 _ => None,
             })
             .collect();

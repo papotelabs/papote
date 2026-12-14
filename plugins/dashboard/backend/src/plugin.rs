@@ -8,7 +8,7 @@
 //! through the [`Outbox`], which the component sends after each answer.
 
 use crate::automate::{Automations, RESYNC, Synced};
-use crate::model::{self, Book};
+use crate::model::{self, Book, automation};
 use crate::ops::{self, Limits};
 use crate::outputs::{self, Outputs};
 use crate::slot_list::SlotList;
@@ -121,13 +121,17 @@ impl Dashboard {
                 .map_err(Refused::Failed)?;
         }
         let version = self.store.save(&text).map_err(Refused::Failed)?;
+        let mut removed = Vec::new();
         for panel in &effects.remove {
-            if let Err(why) = self.outputs.remove(panel) {
-                eprintln!("dashboard: {why}");
+            match self.outputs.remove(panel) {
+                Ok(true) => removed.push(panel),
+                Ok(false) => {}
+                Err(why) => eprintln!("dashboard: {why}"),
             }
         }
         out.event("changed", json!({ "version": version }));
-        for (panel, _) in &effects.write {
+        // Each output written or deleted: a view showing it reads it again.
+        for panel in effects.write.iter().map(|(panel, _)| panel).chain(removed) {
             out.event("output", json!({ "panel": panel }));
         }
         self.sync(&book, &version, out);
@@ -164,12 +168,18 @@ impl Dashboard {
             "automation.state" => self.automation_state(args, out),
             "automation.stop" => self.automation_stop(args),
             "automation.finished" => self.finished(args, out),
+            "automation.current" => self.current(args, out),
             "contributions.list" => args.only(&[]).and_then(|()| self.slots.list(SLOT)),
             "dashboard.save" => (|| {
                 args.only(&["version", "dashboard"])?;
                 let expect = args.string("version")?;
                 let d = model::parse_dashboard(args.get("dashboard").ok_or("dashboard is required")?)?;
-                Self::answer(self.change(out, Some(expect), |b, l| ops::save_dashboard(b, d, l).map(|()| json!({}))))
+                // The hash of each automation saved, for the view to approve what it saved.
+                let id = d.id.clone();
+                Self::answer(self.change(out, Some(expect), |b, l| {
+                    ops::save_dashboard(b, d, l)?;
+                    Ok(json!({ "hashes": automation::hashes(b.dashboards.iter().filter(|x| x.id == id).flat_map(|x| &x.panels)) }))
+                }))
             })(),
             "dashboard.create" => (|| {
                 args.only(&["version", "name", "icon"])?;
@@ -205,16 +215,20 @@ impl Dashboard {
         Some(r)
     }
 
-    /// `dashboards.read`: the file as the view needs it. The view reads again when its tab is
-    /// shown, so this is where a pull or a hand edit is noticed.
+    /// `dashboards.read`: the file as the view needs it, with `hashes`, the approval hash of each
+    /// automated note as shown. The view reads again when its tab is shown, so this is where a
+    /// pull or a hand edit is noticed, and where a list the core did not take whole is sent again.
     fn read(&mut self, out: &mut Outbox) -> Result<Value, String> {
         let limits = self.limits.to_value();
         let loaded = self.store.load()?;
-        self.notice(&loaded, out);
+        self.refresh(&loaded, out);
         Ok(match loaded {
-            Loaded::Missing => json!({ "state": "missing", "version": "", "dashboards": model::book_value(&Book::first())["dashboards"], "limits": limits }),
+            Loaded::Missing => {
+                json!({ "state": "missing", "version": "", "dashboards": model::book_value(&Book::first())["dashboards"], "hashes": {}, "limits": limits })
+            }
             Loaded::Read { book, version } => {
-                json!({ "state": "ok", "version": version, "dashboards": model::book_value(&book)["dashboards"], "limits": limits })
+                let hashes = automation::hashes(book.dashboards.iter().flat_map(|d| &d.panels));
+                json!({ "state": "ok", "version": version, "dashboards": model::book_value(&book)["dashboards"], "hashes": hashes, "limits": limits })
             }
             Loaded::Unreadable { reason, version } => {
                 json!({ "state": "unreadable", "version": version, "reason": reason, "dashboards": [], "limits": limits })
@@ -368,5 +382,6 @@ impl Plugin for Dashboard {
         } else {
             self.start(out);
         }
+        self.settings_listed();
     }
 }

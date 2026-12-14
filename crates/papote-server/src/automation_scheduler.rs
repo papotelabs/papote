@@ -13,15 +13,20 @@
 //!   start** ones run. A plugin reload, a window reload or a workspace switch only bring
 //!   later looks.
 //! - **A due time that comes while the automation still runs** (or waits for a place) is
-//!   skipped: recorded, never queued, and the next is computed as if it had run.
+//!   skipped: recorded, never queued, and the next is computed as if it had run. A schedule
+//!   the store could not write is kept in memory and written again at the next look, so a
+//!   decision taken on a due time stands.
 //! - **Nothing blocked runs** ([`RunFacts::blocked`]); the next due time is tried again.
 //! - **Run now** ([`RunStarter::start_run`]) takes a place like a due run, and moves no due
 //!   time.
 //!
-//! The places and what a run does in one are in [`crate::automation_lanes`]. Before anything
-//! else, the runs a closed Papote left open are failed ([`Scheduler::begin`]).
+//! The places and what a run does in one are in [`crate::automation_lanes`]; what the timer
+//! keeps right besides (the start, the cleanups, the facts told again) in
+//! [`crate::automation_upkeep`]. Nothing is admitted before the runs a closed Papote left
+//! open are failed ([`Scheduler::begin`]).
 
 use crate::automation_lanes::{Job, Places, Submitted};
+use crate::automation_upkeep::{FactsSeen, Unended};
 use async_trait::async_trait;
 use papote_core::automation::schedule::{self, LocalZone, Seen};
 use papote_core::automation::{
@@ -33,6 +38,7 @@ use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::names::PluginId;
 use papote_core::time::{Clock, Timestamp};
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tokio::sync::{Notify, OnceCell, oneshot};
@@ -40,9 +46,12 @@ use tokio::task::JoinHandle;
 
 /// The longest the timer waits between two looks: a zone change or a clock set is noticed
 /// within it.
-const LONGEST_WAIT: Duration = Duration::from_secs(30);
+pub(crate) const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// The shortest it waits, so a due time it could not handle is not retried in a loop.
 const SHORTEST_WAIT: Duration = Duration::from_millis(250);
+/// The first wait before a step of the start that failed (the runs left open, a plugin's
+/// wake) is tried again; it doubles up to [`LONGEST_WAIT`].
+pub(crate) const FIRST_RETRY: Duration = Duration::from_secs(1);
 
 /// What the scheduler asks about where automations would run.
 #[async_trait]
@@ -55,6 +64,13 @@ pub(crate) trait FactSource: Send + Sync {
     async fn holders(&self) -> Vec<(WorkspaceSlug, PluginId)>;
 }
 
+/// What the timer keeps right in what runs automations, besides the scheduler's own.
+#[async_trait]
+pub(crate) trait Upkeep: Send + Sync {
+    /// Closes the runs whose end the engine could not write when they ended.
+    async fn close_left(&self);
+}
+
 /// What the scheduler works through.
 pub(crate) struct Ports {
     /// The approvals, runs and schedules.
@@ -64,6 +80,8 @@ pub(crate) struct Ports {
     pub automations: Weak<Automations>,
     /// What runs an automation once (slice 1d: the engine's unattended turn).
     pub launcher: Arc<dyn RunLauncher>,
+    /// What the timer keeps right in the runs' engine.
+    pub upkeep: Arc<dyn Upkeep>,
     /// Now.
     pub clock: Arc<dyn Clock>,
     /// This computer's local time, for daily triggers.
@@ -72,6 +90,8 @@ pub(crate) struct Ports {
     pub facts: Arc<dyn FactSource>,
     /// `automationConcurrency` and `automationRunsKept`, read at each use.
     pub general: Arc<dyn GeneralSource>,
+    /// The first wait of a retry at the start ([`FIRST_RETRY`]; shorter in tests).
+    pub first_retry: Duration,
 }
 
 /// What the looks remember since the server started. Its lock is held over each look and
@@ -82,18 +102,28 @@ pub(crate) struct Book {
     looked_at: HashSet<(WorkspaceSlug, PluginId)>,
     /// What the last look at each automation remembered.
     seen: HashMap<AutomationRef, Seen>,
+    /// The schedules decided but not yet written (the store failed): they stand over the
+    /// store's until written, so a due time started or skipped is not taken again.
+    unsaved: HashMap<AutomationRef, AutomationSchedule>,
 }
 
-/// The scheduler. One per server; nothing runs before [`Scheduler::begin`].
+/// The scheduler. One per server; nothing runs before [`Scheduler::begin`] succeeded.
 pub struct Scheduler {
     pub(crate) ports: Ports,
     /// Itself, for the tasks its runs go on.
     pub(crate) me: Weak<Scheduler>,
-    begun: OnceCell<()>,
+    pub(crate) begun: OnceCell<()>,
     pub(crate) book: tokio::sync::Mutex<Book>,
     pub(crate) places: Mutex<Places>,
+    /// The runs whose end the store could not record, written again on the timer.
+    pub(crate) unended: Mutex<Unended>,
+    /// The facts last told to the plugins.
+    pub(crate) facts_seen: tokio::sync::Mutex<FactsSeen>,
+    /// Set when a grant, a provider or an agent may have changed: the next tick reads the
+    /// facts again at once.
+    pub(crate) facts_moved: AtomicBool,
     /// Wakes the timer when a look outside it changed a due time.
-    wake: Notify,
+    pub(crate) wake: Notify,
 }
 
 impl Scheduler {
@@ -105,37 +135,21 @@ impl Scheduler {
             begun: OnceCell::new(),
             book: tokio::sync::Mutex::default(),
             places: Mutex::default(),
+            unended: Mutex::default(),
+            facts_seen: tokio::sync::Mutex::default(),
+            facts_moved: AtomicBool::new(false),
             wake: Notify::new(),
         })
     }
 
-    /// Once, before anything else the scheduler does: the runs left open by a Papote that
-    /// closed are failed ("Papote closed during the run"). They are not run again for that:
-    /// only a due time starts a run.
-    pub(crate) async fn begin(&self) {
-        let fail_open = || async {
-            let now = self.ports.clock.now();
-            match self.ports.store.fail_open_automation_runs(now).await {
-                Ok(failed) if failed.is_empty() => {}
-                Ok(failed) => eprintln!(
-                    "papote-server: automations: {} run(s) were going when Papote closed",
-                    failed.len()
-                ),
-                Err(e) => eprintln!(
-                    "papote-server: automations: the runs left open could not be failed: {e}"
-                ),
-            }
-        };
-        self.begun.get_or_init(fail_open).await;
-    }
-
-    /// The timer: begins, wakes the plugins that may list automations, then looks at every
-    /// automation at each due time, at least every [`LONGEST_WAIT`]. Call it once the server
-    /// has started and the workspaces' plugins are read. It runs for the process's life.
+    /// The timer: begins (until it can), cleans up what an earlier start left, wakes the
+    /// plugins that may list automations, then looks at every automation at each due time,
+    /// at least every [`LONGEST_WAIT`]. Call it once the server has started and the
+    /// workspaces' plugins are read. It runs for the process's life.
     pub fn spawn(self: &Arc<Self>) -> JoinHandle<()> {
         let scheduler = self.clone();
         tokio::spawn(async move {
-            scheduler.begin().await;
+            scheduler.begin_until_done().await;
             scheduler.wake_plugins().await;
             loop {
                 let soonest = scheduler.tick().await;
@@ -158,37 +172,14 @@ impl Scheduler {
         self.wake.notify_one();
     }
 
-    /// Starts, in the background, the backend of each plugin granted `capability:automation`:
-    /// it lists its automations when it starts, which brings the first look at them.
-    async fn wake_plugins(&self) {
-        let Some(automations) = self.ports.automations.upgrade() else {
-            return;
-        };
-        let holders = self.ports.facts.holders().await;
-        if holders.is_empty() {
-            return;
-        }
-        tokio::spawn(async move {
-            let waking = holders
-                .iter()
-                .map(|(ws, plugin)| automations.wake(ws, plugin));
-            let woken = futures_util::future::join_all(waking).await;
-            for ((ws, plugin), woken) in holders.iter().zip(woken) {
-                if let Err(e) = woken {
-                    eprintln!(
-                        "papote-server: automations: {plugin} in {ws} could not be started \
-                         to list its automations: {e}"
-                    );
-                }
-            }
-        });
-    }
-
-    /// One look at every automation listed: what came due starts or is skipped, and waiting
-    /// runs take the places a raised `automationConcurrency` opened. Answers the soonest due
-    /// time kept, for the timer.
+    /// One look at every automation listed: the upkeep first, then what came due starts or
+    /// is skipped, and waiting runs take the places a raised `automationConcurrency` opened.
+    /// Answers the soonest due time kept, for the timer. Nothing while not begun.
     pub(crate) async fn tick(&self) -> Option<Timestamp> {
-        self.begin().await;
+        if self.begin().await.is_err() {
+            return None;
+        }
+        self.upkeep().await;
         self.fill_places();
         let automations = self.ports.automations.upgrade()?;
         let mut soonest = None;
@@ -237,16 +228,20 @@ impl Scheduler {
                 plugin: plugin.clone(),
                 key: automation.key.clone(),
             };
-            let kept = schedules.get(&at.key).copied().unwrap_or_default();
+            let stored = schedules.get(&at.key).copied().unwrap_or_default();
+            let kept = book.unsaved.get(&at).copied().unwrap_or(stored);
             let approved = approvals.get(&at.key) == Some(&automation.hash());
             if !approved {
                 // Not running on this computer: nothing is due, and a later approval starts
                 // from then.
                 book.seen.remove(&at);
-                if kept != AutomationSchedule::default()
-                    && self.keep(&at, AutomationSchedule::default()).await
-                {
-                    changed.push(at.key);
+                let none = AutomationSchedule::default();
+                if kept != none || stored != none {
+                    if self.keep_in(&mut book, &at, none).await && stored != none {
+                        changed.push(at.key);
+                    }
+                } else {
+                    book.unsaved.remove(&at);
                 }
                 continue;
             }
@@ -271,8 +266,12 @@ impl Scheduler {
                     next.last_skipped = look.came_due.or(next.last_skipped);
                 }
             }
-            if next != kept && self.keep(&at, next).await {
-                changed.push(at.key);
+            if next != stored {
+                if self.keep_in(&mut book, &at, next).await {
+                    changed.push(at.key);
+                }
+            } else {
+                book.unsaved.remove(&at);
             }
             soonest = [soonest, next.next_due].into_iter().flatten().min();
         }
@@ -295,45 +294,58 @@ impl Scheduler {
         !matches!(self.submit(job), Submitted::Refused)
     }
 
-    /// Writes the schedule of `at`; `false`, logged, when the store failed.
-    async fn keep(&self, at: &AutomationRef, schedule: AutomationSchedule) -> bool {
-        match self.ports.store.set_automation_schedule(at, schedule).await {
-            Ok(()) => true,
+    /// Writes the schedule of `at`, under the book's lock. `false`, logged, when the store
+    /// failed: the schedule is then kept unsaved, standing over the store's until written.
+    async fn keep_in(&self, book: &mut Book, at: &AutomationRef, next: AutomationSchedule) -> bool {
+        match self.ports.store.set_automation_schedule(at, next).await {
+            Ok(()) => {
+                book.unsaved.remove(at);
+                true
+            }
             Err(e) => {
                 let (key, ws) = (&at.key, &at.workspace);
                 eprintln!("papote-server: automations: the schedule of {key} in {ws}: {e}");
+                book.unsaved.insert(at.clone(), next);
                 false
             }
         }
     }
 
-    /// The run a due time of `at` started is recorded as started at `started`: "every N
-    /// hours" counts from there, so a run that waited for a place does not bring the next
-    /// one closer. Other triggers keep what the look computed.
+    /// The run a due time of `at` started, under the approval `approved`, is recorded as
+    /// started at `started`: "every N hours" counts from there, so a run that waited for a
+    /// place does not bring the next one closer. Other triggers keep what the look computed,
+    /// and so does an automation approved again meanwhile (another trigger, maybe): the
+    /// schedule its look made stands.
     pub(crate) async fn count_from(
         &self,
         at: &AutomationRef,
         trigger: &Trigger,
+        approved: &str,
         started: Timestamp,
     ) {
         if !matches!(trigger, Trigger::Every { .. }) {
             return;
         }
-        let _book = self.book.lock().await;
-        let schedules = self
-            .ports
-            .store
-            .automation_schedules(&at.workspace, &at.plugin);
-        let Ok(schedules) = schedules.await else {
-            return;
+        let mut book = self.book.lock().await;
+        let store = &self.ports.store;
+        let (approvals, schedules) = match (
+            store.automation_approvals(&at.workspace, &at.plugin).await,
+            store.automation_schedules(&at.workspace, &at.plugin).await,
+        ) {
+            (Ok(approvals), Ok(schedules)) => (approvals, schedules),
+            _ => return,
         };
-        let kept = schedules.get(&at.key).copied().unwrap_or_default();
+        if approvals.get(&at.key).map(String::as_str) != Some(approved) {
+            return;
+        }
+        let stored = schedules.get(&at.key).copied().unwrap_or_default();
+        let kept = book.unsaved.get(at).copied().unwrap_or(stored);
         let next = AutomationSchedule {
             next_due: schedule::next_due(trigger, started, self.ports.zone.as_ref()),
             ..kept
         };
-        if next != kept {
-            self.keep(at, next).await;
+        if next != stored {
+            self.keep_in(&mut book, at, next).await;
         }
     }
 }
@@ -342,9 +354,11 @@ impl Scheduler {
 impl RunStarter for Scheduler {
     /// **Run now**: a place like any run's, and no due time moved. With a place free, it
     /// answers once the run is recorded as started; with none, the run waits and `true` is
-    /// answered at once.
+    /// answered at once. Refused while the scheduler has not begun.
     async fn start_run(&self, at: &AutomationRef, automation: &Automation) -> Result<bool, String> {
-        self.begin().await;
+        self.begin()
+            .await
+            .map_err(|e| format!("automations are not ready yet: {e}"))?;
         let facts = self.ports.facts.facts(&at.workspace, &at.plugin).await;
         if let Some(blocked) = facts.blocked(automation) {
             return Err(blocked.to_string());
@@ -366,7 +380,9 @@ impl RunStarter for Scheduler {
     }
 
     async fn review(&self, ws: &WorkspaceSlug, plugin: &PluginId) {
-        self.begin().await;
+        if self.begin().await.is_err() {
+            return;
+        }
         if let Some(automations) = self.ports.automations.upgrade() {
             self.look_at(&automations, ws, plugin, false).await;
             self.wake.notify_one();
@@ -379,11 +395,17 @@ impl RunStarter for Scheduler {
 }
 
 #[cfg(test)]
+#[path = "automation_scheduler_flaky.rs"]
+mod flaky;
+#[cfg(test)]
 #[path = "automation_lanes_tests.rs"]
 mod lanes_tests;
 #[cfg(test)]
 #[path = "automation_scheduler_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "automation_upkeep_tests.rs"]
+mod upkeep_tests;
 #[cfg(test)]
 #[path = "automation_scheduler_world.rs"]
 mod world;

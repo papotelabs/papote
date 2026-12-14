@@ -155,6 +155,7 @@ version = "0.1.14"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

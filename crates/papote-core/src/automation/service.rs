@@ -17,10 +17,10 @@
 //! [`run_now`]: Automations::run_now
 //! [`revoke`]: Automations::revoke
 
+use super::check::entry_key;
 use super::ports::{
-    AUTOMATION_STATE, AUTOMATION_STOP, AUTOMATION_SYNC, AutomationAgents, AutomationBackend,
-    AutomationError, AutomationFinished, AutomationRefused, ENTRY_REFUSED_CODE, NoRunStarter,
-    NoRunStopper, PluginAutomations, RunStarter, RunStopper,
+    AutomationAgents, AutomationBackend, AutomationError, AutomationFinished, AutomationRefused,
+    ENTRY_REFUSED_CODE, NoRunStarter, NoRunStopper, RunStarter, RunStopper,
 };
 use super::{
     Automation, AutomationBlocked, AutomationBlockedReason, AutomationRef, AutomationRun,
@@ -28,11 +28,14 @@ use super::{
 };
 use crate::ids::WorkspaceSlug;
 use crate::plugin::names::PluginId;
-use async_trait::async_trait;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, RwLock};
+
+#[path = "service_requests.rs"]
+mod requests;
+#[path = "service_upkeep.rs"]
+mod upkeep;
 
 /// What `automation.sync` answers: the states of the automations kept, and the entries
 /// refused alone.
@@ -122,10 +125,21 @@ impl Automations {
         self.backend.wake(ws, plugin).await
     }
 
-    /// Disposes of the conversations of `runs`, which the scheduler purged from the store
-    /// ([`RunStopper::forget_runs`]).
+    /// Disposes of the conversations of `runs`, which the store no longer holds
+    /// ([`RunStopper::forget_runs`]), and drops the cleanup markers of those now gone. A
+    /// conversation that could not be disposed of keeps its marker, for
+    /// [`Automations::clean_up`] to try again.
     pub async fn forget_runs(&self, runs: &[AutomationRun]) {
-        self.stopper().forget_runs(runs).await;
+        let gone = self.stopper().forget_runs(runs).await;
+        if gone.is_empty() {
+            return;
+        }
+        if let Err(e) = self.store.automation_cleaned(&gone).await {
+            eprintln!(
+                "papote-core: automations: the cleanup of {} run(s): {e}",
+                gone.len()
+            );
+        }
     }
 
     /// The automation `at` names, as last synced: what an approval names and a run sends.
@@ -138,8 +152,9 @@ impl Automations {
     /// `automation.sync`: `entries` is the whole list of `plugin` in `ws`, each read and
     /// checked alone ([`check_list`]). The valid ones replace the list held; a key that is
     /// listed no more (neither kept nor refused) is removed with its approval, runs and
-    /// schedule, its run stopped first. A refused entry's key keeps its approval, which
-    /// stands for nothing until an entry with the approved hash is listed again. Never
+    /// schedule, its run stopped. A refused entry's key keeps its approval, which stands for
+    /// nothing until an entry with the approved hash is listed again; an entry whose key
+    /// cannot be read (not an object, a key that is not text) removes nothing at all. Never
     /// approves. Refused whole, with nothing changed, when the workspace's agents cannot be
     /// read: a list could not be told from one naming agents that are gone.
     pub async fn sync(
@@ -155,8 +170,12 @@ impl Automations {
         let mut named = BTreeSet::new();
         let (mut kept, mut refused) = (Vec::new(), Vec::new());
         let checked = check_list(entries, &|agent| names.contains(agent));
+        // An entry whose key cannot be read may be any automation of the list: none is then
+        // removed, rather than one of them revoked for an entry the plugin still holds.
+        let mut unnamed = false;
         for (index, (entry, verdict)) in entries.iter().zip(checked).enumerate() {
-            let key = entry.get("key").and_then(Value::as_str).map(str::to_owned);
+            let key = entry_key(entry).map(str::to_owned);
+            unnamed |= key.is_none();
             named.extend(key.clone());
             match verdict {
                 Ok(automation) => kept.push(automation),
@@ -188,7 +207,11 @@ impl Automations {
                 .await?
                 .into_keys(),
         );
-        let removed: Vec<String> = known.difference(&named).cloned().collect();
+        let removed: Vec<String> = if unnamed {
+            Vec::new()
+        } else {
+            known.difference(&named).cloned().collect()
+        };
         for key in &removed {
             self.remove(&reference(ws, plugin, key)).await?;
         }
@@ -277,33 +300,37 @@ impl Automations {
 
     /// `automation.approve`, the person's: approves `at` on this computer, only when `shown`
     /// is the hash of the automation held now ([`AutomationError::ChangedSinceShown`]
-    /// otherwise, nothing written). Its state after.
+    /// otherwise, nothing written). Its state after. The plugin is told the state of `at`,
+    /// and of every other automation whose state the approval moved (the scheduler's review
+    /// may set another one's due time).
     pub async fn approve(
         &self,
         at: &AutomationRef,
         shown: &str,
     ) -> Result<AutomationState, AutomationError> {
-        self.approve_listed(at, shown).await?;
-        self.notify_changed(&at.workspace, &at.plugin, std::slice::from_ref(&at.key))
-            .await;
+        let (_, before) = self.approve_listed(at, shown).await?;
+        self.tell_since(at, &before).await;
         self.state(at).await
     }
 
+    /// Approves `at` and has the scheduler review its plugin's automations. Answers the
+    /// automation and the plugin's states from before, for [`Automations::tell_since`].
     async fn approve_listed(
         &self,
         at: &AutomationRef,
         shown: &str,
-    ) -> Result<Automation, AutomationError> {
+    ) -> Result<(Automation, Vec<AutomationState>), AutomationError> {
         let automation = self
             .listed(at)
             .ok_or_else(|| AutomationError::Unknown(at.key.clone()))?;
         let current = automation.hash();
+        let before = self.states(&at.workspace, &at.plugin, None).await?;
         if !self.store.approve_automation(at, shown, &current).await? {
             return Err(AutomationError::ChangedSinceShown);
         }
         // Approved: the scheduler gives it its first due time.
         self.starter().review(&at.workspace, &at.plugin).await;
-        Ok(automation)
+        Ok((automation, before))
     }
 
     /// `automation.runNow`, the person's: approves as [`Automations::approve`] does, then
@@ -314,23 +341,26 @@ impl Automations {
         at: &AutomationRef,
         shown: &str,
     ) -> Result<(AutomationState, bool), AutomationError> {
-        let automation = self.approve_listed(at, shown).await?;
-        let runs = self.store.automation_runs(at).await?;
-        let started = if runs.iter().any(|run| run.end.is_none()) {
-            Ok(false)
-        } else {
-            self.starter().start_run(at, &automation).await
+        let (automation, before) = self.approve_listed(at, shown).await?;
+        let started = match self.store.automation_runs(at).await {
+            Ok(runs) if runs.iter().any(|run| run.end.is_none()) => Ok(false),
+            Ok(_) => self
+                .starter()
+                .start_run(at, &automation)
+                .await
+                .map_err(AutomationError::Unavailable),
+            // No run is started on a history that could not be read.
+            Err(e) => Err(AutomationError::Store(e)),
         };
         // The approval stands, and is told, even when the run could not start.
-        self.notify_changed(&at.workspace, &at.plugin, std::slice::from_ref(&at.key))
-            .await;
-        let started = started.map_err(AutomationError::Unavailable)?;
+        self.tell_since(at, &before).await;
+        let started = started?;
         Ok((self.state(at).await?, started))
     }
 
     /// `automation.revoke`, the person's **Turn off on this computer**: removes the approval
-    /// of `at`, its runs and its schedule, its run stopped first. The automation stays
-    /// listed, not approved. One not listed is revoked all the same.
+    /// of `at`, its runs and its schedule, its run stopped. The automation stays listed, not
+    /// approved. One not listed is revoked all the same.
     pub async fn revoke(&self, at: &AutomationRef) -> Result<(), AutomationError> {
         self.remove(at).await?;
         self.notify_changed(&at.workspace, &at.plugin, std::slice::from_ref(&at.key))
@@ -338,14 +368,16 @@ impl Automations {
         Ok(())
     }
 
-    /// Stops the run of `at`, removes what the store keeps of it and hands the removed runs
-    /// to the [`RunStopper`], which disposes of their conversations.
+    /// Removes what the store keeps of `at`, stops its run and disposes of the removed runs'
+    /// conversations. The store's removal comes first, in one write: the store admits a run
+    /// only while its approval stands ([`AutomationStore::start_automation_run`]), so a run
+    /// not yet recorded as started is refused and disposed of by its launcher with no model
+    /// called, and one recorded before is going, where the stopper finds it.
     async fn remove(&self, at: &AutomationRef) -> Result<(), AutomationError> {
-        let stopper = self.stopper();
-        stopper.stop_run(at).await;
         let runs = self.store.revoke_automation(at).await?;
+        self.stopper().stop_run(at).await;
         if !runs.is_empty() {
-            stopper.forget_runs(&runs).await;
+            self.forget_runs(&runs).await;
         }
         Ok(())
     }
@@ -357,6 +389,26 @@ impl Automations {
         match self.states(ws, plugin, Some(keys)).await {
             Ok(states) if !states.is_empty() => self.tell(ws, plugin, &states),
             Ok(_) => {}
+            Err(e) => {
+                eprintln!("papote-core: automation.changed of {plugin} in {ws} not sent: {e}")
+            }
+        }
+    }
+
+    /// Sends the plugin the state of `at` now, and of each other automation of its plugin
+    /// whose state is not what `before` holds.
+    async fn tell_since(&self, at: &AutomationRef, before: &[AutomationState]) {
+        let (ws, plugin) = (&at.workspace, &at.plugin);
+        match self.states(ws, plugin, None).await {
+            Ok(now) => {
+                let changed: Vec<AutomationState> = now
+                    .into_iter()
+                    .filter(|state| state.key == at.key || !before.contains(state))
+                    .collect();
+                if !changed.is_empty() {
+                    self.tell(ws, plugin, &changed);
+                }
+            }
             Err(e) => {
                 eprintln!("papote-core: automation.changed of {plugin} in {ws} not sent: {e}")
             }
@@ -395,66 +447,6 @@ fn reference(ws: &WorkspaceSlug, plugin: &PluginId, key: &str) -> AutomationRef 
         workspace: ws.clone(),
         plugin: plugin.clone(),
         key: key.to_owned(),
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SyncParams {
-    automations: Vec<Value>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StateParams {
-    #[serde(default)]
-    keys: Option<Vec<String>>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StopParams {
-    key: String,
-}
-
-fn parse<T: serde::de::DeserializeOwned>(
-    method: &str,
-    params: Value,
-) -> Result<T, AutomationError> {
-    serde_json::from_value(params).map_err(|e| AutomationError::Invalid(format!("{method}: {e}")))
-}
-
-#[async_trait]
-impl PluginAutomations for Automations {
-    async fn request(
-        &self,
-        ws: &WorkspaceSlug,
-        plugin: &PluginId,
-        method: &str,
-        params: Value,
-    ) -> Result<Value, AutomationError> {
-        match method {
-            AUTOMATION_SYNC => {
-                let p: SyncParams = parse(method, params)?;
-                let synced = self.sync(ws, plugin, &p.automations).await?;
-                let mut answer = json!({ "states": synced.states });
-                if !synced.refused.is_empty() {
-                    answer["refused"] = json!(synced.refused);
-                }
-                Ok(answer)
-            }
-            AUTOMATION_STATE => {
-                let p: StateParams = parse(method, params)?;
-                let states = self.states(ws, plugin, p.keys.as_deref()).await?;
-                Ok(json!({ "states": states }))
-            }
-            AUTOMATION_STOP => {
-                let p: StopParams = parse(method, params)?;
-                let stopped = self.stop(&reference(ws, plugin, &p.key)).await;
-                Ok(json!({ "stopped": stopped }))
-            }
-            _ => Err(AutomationError::NoMethod(method.to_owned())),
-        }
     }
 }
 

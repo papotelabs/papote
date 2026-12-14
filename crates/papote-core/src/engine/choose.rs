@@ -175,11 +175,14 @@ impl Engine {
     /// While a turn is driven, the returned conversation's other fields (state, cost) are as
     /// last saved; the loop publishes newer ones. [`EngineError::Busy`] when a short action
     /// (a send, a card answer) holds the conversation, or in the instant a loop lets go of it.
+    /// [`EngineError::Conflict`] for an automation's hidden run, which is read only.
     pub async fn choose(
         &self,
         id: &ConversationId,
         patch: &ChoicePatch,
     ) -> Result<Conversation, EngineError> {
+        // An automation's run is read only: its PAME is the automation's.
+        self.refuse_hidden(id).await?;
         let mut conv = self.conversation(id).await?;
         if let Some(mode) = &patch.approval_mode {
             self.ensure_level(mode).await?;

@@ -69,6 +69,19 @@ export class FakeBackend {
     return this.dashboards.flatMap((d) => d.panels);
   }
 
+  /** What happens right after a save, before it is answered (a teammate's change the core heard of first). */
+  afterSave: () => void = () => {};
+
+  /** `{ <panel id>: <hash> }` of the automated notes of `panels`, as the backend answers it. */
+  private hashes(panels: PanelData[]): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const p of panels) {
+      const a = automationOfPanel(p);
+      if (a !== undefined) out[p.id] = hashOf(a);
+    }
+    return out;
+  }
+
   /**
    * What a save does to the automated notes, as backend/src/switch.rs and the core's sync do: a
    * note made automated loses its text to this computer's output, one made manual gets its output
@@ -157,7 +170,14 @@ export class FakeBackend {
 
   handlers(): Record<string, Handler> {
     return {
-      "dashboards.read": () => ({ state: this.state, version: this.v, dashboards: this.state === "unreadable" ? [] : structuredClone(this.dashboards), limits: this.limits, ...(this.reason ? { reason: this.reason } : {}) }),
+      "dashboards.read": () => ({
+        state: this.state,
+        version: this.v,
+        dashboards: this.state === "unreadable" ? [] : structuredClone(this.dashboards),
+        hashes: this.state === "unreadable" ? {} : this.hashes(this.panels()),
+        limits: this.limits,
+        ...(this.reason ? { reason: this.reason } : {}),
+      }),
       "contributions.list": () => structuredClone(this.list),
       "dashboard.save": (a) => {
         const c = this.check(a);
@@ -168,7 +188,8 @@ export class FakeBackend {
         if (i >= 0) this.dashboards[i] = structuredClone(d);
         else this.dashboards.push(structuredClone(d));
         this.switched(before);
-        return this.written({});
+        this.afterSave();
+        return this.written({ hashes: this.hashes(d.panels) });
       },
       "outputs.read": (a) => {
         const panels = a.panels as string[];

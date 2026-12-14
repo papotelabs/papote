@@ -42,6 +42,17 @@ impl AutomationBackend for Plugin {
     }
 
     fn changed(&self, _: &WorkspaceSlug, _: &PluginId, _: Value) {}
+
+    /// The file holds the one automation as synced.
+    async fn current(&self, _: &WorkspaceSlug, _: &PluginId, _: &str) -> Result<Value, String> {
+        Ok(json!({ "automation": entry() }))
+    }
+}
+
+/// The one automation the plugin lists.
+fn entry() -> Value {
+    json!({ "key": "p_1", "title": "Markets", "prompt": "Recap the markets.",
+        "agent": "assistant", "trigger": { "kind": "manual" } })
 }
 
 #[async_trait]
@@ -106,15 +117,18 @@ async fn world() -> World {
     let plugin = Arc::new(Plugin::default());
     let automations = Automations::new(records.clone(), plugin.clone(), plugin.clone());
     let automations = Arc::new(automations);
-    let runs = EngineRuns::new(&engine, clock.clone(), Arc::new(FixedOffset(3600)));
+    let zone = Arc::new(FixedOffset(3600));
+    let runs = EngineRuns::new(&engine, records.clone(), clock.clone(), zone.clone());
     let scheduler = Scheduler::new(Ports {
         store: records.clone(),
         automations: Arc::downgrade(&automations),
         launcher: runs.clone(),
+        upkeep: runs.clone(),
         clock,
-        zone: Arc::new(FixedOffset(3600)),
+        zone,
         facts: Arc::new(Facts),
         general: Arc::new(GeneralSettings::default()),
+        first_retry: std::time::Duration::from_millis(1),
     });
     automations.set_run_starter(scheduler.clone());
     automations.set_run_stopper(runs.clone());
@@ -123,9 +137,9 @@ async fn world() -> World {
         plugin: PluginId::parse("dashboard").unwrap(),
         key: "p_1".into(),
     };
-    let entry = json!({ "key": "p_1", "title": "Markets", "prompt": "Recap the markets.",
-        "agent": "assistant", "trigger": { "kind": "manual" } });
-    let synced = automations.sync(&at.workspace, &at.plugin, &[entry]).await;
+    let synced = automations
+        .sync(&at.workspace, &at.plugin, &[entry()])
+        .await;
     assert_eq!(synced.unwrap().refused, []);
     World {
         engine,
@@ -247,10 +261,7 @@ impl RunOpened for Opened<'_> {
 }
 
 fn automation() -> Automation {
-    serde_json::from_value(json!({ "key": "p_1", "title": "Markets",
-        "prompt": "Recap the markets.", "agent": "assistant",
-        "trigger": { "kind": "manual" } }))
-    .unwrap()
+    serde_json::from_value(entry()).unwrap()
 }
 
 #[tokio::test]

@@ -5,8 +5,11 @@
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { ModelOption } from "@bindings/ModelOption";
+import type { Tier } from "@bindings/Tier";
+import type { TierRow } from "@bindings/TierRow";
+import type { TiersView } from "@bindings/TiersView";
 import { describe, expect, it } from "vitest";
-import { UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, shownPame, type AgentRows } from "../src/state/agentChipValue";
+import { UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, fileTier, shownPame, tierModel, type AgentRows, type FileTier } from "../src/state/agentChipValue";
 import type { Pame } from "../src/state/pame";
 
 const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true });
@@ -55,6 +58,47 @@ describe("what the chip shows", () => {
   it("gives a provider without a model the default's model when it offers it, else its own default", () => {
     expect(shownPame({ agent: "assistant", provider: "anthropic" }, BASE, OPTIONS)).toEqual(BASE);
     expect(shownPame({ agent: "assistant", provider: "ollama" }, BASE, OPTIONS)).toEqual({ agent: "assistant", provider: "ollama", model: "qwen", effort: "high" });
+  });
+
+  describe("a provider without a model, for an agent whose file asks for a tier", () => {
+    const tierRow = (tier: Tier, model: string | null, standsIn: Tier | null = null): TierRow => ({ tier, model, saved: null, suggested: model, standsIn });
+    const view: TiersView = {
+      providers: [
+        { provider: "anthropic", label: "Anthropic", noneMapped: false, tiers: [tierRow("fast", "haiku"), tierRow("balanced", "sonnet"), tierRow("best", "sonnet")] },
+        { provider: "ollama", label: "Ollama", noneMapped: false, tiers: [tierRow("fast", "qwen"), tierRow("balanced", null, "best"), tierRow("best", "balanced")] },
+      ],
+    };
+    const ready: FileTier["maps"] = { status: "ready", view };
+
+    it("reads the tier from the agent's row, when the row says it", () => {
+      const rows: AgentRows = { status: "ready", rows: [{ ...row("assistant", "anthropic", "haiku", null), tier: { asked: "fast", provider: "anthropic", used: "fast" } }] };
+      expect(fileTier("assistant", rows)).toBe("fast");
+      expect(fileTier("assistant", READY)).toBeNull();
+      expect(fileTier("assistant", { status: "loading" })).toBeNull();
+    });
+
+    it("shows the model the tier maps to on that provider, the stand-in tier's when unmapped, as the backend does", () => {
+      expect(shownPame({ agent: "assistant", provider: "ollama" }, BASE, OPTIONS, { asked: "fast", maps: ready })).toEqual({ ...BASE, provider: "ollama", model: "qwen" });
+      expect(shownPame({ agent: "assistant", provider: "ollama" }, BASE, OPTIONS, { asked: "balanced", maps: ready })).toEqual({ ...BASE, provider: "ollama", model: "balanced" });
+    });
+
+    it("keeps the default's model on the default's own provider", () => {
+      expect(shownPame({ agent: "assistant", provider: "anthropic" }, BASE, OPTIONS, { asked: "best", maps: ready })).toEqual(BASE);
+    });
+
+    it("falls back as with no tier when none is mapped there, the model is not offered, or the tiers could not be read", () => {
+      const unmapped: TiersView = { providers: [{ provider: "ollama", label: "Ollama", noneMapped: true, tiers: [tierRow("fast", null), tierRow("balanced", null), tierRow("best", null)] }] };
+      expect(shownPame({ agent: "assistant", provider: "ollama" }, BASE, OPTIONS, { asked: "fast", maps: { status: "ready", view: unmapped } })).toEqual({ ...BASE, provider: "ollama", model: "qwen" });
+      const gone: TiersView = { providers: [{ provider: "ollama", label: "Ollama", noneMapped: false, tiers: [tierRow("fast", "gone-model")] }] };
+      expect(tierModel(gone, OPTIONS, "ollama", "fast")).toBeNull();
+      expect(shownPame({ agent: "assistant", provider: "ollama" }, { ...BASE, model: "balanced" }, OPTIONS, { asked: "fast", maps: { status: "none" } })).toEqual({ ...BASE, provider: "ollama", model: "balanced" });
+    });
+
+    it("waits for the tiers while they are read, and leaves the value without a model", () => {
+      const value = { agent: "assistant", provider: "ollama" };
+      expect(shownPame(value, BASE, OPTIONS, { asked: "fast", maps: { status: "loading" } })).toBeNull();
+      expect(value).toEqual({ agent: "assistant", provider: "ollama" });
+    });
   });
 
   it("waits for the default only when the value needs it", () => {

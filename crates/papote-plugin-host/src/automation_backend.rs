@@ -5,6 +5,9 @@
 //!   is idle, under the handler timeout: the plugin writes the run's output and answers;
 //! - the notification [`AUTOMATION_CHANGED`], sent to the running backend only: one that does
 //!   not run asks the states when it starts, as for `slot.changed`;
+//! - the request [`AUTOMATION_CURRENT`], sent right before a run is launched, the backend
+//!   started when idle: what its file holds now for one key, so an edit not yet synced never
+//!   runs the old prompt;
 //! - a wake at the server's start, which starts an idle backend so it lists its automations
 //!   for the scheduler without a view having opened.
 //!
@@ -14,7 +17,9 @@
 use crate::host::{Host, Inner, running};
 use crate::lifecycle::InUse;
 use async_trait::async_trait;
-use papote_core::automation::{AUTOMATION_CHANGED, AUTOMATION_FINISHED, AutomationBackend};
+use papote_core::automation::{
+    AUTOMATION_CHANGED, AUTOMATION_CURRENT, AUTOMATION_FINISHED, AutomationBackend,
+};
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::names::PluginId;
 use serde_json::Value;
@@ -50,6 +55,29 @@ impl AutomationBackend for Backend {
             .map_err(|e| e.to_string())?;
         client
             .call(AUTOMATION_FINISHED, params, inner.timeouts.handler)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Asks the backend, started when idle, under the handler timeout, what its file holds
+    /// now for `key`: its whole answer, `{ automation: <entry> | null }`, which the core reads
+    /// as untrusted.
+    async fn current(
+        &self,
+        ws: &WorkspaceSlug,
+        plugin: &PluginId,
+        key: &str,
+    ) -> Result<Value, String> {
+        let inner = self.0.upgrade().ok_or("the core is stopping")?;
+        let slot = inner.slot(ws, plugin.as_str()).map_err(|e| e.to_string())?;
+        let _in_use = InUse::of(&slot);
+        let client = inner
+            .ensure_running(&slot)
+            .await
+            .map_err(|e| e.to_string())?;
+        let params = serde_json::json!({ "key": key });
+        client
+            .call(AUTOMATION_CURRENT, params, inner.timeouts.handler)
             .await
             .map_err(|e| e.to_string())
     }

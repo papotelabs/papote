@@ -114,6 +114,8 @@ impl App {
             Ok::<_, RpcError>(())
         });
         deleted.await?;
+        // Its automations' rows went with it, their runs marked: their conversations go now.
+        self.automations.workspace_deleted(&p.workspace).await;
         Ok(json!({}))
     }
 }

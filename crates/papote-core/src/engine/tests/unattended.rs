@@ -150,6 +150,18 @@ fn a_run_is_a_hidden_conversation_read_only_by_its_id() {
     assert!(matches!(sent, Err(EngineError::Conflict(_))), "{sent:?}");
     let reopened = block_on(w.engine.set_state(&id, ConversationState::YourTurn));
     assert!(matches!(reopened, Err(EngineError::Conflict(_))));
+    // Nor changes its agent, model or title.
+    let chosen = block_on(w.engine.choose(&id, &Default::default()));
+    assert!(
+        matches!(chosen, Err(EngineError::Conflict(_))),
+        "{chosen:?}"
+    );
+    let renamed = block_on(w.engine.rename_conversation(&id, "Mine"));
+    assert!(
+        matches!(renamed, Err(EngineError::Conflict(_))),
+        "{renamed:?}"
+    );
+    assert_eq!(w.conversation().title, TITLE);
 }
 
 #[test]

@@ -109,7 +109,7 @@ impl Engine {
     /// title changes nothing. Holds the conversation, waiting for a holder that is about to
     /// let go ([`Engine::hold_for_rename`]). Errors: `Invalid` for a refused title; `NotFound`
     /// for an unknown conversation; `Conflict` while a turn runs or waits on a card (its run
-    /// would write the old title back).
+    /// would write the old title back), and for an automation's hidden run, which is read only.
     pub async fn rename_conversation(
         &self,
         id: &ConversationId,
@@ -117,6 +117,8 @@ impl Engine {
     ) -> Result<Conversation, EngineError> {
         let title = parse_title(&serde_json::json!({ "title": title }))
             .map_err(|e| EngineError::Invalid(e.trim_start_matches("invalid params: ").into()))?;
+        // An automation's run keeps the title Papote wrote: it is read only.
+        self.refuse_hidden(id).await?;
         let conflict = || {
             EngineError::Conflict(
                 "a turn is running or waiting on a card; stop it before renaming the conversation"

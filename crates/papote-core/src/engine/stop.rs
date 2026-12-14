@@ -194,6 +194,11 @@ impl Engine {
             self.tell_settled(k).await;
         }
         self.turn_over(&ended);
+        // An automation's run is over for good, stopped or failed as when it completes: the
+        // page its agent drove is closed.
+        if top && turn.unattended {
+            self.close_page(&conv.id).await;
+        }
         Ok(())
     }
 

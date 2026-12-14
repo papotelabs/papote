@@ -27,6 +27,9 @@ pub const AUTOMATION_STOP: &str = "automation.stop";
 pub const AUTOMATION_FINISHED: &str = "automation.finished";
 /// To a plugin's backend, a notification: `{ states }` after each change of them.
 pub const AUTOMATION_CHANGED: &str = "automation.changed";
+/// To a plugin's backend, a request right before a run is launched: `{ key }` →
+/// `{ automation: <the entry as automation.sync sends it> | null }`, read from its file now.
+pub const AUTOMATION_CURRENT: &str = "automation.current";
 
 /// The JSON-RPC code of an entry of `automation.sync` refused alone.
 pub const ENTRY_REFUSED_CODE: i32 = -32602;
@@ -96,6 +99,12 @@ pub struct AutomationFinished {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub error: Option<String>,
+    /// The approval hash ([`super::Automation::hash`]) of the definition the run was launched
+    /// with: a plugin whose automation changed since drops the output. Absent from a core
+    /// that does not say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hash: Option<String>,
 }
 
 /// What the plugin host asks the core for a plugin's `automation.*` requests, once it has
@@ -158,6 +167,20 @@ pub trait AutomationBackend: Send + Sync {
         let _ = (ws, plugin);
         Ok(())
     }
+
+    /// Sends the backend of `plugin` in `ws` the request [`AUTOMATION_CURRENT`] for `key`,
+    /// starting it when it is idle, and answers its whole result (`{ automation }`), or why
+    /// there is none: what its file holds now, checked right before a run is launched. The
+    /// default cannot ask, which refuses every launch.
+    async fn current(
+        &self,
+        ws: &WorkspaceSlug,
+        plugin: &PluginId,
+        key: &str,
+    ) -> Result<Value, String> {
+        let _ = (ws, plugin, key);
+        Err("this Papote cannot ask a plugin for its current automation".to_owned())
+    }
 }
 
 /// The agents a workspace has now, for an entry's `agent` to be checked against.
@@ -217,9 +240,13 @@ pub trait RunStopper: Send + Sync {
     async fn stop_run(&self, at: &AutomationRef) -> bool;
 
     /// Disposes of the conversations of `runs`, which the store no longer holds (a revoke, a
-    /// key no longer listed). The default keeps them.
-    async fn forget_runs(&self, runs: &[AutomationRun]) {
+    /// key no longer listed, a purge, a plugin removed, a workspace deleted), a turn still
+    /// going there stopped first. Answers the conversations now gone, disposed of or gone
+    /// already; one left out keeps its cleanup marker and is tried again. The default keeps
+    /// them all.
+    async fn forget_runs(&self, runs: &[AutomationRun]) -> Vec<ConversationId> {
         let _ = runs;
+        Vec::new()
     }
 }
 

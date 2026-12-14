@@ -1,14 +1,17 @@
 // `ui-agent-chip`'s pure part (wiki: Automated notes › The panel): a view's value
 // `{ agent, provider?, model?, effort? }` read as untrusted, what the shell's chip shows for it, and
 // the value a choice in the chip's panel makes. An option the value leaves out is shown as what a
-// new conversation of that agent would run on now (Settings › Agents, as the backend resolves it),
-// and stays absent until the person chooses it: the run then resolves it itself.
+// new conversation of that agent would run on now (Settings › Agents, as the backend resolves it,
+// the agent file's tier included), and stays absent until the person chooses it: the run then
+// resolves it itself.
 
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
+import type { Tier } from "@bindings/Tier";
+import type { TiersView } from "@bindings/TiersView";
 import { agentChipValueOf, type AgentChipValue } from "@papote/plugin";
-import { ASSISTANT, applyPatch, defaults, fromResolved, type Pame } from "./pame";
+import { ASSISTANT, applyPatch, defaults, fromResolved, modelOf, type Pame } from "./pame";
 
 export { agentChipValueOf, type AgentChipValue };
 
@@ -37,18 +40,63 @@ export function chipBase(agent: string, rows: AgentRows, options: ChoiceOptions 
 }
 
 /**
- * The four values the chip shows: the value's own, and `base`'s for those it leaves out. A provider
- * without a model shows the model `base` has when that provider offers it, else its default one.
- * Never an approval level: the chip of a form has no Approval entry. Null while a value that needs
- * `base` waits for it.
+ * The tiers' models on each provider (`providers.tiers`): being read, read, or none (the read
+ * failed: a provider alone then shows as though the agent's file named no tier).
  */
-export function shownPame(value: AgentChipValue, base: Pame | null, options: ChoiceOptions | null): Pame | null {
+export type TierMaps = { status: "loading" } | { status: "ready"; view: TiersView } | { status: "none" };
+
+/** The agent file's tier and the tiers' models, which a value naming a provider alone is shown with. */
+export interface FileTier {
+  /** The tier the agent's file asks for (Settings › Agents' row); null: none, or not known. */
+  asked: Tier | null;
+  maps: TierMaps;
+}
+
+const NO_TIER: FileTier = { asked: null, maps: { status: "none" } };
+
+/**
+ * The tier `agent`'s file asks for, as its row in Settings › Agents tells it. Null when it names
+ * none, or the row does not say (no list, or a default naming a model replaced the tier there).
+ */
+export function fileTier(agent: string, rows: AgentRows): Tier | null {
+  if (rows.status !== "ready") return null;
+  return rows.rows.find((r) => r.name === agent)?.tier?.asked ?? null;
+}
+
+/**
+ * The model `tier` runs on `provider`, as the backend maps it: the tier's own, else the tier that
+ * stands in for it. Null when no tier is mapped there, or the provider no longer offers the model.
+ */
+export function tierModel(view: TiersView, options: ChoiceOptions | null, provider: string, tier: Tier): string | null {
+  const rows = view.providers.find((p) => p.provider === provider)?.tiers ?? [];
+  const row = rows.find((r) => r.tier === tier);
+  if (row === undefined) return null;
+  const standsIn = row.standsIn;
+  const model = row.model ?? (standsIn === null ? null : (rows.find((r) => r.tier === standsIn)?.model ?? null));
+  if (model === null) return null;
+  return options === null || modelOf(options, provider, model) !== undefined ? model : null;
+}
+
+/**
+ * The four values the chip shows: the value's own, and `base`'s for those it leaves out. A provider
+ * without a model shows what a run resolves, as the backend does (`resolve_new`): `base`'s model
+ * on `base`'s provider; on another, the model the agent file's tier maps to there, else `base`'s
+ * model when that provider offers it, else its default one. The value keeps no model for it.
+ * Never an approval level: the chip of a form has no Approval entry. Null while a value that needs
+ * `base`, or the tiers' models, waits for it.
+ */
+export function shownPame(value: AgentChipValue, base: Pame | null, options: ChoiceOptions | null, tier: FileTier = NO_TIER): Pame | null {
   const { agent, provider, model } = value;
   if (provider !== undefined && model !== undefined) return { agent, provider, model, effort: value.effort ?? base?.effort ?? null };
   if (base === null) return null;
   const start: Pame = { agent, provider: base.provider, model: base.model, effort: value.effort ?? base.effort };
-  if (provider !== undefined) return applyPatch(options, start, { provider });
-  return model === undefined ? start : { ...start, model };
+  if (provider === undefined) return model === undefined ? start : { ...start, model };
+  if (provider !== base.provider && tier.asked !== null) {
+    if (tier.maps.status === "loading") return null;
+    const mapped = tier.maps.status === "ready" ? tierModel(tier.maps.view, options, provider, tier.asked) : null;
+    if (mapped !== null) return { ...start, provider, model: mapped };
+  }
+  return applyPatch(options, start, { provider });
 }
 
 /**

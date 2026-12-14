@@ -50,6 +50,11 @@ pub struct Synced {
     error: Option<String>,
     /// The entries the core refused alone, as it answered them.
     refused: Vec<Value>,
+    /// The list was sent during the message being handled: it is not sent twice in one.
+    sent_now: bool,
+    /// The settings that came with this message listed the automations: [`Dashboard::start`],
+    /// called next for the message itself, keeps `sent_now`.
+    carried: bool,
 }
 
 /// The panel ids of `key`, a list.
@@ -67,6 +72,9 @@ impl Dashboard {
     /// At the first message, whatever it is (the core wakes a plugin granted automations at its
     /// own start, and expects their list then): lists the automations.
     pub(crate) fn start(&mut self, out: &mut Outbox) {
+        if !std::mem::take(&mut self.synced.carried) {
+            self.synced.sent_now = false;
+        }
         if !self.synced.started {
             self.synced.started = true;
             self.look(out);
@@ -88,6 +96,11 @@ impl Dashboard {
         if self.synced.seen.as_deref() == Some(loaded.version()) {
             return;
         }
+        self.list_read(loaded, out);
+    }
+
+    /// Lists the automations of a file just read, whether or not it changed.
+    fn list_read(&mut self, loaded: &Loaded, out: &mut Outbox) {
         match loaded {
             Loaded::Missing => self.sync(&Book::first(), store::NO_FILE, out),
             Loaded::Read { book, version } => self.sync(book, version, out),
@@ -104,6 +117,30 @@ impl Dashboard {
         self.look(out);
     }
 
+    /// The settings came (before the message they came with is handled, or alone): a listing
+    /// they made counts for that message.
+    pub(crate) fn settings_listed(&mut self) {
+        self.synced.carried = self.synced.sent_now;
+    }
+
+    /// Whether the core did not take the whole last list: it refused it (no grant), or refused
+    /// entries of it (an agent not there yet). Such a list is sent again on a refresh, though it
+    /// did not change, unless it was just sent; a list taken whole is not.
+    fn retry_due(&self) -> bool {
+        !self.synced.sent_now && (self.synced.error.is_some() || !self.synced.refused.is_empty())
+    }
+
+    /// A refresh of the view (`dashboards.read`, the file just read as `loaded`): lists the
+    /// automations when the file changed, and again when the core did not take them all.
+    pub(crate) fn refresh(&mut self, loaded: &Loaded, out: &mut Outbox) {
+        if self.retry_due() {
+            self.synced.list = None;
+            self.list_read(loaded, out);
+        } else {
+            self.notice(loaded, out);
+        }
+    }
+
     /// `book` is the file now, of `version`: deletes the output files whose panel is gone or no
     /// longer automated, then sends the core the whole list of automated notes, unless it is the
     /// list last sent. The states it answers go to the views.
@@ -111,12 +148,16 @@ impl Dashboard {
         self.synced.seen = Some(version.to_owned());
         let entries = automation::entries(book, self.limits.max_output_kb);
         let keep: HashSet<&str> = entries.iter().filter_map(|e| e["key"].as_str()).collect();
-        self.outputs.sweep(&keep);
+        // A view showing a deleted output reads it again, and forgets it.
+        for panel in self.outputs.sweep(&keep) {
+            out.event("output", json!({ "panel": panel }));
+        }
         if self.synced.list.as_ref() == Some(&entries) {
             return;
         }
         let answer = self.automations.request("automation.sync", &json!({ "automations": entries }));
         self.synced.list = Some(entries);
+        self.synced.sent_now = true;
         match answer {
             Ok(answer) => {
                 self.synced.error = None;
@@ -155,12 +196,43 @@ impl Dashboard {
         self.look(out);
     }
 
-    /// The core's request `automation.finished { key, run, conversation, ok, text?, error? }`: a
-    /// run ended. Answers `{ written: true }` once the output file is written, `{ written: true,
-    /// dropped: true }` when the note was removed or made manual during the run (nothing is
-    /// written), else `{ error }`, which fails the run: the note keeps its text.
+    /// The core's request `automation.current { key }`, right before it launches a run: the
+    /// entry of `key` as `dashboards.json` holds it **now**, exactly as `automation.sync` sends
+    /// it, `{ automation: <entry> | null }`; `null` when the panel is gone, is no Note, is not
+    /// automated, or the file cannot be read. A list that differs from the one last sent is sent
+    /// again once this is answered, never while the core waits.
+    pub(crate) fn current(&mut self, args: Args, out: &mut Outbox) -> Result<Value, String> {
+        args.only(&["key"])?;
+        let key = args.string("key")?;
+        let book = match self.store.load() {
+            Ok(Loaded::Read { book, .. }) => book,
+            Ok(Loaded::Missing) => Book::first(),
+            Ok(Loaded::Unreadable { reason, .. }) => {
+                eprintln!("dashboard: automation.current {key}: the file cannot be read: {reason}");
+                return Ok(json!({ "automation": null }));
+            }
+            Err(why) => {
+                eprintln!("dashboard: automation.current {key}: {why}");
+                return Ok(json!({ "automation": null }));
+            }
+        };
+        if self.synced.list.as_ref() != Some(&automation::entries(&book, self.limits.max_output_kb)) {
+            out.every(RESYNC, RESYNC_MS);
+        }
+        let entry = book
+            .locate(key)
+            .ok()
+            .and_then(|(d, p)| automation::entry(&book.dashboards[d].panels[p], self.limits.max_output_kb));
+        Ok(json!({ "automation": entry }))
+    }
+
+    /// The core's request `automation.finished { key, run, conversation, ok, text?, error?,
+    /// hash? }`: a run ended (`hash`, the definition it ran, is taken and not used yet). Answers
+    /// `{ written: true }` once the output file is written, `{ written: true, dropped: true }`
+    /// when the note was removed or made manual during the run (nothing is written), else
+    /// `{ error }`, which fails the run: the note keeps its text.
     pub(crate) fn finished(&mut self, args: Args, out: &mut Outbox) -> Result<Value, String> {
-        args.only(&["key", "run", "conversation", "ok", "text", "error"])?;
+        args.only(&["key", "run", "conversation", "ok", "text", "error", "hash"])?;
         let (key, run) = (args.string("key")?, args.string("run")?);
         if !args.flag("ok")? {
             return Ok(json!({ "error": args.opt_string("error")?.unwrap_or("The run failed") }));
@@ -230,12 +302,13 @@ impl Dashboard {
     }
 
     /// `automation.state { keys? }`, for the views: the core's states, `{ states, refused? }`.
-    /// When the core did not take the last list (the grant came since?), it is sent again first;
-    /// what the core still refuses is answered `{ states: [], unavailable: <why> }`, not an error.
+    /// When the core did not take the whole last list (the grant or an agent came since?), it is
+    /// sent again first; what the core still refuses whole is answered `{ states: [],
+    /// unavailable: <why> }`, not an error.
     pub(crate) fn automation_state(&mut self, args: Args, out: &mut Outbox) -> Result<Value, String> {
         args.only(&["keys"])?;
         let keys = ids(args, "keys")?;
-        if self.synced.error.is_some() {
+        if self.retry_due() {
             self.list_again(out);
         }
         if let Some(why) = &self.synced.error {
@@ -258,5 +331,7 @@ impl Dashboard {
     }
 }
 
+#[cfg(test)]
+mod fresh_tests;
 #[cfg(test)]
 mod tests;

@@ -374,6 +374,22 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          last_skipped INTEGER,
          PRIMARY KEY (workspace, plugin, key)
      ) WITHOUT ROWID;",
+    // 29: the runs of automations removed (a revoke, a purge, a plugin leaving the added list,
+    // a workspace deleted) whose hidden conversations are not yet known gone, as their
+    // `automation_runs` rows were: written in the transaction that removes those rows, and
+    // dropped once the conversation is purged, so a cleanup cut off is tried again. Not kept
+    // per workspace: it outlives the workspace it names.
+    "CREATE TABLE automation_cleanup (
+         run TEXT PRIMARY KEY,
+         workspace TEXT NOT NULL,
+         plugin TEXT NOT NULL,
+         key TEXT NOT NULL,
+         conversation TEXT NOT NULL,
+         started_at INTEGER NOT NULL,
+         ended_at INTEGER,
+         ok INTEGER,
+         error TEXT
+     );",
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].

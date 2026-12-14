@@ -26,6 +26,14 @@ export class FakeShell extends CommonFakeShell {
     this.sendContext({ tab: "dashboard", path, query: {} });
   }
 
+  /**
+   * While `on`, `settle` does not wait for a call's answer (a test holding one on purpose). Turned
+   * off only once the held call was answered and settled, so the count of calls awaited holds.
+   */
+  holdCalls(on: boolean): void {
+    this.settleWaitsForCalls = !on;
+  }
+
   /** An event of the person's: a new press, with one act on an automation. */
   override event(node: Node, name: string, payload: unknown = null): void {
     this.free = true;

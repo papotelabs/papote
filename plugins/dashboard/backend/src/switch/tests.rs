@@ -190,11 +190,32 @@ fn removing_a_panel_or_its_dashboard_deletes_its_output() {
         let run = json!({ "key": key, "run": "r_1", "conversation": "c_1", "ok": true, "text": "out" });
         assert_eq!(call(&mut p, "automation.finished", run)["result"], json!({ "written": true }));
     }
+    events(&mut p);
     let (removed, err) = tool(&mut p, "remove_panel", json!({ "panel": "p_a" }));
     assert!(!err, "{removed}");
     assert!(output(&dir, "p_a").is_none() && output(&dir, "p_b").is_some());
+    // The views are told, so one showing it forgets it.
+    let told = |p: &mut crate::tests::P| -> Vec<Value> { events(p).into_iter().filter(|(name, _)| name == "output").map(|(_, data)| data).collect() };
+    assert_eq!(told(&mut p), [json!({ "panel": "p_a" })]);
     // The view's save without the panel, too.
     save(&mut p, json!([]));
     assert!(output(&dir, "p_b").is_none());
+    assert_eq!(told(&mut p), [json!({ "panel": "p_b" })]);
     assert_eq!(core.synced().last().unwrap(), &json!([]));
+}
+
+#[test]
+fn an_output_written_under_a_higher_limit_still_becomes_the_text() {
+    let dir = folder();
+    let core = Core::default();
+    write_file(&dir, json!([note("p_n", 1, json!({ "automation": automation("Recap") }))]));
+    let mut p = plugin_with(&dir, &core);
+    // 8 KB written under the default 32 KB; the limit is then lowered to 4 KB, for new runs only.
+    let run = json!({ "key": "p_n", "run": "r_1", "conversation": "c_1", "ok": true, "text": "x".repeat(8 * 1024) });
+    assert_eq!(call(&mut p, "automation.finished", run)["result"], json!({ "written": true }));
+    crate::tests::tell(&mut p, "papote/settings.changed", json!({ "settings": { "maxOutputKB": 4 } }));
+    let saved = save(&mut p, json!([note("p_n", 1, json!({}))]));
+    assert!(saved["result"]["version"].is_string(), "{saved}");
+    assert_eq!(config(&mut p, 0)["text"].as_str().unwrap().len(), 8 * 1024);
+    assert!(output(&dir, "p_n").is_none());
 }

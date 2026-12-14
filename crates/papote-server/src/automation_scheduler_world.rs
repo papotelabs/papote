@@ -5,7 +5,8 @@
 // Test helpers panic on a broken setup: that is a failing test.
 #![allow(clippy::unwrap_used)]
 
-use super::{FactSource, Ports, Scheduler};
+use super::flaky::Flaky;
+use super::{FactSource, Ports, Scheduler, Upkeep};
 use async_trait::async_trait;
 use papote_core::automation::memory::MemoryAutomations;
 use papote_core::automation::schedule::LocalZone;
@@ -22,6 +23,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicI32, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::Semaphore;
 
 pub(super) const HOUR: i64 = 3_600_000;
@@ -55,8 +57,11 @@ impl LocalZone for TestZone {
     }
 }
 
-/// The facts the test sets.
-pub(super) struct TestFacts(pub Mutex<RunFacts>);
+/// The facts the test sets, and the plugins holding `capability:automation`.
+pub(super) struct TestFacts(
+    pub Mutex<RunFacts>,
+    pub Mutex<Vec<(WorkspaceSlug, PluginId)>>,
+);
 
 #[async_trait]
 impl FactSource for TestFacts {
@@ -65,7 +70,7 @@ impl FactSource for TestFacts {
     }
 
     async fn holders(&self) -> Vec<(WorkspaceSlug, PluginId)> {
-        Vec::new()
+        held(&self.1).clone()
     }
 }
 
@@ -82,6 +87,15 @@ pub(super) struct Launcher {
     gate: Mutex<Option<Arc<Semaphore>>>,
     /// Why each run fails, when it does.
     pub failure: Mutex<Option<String>>,
+    /// How many times the engine was asked to close the runs it left unclosed.
+    pub closed_left: AtomicUsize,
+}
+
+#[async_trait]
+impl Upkeep for Launcher {
+    async fn close_left(&self) {
+        self.closed_left.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 impl Launcher {
@@ -142,6 +156,20 @@ pub(super) struct Plugin {
     pub cannot_write: Mutex<Option<String>>,
     /// The purged runs handed over.
     pub forgotten: Mutex<Vec<RunId>>,
+    /// How many of the next disposals fail.
+    pub forget_fails: AtomicUsize,
+    /// The plugin's file: what `automation.current` reads, as last synced unless the test
+    /// edits it.
+    pub file: Mutex<Vec<Value>>,
+    /// The wakes asked for, and how many of the next fail.
+    pub wakes: AtomicUsize,
+    pub wake_fails: AtomicUsize,
+}
+
+/// Takes one from `n` when it is not zero: whether it was.
+fn take_one(n: &AtomicUsize) -> bool {
+    n.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+        .is_ok()
 }
 
 #[async_trait]
@@ -156,6 +184,20 @@ impl AutomationBackend for Plugin {
 
     fn changed(&self, _: &WorkspaceSlug, _: &PluginId, params: Value) {
         held(&self.changed).push(params);
+    }
+
+    async fn current(&self, _: &WorkspaceSlug, _: &PluginId, key: &str) -> Result<Value, String> {
+        let file = held(&self.file);
+        let entry = file.iter().find(|e| e["key"] == key).cloned();
+        Ok(json!({ "automation": entry }))
+    }
+
+    async fn wake(&self, _: &WorkspaceSlug, _: &PluginId) -> Result<(), String> {
+        self.wakes.fetch_add(1, Ordering::SeqCst);
+        if take_one(&self.wake_fails) {
+            return Err("the backend did not start".into());
+        }
+        Ok(())
     }
 }
 
@@ -172,14 +214,21 @@ impl RunStopper for Plugin {
         false
     }
 
-    async fn forget_runs(&self, runs: &[AutomationRun]) {
+    async fn forget_runs(&self, runs: &[AutomationRun]) -> Vec<ConversationId> {
+        if take_one(&self.forget_fails) {
+            return Vec::new();
+        }
         held(&self.forgotten).extend(runs.iter().map(|r| r.run.clone()));
+        runs.iter().map(|r| r.conversation.clone()).collect()
     }
 }
 
 /// What outlives a Papote: the store, the clock, the computer.
 pub(super) struct World {
+    /// The store, read by the test as it is.
     pub store: Arc<MemoryAutomations>,
+    /// The same store, as Papote writes to it: it fails where the test says.
+    pub flaky: Arc<Flaky>,
     pub clock: Arc<TestClock>,
     pub zone: Arc<TestZone>,
     pub facts: Arc<TestFacts>,
@@ -195,7 +244,7 @@ pub(super) struct World {
 pub(super) struct Papote<'a> {
     world: &'a World,
     pub automations: Arc<Automations>,
-    scheduler: Arc<Scheduler>,
+    pub scheduler: Arc<Scheduler>,
 }
 
 impl World {
@@ -208,11 +257,13 @@ impl World {
             agents: Some(BTreeSet::from(["assistant".to_owned()])),
             providers: BTreeSet::from(["anthropic".to_owned()]),
         };
+        let flaky = Arc::new(Flaky::default());
         Self {
-            store: Arc::default(),
+            store: flaky.inner.clone(),
+            flaky,
             clock: Arc::new(TestClock(AtomicI64::new(t(START).0))),
             zone: Arc::new(TestZone(AtomicI32::new(3600))),
-            facts: Arc::new(TestFacts(Mutex::new(facts))),
+            facts: Arc::new(TestFacts(Mutex::new(facts), Mutex::default())),
             launcher: Arc::default(),
             plugin: Arc::default(),
             general: GeneralSettings::default(),
@@ -224,17 +275,19 @@ impl World {
     /// Papote starts: a new scheduler over what the last one left in the store.
     pub(super) fn start(&self) -> Papote<'_> {
         let plugin = self.plugin.clone();
-        let automations = Automations::new(self.store.clone(), plugin.clone(), plugin.clone());
+        let automations = Automations::new(self.flaky.clone(), plugin.clone(), plugin.clone());
         let automations = Arc::new(automations);
         automations.set_run_stopper(plugin);
         let scheduler = Scheduler::new(Ports {
-            store: self.store.clone(),
+            store: self.flaky.clone(),
             automations: Arc::downgrade(&automations),
             launcher: self.launcher.clone(),
+            upkeep: self.launcher.clone(),
             clock: self.clock.clone(),
             zone: self.zone.clone(),
             facts: self.facts.clone(),
             general: Arc::new(self.general.clone()),
+            first_retry: Duration::from_millis(1),
         });
         automations.set_run_starter(scheduler.clone());
         Papote {
@@ -271,11 +324,22 @@ impl World {
     pub(super) async fn runs(&self, key: &str) -> Vec<AutomationRun> {
         self.store.automation_runs(&self.at(key)).await.unwrap()
     }
+
+    /// A teammate's edit of the plugin's file, not synced yet.
+    pub(super) fn edit_file(&self, entries: &[Value]) {
+        *held(&self.plugin.file) = entries.to_vec();
+    }
+
+    /// The workspace and the plugin the automations are in.
+    pub(super) fn pair(&self) -> (WorkspaceSlug, PluginId) {
+        (self.ws.clone(), self.dashboard.clone())
+    }
 }
 
 impl Papote<'_> {
     /// The plugin lists its automations, as it does whenever it starts or its file changes.
     pub(super) async fn sync(&self, entries: &[Value]) {
+        self.world.edit_file(entries);
         let (ws, plugin) = (&self.world.ws, &self.world.dashboard);
         let synced = self.automations.sync(ws, plugin, entries).await.unwrap();
         assert_eq!(synced.refused, [], "every entry is valid");

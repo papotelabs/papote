@@ -13,6 +13,7 @@ mod automation_lanes;
 mod automation_methods;
 mod automation_run;
 mod automation_scheduler;
+mod automation_upkeep;
 pub mod boot_out;
 pub mod builtin_source;
 pub mod catalogue;

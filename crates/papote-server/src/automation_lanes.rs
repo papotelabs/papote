@@ -7,7 +7,9 @@
 //! or waiting, so a second one for it is refused ([`Submitted::Refused`]).
 //!
 //! A job, on its lane ([`Scheduler::run`]):
-//! 1. is dropped when its automation changed or lost its approval while it waited;
+//! 1. is dropped when its automation changed or lost its approval while it waited, when
+//!    something now holds it back (the facts read again, the plugin's grant included), or
+//!    when the plugin's file no longer holds the definition approved (`automation.current`);
 //! 2. is handed to the [`RunLauncher`](papote_core::automation::RunLauncher), which opens the
 //!    run: the scheduler records it as started and tells the plugin (`automation.changed`);
 //! 3. when the launcher returns, the plugin is sent `automation.finished` and writes the
@@ -66,6 +68,9 @@ fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Scheduler {
+    /// `automationConcurrency` now. Read under the places' lock, so each decision on a lane
+    /// counts with the limit of that moment: the settings' own lock is a leaf (it never waits
+    /// on the scheduler), so the order places → settings cannot deadlock.
     fn lanes_allowed(&self) -> usize {
         let allowed = self.ports.general.general().automation_concurrency_now();
         usize::try_from(allowed).unwrap_or(usize::MAX)
@@ -73,12 +78,11 @@ impl Scheduler {
 
     /// Hands in a job: a lane when one is free, else a wait for one.
     pub(crate) fn submit(&self, job: Job) -> Submitted {
-        let allowed = self.lanes_allowed();
         let mut places = held(&self.places);
         if !places.held.insert(job.at.clone()) {
             return Submitted::Refused;
         }
-        if places.lanes >= allowed {
+        if places.lanes >= self.lanes_allowed() {
             places.waiting.push_back(job);
             return Submitted::Waiting;
         }
@@ -90,11 +94,10 @@ impl Scheduler {
 
     /// Gives waiting jobs the lanes a raised `automationConcurrency` allows.
     pub(crate) fn fill_places(&self) {
-        let allowed = self.lanes_allowed();
         loop {
             let job = {
                 let mut places = held(&self.places);
-                if places.lanes >= allowed {
+                if places.lanes >= self.lanes_allowed() {
                     return;
                 }
                 let Some(job) = places.waiting.pop_front() else {
@@ -126,11 +129,10 @@ impl Scheduler {
                 eprintln!("papote-server: automations: the run of {key} in {ws} broke: {e}");
                 self.fail_left_open(&at).await;
             }
-            let allowed = self.lanes_allowed();
             let next = {
                 let mut places = held(&self.places);
                 places.held.remove(&at);
-                let next = if places.lanes > allowed {
+                let next = if places.lanes > self.lanes_allowed() {
                     None
                 } else {
                     places.waiting.pop_front()
@@ -167,7 +169,9 @@ impl Scheduler {
             tell: Mutex::new(tell),
             opened: Mutex::default(),
         };
-        if let Err(why) = self.still_approved(&automations, &at, &automation).await {
+        if let Err(why) = self.may_launch(&automations, &at, &automation).await {
+            let (key, ws) = (&at.key, &at.workspace);
+            eprintln!("papote-server: automations: the run of {key} in {ws} not launched: {why}");
             opening.tell(Err(why));
             return;
         }
@@ -183,12 +187,16 @@ impl Scheduler {
             opening.tell(Err(why));
             return;
         };
-        self.close(&automations, &at, opened, outcome).await;
+        self.close(&automations, &at, &automation, opened, outcome)
+            .await;
     }
 
-    /// Whether `automation` is still the one listed for `at`, approved on this computer: a
-    /// job may have waited for its place while the person changed or turned it off.
-    async fn still_approved(
+    /// Whether the job for `automation` may still launch now, as it may have waited for its
+    /// place: it is still the one listed for `at`, approved on this computer; nothing holds
+    /// it back now (the facts read again, the plugin's grant of `capability:automation`
+    /// included); and the plugin's file holds that definition now (a teammate's edit not
+    /// yet synced never runs the old prompt). Else why not.
+    async fn may_launch(
         &self,
         automations: &Automations,
         at: &AutomationRef,
@@ -204,15 +212,21 @@ impl Scheduler {
         if approvals.get(&at.key) != Some(&hash) {
             return Err("the automation is not approved on this computer".to_owned());
         }
-        Ok(())
+        let facts = self.ports.facts.facts(&at.workspace, &at.plugin).await;
+        if let Some(blocked) = facts.blocked(automation) {
+            return Err(blocked.to_string());
+        }
+        automations.still_current(at, &hash).await
     }
 
-    /// The launcher returned for the run `opened`: the plugin writes the output, the run is
-    /// recorded as ended, the runs past `automationRunsKept` are purged and the plugin told.
+    /// The launcher returned for the run `opened` of `automation`: the plugin writes the
+    /// output, the run is recorded as ended, the runs past `automationRunsKept` are purged
+    /// and the plugin told.
     async fn close(
         &self,
         automations: &Automations,
         at: &AutomationRef,
+        automation: &Automation,
         opened: OpenedRun,
         outcome: RunOutcome,
     ) {
@@ -227,6 +241,8 @@ impl Scheduler {
             ok: error.is_none(),
             text,
             error: error.clone(),
+            // The definition it ran: a plugin whose automation changed since drops the output.
+            hash: Some(automation.hash()),
         };
         // Before the end is recorded: an output the plugin could not write fails the run.
         let written = automations.finished(&at.workspace, &at.plugin, &finished);
@@ -238,9 +254,12 @@ impl Scheduler {
         };
         let store = &self.ports.store;
         let (key, ws) = (&at.key, &at.workspace);
-        // `false`: already ended (stopped) or gone (turned off meanwhile); that end stands.
-        if let Err(e) = store.end_automation_run(&opened.run, end).await {
+        // `false`: already ended (stopped) or gone (turned off meanwhile); that end stands. A
+        // failure keeps the end, written again by run id on the timer; the plugin, which may
+        // have saved the output already, is not sent `automation.finished` again.
+        if let Err(e) = store.end_automation_run(&opened.run, end.clone()).await {
             eprintln!("papote-server: automations: the end of the run of {key} in {ws}: {e}");
+            self.end_later(at, &opened.run, end);
         }
         let kept = self.ports.general.general().automation_runs_kept_now();
         let kept = usize::try_from(kept).unwrap_or(usize::MAX);
@@ -296,6 +315,19 @@ impl Opening<'_> {
             let _ = tell.send(started);
         }
     }
+
+    /// What **Run now** hears when the store refused to record the run approved as
+    /// `approved`: an error when that approval is gone, `Ok(false)` (not started, a run is
+    /// going) when it still stands.
+    async fn refused_why(&self, approved: &str) -> Result<bool, String> {
+        let store = &self.scheduler.ports.store;
+        let (ws, plugin) = (&self.at.workspace, &self.at.plugin);
+        match store.automation_approvals(ws, plugin).await {
+            Ok(now) if now.get(&self.at.key).map(String::as_str) == Some(approved) => Ok(false),
+            Ok(_) => Err("the automation is no longer approved on this computer".to_owned()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
 }
 
 #[async_trait]
@@ -310,11 +342,13 @@ impl RunOpened for Opening<'_> {
             started_at,
             end: None,
         };
-        match ports.store.start_automation_run(&record).await {
+        let approved = self.automation.hash();
+        match ports.store.start_automation_run(&record, &approved).await {
             Ok(true) => {}
-            // A run is going after all (the store's word), or a launcher opened twice.
+            // Refused: the approval is gone or changed (a revoke came first), or a run is
+            // going after all (the store's word), or a launcher opened twice.
             Ok(false) => {
-                self.tell(Ok(false));
+                self.tell(self.refused_why(&approved).await);
                 return false;
             }
             Err(e) => {
@@ -326,7 +360,7 @@ impl RunOpened for Opening<'_> {
         if self.due {
             let trigger = &self.automation.trigger;
             self.scheduler
-                .count_from(self.at, trigger, started_at)
+                .count_from(self.at, trigger, &approved, started_at)
                 .await;
         }
         let changed = std::slice::from_ref(&self.at.key);

@@ -5,13 +5,13 @@
 
 import { ROOT_ID, announce, el, insert, navigate, remove, send, toast, workspaceLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { NoRoom, emptySlots, movePanel, placeOf, placePanel, placed, removePanel, resizePanel, type EmptySlot, type Height, type Placed } from "../shared/layout.ts";
-import { NOTE, OWN, configBytes, type DashboardData, type PanelData } from "../shared/types.ts";
+import { NOTE, OWN, asHashes, configBytes, type DashboardData, type PanelData } from "../shared/types.ts";
 import { Bar } from "./bar.ts";
 import { chooser } from "./chooser.ts";
 import { Data, type Outcome } from "./data.ts";
 import { confirmDialog, detailsDialog, panelMenu } from "./dialogs.ts";
 import { moved, readMove, readResize, resized } from "./drop.ts";
-import { Grid, slotKey } from "./grid.ts";
+import { Grid, slotKey, type GridHost } from "./grid.ts";
 import { Local } from "./local.ts";
 import { deleteCounts, heightWord, newId, panelState, removeAsks, removeOnly, reordered, startingConfig, widthWord, type Choice } from "./model.ts";
 import { words, type Words } from "./strings.ts";
@@ -63,6 +63,7 @@ export class Page {
     this.overlays = el("ui-stack", {});
     this.overlay = null;
     this.message = null;
+    this.grid?.dispose();
     this.grid = null;
     this.gridOf = "";
     this.mainKey = "";
@@ -185,6 +186,7 @@ export class Page {
     for (let i = this.mainCount - 1; i >= 0; i -= 1) out.push(remove(this.main, i));
     this.mainKey = key;
     this.firstRunShown = false;
+    this.grid?.dispose();
     this.grid = null;
     this.gridOf = "";
     const nodes = build();
@@ -466,15 +468,15 @@ export class Page {
     else if (this.message) announce(this.message.text, { assertive: true });
   }
 
-  private async savePanel(id: string, change: { config: Record<string, unknown>; title?: string }): Promise<string | null> {
+  private async savePanel(id: string, change: { config: Record<string, unknown>; title?: string }): ReturnType<GridHost["savePanel"]> {
     const d = this.current();
-    if (!d) return this.w.t("noSuchText");
+    if (!d) return { ok: false, why: this.w.t("noSuchText") };
     const max = this.data.limits.maxConfigKB;
-    if (configBytes(change.config) > max * 1024) return this.w.t("configTooLarge", { size: this.w.bytes(configBytes(change.config)), max: this.w.bytes(max * 1024) });
+    if (configBytes(change.config) > max * 1024) return { ok: false, why: this.w.t("configTooLarge", { size: this.w.bytes(configBytes(change.config)), max: this.w.bytes(max * 1024) }) };
     const panels = d.panels.map((p) => (p.id === id ? { ...p, config: change.config, ...(change.title ? { title: change.title } : {}) } : p));
     const r = await this.data.saveDashboard({ ...d, panels });
     this.settle(r);
-    return this.why(r);
+    return r.ok ? { ok: true, hash: asHashes(r.value.hashes)[id] } : { ok: false, why: this.why(r) ?? "" };
   }
 
   private async todo(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<string | null> {
@@ -484,8 +486,7 @@ export class Page {
   }
 
   private why(r: Outcome): string | null {
-    if (r.ok) return null;
-    return r.conflict ? this.w.t("conflict") : r.reason;
+    return r.ok ? null : r.conflict ? this.w.t("conflict") : r.reason;
   }
 
   /** Shows how a change ended and draws the file as now read. */

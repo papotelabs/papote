@@ -233,6 +233,37 @@ fn a_clock_set_back_brings_the_daily_time_again_and_its_usual_adjustment_does_no
         &zone,
     );
     assert_eq!((adjusted.came_due, adjusted.next_due), (None, Some(kept)));
+    // The clock then reads 07:30 again: today's ran already, and is not run a second time.
+    let crossed = look(
+        &trigger,
+        adjusted.next_due,
+        Some(adjusted.seen),
+        t("2026-01-10T06:30:00.050Z"),
+        &zone,
+    );
+    assert_eq!((crossed.came_due, crossed.next_due), (None, Some(kept)));
+    // Nor after a step back of just under a minute.
+    let almost = Seen::at(t("2026-01-10T06:29:00.101Z"), &zone);
+    let back = look(&trigger, Some(kept), Some(ran), almost.at, &zone);
+    assert_eq!((back.came_due, back.next_due), (None, Some(kept)));
+    let again = look(
+        &trigger,
+        back.next_due,
+        Some(back.seen),
+        t("2026-01-10T06:30:00.200Z"),
+        &zone,
+    );
+    assert_eq!((again.came_due, again.next_due), (None, Some(kept)));
+    // A step back of exactly a minute is a clock set back: 07:30 is ahead again.
+    let minute = look(
+        &trigger,
+        Some(kept),
+        Some(ran),
+        t("2026-01-10T06:29:00.100Z"),
+        &zone,
+    );
+    assert_eq!(minute.came_due, None);
+    assert_eq!(minute.next_due, Some(t("2026-01-10T06:30:00Z")));
     // The person sets it two hours back: 07:30 is ahead again.
     let now = t("2026-01-10T04:30:00Z");
     let set_back = look(&trigger, Some(kept), Some(ran), now, &zone);

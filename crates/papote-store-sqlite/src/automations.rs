@@ -1,6 +1,8 @@
 //! [`AutomationStore`] over SQLite: the tables `automation_approvals`, `automation_runs` and
 //! `automation_schedule` (migration 28). All three go with the workspace
-//! (`ROWS_OF_A_WORKSPACE`) and with a plugin that leaves the added list (`drop_unlisted`).
+//! (`ROWS_OF_A_WORKSPACE`) and with a plugin that leaves the added list (`drop_unlisted`);
+//! every write that removes run rows first copies them to `automation_cleanup` (migration 29),
+//! so the core disposes of their conversations until it is done ([`mark_for_cleanup`]).
 
 use super::{SqliteStore, backend};
 use async_trait::async_trait;
@@ -90,6 +92,22 @@ fn runs_of(
     runs(conn, &sql, params![at.0, at.1, at.2])
 }
 
+/// Marks for cleanup, in `tx`, the conversations of the `automation_runs` rows `filter` (an
+/// SQL condition over that table) selects, before the caller removes those rows: their
+/// removal and the marks are one write.
+pub(crate) fn mark_for_cleanup(
+    tx: &Connection,
+    filter: &str,
+    params: impl rusqlite::Params,
+) -> Result<(), StoreError> {
+    let sql = format!(
+        "INSERT OR IGNORE INTO automation_cleanup ({RUN}) \
+         SELECT {RUN} FROM automation_runs WHERE {filter}"
+    );
+    tx.execute(&sql, params).map_err(backend)?;
+    Ok(())
+}
+
 /// What `sql` keeps for each key of one plugin (`?2`) of one workspace (`?1`): its first
 /// column is the key, `value` reads the rest.
 fn per_key<T>(
@@ -153,6 +171,7 @@ impl AutomationStore for SqliteStore {
         self.run(move |conn| {
             let tx = conn.transaction().map_err(backend)?;
             let removed = runs_of(&tx, &at)?;
+            mark_for_cleanup(&tx, OF_ONE, params![at.0, at.1, at.2])?;
             for table in [
                 "automation_approvals",
                 "automation_runs",
@@ -171,20 +190,28 @@ impl AutomationStore for SqliteStore {
         .await
     }
 
-    async fn start_automation_run(&self, run: &AutomationRun) -> Result<bool, StoreError> {
+    async fn start_automation_run(
+        &self,
+        run: &AutomationRun,
+        approved: &str,
+    ) -> Result<bool, StoreError> {
         let at = address(&run.automation);
         let (id, conversation) = (run.run.to_string(), run.conversation.to_string());
-        let started = run.started_at.0;
+        let (started, approved) = (run.started_at.0, approved.to_owned());
         self.run(move |conn| {
+            // One statement: a revoke is written wholly before or after it, never between
+            // the check of the approval and the run's row.
             let added = conn
                 .execute(
                     &format!(
                         "INSERT INTO automation_runs \
                          (workspace, plugin, key, run, conversation, started_at) \
                          SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS \
-                         (SELECT 1 FROM automation_runs WHERE {OF_ONE} AND ended_at IS NULL)"
+                         (SELECT 1 FROM automation_runs WHERE {OF_ONE} AND ended_at IS NULL) \
+                         AND EXISTS \
+                         (SELECT 1 FROM automation_approvals WHERE {OF_ONE} AND hash = ?7)"
                     ),
-                    params![at.0, at.1, at.2, id, conversation, started],
+                    params![at.0, at.1, at.2, id, conversation, started, approved],
                 )
                 .map_err(backend)?;
             Ok(added == 1)
@@ -229,6 +256,7 @@ impl AutomationStore for SqliteStore {
                 .filter(|run| run.end.is_some())
                 .collect();
             for run in &removed {
+                mark_for_cleanup(&tx, "run = ?1", [run.run.as_str()])?;
                 tx.execute(
                     "DELETE FROM automation_runs WHERE run = ?1",
                     [run.run.as_str()],
@@ -311,6 +339,49 @@ impl AutomationStore for SqliteStore {
                 params![at.0, at.1, at.2, next_due, last_skipped],
             )
             .map_err(backend)?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn automation_cleanups(&self) -> Result<Vec<AutomationRun>, StoreError> {
+        self.run(move |conn| {
+            let sql = format!("SELECT {RUN} FROM automation_cleanup ORDER BY started_at, run");
+            runs(conn, &sql, [])
+        })
+        .await
+    }
+
+    async fn mark_automation_cleanup(&self, run: &AutomationRun) -> Result<(), StoreError> {
+        let at = address(&run.automation);
+        let (id, conversation) = (run.run.to_string(), run.conversation.to_string());
+        let started_at = run.started_at.0;
+        self.run(move |conn| {
+            conn.execute(
+                &format!(
+                    "INSERT OR IGNORE INTO automation_cleanup ({RUN}) \
+                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, NULL, NULL)"
+                ),
+                params![at.0, at.1, at.2, id, conversation, started_at],
+            )
+            .map_err(backend)?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn automation_cleaned(&self, conversations: &[ConversationId]) -> Result<(), StoreError> {
+        let gone: Vec<String> = conversations.iter().map(ToString::to_string).collect();
+        self.run(move |conn| {
+            let tx = conn.transaction().map_err(backend)?;
+            for conversation in &gone {
+                tx.execute(
+                    "DELETE FROM automation_cleanup WHERE conversation = ?1",
+                    [conversation],
+                )
+                .map_err(backend)?;
+            }
+            tx.commit().map_err(backend)?;
             Ok(())
         })
         .await

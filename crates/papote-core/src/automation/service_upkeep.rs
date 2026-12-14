@@ -1,0 +1,110 @@
+//! What keeps the automations right between a plugin's requests and the person's presses:
+//! the cleanup of removed runs' conversations, tried again until they are gone; what happens
+//! when a plugin leaves a workspace or a workspace is deleted; the states told again when what
+//! holds a run back changed; and the check, right before a launch, that the plugin's file
+//! still holds the definition the person approved.
+
+use super::Automations;
+use crate::automation::check_list;
+use crate::automation::{Automation, AutomationRef};
+use crate::ids::WorkspaceSlug;
+use crate::plugin::names::PluginId;
+use serde_json::Value;
+
+impl Automations {
+    /// Disposes of the conversations of every run the store removed and still marks
+    /// ([`crate::automation::AutomationStore::automation_cleanups`]): a cleanup a failure or a
+    /// closed Papote cut off. Each disposed of is unmarked; the others wait for the next call.
+    /// Answers how many are left. The server calls it at the scheduler's start and on its
+    /// timer.
+    pub async fn clean_up(&self) -> usize {
+        let marked = match self.store.automation_cleanups().await {
+            Ok(marked) => marked,
+            Err(e) => {
+                eprintln!("papote-core: automations: the runs to clean up cannot be read: {e}");
+                return 0;
+            }
+        };
+        if marked.is_empty() {
+            return 0;
+        }
+        self.forget_runs(&marked).await;
+        self.store
+            .automation_cleanups()
+            .await
+            .map_or(marked.len(), |left| left.len())
+    }
+
+    /// `plugin` left the added list of `ws` (the store dropped its automations' rows, marking
+    /// their runs): its list is forgotten, and its runs' conversations disposed of, a run
+    /// still going stopped first.
+    pub async fn plugin_removed(&self, ws: &WorkspaceSlug, plugin: &PluginId) {
+        self.listed
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&(ws.clone(), plugin.clone()));
+        self.clean_up().await;
+    }
+
+    /// Workspace `ws` was deleted (the store dropped its automations' rows, marking their
+    /// runs): every list of it is forgotten, and its runs' conversations disposed of.
+    pub async fn workspace_deleted(&self, ws: &WorkspaceSlug) {
+        self.listed
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|(listed_in, _), _| listed_in != ws);
+        self.clean_up().await;
+    }
+
+    /// What holds a run back changed outside a sync (a provider configured or removed, an
+    /// agent added or gone, a plugin's grant): every plugin that listed automations is told
+    /// their states again, so a panel's "Cannot run" follows.
+    pub async fn facts_changed(&self) {
+        for (ws, plugin) in self.listed_pairs() {
+            match self.states(&ws, &plugin, None).await {
+                Ok(states) if !states.is_empty() => self.tell(&ws, &plugin, &states),
+                Ok(_) => {}
+                Err(e) => {
+                    eprintln!("papote-core: automation.changed of {plugin} in {ws} not sent: {e}")
+                }
+            }
+        }
+    }
+
+    /// The automation `at` as its plugin's file holds it now (`automation.current`), read
+    /// as untrusted like an entry of `automation.sync`: `None` when the plugin lists it no
+    /// more; `Err` when the plugin could not be asked or answered something else.
+    pub async fn current(&self, at: &AutomationRef) -> Result<Option<Automation>, String> {
+        let answer = self
+            .backend
+            .current(&at.workspace, &at.plugin, &at.key)
+            .await?;
+        let entry = match answer.as_object().map(|o| o.get("automation")) {
+            Some(Some(Value::Null)) => return Ok(None),
+            Some(Some(entry)) => entry,
+            _ => return Err("the plugin answered no `automation`".to_owned()),
+        };
+        // The agent is the scheduler's to judge (`blocked`); here only the definition counts.
+        let read = check_list(std::slice::from_ref(entry), &|_| true).pop();
+        match read {
+            Some(Ok(automation)) if automation.key == at.key => Ok(Some(automation)),
+            Some(Ok(other)) => Err(format!(
+                "the plugin answered for {:?}, not {:?}",
+                other.key, at.key
+            )),
+            Some(Err(refusal)) => Err(refusal.to_string()),
+            None => Err("the plugin answered no `automation`".to_owned()),
+        }
+    }
+
+    /// Right before a run of `at` is launched: `Ok` only when the plugin's file holds now the
+    /// automation whose hash is `approved`, else why the run must not start. A teammate's edit
+    /// the core has not been synced yet stops the old prompt from running.
+    pub async fn still_current(&self, at: &AutomationRef, approved: &str) -> Result<(), String> {
+        match self.current(at).await? {
+            Some(automation) if automation.hash() == approved => Ok(()),
+            Some(_) => Err("the automation changed since it was approved".to_owned()),
+            None => Err("the plugin no longer lists the automation".to_owned()),
+        }
+    }
+}

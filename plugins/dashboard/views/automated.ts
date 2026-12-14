@@ -23,6 +23,8 @@ export class AutomatedBody {
   private readonly unwatch: () => void;
   private panel: PanelData;
   private automation: Automation;
+  /** The approval hash of `automation`, as read with it: what an act approves, never a newer hash of the core's. */
+  private hash: string | undefined;
   /** What the last act said (a refusal, a save not approved), until the state changes. */
   private notice: string | null;
   private kind: StatusKind;
@@ -32,6 +34,7 @@ export class AutomatedBody {
     this.host = host;
     this.panel = panel;
     this.automation = automation;
+    this.hash = host.data.hashOf(panel.id);
     this.notice = notice;
     const status = this.status();
     this.kind = status.kind;
@@ -52,10 +55,11 @@ export class AutomatedBody {
     this.unwatch();
   }
 
-  /** The records that show `panel` with its automation as now saved. */
+  /** The records that show `panel` with its automation as now saved (and read with its hash). */
   update(panel: PanelData, automation: Automation): MutationRecord[] {
     this.panel = panel;
     this.automation = automation;
+    this.hash = this.host.data.hashOf(panel.id);
     return this.refresh();
   }
 
@@ -146,27 +150,36 @@ export class AutomatedBody {
     if (!this.gone) send(...this.refresh());
   }
 
+  /** The automation changed since it was shown: its state and the file are read again, and the person presses again on what is then shown. */
+  private async changed(key: string): Promise<void> {
+    await this.host.local.readOne(key);
+    this.host.reload();
+    this.say(this.host.w.t("actChanged"));
+  }
+
   /**
    * Run now (approves what is shown and runs it once) or Run here (approves it): sent at once, in
-   * the press. A hash that is no longer the core's approves nothing: the state and the file are
-   * read again, and the person presses again on what is then shown.
+   * the press, with the hash of the automation shown, never the core's state's, which may be of a
+   * change not drawn yet. A hash that is no longer the core's approves nothing ([`changed`]).
    */
   private async act(what: "run" | "approve"): Promise<void> {
     const w = this.host.w;
     const key = this.panel.id;
-    const state = this.host.local.known(key).state;
-    if (!state) return;
+    if (!this.host.local.known(key).state) return;
     this.notice = null;
+    const hash = this.hash;
+    if (hash === undefined) {
+      await this.changed(key);
+      return;
+    }
     try {
-      const done = what === "run" ? await runAutomation(key, state.hash) : await approveAutomation(key, state.hash);
+      const done = what === "run" ? await runAutomation(key, hash) : await approveAutomation(key, hash);
       this.host.local.put(done.state);
       this.say("started" in done && !done.started ? w.t("alreadyRunning") : null);
     } catch (e) {
       const code = e instanceof CallError ? e.code : "";
       if (code === "changed-since-shown") {
-        await this.host.local.readOne(key);
-        this.host.reload();
-        this.say(w.t("actChanged"));
+        await this.changed(key);
       } else {
         this.say(code === "no-gesture" ? w.t("actNoGesture") : w.t("actFailed", { reason: e instanceof Error ? e.message : String(e) }));
       }

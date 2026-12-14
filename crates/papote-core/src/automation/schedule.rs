@@ -147,6 +147,13 @@ pub struct Look {
     pub seen: Seen,
 }
 
+/// Whether the zone changed since the look `last`: its offset for that instant, read now, is
+/// not the one that look saw. A summer time change is in the zone's rules, so it reads the
+/// same; a computer moved to another zone does not.
+fn zone_moved(last: Seen, zone: &dyn LocalZone) -> bool {
+    last.at.0 + offset_ms(zone, last.at.0) != last.wall
+}
+
 /// Whether a local clock that read `from_wall`, then `to_wall`, read or jumped over
 /// `of_day` (milliseconds into a day) in between.
 fn passed(from_wall: i64, to_wall: i64, of_day: i64) -> bool {
@@ -197,10 +204,13 @@ pub fn look(
         match last {
             None if kept > now => return ahead(fresh(now)),
             None => {}
-            Some(last) if now.0.saturating_add(CLOCK_SET_BACK_MS) < last.at.0 => {
+            Some(last) if now.0.saturating_add(CLOCK_SET_BACK_MS) <= last.at.0 => {
                 return ahead(fresh(now));
             }
-            Some(last) if fresh(last.at) != Some(kept) => {
+            // Only a zone that reads another offset for the last look's instant than it did
+            // then: a clock stepped back a little moves no offset, and must not make the time
+            // that just ran look ahead again.
+            Some(last) if zone_moved(last, zone) && fresh(last.at) != Some(kept) => {
                 let jumped_over = parse_time_of_day(at).is_some_and(|(hour, minute)| {
                     passed(last.wall, seen.wall, of_day(hour, minute))
                 });

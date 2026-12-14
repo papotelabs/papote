@@ -90,15 +90,24 @@ export async function loadGeneral(): Promise<void> {
   );
 }
 
+/** The `general.set` calls, in the order made: each is sent once the one before has answered. */
+let setQueue: Promise<unknown> = Promise.resolve();
+
 /**
  * `general.set` through the connection, with the fields to change alone (the others keep their
  * value). The view comes back as `general.changed` too. A refusal rejects and nothing changes.
+ * Sent one at a time, so each answer's complete view holds every change made before it, and an
+ * older one never replaces it.
  */
-async function setGeneral(patch: GeneralSetParams): Promise<GeneralSettingsView> {
-  const view = await connection.request("general.set", patch);
-  generalAnswer.supersede();
-  setLoad({ status: "ready", view });
-  return view;
+function setGeneral(patch: GeneralSetParams): Promise<GeneralSettingsView> {
+  const run = setQueue.then(async () => {
+    const view = await connection.request("general.set", patch);
+    generalAnswer.supersede();
+    setLoad({ status: "ready", view });
+    return view;
+  });
+  setQueue = run.catch(() => undefined);
+  return run;
 }
 
 /** "New workspaces go in"; `null` puts the default folder back. */

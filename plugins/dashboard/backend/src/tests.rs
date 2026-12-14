@@ -25,11 +25,13 @@ impl Slots for Lent {
 }
 
 /// The core's automations, faked: every request is kept in `calls`; while `down`, each is refused
-/// as for a plugin without the grant.
+/// as for a plugin without the grant. The agent `ghost` is refused until `ghost` is set (the agent
+/// was added since).
 #[derive(Clone, Default)]
 pub(crate) struct Core {
     pub calls: Rc<RefCell<Vec<(String, Value)>>>,
     pub down: Rc<Cell<bool>>,
+    pub ghost: Rc<Cell<bool>>,
 }
 
 impl Core {
@@ -51,8 +53,9 @@ impl Automations for Core {
         Ok(match method {
             "automation.sync" => {
                 let list = params["automations"].as_array().unwrap();
-                let refused: Vec<Value> = list.iter().enumerate().filter(|(_, a)| a["agent"] == "ghost").map(|(i, a)| json!({ "index": i, "key": a["key"], "code": -32602, "reason": "unknown-agent", "message": "the agent \"ghost\" is not in this workspace" })).collect();
-                let states: Vec<Value> = list.iter().filter(|a| a["agent"] != "ghost").map(|a| state(&a["key"])).collect();
+                let unknown = |a: &Value| a["agent"] == "ghost" && !self.ghost.get();
+                let refused: Vec<Value> = list.iter().enumerate().filter(|(_, a)| unknown(a)).map(|(i, a)| json!({ "index": i, "key": a["key"], "code": -32602, "reason": "unknown-agent", "message": "the agent \"ghost\" is not in this workspace" })).collect();
+                let states: Vec<Value> = list.iter().filter(|a| !unknown(a)).map(|a| state(&a["key"])).collect();
                 if refused.is_empty() {
                     json!({ "states": states })
                 } else {
