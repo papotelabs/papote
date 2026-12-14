@@ -8,25 +8,33 @@ import type { TauriBridge } from "../src/state/tauriBridge";
 
 const NOTIFY = "plugin:notification|notify";
 const CLICKABLE = "notify_clickable";
+const ACK = "notification_click_ack";
 
-function appDeps(answers: Record<string, unknown>, fails: readonly string[] = []) {
+/** `listenFails`: how many listens fail before one takes. */
+function appDeps(answers: Record<string, unknown>, fails: readonly string[] = [], listenFails = 0) {
   const calls: { command: string; args: Record<string, unknown> | undefined }[] = [];
   const heard: { event: string; handler: (payload: unknown) => void }[] = [];
+  /** Every step, in order: "clicked" when a click is told first, "ack" when it is acknowledged, then what each onClick adds. */
+  const order: string[] = [];
+  let failing = listenFails;
   const bridge: TauriBridge = {
     invoke: <T,>(command: string, args?: Record<string, unknown>) => {
       calls.push({ command, args });
+      if (command === ACK) order.push("ack");
       if (fails.includes(command)) return Promise.reject(new Error(`no ${command}`));
       return Promise.resolve(answers[command] as T);
     },
     listen: (event, handler) => {
+      if (failing > 0) {
+        failing -= 1;
+        return Promise.reject(new Error("no listen"));
+      }
       heard.push({ event, handler });
       return Promise.resolve(() => undefined);
     },
   };
   // The page's `Notification` the plugin injects on Windows: "denied" though the plugin allows.
   const injected = { permission: "denied" } as unknown as NotificationCtor;
-  /** Every step, in order: "clicked" when a click is told first, then what each onClick adds. */
-  const order: string[] = [];
   const deps: DesktopDeps = {
     inApp: () => true,
     bridge: () => Promise.resolve(bridge),
@@ -82,22 +90,53 @@ describe("desktop notifications in the app", () => {
     expect(heard.map((l) => l.event)).toEqual([NOTIFICATION_CLICK_EVENT]);
   });
 
-  it("tells every click first, then calls the clicked notification's onClick, once; a tag it does not know opens nothing", async () => {
+  it("tells every click first, acknowledges it, then calls the clicked notification's onClick, once; a tag it does not know opens nothing", async () => {
     const { deps, emit, sent, order } = appDeps(GRANTED);
     const d = createDesktopNotify(deps);
     await d.check();
     for (const tag of ["n_1", "n_2"]) d.show({ ...note, tag, onClick: () => { order.push(tag); } });
     await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(2); });
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
-    expect(order.splice(0)).toEqual(["clicked", "n_2"]);
+    expect(order.splice(0)).toEqual(["clicked", "ack", "n_2"]);
+    expect(sent(ACK)[0]?.args).toBeUndefined();
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_9" });
-    expect(order.splice(0)).toEqual(["clicked", "clicked"]);
+    expect(order.splice(0)).toEqual(["clicked", "ack", "clicked", "ack"]);
     emit(NOTIFICATION_CLICK_EVENT, "n_1");
     emit(NOTIFICATION_CLICK_EVENT, { tag: 1 });
     expect(order).toEqual([]);
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
-    expect(order).toEqual(["clicked", "n_1"]);
+    expect(order).toEqual(["clicked", "ack", "n_1"]);
+  });
+
+  it("an app that refuses the ack (built before it, it focused already) still opens the entry", async () => {
+    const { deps, emit, sent, order } = appDeps(GRANTED, [ACK]);
+    const d = createDesktopNotify(deps);
+    await d.check();
+    d.show({ ...note, onClick: () => { order.push("open"); } });
+    await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(1); });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
+    expect(order).toEqual(["clicked", "ack", "open"]);
+  });
+
+  it("never shows a clickable notification while the clicks are not heard; listens again at the next show", async () => {
+    // The check's listen fails, then the first show's: that one is the plugin's, with no click.
+    const { deps, emit, sent, heard } = appDeps(GRANTED, [], 2);
+    const d = createDesktopNotify(deps);
+    await d.check();
+    const onClick = vi.fn();
+    expect(d.show({ ...note, onClick })).toBe(true);
+    await vi.waitFor(() => { expect(sent(NOTIFY)).toHaveLength(1); });
+    expect(sent(CLICKABLE)).toHaveLength(0);
+    expect(heard).toHaveLength(0);
+    // The next show listens again, and it takes.
+    expect(d.show({ ...note, tag: "n_2", onClick })).toBe(true);
+    await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(1); });
+    expect(sent(NOTIFY)).toHaveLength(1);
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
+    expect(onClick).not.toHaveBeenCalled();
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 
   it("hears the clicks from the first check, before any notification (one shown before a reload)", async () => {
@@ -105,7 +144,7 @@ describe("desktop notifications in the app", () => {
     await createDesktopNotify(deps).check();
     expect(heard.map((l) => l.event)).toEqual([NOTIFICATION_CLICK_EVENT]);
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_old" });
-    expect(order).toEqual(["clicked"]);
+    expect(order).toEqual(["clicked", "ack"]);
   });
 
   it("keeps the clicks of the newest notifications only", async () => {

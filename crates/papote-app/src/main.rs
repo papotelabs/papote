@@ -151,6 +151,8 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         .manage(capture_store::Captures::default())
         .manage(global_keys::GlobalKeys::default())
         .manage(native_menu::Ready::default())
+        // The notification click whose focus waits for the shell's `notification_click_ack`.
+        .manage(notify_click::PendingFocus::default())
         // Behind `shell_only`: a request from another origin than the main page's (a plugin's
         // render frame, were its isolation to fail) is refused before any command runs.
         .invoke_handler(main_window::shell_only(tauri::generate_handler![
@@ -175,6 +177,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             native_menu::native_menu_pick,
             flavour::app_flavour,
             notify_click::notify_clickable,
+            notify_click::notification_click_ack,
         ]))
         .setup(|app| {
             // The log first, so that a failed setup is in it.

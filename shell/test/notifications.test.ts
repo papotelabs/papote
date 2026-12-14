@@ -373,6 +373,29 @@ describe("a desktop notification's click while another conversation is open", ()
     expect(take()).toEqual(["markConversation c_a"]);
   });
 
+  it("a click just after leaving from a plugin's frame, unheard yet, keeps its hold", () => {
+    const s = signals();
+    s.setFront(false);
+    s.setOnScreen("c_a");
+    s.setEntries([entry("n_a", "c_a")]);
+    push(needs("n_b"));
+    // The person comes back into a plugin's frame (heard by asking) and stays...
+    h.frontNow = true;
+    s.hear(true);
+    stay();
+    take();
+    h.dismissed.length = 0;
+    // ...then leaves for another program: the window hears no blur from inside the frame.
+    h.frontNow = false;
+    notificationClicked();
+    // The next ask hears it, then the app brings the window to the front.
+    s.hear(false);
+    s.setFront(true);
+    vi.advanceTimersByTime(SEEN_AFTER_FRONT_MS * 10);
+    expect(take()).toEqual([]);
+    expect(h.dismissed).not.toContain("n_a");
+  });
+
   it("a click about the conversation open reads it", () => {
     vi.stubGlobal("window", { location: { pathname: "/w/dev/files", search: "?c=c_5" } });
     const s = signals();

@@ -11,13 +11,15 @@
 // notification's own `onclick` says it. In the app the plugin's desktop side sends no click back
 // (2.4.0), so the notification is shown by the app's own command, `notify_clickable`
 // (crates/papote-app/src/notify_click.rs), which on a click sends `papote://notification-click`
-// with the notification's tag and then brings the window to the front: the last `CLICKS_KEPT` tags
-// are kept here with what their click does, and the event is heard from the first check, so a click
-// on one shown before a reload is heard too. Any click, its tag known or not, is first told to
-// `DesktopDeps.clicked`, before the window comes to the front and before its entry opens: the
-// conversation open until then is not seen on the way (notifications.ts). An app built before the
-// command refuses it: the notification is then the plugin's, and its click does nothing (the entry
-// is in the bell).
+// with the notification's tag and waits for the page's `notification_click_ack` before it brings
+// the window to the front (1.5 s at most): the last `CLICKS_KEPT` tags are kept here with what their
+// click does, and the event is heard from the first check, so a click on one shown before a reload
+// is heard too. Any click, its tag known or not, is first told to `DesktopDeps.clicked`, then
+// acknowledged, then its entry opens: the conversation open until then is held before the window
+// comes to the front, so it is not seen on the way (notifications.ts). An app built before the ack
+// refuses it and has focused already. An app built before `notify_clickable` refuses that too, and
+// a page that could not hear the clicks does not ask for it: the notification is then the plugin's,
+// and its click does nothing (the entry is in the bell).
 
 import type { NotificationClick } from "@bindings/NotificationClick";
 import { createSignal } from "solid-js";
@@ -60,8 +62,8 @@ export interface DesktopDeps {
   focus: () => void;
   /**
    * A notification was clicked, its tag known or not: told before the window is brought to the
-   * front (in a browser) or heard in front (in the app, which sends the click first), and before
-   * the entry opens.
+   * front (in a browser, and in the app, which waits for `notification_click_ack`), and before the
+   * entry opens.
    */
   clicked: () => void;
 }
@@ -73,6 +75,8 @@ const NOTIFY = "plugin:notification|notify";
 const NOTIFY_CLICKABLE = "notify_clickable";
 /** The event a click on such a notification sends the window, with a `NotificationClick`. */
 export const NOTIFICATION_CLICK_EVENT = "papote://notification-click";
+/** The page's answer to such a click, once it is told: the app brings the window to the front then. */
+export const NOTIFICATION_CLICK_ACK = "notification_click_ack";
 /** How many of the app's notifications keep what their click does: the newest ones. */
 export const CLICKS_KEPT = 50;
 
@@ -99,7 +103,8 @@ export function createDesktopNotify(deps: DesktopDeps) {
 
   /** What a click on each of the app's last notifications does, by tag, oldest first. */
   const clicks = new Map<string, () => void>();
-  let listening: Promise<void> | null = null;
+  /** Hearing the app's clicks: whether the listen took; null before it, or after one that failed. */
+  let listening: Promise<boolean> | null = null;
 
   const keepClick = (tag: string, onClick: () => void): void => {
     clicks.delete(tag);
@@ -111,21 +116,33 @@ export function createDesktopNotify(deps: DesktopDeps) {
   };
 
   /**
-   * The app says a notification was clicked: told to `deps.clicked`, then its entry's click, once.
-   * An unknown tag (one of the oldest, or shown before a reload) opens nothing.
+   * The app says a notification was clicked: told to `deps.clicked` (the hold is recorded), then
+   * acknowledged, so the app brings the window to the front only now, then its entry's click, once.
+   * An unknown tag (one of the oldest, or shown before a reload) opens nothing. An ack refused is an
+   * app built before it, which has focused the window by itself.
    */
-  const clicked = (payload: unknown): void => {
+  const clicked = (bridge: TauriBridge, payload: unknown): void => {
     if (!isClick(payload)) return;
     deps.clicked();
+    bridge.invoke(NOTIFICATION_CLICK_ACK).catch(() => undefined);
     const onClick = clicks.get(payload.tag);
     if (onClick === undefined) return;
     clicks.delete(payload.tag);
     onClick();
   };
 
-  /** Hears the app's clicks, once; a listen that failed is tried again at the next check or notification. */
-  const hearClicks = (bridge: TauriBridge): Promise<void> => {
-    listening ??= bridge.listen(NOTIFICATION_CLICK_EVENT, clicked).then(() => undefined, () => { listening = null; });
+  /**
+   * Hears the app's clicks, once; answers whether it does. A listen that failed is tried again at
+   * the next check or notification.
+   */
+  const hearClicks = (bridge: TauriBridge): Promise<boolean> => {
+    listening ??= bridge.listen(NOTIFICATION_CLICK_EVENT, (payload) => { clicked(bridge, payload); }).then(
+      () => true,
+      () => {
+        listening = null;
+        return false;
+      },
+    );
     return listening;
   };
 
@@ -169,15 +186,22 @@ export function createDesktopNotify(deps: DesktopDeps) {
 
   const showInApp = async (note: DesktopNote): Promise<void> => {
     const bridge = await deps.bridge();
+    const plain = () => {
+      const options = note.body === null ? { title: note.title } : { title: note.title, body: note.body };
+      return bridge.invoke(NOTIFY, { options });
+    };
+    // Its click would reach nobody: never shown as clickable.
+    if (!(await hearClicks(bridge))) {
+      await plain();
+      return;
+    }
     keepClick(note.tag, note.onClick);
-    await hearClicks(bridge);
     try {
       await bridge.invoke(NOTIFY_CLICKABLE, { title: note.title, body: note.body, tag: note.tag });
     } catch {
       // An app built before the command (or a window it refuses): the plugin's, which reports no click.
       clicks.delete(note.tag);
-      const options = note.body === null ? { title: note.title } : { title: note.title, body: note.body };
-      await bridge.invoke(NOTIFY, { options });
+      await plain();
     }
   };
 

@@ -43,9 +43,10 @@ export const dndUntilNow = (): number | null => dndEnd(notificationPrefs, clock(
 
 /**
  * How long Papote stays in front before the open conversation counts as seen. A desktop
- * notification's click is told before the window comes to the front (`activation` below), but in
- * the app the click comes as a script the app runs in the page and the focus as the window's own
- * event: two paths, whose order the page is not promised. The wait covers a focus heard first.
+ * notification's click is told before the window comes to the front (`activation` below): the app
+ * waits for the page's ack (desktopNotify.ts). The wait still covers a focus heard first, from an app
+ * built before the ack (which focuses by itself) or one whose ack came too late, and a window only
+ * passed through on the way to another.
  */
 export const SEEN_AFTER_FRONT_MS = 300;
 
@@ -62,8 +63,13 @@ const [stayedFront, setStayedFront] = createSignal(false);
  */
 const [activation, setActivation] = createSignal<{ held: string | null } | null>(null);
 
-/** A desktop notification's click, told before the window comes to the front (desktopNotify.ts). */
+/**
+ * A desktop notification's click, told before the window comes to the front (desktopNotify.ts).
+ * The page is asked first (appFront.ts): left from a plugin's frame, Papote may still read as in
+ * front, and the late news it left would end the hold just made.
+ */
 function notificationClicked(): void {
+  checkAppFront();
   setActivation({ held: untrack(conversationParam) });
 }
 
