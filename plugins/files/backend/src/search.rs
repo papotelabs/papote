@@ -12,6 +12,7 @@
 
 use crate::ignore::is_glob;
 use crate::limits::{Limits, MAX_CONTEXT, MAX_MATCHES, to_usize};
+use crate::pattern::note_plain;
 use crate::read::{Answer, binary_value};
 use crate::rg::{self, Programs, Query, Scope};
 use crate::walk::walk;
@@ -55,8 +56,14 @@ fn search_root(ws: &Workspace, path: &str) -> Result<(Target, Option<String>), S
     Ok((dir, Some(pattern)))
 }
 
+/// The agent's tool: [`search_value`] as text, saying so when it found nothing for a plain query
+/// that reads as a pattern ([`crate::pattern`]). The Files tab has a regex switch instead.
 pub fn search(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, args: &Args) -> Answer {
-    search_value(ws, limits, programs, args).map(|v| v.to_string())
+    let mut answer = search_value(ws, limits, programs, args)?;
+    if !args.flag("regex")? {
+        note_plain(&mut answer, args.string("query")?);
+    }
+    Ok(answer.to_string())
 }
 
 /// The search's answer as JSON: the tool sends it as text, the Files tab's handlers as it is.
