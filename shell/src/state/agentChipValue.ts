@@ -55,12 +55,14 @@ export interface FileTier {
 const NO_TIER: FileTier = { asked: null, maps: { status: "none" } };
 
 /**
- * The tier `agent`'s file asks for, as its row in Settings › Agents tells it. Null when it names
- * none, or the row does not say (no list, or a default naming a model replaced the tier there).
+ * The tier `agent`'s file asks for, as its row in Settings › Agents tells it (`fileTier`), even
+ * when a default naming a model replaced it in `resolved`: a run on another provider still maps it
+ * there (`resolve_new`). Null when it names none, or there is no list.
  */
 export function fileTier(agent: string, rows: AgentRows): Tier | null {
   if (rows.status !== "ready") return null;
-  return rows.rows.find((r) => r.name === agent)?.tier?.asked ?? null;
+  const row = rows.rows.find((r) => r.name === agent);
+  return row?.fileTier ?? row?.tier?.asked ?? null;
 }
 
 /**

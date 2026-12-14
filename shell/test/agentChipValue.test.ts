@@ -73,6 +73,10 @@ describe("what the chip shows", () => {
     it("reads the tier from the agent's row, when the row says it", () => {
       const rows: AgentRows = { status: "ready", rows: [{ ...row("assistant", "anthropic", "haiku", null), tier: { asked: "fast", provider: "anthropic", used: "fast" } }] };
       expect(fileTier("assistant", rows)).toBe("fast");
+      // A default naming a model left no `tier` in `resolved`, but a run on another provider
+      // still maps the file's: the raw tier is read.
+      const exact: AgentRows = { status: "ready", rows: [{ ...row("assistant", "anthropic", "haiku", null), fileTier: "fast" }] };
+      expect(fileTier("assistant", exact)).toBe("fast");
       expect(fileTier("assistant", READY)).toBeNull();
       expect(fileTier("assistant", { status: "loading" })).toBeNull();
     });

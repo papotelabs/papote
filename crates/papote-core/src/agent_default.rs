@@ -105,6 +105,13 @@ pub struct AgentDefaultView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub tier: Option<TierUse>,
+    /// The tier the agent's file asks for, whatever `resolved` made of it: a new conversation
+    /// moved to another provider without a model still runs it there
+    /// ([`ChoiceOptions::resolve_new`]), a default naming a model notwithstanding. Absent when
+    /// the file names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub file_tier: Option<Tier>,
 }
 
 /// A workspace's general agent default as `settings.generalAgentDefault` answers it: the four
