@@ -271,6 +271,9 @@ pub struct Engine {
     /// The secrets' names and the removal of a value, for the two security settings tools
     /// ([`Engine::with_secret_names`]); `None`: their `secrets` section is not available.
     secret_names: Option<Arc<dyn crate::security_settings::SecretNames>>,
+    /// The whole plan behind each settings card shown, for when its call resumes
+    /// ([`settings_reconfirm`]). In memory.
+    shown_plans: settings_reconfirm::ShownPlans,
     /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
     /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
     turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
@@ -328,6 +331,7 @@ impl Engine {
             asks: Default::default(),
             global_settings: Arc::new(crate::global_settings::NoGlobalSettings),
             secret_names: None,
+            shown_plans: Default::default(),
             turn_starter: None,
         }
     }

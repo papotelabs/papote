@@ -65,6 +65,25 @@ pub fn confirmation(plan: &Plan) -> ConfirmationData {
     data
 }
 
+/// Every line of the plan as the card words it, uncut, each with the title of its step (which
+/// names the level, and whether it is the workspace's change of it): what a confirmation of
+/// the card covers when the call resumes. The card itself counts the lines past
+/// [`MAX_LINES`]; these never are.
+pub fn plan_lines(plan: &Plan) -> Vec<(String, String)> {
+    let steps = plan.steps.iter();
+    steps
+        .flat_map(|step| {
+            let line = |l: &crate::security_settings_effects::Line| {
+                (
+                    step.title.clone(),
+                    format!("{}: {}", l.effect.word(), l.text),
+                )
+            };
+            step.lines.iter().map(line)
+        })
+        .collect()
+}
+
 /// The result of a call that changes nothing.
 pub const UNCHANGED: &str = "Nothing to change: the security settings are already these.";
 

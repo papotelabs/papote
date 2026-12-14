@@ -9,9 +9,9 @@
 use super::Engine;
 use super::core_tools::{done, failed};
 use super::drive::Run;
+use super::settings_reconfirm::details_lines;
 use super::tools::ToolStep;
-use crate::card::{Card, CardBody};
-use crate::confirm;
+use crate::card::Card;
 use crate::global_settings::GlobalSettings;
 use crate::global_settings_plan::{self as planning, Op, Plan};
 use crate::global_settings_tool::{self as tool, Area};
@@ -67,14 +67,8 @@ impl Engine {
             return self.apply_global_settings(&plan, false).await;
         }
         let data = planning::confirmation(&plan);
-        let text = confirm::fallback(&data);
-        let card = self.new_card(
-            &run.turn,
-            Some(id.clone()),
-            CardBody::Confirmation(data),
-            text,
-        );
-        ToolStep::Show(Box::new(card))
+        let lines = details_lines(&data.details);
+        self.show_settings_card(run, id, data, lines)
     }
 
     /// Runs a `papote.set_global_settings` call the person confirmed on the gate's `card`,
@@ -99,7 +93,9 @@ impl Engine {
         if let Err(refused) = self.global_verdicts(run, &plan) {
             return refused;
         }
-        if let Some(again) = self.reconfirm(run, id, card, planning::confirmation(&plan)) {
+        let fresh = planning::confirmation(&plan);
+        let lines = details_lines(&fresh.details);
+        if let Some(again) = self.reconfirm(run, id, card, fresh, lines) {
             return again;
         }
         self.apply_global_settings(&plan, true).await

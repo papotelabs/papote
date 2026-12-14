@@ -7,13 +7,13 @@
 use super::Engine;
 use super::core_tools::{done, failed};
 use super::drive::Run;
+use super::settings_reconfirm::details_lines;
 use super::tools::ToolStep;
 use crate::agent_default::AgentDefaultView;
 use crate::agent_defaults_plan::{self as planning, Plan};
 use crate::agent_defaults_tool::{self as tool, SET_AGENT_DEFAULTS};
-use crate::card::{Card, CardBody};
+use crate::card::Card;
 use crate::choice::{AgentOption, ChoiceOptions};
-use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::permission_items::State;
 use serde_json::Value;
@@ -69,14 +69,8 @@ impl Engine {
             State::Allow => self.apply_agent_defaults(ws, &plan, false).await,
             State::Ask => {
                 let data = planning::confirmation(&plan);
-                let text = confirm::fallback(&data);
-                let card = self.new_card(
-                    &run.turn,
-                    Some(id.clone()),
-                    CardBody::Confirmation(data),
-                    text,
-                );
-                ToolStep::Show(Box::new(card))
+                let lines = details_lines(&data.details);
+                self.show_settings_card(run, id, data, lines)
             }
         }
     }
@@ -108,7 +102,9 @@ impl Engine {
         if matches!(self.judge(run, tool::CHANGE_ACT).state, State::Deny) {
             return failed(DENIED);
         }
-        if let Some(again) = self.reconfirm(run, id, card, planning::confirmation(&plan)) {
+        let fresh = planning::confirmation(&plan);
+        let lines = details_lines(&fresh.details);
+        if let Some(again) = self.reconfirm(run, id, card, fresh, lines) {
             return again;
         }
         self.apply_agent_defaults(ws, &plan, true).await

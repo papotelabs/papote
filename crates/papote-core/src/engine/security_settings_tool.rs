@@ -19,9 +19,8 @@ use super::core_tools::{done, failed};
 use super::drive::Run;
 use super::tools::ToolStep;
 use crate::approval_levels::all;
-use crate::card::{Card, CardBody};
+use crate::card::Card;
 use crate::choice::ApprovalMode;
-use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::permission_items::State;
 use crate::security_settings::{NO_SECRET_STORE, SecretNames, SecretsNow, SecurityNow};
@@ -85,14 +84,7 @@ impl Engine {
         }
         // Allow asks too: no level lets an agent change these without the person.
         let data = card::confirmation(&plan);
-        let text = confirm::fallback(&data);
-        let shown = self.new_card(
-            &run.turn,
-            Some(id.clone()),
-            CardBody::Confirmation(data),
-            text,
-        );
-        ToolStep::Show(Box::new(shown))
+        self.show_settings_card(run, id, data, card::plan_lines(&plan))
     }
 
     /// Runs a `papote.set_security_settings` call the person confirmed on the gate's `card`,
@@ -119,7 +111,8 @@ impl Engine {
         if let Some(refused) = self.security_denied(run, &plan) {
             return refused;
         }
-        if let Some(again) = self.reconfirm(run, id, card, card::confirmation(&plan)) {
+        let fresh = card::confirmation(&plan);
+        if let Some(again) = self.reconfirm(run, id, card, fresh, card::plan_lines(&plan)) {
             return again;
         }
         self.apply_security_settings(ws, &plan).await

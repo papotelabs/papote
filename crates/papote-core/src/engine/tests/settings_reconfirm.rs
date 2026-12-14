@@ -302,6 +302,50 @@ fn a_security_area_the_level_denies_once_the_card_is_answered_is_refused() {
 }
 
 #[test]
+fn a_line_the_card_counted_without_showing_that_changed_meanwhile_asks_again() {
+    // 31 rows ask and the last allows; the call allows all 32, so the card shows 30 changes
+    // and counts one more.
+    let name = |n: usize| format!("tool:demo.t{n:02}");
+    let rows: Vec<(String, State)> = (0..32)
+        .map(|n| (name(n), if n == 31 { State::Allow } else { State::Ask }))
+        .collect();
+    let borrowed: Vec<(&str, State)> = rows.iter().map(|(i, s)| (i.as_str(), *s)).collect();
+    let (w, levels) = custom_world(&borrowed);
+    let all: Vec<_> = (0..32)
+        .map(|n| json!({ "item": name(n), "state": "allow" }))
+        .collect();
+    let input = json!({ "approvalLevels": { "levels": [ { "id": "custom", "rules": all } ] } });
+    w.provider.push_tool_call("toolu_1", SECURITY, input);
+    w.provider.push_text("Set.");
+    let run = w.send("Allow every demo tool.");
+    let first = w.pending_card();
+    assert!(
+        details(&first).contains("and 1 more"),
+        "{}",
+        details(&first)
+    );
+
+    // Meanwhile row 30 is allowed and row 31 denied: the card's text would read the same.
+    let mut edited = borrowed.clone();
+    edited[30].1 = State::Allow;
+    edited[31].1 = State::Deny;
+    block_on(levels.save_level(&custom(&edited))).unwrap();
+    confirm(&w);
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
+    let again = w.pending_card();
+    assert_ne!(again.id, first.id, "the hidden change is asked again");
+    let saved = block_on(levels.levels()).unwrap();
+    let custom_now = saved.iter().find(|l| l.id == "custom").unwrap();
+    assert_eq!(custom_now.rules[31].state, State::Deny, "nothing applied");
+
+    confirm(&w);
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    let saved = block_on(levels.levels()).unwrap();
+    let custom_now = saved.iter().find(|l| l.id == "custom").unwrap();
+    assert!(custom_now.rules.iter().all(|r| r.state == State::Allow));
+}
+
+#[test]
 fn a_model_named_alone_that_resolves_to_another_provider_is_shown_on_a_new_card() {
     let mut w = world();
     let other = Arc::new(ScriptedProvider::named("other"));
