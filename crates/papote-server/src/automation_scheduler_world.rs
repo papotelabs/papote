@@ -98,6 +98,8 @@ pub(super) struct Launcher {
     pub failure: Mutex<Option<String>>,
     /// How many times the engine was asked to close the runs it left unclosed.
     pub closed_left: AtomicUsize,
+    /// Whether each run panics once open (past the gate, when there is one).
+    pub panics: std::sync::atomic::AtomicBool,
 }
 
 #[async_trait]
@@ -147,6 +149,7 @@ impl RunLauncher for Launcher {
             gate.acquire().await.unwrap().forget();
         }
         self.going.fetch_sub(1, Ordering::SeqCst);
+        assert!(!self.panics.load(Ordering::SeqCst), "the launcher broke");
         match held(&self.failure).clone() {
             Some(error) => RunOutcome::Failed { error },
             None => RunOutcome::Done { text: "out".into() },

@@ -8,10 +8,11 @@
 //!   and has not listed its automations.
 //! - **At each tick** ([`Scheduler::upkeep`]): the removed runs' conversations still marked
 //!   are disposed of ([`Automations::clean_up`]), the engine closes the runs whose end it
-//!   could not write, the runs' ends the store could not record are written again (by run
+//!   could not write, the broken runs whose history could not be read are failed, the runs' ends the store could not record are written again (by run
 //!   id, without telling the plugin a second time), and the facts that hold a run back are
 //!   read again: when they changed (a grant, a provider, an agent file, a folder), every
-//!   plugin is told its states again ([`Automations::facts_changed`]).
+//!   plugin is told its states again ([`Automations::facts_changed`]), and so is each plugin
+//!   whose states could not be told before ([`Automations::take_untold`]).
 
 use crate::automation_scheduler::{FactSource, LONGEST_WAIT, Scheduler};
 use papote_core::automation::{AutomationRef, Automations, RunEnd, RunFacts};
@@ -106,6 +107,7 @@ impl Scheduler {
         };
         automations.clean_up().await;
         self.ports.upkeep.close_left().await;
+        self.fail_broken_again().await;
         self.end_again(&automations).await;
         self.read_facts_again(&automations).await;
     }
@@ -143,7 +145,10 @@ impl Scheduler {
         let moved = self.facts_moved.swap(false, Ordering::SeqCst);
         let now = self.ports.clock.now();
         let mut seen = self.facts_seen.lock().await;
-        let untold: Vec<_> = std::mem::take(&mut seen.untold).into_iter().collect();
+        // With those a run's start or end, an approval or a revoke could not tell.
+        let mut untold = std::mem::take(&mut seen.untold);
+        untold.extend(automations.take_untold());
+        let untold: Vec<_> = untold.into_iter().collect();
         let recent = seen
             .read_at
             .is_some_and(|at| (0..FACTS_EVERY_MS).contains(&now.0.saturating_sub(at.0)));

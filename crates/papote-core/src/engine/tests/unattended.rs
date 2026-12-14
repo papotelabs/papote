@@ -264,6 +264,25 @@ fn a_withheld_tool_asked_for_anyway_answers_an_error_and_no_card() {
 }
 
 #[test]
+fn a_withheld_tool_is_refused_to_request_tool_and_never_added() {
+    let mut w = world();
+    w.provider.push_tool_call(
+        "toolu_1",
+        "papote__request_tool",
+        super::request_tool::request("papote.call_agent"),
+    );
+    w.provider.push_text("Wrote it alone.");
+    let opened = open(&mut w);
+    run(&w, &opened);
+
+    assert_eq!(
+        result_of(&w, "toolu_1"),
+        (withheld_text("papote.call_agent"), true)
+    );
+    assert!(w.conversation().tool_changes.is_empty(), "nothing added");
+}
+
+#[test]
 fn an_outside_agent_asking_for_a_withheld_tool_gets_an_error_answer() {
     let w = cc();
     let listed = block_on(w.engine.conversation_snapshot(&w.conv)).unwrap();

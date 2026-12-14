@@ -107,8 +107,22 @@ pub(crate) struct Book {
     /// What the last look at each automation remembered.
     seen: HashMap<AutomationRef, Seen>,
     /// The schedules decided but not yet written (the store failed): they stand over the
-    /// store's until written, so a due time started or skipped is not taken again.
+    /// store's until written, so a due time started or skipped is not taken again. A revoke
+    /// leaves an empty one, so a schedule a look going on wrote after it stands for nothing.
     unsaved: HashMap<AutomationRef, AutomationSchedule>,
+    /// The due times a run's start set ([`Scheduler::count_from`]) when the store could not be
+    /// read: the next look at the automation takes them while the approval that launched the
+    /// run stands, so a run that waited for its place never brings the next one closer.
+    recount: HashMap<AutomationRef, Recount>,
+}
+
+/// A due time counted from a run's start, not yet taken into the schedule.
+#[derive(Debug, Clone)]
+struct Recount {
+    /// The approval the run was launched under.
+    approved: String,
+    /// The due time counted from its start.
+    next_due: Option<Timestamp>,
 }
 
 /// The scheduler. One per server; nothing runs before [`Scheduler::begin`] succeeded.
@@ -121,6 +135,9 @@ pub struct Scheduler {
     pub(crate) places: Mutex<Places>,
     /// The runs whose end the store could not record, written again on the timer.
     pub(crate) unended: Mutex<Unended>,
+    /// The automations whose broken run (its launcher panicked) could not be read to be
+    /// failed, tried again on the timer.
+    pub(crate) broken: Mutex<HashSet<AutomationRef>>,
     /// The facts last told to the plugins.
     pub(crate) facts_seen: tokio::sync::Mutex<FactsSeen>,
     /// Set when a grant, a provider or an agent may have changed: the next tick reads the
@@ -140,6 +157,7 @@ impl Scheduler {
             book: tokio::sync::Mutex::default(),
             places: Mutex::default(),
             unended: Mutex::default(),
+            broken: Mutex::default(),
             facts_seen: tokio::sync::Mutex::default(),
             facts_moved: AtomicBool::new(false),
             wake: Notify::new(),
@@ -233,8 +251,14 @@ impl Scheduler {
                 key: automation.key.clone(),
             };
             let stored = schedules.get(&at.key).copied().unwrap_or_default();
-            let kept = book.unsaved.get(&at).copied().unwrap_or(stored);
+            let mut kept = book.unsaved.get(&at).copied().unwrap_or(stored);
             let approved = approvals.get(&at.key) == Some(&automation.hash());
+            let recount = book.recount.remove(&at);
+            if let Some(recount) =
+                recount.filter(|r| approved && approvals.get(&at.key) == Some(&r.approved))
+            {
+                kept.next_due = recount.next_due;
+            }
             if !approved {
                 // Not running on this computer: nothing is due, and a later approval starts
                 // from then.
@@ -330,6 +354,7 @@ impl Scheduler {
         if !matches!(trigger, Trigger::Every { .. }) {
             return;
         }
+        let next_due = schedule::next_due(trigger, started, self.ports.zone.as_ref());
         let mut book = self.book.lock().await;
         let store = &self.ports.store;
         let (approvals, schedules) = match (
@@ -337,17 +362,25 @@ impl Scheduler {
             store.automation_schedules(&at.workspace, &at.plugin).await,
         ) {
             (Ok(approvals), Ok(schedules)) => (approvals, schedules),
-            _ => return,
+            (Err(e), _) | (_, Err(e)) => {
+                let (key, ws) = (&at.key, &at.workspace);
+                eprintln!(
+                    "papote-server: automations: the next due time of {key} in {ws} (taken at \
+                     the next look): {e}"
+                );
+                let approved = approved.to_owned();
+                book.recount
+                    .insert(at.clone(), Recount { approved, next_due });
+                return;
+            }
         };
+        book.recount.remove(at);
         if approvals.get(&at.key).map(String::as_str) != Some(approved) {
             return;
         }
         let stored = schedules.get(&at.key).copied().unwrap_or_default();
         let kept = book.unsaved.get(at).copied().unwrap_or(stored);
-        let next = AutomationSchedule {
-            next_due: schedule::next_due(trigger, started, self.ports.zone.as_ref()),
-            ..kept
-        };
+        let next = AutomationSchedule { next_due, ..kept };
         if next != stored {
             self.keep_in(&mut book, at, next).await;
         }
@@ -397,11 +430,17 @@ impl RunStarter for Scheduler {
         Some(self.ports.facts.facts(ws, plugin).await)
     }
 
-    /// Under the book's lock, so a look going on writes its schedule before, never after.
+    /// Under the book's lock, so a look going on writes its schedule before, never after. That
+    /// write may still restore what the revoke removed: the empty schedule left in its place
+    /// stands over it, so the next look drops it, or starts a new approval afresh.
     async fn revoked(&self, at: &AutomationRef) {
         let mut book = self.book.lock().await;
-        book.unsaved.remove(at);
+        book.unsaved
+            .insert(at.clone(), AutomationSchedule::default());
+        book.recount.remove(at);
         book.seen.remove(at);
+        drop(book);
+        self.wake.notify_one();
     }
 }
 

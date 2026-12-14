@@ -3,8 +3,8 @@
 //! `{ version: 1, text, run, writtenAt }`. `run` is the run that wrote it, or `null` for a
 //! hand-written text moved here when the note was made automated.
 //!
-//! - **Ignored by git:** `local/.gitignore` holds `*`, written when the folder is made and again
-//!   when it is missing before each write.
+//! - **Ignored by git:** `local/.gitignore` ends with `*`, written when the folder is made and
+//!   made so again before each write (written when missing, `*` added when it lacks it).
 //! - **Written** by this backend alone, pretty-printed, through a temporary file and a rename;
 //!   never a text over the limit, which is never cut either.
 //! - **Read as untrusted:** an unknown key, a wrong type or a text over the limit makes the file
@@ -51,6 +51,12 @@ pub enum Kept {
     Read(Output),
     /// It cannot be used: why, for the log.
     Unreadable(String),
+}
+
+/// Whether a `.gitignore` holding `text` ignores every file beside it: its last rule (comments
+/// and blank lines aside) is `*`, which no later `!` undoes.
+fn ignores_all(text: &str) -> bool {
+    text.lines().map(str::trim).rfind(|l| !l.is_empty() && !l.starts_with('#')) == Some("*")
 }
 
 /// "Too large: 40 KB, at most 32 KB" when `text` is over `max_kb`: such a text is not written.
@@ -171,14 +177,29 @@ impl Outputs {
         }
         let failed = |e: std::io::Error| format!("could not write .papote/dashboard/{DIR}/{name}: {e}");
         std::fs::create_dir_all(&self.dir).map_err(failed)?;
-        let ignore = self.dir.join(IGNORE);
-        if !ignore.exists() {
-            std::fs::write(&ignore, IGNORE_ALL).map_err(failed)?;
-        }
+        self.ignore_all()
+            .map_err(|e| format!("could not write .papote/dashboard/{DIR}/{IGNORE}: {e}"))?;
         let v = json!({ "version": FORMAT, "text": text, "run": run, "writtenAt": written_at });
         let mut file = serde_json::to_string_pretty(&v).unwrap_or_default();
         file.push('\n');
         replace(&self.dir, &name, &file).map_err(failed)
+    }
+
+    /// Makes `local/.gitignore` ignore everything: written when missing; when it is there and its
+    /// last rule is not `*` (empty, comments only, a rule of the person's or a `!` after it), `*`
+    /// is added at its end, what it held kept.
+    fn ignore_all(&self) -> std::io::Result<()> {
+        let ignore = self.dir.join(IGNORE);
+        let held = match std::fs::read_to_string(&ignore) {
+            Ok(held) => held,
+            Err(e) if e.kind() == ErrorKind::NotFound => return std::fs::write(&ignore, IGNORE_ALL),
+            Err(e) => return Err(e),
+        };
+        if ignores_all(&held) {
+            return Ok(());
+        }
+        let gap = if held.is_empty() || held.ends_with('\n') { "" } else { "\n" };
+        std::fs::write(&ignore, format!("{held}{gap}{IGNORE_ALL}"))
     }
 
     /// Deletes the output of `panel`; `false` when it had none.

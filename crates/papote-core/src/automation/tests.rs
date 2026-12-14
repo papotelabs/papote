@@ -77,6 +77,16 @@ fn a_prompt_is_1_to_4000_characters() {
 }
 
 #[test]
+fn a_key_a_view_could_not_act_on_is_refused() {
+    let key = |k: String| verdict(with(|e| e["key"] = json!(k)));
+    assert_eq!(key("k".repeat(MAX_KEY_UNITS)), "ok");
+    assert_eq!(key("k".repeat(MAX_KEY_UNITS + 1)), "key");
+    // Counted as a JavaScript string's length: one emoji is two units.
+    assert_eq!(key("😀".repeat(MAX_KEY_UNITS / 2)), "ok");
+    assert_eq!(key("😀".repeat(MAX_KEY_UNITS / 2 + 1)), "key");
+}
+
+#[test]
 fn a_trigger_out_of_range_or_unknown_is_named() {
     let trigger = |t: Value| verdict(with(|e| e["trigger"] = t));
     for ok in [
@@ -292,11 +302,23 @@ fn the_state_tells_the_run_going_on_the_last_one_ended_and_a_skip() {
                 "startedAt": 100, "endedAt": 150, "ok": false, "error": "Stopped",
                 "conversation": runs[1].conversation
             },
-            "nextDue": 900,
             "blocked": { "reason": "unknownAgent", "name": "assistant" },
             "skipped": 400
         })
     );
+    // The due time is told only for an approved automation that is not blocked.
+    let hash = a.hash();
+    let approved = |blocked: Option<AutomationBlocked>| {
+        AutomationState::of(&a, Some(&hash), &runs, Some(&schedule), blocked).next_due
+    };
+    assert_eq!(approved(None), Some(Timestamp(900)));
+    let gone = AutomationBlocked {
+        reason: AutomationBlockedReason::UnknownAgent,
+        name: Some("assistant".into()),
+    };
+    assert_eq!(approved(Some(gone)), None, "blocked: no due time");
+    let unapproved = AutomationState::of(&a, None, &runs, Some(&schedule), None);
+    assert_eq!(unapproved.next_due, None, "not approved: no due time");
     // A run started since the skip: the skip is no longer the last thing that happened.
     let later = [run(3, 500, None)];
     let state = AutomationState::of(&a, None, &later, Some(&schedule), None);

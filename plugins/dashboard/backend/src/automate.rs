@@ -1,8 +1,9 @@
 //! Automated notes, the backend's part (wiki: Automated notes): the core runs the agents and
 //! keeps the schedule and the approvals; this backend
 //! - **lists** every automated note of the file for it (`automation.sync`), at its start and
-//!   after every change to `dashboards.json` it makes or notices ([`Dashboard::sync`]), and at
-//!   each listing deletes the output files whose panel is gone or no longer automated;
+//!   after every change to `dashboards.json` it makes or notices ([`Dashboard::sync`]), again on
+//!   a timer while the core has not taken them all ([`RETRY`]), and at each listing deletes the
+//!   output files whose panel is gone or no longer automated;
 //! - **writes each run's output** when the core sends `automation.finished`
 //!   ([`Dashboard::finished`]), never `dashboards.json`, then tells the views `output { panel }`;
 //! - **relays** the core's `automation.changed` to the views as `automation { states }`, and
@@ -34,6 +35,15 @@ impl Automations for NoCore {
 /// The timer that lists the automations again shortly after a run's end showed the file changed.
 pub const RESYNC: &str = "automation.resync";
 const RESYNC_MS: u32 = 200;
+/// The timer that lists the automations again, with no view open, while the core has not taken
+/// them all (no grant yet, an agent not there yet): a note approved before is not left unlisted
+/// until someone opens the Dashboard.
+pub const RETRY: &str = "automation.retry";
+/// The first wait before that listing; it doubles at each try.
+const RETRY_FIRST_MS: u32 = 30_000;
+/// The most tries after one refusal; a view's refresh, a change of the file or a start of the
+/// backend lists again past them.
+const RETRY_TRIES: u32 = 5;
 /// The most one `outputs.read` answers, as JSON bytes: an answer line holds 4 MiB.
 const MAX_ANSWER: usize = 3 * 1024 * 1024 + 512 * 1024;
 
@@ -55,6 +65,10 @@ pub struct Synced {
     /// The settings that came with this message listed the automations: [`Dashboard::start`],
     /// called next for the message itself, keeps `sent_now`.
     carried: bool,
+    /// The tries of [`RETRY`] since the core last took the whole list.
+    retries: u32,
+    /// Whether [`RETRY`] is set.
+    retry_set: bool,
 }
 
 /// The panel ids of `key`, a list.
@@ -170,6 +184,39 @@ impl Dashboard {
                 self.synced.error = Some(why);
                 self.synced.refused.clear();
             }
+        }
+        if self.synced.error.is_some() || !self.synced.refused.is_empty() {
+            self.set_retry(out);
+        } else {
+            self.synced.retries = 0;
+            self.stop_retry(out);
+        }
+    }
+
+    /// Sets [`RETRY`] for the next try, each waiting twice the last; none past [`RETRY_TRIES`].
+    fn set_retry(&mut self, out: &mut Outbox) {
+        self.stop_retry(out);
+        if self.synced.retries >= RETRY_TRIES {
+            return;
+        }
+        let wait = RETRY_FIRST_MS.saturating_mul(1 << self.synced.retries);
+        self.synced.retries += 1;
+        out.every(RETRY, wait);
+        self.synced.retry_set = true;
+    }
+
+    fn stop_retry(&mut self, out: &mut Outbox) {
+        if std::mem::take(&mut self.synced.retry_set) {
+            out.stop_timer(RETRY);
+        }
+    }
+
+    /// The tick of [`RETRY`]: the list again, though the file did not change, while the core
+    /// has not taken it all; a listing that is refused again sets the next try.
+    pub(crate) fn retry(&mut self, out: &mut Outbox) {
+        self.stop_retry(out);
+        if self.synced.error.is_some() || !self.synced.refused.is_empty() {
+            self.list_again(out);
         }
     }
 

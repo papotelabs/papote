@@ -7,7 +7,7 @@
 //! read (when it gave one), apply, write, then tell every running view `changed { version }`
 //! through the [`Outbox`], which the component sends after each answer.
 
-use crate::automate::{Automations, RESYNC, Synced};
+use crate::automate::{Automations, RESYNC, RETRY, Synced};
 use crate::model::{self, Book, automation};
 use crate::ops::{self, Limits};
 use crate::outputs::{self, Outputs};
@@ -365,6 +365,8 @@ impl Plugin for Dashboard {
         self.start(out);
         if id == RESYNC {
             self.resync(out);
+        } else if id == RETRY {
+            self.retry(out);
         }
     }
 

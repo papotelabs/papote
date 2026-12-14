@@ -273,18 +273,32 @@ impl Scheduler {
     }
 
     /// A run that broke (its launcher panicked) may be left recorded as going, which would
-    /// hold its automation back until the next start: it is failed now.
+    /// hold its automation back until the next start: it is failed now. A history that cannot
+    /// be read keeps `at` for the timer to try again ([`Scheduler::fail_broken_again`]); an end
+    /// that cannot be written is written again as any run's ([`Scheduler::end_later`]). While
+    /// that run stays open, the store admits no other run of `at`.
     async fn fail_left_open(&self, at: &AutomationRef) {
         let store = &self.ports.store;
-        let runs = store.automation_runs(at).await.unwrap_or_default();
+        let runs = match store.automation_runs(at).await {
+            Ok(runs) => runs,
+            Err(e) => {
+                let (key, ws) = (&at.key, &at.workspace);
+                eprintln!(
+                    "papote-server: automations: the broken run of {key} in {ws} (tried again): {e}"
+                );
+                held(&self.broken).insert(at.clone());
+                return;
+            }
+        };
         for run in runs.iter().filter(|run| run.end.is_none()) {
             let end = RunEnd {
                 at: self.ports.clock.now(),
                 ok: false,
                 error: Some("The run ended unexpectedly".to_owned()),
             };
-            if let Err(e) = store.end_automation_run(&run.run, end).await {
+            if let Err(e) = store.end_automation_run(&run.run, end.clone()).await {
                 eprintln!("papote-server: automations: a broken run could not be ended: {e}");
+                self.end_later(at, &run.run, end);
             }
         }
         if let Some(automations) = self.ports.automations.upgrade() {
@@ -292,6 +306,17 @@ impl Scheduler {
             automations
                 .notify_changed(&at.workspace, &at.plugin, changed)
                 .await;
+        }
+    }
+
+    /// [`Scheduler::fail_left_open`] again for each automation whose broken run could not be
+    /// read; those still unreadable are kept for the next tick.
+    pub(crate) async fn fail_broken_again(&self) {
+        let broken: Vec<AutomationRef> = std::mem::take(&mut *held(&self.broken))
+            .into_iter()
+            .collect();
+        for at in broken {
+            self.fail_left_open(&at).await;
         }
     }
 }

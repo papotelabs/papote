@@ -172,6 +172,12 @@ fn a_runs_output_is_written_beside_the_file_which_is_never_written() {
         json!({ "written": true })
     );
     assert_eq!(names(&local), [".gitignore", "p_n.json"]);
+    // One that does not end with `*` (empty, comments only, a `!` after it) gets it added.
+    for (held, made) in [("", "*\n"), ("# mine\n", "# mine\n*\n"), ("*\n!p_n.json", "*\n!p_n.json\n*\n"), ("*\n", "*\n")] {
+        std::fs::write(local.join(IGNORE), held).unwrap();
+        call(&mut p, "automation.finished", finished("p_n", "r_2", "Second"));
+        assert_eq!(std::fs::read_to_string(local.join(IGNORE)).unwrap(), made, "{held:?}");
+    }
 
     // An empty answer and a failed run write nothing; the note keeps its text.
     for (run, error) in [

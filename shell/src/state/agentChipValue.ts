@@ -12,6 +12,7 @@ import type { Tier } from "@bindings/Tier";
 import type { TiersView } from "@bindings/TiersView";
 import { agentChipValueOf, type AgentChipValue } from "@papote/plugin";
 import { ASSISTANT, applyPatch, defaults, fromResolved, modelOf, type Pame } from "./pame";
+import { TIERS } from "./tiers";
 
 export { agentChipValueOf, type AgentChipValue };
 
@@ -45,7 +46,15 @@ export function chipBase(agent: string, rows: AgentRows, options: ChoiceOptions 
  */
 export type TierMaps = { status: "loading" } | { status: "ready"; view: TiersView } | { status: "none" };
 
-/** The agent file's tier and the tiers' models, which a value naming a provider alone is shown with. */
+/** The tier a value's `model` names (`balanced`), which a run maps on its provider; null for a model (or none). */
+export function valueTier(model: string | undefined): Tier | null {
+  return TIERS.find((t) => t === model) ?? null;
+}
+
+/**
+ * The agent file's tier and the tiers' models, which a value naming a provider alone, or a tier as
+ * its model, is shown with.
+ */
 export interface FileTier {
   /** The tier the agent's file asks for (Settings › Agents' row); null: none, or not known. */
   asked: Tier | null;
@@ -80,19 +89,34 @@ export function tierModel(view: TiersView, options: ChoiceOptions | null, provid
 }
 
 /**
+ * The model shown for a value's `model` on `provider`: a model as it is; a tier as the model it maps
+ * to there, as a run maps it (`open_unattended`), else the tier's own name: while the mappings are
+ * read (the chip stays drawn, its panel open, after the person picks a tier), when no model is
+ * mapped there (the run then fails on it) or the mappings could not be read.
+ */
+function modelShown(model: string, provider: string, options: ChoiceOptions | null, maps: TierMaps): string {
+  const tier = valueTier(model);
+  if (tier === null || maps.status !== "ready") return model;
+  return tierModel(maps.view, options, provider, tier) ?? model;
+}
+
+/**
  * The four values the chip shows: the value's own, and `base`'s for those it leaves out. A provider
  * without a model shows what a run resolves, as the backend does (`resolve_new`): `base`'s model
  * on `base`'s provider; on another, the model the agent file's tier maps to there, else `base`'s
- * model when that provider offers it, else its default one. The value keeps no model for it.
- * Never an approval level: the chip of a form has no Approval entry. Null while a value that needs
- * `base`, or the tiers' models, waits for it.
+ * model when that provider offers it, else its default one. The value keeps no model for it. A
+ * tier named as the value's model shows the model it maps to on the provider shown; the value
+ * keeps the tier. Never an approval level: the chip of a form has no Approval entry. Null while a
+ * value that needs `base`, or the file tier's models, waits for it.
  */
 export function shownPame(value: AgentChipValue, base: Pame | null, options: ChoiceOptions | null, tier: FileTier = NO_TIER): Pame | null {
   const { agent, provider, model } = value;
-  if (provider !== undefined && model !== undefined) return { agent, provider, model, effort: value.effort ?? base?.effort ?? null };
+  if (provider !== undefined && model !== undefined) {
+    return { agent, provider, model: modelShown(model, provider, options, tier.maps), effort: value.effort ?? base?.effort ?? null };
+  }
   if (base === null) return null;
   const start: Pame = { agent, provider: base.provider, model: base.model, effort: value.effort ?? base.effort };
-  if (provider === undefined) return model === undefined ? start : { ...start, model };
+  if (provider === undefined) return model === undefined ? start : { ...start, model: modelShown(model, base.provider, options, tier.maps) };
   if (provider !== base.provider && tier.asked !== null) {
     if (tier.maps.status === "loading") return null;
     const mapped = tier.maps.status === "ready" ? tierModel(tier.maps.view, options, provider, tier.asked) : null;

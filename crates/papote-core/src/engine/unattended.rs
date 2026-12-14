@@ -215,7 +215,7 @@ impl Engine {
     pub async fn run_unattended(&self, opened: &OpenedRun) -> RunOutcome {
         let early = match self.unattended_failure(&opened.run) {
             Some(failure) => Some(failure),
-            None => self.budget_reached(&opened.conversation).await,
+            None => self.budget_reached(&opened.run).await,
         };
         match early {
             Some(error) => self.note_unattended_failure(&opened.run, error),
@@ -279,11 +279,12 @@ impl Engine {
         }
     }
 
-    /// `Monthly budget reached` when the run's workspace is past its budget.
-    async fn budget_reached(&self, conversation: &ConversationId) -> Option<String> {
-        let conv = self.ports.store.conversation(conversation).await.ok()??;
-        let workspace = conv.workspace.as_ref()?;
-        let reached = self.unattended.budget.reached(workspace).await;
+    /// `Monthly budget reached` when the run's workspace is past its budget. The workspace is
+    /// the one the run went on in, held in memory: no failed read can skip the check. A run
+    /// no longer going (purged meanwhile) is not driven anyway.
+    async fn budget_reached(&self, run: &RunId) -> Option<String> {
+        let workspace = self.going().get(run).map(|g| g.workspace.clone())?;
+        let reached = self.unattended.budget.reached(&workspace).await;
         reached.then(|| MONTHLY_BUDGET_REACHED.to_owned())
     }
 
@@ -300,6 +301,17 @@ impl Engine {
         let _hold = self.hold(&opened.conversation)?;
         let conv = self.conversation(&opened.conversation).await?;
         self.end_stopped(turn, conv).await
+    }
+
+    /// A run whose driver went away before [`Engine::run_unattended`] returned (its task
+    /// panicked): it goes on no more, so it holds its workspace back no more, and its turn,
+    /// when still open, is ended by [`Engine::close_unattended_left`], tried again until it is.
+    /// Nothing for a run that returned or was purged. Synchronous, for a drop guard.
+    pub fn abandon_unattended(&self, opened: &OpenedRun) {
+        if self.leave_going(&opened.run).is_some() {
+            self.unclosed()
+                .insert(opened.run.clone(), opened.conversation.clone());
+        }
     }
 
     /// Ends, as a stop does, the turns of runs whose end could not be written when they

@@ -9,7 +9,7 @@ import type { Tier } from "@bindings/Tier";
 import type { TierRow } from "@bindings/TierRow";
 import type { TiersView } from "@bindings/TiersView";
 import { describe, expect, it } from "vitest";
-import { UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, fileTier, shownPame, tierModel, type AgentRows, type FileTier } from "../src/state/agentChipValue";
+import { UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, fileTier, shownPame, tierModel, valueTier, type AgentRows, type FileTier } from "../src/state/agentChipValue";
 import type { Pame } from "../src/state/pame";
 
 const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true });
@@ -96,6 +96,20 @@ describe("what the chip shows", () => {
       const gone: TiersView = { providers: [{ provider: "ollama", label: "Ollama", noneMapped: false, tiers: [tierRow("fast", "gone-model")] }] };
       expect(tierModel(gone, OPTIONS, "ollama", "fast")).toBeNull();
       expect(shownPame({ agent: "assistant", provider: "ollama" }, { ...BASE, model: "balanced" }, OPTIONS, { asked: "fast", maps: { status: "none" } })).toEqual({ ...BASE, provider: "ollama", model: "balanced" });
+    });
+
+    it("shows the model a tier named as the value's model maps to, on the value's provider or the default's, as a run maps it", () => {
+      const none: FileTier = { asked: null, maps: ready };
+      expect(valueTier("balanced")).toBe("balanced");
+      expect(valueTier("qwen")).toBeNull();
+      expect(shownPame({ agent: "assistant", provider: "ollama", model: "fast" }, BASE, OPTIONS, none)).toEqual({ ...BASE, provider: "ollama", model: "qwen" });
+      expect(shownPame({ agent: "assistant", model: "fast" }, BASE, OPTIONS, none)).toEqual({ ...BASE, model: "haiku" });
+      // The tier's own name while the mappings are read, and with none mapped there, as the value keeps it.
+      const value = { agent: "assistant", provider: "ollama", model: "fast" };
+      expect(shownPame(value, BASE, OPTIONS, { asked: null, maps: { status: "loading" } })).toEqual({ ...BASE, provider: "ollama", model: "fast" });
+      const unmapped: TiersView = { providers: [{ provider: "ollama", label: "Ollama", noneMapped: true, tiers: [tierRow("fast", null)] }] };
+      expect(shownPame(value, BASE, OPTIONS, { asked: null, maps: { status: "ready", view: unmapped } })).toEqual({ ...BASE, provider: "ollama", model: "fast" });
+      expect(value.model).toBe("fast");
     });
 
     it("waits for the tiers while they are read, and leaves the value without a model", () => {

@@ -1,7 +1,9 @@
 //! Reading a plugin's list of automations as untrusted (it comes from a file a clone brings):
 //! each entry is checked alone, so a bad one is refused with its reason and the others stand.
 
-use super::{Automation, MAX_AUTOMATIONS, MAX_EVERY_HOURS, MAX_PROMPT_CHARS, Trigger};
+use super::{
+    Automation, MAX_AUTOMATIONS, MAX_EVERY_HOURS, MAX_KEY_UNITS, MAX_PROMPT_CHARS, Trigger,
+};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -12,8 +14,8 @@ pub enum AutomationRefusal {
     /// Not an automation: a missing field, a wrong type, an unknown effort.
     #[error("not an automation: {0}")]
     Malformed(String),
-    /// The key is empty, or another entry of the list has it.
-    #[error("the key {0:?} is empty or listed twice")]
+    /// The key is empty, over [`MAX_KEY_UNITS`], or another entry of the list has it.
+    #[error("the key {0:?} is empty, over 200 characters, or listed twice")]
     Key(String),
     /// The prompt is blank or over [`MAX_PROMPT_CHARS`] characters.
     #[error("the prompt has {0} characters: 1 to 4,000 are allowed")]
@@ -118,7 +120,8 @@ pub fn check_list(
         .map(|entry| {
             let automation = read(entry)?;
             automation.check(known_agent)?;
-            if automation.key.is_empty() || keys.contains(&automation.key) {
+            let too_long = automation.key.encode_utf16().count() > MAX_KEY_UNITS;
+            if automation.key.is_empty() || too_long || keys.contains(&automation.key) {
                 return Err(AutomationRefusal::Key(automation.key));
             }
             if keys.len() >= MAX_AUTOMATIONS {

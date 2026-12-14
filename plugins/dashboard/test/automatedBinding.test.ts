@@ -129,6 +129,45 @@ describe("late answers", () => {
     expect(shell.all("ui-text-area", { label: "Text, in Markdown" })).toHaveLength(1);
   });
 
+  it("an answer older than an automation event does not undo it", async () => {
+    const b = new FakeBackend([dash([note()])]);
+    const running = { startedAt: Date.now(), conversation: "c_run1" };
+    b.states.p_n = { key: "p_n", approved: true, hash: hashOf(AUTO), running };
+    // The page's read of the states is answered as the core held them when asked, but late.
+    const handlers = b.handlers();
+    const read = handlers["automation.state"];
+    if (!read) throw new Error("no automation.state");
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    handlers["automation.state"] = async (a) => {
+      const answer = read(a);
+      await held;
+      return answer;
+    };
+    backend = b;
+    shell = new FakeShell(handlers);
+    b.emit = (name, data) => shell.viewEvent(name, data);
+    shell.install();
+    vi.resetModules();
+    await import("../views/dashboard.ts");
+    shell.holdCalls(true);
+    shell.init();
+    await shell.settle();
+    // The run ended meanwhile, and the event saying so came first.
+    const last = { startedAt: running.startedAt, endedAt: running.startedAt + 60_000, ok: true, conversation: "c_run1" };
+    shell.viewEvent("automation", { states: [{ key: "p_n", approved: true, hash: hashOf(AUTO), last }] });
+    await shell.settle();
+    release();
+    await shell.settle();
+    shell.holdCalls(false);
+    expect(shell.refused).toEqual([]);
+    expect(cell()).not.toContain("Running since");
+    expect(cell()).toContain("Open the last run");
+    expect(button("Run now").props.disabled).toBe(false);
+  });
+
   it("a dashboard no longer shown stops following its notes' states and outputs", async () => {
     const b = new FakeBackend([dash([note()]), dash([note("p_o", { text: "Other" })], "d_2")]);
     b.states.p_n = { key: "p_n", approved: true, hash: hashOf(AUTO) };

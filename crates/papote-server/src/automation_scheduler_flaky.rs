@@ -22,6 +22,10 @@ pub(super) enum Op {
     End,
     /// `set_automation_schedule`.
     Schedule,
+    /// `automation_runs`.
+    Runs,
+    /// `automation_approvals`.
+    Approvals,
 }
 
 /// The store in memory (`inner`, which the test reads), failing the next calls of an [`Op`].
@@ -60,6 +64,7 @@ impl AutomationStore for Flaky {
         workspace: &WorkspaceSlug,
         plugin: &PluginId,
     ) -> Result<BTreeMap<String, String>, StoreError> {
+        self.this_call(Op::Approvals)?;
         self.inner.automation_approvals(workspace, plugin).await
     }
 
@@ -98,6 +103,7 @@ impl AutomationStore for Flaky {
         &self,
         automation: &AutomationRef,
     ) -> Result<Vec<AutomationRun>, StoreError> {
+        self.this_call(Op::Runs)?;
         self.inner.automation_runs(automation).await
     }
 

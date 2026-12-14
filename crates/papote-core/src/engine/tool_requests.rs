@@ -17,6 +17,7 @@ use super::Engine;
 use super::drive::Run;
 use super::tool_list::ToolStanding;
 use super::tools::{ToolStep, unknown};
+use crate::automation::unattended::{withheld, withheld_text};
 use crate::card::CardBody;
 use crate::confirm;
 use crate::conversation_tools::{ToolAction, ToolChange, ToolChanger, ToolScope, standing_removal};
@@ -89,6 +90,11 @@ impl Engine {
     /// agent will never be listed that it has it.
     async fn judge_tool_request(&self, run: &Run, request: &ToolRequest) -> Result<Judged, String> {
         let tool = request.tool.as_str();
+        // Withheld from an unattended run whatever is added: an add would promise a tool its
+        // next step still lacks.
+        if run.turn.unattended && withheld(tool) {
+            return Err(withheld_text(tool));
+        }
         let named = |t: &ToolSpec| dotted_name(&t.name) == tool;
         let (offered, rest) = self.tools_split(run).await;
         if offered.iter().any(named) {

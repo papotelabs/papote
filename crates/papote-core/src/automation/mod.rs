@@ -49,6 +49,10 @@ use ts_rs::TS;
 
 /// The longest prompt of an automation, in characters.
 pub const MAX_PROMPT_CHARS: usize = 4_000;
+/// The longest key of an automation, in UTF-16 units: what a view's `approveAutomation`,
+/// `runAutomation` and `revokeAutomation` accept (`AUTOMATION_KEY_MAX` of `@papote/plugin`,
+/// a JavaScript string's length), so every key listed can be acted on.
+pub const MAX_KEY_UNITS: usize = 200;
 /// The most automations one plugin lists in one workspace.
 pub const MAX_AUTOMATIONS: usize = 100;
 /// The longest period of [`Trigger::Every`], in hours (a week).
@@ -198,13 +202,19 @@ impl AutomationState {
             })
         });
         let newest_start = runs.iter().map(|r| r.started_at).max();
+        let approved = approved_hash == Some(hash.as_str());
+        // The scheduler keeps a blocked automation's due time to try it again then; it is not
+        // when it runs, so it is not told.
+        let next_due = schedule
+            .and_then(|s| s.next_due)
+            .filter(|_| approved && blocked.is_none());
         Self {
             key: automation.key.clone(),
-            approved: approved_hash == Some(hash.as_str()),
+            approved,
             hash,
             running,
             last,
-            next_due: schedule.and_then(|s| s.next_due),
+            next_due,
             blocked,
             skipped: schedule
                 .and_then(|s| s.last_skipped)

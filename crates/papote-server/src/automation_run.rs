@@ -67,6 +67,23 @@ impl Drop for Leave<'_> {
     }
 }
 
+/// Hands the engine a run whose launch was dropped before it returned (its task panicked),
+/// so the run holds its workspace back no more and its turn is closed later
+/// ([`Engine::abandon_unattended`]). Disarmed once the launch is over.
+struct Abandon<'a> {
+    engine: &'a Engine,
+    run: &'a OpenedRun,
+    armed: bool,
+}
+
+impl Drop for Abandon<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            self.engine.abandon_unattended(self.run);
+        }
+    }
+}
+
 fn failed(error: impl Into<String>) -> RunOutcome {
     RunOutcome::Failed {
         error: error.into(),
@@ -147,6 +164,11 @@ impl RunLauncher for EngineRuns {
             at,
             _ended: ended,
         };
+        let mut abandon = Abandon {
+            engine: &engine,
+            run: &run,
+            armed: true,
+        };
         if !opened.opened(run.clone()).await {
             // Not recorded: nothing of it is kept, and no model is called. A conversation
             // that could not be removed now is marked, for the cleanup to try again.
@@ -157,7 +179,9 @@ impl RunLauncher for EngineRuns {
             }
             return failed("the run could not be recorded as started");
         }
-        engine.run_unattended(&run).await
+        let outcome = engine.run_unattended(&run).await;
+        abandon.armed = false;
+        outcome
     }
 }
 

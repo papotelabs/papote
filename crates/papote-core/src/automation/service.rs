@@ -29,7 +29,7 @@ use super::{
 use crate::ids::WorkspaceSlug;
 use crate::plugin::names::PluginId;
 use serde_json::{Value, json};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, RwLock};
 
 #[path = "service_requests.rs"]
@@ -58,6 +58,10 @@ pub struct Automations {
     stopper: RwLock<Arc<dyn RunStopper>>,
     /// The valid entries of each plugin's last `automation.sync`, in its order.
     listed: Mutex<HashMap<(WorkspaceSlug, PluginId), Vec<Automation>>>,
+    /// The plugins whose `automation.changed` could not be sent, their states unreadable:
+    /// kept until [`Automations::take_untold`] hands them to the scheduler, which tells them
+    /// again until it can.
+    untold: Mutex<HashSet<(WorkspaceSlug, PluginId)>>,
 }
 
 impl Automations {
@@ -76,6 +80,7 @@ impl Automations {
             starter: RwLock::new(Arc::new(NoRunStarter)),
             stopper: RwLock::new(Arc::new(NoRunStopper)),
             listed: Mutex::default(),
+            untold: Mutex::default(),
         }
     }
 
@@ -385,19 +390,19 @@ impl Automations {
 
     /// Sends the plugin `automation.changed` with the states of `keys` now: call it after
     /// each change of them (a run recorded as started or ended, a schedule moved). Keys no
-    /// longer listed have no state; nothing is sent when none is left.
+    /// longer listed have no state; nothing is sent when none is left. States that cannot be
+    /// read keep the plugin for a later telling of all of them ([`Automations::take_untold`]).
     pub async fn notify_changed(&self, ws: &WorkspaceSlug, plugin: &PluginId, keys: &[String]) {
         match self.states(ws, plugin, Some(keys)).await {
             Ok(states) if !states.is_empty() => self.tell(ws, plugin, &states),
             Ok(_) => {}
-            Err(e) => {
-                eprintln!("papote-core: automation.changed of {plugin} in {ws} not sent: {e}")
-            }
+            Err(e) => self.keep_untold(ws, plugin, &e),
         }
     }
 
     /// Sends the plugin the state of `at` now, and of each other automation of its plugin
-    /// whose state is not what `before` holds.
+    /// whose state is not what `before` holds; kept for later as [`Automations::notify_changed`]
+    /// does when they cannot be read.
     async fn tell_since(&self, at: &AutomationRef, before: &[AutomationState]) {
         let (ws, plugin) = (&at.workspace, &at.plugin);
         match self.states(ws, plugin, None).await {
@@ -410,9 +415,7 @@ impl Automations {
                     self.tell(ws, plugin, &changed);
                 }
             }
-            Err(e) => {
-                eprintln!("papote-core: automation.changed of {plugin} in {ws} not sent: {e}")
-            }
+            Err(e) => self.keep_untold(ws, plugin, &e),
         }
     }
 

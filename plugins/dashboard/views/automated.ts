@@ -172,9 +172,10 @@ export class AutomatedBody {
       await this.changed(key);
       return;
     }
+    const since = this.host.local.mark();
     try {
       const done = what === "run" ? await runAutomation(key, hash) : await approveAutomation(key, hash);
-      this.host.local.put(done.state);
+      this.host.local.put(done.state, since);
       this.say("started" in done && !done.started ? w.t("alreadyRunning") : null);
     } catch (e) {
       const code = e instanceof CallError ? e.code : "";

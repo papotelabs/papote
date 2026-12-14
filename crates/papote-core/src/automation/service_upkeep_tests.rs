@@ -9,6 +9,7 @@ tests! {
     finished_is_written_or_says_why_not => finished,
     a_history_that_cannot_be_read_starts_nothing_and_the_approval_is_told => unreadable_history,
     approving_one_tells_another_whose_due_time_the_review_moved => review_moves_another,
+    states_that_could_not_be_told_are_kept_for_a_later_telling => untold_kept,
     an_entry_whose_key_cannot_be_read_removes_nothing => unnamed_entry,
     a_revoke_that_comes_first_refuses_the_runs_admission => revoke_wins,
     a_conversation_not_disposed_of_is_tried_again => cleanup_retried,
@@ -100,9 +101,34 @@ async fn unreadable_history() {
     assert_eq!(last["states"][0]["approved"], true);
 }
 
+async fn untold_kept() {
+    let s = setup();
+    s.sync(json!([entry("a", "One")])).await;
+    let told = s.changes();
+    // A run's end whose states cannot be read: nothing is sent, the plugin is kept.
+    s.store.fail_runs_read_after(0);
+    let keys = ["a".to_owned()];
+    s.automations.notify_changed(&s.ws, &s.plugin, &keys).await;
+    assert_eq!(s.changes(), told);
+    let untold = s.automations.take_untold();
+    assert_eq!(untold, [(s.ws.clone(), s.plugin.clone())]);
+    assert!(s.automations.take_untold().is_empty(), "handed over once");
+    // Told later, with all of its states.
+    assert!(s.automations.tell_states(&untold).await.is_empty());
+    assert_eq!(s.changes(), told + 1);
+    // An approval whose states cannot be read after it is kept the same way.
+    let hash = s.state("a").await.hash;
+    s.store.fail_runs_read_after(1);
+    assert!(s.automations.approve(&s.at("a"), &hash).await.is_ok());
+    assert_eq!(s.automations.take_untold().len(), 1);
+}
+
 async fn review_moves_another() {
     let s = setup();
     s.sync(json!([entry("a", "One"), entry("b", "Two")])).await;
+    // `b` approved, so its due time is told.
+    let b = s.state("b").await.hash;
+    assert!(s.automations.approve(&s.at("b"), &b).await.is_ok());
     *held(&s.world.review_moves) = Some((s.store.clone(), s.at("b")));
     let hash = s.state("a").await.hash;
     let told = s.changes();

@@ -1,6 +1,7 @@
 //! The Papote sidecar: one WebSocket on 127.0.0.1 speaking JSON-RPC 2.0, wiring the SQLite
 //! store and a provider to the core. The binary (`main.rs`) only reads its arguments and token.
 
+mod accept_pause;
 mod activity_rpc;
 mod activity_writer;
 mod agent_files;
@@ -112,6 +113,7 @@ mod workspace_methods;
 /// This build's version, as `hello`, an export and a plugin's `papote` range read it.
 pub(crate) const PAPOTE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+use accept_pause::AcceptPause;
 use activity_writer::ActivityWriter;
 use auth::{Gate, Token};
 use hub::Hub;
@@ -134,7 +136,6 @@ use papote_plugin_host::{BrowserLink, Catalog, ClaudeSource, Host, Sandbox, Secr
 use provider_admin::ProviderAdmin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 pub use stores::Stores;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -462,42 +463,4 @@ pub fn serve(
             }
         }
     }))
-}
-
-/// How long to wait after a failed `accept`: 10 ms, doubling up to a second while it keeps
-/// failing, back to 10 ms after one succeeds.
-#[derive(Debug, Default)]
-struct AcceptPause {
-    failures: u32,
-}
-
-impl AcceptPause {
-    const FIRST: Duration = Duration::from_millis(10);
-    const LONGEST: Duration = Duration::from_secs(1);
-
-    fn next(&mut self) -> Duration {
-        let wait = Self::FIRST
-            .saturating_mul(1 << self.failures.min(16))
-            .min(Self::LONGEST);
-        self.failures = self.failures.saturating_add(1);
-        wait
-    }
-
-    fn reset(&mut self) {
-        self.failures = 0;
-    }
-}
-
-#[cfg(test)]
-mod accept_tests {
-    use super::*;
-
-    #[test]
-    fn the_pause_after_failed_accepts_grows_to_a_second_and_resets() {
-        let mut pause = AcceptPause::default();
-        let waits: Vec<u128> = (0..9).map(|_| pause.next().as_millis()).collect();
-        assert_eq!(waits, [10, 20, 40, 80, 160, 320, 640, 1000, 1000]);
-        pause.reset();
-        assert_eq!(pause.next(), Duration::from_millis(10));
-    }
 }

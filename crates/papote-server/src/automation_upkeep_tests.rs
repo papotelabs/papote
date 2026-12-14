@@ -286,3 +286,106 @@ async fn a_run_counts_its_next_due_time_only_under_the_approval_that_launched_it
     let next = Timestamp(started.0 + HOUR);
     assert_eq!(world.schedule("a").await.next_due, Some(next));
 }
+
+#[tokio::test]
+async fn a_due_time_counted_from_a_start_that_could_not_read_the_store_is_taken_at_the_next_look() {
+    let world = World::new();
+    let papote = world.start();
+    papote.sync(&[every("a", 1)]).await;
+    papote.approve("a").await;
+    let at = world.at("a");
+    let automation = papote.automations.listed(&at).unwrap();
+    let before = world.schedule("a").await;
+    let started = Timestamp(world.now().0 + HOUR / 2);
+    world.flaky.fail(Op::Approvals, 1);
+    let (trigger, hash) = (&automation.trigger, automation.hash());
+    papote
+        .scheduler
+        .count_from(&at, trigger, &hash, started)
+        .await;
+    assert_eq!(world.schedule("a").await, before, "not written yet");
+    // The next look takes it, so the first due time is not run early.
+    papote.tick().await;
+    let next = Timestamp(started.0 + HOUR);
+    assert_eq!(world.schedule("a").await.next_due, Some(next));
+    world.pass(HOUR);
+    papote.tick().await;
+    assert!(
+        world.launcher.launched().is_empty(),
+        "not due before {next:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_schedule_a_look_wrote_after_a_revoke_is_not_kept_by_a_new_approval() {
+    let world = World::new();
+    let papote = world.start();
+    papote.sync(&[every("a", 1)]).await;
+    papote.approve("a").await;
+    let stale = world.schedule("a").await;
+    assert!(stale.next_due.is_some());
+    // Turned off; a look going on writes the schedule it computed before, after the revoke.
+    papote.automations.revoke(&world.at("a")).await.unwrap();
+    world
+        .store
+        .set_automation_schedule(&world.at("a"), stale)
+        .await
+        .unwrap();
+    // Approved again half an hour later: it counts from the new approval.
+    world.pass(HOUR / 2);
+    papote.approve("a").await;
+    let next = Timestamp(world.now().0 + HOUR);
+    assert_eq!(world.schedule("a").await.next_due, Some(next));
+    // Not approved again: the next look drops what the look wrote.
+    papote.automations.revoke(&world.at("a")).await.unwrap();
+    world
+        .store
+        .set_automation_schedule(&world.at("a"), stale)
+        .await
+        .unwrap();
+    papote.tick().await;
+    assert_eq!(world.schedule("a").await.next_due, None);
+}
+
+#[tokio::test]
+async fn a_broken_run_whose_history_could_not_be_read_is_failed_at_the_next_tick() {
+    let world = World::new();
+    let gate = world.launcher.hold_runs();
+    world.launcher.panics.store(true, Ordering::SeqCst);
+    let papote = world.start();
+    papote.sync(&[manual("a")]).await;
+    papote.approve("a").await;
+    assert!(papote.run_now("a").await.unwrap());
+    // The launcher breaks, and the history cannot be read then: the run stays open.
+    world.flaky.fail(Op::Runs, 1);
+    gate.add_permits(1);
+    settle().await;
+    assert!(world.runs("a").await[0].end.is_none());
+    papote.tick().await;
+    let end = world.runs("a").await[0].end.clone().unwrap();
+    assert_eq!(end.error.as_deref(), Some("The run ended unexpectedly"));
+    // Nothing holds it back now.
+    world.launcher.panics.store(false, Ordering::SeqCst);
+    gate.add_permits(1);
+    assert!(papote.run_now("a").await.unwrap());
+}
+
+#[tokio::test]
+async fn a_broken_runs_end_the_store_could_not_write_is_written_again() {
+    let world = World::new();
+    world.launcher.panics.store(true, Ordering::SeqCst);
+    let papote = world.start();
+    papote.sync(&[manual("a")]).await;
+    papote.approve("a").await;
+    world.flaky.fail(Op::End, 1);
+    assert!(papote.run_now("a").await.unwrap());
+    settle().await;
+    assert!(world.runs("a").await[0].end.is_none());
+    papote.tick().await;
+    let end = world.runs("a").await[0].end.clone().unwrap();
+    assert!(!end.ok);
+    assert!(
+        held(&world.plugin.finished).is_empty(),
+        "no output was sent"
+    );
+}

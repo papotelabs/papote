@@ -1,6 +1,7 @@
 // The bridge of `ui-agent-chip` (wiki: Automated notes › The panel): the shell's own agent chip
 // (ui/dock/AgentChip.tsx) in a view's form, with the workspace's agents, providers, models and
-// tiers (state/choices.ts), under the field's label. It is given no approval level and no
+// tiers (state/choices.ts), under the field's label; the agents' defaults follow the workspace's,
+// as Settings › Agents does. It is given no approval level and no
 // conversation, so its panel has no Approval entry, no Tools entry and no cache note. The view's
 // value is read as untrusted (state/agentChipValue.ts): one that does not read is refused with
 // `bad-prop` and the chip shows the Assistant. A choice is shown at once and sent as `change`.
@@ -8,8 +9,10 @@
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { textOf } from "../../plugins/components";
-import { BAD_VALUE, UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, fileTier, shownPame, type AgentRows, type TierMaps } from "../../state/agentChipValue";
+import { BAD_VALUE, UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, fileTier, shownPame, valueTier, type AgentRows, type TierMaps } from "../../state/agentChipValue";
+import { useAgents } from "../../state/agentList";
 import { choices, listAgentDefaults, listTiers } from "../../state/choices";
+import { useWorkspace } from "../../state/client";
 import { tiersVersion } from "../../state/tiers";
 import { AgentChip } from "../dock/AgentChip";
 import { bind, type Part } from "./remoteCtx";
@@ -28,15 +31,31 @@ export const RemoteAgentChip: Part = (props) => {
   /** The view's workspace, from the shell's props; null for a view drawn in none: the Assistant alone. */
   const workspace = () => (props.ctx.workspace === "" ? null : props.ctx.workspace);
 
+  // The agents' defaults, listed again as Settings › Agents lists them: when the workspace's
+  // defaults change (here or in another window), when its loaded agents change, or when a tier is
+  // mapped again. The rows shown stay until the new ones come; another workspace's never do.
+  const workspaceTopic = useWorkspace(workspace);
+  const agentsTopic = useAgents(workspace);
+  const topicDefaults = () => {
+    const t = workspaceTopic();
+    return t.status === "ready" ? JSON.stringify([t.data?.agentDefaults, t.data?.generalAgentDefault]) : "";
+  };
+  const loaded = () => {
+    const t = agentsTopic();
+    return t.status === "ready" ? (t.data?.agents ?? []).filter((a) => a.problem === undefined).map((a) => a.name).join("\n") : "";
+  };
   const [rows, setRows] = createSignal<AgentRows>({ status: "loading" });
-  createEffect(on(workspace, (ws) => {
+  let rowsOf: string | null = null;
+  createEffect(on([workspace, topicDefaults, loaded, tiersVersion], ([ws]) => {
     if (ws === null) {
+      rowsOf = null;
       setRows({ status: "none" });
       return;
     }
     let live = true;
     onCleanup(() => { live = false; });
-    setRows({ status: "loading" });
+    if (rowsOf !== ws) setRows({ status: "loading" });
+    rowsOf = ws;
     listAgentDefaults(ws).then(
       (agents) => { if (live) setRows({ status: "ready", rows: agents }); },
       // Without the list the chip shows Papote's default; a run still resolves the agent's own.
@@ -44,11 +63,12 @@ export const RemoteAgentChip: Part = (props) => {
     );
   }));
 
-  // The tiers' models, read only for a provider named without a model, for an agent whose file asks
-  // for a tier; read again when a tier's mapping changes in Settings.
+  // The tiers' models, read only when the value shows one: a provider named without a model, for an
+  // agent whose file asks for a tier, or a tier named as the model; read again when a tier's mapping
+  // changes in Settings.
   const [maps, setMaps] = createSignal<TierMaps>({ status: "loading" });
   const asked = createMemo(() => fileTier(value().agent, rows()));
-  const needsTiers = createMemo(() => value().provider !== undefined && value().model === undefined && asked() !== null);
+  const needsTiers = createMemo(() => valueTier(value().model) !== null || (value().provider !== undefined && value().model === undefined && asked() !== null));
   createEffect(on([needsTiers, tiersVersion], ([needed]) => {
     if (!needed) return;
     let live = true;

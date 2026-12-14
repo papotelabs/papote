@@ -6,7 +6,7 @@
 
 use super::Automations;
 use crate::automation::check_list;
-use crate::automation::{Automation, AutomationRef};
+use crate::automation::{Automation, AutomationError, AutomationRef};
 use crate::ids::WorkspaceSlug;
 use crate::plugin::names::PluginId;
 use serde_json::Value;
@@ -82,6 +82,26 @@ impl Automations {
             }
         }
         untold
+    }
+
+    /// `plugin` in `ws` could not be told its states (`why`): kept for
+    /// [`Automations::take_untold`].
+    pub(super) fn keep_untold(&self, ws: &WorkspaceSlug, plugin: &PluginId, why: &AutomationError) {
+        eprintln!(
+            "papote-core: automation.changed of {plugin} in {ws} not sent (told later): {why}"
+        );
+        self.untold
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert((ws.clone(), plugin.clone()));
+    }
+
+    /// The plugins whose states could not be told since the last call, emptied: the caller
+    /// tells them again ([`Automations::tell_states`]) and keeps those still failing. A plugin
+    /// listed here is told all of its states, so a change the failure hid is not lost.
+    pub fn take_untold(&self) -> Vec<(WorkspaceSlug, PluginId)> {
+        let mut untold = self.untold.lock().unwrap_or_else(|p| p.into_inner());
+        std::mem::take(&mut *untold).into_iter().collect()
     }
 
     /// The automation `at` as its plugin's file holds it now (`automation.current`), read

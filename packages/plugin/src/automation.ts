@@ -88,7 +88,10 @@ export type AutomationAct = "approve" | "run" | "revoke";
 /** The acts, in the order of {@link AutomationAct}. */
 export const AUTOMATION_ACTS = ["approve", "run", "revoke"] as const satisfies readonly AutomationAct[];
 
-/** The longest key of an automation (the panel's id), in characters. */
+/**
+ * The longest key of an automation (the panel's id), in characters (a string's `length`). The core
+ * refuses a longer key at `automation.sync`, so every automation listed can be acted on.
+ */
 export const AUTOMATION_KEY_MAX = 200;
 /** The longest hash an approval names, in characters (the core's is 64: a SHA-256 in hex). */
 export const AUTOMATION_HASH_MAX = 128;

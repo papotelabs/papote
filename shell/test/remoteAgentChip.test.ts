@@ -22,10 +22,15 @@ const request = vi.hoisted(() => vi.fn((method: string, params: Record<string, u
   const h = handlers.get(method);
   return h ? Promise.resolve().then(() => h(params)) : Promise.reject(new Error(`no ${method}`));
 }));
+/** The workspace topic as the test sets it (its `agentDefaults` change in another window). */
+const workspaceTopic = vi.hoisted((): { set: (state: unknown) => unknown; get: () => unknown } => ({ set: (state) => state, get: () => ({ status: "loading" }) }));
 vi.mock("../src/state/client", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/state/client")>();
   Object.assign(real.connection, { request });
-  return real;
+  const { createSignal } = await import("solid-js");
+  const [get, set] = createSignal<unknown>({ status: "loading" });
+  Object.assign(workspaceTopic, { get, set });
+  return { ...real, useWorkspace: () => () => workspaceTopic.get() };
 });
 
 vi.mock("../src/state/plugins", async (importOriginal) => ({
@@ -73,6 +78,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   handlers.clear();
   request.mockClear();
+  workspaceTopic.set({ status: "loading" });
 });
 
 const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -172,6 +178,27 @@ describe("ui-agent-chip", () => {
     expect(q(host, '[data-chip="agent"]').textContent).toBe("Wiki writer");
     expect(q(host, '[data-chip="model"]').textContent).toBe("Qwen");
     expect(q(host, '[data-chip="effort"]').textContent).toBe("max");
+  });
+
+  it("shows an agent's new default once the workspace's defaults change, with no wait drawn between", async () => {
+    const host = await mount({ agent: "assistant" });
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Haiku 4.5");
+    // Another window gives the Assistant Sonnet: the workspace topic says its defaults changed.
+    handlers.set("settings.agents", () => ({ agents: [row("assistant", "sonnet", "high"), row("wiki.writer", "sonnet", null)] }));
+    workspaceTopic.set({ status: "ready", error: null, errorCode: null, data: { agentDefaults: { assistant: { model: "sonnet" } } } });
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Haiku 4.5");
+    await flush();
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Sonnet 5.5");
+    expect(request.mock.calls.filter(([m]) => m === "settings.agents")).toHaveLength(2);
+  });
+
+  it("shows the model a tier named as the value's model maps to on its provider", async () => {
+    handlers.set("providers.tiers", (): TiersView => ({
+      providers: [{ provider: "ollama", label: "Ollama", noneMapped: false, tiers: [{ tier: "balanced", model: "llama", saved: "llama", suggested: null, standsIn: null }] }],
+    }));
+    const host = await mount({ agent: "assistant", provider: "ollama", model: "balanced" });
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Llama");
+    expect(changes()).toEqual([]);
   });
 
   it("hides the model of a tier remapped in Settings until the new mapping is read", async () => {

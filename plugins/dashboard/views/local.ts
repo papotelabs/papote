@@ -3,7 +3,9 @@
 // last run, next due) and the last output kept here. None of it is in `dashboards.json`.
 //
 // The states are asked once for the page (`automation.state`), when the first automated note is
-// drawn, then follow the backend's `automation` events, merged by key. The outputs are asked for the
+// drawn, then follow the backend's `automation` events, merged by key. An answer to a request (a read,
+// an act) may come after an event newer than it: a key heard of since the request was sent keeps the
+// event's state. The outputs are asked for the
 // notes drawn, several in one `outputs.read` (asked again for what it puts off in `later`), and
 // again after an `output` event. A panel watches its own id and draws again when told.
 
@@ -34,6 +36,19 @@ export class Local {
   private asked = false;
   private ready = false;
   private unavailable: string | null = null;
+  /** Counts the `automation` events; each key keeps the count of the last one that named it. */
+  private tick = 0;
+  private readonly heard = new Map<string, number>();
+
+  /** Now, for a request about to be sent: its answer passed to {@link merge} or {@link put}. */
+  mark(): number {
+    return this.tick;
+  }
+
+  /** Whether an event named `key` after the request sent at `since` (none: an event itself). */
+  private stale(key: string, since: number | undefined): boolean {
+    return since !== undefined && (this.heard.get(key) ?? 0) > since;
+  }
 
   /** Follows what is known of panel `id`: `changed` runs after each change. Answers how to stop. */
   watch(id: string, changed: () => void): () => void {
@@ -65,8 +80,9 @@ export class Local {
   private async ask(): Promise<void> {
     if (this.asked) return;
     this.asked = true;
+    const since = this.mark();
     try {
-      this.merge(await call("automation.state"), true);
+      this.merge(await call("automation.state"), true, since);
     } catch (e) {
       this.unavailable = reasonOf(e);
     }
@@ -83,45 +99,64 @@ export class Local {
 
   /**
    * Takes `{ states, refused?, unavailable? }`: an `automation` event (some keys' states) or
-   * `automation.state`'s answer (`whole`: every key the core holds). Each state replaces the one
-   * kept for its key; the rest stay.
+   * `automation.state`'s answer (`whole`: every key the core holds) to the request sent at `since`
+   * ({@link mark}). Each state replaces the one kept for its key, but in an answer for a key an
+   * event named since; the rest stay.
    */
-  merge(data: unknown, whole = false): void {
+  merge(data: unknown, whole = false, since?: number): void {
     if (!isObject(data)) return;
+    const heardAt = since === undefined ? ++this.tick : undefined;
+    /** Whether `key` takes what `data` says of it; an event's key is heard now. */
+    const takes = (key: string): boolean => {
+      if (this.stale(key, since)) return false;
+      if (heardAt !== undefined) this.heard.set(key, heardAt);
+      return true;
+    };
     const was = this.unavailable;
     this.unavailable = typeof data.unavailable === "string" ? data.unavailable : null;
     const touched = new Set<string>();
     if (whole || Array.isArray(data.refused)) {
-      for (const key of this.refusals.keys()) touched.add(key);
-      this.refusals.clear();
+      for (const key of [...this.refusals.keys()]) {
+        if (this.stale(key, since)) continue;
+        this.refusals.delete(key);
+        touched.add(key);
+      }
     }
     for (const r of Array.isArray(data.refused) ? data.refused : []) {
-      if (!isObject(r) || typeof r.key !== "string") continue;
+      if (!isObject(r) || typeof r.key !== "string" || !takes(r.key)) continue;
       this.refusals.set(r.key, { reason: typeof r.reason === "string" ? r.reason : "", message: typeof r.message === "string" ? r.message : "" });
       // An entry the core refused is one it holds no state of.
       this.states.delete(r.key);
       touched.add(r.key);
     }
-    for (const v of Array.isArray(data.states) ? data.states : []) this.put(v, touched);
+    for (const v of Array.isArray(data.states) ? data.states : []) {
+      const state = asState(v);
+      if (state && takes(state.key)) this.keep(state, touched);
+    }
     this.notify(was === this.unavailable ? touched : this.watchers.keys());
   }
 
-  /** Keeps one state, checked (an act's answer); tells its panel unless `touched` collects the keys to tell. */
-  put(value: unknown, touched?: Set<string>): void {
+  /** Keeps one state, checked: an act's answer to the request sent at `since` ({@link mark}), unless an event named its key since. */
+  put(value: unknown, since: number): void {
     const state = asState(value);
-    if (!state) return;
+    if (!state || this.stale(state.key, since)) return;
+    this.keep(state);
+    this.notify([state.key]);
+  }
+
+  private keep(state: AutomationState, touched?: Set<string>): void {
     this.states.set(state.key, state);
     this.refusals.delete(state.key);
     if (state.approved) this.approved.add(state.key);
-    if (touched) touched.add(state.key);
-    else this.notify([state.key]);
+    touched?.add(state.key);
   }
 
   /** Reads the state of `key` again (its hash now); `undefined` when the core holds none. */
   async readOne(key: string): Promise<AutomationState | undefined> {
-    this.states.delete(key);
+    const since = this.mark();
+    if (!this.stale(key, since)) this.states.delete(key);
     try {
-      this.merge(await call("automation.state", { keys: [key] }));
+      this.merge(await call("automation.state", { keys: [key] }), false, since);
     } catch (e) {
       this.unavailable = reasonOf(e);
     }
@@ -142,8 +177,9 @@ export class Local {
     if (!state) return null;
     if (state.approved && state.hash === hash) return true;
     if (hash === undefined) return false;
+    const since = this.mark();
     try {
-      this.put((await approveAutomation(key, hash)).state);
+      this.put((await approveAutomation(key, hash)).state, since);
       return true;
     } catch {
       return false;

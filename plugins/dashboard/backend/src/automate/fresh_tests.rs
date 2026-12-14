@@ -2,8 +2,8 @@
 //! sent again on a refresh, the hash the view approves, `automation.current` right before a run,
 //! a run's end kept only for the automation it ran, and an output read whatever the limit now.
 
-use super::RESYNC;
 use super::tests::{entry, finished};
+use super::{RESYNC, RETRY};
 use crate::store::FILE;
 use crate::tests::{Core, P, automation, call, folder, note, plugin_with, tell, write_file};
 use papote_plugin_sdk::TimerChange;
@@ -40,6 +40,45 @@ fn entries_the_core_refused_are_sent_again_on_a_refresh_and_a_list_taken_whole_i
     let all = call(&mut p, "automation.state", json!({}))["result"].clone();
     assert!(all.get("refused").is_none(), "{all}");
     assert_eq!(core.synced().len(), 3);
+}
+
+#[test]
+fn a_listing_the_core_refused_is_tried_again_with_no_view_open() {
+    let dir = folder();
+    let core = Core::default();
+    core.down.set(true);
+    write_file(&dir, json!([note("p_n", 1, json!({ "automation": automation("Recap") })), ghost("p_g", 2)]));
+    let mut p = plugin_with(&dir, &core);
+    // Woken at Papote's start, before the grant is read: refused, and tried again on a timer.
+    tell(&mut p, "notifications/initialized", json!({}));
+    assert_eq!(core.synced().len(), 1);
+    let every = |every_ms| TimerChange::Every { id: RETRY.into(), every_ms };
+    let stop = || TimerChange::Stop { id: RETRY.into() };
+    assert_eq!(p.outbox().take_timers(), [every(30_000)]);
+    // Still refused: the same file sent again, the next try twice as far.
+    tell(&mut p, "papote/timer", json!({ "id": RETRY }));
+    assert_eq!(core.synced().len(), 2);
+    assert_eq!(p.outbox().take_timers(), [stop(), every(60_000)]);
+    // Granted since, with an entry the core still refuses alone (its agent not there yet).
+    core.down.set(false);
+    tell(&mut p, "papote/timer", json!({ "id": RETRY }));
+    assert_eq!(core.synced().len(), 3);
+    assert_eq!(p.outbox().take_timers(), [stop(), every(120_000)]);
+    // The agent came: taken whole, and no more tries.
+    core.ghost.set(true);
+    tell(&mut p, "papote/timer", json!({ "id": RETRY }));
+    assert_eq!(core.synced().len(), 4);
+    assert_eq!(core.synced()[3], core.synced()[0], "the file did not change");
+    assert_eq!(p.outbox().take_timers(), [stop()]);
+    // Five tries at most after a refusal (of an edit, here).
+    core.down.set(true);
+    write_file(&dir, json!([note("p_n", 1, json!({ "automation": automation("Edited") }))]));
+    call(&mut p, "dashboards.read", json!({}));
+    for n in 0..5u32 {
+        assert_eq!(p.outbox().take_timers().last(), Some(&every(30_000 << n)));
+        tell(&mut p, "papote/timer", json!({ "id": RETRY }));
+    }
+    assert_eq!(p.outbox().take_timers(), [stop()]);
 }
 
 #[test]

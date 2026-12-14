@@ -192,6 +192,20 @@ fn a_workspace_with_a_run_going_is_not_deleted() {
 }
 
 #[test]
+fn an_abandoned_run_holds_nothing_back_and_its_turn_is_closed_later() {
+    let mut w = world();
+    let opened = open(&mut w);
+    // Its driver went away (a panic) before the run returned.
+    w.engine.abandon_unattended(&opened);
+    assert!(w.engine.unattended_going_in(&w.slug).is_empty());
+    assert_eq!(w.turn(&opened.run).status, TurnStatus::Running);
+    // The upkeep's close ends its turn as a stop would.
+    block_on(w.engine.close_unattended_left());
+    assert_over(&w, &opened);
+    block_on(w.engine.delete_workspace(&w.slug, false)).unwrap();
+}
+
+#[test]
 fn a_run_cut_off_by_a_restart_is_ended_with_no_card() {
     let mut w = world();
     let opened = open(&mut w);
