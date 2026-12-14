@@ -266,7 +266,9 @@ fn the_views_read_the_outputs_as_untrusted() {
     let good = std::fs::read_to_string(local.join("p_ok.json")).unwrap();
     std::fs::write(local.join("p_key.json"), good.replace("\"run\"", "\"html\": \"<b>\",\n  \"run\"")).unwrap();
     std::fs::write(local.join("p_type.json"), good.replace("\"Fine\"", "[\"Fine\"]")).unwrap();
-    std::fs::write(local.join("p_long.json"), good.replace("Fine", &"x".repeat(32 * 1024 + 1))).unwrap();
+    // Longer than any output may be, whatever the setting: one over the setting alone is read.
+    let over = "x".repeat(crate::outputs::MAX_OUTPUT_KB * 1024 + 1);
+    std::fs::write(local.join("p_long.json"), good.replace("Fine", &over)).unwrap();
     std::fs::write(local.join("p_json.json"), "<<<<<<< HEAD").unwrap();
 
     let asked = json!({ "panels": ["p_ok", "p_key", "p_type", "p_long", "p_json", "p_none", "p_ok"] });

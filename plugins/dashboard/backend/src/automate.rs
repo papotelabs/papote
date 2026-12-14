@@ -227,10 +227,11 @@ impl Dashboard {
     }
 
     /// The core's request `automation.finished { key, run, conversation, ok, text?, error?,
-    /// hash? }`: a run ended (`hash`, the definition it ran, is taken and not used yet). Answers
-    /// `{ written: true }` once the output file is written, `{ written: true, dropped: true }`
-    /// when the note was removed or made manual during the run (nothing is written), else
-    /// `{ error }`, which fails the run: the note keeps its text.
+    /// hash? }`: a run ended (`hash`: the definition it ran). Answers `{ written: true }` once
+    /// the output file is written, `{ written: true, dropped: true }` when the note was removed,
+    /// made manual, or given another automation (its hash is not `hash`) during the run (nothing
+    /// is written), else `{ error }`, which fails the run: the note keeps its text. A core that
+    /// sends no `hash` has its output kept whatever the automation is now.
     pub(crate) fn finished(&mut self, args: Args, out: &mut Outbox) -> Result<Value, String> {
         args.only(&["key", "run", "conversation", "ok", "text", "error", "hash"])?;
         let (key, run) = (args.string("key")?, args.string("run")?);
@@ -250,8 +251,10 @@ impl Dashboard {
                 return Ok(json!({ "error": format!("The dashboards file cannot be read ({reason}): the output is not kept") }));
             }
         };
-        let automated = book.locate(key).is_ok_and(|(d, p)| book.dashboards[d].panels[p].automation().is_some());
-        if !automated {
+        let ran = args.opt_string("hash")?;
+        let current = book.locate(key).ok().and_then(|(d, p)| book.dashboards[d].panels[p].automation());
+        let same = current.is_some_and(|a| ran.is_none_or(|ran| automation::hash(a) == ran));
+        if !same {
             return Ok(json!({ "written": true, "dropped": true }));
         }
         let text = args.opt_string("text")?.unwrap_or_default();
@@ -278,7 +281,9 @@ impl Dashboard {
             if found.contains_key(id) {
                 continue;
             }
-            let entry = match self.outputs.read(id, self.limits.max_output_kb) {
+            // Read under the most any output may be, not the setting now: one written under a
+            // higher limit is still the panel's last output.
+            let entry = match self.outputs.read(id, outputs::MAX_OUTPUT_KB) {
                 Kept::Missing => continue,
                 Kept::Read(output) => json!({ "text": output.text, "writtenAt": output.written_at }),
                 Kept::Unreadable(why) => {

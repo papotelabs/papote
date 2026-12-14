@@ -1,11 +1,11 @@
 //! What keeps the core's list fresh, on a temporary folder with the core faked: entries it refused
 //! sent again on a refresh, the hash the view approves, `automation.current` right before a run,
-//! and a run's end carrying the hash it ran.
+//! a run's end kept only for the automation it ran, and an output read whatever the limit now.
 
 use super::RESYNC;
 use super::tests::{entry, finished};
 use crate::store::FILE;
-use crate::tests::{Core, automation, call, folder, note, plugin_with, tell, write_file};
+use crate::tests::{Core, P, automation, call, folder, note, plugin_with, tell, write_file};
 use papote_plugin_sdk::TimerChange;
 use serde_json::{Value, json};
 
@@ -125,13 +125,43 @@ fn the_core_reads_an_automation_as_the_file_holds_it_right_before_a_run() {
     }
 }
 
+/// The text of `p_n`'s last output, as the views read it.
+fn last_output(p: &mut P) -> Value {
+    call(p, "outputs.read", json!({ "panels": ["p_n"] }))["result"]["outputs"]["p_n"]["text"].clone()
+}
+
 #[test]
-fn a_runs_end_may_carry_the_hash_it_ran() {
+fn a_runs_end_is_kept_only_for_the_automation_it_ran() {
+    use crate::model::automation::hash;
     let dir = folder();
     let core = Core::default();
     write_file(&dir, json!([note("p_n", 1, json!({ "automation": automation("Recap") }))]));
     let mut p = plugin_with(&dir, &core);
+    let recap = hash(automation("Recap").as_object().unwrap());
     let mut run = finished("p_n", "r_1", "Out");
-    run["hash"] = json!("07a1ca4dd88cf97043c02954f7d1b5922f54cafd73d6aeacfbf270d9809631a7");
+    run["hash"] = json!(recap);
     assert_eq!(call(&mut p, "automation.finished", run)["result"], json!({ "written": true }));
+    // Its prompt edited during the next run: that run's output is dropped, the last one kept.
+    write_file(&dir, json!([note("p_n", 1, json!({ "automation": automation("Edited") }))]));
+    let mut late = finished("p_n", "r_2", "Of the old prompt");
+    late["hash"] = json!(recap);
+    assert_eq!(call(&mut p, "automation.finished", late)["result"], json!({ "written": true, "dropped": true }));
+    assert_eq!(last_output(&mut p), "Out");
+    // A core that does not say the hash it ran: the output is kept.
+    let unsaid = finished("p_n", "r_3", "Unsaid");
+    assert_eq!(call(&mut p, "automation.finished", unsaid)["result"], json!({ "written": true }));
+    assert_eq!(last_output(&mut p), "Unsaid");
+}
+
+#[test]
+fn an_output_written_under_a_higher_limit_is_still_read_once_it_is_lowered() {
+    let dir = folder();
+    let core = Core::default();
+    write_file(&dir, json!([note("p_n", 1, json!({ "automation": automation("Recap") }))]));
+    let mut p = plugin_with(&dir, &core);
+    let long = "x".repeat(8 * 1024);
+    let run = finished("p_n", "r_1", &long);
+    assert_eq!(call(&mut p, "automation.finished", run)["result"], json!({ "written": true }));
+    tell(&mut p, "papote/settings.changed", json!({ "settings": { "maxOutputKB": 4 } }));
+    assert_eq!(last_output(&mut p), json!(long));
 }
