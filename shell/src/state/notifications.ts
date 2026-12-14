@@ -8,7 +8,7 @@
 import type { NotificationParams } from "@bindings/NotificationParams";
 import type { NotificationsSettledParams } from "@bindings/NotificationsSettledParams";
 import { createEffect, createRoot, createSignal, untrack } from "solid-js";
-import { appInFront, appVisible, followAppFront } from "./appFront";
+import { appInFront, checkAppFront, followAppFront } from "./appFront";
 import { createBell } from "./bell";
 import { desktopText, entryHref } from "./bellLinks";
 import { connection, messageOf, workspaces } from "./client";
@@ -19,7 +19,7 @@ import { conversationParam, framedWorkspace, navigate } from "./router";
 import { keepTab } from "./routes";
 import { followShow } from "./showFollow";
 import { parseShow } from "./showLink";
-import { sounds, unlockSoundsOnGesture } from "./sounds";
+import { keepSoundsReady, sounds } from "./sounds";
 import { toasts } from "./toasts";
 
 export const bell = createBell(
@@ -41,9 +41,12 @@ export const notificationClock = clock;
 /** Until when Do not disturb holds now; null when off. Follows the clock and the settings. */
 export const dndUntilNow = (): number | null => dndEnd(notificationPrefs, clock());
 
-/** The conversation open in a visible window. */
+/**
+ * The conversation on screen: the one open, while Papote is in front. Behind another program it is
+ * not on screen, though its window may still show: the person is not looking at it.
+ */
 function onScreen(): string | null {
-  return appVisible() ? conversationParam() : null;
+  return appInFront() ? conversationParam() : null;
 }
 
 function workspaceName(slug: string | undefined): string | null {
@@ -69,7 +72,10 @@ export function openEntry(n: NotificationParams, href: string | null = entryHref
 /** What one new entry does beyond the bell. */
 function raise(n: NotificationParams): void {
   const prefs = notificationPrefs;
-  const r = untrack(() => reactionTo(n, prefs, { now: Date.now(), front: appInFront(), onScreen: onScreen() }));
+  // Asked now, not as last heard: with the focus in a frame the window hears no blur (appFront.ts).
+  const front = checkAppFront();
+  // Not in front, an entry about the open conversation reacts as any other and stays unread.
+  const r = untrack(() => reactionTo(n, prefs, { now: Date.now(), front, onScreen: conversationParam() }));
   if (r.markRead) void bell.markRead([n.id]);
   if (r.toast) toasts.pushBell(n, r.toastMs);
   if (r.sound) sounds.play(r.sound, prefs.volume);
@@ -98,7 +104,7 @@ export function startNotifications(): void {
   started = true;
   followAppFront();
   followPrefsAcrossWindows();
-  unlockSoundsOnGesture();
+  keepSoundsReady();
   void checkDesktopPermission();
   connection.onReady(() => { void bell.load(); });
   connection.onNotification((n) => {
@@ -112,7 +118,7 @@ export function startNotifications(): void {
     // A finished turn's 6 s count only while Papote is in front.
     createEffect(() => { toasts.setAway(!appInFront()); });
     // The conversation seen, by whatever route it came on screen (the bell, the list, a toast, a
-    // link, the window shown again): its toasts go and its entries are read. On arrival (and again
+    // link, Papote coming in front again): its toasts go and its entries are read. On arrival (and again
     // after a reconnect) one conversation-wide mark reads them all on the server, the entries the
     // bell has not loaded (past its newest page) too; the entries the bell's list brings in later
     // (the first page after a reload, an older page) are marked by id.

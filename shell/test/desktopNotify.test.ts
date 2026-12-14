@@ -1,26 +1,38 @@
 // Desktop notifications: the browser's Web Notification API, and in the desktop app the
-// notification plugin's own commands (its page `Notification` reads "denied" on Windows).
+// notification plugin's own commands for the permission (its page `Notification` reads "denied" on
+// Windows) and the app's `notify_clickable` for the notification, whose click comes back as an event.
 
 import { describe, expect, it, vi } from "vitest";
-import { createDesktopNotify, type DesktopDeps, type NotificationCtor } from "../src/state/desktopNotify";
+import { CLICKS_KEPT, NOTIFICATION_CLICK_EVENT, createDesktopNotify, type DesktopDeps, type NotificationCtor } from "../src/state/desktopNotify";
 import type { TauriBridge } from "../src/state/tauriBridge";
+
+const NOTIFY = "plugin:notification|notify";
+const CLICKABLE = "notify_clickable";
 
 function appDeps(answers: Record<string, unknown>, fails: readonly string[] = []) {
   const calls: { command: string; args: Record<string, unknown> | undefined }[] = [];
+  const heard: { event: string; handler: (payload: unknown) => void }[] = [];
   const bridge: TauriBridge = {
     invoke: <T,>(command: string, args?: Record<string, unknown>) => {
       calls.push({ command, args });
       if (fails.includes(command)) return Promise.reject(new Error(`no ${command}`));
       return Promise.resolve(answers[command] as T);
     },
-    listen: () => Promise.resolve(() => undefined),
+    listen: (event, handler) => {
+      heard.push({ event, handler });
+      return Promise.resolve(() => undefined);
+    },
   };
   // The page's `Notification` the plugin injects on Windows: "denied" though the plugin allows.
   const injected = { permission: "denied" } as unknown as NotificationCtor;
   const deps: DesktopDeps = { inApp: () => true, bridge: () => Promise.resolve(bridge), web: () => injected, focus: () => undefined };
-  return { deps, calls };
+  /** The app sends the window an event. */
+  const emit = (event: string, payload: unknown) => { for (const l of heard) if (l.event === event) l.handler(payload); };
+  const sent = (command: string) => calls.filter((c) => c.command === command);
+  return { deps, calls, heard, emit, sent };
 }
 
+const GRANTED = { "plugin:notification|is_permission_granted": true };
 const note = { title: "Plan needs you", body: "Which colour?", tag: "n_1", onClick: () => undefined };
 
 describe("desktop notifications in the app", () => {
@@ -48,16 +60,66 @@ describe("desktop notifications in the app", () => {
     expect(d.permission()).toBe("granted");
   });
 
-  it("shows through the plugin's notify, title and body only", async () => {
-    const { deps, calls } = appDeps({ "plugin:notification|is_permission_granted": true });
+  it("shows through the app's notify_clickable, with the entry's tag, and listens to the clicks once", async () => {
+    const { deps, heard, sent } = appDeps(GRANTED);
     const d = createDesktopNotify(deps);
     await d.check();
     expect(d.show(note)).toBe(true);
-    await vi.waitFor(() => { expect(calls.some((c) => c.command === "plugin:notification|notify")).toBe(true); });
-    expect(calls.find((c) => c.command === "plugin:notification|notify")?.args).toEqual({ options: { title: "Plan needs you", body: "Which colour?" } });
+    await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(1); });
+    expect(sent(CLICKABLE)[0]?.args).toEqual({ title: "Plan needs you", body: "Which colour?", tag: "n_1" });
+    expect(d.show({ ...note, body: null, tag: "n_2" })).toBe(true);
+    await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(2); });
+    expect(sent(CLICKABLE)[1]?.args).toEqual({ title: "Plan needs you", body: null, tag: "n_2" });
+    expect(sent(NOTIFY)).toHaveLength(0);
+    expect(heard.map((l) => l.event)).toEqual([NOTIFICATION_CLICK_EVENT]);
+  });
+
+  it("calls the clicked notification's onClick, once, and ignores a tag it does not know", async () => {
+    const { deps, emit, sent } = appDeps(GRANTED);
+    const d = createDesktopNotify(deps);
+    await d.check();
+    const clicked: string[] = [];
+    for (const tag of ["n_1", "n_2"]) d.show({ ...note, tag, onClick: () => { clicked.push(tag); } });
+    await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(2); });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
+    expect(clicked).toEqual(["n_2"]);
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_9" });
+    emit(NOTIFICATION_CLICK_EVENT, "n_1");
+    emit(NOTIFICATION_CLICK_EVENT, { tag: 1 });
+    expect(clicked).toEqual(["n_2"]);
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
+    expect(clicked).toEqual(["n_2", "n_1"]);
+  });
+
+  it("keeps the clicks of the newest notifications only", async () => {
+    const { deps, emit, sent } = appDeps(GRANTED);
+    const d = createDesktopNotify(deps);
+    await d.check();
+    const clicked: string[] = [];
+    for (let i = 0; i <= CLICKS_KEPT; i += 1) d.show({ ...note, tag: `n_${i}`, onClick: () => { clicked.push(`n_${i}`); } });
+    await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(CLICKS_KEPT + 1); });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_0" });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: `n_${CLICKS_KEPT}` });
+    expect(clicked).toEqual(["n_1", `n_${CLICKS_KEPT}`]);
+  });
+
+  it("falls back to the plugin's notify, title and body only, in an app without notify_clickable", async () => {
+    const { deps, emit, sent } = appDeps(GRANTED, [CLICKABLE]);
+    const d = createDesktopNotify(deps);
+    await d.check();
+    const onClick = vi.fn();
+    expect(d.show({ ...note, onClick })).toBe(true);
+    await vi.waitFor(() => { expect(sent(NOTIFY)).toHaveLength(1); });
+    expect(sent(CLICKABLE)).toHaveLength(1);
+    expect(sent(NOTIFY)[0]?.args).toEqual({ options: { title: "Plan needs you", body: "Which colour?" } });
     expect(d.show({ ...note, body: null })).toBe(true);
-    await vi.waitFor(() => { expect(calls.filter((c) => c.command === "plugin:notification|notify")).toHaveLength(2); });
-    expect(calls.filter((c) => c.command === "plugin:notification|notify")[1]?.args).toEqual({ options: { title: "Plan needs you" } });
+    await vi.waitFor(() => { expect(sent(NOTIFY)).toHaveLength(2); });
+    expect(sent(NOTIFY)[1]?.args).toEqual({ options: { title: "Plan needs you" } });
+    // The plugin's notification reports no click: nothing is kept for it.
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
+    expect(onClick).not.toHaveBeenCalled();
   });
 
   it("shows nothing before the permission is granted", async () => {
@@ -65,7 +127,7 @@ describe("desktop notifications in the app", () => {
     const d = createDesktopNotify(deps);
     await d.check();
     expect(d.show(note)).toBe(false);
-    expect(calls.some((c) => c.command === "plugin:notification|notify")).toBe(false);
+    expect(calls.some((c) => c.command === NOTIFY || c.command === CLICKABLE)).toBe(false);
   });
 });
 
@@ -101,6 +163,28 @@ describe("desktop notifications in a browser", () => {
     await d.check();
     expect(d.show(note)).toBe(true);
     expect(made).toEqual([{ title: "Plan needs you", options: { tag: "n_1", body: "Which colour?" } }]);
+  });
+
+  it("a click brings the window to the front, then calls the note's onClick", async () => {
+    const shown: { onclick: (() => void) | null }[] = [];
+    const order: string[] = [];
+    class FakeNotification {
+      static permission: NotificationPermission = "granted";
+      static requestPermission = () => Promise.resolve(FakeNotification.permission);
+      onclick: (() => void) | null = null;
+      constructor() { shown.push(this); }
+      close() { order.push("close"); }
+    }
+    const d = createDesktopNotify({
+      inApp: () => false,
+      bridge: () => Promise.reject(new Error("no Tauri in a browser")),
+      web: () => FakeNotification as unknown as NotificationCtor,
+      focus: () => { order.push("focus"); },
+    });
+    await d.check();
+    d.show({ ...note, onClick: () => { order.push("open"); } });
+    shown[0]?.onclick?.();
+    expect(order).toEqual(["focus", "open", "close"]);
   });
 
   it("is unsupported without the API", async () => {

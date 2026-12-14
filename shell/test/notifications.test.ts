@@ -14,9 +14,14 @@ const h = vi.hoisted(() => ({
   dismissed: [] as string[],
   navigated: [] as string[],
   shown: [] as { route: string; anchor: string | null }[],
+  desktop: [] as { tag: string; onClick: () => void }[],
+  sounds: [] as string[],
   signals: null as null | {
     isReady: () => boolean; setReady: (v: boolean) => void;
+    /** The conversation open in the window (the address's `c`). */
     onScreen: () => string | null; setOnScreen: (v: string | null) => void;
+    /** Papote's window is in front, as appFront answers. */
+    front: () => boolean; setFront: (v: boolean) => void;
     entries: NotificationParams[]; setEntries: (e: NotificationParams[]) => void;
   },
 }));
@@ -27,7 +32,8 @@ vi.mock("../src/state/bell", async () => {
   const [state, setState] = createStore<{ entries: NotificationParams[] }>({ entries: [] });
   const [isReady, setReady] = createSignal(true);
   const [onScreen, setOnScreen] = createSignal<string | null>(null);
-  h.signals = { isReady, setReady, onScreen, setOnScreen, entries: state.entries, setEntries: (e) => { setState("entries", e); } };
+  const [front, setFront] = createSignal(true);
+  h.signals = { isReady, setReady, onScreen, setOnScreen, front, setFront, entries: state.entries, setEntries: (e) => { setState("entries", e); } };
   return {
     createBell: () => ({
       state,
@@ -52,15 +58,21 @@ vi.mock("../src/state/client", () => ({
   messageOf: (e: unknown) => String(e),
   workspaces: { list: [] },
 }));
-vi.mock("../src/state/appFront", () => ({ appInFront: () => true, appVisible: () => true, followAppFront: () => undefined }));
+vi.mock("../src/state/appFront", () => {
+  const front = () => h.signals?.front() ?? true;
+  return { appInFront: front, checkAppFront: front, appVisible: () => true, followAppFront: () => undefined };
+});
 vi.mock("../src/state/router", () => ({
   conversationParam: () => h.signals?.onScreen() ?? null,
   framedWorkspace: () => null,
   navigate: (to: string) => { h.navigated.push(to); },
 }));
 vi.mock("../src/state/showFollow", () => ({ followShow: (show: { route: string; anchor: string | null }) => { h.shown.push(show); } }));
-vi.mock("../src/state/desktopNotify", () => ({ checkDesktopPermission: () => Promise.resolve(), showDesktop: () => undefined }));
-vi.mock("../src/state/sounds", () => ({ sounds: { play: () => undefined }, unlockSoundsOnGesture: () => undefined }));
+vi.mock("../src/state/desktopNotify", () => ({
+  checkDesktopPermission: () => Promise.resolve(),
+  showDesktop: (note: { tag: string; onClick: () => void }) => { h.desktop.push(note); },
+}));
+vi.mock("../src/state/sounds", () => ({ sounds: { play: (name: string) => { h.sounds.push(name); } }, keepSoundsReady: () => undefined }));
 vi.mock("../src/state/toasts", () => ({
   toasts: { pushBell: () => undefined, dismissEntry: (id: string) => { h.dismissed.push(id); }, setAway: () => undefined },
 }));
@@ -130,5 +142,67 @@ describe("a plugin's notification (no conversation, a link button)", () => {
     openEntry(plugin("show:/w/dev/runner#runs-list"));
     expect(h.shown.at(-1)).toEqual({ route: "/w/dev/runner", anchor: "runs-list" });
     expect(h.navigated).toHaveLength(before);
+  });
+});
+
+describe("an entry arriving while Papote is not in front", () => {
+  const needs = (id: string): NotificationParams => ({
+    id, workspace: "dev", conversation: "c_5", kind: "needs-you", title: "Plan", body: "Which colour?", read: false, at: 0,
+  });
+
+  it("plays its sound and shows a desktop notification whose click opens the conversation on the tab shown", () => {
+    vi.useFakeTimers();
+    startNotifications();
+    vi.useRealTimers();
+    const s = h.signals;
+    if (s === null) throw new Error("bell not mocked");
+    vi.stubGlobal("window", { location: { pathname: "/w/dev/files", search: "" } });
+    // In front: no sound (the default plays them only while away), no desktop notification.
+    s.setFront(true);
+    for (const p of h.pushed) p(needs("n_front"));
+    expect(h.sounds).toEqual([]);
+    expect(h.desktop).toEqual([]);
+
+    s.setFront(false);
+    for (const p of h.pushed) p(needs("n_away"));
+    s.setFront(true);
+    expect(h.sounds).toEqual(["knock"]);
+    expect(h.desktop.map((d) => d.tag)).toEqual(["n_away"]);
+    take();
+    h.desktop[0]?.onClick();
+    expect(h.navigated.at(-1)).toBe("/w/dev/files?c=c_5");
+    expect(take()).toContain("markRead n_away");
+    expect(h.dismissed).toContain("n_away");
+    vi.unstubAllGlobals();
+  });
+
+  it("about the open conversation: raised and left unread, then read once Papote is in front again", () => {
+    const s = h.signals;
+    if (s === null) throw new Error("bell not mocked");
+    h.sounds.length = 0;
+    h.desktop.length = 0;
+    take();
+    // Open behind another program: not on screen, so nothing is marked.
+    s.setFront(false);
+    s.setOnScreen("c_5");
+    expect(take()).toEqual([]);
+    s.setEntries([needs("n_open")]);
+    for (const p of h.pushed) p(needs("n_open"));
+    expect(h.sounds).toEqual(["knock"]);
+    expect(h.desktop.map((d) => d.tag)).toEqual(["n_open"]);
+    expect(take()).toEqual(["receive n_open"]);
+    expect(h.dismissed).not.toContain("n_open");
+
+    // Papote in front again: the conversation is seen, its toast goes and its entries are read.
+    s.setFront(true);
+    expect(take()).toEqual(["markConversation c_5"]);
+    expect(h.dismissed).toContain("n_open");
+
+    // In front with it open: silent, and read at once.
+    for (const p of h.pushed) p(needs("n_seen"));
+    expect(take()).toEqual(["receive n_seen", "markRead n_seen"]);
+    expect(h.sounds).toEqual(["knock"]);
+    expect(h.desktop.map((d) => d.tag)).toEqual(["n_open"]);
+    s.setOnScreen(null);
   });
 });

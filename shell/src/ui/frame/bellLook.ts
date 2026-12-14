@@ -116,6 +116,8 @@ export const TOAST_EDGE: Record<NotificationKind, string> = {
   notice: cx(TOAST_BASE, "border-s-plug"),
   "plugin-updated": cx(TOAST_BASE, "border-s-plug"),
 };
+/** A bell entry's toast that a press opens (its conversation, Activity, a link): the pointer says so. */
+export const TOAST_OPENS = "cursor-pointer hover:bg-bg";
 /** A plugin view's own toast (Toasts.tsx), the same card. */
 export const VIEW_TOAST = cx(
   TOAST_BASE,
