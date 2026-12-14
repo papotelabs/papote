@@ -126,7 +126,7 @@ pub fn worktrees(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits) -
         "main": {
             "branch": head.branch,
             "detached": head.branch.is_none(),
-            "head": head.oid.as_deref().map(|oid| &oid[..oid.len().min(7)]),
+            "head": head.oid.as_deref().map(crate::git::short),
             "ahead": head.ahead,
             "behind": head.behind,
         },

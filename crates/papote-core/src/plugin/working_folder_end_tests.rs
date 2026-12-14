@@ -145,10 +145,12 @@ fn the_person_s_options_are_checked() {
 }
 
 #[test]
-fn a_timeout_says_the_filler_may_have_done_part_of_it() {
+fn a_timeout_says_the_outcome_is_unknown_without_claiming_the_plugin_acted() {
     let r = failure_of(&PluginError::Timeout("end".into()));
     assert_eq!(r.reason, "timeout");
-    assert!(r.message.contains("part of it"), "{}", r.message);
+    assert!(r.message.contains("unknown"), "{}", r.message);
+    assert!(r.message.contains("Check"), "{}", r.message);
+    assert!(!r.message.contains("part of it"), "{}", r.message);
     let r = failure_of(&PluginError::Remote {
         code: -32000,
         message: "disk full".into(),

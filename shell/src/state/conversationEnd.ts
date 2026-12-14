@@ -19,6 +19,7 @@ import { RpcFailure, codes } from "../api/rpc";
 import { answerCard, connection, messageOf } from "./client";
 import { cvt } from "./conversationStrings";
 import { et } from "./endStrings";
+import { endsNow } from "./conversationMenu";
 import { usePlugins } from "./plugins";
 import { toasts } from "./toasts";
 
@@ -91,12 +92,21 @@ const [request, setRequest] = createSignal<EndRequest | null>(null);
 /** The end dialog open now, or null. */
 export const endRequest = request;
 
+const [busy, setBusy] = createSignal(false);
+
+/** Whether the dialog's call is under way: another request does not replace the one it answers. */
+export const endBusy = busy;
+export const setEndBusy = setBusy;
+
+/** Opens the dialog on `r`; refused while the open one is still at its call. */
 export function openEnd(r: EndRequest): void {
+  if (busy()) return;
   setRequest({ ...r });
 }
 
 export function closeEnd(): void {
   setRequest(null);
+  setBusy(false);
 }
 
 /** The plan of `r` for the values so far (none at the first ask). */
@@ -131,9 +141,28 @@ export function endRefusalText(error: unknown): string {
   return messageOf(error);
 }
 
-/** The dialog's Cancel: a card it answers is declined `cancelled`; the tool waiting on it returns. */
+/**
+ * The dialog's Cancel: a card it answers is declined `cancelled`; the tool waiting on it returns.
+ * A card no longer pending (Stop, another client answered) is refused with a conflict: there is
+ * nothing to decline, so the dialog may close.
+ */
 export async function cancelEnd(r: EndRequest): Promise<void> {
-  if (r.card !== null) await answerCard(r.card, { kind: "confirmation", choice: "decline", reason: "cancelled" });
+  if (r.card === null) return;
+  try {
+    await answerCard(r.card, { kind: "confirmation", choice: "decline", reason: "cancelled" });
+  } catch (e) {
+    if (!(e instanceof RpcFailure && e.code === codes.conflict)) throw e;
+  }
+}
+
+/**
+ * Whether the dialog still has something to do: a card it answers is still pending, or, with no
+ * card, the conversation is on the person's turn or done (`snapshot`: the conversation's).
+ */
+export function endStillOpen(r: EndRequest, snapshot: { conversation: Pick<Conversation, "state">; cards: Readonly<Record<string, Card>> }): boolean {
+  if (r.card === null) return endsNow(snapshot.conversation.state);
+  const card = snapshot.cards[r.card];
+  return card === undefined || card.status === "pending";
 }
 
 /** The plan's values, with what the person changed over them. */

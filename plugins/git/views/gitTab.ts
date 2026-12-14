@@ -17,7 +17,7 @@ import { BlameSection, ConflictSection, HistorySection, type SectionHost } from 
 import { WHITESPACE, changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, viewHref, type Place } from "./model.ts";
 import { branchFacts, letterMeaning, pageHead, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
 import type { WorktreeRow } from "../shared/worktrees.ts";
-import { fallBack, goneFolder, lookAt, viewedFolder } from "./folder.ts";
+import { fallBack, forgetGone, goneFolder, lookAt, viewedFolder } from "./folder.ts";
 import { rowOf } from "./worktreeModel.ts";
 import { words, type Words } from "./strings.ts";
 
@@ -31,6 +31,10 @@ export class GitTab {
   private file: Outcome<FileDiff> | null = null;
   /** The worktree looked at, as the list names it; null for the main checkout or before the list says. */
   private worktree: WorktreeRow | null = null;
+  /** The row above is read: it names the folder, so it is read again only when the folder changes. */
+  private worktreeRead = false;
+  /** The next load follows a change of folder: it says the worktree was gone, if it was; a later one does not. */
+  private folderMoved = false;
   /** The person's choices, kept across files; null: the default (the setting, the view's width). */
   private whitespace: string | null = null;
   private layout: DiffLayout | null = null;
@@ -87,6 +91,9 @@ export class GitTab {
     this.changes = null;
     this.loadError = null;
     this.file = null;
+    this.worktree = null;
+    this.worktreeRead = false;
+    this.folderMoved = true;
     this.conflict.reset();
     this.history.reset();
     this.render();
@@ -99,11 +106,16 @@ export class GitTab {
     this.reading += 1;
     // A worktree looked at is named in the banner by its row of the list.
     const slug = viewedFolder();
-    const trees = slug === null ? null : this.backend.worktrees();
+    if (!this.folderMoved) forgetGone();
+    this.folderMoved = false;
+    const trees = slug === null || this.worktreeRead ? null : this.backend.worktrees();
     const read = await this.backend.changes().finally(() => (this.reading -= 1));
     const listed = trees === null ? null : await trees;
     if (seq !== this.asked) return;
-    this.worktree = listed?.ok && listed.value.state === "ok" ? rowOf(listed.value, slug) : null;
+    if (listed !== null) {
+      this.worktree = listed.ok && listed.value.state === "ok" ? rowOf(listed.value, slug) : null;
+      this.worktreeRead = listed.ok;
+    }
     if (read.ok && read.value.state === "worktree-gone") fallBack();
     this.changes = read.ok ? read.value : this.changes;
     this.loadError = read.ok ? null : read.reason;

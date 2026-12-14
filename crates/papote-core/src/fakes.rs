@@ -135,6 +135,8 @@ pub struct MemoryStore {
     commits: AtomicU64,
     /// When set, `workspaces()` fails: a store error in the middle of a change.
     fail_workspaces: std::sync::atomic::AtomicBool,
+    /// When set, `commit` fails and saves nothing.
+    fail_commits: std::sync::atomic::AtomicBool,
     /// [`MemoryStore::fail_workspace_deletes`] and [`MemoryStore::pause_reads`].
     knobs: workspaces::Knobs,
 }
@@ -148,6 +150,11 @@ impl MemoryStore {
     /// Makes `workspaces()` fail (`true`) or read again (`false`).
     pub fn fail_workspaces(&self, on: bool) {
         self.fail_workspaces.store(on, Ordering::SeqCst);
+    }
+
+    /// Makes `commit` fail, saving nothing (`true`), or save again (`false`).
+    pub fn fail_commits(&self, on: bool) {
+        self.fail_commits.store(on, Ordering::SeqCst);
     }
 }
 
@@ -256,6 +263,9 @@ impl Store for MemoryStore {
             .cloned())
     }
     async fn commit(&self, changes: ChangeSet) -> Result<(), StoreError> {
+        if self.fail_commits.load(Ordering::SeqCst) {
+            return Err(StoreError::Backend("commit: failing on purpose".into()));
+        }
         let mut t = lock(&self.tables);
         let removed: Vec<MessageId> = changes
             .messages_removed

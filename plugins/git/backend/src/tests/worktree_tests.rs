@@ -75,7 +75,7 @@ fn create_makes_a_worktree_on_its_branch_from_head() {
     assert_eq!(answer["path"], ".papote/work/fix-the-runner");
     assert_eq!(answer["label"], "worktree papote/fix-the-runner");
     let details = answer["details"].as_str().unwrap();
-    assert!(details.contains("`papote/fix-the-runner`") && details.contains(&head[..12]) && details.contains("`main`"), "{details}");
+    assert!(details.contains("`papote/fix-the-runner`") && details.contains(&head[..7]) && details.contains("`main`"), "{details}");
     let folder = ws.join(".papote").join("work").join("fix-the-runner");
     assert_eq!(std::fs::read_to_string(folder.join("a.txt")).unwrap(), "one\ntwo\nthree\n");
     assert_eq!(sh(&folder, &["rev-parse", "--abbrev-ref", "HEAD"]), "papote/fix-the-runner");
@@ -197,9 +197,8 @@ fn resolve_finds_the_worktree_by_its_saved_path_or_says_it_is_gone() {
     create(&mut p, "c_1", "Fix").unwrap();
     let found = call(&mut p, "worktree.resolve", json!({ "conversation": "c_1", "path": ".papote/work/fix" })).unwrap();
     assert_eq!(found, json!({ "path": ".papote/work/fix", "label": "worktree papote/fix" }));
-    // Without `path` (a core that does not send it), the record names the folder.
-    assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_1" })).unwrap(), found);
-    assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_9" })).unwrap(), json!({ "gone": true }));
+    // `path` is required: the core always sends the saved folder.
+    assert!(handler(&mut p, "worktree.resolve", json!({ "conversation": "c_1" })).unwrap_err().contains("path"));
     // Another conversation's saved path is not its worktree, even where git lists one.
     assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_9", "path": ".papote/work/fix" })).unwrap(), json!({ "gone": true }));
     for path in [".papote/work/nope", ".git/papote-worktrees/fix", ".papote/work/../work/fix", "C:/elsewhere", ".papote/work/fix/sub", ""] {
@@ -253,10 +252,9 @@ fn a_slug_is_never_handed_out_again_and_its_old_path_stays_gone() {
     assert_eq!(made["path"], ".papote/work/fix-2");
     let record = record(&lab);
     assert_eq!((record["fix"]["conversation"].as_str(), record["fix"]["ended"].as_str()), (Some("c_1"), Some("discarded")), "{record}");
-    // The first conversation's saved folder finds nothing, nor does a reopen of it.
+    // The first conversation's saved folder finds nothing.
     let gone = json!({ "gone": true });
     assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_1", "path": ".papote/work/fix" })).unwrap(), gone);
-    assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_1" })).unwrap(), gone);
     // The branch list does not show the tombstone as a worktree.
     let rows = handler(&mut p, "worktrees", json!({})).unwrap();
     let paths: Vec<&str> = rows["worktrees"].as_array().unwrap().iter().map(|r| r["path"].as_str().unwrap()).collect();

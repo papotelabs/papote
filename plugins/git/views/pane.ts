@@ -329,13 +329,17 @@ class ChangesPane {
   private async commit(): Promise<void> {
     const changes = this.changes;
     if (changes?.state !== "ok" || !this.canCommit(changes)) return;
+    const folder = this.folders;
     await this.write(async () => {
       const done = await this.backend.commit(this.message, this.amend);
       if (!done.ok) return this.failed(done.reason);
       if (!done.value.ok) return this.refused(done.value);
-      this.message = "";
-      this.amend = false;
-      this.clearBox = true;
+      // Another folder looked at meanwhile: the draft in the box is its own, not the one committed.
+      if (folder === this.folders) {
+        this.message = "";
+        this.amend = false;
+        this.clearBox = true;
+      }
       return { tone: "success", text: this.w.t(done.value.amended ? "amended" : "committed", { commit: done.value.commit }) };
     });
   }

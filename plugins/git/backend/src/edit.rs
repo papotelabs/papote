@@ -294,8 +294,7 @@ pub fn commit(git: &mut Git, repo: &Repo, limits: &Limits, commit: &CommitArgs) 
         return Ok(commit_failure(&output));
     }
     let hash = git.ok(&["rev-parse", "--short=7", "HEAD"]).map_err(|m| not_run(git, m))?;
-    let branch = git.run(&["symbolic-ref", "-q", "--short", "HEAD"], None).map_err(|m| not_run(git, m))?;
-    let branch = (branch.exit_code == Some(0)).then(|| String::from_utf8_lossy(&branch.stdout).trim().to_owned());
+    let branch = current_branch(git)?;
     Ok(json!({
         "ok": true,
         "commit": String::from_utf8_lossy(&hash).trim(),
@@ -314,17 +313,19 @@ pub struct PushArgs<'a> {
 
 /// The branch HEAD is on; None when detached.
 fn current_branch(git: &mut Git) -> Result<Option<String>, Value> {
-    let output = git.run(&["symbolic-ref", "-q", "--short", "HEAD"], None).map_err(|m| not_run(git, m))?;
-    Ok((output.exit_code == Some(0)).then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()).filter(|b| !b.is_empty()))
+    crate::worktree::current_branch(git).map_err(crate::finish::failed)
+}
+
+/// The value of the config `key`; None when it is not set or empty.
+pub(crate) fn config_value(git: &mut Git, key: &str) -> Result<Option<String>, Value> {
+    let output = git.run(&["config", "--get", key], None).map_err(|m| not_run(git, m))?;
+    Ok((output.exit_code == Some(0)).then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()).filter(|v| !v.is_empty()))
 }
 
 /// The remote and the branch `branch` tracks, from its config.
 fn upstream_of(git: &mut Git, branch: &str) -> Result<Option<(String, String)>, Value> {
-    let mut read = |name: &str| -> Result<Option<String>, Value> {
-        let output = git.run(&["config", "--get", &format!("branch.{branch}.{name}")], None).map_err(|m| not_run(git, m))?;
-        Ok((output.exit_code == Some(0)).then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()).filter(|v| !v.is_empty()))
-    };
-    let (remote, merge) = (read("remote")?, read("merge")?);
+    let remote = config_value(git, &format!("branch.{branch}.remote"))?;
+    let merge = config_value(git, &format!("branch.{branch}.merge"))?;
     Ok(match (remote, merge) {
         (Some(remote), Some(merge)) if remote != "." && merge.starts_with("refs/heads/") => Some((remote, merge)),
         _ => None,

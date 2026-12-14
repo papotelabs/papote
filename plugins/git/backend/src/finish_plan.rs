@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::edit::TRAILER;
 use crate::finish::{Action, Call, FILES_SHOWN, Facts, Inputs, TARGET, ignored, lost_commits, subjects};
-use crate::git::Git;
+use crate::git::{Git, short};
 use crate::limits::MergeHow;
 use crate::worktree;
 
@@ -48,12 +48,12 @@ fn blocker(refusal: &Value) -> Value {
 }
 
 /// `text` as inline code, its backticks taken out.
-fn code(text: &str) -> String {
+pub(crate) fn code(text: &str) -> String {
     format!("`{}`", text.replace('`', "'"))
 }
 
 /// A Markdown list of `items`, then how many more there are.
-fn bullets(out: &mut String, items: &[String], total: usize, as_code: bool) {
+pub(crate) fn bullets(out: &mut String, items: &[String], total: usize, as_code: bool) {
     for item in items {
         out.push_str(&format!("\n- {}", if as_code { code(item) } else { item.replace('`', "'") }));
     }
@@ -63,7 +63,7 @@ fn bullets(out: &mut String, items: &[String], total: usize, as_code: bool) {
     out.push('\n');
 }
 
-fn plural(n: usize, one: &str) -> String {
+pub(crate) fn plural(n: usize, one: &str) -> String {
     if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
 }
 
@@ -82,23 +82,12 @@ fn text_field(id: &str, title: &str, kind: &str, value: &str) -> Value {
     json!({ "id": id, "title": title, "kind": kind, "value": value, "required": true })
 }
 
-/// What a merge plan's summary describes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Summary {
-    /// The way of joining the call chose: the end dialog asks for the plan again when **How**
-    /// changes.
-    Chosen,
-    /// Every way of joining: `git.finish`'s static plan, which the dialog shows as it is
-    /// whichever **How** the person picks.
-    EveryWay,
-}
-
 /// The plan of `call`, whose checks found `blockers`.
-pub fn plan(git: &mut Git, facts: &Facts, call: &Call, inputs: &Inputs, blockers: &[Value], summary: Summary) -> Result<Value, Value> {
+pub fn plan(git: &mut Git, facts: &Facts, call: &Call, inputs: &Inputs, blockers: &[Value]) -> Result<Value, Value> {
     let mut warnings: Vec<String> = Vec::new();
     let (summary, options) = match call.action {
         Action::Discard => discard(git, facts, inputs)?,
-        Action::Merge => merge(git, facts, inputs, summary)?,
+        Action::Merge => merge(git, facts, inputs)?,
         Action::Push => push(git, facts, inputs)?,
     };
     if facts.stray && facts.folder.is_none() {
@@ -124,19 +113,11 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
         bullets(&mut out, &commits, lost, false);
     }
     uncommitted(&mut out, facts, "are lost");
-    let (ignored, ignored_total) = ignored(git, facts)?;
-    if ignored_total > 0 {
-        out.push_str(&format!(
-            "\n**{}** (build output, dependencies, local settings) {} deleted with the folder:\n",
-            plural(ignored_total, "ignored file or folder"),
-            if ignored_total == 1 { "is" } else { "are" }
-        ));
-        bullets(&mut out, &ignored, ignored_total, true);
-    }
+    let ignored_total = deleted_ignored(git, facts, &mut out)?;
     if let Some(tip) = &facts.tip {
         out.push_str(&format!(
             "\nIts last commit is {}: {} restores the branch until git collects it.\n",
-            code(&tip[..tip.len().min(12)]),
+            code(short(tip)),
             code(&format!("git branch {} {tip}", facts.branch))
         ));
     }
@@ -152,6 +133,21 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
     Ok((out, options))
 }
 
+/// Says which ignored files and folders of the worktree (build output, dependencies, local
+/// settings) go with its folder, which every action removes: their count.
+fn deleted_ignored(git: &mut Git, facts: &Facts, out: &mut String) -> Result<usize, Value> {
+    let (shown, total) = ignored(git, facts)?;
+    if total > 0 {
+        out.push_str(&format!(
+            "\n**{}** (build output, dependencies, local settings) {} deleted with the folder:\n",
+            plural(total, "ignored file or folder"),
+            if total == 1 { "is" } else { "are" }
+        ));
+        bullets(out, &shown, total, true);
+    }
+    Ok(total)
+}
+
 /// The words of each way of joining, into `target`.
 fn way(how: MergeHow, target: &str) -> String {
     match how {
@@ -161,28 +157,14 @@ fn way(how: MergeHow, target: &str) -> String {
     }
 }
 
-fn merge(git: &mut Git, facts: &Facts, inputs: &Inputs, summary: Summary) -> Result<(String, Vec<Value>), Value> {
+fn merge(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>), Value> {
     let target = facts.target.as_deref().unwrap_or("the current branch");
-    let mut out = match summary {
-        Summary::Chosen => format!(
-            "Brings {} into {}, the workspace's current branch, {}, then removes the worktree and the branch.\n",
-            code(&facts.branch),
-            code(target),
-            way(inputs.how, target)
-        ),
-        Summary::EveryWay => {
-            let mut out = format!(
-                "Brings {} into {}, the workspace's current branch, the way **How** says, then removes the worktree and the branch:\n",
-                code(&facts.branch),
-                code(target)
-            );
-            for how in MergeHow::ALL {
-                out.push_str(&format!("\n- **{}**: {}", choice_title(how, target), way(how, target)));
-            }
-            out.push('\n');
-            out
-        }
-    };
+    let mut out = format!(
+        "Brings {} into {}, the workspace's current branch, {}, then removes the worktree and the branch.\n",
+        code(&facts.branch),
+        code(target),
+        way(inputs.how, target)
+    );
     if facts.merged() {
         out.push_str("\nIt was merged already: ending finishes removing the worktree.\n");
     }
@@ -193,12 +175,10 @@ fn merge(git: &mut Git, facts: &Facts, inputs: &Inputs, summary: Summary) -> Res
             bullets(&mut out, &commits, total, false);
         }
     }
-    let heading = match (summary, inputs.how) {
-        (Summary::EveryWay, _) => "go into the squash commit with a squash, and are committed first otherwise",
-        (Summary::Chosen, MergeHow::Squash) => "go into the squash commit",
-        (Summary::Chosen, _) => "are committed first, with the commit message of the uncommitted files",
-    };
+    let heading =
+        if inputs.how == MergeHow::Squash { "go into the squash commit" } else { "are committed first, with the commit message of the uncommitted files" };
     uncommitted(&mut out, facts, heading);
+    deleted_ignored(git, facts, &mut out)?;
     out.push_str(&format!(
         "\nOnly a fast-forward touches the workspace folder: a conflict is refused and changes nothing there. Nothing reaches a remote: push {} from the Git tab.\n",
         code(target)
@@ -207,7 +187,7 @@ fn merge(git: &mut Git, facts: &Facts, inputs: &Inputs, summary: Summary) -> Res
     let mut options = Vec::new();
     // One choice: what the person saw, sent back as it is, and refused at the end when it moved.
     if let (Some(value), Some(tip)) = (facts.target_choice(), &facts.target_tip) {
-        let title = format!("{target} at {}", &tip[..tip.len().min(7)]);
+        let title = format!("{target} at {}", short(tip));
         options.push(json!({ "id": TARGET, "title": "Into", "kind": "choice", "value": value, "choices": [{ "id": value, "title": title }] }));
     }
     options.push(json!({ "id": "how", "title": "How", "kind": "choice", "value": inputs.how.name(), "choices": choices }));
@@ -245,6 +225,7 @@ fn push(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Va
         }
     }
     uncommitted(&mut out, facts, "are committed first, with the commit message below");
+    deleted_ignored(git, facts, &mut out)?;
     let mut options = Vec::new();
     if let Some(names) = remote_choices(&inputs.remotes, inputs.remote.as_deref()) {
         // The value is the remote the summary names whenever that one is a remote.

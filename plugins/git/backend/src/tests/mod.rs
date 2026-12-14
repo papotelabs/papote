@@ -91,16 +91,11 @@ pub struct NativeHost {
     home: PathBuf,
     /// When set, every run answers this instead (git missing, not granted).
     pub refuse: Option<RunError>,
-    /// The core's `confirm.ask`, faked: its params in, the person's answer out.
-    pub confirm: Option<Confirm>,
 }
-
-/// A fake `confirm.ask`: the params the plugin sent, the answer the person gave.
-pub type Confirm = Box<dyn FnMut(&Value) -> Result<Value, String>>;
 
 impl NativeHost {
     pub fn new(lab: &TempDir) -> Self {
-        Self { workspace: lab.ws(), data: lab.path().join("data"), home: lab.path().join("home"), refuse: None, confirm: None }
+        Self { workspace: lab.ws(), data: lab.path().join("data"), home: lab.path().join("home"), refuse: None }
     }
 
     /// Points `/workspace` elsewhere (a folder inside another repository).
@@ -179,11 +174,6 @@ impl Host for NativeHost {
 
     fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
         crate::host::put_file(&self.map(path).ok_or("outside the workspace")?, bytes)
-    }
-
-    fn confirm(&mut self, params: &str) -> Result<String, String> {
-        let ask = self.confirm.as_mut().ok_or("no conversation is calling")?;
-        ask(&serde_json::from_str(params).unwrap()).map(|answer| answer.to_string())
     }
 }
 

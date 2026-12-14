@@ -72,7 +72,7 @@ onEnvironmentChange((env, changed) => {
   if (changed.includes("size")) switcher?.setSize(env.size);
   // Another folder looked at: its branches, and its own git files watched (the same id replaces the paths).
   if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) {
-    void switcher?.load();
+    void switcher?.switchFolder();
     watchPaths("repository", watched(viewedFolder()), reload).catch(() => undefined);
   }
 });

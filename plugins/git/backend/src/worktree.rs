@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 use papote_plugin_sdk::{Args, RpcError};
 
 use crate::branches::{PAPOTE_WORKTREES, iso_utc};
-use crate::git::{Git, Kind, Refusal, WORKSPACE, failure, open_repo};
+use crate::git::{Git, Kind, Refusal, WORKSPACE, failure, open_repo, short};
 use crate::hardening::{self, CONFIG_LIST};
 use crate::paths::{normalize, relative_to};
 pub use crate::record::RECORD;
@@ -44,6 +44,9 @@ const ROLLBACK_MS: u64 = 4_000;
 pub const EXCLUDE_LINE: &str = "/.papote/work/";
 /// The longest slug made from a title.
 const MAX_SLUG: usize = 40;
+/// The longest slug a path or the record may name: the shell's bound for `?wt=<slug>`
+/// (`shell/src/state/pluginAddress.ts`), above the [`MAX_SLUG`] characters and `-<n>` Git makes.
+const MAX_NAMED: usize = 64;
 /// The most suffixes tried for a free slug (`-2`, `-3`…).
 const MAX_TRIES: u32 = 999;
 /// The longest conversation id taken.
@@ -126,7 +129,7 @@ fn is_device(slug: &str) -> bool {
 /// Whether `slug` could be one of ours: what a path or the record names is checked with it.
 pub fn is_slug(slug: &str) -> bool {
     !slug.is_empty()
-        && slug.len() <= MAX_SLUG + 4
+        && slug.len() <= MAX_NAMED
         && slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         && !slug.starts_with('-')
         && !slug.ends_with('-')
@@ -215,7 +218,6 @@ fn label(slug: &str, checked_out: Option<&str>) -> String {
     }
 }
 
-/// `{ gone: true }`.
 fn gone() -> Value {
     json!({ "gone": true })
 }
@@ -285,7 +287,7 @@ fn make(git: &mut Git, workspace: &str, conversation: &str, title: &str) -> Resu
 
 /// The answer of `create` for the worktree of `slug`, named by its record `entry`.
 fn answer(slug: &str, checked_out: Option<&str>, entry: &Value) -> Value {
-    let base = entry["base"].as_str().map(|b| &b[..b.len().min(12)]).unwrap_or("?");
+    let base = entry["base"].as_str().map(short).unwrap_or("?");
     let on = entry["baseBranch"].as_str().map_or_else(|| "a detached HEAD".to_owned(), |b| format!("`{b}`"));
     let details = format!("- Branch: `{}`\n- Base: `{base}` on {on}\n- Folder: `{}`", branch(slug), folder(slug));
     json!({ "path": folder(slug), "label": label(slug, checked_out), "details": details })
@@ -434,19 +436,16 @@ fn exclude(git: &mut Git, workspace: &str) -> Result<(), String> {
     git.host().put(&name, &bytes)
 }
 
-/// `worktree.resolve { conversation, path? }`: `{ path, label }` of the worktree git lists at the
+/// `worktree.resolve { conversation, path }`: `{ path, label }` of the worktree git lists at the
 /// saved `path` (`.papote/work/<slug>`) when the record gives that slug to `conversation` and it
-/// was not removed, or `{ gone: true }`. Without `path` (a core that does not send it yet) the
-/// record's slug of the conversation names the folder; git still decides.
+/// was not removed, or `{ gone: true }`.
 pub fn resolve(git: &mut Git, workspace: &str, params: &Value) -> Result<Value, RpcError> {
     let args = Args::new(params);
     let conversation = conversation_of(&args)?;
+    let path = args.string("path").map_err(RpcError::invalid_params)?;
     let record = read_record(git);
-    let slug = match args.opt_string("path").map_err(RpcError::invalid_params)? {
-        Some(path) => slug_of_path(path).filter(|slug| entry_of(&record, slug, &conversation).is_some_and(|e| !is_removed(e))).map(str::to_owned),
-        None => recorded(&record, &conversation).map(str::to_owned),
-    };
-    let Some(slug) = slug else { return Ok(gone()) };
+    let owned = slug_of_path(path).filter(|slug| entry_of(&record, slug, &conversation).is_some_and(|e| !is_removed(e)));
+    let Some(slug) = owned.map(str::to_owned) else { return Ok(gone()) };
     match open_repo(git, workspace, workspace) {
         Ok(_) => {}
         Err(refusal) if refusal.kind == Kind::NotRepository => return Ok(gone()),

@@ -395,7 +395,8 @@ impl Engine {
             run.sync_choice();
             return self.complete_nested(run).await;
         }
-        run.conv.state = if self.ends_through_card(run) || close_requested(run) {
+        let cleared = self.end_mark_clears(&mut run.conv, &run.turn.id, &run.history);
+        run.conv.state = if cleared || close_requested(run) {
             ConversationState::Ended
         } else {
             ConversationState::YourTurn
@@ -408,6 +409,7 @@ impl Engine {
             ..Default::default()
         })
         .await?;
+        self.end_mark_saved(&run.conv.id, cleared);
         self.publish_conversation(&run.conv);
         self.turn_ended(&run.conv, &run.turn);
         if run.conv.state == ConversationState::Ended {

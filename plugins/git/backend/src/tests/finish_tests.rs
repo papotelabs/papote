@@ -286,8 +286,9 @@ fn the_manifest_declares_the_three_actions_and_the_settings() {
     let manifest: Value = serde_json::from_str(include_str!("../../../plugin.json")).unwrap();
     let end = &manifest["contribute"]["conversation.workingFolder"][0]["end"];
     let ids: Vec<&str> = end.as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["discard", "merge", "push"]);
-    assert_eq!(end[0]["danger"], true);
+    assert_eq!(ids, ["merge", "push", "discard"], "the red discard last");
+    assert_eq!(end[2]["danger"], true);
+    assert_eq!(manifest["contribute"]["conversation.card"], json!([{ "kind": "finish", "view": "dist/views/finishCard.js" }]));
     assert!(end.as_array().unwrap().iter().all(|a| a["title"].as_str().unwrap().len() <= 40));
     assert_eq!(manifest["settings"]["worktreeMerge"]["default"], "squash");
     assert_eq!(manifest["settings"]["worktreesListed"]["maximum"], 500);
@@ -321,4 +322,49 @@ fn remote_choices_keep_the_selected_one() {
     assert_eq!(remote_choices(&remotes, Some("r03")).unwrap(), remotes[..20].to_vec());
     assert_eq!(remote_choices(&remotes, Some("nope")).unwrap(), remotes[..20].to_vec());
     assert_eq!(remote_choices(&[], None), None);
+}
+
+#[test]
+fn merge_and_push_plans_say_the_ignored_files_go_with_the_folder() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    std::fs::write(lab.ws().join(".git").join("info").join("exclude"), "/.papote/work/\n*.log\n").unwrap();
+    write(&folder, "server.log", "x\n");
+    for action in ["merge", "push"] {
+        let summary = plan(&mut p, action, json!({}))["summary"].as_str().unwrap().to_owned();
+        assert!(
+            summary.contains("**1 ignored file or folder**") && summary.contains("deleted with the folder") && summary.contains("`server.log`"),
+            "{action}: {summary}"
+        );
+    }
+}
+
+#[test]
+fn a_record_unreadable_at_the_end_is_left_as_it_was_with_a_warning() {
+    use crate::finish::Facts;
+    use crate::finish_end::{Mark, update_record};
+    let lab = lab();
+    let record = lab.path().join("data").join("worktrees.json");
+    std::fs::create_dir_all(&record).unwrap();
+    std::fs::write(record.join("inside"), "kept").unwrap();
+    let mut host = super::NativeHost::new(&lab);
+    let mut git = crate::git::Git::new(&mut host, "/workspace", Vec::new(), 10_000);
+    let facts = Facts {
+        workspace: String::new(),
+        slug: "fix".to_owned(),
+        branch: "papote/fix".to_owned(),
+        tip: None,
+        folder: None,
+        stray: false,
+        target: None,
+        target_tip: None,
+        main_operation: None,
+        entry: json!({ "conversation": "c_1" }),
+    };
+    let mut warnings = Vec::new();
+    update_record(&mut git, &facts, Mark::Removed("discarded"), &mut warnings);
+    assert!(warnings.len() == 1 && warnings[0].contains("could not be read"), "{warnings:?}");
+    assert_eq!(std::fs::read_to_string(record.join("inside")).unwrap(), "kept");
 }

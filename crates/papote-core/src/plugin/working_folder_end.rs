@@ -248,13 +248,14 @@ pub async fn end(
     })?
 }
 
-/// A failed `end` call: after a timeout the filler may have done part of it.
+/// A failed `end` call. After a timeout nothing is known: the call may never have started (queued
+/// behind a busy plugin) or may have done part of the action.
 fn failure_of(e: &PluginError) -> EndRefusal {
     match e {
         PluginError::Timeout(_) => EndRefusal {
             reason: "timeout".into(),
             message: format!(
-                "The plugin did not answer within {} s; it may have done part of it. Press the action again to finish it.",
+                "The plugin did not answer within {} s; whether anything changed is unknown. Check the folder before trying again.",
                 END_TIMEOUT.as_secs()
             ),
         },

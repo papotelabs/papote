@@ -201,7 +201,7 @@ pub fn tool(git: &mut Git, repo: &Repo, args: &BlameArgs, limits: &Limits) -> Re
                 return json!({ "start": row.start, "end": row.end, "uncommitted": true, "commit": null, "author": null, "date": null, "summary": null, "conversation": null });
             }
             json!({
-                "start": row.start, "end": row.end, "commit": &row.hash[..7], "hash": row.hash,
+                "start": row.start, "end": row.end, "commit": crate::git::short(&row.hash), "hash": row.hash,
                 "author": info.author, "email": info.email, "date": iso_date(info.time, &info.tz), "summary": info.summary,
                 "conversation": conversations.get(&row.hash).cloned().flatten(),
             })

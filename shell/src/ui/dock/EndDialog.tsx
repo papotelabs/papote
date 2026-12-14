@@ -15,6 +15,9 @@ import {
   closeEnd,
   endActionsOf,
   endBlocked,
+  endBusy,
+  endStillOpen,
+  setEndBusy,
   endRefusalText,
   endRequest,
   endValues,
@@ -29,6 +32,7 @@ import {
 import { messageOf, useConversation } from "../../state/client";
 import { et } from "../../state/endStrings";
 import { usePlugins } from "../../state/plugins";
+import { endsNow } from "../../state/conversationMenu";
 import { conversationParam, currentAddress, endParam, navigate } from "../../state/router";
 import { Button, Checkbox, Dialog, Glyph, Segmented, Select, TextArea, TextField } from "../lib";
 import { FORM_ERROR } from "../look";
@@ -50,7 +54,9 @@ export function EndDialog() {
   const [planError, setPlanError] = createSignal<string | null>(null);
   const [asking, setAsking] = createSignal(false);
   const [edits, setEdits] = createSignal<EndValues>({});
-  const [busy, setBusy] = createSignal(false);
+  const busy = endBusy;
+  const setBusy = setEndBusy;
+  const snapshot = useConversation(() => endRequest()?.conversation ?? null);
   const [error, setError] = createSignal<string | null>(null);
   /** The latest ask: an answer to an earlier one, landing after it, is dropped. */
   let asked = 0;
@@ -72,6 +78,13 @@ export function EndDialog() {
     if (r !== null) ask(r);
   }));
 
+  // The conversation moved on (Stop, another client answered the card): nothing is left to ask.
+  createEffect(() => {
+    const r = endRequest();
+    const data = snapshot().data;
+    if (r !== null && data !== undefined && !busy() && !endStillOpen(r, data)) closeEnd();
+  });
+
   const values = () => endValues(plan()?.options ?? [], edits());
   const blocked = () => {
     const p = plan();
@@ -83,7 +96,8 @@ export function EndDialog() {
   const edit = (option: EndOption, value: string | boolean) => {
     setEdits((e) => ({ ...e, [option.id]: value }));
     const r = endRequest();
-    if (r !== null && (option.kind === "choice" || option.kind === "check")) ask(r, values());
+    // A card's plan is static: only a dialog opened from a menu or the address asks again.
+    if (r !== null && r.card === null && (option.kind === "choice" || option.kind === "check")) ask(r, values());
   };
 
   const confirm = () => {
@@ -92,8 +106,8 @@ export function EndDialog() {
     setBusy(true);
     setError(null);
     runEnd(r, values()).then(
-      (result) => { closeEnd(); endedToast(result); },
-      (err: unknown) => { setError(endRefusalText(err)); setBusy(false); },
+      (result) => { if (endRequest() === r) closeEnd(); endedToast(result); },
+      (err: unknown) => { if (endRequest() !== r) return; setError(endRefusalText(err)); setBusy(false); },
     );
   };
   const cancel = () => {
@@ -101,8 +115,8 @@ export function EndDialog() {
     if (r === null || busy()) return;
     setBusy(true);
     cancelEnd(r).then(
-      () => { closeEnd(); },
-      (err: unknown) => { setError(et("cancelFailed", { message: messageOf(err) })); setBusy(false); },
+      () => { if (endRequest() === r) closeEnd(); },
+      (err: unknown) => { if (endRequest() !== r) return; setError(et("cancelFailed", { message: messageOf(err) })); setBusy(false); },
     );
   };
 
@@ -172,12 +186,6 @@ export function EndDialog() {
   );
 }
 
-/** A `<branch> <tip>` value as its branch and the tip's first 7 characters; `null` for any other form. */
-function branchAndTip(value: string): { branch: string; tip: string } | null {
-  const m = /^(\S+) ([0-9a-f]{7,40})$/i.exec(value);
-  return m === null ? null : { branch: m[1] ?? "", tip: (m[2] ?? "").slice(0, 7) };
-}
-
 /** One field of the plan, drawn by its kind; a choice with a single choice is read-only text. */
 function EndField(props: { option: EndOption; value: string | boolean; disabled: boolean; onChange: (value: string | boolean) => void }) {
   const text = () => (typeof props.value === "string" ? props.value : "");
@@ -187,11 +195,7 @@ function EndField(props: { option: EndOption; value: string | boolean; disabled:
       <Switch>
         <Match when={props.option.kind === "choice" && choices().length === 1}>
           <span class="text-xs text-muted">{props.option.title}</span>
-          <span class="text-sm" data-end-fixed="">
-            <Show when={branchAndTip(text())} fallback={text()}>
-              {(f) => <><code>{f().branch}</code> <span class="text-muted">{f().tip}</span></>}
-            </Show>
-          </span>
+          <span class="text-sm" data-end-fixed="">{props.option.choices?.[0]?.title ?? text()}</span>
         </Match>
         <Match when={props.option.kind === "choice" && choices().length <= SEGMENTS_MAX}>
           <span class="text-xs text-muted" aria-hidden="true">{props.option.title}</span>
@@ -227,7 +231,9 @@ export function EndKey() {
   createEffect(() => {
     const action = endParam();
     const snapshot = conversation().data;
-    if (action === null || wanted() === null) return;
+    if (action === null) return;
+    // A key with no conversation would open on the next one clicked.
+    if (wanted() === null) { dropKey(); return; }
     if (snapshot === undefined) {
       if (conversation().status === "error") dropKey();
       return;
@@ -235,7 +241,9 @@ export function EndKey() {
     const c = snapshot.conversation;
     if (c.workingFolder !== undefined && c.workspace !== null && plugins().data === undefined && plugins().status !== "error") return;
     const found = endActionsOf(c, plugins().data).find((a) => a.id === action);
-    if (found !== undefined) openEnd({ conversation: c.id, action: found, card: pendingEndCard(snapshot.cards, c.workingFolder?.plugin, action) });
+    const card = pendingEndCard(snapshot.cards, c.workingFolder?.plugin, action);
+    // Working, or waiting on a card of another kind: nothing here ends it yet.
+    if (found !== undefined && (card !== null || endsNow(c.state))) openEnd({ conversation: c.id, action: found, card });
     dropKey();
   });
   return null;

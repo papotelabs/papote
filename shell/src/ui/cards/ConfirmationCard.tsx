@@ -28,6 +28,8 @@ import {
 } from "../../state/cardOutcomes";
 import { messageOf } from "../../state/client";
 import { cvt } from "../../state/conversationStrings";
+import { dmt } from "../../state/dockMenuStrings";
+import { et } from "../../state/endStrings";
 import { toolName } from "../../state/format";
 import { useAskerName } from "./askerContext";
 import { MarkdownView } from "../settings/MarkdownView";
@@ -167,7 +169,8 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
             },
             host(),
             firstUse() ? held() : undefined,
-          ).map(untilTyped(typedOk())).filter((e) => !picks() || typeof e !== "object" || e.id !== "confirm"),
+          ).map(untilTyped(typedOk())).filter((e) => !picks() || typeof e !== "object" || e.id !== "confirm")
+            .map((e) => (picks() && typeof e === "object" && e.id === "decline" ? { ...e, label: et("choice.cancel") } : e)),
         ]);
       }}
       class={CONFIRM_TONE[tone()]}
@@ -248,7 +251,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
           data-action="decline-open"
           onPress={openDecline}
         >
-          {picks() ? "Cancel…" : "Decline…"}
+          {picks() ? et("choice.cancel") : dmt("confirm.decline")}
         </Button>
       </div>
       <form class={REASON_FORM} id={reasonId} hidden={!declining()} onSubmit={(e) => { e.preventDefault(); decline(); }}>

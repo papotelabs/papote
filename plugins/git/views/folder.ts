@@ -9,6 +9,8 @@ import { navigate } from "@papote/plugin/view";
 let viewed: string | null = null;
 /** The slug last found gone, said by the views until another folder is looked at. */
 let gone: string | null = null;
+/** The fall back is on its way: the change of folder it causes keeps `gone`; any other clears it. */
+let falling = false;
 
 /** The worktree `init` or an environment change names; `null` for the main checkout. */
 export function worktreeOf(init: { worktree?: unknown }): string | null {
@@ -24,7 +26,8 @@ export function viewedFolder(): string | null {
 export function setViewedFolder(slug: string | null): boolean {
   if (slug === viewed) return false;
   viewed = slug;
-  if (slug !== null) gone = null;
+  if (falling) falling = false;
+  else gone = null;
   return true;
 }
 
@@ -52,7 +55,13 @@ export function lookAt(slug: string | null): void {
 export function fallBack(): void {
   if (viewed === null || gone === viewed) return;
   gone = viewed;
+  falling = true;
   navigate({ worktree: null, replace: true });
+}
+
+/** Stops saying a worktree was gone (the person went on: a refresh, another read). */
+export function forgetGone(): void {
+  gone = null;
 }
 
 /** The slug found gone, to say so, or null. */

@@ -13,11 +13,19 @@ import { RpcFailure, codes } from "../src/api/rpc";
 const fakes = vi.hoisted(() => ({
   request: vi.fn<(method: string, params: Record<string, unknown>) => Promise<unknown>>(),
   answerCard: vi.fn<(card: string, answer: unknown) => Promise<void>>(() => Promise.resolve()),
+  /** The open conversation as the shell reads it (undefined: not known yet). */
+  conversation: { set: (data: unknown): void => { void Promise.resolve(data); } },
 }));
-vi.mock("../src/state/client", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  answerCard: fakes.answerCard,
-}));
+vi.mock("../src/state/client", async (importOriginal) => {
+  const { createSignal } = await import("solid-js");
+  const [data, setData] = createSignal<unknown>(undefined);
+  fakes.conversation.set = setData;
+  return {
+    ...(await importOriginal<object>()),
+    answerCard: fakes.answerCard,
+    useConversation: () => () => ({ status: "ready", error: null, errorCode: null, data: data() }),
+  };
+});
 
 const { EndDialog } = await import("../src/ui/dock/EndDialog");
 const { openEnd, endRequest, closeEnd } = await import("../src/state/conversationEnd");
@@ -40,6 +48,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   fakes.request.mockReset();
   fakes.answerCard.mockClear();
+  fakes.conversation.set(undefined);
 });
 
 const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -79,13 +88,13 @@ const calls = (method: string) => fakes.request.mock.calls.filter(([m]) => m ===
 describe("the end dialog", () => {
   it("draws a single-choice option as read-only text and still sends its value", async () => {
     const target = "feature/x 0123456789abcdef0123456789abcdef01234567";
-    serve(() => mergePlan({ options: [{ id: "target", title: "Into", kind: "choice", value: target, choices: [{ id: target, title: target }] }] }));
+    serve(() => mergePlan({ options: [{ id: "target", title: "Into", kind: "choice", value: target, choices: [{ id: target, title: "feature/x at 0123456" }] }] }));
     await mount();
     openEnd({ conversation: "c", action: merge, card: null });
     await flush();
     const field = q('[data-end-option="target"]');
     expect(field?.querySelector("button, select, [role]")).toBeNull();
-    expect(field?.textContent).toBe("Intofeature/x 0123456");
+    expect(field?.textContent).toBe("Intofeature/x at 0123456");
     endButton()?.click();
     await flush();
     expect(calls("conversation.end")).toEqual([{ conversation: "c", action: "merge", options: { target } }]);
@@ -198,5 +207,64 @@ describe("the end dialog", () => {
     await flush();
     expect(fakes.answerCard).not.toHaveBeenCalled();
     expect(endRequest()).toBeNull();
+  });
+
+  const cancelButton = () => document.querySelector<HTMLButtonElement>('[data-dialog="end"] [data-action="cancel"]');
+  const header = (state: string) => ({ id: "c", workspace: "dev", state });
+  const card = (status: string) => ({ k1: { id: "k1", conversationId: "c", owner: "papote", kind: "confirmation", status } });
+
+  it("closes on Cancel when the card is no longer pending (a conflict: nothing to decline)", async () => {
+    serve(() => mergePlan());
+    fakes.answerCard.mockRejectedValueOnce(new RpcFailure({ code: codes.conflict, message: "card is not pending" }));
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: "k1" });
+    await flush();
+    cancelButton()?.click();
+    await flush();
+    expect(endRequest()).toBeNull();
+  });
+
+  it("closes when its card settles, or when a card-less dialog's conversation stops being on your turn", async () => {
+    serve(() => mergePlan());
+    await mount();
+    fakes.conversation.set({ conversation: header("needs-you"), cards: card("pending") });
+    openEnd({ conversation: "c", action: merge, card: "k1" });
+    await flush();
+    expect(endRequest()).not.toBeNull();
+    fakes.conversation.set({ conversation: header("working"), cards: card("declined") });
+    await flush();
+    expect(endRequest()).toBeNull();
+    fakes.conversation.set({ conversation: header("your-turn"), cards: {} });
+    openEnd({ conversation: "c", action: merge, card: null });
+    await flush();
+    expect(endRequest()).not.toBeNull();
+    fakes.conversation.set({ conversation: header("working"), cards: {} });
+    await flush();
+    expect(endRequest()).toBeNull();
+  });
+
+  it("does not replace the request while its call is under way", async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    serve(() => mergePlan(), () => new Promise((r) => { finish = r; }));
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: null });
+    await flush();
+    endButton()?.click();
+    await flush();
+    openEnd({ conversation: "c", action: discard, card: null });
+    expect(endRequest()?.action.id).toBe("merge");
+    finish({ conversation: { id: "c" } });
+    await flush();
+    expect(endRequest()).toBeNull();
+  });
+
+  it("does not ask the plan again for a card’s choice", async () => {
+    serve(() => mergePlan());
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: "k1" });
+    await flush();
+    document.querySelector<HTMLElement>('[data-end-option="how"] button:not([aria-pressed="true"])')?.click();
+    await flush();
+    expect(calls("conversation.endPlan")).toHaveLength(1);
   });
 });

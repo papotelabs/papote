@@ -243,12 +243,20 @@ impl Engine {
                 t
             })
             .collect();
+        // A top-level turn ends here (a failed turn dismissed, a budget stop): a folder the
+        // call `conversation.end` answered removed is cleared, as in `end_stopped`.
+        let ends_top = !resumes && !turn.is_nested();
+        let mut cleared = false;
         if resumes {
             turn.status = TurnStatus::Running;
             conv.state = ConversationState::Working;
         } else {
             turn.status = TurnStatus::Stopped;
             turn.ended_at = Some(now);
+            if ends_top {
+                let saved = self.ports.store.messages(&conv.id).await?;
+                cleared = self.end_mark_clears(&mut conv, &turn.id, &saved);
+            }
             conv.state = if callers.is_empty() {
                 ConversationState::YourTurn
             } else {
@@ -270,6 +278,9 @@ impl Engine {
             ..Default::default()
         })
         .await?;
+        if ends_top {
+            self.end_mark_saved(&conv.id, cleared);
+        }
         for k in &cards {
             self.publish_card(k);
         }

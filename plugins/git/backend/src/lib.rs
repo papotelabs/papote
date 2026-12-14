@@ -18,6 +18,7 @@ pub mod decorations;
 pub mod diff;
 pub mod edit;
 pub mod explore;
+pub mod fastforward;
 pub mod fetch;
 pub mod finish;
 pub mod finish_end;
@@ -92,10 +93,6 @@ mod component {
 
         fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
             crate::host::put_file(std::path::Path::new(path), bytes)
-        }
-
-        fn confirm(&mut self, params: &str) -> Result<String, String> {
-            papote_plugin_sdk::component::confirm::request("confirm.ask", params)
         }
     }
 

@@ -355,3 +355,36 @@ fn a_file_may_replace_a_clean_tracked_folder_but_not_one_holding_local_files() {
     assert_eq!(std::fs::read_to_string(ws.join("cfg")).unwrap(), "a file now\n");
     assert_eq!(sh(&ws, &["status", "--porcelain"]), "");
 }
+
+#[test]
+fn a_merged_record_skips_the_target_check_only_for_the_pure_removal() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    // `merged` set, but the branch still adds something: a real merge, bound to what was confirmed.
+    let file = lab.path().join("data").join("worktrees.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    record["fix"]["merged"] = json!(true);
+    std::fs::write(&file, record.to_string()).unwrap();
+    let message = refused(&end_raw(&mut p, "merge", json!({ "message": "Add b" })), "target-moved");
+    assert!(message.contains("not confirmed"), "{message}");
+    assert_eq!(sh(&ws, &["rev-list", "--count", "HEAD"]), "1");
+    ended(&end(&mut p, "merge", json!({ "message": "Add b" })));
+    assert_eq!(sh(&ws, &["log", "-1", "--format=%s"]), "Add b");
+}
+
+#[test]
+fn only_a_read_tree_refused_by_its_checks_wrote_nothing() {
+    use crate::fastforward::read_tree_refused;
+    let output =
+        |stderr: &str| crate::host::RunOutput { exit_code: Some(128), timed_out: false, stdout: Vec::new(), stderr: stderr.as_bytes().to_vec(), dropped: 0 };
+    let refused = read_tree_refused(&output("error: Entry 'a.txt' not uptodate. Cannot merge.\n")).unwrap();
+    assert_eq!(refused["reason"], "overwrite");
+    let refused = read_tree_refused(&output("error: Untracked working tree file 'b' would be overwritten by merge.\n")).unwrap();
+    assert_eq!(refused["files"], json!([{ "path": "b", "untracked": true }]));
+    assert_eq!(read_tree_refused(&output("fatal: Unable to create '/w/.git/index.lock': File exists.\n")).unwrap()["reason"], "locked");
+    // A write that failed partway is no such refusal: the files may have changed.
+    assert!(read_tree_refused(&output("error: unable to write file 'big.bin': File too large\nfatal: cannot write\n")).is_none());
+}

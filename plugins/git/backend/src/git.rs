@@ -296,6 +296,11 @@ pub fn workspace_host_path(host: &mut dyn Host, timeout_ms: u32, deadline: Optio
     parse_sq_quote(&text).map(|path| normalize(&path)).ok_or_else(|| git.refusal(format!("git did not print the workspace folder back: {}", text.trim())))
 }
 
+/// A commit's hash as the views and messages show it: its first 7 characters.
+pub fn short(hash: &str) -> &str {
+    hash.get(..7).unwrap_or(hash)
+}
+
 /// The end of a call's time, `ms` from now.
 pub fn deadline_in(ms: u64) -> Instant {
     Instant::now() + Duration::from_millis(ms)

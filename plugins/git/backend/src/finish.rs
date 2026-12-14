@@ -41,7 +41,6 @@ use crate::worktree::{self, Failure};
 
 /// What ending with an action would do.
 pub const PLAN: &str = "worktree.endPlan";
-/// Doing it.
 pub const END: &str = "worktree.end";
 /// Both, by name.
 pub const NAMES: [&str; 2] = [PLAN, END];
@@ -285,7 +284,7 @@ pub fn inputs(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Res
     }
     if call.action == Action::Push {
         inputs.remotes = branches::remote_names(git).map_err(|m| not_run(git, m))?;
-        let upstream = read_config(git, &format!("branch.{}.remote", facts.branch))?;
+        let upstream = crate::edit::config_value(git, &format!("branch.{}.remote", facts.branch))?;
         let asked = text(&call.options, "remote");
         inputs.remote = asked
             .or(upstream.filter(|r| inputs.remotes.contains(r)))
@@ -293,11 +292,6 @@ pub fn inputs(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Res
             .or_else(|| inputs.remotes.first().cloned());
     }
     Ok(inputs)
-}
-
-fn read_config(git: &mut Git, key: &str) -> Result<Option<String>, Value> {
-    let output = git.run(&["config", "--get", key], None).map_err(|m| not_run(git, m))?;
-    Ok((output.exit_code == Some(0)).then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()).filter(|v| !v.is_empty()))
 }
 
 /// The first [`SHOWN`] of `items`, and how many there are.
@@ -433,7 +427,7 @@ pub fn plan(git: &mut Git, workspace: &str, limits: &Limits, params: &Value) -> 
     let planned = gather(git, workspace, &call.path, &call.conversation).and_then(|facts| {
         let inputs = inputs(git, limits, &facts, &call)?;
         let blockers = blockers(git, &facts, call.action, &inputs)?;
-        finish_plan::plan(git, &facts, &call, &inputs, &blockers, finish_plan::Summary::Chosen)
+        finish_plan::plan(git, &facts, &call, &inputs, &blockers)
     });
     Ok(planned.unwrap_or_else(|refusal| finish_plan::refused(&refusal)))
 }
@@ -445,10 +439,9 @@ pub fn end(git: &mut Git, workspace: &str, limits: &Limits, params: &Value) -> R
 }
 
 /// Ends the worktree at `call.path` with `call.action` and `call.options`, as the person chose:
-/// the facts read again, the checks run again, then the action. The answer of `worktree.end`;
-/// a plain function so that a tool that asked the person itself (`git.finish`) runs the same
-/// action in its own call. A worktree this conversation already ended answers so, removed.
-pub fn run(git: &mut Git, workspace: &str, limits: &Limits, call: &Call) -> Value {
+/// the facts read again, the checks run again, then the action: the answer of `worktree.end`. A
+/// worktree this conversation already ended answers so, removed.
+fn run(git: &mut Git, workspace: &str, limits: &Limits, call: &Call) -> Value {
     git.set_timeout(u32::try_from(END_MS).unwrap_or(u32::MAX));
     if let Ok((slug, entry)) = owned_entry(git, &call.path, &call.conversation)
         && worktree::is_removed(&entry)

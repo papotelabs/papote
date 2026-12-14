@@ -5,6 +5,7 @@
 
 import type { WorkingFolder } from "@bindings/WorkingFolder";
 import { Show, createSignal } from "solid-js";
+import { cvt } from "../../state/conversationStrings";
 import { Chip, Code, Popover } from "../lib";
 import { MarkdownView } from "../settings/MarkdownView";
 
@@ -19,16 +20,16 @@ export function WorkingFolderChip(props: { folder: WorkingFolder; panelId: strin
         mono
         selected={open()}
         label={props.folder.label}
-        title={`Works in its own folder: ${props.folder.path}`}
+        title={cvt("folderChip.title", { path: props.folder.path })}
         aria-controls={props.panelId}
         data-action="working-folder-chip"
         onPress={() => setOpen(!open())}
       />
-      <Popover open={open()} anchor={chip()} placement="bottom-start" label="Working folder details" id={props.panelId} width={22} onClose={() => setOpen(false)}>
+      <Popover open={open()} anchor={chip()} placement="bottom-start" label={cvt("folderChip.details")} id={props.panelId} width={22} onClose={() => setOpen(false)}>
         <div class="flex flex-col gap-1 p-2 text-sm" data-working-folder-details="">
           <Show
             when={props.folder.details}
-            fallback={<p class="m-0">Folder <Code>{props.folder.path}</Code></p>}
+            fallback={<p class="m-0">{cvt("folderChip.folder")} <Code>{props.folder.path}</Code></p>}
           >
             {(details) => <MarkdownView text={details()} plugin={props.folder.plugin} look="notes" />}
           </Show>

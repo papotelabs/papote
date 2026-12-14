@@ -126,9 +126,8 @@ impl Engine {
         let now = self.ports.clock.now();
         let saved = self.ports.store.messages(&conv.id).await?;
         // `conversation.end` with a card marked this turn: a folder its call removed is cleared.
-        if !turn.is_nested() {
-            self.settle_end_mark(&mut conv, &turn.id, &saved);
-        }
+        let top = !turn.is_nested();
+        let cleared = top && self.end_mark_clears(&mut conv, &turn.id, &saved);
         let mut messages: Vec<Message> = saved
             .iter()
             .filter(|m| m.turn_id == turn.id && m.status == MessageStatus::Streaming)
@@ -177,6 +176,9 @@ impl Engine {
             ..Default::default()
         })
         .await?;
+        if top {
+            self.end_mark_saved(&conv.id, cleared);
+        }
         for m in &messages {
             self.publish_message(m);
         }

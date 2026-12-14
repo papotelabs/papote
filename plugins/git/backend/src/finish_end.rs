@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::edit::{self, CommitArgs, Targets};
 use crate::finish::{Facts, Inputs, commit_of, ignored, in_folder, lost_commits};
-use crate::git::{Git, open_repo};
+use crate::git::{Git, open_repo, short};
 use crate::limits::Limits;
 use crate::network;
 use crate::paths::clip;
@@ -44,10 +44,6 @@ pub fn after_commit(mut answer: Value, facts: &Facts, commit: Option<&str>) -> V
         answer["committed"] = json!(commit);
     }
     answer
-}
-
-pub fn short(hash: &str) -> &str {
-    &hash[..hash.len().min(7)]
 }
 
 /// Removes the worktree's folder (`--force` for discard, which throws its files away), then git's
@@ -96,9 +92,18 @@ pub enum Mark {
     Removed(&'static str),
 }
 
-/// Marks the worktree's entry in the record; a warning when the record cannot be written.
+/// Marks the worktree's entry in the record; a warning when the record cannot be written. A
+/// record that cannot be read now is left as it is (written over, it would lose every other
+/// conversation's entry and the slugs they hold), with a warning.
 pub fn update_record(git: &mut Git, facts: &Facts, mark: Mark, warnings: &mut Vec<String>) {
-    let mut record = worktree::read_record(git);
+    let Ok(mut record) = worktree::read_checked(git) else {
+        warnings.push(format!(
+            "Git's record of its worktrees ({}) could not be read, so it was left as it was: it still names {} as there",
+            worktree::RECORD,
+            facts.slug
+        ));
+        return;
+    };
     let entry = record.entry(facts.slug.clone()).or_insert_with(|| facts.entry.clone());
     match mark {
         Mark::Merged => entry["merged"] = json!(true),

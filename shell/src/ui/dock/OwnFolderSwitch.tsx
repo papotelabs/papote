@@ -4,6 +4,7 @@
 // it links to.
 
 import { Show } from "solid-js";
+import { cvt } from "../../state/conversationStrings";
 import { followLink } from "../../state/router";
 import type { OwnFolderChoice } from "../../state/startChoice";
 import { ownFolderByDefaultHref } from "../settings/OwnFolderByDefault";
@@ -17,19 +18,19 @@ export function OwnFolderSwitch(props: { choice: OwnFolderChoice; workspace: str
     <Show when={props.choice.offered()}>
       <div class="flex flex-col gap-1 rounded-md border border-border p-2" data-own-working-folder="">
         <SwitchControl
-          label="Own working folder"
+          label={cvt("ownFolder.label")}
           data-field="own-working-folder"
           aria-describedby="own-folder-hint"
           checked={props.choice.on()}
           onChange={(on) => { props.choice.set(on); }}
         />
         <p class="m-0 text-xs text-muted" id="own-folder-hint">
-          A folder of its own, made when you send the first message. Other agents can work in the workspace meanwhile.
+          {cvt("ownFolder.hint")}
         </p>
         <Show when={props.choice.byDefault() !== null}>
           <p class="m-0 text-xs text-muted">
-            {props.choice.byDefault() ? "On" : "Off"} by default in this workspace:{" "}
-            <a class={LINK} href={href()} onClick={(e) => { followLink(e, href()); }}>Settings › This workspace</a>
+            {cvt(props.choice.byDefault() ? "ownFolder.defaultOn" : "ownFolder.defaultOff")}{" "}
+            <a class={LINK} href={href()} onClick={(e) => { followLink(e, href()); }}>{cvt("ownFolder.settings")}</a>
           </p>
         </Show>
       </div>

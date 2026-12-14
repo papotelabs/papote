@@ -151,7 +151,7 @@ pub fn tool(git: &mut Git, repo: &Repo, limits: &Limits) -> Result<Value, String
     let mut answer = json!({
         "top": repo.top,
         "branch": status.branch,
-        "head": status.oid.as_deref().map(|oid| &oid[..oid.len().min(7)]),
+        "head": status.oid.as_deref().map(crate::git::short),
         "detached": status.branch.is_none(),
         "unborn": repo.unborn,
         "upstream": status.upstream,

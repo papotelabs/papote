@@ -181,7 +181,7 @@ pub fn changes(git: &mut Git, repo: &Repo, limits: &Limits, filter: &str) -> Res
         "state": "ok",
         "top": repo.top,
         "branch": parsed.branch,
-        "head": parsed.oid.as_deref().map(|oid| &oid[..oid.len().min(7)]),
+        "head": parsed.oid.as_deref().map(crate::git::short),
         "detached": parsed.branch.is_none() && !repo.unborn,
         "unborn": repo.unborn,
         "upstream": parsed.upstream,

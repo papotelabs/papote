@@ -6,7 +6,7 @@
 
 use super::end::{calls_of, with_folder};
 use super::{World, both};
-use crate::card::{Card, CardAnswer, CardBody, CardOutcome, CardStatus};
+use crate::card::{Card, CardAnswer, CardBody, CardOutcome, CardStatus, TurnFailedChoice};
 use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::confirm::{ConfirmChoice, ConfirmSource};
 use crate::conversation::{ConversationState, TurnStatus};
@@ -17,7 +17,7 @@ use crate::message::{MessageStatus, Role};
 use crate::plugin::confirm_ask::{CANCELLED, ConfirmAskAnswer, ConfirmAskParams};
 use crate::plugin::mcp::ToolOutcome;
 use crate::plugin::working_folder_end::EndPlan;
-use crate::provider::{ProviderEvent, ToolSpec};
+use crate::provider::{ProviderError, ProviderErrorKind, ProviderEvent, ToolSpec};
 use serde_json::{Value, json};
 use std::future::poll_fn;
 use std::sync::{Arc, Mutex};
@@ -438,5 +438,37 @@ fn a_turn_stopped_after_the_tool_failed_keeps_the_folder() {
         conv.working_folder.map(|f| f.path),
         Some(".papote/work/a".into())
     );
+    assert!(w.engine.permits().ends.is_empty());
+}
+
+#[test]
+fn a_failed_turn_stopped_after_the_tool_removed_the_folder_clears_it_once_saved() {
+    let (w, _) = calling_finish(false, json!({}));
+    let down = ProviderError::new(ProviderErrorKind::Unavailable, "down");
+    w.provider.push(Script::Refuse(down));
+    let (run, ended, _) = while_card_waits(&w, |card| end_with(&w, card, "merge", json!({})));
+    ended.unwrap();
+    let failed = w.pending_card();
+    assert!(matches!(failed.body, CardBody::TurnFailed(_)));
+    assert!(
+        !w.engine.permits().ends.is_empty(),
+        "the turn has not ended"
+    );
+    let stop = CardAnswer::TurnFailed {
+        choice: TurnFailedChoice::Stop,
+        provider: None,
+        model: None,
+    };
+    // A save that fails keeps the mark: the folder is cleared when it is tried again.
+    w.store.fail_commits(true);
+    assert!(block_on(w.engine.answer_card(&failed.id, &stop)).is_err());
+    w.store.fail_commits(false);
+    assert!(!w.engine.permits().ends.is_empty(), "kept for the retry");
+    assert!(w.conversation().working_folder.is_some(), "nothing saved");
+    block_on(w.engine.answer_card(&failed.id, &stop)).unwrap();
+    assert_eq!(w.turn(&run).status, TurnStatus::Stopped);
+    let conv = w.conversation();
+    assert_eq!(conv.state, ConversationState::YourTurn, "not ended");
+    assert_eq!(conv.working_folder, None);
     assert!(w.engine.permits().ends.is_empty());
 }

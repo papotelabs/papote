@@ -11,7 +11,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Added
 
 - A Git worktree per conversation: with **Own working folder** on, a conversation works in `.papote/work/<name>` on a branch `papote/<name>`, and ends with **End and merge into the current branch** (squash, rebase or merge commit: the setting **How End and merge joins the branch**), **End and push to a branch** or **End and discard**, each from a dialog that says what will happen first. Uncommitted files are committed first, with a message you edit. The merge dialog names the branch and commit it merges into, and the merge is refused if that branch moved since; a discard counts ignored files as lost too. A worktree's name is never given to another conversation, even after it is removed.
-- The agent's tool `git.finish`: in a conversation that has its own worktree, asks you on a card with those three choices and **Cancel** how it ends, waits for your answer and the dialog's options, then does the action. Nothing the agent writes reaches git. It answers `pushed`, `merged`, `discarded` or `cancelled`; a failed action is the tool's error and the conversation goes on.
+- The agent's tool `git.finish`: in a conversation that has its own worktree, leaves you a card with those three choices and returns at once (`asked`); each choice opens the end dialog, and the conversation ends once you confirm it. It never waits, so Git stays free for the Git tab and other conversations while the card is open. Nothing the agent writes reaches git.
 
 ## [0.2.8] - 2026-12-13
 

@@ -12,10 +12,10 @@
 //! the core does not call it: it answers the card `{ confirmed, choice, options }`, the
 //! waiting tool does the action itself in the same call, and the conversation ends, its saved
 //! folder cleared, when the turn that made the call completes with that call's result not an
-//! error, as `papote.close` ends it. When the person stops that turn instead, a folder the call
-//! removed (its result not an error) is still cleared; the conversation stays open.
+//! error, as `papote.close` ends it. When that turn ends otherwise (stopped, or failed then
+//! dismissed), a folder the call removed (its result not an error) is still cleared; the
+//! conversation stays open.
 
-use super::drive::Run;
 use super::plugin_confirm::{NO_LONGER_WAITS, is_plugin_confirm};
 use super::{Engine, EngineError};
 use crate::card::{Card, CardBody, CardStatus};
@@ -221,35 +221,38 @@ impl Engine {
         Ok((card, call))
     }
 
-    /// Whether the completing turn `run` ends its conversation through a card
-    /// ([`Engine::end_through_card`]): it was marked so, and the call whose card was answered
-    /// returned a result that is not an error. Takes the mark either way. When it does, the
-    /// saved folder is cleared from `run` and forgotten for the session, as an `end` that
-    /// removed it: the plugin's tool did the end action.
-    pub(super) fn ends_through_card(&self, run: &mut Run) -> bool {
-        self.settle_end_mark(&mut run.conv, &run.turn.id, &run.history)
-    }
-
-    /// Takes the end mark of `conv`, if any, for the turn `turn` ending with `messages` saved:
-    /// whether the call whose card was answered returned a result that is not an error. When it
-    /// did, the plugin removed the folder: it is cleared from `conv` and forgotten for the
-    /// session. A stopped turn calls it too, so the next turn does not reuse a folder the
-    /// plugin removed before the stop; a failed call keeps the folder.
-    pub(super) fn settle_end_mark(
+    /// Whether the top-level turn `turn`, ending with `messages` saved, was marked by
+    /// [`Engine::end_through_card`] and the call whose card was answered returned a result that
+    /// is not an error: the plugin's tool did the end action and removed the folder, so the
+    /// saved folder is cleared from `conv`. A completing turn then ends the conversation; every
+    /// other end of the turn (stopped, failed then dismissed) still clears the folder, so the
+    /// next turn does not reuse it. A failed call keeps the folder.
+    ///
+    /// Leaves the mark: the caller takes it with [`Engine::end_mark_saved`] once `conv` is
+    /// saved, so an end whose save fails can be tried again with the mark still there.
+    pub(super) fn end_mark_clears(
         &self,
         conv: &mut Conversation,
         turn: &RunId,
         messages: &[Message],
     ) -> bool {
-        let Some(mark) = self.permits().ends.remove(&conv.id) else {
-            return false;
-        };
-        let ends = mark.turn == *turn && call_succeeded(messages, turn, &mark.call);
-        if ends {
+        let clears =
+            self.permits().ends.get(&conv.id).is_some_and(|mark| {
+                mark.turn == *turn && call_succeeded(messages, turn, &mark.call)
+            });
+        if clears {
             conv.working_folder = None;
-            self.forget_folder(&conv.id);
         }
-        ends
+        clears
+    }
+
+    /// The end of a top-level turn of `conv` is saved: takes its end mark, and when
+    /// [`Engine::end_mark_clears`] cleared the folder (`cleared`), forgets it for the session.
+    pub(super) fn end_mark_saved(&self, conv: &ConversationId, cleared: bool) {
+        self.permits().ends.remove(conv);
+        if cleared {
+            self.forget_folder(conv);
+        }
     }
 
     /// Whether `pick`, a choice of the plugin confirmation `card`, is an end action of its

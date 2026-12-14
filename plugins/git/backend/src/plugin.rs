@@ -41,9 +41,6 @@ impl GitPlugin {
 
     fn run_tool(&mut self, name: &str, arguments: &Value, meta: &Value, out: &mut Outbox) -> Result<Value, String> {
         tools::check(name, arguments)?;
-        if name == finish_tool::NAME {
-            return self.run_finish(arguments, meta, out);
-        }
         let (meta, conversation) = (meta[WORKING_FOLDER].as_str(), meta[CONVERSATION]["id"].as_str());
         let timeout = self.limits.timeout_read_ms;
         let workspace = self.workspace_path(None)?;
@@ -71,18 +68,11 @@ impl GitPlugin {
         Ok(answer)
     }
 
-    /// `git.finish`: asks the person, waits, ends the worktree (`finish_tool.rs`). An end that
-    /// worked changed the branches and the workspace folder: the views read again.
-    fn run_finish(&mut self, arguments: &Value, meta: &Value, out: &mut Outbox) -> Result<Value, String> {
+    /// `git.finish`: checks the worktree and leaves its card (`finish_tool.rs`); changes nothing.
+    fn run_finish(&mut self, arguments: &Value, meta: &Value) -> Result<ToolResult, String> {
+        tools::check(finish_tool::NAME, arguments)?;
         let workspace = self.workspace_path(None)?;
-        let (answer, ended) = finish_tool::call(self.host.as_mut(), &workspace, &self.limits, arguments, meta)?;
-        if ended {
-            let mut git = handlers::git_for(self.host.as_mut(), &workspace, self.limits.timeout_read_ms, deadline_in(AFTER_WRITE_MS));
-            out.event("changes", handlers::changed(&mut git, &workspace, &self.limits, &mut self.handlers));
-            out.event("badge.changed", serde_json::json!({}));
-            out.event("branch", serde_json::json!({ "method": finish::END }));
-        }
-        Ok(answer)
+        finish_tool::call(self.host.as_mut(), &workspace, &self.limits, arguments, meta)
     }
 
     /// The workspace folder's host path, asked of git once per start.
@@ -164,6 +154,9 @@ impl Plugin for GitPlugin {
 
     /// A tool's failure is a result with `isError`.
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
+        if call.name == finish_tool::NAME {
+            return self.run_finish(call.arguments, call.meta);
+        }
         self.run_tool(call.name, call.arguments, call.meta, out).map(|value| ToolResult::json(&value))
     }
 

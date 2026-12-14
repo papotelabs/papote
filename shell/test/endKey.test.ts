@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../src/state/client", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/state/client")>();
   const ready = (data: unknown) => () => ({ status: "ready", error: null, errorCode: null, data });
-  const header = { id: "c_1", workspace: "dev", state: "needs-you", workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } };
+  const header = { id: "c_1", workspace: "dev", get state() { return (globalThis as { __endState?: string }).__endState ?? "your-turn"; }, workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } };
   const card = {
     id: "k1", conversationId: "c_1", owner: "papote", kind: "confirmation", status: "pending",
     data: { source: "plugin", action: "Finish", details: "", why: "hard-to-undo", plugin: { id: "git", name: "Git" }, choices: [{ id: "merge", title: "Merge" }, { id: "push", title: "Push" }] },
@@ -58,5 +58,19 @@ describe("the shell key end", () => {
     await flush();
     expect(endRequest()?.action.id).toBe("merge");
     expect(location.pathname + location.search + location.hash).toBe("/w/dev?c=c_1&wt=fix#m_1");
+  });
+
+  it("drops a key that names no conversation, and one for a conversation that is working with no card to answer", async () => {
+    navigate("/w/dev/files?end=merge", { exact: true });
+    dispose = render(() => createComponent(EndKey, {}), document.body.appendChild(document.createElement("div")));
+    await flush();
+    expect(endRequest()).toBeNull();
+    expect(location.search).toBe("");
+    (globalThis as { __endState?: string }).__endState = "working";
+    navigate("/w/dev/files?c=c_1&end=discard", { exact: true });
+    await flush();
+    expect(endRequest()).toBeNull();
+    expect(location.search).toBe("?c=c_1");
+    delete (globalThis as { __endState?: string }).__endState;
   });
 });

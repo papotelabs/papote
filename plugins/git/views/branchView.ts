@@ -110,6 +110,16 @@ export class BranchSwitcher {
     this.drawChip();
   }
 
+  /** Another folder is looked at: drops what the old one showed, then reads the new one. */
+  async switchFolder(): Promise<void> {
+    this.asked += 1;
+    this.list = null;
+    this.worktrees = null;
+    this.failed = false;
+    this.drawAll();
+    await this.load();
+  }
+
   /** Whether a write is under way: its answer carries the list, so a notice meanwhile is not followed. */
   get busy(): boolean {
     return this.working !== null;

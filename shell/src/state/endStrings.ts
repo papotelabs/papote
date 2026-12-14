@@ -16,8 +16,7 @@ const EN = {
   "working": "Ending…",
   "fromCard": "The agent waits on this choice: Cancel tells it nothing was done.",
   "cancelFailed": "The card could not be answered: {message}",
-  "choice.cancel": "Cancel",
-  "picked": "✓ {choice}",
+  "choice.cancel": "Cancel…",
   "picked.action": "✓ {choice}: {action}",
 } as const;
 

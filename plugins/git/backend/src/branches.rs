@@ -287,7 +287,7 @@ pub fn list(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits) -> Res
         "branch": head.branch,
         "detached": head.branch.is_none(),
         "unborn": repo.unborn,
-        "head": head.oid.as_deref().map(|oid| &oid[..oid.len().min(7)]),
+        "head": head.oid.as_deref().map(crate::git::short),
         "upstream": head.upstream,
         "ahead": head.ahead,
         "behind": head.behind,
