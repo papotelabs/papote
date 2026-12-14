@@ -1,0 +1,235 @@
+// The end dialog (mockups: git-worktrees, pages 7 to 9): ending a conversation with an end action
+// of the plugin that made its working folder. It asks the plan (`conversation.endPlan`), draws its
+// summary, warnings and blockers, and the fields the plugin lists (how to merge, the drafted
+// commit message, the remote and branch, the "I understand" tick), asking the plan again when a
+// choice or a tick changes. Its button runs `conversation.end`; a refusal is said under the
+// buttons and the conversation is unchanged. Opened from a pending card's choice, it answers that
+// card instead, and its Cancel declines the card `cancelled` (state/conversationEnd.ts). Mounted
+// once (App.tsx), with EndKey, which opens it from the shell key `end=<action>`.
+
+import type { EndOption } from "@bindings/EndOption";
+import type { EndPlan } from "@bindings/EndPlan";
+import { For, Match, Show, Switch, createEffect, createSignal, on } from "solid-js";
+import {
+  cancelEnd,
+  closeEnd,
+  endActionsOf,
+  endBlocked,
+  endRefusalText,
+  endRequest,
+  endValues,
+  endedToast,
+  fetchEndPlan,
+  openEnd,
+  pendingEndCard,
+  runEnd,
+  type EndRequest,
+  type EndValues,
+} from "../../state/conversationEnd";
+import { messageOf, useConversation } from "../../state/client";
+import { et } from "../../state/endStrings";
+import { usePlugins } from "../../state/plugins";
+import { conversationParam, currentAddress, endParam, navigate } from "../../state/router";
+import { Button, Checkbox, Dialog, Glyph, Segmented, Select, TextArea, TextField } from "../lib";
+import { FORM_ERROR } from "../look";
+import { CONFIRM_WARNINGS } from "../cards/look";
+import { cx } from "../lib/native";
+import { MarkdownView } from "../settings/MarkdownView";
+
+/** What keeps the button off: a box like the warnings', in the danger tone. */
+const BLOCKERS = cx(
+  "m-0 flex list-none flex-col gap-[0.25rem] rounded-sm bg-bad-bg px-[0.5rem] py-[0.35rem] text-xs leading-[1.45] text-bad-text",
+  "[&_li]:flex [&_li]:items-start [&_li]:gap-[0.4rem] [&_li>span]:[overflow-wrap:anywhere] [&_.ui-glyph]:mbs-[0.15rem] [&_.ui-glyph]:flex-none",
+);
+
+/** At most this many choices draw as a segmented row; more as a select. */
+const SEGMENTS_MAX = 4;
+
+export function EndDialog() {
+  const [plan, setPlan] = createSignal<EndPlan | null>(null);
+  const [planError, setPlanError] = createSignal<string | null>(null);
+  const [asking, setAsking] = createSignal(false);
+  const [edits, setEdits] = createSignal<EndValues>({});
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  /** The latest ask: an answer to an earlier one, landing after it, is dropped. */
+  let asked = 0;
+
+  const ask = (r: EndRequest, values?: EndValues) => {
+    const n = ++asked;
+    setAsking(true);
+    setPlanError(null);
+    fetchEndPlan(r, values).then(
+      (p) => { if (n === asked && endRequest() === r) setPlan(p); },
+      (err: unknown) => { if (n === asked && endRequest() === r) setPlanError(messageOf(err)); },
+    ).finally(() => { if (n === asked) setAsking(false); });
+  };
+  createEffect(on(endRequest, (r) => {
+    setPlan(null);
+    setEdits({});
+    setError(null);
+    setBusy(false);
+    if (r !== null) ask(r);
+  }));
+
+  const values = () => endValues(plan()?.options ?? [], edits());
+  const blocked = () => {
+    const p = plan();
+    return p === null ? null : endBlocked(p, values());
+  };
+  const ready = () => plan() !== null && !asking() && !busy() && blocked() === null;
+
+  /** A changed field; a choice or a tick may change the plan, so it is asked again. */
+  const edit = (option: EndOption, value: string | boolean) => {
+    setEdits((e) => ({ ...e, [option.id]: value }));
+    const r = endRequest();
+    if (r !== null && (option.kind === "choice" || option.kind === "check")) ask(r, values());
+  };
+
+  const confirm = () => {
+    const r = endRequest();
+    if (r === null || !ready()) return;
+    setBusy(true);
+    setError(null);
+    runEnd(r, values()).then(
+      (result) => { closeEnd(); endedToast(result); },
+      (err: unknown) => { setError(endRefusalText(err)); setBusy(false); },
+    );
+  };
+  const cancel = () => {
+    const r = endRequest();
+    if (r === null || busy()) return;
+    setBusy(true);
+    cancelEnd(r).then(
+      () => { closeEnd(); },
+      (err: unknown) => { setError(et("cancelFailed", { message: messageOf(err) })); setBusy(false); },
+    );
+  };
+
+  const action = () => endRequest()?.action;
+  return (
+    <Dialog
+      open={endRequest() !== null}
+      title={action()?.title ?? ""}
+      data-dialog="end"
+      data-action={action()?.id}
+      data-card={endRequest()?.card ?? undefined}
+      onClose={cancel}
+    >
+      <Switch>
+        <Match when={plan()}>
+          {(p) => (
+            <>
+              <Show when={p().summary.trim() !== ""}>
+                <div data-end-summary=""><MarkdownView text={p().summary} plugin="papote" look="notes" /></div>
+              </Show>
+              <Show when={p().warnings.length > 0}>
+                <ul class={CONFIRM_WARNINGS} aria-label={et("warnings")} data-end-warnings="">
+                  <For each={p().warnings}>{(w) => <li><Glyph name="triangle-alert" /><span>{w}</span></li>}</For>
+                </ul>
+              </Show>
+              <Show when={p().blockers.length > 0}>
+                <ul class={BLOCKERS} aria-label={et("blockers")} data-end-blockers="">
+                  <For each={p().blockers}>{(b) => <li data-reason={b.reason}><Glyph name="circle-x" /><span>{b.message}</span></li>}</For>
+                </ul>
+              </Show>
+              <For each={p().options}>
+                {(o) => <EndField option={o} value={values()[o.id] ?? o.value} disabled={busy()} onChange={(v) => { edit(o, v); }} />}
+              </For>
+            </>
+          )}
+        </Match>
+        <Match when={planError()}>
+          {(m) => (
+            <div class="flex flex-col items-start gap-2">
+              <p class={FORM_ERROR} role="alert">{et("planFailed", { message: m() })}</p>
+              <Button emphasis="low" data-action="retry" onPress={() => { const r = endRequest(); if (r !== null) ask(r); }}>{et("retry")}</Button>
+            </div>
+          )}
+        </Match>
+        <Match when={true}>
+          <output class="block text-sm text-muted" data-end-loading="">{et("loading")}</output>
+        </Match>
+      </Switch>
+      <Show when={endRequest()?.card}>
+        <p class="m-0 text-xs text-muted" data-end-card="">{et("fromCard")}</p>
+      </Show>
+      <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-end-error="">{m()}</p>}</Show>
+      <div class="flex items-center justify-end gap-2">
+        <Button emphasis="low" disabled={busy()} data-action="cancel" onPress={cancel}>{et("cancel")}</Button>
+        <Button
+          tone={action()?.danger === true ? "danger" : "primary"}
+          icon={action()?.icon}
+          disabled={!ready()}
+          title={blocked() ?? undefined}
+          data-action="end"
+          onPress={confirm}
+        >
+          {busy() ? et("working") : action()?.title}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** One field of the plan, drawn by its kind. */
+function EndField(props: { option: EndOption; value: string | boolean; disabled: boolean; onChange: (value: string | boolean) => void }) {
+  const text = () => (typeof props.value === "string" ? props.value : "");
+  const choices = () => (props.option.choices ?? []).map((c) => ({ value: c.id, label: c.title }));
+  return (
+    <div class="flex flex-col gap-1" data-end-option={props.option.id} data-kind={props.option.kind}>
+      <Switch>
+        <Match when={props.option.kind === "choice" && choices().length <= SEGMENTS_MAX}>
+          <span class="text-xs text-muted" aria-hidden="true">{props.option.title}</span>
+          <Segmented label={props.option.title} value={text()} options={choices()} disabled={props.disabled} onChange={(v) => { props.onChange(v); }} />
+        </Match>
+        <Match when={props.option.kind === "choice"}>
+          <Select label={props.option.title} value={text()} options={choices()} disabled={props.disabled} onChange={(v) => { props.onChange(v); }} />
+        </Match>
+        <Match when={props.option.kind === "text"}>
+          <TextField label={props.option.title} value={text()} disabled={props.disabled} onInput={(v) => { props.onChange(v); }} />
+        </Match>
+        <Match when={props.option.kind === "multiline"}>
+          <TextArea label={props.option.title} value={text()} rows={7} disabled={props.disabled} onInput={(v) => { props.onChange(v); }} />
+        </Match>
+        <Match when={props.option.kind === "check"}>
+          <Checkbox label={props.option.title} checked={props.value === true} disabled={props.disabled} onChange={(v) => { props.onChange(v); }} />
+        </Match>
+      </Switch>
+    </div>
+  );
+}
+
+/**
+ * The shell key `end=<action>`: opens the end dialog for the open conversation (`c`) once its
+ * header and its workspace's plugins are known, answering the filler's pending card that offers
+ * that action if there is one, then takes the key out of the address. Ignored when the
+ * conversation has no such action.
+ */
+export function EndKey() {
+  const wanted = () => (endParam() === null ? null : conversationParam());
+  const conversation = useConversation(wanted);
+  const plugins = usePlugins(() => conversation().data?.conversation.workspace ?? null);
+  createEffect(() => {
+    const action = endParam();
+    const snapshot = conversation().data;
+    if (action === null || wanted() === null) return;
+    if (snapshot === undefined) {
+      if (conversation().status === "error") dropKey();
+      return;
+    }
+    const c = snapshot.conversation;
+    if (c.workingFolder !== undefined && c.workspace !== null && plugins().data === undefined && plugins().status !== "error") return;
+    const found = endActionsOf(c, plugins().data).find((a) => a.id === action);
+    if (found !== undefined) openEnd({ conversation: c.id, action: found, card: pendingEndCard(snapshot.cards, c.workingFolder?.plugin, action) });
+    dropKey();
+  });
+  return null;
+}
+
+/** The address without `?end`, in place: the key only opens the dialog. */
+function dropKey(): void {
+  const url = new URL(currentAddress(), "http://papote.invalid");
+  url.searchParams.delete("end");
+  navigate(`${url.pathname}${url.search}${location.hash}`, { replace: true });
+}

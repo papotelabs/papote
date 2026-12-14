@@ -27,6 +27,7 @@
 
 use super::call_desk::{CallDesk, DeskAnswer, DeskQuestion};
 use super::names::PluginId;
+use super::working_folder_end::{EndPlan, plan_of};
 use crate::card_text::is_one_line;
 use crate::confirm::{
     ACTION_MAX, ConfirmDecision, ConfirmPlugin, ConfirmSource, ConfirmWhy, ConfirmationData,
@@ -35,6 +36,7 @@ use crate::confirm::{
 use crate::ids::{ConversationId, WorkspaceSlug};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 
 /// The prefix of the `confirm.*` requests a plugin sends the core.
 pub const CONFIRM_PREFIX: &str = "confirm.";
@@ -121,6 +123,28 @@ pub struct ConfirmAskParams {
     /// characters, icons as a manifest's. Not with `typeToConfirm`.
     #[serde(default)]
     pub choices: Option<Vec<PluginChoice>>,
+    /// With `choices` only: the end plan of a choice naming an end action, by choice id, each
+    /// checked and cut as the filler's `endPlan` answer is. Every key is one of the choices.
+    #[serde(default, deserialize_with = "de_plans")]
+    pub plans: Option<BTreeMap<String, EndPlan>>,
+}
+
+/// `plans` read, each plan checked as the filler's `endPlan` answer is.
+fn de_plans<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<BTreeMap<String, EndPlan>>, D::Error> {
+    let raw = Option::<BTreeMap<String, Value>>::deserialize(d)?;
+    raw.map(|plans| {
+        plans
+            .into_iter()
+            .map(|(id, plan)| {
+                plan_of(&plan)
+                    .map(|p| (id.clone(), p))
+                    .map_err(|e| serde::de::Error::custom(format!("plans.{id}: {e}")))
+            })
+            .collect()
+    })
+    .transpose()
 }
 
 fn invalid(text: String) -> ConfirmRefusal {
@@ -185,6 +209,17 @@ impl ConfirmAskParams {
             }
             Some(choices) => Some(check_choices(choices)?),
         };
+        if let Some(plans) = &raw.plans {
+            let Some(choices) = &choices else {
+                return Err(invalid("plans needs choices".into()));
+            };
+            if let Some(id) = plans
+                .keys()
+                .find(|id| !choices.iter().any(|c| &c.id == *id))
+            {
+                return Err(invalid(format!("plans.{id} is not one of the choices")));
+            }
+        }
         Ok(Self {
             action,
             target,
@@ -192,6 +227,7 @@ impl ConfirmAskParams {
             warnings,
             type_to_confirm: raw.type_to_confirm,
             choices,
+            plans: raw.plans,
         })
     }
 
@@ -363,6 +399,7 @@ pub fn card_data(ask: &PluginConfirmAsk) -> ConfirmationData {
         warnings: p.warnings.clone(),
         type_to_confirm: p.type_to_confirm.clone(),
         choices: p.choices.clone().unwrap_or_default(),
+        plans: p.plans.clone(),
         ..ConfirmationData::of(
             ConfirmSource::Plugin,
             p.action.clone(),

@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+// A plugin's confirmation card with `choices` (ui/cards/ConfirmChoices.tsx): one button per choice
+// and Cancel…; a choice naming an end action of the conversation's folder filler opens the end
+// dialog on the card, any other answers it with its `pick`; the settled card shows the pick.
+
+import type { Card } from "@bindings/Card";
+import { createComponent } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+const fakes = vi.hoisted(() => ({
+  answerCard: vi.fn<(id: string, answer: unknown) => Promise<void>>(() => Promise.resolve()),
+}));
+vi.mock("../src/state/client", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/state/client")>();
+  const ready = (data: unknown) => () => ({ status: "ready", error: null, errorCode: null, data });
+  const header = { id: "c", workspace: "dev", state: "needs-you", workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } };
+  const plugins = { plugins: { git: { id: "git", added: {}, workingFolder: [{ handler: "worktree", end: [{ id: "push", title: "End and push to a branch" }, { id: "discard", title: "End and discard", danger: true }] }] } } };
+  return {
+    ...real,
+    answerCard: fakes.answerCard,
+    useConversation: () => ready({ conversation: header, cards: {} }),
+    useTopic: (name: () => string | null) => () => ready(name() === "workspace/dev/plugins" ? plugins : undefined)(),
+  };
+});
+
+const { CardView } = await import("../src/ui/cards/CardView");
+const { endRequest, closeEnd } = await import("../src/state/conversationEnd");
+
+function choiceCard(over: Record<string, unknown> = {}): Card {
+  return {
+    id: "k1", conversationId: "c", owner: "papote", toolCallId: "call", turnId: "t", createdAt: 0, settledAt: null,
+    kind: "confirmation", status: "pending", outcome: null, fallback: "Git asks: Finish papote/fix",
+    data: {
+      source: "plugin", action: "Finish papote/fix", details: "3 commits ahead of develop", why: "hard-to-undo", tool: "git.finish",
+      plugin: { id: "git", name: "Git" },
+      choices: [
+        { id: "push", title: "End and push to a branch", icon: "upload" },
+        { id: "later", title: "Keep it for later" },
+        { id: "discard", title: "End and discard", danger: true },
+      ],
+    },
+    ...over,
+  } as unknown as Card;
+}
+
+let dispose: (() => void) | undefined;
+beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } disconnect(): void { /* none */ } }); });
+afterEach(() => { closeEnd(); dispose?.(); dispose = undefined; document.body.innerHTML = ""; fakes.answerCard.mockClear(); });
+
+function mount(card: Card): HTMLElement {
+  const host = document.createElement("div");
+  document.body.append(host);
+  dispose = render(() => createComponent(CardView, { card, settings: null, workspace: "dev" }), host);
+  return host;
+}
+const flush = () => new Promise((r) => setTimeout(r, 0));
+const choice = (host: HTMLElement, id: string) => host.querySelector<HTMLButtonElement>(`[data-action="choice"][data-choice="${id}"]`);
+
+describe("a card with choices", () => {
+  it("draws one button per choice, the first as primary, and Cancel… in place of Confirm and Decline…", () => {
+    const host = mount(choiceCard());
+    const buttons = [...host.querySelectorAll('[data-action="choice"]')].map((b) => b.textContent);
+    expect(buttons).toEqual(["End and push to a branch", "Keep it for later", "End and discard"]);
+    expect(choice(host, "push")?.getAttribute("data-tone")).toBe("primary");
+    expect(choice(host, "discard")?.getAttribute("data-tone")).toBe("danger");
+    expect(host.querySelector('[data-action="confirm"]')).toBeNull();
+    expect(host.querySelector('[data-action="decline-open"]')?.textContent).toBe("Cancel…");
+  });
+
+  it("opens the end dialog on the card for a choice that is an end action, without answering", () => {
+    const host = mount(choiceCard());
+    choice(host, "push")?.click();
+    expect(fakes.answerCard).not.toHaveBeenCalled();
+    expect(endRequest()).toEqual({ conversation: "c", action: { id: "push", title: "End and push to a branch" }, card: "k1" });
+  });
+
+  it("answers any other choice at once with its pick", async () => {
+    const host = mount(choiceCard());
+    choice(host, "later")?.click();
+    await flush();
+    expect(fakes.answerCard).toHaveBeenCalledWith("k1", { kind: "confirmation", choice: "confirm", pick: "later" });
+    expect(endRequest()).toBeNull();
+  });
+
+  it("settles to the choice picked", () => {
+    const host = mount(choiceCard({ status: "answered", outcome: { decision: "confirmed", reason: null, pick: "push" } }));
+    const line = host.querySelector("[data-pick]");
+    expect(line?.getAttribute("data-pick")).toBe("push");
+    expect(line?.textContent).toBe("✓ End and push to a branch: Finish papote/fix");
+  });
+
+  it("settles a Cancel as declined", () => {
+    const host = mount(choiceCard({ status: "answered", outcome: { decision: "declined", reason: "cancelled" } }));
+    expect(host.textContent).toContain("You declined");
+    expect(host.textContent).toContain("cancelled");
+  });
+});

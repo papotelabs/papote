@@ -262,6 +262,7 @@ pub fn confirmation(request: &PermissionRequest, size: Size) -> ConfirmationData
         warnings: Vec::new(),
         type_to_confirm: None,
         choices: Vec::new(),
+        plans: None,
     }
 }
 

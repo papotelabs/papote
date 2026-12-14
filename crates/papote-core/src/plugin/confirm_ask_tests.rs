@@ -210,3 +210,56 @@ fn a_pick_reaches_the_plugin_with_the_dialogs_options() {
         json!({ "decision": "declined", "reason": "cancelled" })
     );
 }
+
+fn plan() -> Value {
+    json!({ "summary": "Merges.", "options": [] })
+}
+
+#[test]
+fn plans_are_checked_like_an_end_plan_and_kept_on_the_card() {
+    let choices = json!([{ "id": "merge", "title": "Merge" }, { "id": "keep", "title": "Keep" }]);
+    let long = "x".repeat(5_000);
+    let params = parse(json!({ "action": "a", "details": "d", "choices": choices,
+        "plans": { "merge": { "summary": long, "warnings": ["w"] } } }))
+    .unwrap();
+    let plans = params.plans.as_ref().unwrap();
+    assert_eq!(plans["merge"].summary.chars().count(), 4_000, "cut");
+    let asked = PluginConfirmAsk {
+        params,
+        ..ask(json!({ "action": "a", "details": "d" }))
+    };
+    let data = card_data(&asked);
+    assert_eq!(data.plans.as_ref().map(|p| p.len()), Some(1));
+    let wire = serde_json::to_value(&data).unwrap_or_default();
+    assert_eq!(wire["plans"]["merge"]["warnings"], json!(["w"]));
+    assert!(
+        serde_json::to_value(card_data(&ask(json!({ "action": "a", "details": "d" }))))
+            .unwrap_or_default()
+            .get("plans")
+            .is_none()
+    );
+}
+
+#[test]
+fn plans_need_choices_and_name_only_them() {
+    let ask = |extra: Value| {
+        let mut p = json!({ "action": "a", "details": "d" });
+        p.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        parse(p)
+    };
+    let choices = json!([{ "id": "merge", "title": "Merge" }, { "id": "keep", "title": "Keep" }]);
+    for bad in [
+        json!({ "plans": { "merge": plan() } }),
+        json!({ "choices": choices, "plans": { "other": plan() } }),
+        json!({ "choices": choices, "plans": { "merge": { "summary": 1 } } }),
+        json!({ "choices": choices, "plans": { "merge": { "options": [] } } }),
+    ] {
+        assert!(
+            matches!(ask(bad.clone()), Err(ConfirmRefusal::Invalid(_))),
+            "{bad}"
+        );
+    }
+    assert!(ask(json!({ "choices": choices, "plans": { "merge": plan() } })).is_ok());
+}

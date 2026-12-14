@@ -2,6 +2,7 @@
 import type { ConfirmPlugin } from "./ConfirmPlugin";
 import type { ConfirmSource } from "./ConfirmSource";
 import type { ConfirmWhy } from "./ConfirmWhy";
+import type { EndPlan } from "./EndPlan";
 import type { PluginChoice } from "./PluginChoice";
 
 /**
@@ -67,4 +68,11 @@ typeToConfirm?: string,
  * primary) in place of **Confirm**, with **Decline** shown as **Cancel**. A **Confirm**
  * of such a card names one (`card.answer`'s `pick`). Absent (empty) on every other card.
  */
-choices?: Array<PluginChoice>, };
+choices?: Array<PluginChoice>, 
+/**
+ * From a plugin's `confirm.ask` with `choices`: what the end dialog of a choice naming an
+ * end action shows, by choice id, checked and cut as the filler's `endPlan` answer is. The
+ * plugin is blocked in its tool while the card waits and cannot answer `endPlan`, so
+ * `conversation.endPlan` with this `card` reads it from here. Absent when none.
+ */
+plans?: { [key in string]: EndPlan }, };

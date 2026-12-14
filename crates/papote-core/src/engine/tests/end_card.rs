@@ -15,6 +15,7 @@ use crate::fakes::block_on;
 use crate::ids::{CardId, RunId};
 use crate::plugin::confirm_ask::{CANCELLED, ConfirmAskAnswer, ConfirmAskParams};
 use crate::plugin::mcp::ToolOutcome;
+use crate::plugin::working_folder_end::EndPlan;
 use crate::provider::ToolSpec;
 use serde_json::{Value, json};
 use std::future::poll_fn;
@@ -27,6 +28,11 @@ type Answers = Arc<Mutex<Vec<ConfirmAskAnswer>>>;
 /// choices `merge` and `keep`, then returns a result that is an error when `fails`. The agent
 /// calls it on the next turn, then says "Ended.".
 fn finishing(fails: bool) -> (World, Answers) {
+    finishing_asking(fails, json!({}))
+}
+
+/// [`finishing`], the card also carrying `extra` params (`plans`).
+fn finishing_asking(fails: bool, extra: Value) -> (World, Answers) {
     let w = with_folder();
     // So the first use of `finish` asks no gate card first.
     let never = ChoicePatch {
@@ -39,11 +45,15 @@ fn finishing(fails: bool) -> (World, Answers) {
         description: "Finishes the worktree.".into(),
         input_schema: json!({ "type": "object" }),
     }]);
-    let params = json!({ "action": "Finish the worktree", "details": "2 commits ahead.",
+    let mut params = json!({ "action": "Finish the worktree", "details": "2 commits ahead.",
         "choices": [
             { "id": "merge", "title": "End and merge" },
             { "id": "keep", "title": "Keep working" },
         ] });
+    params
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
     let answers = Answers::default();
     w.plugins.set_confirm_asking(
         w.engine.confirm_desk(),
@@ -214,4 +224,79 @@ fn an_ended_conversation_or_one_without_the_card_is_refused() {
     block_on(w.engine.set_state(&w.conv, ConversationState::Ended)).unwrap();
     let r = block_on(w.engine.end_through_card(&w.conv, "merge", None, &unknown));
     assert!(matches!(r, Err(EngineError::Ended)), "{r:?}");
+}
+
+fn merge_plan() -> Value {
+    json!({ "summary": "Merges **a** into main.", "warnings": [], "blockers": [],
+        "options": [{ "id": "how", "title": "How", "kind": "choice", "value": "squash",
+            "choices": [{ "id": "squash", "title": "Squash" }, { "id": "merge", "title": "Merge" }] }] })
+}
+
+#[test]
+fn the_plan_comes_from_the_card_and_the_plugin_is_not_called() {
+    let (w, _) = finishing_asking(false, json!({ "plans": { "merge": merge_plan() } }));
+    let (_, results, _) = while_card_waits(&w, |card| {
+        (
+            block_on(w.engine.end_plan_through_card(&w.conv, "merge", card)),
+            // The card lists `keep` but the filler declares no such action.
+            block_on(w.engine.end_plan_through_card(&w.conv, "keep", card)),
+            // Declared by the filler, not listed on the card.
+            block_on(w.engine.end_plan_through_card(&w.conv, "discard", card)),
+            end_with(&w, card, "merge", json!({ "how": "rebase" })),
+            end_with(&w, card, "merge", json!({ "other": "x" })),
+            end_with(&w, card, "merge", json!({ "how": true })),
+            end_with(&w, card, "merge", json!({ "how": "merge" })),
+        )
+    });
+    let (plan, keep, discard, bad_choice, bad_id, bad_kind, good) = results;
+    let plan: EndPlan = plan.unwrap();
+    assert_eq!(plan.summary, "Merges **a** into main.");
+    assert_eq!(plan.options[0].id, "how");
+    for r in [keep.map(|_| ()), discard.map(|_| ())] {
+        assert!(matches!(r, Err(EngineError::Invalid(_))), "{r:?}");
+    }
+    for r in [bad_choice, bad_id, bad_kind] {
+        assert!(matches!(r, Err(EngineError::Invalid(_))), "{r:?}");
+    }
+    good.unwrap();
+    assert!(calls_of(&w, "worktree.endPlan").is_empty());
+}
+
+#[test]
+fn a_card_without_a_plan_for_the_action_or_not_pending_refuses_the_plan() {
+    let (w, _) = finishing(false);
+    let (_, results, _) = while_card_waits(&w, |card| {
+        let unknown = CardId::parse("k_01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
+        let got = (
+            block_on(w.engine.end_plan_through_card(&w.conv, "merge", card)),
+            block_on(w.engine.end_plan_through_card(&w.conv, "merge", &unknown)),
+        );
+        let decline = CardAnswer::Confirmation {
+            choice: ConfirmChoice::Decline,
+            reason: None,
+            typed: None,
+            pick: None,
+            options: None,
+        };
+        block_on(w.engine.answer_card(card, &decline)).unwrap();
+        got
+    });
+    assert!(
+        matches!(results.0, Err(EngineError::Invalid(_))),
+        "{:?}",
+        results.0
+    );
+    assert!(
+        matches!(results.1, Err(EngineError::NotFound { .. })),
+        "{:?}",
+        results.1
+    );
+    // The turn is over: the card was settled, no longer pending.
+    let card = w
+        .cards()
+        .into_iter()
+        .find(|c| c.tool_call_id.is_some())
+        .unwrap();
+    let r = block_on(w.engine.end_plan_through_card(&w.conv, "merge", &card.id));
+    assert!(r.is_err(), "{r:?}");
 }

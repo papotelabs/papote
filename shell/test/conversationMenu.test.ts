@@ -73,3 +73,32 @@ describe("conversationOffers: the state items and Delete", () => {
     expect(canMove("ended")).toBe(false);
   });
 });
+
+describe("conversationOffers: end actions of the working folder", () => {
+  const place = { frame: "dev", full: false };
+  const ends = [{ id: "merge", title: "End and merge into the current branch" }, { id: "discard", title: "End and discard", danger: true }];
+  const offer = (state: ConversationState) => conversationOffers({ workspace: "dev", state }, place, ends);
+  const actions = (state: ConversationState) => offer(state).states.map((s) => s.action);
+
+  it("replaces End conversation on the person's turn and once done", () => {
+    expect(actions("your-turn")).toEqual(["done"]);
+    expect(offer("your-turn").ends.map((e) => e.id)).toEqual(["merge", "discard"]);
+    expect(actions("done")).toEqual(["reopen"]);
+    expect(offer("done").ends).toHaveLength(2);
+  });
+
+  it("keeps the one disabled End while a turn runs or a card waits, and none once ended", () => {
+    expect(offer("working").states).toEqual([{ action: "ended", to: "ended", why: "stop it first" }]);
+    expect(offer("working").ends).toEqual([]);
+    expect(offer("needs-you").states.map((s) => s.why)).toEqual(["answer it first"]);
+    expect(offer("needs-you").ends).toEqual([]);
+    expect(actions("ended")).toEqual(["reopen"]);
+    expect(offer("ended").ends).toEqual([]);
+  });
+
+  it("offers the plain End when the folder's filler declares none", () => {
+    const plain = conversationOffers({ workspace: "dev", state: "your-turn" }, place, []);
+    expect(plain.states.map((s) => s.action)).toEqual(["done", "ended"]);
+    expect(plain.ends).toEqual([]);
+  });
+});

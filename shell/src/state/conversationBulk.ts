@@ -10,7 +10,7 @@ import type { ConversationState } from "@bindings/ConversationState";
 import type { BulkStringKey } from "./bulkStrings";
 import { canMove, conversationOffers, stateOffers, type StateAction, type StateOffer } from "./conversationMenu";
 
-type Row = Pick<Conversation, "id" | "workspace" | "state">;
+type Row = Pick<Conversation, "id" | "workspace" | "state"> & Partial<Pick<Conversation, "workingFolder">>;
 
 /** One bulk item: the ids it applies to, and why it cannot be chosen now (`null`: it can). */
 export interface BulkOffer {
@@ -46,24 +46,33 @@ function blockedWhy(states: ConversationState[]): BulkStringKey | null {
   return null;
 }
 
-/** The rows `action` applies to, and the states of those that offer it but are blocked. */
-function sortForAction(rows: readonly Row[], action: StateAction): { ids: string[]; blocked: ConversationState[] } {
+/**
+ * The rows `action` applies to, the states of those that offer it but are blocked, and how many
+ * were skipped: End N leaves out a conversation with a working folder, whose end actions each
+ * need their own dialog (wiki: App shell and workspace, The panel).
+ */
+function sortForAction(rows: readonly Row[], action: StateAction): { ids: string[]; blocked: ConversationState[]; skipped: number } {
   const ids: string[] = [];
   const blocked: ConversationState[] = [];
+  let skipped = 0;
   for (const row of rows) {
+    if (action === "ended" && row.workingFolder !== undefined) {
+      skipped += 1;
+      continue;
+    }
     const offer = stateOffers(row.state).find((o) => o.action === action);
     if (offer === undefined) continue;
     if (offer.why === null) ids.push(row.id);
     else blocked.push(row.state);
   }
-  return { ids, blocked };
+  return { ids, blocked, skipped };
 }
 
 export function bulkOffers(rows: readonly Row[]): BulkOffers {
   const states: BulkStateOffer[] = [];
   for (const action of ORDER) {
-    const { ids, blocked } = sortForAction(rows, action);
-    const why = ids.length > 0 ? null : blockedWhy(blocked);
+    const { ids, blocked, skipped } = sortForAction(rows, action);
+    const why = ids.length > 0 ? null : blockedWhy(blocked) ?? (skipped > 0 ? "why.ownEnd" : null);
     if (ids.length > 0 || why !== null) states.push({ action, to: TARGET[action], ids, why });
   }
   const outside = rows.filter((r) => r.workspace === null);

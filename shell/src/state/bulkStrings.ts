@@ -25,6 +25,7 @@ const EN = {
   "why.answer": "answer them first",
   "why.stopOrAnswer": "stop or answer them first",
   "why.move": "none can move now: reopen it or wait",
+  "why.ownEnd": "each ends from its own menu: its working folder has end actions",
   "fail.done": "{failed} of {count} could not be marked done: {message}",
   "fail.reopen": "{failed} of {count} could not be reopened: {message}",
   "fail.ended": "{failed} of {count} could not be ended: {message}",

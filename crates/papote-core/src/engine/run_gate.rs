@@ -100,6 +100,7 @@ impl Engine {
             warnings: Vec::new(),
             type_to_confirm: None,
             choices: Vec::new(),
+            plans: None,
         };
         let text = fallback(&data);
         self.new_card(

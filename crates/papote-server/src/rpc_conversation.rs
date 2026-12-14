@@ -181,6 +181,14 @@ pub struct ConversationEndPlanParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "Record<string, string | boolean>")]
     pub options: Option<serde_json::Value>,
+    /// The pending `confirmation` card of this conversation, raised by the plugin that made the
+    /// folder, whose end dialog this is. The plugin waits inside its tool and cannot answer, so
+    /// the plan is the one the card stored for `action` (`plans` of `confirm.ask`), `options`
+    /// is ignored, and the plugin is not called. `-32602` when the card is not such a card or
+    /// holds no plan for `action`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub card: Option<CardId>,
 }
 
 /// `conversation.endPlan` result.

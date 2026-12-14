@@ -165,10 +165,18 @@ impl App {
     /// What an end action of the folder's filler would do; changes nothing.
     async fn end_plan(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationEndPlanParams = parse_params(params)?;
-        let plan = self
-            .engine
-            .end_plan(&p.conversation, &p.action, p.options.as_ref())
-            .await?;
+        let plan = match &p.card {
+            Some(card) => {
+                self.engine
+                    .end_plan_through_card(&p.conversation, &p.action, card)
+                    .await?
+            }
+            None => {
+                self.engine
+                    .end_plan(&p.conversation, &p.action, p.options.as_ref())
+                    .await?
+            }
+        };
         to_json(ConversationEndPlanResult { plan })
     }
 

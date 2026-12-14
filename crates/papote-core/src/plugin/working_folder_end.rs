@@ -294,7 +294,7 @@ fn done_of(answer: &Value) -> Result<Result<EndDone, EndRefusal>, String> {
 }
 
 /// The checked answer of `endPlan`.
-fn plan_of(answer: &Value) -> Result<EndPlan, String> {
+pub fn plan_of(answer: &Value) -> Result<EndPlan, String> {
     let blockers = list(answer, "blockers", MAX_BLOCKERS)?
         .iter()
         .map(|b| {
@@ -324,6 +324,27 @@ fn plan_of(answer: &Value) -> Result<EndPlan, String> {
         blockers,
         options,
     })
+}
+
+/// The person's checked `options` against `plan`'s fields: each key is one of the plan's option
+/// ids, a `check` takes a boolean, a `choice` one of its choices, `text` and `multiline` a
+/// string.
+pub fn check_against_plan(plan: &EndPlan, options: &Map<String, Value>) -> Result<(), String> {
+    for (id, value) in options {
+        let Some(field) = plan.options.iter().find(|o| &o.id == id) else {
+            return Err(format!("`options`: {id:?} is not a field of the plan"));
+        };
+        let fits = match (field.kind, value) {
+            (EndOptionKind::Check, Value::Bool(_)) => true,
+            (EndOptionKind::Choice, Value::String(v)) => field.choices.iter().any(|c| &c.id == v),
+            (EndOptionKind::Text | EndOptionKind::Multiline, Value::String(_)) => true,
+            _ => false,
+        };
+        if !fits {
+            return Err(format!("`options`: {id:?} does not fit its field"));
+        }
+    }
+    Ok(())
 }
 
 /// One checked option field: its value fits its kind, a choice's value is one of its choices.

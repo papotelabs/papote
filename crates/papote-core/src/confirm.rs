@@ -5,8 +5,10 @@
 //! command tool, by the conversation's approval mode, and every call of a plugin tool its
 //! manifest marks in `confirm` (`engine/gate.rs`).
 
+use crate::plugin::working_folder_end::EndPlan;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use ts_rs::TS;
 
 /// Dotted name of the tool.
@@ -135,6 +137,13 @@ pub struct ConfirmationData {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<PluginChoice>>")]
     pub choices: Vec<PluginChoice>,
+    /// From a plugin's `confirm.ask` with `choices`: what the end dialog of a choice naming an
+    /// end action shows, by choice id, checked and cut as the filler's `endPlan` answer is. The
+    /// plugin is blocked in its tool while the card waits and cannot answer `endPlan`, so
+    /// `conversation.endPlan` with this `card` reads it from here. Absent when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plans: Option<BTreeMap<String, EndPlan>>,
 }
 
 /// One choice of a plugin's `confirm.ask` (`choices`): a button of its card.
@@ -174,6 +183,7 @@ impl ConfirmationData {
             warnings: Vec::new(),
             type_to_confirm: None,
             choices: Vec::new(),
+            plans: None,
         }
     }
 }

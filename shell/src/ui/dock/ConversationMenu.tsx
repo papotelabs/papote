@@ -1,6 +1,8 @@
 // The ⋯ menu of an open conversation, and its "Move to a workspace…" picker (mockup: home.html,
 // #cv-menu-home and #cv-move). Mark done, Reopen and End conversation show as its state allows
-// (state/conversationMenu.ts); Delete… has no dialog, its toast offers Undo
+// (state/conversationMenu.ts); a conversation whose working folder's filler declares end actions
+// shows those in place of End conversation, each opening the end dialog (state/conversationEnd.ts,
+// EndDialog.tsx). Delete… has no dialog, its toast offers Undo
 // (state/conversationDelete.ts). Rename… opens a small dialog (RenameDialog.tsx; `conversation.rename`).
 // The list rows' right-click menu (RowMenu.tsx) shares its
 // items and its picker. A right-click on the header (`head`) opens the same items as data, with
@@ -15,6 +17,7 @@ import { compacting, runCompaction } from "../../state/conversationCompact";
 import { exportWithToast } from "../../state/conversationExportToast";
 import { choices } from "../../state/choices";
 import { canMove, conversationOffers } from "../../state/conversationMenu";
+import { openEnd, useEndActions } from "../../state/conversationEnd";
 import { openLearn } from "../../state/learn";
 import { conversationsHref, navigate } from "../../state/router";
 import { WorkspaceAvatar } from "../brand/Avatar";
@@ -24,7 +27,7 @@ import * as L from "./look";
 import { FORM_ERROR } from "../look";
 import { contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
-import { STATE_ITEM, conversationLink, headEntries } from "./dockMenus";
+import { STATE_ITEM, conversationLink, endItem, headEntries } from "./dockMenus";
 import { dmt } from "../../state/dockMenuStrings";
 import { RenameConversationDialog } from "./RenameDialog";
 
@@ -43,6 +46,7 @@ export function ConversationMenu(props: {
   const [view, setView] = createSignal<View>("closed");
   const [button, setButton] = createSignal<HTMLButtonElement>();
   const outside = () => props.conversation.workspace === null;
+  const ends = useEndActions(() => props.conversation);
   const closeMove = () => {
     setView("closed");
     button()?.focus();
@@ -53,7 +57,7 @@ export function ConversationMenu(props: {
     contextMenu(head, () => {
       const c = props.conversation;
       return headEntries(
-        conversationOffers(c, { frame: props.frame, full: props.full }),
+        conversationOffers(c, { frame: props.frame, full: props.full }, ends()),
         {
           fullView: () => { navigate(conversationsHref(c.id)); },
           move: () => { setView("move"); },
@@ -62,6 +66,7 @@ export function ConversationMenu(props: {
           learn: () => { openLearn([c]); },
           exportFile: () => { void exportWithToast(c.id); },
           setState: (offer) => { runAction(props.onError, setConversationState(c.id, offer.to)); },
+          end: (action) => { openEnd({ conversation: c.id, action, card: null }); },
           rename: () => { setView("rename"); },
           remove: () => { runAction(props.onError, deleteWithUndo(c.id)); },
         },
@@ -131,7 +136,8 @@ export function SharedItems(props: {
   onRename: () => void;
   onError: (message: string | null) => void;
 }) {
-  const offers = () => conversationOffers(props.conversation, { frame: props.frame, full: props.full });
+  const ends = useEndActions(() => props.conversation);
+  const offers = () => conversationOffers(props.conversation, { frame: props.frame, full: props.full }, ends());
   const id = () => props.conversation.id;
   const run = (action: Promise<void>) => { runAction(props.onError, action); };
   return (
@@ -161,6 +167,18 @@ export function SharedItems(props: {
             disabled={offer.why !== null}
             data-action={`state-${offer.action}`}
             onSelect={() => { run(setConversationState(id(), offer.to)); }}
+          />
+        )}
+      </For>
+      <For each={offers().ends}>
+        {(action) => (
+          <MenuItem
+            icon={endItem(action).icon}
+            label={endItem(action).label}
+            danger={endItem(action).danger}
+            data-action={`end-${action.id}`}
+            aria-haspopup="dialog"
+            onSelect={() => { openEnd({ conversation: id(), action, card: null }); }}
           />
         )}
       </For>

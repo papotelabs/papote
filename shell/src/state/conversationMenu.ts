@@ -4,6 +4,7 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
+import type { EndAction } from "@bindings/EndAction";
 import { renameWhy } from "./conversationRename";
 import { learnWhy } from "./learnOffers";
 
@@ -39,6 +40,11 @@ export interface ConversationOffers {
   compactWhy: string | null;
   /** Why "Learn from this conversation" cannot be chosen now; `null`: it can (state/learn.ts). */
   learnWhy: string | null;
+  /**
+   * The end actions of its folder's filler (state/conversationEnd.ts), each opening the end
+   * dialog: in place of End conversation, on the person's turn or once done. Empty otherwise.
+   */
+  ends: EndAction[];
 }
 
 /** What to do first, as every item disabled by a running turn or a waiting card says it. */
@@ -78,14 +84,28 @@ export function stateOffers(state: ConversationState): StateOffer[] {
   }
 }
 
+/** Whether a conversation in `state` may end now through its folder's end actions. */
+export function endsNow(state: ConversationState): boolean {
+  return state === "your-turn" || state === "done";
+}
+
+/**
+ * `ends`: the end actions of the conversation's folder filler (state/conversationEnd.ts's
+ * `endActionsOf`). On the person's turn or once done they replace End conversation; while a turn
+ * runs or a card waits, the one disabled End stays.
+ */
 export function conversationOffers(
   conversation: Pick<Conversation, "workspace" | "state"> & Partial<Pick<Conversation, "messageCount">>,
   place: MenuPlace,
+  ends: readonly EndAction[] = [],
 ): ConversationOffers {
+  const replaced = ends.length > 0 && endsNow(conversation.state);
+  const states = stateOffers(conversation.state);
   return {
     fullView: place.frame === null && !place.full,
     move: conversation.workspace === null,
-    states: stateOffers(conversation.state),
+    states: replaced ? states.filter((s) => s.action !== "ended") : states,
+    ends: replaced ? [...ends] : [],
     renameWhy: renameWhy(conversation.state),
     // A waiting conversation can be deleted (its card goes with it); a running turn is stopped first.
     deleteWhy: conversation.state === "working" ? STOP_FIRST : null,

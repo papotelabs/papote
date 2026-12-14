@@ -133,6 +133,7 @@ pub fn confirmation(plan: &CallPlan) -> ConfirmationData {
         warnings: Vec::new(),
         type_to_confirm: None,
         choices: Vec::new(),
+        plans: None,
     }
 }
 

@@ -24,7 +24,9 @@ use crate::ids::{CardId, ConversationId, RunId, ToolCallId, WorkspaceSlug};
 use crate::message::{Block, Role};
 use crate::plugin::names::PluginId;
 use crate::plugin::working_folder::{Filler, check_path};
-use crate::plugin::working_folder_end::{self as end_calls, EndDone, EndPlan, check_options};
+use crate::plugin::working_folder_end::{
+    self as end_calls, EndDone, EndPlan, check_against_plan, check_options,
+};
 use crate::store::ChangeSet;
 use serde_json::Value;
 
@@ -53,6 +55,22 @@ impl Engine {
         end_calls::end_plan(host, &slug, &filler, id, &folder.path, action, &options)
             .await
             .map_err(EngineError::Plugin)
+    }
+
+    /// What ending conversation `id` with `action` would do, read from the plan `card` stored for
+    /// that choice, without calling the filler (which waits inside its tool: see the module).
+    /// Changes nothing. Errors as for [`Engine::end_through_card`]'s card checks, plus `Invalid`
+    /// when the card holds no plan for `action`.
+    pub async fn end_plan_through_card(
+        &self,
+        id: &ConversationId,
+        action: &str,
+        card: &CardId,
+    ) -> Result<EndPlan, EngineError> {
+        let conv = self.conversation(id).await?;
+        let (_, _, folder) = self.end_filler(&conv, action).await?;
+        let (card, _) = self.end_card(id, card, &folder.plugin, action).await?;
+        stored_plan(&card, action).cloned()
     }
 
     /// Ends conversation `id` with `action`: holds it for the whole call (as
@@ -136,6 +154,9 @@ impl Engine {
         let (_, _, folder) = self.end_filler(&conv, action).await?;
         let _answering = self.answering(card)?;
         let (card, call) = self.end_card(id, card, &folder.plugin, action).await?;
+        if let Ok(plan) = stored_plan(&card, action) {
+            check_against_plan(plan, &options).map_err(EngineError::Invalid)?;
+        }
         let Some(taken) = self.permits().confirms.remove(&card.id) else {
             // Nobody waits any more (its call ended, Papote restarted): the card closes.
             self.settle_plugin_cards(id, vec![card]).await?;
@@ -248,6 +269,19 @@ impl Engine {
         })?;
         Ok((slug.clone(), filler, (**folder).clone()))
     }
+}
+
+/// The plan the pending `confirmation` `card` stored for choice `action`.
+fn stored_plan<'c>(card: &'c Card, action: &str) -> Result<&'c EndPlan, EngineError> {
+    let CardBody::Confirmation(data) = &card.body else {
+        return Err(EngineError::Invalid("not a confirmation".into()));
+    };
+    data.plans
+        .as_ref()
+        .and_then(|plans| plans.get(action))
+        .ok_or_else(|| {
+            EngineError::Invalid(format!("card {} holds no end plan for {action:?}", card.id))
+        })
 }
 
 /// Whether the turn `run` drives got a result for its tool call `call` that is not an error.

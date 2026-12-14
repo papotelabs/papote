@@ -1,0 +1,54 @@
+// @vitest-environment jsdom
+// The shell key `end=<action>` (ui/dock/EndDialog.tsx's EndKey): it opens the end dialog for the
+// open conversation, on the folder filler's pending card that offers the action, then leaves the
+// address; an action the conversation does not have only leaves the address.
+
+import { createComponent } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../src/state/client", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/state/client")>();
+  const ready = (data: unknown) => () => ({ status: "ready", error: null, errorCode: null, data });
+  const header = { id: "c_1", workspace: "dev", state: "needs-you", workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } };
+  const card = {
+    id: "k1", conversationId: "c_1", owner: "papote", kind: "confirmation", status: "pending",
+    data: { source: "plugin", action: "Finish", details: "", why: "hard-to-undo", plugin: { id: "git", name: "Git" }, choices: [{ id: "merge", title: "Merge" }, { id: "push", title: "Push" }] },
+  };
+  const plugins = { plugins: { git: { id: "git", added: {}, workingFolder: [{ handler: "worktree", end: [{ id: "merge", title: "End and merge" }, { id: "discard", title: "End and discard" }] }] } } };
+  return {
+    ...real,
+    useConversation: (id: () => string | null) => () => (id() === "c_1" ? ready({ conversation: header, cards: { k1: card } })() : ready(undefined)()),
+    useTopic: (name: () => string | null) => () => ready(name() === "workspace/dev/plugins" ? plugins : undefined)(),
+  };
+});
+
+const { EndKey } = await import("../src/ui/dock/EndDialog");
+const { endRequest, closeEnd } = await import("../src/state/conversationEnd");
+const { navigate } = await import("../src/state/router");
+
+let dispose: (() => void) | undefined;
+afterEach(() => { closeEnd(); dispose?.(); dispose = undefined; });
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe("the shell key end", () => {
+  it("opens the dialog on the pending card offering the action, then leaves the address", async () => {
+    navigate("/w/dev/files?c=c_1&end=merge");
+    dispose = render(() => createComponent(EndKey, {}), document.body.appendChild(document.createElement("div")));
+    await flush();
+    expect(endRequest()).toEqual({ conversation: "c_1", action: { id: "merge", title: "End and merge" }, card: "k1" });
+    expect(location.search).toBe("?c=c_1");
+  });
+
+  it("opens it with no card when none offers the action, and ignores an action it lacks", async () => {
+    navigate("/w/dev/files?c=c_1&end=discard");
+    dispose = render(() => createComponent(EndKey, {}), document.body.appendChild(document.createElement("div")));
+    await flush();
+    expect(endRequest()?.card).toBeNull();
+    closeEnd();
+    navigate("/w/dev/files?c=c_1&end=rebase");
+    await flush();
+    expect(endRequest()).toBeNull();
+    expect(location.search).toBe("?c=c_1");
+  });
+});
