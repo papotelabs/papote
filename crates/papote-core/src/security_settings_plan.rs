@@ -90,10 +90,24 @@ impl Plan {
 pub fn plan(now: &SecurityNow, change: &SecurityChange) -> Result<Plan, String> {
     let mut steps = Vec::new();
     let levels = level_steps(now, change, &mut steps)?;
+    // The workspace's changes as the steps before the sizes leave them: a size step is
+    // applied after them, so it is judged by the levels as they will answer then.
+    let mut overrides = now.overrides.clone();
     for wanted in &change.workspace_levels {
-        steps.extend(override_step(now, &levels, wanted)?);
+        let Some(step) = override_step(now, &levels, wanted)? else {
+            continue;
+        };
+        match &step.op {
+            Op::SaveOverride(own) => {
+                overrides.retain(|o| o.level != own.level);
+                overrides.push(own.clone());
+            }
+            Op::RevertOverride(id) => overrides.retain(|o| o.level != *id),
+            _ => {}
+        }
+        steps.push(step);
     }
-    steps.extend(size_step(now, change)?);
+    steps.extend(size_step(now, change, &judged(&levels, &overrides))?);
     steps.extend(permission_step(now, &change.permissions)?);
     secret_steps(now, &change.remove_secrets, &mut steps)?;
     Ok(Plan { steps })
@@ -263,9 +277,13 @@ fn override_step(
     }))
 }
 
-/// The step that changes the Risk sizes table, unless it is that already. A row to remove
-/// that the table lacks is refused with the rows of its kind.
-fn size_step(now: &SecurityNow, change: &SecurityChange) -> Result<Option<Step>, String> {
+/// The step that changes the Risk sizes table, unless it is that already, judged by `levels`
+/// ([`judged`]). A row to remove that the table lacks is refused with the rows of its kind.
+fn size_step(
+    now: &SecurityNow,
+    change: &SecurityChange,
+    levels: &[(String, ApprovalLevel)],
+) -> Result<Option<Step>, String> {
     let (after, op, title) = if change.reset_sizes {
         (
             RiskSizes::shipped(),
@@ -306,7 +324,7 @@ fn size_step(now: &SecurityNow, change: &SecurityChange) -> Result<Option<Step>,
             items.push(row.item.clone());
         }
     }
-    let mut lines = size_lines(&now.sizes, &after, &now.declared, &items, &judged(now));
+    let mut lines = size_lines(&now.sizes, &after, &now.declared, &items, levels);
     if lines.is_empty() {
         // The same rows in another order: saved, and nothing is sized differently.
         lines.push(Line::new(
@@ -322,18 +340,19 @@ fn size_step(now: &SecurityNow, change: &SecurityChange) -> Result<Option<Step>,
     }))
 }
 
-/// The levels a size change is judged by, named for the card: each level, and each as this
-/// workspace changes it, where it does.
-fn judged(now: &SecurityNow) -> Vec<(String, ApprovalLevel)> {
-    let mut levels = Vec::new();
-    for level in &now.levels {
-        levels.push((level.name.clone(), level.clone()));
-        if let Some(own) = now.overrides.iter().find(|o| o.level == level.id) {
+/// The levels a size change is judged by, named for the card: each of `levels`, and each as
+/// this workspace changes it (`overrides`), where it does. Both as the steps before the sizes
+/// leave them.
+fn judged(levels: &[ApprovalLevel], overrides: &[LevelOverride]) -> Vec<(String, ApprovalLevel)> {
+    let mut judged = Vec::new();
+    for level in levels {
+        judged.push((level.name.clone(), level.clone()));
+        if let Some(own) = overrides.iter().find(|o| o.level == level.id) {
             let here = format!("{} in this workspace", level.name);
-            levels.push((here, level.with_overrides(own)));
+            judged.push((here, level.with_overrides(own)));
         }
     }
-    levels
+    judged
 }
 
 #[cfg(test)]

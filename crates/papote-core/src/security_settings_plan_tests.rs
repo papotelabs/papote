@@ -289,6 +289,44 @@ fn a_workspaces_change_is_read_against_the_level_as_the_same_call_leaves_it() {
 }
 
 #[test]
+fn a_size_is_judged_by_the_levels_as_the_same_call_leaves_them() {
+    // Mine now denies all but large `cargo`, which the same call makes large: the size step,
+    // applied after the level's, lets `cargo` through in Mine.
+    let input = json!({
+        "approvalLevels": { "levels": [ { "id": "mine", "everythingElse": "deny",
+            "rules": [ { "item": "program:cargo", "size": "large", "state": "allow" } ] } ] },
+        "riskSizes": { "rows": [ { "item": "program:cargo", "size": "large" } ] } });
+    let plan = planned(&now(), input).unwrap();
+    assert_eq!(plan.areas(), [Area::ApprovalLevels, Area::RiskSizes]);
+    let sizes = &plan.steps[1];
+    let widens = sizes
+        .lines
+        .iter()
+        .find(|l| l.effect == Effect::Widens && l.text.contains("Mine: deny → allow"));
+    assert!(widens.is_some(), "{:?}", sizes.lines);
+}
+
+#[test]
+fn a_size_is_judged_by_the_workspaces_change_as_the_same_call_leaves_it() {
+    let input = json!({
+        "approvalLevels": { "workspaceChanges": [ { "level": "mine", "everythingElse": "deny",
+            "added": [ { "item": "program:cargo", "size": "large", "state": "allow" } ] } ] },
+        "riskSizes": { "rows": [ { "item": "program:cargo", "size": "large" } ] } });
+    let plan = planned(&now(), input).unwrap();
+    let sizes = plan.steps.last().unwrap();
+    assert_eq!(sizes.area, Area::RiskSizes);
+    let here = "Mine in this workspace: deny → allow";
+    assert!(
+        sizes
+            .lines
+            .iter()
+            .any(|l| l.effect == Effect::Widens && l.text.contains(here)),
+        "{:?}",
+        sizes.lines
+    );
+}
+
+#[test]
 fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
     let now = now();
     let rows = |rows: Value| json!({ "riskSizes": { "rows": rows } });
