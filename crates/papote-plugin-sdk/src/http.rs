@@ -9,6 +9,41 @@
 //! sent in the component only (`Get::send`, `Post::send`); natively a backend fakes its fetch.
 //! The rules of the URLs, the headers and the redirects are plain code, tested natively in this
 //! crate.
+//!
+//! # Design
+//!
+//! **Problem.** A plugin calling a web API (the git plugin opening a GitHub pull request) must
+//! send a body and a token, yet the sandbox's rule is that a component never holds a secret.
+//!
+//! **Options weighed.** (a) A host tool per service (`github.create_pull_request`): no secret in
+//! the plugin, but the host grows with every API. (b) Give the component the secret
+//! (the runner's `secrets` import) and let it write the header: simplest, but the value then lives in the
+//! component and any bug may leak it. (c) Keep the reference in the header and let the runner
+//! put the value in at the last moment. Chosen: (c), with [`Post`] beside [`Get`] sharing its
+//! builders.
+//!
+//! **Secret references.** A header value is resolved when it is a reference alone
+//! (`secret:<plugin>/<id>`) or one after an authentication scheme and one space (`Bearer`,
+//! `token`, `Basic`, any case), the word kept. Nothing else is a template: the secret is always
+//! the whole value or the whole credential, never part of free text. The runner refuses another
+//! plugin's secret and an undeclared one, and never shows the value in a report or an error.
+//!
+//! **Contracts.**
+//! - *Credential transport*: the runner sends a resolved secret only over TLS, or in clear to a
+//!   loopback address (checked on the name, then on the address it resolved to); any other
+//!   `http://` request carrying a reference is refused before the secret is read, nothing sent.
+//! - *Redirects*: a [`Get`] follows only the hops it allows, each checked by the runner again;
+//!   `https` to `http` is refused; to another origin every credential header is dropped
+//!   (wider than what the runner resolves). A [`Post`] follows none: a 3xx is its response,
+//!   so a body and a token never go anywhere the plugin did not name.
+//! - *Timeouts*: [`Get::timeout`] bounds connecting (the lookup, TCP and the TLS handshake share
+//!   that one budget in the runner), the first byte, and each wait between bytes;
+//!   [`Get::total_timeout`] bounds the whole request, every hop and the body included.
+//!
+//! **Costs.** A plugin cannot sign a request with its secret (HMAC) nor build a credential from
+//! parts, since it never sees the value; a service that needs that needs a host tool. A `POST`
+//! that a server answers with a redirect is the plugin's to handle. Sending in clear to a remote
+//! host with a secret is impossible by design, even on a trusted network.
 
 use std::time::Duration;
 

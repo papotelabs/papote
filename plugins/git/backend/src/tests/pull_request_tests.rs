@@ -57,17 +57,17 @@ impl Host for Api {
     }
 }
 
-fn answer(status: u16, body: Value) -> Result<HttpResponse, String> {
+pub(super) fn answer(status: u16, body: Value) -> Result<HttpResponse, String> {
     Ok(HttpResponse { status, body: body.to_string().into_bytes() })
 }
 
-/// The answer to a pull request opened from `head` into `base`.
-fn opened(number: u64, base: &str, head: &str, draft: bool) -> Result<HttpResponse, String> {
+/// The answer to a pull request opened from `head` at the commit `sha` into `base`.
+pub(super) fn opened(number: u64, base: &str, head: &str, draft: bool, sha: &str) -> Result<HttpResponse, String> {
     let url = format!("https://github.com/ada/x/pull/{number}");
-    answer(201, json!({ "number": number, "html_url": url, "draft": draft, "base": { "ref": base }, "head": { "ref": head } }))
+    answer(201, json!({ "number": number, "html_url": url, "draft": draft, "base": { "ref": base }, "head": { "ref": head, "sha": sha } }))
 }
 
-fn rig(lab: &TempDir, strict: bool, answers: Vec<Result<HttpResponse, String>>) -> (Rig, Requests, Runs) {
+pub(super) fn rig(lab: &TempDir, strict: bool, answers: Vec<Result<HttpResponse, String>>) -> (Rig, Requests, Runs) {
     let (inner, runs) = redirected(lab, false, strict);
     let seen = Requests::default();
     let host = Api { inner, seen: seen.clone(), answers: Rc::new(RefCell::new(answers.into())) };
@@ -75,14 +75,19 @@ fn rig(lab: &TempDir, strict: bool, answers: Vec<Result<HttpResponse, String>>) 
 }
 
 /// A workspace on a new branch `fix`, one commit ahead of `main`, whose `origin` is github.com.
-fn with_fix() -> TempDir {
+pub(super) fn with_fix() -> TempDir {
     let lab = with_github();
     sh(&lab.ws(), &["switch", "-q", "-c", "fix"]);
     commit(&lab.ws(), "a.txt", "fixed\n", "Fix");
     lab
 }
 
-fn notices(p: &mut Rig, name: &str) -> usize {
+/// The commit `rev` is at in the workspace, in full.
+pub(super) fn sha(lab: &TempDir, rev: &str) -> String {
+    sh(&lab.ws(), &["rev-parse", rev])
+}
+
+pub(super) fn notices(p: &mut Rig, name: &str) -> usize {
     p.outbox().messages().iter().filter(|m| m.contains(&format!("\"name\":\"{name}\""))).count()
 }
 
@@ -90,7 +95,7 @@ fn ada() -> Repository {
     Repository { owner: "ada".to_owned(), name: "x".to_owned() }
 }
 
-fn reason(answer: &Value) -> &str {
+pub(super) fn reason(answer: &Value) -> &str {
     assert_eq!(answer["ok"], false, "{answer}");
     answer["reason"].as_str().unwrap()
 }
@@ -171,9 +176,9 @@ fn the_requests_carry_githubs_headers_and_the_token_only_by_reference() {
 
     let read = github::repository_request(&ada());
     assert_eq!((read.url.as_str(), &read.json, &read.headers), ("https://api.github.com/repos/ada/x", &None, &create.headers));
-    // The head's name goes into the query encoded: a branch may hold `/`, `&` or `#`.
-    let open = github::open_request(&ada(), "papote/a&b#1");
-    assert_eq!(open.url, "https://api.github.com/repos/ada/x/pulls?head=ada%3Apapote%2Fa%26b%231&state=open&per_page=1");
+    // The head's and the base's names go into the query encoded: a branch may hold `/`, `&` or `#`.
+    let open = github::open_request(&ada(), "papote/a&b#1", "rel/2+x");
+    assert_eq!(open.url, "https://api.github.com/repos/ada/x/pulls?head=ada%3Apapote%2Fa%26b%231&base=rel%2F2%2Bx&state=open&per_page=1");
     assert_eq!(open.json, None);
     for request in [&create, &read, &open] {
         assert!(request.url.starts_with("https://api.github.com/"), "{}", request.url);
@@ -251,6 +256,15 @@ fn a_request_that_got_no_answer_says_what_to_set_or_check() {
     assert_eq!(reason(&github::unanswered(&format!("{sandbox}the person declined"), false)), "refused");
     assert_eq!(reason(&github::unanswered("the name api.github.com did not resolve", false)), "unreachable");
     assert_eq!(reason(&github::unanswered("the connection was refused", true)), "unreachable");
+    assert_eq!(reason(&github::unanswered("the name api.github.com did not resolve", true)), "unreachable");
+    // The request that opens it may have reached GitHub when its answer broke off: not
+    // "unreachable", but may have been opened. A read just was not answered.
+    for words in ["the answer broke off (LastOperationFailed(error))", "ConnectionTerminated", "the answer is larger than 4096 KiB"] {
+        let broke = github::unanswered(words, true);
+        assert_eq!(reason(&broke), "outcome-unknown", "{words}");
+        assert!(broke["message"].as_str().unwrap().contains("may have been opened"), "{broke}");
+        assert_eq!(reason(&github::unanswered(words, false)), "unreachable", "{words}");
+    }
     // A pull request whose answer never came may be open: the read just tries again.
     let late = github::unanswered("it did not finish within 15 s", true);
     assert_eq!(reason(&late), "timeout");
@@ -261,41 +275,64 @@ fn a_request_that_got_no_answer_says_what_to_set_or_check() {
 #[test]
 fn githubs_answers_are_read_with_care() {
     let pull = Pull { title: "T", body: None, base: "main", head: "fix", draft: false, conversation: None };
-    let ok = |body: Value| github::created(&HttpResponse { status: 201, body: body.to_string().into_bytes() }, &ada(), &pull);
-    let made = ok(json!({ "number": 12, "html_url": "https://github.com/ada/x/pull/12", "draft": true, "base": { "ref": "trunk" }, "head": { "ref": "fix" } }))
-        .unwrap();
+    let local = "a".repeat(40);
+    let ok = |body: Value| github::created(&HttpResponse { status: 201, body: body.to_string().into_bytes() }, &ada(), &pull, &local);
+    let head = json!({ "ref": "fix", "sha": "A".repeat(40) });
+    let made = ok(json!({ "number": 12, "html_url": "https://github.com/ada/x/pull/12", "draft": true, "base": { "ref": "trunk" }, "head": head })).unwrap();
     assert_eq!(
         made,
-        json!({ "ok": true, "number": 12, "url": "https://github.com/ada/x/pull/12", "repository": "ada/x", "base": "trunk", "head": "fix", "draft": true })
+        json!({
+            "ok": true, "number": 12, "url": "https://github.com/ada/x/pull/12", "repository": "ada/x", "base": "trunk", "head": "fix", "draft": true,
+            "commit": local,
+        })
     );
     // An address that is not github.com's is not passed on: the number makes the page's.
-    let odd = ok(json!({ "number": 3, "html_url": "https://evil.example/ada/x/pull/3", "base": { "ref": "a b" } })).unwrap();
+    let odd = ok(json!({ "number": 3, "html_url": "https://evil.example/ada/x/pull/3", "base": { "ref": "a b" }, "head": { "sha": local } })).unwrap();
     assert_eq!((odd["url"].as_str(), odd["base"].as_str(), odd["draft"].as_bool()), (Some("https://github.com/ada/x/pull/3"), Some("main"), Some(false)));
     assert_eq!(reason(&ok(json!({ "html_url": "https://github.com/ada/x/pull/3" })).unwrap_err()), "unexpected-answer");
+    // A head at another commit, or none said: still opened, with the mismatch named.
+    let other = ok(json!({ "number": 4, "head": { "ref": "fix", "sha": "b".repeat(40) } })).unwrap();
+    assert_eq!((other["ok"].as_bool(), other["headCommit"].as_str()), (Some(true), Some("b".repeat(40).as_str())), "{other}");
+    let warning = other["warning"].as_str().unwrap();
+    assert!(warning.contains(&"b".repeat(40)) && warning.contains(&local) && warning.contains("branch fix"), "{warning}");
+    for head in [json!({ "ref": "fix" }), json!({ "ref": "fix", "sha": "not a commit" })] {
+        let unsaid = ok(json!({ "number": 5, "head": head })).unwrap();
+        assert!(unsaid["ok"] == true && unsaid["headCommit"].is_null(), "{unsaid}");
+        assert!(unsaid["warning"].as_str().unwrap().contains("does not say which commit"), "{unsaid}");
+    }
 
     let read = |status: u16, body: Value| github::default_branch(&HttpResponse { status, body: body.to_string().into_bytes() }, &ada());
     assert_eq!(read(200, json!({ "default_branch": "trunk" })), Ok("trunk".to_owned()));
     assert_eq!(reason(&read(200, json!({ "default_branch": "" })).unwrap_err()), "unexpected-answer");
     assert_eq!(reason(&read(404, json!({ "message": "Not Found" })).unwrap_err()), "not-found");
 
-    let list = |status: u16, body: Value| github::open_pull(&HttpResponse { status, body: body.to_string().into_bytes() }, &ada());
-    assert_eq!(list(200, json!([{ "number": 7, "html_url": "https://github.com/ada/x/pull/7" }])), Some((7, "https://github.com/ada/x/pull/7".to_owned())));
+    // The open pull request is named only when it is this head's into this base.
+    let list = |status: u16, body: Value| github::open_pull(&HttpResponse { status, body: body.to_string().into_bytes() }, &ada(), "fix", "main");
+    let pr = |head: Value, base: &str| json!([{ "number": 7, "html_url": "https://github.com/ada/x/pull/7", "head": head, "base": { "ref": base } }]);
+    let page = Some((7, "https://github.com/ada/x/pull/7".to_owned()));
+    assert_eq!(list(200, pr(json!({ "ref": "fix", "label": "ada:fix" }), "main")), page);
+    assert_eq!(list(200, pr(json!({ "ref": "fix" }), "main")), page);
+    assert_eq!(list(200, pr(json!({ "ref": "fix", "label": "ada:fix" }), "release")), None);
+    assert_eq!(list(200, pr(json!({ "ref": "other", "label": "ada:other" }), "main")), None);
+    assert_eq!(list(200, pr(json!({ "ref": "fix", "label": "bob:fix" }), "main")), None);
+    assert_eq!(list(200, json!([{ "number": 7, "html_url": "https://github.com/ada/x/pull/7" }])), None);
     assert_eq!(list(200, json!([])), None);
-    assert_eq!(list(403, json!([{ "number": 7 }])), None);
+    assert_eq!(list(403, pr(json!({ "ref": "fix" }), "main")), None);
 }
 
 #[test]
 fn a_branch_with_no_upstream_is_pushed_then_opened_into_the_default_branch() {
     let lab = with_fix();
     let ws = lab.ws();
-    let (mut p, seen, runs) = rig(&lab, false, vec![answer(200, json!({ "default_branch": "main" })), opened(12, "main", "fix", false)]);
+    let fix = sha(&lab, "fix");
+    let (mut p, seen, runs) = rig(&lab, false, vec![answer(200, json!({ "default_branch": "main" })), opened(12, "main", "fix", false, &fix)]);
     let meta = json!({ "papote/conversation": { "id": "c_01ABC", "title": "Fix" } });
     let made = call_meta(&mut p, "create_pull_request", json!({ "title": " Fix the build ", "body": "Why." }), meta).unwrap();
     assert_eq!(
         made,
         json!({
             "ok": true, "number": 12, "url": "https://github.com/ada/x/pull/12", "repository": "ada/x",
-            "base": "main", "head": "fix", "draft": false, "pushed": true, "remote": "origin",
+            "base": "main", "head": "fix", "draft": false, "commit": fix, "pushed": true, "remote": "origin",
         })
     );
     // Pushed as git.push does it: once, to origin, the upstream set, the token by reference.
@@ -322,7 +359,9 @@ fn a_branch_with_no_upstream_is_pushed_then_opened_into_the_default_branch() {
 fn a_branch_already_on_the_remote_is_not_pushed_again_and_a_given_base_is_not_asked_for() {
     let lab = with_fix();
     let ws = lab.ws();
-    let (mut p, seen, runs) = rig(&lab, false, vec![opened(3, "main", "fix", true), opened(4, "main", "fix", false)]);
+    let fix = sha(&lab, "fix");
+    // GitHub answers the second pull request at the first commit: said, not hidden.
+    let (mut p, seen, runs) = rig(&lab, false, vec![opened(3, "main", "fix", true, &fix), opened(4, "main", "fix", false, &fix)]);
     assert_eq!(handler(&mut p, "push", json!({ "setUpstream": true })).unwrap()["ok"], true);
     runs.borrow_mut().clear();
     let before = (notices(&mut p, "changes"), notices(&mut p, "branch"));
@@ -330,19 +369,27 @@ fn a_branch_already_on_the_remote_is_not_pushed_again_and_a_given_base_is_not_as
     sh(&ws, &["switch", "-q", "--detach", "main"]);
     let made = call(&mut p, "create_pull_request", json!({ "title": "Fix", "base": "main", "head": "fix", "draft": true })).unwrap();
     assert_eq!((made["number"].as_u64(), made["draft"].as_bool(), made["pushed"].as_bool()), (Some(3), Some(true), Some(false)), "{made}");
-    assert!(runs.borrow().is_empty(), "{:?}", runs.borrow());
+    assert!(made.get("warning").is_none(), "{made}");
+    // The remote was asked, with the token by reference, and nothing was pushed.
+    let listed = |runs: &Runs, at: usize| runs.borrow()[at].args.iter().any(|a| a == "ls-remote");
+    assert_eq!(runs.borrow().len(), 1, "{:?}", runs.borrow());
+    assert!(listed(&runs, 0) && runs.borrow()[0].token && runs.borrow()[0].args.contains(&"refs/heads/fix".to_owned()), "{:?}", runs.borrow());
     assert_eq!(seen.borrow().len(), 1);
     assert_eq!(seen.borrow()[0].json, Some(json!({ "title": "Fix", "head": "fix", "base": "main", "draft": true })));
     assert_eq!((notices(&mut p, "changes"), notices(&mut p, "branch")), before, "nothing changed in the repository");
 
     // A commit the remote lacks is pushed first, to the upstream, which is not set again.
+    runs.borrow_mut().clear();
     sh(&ws, &["switch", "-q", "fix"]);
     commit(&ws, "a.txt", "fixed more\n", "More");
     let made = call(&mut p, "create_pull_request", json!({ "title": "Fix", "base": "main" })).unwrap();
     assert_eq!((made["number"].as_u64(), made["pushed"].as_bool()), (Some(4), Some(true)), "{made}");
-    assert_eq!(runs.borrow().len(), 1);
-    assert!(!runs.borrow()[0].args.contains(&"-u".to_owned()), "{:?}", runs.borrow());
+    assert_eq!(runs.borrow().len(), 2);
+    assert!(listed(&runs, 0) && !listed(&runs, 1), "{:?}", runs.borrow());
+    assert!(!runs.borrow()[1].args.contains(&"-u".to_owned()), "{:?}", runs.borrow());
     assert_eq!(sh(&bare(&lab), &["rev-parse", "fix"]), sh(&ws, &["rev-parse", "HEAD"]));
+    assert_eq!((made["commit"].as_str(), made["headCommit"].as_str()), (Some(sha(&lab, "fix").as_str()), Some(fix.as_str())), "{made}");
+    assert!(made["warning"].as_str().unwrap().contains(&fix), "{made}");
 }
 
 #[test]
@@ -397,17 +444,29 @@ fn what_cannot_be_a_pull_request_is_refused_before_github_or_the_remote_is_asked
 fn a_pull_request_open_already_is_named_with_its_page_and_the_push_is_said() {
     let lab = with_fix();
     let exists = json!({ "message": "Validation Failed", "errors": [{ "resource": "PullRequest", "code": "custom", "message": "A pull request already exists for ada:fix." }] });
-    let listed = json!([{ "number": 7, "html_url": "https://github.com/ada/x/pull/7" }]);
-    let (mut p, seen, _) = rig(&lab, false, vec![answer(422, exists.clone()), answer(200, listed), answer(422, exists)]);
+    let listed = |base: &str| json!([{ "number": 7, "html_url": "https://github.com/ada/x/pull/7", "head": { "ref": "fix", "label": "ada:fix" }, "base": { "ref": base } }]);
+    // Each call: the POST's answer, then the list's.
+    let answers = vec![
+        answer(422, exists.clone()),
+        answer(200, listed("main")),
+        answer(422, exists.clone()),
+        answer(422, exists.clone()),
+        answer(422, exists),
+        answer(200, listed("release")),
+    ];
+    let (mut p, seen, _) = rig(&lab, false, answers);
     let error = call(&mut p, "create_pull_request", json!({ "title": "Fix", "base": "main" })).unwrap_err();
     assert!(error.starts_with("exists:") && error.contains("https://github.com/ada/x/pull/7"), "{error}");
     assert!(error.contains("fix was pushed to origin"), "{error}");
-    assert_eq!(seen.borrow()[1].url, "https://api.github.com/repos/ada/x/pulls?head=ada%3Afix&state=open&per_page=1");
+    assert_eq!(seen.borrow()[1].url, "https://api.github.com/repos/ada/x/pulls?head=ada%3Afix&base=main&state=open&per_page=1");
     // The push went although GitHub then refused: the views read again.
     assert_eq!((notices(&mut p, "changes"), notices(&mut p, "branch")), (1, 1));
     // When GitHub does not say which one, the refusal goes without its page; nothing to push now.
     let error = call(&mut p, "create_pull_request", json!({ "title": "Fix", "base": "main" })).unwrap_err();
     assert!(error.starts_with("exists:") && !error.contains("/pull/") && !error.contains("was pushed"), "{error}");
+    // Nor when the one it lists goes into another base.
+    let error = call(&mut p, "create_pull_request", json!({ "title": "Fix", "base": "main" })).unwrap_err();
+    assert!(error.starts_with("exists:") && !error.contains("/pull/"), "{error}");
 }
 
 #[test]

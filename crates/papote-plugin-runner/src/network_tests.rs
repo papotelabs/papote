@@ -13,7 +13,7 @@ use tokio::net::TcpListener;
 
 /// A server on loopback that answers one request with `hello` and hands back what it read: the
 /// head, and the body its `content-length` announces.
-async fn server() -> (u16, tokio::sync::oneshot::Receiver<String>) {
+pub(super) async fn server() -> (u16, tokio::sync::oneshot::Receiver<String>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -67,7 +67,7 @@ fn granted(port: u16) -> (Arc<Broker>, Captured) {
 }
 
 /// The `activity` reports among the captured lines.
-fn reports(captured: &Captured) -> Vec<String> {
+pub(super) fn reports(captured: &Captured) -> Vec<String> {
     let mut lines = captured.lines();
     lines.retain(|l| l.contains(r#""method":"activity""#));
     lines
@@ -150,7 +150,7 @@ async fn a_wildcard_entry_admits_hosts_under_its_domain_and_refuses_lookalikes()
     );
 }
 
-fn config() -> OutgoingRequestConfig {
+pub(super) fn config() -> OutgoingRequestConfig {
     OutgoingRequestConfig {
         use_tls: false,
         connect_timeout: Duration::from_secs(10),
@@ -159,7 +159,7 @@ fn config() -> OutgoingRequestConfig {
     }
 }
 
-fn get(url: &str, header: Option<&str>) -> hyper::Request<HyperOutgoingBody> {
+pub(super) fn get(url: &str, header: Option<&str>) -> hyper::Request<HyperOutgoingBody> {
     let mut builder = hyper::Request::get(url);
     if let Some(value) = header {
         builder = builder.header("authorization", value);

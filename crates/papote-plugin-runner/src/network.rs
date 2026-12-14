@@ -7,10 +7,17 @@
 //! A request goes out with the method and the body the component gave it (a POST with JSON as
 //! a GET). Each request is reported (`activity`) with the bytes of its response.
 //!
+//! A secret travels only over TLS, or in clear to this machine's loopback (a local server, a
+//! test's fake): a request in clear with a `secret:` header to any other host is refused before
+//! the secret is read, and again after the lookup when the name led off loopback, so nothing is
+//! sent. Connecting (the lookup, TCP, the TLS and HTTP handshakes) shares one budget, the
+//! request's connect timeout: a stalled TLS handshake ends as a connection timeout.
+//!
 //! A refusal reaches the component as `internal-error` with a message it can read (`refused
 //! by the Papote sandbox: …`): `http-request-denied` carries no text, and the prototype showed
 //! a JavaScript plugin then only sees a generic host error.
 
+use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
@@ -23,7 +30,7 @@ use papote_core::plugin::network::{Reach, granting};
 use papote_core::plugin::sandbox::NetworkScheme;
 use papote_core::plugin::secrets::header_reference;
 use papote_proxy::dial::{DialError, dial};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 use wasmtime_wasi_http::bindings::http::types::ErrorCode;
 use wasmtime_wasi_http::body::{HyperIncomingBody, HyperOutgoingBody};
 use wasmtime_wasi_http::io::TokioIo;
@@ -103,6 +110,15 @@ pub async fn send_checked(
         );
         code
     };
+    // Before the grant is asked for: a request refused anyway raises no card.
+    let in_clear_with_secret = !config.use_tls
+        && request
+            .headers()
+            .values()
+            .any(|v| v.to_str().ok().and_then(header_reference).is_some());
+    if in_clear_with_secret && !loopback_host(&host) {
+        return Err(refuse(clear_refusal(&host, port, None)));
+    }
     let mut granted = granting(&broker.network(), Reach::Request(scheme), &host, port).cloned();
     if granted.is_none() {
         // Not listed: the access waits while the agent's approval level and the person answer
@@ -146,29 +162,42 @@ pub async fn send_checked(
         header.set_sensitive(true);
         *value = header;
     }
-    let (stream, _address) =
-        match timeout(config.connect_timeout, dial(&entry.host, &host, port)).await {
+    // One budget from here to a connection ready to send: the grant and the secrets, which may
+    // wait on the person, are not in it.
+    let deadline = Instant::now() + config.connect_timeout;
+    let (stream, address) = match timeout_at(deadline, dial(&entry.host, &host, port)).await {
+        Err(_) => {
+            return Err(fail(
+                "connecting timed out".into(),
+                ErrorCode::ConnectionTimeout,
+            ));
+        }
+        Ok(Err(e @ DialError::Internal { .. })) => return Err(refuse(e.to_string())),
+        Ok(Err(e @ DialError::NotFound(_))) => {
+            return Err(fail(e.to_string(), ErrorCode::DestinationNotFound));
+        }
+        Ok(Err(e)) => return Err(fail(e.to_string(), ErrorCode::ConnectionRefused)),
+        Ok(Ok(connected)) => connected,
+    };
+    // The name said loopback; the address it resolved to decides. Nothing was written yet.
+    if in_clear_with_secret && !loopback_address(address.ip()) {
+        drop(stream);
+        return Err(refuse(clear_refusal(&host, port, Some(address.ip()))));
+    }
+
+    let (mut sender, worker) = if config.use_tls {
+        let tls = match timeout_at(deadline, tls(&host, stream)).await {
             Err(_) => {
                 return Err(fail(
-                    "connecting timed out".into(),
+                    format!("the TLS handshake with {host} timed out"),
                     ErrorCode::ConnectionTimeout,
                 ));
             }
-            Ok(Err(e @ DialError::Internal { .. })) => return Err(refuse(e.to_string())),
-            Ok(Err(e @ DialError::NotFound(_))) => {
-                return Err(fail(e.to_string(), ErrorCode::DestinationNotFound));
-            }
-            Ok(Err(e)) => return Err(fail(e.to_string(), ErrorCode::ConnectionRefused)),
-            Ok(Ok(connected)) => connected,
+            Ok(tls) => tls.map_err(|why| fail(why, ErrorCode::TlsProtocolError))?,
         };
-
-    let (mut sender, worker) = if config.use_tls {
-        let tls = tls(&host, stream)
-            .await
-            .map_err(|why| fail(why, ErrorCode::TlsProtocolError))?;
-        handshake(TokioIo::new(tls), config.connect_timeout).await
+        handshake(TokioIo::new(tls), deadline).await
     } else {
-        handshake(TokioIo::new(stream), config.connect_timeout).await
+        handshake(TokioIo::new(stream), deadline).await
     }
     .map_err(|code| fail(format!("{code:?}"), code))?;
 
@@ -200,10 +229,43 @@ pub async fn send_checked(
     })
 }
 
+/// Whether `host`, as the URL writes it, names this machine's loopback: `localhost` or a name
+/// under it (RFC 6761), or a loopback address (`127.0.0.0/8`, `::1`, either mapped). A name is
+/// only a first answer: the address it resolves to is checked again ([`loopback_address`]).
+fn loopback_host(host: &str) -> bool {
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    if let Ok(ip) = bare.parse::<IpAddr>() {
+        return loopback_address(ip);
+    }
+    let name = bare.strip_suffix('.').unwrap_or(bare).to_ascii_lowercase();
+    name == "localhost" || name.ends_with(".localhost")
+}
+
+/// Whether `ip` is a loopback address, an IPv4 one written as IPv6 (`::ffff:127.0.0.1`) included.
+fn loopback_address(ip: IpAddr) -> bool {
+    ip.to_canonical().is_loopback()
+}
+
+/// Why a request in clear that carries a secret is refused: to `host`, or to the address it
+/// resolved to.
+fn clear_refusal(host: &str, port: u16, resolved: Option<IpAddr>) -> String {
+    let to = match resolved {
+        Some(ip) => format!("http://{host}:{port}, which resolved to {ip},"),
+        None => format!("http://{host}:{port}"),
+    };
+    format!(
+        "a secret is sent only over https, or in clear to a loopback address: {to} is not one; \
+         nothing was sent"
+    )
+}
+
 /// An HTTP/1 connection over `io`, its driver in a task that ends with the response.
 async fn handshake<T>(
     io: T,
-    limit: std::time::Duration,
+    deadline: Instant,
 ) -> Result<
     (
         hyper::client::conn::http1::SendRequest<HyperOutgoingBody>,
@@ -214,7 +276,7 @@ async fn handshake<T>(
 where
     T: hyper::rt::Read + hyper::rt::Write + Unpin + Send + 'static,
 {
-    let (sender, connection) = timeout(limit, hyper::client::conn::http1::handshake(io))
+    let (sender, connection) = timeout_at(deadline, hyper::client::conn::http1::handshake(io))
         .await
         .map_err(|_| ErrorCode::ConnectionTimeout)?
         .map_err(wasmtime_wasi_http::hyper_request_error)?;
@@ -313,3 +375,7 @@ impl Drop for Counted {
 #[cfg(test)]
 #[path = "network_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "network_transport_tests.rs"]
+mod transport_tests;

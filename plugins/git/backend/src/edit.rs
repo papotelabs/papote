@@ -71,7 +71,7 @@ pub fn commit_of<'a>(args: &Args<'a>) -> Result<CommitArgs<'a>, String> {
 /// Reads a `push` call's arguments ([`PUSH_KEYS`] only).
 pub fn push_of<'a>(args: &Args<'a>) -> Result<PushArgs<'a>, String> {
     args.only(&PUSH_KEYS)?;
-    Ok(PushArgs { remote: args.opt_string("remote")?, branch: args.opt_string("branch")?, set_upstream: args.flag("setUpstream")? })
+    Ok(PushArgs { remote: args.opt_string("remote")?, branch: args.opt_string("branch")?, set_upstream: args.flag("setUpstream")?, bound: None })
 }
 
 /// Reads the `paths` and `all` arguments: exactly one of the two is given. Err is a bad call.
@@ -309,6 +309,19 @@ pub struct PushArgs<'a> {
     pub remote: Option<&'a str>,
     pub branch: Option<&'a str>,
     pub set_upstream: bool,
+    /// Where a caller that checked the target first (`pull_request.rs`) has the push go; None
+    /// for `git.push`, which reads it from the branch's config.
+    pub bound: Option<Bound<'a>>,
+}
+
+/// A push's target as its caller checked it: the remote's branch, and the push URLs it read. The
+/// push goes to that branch, and is refused when the URLs are no longer those, so a config
+/// changed in between cannot send it elsewhere.
+#[derive(Clone, Copy)]
+pub struct Bound<'a> {
+    /// `refs/heads/<name>` on the remote.
+    pub to: &'a str,
+    pub urls: &'a [String],
 }
 
 /// The branch HEAD is on; None when detached.
@@ -382,8 +395,19 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
     if let Some(answer) = network::push_refusal(&urls, &remote) {
         return Ok(answer);
     }
+    if let Some(bound) = args.bound
+        && bound.urls != urls.as_slice()
+    {
+        let mut answer =
+            refusal("remote-changed", format!("the push URLs of {remote} changed while the call ran: nothing was pushed. Check the remote, then try again"));
+        answer["remote"] = json!(remote);
+        return Ok(answer);
+    }
     let was_tracked = tracked.is_some();
-    let destination = tracked.map_or_else(|| format!("refs/heads/{branch}"), |(_, merge)| merge);
+    let destination = match args.bound {
+        Some(bound) => bound.to.to_owned(),
+        None => tracked.map_or_else(|| format!("refs/heads/{branch}"), |(_, merge)| merge),
+    };
     let refspec = format!("refs/heads/{branch}:{destination}");
     // `followTags` is cleared and the refspec has no `+`: a config that forces or adds refs does
     // not. Submodules are never pushed: their remotes are not checked.

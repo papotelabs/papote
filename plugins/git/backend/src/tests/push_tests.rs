@@ -44,7 +44,7 @@ pub(super) struct Seen {
 
 pub(super) type Runs = Rc<RefCell<Vec<Seen>>>;
 
-/// A host that runs git natively and keeps each push and fetch run. With `redirect`, those runs
+/// A host that runs git natively and keeps each push, fetch and ls-remote run. With `redirect`, those runs
 /// get, right before their command, `-c url.<bare>.insteadOf=<GITHUB>` and, unless `strict`,
 /// `-c protocol.file.allow=always`: they come after the plugin's own options and win, so github.com
 /// is the bare folder. With `refuse_token`, a run that carries the token is refused as the runner
@@ -60,7 +60,7 @@ pub(super) struct Github {
 impl Host for Github {
     fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
         let refs: Vec<&str> = run.args.iter().map(String::as_str).collect();
-        let at = refs.iter().position(|a| *a == "push" || *a == "fetch");
+        let at = refs.iter().position(|a| matches!(*a, "push" | "fetch" | "ls-remote"));
         let Some(at) = at else { return self.inner.git(run) };
         let token = run.env.iter().any(|(k, v)| k == TOKEN_ENV && v == TOKEN_REF);
         self.runs.borrow_mut().push(Seen { args: run.args.to_vec(), token });

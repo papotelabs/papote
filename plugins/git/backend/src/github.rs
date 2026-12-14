@@ -1,6 +1,6 @@
 //! GitHub's REST API, as `create_pull_request` uses it (`pull_request.rs`): which repository a
 //! remote's URLs name, the three requests (the repository, for its default branch; the new pull
-//! request; the open pull request of a branch, when GitHub says there is one already) and what an
+//! request; the open pull request of a branch into the base, when GitHub says there is one already) and what an
 //! answer means, in plain words. Pure: the host sends the requests (`host.rs`) over `wasi:http`,
 //! to the one origin of the plugin's grant for it, `https://api.github.com`.
 //!
@@ -150,10 +150,11 @@ pub fn repository_request(repository: &Repository) -> HttpRequest {
     request(format!("{API}/repos/{}/{}", repository.owner, repository.name), None, READ_MS)
 }
 
-/// `GET /repos/{owner}/{repo}/pulls?head=…&state=open`: the open pull request of the branch `head`.
-pub fn open_request(repository: &Repository, head: &str) -> HttpRequest {
-    let head = encoded(&format!("{}:{head}", repository.owner));
-    request(format!("{API}/repos/{}/{}/pulls?head={head}&state=open&per_page=1", repository.owner, repository.name), None, READ_MS)
+/// `GET /repos/{owner}/{repo}/pulls?head=…&base=…&state=open`: the open pull request of the branch
+/// `head` into `base`.
+pub fn open_request(repository: &Repository, head: &str, base: &str) -> HttpRequest {
+    let (head, base) = (encoded(&format!("{}:{head}", repository.owner)), encoded(base));
+    request(format!("{API}/repos/{}/{}/pulls?head={head}&base={base}&state=open&per_page=1", repository.owner, repository.name), None, READ_MS)
 }
 
 /// The pull request to open.
@@ -240,9 +241,17 @@ pub fn default_branch(response: &HttpResponse, repository: &Repository) -> Resul
     }
 }
 
+/// Whether `text` is a commit's full hash (SHA-1 or SHA-256).
+fn is_hash(text: &str) -> bool {
+    matches!(text.len(), 40 | 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// The pull request GitHub opened, from the answer to [`create_request`]: its number, its page,
 /// and the base, the head and the draft state as GitHub has them (as sent when it says none).
-pub fn created(response: &HttpResponse, repository: &Repository, sent: &Pull) -> Result<Value, Value> {
+/// `commit` is the local commit the branch was pushed at or found at on the remote: when GitHub's
+/// head is at another one, or it does not say, the answer stays a success (the pull request is
+/// open for the branch) with a `warning` that names both.
+pub fn created(response: &HttpResponse, repository: &Repository, sent: &Pull, commit: &str) -> Result<Value, Value> {
     if response.status != 201 {
         return Err(failure(response, repository));
     }
@@ -257,24 +266,48 @@ pub fn created(response: &HttpResponse, repository: &Repository, sent: &Pull) ->
         ));
     };
     let branch = |given: &Value, sent: &str| given.as_str().filter(|name| is_branch(name)).unwrap_or(sent).to_owned();
-    Ok(json!({
+    let head = branch(&body["head"]["ref"], sent.head);
+    let mut answer = json!({
         "ok": true,
         "number": number,
         "url": page(&body["html_url"], repository, number),
         "repository": repository.slug(),
         "base": branch(&body["base"]["ref"], sent.base),
-        "head": branch(&body["head"]["ref"], sent.head),
+        "head": head,
         "draft": body["draft"].as_bool().unwrap_or(sent.draft),
-    }))
+        "commit": commit,
+    });
+    let theirs = body["head"]["sha"].as_str().filter(|sha| is_hash(sha)).map(str::to_ascii_lowercase);
+    if theirs.as_deref() != Some(commit) {
+        let warning = match &theirs {
+            Some(sha) => format!(
+                "the pull request is open for the branch {head}, but GitHub has its head at commit {sha}, not at {commit}, the local commit Git pushed or found on the remote: look at its commits before relying on it"
+            ),
+            None => format!(
+                "the pull request is open for the branch {head}, but GitHub's answer does not say which commit its head is at, so Git could not check that it holds {commit}: look at its commits before relying on it"
+            ),
+        };
+        answer["headCommit"] = json!(theirs);
+        answer["warning"] = json!(warning);
+    }
+    Ok(answer)
 }
 
-/// The open pull request the answer to [`open_request`] lists first: its number and its page.
-pub fn open_pull(response: &HttpResponse, repository: &Repository) -> Option<(u64, String)> {
+/// The open pull request the answer to [`open_request`] lists first, when it is from `head` into
+/// `base` of this repository: its number and its page.
+pub fn open_pull(response: &HttpResponse, repository: &Repository, head: &str, base: &str) -> Option<(u64, String)> {
     if response.status != 200 {
         return None;
     }
     let body = parsed(response);
     let first = body.as_array()?.first()?;
+    let label = format!("{}:{head}", repository.owner);
+    let same = first["head"]["ref"].as_str() == Some(head)
+        && first["base"]["ref"].as_str() == Some(base)
+        && first["head"]["label"].as_str().is_none_or(|given| given.eq_ignore_ascii_case(&label));
+    if !same {
+        return None;
+    }
     let number = first["number"].as_u64()?;
     Some((number, page(&first["html_url"], repository, number)))
 }
@@ -354,7 +387,31 @@ pub fn unanswered(error: &str, create: bool) -> Value {
             ": try again"
         };
         refusal("timeout", format!("GitHub did not answer in time{after}. ({shown})"))
+    } else if create && !never_sent(error) {
+        refusal(
+            "outcome-unknown",
+            format!(
+                "the request that opens the pull request may have reached GitHub, but its answer broke off, so the pull request may have been opened or not: look at the repository's pull requests before trying again. ({shown})"
+            ),
+        )
     } else {
         refusal("unreachable", format!("GitHub's API could not be reached: check the network. ({shown})"))
     }
+}
+
+/// Whether the host's words say the request never left: the name did not resolve, the
+/// connection was refused, or the request could not be built. Any other failure of the request
+/// that opens the pull request may have come after GitHub had it.
+fn never_sent(error: &str) -> bool {
+    [
+        "did not resolve",
+        "the connection was refused",
+        "could not build the request",
+        "not an http or https address",
+        "no host in the address",
+        "no request body",
+    ]
+    .iter()
+    .any(|words| error.contains(words))
+        || (error.starts_with("the header ") && error.contains(" was refused ("))
 }
