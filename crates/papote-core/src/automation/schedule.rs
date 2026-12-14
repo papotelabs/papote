@@ -154,6 +154,15 @@ fn zone_moved(last: Seen, zone: &dyn LocalZone) -> bool {
     last.at.0 + offset_ms(zone, last.at.0) != last.wall
 }
 
+/// Whether the zone, as it reads now, no longer puts the kept daily time at `of_day`
+/// (milliseconds into a day): it was computed to read that, so a zone whose offset changed
+/// for that instant only (the same offset at the last look, another for the kept time) moved
+/// it. A kept time a summer time jump moved off `of_day` reads so too, which the caller tells
+/// apart by computing it again.
+fn kept_moved(kept: Timestamp, of_day: i64, zone: &dyn LocalZone) -> bool {
+    (kept.0 + offset_ms(zone, kept.0)).rem_euclid(DAY_MS) != of_day
+}
+
 /// Whether a local clock that read `from_wall`, then `to_wall`, read or jumped over
 /// `of_day` (milliseconds into a day) in between.
 fn passed(from_wall: i64, to_wall: i64, of_day: i64) -> bool {
@@ -201,19 +210,21 @@ pub fn look(
         return ahead(fresh(now));
     };
     if let Trigger::Daily { at } = trigger {
+        let at_ms = parse_time_of_day(at).map(|(hour, minute)| of_day(hour, minute));
+        // A zone that reads another offset for the last look's instant than it did then, or
+        // that no longer reads the trigger's time at the kept one: a clock stepped back a
+        // little moves neither, and must not make the time that just ran look ahead again.
+        let moved = |last: Seen| {
+            zone_moved(last, zone) || at_ms.is_some_and(|ms| kept_moved(kept, ms, zone))
+        };
         match last {
             None if kept > now => return ahead(fresh(now)),
             None => {}
             Some(last) if now.0.saturating_add(CLOCK_SET_BACK_MS) <= last.at.0 => {
                 return ahead(fresh(now));
             }
-            // Only a zone that reads another offset for the last look's instant than it did
-            // then: a clock stepped back a little moves no offset, and must not make the time
-            // that just ran look ahead again.
-            Some(last) if zone_moved(last, zone) && fresh(last.at) != Some(kept) => {
-                let jumped_over = parse_time_of_day(at).is_some_and(|(hour, minute)| {
-                    passed(last.wall, seen.wall, of_day(hour, minute))
-                });
+            Some(last) if moved(last) && fresh(last.at) != Some(kept) => {
+                let jumped_over = at_ms.is_some_and(|ms| passed(last.wall, seen.wall, ms));
                 return if jumped_over {
                     came(now)
                 } else {

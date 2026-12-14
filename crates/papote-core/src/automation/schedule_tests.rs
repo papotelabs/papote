@@ -299,3 +299,25 @@ fn a_summer_time_change_between_two_looks_moves_no_daily_time() {
     );
     assert_eq!((after.came_due, after.next_due), (None, Some(kept)));
 }
+
+#[test]
+fn a_zone_change_that_keeps_the_last_looks_offset_still_moves_the_daily_time() {
+    let trigger = daily("07:30");
+    // Kept in Paris on Saturday evening: Sunday's 07:30 is in summer time, 05:30 UTC.
+    let kept = t("2026-03-29T05:30:00Z");
+    let last = Seen::at(t("2026-03-28T20:00:00Z"), &paris());
+    // The computer moves to a fixed UTC+01: the same offset as Paris on Saturday evening,
+    // but Sunday's 07:30 is now 06:30 UTC, and 05:30 UTC would read 06:30.
+    let fixed = FixedOffset(3600);
+    let moved = look(
+        &trigger,
+        Some(kept),
+        Some(last),
+        t("2026-03-28T20:00:30Z"),
+        &fixed,
+    );
+    assert_eq!(
+        (moved.came_due, moved.next_due),
+        (None, Some(t("2026-03-29T06:30:00Z")))
+    );
+}
