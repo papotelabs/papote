@@ -82,7 +82,7 @@ export function headEntries(offers: ConversationOffers, act: HeadActions, link: 
       id: `state-${offer.action}`,
       label: STATE_ITEM[offer.action].label,
       icon: STATE_ITEM[offer.action].icon,
-      detail: offer.why ?? undefined,
+      detail: offer.why ?? offer.detail,
       disabled: offer.why !== null,
       run: () => { act.setState(offer); },
     });

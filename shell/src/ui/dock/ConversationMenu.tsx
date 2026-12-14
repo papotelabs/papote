@@ -163,7 +163,7 @@ export function SharedItems(props: {
           <MenuItem
             icon={STATE_ITEM[offer.action].icon}
             label={STATE_ITEM[offer.action].label}
-            detail={offer.why ?? undefined}
+            detail={offer.why ?? offer.detail}
             disabled={offer.why !== null}
             data-action={`state-${offer.action}`}
             onSelect={() => { run(setConversationState(id(), offer.to)); }}

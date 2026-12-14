@@ -170,7 +170,7 @@ impl Engine {
             conversation: conv.id.clone(),
             session: session.session_id.clone(),
             model: conv.model.clone(),
-            working_folder: self.folder_of_conv(conv).await.ok().flatten(),
+            working_folder: self.outside_folder_of(conv).await.ok().flatten(),
             limits: self.segment_limits(conv).await.unwrap_or_default(),
         };
         match agent.compact_session(request).await {
@@ -194,19 +194,6 @@ impl Engine {
                 None
             }
         }
-    }
-
-    /// The folder an outside agent runs the conversation in: its workspace's, when it has one.
-    async fn folder_of_conv(&self, conv: &Conversation) -> Result<Option<String>, EngineError> {
-        let Some(slug) = &conv.workspace else {
-            return Ok(None);
-        };
-        Ok(self
-            .ports
-            .store
-            .workspace(slug)
-            .await?
-            .and_then(|w| w.folder))
     }
 
     /// The ids of the MCP links on in the conversation's workspace, so the transcript marks

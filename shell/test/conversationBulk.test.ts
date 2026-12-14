@@ -13,7 +13,12 @@ const states = (rows: ReturnType<typeof row>[]) =>
 
 describe("bulkOffers: End N and working folders", () => {
   const folder = { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" };
-  const withFolder = (id: string, state: ConversationState) => ({ ...row(id, state), workingFolder: folder });
+  const withFolder = (id: string, state: ConversationState) => ({ ...row(id, state), workingFolder: folder, ownWorkingFolder: true });
+
+  it("ends plainly a conversation that works in a folder it does not own: it has no end action", () => {
+    const shared = { ...row("s", "your-turn"), workingFolder: folder };
+    expect(bulkOffers([shared, withFolder("w", "your-turn")]).states.find((s) => s.action === "ended")?.ids).toEqual(["s"]);
+  });
 
   it("skips a conversation with a working folder, which ends from its own menu", () => {
     const offers = bulkOffers([row("a", "your-turn"), withFolder("w", "your-turn"), row("b", "done")]);

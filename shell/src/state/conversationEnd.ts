@@ -1,6 +1,7 @@
 // Ending a conversation through an end action of the plugin that made its folder (wiki: Core slot
 // handlers, End actions; Git plugin, Ending a conversation): which actions a conversation has,
 // the dialog open now (EndDialog.tsx draws it, mounted once in App.tsx), and the calls behind it.
+// A conversation that works in a folder it does not own has none (state/sharedFolder.ts).
 // The dialog opens from the menus' items, from the shell key `end=<action>`, and from a choice of
 // the filler's pending `confirm.ask` card that names an end action: it then answers that card
 // through `conversation.end` with `card`, and its Cancel declines the card `cancelled`.
@@ -21,16 +22,21 @@ import { cvt } from "./conversationStrings";
 import { et } from "./endStrings";
 import { endsNow } from "./conversationMenu";
 import { usePlugins } from "./plugins";
+import { sharesFolder } from "./sharedFolder";
 import { toasts } from "./toasts";
 
 /** The dialog's values, by option id. */
 export type EndValues = Record<string, string | boolean>;
 
+/** A conversation's folder and whether it is its own (state/sharedFolder.ts). */
+type Foldered = Pick<Conversation, "workingFolder" | "ownWorkingFolder">;
+
 /**
- * The end actions of `conversation`: those of the plugin that made its folder, while that plugin
- * is added here and still fills the slot; none otherwise (a plain End, the folder kept).
+ * The end actions the plugin that made the folder of `conversation` declares, while that plugin is
+ * added here and still fills the slot; none otherwise. Whoever owns the folder: `endActionsOf` is
+ * what the conversation itself may do.
  */
-export function endActionsOf(conversation: Pick<Conversation, "workingFolder">, plugins: PluginsSnapshot | undefined): EndAction[] {
+export function folderEndActions(conversation: Pick<Conversation, "workingFolder">, plugins: PluginsSnapshot | undefined): EndAction[] {
   const maker = conversation.workingFolder?.plugin;
   if (maker === undefined || plugins === undefined) return [];
   const view = plugins.plugins[maker];
@@ -38,18 +44,29 @@ export function endActionsOf(conversation: Pick<Conversation, "workingFolder">, 
   return [...(view.workingFolder?.[0]?.end ?? [])];
 }
 
+/**
+ * The end actions of `conversation`: those of its own folder (`folderEndActions`); none otherwise
+ * (a plain End, the folder kept), and none for a folder it does not own, which only its owner
+ * ends: the server refuses the plan and the end ("works in a folder it does not own").
+ */
+export function endActionsOf(conversation: Foldered, plugins: PluginsSnapshot | undefined): EndAction[] {
+  return sharesFolder(conversation) ? [] : folderEndActions(conversation, plugins);
+}
+
 /** The end actions of `conversation()`, from its workspace's plugins (subscribed only when it has a folder). */
-export function useEndActions(conversation: Accessor<Pick<Conversation, "workingFolder" | "workspace">>): Accessor<EndAction[]> {
+export function useEndActions(conversation: Accessor<Foldered & Pick<Conversation, "workspace">>): Accessor<EndAction[]> {
   return useEndActionState(conversation).actions;
 }
 
 /**
  * The end actions of `conversation()`, and whether they are known: `ready` is false while its
  * workspace's plugins are loading or failed to load (an error is not readiness). `error` says why
- * the first read failed, and `retry` subscribes again.
+ * the first read failed, and `retry` subscribes again. `refused`: the end actions of a folder it
+ * does not own, which a card's choice may still name and the server refuses.
  */
-export function useEndActionState(conversation: Accessor<Pick<Conversation, "workingFolder" | "workspace">>): {
+export function useEndActionState(conversation: Accessor<Foldered & Pick<Conversation, "workspace">>): {
   actions: Accessor<EndAction[]>;
+  refused: Accessor<EndAction[]>;
   ready: Accessor<boolean>;
   error: Accessor<string | null>;
   retry: () => void;
@@ -60,6 +77,7 @@ export function useEndActionState(conversation: Accessor<Pick<Conversation, "wor
   });
   return {
     actions: () => endActionsOf(conversation(), plugins().data),
+    refused: () => (sharesFolder(conversation()) ? folderEndActions(conversation(), plugins().data) : []),
     ready: () => conversation().workingFolder === undefined || plugins().data !== undefined,
     error: () => (plugins().data === undefined && plugins().status === "error" ? plugins().error ?? "" : null),
     retry: () => {

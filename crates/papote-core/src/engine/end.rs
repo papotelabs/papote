@@ -41,8 +41,9 @@ pub(super) struct EndMark {
 impl Engine {
     /// What ending conversation `id` with `action` would do, asked of the plugin that made its
     /// folder; changes nothing. Errors: `NotFound` for an unknown conversation; `Invalid` for
-    /// bad `options`, a conversation with no folder of a filler still added, or an `action`
-    /// that filler does not declare; `Plugin` when the filler fails or answers out of shape.
+    /// bad `options`, a conversation with no folder of a filler still added or with a folder
+    /// it does not own, or an `action` that filler does not declare; `Plugin` when the filler
+    /// fails or answers out of shape.
     pub async fn end_plan(
         &self,
         id: &ConversationId,
@@ -113,7 +114,7 @@ impl Engine {
             .await
             .map_err(EngineError::EndRefused)?;
         if done.removed {
-            conv.working_folder = None;
+            conv.leave_working_folder();
             self.forget_folder(id);
         }
         conv.state = ConversationState::Ended;
@@ -241,7 +242,7 @@ impl Engine {
                 mark.turn == *turn && call_succeeded(messages, turn, &mark.call)
             });
         if clears {
-            conv.working_folder = None;
+            conv.leave_working_folder();
         }
         clears
     }
@@ -265,7 +266,9 @@ impl Engine {
         pick: &str,
     ) -> Result<bool, EngineError> {
         let conv = self.conversation(&card.conversation_id).await?;
-        let folder = match self.end_filler(&conv, pick).await {
+        // Whoever owns the folder: in a conversation that only shares it the choice is still
+        // an end action, which `conversation.end` then refuses, so it is never confirmed.
+        let folder = match self.folder_filler(&conv, pick).await {
             Ok((_, _, folder)) => folder,
             Err(EngineError::Invalid(_)) => return Ok(false),
             Err(e) => return Err(e),
@@ -274,10 +277,30 @@ impl Engine {
             if data.plugin.as_ref().is_some_and(|p| p.id == folder.plugin)))
     }
 
+    /// [`Engine::folder_filler`] for a conversation that owns its folder
+    /// ([`Conversation::owns_working_folder`]). `Invalid` for one that works in a folder made
+    /// for another conversation (prepared with `workingFolder: "caller"`, or proposed in it):
+    /// no plan is asked for and nothing is ended, so the folder is never removed or merged
+    /// from under its owner.
+    async fn end_filler(
+        &self,
+        conv: &Conversation,
+        action: &str,
+    ) -> Result<(WorkspaceSlug, Filler, WorkingFolder), EngineError> {
+        if conv.working_folder.is_some() && !conv.owns_working_folder() {
+            return Err(EngineError::Invalid(format!(
+                "conversation {} works in a folder it does not own: only the conversation the \
+                 folder was made for ends it with an action",
+                conv.id
+            )));
+        }
+        self.folder_filler(conv, action).await
+    }
+
     /// The workspace, the filler and the saved folder of `conv` for `action`: the plugin that
     /// made the folder, still added to the workspace, still filling the slot and declaring
-    /// `action`. `Invalid` otherwise.
-    async fn end_filler(
+    /// `action`. `Invalid` otherwise. Does not ask whether `conv` owns the folder.
+    async fn folder_filler(
         &self,
         conv: &Conversation,
         action: &str,
