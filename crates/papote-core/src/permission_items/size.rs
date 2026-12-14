@@ -272,6 +272,15 @@ fn core_tool_size(item: &Item) -> Option<Size> {
     sized.map(|(_, size)| *size)
 }
 
+/// The dotted names of the core tools Papote sizes ([`CORE_TOOL_SIZES`], `papote.set_settings`):
+/// acts whose size no row may give, so whoever asks what a row's change moves must ask them by
+/// name, as [`RiskSizes::size_of`] sizes them.
+pub(crate) fn sized_core_tools() -> impl Iterator<Item = String> {
+    CORE_TOOL_SIZES
+        .iter()
+        .map(|(name, _)| format!("papote.{name}"))
+}
+
 /// The core tools of [`CORE_TOOL_SIZES`] that the glob `item` names, for a `tool` glob.
 fn core_tools_in(item: &Item) -> impl Iterator<Item = Item> + '_ {
     let tools = (item.kind() == Kind::Tool).then_some(CORE_TOOL_SIZES.iter());

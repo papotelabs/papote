@@ -8,7 +8,7 @@
 //! size made smaller would let `papote.request_tool` or `papote.request_permission` through
 //! with no line saying so.
 
-use crate::permission_items::{ApprovalLevel, Item, Kind, RiskSizes, Size};
+use crate::permission_items::{ApprovalLevel, Item, Kind, RiskSizes, Size, sized_core_tools};
 use crate::permission_tools::grantable;
 use crate::plugin::permissions::HostOs;
 use crate::security_settings_effects::sized;
@@ -26,7 +26,8 @@ pub(crate) struct Probe {
 /// What a change of `item`'s row (sized `was` then `now`) asks the levels, each sized
 /// otherwise: the item itself; for a glob, the acts it names that no more specific row sizes
 /// (a kind's bare `*` row sizes only globs, so they may move while the glob stays), and every
-/// item a level's row or a plugin's declared tool names inside it, at its own sizes; then the
+/// item inside it that a level's row names (the item a `plugin.grant` row gives included), a
+/// plugin declares as a tool, or Papote sizes as a core tool, each at its own sizes; then the
 /// acts sized after each of those ([`derived`]). Empty: nothing it sizes changes size, which
 /// proves no answer moves.
 pub(crate) fn probes(
@@ -53,8 +54,9 @@ pub(crate) fn probes(
     asked
 }
 
-/// For a glob `item`: the acts it names that no more specific row sizes, and the items a
-/// level's row or a plugin's declared tool names inside it, each where its size moves.
+/// For a glob `item`: the acts it names that no more specific row sizes, and the items inside
+/// it that a level's row (or the item a grant row gives), a plugin's declared tool or a sized
+/// core tool names, each where its size moves.
 fn inside(
     (before, after): (&RiskSizes, &RiskSizes),
     declared: &BTreeMap<String, Size>,
@@ -63,23 +65,34 @@ fn inside(
     levels: &[(String, ApprovalLevel)],
 ) -> Vec<Probe> {
     let mut asked = Vec::new();
+    // Papote's sized core tools keep their own size where no row covers them: they are asked
+    // by name below, so this line speaks only of the other acts.
+    let others = if core_tools(item.kind()).any(|t| item.covers(&t)) {
+        "the acts it names besides Papote's sized tools"
+    } else {
+        "the acts it names"
+    };
     let (acts_was, acts_now) = (acts_size(before, item), acts_size(after, item));
     if acts_was != acts_now && (acts_was, acts_now) != (was, now) {
         asked.push(Probe {
             item: item.clone(),
             before: acts_was,
             after: acts_now,
-            label: format!("the acts it names, {acts_was} → {acts_now}: "),
+            label: format!("{others}, {acts_was} → {acts_now}: "),
         });
     }
     let mut inside: Vec<Item> = Vec::new();
-    let named = levels
-        .iter()
-        .flat_map(|(_, l)| l.rules.iter().map(|r| r.item.clone()));
+    // A level's rows, and the item a `plugin.grant` row gives: its size moves the grant's.
+    let named = levels.iter().flat_map(|(_, l)| {
+        l.rules.iter().flat_map(|r| {
+            let inner = r.item.grant_parts().and_then(|(_, inner)| inner.cloned());
+            std::iter::once(r.item.clone()).chain(inner)
+        })
+    });
     let tools = declared
         .keys()
         .filter_map(|name| Item::with_kind(Kind::Tool, name, HostOs::current()).ok());
-    for found in named.chain(tools) {
+    for found in named.chain(tools).chain(core_tools(item.kind())) {
         if found != *item
             && found.kind() == item.kind()
             && item.covers(&found)
@@ -109,7 +122,8 @@ fn inside(
 /// The acts judged at `probe`'s size, which move with it: adding its tool to a conversation
 /// (`tool.add`, at the tool's size), and adding its item to a plugin's Granted list
 /// (`plugin.grant`, at the item's size, for a kind a plugin is granted), for any plugin and
-/// for each plugin a level's row names, since such a row answers that plugin's grants alone.
+/// for each plugin or plugin glob a level's row names, since such a row answers those
+/// plugins' grants alone.
 fn derived(probe: &Probe, levels: &[(String, ApprovalLevel)]) -> Vec<Probe> {
     let item = &probe.item;
     let mut acts = Vec::new();
@@ -124,8 +138,9 @@ fn derived(probe: &Probe, levels: &[(String, ApprovalLevel)]) -> Vec<Probe> {
     let mut owners = vec!["*"];
     for (_, level) in levels {
         for rule in &level.rules {
+            // A glob owner (`doc*`) too: its row answers the plugins it names, which the
+            // bare `*` probe does not reach.
             if let Some((owner, _)) = rule.item.grant_parts()
-                && !owner.contains('*')
                 && !owners.contains(&owner)
             {
                 owners.push(owner);
@@ -134,6 +149,14 @@ fn derived(probe: &Probe, levels: &[(String, ApprovalLevel)]) -> Vec<Probe> {
     }
     acts.extend(owners.iter().filter_map(|o| Item::grant(o, item).ok()));
     framed(probe, acts)
+}
+
+/// Papote's sized core tools as items of `kind`, for `tool` and `tool.add` (adding one is
+/// sized as calling it); none for another kind.
+fn core_tools(kind: Kind) -> impl Iterator<Item = Item> {
+    let tools = matches!(kind, Kind::Tool | Kind::ToolAdd).then(sized_core_tools);
+    let tools = tools.into_iter().flatten();
+    tools.filter_map(move |name| Item::with_kind(kind, &name, HostOs::current()).ok())
 }
 
 /// `acts` asked at `probe`'s sizes, each named on its line.
@@ -150,7 +173,10 @@ fn framed(probe: &Probe, acts: Vec<Item>) -> Vec<Probe> {
 
 /// The size `table` gives an act `glob` names that no row more specific than the glob's own
 /// sizes: the most specific row that covers the glob, a kind's bare `*` left out (it sizes
-/// only globs), else the kind's size, as [`RiskSizes::size_of`] sizes a value.
+/// only globs), else the kind's size, as [`RiskSizes::size_of`] sizes a value. Papote's sized
+/// core tools are left out of it, not folded in as `size_of` folds them into a glob's own
+/// size: [`inside`] asks each by name at its real sizes, and folding them in here would hide
+/// the change of every other act the glob names (`papote.ask` once a `tool:papote.*` row goes).
 fn acts_size(table: &RiskSizes, glob: &Item) -> Size {
     let rows = table.rows().iter();
     rows.filter(|r| r.item.kind() == glob.kind() && r.item.covers(glob))
