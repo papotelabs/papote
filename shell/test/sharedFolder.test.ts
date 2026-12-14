@@ -41,6 +41,13 @@ describe("the line that says whose the folder is", () => {
     expect(sharedFolderNote(chained)).not.toContain("prepared");
     expect(sharedFolderEndDetail(chained)).not.toContain("prepared");
   });
+  it("names no owner for a folder none has: one a plugin proposed, shared by a conversation prepared there", () => {
+    // The core sets `sharedFolder` only when a conversation owns the folder.
+    const unowned = { workingFolder: folder, preparedBy: { ...by, sharedFolder: false } };
+    expect(sharedFolderNote(unowned)).toContain("was not made for this conversation");
+    expect(sharedFolderNote(unowned)).not.toContain("another conversation");
+    expect(sharedFolderEndDetail(unowned)).toBe("the folder stays: it was not made for this conversation");
+  });
   it("is nothing for a conversation that owns its folder or has none", () => {
     expect(sharedFolderNote({ workingFolder: folder, ownWorkingFolder: true, preparedBy: by })).toBeNull();
     expect(sharedFolderNote({ preparedBy: { ...by, sharedFolder: false } })).toBeNull();

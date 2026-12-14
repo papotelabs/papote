@@ -10,7 +10,7 @@ use crate::fakes::block_on;
 use crate::ids::ConversationId;
 use crate::outside::NativeCompaction;
 use crate::plugin::working_folder::join;
-use crate::store::{ChangeSet, Store};
+use crate::store::ChangeSet;
 use std::path::Path;
 
 /// `cc`'s world with a workspace folder, its conversation working in `.papote/work/a`: as one

@@ -16,16 +16,25 @@ export function sharesFolder(conversation: Foldered): boolean {
   return conversation.workingFolder !== undefined && conversation.ownWorkingFolder !== true;
 }
 
+/**
+ * Whether a conversation of the workspace owns the folder: the core sets `preparedBy.sharedFolder`
+ * only then. A folder a plugin proposed (`conversation.propose`) has no owner, nor does one a
+ * conversation prepared there shares.
+ */
+function ownedByAnother(conversation: Pick<Conversation, "preparedBy">): boolean {
+  return conversation.preparedBy?.sharedFolder === true;
+}
+
 /** Whose the folder is, in a line; null for a conversation that owns its folder or has none. */
 export function sharedFolderNote(conversation: Foldered & Pick<Conversation, "preparedBy">): string | null {
   if (!sharesFolder(conversation)) return null;
-  return cvt(conversation.preparedBy === undefined ? "sharedFolder.noteOther" : "sharedFolder.note");
+  return cvt(ownedByAnother(conversation) ? "sharedFolder.note" : "sharedFolder.noteOther");
 }
 
 /** The same under a menu's End conversation, which keeps the folder: shorter, as an item's detail. */
 export function sharedFolderEndDetail(conversation: Foldered & Pick<Conversation, "preparedBy">): string | null {
   if (!sharesFolder(conversation)) return null;
-  return cvt(conversation.preparedBy === undefined ? "sharedFolder.endOther" : "sharedFolder.end");
+  return cvt(ownedByAnother(conversation) ? "sharedFolder.end" : "sharedFolder.endOther");
 }
 
 /**

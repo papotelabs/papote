@@ -53,8 +53,9 @@ const EN = {
   "folderChip.sharedTitle": "Works in a folder it does not own: {path}",
   // A folder the conversation works in without owning it (state/sharedFolder.ts): in the chip's
   // popover, the end dialog and a card's choices; the shorter ones under a menu's End conversation.
-  // A prepared conversation's folder was made for another conversation, which is not always the one
-  // that prepared it (A owns it, B shares it and prepares C in it): none of them names the preparer.
+  // `note` and `end` when a conversation owns the folder (`preparedBy.sharedFolder`), which is not
+  // always the one that prepared this one (A owns it, B shares it and prepares C in it): none of them
+  // names the preparer. The `Other` ones when no conversation owns it (a folder a plugin proposed).
   "sharedFolder.note": "This folder was made for another conversation: only that conversation can merge, push or discard it.",
   "sharedFolder.noteOther": "This folder was not made for this conversation: it cannot merge, push or discard it.",
   "sharedFolder.end": "the folder stays with the conversation it was made for",
