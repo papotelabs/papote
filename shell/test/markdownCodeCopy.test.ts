@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // A Markdown code block's copy button, as drawn (MarkdownTree.tsx): one per block that stays code,
 // named "Copy code", which puts the block's source on the clipboard as written; none on a block a
-// plugin draws as a diagram, none where the text still streams (`copyCode: false`).
+// plugin draws as a diagram, none where the text still streams (`copyCode: false`); the caller's
+// own write where `copyCode` is one (a plugin's view, remoteMarkdownCopy.test.ts).
 
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
@@ -66,6 +67,26 @@ describe("a code block's copy button", () => {
     expect(buttons()).toHaveLength(3);
     buttons().forEach(press);
     expect(writeText.mock.calls).toEqual([["one"], ["two();"], ["three"]]);
+  });
+
+  it("copies a line the parser's safeguards shortened as it was written", () => {
+    // 25 underscores in a row are read as 24 (state/markdown.ts's tame): drawn so, copied whole.
+    const source = `${"_".repeat(25)}\nname = "${"*".repeat(80)}"`;
+    draw(messageMarkdown(`\`\`\`\n${source}\n\`\`\``));
+    expect(host.querySelector("pre")?.textContent).toBe(`${"_".repeat(24)}\nname = "${"*".repeat(24)}"`);
+    press(buttons()[0]);
+    expect(writeText.mock.calls).toEqual([[source]]);
+  });
+
+  it("writes through the caller's own write where it gives one, not the shell's", async () => {
+    const own = vi.fn<(text: string) => Promise<{ code: "no-permission"; message: string } | null>>(() => Promise.resolve({ code: "no-permission", message: "This plugin may not use the clipboard." }));
+    draw(messageMarkdown("```\nx\n```"), { copyCode: own });
+    expect(buttons()).toHaveLength(1);
+    press(buttons()[0]);
+    await settle();
+    expect(own.mock.calls).toEqual([["x"]]);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(buttons()[0]?.title).toBe("This plugin may not use the clipboard.");
   });
 
   it("says a refusal of the clipboard on the button", async () => {

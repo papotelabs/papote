@@ -6,7 +6,8 @@
 // workspace's root), and an `https:` image on a click of its placeholder; any other never.
 // While it streams (`streaming`), the text is parsed again at most every PARSE_MS, not on every
 // append, diagrams stay code, and the caret follows its last block (tailwind.css, data-md-streaming).
-// The wrapper carries `data-message-text`, so the message's Copy text reads it as shown.
+// The wrapper carries `data-message-text`, so the message's Copy text reads it as shown, less the
+// code blocks' copy buttons (ui/lib/shownText.ts).
 
 import { Show, createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { createParsedMarkdown } from "../../state/parsedMarkdown";

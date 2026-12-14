@@ -6,19 +6,31 @@
 import { usePlugins } from "../../state/plugins";
 import { textOf, toneOf } from "../../plugins/components";
 import { CodeBlock as LibCodeBlock, CopyButton as LibCopyButton } from "../lib/copy/Copy";
-import { copyTextOf, copyWithGrant, type CopyFailure } from "../lib/copy/copyModel";
+import { copyTextOf, copyWithGrant, mayCopy, type CopyFailure } from "../lib/copy/copyModel";
 import { sizeOf } from "./RemoteControls";
-import { bind, flag, type Part } from "./remoteCtx";
+import { bind, flag, type Ctx, type Part } from "./remoteCtx";
 import { pluginOf } from "./viewHelpers";
 
 type PartProps = Parameters<Part>[0];
 
+/**
+ * The clipboard as a view's plugin may use it: `granted`, whether its grant holds `clipboard.write`
+ * now (reactive), and `copy`, the write of a press, which checks the grant again.
+ * `ctx`: the view's context, read when asked.
+ */
+export function useGrantCopy(ctx: () => Pick<Ctx, "workspace" | "plugin">): { granted: () => boolean; copy: (text: string) => Promise<CopyFailure | null> } {
+  const plugins = usePlugins(() => ctx().workspace);
+  const host = () => pluginOf(plugins().data?.plugins, ctx().plugin)?.host;
+  return {
+    granted: () => mayCopy(host()),
+    copy: (text) => copyWithGrant(host(), text, typeof navigator === "undefined" ? undefined : navigator.clipboard),
+  };
+}
+
 /** The write a node's press makes, and the events it sends. */
 function copying(props: PartProps) {
-  const plugins = usePlugins(() => props.ctx.workspace);
-  const host = () => pluginOf(plugins().data?.plugins, props.ctx.plugin)?.host;
   return {
-    copy: (text: string) => copyWithGrant(host(), text, typeof navigator === "undefined" ? undefined : navigator.clipboard),
+    copy: useGrantCopy(() => props.ctx).copy,
     onCopied: () => { props.ctx.rt.event(props.node.id, "copied"); },
     onError: (failure: CopyFailure) => { props.ctx.rt.event(props.node.id, "error", { code: failure.code, message: failure.message }); },
   };

@@ -54,9 +54,10 @@ export async function copyWithGrant(host: readonly string[] | undefined, text: s
 }
 
 /**
- * Puts on `clipboard` a `text` the shell itself draws in full and the person could select and copy
- * (a Markdown code block): no grant is asked. `null` when it is there, else why not; it never
- * rejects. Call it from the person's press.
+ * Puts on `clipboard` a `text` the shell itself draws and the person could select and copy (a code
+ * block of a reply's Markdown, as written): no grant is asked. Not for a text a plugin's view
+ * gives (`ui-markdown`): that one goes through {@link copyWithGrant}. `null` when it is there,
+ * else why not; it never rejects. Call it from the person's press.
  */
 export async function copyShown(text: string, clipboard: TextClipboard | undefined): Promise<CopyFailure | null> {
   try {
