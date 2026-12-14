@@ -58,17 +58,30 @@ impl Automations {
 
     /// What holds a run back changed outside a sync (a provider configured or removed, an
     /// agent added or gone, a plugin's grant): every plugin that listed automations is told
-    /// their states again, so a panel's "Cannot run" follows.
-    pub async fn facts_changed(&self) {
-        for (ws, plugin) in self.listed_pairs() {
-            match self.states(&ws, &plugin, None).await {
-                Ok(states) if !states.is_empty() => self.tell(&ws, &plugin, &states),
+    /// their states again, so a panel's "Cannot run" follows. Answers those whose states could
+    /// not be read, so were not told: the caller tells them later ([`Automations::tell_states`]).
+    pub async fn facts_changed(&self) -> Vec<(WorkspaceSlug, PluginId)> {
+        self.tell_states(&self.listed_pairs()).await
+    }
+
+    /// Tells each plugin of `pairs`, in its workspace, the states of the automations it lists
+    /// (none to one that lists none). Answers those whose states could not be read, untold.
+    pub async fn tell_states(
+        &self,
+        pairs: &[(WorkspaceSlug, PluginId)],
+    ) -> Vec<(WorkspaceSlug, PluginId)> {
+        let mut untold = Vec::new();
+        for (ws, plugin) in pairs {
+            match self.states(ws, plugin, None).await {
+                Ok(states) if !states.is_empty() => self.tell(ws, plugin, &states),
                 Ok(_) => {}
                 Err(e) => {
-                    eprintln!("papote-core: automation.changed of {plugin} in {ws} not sent: {e}")
+                    eprintln!("papote-core: automation.changed of {plugin} in {ws} not sent: {e}");
+                    untold.push((ws.clone(), plugin.clone()));
                 }
             }
         }
+        untold
     }
 
     /// The automation `at` as its plugin's file holds it now (`automation.current`), read

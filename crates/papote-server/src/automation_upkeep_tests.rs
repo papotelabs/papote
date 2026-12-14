@@ -175,6 +175,27 @@ async fn the_states_are_told_again_when_what_holds_a_run_back_changed() {
 }
 
 #[tokio::test]
+async fn states_that_could_not_be_read_on_a_change_are_told_at_the_next_tick() {
+    let world = World::new();
+    let papote = world.start();
+    papote.sync(&[every("a", 6)]).await;
+    papote.approve("a").await;
+    papote.tick().await;
+    // The grant loses the capability, and the states cannot be read when that is seen.
+    held(&world.facts.0).capability = false;
+    papote.scheduler.facts_moved();
+    world.store.fail_runs_read_after(0);
+    papote.tick().await;
+    assert_eq!(told_blocked(&world, "a"), 0);
+    // The facts taken in are the same at the next tick, which still tells the plugin.
+    papote.tick().await;
+    assert_eq!(told_blocked(&world, "a"), 1);
+    // Told once: not again while nothing changes.
+    papote.tick().await;
+    assert_eq!(told_blocked(&world, "a"), 1);
+}
+
+#[tokio::test]
 async fn a_skip_the_store_could_not_write_is_never_run_later() {
     let world = World::new();
     let gate = world.launcher.hold_runs();

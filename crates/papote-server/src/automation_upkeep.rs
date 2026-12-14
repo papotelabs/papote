@@ -18,7 +18,7 @@ use papote_core::automation::{AutomationRef, Automations, RunEnd, RunFacts};
 use papote_core::ids::{RunId, WorkspaceSlug};
 use papote_core::plugin::names::PluginId;
 use papote_core::time::Timestamp;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Weak};
 use std::time::Duration;
@@ -35,6 +35,9 @@ pub(crate) type Unended = HashMap<RunId, (AutomationRef, RunEnd)>;
 pub(crate) struct FactsSeen {
     read_at: Option<Timestamp>,
     by: HashMap<(WorkspaceSlug, PluginId), RunFacts>,
+    /// The plugins whose states a change of facts was to tell, but could not be read: told
+    /// at the next tick, so the facts already taken in do not hide the change from them.
+    untold: HashSet<(WorkspaceSlug, PluginId)>,
 }
 
 fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -134,30 +137,36 @@ impl Scheduler {
 
     /// Reads the facts of every plugin with automations listed, at most every
     /// [`FACTS_EVERY_MS`] unless they moved, and tells every plugin its states again when
-    /// they changed since the last read.
+    /// they changed since the last read. Those whose states could not be read then are told
+    /// at the next tick, until they are.
     async fn read_facts_again(&self, automations: &Automations) {
         let moved = self.facts_moved.swap(false, Ordering::SeqCst);
         let now = self.ports.clock.now();
         let mut seen = self.facts_seen.lock().await;
+        let untold: Vec<_> = std::mem::take(&mut seen.untold).into_iter().collect();
         let recent = seen
             .read_at
             .is_some_and(|at| (0..FACTS_EVERY_MS).contains(&now.0.saturating_sub(at.0)));
-        if recent && !moved {
-            return;
-        }
-        seen.read_at = Some(now);
         let mut changed = moved;
-        let mut by = HashMap::new();
-        for pair in automations.listed_pairs() {
-            let facts = self.ports.facts.facts(&pair.0, &pair.1).await;
-            changed |= seen.by.get(&pair).is_some_and(|before| before != &facts);
-            by.insert(pair, facts);
+        if moved || !recent {
+            seen.read_at = Some(now);
+            let mut by = HashMap::new();
+            for pair in automations.listed_pairs() {
+                let facts = self.ports.facts.facts(&pair.0, &pair.1).await;
+                changed |= seen.by.get(&pair).is_some_and(|before| before != &facts);
+                by.insert(pair, facts);
+            }
+            seen.by = by;
         }
-        seen.by = by;
         drop(seen);
-        if changed {
-            automations.facts_changed().await;
-        }
+        let failed = if changed {
+            automations.facts_changed().await
+        } else if !untold.is_empty() {
+            automations.tell_states(&untold).await
+        } else {
+            return;
+        };
+        self.facts_seen.lock().await.untold.extend(failed);
     }
 }
 

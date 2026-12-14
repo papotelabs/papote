@@ -201,10 +201,17 @@ async fn facts_changed() {
     s.sync(json!([entry("a", "One")])).await;
     let told = s.changes();
     // A provider configured or removed: the plugin hears the states again.
-    s.automations.facts_changed().await;
+    assert_eq!(s.automations.facts_changed().await, []);
     assert_eq!(s.changes(), told + 1);
     let last = held(&s.world.changed).last().cloned().unwrap_or_default();
     assert_eq!(last["states"][0]["key"], "a");
+    // States that cannot be read are not told, and the plugin is named for a later try.
+    s.store.fail_runs_read_after(0);
+    let untold = s.automations.facts_changed().await;
+    assert_eq!(untold, [(s.ws.clone(), s.plugin.clone())]);
+    assert_eq!(s.changes(), told + 1);
+    assert_eq!(s.automations.tell_states(&untold).await, []);
+    assert_eq!(s.changes(), told + 2);
 }
 
 async fn still_current() {
