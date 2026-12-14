@@ -382,7 +382,7 @@ fn crossed(table: &RiskSizes, item: &Item) -> bool {
 
 /// The pairs of a level's `plugin.grant` rows whose plugin globs share plugins, neither naming
 /// all of the other's (`doc*` and `*ker` both name `docker`), whose items may both be acts of
-/// `item`, and which answer otherwise: the grant probes ask each plugin pattern apart, so
+/// `item`, and which answer otherwise, one of them by size: the grant probes ask each plugin pattern apart, so
 /// which of the two answers a plugin both name, at the new size, is not worked out.
 fn grant_overlaps(levels: &[(String, ApprovalLevel)], item: &Item) -> Vec<(Item, Item)> {
     if !grantable(item.kind()) {
@@ -414,8 +414,15 @@ fn grant_overlaps(levels: &[(String, ApprovalLevel)], item: &Item) -> Vec<(Item,
                     _ => true,
                 };
                 let answers = |r: &Rule| (r.state, r.once_a_turn, r.size);
+                // Two rows that admit every size answer a plugin both name alike at any size.
+                let by_size = (a.size, b.size) != (SizeCondition::Any, SizeCondition::Any);
                 let pair = (a.item.clone(), b.item.clone());
-                if crossed && same_acts && answers(a) != answers(b) && !pairs.contains(&pair) {
+                if crossed
+                    && same_acts
+                    && by_size
+                    && answers(a) != answers(b)
+                    && !pairs.contains(&pair)
+                {
                     pairs.push(pair);
                 }
             }

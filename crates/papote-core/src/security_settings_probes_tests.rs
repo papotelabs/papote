@@ -162,30 +162,35 @@ fn a_grant_row_with_a_glob_owner_is_asked_too() {
 fn grant_rows_whose_plugin_globs_share_plugins_may_widen() {
     // `docker` is in both `doc*` and `*ker`: asked at medium it meets the first row (ask), at
     // small the second (allow); each plugin glob asked apart says only "narrows".
-    let rows = |second: State| {
+    let rows = |first: SizeCondition| {
         level(
             vec![
+                rule("plugin.grant:doc*:program:bash", first, State::Ask),
                 rule(
-                    "plugin.grant:doc*:program:bash",
-                    SizeCondition::MediumOrLarge,
-                    State::Ask,
+                    "plugin.grant:*ker:program:bash",
+                    SizeCondition::Any,
+                    State::Allow,
                 ),
-                rule("plugin.grant:*ker:program:bash", SizeCondition::Any, second),
             ],
             State::Deny,
         )
     };
-    let lines = resized(
-        "program:bash",
-        (Size::Medium, Size::Small),
-        rows(State::Allow),
-    );
+    let medium_up = rows(SizeCondition::MediumOrLarge);
+    let lines = resized("program:bash", (Size::Medium, Size::Small), medium_up);
     has(
         &lines,
         "May widen: `program:bash`: medium → small: a plugin both \
          `plugin.grant:doc*:program:bash` and `plugin.grant:*ker:program:bash` name may have \
          its grant answered differently; the card does not work out which way",
     );
+    // Rows that admit every size answer `docker` alike at any size.
+    let lines = resized(
+        "program:bash",
+        (Size::Medium, Size::Small),
+        rows(SizeCondition::Any),
+    );
+    let may = lines.iter().any(|l| l.effect == Effect::MayWiden);
+    assert!(!may, "{:#?}", said(&lines));
     // Globs that share no plugin, or one that names all of the other's, are asked whole.
     for (a, b) in [("doc*", "git*"), ("do*", "doc*")] {
         let mine = level(
