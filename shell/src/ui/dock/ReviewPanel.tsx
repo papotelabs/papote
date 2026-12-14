@@ -122,7 +122,7 @@ export function ReviewPanel(props: {
             <Match when={folder()}>
               {(f) => (
                 <>
-                  <WorkingFolderChip folder={f()} panelId={`review-wf-${id()}`} note={sharedFolderNote(props.conversation)} />
+                  <WorkingFolderChip folder={f()} panelId={`review-wf-${id()}`} workspace={props.conversation.workspace} note={sharedFolderNote(props.conversation)} />
                   <Code>{f().path}</Code>
                   <span class={L.HINT}>{cvt(place().kind === "shared" ? "review.folder.shared" : "review.folder.own")}</span>
                 </>

@@ -189,6 +189,9 @@ fn calls_line(about: &ToolAbout) -> String {
             "Each call asks you on its own card, whatever your approval level.".into()
         }
         (_, State::Deny) => at_level("each call is refused"),
+        (CallGate::AskAct(_), _) => {
+            "Each call asks you on a card, unless your approval level refuses it.".into()
+        }
         (CallGate::Act(_), _) => at_level(&format!(
             "each call is judged by what it does (`{}`)",
             about.gate.act_family().unwrap_or_default()
@@ -290,5 +293,15 @@ mod tests {
             "Your approval level does not judge its calls."
         );
         assert!(line(CallGate::Card, State::Ask).contains("its own card"));
+        // A security settings change: a card at every level but one that denies it.
+        let security = CallGate::AskAct("settings.change:*");
+        assert_eq!(
+            line(security, State::Ask),
+            "Each call asks you on a card, unless your approval level refuses it."
+        );
+        assert_eq!(
+            line(security, State::Deny),
+            "At your approval level each call is refused."
+        );
     }
 }

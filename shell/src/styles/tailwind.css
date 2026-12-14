@@ -182,9 +182,12 @@
 @media (prefers-reduced-motion: reduce) { [data-link-ring] { animation: none; } }
 
 /* The caret at the end of a reply that streams in as Markdown (ui/dock/MessageMarkdown.tsx): after
-   its last block, or inside the last item when that block is a list; as dock/look.ts's CARET. */
-[data-md-streaming] > :not(ul, ol):last-child::after,
-[data-md-streaming] > :is(ul, ol):last-child > li:last-child > :last-child::after {
+   its last block, or inside the last item when that block is a list; where that is a code block's
+   box (MarkdownTree.tsx, data-md-code), inside its code. As dock/look.ts's CARET. */
+[data-md-streaming] > :not(ul, ol, [data-md-code]):last-child::after,
+[data-md-streaming] > [data-md-code]:last-child > pre::after,
+[data-md-streaming] > :is(ul, ol):last-child > li:last-child > :not([data-md-code]):last-child::after,
+[data-md-streaming] > :is(ul, ol):last-child > li:last-child > [data-md-code]:last-child > pre::after {
   content: "";
   display: inline-block;
   inline-size: 0.5em;
@@ -196,6 +199,8 @@
   animation: caret-blink 1s steps(2, start) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-md-streaming] > :not(ul, ol):last-child::after,
-  [data-md-streaming] > :is(ul, ol):last-child > li:last-child > :last-child::after { animation: none; }
+  [data-md-streaming] > :not(ul, ol, [data-md-code]):last-child::after,
+  [data-md-streaming] > [data-md-code]:last-child > pre::after,
+  [data-md-streaming] > :is(ul, ol):last-child > li:last-child > :not([data-md-code]):last-child::after,
+  [data-md-streaming] > :is(ul, ol):last-child > li:last-child > [data-md-code]:last-child > pre::after { animation: none; }
 }

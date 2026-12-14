@@ -10,7 +10,6 @@ import { connection } from "../../state/client";
 import { formatCost } from "../../state/format";
 import { usePlugins } from "../../state/plugins";
 import { conversationParam, followLink, navigate, settingsHref } from "../../state/router";
-import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
 import { clockTime } from "../../state/bellRows";
 import { nt } from "../../state/notificationStrings";
 import { dndUntilNow } from "../../state/notifications";
@@ -28,8 +27,8 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
   const slug = () => props.snapshot.workspace.slug;
   const plugins = usePlugins(slug);
   const settings = () => props.snapshot.workspace.settings;
-  // As a plugin's status item with a link: the item opens where the value is set.
-  const capHref = () => settingsHref(DEFAULT_CATEGORY, slug());
+  // As a plugin's status item with a link: the item opens where the value is set, the card ringed.
+  const capHref = () => `${settingsHref("workspace/limits", slug())}#per-turn-cap`;
   const open = () => {
     const id = conversationParam();
     // `Object.hasOwn`: the id comes from the address, so `?c=toString` must not find a function.
@@ -48,12 +47,12 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
         ref={(el) => { contextMenu(el, () => statusEntries({ kind: "workspace" }, () => { navigate(capHref()); })); }}
         class={OWN_ITEM}
         href={capHref()}
-        data-from="Papote: Settings › This workspace"
+        data-from="Papote: Settings › Workspace › Limits"
         data-status="turn-cap"
         onClick={(e) => { followLink(e, capHref()); }}
       >
         Per-turn cap: {settings().maxStepsPerTurn} steps · {formatCost(settings().maxCostPerTurn * 1_000_000)}
-        <span class="sr-only"> (Papote: Settings › This workspace)</span>
+        <span class="sr-only"> (Papote: Settings › Workspace › Limits)</span>
       </a>
       <PluginStatusItems workspace={slug()} snapshot={plugins().data} place="left" />
       <FailedPlugins workspace={slug()} snapshot={plugins().data} />
@@ -68,7 +67,7 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
       </Show>
       <Show when={dndUntilNow()}>
         {(until) => {
-          const href = () => `${settingsHref("notifications", slug())}#notifications-dnd`;
+          const href = () => `${settingsHref("papote/notifications", slug())}#notifications-dnd`;
           return (
             <a
               ref={(el) => { contextMenu(el, () => statusEntries({ kind: "notifications" }, () => { navigate(href()); })); }}

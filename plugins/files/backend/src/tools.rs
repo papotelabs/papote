@@ -34,10 +34,10 @@ pub fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "query": { "type": "string", "description": "Text, or a pattern with regex: true. May be empty with names: true." },
+                    "query": { "type": "string", "description": "Plain text: | and other regex operators are literal unless regex: true. May be empty with names: true." },
                     "names": { "type": "boolean", "description": "Search file paths, not contents." },
                     "path": { "type": "string", "description": "A folder, a file or a glob, relative to the workspace." },
-                    "regex": { "type": "boolean" },
+                    "regex": { "type": "boolean", "description": "Read query as a regular expression (a|b, x.*y). Default false." },
                     "caseSensitive": { "type": "boolean", "description": "Default false." },
                     "lines": { "type": "boolean", "description": "Matching lines too, for a folder or glob." },
                     "context": { "type": "integer", "minimum": 0, "maximum": MAX_CONTEXT, "description": "Lines around each match, for one file." },

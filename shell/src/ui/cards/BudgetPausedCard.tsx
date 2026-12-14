@@ -69,7 +69,7 @@ function Pending(props: { card: BudgetPausedRecord; settings: WorkspaceSettings 
         >
           {(settings) => (
             <p class={LINE_MUTED}>
-              From Settings › This workspace › Per-turn cap: {amount(settings().maxStepsPerTurn, "steps")} or{" "}
+              From Settings › Workspace › Limits › Per-turn cap: {amount(settings().maxStepsPerTurn, "steps")} or{" "}
               {formatCost(settings().maxCostPerTurn * 1_000_000)} per turn, nested agents included.
             </p>
           )}

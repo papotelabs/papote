@@ -1,9 +1,12 @@
 // The six built-in sounds of Settings › Notifications (Chime, Knock, Pop, Tick, Bell, Marimba),
 // each under a second, synthesised with Web Audio rather than shipped as files: a few tones with a
 // fast attack and an exponential decay. Browsers start an AudioContext suspended until the person
-// interacts with the page, so the context is made (or resumed) on the first press or key; a sound
-// asked for before that is skipped. Two sounds within 2 s play once.
+// interacts with the page, so the context is made (or resumed) on a press or key; the desktop app
+// may let it start with no press, so there it is made at once. A sound asked for while the context
+// does not run plays only if the context starts within 1.5 s: never minutes later, at the next
+// press. Two sounds heard within 2 s play once.
 
+import { isTauri } from "./external";
 import type { SoundName } from "./notificationPrefs";
 
 /** One tone: when it starts, its pitch (gliding to `to` when given), its wave and level, how long it rings. */
@@ -56,6 +59,9 @@ export function soundLength(name: SoundName): number {
 
 /** Two sounds within this many ms play once. */
 export const SOUND_GAP_MS = 2_000;
+
+/** A sound whose context took longer than this to start is dropped, not played late. */
+export const SOUND_LATE_MS = 1_500;
 
 /** What the player needs of Web Audio; the browser's AudioContext fits. */
 export interface AudioLike {
@@ -110,32 +116,54 @@ export function createSoundPlayer(deps: SoundDeps = REAL_DEPS) {
   let ctx: AudioLike | null = null;
   let last = Number.NEGATIVE_INFINITY;
 
-  /** Makes or resumes the context; called from a press or a key, which browsers require. */
-  const unlock = (): void => {
-    ctx ??= deps.makeContext();
-    if (ctx?.state === "suspended") void ctx.resume().catch(() => undefined);
+  /** The context, made when there is none yet or the last one was closed. */
+  const context = (): AudioLike | null => {
+    if (ctx === null || ctx.state === "closed") ctx = deps.makeContext();
+    return ctx;
   };
 
   /**
-   * A notification's sound: skipped within `SOUND_GAP_MS` of the last one, or while no press has
-   * unlocked audio yet. Answers whether it was played.
+   * Gets the context running: makes it (unless `make` is false and there is none) or resumes it.
+   * Answers whether it runs now; a context just made or resumed runs a moment later, if allowed.
+   */
+  const unlock = (make = true): boolean => {
+    const c = make ? context() : ctx;
+    if (c === null) return false;
+    if (c.state === "running") return true;
+    void c.resume().catch(() => undefined);
+    return false;
+  };
+
+  /**
+   * A notification's sound: skipped within `SOUND_GAP_MS` of the last one heard. With the context
+   * not running (never allowed to start, or suspended since), it is asked to resume and the sound
+   * plays if it does within `SOUND_LATE_MS`; else it is dropped, and counts for nothing in the
+   * gap. Answers whether it played at once.
    */
   const play = (name: SoundName, volume: number): boolean => {
-    const now = deps.now();
-    if (now - last < SOUND_GAP_MS || !ctx) return false;
-    last = now;
-    const c = ctx;
-    if (c.state === "running") playTones(c, SOUND_TONES[name], volume);
-    // Unlocked earlier, suspended since (the system's audio changed): resuming needs no new press.
-    else void c.resume().then(() => { playTones(c, SOUND_TONES[name], volume); }, () => undefined);
-    return true;
+    const asked = deps.now();
+    if (asked - last < SOUND_GAP_MS) return false;
+    const c = context();
+    if (c === null) return false;
+    const go = (at: number): void => {
+      last = at;
+      playTones(c, SOUND_TONES[name], volume);
+    };
+    if (c.state === "running") {
+      go(asked);
+      return true;
+    }
+    void c.resume().then(() => {
+      const at = deps.now();
+      if (at - asked <= SOUND_LATE_MS && at - last >= SOUND_GAP_MS) go(at);
+    }, () => undefined);
+    return false;
   };
 
   /** The settings' ▶: a press, so it unlocks audio, and it always plays. */
   const preview = (name: SoundName, volume: number): void => {
-    unlock();
-    if (!ctx) return;
-    const c = ctx;
+    const c = context();
+    if (c === null) return;
     const go = () => { playTones(c, SOUND_TONES[name], volume); };
     if (c.state === "running") go();
     else void c.resume().then(go, () => undefined);
@@ -148,15 +176,26 @@ export const sounds = createSoundPlayer();
 
 let listening = false;
 
-/** Unlocks audio on the first press or key of the page (browsers' autoplay rule). */
-export function unlockSoundsOnGesture(): void {
+/**
+ * Gets audio running and keeps it so; once, from state/notifications.ts. In the desktop app the
+ * context is made at once (audio may start there with no press). At each press or key until it
+ * runs (browsers' autoplay rule). And when the window gets the focus or shows again: a context the
+ * system suspended meanwhile is resumed, and in the app one that could not be made is tried again.
+ */
+export function keepSoundsReady(): void {
   if (listening || typeof window === "undefined") return;
   listening = true;
-  const once = () => {
-    sounds.unlock();
-    window.removeEventListener("pointerdown", once, true);
-    window.removeEventListener("keydown", once, true);
+  const eager = isTauri();
+  if (eager) sounds.unlock();
+  const gesture = () => {
+    if (!sounds.unlock()) return;
+    window.removeEventListener("pointerdown", gesture, true);
+    window.removeEventListener("keydown", gesture, true);
   };
-  window.addEventListener("pointerdown", once, true);
-  window.addEventListener("keydown", once, true);
+  window.addEventListener("pointerdown", gesture, true);
+  window.addEventListener("keydown", gesture, true);
+  window.addEventListener("focus", () => { sounds.unlock(eager); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") sounds.unlock(eager);
+  });
 }

@@ -11,7 +11,7 @@ use papote_core::provider_list::{
 use papote_core::provider_pick::{BadProvider, Picked};
 use papote_core::providers::{ProviderSet, Providers};
 use papote_core::store::StoreError;
-use papote_core::tiers::{SavedTier, TiersView, check_tier, tiers_view};
+use papote_core::tiers::{SavedTier, TiersView, check_tier, tiers_view, with_tier};
 use papote_core::time::{Clock, Timestamp};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -268,9 +268,16 @@ impl ProviderAdmin {
         self.store
             .set_tier_model(provider, tier, model.map(str::to_owned))
             .await?;
-        self.set
-            .replace_saved_tiers(self.store.tier_models().await?);
+        // Applied from what was written rather than read back: once the write is saved, no
+        // later failure may answer the call as refused while the choice stays saved.
+        let saved = with_tier(&self.set.saved_tiers(), provider, tier, model);
+        self.set.replace_saved_tiers(saved);
         Ok(self.tiers())
+    }
+
+    /// Every tier choice saved, those of providers not offered now included.
+    pub fn saved_tiers(&self) -> Vec<SavedTier> {
+        self.set.saved_tiers().as_ref().clone()
     }
 
     /// Chooses from `detection` and `saved`, makes the set and replaces the engine's.

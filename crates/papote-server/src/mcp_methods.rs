@@ -28,15 +28,29 @@
 //! not) is the link's status on the topic, saved when the browser comes back, the listener
 //! times out (5 minutes) or the person cancels (`mcp.cancelSignIn`).
 //!
+//! **Behind `mcpServers`** (Settings › Experimental, off by default): while it is off every
+//! method answers `-32008` with
+//! [`FeatureDisabledData`](crate::error_data::FeatureDisabledData) before its params are
+//! checked, so no server is connected to and no link is made or changed, but `mcp.list` and the
+//! two that only take a saved link's access away: `mcp.remove`, and `mcp.enable` with
+//! `"on": false` (so the person can revoke a link without turning the feature on; a link's
+//! session was ended when it was turned off, so they reach no server). `mcp.list` and the topic
+//! `mcpLinks` still answer the saved links as they stand (records only, nothing is read from
+//! a server), and the shell hides the page on the flag (`experimental.get`,
+//! `experimental.changed`).
+//!
 //! [`McpLinksSnapshot`]: papote_core::link::view::McpLinksSnapshot
 
 use crate::error_data::{InvalidFieldData, NotFoundData, data};
+use crate::experimental_methods::feature_disabled;
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
+use papote_core::experimental::ExperimentalFlag;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::link::local::LocalAddress;
 use papote_core::link::view::McpLinkView;
 use papote_core::link::{DraftTest, LinkDraft, LinkError, LinkId, ToolChange};
+use papote_core::link_mcp::MCP_SERVERS_OFF;
 use papote_core::not_found::NotFoundReason;
 use papote_core::permission_items::Size;
 use papote_core::secret_store::SecretStoreError;
@@ -178,6 +192,10 @@ impl From<LinkError> for RpcError {
             LinkError::SecretStoreLocked => SecretStoreError::Locked.into(),
             LinkError::Failed(_) => refused(McpRefusalData::Failed),
             LinkError::NeedsSignIn(_) => refused(McpRefusalData::NeedsSignIn),
+            // The registry closed under it: the feature was turned off while it ran.
+            LinkError::Refused(why) if why == MCP_SERVERS_OFF => {
+                feature_disabled(ExperimentalFlag::McpServers)
+            }
             LinkError::Refused(_) => refused(McpRefusalData::PluginClash),
             LinkError::LocalAddress { address, .. } => match LocalAddress::of(address) {
                 Some(local) => refused(McpRefusalData::NeedsConfirmation { local }),
@@ -185,6 +203,30 @@ impl From<LinkError> for RpcError {
             },
             LinkError::Store(_) => RpcError::new(codes::INTERNAL, message),
         }
+    }
+}
+
+/// The methods refused (`-32008`) while the `mcpServers` experimental feature is off: every
+/// one but `mcp.list` and the two that only take a saved link's access away, `mcp.remove` and
+/// `mcp.enable` turning it off ([`gated`]).
+const GATED: [&str; 7] = [
+    "mcp.test",
+    "mcp.add",
+    "mcp.update",
+    "mcp.check",
+    "mcp.setTool",
+    "mcp.signIn",
+    "mcp.cancelSignIn",
+];
+
+/// Whether `method` with `params` is refused while MCP servers are off. `mcp.enable` is,
+/// unless it says `"on": false`: turning a link off (or removing it) while off lets the person
+/// take back a saved link's access without turning the feature on first; nothing of it
+/// connects (the sessions were ended when the feature was turned off).
+fn gated(method: &str, params: &Value) -> bool {
+    match method {
+        "mcp.enable" => params.get("on").and_then(Value::as_bool) != Some(false),
+        _ => GATED.contains(&method),
     }
 }
 
@@ -204,6 +246,9 @@ impl App {
         params: Value,
     ) -> Option<Result<Value, RpcError>> {
         let admin = &self.links.admin;
+        if gated(method, &params) && !self.experimental.now().mcp_servers {
+            return Some(Err(feature_disabled(ExperimentalFlag::McpServers)));
+        }
         Some(match method {
             "mcp.list" => match admin.list().await {
                 Ok(list) => to_json(list),

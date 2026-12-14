@@ -8,6 +8,7 @@ import { Match, Switch, createEffect, createSignal, on, onCleanup } from "solid-
 import { useWorkspace, workspaceOf, workspaces } from "../state/client";
 import { dockWidth } from "../state/layout";
 import { entryTarget, followLink, fragment, navigate, route, workspaceParam } from "../state/router";
+import { redirectTarget } from "../state/routes";
 import { ConnectionBanner } from "./frame/ConnectionBanner";
 import { SafeModeBanner } from "./frame/SafeModeBanner";
 import { APP_FRAME, PageColumn } from "./frame/Layout";
@@ -50,10 +51,11 @@ export function App() {
     const data: WorkspaceSnapshot | undefined = ws().data;
     return data?.workspace ?? workspaces.list.find((w) => w.slug === slug()) ?? null;
   };
-  // An old address of a page that moved (the workspace's Plugins page): replaced, not pushed.
+  // An old address of a page that moved (the workspace's Plugins page, a Settings page of the
+  // earlier flat list): replaced, not pushed. A Settings one keeps its query and fragment.
   createEffect(() => {
     const r = route();
-    if (r.name === "redirect") navigate(r.to, { replace: true });
+    if (r.name === "redirect") navigate(redirectTarget(r, window.location.search, window.location.hash), { replace: true });
   });
   createEffect(() => {
     const w = current();
@@ -80,7 +82,7 @@ export function App() {
         <Match when={settings()}>
           {(r) => (
             <Replaceable id="shell.settings">
-              <SettingsView category={r().category} plugin={r().plugin} install={r().install === true} installFrom={r().from ?? null} mcp={r().mcp ?? null} workspace={slug()} />
+              <SettingsView category={r().category} page={r().page} plugin={r().plugin} install={r().install === true} installFrom={r().from ?? null} mcp={r().mcp ?? null} workspace={slug()} />
             </Replaceable>
           )}
         </Match>

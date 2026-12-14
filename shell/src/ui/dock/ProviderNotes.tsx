@@ -48,7 +48,7 @@ function ConnectPart(props: { part: string | { name: string } }) {
           <Switch fallback={<Code>ANTHROPIC_API_KEY</Code>}>
             <Match when={name() === "login"}><Code>claude auth login</Code></Match>
             <Match when={name() === "detect"}>
-              <Link href={settingsHref("providers")} data-notice-link="providers">{pt("demo.detect")}</Link>
+              <Link href={settingsHref("agents/providers")} data-notice-link="providers">{pt("demo.detect")}</Link>
             </Match>
           </Switch>
         )}

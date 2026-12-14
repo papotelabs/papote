@@ -14,6 +14,7 @@ pub mod admin;
 pub mod check;
 pub mod create;
 pub mod draft;
+pub mod fence;
 pub mod field;
 pub mod id;
 pub mod local;

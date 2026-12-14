@@ -2,9 +2,9 @@
 //! (wiki: Agent protocol › Names of agents).
 //!
 //! **Clashes:** names are unique per workspace. Papote's own come first (`assistant`, then
-//! `papote.agent-writer`), then the workspace's files by path, then each plugin's by plugin id
-//! and path; a file whose name is already taken is listed with a problem, not loaded, so the
-//! first keeps it. A plugin's agents are `<plugin>.<name>` and a workspace's names have no `.`,
+//! `papote.agent-writer`, then `papote.settings`), then the workspace's files by path, then
+//! each plugin's by plugin id and path; a file whose name is already taken is listed with a
+//! problem, not loaded, so the first keeps it. A plugin's agents are `<plugin>.<name>` and a workspace's names have no `.`,
 //! so the two never clash; within one plugin, two files of one name clash the same way.
 //! `papote` is no plugin's id, so nothing but Papote's own agent is `papote.<name>`; were a
 //! plugin of that id read all the same, its file would find the name taken. Personal agents
@@ -13,7 +13,7 @@
 use super::{
     Agent, AgentEntry, AgentOrigin, AgentProblem, AgentText, ParsedAgent, parse, parse_override,
 };
-use crate::agents::AGENT_WRITER;
+use crate::agents::{AGENT_WRITER, SETTINGS_AGENT};
 use crate::choice::ASSISTANT;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -62,6 +62,13 @@ pub fn agent_writer_agent() -> Agent {
     own_agent(AGENT_WRITER, crate::agents::agent_writer())
 }
 
+/// Papote's own Settings agent ([`SETTINGS_AGENT`]), third in every workspace's list, as its
+/// shipped file ([`crate::agents::SETTINGS_FILE`]) says: its description, tier, effort and
+/// body, and its `tools` as its filter. What runs where no workspace overrides it.
+pub fn settings_agent() -> Agent {
+    own_agent(SETTINGS_AGENT, crate::agents::settings())
+}
+
 /// The Teacher, as its shipped file ([`crate::agents::TEACHER_FILE`]) says: its tier and its
 /// built-in instructions. Listed nowhere (only `conversation.learn` starts it), and run with
 /// [`crate::learn::teacher_filter`], never with this entry's tools.
@@ -74,7 +81,8 @@ pub fn assistant_entry() -> AgentEntry {
     assistant_agent().entry
 }
 
-/// Every agent of a workspace: Papote's own (the Assistant, the agent writer), then
+/// Every agent of a workspace: Papote's own (the Assistant, the agent writer, the Settings
+/// agent), then
 /// `workspace`'s files, then each plugin's (`plugins`: plugin id → its files), each list in
 /// path order.
 pub fn assemble(
@@ -110,7 +118,7 @@ pub fn assemble_with(
     let mut out = Vec::new();
     // The name taken → the path that took it (`None`: Papote's own).
     let mut taken: BTreeMap<String, Option<String>> = BTreeMap::new();
-    for own in [assistant_agent(), agent_writer_agent()] {
+    for own in [assistant_agent(), agent_writer_agent(), settings_agent()] {
         taken.insert(own.entry.name.clone(), None);
         let file = overrides.remove(&own.entry.name);
         out.push(overridden(own, file));

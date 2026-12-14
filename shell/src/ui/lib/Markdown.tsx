@@ -47,13 +47,15 @@ export interface MarkdownProps extends Native<HTMLDivElement> {
   scrollTo?: MarkdownScrollTo;
   /** Where it is scrolled to, at most every 100 ms; asked only while it is given. */
   onPlace?: ((place: MarkdownScroll) => void);
+  /** The write a code block's copy button makes, as `MdDraw.copyCode`; absent: no button (a plugin's text copies only through its grant). */
+  copyCode?: MdDraw["copyCode"];
 }
 
 /** How often `onPlace` is told, as the code editor's `scroll`. */
 const PLACE_MS = 100;
 
 export function Markdown(props: MarkdownProps) {
-  const [own, rest] = splitProps(props, ["text", "path", "headingOffset", "onLink", "wikiLinks", "linkScheme", "onWikiLink", "scrollTo", "onPlace", "class", "ref"]);
+  const [own, rest] = splitProps(props, ["text", "path", "headingOffset", "onLink", "wikiLinks", "linkScheme", "onWikiLink", "scrollTo", "onPlace", "copyCode", "class", "ref"]);
   const prefix = `md${createUniqueId()}`;
   let root: HTMLDivElement | undefined;
   let body: HTMLElement | undefined;
@@ -139,6 +141,10 @@ export function Markdown(props: MarkdownProps) {
     // Read in MdBlocks' tracking scope: a plugin added or removed draws its blocks or gives them back.
     get diagram() {
       return diagrams();
+    },
+    // Read where the button is drawn and at its press: a grant given or taken back shows at once.
+    get copyCode() {
+      return own.copyCode;
     },
   };
 

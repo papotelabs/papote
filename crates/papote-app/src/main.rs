@@ -44,6 +44,7 @@ mod main_window;
 mod mock_ipc;
 mod native_menu;
 mod native_menu_items;
+mod notify_click;
 mod options;
 mod policy;
 #[cfg(windows)]
@@ -84,6 +85,14 @@ pub(crate) const MAIN: &str = "main";
 /// How long the exit waits for `papote.log` to reach the disk, so a stuck writer cannot hang
 /// it.
 const LOG_FLUSH: Duration = Duration::from_millis(500);
+
+/// The WebView2's command line (Windows). Giving one replaces the one wry gives by default, so
+/// that default comes first (its `--disable-features`: no mini menus, no SmartScreen); then the
+/// autoplay policy, so the shell's notification sounds (Web Audio) play before the person's first
+/// press or key in the window. Named here rather than left to wry's default, which may change.
+#[cfg(windows)]
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+                            --autoplay-policy=no-user-gesture-required";
 
 fn main() -> anyhow::Result<()> {
     let mut context = tauri::generate_context!();
@@ -130,8 +139,8 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         // released by `global_key_set` only; none of the plugin's own JS commands is granted.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // Desktop notifications for the bell: the shell checks for it with
-        // `plugin:notification|is_permission_granted` and uses the page's `Notification`, which
-        // the plugin replaces with the system's own notifications.
+        // `plugin:notification|is_permission_granted` and shows them with the plugin's `notify`,
+        // or with `notify_clickable` (`notify_click`) for one whose click opens its entry.
         .plugin(tauri_plugin_notification::init())
         // The render frames' loader page (Diagrams plugin): one static page with its own,
         // sandboxed policy, framed hidden by the shell to draw in a realm Tauri has not frozen.
@@ -142,6 +151,8 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         .manage(capture_store::Captures::default())
         .manage(global_keys::GlobalKeys::default())
         .manage(native_menu::Ready::default())
+        // The notification click whose focus waits for the shell's `notification_click_ack`.
+        .manage(notify_click::PendingFocus::default())
         // Behind `shell_only`: a request from another origin than the main page's (a plugin's
         // render frame, were its isolation to fail) is refused before any command runs.
         .invoke_handler(main_window::shell_only(tauri::generate_handler![
@@ -165,6 +176,8 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             native_menu::native_menu_ready,
             native_menu::native_menu_pick,
             flavour::app_flavour,
+            notify_click::notify_clickable,
+            notify_click::notification_click_ack,
         ]))
         .setup(|app| {
             // The log first, so that a failed setup is in it.
@@ -296,6 +309,10 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
         .maximized(true)
         // Opens behind the app the person is using; see `quiet_open` for Windows.
         .focused(false);
+    #[cfg(windows)]
+    {
+        builder = builder.additional_browser_args(BROWSER_ARGS);
+    }
     // All main frame only (`initialization_script`, not `…_for_all_frames`); the freeze first.
     for script in &scripts {
         builder = builder.initialization_script(script);

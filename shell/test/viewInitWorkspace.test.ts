@@ -57,11 +57,11 @@ describe("viewWorkspaceOf", () => {
 });
 
 describe("a plugin's settings route from a view", () => {
-  it("is an in-app route a ui-link follows as written, and papote:settings resolves to the same", () => {
+  it("is an in-app route a ui-link follows as written, and papote:settings resolves to its old form, which redirects", () => {
     const route = pluginSettingsRoute("dev", "acme", "token");
-    expect(route).toBe("/settings/plugins/acme?ws=dev#setting-token");
+    expect(route).toBe("/settings/plugins/plugin/acme?ws=dev#setting-token");
     expect(statusLinkRoute(route)).toBe(route);
-    expect(workspaceLinkRoute("papote:settings/plugins/acme#setting-token", "dev")).toBe(route);
+    expect(workspaceLinkRoute("papote:settings/plugins/acme#setting-token", "dev")).toBe("/settings/plugins/acme?ws=dev#setting-token");
   });
 
   it("is followed by navigate from any slot, as written or as papote:settings", async () => {
@@ -70,7 +70,7 @@ describe("a plugin's settings route from a view", () => {
     t.worker.emit({ t: "navigate", route: pluginSettingsRoute("dev", "acme") });
     t.worker.emit({ t: "navigate", route: "papote:settings/plugins/acme#setting-token" });
     expect(t.moves).toEqual([
-      { t: "navigate", route: "/settings/plugins/acme?ws=dev" },
+      { t: "navigate", route: "/settings/plugins/plugin/acme?ws=dev" },
       { t: "navigate", route: "/settings/plugins/acme?ws=dev#setting-token" },
     ]);
     expect(t.worker.kinds()).toEqual(["init"]);

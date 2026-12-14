@@ -55,5 +55,5 @@ export async function runPapoteUpdate(later?: (outcome: PapoteOutcome) => void):
 
 /** Opens Settings › General, where Papote's update shows its state (the router loaded then, as the pre-flight is). */
 export function openGeneral(): void {
-  void import("./router").then(({ framedWorkspace, navigate }) => { navigate(settingsHref("general", framedWorkspace())); });
+  void import("./router").then(({ framedWorkspace, navigate }) => { navigate(settingsHref("papote/updates", framedWorkspace())); });
 }

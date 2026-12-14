@@ -1,4 +1,4 @@
-// Settings › Keyboard shortcuts (`/settings/keyboard-shortcuts?ws=<ws>`; wiki: Plugin manifest,
+// Settings › Papote › Keyboard shortcuts (`/settings/papote/keyboard-shortcuts?ws=<ws>`; wiki: Plugin manifest,
 // "Keys and focus scopes", decision 29; mockup files/keyboard-shortcuts.html): every command of
 // Papote and of the workspace's plugins with its keys, grouped by owner, searchable, conflicts
 // shown, rebind by pressing the key cell, Reset per command, per owner and for all. The bindings
@@ -11,11 +11,13 @@ import { shortcutList, type ShortcutFilter } from "../../keys/shortcutRows";
 import { connection, messageOf } from "../../state/client";
 import { keyPlace, keys, loadKeys, overrides, resetBindings } from "../../state/keymap";
 import { Button, Chip, Glyph, LucideIcon, TextField } from "../lib";
+import { PAGE_TITLE } from "./look";
+import { ScopeBadge } from "./SettingsHead";
+import { pageLabel } from "./settingsViewStrings";
 import { ShortcutRow } from "./ShortcutRow";
 import { WorkspaceScope } from "./WorkspaceScope";
 
 const T = {
-  title: "Keyboard shortcuts",
   lead: "Every command's keys, from Papote and from each plugin of the workspace.",
   saved: "Your own keymap: saved in Papote's store on this computer, the same in every workspace, not in the workspace's files. Only what differs from the defaults is kept.",
   search: "Search the shortcuts",
@@ -80,7 +82,10 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
   return (
     <div class="stack settings-main ks-page" data-settings-page="keyboard-shortcuts">
       <div class="page-head">
-        <h1>{T.title}</h1>
+        <div class={PAGE_TITLE}>
+          <h1>{pageLabel("papote/keyboard-shortcuts")}</h1>
+          <ScopeBadge scope="all" />
+        </div>
         <p>{T.lead}</p>
         <p class="xs muted" data-part="workspace"><WorkspaceScope workspace={props.snapshot.workspace} kind="plugins" /></p>
       </div>
@@ -140,7 +145,7 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
         <span><span class="clash"><Glyph name="triangle-alert" /></span> {T.legendClash}</span>
       </div>
 
-      <section class="panel ks-panel" aria-label={T.title}>
+      <section class="panel ks-panel" aria-label={pageLabel("papote/keyboard-shortcuts")}>
         <table class="ks">
           <thead>
             <tr>

@@ -1,16 +1,133 @@
-// Finding a Settings category by its address segment. Pure: the list itself, with its pages, is
-// ui/settings/categories.ts.
+// Settings' tree of categories and their sub-pages, by address segment: `/settings/<category>/<page>`
+// (wiki: URL format). Pure: the labels, icons and components are ui/settings/categories.ts's. Also
+// where the addresses of the earlier flat list (`/settings/<id>`) now lead, so an old link, a
+// bookmark or a `show:` link written before still lands on the right page.
 
-/** The address segments of the categories this build has, in the left list's order. Marketplace
- * comes first, alone in its own group, so it is the first thing Settings shows. */
-export const SETTINGS_CATEGORY_IDS = ["marketplace", "mcp", "general", "this-workspace", "providers", "agents", "secrets", "notifications", "appearance", "keyboard-shortcuts", "prepared-conversations", "experimental"] as const;
-export type SettingsCategoryId = (typeof SETTINGS_CATEGORY_IDS)[number];
+/** The categories in the left list's order, each with its sub-pages in theirs. */
+export const SETTINGS_TREE = [
+  { id: "papote", pages: ["general", "updates", "appearance", "notifications", "keyboard-shortcuts"] },
+  { id: "workspace", pages: ["folder", "limits", "prepared-conversations"] },
+  { id: "agents", pages: ["providers", "model-tiers", "agent-defaults"] },
+  { id: "security", pages: ["approval-levels", "risk-sizes", "permissions", "secrets"] },
+  // Then one page per plugin added to the workspace, `/settings/plugins/plugin/<plugin id>`.
+  { id: "plugins", pages: ["marketplace"] },
+  // `mcp-servers` is listed only while the experimental flag `mcpServers` is on.
+  { id: "experimental", pages: ["features", "mcp-servers"] },
+] as const;
 
-/** `/settings` alone opens This workspace (wiki: URL format), though Marketplace and General come first in the list. */
-export const DEFAULT_CATEGORY: SettingsCategoryId = "this-workspace";
+type Tree = (typeof SETTINGS_TREE)[number];
+export type SettingsCategoryId = Tree["id"];
+/** A sub-page, as its address writes it after `/settings/`: `workspace/folder`. */
+export type SettingsPageId = { [C in Tree as C["id"]]: `${C["id"]}/${C["pages"][number]}` }[SettingsCategoryId];
 
-/** The category `/settings/<id>` names, `/settings` alone the default; none for an unknown id. */
-export function findCategory<C extends { id: string }>(list: readonly C[], id: string | null): C | undefined {
-  const wanted = id ?? DEFAULT_CATEGORY;
-  return list.find((c) => c.id === wanted);
+export const SETTINGS_CATEGORY_IDS: readonly SettingsCategoryId[] = SETTINGS_TREE.map((c) => c.id);
+
+/** Every sub-page, in the list's order. */
+export const SETTINGS_PAGE_IDS: readonly SettingsPageId[] = SETTINGS_TREE.flatMap((c) => c.pages.map((p) => `${c.id}/${p}` as SettingsPageId));
+
+/** `/settings` alone opens Workspace › Folder (wiki: URL format), though Papote comes first in the list. */
+export const DEFAULT_PAGE: SettingsPageId = "workspace/folder";
+
+/** The Marketplace, under which the store and install pages are. */
+export const MARKETPLACE_PAGE: SettingsPageId = "plugins/marketplace";
+/**
+ * The segment under `/settings/plugins/` before a plugin's id on its settings page
+ * (`/settings/plugins/plugin/<id>`): no page of the Plugins category has it, so every id has an
+ * address, `marketplace` included.
+ */
+export const PLUGIN_PAGE_SEGMENT = "plugin";
+/** Experimental › MCP servers, under which the add form and a link's page are. */
+export const MCP_PAGE: SettingsPageId = "experimental/mcp-servers";
+
+export function isCategory(id: string): id is SettingsCategoryId {
+  return SETTINGS_TREE.some((c) => c.id === id);
+}
+
+/** The sub-page `/settings/<category>/<page>` names; null when the tree has none. */
+export function pageIdOf(category: string | null, page: string | null): SettingsPageId | null {
+  if (category === null || page === null) return null;
+  const id = `${category}/${page}`;
+  return SETTINGS_PAGE_IDS.find((p) => p === id) ?? null;
+}
+
+/** The category of a sub-page. */
+export function categoryOfPage(page: SettingsPageId): SettingsCategoryId {
+  const [category = ""] = page.split("/");
+  return SETTINGS_CATEGORY_IDS.find((c) => c === category) ?? "workspace";
+}
+
+/** What decides which sub-pages the list shows. */
+export interface PageGates {
+  /** The experimental flag `mcpServers`. */
+  mcpServers: boolean;
+}
+
+/** A category's sub-pages as the list shows them: MCP servers only while its flag is on. */
+export function visiblePages(category: SettingsCategoryId, gates: PageGates): SettingsPageId[] {
+  return SETTINGS_PAGE_IDS.filter((p) => categoryOfPage(p) === category && (p !== MCP_PAGE || gates.mcpServers));
+}
+
+/** Where a category's own entry leads: its first sub-page. */
+export function firstPage(category: SettingsCategoryId): SettingsPageId {
+  return SETTINGS_PAGE_IDS.find((p) => categoryOfPage(p) === category) ?? DEFAULT_PAGE;
+}
+
+/**
+ * Where each address of the earlier flat list leads: `/settings/<old id>` opens the page that
+ * holds most of what it showed. The old `marketplace` and `mcp` also had pages under them
+ * (`/settings/marketplace/<plugin>`, `/settings/mcp/add`): those keep their tail under the new page.
+ */
+export const MOVED_PAGES: Readonly<Record<string, SettingsPageId>> = {
+  general: "papote/general",
+  appearance: "papote/appearance",
+  notifications: "papote/notifications",
+  "keyboard-shortcuts": "papote/keyboard-shortcuts",
+  "this-workspace": "workspace/folder",
+  "prepared-conversations": "workspace/prepared-conversations",
+  providers: "agents/providers",
+  agents: "agents/agent-defaults",
+  secrets: "security/secrets",
+  marketplace: MARKETPLACE_PAGE,
+  mcp: MCP_PAGE,
+  experimental: "experimental/features",
+};
+
+/**
+ * The parts of an old page that went to another page than the rest of it, by the fragment a link
+ * names them with (`/settings/agents#approval-levels`): the address follows the part.
+ */
+export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, SettingsPageId>>>> = {
+  general: {
+    papote: "papote/updates",
+    advanced: "papote/updates",
+    // The update settings' own sections (GeneralAdvanced.tsx), now on Updates.
+    ch: "papote/updates",
+    chk: "papote/updates",
+    inst: "papote/updates",
+  },
+  "this-workspace": {
+    "per-turn-cap": "workspace/limits",
+    "idle-stop": "workspace/limits",
+    "activity-retention": "workspace/limits",
+    "command-settings": "workspace/limits",
+    "command-limits": "workspace/limits",
+    "command-limits-section": "workspace/limits",
+    "claude-settings": "workspace/limits",
+    advanced: "workspace/limits",
+    "core-grant": "security/permissions",
+    "workspace-levels": "security/approval-levels",
+  },
+  providers: { tiers: "agents/model-tiers" },
+  agents: {
+    "approval-levels": "security/approval-levels",
+    "risk-sizes": "security/risk-sizes",
+  },
+};
+
+/** Where `/settings/<old id>#<fragment>` leads now; null for an id the flat list never had. */
+export function movedPage(old: string, fragment: string): SettingsPageId | null {
+  if (!Object.hasOwn(MOVED_PAGES, old)) return null;
+  const anchors = MOVED_ANCHORS[old];
+  const byAnchor = anchors !== undefined && Object.hasOwn(anchors, fragment) ? anchors[fragment] : undefined;
+  return byAnchor ?? MOVED_PAGES[old] ?? null;
 }

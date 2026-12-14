@@ -24,7 +24,7 @@ import { cw } from "./cardWords";
 type TurnFailedRecord = Extract<Card, { kind: "turn-failed" }>;
 
 /** Settings › Providers & models, at its tiers, where a tier is mapped to a model. */
-const providersHref = () => `${settingsHref("providers")}#tiers`;
+const providersHref = () => `${settingsHref("agents/model-tiers")}#tiers`;
 
 /**
  * "Claude Code asks to wait 4 hr 12 min (until 18:30)": a subscription's limit can be hours away,
@@ -114,7 +114,7 @@ function Pending(props: { card: TurnFailedRecord }) {
           <Show when={data().reason === "authentication"}>
             <p class={LINE} data-authentication="">
               {tfs("providers.authHint")}{" "}
-              <a class={TOOL_LINK} href={settingsHref("providers")} data-link="providers" onClick={(e) => { followLink(e, settingsHref("providers")); }}>
+              <a class={TOOL_LINK} href={settingsHref("agents/providers")} data-link="providers" onClick={(e) => { followLink(e, settingsHref("agents/providers")); }}>
                 {tfs("providers.link")}
               </a>
             </p>

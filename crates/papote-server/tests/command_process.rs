@@ -36,6 +36,7 @@ fn request(path: PathBuf, args: Vec<String>, cwd: &Path) -> CommandRequest {
         args,
         cwd: cwd.to_owned(),
         network: Vec::new(),
+        blocked: Vec::new(),
         timeout: Duration::from_secs(30),
         max_output: 1024 * 1024,
     }

@@ -10,7 +10,7 @@ import { workspaces } from "../../state/client";
 import { refusalText } from "../../state/installStrings";
 import { forgetInstall, installState } from "../../state/pluginInstall";
 import { followLink, marketplaceHref, settingsHref } from "../../state/router";
-import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
+import { DEFAULT_PAGE } from "../../state/settingsCategories";
 import { ButtonLink, Glyph } from "../lib";
 import { TOOL_LINK } from "../dock/look";
 import { LOADING_LINE } from "../look";
@@ -51,7 +51,7 @@ export function InstallPage(props: { snapshot: WorkspaceSnapshot }) {
         </a>
         <nav aria-label={ins("page.crumbs")}>
           <ol class={MP_CRUMBS}>
-            <li><a class={MP_CRUMB_LINK} href={settingsHref(DEFAULT_CATEGORY, slug())} onClick={(e) => { followLink(e, settingsHref(DEFAULT_CATEGORY, slug())); }}>{ins("page.settings")}</a></li>
+            <li><a class={MP_CRUMB_LINK} href={settingsHref(DEFAULT_PAGE, slug())} onClick={(e) => { followLink(e, settingsHref(DEFAULT_PAGE, slug())); }}>{ins("page.settings")}</a></li>
             <li class={MP_CRUMB_NEXT}><a class={MP_CRUMB_LINK} href={marketHref()} onClick={(e) => { followLink(e, marketHref()); }}>{ins("page.marketplace")}</a></li>
             <li class={MP_CRUMB_NEXT}><span class={MP_CRUMB_HERE} aria-current="page">{ins("page.here")}</span></li>
           </ol>

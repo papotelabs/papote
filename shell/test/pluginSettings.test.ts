@@ -13,7 +13,7 @@ import {
   sameValue,
   withEntry,
 } from "../src/state/pluginSettings";
-import { parseRoute, pluginSettingsHref, settingsRouteHref } from "../src/state/routes";
+import { parseRoute, pluginSettingsHref, redirectTarget, settingsRouteHref } from "../src/state/routes";
 
 const s = (schema: SettingSchema) => schema;
 const EXCLUDE = s({ type: "array", items: { type: "string" }, format: "glob", title: "Excluded files" });
@@ -98,10 +98,32 @@ describe("the file system's refusal", () => {
 });
 
 describe("the plugin settings address", () => {
-  it("reads and writes /settings/plugins/<id>?ws=<ws>", () => {
-    expect(parseRoute("/settings/plugins/files")).toEqual({ name: "settings", category: "plugins", plugin: "files" });
+  const page = (plugin: string) => ({ name: "settings", category: "plugins", page: null, plugin });
+
+  it("reads and writes /settings/plugins/plugin/<id>?ws=<ws>", () => {
+    expect(parseRoute("/settings/plugins/plugin/files")).toEqual(page("files"));
+    expect(parseRoute("/settings/plugins/plugin/folder%3Abroken")).toEqual(page("folder:broken"));
+    expect(parseRoute("/settings/plugins/plugin/..")).toEqual({ name: "not-found", path: "/settings/plugins/plugin/.." });
+    expect(parseRoute("/settings/plugins/plugin/files/more").name).toBe("not-found");
+    expect(pluginSettingsHref("files", "dev")).toBe("/settings/plugins/plugin/files?ws=dev");
+    expect(pluginSettingsHref("a b")).toBe("/settings/plugins/plugin/a%20b");
+    expect(settingsRouteHref({ category: "plugins", page: null, plugin: "files" }, "workspace/folder", "ops")).toBe("/settings/plugins/plugin/files?ws=ops");
+  });
+
+  it("gives a plugin of any id a page, `marketplace` and `plugin` too, and keeps the Marketplace", () => {
+    expect(parseRoute(pluginSettingsHref("marketplace", "dev").split("?")[0] ?? "")).toEqual(page("marketplace"));
+    expect(parseRoute(pluginSettingsHref("plugin").split("?")[0] ?? "")).toEqual(page("plugin"));
+    expect(parseRoute(pluginSettingsHref("install").split("?")[0] ?? "")).toEqual(page("install"));
+    expect(parseRoute("/settings/plugins/marketplace")).toEqual({ name: "settings", category: "plugins", page: "marketplace", plugin: null });
+  });
+
+  it("leads the earlier /settings/plugins/<id> to the new address, its query and fragment kept", () => {
+    const old = parseRoute("/settings/plugins/files");
+    expect(old).toEqual({ name: "redirect", to: "/settings/plugins/plugin/files", keep: true });
+    expect(old.name === "redirect" ? redirectTarget(old, "?ws=dev", "#setting-max") : null).toBe("/settings/plugins/plugin/files?ws=dev#setting-max");
+    expect(parseRoute("/settings/plugins/folder%3Ax")).toEqual({ name: "redirect", to: "/settings/plugins/plugin/folder%3Ax", keep: true });
+    // `/settings/plugins/plugin` alone was the page of a plugin named `plugin`.
+    expect(parseRoute("/settings/plugins/plugin")).toEqual({ name: "redirect", to: "/settings/plugins/plugin/plugin", keep: true });
     expect(parseRoute("/settings/plugins/..")).toEqual({ name: "not-found", path: "/settings/plugins/.." });
-    expect(pluginSettingsHref("files", "dev")).toBe("/settings/plugins/files?ws=dev");
-    expect(settingsRouteHref({ category: "plugins", plugin: "files" }, "this-workspace", "ops")).toBe("/settings/plugins/files?ws=ops");
   });
 });

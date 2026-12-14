@@ -4,13 +4,14 @@
 //! [`crate::permission_outcome::tool_outcome`], so a result never promises what the request
 //! then refuses.
 //!
-//! A request is checked in order: its parameters, that the tool exists here and is not offered,
-//! the caller's bound (a called or handed-over agent never gets more than its caller), the
-//! person's removal, then the level, which judges `tool.add:<tool>` and `tool:<tool>` at the
-//! tool's size: Allow adds it at once, Ask holds the call on the gate's card (Confirm runs
-//! [`Engine::apply_request_tool_call`]), a Deny of either refuses. The add is a
-//! [`ToolChange`] on the conversation, saved with the call's result; the next step's list
-//! holds the tool.
+//! A request is checked in order: its parameters, that the tool exists here and is not offered
+//! (both read from the split that makes the list a step is served, [`Engine::tools_split`], so
+//! "already available" is never said of a tool that list lacks), the caller's bound (a called
+//! or handed-over agent never gets more than its caller), the person's removal, then the level,
+//! which judges `tool.add:<tool>` and `tool:<tool>` at the tool's size: Allow adds it at once,
+//! Ask holds the call on the gate's card (Confirm runs [`Engine::apply_request_tool_call`]), a
+//! Deny of either refuses. The add is a [`ToolChange`] on the conversation, saved with the
+//! call's result; the next step's list holds the tool.
 
 use super::Engine;
 use super::drive::Run;
@@ -21,6 +22,7 @@ use crate::confirm;
 use crate::conversation_tools::{ToolAction, ToolChange, ToolChanger, ToolScope, standing_removal};
 use crate::ids::ToolCallId;
 use crate::permission_outcome::{ToolOutcome, tool_outcome};
+use crate::provider::ToolSpec;
 use crate::request_tool::{
     NOT_REQUESTABLE, REQUEST_TOOL, ToolAbout, ToolRequest, added_text, already_text, confirmation,
     parse_request,
@@ -68,28 +70,28 @@ impl Engine {
         ToolStep::error(outcome.missing_text(name))
     }
 
-    /// Whether the place `run` runs in has a tool named `name`, the description of its spec
-    /// when it has.
-    async fn spec_here(&self, run: &Run, name: &str) -> Option<String> {
-        self.tools_here(run)
-            .await
-            .into_iter()
-            .find(|t| dotted_name(&t.name) == name)
-            .map(|t| t.description)
-    }
-
+    /// Whether the place `run` runs in has a tool named `name`.
     async fn exists_here(&self, run: &Run, name: &str) -> bool {
-        self.spec_here(run, name).await.is_some()
+        let here = self.tools_here(run).await;
+        here.iter().any(|t| dotted_name(&t.name) == name)
     }
 
     /// Checks 2 to 6 of a request ([module doc](self)): `Err` with the call's error result.
+    ///
+    /// "Already available" is read from the list the next step is served
+    /// ([`Engine::tools_split`]), never from the agent's filter alone: the filter of an agent
+    /// with every tool passes any name, and a file may name a tool the place does not serve
+    /// (`papote.send_message` without a turn starter), so the filter would say of a tool the
+    /// agent will never be listed that it has it.
     async fn judge_tool_request(&self, run: &Run, request: &ToolRequest) -> Result<Judged, String> {
         let tool = request.tool.as_str();
-        if offered_to(&run.tool_filter(), tool) {
+        let named = |t: &ToolSpec| dotted_name(&t.name) == tool;
+        let (offered, rest) = self.tools_split(run).await;
+        if offered.iter().any(named) {
             return Err(already_text(tool));
         }
-        let description = match self.spec_here(run, tool).await {
-            Some(d) if !NOT_REQUESTABLE.contains(&tool) => d,
+        let description = match rest.into_iter().find(named) {
+            Some(spec) if !NOT_REQUESTABLE.contains(&tool) => spec.description,
             _ => return Err(format!("unknown tool: {tool}")),
         };
         let (outcome, standing) = self.missing_outcome(run, tool, true);

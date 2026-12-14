@@ -82,7 +82,8 @@ async fn only_updates_is_on_until_set_and_a_set_is_saved_and_told_to_every_windo
     let flags = c.call("experimental.get", json!({})).await;
     assert_eq!(
         flags["result"],
-        json!({ "remoteMarketplace": false, "updates": true, "experimentalPlugins": false })
+        json!({ "remoteMarketplace": false, "updates": true, "experimentalPlugins": false,
+            "mcpServers": false })
     );
 
     let set = c
@@ -91,7 +92,8 @@ async fn only_updates_is_on_until_set_and_a_set_is_saved_and_told_to_every_windo
             json!({ "flag": "updates", "enabled": false }),
         )
         .await;
-    let on = json!({ "remoteMarketplace": false, "updates": false, "experimentalPlugins": false });
+    let on = json!({ "remoteMarketplace": false, "updates": false, "experimentalPlugins": false,
+        "mcpServers": false });
     assert_eq!(set["result"], on, "{set}");
     let told = other.notification("experimental.changed").await;
     assert_eq!(told["params"], on);

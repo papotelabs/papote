@@ -35,6 +35,7 @@ import { PluginUsers } from "./PluginUsers";
 import { ProcessLine } from "./ProcessLine";
 import { SecretSetting } from "./SecretSetting";
 import { SettingRow } from "./SettingRow";
+import { ScopeBadge } from "./SettingsHead";
 import { WorkspaceScope } from "./WorkspaceScope";
 
 type Load = { status: "loading" } | { status: "ready"; page: SettingsPage } | { status: "error"; message: string };
@@ -252,6 +253,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
         <div class={PAGE_TITLE}>
           <h1>{name()}</h1>
           <Show when={view()?.version}>{(v) => <span class={BADGE_NON}>v{v()}</span>}</Show>
+          <ScopeBadge scope="workspace" workspace={ws().name} />
           <WorkspaceScope workspace={ws()} />
         </div>
         <p>{st("page.lede", { plugin: name(), workspace: ws().name })}</p>

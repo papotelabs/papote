@@ -72,6 +72,31 @@ pub struct SavedTier {
     pub model: String,
 }
 
+/// `saved` once `tier` of `provider` is mapped to `model` (`None`: the choice removed), as
+/// the store keeps it after `providers.setTier`. Pure, so the engine's set can follow a write
+/// that succeeded without reading the store back, a read whose failure would hide that the
+/// choice was saved.
+pub fn with_tier(
+    saved: &[SavedTier],
+    provider: &str,
+    tier: Tier,
+    model: Option<&str>,
+) -> Vec<SavedTier> {
+    let mut next: Vec<SavedTier> = saved
+        .iter()
+        .filter(|s| !(s.provider == provider && s.tier == tier))
+        .cloned()
+        .collect();
+    if let Some(model) = model {
+        next.push(SavedTier {
+            provider: provider.to_owned(),
+            tier,
+            model: model.to_owned(),
+        });
+    }
+    next
+}
+
 /// Papote's default model for `tier` among `models`: the models whose id has the tier's family
 /// (`haiku`, `sonnet`, `opus`) as one of its `-`/`.`-separated words, the newest of them. Newest
 /// is the highest version read from the id's numbers (`claude-opus-4-6` is 4.6), an

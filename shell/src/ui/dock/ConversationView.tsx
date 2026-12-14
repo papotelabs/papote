@@ -280,7 +280,9 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
               onChoose={(choice) => chooseFor(conv().id, choice)}
             />
             <Show when={conv().workingFolder}>
-              {(folder) => <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} note={sharedFolderNote(conv())} />}
+              {(folder) => (
+                <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} workspace={conv().workspace} note={sharedFolderNote(conv())} />
+              )}
             </Show>
           </>
         }

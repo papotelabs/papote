@@ -7,9 +7,11 @@ import { Show, createSignal } from "solid-js";
 import { animatePanels, setAnimatePanels } from "../../state/motion";
 import { THEME_CHOICES, parseThemeChoice, setThemeChoice, themeChoice, themeMode, type ThemeChoice } from "../../state/theme";
 import { type Choice, Glyph, Select, SwitchControl } from "../lib";
-import { BADGE_NON, CARD, NOTE_LINE, PAGE_HEAD, PAGE_TITLE, SETROW, SETTINGS_MAIN } from "./look";
+import { CARD, NOTE_LINE, SETROW, SETTINGS_MAIN } from "./look";
 import { NMAIN, NMETA } from "../look";
 import { gs } from "./generalStrings";
+import { SettingsHead } from "./SettingsHead";
+import { pageLabel } from "./settingsViewStrings";
 
 const OPTIONS: Choice[] = THEME_CHOICES.map((c: ThemeChoice) => ({ value: c, label: gs(`look.theme.${c}`) }));
 
@@ -20,13 +22,7 @@ export function Appearance() {
 
   return (
     <div class={SETTINGS_MAIN} data-settings-page="appearance">
-      <div class={PAGE_HEAD}>
-        <div class={PAGE_TITLE}>
-          <h1>{gs("look.title")}</h1>
-          <span class={BADGE_NON} title={gs("look.scopeTitle")}>{gs("look.scope")}</span>
-        </div>
-        <p>{gs("look.intro")}</p>
-      </div>
+      <SettingsHead title={pageLabel("papote/appearance")} scope="all" scopeTitle={gs("look.scopeTitle")} lead={gs("look.intro")} />
 
       <section class={CARD} id="appearance-theme" aria-labelledby="theme-h">
         <h2 id="theme-h">{gs("look.colours")}</h2>

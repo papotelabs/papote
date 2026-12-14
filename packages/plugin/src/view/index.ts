@@ -191,7 +191,7 @@ export function viewWorkspace(): ViewWorkspace | null {
 
 /**
  * The route of this view's plugin's settings page in its workspace,
- * `/settings/plugins/<plugin>?ws=<slug>`, and with `key` `#setting-<key>`, which brings that
+ * `/settings/plugins/plugin/<plugin>?ws=<slug>`, and with `key` `#setting-<key>`, which brings that
  * setting into view and rings it: a `ui-link` `href` or a `navigate` route ("Check the token in
  * Settings"). `null` before `init` or from a shell that does not send the workspace and plugin.
  */

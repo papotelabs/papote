@@ -5,6 +5,10 @@
 //!
 //! No request reaches the proposed server from the call: only the records are read. The
 //! person's **Test** (`mcp.test`) or **Link** is the first.
+//!
+//! While the `mcpServers` experimental feature is off the call is refused with
+//! [`MCP_SERVERS_OFF`], and so is the **Link** of a card shown before it was turned off (the
+//! card stays pending; **Decline** still works).
 
 use super::drive::Run;
 use super::propose::DECLINE_REASON_MAX;
@@ -16,8 +20,8 @@ use crate::ids::{RunId, ToolCallId, WorkspaceSlug};
 use crate::link::id::{check_enable_link, check_new_link_id};
 use crate::link::{Link, LinkDraft, LinkError, LinkField, LinkId, LinkPorts, NewLink, create_link};
 use crate::link_mcp::{
-    LINK_MCP, LinkMcpArgs, LinkMcpChoice, LinkMcpData, LinkMcpDecision, LinkMcpOutcome, free_id,
-    id_from_name, parse_link_mcp, same_url,
+    LINK_MCP, LinkMcpArgs, LinkMcpChoice, LinkMcpData, LinkMcpDecision, LinkMcpOutcome,
+    MCP_SERVERS_OFF, free_id, id_from_name, parse_link_mcp, same_url,
 };
 use serde_json::Value;
 
@@ -43,6 +47,9 @@ impl Engine {
         let (Some(ws), Some(ports)) = (&run.conv.workspace, self.link_ports()) else {
             return ToolStep::error(format!("unknown tool: {LINK_MCP}"));
         };
+        if !self.mcp_servers_on() {
+            return ToolStep::error(MCP_SERVERS_OFF);
+        }
         let args = match parse_link_mcp(input) {
             Ok(args) => args,
             Err(e) => return ToolStep::error(e),
@@ -83,6 +90,10 @@ impl Engine {
             }
             let reason = reason.map(str::to_owned);
             return Ok(settled(LinkMcpDecision::Declined, reason, Vec::new()));
+        }
+        // Turned off since the card was shown: the person can turn it on and press Link again.
+        if !self.mcp_servers_on() {
+            return Err(EngineError::Conflict(MCP_SERVERS_OFF.into()));
         }
         let failed = |why: String| Ok(settled(LinkMcpDecision::Failed, Some(why), Vec::new()));
         let Some(ws) = &conv.workspace else {

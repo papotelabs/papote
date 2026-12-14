@@ -14,6 +14,7 @@ import { MarkdownView, hasMarkdown } from "./MarkdownView";
 import { createNow } from "./now";
 import { UpdatePreflight } from "./UpdatePreflight";
 import { Button, Glyph } from "../lib";
+import { copyShownCode } from "../lib/MarkdownTree";
 import { gs } from "./generalStrings";
 import { CARD, GU_APP, GU_ERRMARK, GU_LINE, GU_LINE_MUTED, GU_LOGO, GU_NEW, GU_NEWS, GU_OKMARK, GU_STATE, NOTE_LINE, PROG, PROG_IND } from "./look";
 import { NMAIN, NMETA, NOTICE_BAD } from "../look";
@@ -277,7 +278,8 @@ function Notes(props: { notes: string | null }) {
         <div class={GU_NEWS}>
           <span class="text-xs text-muted">{gs("card.news")}</span>
           {/* Release notes carry no images: none is listed, so none loads. */}
-          <MarkdownView text={notes()} plugin="papote" look="news" />
+          {/* Papote's own news, not a plugin's: the shell's own write copies its code. */}
+          <MarkdownView text={notes()} plugin="papote" look="news" copyCode={copyShownCode} />
         </div>
       )}
     </Show>

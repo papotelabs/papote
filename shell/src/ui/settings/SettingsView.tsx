@@ -1,55 +1,58 @@
-// Settings (`/settings[/<category>]?ws=<workspace>`): the workspace's frame (conversations panel,
-// status bar) around a page with the category list on the left (a row of pills on a phone) and the
-// category's page. Which workspace: `?ws=`, or the first one, written back into the address.
+// Settings (`/settings[/<category>/<page>]?ws=<workspace>`): the workspace's frame (conversations
+// panel, status bar) around a page with the side list on the left (SettingsNav.tsx: the
+// categories, the open one's sub-pages; rows of pills on a phone) and the sub-page, the category
+// it is in written above its title. Which workspace: `?ws=`, or the first one, written back into
+// the address; `/settings` alone is Workspace › Folder, written back too.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Match, Show, Switch, createEffect, on } from "solid-js";
+import { Match, Show, Switch, createEffect, on } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { workspaces } from "../../state/client";
 import { ring } from "../../state/links";
 import { pluginList, usePlugins } from "../../state/plugins";
-import { followLink, fragment, navigate, pluginSettingsHref, searchParam, settingsHref, settingsRouteHref, showAddedParam, workspaceParam } from "../../state/router";
+import { followLink, fragment, navigate, searchParam, settingsHref, settingsRouteHref, showAddedParam, workspaceParam } from "../../state/router";
 import { SETTINGS_ROOT, anchorSelector } from "../../state/settingsAnchor";
+import { DEFAULT_PAGE, MARKETPLACE_PAGE, MCP_PAGE, categoryOfPage, isCategory, pageIdOf } from "../../state/settingsCategories";
 import { PageColumn } from "../frame/Layout";
 import { WorkspaceView } from "../frame/WorkspaceView";
 import { GearIcon } from "../icons";
-import { DEFAULT_CATEGORY, SETTINGS_CATEGORIES, categoryOf } from "./categories";
-import { LAYOUT_SIDE, NAV_COUNT, PAGE, SETTINGS_MAIN, SIDENAV, SIDENAV_LABEL, SIDENAV_LINK } from "./look";
-import { remoteOn } from "../../state/experimental";
+import { SETTINGS_PAGES, settingsCategory } from "./categories";
+import { LAYOUT_SIDE, PAGE, PAGE_CRUMB, SETTINGS_COL, SETTINGS_MAIN } from "./look";
+import { experimental, mcpServersOn, remoteOn } from "../../state/experimental";
 import { sourcesState } from "../../state/pluginSources";
 import { isOnThisComputer } from "../../state/sourceRows";
 import { xp } from "../../state/experimentalStrings";
 import { ExperimentalNote } from "./ExperimentalNote";
-import { pluginUpdates } from "../../state/pluginUpdates";
-import { uxCount } from "../../state/pluginUpdateStrings";
 import { PluginSettingsPage } from "./PluginSettings";
-import { st } from "./pluginSettingsStrings";
 import { InstallPage } from "./InstallPage";
+import { SettingsNav, subCount, type NavPlace } from "./SettingsNav";
 import { sv } from "./settingsViewStrings";
 import { SourceInstallPage } from "./SourceInstallPage";
 import type { McpPage, SourcePlugin } from "../../state/routes";
 import { McpServers } from "./mcp/McpServers";
 import { StorePage } from "./StorePage";
 import { LOADING_LINE, NOTICE, NOTICE_BAD, VIEW_ERROR } from "../look";
-import { Glyph } from "../lib";
 import { cx } from "../lib/native";
 
-/** `aria-current` of a sidebar entry: "page" on its own page, "true" while a store page under it shows. */
-function ariaCurrent(isCurrent: boolean, onStorePage: boolean): "page" | "true" | undefined {
-  if (!isCurrent) return undefined;
-  return onStorePage ? "true" : "page";
+/** What the address names, as the route reads it. */
+interface Place {
+  category: string | null;
+  page: string | null;
+  plugin: string | null;
+  install: boolean;
+  installFrom: SourcePlugin | null;
+  mcp: McpPage | null;
 }
 
-/** The left list's groups, in the order their first category comes. */
-const GROUPS = [...new Set(SETTINGS_CATEGORIES.map((c) => c.group))];
-
-export function SettingsView(props: { category: string | null; plugin: string | null; install: boolean; installFrom: SourcePlugin | null; mcp: McpPage | null; workspace: string | null }) {
-  // Puts the workspace (and the default category) in the address, so a reload keeps the place.
+export function SettingsView(props: Place & { workspace: string | null }) {
+  // Puts the workspace (and the default page) in the address, so a reload keeps the place. The
+  // fragment stays: it names the part of the page a link came for.
   createEffect(() => {
     const ws = props.workspace;
-    if (ws !== null && workspaceParam() === null) {
-      navigate(settingsRouteHref(props.install ? { category: props.category, plugin: props.plugin, install: true, ...(props.installFrom ? { from: props.installFrom } : {}) } : { category: props.category, plugin: props.plugin, ...(props.mcp ? { mcp: props.mcp } : {}) }, DEFAULT_CATEGORY, ws, searchParam(), showAddedParam()), { replace: true });
-    }
+    if (ws === null || (workspaceParam() !== null && props.category !== null)) return;
+    const base = { category: props.category, page: props.page, plugin: props.plugin };
+    const route = props.install ? { ...base, install: true as const, ...(props.installFrom ? { from: props.installFrom } : {}) } : { ...base, ...(props.mcp ? { mcp: props.mcp } : {}) };
+    navigate(`${settingsRouteHref(route, DEFAULT_PAGE, ws, searchParam(), showAddedParam())}${window.location.hash}`, { replace: true });
   });
   return (
     <Switch>
@@ -60,7 +63,7 @@ export function SettingsView(props: { category: string | null; plugin: string | 
             page={{
               label: sv("title"),
               icon: () => <GearIcon />,
-              render: (snapshot) => <SettingsPage category={props.category} plugin={props.plugin} install={props.install} installFrom={props.installFrom} mcp={props.mcp} snapshot={snapshot} />,
+              render: (snapshot) => <SettingsPage category={props.category} page={props.page} plugin={props.plugin} install={props.install} installFrom={props.installFrom} mcp={props.mcp} snapshot={snapshot} />,
             }}
           />
         )}
@@ -90,107 +93,91 @@ function installable(from: SourcePlugin): boolean {
   return remoteOn() || isOnThisComputer(sourcesState.sources.find((s) => s.id === from.source)?.kind);
 }
 
-function SettingsPage(props: { category: string | null; plugin: string | null; install: boolean; installFrom: SourcePlugin | null; mcp: McpPage | null; snapshot: WorkspaceSnapshot }) {
+function SettingsPage(props: Place & { snapshot: WorkspaceSnapshot }) {
   const slug = () => props.snapshot.workspace.slug;
-  const current = () => categoryOf(props.category);
-  // "Plugins in <workspace>": one entry per plugin added here (wiki: Plugin manifest, "The form").
+  // `/settings` alone is Workspace › Folder, until the address says so.
+  const pageId = () => (props.category === null ? DEFAULT_PAGE : pageIdOf(props.category, props.page));
+  const current = () => SETTINGS_PAGES.find((p) => p.id === pageId());
+  // A plugin's settings page, `/settings/plugins/<plugin>` (wiki: Plugin manifest, "The form").
+  const pluginPage = () => (props.category === "plugins" && props.page === null ? props.plugin : null);
+  /** The category the side list opens: the page's, or the address's when it names no page the tree has. */
+  const category = () => {
+    const id = pageId();
+    if (id !== null) return categoryOfPage(id);
+    return props.category !== null && isCategory(props.category) ? props.category : null;
+  };
+  const marketplace = () => pageId() === MARKETPLACE_PAGE;
+  /** A page under the Marketplace or MCP servers, which draws its own crumbs. */
+  const under = () => pluginPage() === null && (props.plugin !== null || props.install || props.mcp !== null);
+  const place = (): NavPlace => ({ category: category(), page: pluginPage() === null ? pageId() : null, plugin: pluginPage(), under: under() });
   const plugins = usePlugins(slug);
-  const added = () => pluginList(plugins().data).filter((p) => p.added !== null);
-  const pluginPage = () => (props.category === "plugins" ? props.plugin : null);
+  /** The category the page is in, above its title, when the side list shows the page under it. */
+  const crumb = () => {
+    const c = category();
+    if (c === null || under()) return null;
+    const added = pluginList(plugins().data).filter((p) => p.added !== null).length;
+    return subCount(c, mcpServersOn(), added) > 1 ? settingsCategory(c).label : null;
+  };
   // `#<anchor>` in the address: that part of the page, once drawn, is brought into view and ringed
   // (state/settingsAnchor.ts). Again when the page or the fragment changes.
-  createEffect(on([fragment, () => props.category, () => props.plugin, slug], ([f]) => {
+  createEffect(on([fragment, () => props.category, () => props.page, () => props.plugin, slug], ([f]) => {
     const selector = anchorSelector(f);
     // After the page's own first scroll (a store page starts at its top).
     if (selector !== null) requestAnimationFrame(() => { ring(selector, SETTINGS_ROOT); });
   }));
   return (
-    <main class={PAGE} id="settings" data-settings-category={current()?.id ?? props.category ?? ""}>
+    <main class={PAGE} id="settings" data-settings-category={category() ?? props.category ?? ""} data-settings-at={pageId() ?? ""}>
       <div class={LAYOUT_SIDE}>
-        <nav class={SIDENAV} aria-label={sv("title")}>
-          <For each={GROUPS}>
-            {(group) => (
-              <>
-                <span class={SIDENAV_LABEL}>{group}</span>
-                <For each={SETTINGS_CATEGORIES.filter((c) => c.group === group)}>
-                  {(c) => (
-                    <a
-                      class={SIDENAV_LINK}
-                      href={settingsHref(c.id, slug())}
-                      // A store page is under Marketplace: its entry stays marked, as the section.
-                      aria-current={ariaCurrent(current()?.id === c.id, props.plugin !== null || props.mcp !== null)}
-                      data-category={c.id}
-                      onClick={(e) => { followLink(e, settingsHref(c.id, slug())); }}
-                    >
-                      <Glyph name={c.icon} /> {c.label}
-                      <Show when={c.id === "marketplace" && pluginUpdates.offers.length > 0}>
-                        <span class={NAV_COUNT} title={uxCount("nav.count", pluginUpdates.offers.length)} data-part="update-count">
-                          <span aria-hidden="true">{pluginUpdates.offers.length}</span>
-                          <span class="sr-only">{uxCount("nav.count", pluginUpdates.offers.length)}</span>
-                        </span>
-                      </Show>
-                    </a>
-                  )}
-                </For>
-              </>
-            )}
-          </For>
-          <Show when={added().length > 0}>
-            <span class={SIDENAV_LABEL}>{st("nav.plugins", { workspace: props.snapshot.workspace.name })}</span>
-            <For each={added()}>
-              {(p) => (
-                <a
-                  class={SIDENAV_LINK}
-                  href={pluginSettingsHref(p.id, slug())}
-                  aria-current={pluginPage() === p.id ? "page" : undefined}
-                  data-plugin-settings-link={p.id}
-                  onClick={(e) => { followLink(e, pluginSettingsHref(p.id, slug())); }}
-                >
-                  <Glyph name="plug" /> {p.name}
-                </a>
-              )}
-            </For>
+        <SettingsNav place={place()} snapshot={props.snapshot} />
+        <div class={SETTINGS_COL}>
+          <Show when={crumb()}>
+            {(c) => <p class={PAGE_CRUMB} data-part="settings-crumb">{sv("crumb", { category: c() })}</p>}
           </Show>
-        </nav>
-        <Show when={pluginPage() === null} fallback={<Show when={pluginPage()} keyed>{(plugin) => <PluginSettingsPage plugin={plugin} snapshot={props.snapshot} />}</Show>}>
-          <Show
-            when={current()}
+          <Switch
             fallback={
               <div class={NOTICE_BAD} role="alert" data-view-error="settings-category">
-                {sv("noPage", { category: props.category ?? "" })}{" "}
-                <a
-                  href={settingsHref(DEFAULT_CATEGORY, slug())}
-                  onClick={(e) => { followLink(e, settingsHref(DEFAULT_CATEGORY, slug())); }}
-                >
+                {sv("noPage", { page: [props.category, props.page].filter((s) => s !== null).join("/") })}{" "}
+                <a href={settingsHref(DEFAULT_PAGE, slug())} onClick={(e) => { followLink(e, settingsHref(DEFAULT_PAGE, slug())); }}>
                   {sv("toDefault")}
                 </a>
               </div>
             }
           >
-            {(c) => (
-              <Switch fallback={<Dynamic component={c().page} snapshot={props.snapshot} />}>
-                {/* Installing from a network source needs Remote marketplace (Settings › Experimental): off, the line saying so; an offline export installs either way. */}
-                <Match when={c().id === "marketplace" && props.install && props.installFrom !== null && !installable(props.installFrom)}>
-                  <div class={SETTINGS_MAIN} data-settings-page="install-from-source">
-                    <ExperimentalNote text={xp("off.remote")} workspace={slug()} flag="remoteMarketplace" />
-                  </div>
-                </Match>
-                <Match when={c().id === "marketplace" && props.install ? props.installFrom : null}>
-                  {(from) => <SourceInstallPage from={from()} snapshot={props.snapshot} />}
-                </Match>
-                <Match when={c().id === "marketplace" && props.install}>
-                  <InstallPage snapshot={props.snapshot} />
-                </Match>
-                <Match when={c().id === "mcp"}>
-                  <McpServers page={props.mcp} snapshot={props.snapshot} />
-                </Match>
-                <Match when={c().id === "marketplace" ? props.plugin : null} keyed>
-                  {(plugin) => <StorePage plugin={plugin} snapshot={props.snapshot} />}
-                </Match>
-              </Switch>
-            )}
-          </Show>
-        </Show>
+            <Match when={pluginPage()} keyed>
+              {(plugin) => <PluginSettingsPage plugin={plugin} snapshot={props.snapshot} />}
+            </Match>
+            {/* Installing from a network source needs Remote marketplace (Experimental › Features): off, the line saying so; an offline export installs either way. */}
+            <Match when={marketplace() && props.install && props.installFrom !== null && !installable(props.installFrom)}>
+              <div class={SETTINGS_MAIN} data-settings-page="install-from-source">
+                <ExperimentalNote text={xp("off.remote")} workspace={slug()} flag="remoteMarketplace" />
+              </div>
+            </Match>
+            <Match when={marketplace() && props.install ? props.installFrom : null}>
+              {(from) => <SourceInstallPage from={from()} snapshot={props.snapshot} />}
+            </Match>
+            <Match when={marketplace() && props.install}>
+              <InstallPage snapshot={props.snapshot} />
+            </Match>
+            <Match when={marketplace() ? props.plugin : null} keyed>
+              {(plugin) => <StorePage plugin={plugin} snapshot={props.snapshot} />}
+            </Match>
+            {/* MCP servers is behind its flag (Experimental › Features), off until read: nothing is asked of the server meanwhile. */}
+            <Match when={pageId() === MCP_PAGE && experimental.load.status === "loading"}>
+              <output class={LOADING_LINE}>{xp("list.loading")}</output>
+            </Match>
+            <Match when={pageId() === MCP_PAGE && !mcpServersOn()}>
+              <div class={SETTINGS_MAIN} data-settings-page="mcp-off">
+                <ExperimentalNote text={xp("off.mcpServers")} workspace={slug()} flag="mcpServers" />
+              </div>
+            </Match>
+            <Match when={pageId() === MCP_PAGE}>
+              <McpServers page={props.mcp} snapshot={props.snapshot} />
+            </Match>
+            <Match when={current()}>
+              {(c) => <Dynamic component={c().page} snapshot={props.snapshot} />}
+            </Match>
+          </Switch>
+        </div>
       </div>
     </main>
   );

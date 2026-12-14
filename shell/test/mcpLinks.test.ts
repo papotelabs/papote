@@ -13,7 +13,7 @@ import {
   EMPTY_FIELDS, costTokens, draftOf, editNeedsSecret, fieldOfInvalid, fieldsOf, invalidFieldOf, firstLine, hostOf, localKindOf, markOf,
   mcpRefusalOf, needsYou, statusTone, suggestId,
 } from "../src/state/mcpLinkRules";
-import { mcpHref, parseRoute, settingsRouteHref } from "../src/state/routes";
+import { mcpHref, parseRoute, redirectTarget, settingsRouteHref } from "../src/state/routes";
 
 const tool = (name: string, over: Partial<LinkTool> = {}): LinkTool => ({
   serverName: name, name, title: null, description: "Does a thing.\nMore.", inputSchema: { type: "object" },
@@ -27,25 +27,39 @@ const link = (over: Partial<McpLinkView> = {}): McpLinkView => ({
 const failure = (code: number, message: string, data?: unknown) => new RpcFailure({ code, message, data });
 
 describe("the MCP servers' addresses", () => {
+  const at = { name: "settings", category: "experimental", page: "mcp-servers", plugin: null };
+
   it("reads the list, the add form and a link's page", () => {
-    expect(parseRoute("/settings/mcp")).toEqual({ name: "settings", category: "mcp", plugin: null });
-    expect(parseRoute("/settings/mcp/add")).toEqual({ name: "settings", category: "mcp", plugin: null, mcp: { page: "add" } });
-    expect(parseRoute("/settings/mcp/linear")).toEqual({ name: "settings", category: "mcp", plugin: null, mcp: { page: "link", link: "linear" } });
+    expect(parseRoute("/settings/experimental/mcp-servers")).toEqual(at);
+    expect(parseRoute("/settings/experimental/mcp-servers/add")).toEqual({ ...at, mcp: { page: "add" } });
+    expect(parseRoute("/settings/experimental/mcp-servers/linear")).toEqual({ ...at, mcp: { page: "link", link: "linear" } });
   });
 
   it("refuses what is not a link id, and a deeper path", () => {
-    expect(parseRoute("/settings/mcp/Linear").name).toBe("not-found");
-    expect(parseRoute("/settings/mcp/9lives").name).toBe("not-found");
-    expect(parseRoute("/settings/mcp/a%2Fb").name).toBe("not-found");
-    expect(parseRoute("/settings/mcp/linear/tools").name).toBe("not-found");
+    expect(parseRoute("/settings/experimental/mcp-servers/Linear").name).toBe("not-found");
+    expect(parseRoute("/settings/experimental/mcp-servers/9lives").name).toBe("not-found");
+    expect(parseRoute("/settings/experimental/mcp-servers/a%2Fb").name).toBe("not-found");
+    expect(parseRoute("/settings/experimental/mcp-servers/linear/tools").name).toBe("not-found");
+    // Only MCP servers has pages under it.
+    expect(parseRoute("/settings/experimental/features/add").name).toBe("not-found");
   });
 
   it("writes each with ?ws and reads it back", () => {
-    expect(mcpHref(null, "dev")).toBe("/settings/mcp?ws=dev");
-    expect(mcpHref({ page: "add" }, "dev")).toBe("/settings/mcp/add?ws=dev");
-    expect(mcpHref({ page: "link", link: "acme-docs" })).toBe("/settings/mcp/acme-docs");
-    expect(settingsRouteHref({ category: "mcp", plugin: null, mcp: { page: "link", link: "x" } }, "this-workspace", "dev")).toBe("/settings/mcp/x?ws=dev");
+    expect(mcpHref(null, "dev")).toBe("/settings/experimental/mcp-servers?ws=dev");
+    expect(mcpHref({ page: "add" }, "dev")).toBe("/settings/experimental/mcp-servers/add?ws=dev");
+    expect(mcpHref({ page: "link", link: "acme-docs" })).toBe("/settings/experimental/mcp-servers/acme-docs");
+    expect(settingsRouteHref({ category: "experimental", page: "mcp-servers", plugin: null, mcp: { page: "link", link: "x" } }, "workspace/folder", "dev")).toBe("/settings/experimental/mcp-servers/x?ws=dev");
     expect(parseRoute(mcpHref({ page: "link", link: "acme-docs" }))).toMatchObject({ mcp: { page: "link", link: "acme-docs" } });
+  });
+
+  it("leads the earlier addresses to the new ones, their query and fragment kept", () => {
+    expect(parseRoute("/settings/mcp")).toEqual({ name: "redirect", to: "/settings/experimental/mcp-servers", keep: true, moved: "mcp" });
+    expect(parseRoute("/settings/mcp/add")).toEqual({ name: "redirect", to: "/settings/experimental/mcp-servers/add", keep: true });
+    const link = parseRoute("/settings/mcp/linear");
+    expect(link).toEqual({ name: "redirect", to: "/settings/experimental/mcp-servers/linear", keep: true });
+    expect(link.name === "redirect" ? redirectTarget(link, "?ws=dev", "#mcp-edit") : null).toBe("/settings/experimental/mcp-servers/linear?ws=dev#mcp-edit");
+    expect(parseRoute("/settings/mcp/Linear").name).toBe("not-found");
+    expect(parseRoute("/settings/mcp/linear/tools").name).toBe("not-found");
   });
 });
 

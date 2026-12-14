@@ -177,8 +177,6 @@ export const KIND_ROWS: Record<NotificationKind, { name: string; detail: string;
 };
 
 const SETTINGS = {
-  "page.title": "Notifications",
-  "page.badge": "every workspace",
   "page.badgeTip": "Applies to this Papote, every workspace",
   "page.intro": "What reaches you when an agent writes, a conversation needs you, a turn finishes or a plugin has news. Everything also goes to the bell.",
   "dnd.title": "Do not disturb",
@@ -200,7 +198,7 @@ const SETTINGS = {
   "kinds.sound": "Sound",
   "kinds.desktop": "Desktop",
   "kinds.play": "Play {sound}",
-  "kinds.foot": "Each one is also a bell entry, always: the bell is the record. Nothing is raised for the conversation you have open on screen; its entry is marked read at once.",
+  "kinds.foot": "Each one is also a bell entry, always: the bell is the record. Nothing is raised for the conversation you have open while Papote is in front; its entry is marked read at once. With Papote behind another app, it reaches you like any other.",
   "desk.granted": "Desktop notifications are allowed.",
   "desk.default": "Papote needs your permission to show desktop notifications.",
   "desk.allow": "Allow desktop notifications",

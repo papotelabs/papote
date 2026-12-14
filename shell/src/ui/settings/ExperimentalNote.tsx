@@ -15,9 +15,9 @@ export function ExperimentalNote(props: {
   /** The workspace whose frame Settings keeps (`?ws`). */
   workspace: string | null;
   /** Which flag hides the part: `data-experimental-off`, for tests and links. */
-  flag: "remoteMarketplace" | "updates";
+  flag: "remoteMarketplace" | "updates" | "mcpServers";
 }) {
-  const href = () => settingsHref("experimental", props.workspace);
+  const href = () => settingsHref("experimental/features", props.workspace);
   const parts = () => aroundLink(props.text);
   return (
     <p class={XP_OFF} data-experimental-off={props.flag}>

@@ -109,7 +109,7 @@ describe("the turn-failed card", () => {
   it("links to the provider's settings on an authentication failure", () => {
     const host = mount(card("turn-failed", { reason: "authentication", provider: "p", model: "m", message: "401" }));
     const link = host.querySelector<HTMLAnchorElement>("[data-authentication] a[data-link=providers]");
-    expect(link?.getAttribute("href")).toContain("/settings/providers");
+    expect(link?.getAttribute("href")).toContain("/settings/agents/providers");
   });
 
   it("names the conversation's agent, not the Assistant", () => {

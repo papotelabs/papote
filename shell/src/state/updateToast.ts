@@ -2,7 +2,7 @@
 // available" once plugin updates join it. Its one action is Update now: it opens the Update all
 // confirmation of Settings › Marketplace, Papote's update listed first when on offer (state/
 // updateRun.ts installs it last, once). Without the plugins' news, Papote's update alone downloads,
-// installs once no turn is working (updates.updateNow) and opens Settings › General. Papote's
+// installs once no turn is working (updates.updateNow) and opens Settings › Papote › Updates. Papote's
 // own item exists inside the desktop app only: in a browser the update store stays empty and no
 // Tauri module is loaded (state/updateClient.ts). Closing the toast leaves the gear's dot: only
 // Later hides it.
@@ -14,7 +14,7 @@ import { digestText, watchItems, watchUpdateDigest, type UpdateItem, type Update
 import { updatesOn } from "./experimental";
 import { updates } from "./updateClient";
 import { framedWorkspace, navigate } from "./router";
-import { settingsHref } from "./routes";
+import { marketplaceHref, settingsHref } from "./routes";
 import { TOAST_MAX_MS } from "./toastList";
 import { toasts } from "./toasts";
 import { ux } from "./pluginUpdateStrings";
@@ -48,7 +48,7 @@ let started = false;
 export function startUpdateToasts(plugins?: PluginNewsSource): void {
   if (started || (!updates.state.desktop && plugins === undefined)) return;
   started = true;
-  const toMarketplace = () => { navigate(settingsHref("marketplace", framedWorkspace())); };
+  const toMarketplace = () => { navigate(marketplaceHref(framedWorkspace())); };
   // Papote's own item only while Updates is on (Settings › Experimental); the plugins' news is
   // empty while plugin updates are off (pluginUpdates.ts holds no offer then).
   const papote: UpdateSource = {
@@ -59,7 +59,7 @@ export function startUpdateToasts(plugins?: PluginNewsSource): void {
     papote,
     (items) => {
       const papote = items.some((i) => i.plugin === undefined);
-      const toGeneral = () => { navigate(settingsHref("general", framedWorkspace())); };
+      const toGeneral = () => { navigate(settingsHref("papote/updates", framedWorkspace())); };
       // With the plugins' news wired (`openUpdateAll`), Update now opens the Update all
       // confirmation of Settings › Marketplace, Papote's own update listed first when on offer,
       // alone ("Update Papote?") when it is the only one: Papote is installed by that run only.

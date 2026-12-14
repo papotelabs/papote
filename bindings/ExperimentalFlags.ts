@@ -18,4 +18,8 @@ updates: boolean,
 /**
  * [`ExperimentalFlag::ExperimentalPlugins`]. Optional in TypeScript, absent reading as off.
  */
-experimentalPlugins?: boolean, };
+experimentalPlugins?: boolean, 
+/**
+ * [`ExperimentalFlag::McpServers`]. Optional in TypeScript, absent reading as off.
+ */
+mcpServers?: boolean, };
