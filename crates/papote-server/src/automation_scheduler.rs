@@ -392,6 +392,13 @@ impl RunStarter for Scheduler {
     async fn run_facts(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Option<RunFacts> {
         Some(self.ports.facts.facts(ws, plugin).await)
     }
+
+    /// Under the book's lock, so a look going on writes its schedule before, never after.
+    async fn revoked(&self, at: &AutomationRef) {
+        let mut book = self.book.lock().await;
+        book.unsaved.remove(at);
+        book.seen.remove(at);
+    }
 }
 
 #[cfg(test)]

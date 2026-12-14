@@ -375,6 +375,7 @@ impl Automations {
     /// called, and one recorded before is going, where the stopper finds it.
     async fn remove(&self, at: &AutomationRef) -> Result<(), AutomationError> {
         let runs = self.store.revoke_automation(at).await?;
+        self.starter().revoked(at).await;
         self.stopper().stop_run(at).await;
         if !runs.is_empty() {
             self.forget_runs(&runs).await;

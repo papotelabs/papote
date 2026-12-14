@@ -223,6 +223,24 @@ async fn a_skip_the_store_could_not_write_is_never_run_later() {
 }
 
 #[tokio::test]
+async fn a_schedule_the_store_could_not_write_is_forgotten_with_its_revoke() {
+    let world = World::new();
+    let papote = world.start();
+    papote.sync(&[every("a", 1)]).await;
+    // Approved, its first due time not written.
+    world.flaky.fail(Op::Schedule, 1);
+    papote.approve("a").await;
+    assert_eq!(world.schedule("a").await.next_due, None);
+    // Turned off, then approved again (the same definition) half an hour later, before any
+    // tick: it counts from the new approval, not the one turned off.
+    papote.automations.revoke(&world.at("a")).await.unwrap();
+    world.pass(HOUR / 2);
+    papote.approve("a").await;
+    let next = Timestamp(world.now().0 + HOUR);
+    assert_eq!(world.schedule("a").await.next_due, Some(next));
+}
+
+#[tokio::test]
 async fn a_run_counts_its_next_due_time_only_under_the_approval_that_launched_it() {
     let world = World::new();
     let papote = world.start();

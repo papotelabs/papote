@@ -210,6 +210,14 @@ pub trait RunStarter: Send + Sync {
         let _ = (ws, plugin);
     }
 
+    /// The store dropped the approval, runs and schedule of `at` (a revoke, a key no longer
+    /// listed): the scheduler forgets what it kept of its schedule, a schedule it could not
+    /// write included, so an approval given again, even of the same definition, starts from
+    /// then. The default does nothing.
+    async fn revoked(&self, at: &AutomationRef) {
+        let _ = at;
+    }
+
     /// What is known of where the automations of `plugin` in `ws` would run, for the states'
     /// `blocked`. The default knows nothing: only the agent is then judged, by the service.
     async fn run_facts(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Option<RunFacts> {
