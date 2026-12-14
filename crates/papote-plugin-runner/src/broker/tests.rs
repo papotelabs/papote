@@ -43,6 +43,47 @@ pub fn broker_in(
     (broker, captured)
 }
 
+/// A broker (its secret `token` declared) whose core answers every `secret.read` with `value`,
+/// as the host does for a secret the person set. The requests it answers are among the
+/// captured lines, with the reports.
+pub fn broker_with_secret(value: &'static str) -> (Arc<Broker>, crate::state::Captured) {
+    use papote_core::plugin::secrets::SECRET_READ;
+    use serde_json::{Value, json};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let (b, captured) = broker(vec![]);
+    let (mut to_runner, from_core) = tokio::io::duplex(1 << 16);
+    let passed_on = b.core.route(BufReader::new(from_core).lines(), |_| {});
+    let asked = captured.clone();
+    tokio::spawn(async move {
+        // Kept, so the router does not end for want of a reader.
+        let _passed_on = passed_on;
+        let mut answered = 0;
+        loop {
+            let reads: Vec<Value> = asked
+                .lines()
+                .iter()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter(|message| message["method"] == SECRET_READ)
+                .collect();
+            for read in reads.iter().skip(answered) {
+                let answer =
+                    json!({ "jsonrpc": "2.0", "id": read["id"], "result": { "value": value } });
+                if to_runner
+                    .write_all(format!("{answer}\n").as_bytes())
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
+            answered = reads.len();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    });
+    (b, captured)
+}
+
 /// Makes `link` a junction to `target`, as the person may (`mklink /J` needs no privilege).
 #[cfg(windows)]
 pub(crate) async fn link_to(link: &Path, target: &Path) {
@@ -128,6 +169,29 @@ async fn references_to_undeclared_or_foreign_secrets_are_refused_and_reported() 
         .map(|l| l.contains(r#""notGranted":true"#))
         .collect();
     assert_eq!(not_granted, [false, true, true]);
+}
+
+#[tokio::test]
+async fn a_declared_secret_is_resolved_and_its_value_is_in_no_report() {
+    const VALUE: &str = "s3cret-value";
+    let (b, captured) = broker_with_secret(VALUE);
+    assert_eq!(b.resolve("secret:demo/token").await, Ok(VALUE.to_owned()));
+    // A scheme word is the request's to split off ([`crate::network`]): here it is no reference.
+    let plain = "Bearer secret:demo/token";
+    assert_eq!(b.resolve(plain).await, Ok(plain.to_owned()));
+    let lines = captured.lines();
+    assert!(lines.iter().all(|l| !l.contains(VALUE)), "{lines:?}");
+    let reports: Vec<&String> = lines
+        .iter()
+        .filter(|l| l.contains(r#""method":"activity""#))
+        .collect();
+    assert_eq!(reports.len(), 1, "{lines:?}");
+    assert!(
+        reports[0].contains(r#""interface":"secrets""#)
+            && reports[0].contains(r#""outcome":"allowed""#),
+        "{}",
+        reports[0]
+    );
 }
 
 #[tokio::test]

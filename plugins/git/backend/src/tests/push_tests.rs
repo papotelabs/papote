@@ -37,30 +37,32 @@ fn changes_notices(p: &mut Rig) -> usize {
 
 /// One push or fetch run: its arguments and whether it carried the token's reference.
 #[derive(Debug, Clone)]
-struct Seen {
-    args: Vec<String>,
-    token: bool,
+pub(super) struct Seen {
+    pub(super) args: Vec<String>,
+    pub(super) token: bool,
 }
 
-type Runs = Rc<RefCell<Vec<Seen>>>;
+pub(super) type Runs = Rc<RefCell<Vec<Seen>>>;
 
-/// A host that runs git natively and keeps each push and fetch run. With `redirect`, those runs
+/// A host that runs git natively and keeps each push, fetch and ls-remote run. With `redirect`, those runs
 /// get, right before their command, `-c url.<bare>.insteadOf=<GITHUB>` and, unless `strict`,
 /// `-c protocol.file.allow=always`: they come after the plugin's own options and win, so github.com
 /// is the bare folder. With `refuse_token`, a run that carries the token is refused as the runner
-/// refuses it when no secret is set.
-struct Github {
+/// refuses it when no secret is set. `extra` options go with the redirect's (another
+/// `insteadOf`, so that a second push URL reaches a folder of its own).
+pub(super) struct Github {
     inner: NativeHost,
     redirect: Option<String>,
     strict: bool,
     refuse_token: bool,
     runs: Runs,
+    pub(super) extra: Vec<String>,
 }
 
 impl Host for Github {
     fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
         let refs: Vec<&str> = run.args.iter().map(String::as_str).collect();
-        let at = refs.iter().position(|a| *a == "push" || *a == "fetch");
+        let at = refs.iter().position(|a| matches!(*a, "push" | "fetch" | "ls-remote"));
         let Some(at) = at else { return self.inner.git(run) };
         let token = run.env.iter().any(|(k, v)| k == TOKEN_ENV && v == TOKEN_REF);
         self.runs.borrow_mut().push(Seen { args: run.args.to_vec(), token });
@@ -73,6 +75,7 @@ impl Host for Github {
             if !self.strict {
                 extra.extend(["-c".to_owned(), "protocol.file.allow=always".to_owned()]);
             }
+            extra.extend(self.extra.iter().cloned());
             args.splice(at..at, extra);
         }
         self.inner.git(&Run { args: &args, cwd: run.cwd, env: run.env, stdin: run.stdin, timeout_ms: run.timeout_ms })
@@ -109,11 +112,16 @@ pub(super) fn bare(lab: &TempDir) -> std::path::PathBuf {
     lab.path().join("bare.git")
 }
 
-fn host(lab: &TempDir, refuse_token: bool, strict: bool) -> (Rig, Runs) {
+/// The host that takes [`GITHUB`] to the lab's bare folder, and the runs it keeps.
+pub(super) fn redirected(lab: &TempDir, refuse_token: bool, strict: bool) -> (Github, Runs) {
     let runs = Runs::default();
     let path = bare(lab).display().to_string().replace('\\', "/");
     let inner = NativeHost::new(lab);
-    let host = Github { inner, redirect: Some(path), strict, refuse_token, runs: runs.clone() };
+    (Github { inner, redirect: Some(path), strict, refuse_token, runs: runs.clone(), extra: Vec::new() }, runs)
+}
+
+fn host(lab: &TempDir, refuse_token: bool, strict: bool) -> (Rig, Runs) {
+    let (host, runs) = redirected(lab, refuse_token, strict);
     (Server::new(GitPlugin::new(Box::new(host))), runs)
 }
 
@@ -258,7 +266,7 @@ fn a_push_to_a_local_folder_is_refused_and_its_hooks_never_run() {
     let ws = lab.ws();
     sh(&ws, &["remote", "add", "origin", "../target.git"]);
     let runs = Runs::default();
-    let host = Github { inner: NativeHost::new(&lab), redirect: None, strict: false, refuse_token: false, runs: runs.clone() };
+    let host = Github { inner: NativeHost::new(&lab), redirect: None, strict: false, refuse_token: false, runs: runs.clone(), extra: Vec::new() };
     let mut p = Server::new(GitPlugin::new(Box::new(host)));
     let answer = handler(&mut p, "push", json!({ "setUpstream": true })).unwrap();
     let message = refused(&answer, "not-https");

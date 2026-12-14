@@ -15,7 +15,8 @@ publish.workspace = true
 [features]
 # `version_of` and `Hasher`: a content's version as a short SHA-256 (adds sha2).
 version = ["dep:sha2"]
-# `http::Get`: a GET over `wasi:http` (no dependency: `wasip2` is already the component's).
+# `http::Get` and `http::Post`: a request over `wasi:http` (no dependency: `wasip2` is already
+# the component's).
 http = []
 
 [dependencies]

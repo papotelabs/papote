@@ -2,7 +2,8 @@
 //! the writes of G2, `stage`, `unstage`, `commit` and `push` (`edit.rs`). The manifest sizes the
 //! writes (`medium`, `push` `large`), and the conversation's approval level decides whether a call
 //! asks the person on a card first (wiki: Plugin manifest › tools). `finish`, which asks the
-//! person itself and waits, is in `finish_tool.rs`; the plugin runs it apart. `git.status` for people,
+//! person itself and waits, is in `finish_tool.rs`; the plugin runs it apart. `create_pull_request`
+//! (`large` too), which pushes when it must and then asks GitHub, is in `pull_request.rs`. `git.status` for people,
 //! `git__status` on the wire; wiki: Git plugin › The agent's tools. Schemas are objects with
 //! `additionalProperties: false`, the arguments read with the SDK's [`Args`] (the writes' with the
 //! parsers `edit.rs` shares with the handlers); a refusal is the tool's result with `isError`, its
@@ -19,10 +20,12 @@ use crate::git::{Git, Repo};
 use crate::history::{self, LogArgs};
 use crate::limits::{Limits, Whitespace};
 use crate::paths::{repo_path, revision};
+use crate::pull_request;
 use crate::status;
 
-pub const NAMES: [&str; 10] = ["status", "diff", "log", "show", "blame", "stage", "unstage", "commit", "push", finish_tool::NAME];
-/// The tools that change the repository.
+pub const NAMES: [&str; 11] = ["status", "diff", "log", "show", "blame", "stage", "unstage", "commit", "push", pull_request::NAME, finish_tool::NAME];
+/// The tools that change the repository. `create_pull_request` changes it only when it pushes,
+/// which it says itself (`Git::pushed`).
 pub const WRITES: [&str; 4] = ["stage", "unstage", "commit", "push"];
 
 fn object(properties: Value, required: &[&str]) -> Value {
@@ -134,6 +137,7 @@ pub fn tools() -> Value {
                 "setUpstream": { "type": "boolean", "description": "Make the remote branch the branch's upstream (git push -u); needed for a branch that has none; default false." },
             }), &[]),
         },
+        pull_request::schema(),
         finish_tool::schema(),
     ])
 }
@@ -149,6 +153,7 @@ fn allowed(name: &str) -> Option<&'static [&'static str]> {
         "stage" | "unstage" => &edit::TARGET_KEYS,
         "commit" => &edit::COMMIT_KEYS,
         "push" => &edit::PUSH_KEYS,
+        pull_request::NAME => &pull_request::KEYS,
         finish_tool::NAME => &finish_tool::KEYS,
         _ => return None,
     })
@@ -193,7 +198,7 @@ pub fn check(name: &str, arguments: &Value) -> Result<(), String> {
 }
 
 /// Runs a tool whose arguments [`check`] accepted. `conversation` is the id of the conversation
-/// whose agent calls it, for `commit`'s trailer.
+/// whose agent calls it, for `commit`'s trailer and a pull request's body.
 pub fn call(git: &mut Git, repo: &Repo, limits: &Limits, name: &str, arguments: &Value, conversation: Option<&str>) -> Result<Value, String> {
     let args = Args::new(arguments);
     match name {
@@ -207,6 +212,10 @@ pub fn call(git: &mut Git, repo: &Repo, limits: &Limits, name: &str, arguments: 
             let push = edit::push_of(&args)?;
             git.set_timeout(edit::PUSH_TOOL_MS);
             written(edit::push(git, repo, &push))
+        }
+        pull_request::NAME => {
+            let pull = pull_request::PullArgs { conversation, ..pull_request::args_of(&args)? };
+            written(pull_request::create(git, repo, &pull))
         }
         "status" => status::tool(git, repo, limits),
         "diff" => {

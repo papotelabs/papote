@@ -2,47 +2,104 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::broker::tests::broker;
+use crate::broker::tests::{broker, broker_with_secret};
 use crate::state::Captured;
 use http_body_util::Empty;
 use papote_core::plugin::sandbox::NetworkEntry;
+use std::collections::VecDeque;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-/// A server on loopback that answers one request with `hello` and hands back the head it read.
-async fn server() -> (u16, tokio::sync::oneshot::Receiver<String>) {
+/// A server on loopback that answers one request with `hello` and hands back what it read: the
+/// head, and the body its `content-length` announces.
+pub(super) async fn server() -> (u16, tokio::sync::oneshot::Receiver<String>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (tx, rx) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
         let (mut s, _) = listener.accept().await.unwrap();
-        let mut head = Vec::new();
+        let mut request = Vec::new();
         let mut buf = [0u8; 1024];
-        while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        while !whole(&request) {
             let n = s.read(&mut buf).await.unwrap();
             if n == 0 {
                 break;
             }
-            head.extend_from_slice(&buf[..n]);
+            request.extend_from_slice(&buf[..n]);
         }
         s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello")
             .await
             .unwrap();
-        let _ = tx.send(String::from_utf8_lossy(&head).into_owned());
+        let _ = tx.send(String::from_utf8_lossy(&request).into_owned());
     });
     (port, rx)
 }
 
-fn granted(port: u16) -> (Arc<Broker>, Captured) {
-    let (b, captured) = broker(vec![]);
-    b.set_network(vec![NetworkEntry {
+/// Whether `request` holds its head and the body its `content-length` announces (none: no body).
+fn whole(request: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(request);
+    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+        return false;
+    };
+    let length = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    body.len() >= length
+}
+
+fn entry(port: u16) -> NetworkEntry {
+    NetworkEntry {
         scheme: NetworkScheme::Http,
         host: "localhost".into(),
         port,
         except: Vec::new(),
-    }]);
+    }
+}
+
+fn granted(port: u16) -> (Arc<Broker>, Captured) {
+    let (b, captured) = broker(vec![]);
+    b.set_network(vec![entry(port)]);
     (b, captured)
+}
+
+/// The `activity` reports among the captured lines.
+pub(super) fn reports(captured: &Captured) -> Vec<String> {
+    let mut lines = captured.lines();
+    lines.retain(|l| l.contains(r#""method":"activity""#));
+    lines
+}
+
+/// A request body as the component's reaches the runner: frames, their size not known ahead.
+struct Streamed(VecDeque<Bytes>);
+
+impl Body for Streamed {
+    type Data = Bytes;
+    type Error = ErrorCode;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, ErrorCode>>> {
+        Poll::Ready(self.0.pop_front().map(|data| Ok(Frame::data(data))))
+    }
+}
+
+/// A POST of `body`, frame by frame, with its length as the SDK sends it.
+fn post(url: &str, headers: &[(&str, &str)], body: &[&str]) -> hyper::Request<HyperOutgoingBody> {
+    let length: usize = body.iter().map(|frame| frame.len()).sum();
+    let mut builder = hyper::Request::post(url).header("content-length", length);
+    for (name, value) in headers {
+        builder = builder.header(*name, *value);
+    }
+    let frames = body
+        .iter()
+        .map(|frame| Bytes::copy_from_slice(frame.as_bytes()))
+        .collect();
+    builder.body(Streamed(frames).boxed()).unwrap()
 }
 
 /// A refusal's text, or a panic naming what came instead.
@@ -93,7 +150,7 @@ async fn a_wildcard_entry_admits_hosts_under_its_domain_and_refuses_lookalikes()
     );
 }
 
-fn config() -> OutgoingRequestConfig {
+pub(super) fn config() -> OutgoingRequestConfig {
     OutgoingRequestConfig {
         use_tls: false,
         connect_timeout: Duration::from_secs(10),
@@ -102,7 +159,7 @@ fn config() -> OutgoingRequestConfig {
     }
 }
 
-fn get(url: &str, header: Option<&str>) -> hyper::Request<HyperOutgoingBody> {
+pub(super) fn get(url: &str, header: Option<&str>) -> hyper::Request<HyperOutgoingBody> {
     let mut builder = hyper::Request::get(url);
     if let Some(value) = header {
         builder = builder.header("authorization", value);
@@ -144,6 +201,118 @@ async fn a_granted_request_goes_to_the_checked_address_and_is_counted() {
     );
 }
 
+/// A POST goes out as the component built it: its method, its headers and its body, framed by
+/// the `content-length` it gave rather than in chunks.
+#[tokio::test]
+async fn a_post_goes_out_with_its_method_and_its_body() {
+    let (port, request) = server().await;
+    let (b, captured) = granted(port);
+    let url = format!("http://localhost:{port}/repos/acme/app/pulls");
+    let body = [r#"{"title":"Fix","#, r#""base":"main"}"#];
+    let headers = [("content-type", "application/json")];
+    let response = send_checked(&b, post(&url, &headers, &body), config())
+        .await
+        .unwrap();
+    assert_eq!(response.resp.status(), 200);
+    drop(response);
+    let request = request.await.unwrap();
+    assert!(
+        request.starts_with("POST /repos/acme/app/pulls HTTP/1.1\r\n"),
+        "{request}"
+    );
+    assert!(
+        request.contains("content-type: application/json\r\n"),
+        "{request}"
+    );
+    assert!(request.contains("content-length: 29\r\n"), "{request}");
+    assert!(!request.contains("transfer-encoding"), "{request}");
+    assert!(
+        request.ends_with("\r\n\r\n{\"title\":\"Fix\",\"base\":\"main\"}"),
+        "{request}"
+    );
+    let lines = reports(&captured);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains(r#""outcome":"allowed""#), "{}", lines[0]);
+}
+
+/// `Bearer secret:<plugin>/<id>`: the word stays, the reference becomes the value, and the value
+/// is in no report. A word that is no known scheme leaves the value as written, nothing read.
+#[tokio::test]
+async fn a_secret_after_a_scheme_word_is_resolved_and_shown_nowhere() {
+    const VALUE: &str = "s3cret-value";
+    let (port, request) = server().await;
+    let (b, captured) = broker_with_secret(VALUE);
+    b.set_network(vec![entry(port)]);
+    let url = format!("http://localhost:{port}/repos/acme/app/pulls");
+    let headers = [
+        ("authorization", "Bearer secret:demo/token"),
+        ("x-api-key", "secret:demo/token"),
+        ("x-other", "Digest secret:demo/token"),
+    ];
+    let response = send_checked(&b, post(&url, &headers, &["{}"]), config())
+        .await
+        .unwrap();
+    assert_eq!(response.resp.status(), 200);
+    drop(response);
+    let request = request.await.unwrap();
+    assert!(
+        request.contains(&format!("authorization: Bearer {VALUE}\r\n")),
+        "{request}"
+    );
+    assert!(
+        request.contains(&format!("x-api-key: {VALUE}\r\n")),
+        "{request}"
+    );
+    assert!(
+        request.contains("x-other: Digest secret:demo/token\r\n"),
+        "{request}"
+    );
+    let all = captured.lines();
+    assert!(all.iter().all(|l| !l.contains(VALUE)), "{all:?}");
+    // Two reads of the secret, then the request.
+    let lines = reports(&captured);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    let read = lines
+        .iter()
+        .filter(|l| l.contains(r#""interface":"secrets""#))
+        .count();
+    assert_eq!(read, 2, "{lines:?}");
+    assert!(
+        lines.iter().all(|l| l.contains(r#""outcome":"allowed""#)),
+        "{lines:?}"
+    );
+}
+
+/// A secret with a line break in it would end the header: the request fails before anything is
+/// sent, and neither the error nor the report holds the value.
+#[tokio::test]
+async fn a_secret_that_cannot_be_a_header_fails_the_request_without_showing_it() {
+    let (b, captured) = broker_with_secret("s3cret\r\nx-injected: 1");
+    b.set_network(vec![entry(9)]);
+    let request = get("http://localhost:9/", Some("Bearer secret:demo/token"));
+    let sent = send_checked(&b, request, config())
+        .await
+        .map(|r| r.resp.status());
+    assert!(
+        matches!(sent, Err(ErrorCode::HttpRequestHeaderSize(None))),
+        "{sent:?}"
+    );
+    let all = captured.lines();
+    assert!(
+        all.iter()
+            .all(|l| !l.contains("s3cret") && !l.contains("x-injected")),
+        "{all:?}"
+    );
+    let lines = reports(&captured);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(
+        lines[1].contains(r#""outcome":"failed""#)
+            && lines[1].contains("a secret is not a valid header value"),
+        "{}",
+        lines[1]
+    );
+}
+
 #[tokio::test]
 async fn a_request_not_granted_is_refused_readably() {
     let (b, captured) = granted(9);
@@ -152,6 +321,8 @@ async fn a_request_not_granted_is_refused_readably() {
         ("http://example.org/", None),
         ("http://localhost:9/", Some("secret:other/token")),
         ("http://localhost:9/", Some("secret:demo/undeclared")),
+        ("http://localhost:9/", Some("Bearer secret:other/token")),
+        ("http://localhost:9/", Some("Bearer secret:demo/a/b")),
     ];
     for (url, header) in cases {
         let refused = send_checked(&b, get(url, header), config()).await;
@@ -173,14 +344,14 @@ async fn a_request_not_granted_is_refused_readably() {
             .is_err()
     );
     let lines = captured.lines();
-    // One line per refusal: the two secrets are reported as secrets refused, not again as
+    // One line per refusal: the four secrets are reported as secrets refused, not again as
     // requests refused.
-    assert_eq!(lines.len(), 5, "{lines:?}");
+    assert_eq!(lines.len(), 7, "{lines:?}");
     let secrets = lines
         .iter()
         .filter(|l| l.contains(r#""interface":"secrets""#))
         .count();
-    assert_eq!(secrets, 2, "{lines:?}");
+    assert_eq!(secrets, 4, "{lines:?}");
     assert!(
         lines.iter().all(|l| l.contains(r#""outcome":"refused""#)),
         "{lines:?}"

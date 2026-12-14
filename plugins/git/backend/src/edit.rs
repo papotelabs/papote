@@ -71,7 +71,7 @@ pub fn commit_of<'a>(args: &Args<'a>) -> Result<CommitArgs<'a>, String> {
 /// Reads a `push` call's arguments ([`PUSH_KEYS`] only).
 pub fn push_of<'a>(args: &Args<'a>) -> Result<PushArgs<'a>, String> {
     args.only(&PUSH_KEYS)?;
-    Ok(PushArgs { remote: args.opt_string("remote")?, branch: args.opt_string("branch")?, set_upstream: args.flag("setUpstream")? })
+    Ok(PushArgs { remote: args.opt_string("remote")?, branch: args.opt_string("branch")?, set_upstream: args.flag("setUpstream")?, bound: None })
 }
 
 /// Reads the `paths` and `all` arguments: exactly one of the two is given. Err is a bad call.
@@ -309,10 +309,23 @@ pub struct PushArgs<'a> {
     pub remote: Option<&'a str>,
     pub branch: Option<&'a str>,
     pub set_upstream: bool,
+    /// Where a caller that checked the target first (`pull_request.rs`) has the push go; None
+    /// for `git.push`, which reads it from the branch's config.
+    pub bound: Option<Bound<'a>>,
+}
+
+/// A push's target as its caller checked it: the remote's branch, and the push URLs it read. The
+/// push goes to that branch, and is refused when the URLs are no longer those, so a config
+/// changed in between cannot send it elsewhere.
+#[derive(Clone, Copy)]
+pub struct Bound<'a> {
+    /// `refs/heads/<name>` on the remote.
+    pub to: &'a str,
+    pub urls: &'a [String],
 }
 
 /// The branch HEAD is on; None when detached.
-fn current_branch(git: &mut Git) -> Result<Option<String>, Value> {
+pub(crate) fn current_branch(git: &mut Git) -> Result<Option<String>, Value> {
     crate::worktree::current_branch(git).map_err(crate::finish::failed)
 }
 
@@ -323,7 +336,7 @@ pub(crate) fn config_value(git: &mut Git, key: &str) -> Result<Option<String>, V
 }
 
 /// The remote and the branch `branch` tracks, from its config.
-fn upstream_of(git: &mut Git, branch: &str) -> Result<Option<(String, String)>, Value> {
+pub(crate) fn upstream_of(git: &mut Git, branch: &str) -> Result<Option<(String, String)>, Value> {
     let remote = config_value(git, &format!("branch.{branch}.remote"))?;
     let merge = config_value(git, &format!("branch.{branch}.merge"))?;
     Ok(match (remote, merge) {
@@ -382,8 +395,19 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
     if let Some(answer) = network::push_refusal(&urls, &remote) {
         return Ok(answer);
     }
+    if let Some(bound) = args.bound
+        && bound.urls != urls.as_slice()
+    {
+        let mut answer =
+            refusal("remote-changed", format!("the push URLs of {remote} changed while the call ran: nothing was pushed. Check the remote, then try again"));
+        answer["remote"] = json!(remote);
+        return Ok(answer);
+    }
     let was_tracked = tracked.is_some();
-    let destination = tracked.map_or_else(|| format!("refs/heads/{branch}"), |(_, merge)| merge);
+    let destination = match args.bound {
+        Some(bound) => bound.to.to_owned(),
+        None => tracked.map_or_else(|| format!("refs/heads/{branch}"), |(_, merge)| merge),
+    };
     let refspec = format!("refs/heads/{branch}:{destination}");
     // `followTags` is cleared and the refspec has no `+`: a config that forces or adds refs does
     // not. Submodules are never pushed: their remotes are not checked.
@@ -400,6 +424,13 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
     if output.exit_code != Some(0) {
         let mut answer = network::failed("push", &output, &remote);
         answer["branch"] = json!(branch);
+        // With several push URLs, one may take the push before another fails: still a failure,
+        // but the remote changed, which the caller must know to read the branches again.
+        if updated_a_ref(&String::from_utf8_lossy(&output.stdout)) {
+            let message = answer["message"].as_str().unwrap_or_default();
+            answer["message"] = json!(format!("{message}. Some push URLs of {remote} took {branch} before that: the remote may have it in part"));
+            answer["partlyPushed"] = json!(true);
+        }
         return Ok(answer);
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -416,4 +447,11 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
         "upstream": tracks.then(|| format!("{remote}/{name}")),
         "upstreamSet": args.set_upstream,
     }))
+}
+
+/// Whether `git push --porcelain`'s output says a ref was changed on a remote: a line
+/// `<flag>\t<from>:<to>\t…` whose flag is a fast-forward (` `), a forced update (`+`), a deletion
+/// (`-`) or a new ref (`*`); `=` (up to date) and `!` (rejected) change nothing.
+fn updated_a_ref(stdout: &str) -> bool {
+    stdout.lines().filter(|line| line.contains('\t')).filter_map(|line| line.chars().next()).any(|flag| matches!(flag, ' ' | '+' | '-' | '*'))
 }
