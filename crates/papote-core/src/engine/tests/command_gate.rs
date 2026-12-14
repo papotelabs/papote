@@ -28,6 +28,7 @@ fn gate_answer(c: &Cmd, choice: ConfirmChoice, reason: Option<&str>) {
         reason: reason.map(str::to_owned),
         typed: None,
         pick: None,
+        options: None,
     };
     let run = block_on(c.w.engine.answer_card(&card.id, &answer))
         .unwrap()

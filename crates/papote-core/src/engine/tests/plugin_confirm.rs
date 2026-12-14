@@ -13,7 +13,7 @@ use crate::engine::EngineError;
 use crate::fakes::block_on;
 use crate::ids::RunId;
 use crate::plugin::confirm_ask::{
-    ConfirmAskAnswer, ConfirmAskDecision, ConfirmAskParams, PluginConfirmAsk,
+    CANCELLED, ConfirmAskAnswer, ConfirmAskDecision, ConfirmAskParams, PluginConfirmAsk,
 };
 use crate::plugin::mcp::ToolOutcome;
 use crate::plugin::names::PluginId;
@@ -80,6 +80,7 @@ fn confirm(choice: ConfirmChoice, reason: Option<&str>, typed: Option<&str>) -> 
         reason: reason.map(str::to_owned),
         typed: typed.map(str::to_owned),
         pick: None,
+        options: None,
     }
 }
 
@@ -90,6 +91,7 @@ fn pick(id: Option<&str>) -> CardAnswer {
         reason: None,
         typed: None,
         pick: id.map(str::to_owned),
+        options: None,
     }
 }
 
@@ -310,6 +312,111 @@ fn nobody_is_asked_without_a_call_under_way() {
         params: ConfirmAskParams::parse(&deploy()).unwrap(),
     };
     assert!(w.engine.confirm_desk().ask(ask).is_err());
+}
+
+fn finish() -> Value {
+    json!({ "action": "Finish the worktree", "details": "3 commits ahead of `main`.",
+        "choices": [
+            { "id": "push", "title": "End and push to a branch", "icon": "upload" },
+            { "id": "discard", "title": "End and discard", "danger": true },
+        ] })
+}
+
+/// **Confirm** pressing `pick` with the dialog's `options`.
+fn pick_with(pick: Option<&str>, options: Value) -> CardAnswer {
+    CardAnswer::Confirmation {
+        choice: ConfirmChoice::Confirm,
+        reason: None,
+        typed: None,
+        pick: pick.map(str::to_owned),
+        options: Some(options),
+    }
+}
+
+#[test]
+fn a_card_with_choices_takes_a_pick_it_lists_with_the_dialogs_options() {
+    let (w, answers) = asking_world(finish(), ApprovalMode::ImportantOnly);
+    let given = vec![
+        pick(None),
+        pick(Some("merge")),
+        confirm(ConfirmChoice::AlwaysAllow, None, None),
+        pick_with(Some("push"), json!({ "remote": 3 })),
+        pick_with(Some("push"), json!({ "remote": "origin" })),
+    ];
+    let (run, _, results) = send_answering(&w, &answers, given);
+    assert_eq!(results.len(), 5);
+    for refused in &results[..4] {
+        assert!(
+            matches!(refused, Err(EngineError::Invalid(_))),
+            "{refused:?}"
+        );
+    }
+    assert!(results[4].is_ok(), "{:?}", results[4]);
+    let got = answers.lock().unwrap().clone();
+    assert_eq!(
+        serde_json::to_value(&got).unwrap(),
+        json!([{ "decision": "confirmed", "choice": "push", "options": { "remote": "origin" } }])
+    );
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    let card = &plugin_cards(&w)[0];
+    let CardBody::Confirmation(data) = &card.body else {
+        unreachable!()
+    };
+    let ids: Vec<&str> = data.choices.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["push", "discard"]);
+    assert!(data.choices[1].danger);
+    assert_eq!(card.status, Some(CardStatus::Answered));
+    assert!(matches!(&card.outcome,
+        Some(CardOutcome::Confirmation(o)) if o.pick.as_deref() == Some("push")));
+}
+
+#[test]
+fn cancel_on_a_card_with_choices_answers_the_reason() {
+    let (w, answers) = asking_world(finish(), ApprovalMode::ImportantOnly);
+    let mut cancel = confirm(ConfirmChoice::Decline, Some(CANCELLED), None);
+    if let CardAnswer::Confirmation { pick, .. } = &mut cancel {
+        // Ignored on Cancel.
+        *pick = Some("push".into());
+    }
+    let (_, _, results) = send_answering(&w, &answers, vec![cancel]);
+    assert!(results.iter().all(Result::is_ok), "{results:?}");
+    assert_eq!(
+        *answers.lock().unwrap(),
+        [ConfirmAskAnswer::declined(CANCELLED)]
+    );
+    let card = &plugin_cards(&w)[0];
+    assert_eq!(card.status, Some(CardStatus::Declined));
+    assert!(matches!(&card.outcome, Some(CardOutcome::Confirmation(o)) if o.pick.is_none()));
+}
+
+#[test]
+fn a_pick_or_options_on_a_card_without_choices_are_refused() {
+    let (w, answers) = asking_world(deploy(), ApprovalMode::ImportantOnly);
+    let mut options_alone = confirm(ConfirmChoice::Confirm, None, None);
+    if let CardAnswer::Confirmation { options, .. } = &mut options_alone {
+        *options = Some(json!({ "remote": "origin" }));
+    }
+    let given = vec![
+        pick(Some("push")),
+        options_alone,
+        confirm(ConfirmChoice::Confirm, None, None),
+    ];
+    let (_, _, results) = send_answering(&w, &answers, given);
+    assert!(
+        matches!(results[0], Err(EngineError::Invalid(_))),
+        "{results:?}"
+    );
+    assert!(
+        matches!(results[1], Err(EngineError::Invalid(_))),
+        "{results:?}"
+    );
+    assert!(results[2].is_ok(), "{results:?}");
+    assert_eq!(answers.lock().unwrap()[0], {
+        let mut a = ConfirmAskAnswer::declined("x");
+        a.decision = ConfirmAskDecision::Confirmed;
+        a.reason = None;
+        a
+    });
 }
 
 #[allow(dead_code)]

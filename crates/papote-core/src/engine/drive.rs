@@ -395,7 +395,7 @@ impl Engine {
             run.sync_choice();
             return self.complete_nested(run).await;
         }
-        run.conv.state = if close_requested(run) {
+        run.conv.state = if self.ends_through_card(run) || close_requested(run) {
             ConversationState::Ended
         } else {
             ConversationState::YourTurn

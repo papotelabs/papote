@@ -209,9 +209,10 @@ pub struct ConversationEndParams {
     pub options: Option<serde_json::Value>,
     /// The pending `confirmation` card of this conversation, raised by the plugin that made
     /// the folder with a choice `action`, whose end dialog this is. With it the conversation
-    /// may be working: the card is answered `{ decision: "confirmed", choice: action, result }`
-    /// once the plugin's `end` succeeded, and the conversation ends once the turn has stopped,
-    /// which this call waits for. A failed `end` leaves the card pending.
+    /// may be working, and the plugin's `end` is not called: the card is answered
+    /// `{ decision: "confirmed", choice: action, options }`, the plugin's waiting tool does the
+    /// action itself, and the conversation ends (its saved folder cleared) when that turn
+    /// completes with the tool's result not an error. The call returns at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub card: Option<CardId>,
@@ -224,6 +225,7 @@ pub struct ConversationEndParams {
 #[ts(export)]
 pub struct ConversationEndResult {
     /// The conversation, `ended`; without `workingFolder` when the plugin removed the folder.
+    /// With `card`: as it is now, not yet ended (it ends when its turn completes).
     pub conversation: Conversation,
     /// The plugin's words, for a toast.
     #[serde(default, skip_serializing_if = "Option::is_none")]

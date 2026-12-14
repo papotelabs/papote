@@ -9,6 +9,7 @@ import type { Conversation } from "./Conversation";
 export type ConversationEndResult = { 
 /**
  * The conversation, `ended`; without `workingFolder` when the plugin removed the folder.
+ * With `card`: as it is now, not yet ended (it ends when its turn completes).
  */
 conversation: Conversation, 
 /**

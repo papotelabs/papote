@@ -13,8 +13,10 @@
 //! - **Choices.** A plugin may list 2 to 4 `choices` (`{ id, title, icon?, danger? }`): the card
 //!   draws one button each in place of **Confirm**, and **Cancel** for **Decline**. A choice
 //!   naming an end action of the plugin's working folder opens the end dialog, whose
-//!   `conversation.end` answers the card once the action is done (`engine/end.rs`).
-//! - **The answer** is the person's: `{ decision: "confirmed" | "declined", choice?, result?,
+//!   `conversation.end` answers the card with the pick and the dialog's options; the plugin's
+//!   waiting tool then does the action itself, and the conversation ends when that turn
+//!   completes (`engine/end.rs`).
+//! - **The answer** is the person's: `{ decision: "confirmed" | "declined", choice?, options?,
 //!   reason? }` ([`ConfirmAskAnswer`]). A card with `typeToConfirm` takes **Confirm** only with
 //!   exactly that text typed. A Stop, or the call ending first, answers `declined` with the
 //!   reason [`STOPPED`]; a cancelled end dialog, with [`CANCELLED`].
@@ -32,7 +34,7 @@ use crate::confirm::{
 };
 use crate::ids::{ConversationId, WorkspaceSlug};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// The prefix of the `confirm.*` requests a plugin sends the core.
 pub const CONFIRM_PREFIX: &str = "confirm.";
@@ -216,7 +218,10 @@ fn check_choices(choices: &[PluginChoice]) -> Result<Vec<PluginChoice>, ConfirmR
             )));
         }
         if checked.iter().any(|c| c.id == choice.id) {
-            return Err(invalid(format!("choice id {:?} is listed twice", choice.id)));
+            return Err(invalid(format!(
+                "choice id {:?} is listed twice",
+                choice.id
+            )));
         }
         let title = one_line("a choice's title", &choice.title, CHOICE_TITLE_MAX)?;
         if let Some(icon) = &choice.icon
@@ -287,7 +292,7 @@ pub enum ConfirmAskDecision {
     Declined,
 }
 
-/// The answer to a [`CONFIRM_ASK`]: `{ decision, choice?, result?, reason? }`.
+/// The answer to a [`CONFIRM_ASK`]: `{ decision, choice?, options?, reason? }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfirmAskAnswer {
@@ -296,10 +301,11 @@ pub struct ConfirmAskAnswer {
     /// Confirmed on a card with `choices`: the `id` of the choice picked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<String>,
-    /// Confirmed through `conversation.end` with the card: what the end action did, one line
-    /// (the filler's `message`, else the choice's title).
+    /// With `choice`, when the person picked it through a dialog (the end dialog of an end
+    /// action): the dialog's values by option id, strings or booleans, checked as
+    /// `conversation.end` checks them. Absent when none were sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<String>,
+    pub options: Option<Map<String, Value>>,
     /// The person's reason for a decline ([`CANCELLED`] for a cancelled end dialog), or
     /// [`STOPPED`] when nobody answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -312,24 +318,24 @@ impl ConfirmAskAnswer {
         Self {
             decision: ConfirmAskDecision::Declined,
             choice: None,
-            result: None,
+            options: None,
             reason: Some(reason.to_owned()),
         }
     }
 
-    /// The answer the card's `outcome` gives.
-    pub fn of(outcome: &ConfirmationOutcome) -> Self {
+    /// The answer the card's `outcome` gives, with the dialog's `options` on a confirm.
+    pub fn of(outcome: &ConfirmationOutcome, options: Option<Map<String, Value>>) -> Self {
         match outcome.decision {
             ConfirmDecision::Confirmed | ConfirmDecision::AlwaysAllowed => Self {
                 decision: ConfirmAskDecision::Confirmed,
                 choice: outcome.pick.clone(),
-                result: outcome.result.clone(),
+                options,
                 reason: None,
             },
             ConfirmDecision::Declined => Self {
                 decision: ConfirmAskDecision::Declined,
                 choice: None,
-                result: None,
+                options: None,
                 reason: outcome.reason.clone(),
             },
         }

@@ -153,6 +153,7 @@ fn a_nested_run_keeps_its_callers_level_not_the_one_of_its_own_default() {
         reason: None,
         typed: None,
         pick: None,
+        options: None,
     };
     let resumed = block_on(w.engine.answer_card(&first.id, &answer))
         .unwrap()

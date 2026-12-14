@@ -42,6 +42,9 @@ pub(super) struct Permits {
     /// The plugins' own `confirm.ask`s held on a card, by the card ([`super::plugin_confirm`]):
     /// the person's answer to the card is the plugin's.
     pub(super) confirms: HashMap<CardId, super::plugin_confirm::HeldAsk>,
+    /// The conversations to end when a turn completes, marked by `conversation.end` with a
+    /// plugin's card ([`super::end`]).
+    pub(super) ends: HashMap<ConversationId, super::end::EndMark>,
 }
 
 /// One target lent to `plugin` in `workspace`, with where a program was found.

@@ -140,7 +140,7 @@ fn confirmed() -> ConfirmAskAnswer {
     ConfirmAskAnswer {
         decision: ConfirmAskDecision::Confirmed,
         choice: None,
-        result: None,
+        options: None,
         reason: None,
     }
 }
@@ -281,7 +281,10 @@ async fn choices_reach_the_card_and_the_pick_reaches_the_plugin() {
         ] });
     let picked = ConfirmAskAnswer {
         choice: Some("push".into()),
-        result: Some("Pushed to origin/papote/fix-runner, worktree removed".into()),
+        options: Some(serde_json::Map::from_iter([(
+            "remote".to_owned(),
+            json!("origin"),
+        )])),
         ..confirmed()
     };
     let cancelled = ConfirmAskAnswer::declined(CANCELLED);
@@ -289,7 +292,7 @@ async fn choices_reach_the_card_and_the_pick_reaches_the_plugin() {
         (
             picked,
             json!({ "decision": "confirmed", "choice": "push",
-                "result": "Pushed to origin/papote/fix-runner, worktree removed" }),
+                "options": { "remote": "origin" } }),
         ),
         (
             cancelled,

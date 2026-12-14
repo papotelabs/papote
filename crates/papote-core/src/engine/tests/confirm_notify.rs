@@ -61,6 +61,7 @@ fn answer(choice: ConfirmChoice, reason: Option<&str>) -> CardAnswer {
         reason: reason.map(str::to_owned),
         typed: None,
         pick: None,
+        options: None,
     }
 }
 

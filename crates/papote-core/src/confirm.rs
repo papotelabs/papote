@@ -28,9 +28,6 @@ pub const DETAILS_MAX: usize = 24_000;
 /// Most characters of the person's reason for a decline.
 pub const REASON_MAX: usize = 1_000;
 
-/// Most characters of a confirmation outcome's `result`.
-pub const RESULT_MAX: usize = 300;
-
 /// Why the go-ahead is asked: the three cases of the wiki's Agent–user interaction › Approval,
 /// and a plugin gate's fourth, `changes-workspace` (Plugin manifest › Marking tools).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -221,22 +218,15 @@ pub struct ConfirmationOutcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pick: Option<String>,
-    /// What came of the pick, one line of at most [`RESULT_MAX`] characters, which the settled
-    /// card shows ("Pushed to origin/papote/fix-runner, worktree removed"): set when the core
-    /// did the pick itself (`conversation.end` with the card). Absent otherwise.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub result: Option<String>,
 }
 
 impl ConfirmationOutcome {
-    /// `decision` with `reason`, no pick and no result.
+    /// `decision` with `reason`, no pick.
     pub fn of(decision: ConfirmDecision, reason: Option<String>) -> Self {
         Self {
             decision,
             reason,
             pick: None,
-            result: None,
         }
     }
 }
@@ -323,9 +313,7 @@ pub fn outcome_of(
 ) -> Result<ConfirmationOutcome, String> {
     Ok(match choice {
         ConfirmChoice::Confirm => ConfirmationOutcome::of(ConfirmDecision::Confirmed, None),
-        ConfirmChoice::AlwaysAllow => {
-            ConfirmationOutcome::of(ConfirmDecision::AlwaysAllowed, None)
-        }
+        ConfirmChoice::AlwaysAllow => ConfirmationOutcome::of(ConfirmDecision::AlwaysAllowed, None),
         ConfirmChoice::Decline => {
             let reason = reason.map(str::trim).filter(|r| !r.is_empty());
             if reason.is_some_and(|r| r.chars().count() > REASON_MAX) {

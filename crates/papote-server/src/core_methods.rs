@@ -173,17 +173,24 @@ impl App {
     }
 
     /// Ends a conversation with an end action of its folder's filler: the filler first, then
-    /// the conversation, or nothing changed.
+    /// the conversation, or nothing changed. With `card`, answers that card instead and the
+    /// conversation ends when its turn completes.
     async fn end(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationEndParams = parse_params(params)?;
+        if let Some(card) = &p.card {
+            let conversation = self
+                .engine
+                .end_through_card(&p.conversation, &p.action, p.options.as_ref(), card)
+                .await?;
+            return to_json(ConversationEndResult {
+                conversation,
+                message: None,
+                warnings: Vec::new(),
+            });
+        }
         let (conversation, done) = self
             .engine
-            .end_conversation(
-                &p.conversation,
-                &p.action,
-                p.options.as_ref(),
-                p.card.as_ref(),
-            )
+            .end_conversation(&p.conversation, &p.action, p.options.as_ref())
             .await?;
         to_json(ConversationEndResult {
             conversation,

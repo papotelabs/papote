@@ -14,7 +14,7 @@ use crate::plugin::working_folder_end::END_TIMEOUT;
 use crate::store::Store;
 use serde_json::{Value, json};
 
-fn ending_manifest(id: &str) -> Manifest {
+pub(super) fn ending_manifest(id: &str) -> Manifest {
     let m = json!({ "id": id, "name": id, "version": "1.0.0", "api": 1,
         "backend": { "kind": "wasm", "component": "plugin.wasm" },
         "contribute": { "conversation.workingFolder": [{ "handler": "worktree", "end": [
@@ -26,7 +26,7 @@ fn ending_manifest(id: &str) -> Manifest {
 
 /// A conversation of `dev` whose folder `.papote/work/a` the filler `wt` made on its first
 /// turn, now on the person's turn.
-fn with_folder() -> World {
+pub(super) fn with_folder() -> World {
     let mut w = world();
     set_folder(&w);
     add_plugins(&w, &[("wt", true)]);
@@ -49,7 +49,7 @@ fn with_folder() -> World {
     w
 }
 
-fn calls_of(w: &World, method: &str) -> Vec<Value> {
+pub(super) fn calls_of(w: &World, method: &str) -> Vec<Value> {
     w.plugins
         .handler_calls()
         .into_iter()
@@ -99,7 +99,7 @@ fn an_end_that_removed_the_folder_clears_it_and_ends_the_conversation() {
         Ok(json!({ "ok": true, "removed": true, "message": "Merged into develop" })),
     );
     let before = w.sink.ops().len();
-    let (conv, done) = block_on(w.engine.end_conversation(&w.conv, "merge", None, None)).unwrap();
+    let (conv, done) = block_on(w.engine.end_conversation(&w.conv, "merge", None)).unwrap();
     assert_eq!(done.message.as_deref(), Some("Merged into develop"));
     assert_eq!(conv.state, ConversationState::Ended);
     assert_eq!(conv.working_folder, None);
@@ -145,7 +145,7 @@ fn an_end_that_kept_the_folder_ends_the_conversation_with_it() {
         "worktree.end",
         Ok(json!({ "ok": true, "removed": false })),
     );
-    let (conv, _) = block_on(w.engine.end_conversation(&w.conv, "merge", None, None)).unwrap();
+    let (conv, _) = block_on(w.engine.end_conversation(&w.conv, "merge", None)).unwrap();
     assert_eq!(conv.state, ConversationState::Ended);
     assert_eq!(
         conv.working_folder.map(|f| f.path),
@@ -168,7 +168,7 @@ fn a_refused_failed_or_timed_out_end_leaves_the_conversation_as_it_was() {
         let w = with_folder();
         let before = w.conversation();
         w.plugins.answer_method("wt", "worktree.end", answer);
-        let err = block_on(w.engine.end_conversation(&w.conv, "discard", None, None)).unwrap_err();
+        let err = block_on(w.engine.end_conversation(&w.conv, "discard", None)).unwrap_err();
         let EngineError::EndRefused(refusal) = err else {
             panic!("{reason}: {err:?}");
         };
@@ -180,14 +180,14 @@ fn a_refused_failed_or_timed_out_end_leaves_the_conversation_as_it_was() {
 #[test]
 fn only_a_conversation_on_the_person_s_turn_ends_and_only_with_a_declared_action() {
     let w = with_folder();
-    let end = |action: &str| block_on(w.engine.end_conversation(&w.conv, action, None, None));
+    let end = |action: &str| block_on(w.engine.end_conversation(&w.conv, action, None));
     let invalid = |r: Result<_, EngineError>| matches!(r, Err(EngineError::Invalid(_)));
     assert!(invalid(end("push")), "not declared");
     assert!(invalid(end("")));
     let bad_options = json!({ "how": 3 });
     let r = block_on(
         w.engine
-            .end_conversation(&w.conv, "merge", Some(&bad_options), None),
+            .end_conversation(&w.conv, "merge", Some(&bad_options)),
     );
     assert!(invalid(r));
     assert!(
@@ -235,7 +235,7 @@ fn a_conversation_waiting_on_a_card_does_not_end() {
     );
     w.send("Go.");
     assert_eq!(w.conversation().state, ConversationState::NeedsYou);
-    let r = block_on(w.engine.end_conversation(&w.conv, "merge", None, None));
+    let r = block_on(w.engine.end_conversation(&w.conv, "merge", None));
     assert!(matches!(r, Err(EngineError::Conflict(_))), "{r:?}");
 }
 
@@ -262,7 +262,7 @@ fn without_its_maker_the_folder_has_no_end_actions() {
     // The maker no longer declares end actions.
     let w = with_folder();
     add_plugins(&w, &[("wt", true)]);
-    let r = block_on(w.engine.end_conversation(&w.conv, "merge", None, None));
+    let r = block_on(w.engine.end_conversation(&w.conv, "merge", None));
     assert!(matches!(r, Err(EngineError::Invalid(_))), "{r:?}");
     assert!(calls_of(&w, "worktree.end").is_empty());
 }

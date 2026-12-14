@@ -2,6 +2,7 @@
 import type { ConfirmPlugin } from "./ConfirmPlugin";
 import type { ConfirmSource } from "./ConfirmSource";
 import type { ConfirmWhy } from "./ConfirmWhy";
+import type { PluginChoice } from "./PluginChoice";
 
 /**
  * `confirmation` data, fixed once shown.
@@ -60,4 +61,10 @@ warnings?: Array<string>,
  * From a plugin's `confirm.ask`: the text the person must type exactly before
  * **Confirm** is taken (`card.answer`'s `typed`; the server checks it). Absent when none.
  */
-typeToConfirm?: string, };
+typeToConfirm?: string, 
+/**
+ * From a plugin's `confirm.ask`: 2 to 4 choices, drawn as one button each (the first as
+ * primary) in place of **Confirm**, with **Decline** shown as **Cancel**. A **Confirm**
+ * of such a card names one (`card.answer`'s `pick`). Absent (empty) on every other card.
+ */
+choices?: Array<PluginChoice>, };

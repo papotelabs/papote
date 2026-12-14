@@ -100,7 +100,7 @@ async fn the_answer_comes_from_the_desk_and_the_call_is_held_meanwhile() {
         taken.answer(ConfirmAskAnswer {
             decision: ConfirmAskDecision::Confirmed,
             choice: None,
-            result: None,
+            options: None,
             reason: None,
         });
     };

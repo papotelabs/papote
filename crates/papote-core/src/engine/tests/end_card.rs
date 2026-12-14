@@ -1,0 +1,217 @@
+//! `conversation.end` with a plugin's pending card (`end_through_card`): the end dialog a
+//! choice of the folder maker's `confirm.ask` opened. The filler's `end` is not called (its
+//! plugin is busy in the waiting tool call); the card is answered with the pick and the
+//! dialog's options, and the conversation ends, its saved folder cleared, when the turn
+//! completes with that call's result not an error.
+
+use super::end::{calls_of, with_folder};
+use super::{World, both};
+use crate::card::{Card, CardAnswer, CardBody, CardOutcome, CardStatus};
+use crate::choice::{ApprovalMode, ChoicePatch};
+use crate::confirm::{ConfirmChoice, ConfirmSource};
+use crate::conversation::{ConversationState, TurnStatus};
+use crate::engine::EngineError;
+use crate::fakes::block_on;
+use crate::ids::{CardId, RunId};
+use crate::plugin::confirm_ask::{CANCELLED, ConfirmAskAnswer, ConfirmAskParams};
+use crate::plugin::mcp::ToolOutcome;
+use crate::provider::ToolSpec;
+use serde_json::{Value, json};
+use std::future::poll_fn;
+use std::sync::{Arc, Mutex};
+use std::task::Poll;
+
+type Answers = Arc<Mutex<Vec<ConfirmAskAnswer>>>;
+
+/// [`with_folder`], whose filler `wt` also offers `finish`: it asks the person with the
+/// choices `merge` and `keep`, then returns a result that is an error when `fails`. The agent
+/// calls it on the next turn, then says "Ended.".
+fn finishing(fails: bool) -> (World, Answers) {
+    let w = with_folder();
+    // So the first use of `finish` asks no gate card first.
+    let never = ChoicePatch {
+        approval_mode: Some(ApprovalMode::Never),
+        ..Default::default()
+    };
+    block_on(w.engine.choose(&w.conv, &never)).unwrap();
+    w.plugins.set_tools(vec![ToolSpec {
+        name: "wt__finish".into(),
+        description: "Finishes the worktree.".into(),
+        input_schema: json!({ "type": "object" }),
+    }]);
+    let params = json!({ "action": "Finish the worktree", "details": "2 commits ahead.",
+        "choices": [
+            { "id": "merge", "title": "End and merge" },
+            { "id": "keep", "title": "Keep working" },
+        ] });
+    let answers = Answers::default();
+    w.plugins.set_confirm_asking(
+        w.engine.confirm_desk(),
+        ConfirmAskParams::parse(&params).unwrap(),
+        answers.clone(),
+    );
+    w.plugins.push(Ok(ToolOutcome {
+        content: if fails { "merge conflicts" } else { "merged" }.into(),
+        is_error: fails,
+        card: None,
+        secret_store_locked: false,
+        images: Vec::new(),
+    }));
+    w.provider
+        .push_tool_call("toolu_9", "wt__finish", json!({}));
+    w.provider.push_text("Ended.");
+    (w, answers)
+}
+
+fn pending_plugin_card(w: &World) -> Option<Card> {
+    w.cards().into_iter().find(|c| {
+        c.status == Some(CardStatus::Pending)
+            && matches!(&c.body, CardBody::Confirmation(d) if d.source == ConfirmSource::Plugin)
+    })
+}
+
+/// Runs a turn; once the plugin's card shows, runs `act` with its id while the turn waits on
+/// it (the conversation's state then seen too), then lets the turn end.
+fn while_card_waits<T>(w: &World, act: impl FnOnce(&CardId) -> T) -> (RunId, T, ConversationState) {
+    let run = block_on(w.engine.send(&w.conv, "Finish it.")).unwrap();
+    let acting = async {
+        let card = poll_fn(|cx| match pending_plugin_card(w) {
+            Some(card) => Poll::Ready(card),
+            None => {
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            }
+        })
+        .await;
+        let got = act(&card.id);
+        (got, w.conversation().state)
+    };
+    let (driven, (got, seen)) = both(w.engine.drive(&run), acting);
+    driven.unwrap();
+    (run, got, seen)
+}
+
+fn end_with(w: &World, card: &CardId, action: &str, options: Value) -> Result<(), EngineError> {
+    block_on(
+        w.engine
+            .end_through_card(&w.conv, action, Some(&options), card),
+    )
+    .map(|conv| assert_ne!(conv.state, ConversationState::Ended, "not yet"))
+}
+
+#[test]
+fn the_card_is_answered_and_the_conversation_ends_when_the_turn_completes() {
+    let (w, answers) = finishing(false);
+    let (run, ended, seen) = while_card_waits(&w, |card| {
+        end_with(&w, card, "merge", json!({ "how": "squash" }))
+    });
+    ended.unwrap();
+    assert_ne!(seen, ConversationState::Ended, "the turn still ran");
+    assert_eq!(
+        serde_json::to_value(&*answers.lock().unwrap()).unwrap(),
+        json!([{ "decision": "confirmed", "choice": "merge", "options": { "how": "squash" } }])
+    );
+    assert!(
+        calls_of(&w, "worktree.end").is_empty(),
+        "the plugin's tool ends, not the core"
+    );
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    let conv = w.conversation();
+    assert_eq!(conv.state, ConversationState::Ended);
+    assert_eq!(conv.working_folder, None);
+    assert!(conv.own_working_folder, "kept, so a reopen makes a new one");
+    let card = w
+        .cards()
+        .into_iter()
+        .find(|c| c.tool_call_id.as_ref().is_some_and(|t| t.0 == "toolu_9"))
+        .unwrap();
+    assert_eq!(card.status, Some(CardStatus::Answered));
+    assert!(matches!(&card.outcome,
+        Some(CardOutcome::Confirmation(o)) if o.pick.as_deref() == Some("merge")));
+    assert!(w.engine.permits().ends.is_empty());
+
+    // Reopened, the next turn makes a new folder: the session forgot the old one.
+    block_on(w.engine.set_state(&w.conv, ConversationState::YourTurn)).unwrap();
+    w.plugins.answer_method(
+        "wt",
+        "worktree.create",
+        Ok(super::working_folder::made(".papote/work/a-2")),
+    );
+    w.provider.push_text("again");
+    w.send("More.");
+    assert_eq!(calls_of(&w, "worktree.create").len(), 2);
+}
+
+#[test]
+fn a_tool_result_that_is_an_error_does_not_end_the_conversation() {
+    let (w, answers) = finishing(true);
+    let (_, ended, _) = while_card_waits(&w, |card| end_with(&w, card, "merge", json!({})));
+    ended.unwrap();
+    assert_eq!(answers.lock().unwrap().len(), 1);
+    let conv = w.conversation();
+    assert_eq!(conv.state, ConversationState::YourTurn);
+    assert_eq!(
+        conv.working_folder.map(|f| f.path),
+        Some(".papote/work/a".into())
+    );
+    assert!(w.engine.permits().ends.is_empty());
+}
+
+#[test]
+fn a_wrong_card_action_or_options_answer_nothing_and_cancel_answers_cancelled() {
+    let (w, answers) = finishing(false);
+    let (_, results, _) = while_card_waits(&w, |card| {
+        let unknown = CardId::parse("k_01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
+        let refused = vec![
+            // The filler declares `discard`, the card does not list it.
+            end_with(&w, card, "discard", json!({})),
+            // The card lists `keep`, the filler does not declare it.
+            end_with(&w, card, "keep", json!({})),
+            end_with(&w, card, "merge", json!({ "how": 3 })),
+            end_with(&w, &unknown, "merge", json!({})),
+        ];
+        assert!(answers.lock().unwrap().is_empty(), "nothing answered");
+        assert!(w.engine.permits().ends.is_empty(), "nothing marked");
+        let cancel = CardAnswer::Confirmation {
+            choice: ConfirmChoice::Decline,
+            reason: Some(CANCELLED.into()),
+            typed: None,
+            pick: None,
+            options: None,
+        };
+        let cancelled = block_on(w.engine.answer_card(card, &cancel));
+        (refused, cancelled, end_with(&w, card, "merge", json!({})))
+    });
+    let (refused, cancelled, late) = results;
+    for r in &refused[..3] {
+        assert!(matches!(r, Err(EngineError::Invalid(_))), "{r:?}");
+    }
+    assert!(
+        matches!(refused[3], Err(EngineError::NotFound { .. })),
+        "{:?}",
+        refused[3]
+    );
+    assert_eq!(cancelled.unwrap(), None);
+    assert!(
+        matches!(late, Err(EngineError::Conflict(_))),
+        "answered: {late:?}"
+    );
+    assert_eq!(
+        *answers.lock().unwrap(),
+        [ConfirmAskAnswer::declined(CANCELLED)]
+    );
+    let conv = w.conversation();
+    assert_eq!(conv.state, ConversationState::YourTurn);
+    assert!(conv.working_folder.is_some());
+}
+
+#[test]
+fn an_ended_conversation_or_one_without_the_card_is_refused() {
+    let w = with_folder();
+    let unknown = CardId::parse("k_01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
+    let r = block_on(w.engine.end_through_card(&w.conv, "merge", None, &unknown));
+    assert!(matches!(r, Err(EngineError::NotFound { .. })), "{r:?}");
+    block_on(w.engine.set_state(&w.conv, ConversationState::Ended)).unwrap();
+    let r = block_on(w.engine.end_through_card(&w.conv, "merge", None, &unknown));
+    assert!(matches!(r, Err(EngineError::Ended)), "{r:?}");
+}

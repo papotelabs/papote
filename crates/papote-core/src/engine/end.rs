@@ -6,26 +6,34 @@
 //! so a failed action leaves the conversation as it was. `conversation.setState` to `ended`
 //! keeps the folder, as before.
 //!
-//! **Ending while a card waits** (wiki: Core slot handlers, Ending while a card waits): with
-//! `card`, a pending `confirmation` the filler's own plugin raised through `confirm.ask` with a
-//! choice naming the action, the conversation may be working, its turn waiting on that tool
-//! call. The core takes the question off the card (so neither a Stop nor another answer
-//! interrupts the end once it runs), calls `end`, answers the card `confirmed` with the pick
-//! and a one-line `result` so the tool returns, then waits for the turn to stop and ends the
-//! conversation. A failed `end` puts the question back: the card stays pending.
+//! **Ending while a card waits** ([`Engine::end_through_card`]): the filler's own plugin asked
+//! `confirm.ask` with a choice naming the action, and its tool call waits on that card. The
+//! plugin cannot serve `end` meanwhile (a wasm component handles one message at a time), so
+//! the core does not call it: it answers the card `{ confirmed, choice, options }`, the
+//! waiting tool does the action itself in the same call, and the conversation ends, its saved
+//! folder cleared, when the turn that made the call completes with that call's result not an
+//! error, as `papote.close` ends it.
 
-use super::plugin_confirm::{HeldAsk, NO_LONGER_WAITS, is_plugin_confirm};
+use super::drive::Run;
+use super::plugin_confirm::{NO_LONGER_WAITS, is_plugin_confirm};
 use super::{Engine, EngineError};
 use crate::card::{Card, CardBody, CardStatus};
-use crate::card_text::{cut, visible};
-use crate::confirm::{ConfirmDecision, ConfirmationOutcome, RESULT_MAX};
+use crate::confirm::{ConfirmDecision, ConfirmationOutcome};
 use crate::conversation::{Conversation, ConversationState, WorkingFolder};
-use crate::ids::{CardId, ConversationId, WorkspaceSlug};
+use crate::ids::{CardId, ConversationId, RunId, ToolCallId, WorkspaceSlug};
+use crate::message::{Block, Role};
 use crate::plugin::names::PluginId;
 use crate::plugin::working_folder::{Filler, check_path};
 use crate::plugin::working_folder_end::{self as end_calls, EndDone, EndPlan, check_options};
 use crate::store::ChangeSet;
-use serde_json::{Map, Value};
+use serde_json::Value;
+
+/// A conversation to end when the turn `turn` completes, if the tool call `call` (the one
+/// whose card `conversation.end` answered) returned a result that is not an error.
+pub(super) struct EndMark {
+    turn: RunId,
+    call: ToolCallId,
+}
 
 impl Engine {
     /// What ending conversation `id` with `action` would do, asked of the plugin that made its
@@ -47,44 +55,25 @@ impl Engine {
             .map_err(EngineError::Plugin)
     }
 
-    /// Ends conversation `id` with `action`: asks the filler to do the action, then, when the
-    /// filler removed the folder, clears the saved one (keeping `own_working_folder`, so a
-    /// reopen makes a new one) and forgets it for the session; sets `ended`, saves, publishes
-    /// and closes its page. Returns the conversation and what the filler said.
+    /// Ends conversation `id` with `action`: holds it for the whole call (as
+    /// [`Engine::set_state`]), asks the filler to do the action, then, when the filler removed
+    /// the folder, clears the saved one (keeping `own_working_folder`, so a reopen makes a new
+    /// one) and forgets it for the session; sets `ended`, saves, publishes and closes its page.
+    /// Returns the conversation and what the filler said.
     ///
-    /// Without `card`, holds the conversation for the whole call (as [`Engine::set_state`]).
-    /// With `card`, see the module: the call returns once the turn has stopped.
-    ///
-    /// Errors, the conversation unchanged in each: `NotFound` (the conversation, or `card`);
-    /// `Invalid` as for [`Engine::end_plan`], and for a `card` that is not a confirmation of
-    /// this conversation raised by the filler's plugin with a choice `action`; `Conflict`
-    /// without `card` unless the conversation is `your-turn` or `done`, with it when the card
-    /// was answered or its call has ended (`Ended` when the conversation has ended); `Busy`
-    /// while another action holds it, or answers the card; `EndRefused` when the filler
-    /// refused, failed or timed out.
+    /// Errors, the conversation unchanged in each: `NotFound`; `Invalid` as for
+    /// [`Engine::end_plan`]; `Conflict` unless the conversation is `your-turn` or `done`
+    /// (`Ended` when it has ended); `Busy` while another action holds it; `EndRefused` when the
+    /// filler refused, failed or timed out.
     pub async fn end_conversation(
         &self,
         id: &ConversationId,
         action: &str,
         options: Option<&Value>,
-        card: Option<&CardId>,
     ) -> Result<(Conversation, EndDone), EngineError> {
         let options = check_options(options).map_err(EngineError::Invalid)?;
-        match card {
-            None => self.end_on_their_turn(id, action, &options).await,
-            Some(card) => self.end_answering(id, action, &options, card).await,
-        }
-    }
-
-    /// [`Engine::end_conversation`] without a card.
-    async fn end_on_their_turn(
-        &self,
-        id: &ConversationId,
-        action: &str,
-        options: &Map<String, Value>,
-    ) -> Result<(Conversation, EndDone), EngineError> {
         let _hold = self.hold(id)?;
-        let conv = self.conversation(id).await?;
+        let mut conv = self.conversation(id).await?;
         match conv.state {
             ConversationState::YourTurn | ConversationState::Done => {}
             ConversationState::Ended => return Err(EngineError::Ended),
@@ -101,157 +90,12 @@ impl Engine {
         }
         let (slug, filler, folder) = self.end_filler(&conv, action).await?;
         let host = self.ports.plugins.as_ref();
-        let done = end_calls::end(host, &slug, &filler, id, &folder.path, action, options)
+        let done = end_calls::end(host, &slug, &filler, id, &folder.path, action, &options)
             .await
             .map_err(EngineError::EndRefused)?;
-        let conv = self.mark_ended(conv, done.removed).await?;
-        Ok((conv, done))
-    }
-
-    /// [`Engine::end_conversation`] with the pending card `card` the turn waits on.
-    async fn end_answering(
-        &self,
-        id: &ConversationId,
-        action: &str,
-        options: &Map<String, Value>,
-        card: &CardId,
-    ) -> Result<(Conversation, EndDone), EngineError> {
-        let conv = self.conversation(id).await?;
-        if conv.state == ConversationState::Ended {
-            return Err(EngineError::Ended);
-        }
-        let (slug, filler, folder) = self.end_filler(&conv, action).await?;
-        let answering = self.answering(card)?;
-        let (card, title) = self.end_card(id, card, &folder.plugin, action).await?;
-        let Some(taken) = self.permits().confirms.remove(&card.id) else {
-            return Err(EngineError::Conflict(NO_LONGER_WAITS.into()));
-        };
-        let host = self.ports.plugins.as_ref();
-        let done = match end_calls::end(host, &slug, &filler, id, &folder.path, action, options)
-            .await
-        {
-            Ok(done) => done,
-            Err(refusal) => {
-                self.hold_again(&card.id, taken).await;
-                return Err(EngineError::EndRefused(refusal));
-            }
-        };
-        let mut outcome = ConfirmationOutcome::of(ConfirmDecision::Confirmed, None);
-        outcome.pick = Some(action.to_owned());
-        outcome.result = Some(result_line(done.message.as_deref(), &title));
-        // Read again: a Stop meanwhile expired it; it still says what was done.
-        let card = self.card(&card.id).await?;
-        self.settle_plugin_confirm(card, outcome, taken).await?;
-        drop(answering);
-        let conv = self.end_after_turn(id, done.removed).await?;
-        Ok((conv, done))
-    }
-
-    /// `card` checked for ending `id` with `action`: a pending plugin's `confirmation` of that
-    /// conversation, raised by `plugin` (the folder's maker), listing a choice `action`. With
-    /// the title of that choice.
-    async fn end_card(
-        &self,
-        id: &ConversationId,
-        card: &CardId,
-        plugin: &str,
-        action: &str,
-    ) -> Result<(Card, String), EngineError> {
-        let card = self.card(card).await?;
-        let data = match &card.body {
-            CardBody::Confirmation(data)
-                if card.conversation_id == *id && is_plugin_confirm(&card) =>
-            {
-                data
-            }
-            _ => {
-                return Err(EngineError::Invalid(format!(
-                    "card {} is not a plugin's confirmation in conversation {id}",
-                    card.id
-                )));
-            }
-        };
-        if data.plugin.as_ref().is_none_or(|p| p.id != plugin) {
-            return Err(EngineError::Invalid(format!(
-                "card {} was not raised by {plugin}, which made the folder",
-                card.id
-            )));
-        }
-        let Some(choice) = data.choices.iter().find(|c| c.id == action) else {
-            return Err(EngineError::Invalid(format!(
-                "card {} lists no choice {action:?}",
-                card.id
-            )));
-        };
-        let title = choice.title.clone();
-        if card.status != Some(CardStatus::Pending) {
-            return Err(EngineError::Conflict(
-                "this card was already answered".into(),
-            ));
-        }
-        Ok((card, title))
-    }
-
-    /// Holds the question `taken` on card `card` again after a failed end, when the card is
-    /// still pending; otherwise (a Stop expired it meanwhile) drops it, which a plugin still
-    /// waiting reads as `declined` / `stopped`.
-    async fn hold_again(&self, card: &CardId, taken: HeldAsk) {
-        let pending = matches!(
-            self.ports.store.card(card).await,
-            Ok(Some(c)) if c.status == Some(CardStatus::Pending)
-        );
-        if pending {
-            self.permits().confirms.insert(card.clone(), taken);
-        }
-    }
-
-    /// Ends conversation `id` once its turn has stopped: waits while a loop drives it (the
-    /// tool that waited on the card goes on, then the agent's last words), stops a turn that
-    /// then waits on another card (the folder is gone), and ends it as
-    /// [`Engine::mark_ended`] does, holding it.
-    async fn end_after_turn(
-        &self,
-        id: &ConversationId,
-        removed: bool,
-    ) -> Result<Conversation, EngineError> {
-        let mut stopped = false;
-        loop {
-            let _hold = match self.hold_when_free(id, None).await {
-                Ok(hold) => hold,
-                Err(Some(signals)) => {
-                    signals.ended.wait().await;
-                    continue;
-                }
-                Err(None) => return Err(EngineError::Conflict(super::shutdown::STOPPING.into())),
-            };
-            let conv = self.conversation(id).await?;
-            let open = matches!(
-                conv.state,
-                ConversationState::Working | ConversationState::NeedsYou
-            );
-            if open && !stopped {
-                stopped = true;
-                drop(_hold);
-                match self.stop(id).await {
-                    Ok(_) | Err(EngineError::Busy) => continue,
-                    Err(e) => return Err(e),
-                }
-            }
-            return self.mark_ended(conv, removed).await;
-        }
-    }
-
-    /// Ends `conv` after its filler's `end`: clears the saved folder when the filler removed
-    /// it (and forgets it for the session), sets `ended`, saves, publishes and closes its page.
-    /// The caller holds the conversation.
-    async fn mark_ended(
-        &self,
-        mut conv: Conversation,
-        removed: bool,
-    ) -> Result<Conversation, EngineError> {
-        if removed {
+        if done.removed {
             conv.working_folder = None;
-            self.forget_folder(&conv.id);
+            self.forget_folder(id);
         }
         conv.state = ConversationState::Ended;
         conv.updated_at = self.ports.clock.now();
@@ -261,8 +105,115 @@ impl Engine {
         })
         .await?;
         self.publish_conversation(&conv);
-        self.close_page(&conv.id).await;
-        Ok(conv)
+        self.close_page(id).await;
+        Ok((conv, done))
+    }
+
+    /// Ends conversation `id` with `action` from the end dialog a choice of `card` opened:
+    /// `card` is the pending `confirmation` the plugin that made the folder raised with
+    /// `confirm.ask`, listing a choice `action`, in a top-level turn whose tool call still
+    /// waits on it. Does not call the filler (see the module) and does not hold the
+    /// conversation, whose turn runs: answers the card `{ confirmed, choice: action, options }`
+    /// and marks the conversation to end when that turn completes. Returns the conversation as
+    /// it is now.
+    ///
+    /// Errors, nothing answered in each: `NotFound` (the conversation or the card); `Invalid`
+    /// as for [`Engine::end_plan`], and for a card that is not such a card (another
+    /// conversation's, another plugin's, no choice `action`, a called agent's); `Conflict` when
+    /// the card was answered or its call has ended; `Ended`; `Busy` while it is being answered.
+    pub async fn end_through_card(
+        &self,
+        id: &ConversationId,
+        action: &str,
+        options: Option<&Value>,
+        card: &CardId,
+    ) -> Result<Conversation, EngineError> {
+        let options = check_options(options).map_err(EngineError::Invalid)?;
+        let conv = self.conversation(id).await?;
+        if conv.state == ConversationState::Ended {
+            return Err(EngineError::Ended);
+        }
+        let (_, _, folder) = self.end_filler(&conv, action).await?;
+        let _answering = self.answering(card)?;
+        let (card, call) = self.end_card(id, card, &folder.plugin, action).await?;
+        let Some(taken) = self.permits().confirms.remove(&card.id) else {
+            // Nobody waits any more (its call ended, Papote restarted): the card closes.
+            self.settle_plugin_cards(id, vec![card]).await?;
+            return Err(EngineError::Conflict(NO_LONGER_WAITS.into()));
+        };
+        let mark = EndMark {
+            turn: card.turn_id.clone(),
+            call,
+        };
+        // Marked before the plugin is told, so its call cannot complete the turn unseen.
+        self.permits().ends.insert(id.clone(), mark);
+        let mut outcome = ConfirmationOutcome::of(ConfirmDecision::Confirmed, None);
+        outcome.pick = Some(action.to_owned());
+        if let Err(e) = self
+            .settle_plugin_confirm(card, outcome, Some(options), taken)
+            .await
+        {
+            self.permits().ends.remove(id);
+            return Err(e);
+        }
+        self.conversation(id).await
+    }
+
+    /// `card` checked for ending `id` with `action`: a pending plugin's `confirmation` of that
+    /// conversation, raised by `plugin` (the folder's maker) in a top-level turn, listing a
+    /// choice `action`. With the tool call it waits in.
+    async fn end_card(
+        &self,
+        id: &ConversationId,
+        card: &CardId,
+        plugin: &str,
+        action: &str,
+    ) -> Result<(Card, ToolCallId), EngineError> {
+        let card = self.card(card).await?;
+        let invalid = |why: &str| EngineError::Invalid(format!("card {}: {why}", card.id));
+        let (CardBody::Confirmation(data), Some(call)) = (&card.body, &card.tool_call_id) else {
+            return Err(invalid("not a plugin's confirmation"));
+        };
+        if card.conversation_id != *id || !is_plugin_confirm(&card) {
+            return Err(invalid(&format!(
+                "not a plugin's confirmation in conversation {id}"
+            )));
+        }
+        if data.plugin.as_ref().is_none_or(|p| p.id != plugin) {
+            return Err(invalid(&format!(
+                "not raised by {plugin}, which made the folder"
+            )));
+        }
+        if !data.choices.iter().any(|c| c.id == action) {
+            return Err(invalid(&format!("lists no choice {action:?}")));
+        }
+        if self.turn(&card.turn_id).await?.is_nested() {
+            return Err(invalid("a called agent's card cannot end the conversation"));
+        }
+        if card.status != Some(CardStatus::Pending) {
+            return Err(EngineError::Conflict(
+                "this card was already answered".into(),
+            ));
+        }
+        let call = call.clone();
+        Ok((card, call))
+    }
+
+    /// Whether the completing turn `run` ends its conversation through a card
+    /// ([`Engine::end_through_card`]): it was marked so, and the call whose card was answered
+    /// returned a result that is not an error. Takes the mark either way. When it does, the
+    /// saved folder is cleared from `run` and forgotten for the session, as an `end` that
+    /// removed it: the plugin's tool did the end action.
+    pub(super) fn ends_through_card(&self, run: &mut Run) -> bool {
+        let Some(mark) = self.permits().ends.remove(&run.conv.id) else {
+            return false;
+        };
+        let ends = mark.turn == run.turn.id && call_succeeded(run, &mark.call);
+        if ends {
+            run.conv.working_folder = None;
+            self.forget_folder(&run.conv.id);
+        }
+        ends
     }
 
     /// The workspace, the filler and the saved folder of `conv` for `action`: the plugin that
@@ -299,11 +250,13 @@ impl Engine {
     }
 }
 
-/// The one line a card answered by an end settles to: the filler's `message`, its first line,
-/// else the choice's `title`; made visible and cut to [`RESULT_MAX`].
-fn result_line(message: Option<&str>, title: &str) -> String {
-    let first = message
-        .and_then(|m| m.lines().map(str::trim).find(|l| !l.is_empty()))
-        .unwrap_or(title);
-    cut(&visible(first), RESULT_MAX)
+/// Whether the turn `run` drives got a result for its tool call `call` that is not an error.
+fn call_succeeded(run: &Run, call: &ToolCallId) -> bool {
+    run.history
+        .iter()
+        .filter(|m| m.turn_id == run.turn.id && m.role == Role::Tool)
+        .flat_map(|m| &m.blocks)
+        .any(|b| {
+            matches!(b, Block::ToolResult { tool_call_id, is_error: false, .. } if tool_call_id == call)
+        })
 }

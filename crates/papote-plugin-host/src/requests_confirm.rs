@@ -13,9 +13,9 @@
 //! - **The clock.** The call's timeout is paused ([`Callers::hold`]) from before the question is
 //!   asked until it is answered, so the call resumes with the time it had left; the wait
 //!   itself has no cap.
-//! - **The answer** is the engine's, from the person's card: `{ decision, choice?, result?,
-//!   reason? }` (`choice` the id picked on a card with `choices`, `result` what an end action
-//!   did when the end dialog answered it); a Stop or the call ending first answers `declined` /
+//! - **The answer** is the engine's, from the person's card: `{ decision, choice?, options?,
+//!   reason? }` (`choice` the id picked on a card with `choices`, `options` the values of the
+//!   end dialog that choice opened); a Stop or the call ending first answers `declined` /
 //!   `stopped`.
 //! - **Activity.** The ask and its outcome are logged (`interface: "confirm"`): the target (or
 //!   the action) and the action, never the details.

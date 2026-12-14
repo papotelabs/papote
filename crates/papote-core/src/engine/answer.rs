@@ -103,10 +103,11 @@ impl Engine {
                     choice,
                     reason,
                     pick,
+                    options,
                     ..
                 },
             ) => {
-                if pick.is_some() {
+                if pick.is_some() || options.is_some() {
                     return Err(EngineError::Invalid(
                         "this card lists no choices to pick from".into(),
                     ));
