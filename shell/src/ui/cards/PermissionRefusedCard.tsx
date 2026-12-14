@@ -131,7 +131,7 @@ function Pending(props: Props & { name: string }) {
   };
   const grants = () => pluginGrantsHref(data().plugin, props.workspace);
   const core = () => isCoreRefusal(data().plugin);
-  const grantHref = () => `${settingsHref("this-workspace", props.workspace)}#core-grant`;
+  const grantHref = () => `${settingsHref("security/permissions", props.workspace)}#core-grant`;
   return (
     <fieldset
       ref={(el) => {

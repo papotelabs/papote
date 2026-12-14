@@ -15,15 +15,11 @@ const EN = {
   "update.live.error": "The update check failed: {message}",
   "update.live.not-configured": "{message}",
 
-  // The page (General.tsx)
-  "page.title": "General",
-  "page.scope": "every workspace",
+  // The page (General.tsx); the scope's tooltip is Updates.tsx's too
   "page.scopeTitle": "Applies to this Papote, every workspace",
-  "page.intro": "Papote itself: its version, how it updates, and how much output a log keeps.",
+  "page.intro": "Papote itself: how much output a log keeps, where new workspaces go, and how conversations get their titles.",
 
   // Appearance (Appearance.tsx)
-  "look.title": "Appearance",
-  "look.scope": "this computer",
   "look.scopeTitle": "Applies to this computer, every workspace",
   "look.intro": "How Papote looks on this computer.",
   "look.colours": "Colours",

@@ -36,7 +36,12 @@ async fn a_default_is_listed_set_published_and_applied_to_new_conversations_only
         .call("settings.agents", json!({ "workspace": "default" }))
         .await;
     let rows = listed["result"]["agents"].as_array().unwrap();
-    assert_eq!(rows.len(), 2, "Papote's own agents: {listed}");
+    assert_eq!(rows.len(), 3, "Papote's own agents: {listed}");
+    assert_eq!(
+        (&rows[2]["name"], &rows[2]["label"]),
+        (&json!("papote.settings"), &json!("Settings")),
+        "{listed}"
+    );
     assert_eq!(
         rows[0],
         json!({

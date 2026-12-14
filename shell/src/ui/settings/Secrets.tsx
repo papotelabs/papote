@@ -1,4 +1,4 @@
-// Settings › Secrets, `/settings/secrets` (mockup generic/settings-secrets.html; wiki: Secrets ›
+// Settings › Security › Secrets, `/settings/security/secrets` (mockup generic/settings-secrets.html; wiki: Secrets ›
 // As built): the store's state with Lock now or Unlock…, what unlocks it (the OS vault or a
 // master password: set, change, switch back), and the secrets kept, by plugin. For the whole
 // Papote: the snapshot only picks the frame and whose plugin pages the list leads to. Follows the
@@ -20,7 +20,9 @@ import { Button, ButtonLink, Glyph, RadioGroup } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { LOADING_LINE, NMAIN, NMETA, NOTICE_BAD } from "../look";
 import { SX_FACTS, SX_ITEM, SX_LIST, SX_REF, SX_RING, SX_STATE, SX_WARN } from "../secrets/look";
-import { BADGE_NON, CARD, NOTE_LINE, PAGE_HEAD, PAGE_TITLE, SETROW, SETTINGS_MAIN } from "./look";
+import { CARD, NOTE_LINE, SETROW, SETTINGS_MAIN } from "./look";
+import { SettingsHead } from "./SettingsHead";
+import { pageLabel } from "./settingsViewStrings";
 import { PluginLogo } from "./PluginLogo";
 import { keptSecretEntries, storeEntries } from "./settingsMenus";
 import { ChangePasswordDialog, NewPasswordForm, ToVaultDialog } from "./SecretsForms";
@@ -29,13 +31,7 @@ export function Secrets(props: { snapshot: WorkspaceSnapshot }) {
   const topic = useSecrets();
   return (
     <div class={SETTINGS_MAIN} data-settings-page="secrets">
-      <div class={PAGE_HEAD}>
-        <div class={PAGE_TITLE}>
-          <h1>{secx("page.title")}</h1>
-          <span class={BADGE_NON} title={secx("page.scopeTitle")}>{secx("page.scope")}</span>
-        </div>
-        <p>{secx("page.lede")}</p>
-      </div>
+      <SettingsHead title={pageLabel("security/secrets")} scope="all" scopeTitle={secx("page.scopeTitle")} lead={secx("page.lede")} />
       <Switch>
         <Match when={topic().status === "error"}>
           <div class={NOTICE_BAD} role="alert" data-view-error="secrets">{secx("page.failed", { message: topic().error ?? "" })}</div>

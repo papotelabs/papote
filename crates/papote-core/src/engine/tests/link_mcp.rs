@@ -24,23 +24,23 @@ use std::sync::Arc;
 
 const URL: &str = "https://mcp.acme.example/mcp";
 
-struct Linking {
-    w: World,
-    engine: Engine,
-    store: Arc<FakeLinkStore>,
-    secrets: Arc<FakeLinkSecrets>,
+pub(super) struct Linking {
+    pub w: World,
+    pub engine: Engine,
+    pub store: Arc<FakeLinkStore>,
+    pub secrets: Arc<FakeLinkSecrets>,
     /// Every client a draft gets, and the shared one: the same script.
-    client: Arc<FakeMcpClient>,
-    plugins: Arc<FakeLinkPlugins>,
+    pub client: Arc<FakeMcpClient>,
+    pub plugins: Arc<FakeLinkPlugins>,
 }
 
 fn id(text: &str) -> LinkId {
     LinkId::parse(text).unwrap()
 }
 
-/// An engine with links and the ports to make them, over fakes; the server of `acme-search`
-/// lists `search` and `delete`.
-fn linking() -> Linking {
+/// An engine with links and the ports to make them, over fakes, the MCP servers feature on;
+/// the server of `acme-search` lists `search` and `delete`.
+pub(super) fn linking() -> Linking {
     let w = world();
     let store = Arc::new(FakeLinkStore::default());
     let secrets = Arc::new(FakeLinkSecrets::default());
@@ -70,6 +70,7 @@ fn linking() -> Linking {
     ));
     let engine = w
         .restarted()
+        .with_flag_source(super::links::mcp_servers_on())
         .with_links(registry, Arc::new(|_| {}))
         .with_link_ports(ports);
     Linking {
@@ -82,7 +83,7 @@ fn linking() -> Linking {
     }
 }
 
-fn propose(extra: Value) -> Value {
+pub(super) fn propose(extra: Value) -> Value {
     let mut v = json!({ "url": URL, "name": "Acme search", "reason": "To search your notes." });
     if let (Some(v), Some(extra)) = (v.as_object_mut(), extra.as_object()) {
         v.extend(extra.clone());
@@ -92,7 +93,7 @@ fn propose(extra: Value) -> Value {
 
 impl Linking {
     /// A turn whose model calls `papote.link_mcp` with `input`, then says "Done.".
-    fn call(&self, input: Value) {
+    pub fn call(&self, input: Value) {
         self.w
             .provider
             .push_tool_call("toolu_1", "papote__link_mcp", input);
@@ -110,7 +111,7 @@ impl Linking {
         }
     }
 
-    fn answer(&self, answer: CardAnswer) -> Result<(), EngineError> {
+    pub fn answer(&self, answer: CardAnswer) -> Result<(), EngineError> {
         let card = self.w.pending_card();
         let run = block_on(self.engine.answer_card(&card.id, &answer))?;
         if let Some(run) = run {
@@ -119,7 +120,7 @@ impl Linking {
         Ok(())
     }
 
-    fn outcome(&self) -> (Option<CardStatus>, LinkMcpDecision, Option<String>) {
+    pub fn outcome(&self) -> (Option<CardStatus>, LinkMcpDecision, Option<String>) {
         // Not the last card: a link turned on may be told of in a notice line after it.
         let cards = self.w.cards();
         let card = cards
@@ -133,7 +134,7 @@ impl Linking {
         }
     }
 
-    fn tool_names(&self, request: usize) -> Vec<String> {
+    pub fn tool_names(&self, request: usize) -> Vec<String> {
         self.w.provider.requests()[request]
             .tools
             .iter()
@@ -142,7 +143,11 @@ impl Linking {
     }
 }
 
-fn link_answer(draft: Option<LinkDraft>, tools: &[&str], local_confirmed: bool) -> CardAnswer {
+pub(super) fn link_answer(
+    draft: Option<LinkDraft>,
+    tools: &[&str],
+    local_confirmed: bool,
+) -> CardAnswer {
     CardAnswer::LinkMcp {
         choice: LinkMcpChoice::Link,
         reason: None,
@@ -152,7 +157,7 @@ fn link_answer(draft: Option<LinkDraft>, tools: &[&str], local_confirmed: bool) 
     }
 }
 
-fn bearer_draft(url: &str) -> LinkDraft {
+pub(super) fn bearer_draft(url: &str) -> LinkDraft {
     LinkDraft {
         id: "acme-search".into(),
         name: "Acme search".into(),

@@ -1,9 +1,10 @@
-// Settings › Providers & models (`/settings/providers[?ws=<ws>]`; wiki: Providers, "Settings ›
-// Providers & models: the provider list and Detect"; mockup generic/providers.html, its Providers
-// card). For this computer, every workspace: the snapshot only picks the frame. The list comes from
-// `providers.list` on open and on each reconnection; Detect and Make default answer the new list,
-// after which the agent chip's options are listed again (state/providers.ts). Advanced, Add provider,
-// Who runs on what and Usage & budget are not in this build. The Tiers card is Tiers.tsx.
+// Settings › Agents & models › Providers (`/settings/agents/providers[?ws=<ws>]`; wiki: Providers,
+// "Settings › Providers & models: the provider list and Detect"; mockup generic/providers.html, its
+// Providers card). For this computer, every workspace: the snapshot only picks the frame. The list
+// comes from `providers.list` on open and on each reconnection; Detect and Make default answer the
+// new list, after which the agent chip's options are listed again (state/providers.ts). Advanced,
+// Add provider, Who runs on what and Usage & budget are not in this build. The tiers have their own
+// page, Model tiers (Tiers.tsx), which reads them when it opens.
 
 import { For, Match, Show, Switch, onCleanup } from "solid-js";
 import { loadChoices } from "../../state/choices";
@@ -15,8 +16,9 @@ import {
 import { Button, Glyph, Spinner } from "../lib";
 import { LOADING_LINE, NOTICE, NOTICE_BAD } from "../look";
 import { ProviderRow } from "./ProviderRow";
-import { Tiers } from "./Tiers";
-import { BADGE_NON, CARD, NOTE_LINE, PAGE_HEAD, PAGE_TITLE, PV_CHOICE, PV_DETECTED, PV_HEAD, PV_LIST, SETTINGS_MAIN } from "./look";
+import { CARD, NOTE_LINE, PV_CHOICE, PV_DETECTED, PV_HEAD, PV_LIST, SETTINGS_MAIN } from "./look";
+import { SettingsHead } from "./SettingsHead";
+import { pageLabel } from "./settingsViewStrings";
 
 const FORCED_NOTE_ID = "providers-forced";
 
@@ -36,19 +38,11 @@ export function Providers() {
   const detecting = () => s.busy?.kind === "detect";
   const forced = () => forcedLine(s.view?.forcedBy ?? null);
   const unavailable = () => (s.view === null ? null : unavailableDefaultLine(s.view));
-  // The providers offered and their models: the Tiers card reads again when they change.
-  const offeredKey = () => (s.view === null ? null : JSON.stringify(s.view.providers.map((p) => [p.id, p.state, p.models.map((m) => m.id)])));
   const automaticBusy = () => s.busy?.kind === "default" && s.busy.provider === null;
 
   return (
     <div class={SETTINGS_MAIN} data-settings-page="providers">
-      <div class={PAGE_HEAD}>
-        <div class={PAGE_TITLE}>
-          <h1>{pt("page.title")}</h1>
-          <span class={BADGE_NON} title={pt("page.scopeTitle")}>{pt("page.scope")}</span>
-        </div>
-        <p>{pt("page.lead")}</p>
-      </div>
+      <SettingsHead title={pageLabel("agents/providers")} scope="all" scopeTitle={pt("page.scopeTitle")} lead={pt("page.lead")} />
 
       <section class={CARD} aria-labelledby="providers-h" id="providers">
         <div class={PV_HEAD}>
@@ -133,8 +127,6 @@ export function Providers() {
         <p class={NOTE_LINE} data-providers="env"><Glyph name="info" /><span>{pt("env.note")}</span></p>
         <p class={NOTE_LINE} data-providers="unsupported"><Glyph name="info" /><span>{pt("unsupported.note")}</span></p>
       </section>
-
-      <Tiers stamp={offeredKey()} />
     </div>
   );
 }

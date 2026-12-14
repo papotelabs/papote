@@ -141,11 +141,11 @@ export function AgentPanel(props: {
           {(ws) => (
             <a
               class={L.TOOL_LINK}
-              href={settingsHref("agents", ws())}
+              href={settingsHref("agents/agent-defaults", ws())}
               data-action="agent-defaults"
-              onClick={(e) => { followLink(e, settingsHref("agents", ws())); props.onLeave(); }}
+              onClick={(e) => { followLink(e, settingsHref("agents/agent-defaults", ws())); props.onLeave(); }}
             >
-              Defaults in Settings › Agents
+              Defaults in Settings › Agent defaults
             </a>
           )}
         </Show>

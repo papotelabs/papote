@@ -43,7 +43,7 @@ export function Bell(props: { workspace: string | null }) {
     const withNeed = need() === 0 ? base : ntCount("bell.label.need", need(), { unread: base });
     return dnd() ? nt("bell.label.dnd", { label: withNeed }) : withNeed;
   };
-  const settings = () => settingsHref("notifications", props.workspace);
+  const settings = () => settingsHref("papote/notifications", props.workspace);
   const markAll = () => {
     const w = ws();
     void bell.markAllRead(w === ALL_WORKSPACES || w === NO_WORKSPACE ? null : w);

@@ -23,7 +23,9 @@ import { dndUntilNow, notificationClock } from "../../state/notifications";
 import { WorkspaceAvatar } from "../brand/Avatar";
 import { Button, Glyph, Select, Slider, SwitchControl, TextField, type Choice } from "../lib";
 import { FORM_ERROR, NMAIN, NMETA } from "../look";
-import { BADGE_NON, CARD, NOTE_LINE, PAGE_HEAD, PAGE_TITLE, SETROW, SETTINGS_MAIN } from "./look";
+import { CARD, NOTE_LINE, SETROW, SETTINGS_MAIN } from "./look";
+import { SettingsHead } from "./SettingsHead";
+import { pageLabel } from "./settingsViewStrings";
 import { NotificationAdvanced } from "./NotificationAdvanced";
 import { NotificationKinds } from "./NotificationKinds";
 import { DND_OFF, DND_ON, DND_UNTIL, LINE, SUB, VOLUME, VOLUME_OUT, WS_ITEM, WS_LIST } from "./notificationsLook";
@@ -40,13 +42,7 @@ export function Notifications() {
   const change = (fn: (p: NotificationPrefs) => void) => { setUnsaved(!updatePrefs(fn)); };
   return (
     <div class={SETTINGS_MAIN} data-settings-page="notifications">
-      <div class={PAGE_HEAD}>
-        <div class={PAGE_TITLE}>
-          <h1>{ns("page.title")}</h1>
-          <span class={BADGE_NON} title={ns("page.badgeTip")}>{ns("page.badge")}</span>
-        </div>
-        <p>{ns("page.intro")}</p>
-      </div>
+      <SettingsHead title={pageLabel("papote/notifications")} scope="all" scopeTitle={ns("page.badgeTip")} lead={ns("page.intro")} />
       <Show when={unsaved()}>
         <p class={FORM_ERROR} role="alert" data-save-error="notifications">{ns("unsaved")}</p>
       </Show>

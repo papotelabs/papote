@@ -177,8 +177,6 @@ export const KIND_ROWS: Record<NotificationKind, { name: string; detail: string;
 };
 
 const SETTINGS = {
-  "page.title": "Notifications",
-  "page.badge": "every workspace",
   "page.badgeTip": "Applies to this Papote, every workspace",
   "page.intro": "What reaches you when an agent writes, a conversation needs you, a turn finishes or a plugin has news. Everything also goes to the bell.",
   "dnd.title": "Do not disturb",

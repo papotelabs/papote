@@ -358,7 +358,7 @@ mod tests {
     fn links_and_commands() {
         for ok in [
             "/w/dev",
-            "/settings/plugins/git?ws=dev",
+            "/settings/plugins/plugin/git?ws=dev",
             "show:/settings/agents?ws=dev#approval-levels",
             "show:/conversations",
         ] {

@@ -409,6 +409,24 @@ fn papote_ships_sizes_for_core_tools_and_its_levels_ask_before_adding_one() {
     assert_eq!(size("tool:papote.read_conversation"), Size::Medium);
     assert_eq!(size("tool.add:papote.read_conversation"), Size::Medium);
     assert_eq!(size("tool:papote.set_settings"), Size::Large);
+    assert_eq!(size("tool:papote.set_agent_defaults"), Size::Large);
+    assert_eq!(
+        size("tool:papote.get_agent_defaults"),
+        Size::Small,
+        "a read"
+    );
+    assert_eq!(size("tool:papote.set_global_settings"), Size::Large);
+    assert_eq!(size("tool:papote.set_security_settings"), Size::Large);
+    assert_eq!(
+        size("tool:papote.get_security_settings"),
+        Size::Small,
+        "a read"
+    );
+    assert_eq!(
+        size("tool:papote.get_global_settings"),
+        Size::Small,
+        "a read"
+    );
     assert_eq!(size("tool:papote.restart_plugin"), Size::Small, "unchanged");
     let add = Item::parse("tool.add:papote.read_conversation").unwrap();
     for preset in [

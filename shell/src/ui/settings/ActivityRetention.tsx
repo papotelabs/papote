@@ -1,4 +1,4 @@
-// Settings › This workspace › Activity: how long the plugins' Activity log is kept, by age and by
+// Settings › Workspace › Limits › Activity: how long the plugins' Activity log is kept, by age and by
 // count (MVP row 169; wiki: Providers › As built in the MVP: Settings › This workspace). A limits
 // form (LimitsForm.tsx): the fields show the snapshot until the person types; Save checks them and
 // sends one `settings.set` with what changed; the new values come back as the snapshot's patch.
@@ -23,9 +23,9 @@ import { CARD, NOTE_LINE } from "./look";
 /** The id of the card, and the address fragment the Activity pane links here with. */
 const ANCHOR = "activity-retention";
 
-/** Settings › This workspace, at this card, for the workspace `workspace` (its slug). */
+/** Settings › Workspace › Limits, at this card, for the workspace `workspace` (its slug). */
 export function activityRetentionHref(workspace: string): string {
-  return `${settingsHref("this-workspace", workspace)}#${ANCHOR}`;
+  return `${settingsHref("workspace/limits", workspace)}#${ANCHOR}`;
 }
 
 export function ActivityRetention(props: { workspace: Workspace }) {

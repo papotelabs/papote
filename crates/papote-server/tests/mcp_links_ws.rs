@@ -22,10 +22,10 @@ use tokio::net::{TcpListener, TcpStream};
 const TOKEN: &str = "test-token-not-real";
 
 /// What the fake MCP server was sent: each request's method and `Authorization`.
-type Seen = Arc<Mutex<Vec<(String, Option<String>)>>>;
+pub type Seen = Arc<Mutex<Vec<(String, Option<String>)>>>;
 
 /// A modern-era MCP server on `127.0.0.1` listing the tools `search` and `delete`.
-async fn mcp_server() -> (u16, Seen) {
+pub async fn mcp_server() -> (u16, Seen) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let seen: Seen = Arc::default();
@@ -96,7 +96,8 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
-/// A server whose plugin `clashy` (a manifest without a backend) is added to `default`.
+/// A server whose plugin `clashy` (a manifest without a backend) is added to `default`, with
+/// the MCP servers experimental feature on (off by default: `mcp_servers_flag_ws`).
 async fn papote(dir: &std::path::Path) -> Server {
     let plugin = dir.join("plugins/clashy");
     std::fs::create_dir_all(&plugin).unwrap();
@@ -104,10 +105,13 @@ async fn papote(dir: &std::path::Path) -> Server {
     std::fs::write(plugin.join("plugin.json"), m.to_string()).unwrap();
     let (catalog, warnings) = Catalog::load(&[dir.join("plugins")]);
     assert!(warnings.is_empty(), "{warnings:?}");
-    start_with_secrets(catalog, Arc::new(MemorySecretStore::new(true))).await
+    let server = start_with_secrets(catalog, Arc::new(MemorySecretStore::new(true))).await;
+    let flag = papote_core::experimental::ExperimentalFlag::McpServers;
+    server.app.experimental.set(flag, true).await.unwrap();
+    server
 }
 
-fn draft(id: &str, port: u16, local: bool) -> Value {
+pub fn draft(id: &str, port: u16, local: bool) -> Value {
     let mut draft = json!({ "id": id, "name": "Lab", "auth": "bearer", "secret": TOKEN,
         "url": format!("http://127.0.0.1:{port}/mcp") });
     if local {

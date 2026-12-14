@@ -11,7 +11,7 @@ import { Show, createMemo } from "solid-js";
 import { workspaces } from "../../state/client";
 import { framedWorkspace, navigate, settingsHref, workspaceHref } from "../../state/router";
 import { workspaceReturnHref } from "../../state/placeMemory";
-import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
+import { DEFAULT_PAGE } from "../../state/settingsCategories";
 import { toasts } from "../../state/toasts";
 import { createWorkspaceMenuModel, workspaceLink, type Focusable } from "../../state/workspaceMenu";
 import { wt } from "../../state/workspaceStrings";
@@ -81,7 +81,7 @@ export function createWorkspaceMenu(options: {
             onClose={() => { model.menuClosed(); }}
           >
             <MenuItem icon="arrow-right" label={wt("menu.open")} data-action="open" onSelect={() => { go((options.hrefOf ?? workspaceReturnHref)(ws().slug)); }} />
-            <MenuItem icon="settings" label={wt("menu.settings")} data-action="settings" onSelect={() => { go(settingsHref(DEFAULT_CATEGORY, ws().slug)); }} />
+            <MenuItem icon="settings" label={wt("menu.settings")} data-action="settings" onSelect={() => { go(settingsHref(DEFAULT_PAGE, ws().slug)); }} />
             <MenuItem icon="link" label={wt("menu.copyLink")} data-action="copy-link" onSelect={() => void copyLink(ws().slug, ws().name)} />
             <MenuDivider />
             <MenuItem icon="pencil" label={wt("menu.rename")} data-action="rename" aria-haspopup="dialog" onSelect={() => { model.show("rename"); }} />

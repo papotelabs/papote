@@ -1,15 +1,17 @@
-// Settings › This workspace › Approval levels (wiki: Permissions and approval levels › 4, 8): each
+// Settings › Security › Approval levels, its workspace card (wiki: Permissions and approval levels › 4, 8): each
 // level's list as this workspace has it. A workspace may **add rows** (they come first, right after
 // the locked ones) and **change the state** of an inherited row (Allow · Ask · Deny), and nothing
 // else: it cannot move or remove an inherited row, nor make a level. A row added here is marked
 // *Added here*, a state changed here *Overridden* with **Revert**; **Revert all** puts the level
-// back as the global one has it. The levels themselves are edited under Settings › Agents.
+// back as the global one has it. The levels themselves are edited in the card above (ApprovalLevels.tsx).
 //
 // The global level is read with `settings.level` and so is the level as this workspace sees it; the
 // difference between them is what the workspace changes (state/levelRules.ts `overrideOf`). What is
 // edited is saved at once with `settings.saveLevelOverride`, or reverted with
 // `settings.revertLevelOverride` (state/workspaceLevels.ts). Rows are kept through a save, and the
 // control the person used keeps the focus (refocus.ts); the level cannot be switched while a save runs.
+// When the card above saves or resets the level shown, it is read again, and nothing here is
+// changed until it has answered (`stale`).
 
 import type { Workspace } from "@bindings/Workspace";
 import type { LevelOverride, LevelRule, LevelState } from "../../api/levelWire";
@@ -17,7 +19,7 @@ import { For, Show, createEffect, createSignal, on, onMount, type JSX } from "so
 import { connection, messageOf } from "../../state/client";
 import { RULE_KINDS, STATES, conditionOf, itemWords, overrideIsEmpty, stateHere, stateWord, withStateHere } from "../../state/levelRules";
 import { DEFAULT_APPROVAL } from "../../state/pame";
-import { levelChoices, loadLevels } from "../../state/levels";
+import { lastLevelEdit, levelChoices, loadLevels } from "../../state/levels";
 import { createWorkspaceLevelsPage } from "../../state/workspaceLevels";
 import { Button, IconButton, Segmented, Select, type Choice } from "../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
@@ -53,6 +55,10 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
   const s = page.state;
   onMount(() => { void loadLevels(); });
   createEffect(on(() => props.workspace.slug, (slug) => { page.open(s.level, slug); }));
+  // The card above saved or reset a level: when it is the one shown, its rows are read again.
+  createEffect(on(lastLevelEdit, (edit) => { if (edit !== null) page.globalChanged(edit.level); }, { defer: true }));
+  /** No change is made while one is saved, nor on a global level being read again. */
+  const locked = () => s.busy || s.stale;
   let card: HTMLElement | undefined;
   const refocus = createRefocus(() => s.busy, () => card);
   const save = (next: LevelOverride) => { refocus(); return page.save(next); };
@@ -61,20 +67,31 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
   const dirty = () => s.change !== null && !overrideIsEmpty(s.change);
 
   return (
-    <section ref={card} class={CARD} aria-labelledby="ws-levels-h" aria-busy={s.global === null || s.busy} id="workspace-levels" data-part="workspace-levels">
+    <section ref={card} class={CARD} aria-labelledby="ws-levels-h" aria-busy={s.global === null || locked()} id="workspace-levels" data-part="workspace-levels">
       <div>
-        <h2 id="ws-levels-h">{lv("ws.title")}</h2>
+        <h2 id="ws-levels-h">{lv("ws.title", { workspace: props.workspace.name })}</h2>
         <p class="text-xs text-muted">{lv("ws.intro", { workspace: props.workspace.name })}</p>
       </div>
       <div class="flex flex-wrap items-end gap-2">
         <Select label={lv("ws.level")} value={s.level} options={options()} disabled={s.busy} data-field="workspace-level" onChange={(v) => { page.open(v, props.workspace.slug); }} />
         <Show when={dirty()}>
-          <Button disabled={s.busy} data-action="revert-all" onPress={() => { void save({ level: s.level, added: [], states: [] }); }}>
+          <Button disabled={locked()} data-action="revert-all" onPress={() => { void save({ level: s.level, added: [], states: [] }); }}>
             {lv("ws.revertAll")}
           </Button>
         </Show>
       </div>
-      <Show when={s.error}>{(m) => <div class={NOTICE_BAD} role="alert" data-view-error="workspace-levels">{m()}</div>}</Show>
+      <Show when={s.error}>
+        {(m) => (
+          <div class={NOTICE_BAD} role="alert" data-view-error="workspace-levels">
+            {m()}
+            {/* A read that failed leaves the rows locked (or unread): it can be asked again. */}
+            <Show when={s.stale || s.global === null}>
+              {" "}
+              <Button size="small" data-action="retry-read" onPress={() => { page.retry(); }}>{lv("ws.retry")}</Button>
+            </Show>
+          </div>
+        )}
+      </Show>
       <Show when={s.global} fallback={<Show when={s.error === null}><output class={LOADING_LINE}>{lv("ws.loading")}</output></Show>}>
         {(base) => (
           <Show when={s.change}>
@@ -90,7 +107,7 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
                           label={lv("ws.rowState", { item: rule.item })}
                           value={rule.state}
                           options={STATE_CHOICES}
-                          disabled={s.busy}
+                          disabled={locked()}
                           onChange={(v) => {
                             if (isState(v)) void save(withAddedState(c(), i(), v));
                           }}
@@ -99,7 +116,7 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
                           icon="trash-2"
                           size="small"
                           label={lv("ws.removeAdded", { item: rule.item })}
-                          disabled={s.busy}
+                          disabled={locked()}
                           data-action="remove-added"
                           onPress={() => { void save(withoutAdded(c(), i())); }}
                         />
@@ -118,11 +135,11 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
                             label={lv("ws.rowState", { item: rule.item })}
                             value={here()}
                             options={STATE_CHOICES}
-                            disabled={s.busy}
+                            disabled={locked()}
                             onChange={(v) => { if (isState(v)) void save(withStateHere(c(), rule, v)); }}
                           />
                           <Show when={overridden()} fallback={<span />}>
-                            <Button size="small" disabled={s.busy} data-action="revert-row" aria-label={lv("ws.revertLabel", { item: rule.item })} onPress={() => { void save(withStateHere(c(), rule, rule.state)); }}>
+                            <Button size="small" disabled={locked()} data-action="revert-row" aria-label={lv("ws.revertLabel", { item: rule.item })} onPress={() => { void save(withStateHere(c(), rule, rule.state)); }}>
                               {lv("ws.revert")}
                             </Button>
                           </Show>
@@ -140,7 +157,7 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
                       label={lv("ws.elseState")}
                       value={c().everythingElse ?? base().everythingElse}
                       options={STATE_CHOICES}
-                      disabled={s.busy}
+                      disabled={locked()}
                       onChange={(v) => {
                         if (!isState(v)) return;
                         const next: LevelOverride = { ...c() };
@@ -151,7 +168,7 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
                     />
                   </li>
                 </ul>
-                <AddHere busy={s.busy} added={c().added} onAdd={(rule) => save({ ...c(), added: [rule, ...c().added] })} />
+                <AddHere busy={locked()} added={c().added} onAdd={(rule) => save({ ...c(), added: [rule, ...c().added] })} />
               </div>
             )}
           </Show>

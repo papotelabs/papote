@@ -19,18 +19,27 @@ export interface ExperimentalMethods {
 }
 
 /** Every flag, in the order Settings › Experimental lists them. */
-export const EXPERIMENTAL_FLAGS: readonly ExperimentalFlag[] = ["remoteMarketplace", "updates", "experimentalPlugins"];
+export const EXPERIMENTAL_FLAGS: readonly ExperimentalFlag[] = ["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers"];
 
 /**
- * The flags object, when it reads as one: each flag a boolean. `experimentalPlugins`, newer, may
- * be absent (an older server), which reads as off; any other type refuses the whole object.
+ * The flags object, when it reads as one: each flag a boolean. `experimentalPlugins` and
+ * `mcpServers`, newer, may be absent (an older server), which reads as off and is left out; any
+ * other type refuses the whole object.
  */
 export function experimentalFlagsOf(value: unknown): ExperimentalFlags | null {
   if (!isRecord(value)) return null;
-  const { remoteMarketplace, updates, experimentalPlugins } = value;
+  const { remoteMarketplace, updates, experimentalPlugins, mcpServers } = value;
   if (typeof remoteMarketplace !== "boolean" || typeof updates !== "boolean") return null;
-  if (experimentalPlugins === undefined) return { remoteMarketplace, updates };
-  return typeof experimentalPlugins === "boolean" ? { remoteMarketplace, updates, experimentalPlugins } : null;
+  const flags: ExperimentalFlags = { remoteMarketplace, updates };
+  if (experimentalPlugins !== undefined) {
+    if (typeof experimentalPlugins !== "boolean") return null;
+    flags.experimentalPlugins = experimentalPlugins;
+  }
+  if (mcpServers !== undefined) {
+    if (typeof mcpServers !== "boolean") return null;
+    flags.mcpServers = mcpServers;
+  }
+  return flags;
 }
 
 /** The flag a `-32008` refusal names, when the error is one and reads as one. */

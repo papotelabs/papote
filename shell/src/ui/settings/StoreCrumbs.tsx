@@ -4,7 +4,7 @@
 
 import { For, type JSX } from "solid-js";
 import { followLink, settingsHref } from "../../state/router";
-import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
+import { DEFAULT_PAGE } from "../../state/settingsCategories";
 import { TOOL_LINK } from "../dock/look";
 import { Glyph } from "../lib";
 import { mp } from "./storeStrings";
@@ -26,7 +26,7 @@ export function StoreCrumbs(props: {
   here: string;
   ref?: (el: HTMLDivElement) => void;
 }): JSX.Element {
-  const settings = () => settingsHref(DEFAULT_CATEGORY, props.workspace);
+  const settings = () => settingsHref(DEFAULT_PAGE, props.workspace);
   return (
     <div class={MP_NAV} ref={(el) => { props.ref?.(el); }}>
       <a class={TOOL_LINK} href={props.back.href} data-action="back-to-marketplace" onClick={(e) => { followLink(e, props.back.href); }}>

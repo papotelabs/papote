@@ -84,6 +84,7 @@ fn a_source_file_is_a_target_only_where_the_workspace_holds_it() {
         ASSISTANT_SOURCE,
         HOME_SOURCE,
         AGENT_WRITER_SOURCE,
+        crate::agents::SETTINGS_SOURCE,
         TEACHER_SOURCE,
         engineer,
     ];

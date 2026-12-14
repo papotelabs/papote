@@ -26,10 +26,10 @@ function entry(slug: string, plugins: string[]): WorkspaceEntry {
 
 describe("the address of What it may touch", () => {
   it("is the plugin's settings page in the workspace, at the grants' anchor", () => {
-    expect(pluginGrantsHref("runner", "dev")).toBe(`/settings/plugins/runner?ws=dev#${GRANTS_ANCHOR}`);
+    expect(pluginGrantsHref("runner", "dev")).toBe(`/settings/plugins/plugin/runner?ws=dev#${GRANTS_ANCHOR}`);
   });
   it("encodes the id and leaves out an absent workspace", () => {
-    expect(pluginGrantsHref("a b", null)).toBe("/settings/plugins/a%20b#plugin-grants");
+    expect(pluginGrantsHref("a b", null)).toBe("/settings/plugins/plugin/a%20b#plugin-grants");
   });
 });
 

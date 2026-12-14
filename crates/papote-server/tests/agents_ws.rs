@@ -63,6 +63,7 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
         vec![
             "assistant",
             "papote.agent-writer",
+            "papote.settings",
             "bare",
             "broken",
             "reviewer"
@@ -80,11 +81,20 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
     );
     assert_eq!(listed[1]["effort"], "high", "{snap}");
     assert_eq!(listed[1]["tools"][0], "files.*", "{snap}");
-    assert_eq!(listed[2]["ignoredModel"], "claude-opus-4-6", "{snap}");
-    assert!(listed[2].get("problem").is_none(), "{snap}");
-    assert_eq!(listed[3]["problem"]["field"], "description", "{snap}");
+    // Papote's own Settings agent, the same way.
+    assert_eq!(listed[2]["origin"], json!({ "kind": "papote" }), "{snap}");
     assert_eq!(
-        listed[4],
+        listed[2]["model"],
+        json!({ "kind": "tier", "tier": "balanced" }),
+        "{snap}"
+    );
+    assert_eq!(listed[2]["effort"], "low", "{snap}");
+    assert_eq!(listed[2]["tools"][0], "papote.get_settings", "{snap}");
+    assert_eq!(listed[3]["ignoredModel"], "claude-opus-4-6", "{snap}");
+    assert!(listed[3].get("problem").is_none(), "{snap}");
+    assert_eq!(listed[4]["problem"]["field"], "description", "{snap}");
+    assert_eq!(
+        listed[5],
         json!({
             "name": "reviewer",
             "description": "Reviews code.",
@@ -105,7 +115,17 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
         .await;
     assert_eq!(
         names(&choices["result"]["agents"]),
-        vec!["assistant", "papote.agent-writer", "bare", "reviewer"]
+        vec![
+            "assistant",
+            "papote.agent-writer",
+            "papote.settings",
+            "bare",
+            "reviewer"
+        ]
+    );
+    assert_eq!(
+        choices["result"]["agents"][2]["label"], "Settings",
+        "{choices}"
     );
     assert_eq!(
         choices["result"]["agents"][1]["label"], "Agent writer",
@@ -122,9 +142,9 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
     let rows = c
         .call("settings.agents", json!({ "workspace": "default" }))
         .await;
-    assert_eq!(rows["result"]["agents"][3]["name"], "reviewer", "{rows}");
+    assert_eq!(rows["result"]["agents"][4]["name"], "reviewer", "{rows}");
     assert_eq!(
-        rows["result"]["agents"][3]["resolved"],
+        rows["result"]["agents"][4]["resolved"],
         json!({ "provider": "fake", "model": "fake-small", "effort": "low" })
     );
     let created = c
@@ -185,6 +205,7 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
         vec![
             "assistant",
             "papote.agent-writer",
+            "papote.settings",
             "bare",
             "broken",
             "reviewer",

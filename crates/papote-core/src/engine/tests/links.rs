@@ -10,6 +10,7 @@ use crate::card::{CardAnswer, CardBody};
 use crate::confirm::ConfirmChoice;
 use crate::conversation::TurnStatus;
 use crate::engine::{Engine, LINK_FIRST_USE_NOTE, LINK_GATE_NOTE};
+use crate::experimental::{ExperimentalFlag, ExperimentalFlags};
 use crate::fakes::FakeClock;
 use crate::fakes::block_on;
 use crate::ids::{RunId, WorkspaceSlug};
@@ -24,16 +25,22 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
-struct Linked {
-    w: World,
-    engine: Engine,
-    store: Arc<FakeLinkStore>,
-    client: Arc<FakeMcpClient>,
-    refreshed: Arc<Mutex<Vec<LinkId>>>,
+pub(super) struct Linked {
+    pub w: World,
+    pub engine: Engine,
+    pub store: Arc<FakeLinkStore>,
+    pub client: Arc<FakeMcpClient>,
+    pub refreshed: Arc<Mutex<Vec<LinkId>>>,
 }
 
-fn acme() -> LinkId {
+pub(super) fn acme() -> LinkId {
     LinkId::parse("acme").unwrap()
+}
+
+/// The flags with the MCP servers feature on (it is off by default): what these tests run
+/// under. `mcp_servers_flag` tests it off and switched.
+pub(super) fn mcp_servers_on() -> Arc<ExperimentalFlags> {
+    Arc::new(ExperimentalFlags::default().with(ExperimentalFlag::McpServers, true))
 }
 
 /// The link `acme` (named "Acme") on in `ws`, read once from a server listing `search`,
@@ -64,8 +71,8 @@ fn acme_on(
     (registry, store, client)
 }
 
-/// A world whose engine has `acme` on in `dev` ([`acme_on`]).
-fn linked(size: Size) -> Linked {
+/// A world whose engine has `acme` on in `dev` ([`acme_on`]), the MCP servers feature on.
+pub(super) fn linked(size: Size) -> Linked {
     let w = world();
     let (registry, store, client) = acme_on(&w.slug, w.clock.clone(), size);
     let refreshed = Arc::new(Mutex::new(Vec::new()));
@@ -74,6 +81,7 @@ fn linked(size: Size) -> Linked {
     let engine = w
         .restarted()
         .with_activity_sink(w.sink.clone())
+        .with_flag_source(mcp_servers_on())
         .with_links(registry, hook);
     Linked {
         w,
@@ -85,13 +93,13 @@ fn linked(size: Size) -> Linked {
 }
 
 impl Linked {
-    fn send(&self, text: &str) -> RunId {
+    pub fn send(&self, text: &str) -> RunId {
         let run = block_on(self.engine.send(&self.w.conv, text)).unwrap();
         block_on(self.engine.drive(&run)).unwrap();
         run
     }
 
-    fn answer(&self, choice: ConfirmChoice) {
+    pub fn answer(&self, choice: ConfirmChoice) {
         let card = self.w.pending_card();
         let answer = CardAnswer::Confirmation {
             choice,
@@ -324,7 +332,10 @@ fn claude_code_is_lent_the_link_tool_and_sent_its_result_and_image() {
     let (registry, store, client) = acme_on(&ws, Arc::default(), Size::Small);
     block_on(store.allow_tool(&ws, &acme(), "search")).unwrap();
     client.push_result(Ok(found_page()));
-    let c = c.with_engine(|e| e.with_links(registry, Arc::new(|_| {})));
+    let c = c.with_engine(|e| {
+        e.with_flag_source(mcp_servers_on())
+            .with_links(registry, Arc::new(|_| {}))
+    });
     c.agent.script(vec![
         Do::Start("claude-ran"),
         Do::Step,

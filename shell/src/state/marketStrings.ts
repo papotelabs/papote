@@ -70,8 +70,6 @@ const EN = {
   "empty.added.body": "Add one from the marketplace; it shows here once added.",
   "empty.added.browse": "Browse the marketplace",
   // The page's head (MarketplaceHead.tsx)
-  "head.title": "Marketplace",
-  "head.scope": "every workspace",
   "head.scopeTitle": "Applies to this Papote, every workspace",
   "head.intro": "Plugins from every source this Papote trusts, for any of its workspaces.",
   "head.toAdded": "This workspace's plugins ›",

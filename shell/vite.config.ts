@@ -81,7 +81,8 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 1420,
     strictPort: true,
-    fs: { allow: [".", "../bindings", "../packages/plugin/src"] },
+    // places.json: the core's table of shell places, which Settings' search reads (src/ui/settings/settingsSearchIndex.ts).
+    fs: { allow: [".", "../bindings", "../packages/plugin/src", "../crates/papote-core/src/places.json"] },
     // Under the desktop dev loop: no watcher, no HMR, no reload (see scripts/dev-server-options.mjs).
     ...devServerOptions(process.env),
   },

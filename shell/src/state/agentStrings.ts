@@ -5,7 +5,6 @@
 import { catalogue } from "./catalog";
 
 const EN = {
-  "title": "Agents",
   "intro": "Agents are Markdown files. Edit them in the Files tab; this page sets the defaults {workspace} uses.",
   "order.label": "Which model runs",
   "order.lead": "Which model runs:",

@@ -202,6 +202,7 @@ impl Engine {
                 cwd,
                 program_dirs,
                 network,
+                blocked: grant.blocked.clone(),
                 timeout,
                 max_output: limits.max_output,
             },

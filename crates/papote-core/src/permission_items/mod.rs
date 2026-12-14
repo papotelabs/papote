@@ -22,6 +22,8 @@ mod words;
 #[cfg(test)]
 mod level_tests;
 #[cfg(test)]
+mod size_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod words_tests;
@@ -33,4 +35,4 @@ pub use level::{
     StateOverride, Verdict, locked_rules,
 };
 pub use list::{Decision, Permissions};
-pub use size::{RiskSizes, Size, SizeRow};
+pub use size::{ALWAYS_LARGE_SETTINGS, RiskSizes, Size, SizeRow};

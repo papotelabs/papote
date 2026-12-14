@@ -86,6 +86,56 @@ fn turning_a_link_off_in_its_last_workspace_ends_its_session() {
 }
 
 #[test]
+fn disconnecting_every_link_ends_its_session_and_keeps_all_that_is_saved() {
+    let w = added();
+    let saved = w.store.saved(&id("acme"));
+    let (published, listed) = (w.published(), w.client.listed());
+    let closed = w.admin.close();
+    block_on(w.admin.disconnect_all(closed)).unwrap();
+    assert_eq!(w.client.ended(), [id("acme")]);
+    // The MCP servers feature turned off changes no record: turned on again, the link is as
+    // it was, on where it was, with its secret.
+    assert_eq!(w.store.saved(&id("acme")), saved);
+    assert_eq!(
+        block_on(w.ports.store.on_in(&id("acme"))).unwrap(),
+        std::slice::from_ref(&w.ws)
+    );
+    assert_eq!(w.stored(LinkSecret::Token).as_deref(), Some("tok-123456"));
+    assert_eq!(w.published(), published, "nothing changed on the topic");
+    assert_eq!(w.client.listed(), listed, "no server was read again");
+
+    // Closed until turned on again: no read reaches the server, nor makes a session.
+    let e = block_on(w.admin.check(&id("acme"))).unwrap_err();
+    assert_eq!(
+        e,
+        LinkError::Refused(crate::link_mcp::MCP_SERVERS_OFF.into())
+    );
+    assert_eq!(w.client.listed(), listed, "refused before the server");
+    w.admin.reopen();
+    block_on(w.admin.check(&id("acme"))).unwrap();
+    assert!(w.client.listed().len() > listed.len(), "read again once on");
+}
+
+#[test]
+fn a_sweep_that_runs_after_the_feature_is_on_again_leaves_the_links_working() {
+    let w = added();
+    let closed = w.admin.close();
+    // Turned on again before the background sweep ran.
+    w.admin.reopen();
+    block_on(w.admin.disconnect_all(closed)).unwrap();
+    assert!(
+        w.client.ended().is_empty(),
+        "no session ended once on again"
+    );
+    let listed = w.client.listed();
+    block_on(w.admin.check(&id("acme"))).unwrap();
+    assert!(
+        w.client.listed().len() > listed.len(),
+        "still open: read again"
+    );
+}
+
+#[test]
 fn a_link_cannot_be_on_beside_a_plugin_of_its_id() {
     let w = added();
     let other = WorkspaceSlug::parse("other").unwrap();

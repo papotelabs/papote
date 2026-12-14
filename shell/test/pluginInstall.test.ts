@@ -33,19 +33,24 @@ const ctx = (picked: RefusalContext["picked"] = "zip"): RefusalContext => ({
 });
 
 describe("the install view's address", () => {
-  it("is four segments, so no plugin's store page can be it", () => {
-    expect(parseRoute("/settings/marketplace/install/file")).toEqual({ name: "settings", category: "marketplace", plugin: null, install: true });
+  const market = { name: "settings", category: "plugins", page: "marketplace" };
+
+  it("is one segment more than a store page, so no plugin's store page can be it", () => {
+    expect(parseRoute("/settings/plugins/marketplace/install/file")).toEqual({ ...market, plugin: null, install: true });
     // A plugin with the id `install` keeps its store page.
-    expect(parseRoute("/settings/marketplace/install")).toEqual({ name: "settings", category: "marketplace", plugin: "install" });
-    expect(parseRoute(storeHref("install"))).toEqual({ name: "settings", category: "marketplace", plugin: "install" });
-    expect(parseRoute("/settings/marketplace/install/other").name).toBe("not-found");
+    expect(parseRoute("/settings/plugins/marketplace/install")).toEqual({ ...market, plugin: "install" });
+    expect(parseRoute(storeHref("install"))).toEqual({ ...market, plugin: "install" });
+    expect(parseRoute("/settings/plugins/marketplace/install/other").name).toBe("not-found");
     expect(parseRoute("/settings/plugins/install/file").name).toBe("not-found");
+    // The earlier address leads to it.
+    expect(parseRoute("/settings/marketplace/install/file")).toEqual({ name: "redirect", to: "/settings/plugins/marketplace/install/file", keep: true });
+    expect(parseRoute("/settings/marketplace/install/other").name).toBe("not-found");
   });
 
   it("names no plan, carries the workspace, and stays put when the workspace switches", () => {
-    expect(installHref("dev")).toBe("/settings/marketplace/install/file?ws=dev");
-    expect(installHref()).toBe("/settings/marketplace/install/file");
-    expect(settingsRouteHref({ category: "marketplace", plugin: null, install: true }, "this-workspace", "mkt")).toBe("/settings/marketplace/install/file?ws=mkt");
+    expect(installHref("dev")).toBe("/settings/plugins/marketplace/install/file?ws=dev");
+    expect(installHref()).toBe("/settings/plugins/marketplace/install/file");
+    expect(settingsRouteHref({ category: "plugins", page: "marketplace", plugin: null, install: true }, "workspace/folder", "mkt")).toBe("/settings/plugins/marketplace/install/file?ws=mkt");
   });
 });
 

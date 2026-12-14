@@ -3,4 +3,4 @@
 /**
  * One experimental feature, as `experimental.set` names it.
  */
-export type ExperimentalFlag = "remoteMarketplace" | "updates" | "experimentalPlugins";
+export type ExperimentalFlag = "remoteMarketplace" | "updates" | "experimentalPlugins" | "mcpServers";

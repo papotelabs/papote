@@ -10,6 +10,7 @@ use super::Engine;
 use super::drive::Run;
 use super::tools::ToolStep;
 use crate::add_plugin_source::{ADD_PLUGIN_SOURCE, RELOAD_PLUGIN_SOURCE};
+use crate::agent_defaults_tool::{GET_AGENT_DEFAULTS, SET_AGENT_DEFAULTS};
 use crate::agents_tool::{self, LIST_AGENTS};
 use crate::call_agent::CALL_AGENT;
 use crate::card::CardBody;
@@ -17,6 +18,7 @@ use crate::confirm::{self, CONFIRM, parse_confirm};
 use crate::create_workspace::CREATE_WORKSPACE;
 use crate::delete_workspace::DELETE_WORKSPACE;
 use crate::find_place::FIND_PLACE;
+use crate::global_settings_tool::{GET_GLOBAL_SETTINGS, SET_GLOBAL_SETTINGS};
 use crate::housekeeping::{
     CLOSE, CLOSE_RESULT, GUIDE, NO_GUIDE, RENAME, TAG, UNKNOWN_PLUGIN, apply_tags, builtin_guide,
     parse_close, parse_guide, parse_title, renamed,
@@ -32,6 +34,7 @@ use crate::request_restart::{self, REQUEST_RESTART, parse_request_restart};
 use crate::request_tool::REQUEST_TOOL;
 use crate::restart_plugin::RESTART_PLUGIN;
 use crate::search_plugins::SEARCH_PLUGINS;
+use crate::security_settings_tool::{GET_SECURITY_SETTINGS, SET_SECURITY_SETTINGS};
 use crate::send_message::SEND_MESSAGE;
 use crate::settings_tool::{self, GET_SETTINGS, SET_SETTINGS};
 use crate::show_secret::{
@@ -113,17 +116,34 @@ impl Engine {
                 Ok(data) => self.show_notification(run, id, data, request_restart::ASKED),
                 Err(e) => failed(e),
             },
-            GET_SETTINGS | SET_SETTINGS | LIST_PERMISSIONS | REQUEST_PERMISSION | REQUEST_TOOL
-            | LIST_AGENTS | CALL_AGENT | SHOW_SECRET | GUIDE | SEARCH_PLUGINS
-            | ADD_PLUGIN_SOURCE | RELOAD_PLUGIN_SOURCE | RESTART_PLUGIN | SEND_MESSAGE => {
-                match &run.conv.workspace {
-                    None => failed(format!("unknown tool: {name}")),
-                    Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
-                }
-            }
+            GET_SETTINGS
+            | SET_SETTINGS
+            | GET_AGENT_DEFAULTS
+            | SET_AGENT_DEFAULTS
+            | GET_SECURITY_SETTINGS
+            | SET_SECURITY_SETTINGS
+            | LIST_PERMISSIONS
+            | REQUEST_PERMISSION
+            | REQUEST_TOOL
+            | LIST_AGENTS
+            | CALL_AGENT
+            | SHOW_SECRET
+            | GUIDE
+            | SEARCH_PLUGINS
+            | ADD_PLUGIN_SOURCE
+            | RELOAD_PLUGIN_SOURCE
+            | RESTART_PLUGIN
+            | SEND_MESSAGE => match &run.conv.workspace {
+                None => failed(format!("unknown tool: {name}")),
+                Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
+            },
             CLOSE if run.turn.is_nested() => failed("a called agent cannot close the conversation"),
             TAG => self.tag_tool(run, input),
             RENAME => self.rename_tool(run, input),
+            // Papote's own settings belong to no workspace: served in one and outside any.
+            GET_GLOBAL_SETTINGS => self.get_global_settings_tool(input).await,
+            // Held on the gate's card when the turn's level asks; else applied at once.
+            SET_GLOBAL_SETTINGS => self.set_global_settings_tool(run, id, input).await,
             CREATE_WORKSPACE => self.create_workspace_tool(run, input).await,
             DELETE_WORKSPACE => self.delete_workspace_tool(run, id, input).await,
             // Takes effect when the turn completes ([`close_requested`]); refused above to a
@@ -149,6 +169,12 @@ impl Engine {
         match name {
             GET_SETTINGS => self.get_settings_tool(ws, input).await,
             SET_SETTINGS => self.set_settings_tool(run, ws, id, input).await,
+            GET_AGENT_DEFAULTS => self.get_agent_defaults_tool(ws, input).await,
+            // Held on the gate's card when the turn's level asks; else applied at once.
+            SET_AGENT_DEFAULTS => self.set_agent_defaults_tool(run, ws, id, input).await,
+            GET_SECURITY_SETTINGS => self.get_security_settings_tool(run, ws, input).await,
+            // Always held on the gate's card, unless the turn's level denies it.
+            SET_SECURITY_SETTINGS => self.set_security_settings_tool(run, ws, id, input).await,
             LIST_PERMISSIONS => self.list_permissions_tool(run, ws, input).await,
             REQUEST_PERMISSION => self.request_permission_tool(run, ws, id, input).await,
             REQUEST_TOOL => self.request_tool_tool(run, id, input).await,
