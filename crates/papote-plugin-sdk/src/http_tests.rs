@@ -53,9 +53,10 @@ fn a_hop_to_another_origin_drops_credentials_and_https_never_goes_to_http() {
         ("accept".to_owned(), b"application/json".to_vec()),
         ("authorization".to_owned(), b"Bearer x".to_vec()),
         ("x-api-key".to_owned(), b"secret:demo/key".to_vec()),
+        ("x-token".to_owned(), b"token secret:demo/key".to_vec()),
     ];
     let (to, kept) = next_hop("https://a.com/x", "/y", &headers).unwrap();
-    assert_eq!((to.as_str(), kept.len()), ("https://a.com/y", 3));
+    assert_eq!((to.as_str(), kept.len()), ("https://a.com/y", 4));
     let (to, kept) = next_hop("https://a.com/x", "https://A.com:443/y", &headers).unwrap();
     assert_eq!((to.as_str(), kept.len()), ("https://A.com:443/y", 1));
     let (_, kept) = next_hop("https://a.com/x", "https://b.com/y", &headers).unwrap();
@@ -78,8 +79,8 @@ fn a_total_budget_cuts_each_phase_to_what_is_left_and_ends_when_spent() {
     assert_eq!(phase_wait(s(10), Some(s(12)), s(12)), None);
     assert_eq!(phase_wait(s(10), Some(s(12)), s(13)), None);
     let get = Get::new("https://a.com");
-    assert_eq!(get.total, None);
-    assert_eq!(get.total_timeout(s(12)).total, Some(s(12)));
+    assert_eq!(get.parts.total, None);
+    assert_eq!(get.total_timeout(s(12)).parts.total, Some(s(12)));
 }
 
 #[test]
@@ -91,11 +92,11 @@ fn builds_a_get_and_reads_a_response() {
         .follow_redirects(3);
     assert_eq!(get.url(), "https://a.com");
     assert_eq!(
-        get.headers,
+        get.parts.headers,
         [("accept".to_owned(), b"application/json".to_vec())]
     );
-    assert_eq!((get.max_bytes, get.redirects), (10, 3));
-    assert_eq!(duration_words(get.timeout), "1500 ms");
+    assert_eq!((get.parts.max_bytes, get.redirects), (10, 3));
+    assert_eq!(duration_words(get.parts.timeout), "1500 ms");
     assert_eq!(duration_words(Duration::from_secs(10)), "10 s");
     let response = Response {
         status: 302,
@@ -104,4 +105,61 @@ fn builds_a_get_and_reads_a_response() {
     };
     assert_eq!(response.header("Location"), Some("/x"));
     assert!(is_redirect(response.status) && !is_redirect(304));
+}
+
+#[test]
+fn builds_a_post_with_a_get_s_bounds_and_its_body() {
+    let post = Post::new("https://api.github.com/repos/acme/app/pulls");
+    let get = Get::new("https://a.com");
+    assert_eq!(
+        (post.parts.timeout, post.parts.total, post.parts.max_bytes),
+        (get.parts.timeout, get.parts.total, get.parts.max_bytes)
+    );
+    assert!(post.body.is_empty() && post.parts.headers.is_empty());
+    let json = serde_json::json!({ "title": "Fix", "draft": false });
+    let post = post
+        .header("Authorization", "Bearer secret:git/token")
+        .header("Content-Type", "text/plain")
+        .timeout(Duration::from_secs(5))
+        .total_timeout(Duration::from_secs(20))
+        .max_bytes(4096)
+        .body("plain")
+        .json(&json);
+    assert_eq!(post.url(), "https://api.github.com/repos/acme/app/pulls");
+    assert_eq!(serde_json::from_slice(&post.body).ok(), Some(json));
+    // The reference goes to the runner as written; `json` replaced the content type.
+    assert_eq!(
+        post.parts.headers,
+        [
+            (
+                "authorization".to_owned(),
+                b"Bearer secret:git/token".to_vec()
+            ),
+            ("content-type".to_owned(), b"application/json".to_vec()),
+        ]
+    );
+    assert_eq!(
+        (post.parts.timeout, post.parts.total, post.parts.max_bytes),
+        (Duration::from_secs(5), Some(Duration::from_secs(20)), 4096)
+    );
+    assert_eq!(post.clone().body(vec![1, 2, 3]).body, [1, 2, 3]);
+}
+
+#[test]
+fn a_post_is_sent_with_the_true_length_of_its_body() {
+    let headers = vec![
+        ("content-length".to_owned(), b"999".to_vec()),
+        ("accept".to_owned(), b"application/json".to_vec()),
+    ];
+    assert_eq!(
+        with_length(&headers, 29),
+        [
+            ("accept".to_owned(), b"application/json".to_vec()),
+            ("content-length".to_owned(), b"29".to_vec()),
+        ]
+    );
+    assert_eq!(
+        with_length(&[], 0),
+        [("content-length".to_owned(), b"0".to_vec())]
+    );
 }

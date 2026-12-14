@@ -2,9 +2,10 @@
 //! each redirect included (the SDK follows them, so each hop comes here), is checked against
 //! `permissions.network`; the name is resolved once and an internal address refused unless the
 //! grant names it; the connection goes to the address checked ([`papote_proxy::dial`]), never
-//! to a name resolved again by a client library. `secret:` header values are resolved here, so
-//! the component never holds them. Each request is reported (`activity`) with the bytes of
-//! its response.
+//! to a name resolved again by a client library. `secret:` header values are resolved here,
+//! alone or after a scheme word (`Bearer secret:git/token`), so the component never holds them.
+//! A request goes out with the method and the body the component gave it (a POST with JSON as
+//! a GET). Each request is reported (`activity`) with the bytes of its response.
 //!
 //! A refusal reaches the component as `internal-error` with a message it can read (`refused
 //! by the Papote sandbox: …`): `http-request-denied` carries no text, and the prototype showed
@@ -20,6 +21,7 @@ use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome};
 use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::network::{Reach, granting};
 use papote_core::plugin::sandbox::NetworkScheme;
+use papote_core::plugin::secrets::header_reference;
 use papote_proxy::dial::{DialError, dial};
 use tokio::time::timeout;
 use wasmtime_wasi_http::bindings::http::types::ErrorCode;
@@ -123,15 +125,18 @@ pub async fn send_checked(
     };
     for value in request.headers_mut().values_mut() {
         let Ok(text) = value.to_str() else { continue };
-        if !text.starts_with(papote_core::plugin::secrets::REFERENCE_PREFIX) {
+        // A reference alone, or after a scheme word (`Bearer secret:git/token`), which stays.
+        let Some((scheme, reference)) = header_reference(text) else {
             continue;
-        }
+        };
         // `resolve` reports the secret's own refusal or read.
         // Not reported again as a refused request: one event, one line.
-        let resolved = broker
-            .resolve(text)
+        let secret = broker
+            .resolve(reference)
             .await
             .map_err(|why| ErrorCode::InternalError(Some(format!("{REFUSED}{why}"))))?;
+        // The value is in no message from here on: a bad one is named, never shown.
+        let resolved = format!("{scheme}{secret}");
         let mut header = hyper::header::HeaderValue::from_str(&resolved).map_err(|_| {
             fail(
                 "a secret is not a valid header value".into(),

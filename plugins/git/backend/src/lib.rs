@@ -1,6 +1,7 @@
 //! The Git plugin's backend, slices G1, G1b and G2 (wiki: Git plugin › Slices): the agent's tools
 //! `git.status`, `git.diff`, `git.log`, `git.show` and `git.blame` (read-only) and `git.stage`,
-//! `git.unstage`, `git.commit` and `git.push` (`edit.rs`), `git.finish` (`finish_tool.rs`), and the handlers of the Git tab's
+//! `git.unstage`, `git.commit` and `git.push` (`edit.rs`), `git.create_pull_request` (`pull_request.rs`, which asks
+//! GitHub's API over `wasi:http`), `git.finish` (`finish_tool.rs`), and the handlers of the Git tab's
 //! Changes pane and diff view and of the branch switcher, Git's first writes (`handlers.rs`), answered by running `git`
 //! through the runner's `papote:plugin/process` (granted in `permissions.programs.always`), in
 //! the workspace folder (`/workspace`) or the conversation's working folder inside it.
@@ -25,6 +26,7 @@ pub mod finish_end;
 pub mod finish_plan;
 pub mod finish_tool;
 pub mod git;
+pub mod github;
 pub mod gutter;
 pub mod handlers;
 pub mod hardening;
@@ -36,6 +38,7 @@ pub mod merge;
 pub mod network;
 pub mod paths;
 pub mod plugin;
+pub mod pull_request;
 pub mod record;
 pub mod sides;
 pub mod status;
@@ -49,10 +52,13 @@ mod tests;
 
 #[cfg(target_arch = "wasm32")]
 mod component {
-    use crate::host::{Host, Run, RunError, RunOutput};
+    use crate::host::{Host, HttpRequest, HttpResponse, Run, RunError, RunOutput};
+    use papote_plugin_sdk::http::{Get, Post};
     use papote_plugin_sdk::programs::{self, Request};
+    use std::time::Duration;
 
-    /// `git` through the runner, files through `wasi:filesystem` on the pre-opens.
+    /// `git` through the runner, files through `wasi:filesystem` on the pre-opens, GitHub's API
+    /// through `wasi:http`.
     struct Runner;
 
     impl Host for Runner {
@@ -93,6 +99,29 @@ mod component {
 
         fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
             crate::host::put_file(std::path::Path::new(path), bytes)
+        }
+
+        /// The runner checks the host against the grant and puts the Git token in place of its
+        /// reference; neither request follows a redirect.
+        fn http(&mut self, request: &HttpRequest) -> Result<HttpResponse, String> {
+            let total = Duration::from_millis(u64::from(request.timeout_ms));
+            let response = match &request.json {
+                Some(body) => {
+                    let mut post = Post::new(request.url.as_str()).total_timeout(total);
+                    for (name, value) in &request.headers {
+                        post = post.header(name, value);
+                    }
+                    post.json(body).send()?
+                }
+                None => {
+                    let mut get = Get::new(request.url.as_str()).total_timeout(total);
+                    for (name, value) in &request.headers {
+                        get = get.header(name, value);
+                    }
+                    get.send()?
+                }
+            };
+            Ok(HttpResponse { status: response.status, body: response.body })
         }
     }
 

@@ -6,6 +6,14 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
+### Added
+
+- The agent's tool `git.create_pull_request`: opens a pull request on GitHub for a branch, with a `title`, a Markdown `body`, a `base` (by default the repository's default branch, asked of GitHub), a `head` (by default the current branch; refused on a detached HEAD) and `draft`. A branch with no upstream, or with commits its upstream lacks, is pushed first as `git.push` does it: never forced, https only, to origin with the upstream set when it had none. It is a large change: the conversation's approval level asks you first, on a card. It answers the pull request's number and page, its base, head and draft state, and whether commits were pushed. The body ends with the conversation's `Papote-Conversation:` reference, as an agent's commits do.
+- It goes through GitHub's REST API with the **Git token**, given by reference (`Authorization: Bearer secret:git/token`), so the plugin still never sees it; the token needs the **pull requests: write** permission. Only for a remote on github.com reached over https, whose fetch and push URLs name one repository (not from a fork). A refusal says why in plain words: the token not set or not allowed, the repository not found, a pull request open already for the branch (with its page), no commit between the base and the head, GitHub not reachable.
+- The permission `network:https://api.github.com`, GitHub's API: a workspace that already has Git grants it before its first pull request.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

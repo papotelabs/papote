@@ -8,9 +8,11 @@
 //! A plugin declares its secrets in `permissions.secrets`. Its runner resolves a reference
 //! `secret:<plugin id>/<secret id>` written as a `wasi:http` header value or a program's `env`
 //! value, so the component never holds the value, and serves `papote:plugin/secrets.read` for
-//! the code that needs the value itself. Either way the runner asks the core for the value,
-//! one request [`SECRET_READ`] per use, which the core answers from its [`SecretSource`] and
-//! logs (the wiki's proposed way; the values are never handed over in bulk).
+//! the code that needs the value itself. A header value may also hold the reference after one
+//! authentication scheme word, `Bearer secret:<plugin id>/<secret id>` ([`header_reference`]).
+//! Either way the runner asks the core for the value, one request [`SECRET_READ`] per use,
+//! which the core answers from its [`SecretSource`] and logs (the wiki's proposed way; the
+//! values are never handed over in bulk).
 //!
 //! A reference to a secret the plugin did not declare, or to another plugin's, is refused
 //! before anything is asked ([`check_reference`]); the core checks the declaration again when
@@ -100,6 +102,30 @@ pub fn check_reference(
     }
     check_declared(id, declared)?;
     Ok(Some(id.to_owned()))
+}
+
+/// The words that may stand before a reference in a header value: the HTTP authentication
+/// schemes whose credential is one opaque text (`Authorization: Bearer <token>`, GitHub's older
+/// `token <token>`, and `Basic <base64 of user:password>`, the secret then being that base64).
+pub const HEADER_SCHEMES: [&str; 3] = ["Bearer", "token", "Basic"];
+
+/// A header value that holds a reference, split into what stays as written and the reference
+/// to resolve: `("", "secret:git/token")` for a reference alone, `("Bearer ", "secret:git/token")`
+/// for one after a scheme word of [`HEADER_SCHEMES`] (any case) and exactly one space. `None`
+/// for any other value, which is sent as it is.
+///
+/// Nothing else is a template: the secret is the whole value or the whole credential of a
+/// scheme, never a part of free text. The reference still goes through [`check_reference`],
+/// which refuses a malformed one, another plugin's and an undeclared one.
+pub fn header_reference(value: &str) -> Option<(&str, &str)> {
+    if value.starts_with(REFERENCE_PREFIX) {
+        return Some(("", value));
+    }
+    let (scheme, reference) = value.split_once(' ')?;
+    let known = HEADER_SCHEMES
+        .iter()
+        .any(|s| s.eq_ignore_ascii_case(scheme));
+    (known && reference.starts_with(REFERENCE_PREFIX)).then(|| value.split_at(scheme.len() + 1))
 }
 
 /// Refuses an `id` that is not among `declared`.
@@ -215,5 +241,40 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    #[test]
+    fn a_header_holds_a_reference_alone_or_after_one_scheme_word() {
+        assert_eq!(
+            header_reference("secret:git/token"),
+            Some(("", "secret:git/token"))
+        );
+        for scheme in ["Bearer", "bearer", "token", "Basic"] {
+            let value = format!("{scheme} secret:git/token");
+            let prefix = format!("{scheme} ");
+            assert_eq!(
+                header_reference(&value),
+                Some((prefix.as_str(), "secret:git/token")),
+                "{value}"
+            );
+        }
+        // What follows the word is checked as a reference, whatever it is.
+        assert_eq!(
+            header_reference("Bearer secret:gitlab/token extra"),
+            Some(("Bearer ", "secret:gitlab/token extra"))
+        );
+        for plain in [
+            "Bearer abc",
+            "Digest secret:git/token",
+            "Bearer  secret:git/token",
+            "Bearer\tsecret:git/token",
+            " secret:git/token",
+            "Bearersecret:git/token",
+            "see secret:git/token",
+            "Bearer x secret:git/token",
+            "",
+        ] {
+            assert_eq!(header_reference(plain), None, "{plain:?}");
+        }
     }
 }

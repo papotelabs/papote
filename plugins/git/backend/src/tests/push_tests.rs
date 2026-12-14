@@ -37,19 +37,19 @@ fn changes_notices(p: &mut Rig) -> usize {
 
 /// One push or fetch run: its arguments and whether it carried the token's reference.
 #[derive(Debug, Clone)]
-struct Seen {
-    args: Vec<String>,
-    token: bool,
+pub(super) struct Seen {
+    pub(super) args: Vec<String>,
+    pub(super) token: bool,
 }
 
-type Runs = Rc<RefCell<Vec<Seen>>>;
+pub(super) type Runs = Rc<RefCell<Vec<Seen>>>;
 
 /// A host that runs git natively and keeps each push and fetch run. With `redirect`, those runs
 /// get, right before their command, `-c url.<bare>.insteadOf=<GITHUB>` and, unless `strict`,
 /// `-c protocol.file.allow=always`: they come after the plugin's own options and win, so github.com
 /// is the bare folder. With `refuse_token`, a run that carries the token is refused as the runner
 /// refuses it when no secret is set.
-struct Github {
+pub(super) struct Github {
     inner: NativeHost,
     redirect: Option<String>,
     strict: bool,
@@ -109,11 +109,16 @@ pub(super) fn bare(lab: &TempDir) -> std::path::PathBuf {
     lab.path().join("bare.git")
 }
 
-fn host(lab: &TempDir, refuse_token: bool, strict: bool) -> (Rig, Runs) {
+/// The host that takes [`GITHUB`] to the lab's bare folder, and the runs it keeps.
+pub(super) fn redirected(lab: &TempDir, refuse_token: bool, strict: bool) -> (Github, Runs) {
     let runs = Runs::default();
     let path = bare(lab).display().to_string().replace('\\', "/");
     let inner = NativeHost::new(lab);
-    let host = Github { inner, redirect: Some(path), strict, refuse_token, runs: runs.clone() };
+    (Github { inner, redirect: Some(path), strict, refuse_token, runs: runs.clone() }, runs)
+}
+
+fn host(lab: &TempDir, refuse_token: bool, strict: bool) -> (Rig, Runs) {
+    let (host, runs) = redirected(lab, refuse_token, strict);
     (Server::new(GitPlugin::new(Box::new(host))), runs)
 }
 

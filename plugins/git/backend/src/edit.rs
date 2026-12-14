@@ -312,7 +312,7 @@ pub struct PushArgs<'a> {
 }
 
 /// The branch HEAD is on; None when detached.
-fn current_branch(git: &mut Git) -> Result<Option<String>, Value> {
+pub(crate) fn current_branch(git: &mut Git) -> Result<Option<String>, Value> {
     crate::worktree::current_branch(git).map_err(crate::finish::failed)
 }
 
@@ -323,7 +323,7 @@ pub(crate) fn config_value(git: &mut Git, key: &str) -> Result<Option<String>, V
 }
 
 /// The remote and the branch `branch` tracks, from its config.
-fn upstream_of(git: &mut Git, branch: &str) -> Result<Option<(String, String)>, Value> {
+pub(crate) fn upstream_of(git: &mut Git, branch: &str) -> Result<Option<(String, String)>, Value> {
     let remote = config_value(git, &format!("branch.{branch}.remote"))?;
     let merge = config_value(git, &format!("branch.{branch}.merge"))?;
     Ok(match (remote, merge) {

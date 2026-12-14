@@ -10,7 +10,7 @@
 use std::time::{Duration, Instant};
 
 use crate::hardening;
-use crate::host::{Host, Run, RunOutput};
+use crate::host::{Host, HttpRequest, HttpResponse, Run, RunOutput};
 use crate::paths::{normalize, parse_sq_quote, redact, relative_to};
 
 /// The folder the component names the workspace by (wiki: Plugin sandbox › Names inside the component).
@@ -38,6 +38,9 @@ pub struct Git<'a> {
     /// for the call's later commands. A `Git` lives for one call, so a view's next refresh reads
     /// it again.
     config: Option<Result<Vec<u8>, String>>,
+    /// Whether the call pushed commits before its last step (`pull_request.rs`): the views read
+    /// the repository again even when that step then fails.
+    pub pushed: bool,
 }
 
 /// Below this much time left, a run is not started: it could not finish.
@@ -102,7 +105,23 @@ pub struct Repo {
 
 impl<'a> Git<'a> {
     pub fn new(host: &'a mut dyn Host, cwd: &str, safe: Vec<String>, timeout_ms: u32) -> Self {
-        Self { host, cwd: cwd.to_owned(), safe, timeout_ms, deadline: None, refused: None, extra_env: Vec::new(), env_refused: false, config: None }
+        Self {
+            host,
+            cwd: cwd.to_owned(),
+            safe,
+            timeout_ms,
+            deadline: None,
+            refused: None,
+            extra_env: Vec::new(),
+            env_refused: false,
+            config: None,
+            pushed: false,
+        }
+    }
+
+    /// One request over `wasi:http`, through the host (`github.rs` builds it).
+    pub fn http(&mut self, request: &HttpRequest) -> Result<HttpResponse, String> {
+        self.host.http(request)
     }
 
     /// Sets how long one run may take, for a command that waits on the network.

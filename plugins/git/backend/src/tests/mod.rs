@@ -21,6 +21,7 @@ mod linechange_tests;
 mod merge_tests;
 mod parse_tests;
 mod paths_tests;
+mod pull_request_tests;
 mod push_tests;
 mod repo_tests;
 mod repo_tests_more;

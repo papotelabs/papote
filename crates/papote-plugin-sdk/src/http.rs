@@ -1,28 +1,67 @@
-//! A GET over `wasi:http` (feature `http`; wiki: Plugin sandbox › `wasi:http`). The runner checks
-//! the host of every request against `permissions.network`, resolves `secret:` header values and
-//! does DNS and TLS; it does **not** follow redirects. A 3xx comes back as the response unless
-//! [`Get::follow_redirects`] allows hops: each is then a new request, checked by the runner
-//! again, and a hop to another origin drops the headers that carry a credential.
+//! A GET or a POST over `wasi:http` (feature `http`; wiki: Plugin sandbox › `wasi:http`). The
+//! runner checks the host of every request against `permissions.network`, resolves `secret:`
+//! header values and does DNS and TLS; it does **not** follow redirects. A 3xx comes back as the
+//! response unless [`Get::follow_redirects`] allows hops: each is then a new request, checked by
+//! the runner again, and a hop to another origin drops the headers that carry a credential. A
+//! [`Post`] never follows one: its body and its credential go only where the plugin named.
 //!
 //! A refusal reads as the runner wrote it, "refused by the Papote sandbox: …". The request is
-//! sent in the component only (`Get::send`); natively a backend fakes its fetch. The rules of
-//! the URLs and redirects are plain code, tested natively in this crate.
+//! sent in the component only (`Get::send`, `Post::send`); natively a backend fakes its fetch.
+//! The rules of the URLs, the headers and the redirects are plain code, tested natively in this
+//! crate.
 
 use std::time::Duration;
 
 /// Headers as sent: each name in lowercase, its value as bytes.
 type Headers = Vec<(String, Vec<u8>)>;
 
-/// A GET to send: the URL, its headers and its bounds. Defaults: 10 s for each of connecting,
-/// the first byte and between bytes; 1 MiB of body; no redirect followed.
+/// What a [`Get`] and a [`Post`] share: the URL, the headers and the bounds.
 #[derive(Debug, Clone)]
-pub struct Get {
+struct Parts {
     url: String,
     headers: Headers,
     timeout: Duration,
     total: Option<Duration>,
     max_bytes: usize,
+}
+
+impl Parts {
+    fn new(url: String) -> Parts {
+        Parts {
+            url,
+            headers: Vec::new(),
+            timeout: Duration::from_secs(10),
+            total: None,
+            max_bytes: 1024 * 1024,
+        }
+    }
+}
+
+/// A GET to send: the URL, its headers and its bounds. Defaults: 10 s for each of connecting,
+/// the first byte and between bytes; 1 MiB of body; no redirect followed.
+#[derive(Debug, Clone)]
+pub struct Get {
+    parts: Parts,
     redirects: u8,
+}
+
+/// A POST to send: the URL, its headers, its body and its bounds, with a [`Get`]'s defaults and
+/// an empty body. A redirect is never followed: a 3xx is the response.
+///
+/// ```
+/// use papote_plugin_sdk::http::Post;
+/// use serde_json::json;
+///
+/// let post = Post::new("https://api.github.com/repos/acme/app/pulls")
+///     .header("Authorization", "Bearer secret:git/token")
+///     .json(&json!({ "title": "Fix the build", "head": "fix", "base": "main" }));
+/// assert_eq!(post.url(), "https://api.github.com/repos/acme/app/pulls");
+/// // In the component: `let response = post.send()?;`
+/// ```
+#[derive(Debug, Clone)]
+pub struct Post {
+    parts: Parts,
+    body: Vec<u8>,
 }
 
 /// The answer: the status, the headers and the whole body (at most [`Get::max_bytes`]).
@@ -46,45 +85,58 @@ impl Response {
     }
 }
 
+/// The builder methods a [`Get`] and a [`Post`] share, written once so they cannot drift.
+macro_rules! shared_builders {
+    ($request:ident) => {
+        impl $request {
+            /// Adds a header. A value `secret:<plugin id>/<secret id>` is resolved by the
+            /// runner, so the plugin never holds the secret; so is one after a scheme word and
+            /// one space, `Bearer secret:<plugin id>/<secret id>` (also `token` and `Basic`).
+            pub fn header(mut self, name: &str, value: impl AsRef<[u8]>) -> $request {
+                let header = (name.to_ascii_lowercase(), value.as_ref().to_vec());
+                self.parts.headers.push(header);
+                self
+            }
+
+            /// How long connecting, the first byte, and each wait between bytes may take.
+            pub fn timeout(mut self, timeout: Duration) -> $request {
+                self.parts.timeout = timeout;
+                self
+            }
+
+            /// One budget for the whole request: every redirect hop and the reading of the
+            /// body included. Each phase's wait is also cut to what is left of it, so the
+            /// request ends within `total` (a plugin keeps it under the host's handler limit).
+            /// None by default.
+            pub fn total_timeout(mut self, total: Duration) -> $request {
+                self.parts.total = Some(total);
+                self
+            }
+
+            /// The most bytes taken of the answer's body; a larger answer is an error.
+            pub fn max_bytes(mut self, max: usize) -> $request {
+                self.parts.max_bytes = max;
+                self
+            }
+
+            /// The URL.
+            pub fn url(&self) -> &str {
+                &self.parts.url
+            }
+        }
+    };
+}
+
+shared_builders!(Get);
+shared_builders!(Post);
+
 impl Get {
     /// A GET of `url`, an `https://` or `http://` address.
     pub fn new(url: impl Into<String>) -> Get {
         Get {
-            url: url.into(),
-            headers: Vec::new(),
-            timeout: Duration::from_secs(10),
-            total: None,
-            max_bytes: 1024 * 1024,
+            parts: Parts::new(url.into()),
             redirects: 0,
         }
-    }
-
-    /// Adds a header. A value `secret:<plugin id>/<secret id>` is resolved by the runner, so the
-    /// plugin never holds the secret.
-    pub fn header(mut self, name: &str, value: impl AsRef<[u8]>) -> Get {
-        self.headers
-            .push((name.to_ascii_lowercase(), value.as_ref().to_vec()));
-        self
-    }
-
-    /// How long connecting, the first byte, and each wait between bytes may take.
-    pub fn timeout(mut self, timeout: Duration) -> Get {
-        self.timeout = timeout;
-        self
-    }
-
-    /// One budget for the whole request: every redirect hop and the reading of the body
-    /// included. Each phase's wait is also cut to what is left of it, so the request ends
-    /// within `total` (a plugin keeps it under the host's handler limit). None by default.
-    pub fn total_timeout(mut self, total: Duration) -> Get {
-        self.total = Some(total);
-        self
-    }
-
-    /// The most body bytes taken; a larger answer is an error.
-    pub fn max_bytes(mut self, max: usize) -> Get {
-        self.max_bytes = max;
-        self
     }
 
     /// Follows at most `hops` redirects (301, 302, 303, 307, 308), as GETs; none by default.
@@ -93,11 +145,45 @@ impl Get {
         self.redirects = hops;
         self
     }
+}
 
-    /// The URL.
-    pub fn url(&self) -> &str {
-        &self.url
+impl Post {
+    /// A POST to `url`, an `https://` or `http://` address.
+    pub fn new(url: impl Into<String>) -> Post {
+        Post {
+            parts: Parts::new(url.into()),
+            body: Vec::new(),
+        }
     }
+
+    /// The body, sent as it is; its length is sent as `content-length`. Say what it is with a
+    /// `content-type` header.
+    pub fn body(mut self, body: impl Into<Vec<u8>>) -> Post {
+        self.body = body.into();
+        self
+    }
+
+    /// `value` as the body, with `content-type: application/json` in place of any set before.
+    pub fn json(mut self, value: &serde_json::Value) -> Post {
+        self.parts
+            .headers
+            .retain(|(name, _)| name != "content-type");
+        self.body = value.to_string().into_bytes();
+        self.header("content-type", "application/json")
+    }
+}
+
+/// A POST's headers as sent: the plugin's without a `content-length` of its own, then the
+/// body's true length. The runner frames the body by it, and refuses a body of another length.
+#[cfg(any(target_arch = "wasm32", test))]
+fn with_length(headers: &[(String, Vec<u8>)], body: usize) -> Headers {
+    let mut sent: Headers = headers
+        .iter()
+        .filter(|(name, _)| name != "content-length")
+        .cloned()
+        .collect();
+    sent.push(("content-length".to_owned(), body.to_string().into_bytes()));
+    sent
 }
 
 /// How long the next phase may wait: `timeout`, cut to what is left of the `total` budget after
@@ -176,7 +262,8 @@ fn resolve(base: &str, location: &str) -> Result<String, String> {
 
 /// The next hop of a redirect from `from` to `location`, with the headers it may carry: to
 /// another origin (scheme or authority), none that holds a credential (`authorization`,
-/// `proxy-authorization`, `cookie`, or a `secret:` value). `https` to `http` is refused.
+/// `proxy-authorization`, `cookie`, or a value with a `secret:` reference in it). `https` to
+/// `http` is refused.
 #[cfg(any(target_arch = "wasm32", test))]
 fn next_hop(
     from: &str,
@@ -200,10 +287,14 @@ fn next_hop(
     Ok((to, kept))
 }
 
+/// Whether a header holds a credential: by its name, or by a `secret:` reference anywhere in its
+/// value. Wider than what the runner resolves (a reference alone, or after a scheme word), so a
+/// form it comes to resolve later is not carried to another origin meanwhile.
 #[cfg(any(target_arch = "wasm32", test))]
 fn is_credential(name: &str, value: &[u8]) -> bool {
+    const REFERENCE: &[u8] = b"secret:";
     matches!(name, "authorization" | "proxy-authorization" | "cookie")
-        || value.starts_with(b"secret:")
+        || value.windows(REFERENCE.len()).any(|w| w == REFERENCE)
 }
 
 /// `timeout` in words: "10 s", or "1500 ms" when not whole seconds.

@@ -7,7 +7,7 @@
 # repositories (git must be on PATH).
 [package]
 name = "papote-plugin-git"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
@@ -19,9 +19,15 @@ resolver = "3"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Only for scripts/pr-smoke.mjs: GitHub's API is then the address in PAPOTE_GIT_SMOKE_API at
+# compile time, a local server the script starts. Never set by `pnpm build`.
+smoke-api = []
+
 [dependencies]
-# The protocol, the component entry and the bindings (crates/papote-plugin-sdk).
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+# The protocol, the component entry and the bindings (crates/papote-plugin-sdk); `http` for the
+# requests to GitHub's API (`git.create_pull_request`).
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["http"] }
 serde_json = "1.0"
 
 [profile.release]
