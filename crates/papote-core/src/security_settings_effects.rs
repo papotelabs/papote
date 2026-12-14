@@ -230,11 +230,10 @@ fn overlap_lines(before: &ApprovalLevel, after: &ApprovalLevel) -> Vec<Line> {
     let mut lines = Vec::new();
     for (at, &a) in globs.iter().enumerate() {
         for &b in &globs[at + 1..] {
-            if a.covers(b) || b.covers(a) || !a.may_overlap(b) {
-                continue;
-            }
+            // Cheap first: two rows that did not change share nothing new, and the overlap
+            // search below can be long for long globs.
             let (was, now) = (of(before, a, b), of(after, a, b));
-            if was == now {
+            if was == now || a.covers(b) || b.covers(a) || !a.may_overlap(b) {
                 continue;
             }
             let both: Vec<&Rule> = was.iter().chain(&now).collect();
@@ -266,9 +265,10 @@ fn overlap_lines(before: &ApprovalLevel, after: &ApprovalLevel) -> Vec<Line> {
 /// What differs between the sizes `before` and `after` give `items` (the rows set or
 /// removed), judged by what each of `levels` (a name, and the level as it answers) answers the
 /// item at each size: a size moves an act past a rule's size condition, which may widen in one
-/// level and narrow in another, so the size order alone says nothing. A glob item one of the
-/// levels names only in part may be answered differently beyond what is asked: said as "may
-/// widen".
+/// level and narrow in another, so the size order alone says nothing. A glob row also sizes
+/// the acts it names and the rows of a level inside it, each asked at its own sizes
+/// ([`probes`]); a glob item one of the levels names only in part may be answered differently
+/// beyond what is asked: said as "may widen".
 pub fn size_lines(
     before: &RiskSizes,
     after: &RiskSizes,
@@ -292,29 +292,24 @@ pub fn size_lines(
             (None, Some(_)) => format!("`{item}`, a new row"),
             _ => format!("`{item}`"),
         };
-        if was == now {
+        let asked = probes((before, after), declared, item, (was, now), levels);
+        if asked.is_empty() {
+            // Nothing it sizes is sized otherwise: no answer can move.
             lines.push(Line::new(Effect::Same, format!("{what}: stays {now}")));
             continue;
         }
-        let mut by: BTreeMap<u8, Vec<String>> = BTreeMap::new();
-        for (name, level) in levels {
-            let (b, a) = (answer(level, item, was), answer(level, item, now));
-            let effect = match moved(b, a) {
-                Effect::Widens => 0,
-                Effect::Narrows => 1,
-                _ => continue,
-            };
-            let said = format!("{name}: {} → {}", answer_word(b), answer_word(a));
-            by.entry(effect).or_default().push(said);
-        }
-        let head = format!("{what}: {was} → {now}");
-        for (effect, said) in &by {
-            let effect = if *effect == 0 {
-                Effect::Widens
-            } else {
-                Effect::Narrows
-            };
-            lines.push(Line::new(effect, format!("{head}; {}", said.join(", "))));
+        let head = if was == now {
+            format!("{what}: stays {now}")
+        } else {
+            format!("{what}: {was} → {now}")
+        };
+        let mut moves = false;
+        for probe in &asked {
+            for (effect, said) in by_effect(levels, probe) {
+                moves = true;
+                let text = format!("{head}; {}{}", probe.label, said.join(", "));
+                lines.push(Line::new(effect, text));
+            }
         }
         let in_part = |level: &ApprovalLevel| {
             let rules = level.rules.iter();
@@ -330,7 +325,7 @@ pub fn size_lines(
                      answered differently; the card does not work out which way"
                 ),
             ));
-        } else if by.is_empty() {
+        } else if !moves {
             lines.push(Line::new(
                 Effect::Same,
                 format!("{head}; no level answers it differently"),
@@ -338,6 +333,117 @@ pub fn size_lines(
         }
     }
     lines
+}
+
+/// One question a size change asks each level: `item` at the size `before`, then `after`.
+/// `label` names it on the line; empty for the changed row's own item.
+struct Probe {
+    item: Item,
+    before: Size,
+    after: Size,
+    label: String,
+}
+
+/// What a change of `item`'s row (sized `was` then `now`) asks the levels, each sized
+/// otherwise: the item itself; for a glob, the acts it names that no more specific row sizes
+/// (a kind's bare `*` row sizes only globs, so they may move while the glob stays), and every
+/// item a level's row or a plugin's declared tool names inside it, at its own sizes. Empty:
+/// nothing it sizes changes size, which proves no answer moves.
+fn probes(
+    (before, after): (&RiskSizes, &RiskSizes),
+    declared: &BTreeMap<String, Size>,
+    item: &Item,
+    (was, now): (Size, Size),
+    levels: &[(String, ApprovalLevel)],
+) -> Vec<Probe> {
+    let mut asked = Vec::new();
+    if was != now {
+        asked.push(Probe {
+            item: item.clone(),
+            before: was,
+            after: now,
+            label: String::new(),
+        });
+    }
+    if !item.is_glob() {
+        return asked;
+    }
+    let (acts_was, acts_now) = (acts_size(before, item), acts_size(after, item));
+    if acts_was != acts_now && (acts_was, acts_now) != (was, now) {
+        asked.push(Probe {
+            item: item.clone(),
+            before: acts_was,
+            after: acts_now,
+            label: format!("the acts it names, {acts_was} → {acts_now}: "),
+        });
+    }
+    let mut inside: Vec<Item> = Vec::new();
+    let named = levels
+        .iter()
+        .flat_map(|(_, l)| l.rules.iter().map(|r| r.item.clone()));
+    let tools = declared.keys().filter_map(|name| {
+        Item::with_kind(
+            Kind::Tool,
+            name,
+            crate::plugin::permissions::HostOs::current(),
+        )
+        .ok()
+    });
+    for found in named.chain(tools) {
+        if found != *item
+            && found.kind() == item.kind()
+            && item.covers(&found)
+            && !inside.contains(&found)
+        {
+            inside.push(found);
+        }
+    }
+    for found in inside {
+        let (b, a) = (
+            sized(before, declared, &found),
+            sized(after, declared, &found),
+        );
+        if b != a {
+            let label = format!("`{found}`, {b} → {a}: ");
+            asked.push(Probe {
+                item: found,
+                before: b,
+                after: a,
+                label,
+            });
+        }
+    }
+    asked
+}
+
+/// The size `table` gives an act `glob` names that no row more specific than the glob's own
+/// sizes: the most specific row that covers the glob, a kind's bare `*` left out (it sizes
+/// only globs), else the kind's size, as [`RiskSizes::size_of`] sizes a value.
+fn acts_size(table: &RiskSizes, glob: &Item) -> Size {
+    let rows = table.rows().iter();
+    rows.filter(|r| r.item.kind() == glob.kind() && r.item.covers(glob))
+        .filter(|r| r.item.target() != "*")
+        .max_by_key(|r| (r.item.precision(), r.size))
+        .map_or_else(|| Size::of_kind(glob.kind()), |r| r.size)
+}
+
+/// The levels whose answer to `probe` moves, grouped: those it widens, then those it narrows.
+fn by_effect(levels: &[(String, ApprovalLevel)], probe: &Probe) -> Vec<(Effect, Vec<String>)> {
+    let (mut widens, mut narrows) = (Vec::new(), Vec::new());
+    for (name, level) in levels {
+        let b = answer(level, &probe.item, probe.before);
+        let a = answer(level, &probe.item, probe.after);
+        let said = format!("{name}: {} → {}", answer_word(b), answer_word(a));
+        match moved(b, a) {
+            Effect::Widens => widens.push(said),
+            Effect::Narrows => narrows.push(said),
+            _ => {}
+        }
+    }
+    [(Effect::Widens, widens), (Effect::Narrows, narrows)]
+        .into_iter()
+        .filter(|(_, said)| !said.is_empty())
+        .collect()
 }
 
 #[cfg(test)]

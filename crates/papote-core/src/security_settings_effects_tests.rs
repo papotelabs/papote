@@ -166,3 +166,77 @@ fn a_size_change_is_judged_by_what_each_level_answers() {
         ["No effect: `program:bash`: large → small; no level answers it differently"]
     );
 }
+
+/// A level that allows large programs and denies the rest, named `Mine`.
+fn allows_large(item_text: &str) -> [(String, ApprovalLevel); 1] {
+    let allow = rule(item_text, SizeCondition::Large, State::Allow, false);
+    [("Mine".to_owned(), level(vec![allow], State::Deny))]
+}
+
+#[test]
+fn a_glob_row_that_keeps_its_own_size_may_still_resize_the_acts_it_names() {
+    // A bare `program:*` row sizes only globs: `program:gitpush` is medium (the kind's size)
+    // until a `program:git*` row makes it large, though `program:git*` itself stays large.
+    let mut before = RiskSizes::empty();
+    before.set(item("program:*"), Size::Large);
+    let mut after = before.clone();
+    after.set(item("program:git*"), Size::Large);
+    let lines = size_lines(
+        &before,
+        &after,
+        &BTreeMap::new(),
+        &[item("program:git*")],
+        &allows_large("program:*"),
+    );
+    assert_eq!(
+        said(&lines),
+        [
+            "Widens: `program:git*`, a new row: stays large; the acts it names, medium → large: \
+             Mine: deny → allow"
+        ]
+    );
+}
+
+#[test]
+fn a_level_row_inside_a_resized_glob_is_asked_at_its_own_sizes() {
+    let mut before = RiskSizes::empty();
+    before.set(item("program:git*"), Size::Medium);
+    let mut after = before.clone();
+    after.set(item("program:git*"), Size::Large);
+    let lines = size_lines(
+        &before,
+        &after,
+        &BTreeMap::new(),
+        &[item("program:git*")],
+        &allows_large("program:gitpush"),
+    );
+    assert_eq!(
+        said(&lines),
+        [
+            "Widens: `program:git*`: medium → large; `program:gitpush`, medium → large: Mine: \
+             deny → allow"
+        ]
+    );
+}
+
+#[test]
+fn a_glob_row_that_resizes_nothing_has_no_effect() {
+    // `program:git*` is sized large by the bare row, and so is every act under it now: the
+    // new row changes no size.
+    let mut before = RiskSizes::empty();
+    before.set(item("program:*"), Size::Large);
+    before.set(item("program:g*"), Size::Large);
+    let mut after = before.clone();
+    after.set(item("program:git*"), Size::Large);
+    let lines = size_lines(
+        &before,
+        &after,
+        &BTreeMap::new(),
+        &[item("program:git*")],
+        &allows_large("program:gitpush"),
+    );
+    assert_eq!(
+        said(&lines),
+        ["No effect: `program:git*`, a new row: stays large"]
+    );
+}
