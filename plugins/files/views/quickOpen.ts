@@ -88,6 +88,15 @@ export class QuickOpen {
     this.typed("");
   }
 
+  /** Closes the picker when open, its results dropped (the tab shows another root). */
+  close(): void {
+    if (!this.isOpen) return;
+    send(setProp(this.node, "open", false), setProp(this.list, "options", []));
+    this.picks = [];
+    this.shown = null;
+    this.closed();
+  }
+
   relabel(): void {
     const s = this.strings();
     send(

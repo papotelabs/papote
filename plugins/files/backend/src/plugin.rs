@@ -151,12 +151,12 @@ impl Files {
             }
             "editor.options" => Ok(editor_options(limits)),
             "editor.extend" => {
-                let r = self.extensions.extend(self.slots.as_mut(), params);
+                let r = self.extensions.extend(self.slots.as_mut(), &ws.folder, params);
                 self.contributors(r, out)
             }
             "tree.decorations" => Ok(decorations::decorations(self.slots.as_mut())),
             "editor.live" => {
-                let r = self.extensions.live(self.slots.as_mut(), params, &|| started.elapsed());
+                let r = self.extensions.live(self.slots.as_mut(), &ws.folder, params, &|| started.elapsed());
                 self.contributors(r, out)
             }
             "file.create" => {
@@ -168,7 +168,9 @@ impl Files {
                 self.changed(r)
             }
             "file.rename" => {
-                let r = self.refuse_dirty_rename(ws, params).and_then(|()| actions::rename(ws, params));
+                let r = self
+                    .refuse_dirty_elsewhere(ws, params, "from", "rename")
+                    .and_then(|()| actions::rename(ws, params));
                 if let Ok(v) = &r {
                     self.proposals
                         .moved(&ws.folder, v["from"].as_str().unwrap_or_default(), v["to"].as_str().unwrap_or_default());
@@ -180,7 +182,9 @@ impl Files {
                 self.changed(r)
             }
             "file.trash" => {
-                let r = actions::trash(ws, self.trash.as_mut(), &mut self.undos, params);
+                let r = self
+                    .refuse_dirty_elsewhere(ws, params, "path", "delete")
+                    .and_then(|()| actions::trash(ws, self.trash.as_mut(), &mut self.undos, params));
                 if let Ok(v) = &r {
                     self.proposals.gone(&ws.folder, v["path"].as_str().unwrap_or_default());
                 }
@@ -226,19 +230,20 @@ impl Files {
         result
     }
 
-    /// `file.rename` of a path holding unsaved edits in a root the Files tab keeps but does not
-    /// show (whose buffer would stay on the old path) is refused. The root shown refuses its own
-    /// dirty files in the view, and its marks follow a rename ([`Proposals::moved`]).
-    fn refuse_dirty_rename(&self, ws: &Workspace, params: &Value) -> Result<(), String> {
-        let Some(from) = params["from"].as_str().and_then(|f| ws.resolve(f).ok()) else {
-            return Ok(()); // `actions::rename` says what is wrong with it.
+    /// `file.rename` or `file.trash` (`verb`) of the path in `params[key]` is refused while it
+    /// holds unsaved edits in a root the Files tab keeps but does not show (whose buffer would
+    /// stay on the old path). The root shown refuses its own dirty files in the view, and its
+    /// marks follow a rename ([`Proposals::moved`]).
+    fn refuse_dirty_elsewhere(&self, ws: &Workspace, params: &Value, key: &str, verb: &str) -> Result<(), String> {
+        let Some(target) = params[key].as_str().and_then(|f| ws.resolve(f).ok()) else {
+            return Ok(()); // The action says what is wrong with it.
         };
-        match self.proposals.dirty_elsewhere(&ws.folder, &from.rel) {
+        match self.proposals.dirty_elsewhere(&ws.folder, &target.rel) {
             Some((folder, path)) => {
                 let shown = if folder.is_empty() { path } else { format!("{folder}/{path}") };
                 Err(format!(
-                    "{shown} has unsaved edits in the Files tab: save or drop them before renaming {}; nothing was renamed",
-                    from.rel
+                    "{shown} has unsaved edits in the Files tab: save or drop them before you {verb} {}; nothing was changed",
+                    target.rel
                 ))
             }
             None => Ok(()),
@@ -302,17 +307,17 @@ impl Files {
         if meta.is_none_or(|m| m.trim().is_empty()) {
             return Ok(self.ws.clone());
         }
-        if self.workspace_host.is_none() {
-            match workspace_host_path(&self.ws, self.programs.as_mut()) {
-                Ok(host) => self.workspace_host = Some(host),
+        let host = match &self.workspace_host {
+            Some(host) => host,
+            None => match workspace_host_path(&self.ws, self.programs.as_mut()) {
+                Ok(host) => self.workspace_host.insert(host),
                 Err(why) => {
                     eprintln!("files: the workspace folder's host path is unknown: {why}");
                     return root::working_root(&self.ws, Err(&why), meta);
                 }
-            }
-        }
-        let host = self.workspace_host.as_deref().ok_or("unknown");
-        root::working_root(&self.ws, host, meta)
+            },
+        };
+        root::working_root(&self.ws, Ok(host), meta)
     }
 
     /// `edit` or `write` in the root `ws`: a file the Files tab has unsaved edits in is not
@@ -346,7 +351,7 @@ impl Files {
 }
 
 /// The view's `folder` taken out of a handler's `params` (each handler checks its own keys), with
-/// the worktree it names: the one of the handler's name (`wt.<slug>.`) first, else `folder`'s
+/// the worktree it names: the one of the handler's name (`wt.s<slug>.`) first, else `folder`'s
 /// slug; none for an absent, `null` or empty `folder`.
 fn take_folder(params: &Value, named: Option<String>) -> Result<(Cow<'_, Value>, Option<String>), String> {
     let Some(given) = params.get("folder") else {

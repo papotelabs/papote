@@ -13,6 +13,7 @@ import { moved, nameOf } from "./address.ts";
 import type { SaveDialog } from "./dialogs.ts";
 import { EditorTabs } from "./editorTabs.ts";
 import type { Strings } from "./strings.ts";
+import { PerRoot } from "./perRoot.ts";
 import { TabList, type TabsKept } from "./tabList.ts";
 import type { ViewMemory } from "./viewState.ts";
 
@@ -43,7 +44,7 @@ export class OpenFiles {
   /** A close in progress: another waits for it, so two dialogs never overlap. */
   private closing: Promise<void> = Promise.resolve();
   /** The tabs of the roots not shown, by root key (root.ts). */
-  private readonly otherRoots = new Map<string, TabsKept>();
+  private readonly roots = new PerRoot<TabsKept>(() => ({ paths: [], current: null }));
   /** Counts the roots shown: a close started at another root stops after its next wait. */
   private root = 0;
 
@@ -80,9 +81,7 @@ export class OpenFiles {
   showRoot(from: string, to: string): void {
     this.root += 1;
     this.hooks.dialog.cancel();
-    this.otherRoots.set(from, this.tabs.keep());
-    this.tabs.restore(this.otherRoots.get(to));
-    this.otherRoots.delete(to);
+    this.tabs.restore(this.roots.swap(from, this.tabs.keep(), to));
     this.strip.sync();
   }
 
@@ -91,10 +90,9 @@ export class OpenFiles {
    * others kept in memory, never shown in another root. Answers how many are kept.
    */
   dropClean(key: string, dirty: ReadonlySet<string>): number {
-    const kept = this.otherRoots.get(key);
-    const paths = kept?.paths.filter((p) => dirty.has(p)) ?? [];
-    if (paths.length === 0) this.otherRoots.delete(key);
-    else this.otherRoots.set(key, { paths, current: null });
+    const paths = this.roots.get(key)?.paths.filter((p) => dirty.has(p)) ?? [];
+    if (paths.length === 0) this.roots.forget(key);
+    else this.roots.set(key, { paths, current: null });
     return paths.length;
   }
 

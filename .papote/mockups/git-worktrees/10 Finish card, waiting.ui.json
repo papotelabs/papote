@@ -1,56 +1,301 @@
 {
   "width": 420,
-  "root": { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
-    { "tag": "ui-row", "props": { "gap": 2, "padInline": 3, "padBlock": 2, "justify": "between", "align": "start" }, "children": [
-      { "tag": "ui-row", "props": { "gap": 2, "align": "start" }, "children": [
-        { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
-        { "tag": "ui-stack", "props": { "gap": 1 }, "children": [
-          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
-            { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Fix runner restart"] },
-            { "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["Needs you"] }
-          ] },
-          { "tag": "ui-chip", "props": { "size": "small", "icon": "folder-git-2", "mono": true, "selected": true, "label": "worktree papote/fix-runner" } }
-        ] }
-      ] },
-      { "tag": "ui-icon-button", "props": { "icon": "ellipsis", "label": "More", "size": "small" } }
-    ] },
-    { "tag": "ui-divider" },
-    { "tag": "ui-stack", "props": { "gap": 3, "pad": 3 }, "children": [
-      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["▸ git.commit “Log the build's exit code on restart” · cargo test -p papote-core: 38 passed"] },
-      { "tag": "ui-row", "props": { "gap": 2, "align": "start" }, "children": [
-        { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
-        { "tag": "ui-text", "children": ["Fixed: the runner waited for the restart timer even when the build had already failed, so it restarted twice. Everything is committed and the 38 runner tests pass. Here is how this branch can end."] }
-      ] },
-      { "tag": "ui-panel", "props": { "label": "Finish this conversation's work" }, "children": [
-        { "tag": "ui-stack", "props": { "gap": 2, "pad": 3 }, "children": [
-          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
-            { "tag": "ui-badge", "props": { "icon": "git-branch", "tone": "primary" } },
-            { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Finish ", { "tag": "ui-code", "children": ["papote/fix-runner"] }] }
-          ] },
-          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["3 commits ahead of develop · 5 files · +87 −21"] },
-          { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
-            { "tag": "ui-text", "props": { "size": "small" }, "children": [{ "tag": "ui-code", "children": ["9b3f0e1"] }, " Stop the restart loop when the build exits early"] },
-            { "tag": "ui-text", "props": { "size": "small" }, "children": [{ "tag": "ui-code", "children": ["c41d7a8"] }, " Drop the retry module, the supervisor retries now"] },
-            { "tag": "ui-text", "props": { "size": "small" }, "children": [{ "tag": "ui-code", "children": ["57e02bb"] }, " Log the build's exit code on restart"] }
-          ] },
-          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["runner/restart.rs, runner/mod.rs, runner/retry.rs (deleted), tests/runner_restart.rs, runner/views/tab.ts"] },
-          { "tag": "ui-divider" },
-          { "tag": "ui-button", "props": { "tone": "primary", "icon": "upload" }, "children": ["End and push to a branch"] },
-          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
-            { "tag": "ui-button", "props": { "icon": "git-merge" }, "children": ["End and merge into the current branch"] },
-            { "tag": "ui-button", "props": { "emphasis": "low", "icon": "trash-2", "tone": "danger" }, "children": ["End and discard"] }
-          ] },
-          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Merge goes into the workspace's current branch: ", { "tag": "ui-code", "children": ["develop"] }] },
-          { "tag": "ui-row", "props": { "justify": "between" }, "children": [
-            { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Each opens its dialog to confirm."] },
-            { "tag": "ui-button", "props": { "size": "small", "emphasis": "low" }, "children": ["Cancel…"] }
-          ] }
-        ] }
-      ] },
-      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The agent's card has one button per choice it offered, the first as primary (here push). A choice opens “8 End and push dialog” (or 7, 9); Cancel leaves the worktree as it is and tells the agent."] }
-    ] },
-    { "tag": "ui-stack", "props": { "gap": 2, "padInline": 3, "padBlock": 2 }, "children": [
-      { "tag": "ui-text-area", "props": { "label": "Message", "rows": 2, "placeholder": "Answer or ask for changes…" } }
-    ] }
-  ] }
+  "root": {
+    "tag": "ui-stack",
+    "props": {
+      "gap": 0
+    },
+    "children": [
+      {
+        "tag": "ui-row",
+        "props": {
+          "gap": 2,
+          "padInline": 3,
+          "padBlock": 2,
+          "justify": "between",
+          "align": "start"
+        },
+        "children": [
+          {
+            "tag": "ui-row",
+            "props": {
+              "gap": 2,
+              "align": "start"
+            },
+            "children": [
+              {
+                "tag": "ui-avatar",
+                "props": {
+                  "name": "Assistant",
+                  "size": "small"
+                }
+              },
+              {
+                "tag": "ui-stack",
+                "props": {
+                  "gap": 1
+                },
+                "children": [
+                  {
+                    "tag": "ui-row",
+                    "props": {
+                      "gap": 2
+                    },
+                    "children": [
+                      {
+                        "tag": "ui-text",
+                        "props": {
+                          "emphasis": "high"
+                        },
+                        "children": [
+                          "Fix runner restart"
+                        ]
+                      },
+                      {
+                        "tag": "ui-badge",
+                        "props": {
+                          "tone": "warning"
+                        },
+                        "children": [
+                          "Needs you"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "ui-chip",
+                    "props": {
+                      "size": "small",
+                      "icon": "folder-git-2",
+                      "mono": true,
+                      "selected": true,
+                      "label": "worktree papote/fix-runner"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": "ui-icon-button",
+            "props": {
+              "icon": "ellipsis",
+              "label": "More",
+              "size": "small"
+            }
+          }
+        ]
+      },
+      {
+        "tag": "ui-divider"
+      },
+      {
+        "tag": "ui-stack",
+        "props": {
+          "gap": 3,
+          "pad": 3
+        },
+        "children": [
+          {
+            "tag": "ui-text",
+            "props": {
+              "size": "small",
+              "emphasis": "low"
+            },
+            "children": [
+              "▸ git.commit “Log the build's exit code on restart” · cargo test -p papote-core: 38 passed"
+            ]
+          },
+          {
+            "tag": "ui-row",
+            "props": {
+              "gap": 2,
+              "align": "start"
+            },
+            "children": [
+              {
+                "tag": "ui-avatar",
+                "props": {
+                  "name": "Assistant",
+                  "size": "small"
+                }
+              },
+              {
+                "tag": "ui-text",
+                "children": [
+                  "Fixed: the runner waited for the restart timer even when the build had already failed, so it restarted twice. Everything is committed and the 38 runner tests pass. Here is how this branch can end."
+                ]
+              }
+            ]
+          },
+          {
+            "tag": "ui-panel",
+            "props": {
+              "label": "Finish this conversation's work"
+            },
+            "children": [
+              {
+                "tag": "ui-stack",
+                "props": {
+                  "gap": 2,
+                  "pad": 3
+                },
+                "children": [
+                  {
+                    "tag": "ui-text",
+                    "props": {
+                      "emphasis": "high"
+                    },
+                    "children": [
+                      "How should this worktree end?"
+                    ]
+                  },
+                  {
+                    "tag": "ui-stack",
+                    "props": {
+                      "gap": 0
+                    },
+                    "children": [
+                      {
+                        "tag": "ui-text",
+                        "props": {
+                          "size": "small"
+                        },
+                        "children": [
+                          "Branch ",
+                          {
+                            "tag": "ui-code",
+                            "children": [
+                              "papote/fix-runner"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "tag": "ui-text",
+                        "props": {
+                          "size": "small"
+                        },
+                        "children": [
+                          "Folder ",
+                          {
+                            "tag": "ui-code",
+                            "children": [
+                              ".papote/work/fix-runner"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "tag": "ui-text",
+                        "props": {
+                          "size": "small"
+                        },
+                        "children": [
+                          "Target ",
+                          {
+                            "tag": "ui-code",
+                            "children": [
+                              "develop"
+                            ]
+                          },
+                          " (the workspace's current branch)"
+                        ]
+                      },
+                      {
+                        "tag": "ui-text",
+                        "props": {
+                          "size": "small"
+                        },
+                        "children": [
+                          "3 commits ahead · 5 files · +87 −21 · nothing uncommitted"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "ui-row",
+                    "props": {
+                      "gap": 2,
+                      "wrap": true
+                    },
+                    "children": [
+                      {
+                        "tag": "ui-button",
+                        "props": {
+                          "tone": "primary",
+                          "icon": "git-merge"
+                        },
+                        "children": [
+                          "End and merge into the current branch"
+                        ]
+                      },
+                      {
+                        "tag": "ui-button",
+                        "props": {
+                          "tone": "neutral",
+                          "icon": "upload"
+                        },
+                        "children": [
+                          "End and push to a branch"
+                        ]
+                      },
+                      {
+                        "tag": "ui-button",
+                        "props": {
+                          "tone": "danger",
+                          "icon": "trash-2"
+                        },
+                        "children": [
+                          "End and discard"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": "ui-text",
+                    "props": {
+                      "size": "small",
+                      "emphasis": "low"
+                    },
+                    "children": [
+                      "Each choice opens a dialog that says what it does before anything changes. To keep working, leave this card."
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": "ui-text",
+            "props": {
+              "size": "small",
+              "emphasis": "low"
+            },
+            "children": [
+              "The card is left by git.finish, which returns at once. It has no Cancel and never settles: leaving it is how the person declines. A button opens “7 End and merge dialog” (or 8, 9), the same as the End menu."
+            ]
+          }
+        ]
+      },
+      {
+        "tag": "ui-stack",
+        "props": {
+          "gap": 2,
+          "padInline": 3,
+          "padBlock": 2
+        },
+        "children": [
+          {
+            "tag": "ui-text-area",
+            "props": {
+              "label": "Message",
+              "rows": 2,
+              "placeholder": "Answer or ask for changes…"
+            }
+          }
+        ]
+      }
+    ]
+  }
 }

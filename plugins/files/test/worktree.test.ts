@@ -24,7 +24,7 @@ const rootOf = (args: Record<string, unknown>) => (typeof args.folder === "strin
 function backend(answer: (root: string, args: Record<string, unknown>) => unknown) {
   return (args: Record<string, unknown>) => {
     const root = rootOf(args);
-    if (gone.has(root)) return Promise.reject(new Error(`worktree-gone: the worktree ${root} is not there`));
+    if (gone.has(root)) return Promise.reject(Object.assign(new Error(`worktree-gone: the worktree ${root} is not there`), { data: { reason: "worktree-gone" } }));
     return answer(root, args);
   };
 }
@@ -152,6 +152,26 @@ describe("when the worktree changes", () => {
     await view("fix-x");
     expect(tabKeys()).toEqual(["a.txt", "wt.txt"]);
     expect(watched.filter((w) => w.id === "tree").at(-1)?.paths).toEqual([".papote/work/fix-x"]);
+  });
+
+  it("gives a row's Copy path and link the file's path from the workspace folder", async () => {
+    await start("fix-x");
+    const row = shell.all("ui-list-item").find((n) => n.props.key === "wt.txt");
+    expect(row?.props.menuContext).toMatchObject({ path: "wt.txt", fullPath: ".papote/work/fix-x/wt.txt", link: "file:.papote/work/fix-x/wt.txt" });
+  });
+
+  it("closes a Rename dialog asked at the root left, which then renames nothing", async () => {
+    await start("fix-x");
+    const tree = shell.find("ui-tree", (n) => n.props.label === s.t("treeLabel"));
+    shell.event(tree, "key", { name: "F2", key: "a.txt" });
+    await shell.settle();
+    const dialog = () => shell.find("ui-form-dialog", (n) => n.props.title === s.t("renameTitle"));
+    expect(dialog().props.open).toBe(true);
+    await view(null);
+    expect(dialog().props.open).toBe(false);
+    shell.event(dialog(), "submit", null);
+    await shell.settle();
+    expect(callsOf("file.rename")).toEqual([]);
   });
 
   it("never fills the worktree's tree with a listing of the main checkout answered late", async () => {

@@ -1,6 +1,7 @@
 // The root the Files tab shows (views/root.ts): what the calls, the editor, the watches and the
 // backend's notices name at the main checkout and at a worktree.
 
+import { CallError } from "@papote/plugin/view";
 import { afterEach, describe, expect, it } from "vitest";
 import { atRoot, docId, editorSource, fromWatch, isGone, noticePath, rootFolder, rootKey, setWorktree, watchPath } from "../views/root.ts";
 
@@ -55,5 +56,8 @@ describe("isGone", () => {
   it("reads the backend's worktree-gone answer", () => {
     expect(isGone(new Error("worktree-gone: the worktree x is not there"))).toBe(true);
     expect(isGone(new Error("a.txt: not found"))).toBe(false);
+    expect(isGone(new CallError(-32000, "failed", { reason: "worktree-gone" }))).toBe(true);
+    // A path holding the words is not the answer.
+    expect(isGone(new Error("notes/worktree-gone.md: not found"))).toBe(false);
   });
 });

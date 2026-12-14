@@ -96,10 +96,12 @@ pub fn split_worktree(method: &str) -> (&str, Option<String>) {
 /// a host path) is absent or is that folder, else the folder it names inside it. `host` is the
 /// workspace folder's host path, or why Files could not learn it.
 ///
-/// A working folder outside the workspace folder is refused, never replaced by the workspace
-/// folder. Without `host`, a worktree's folder (`…/.papote/work/<slug>`) is refused since Files
-/// cannot tell whose it is; any other folder is taken as the workspace folder, which is what a
-/// conversation without a worktree of its own names.
+/// With `host` known, a working folder outside the workspace folder is refused, never replaced
+/// by the workspace folder. Without it (`rg` missing or failing), Files cannot tell outside from
+/// inside: a worktree's folder (`…/.papote/work/<slug>`) is refused, since Files cannot tell whose
+/// it is, and any other folder is taken as the workspace folder, which is what every conversation
+/// without a worktree of its own names. Refusing those too would stop every tool where `rg` is
+/// not installed, which Files only uses when it is.
 pub fn working_root(ws: &Workspace, host: Result<&str, &str>, meta: Option<&str>) -> Result<Workspace, String> {
     let Some(given) = meta.map(str::trim).filter(|m| !m.is_empty()) else {
         return Ok(ws.clone());

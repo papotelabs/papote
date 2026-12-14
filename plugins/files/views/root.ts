@@ -59,19 +59,37 @@ export function onGone(fn: (slug: string) => void): void {
 }
 
 /** The SDK's `call`, at the root shown; a `worktree-gone` answer is told {@link onGone} too. */
-export async function call<T = unknown>(handler: string, args: Record<string, unknown> = {}): Promise<T> {
-  const at = slug;
+export function call<T = unknown>(handler: string, args: Record<string, unknown> = {}): Promise<T> {
+  return callAt<T>(slug, handler, args);
+}
+
+/**
+ * The SDK's `call` at the root `at` (a slug, null for the main checkout), shown or not by then: for
+ * what belongs to one root, such as its tree's listings. A `worktree-gone` answer about the root
+ * shown is told {@link onGone}.
+ */
+export async function callAt<T = unknown>(at: string | null, handler: string, args: Record<string, unknown> = {}): Promise<T> {
   try {
-    return await sdkCall<T>(handler, atRoot(args));
+    return await sdkCall<T>(handler, at === null ? args : { ...args, folder: at });
   } catch (error) {
     if (at !== null && at === slug && isGone(error)) gone?.(at);
     throw error;
   }
 }
 
-/** Whether a call failed because the worktree it named is gone. */
+/** The slug of a root key ({@link rootKey}): null for the main checkout. */
+export function slugOf(key: string): string | null {
+  return key === MAIN ? null : key;
+}
+
+/**
+ * Whether a call failed because the worktree it named is gone: the backend's `data.reason`, or
+ * its message's start (never a path inside it that happens to hold the words).
+ */
 export function isGone(error: unknown): boolean {
-  return reason(error).includes(WORKTREE_GONE);
+  const data = typeof error === "object" && error !== null ? (error as { data?: { reason?: unknown } }).data : undefined;
+  if (data?.reason === WORKTREE_GONE) return true;
+  return reason(error).startsWith(WORKTREE_GONE);
 }
 
 /**

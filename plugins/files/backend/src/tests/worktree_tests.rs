@@ -138,14 +138,31 @@ fn unsaved_edits_of_the_main_checkout_do_not_hold_the_worktrees_file() {
 }
 
 #[test]
-fn a_file_dirty_in_a_root_not_shown_is_not_renamed_from_another() {
+fn a_delete_from_one_root_leaves_the_unsaved_mark_of_another() {
+    let dir = std::env::temp_dir().join("papote-files-gone-marks");
+    let mut p = crate::proposals::Proposals::new(dir.join("proposals.json"));
+    p.set_dirty(".papote/work/fix", &json!({ "path": "a.txt", "dirty": true })).unwrap();
+    p.set_dirty("", &json!({ "path": "b.txt", "dirty": true })).unwrap();
+    p.gone("", ".papote/work/fix/a.txt");
+    p.gone("", "b.txt");
+    assert!(p.is_dirty(".papote/work/fix", "a.txt"));
+    assert!(!p.is_dirty("", "b.txt"));
+}
+
+#[test]
+fn a_file_dirty_in_a_root_not_shown_is_not_renamed_or_deleted_from_another() {
     let mut ws = workspace("wt-dirty-rename");
     ws.handler("wt.sfix.editor.dirty", json!({ "path": "a.txt", "dirty": true })).unwrap();
     for from in [".papote/work/fix/a.txt", ".papote/work/fix"] {
         let why = ws.handler("file.rename", json!({ "from": from, "to": "moved" })).unwrap_err();
         assert!(why.contains("unsaved edits"), "{why}");
+        let why = ws.handler("file.trash", json!({ "path": from })).unwrap_err();
+        assert!(why.contains("unsaved edits"), "{why}");
     }
     assert_eq!(ws.file(".papote/work/fix/a.txt"), "worktree\n");
+    // The mark stays: the agent's edit there is still held.
+    let held = ws.ok_json("edit", json!({ "path": ".papote/work/fix/a.txt", "old": "worktree", "new": "agent" }));
+    assert_eq!(held["pending"], true, "{held}");
     // A clean file still is.
     ws.handler("file.rename", json!({ "from": "a.txt", "to": "b.txt" })).unwrap();
     assert_eq!(ws.file("b.txt"), "main\n");

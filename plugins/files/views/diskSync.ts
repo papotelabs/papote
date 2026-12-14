@@ -21,7 +21,7 @@
 //   gets a strip with **Compare**: a read-only diff of the agent's text (`proposal.open`) against
 //   the buffer.
 
-import { command, el, onVisibilityChange, remove, setProp, setText, text, toast, visible, watchPaths, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { command, el, onVisibilityChange, remove, setProp, setText, text, toast, visible, watchPaths, type ElementNode, type MutationRecord, type Region, type WireText } from "@papote/plugin/view";
 import type { CodeEditorEvents, TextChange } from "@papote/plugin";
 import { nameOf } from "./address.ts";
 import { atRoot, call, docId, watchPath } from "./root.ts";
@@ -224,9 +224,41 @@ export class DiskSync {
     return el("ui-button", { size: "small", emphasis }, [label], { press });
   }
 
+  /**
+   * The Refresh button on `path` in the editor or previewed: a look at its version now. A change
+   * comes in as any change on disk does; none, or a clean reload, is said in a toast (a dirty
+   * buffer's merge or clash brings its own, of the same id). Nothing is said once `path` is left.
+   */
+  async recheck(path: string, stillShown: () => boolean, dirty: () => boolean): Promise<void> {
+    const changed = await this.watch.check(path);
+    if (!stillShown()) return;
+    const name = nameOf(path);
+    if (!changed) toast(this.s.t("fileUpToDate", { name }), { id: "files-disk", timeoutMs: 3000 });
+    else if (!dirty()) toast(this.s.t("fileReloaded", { name }), { id: "files-disk", timeoutMs: 3000 });
+  }
+
   /** The merged strip is gone from the screen (or never drawn): nothing to change in place. */
   forgetStrip(): void {
     this.strip = null;
+  }
+
+  /**
+   * The pane's notice line `region`: the strip of `path` shown in the editor (`editing`), which
+   * stays while its file, words and note do, so its buttons keep the focus; else `other`'s note.
+   */
+  noticeRecords(region: Region, path: string | null, editing: boolean, s: Strings, other: () => ElementNode | null): MutationRecord[] {
+    if (path === null || !editing) {
+      this.forgetStrip();
+      return region.fill(other());
+    }
+    const key = [path, s, this.noteId()];
+    // Undo the merge: the strip changes in place, so the button pressed keeps the focus.
+    const inPlace = this.unmergeRecords();
+    if (inPlace !== null) {
+      region.rekey(key);
+      return inPlace;
+    }
+    return region.show(key, () => this.noteNode(path));
   }
 
   /**

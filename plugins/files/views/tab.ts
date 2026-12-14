@@ -26,11 +26,12 @@ import type { Mode } from "./mode.ts";
 import { OpenFiles } from "./openFiles.ts";
 import { QuickOpen, type Pick } from "./quickOpen.ts";
 import { ReferencesSide } from "./referencesSide.ts";
-import { call, noticePath, onGone, rootKey, setWorktree, worktree } from "./root.ts";
+import { call, callAt, noticePath, onGone, rootKey, setWorktree, worktree } from "./root.ts";
 import { SearchSide } from "./searchSide.ts";
 import { strings, type Strings } from "./strings.ts";
 import { reason } from "./util.ts";
 import { ViewMemory } from "./viewState.ts";
+import { RootSwitch } from "./rootSwitch.ts";
 import { WorktreeBanner } from "./worktreeBanner.ts";
 
 let s: Strings = strings("en");
@@ -123,7 +124,7 @@ const explorer = new Explorer({
   dirty: () => pane.dirty,
   open: (path) => openFile(path),
   renamed: (from, to) => {
-    pane.renamed(from, to);
+    pane.marks.renamed(from, to);
     open.renamed(from, to);
     const now = pane.current();
     if (now !== null && within(now, from)) navigate({ path: segmentsOf(moved(now, from, to)), query: {}, replace: true });
@@ -164,8 +165,9 @@ async function trashEntry(path: string): Promise<void> {
 async function trashed(path: string, token: string | null): Promise<void> {
   const name = nameOf(path);
   await explorer.removed(path);
+  const key = rootKey();
   if (token === null) toast(s.t("trashedNoUndo", { name }), { id: "files-trash" });
-  else toast(s.t("trashed", { name }), { id: "files-trash", action: { label: s.t("undo"), run: () => void restoreEntry(token, name) } });
+  else toast(s.t("trashed", { name }), { id: "files-trash", action: { label: s.t("undo"), run: () => void restoreEntry(token, name, key) } });
 }
 
 // The agent's delete sent a file to the trash (it is refused for a file with unsaved edits): its
@@ -181,14 +183,19 @@ onViewEvent("trashed", (data) => {
   })();
 });
 
-/** Undo of a delete: the host puts the item back from its copy, never over an entry. */
-async function restoreEntry(token: string, name: string): Promise<void> {
+/**
+ * Undo of a delete: the host puts the item back from its copy, never over an entry (the token
+ * names it: no root is needed). The tree shows it only while the root `key` it went from is shown.
+ */
+async function restoreEntry(token: string, name: string, key: string): Promise<void> {
   try {
-    const back = await call<unknown>("file.restore", { token });
+    const back = await callAt<unknown>(null, "file.restore", { token });
     const path = (back as { path?: unknown } | null)?.path;
     if (typeof path !== "string") throw new Error("the backend answered something else");
-    showSide("explorer");
-    await explorer.restored(path);
+    if (rootKey() === key) {
+      showSide("explorer");
+      await explorer.restored(path);
+    }
     toast(s.t("restored", { name }), { id: "files-trash", timeoutMs: 3000 });
   } catch (error) {
     toast(s.t("restoreFailed", { name, reason: reason(error) }), { id: "files-trash", tone: "danger" });
@@ -202,72 +209,13 @@ const quickOpen = new QuickOpen(words, (pick: Pick) => openFile(pick.path, pick.
 // --- The root: the workspace folder, or the worktree the address names (`wt`, root.ts) ------------
 
 const banner = new WorktreeBanner();
-/** Root changes run one after another: each leaves the pane and swaps the state of the one before. */
-let switching: Promise<void> = Promise.resolve();
-/** The worktree being given up because it is gone: its calls' failures say nothing more. */
-let giving: string | null = null;
+const roots = new RootSwitch({
+  strings: words, pane, views, open, explorer, searchSide, referencesSide, quickOpen, pathDialog,
+  banner: (slug) => send(...banner.records(slug, s)),
+  showTab,
+});
 
-function showRoot(next: string | null, keepFile = true): Promise<void> {
-  switching = switching.then(() => switchRoot(next, keepFile)).catch((error: unknown) => { console.warn(`files: showing another root failed: ${reason(error)}`); });
-  return switching;
-}
-
-/**
- * The tab shows the root `next` (a slug, null for the main checkout). Tabs and buffers belong to
- * their root: the strip, the unsaved buffers, the editors' places and the tree's open folders of
- * each are kept, and nothing is asked or moved. The file shown stays when the new root has it
- * (`keepFile`), else the root's last current tab shows, else none; the address follows with a
- * `replace`, its hints dropped. The search on screen runs again; Paste forgets its item.
- */
-async function switchRoot(next: string | null, keepFile: boolean): Promise<void> {
-  if (next === worktree()) return;
-  const [from, to] = [rootKey(), rootKey(next)];
-  const was = pane.current();
-  await pane.show(null);
-  pane.showRoot(from, to);
-  views.showRoot(from, to);
-  open.showRoot(from, to);
-  setWorktree(next);
-  send(...banner.records(next, s));
-  void searchSide.rerun();
-  await explorer.showRoot(from, to);
-  // Gone, or another root asked for meanwhile; a file the address opened meanwhile stays.
-  const overtaken = () => worktree() !== next || (next !== null && giving === next) || pane.current() !== null;
-  if (overtaken()) return;
-  const stays = keepFile && was !== null && (await isFile(was));
-  if (overtaken()) return;
-  await showTab(stays ? was : open.tabs.current, true);
-}
-
-/** Whether `path` is a file of the root shown. */
-async function isFile(path: string): Promise<boolean> {
-  try {
-    return isFileInfo(await call<unknown>("file.info", { path }));
-  } catch {
-    return false;
-  }
-}
-
-/**
- * A call answered that the worktree shown is gone (ended, discarded, its folder deleted): the
- * address goes back to the main checkout, which the tab shows, never opening its file of the same
- * path. The worktree's tabs with unsaved edits stay in memory, unshown; the others are dropped.
- */
-async function giveUp(slug: string): Promise<void> {
-  if (giving === slug || worktree() !== slug) return;
-  giving = slug;
-  // The path goes too: the main checkout's file of the same path is another file.
-  navigate({ path: [], query: {}, worktree: null, replace: true });
-  await showRoot(null, false);
-  const key = rootKey(slug);
-  const unsaved = open.dropClean(key, pane.dirtyAt(key));
-  explorer.forgetRoot(key);
-  giving = null;
-  const words = unsaved === 0 ? s.t("worktreeGone", { slug }) : s.plural("worktreeGoneUnsaved", unsaved, { slug });
-  toast(words, { id: "files-worktree", tone: "warning" });
-}
-
-onGone((slug) => void giveUp(slug));
+onGone((slug) => void roots.giveUp(slug));
 
 // --- The left side: Explorer or Search ------------------------------------------------------------
 
@@ -473,7 +421,7 @@ onEnvironmentChange((env, changed) => {
     s = strings(env.locale);
     relabel();
   }
-  if (changed.includes("worktree")) void showRoot(env.worktree);
+  if (changed.includes("worktree")) void roots.show(env.worktree);
 });
 
 // The promise goes back to the SDK, so a throw in `follow` fails the view instead of escaping it.
@@ -490,6 +438,6 @@ onInit(async (context, init) => {
   const first = worktree();
   await explorer.load();
   // A gone worktree falls back (giveUp), without its address.
-  if (worktree() !== first || giving !== null) return;
+  if (worktree() !== first || roots.giving !== null) return;
   await follow(context);
 });

@@ -56,15 +56,20 @@ export class PathDialog {
     send(setProp(this.node, "cancelLabel", cancel));
   }
 
+  /** Closes the dialog when open, its action never run (the tab shows another root). */
+  cancel(): void {
+    if (this.ask !== null) this.close();
+  }
+
   private async submit(value: string): Promise<void> {
     const ask = this.ask;
     if (!ask || this.busy) return;
     this.busy = true;
     try {
       await ask.run(value.trim());
-      this.close();
+      if (this.ask === ask) this.close();
     } catch (error) {
-      send(setProp(this.node, "error", reason(error)));
+      if (this.ask === ask) send(setProp(this.node, "error", reason(error)));
     } finally {
       this.busy = false;
     }

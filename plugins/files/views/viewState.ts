@@ -19,6 +19,7 @@
 
 import type { LineCol, RevealAlign } from "@papote/plugin/view";
 import { moved, within } from "./address.ts";
+import { PerRoot } from "./perRoot.ts";
 
 /** Where a rendered document was: its `scroll` event, and the text it was of (`textKey`). */
 export interface RenderedPlace {
@@ -59,13 +60,16 @@ export function textKey(text: string): string {
 /** The view state of each open file, by path, for the root shown (root.ts); the other roots' kept aside. */
 export class ViewMemory {
   private states = new Map<string, ViewState>();
-  private readonly otherRoots = new Map<string, Map<string, ViewState>>();
+  private readonly roots = new PerRoot(() => new Map<string, ViewState>());
 
   /** The tab shows the root `to` instead of `from` (root keys): each keeps its own files' places. */
   showRoot(from: string, to: string): void {
-    this.otherRoots.set(from, this.states);
-    this.states = this.otherRoots.get(to) ?? new Map<string, ViewState>();
-    this.otherRoots.delete(to);
+    this.states = this.roots.swap(from, this.states, to);
+  }
+
+  /** A root not shown is gone: its files' places are forgotten. */
+  forgetRoot(key: string): void {
+    this.roots.forget(key);
   }
 
   get(path: string): ViewState | undefined {

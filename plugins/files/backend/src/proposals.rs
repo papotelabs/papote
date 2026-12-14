@@ -227,7 +227,9 @@ impl Proposals {
     }
 
     /// `path` (a file, or a folder and all in it) of the root `folder` was deleted: its pending
-    /// proposals are stale, and it has no unsaved edits left to guard, whichever root named them.
+    /// proposals are stale, whichever root named them, and the marks of `folder` go. Another
+    /// root's marks stay until its buffer clears: its tab still holds the unsaved text, and an
+    /// Undo brings the file back under it (the delete is refused first, `dirty_elsewhere`).
     pub fn gone(&mut self, folder: &str, path: &str) {
         self.load();
         let target = identity(folder, path);
@@ -237,7 +239,7 @@ impl Proposals {
             p.status = Status::Stale;
             changed = true;
         }
-        self.dirty.retain(|(f, d)| !under(f, d));
+        self.dirty.retain(|(f, d)| f != folder || !under(f, d));
         if changed {
             self.forget_settled();
             self.store();

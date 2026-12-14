@@ -71,7 +71,7 @@ fn extend_relays_one_slots_contributors_about_the_saved_text() {
     );
     let mut ext = Extensions::default();
     let params = json!({ "path": "src/a.rs", "version": "v1", "rev": 3, "slot": "files.editor.diagnostics", "dirty": true });
-    let answer = ext.extend(&mut core.clone(), &params).unwrap();
+    let answer = ext.extend(&mut core.clone(), "", &params).unwrap();
     // A pushed slot asks every contributor about the saved text, dirty or not.
     assert_eq!(
         core.sent(),
@@ -91,15 +91,15 @@ fn extend_refuses_a_slot_files_does_not_offer_and_bad_params() {
     let base = json!({ "path": "a.rs", "version": "v", "rev": 1, "dirty": false });
     let mut p = base.clone();
     p["slot"] = json!("files.editor.completion");
-    assert!(ext.extend(&mut core, &p).unwrap_err().contains("not a slot Files offers"));
+    assert!(ext.extend(&mut core, "", &p).unwrap_err().contains("not a slot Files offers"));
     p["slot"] = json!("files.save.transform");
-    assert!(ext.extend(&mut core, &p).is_err());
+    assert!(ext.extend(&mut core, "", &p).is_err());
     p["slot"] = json!("files.editor.hover");
     p["position"] = json!({ "line": 0, "col": 1 });
-    assert!(ext.extend(&mut core, &p).unwrap_err().contains("position"));
+    assert!(ext.extend(&mut core, "", &p).unwrap_err().contains("position"));
     p["position"] = json!({ "line": 1, "col": 1 });
     p["extra"] = json!(1);
-    assert!(ext.extend(&mut core, &p).is_err());
+    assert!(ext.extend(&mut core, "", &p).is_err());
     assert!(core.sent().is_empty());
 }
 
@@ -108,7 +108,7 @@ fn a_refused_slot_call_is_the_handlers_error() {
     let core = FakeCore::default();
     core.answer("files.editor.lens", Err("only the plugin that offers a slot calls it".into()));
     let p = json!({ "path": "a.rs", "version": "v", "rev": 1, "slot": "files.editor.lens", "dirty": false });
-    let err = Extensions::default().extend(&mut core.clone(), &p).unwrap_err();
+    let err = Extensions::default().extend(&mut core.clone(), "", &p).unwrap_err();
     assert!(err.starts_with("files.editor.lens: only the plugin"), "{err}");
 }
 
@@ -117,9 +117,9 @@ fn hover_in_a_dirty_buffer_asks_the_live_contributors_with_the_text_at_rev() {
     let core = FakeCore::default();
     let mut ext = Extensions::default();
     let live = json!({ "path": "a.rs", "base": "v", "rev": 4, "slots": [], "text": "fn main() {}\n" });
-    ext.live(&mut core.clone(), &live, &|| Duration::ZERO).unwrap();
+    ext.live(&mut core.clone(), "", &live, &|| Duration::ZERO).unwrap();
     let hover = json!({ "path": "a.rs", "version": "v", "rev": 4, "slot": "files.editor.hover", "dirty": true, "position": { "line": 1, "col": 3 } });
-    ext.extend(&mut core.clone(), &hover).unwrap();
+    ext.extend(&mut core.clone(), "", &hover).unwrap();
     assert_eq!(
         core.sent(),
         [json!({ "slot": "files.editor.hover", "live": true, "args": {
@@ -129,14 +129,31 @@ fn hover_in_a_dirty_buffer_asks_the_live_contributors_with_the_text_at_rev() {
     // At a rev Files has no text for, nothing is asked: a saved-text answer would be misplaced.
     let mut later = hover.clone();
     later["rev"] = json!(5);
-    assert_eq!(ext.extend(&mut core.clone(), &later).unwrap(), json!({ "results": [] }));
+    assert_eq!(ext.extend(&mut core.clone(), "", &later).unwrap(), json!({ "results": [] }));
     assert_eq!(core.sent().len(), 1);
     // Clean: the saved text, every contributor.
     let mut clean = hover;
     clean["dirty"] = json!(false);
-    ext.extend(&mut core.clone(), &clean).unwrap();
+    ext.extend(&mut core.clone(), "", &clean).unwrap();
     assert_eq!(core.sent()[1]["args"]["version"], "v");
     assert!(core.sent()[1].get("live").is_none());
+}
+
+#[test]
+fn a_worktrees_live_text_is_not_the_main_checkouts_of_the_same_path() {
+    let core = FakeCore::default();
+    let mut ext = Extensions::default();
+    let live = json!({ "path": "a.rs", "base": "v", "rev": 4, "slots": [], "text": "worktree\n" });
+    ext.live(&mut core.clone(), ".papote/work/fix", &live, &|| Duration::ZERO).unwrap();
+    let hover = json!({ "path": "a.rs", "version": "v", "rev": 4, "slot": "files.editor.hover", "dirty": true, "position": { "line": 1, "col": 1 } });
+    // The main checkout's a.rs at the same rev has no text kept: nothing is asked.
+    assert_eq!(ext.extend(&mut core.clone(), "", &hover).unwrap(), json!({ "results": [] }));
+    assert!(core.sent().is_empty());
+    // Changes from the main checkout do not apply to the worktree's text: it asks for its own.
+    let changes = json!({ "path": "a.rs", "base": "v", "rev": 5, "slots": [], "since": 4, "changes": [] });
+    assert_eq!(ext.live(&mut core.clone(), "", &changes, &|| Duration::ZERO).unwrap()["resync"], true);
+    ext.extend(&mut core.clone(), ".papote/work/fix", &hover).unwrap();
+    assert_eq!(core.sent()[0]["args"]["text"], "worktree\n");
 }
 
 #[test]
@@ -144,7 +161,7 @@ fn the_placed_jump_slots_are_relayed_with_their_position() {
     for slot in ["files.editor.type-definition", "files.editor.implementation", "files.editor.references"] {
         let core = FakeCore::default();
         let p = json!({ "path": "a.rs", "version": "v", "rev": 2, "slot": slot, "dirty": false, "position": { "line": 3, "col": 5 } });
-        Extensions::default().extend(&mut core.clone(), &p).unwrap();
+        Extensions::default().extend(&mut core.clone(), "", &p).unwrap();
         let sent = core.sent();
         assert_eq!(sent.len(), 1, "{slot}");
         assert_eq!(sent[0]["slot"], slot);
@@ -155,7 +172,7 @@ fn the_placed_jump_slots_are_relayed_with_their_position() {
     let p = json!({ "path": "a.rs", "version": "v", "rev": 2, "slot": "files.editor.typeDef", "dirty": false, "position": { "line": 3, "col": 5 } });
     assert!(
         Extensions::default()
-            .extend(&mut FakeCore::default(), &p)
+            .extend(&mut FakeCore::default(), "", &p)
             .unwrap_err()
             .contains("not a slot Files offers")
     );
@@ -171,10 +188,10 @@ fn live_keeps_the_text_applies_changes_and_asks_for_it_whole_when_lost() {
     let mut ext = Extensions::default();
     let slots = json!(["files.editor.diagnostics", "files.editor.hover"]);
     let first = json!({ "path": "a.txt", "base": "v", "rev": 1, "slots": slots, "text": "one\ntwo\n" });
-    ext.live(&mut core.clone(), &first, &|| Duration::ZERO).unwrap();
+    ext.live(&mut core.clone(), "", &first, &|| Duration::ZERO).unwrap();
     // Changes since rev 1: "one" becomes "TODO one".
     let next = json!({ "path": "a.txt", "base": "v", "rev": 2, "slots": slots, "since": 1, "changes": [{ "from": 0, "to": 0, "insert": "TODO " }] });
-    let answer = ext.live(&mut core.clone(), &next, &|| Duration::ZERO).unwrap();
+    let answer = ext.live(&mut core.clone(), "", &next, &|| Duration::ZERO).unwrap();
     assert_eq!(answer["results"][0]["rev"], 2);
     assert_eq!(answer["results"][0]["slot"], "files.editor.diagnostics");
     let sent = core.sent();
@@ -187,16 +204,16 @@ fn live_keeps_the_text_applies_changes_and_asks_for_it_whole_when_lost() {
     // Changes from a rev Files does not hold: the widget is asked for the whole text.
     let stale = json!({ "path": "a.txt", "base": "v", "rev": 3, "slots": slots, "since": 1, "changes": [] });
     assert_eq!(
-        ext.live(&mut core.clone(), &stale, &|| Duration::ZERO).unwrap(),
+        ext.live(&mut core.clone(), "", &stale, &|| Duration::ZERO).unwrap(),
         json!({ "results": [], "resync": true })
     );
     let unknown = json!({ "path": "b.txt", "base": "v", "rev": 3, "slots": slots, "since": 2, "changes": [] });
-    assert_eq!(ext.live(&mut core.clone(), &unknown, &|| Duration::ZERO).unwrap()["resync"], true);
+    assert_eq!(ext.live(&mut core.clone(), "", &unknown, &|| Duration::ZERO).unwrap()["resync"], true);
     // Changes that do not fit the text kept drop it.
     let bad = json!({ "path": "a.txt", "base": "v", "rev": 3, "slots": slots, "since": 2, "changes": [{ "from": 999, "to": 999, "insert": "x" }] });
-    assert_eq!(ext.live(&mut core.clone(), &bad, &|| Duration::ZERO).unwrap()["resync"], true);
+    assert_eq!(ext.live(&mut core.clone(), "", &bad, &|| Duration::ZERO).unwrap()["resync"], true);
     let after = json!({ "path": "a.txt", "base": "v", "rev": 4, "slots": slots, "since": 3, "changes": [] });
-    assert_eq!(ext.live(&mut core.clone(), &after, &|| Duration::ZERO).unwrap()["resync"], true);
+    assert_eq!(ext.live(&mut core.clone(), "", &after, &|| Duration::ZERO).unwrap()["resync"], true);
 }
 
 #[test]
@@ -210,22 +227,22 @@ fn live_starts_no_slot_call_past_its_budget_and_asks_the_left_out_first_next() {
     let mut ext = Extensions::default();
     let slots = json!(["files.editor.gutter", "files.editor.diagnostics", "files.editor.lens"]);
     let p = json!({ "path": "a.rs", "base": "v", "rev": 1, "slots": slots, "text": "x" });
-    ext.live(&mut core.clone(), &p, &|| clock.get()).unwrap();
+    ext.live(&mut core.clone(), "", &p, &|| clock.get()).unwrap();
     let asked: Vec<Value> = core.sent().iter().map(|s| s["slot"].clone()).collect();
     assert_eq!(asked, ["files.editor.gutter", "files.editor.diagnostics"]);
     assert!(clock.get() < START_WITHIN + Duration::from_secs(10) + Duration::from_secs(1));
     // The next call starts with the slot left out.
     clock.set(Duration::ZERO);
     let p = json!({ "path": "a.rs", "base": "v", "rev": 2, "slots": slots, "since": 1, "changes": [] });
-    ext.live(&mut core.clone(), &p, &|| clock.get()).unwrap();
+    ext.live(&mut core.clone(), "", &p, &|| clock.get()).unwrap();
     assert_eq!(core.sent()[2]["slot"], "files.editor.lens");
     // Past the budget from the start, nothing is called but the text is still taken.
     let late = FakeCore::default();
     let p = json!({ "path": "a.rs", "base": "v", "rev": 3, "slots": slots, "since": 2, "changes": [] });
-    assert_eq!(ext.live(&mut late.clone(), &p, &|| START_WITHIN).unwrap(), json!({ "results": [] }));
+    assert_eq!(ext.live(&mut late.clone(), "", &p, &|| START_WITHIN).unwrap(), json!({ "results": [] }));
     assert!(late.sent().is_empty());
     let p = json!({ "path": "a.rs", "base": "v", "rev": 4, "slots": slots, "since": 3, "changes": [] });
-    assert!(ext.live(&mut late.clone(), &p, &|| Duration::ZERO).unwrap().get("resync").is_none());
+    assert!(ext.live(&mut late.clone(), "", &p, &|| Duration::ZERO).unwrap().get("resync").is_none());
 }
 
 #[test]
@@ -233,15 +250,15 @@ fn a_change_of_contributors_is_noticed_on_a_full_call() {
     let core = FakeCore::default();
     let mut ext = Extensions::default();
     let p = json!({ "path": "a.rs", "version": "v", "rev": 1, "slot": "files.editor.gutter", "dirty": false });
-    ext.extend(&mut core.clone(), &p).unwrap();
+    ext.extend(&mut core.clone(), "", &p).unwrap();
     assert!(!ext.take_contributors_changed(), "the first answer is no change");
     core.answer(
         "files.editor.gutter",
         Ok(json!({ "results": [result("demo", 0, json!({ "items": [] }))], "errors": [] })),
     );
-    ext.extend(&mut core.clone(), &p).unwrap();
+    ext.extend(&mut core.clone(), "", &p).unwrap();
     assert!(ext.take_contributors_changed());
-    ext.extend(&mut core.clone(), &p).unwrap();
+    ext.extend(&mut core.clone(), "", &p).unwrap();
     assert!(!ext.take_contributors_changed());
 }
 
