@@ -1,0 +1,51 @@
+{
+  "width": 560,
+  "root": { "tag": "ui-panel", "props": { "label": "End and discard" }, "children": [
+    { "tag": "ui-stack", "props": { "gap": 3, "pad": 4 }, "children": [
+      { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+        { "tag": "ui-heading", "props": { "level": 2, "tone": "danger" }, "children": ["End and discard"] },
+        { "tag": "ui-icon-button", "props": { "icon": "x", "label": "Close", "size": "small" } }
+      ] },
+      { "tag": "ui-text", "children": [
+        "“Fix runner restart” ends and its work is thrown away: the folder ",
+        { "tag": "ui-code", "children": [".papote/work/fix-runner"] },
+        " and the branch ",
+        { "tag": "ui-code", "children": ["papote/fix-runner"] },
+        " are removed."
+      ] },
+
+      { "tag": "ui-panel", "props": { "label": "What is lost", "tone": "danger" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 2, "pad": 2 }, "children": [
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "high" }, "children": ["3 commits no other branch holds"] },
+          { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+            { "tag": "ui-text", "props": { "size": "small" }, "children": [{ "tag": "ui-code", "children": ["9b3f0e1"] }, " Stop the restart loop when the build exits early"] },
+            { "tag": "ui-text", "props": { "size": "small" }, "children": [{ "tag": "ui-code", "children": ["c41d7a8"] }, " Drop the retry module, the supervisor retries now"] },
+            { "tag": "ui-text", "props": { "size": "small" }, "children": [{ "tag": "ui-code", "children": ["57e02bb"] }, " Log the build's exit code on restart"] }
+          ] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "high" }, "children": ["2 uncommitted files"] },
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["M"] },
+            { "tag": "ui-code", "children": ["crates/papote-core/src/runner/restart.rs"] }
+          ] },
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-badge", "props": { "tone": "success" }, "children": ["A"] },
+            { "tag": "ui-code", "children": ["crates/papote-core/tests/runner_restart.rs"] }
+          ] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Ignored files (target/, 1.2 GB) go with the folder."] }
+        ] }
+      ] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [
+        "The commits can be brought back for a while with ",
+        { "tag": "ui-code", "children": ["git branch papote/fix-runner 9b3f0e1"] },
+        ", until git collects them. The uncommitted files cannot."
+      ] },
+      { "tag": "ui-checkbox", "props": { "label": "I understand this work is lost", "checked": false } },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The “I understand” box appears only when something would be lost; with nothing to lose it is absent and the button is enabled."] },
+
+      { "tag": "ui-row", "props": { "gap": 2, "justify": "end" }, "children": [
+        { "tag": "ui-button", "props": { "emphasis": "low" }, "children": ["Cancel"] },
+        { "tag": "ui-button", "props": { "tone": "danger", "icon": "trash-2", "disabled": true }, "children": ["End and discard"] }
+      ] }
+    ] }
+  ] }
+}

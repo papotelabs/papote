@@ -89,28 +89,35 @@ impl Host for Github {
     fn modified(&self, path: &str) -> Option<u64> {
         self.inner.modified(path)
     }
+    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        self.inner.write(path, bytes)
+    }
+    fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        self.inner.put(path, bytes)
+    }
 }
 
 /// A workspace whose `origin` is [`GITHUB`], with an empty bare folder beside it standing in.
-fn with_github() -> TempDir {
+pub(super) fn with_github() -> TempDir {
     let lab = repo();
     sh(lab.path(), &["init", "-q", "--bare", "bare.git"]);
     sh(&lab.ws(), &["remote", "add", "origin", GITHUB]);
     lab
 }
 
-fn bare(lab: &TempDir) -> std::path::PathBuf {
+pub(super) fn bare(lab: &TempDir) -> std::path::PathBuf {
     lab.path().join("bare.git")
 }
 
 fn host(lab: &TempDir, refuse_token: bool, strict: bool) -> (Rig, Runs) {
     let runs = Runs::default();
     let path = bare(lab).display().to_string().replace('\\', "/");
-    let host = Github { inner: NativeHost::new(lab), redirect: Some(path), strict, refuse_token, runs: runs.clone() };
+    let inner = NativeHost::new(lab);
+    let host = Github { inner, redirect: Some(path), strict, refuse_token, runs: runs.clone() };
     (Server::new(GitPlugin::new(Box::new(host))), runs)
 }
 
-fn github(lab: &TempDir) -> Rig {
+pub(super) fn github(lab: &TempDir) -> Rig {
     host(lab, false, false).0
 }
 

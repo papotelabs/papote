@@ -192,21 +192,61 @@ function framedBy(pathname: string, search: string): string | null {
 }
 
 /**
- * `to`, with the conversation open in `here` kept: when `to` has no `c`, leads to another path,
- * and both addresses hold the panel of the same workspace (a tab or a Settings page framed on it),
- * the answer is `to` with `here`'s `c`. Any other link is `to` unchanged, so a move to another
- * workspace or Home closes the conversation, and so does a link that keeps the path without `c`
- * (`withConversation(null)`).
+ * `to`, with the conversation (`c`) and the worktree (`wt`) of `here` kept: when `to` leads to
+ * another path, and both addresses hold the panel of the same workspace (a tab or a Settings page
+ * framed on it), the answer is `to` with `here`'s `c` and `wt`, each unless `to` sets it. Any other
+ * link is `to` unchanged, so a move to another workspace or Home closes the conversation and drops
+ * the worktree (a slug names a folder of one workspace), and so does a link that keeps the path
+ * without `c` (`withConversation(null)`). `carryWorktree` false: `wt` is not added (a view asked
+ * for the main checkout).
  */
-export function keepConversationAcross(to: string, here: { pathname: string; search: string }): string {
-  const open = new URLSearchParams(here.search).get("c");
-  if (open === null) return to;
+export function keepConversationAcross(to: string, here: { pathname: string; search: string }, carryWorktree = true): string {
+  const kept = new URLSearchParams(here.search);
   const target = new URL(to, "https://papote.invalid");
-  if (target.searchParams.has("c") || target.pathname === here.pathname) return to;
+  if (target.pathname === here.pathname) return to;
   const frame = framedBy(here.pathname, here.search);
   if (frame === null || frame !== framedBy(target.pathname, target.search)) return to;
-  target.searchParams.set("c", open);
+  let changed = false;
+  for (const key of carryWorktree ? ["c", "wt"] : ["c"]) {
+    const value = kept.get(key);
+    if (value === null || target.searchParams.has(key)) continue;
+    target.searchParams.set(key, value);
+    changed = true;
+  }
+  return changed ? `${target.pathname}${queryString(target.searchParams)}${target.hash}` : to;
+}
+
+/**
+ * `route` with the `wt` of `here` added, when `route` sets none and both addresses hold the panel
+ * of the same workspace: a worktree is one workspace's, so it never goes to another workspace,
+ * Home or another workspace's Settings.
+ */
+export function keepWorktree(route: string, here: { pathname: string; search: string }): string {
+  const wt = new URLSearchParams(here.search).get("wt");
+  if (wt === null) return route;
+  const target = new URL(route, "https://papote.invalid");
+  if (target.searchParams.has("wt")) return route;
+  const frame = framedBy(here.pathname, here.search);
+  if (frame === null || frame !== framedBy(target.pathname, target.search)) return route;
+  target.searchParams.set("wt", wt);
   return `${target.pathname}${queryString(target.searchParams)}${target.hash}`;
+}
+
+/**
+ * `route` with the open conversation (`?c`) kept, so following a link leaves the panel as it was,
+ * and the viewed worktree (`?wt`) when `route` stays in the workspace `pathname` + `search` hold.
+ */
+export function keepConversation(route: string, search: string, pathname: string = window.location.pathname): string {
+  return keepWorktree(keepOpenConversation(route, search), { pathname, search });
+}
+
+function keepOpenConversation(route: string, search: string): string {
+  const c = new URLSearchParams(search).get("c");
+  if (!c) return route;
+  const url = new URL(route, "https://papote.invalid");
+  if (url.searchParams.has("c")) return route;
+  url.searchParams.set("c", c);
+  return `${url.pathname}${url.search.replaceAll("+", "%20")}${url.hash}`;
 }
 
 /** Home, `/`, with a conversation open in its panel (`/?c=<id>`) or none. */

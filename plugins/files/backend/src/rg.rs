@@ -7,16 +7,19 @@
 //! followed by Files' own search ([`is_final`]).
 
 use crate::limits::Limits;
+use crate::workspace::Workspace;
 use serde_json::Value;
+use std::path::Path;
 use std::time::Instant;
 
 pub use papote_plugin_sdk::programs::RunOutput;
 
-/// Runs a granted program in the workspace folder (the runner's `process.run`).
+/// Runs a granted program (the runner's `process.run`).
 pub trait Programs {
+    /// Runs `program` in `cwd`, a root's folder as the component names it (`/workspace/…`).
     /// `Err` says why it did not start (`program-missing: rg`, `not-granted: rg`…). The run is
     /// killed after `timeout_ms`; `None` is the runner's own timeout (120 s).
-    fn run(&mut self, program: &str, args: &[String], timeout_ms: Option<u32>) -> Result<RunOutput, String>;
+    fn run(&mut self, cwd: &Path, program: &str, args: &[String], timeout_ms: Option<u32>) -> Result<RunOutput, String>;
 
     /// When the call's work must stop, Files' own walk too: none without a [`Budget`].
     fn deadline(&self) -> Option<Instant> {
@@ -58,13 +61,13 @@ impl<'a> Budget<'a> {
 }
 
 impl Programs for Budget<'_> {
-    fn run(&mut self, program: &str, args: &[String], timeout_ms: Option<u32>) -> Result<RunOutput, String> {
+    fn run(&mut self, cwd: &Path, program: &str, args: &[String], timeout_ms: Option<u32>) -> Result<RunOutput, String> {
         let left = self.until.saturating_duration_since(std::time::Instant::now()).as_millis();
         if left < LEAST_MS {
             return Err(TIMED_OUT.to_owned());
         }
         let left = u32::try_from(left).unwrap_or(u32::MAX);
-        self.inner.run(program, args, Some(timeout_ms.map_or(left, |t| t.min(left))))
+        self.inner.run(cwd, program, args, Some(timeout_ms.map_or(left, |t| t.min(left))))
     }
 
     fn deadline(&self) -> Option<Instant> {
@@ -79,14 +82,20 @@ pub struct Query<'a> {
     pub case_sensitive: bool,
 }
 
-/// The folder (`.` for the workspace) and an optional glob, relative to the workspace.
+/// The folder (`.` for the root) and an optional glob, relative to the root, which rg runs in.
 pub struct Scope<'a> {
+    pub root: &'a Workspace,
     pub dir: &'a str,
     pub glob: Option<&'a str>,
 }
 
 fn common(limits: &Limits, scope: &Scope) -> Vec<String> {
     let mut a: Vec<String> = ["--no-messages", "--hidden", "--no-require-git", "--glob", "!.git"].map(String::from).to_vec();
+    if !scope.root.folder.is_empty() {
+        // A root inside the workspace (a worktree): the .gitignore files above it are not its
+        // own, and Files' own walk reads none above the root either.
+        a.push("--no-ignore-parent".into());
+    }
     for ex in &limits.exclude {
         a.push("--glob".into());
         a.push(format!("!{ex}"));
@@ -116,8 +125,8 @@ fn query_args(a: &mut Vec<String>, q: &Query) {
 }
 
 /// rg's answer, or why it gave none (Files then searches itself).
-fn run(programs: &mut dyn Programs, args: Vec<String>) -> Result<Vec<u8>, String> {
-    let out = programs.run("rg", &args, None)?;
+fn run(programs: &mut dyn Programs, scope: &Scope, args: Vec<String>) -> Result<Vec<u8>, String> {
+    let out = programs.run(&scope.root.root, "rg", &args, None)?;
     if out.timed_out {
         return Err(TIMED_OUT.into());
     }
@@ -145,7 +154,7 @@ pub fn counts(programs: &mut dyn Programs, limits: &Limits, scope: &Scope, q: &Q
     query_args(&mut a, q);
     a.push("--".into());
     a.push(dir_arg(scope));
-    let out = run(programs, a)?;
+    let out = run(programs, scope, a)?;
     let text = String::from_utf8_lossy(&out);
     let mut files = Vec::new();
     for line in text.lines() {
@@ -165,7 +174,7 @@ pub fn lines(programs: &mut dyn Programs, limits: &Limits, scope: &Scope, q: &Qu
     query_args(&mut a, q);
     a.push("--".into());
     a.push(dir_arg(scope));
-    let out = run(programs, a)?;
+    let out = run(programs, scope, a)?;
     let mut found = Vec::new();
     for line in String::from_utf8_lossy(&out).lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
@@ -189,7 +198,7 @@ pub fn files(programs: &mut dyn Programs, limits: &Limits, scope: &Scope) -> Res
     a.push("--files".into());
     a.push("--".into());
     a.push(dir_arg(scope));
-    let out = run(programs, a)?;
+    let out = run(programs, scope, a)?;
     let mut files: Vec<String> = String::from_utf8_lossy(&out).lines().map(clean_path).collect();
     files.sort();
     Ok(files)

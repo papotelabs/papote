@@ -160,11 +160,13 @@ export interface UiModule {
   start(papote: PapoteHost): void | (() => void) | Promise<void | (() => void)>;
 }
 
-/** What a page view is told again when it changes: the slot's size class, the theme, the locale. */
+/** What a page view is told again when it changes: the slot's size class, the theme, the locale, the worktree shown. */
 export interface PageEnvironment {
   size: ViewSize;
   theme: ThemeInfo;
   locale: string;
+  /** The worktree the address shows (`wt`, a slug of `.papote/work/`); `null`: the main checkout. */
+  worktree: string | null;
 }
 
 /** Something the plugin's backend told its views (`plugin.event`), as a worker view's `view-event`. */
@@ -177,7 +179,7 @@ export interface PageViewEvent {
 export interface PageEventPayloads {
   /** The slot's context changed (a tab's address moved): the new one. */
   context: Record<string, unknown>;
-  /** The size class, theme or locale changed: all three as they are now. */
+  /** The size class, theme, locale or worktree changed: all four as they are now. */
   environment: PageEnvironment;
   /** The view's slot came back on screen. */
   visible: undefined;
@@ -225,6 +227,8 @@ export interface PageContext {
   readonly theme: ThemeInfo;
   readonly locale: string;
   readonly size: ViewSize;
+  /** The worktree the address shows (`wt`), `null` for the main checkout (`on("environment")` tells of a change). */
+  readonly worktree: string | null;
   /** The workspace the view is drawn in: its slug, as in `/w/<slug>`. */
   readonly workspace: string;
   /** That workspace's name, as when the view started; absent from an older shell. */

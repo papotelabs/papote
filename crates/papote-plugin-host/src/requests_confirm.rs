@@ -13,8 +13,10 @@
 //! - **The clock.** The call's timeout is paused ([`Callers::hold`]) from before the question is
 //!   asked until it is answered, so the call resumes with the time it had left; the wait
 //!   itself has no cap.
-//! - **The answer** is the engine's, from the person's card: `{ decision, reason? }`; a Stop or
-//!   the call ending first answers `declined` / `stopped`.
+//! - **The answer** is the engine's, from the person's card: `{ decision, choice?, options?,
+//!   reason? }` (`choice` the id picked on a card with `choices`, `options` the values of the
+//!   end dialog that choice opened); a Stop or the call ending first answers `declined` /
+//!   `stopped`.
 //! - **Activity.** The ask and its outcome are logged (`interface: "confirm"`): the target (or
 //!   the action) and the action, never the details.
 
@@ -190,10 +192,17 @@ async fn answer(access: ConfirmAccess, serving: Option<u64>, params: Value) -> A
 
 fn logged_outcome(access: &ConfirmAccess, target: &str, action: &str, answer: &ConfirmAskAnswer) {
     let (outcome, reason) = match answer.decision {
-        ConfirmAskDecision::Confirmed => (
-            ActivityOutcome::Allowed,
-            format!("confirmed by the person: {action}"),
-        ),
+        ConfirmAskDecision::Confirmed => {
+            let picked = answer
+                .choice
+                .as_deref()
+                .map(|c| format!(" ({c})"))
+                .unwrap_or_default();
+            (
+                ActivityOutcome::Allowed,
+                format!("confirmed by the person: {action}{picked}"),
+            )
+        }
         ConfirmAskDecision::Declined => {
             let why = answer.reason.as_deref().unwrap_or("no reason given");
             (

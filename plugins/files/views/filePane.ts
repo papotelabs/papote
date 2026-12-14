@@ -29,19 +29,22 @@
 // Refresh), then three boxes each refilled alone: the notice line, the compare, the body. The
 // editor node stays in the body while its file is shown, so focus stays on it.
 
-import { Region, call, command, el, send, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { AutoSave, type SaveAttempt } from "./autoSave.ts";
-import { EDITOR_SOURCE, isFileInfo, isFolderInfo, type PreviewInfo } from "../shared/types.ts";
-import { moved, nameOf, within, type Lines } from "./address.ts";
+import { Region, command, el, send, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { AutoSave } from "./autoSave.ts";
+import { isFileInfo, isFolderInfo, type PreviewInfo } from "../shared/types.ts";
+import type { Lines } from "./address.ts";
 import { DiskSync } from "./diskSync.ts";
 import { editorEvents, type EditorHost } from "./editorEvents.ts";
 import { EditorExtensions } from "./editorExtensions.ts";
 import { ImagePreview, previewOf } from "./imagePreview.ts";
-import { DEFAULT_MODE, isMarkdown, linkTarget, modeFor, ModeMemory, SVG_DEFAULT_MODE, type ModeHints } from "./markdown.ts";
+import { DEFAULT_MODE, isMarkdown, linkTarget, modeFor, SVG_DEFAULT_MODE, type ModeHints } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { EDGE } from "./inset.ts";
 import { PaneHead } from "./paneHead.ts";
+import { PaneMarks } from "./paneMarks.ts";
+import { SaveRun } from "./paneSave.ts";
 import { messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
+import { call, docId, editorSource } from "./root.ts";
 import { savedText } from "./savedText.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
@@ -71,8 +74,12 @@ export interface Hints extends ModeHints {
 }
 
 export class FilePane {
-  /** Files whose buffer has unsaved edits, kept in the shell's store. */
-  readonly dirty = new Set<string>();
+  /**
+   * The unsaved, read-only and Markdown files' marks of each root (paneMarks.ts): the tab switches
+   * roots there, the pane showing no file (`show(null)` first, at the old root, so its editor is
+   * left there), and renames there; unsaved buffers stay in the shell's store under each root's ids.
+   */
+  readonly marks = new PaneMarks();
   private readonly notice = new Region({ gap: 2, ...EDGE });
   private readonly compareBox = new Region({ gap: 2 });
   /** The editor or the message; its `blur` is focus leaving the editor (auto save on focus change). */
@@ -90,12 +97,15 @@ export class FilePane {
   private image: PreviewInfo | null = null;
   /** The image drawn, while the body shows one. */
   private preview: ImagePreview | null = null;
-  private readonly modes = new ModeMemory();
   private readOnly = false;
-  /** Files shown read-only (not UTF-8), so their tabs keep the lock while another is shown. */
-  private readonly readOnlyFiles = new Set<string>();
-  /** Waiting on the save of the file shown (`saveNow`): told true once saved, false when refused. */
-  private saving: ((ok: boolean) => void)[] = [];
+  /** The save running, and who waits on it. */
+  private readonly saves = new SaveRun({
+    path: () => this.path,
+    editor: () => this.editor,
+    textEditor: () => this.textEditor(),
+    canAutoSave: () => this.shown.kind === "editor" && !this.readOnly && !this.sync.clashing(),
+    dirty: (path) => this.dirty.has(path),
+  });
   /** Rises with each file, and each rendered text, asked for, so a slow answer for an older one is dropped. */
   private ticket = 0;
   /** Brings a clean file's new editor back to its place, unless shown at a line. */
@@ -110,13 +120,9 @@ export class FilePane {
   readonly sync: DiskSync;
   /** The editor's extension points: the slots, the live options, quiet errors. */
   readonly extensions: EditorExtensions;
-  /** The file whose save runs, so an error then is the save's; any other is not. */
-  private saveRunning: string | null = null;
-  /** The save running is an auto save: no "Saved" toast. */
-  private saveAuto = false;
   /** Files' `autoSave` setting at work on the file shown. */
   readonly autoSave = new AutoSave({
-    save: (path) => this.autoSaveNow(path),
+    save: (path) => this.saves.autoSave(path),
     schedule: (fn, ms) => setTimeout(fn, ms),
     cancel: (h) => clearTimeout(h as number),
   });
@@ -134,15 +140,11 @@ export class FilePane {
     });
     this.extensions = new EditorExtensions({ editor: () => this.editor, strings: () => this.s });
     this.host = {
-      hooks, sync: this.sync, extensions: this.extensions, restorer: this.restorer, autoSave: this.autoSave,
+      hooks, sync: this.sync, extensions: this.extensions, restorer: this.restorer, autoSave: this.autoSave, saves: this.saves,
       strings: () => this.s,
       live: (node) => this.editor === node,
       current: () => this.path,
-      save: (node, path) => this.runSave(node, path),
       setDirty: (path, dirty) => this.setDirty(path, dirty),
-      saveAuto: () => this.saveAuto,
-      saveRunning: () => this.saveRunning,
-      saveDone: (ok) => this.saveDone(ok),
       lock: (path, locked, encoding) => this.lock(path, locked, encoding),
       refuse: (path, kind) => void this.refuse(path, kind),
     };
@@ -163,26 +165,20 @@ export class FilePane {
     return this.path;
   }
 
-  isReadOnly(path: string): boolean {
-    return this.readOnlyFiles.has(path);
+  /** Files whose buffer has unsaved edits, kept in the shell's store. */
+  get dirty(): ReadonlySet<string> {
+    return this.marks.dirty;
   }
 
-  /** A file or folder was renamed or moved: its Markdown files keep their modes, its files their lock. */
-  renamed(from: string, to: string): void {
-    this.modes.moved(from, to);
-    for (const p of [...this.readOnlyFiles]) {
-      if (within(p, from)) {
-        this.readOnlyFiles.delete(p);
-        this.readOnlyFiles.add(moved(p, from, to));
-      }
-    }
+  isReadOnly(path: string): boolean {
+    return this.marks.readOnly.has(path);
   }
 
   /** The mode of a Markdown file or an SVG just opened: the hints, else the session's, else the default. */
   private chooseMode(path: string, hints: Hints): void {
     if (!isMarkdown(path) && !this.image) return;
-    this.mode = modeFor(hints, this.modes.get(path), this.image ? SVG_DEFAULT_MODE : DEFAULT_MODE);
-    this.modes.set(path, this.mode);
+    this.mode = modeFor(hints, this.marks.modes.get(path), this.image ? SVG_DEFAULT_MODE : DEFAULT_MODE);
+    this.marks.modes.set(path, this.mode);
   }
 
   /**
@@ -234,21 +230,12 @@ export class FilePane {
   }
 
   save(): void {
-    if (this.editor && this.path && this.dirty.has(this.path)) this.runSave(this.editor, this.path);
+    this.saves.save();
   }
 
-  /**
-   * Saves the file shown, in Text (a Markdown file shown Rendered goes to Text, where its editor
-   * is): true once on disk or when there was nothing to save, false when the save was refused
-   * (changed on disk) or failed, or there is no editor to save with.
-   */
+  /** Saves the file shown, in Text: true once on disk or with nothing to save (paneSave.ts). */
   saveNow(): Promise<boolean> {
-    const editor = this.textEditor();
-    const path = this.path;
-    if (path === null || !this.dirty.has(path)) return Promise.resolve(true);
-    if (!editor) return Promise.resolve(false);
-    this.runSave(editor, path);
-    return new Promise((resolve) => this.saving.push(resolve));
+    return this.saves.saveNow();
   }
 
   /**
@@ -270,35 +257,9 @@ export class FilePane {
     return this.editor;
   }
 
-  private runSave(editor: ElementNode<"ui-code-editor">, path: string, auto = false): void {
-    this.saveRunning = path;
-    this.saveAuto = auto;
-    command(editor, "save.run");
-  }
-
-  /** An auto save of `path`, if it may run now (autoSave.ts). */
-  private autoSaveNow(path: string): SaveAttempt {
-    const editor = this.editor;
-    if (!editor || this.path !== path || this.shown.kind !== "editor" || this.readOnly) return "skipped";
-    // A clash with the disk is the person's to settle: a save would only be refused again.
-    if (!this.dirty.has(path) || this.sync.clashing()) return "skipped";
-    if (this.saveRunning === path) return "busy";
-    this.runSave(editor, path, true);
-    return "started";
-  }
-
   /** Focus left the body: the editor shown, if it was there. */
   private blurred(): void {
     if (this.path !== null && this.shown.kind === "editor") this.autoSave.blurred(this.path);
-  }
-
-  /** Tells those waiting on a save how it went. */
-  private saveDone(ok: boolean): void {
-    this.saveRunning = null;
-    this.saveAuto = false;
-    const waiting = this.saving;
-    this.saving = [];
-    for (const tell of waiting) tell(ok);
   }
 
   /**
@@ -312,7 +273,7 @@ export class FilePane {
     if (!switchable(this.shown)) return;
     this.leave();
     this.mode = mode;
-    this.modes.set(path, mode);
+    this.marks.modes.set(path, mode);
     this.shown = this.modeBody();
     this.readOnly = false;
     this.sync.shown(path);
@@ -402,7 +363,7 @@ export class FilePane {
    * throws for any command sent to it.
    */
   private leave(): void {
-    this.saveDone(false);
+    this.saves.done(false);
     this.autoSave.stop();
     this.restorer.cancel();
     if (this.editor && this.path && !this.dirty.has(this.path)) command(this.editor, "doc.close");
@@ -436,63 +397,25 @@ export class FilePane {
   }
 
   /**
-   * The Refresh button: the file shown is read from disk again. In the editor, a look at its
-   * version now: a change is brought in as any change on disk is (a clean buffer reloads, a dirty
-   * one merges or asks); none says so in a toast. A rendered document is read again; a refused or
-   * failed file is opened again.
+   * The Refresh button: the file shown is read from disk again. In the editor or previewed, a look
+   * at its version now (`DiskSync.recheck`); a rendered document is read again; a refused or failed
+   * file is opened again.
    */
   async refresh(): Promise<void> {
     const path = this.path;
+    const kind = this.shown.kind;
     if (path === null) return;
-    const s = this.s;
-    const name = nameOf(path);
-    switch (this.shown.kind) {
-      // An image's change comes back through `imageChanged`, which fetches it again.
-      case "editor":
-      case "image": {
-        const changed = await this.sync.watch.check(path);
-        if (this.path !== path) return;
-        // A dirty buffer's merge or clash brings its own toast (same id), so only a clean reload is said here.
-        if (!changed) toast(s.t("fileUpToDate", { name }), { id: "files-disk", timeoutMs: 3000 });
-        else if (!this.dirty.has(path)) toast(s.t("fileReloaded", { name }), { id: "files-disk", timeoutMs: 3000 });
-        return;
-      }
-      case "rendered":
-        await this.render(path);
-        return;
-      case "binary":
-      case "too-large":
-      case "failed":
-        await this.show(path);
-        return;
-      case "none":
-      case "loading":
-        return;
-    }
+    // An image's change comes back through `imageChanged`, which fetches it again.
+    if (kind === "editor" || kind === "image") await this.sync.recheck(path, () => this.path === path, () => this.dirty.has(path));
+    else if (kind === "rendered") await this.render(path);
+    else if (kind === "binary" || kind === "too-large" || kind === "failed") await this.show(path);
   }
 
   /** The notice line; the strip of the editor shown stays while its file, words and note do, so its buttons keep the focus. */
   private noticeRecords(): MutationRecord[] {
-    if (this.path === null || this.shown.kind !== "editor") {
-      this.sync.forgetStrip();
-      return this.notice.fill(this.noticeNode());
-    }
-    const key = [this.path, this.s, this.sync.noteId()];
-    // Undo the merge: the strip changes in place, so the button pressed keeps the focus.
-    const inPlace = this.sync.unmergeRecords();
-    if (inPlace !== null) {
-      this.notice.rekey(key);
-      return inPlace;
-    }
-    return this.notice.show(key, () => this.noticeNode());
-  }
-
-  /** Rendered with unsaved edits: they are not shown. Text: the strip of a change on disk or a proposal. */
-  private noticeNode(): ElementNode | null {
-    const path = this.path;
-    if (path === null) return null;
-    if (this.shown.kind === "editor") return this.sync.noteNode(path);
-    return this.dirty.has(path) ? unsavedNote(this.s, this.shown) : null;
+    // Not in the editor: Rendered with unsaved edits says they are not shown.
+    const other = () => (this.path !== null && this.dirty.has(this.path) ? unsavedNote(this.s, this.shown) : null);
+    return this.sync.noticeRecords(this.notice, this.path, this.shown.kind === "editor", this.s, other);
   }
 
   /** The compare above the editor, while one is open. */
@@ -536,7 +459,7 @@ export class FilePane {
     this.restorer.arm(this.dirty.has(path) ? null : path);
     const node: ElementNode<"ui-code-editor"> = el(
       "ui-code-editor",
-      { doc: path, path, source: EDITOR_SOURCE, menu: "files.editor-selection", ...this.extensions.props() },
+      { doc: docId(path), path, source: editorSource(), menu: "files.editor-selection", ...this.extensions.props() },
       [],
       editorEvents(this.host, path, () => node),
     );
@@ -546,11 +469,7 @@ export class FilePane {
 
   /** `path` opened read-only (`locked`): its tab keeps the lock; a file not UTF-8 says so once. */
   private lock(path: string, locked: boolean, encoding?: string): void {
-    if (locked !== this.readOnlyFiles.has(path)) {
-      if (locked) this.readOnlyFiles.add(path);
-      else this.readOnlyFiles.delete(path);
-      this.hooks.marksChanged();
-    }
+    if (this.marks.setReadOnly(path, locked)) this.hooks.marksChanged();
     if (locked && this.path === path && !this.readOnly) {
       this.readOnly = true;
       this.redrawHead();
@@ -572,10 +491,7 @@ export class FilePane {
   }
 
   private setDirty(path: string, dirty: boolean): void {
-    const was = this.dirty.has(path);
-    if (dirty) this.dirty.add(path);
-    else this.dirty.delete(path);
-    if (was === dirty) return;
+    if (!this.marks.setDirty(path, dirty)) return;
     this.sync.dirty(path, dirty);
     this.hooks.marksChanged();
     if (this.path === path) this.redrawHead();

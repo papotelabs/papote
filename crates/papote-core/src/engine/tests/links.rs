@@ -97,6 +97,8 @@ impl Linked {
             choice,
             reason: None,
             typed: None,
+            pick: None,
+            options: None,
         };
         let run = block_on(self.engine.answer_card(&card.id, &answer))
             .unwrap()

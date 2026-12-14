@@ -113,8 +113,8 @@ fn blame_marks_uncommitted_lines_and_refuses_large_files() {
 fn the_conversations_working_folder_is_read_when_it_is_inside_the_workspace() {
     let lab = history();
     let ws = lab.ws();
-    sh(&ws, &["worktree", "add", "-q", "-b", "papote/fix", ".git/papote-worktrees/fix", "HEAD"]);
-    let worktree = ws.join(".git").join("papote-worktrees").join("fix");
+    sh(&ws, &["worktree", "add", "-q", "-b", "papote/fix", ".papote/work/fix", "HEAD"]);
+    let worktree = ws.join(".papote").join("work").join("fix");
     write(&worktree, "wt.txt", "only here\n");
     let mut p = plugin(&lab);
     let meta = json!({ "papote/workingFolder": worktree.display().to_string() });

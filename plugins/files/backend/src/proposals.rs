@@ -72,6 +72,8 @@ impl Status {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
     pub id: String,
+    /// The root of the file ([`crate::workspace::Workspace::folder`]): empty for the workspace folder.
+    pub folder: String,
     pub path: String,
     /// The file's version the changes start from.
     pub base: String,
@@ -85,7 +87,7 @@ pub struct Proposal {
 
 impl Proposal {
     fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "id": self.id,
             "path": self.path,
             "base": self.base,
@@ -93,13 +95,19 @@ impl Proposal {
             "changes": changes_json(&self.changes),
             "status": self.status.name(),
             "at": self.at,
-        })
+        });
+        if !self.folder.is_empty() {
+            v["folder"] = json!(self.folder);
+        }
+        v
     }
 
     fn from_json(v: &Value) -> Option<Proposal> {
         let s = |k: &str| v[k].as_str().map(str::to_owned);
         Some(Proposal {
             id: s("id")?,
+            // Kept before roots were: the workspace folder's.
+            folder: s("folder").unwrap_or_default(),
             path: s("path")?,
             base: s("base")?,
             after: s("after")?,
@@ -111,16 +119,41 @@ impl Proposal {
     }
 }
 
+/// A file's identity whatever root names it: its path from the workspace folder.
+fn identity(folder: &str, path: &str) -> String {
+    match (folder.is_empty(), path.is_empty()) {
+        (true, _) => path.to_owned(),
+        (false, true) => folder.to_owned(),
+        (false, false) => format!("{folder}/{path}"),
+    }
+}
+
+/// Whether the identity `id` is `target`, or inside the folder `target`.
+fn is_under(id: &str, target: &str) -> bool {
+    id == target || id.strip_prefix(target).is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The path from the root `folder` of the file whose identity is `id`; none when outside it.
+fn in_root<'a>(folder: &str, id: &'a str) -> Option<&'a str> {
+    if folder.is_empty() {
+        Some(id)
+    } else if id == folder {
+        Some("")
+    } else {
+        id.strip_prefix(folder)?.strip_prefix('/')
+    }
+}
+
 /// The changes as the widget takes them.
 pub fn changes_json(changes: &[Change]) -> Value {
     Value::Array(changes.iter().map(|c| json!({ "from": c.from, "to": c.to, "insert": c.insert })).collect())
 }
 
-/// The dirty files and the proposals.
+/// The dirty files and the proposals, each by its root's folder and its path in it.
 #[derive(Debug)]
 pub struct Proposals {
     file: PathBuf,
-    dirty: HashSet<String>,
+    dirty: HashSet<(String, String)>,
     list: Vec<Proposal>,
     next: u64,
     loaded: bool,
@@ -162,43 +195,51 @@ impl Proposals {
         }
     }
 
-    /// `from` (a file, or a folder and all in it) was renamed or moved to `to`: its proposals and
-    /// its unsaved-edits mark follow it.
-    pub fn moved(&mut self, from: &str, to: &str) {
+    /// `from` (a file, or a folder and all in it) of the root `folder` was renamed or moved to
+    /// `to`: its proposals and the unsaved-edits marks of `folder` follow it, whichever root named
+    /// them. Each stays with its root while it is still inside it, else goes to `folder`. Another
+    /// root's marks never move: [`Proposals::dirty_elsewhere`] refuses such a rename first.
+    pub fn moved(&mut self, folder: &str, from: &str, to: &str) {
         self.load();
-        let moved = |path: &str| -> Option<String> {
-            if path == from {
-                Some(to.to_owned())
+        let (from, to) = (identity(folder, from), identity(folder, to));
+        let moved = |root: &str, path: &str| -> Option<(String, String)> {
+            let id = identity(root, path);
+            let now = if id == from {
+                to.clone()
             } else {
-                path.strip_prefix(from)
-                    .and_then(|rest| rest.strip_prefix('/'))
-                    .map(|rest| format!("{to}/{rest}"))
-            }
+                format!("{to}/{}", id.strip_prefix(&from)?.strip_prefix('/')?)
+            };
+            [root, folder]
+                .into_iter()
+                .find_map(|r| in_root(r, &now).map(|rest| (r.to_owned(), rest.to_owned())))
         };
         let mut changed = false;
         for p in &mut self.list {
-            if let Some(path) = moved(&p.path) {
-                p.path = path;
+            if let Some((root, path)) = moved(&p.folder, &p.path) {
+                (p.folder, p.path) = (root, path);
                 changed = true;
             }
         }
-        self.dirty = self.dirty.drain().map(|d| moved(&d).unwrap_or(d)).collect();
+        self.dirty = self.dirty.drain().map(|(f, d)| moved(&f, &d).unwrap_or((f, d))).collect();
         if changed {
             self.store();
         }
     }
 
-    /// `path` (a file, or a folder and all in it) was deleted: its pending proposals are stale, and
-    /// it has no unsaved edits left to guard.
-    pub fn gone(&mut self, path: &str) {
+    /// `path` (a file, or a folder and all in it) of the root `folder` was deleted: its pending
+    /// proposals are stale, whichever root named them, and the marks of `folder` go. Another
+    /// root's marks stay until its buffer clears: its tab still holds the unsaved text, and an
+    /// Undo brings the file back under it (the delete is refused first, `dirty_elsewhere`).
+    pub fn gone(&mut self, folder: &str, path: &str) {
         self.load();
-        let under = |p: &str| p == path || p.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'));
+        let target = identity(folder, path);
+        let under = |root: &str, p: &str| is_under(&identity(root, p), &target);
         let mut changed = false;
-        for p in self.list.iter_mut().filter(|p| p.status == Status::Pending && under(&p.path)) {
+        for p in self.list.iter_mut().filter(|p| p.status == Status::Pending && under(&p.folder, &p.path)) {
             p.status = Status::Stale;
             changed = true;
         }
-        self.dirty.retain(|d| !under(d));
+        self.dirty.retain(|(f, d)| f != folder || !under(f, d));
         if changed {
             self.forget_settled();
             self.store();
@@ -212,26 +253,49 @@ impl Proposals {
         }
     }
 
-    /// Whether the Files tab has unsaved edits in `path`.
-    pub fn is_dirty(&self, path: &str) -> bool {
-        self.dirty.contains(path)
+    /// Whether the Files tab has unsaved edits in `path` of the root `folder`, in whichever root
+    /// it shows that file from.
+    pub fn is_dirty(&self, folder: &str, path: &str) -> bool {
+        self.dirty_in(folder, path).is_some()
     }
 
-    /// `editor.dirty { path, dirty }`, from the view at each flip.
-    pub fn set_dirty(&mut self, params: &Value) -> Result<Value, String> {
+    /// The root the Files tab has unsaved edits in `path` of the root `folder` from, with the
+    /// file's path in it: a worktree's file is `a.txt` in its own root and
+    /// `.papote/work/<slug>/a.txt` in the workspace folder's, and both name one file.
+    pub fn dirty_in(&self, folder: &str, path: &str) -> Option<(String, String)> {
+        let exact = (folder.to_owned(), path.to_owned());
+        if self.dirty.contains(&exact) {
+            return Some(exact);
+        }
+        let id = identity(folder, path);
+        self.dirty.iter().find(|(f, d)| identity(f, d) == id).cloned()
+    }
+
+    /// A file with unsaved edits at or under `path` of the root `folder` that the Files tab has
+    /// in another root than `folder` (one not shown, whose buffer stays on its path): such a path
+    /// is not renamed from `folder`, since that buffer and its mark would part.
+    pub fn dirty_elsewhere(&self, folder: &str, path: &str) -> Option<(String, String)> {
+        let target = identity(folder, path);
+        self.dirty.iter().find(|(f, d)| f != folder && is_under(&identity(f, d), &target)).cloned()
+    }
+
+    /// `editor.dirty { path, dirty }` of a file of the root `folder` (the one the view shows),
+    /// from the view at each flip.
+    pub fn set_dirty(&mut self, folder: &str, params: &Value) -> Result<Value, String> {
         let args = Args::new(params);
         args.only_for(&["path", "dirty"], "this tool")?;
         let path = args.string("path")?;
         if args.flag("dirty")? {
-            self.dirty.insert(path.to_owned());
+            self.dirty.insert((folder.to_owned(), path.to_owned()));
         } else {
-            self.dirty.remove(path);
+            self.dirty.remove(&(folder.to_owned(), path.to_owned()));
         }
         Ok(json!({}))
     }
 
-    /// Holds `planned` as a proposal: the agent's answer, with `pending: true`.
-    pub fn hold(&mut self, planned: Planned, bases: &Bases) -> Result<Value, String> {
+    /// Holds `planned`, a change of the file `path` of the root `folder` (where the Files tab has
+    /// it dirty, [`Proposals::dirty_in`]), as a proposal: the agent's answer, with `pending: true`.
+    pub fn hold(&mut self, (folder, path): (&str, &str), planned: Planned, bases: &Bases) -> Result<Value, String> {
         self.load();
         let rel = planned.rel.clone();
         let (before, after) = (editor_text(&planned.before), editor_text(&planned.after));
@@ -247,7 +311,8 @@ impl Proposals {
         self.next += 1;
         self.list.push(Proposal {
             id: id.clone(),
-            path: rel.clone(),
+            folder: folder.to_owned(),
+            path: path.to_owned(),
             base: base.clone(),
             after: after_v,
             changes,
@@ -264,8 +329,9 @@ impl Proposals {
         Ok(answer)
     }
 
-    /// `editor.proposals { path }`: the pending proposals of `path`, oldest first.
-    pub fn pending(&mut self, params: &Value) -> Result<Value, String> {
+    /// `editor.proposals { path }`: the pending proposals of `path` of the root `folder` (the one
+    /// the view shows), oldest first.
+    pub fn pending(&mut self, folder: &str, params: &Value) -> Result<Value, String> {
         self.load();
         let args = Args::new(params);
         args.only_for(&["path"], "this tool")?;
@@ -273,7 +339,7 @@ impl Proposals {
         let list: Vec<Value> = self
             .list
             .iter()
-            .filter(|p| p.path == path && p.status == Status::Pending)
+            .filter(|p| p.folder == folder && p.path == path && p.status == Status::Pending)
             .map(|p| json!({ "id": p.id, "base": p.base, "changes": changes_json(&p.changes) }))
             .collect();
         Ok(json!({ "proposals": list }))

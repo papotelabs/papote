@@ -20,6 +20,19 @@ describe("navigate to a papote: address", () => {
     ]);
   });
 
+  it("posts a worktree to show, alone or with a place, and null for the main checkout", () => {
+    const { port, posted } = fakePort();
+    const v = createView(port);
+    v.navigate({ worktree: "fix-runner" });
+    v.navigate({ worktree: null, replace: true });
+    v.navigate({ path: ["src"], worktree: "fix-runner" });
+    expect(posted).toEqual([
+      { t: "navigate", worktree: "fix-runner" },
+      { t: "navigate", worktree: null, replace: true },
+      { t: "navigate", path: ["src"], worktree: "fix-runner" },
+    ]);
+  });
+
   it("types the string form and the refusal code", () => {
     expectTypeOf<Parameters<ReturnType<typeof createView>["navigate"]>[0]>().toEqualTypeOf<NavigateOptions | string>();
     expectTypeOf<"bad-navigate">().toExtend<RefusalCode>();

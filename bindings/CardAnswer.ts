@@ -107,7 +107,19 @@ reason?: string,
  * is not exactly that text is refused (`-32602`) and the card stays pending. Ignored
  * on any other card and on **Decline**.
  */
-typed?: string, } | { "kind": "notification", } | { "kind": "lessons", 
+typed?: string, 
+/**
+ * On **Confirm** of a plugin's card with `choices`, required: the `id` of the choice
+ * pressed. An id the card does not list, or a pick on a card without choices, is
+ * refused (`-32602`). Ignored on **Decline** (the card's **Cancel**).
+ */
+pick?: string, 
+/**
+ * With `pick`, optional: the values of a dialog the choice opened (an end action's
+ * end dialog), by option id, strings or booleans, checked as `conversation.end` checks
+ * them and handed to the plugin with its answer. Refused without `pick`.
+ */
+options?: Record<string, string | boolean>, } | { "kind": "notification", } | { "kind": "lessons", 
 /**
  * One per lesson.
  */

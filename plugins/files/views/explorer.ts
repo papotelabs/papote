@@ -9,24 +9,24 @@
 // tab carries out (`hooks.delete`: its open files close first, then a toast offers Undo). Ctrl C
 // takes the row for Paste (Files' own clipboard) and Ctrl V puts a copy of it in the row's folder.
 
-import { announce, call, el, insert, remove, send, setProp, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
-import { isListing } from "../shared/types.ts";
+import { announce, el, insert, remove, send, setProp, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { isListing, isMade, isRenamed } from "../shared/types.ts";
 import { dirOf, iconOf, nameOf, within } from "./address.ts";
 import { Decorations, rowLook } from "./decorations.ts";
 import type { PathDialog } from "./dialogs.ts";
 import type { Strings } from "./strings.ts";
 import { FileTree, ancestors, type Row } from "./tree.ts";
+import { PerRoot } from "./perRoot.ts";
+import { call, callAt, fromWatch, rootKey, slugOf, watchPath, worktree } from "./root.ts";
 import { TreeWatch } from "./treeWatch.ts";
-import { fileUri, isObject, reason } from "./util.ts";
+import { fileMenuContext } from "./headMenu.ts";
+import { reason } from "./util.ts";
 
 /** The `shell.menu` place of a row. */
 export const ROW_MENU = "files.tree-row";
 
 /** How long a refusal stays in the tree's note line. */
 const NOTE_MS = 8000;
-
-const isMade = (v: unknown): v is { path: string } => isObject(v) && typeof v.path === "string" && v.path !== "";
-const isRenamed = (v: unknown): v is { from: string; to: string } => isObject(v) && typeof v.from === "string" && typeof v.to === "string" && v.to !== "";
 
 /** What the Explorer needs from the tab. */
 export interface ExplorerHooks {
@@ -37,6 +37,8 @@ export interface ExplorerHooks {
   dirty(): ReadonlySet<string>;
   /** `from` became `to` on disk. */
   renamed(from: string, to: string): unknown;
+  /** `from` became `to` on disk in the root `key`, which is not the one shown now (root.ts): its saved tabs, marks and places follow. */
+  renamedAt(key: string, from: string, to: string): unknown;
   /** Sends `path` (a file or a folder) to the trash: the Delete key. */
   delete(path: string): unknown;
   dialog: PathDialog;
@@ -51,11 +53,12 @@ interface ExplorerUi {
   toolbar: ElementNode<"ui-page-toolbar">;
 }
 
-/** The header's meta: the note, or none. */
-const metaOf = (note: string): string | null => (note === "" ? null : note);
-
 export class Explorer {
-  private readonly tree: FileTree;
+  private tree: FileTree;
+  /** The trees of the roots not shown, by root key (root.ts): their open folders come back with them. */
+  private readonly trees = new PerRoot(() => new FileTree(this.s.compare));
+  /** Each tree's root (a slug, null for the main checkout), once known: the root shown before any switch. */
+  private readonly slugs = new WeakMap<FileTree, string | null>();
   /** Its nodes while shown, `null` while the Search side is: no record is sent then. */
   private ui: ExplorerUi | null = null;
   private noteText = "";
@@ -73,7 +76,8 @@ export class Explorer {
     this.tree = new FileTree(hooks.strings().compare);
     this.decorations = new Decorations({ changed: () => { this.draw(); } });
     this.watch = new TreeWatch({
-      watch: (paths, onChange) => watchPaths("tree", paths, onChange),
+      // A watch names paths from the workspace folder: the root's are prefixed, and what it reports is taken back to the root.
+      watch: (paths, onChange) => watchPaths("tree", paths.map(watchPath), (changed) => { onChange(changed.map(fromWatch).filter((p): p is string => p !== null)); }),
       changed: (dirs) => void this.refresh(dirs),
       schedule: (fn, ms) => setTimeout(fn, ms),
       cancel: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>); },
@@ -154,7 +158,7 @@ export class Explorer {
         else if (key === "refresh") void this.refreshAll();
       },
     });
-    const meta = metaOf(this.noteText);
+    const meta = this.noteText || null;
     const header = el("ui-page-header", { title: s.t("explorerTitle"), icon: "folder", ...(meta === null ? {} : { meta }) }, [toolbar]);
     this.ui = { list, rows, header, toolbar };
     this.decorations.start();
@@ -213,7 +217,7 @@ export class Explorer {
         depth: r.depth,
         label: r.name,
         icon: iconOf(r.key, r.dir),
-        menuContext: { path: r.key, name: r.name, dir: r.dir, link: fileUri(r.key), paste: this.clip !== null },
+        menuContext: { ...fileMenuContext(r.key), name: r.name, dir: r.dir, paste: this.clip !== null },
         ...(r.dir ? { expandable: true, expanded: r.expanded } : {}),
         ...(r.dim ? { dim: true } : {}),
         ...look,
@@ -232,7 +236,7 @@ export class Explorer {
     if (this.loaded) this.watch.update(this.openFolders());
     const ui = this.ui;
     if (!ui) return;
-    send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...(note !== undefined ? [setProp(ui.header, "meta", metaOf(note))] : []), ...more(ui));
+    send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...(note !== undefined ? [setProp(ui.header, "meta", note || null)] : []), ...more(ui));
   }
 
   relabel(): void {
@@ -247,55 +251,84 @@ export class Explorer {
     ]);
   }
 
-  /** Lists a folder into the tree (`""`: the workspace folder). */
-  private async listFolder(dir: string): Promise<void> {
-    const answer = await call<unknown>("tree.list", { path: dir });
+  /** Lists a folder (`""`: the root) into `tree`, at the root of that tree whichever is shown. */
+  private async listFolder(dir: string, tree: FileTree): Promise<void> {
+    const at = this.slugs.has(tree) ? (this.slugs.get(tree) ?? null) : worktree();
+    const answer = await callAt<unknown>(at, "tree.list", { path: dir });
     if (!isListing(answer)) throw new Error("the backend answered something else");
-    this.tree.setFolder(dir, answer.entries, answer.more ?? 0);
+    tree.setFolder(dir, answer.entries, answer.more ?? 0);
   }
+
+  /** Whether the tab shows another root than `tree`'s now: what was asked there draws nothing. */
+  private left = (tree: FileTree): boolean => tree !== this.tree;
 
   /** Opens or closes a folder, listing it the first time. */
   private async setFolderOpen(dir: string, open: boolean): Promise<void> {
-    this.tree.setOpen(dir, open);
-    if (open && !this.tree.listed(dir)) {
+    const tree = this.tree;
+    tree.setOpen(dir, open);
+    if (open && !tree.listed(dir)) {
       try {
-        await this.listFolder(dir);
+        await this.listFolder(dir, tree);
       } catch (error) {
-        this.tree.setOpen(dir, false);
-        this.draw(this.s.t("listFailed", { path: dir, reason: reason(error) }));
+        tree.setOpen(dir, false);
+        if (!this.left(tree)) this.draw(this.s.t("listFailed", { path: dir, reason: reason(error) }));
         return;
       }
     }
-    this.draw();
+    if (!this.left(tree)) this.draw();
   }
 
   /** Lists the workspace folder and shows it; a failure is said above the tree. */
   async load(): Promise<void> {
     this.loaded = true;
     this.decorations.refresh();
+    const tree = this.tree;
     try {
-      await this.listFolder("");
-      this.draw(this.tree.rows().length === 0 ? this.s.t("empty") : "");
+      await this.listFolder("", tree);
+      if (!this.left(tree)) this.draw(tree.rows().length === 0 ? this.s.t("empty") : "");
     } catch (error) {
-      this.draw(this.s.t("listFailed", { path: this.s.t("workspace"), reason: reason(error) }));
+      if (!this.left(tree)) this.draw(this.s.t("listFailed", { path: this.s.t("workspace"), reason: reason(error) }));
     }
+  }
+
+  /**
+   * The tab shows another root (`from` and `to` are root keys, root.ts): the tree of `to` comes
+   * back with the folders it had open, listed again, or is listed afresh; Paste forgets its item,
+   * which was meant for the other root. The watch follows the new root's folders.
+   */
+  async showRoot(from: string, to: string): Promise<void> {
+    this.slugs.set(this.tree, slugOf(from));
+    this.tree = this.trees.swap(from, this.tree, to);
+    this.slugs.set(this.tree, slugOf(to));
+    this.clip = null;
+    this.selected = null;
+    this.watch.reset();
+    if (this.tree.listed("")) await this.refresh(this.tree.listedFolders());
+    else await this.load();
+  }
+
+  /** Forgets the tree of a root that is gone. */
+  forgetRoot(key: string): void {
+    this.trees.forget(key);
   }
 
   /** Lists again the folders already listed among `dirs`, outermost first, and redraws. */
   private async refresh(dirs: readonly string[]): Promise<void> {
     const depth = (dir: string) => (dir === "" ? 0 : dir.split("/").length);
+    const tree = this.tree;
     for (const dir of [...new Set(dirs)].sort((a, b) => depth(a) - depth(b))) {
-      if (!this.tree.listed(dir)) continue;
+      if (!tree.listed(dir)) continue;
       // Gone from its parent's new listing (deleted or moved on disk): forgotten and closed.
-      if (!this.tree.inParent(dir)) {
-        this.tree.forget(dir);
-        this.tree.setOpen(dir, false);
+      if (!tree.inParent(dir)) {
+        tree.forget(dir);
+        tree.setOpen(dir, false);
         continue;
       }
       // A folder that cannot be listed again keeps its rows; the reason goes to the log.
-      await this.listFolder(dir).catch((error: unknown) => { console.warn(`files: could not list ${dir || "."} again: ${reason(error)}`); });
+      await this.listFolder(dir, tree).catch((error: unknown) => { console.warn(`files: could not list ${dir || "."} again: ${reason(error)}`); });
+      if (this.left(tree)) return;
     }
-    this.draw(this.tree.rows().length === 0 ? this.s.t("empty") : "");
+    this.draw(tree.rows().length === 0 ? this.s.t("empty") : "");
     this.decorations.refresh();
   }
 
@@ -310,27 +343,30 @@ export class Explorer {
     if (this.refreshing || !this.loaded) return;
     this.refreshing = true;
     const s = this.s;
+    const tree = this.tree;
     try {
-      for (const dir of this.tree.listedFolders()) {
-        if (!this.tree.inParent(dir)) {
-          this.tree.forget(dir);
-          this.tree.setOpen(dir, false);
+      for (const dir of tree.listedFolders()) {
+        if (!tree.inParent(dir)) {
+          tree.forget(dir);
+          tree.setOpen(dir, false);
           continue;
         }
         try {
-          await this.listFolder(dir);
+          await this.listFolder(dir, tree);
         } catch (error) {
+          if (this.left(tree)) return;
           if (dir === "") {
-            this.refused(s.t("listFailed", { path: s.t("workspace"), reason: reason(error) }));
+            this.note(s.t("listFailed", { path: s.t("workspace"), reason: reason(error) }), true);
             return;
           }
           // Gone between its parent's listing and its own, or unreadable now: closed, asked again when opened.
-          this.tree.forget(dir);
-          this.tree.setOpen(dir, false);
+          tree.forget(dir);
+          tree.setOpen(dir, false);
         }
+        if (this.left(tree)) return;
       }
-      if (this.selected !== null && !this.tree.rows().some((r) => r.key === this.selected)) this.selected = null;
-      this.draw(this.tree.rows().length === 0 ? s.t("empty") : "");
+      if (this.selected !== null && !tree.rows().some((r) => r.key === this.selected)) this.selected = null;
+      this.draw(tree.rows().length === 0 ? s.t("empty") : "");
       announce(s.t("treeRefreshed"));
     } finally {
       this.refreshing = false;
@@ -341,11 +377,13 @@ export class Explorer {
   /** Opens the folders above `path` (and `path` itself when `open`), selects its row and scrolls to it. */
   async reveal(path: string, open = false): Promise<void> {
     const dirs = open ? [...ancestors(path), path] : ancestors(path);
+    const tree = this.tree;
     for (const dir of dirs) {
-      this.tree.setOpen(dir, true);
-      if (!this.tree.listed(dir)) await this.listFolder(dir).catch(() => undefined);
+      tree.setOpen(dir, true);
+      if (!tree.listed(dir)) await this.listFolder(dir, tree).catch(() => undefined);
+      if (this.left(tree)) return;
     }
-    const index = this.tree.indexOf(path);
+    const index = tree.indexOf(path);
     this.selected = index < 0 ? null : path;
     this.draw(undefined, (ui) => [
       setProp(ui.list, "selected", index < 0 ? [] : [path]),
@@ -370,9 +408,12 @@ export class Explorer {
       value: base === "" ? "" : `${base}/`,
       confirm: s.t("create"),
       run: async (value) => {
+        const tree = this.tree;
         const made = await call<unknown>(folder ? "folder.create" : "file.create", { path: value });
+        if (this.left(tree)) return;
         if (!isMade(made)) throw new Error("the backend answered something else");
         await this.refresh(["", ...ancestors(made.path)]);
+        if (this.left(tree)) return;
         await this.reveal(made.path);
         if (!folder) this.hooks.open(made.path);
       },
@@ -382,13 +423,7 @@ export class Explorer {
   /** Copy: `path` is taken for a later Paste; the rows' menus now offer Paste. */
   copy(path: string): void {
     this.clip = path;
-    const message = this.s.t("copied", { name: nameOf(path) });
-    this.draw(message);
-    announce(message);
-    clearTimeout(this.noteTimer);
-    this.noteTimer = setTimeout(() => {
-      if (this.noteText === message) this.draw("");
-    }, NOTE_MS);
+    this.note(this.s.t("copied", { name: nameOf(path) }), false);
   }
 
   /** Paste: a copy of what Copy took goes in the folder of row `at` (`""`: the workspace folder), and is shown. */
@@ -396,13 +431,15 @@ export class Explorer {
     const from = this.clip;
     if (from === null) return;
     const into = at === "" ? "" : this.folderAt(at);
+    const tree = this.tree;
     try {
       const made = await call<unknown>("file.copy", { from, into });
+      if (this.left(tree)) return;
       if (!isMade(made)) throw new Error("the backend answered something else");
       await this.refresh(["", ...ancestors(made.path)]);
       await this.reveal(made.path);
     } catch (error) {
-      this.refused(this.s.t("pasteFailed", { name: nameOf(from), reason: reason(error) }));
+      this.note(this.s.t("pasteFailed", { name: nameOf(from), reason: reason(error) }), true);
     }
   }
 
@@ -420,10 +457,10 @@ export class Explorer {
     await this.reveal(path);
   }
 
-  /** Says a refusal above the tree and to a screen reader, and clears it from the tree after a while. */
-  private refused(message: string): void {
+  /** Says `message` above the tree and to a screen reader (`assertive`: a refusal, at once), for NOTE_MS. */
+  private note(message: string, assertive: boolean): void {
     this.draw(message);
-    announce(message, { assertive: true });
+    announce(message, assertive ? { assertive: true } : undefined);
     clearTimeout(this.noteTimer);
     this.noteTimer = setTimeout(() => {
       if (this.noteText === message) this.draw("");
@@ -435,7 +472,7 @@ export class Explorer {
     const s = this.s;
     const unsaved = [...this.hooks.dirty()].find((d) => within(d, path));
     if (unsaved !== undefined) {
-      this.refused(s.t("unsavedRename", { name: nameOf(unsaved) }));
+      this.note(s.t("unsavedRename", { name: nameOf(unsaved) }), true);
       return;
     }
     this.hooks.dialog.open({
@@ -444,16 +481,24 @@ export class Explorer {
       value: path,
       confirm: s.t("rename"),
       run: async (value) => {
+        const tree = this.tree;
+        const key = rootKey();
         const done = await call<unknown>("file.rename", { from: path, to: value });
         if (!isRenamed(done)) throw new Error("the backend answered something else");
-        if (this.clip !== null && within(this.clip, done.from)) this.clip = done.to + this.clip.slice(done.from.length);
-        if (this.tree.isOpen(done.from)) {
-          this.tree.setOpen(done.from, false);
-          this.tree.setOpen(done.to, true);
+        // Another root is shown now: its rows and clipboard are not these, but the saved tabs, marks
+        // and places of the root renamed in follow (never the root shown's).
+        if (this.left(tree)) {
+          this.hooks.renamedAt(key, done.from, done.to);
+          return;
         }
+        if (this.clip !== null && within(this.clip, done.from)) this.clip = done.to + this.clip.slice(done.from.length);
+        if (tree.isOpen(done.from)) {
+          tree.setOpen(done.from, false);
+          tree.setOpen(done.to, true);
+        }
+        this.hooks.renamed(done.from, done.to);
         await this.refresh([dirOf(done.from), ...ancestors(done.to)]);
         await this.reveal(done.to);
-        this.hooks.renamed(done.from, done.to);
       },
     });
   }

@@ -1,13 +1,13 @@
 {
   "name": "papote-plugin-git",
   "private": true,
-  "version": "0.2.8",
+  "version": "0.3.0",
   "description": "Papote's Git plugin, slices G1, G1b and G2: the agent's tools (status, diff, log, show, blame; stage, unstage, commit, push), the Git tab with its Changes pane, diff, history, blame and conflict views, and the branch switcher in the top bar (switch, create, track, fetch), answered by running git through the runner; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
     "build": "pnpm run build:views && pnpm run build:backend",
-    "build:views": "esbuild views/tab.ts views/pane.ts views/branch.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "build:views": "esbuild views/tab.ts views/pane.ts views/branch.ts views/finishCard.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
     "build:backend": "node scripts/build-backend.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",

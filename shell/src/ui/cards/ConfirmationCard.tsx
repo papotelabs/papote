@@ -11,7 +11,9 @@
 // item, so an habitual Enter there must not answer the card.
 // A plugin's own `confirm.ask` (`source: "plugin"`, PluginConfirmParts.tsx) heads the card with
 // "<plugin> asks", shows its target and warnings, never offers an Always allow, and with
-// `typeToConfirm` keeps Confirm off until the person typed that text exactly.
+// `typeToConfirm` keeps Confirm off until the person typed that text exactly. With `choices` it
+// draws one button per choice in place of Confirm and calls Decline… Cancel… (ConfirmChoices.tsx);
+// once picked it settles to the choice's title.
 
 import type { Card } from "@bindings/Card";
 import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
@@ -26,6 +28,8 @@ import {
 } from "../../state/cardOutcomes";
 import { messageOf } from "../../state/client";
 import { cvt } from "../../state/conversationStrings";
+import { dmt } from "../../state/dockMenuStrings";
+import { et } from "../../state/endStrings";
 import { toolName } from "../../state/format";
 import { useAskerName } from "./askerContext";
 import { MarkdownView } from "../settings/MarkdownView";
@@ -48,6 +52,7 @@ import { SEPARATOR, contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { cardCopyEntries, confirmationEntries } from "./cardMenus";
 import { PluginAsks, PluginFacts, TypeToConfirm, pluginNameOf, typedMatches, untilTyped } from "./PluginConfirmParts";
+import { ConfirmChoices, choicesOf, pickedText } from "./ConfirmChoices";
 
 type ConfirmationRecord = Extract<Card, { kind: "confirmation" }>;
 
@@ -87,6 +92,9 @@ export function ConfirmationCard(props: { card: ConfirmationRecord; workspaceNam
       <Match when={allowed()}>
         {(text) => <Settled tone="ok"><span>✓ <b>{data().action}</b> · {text()}</span></Settled>}
       </Match>
+      <Match when={outcome()?.decision === "confirmed" && outcome()?.pick}>
+        {(pick) => <Settled tone="ok"><span data-pick={pick()}>{pickedText(props.card, pick())}</span></Settled>}
+      </Match>
       <Match when={outcome()?.decision === "confirmed"}>
         <Settled tone="ok"><span>✓ You confirmed: <b>{data().action}</b></span></Settled>
       </Match>
@@ -105,6 +113,8 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
   const host = () => (plugin() ? undefined : data().host);
   /** A plugin tool's first call in the workspace: Allow once, Always allow <tool>, Decline…. */
   const firstUse = () => data().firstUse === true && !host() && !plugin();
+  /** A plugin's card with `choices`: a button each in place of Confirm (ConfirmChoices.tsx). */
+  const picks = () => plugin() && choicesOf(props.card).length > 0;
   const held = () => toolName(data().tool ?? "");
   const asker = useAskerName();
   /** Who reads a decline's reason: the plugin on its card, the agent on any other. */
@@ -159,7 +169,8 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
             },
             host(),
             firstUse() ? held() : undefined,
-          ).map(untilTyped(typedOk())),
+          ).map(untilTyped(typedOk())).filter((e) => !picks() || typeof e !== "object" || e.id !== "confirm")
+            .map((e) => (picks() && typeof e === "object" && e.id === "decline" ? { ...e, label: et("choice.cancel") } : e)),
         ]);
       }}
       class={CONFIRM_TONE[tone()]}
@@ -199,15 +210,19 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
         )}
       </Show>
       <div class={ACTIONS}>
-        <Button
-          tone="primary"
-          disabled={answer.busy() || !typedOk()}
-          title={typedOk() ? undefined : cvt("card.typeFirst")}
-          data-action="confirm"
-          onPress={confirm}
-        >
-          {confirmLabel()}
-        </Button>
+        <Show when={picks()} fallback={
+          <Button
+            tone="primary"
+            disabled={answer.busy() || !typedOk()}
+            title={typedOk() ? undefined : cvt("card.typeFirst")}
+            data-action="confirm"
+            onPress={confirm}
+          >
+            {confirmLabel()}
+          </Button>
+        }>
+          <ConfirmChoices card={props.card} busy={answer.busy()} send={(a) => { void answer.send(a); }} />
+        </Show>
         <Show when={firstUse()}>
           <Button
             disabled={answer.busy()}
@@ -236,7 +251,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
           data-action="decline-open"
           onPress={openDecline}
         >
-          Decline…
+          {picks() ? et("choice.cancel") : dmt("confirm.decline")}
         </Button>
       </div>
       <form class={REASON_FORM} id={reasonId} hidden={!declining()} onSubmit={(e) => { e.preventDefault(); decline(); }}>

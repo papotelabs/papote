@@ -9,6 +9,8 @@
 //! - `-32002` of `workspace.delete` (a conversation in it has a turn in progress, or its folder
 //!   could not be moved to the trash):
 //!   [`WorkspaceDeleteRefusalData`].
+//! - `-32002` of `conversation.end` (the filler refused, failed or timed out):
+//!   [`papote_core::plugin::working_folder_end::EndRefusal`].
 //! - `-32005` (plugin unavailable): [`PluginUnavailableData`].
 //! - `-32006` (the plugin's handler answered with an error): [`PluginErrorData`].
 //! - `-32008` (an experimental feature is off in Settings › Experimental): [`FeatureDisabledData`].
@@ -142,6 +144,24 @@ mod tests {
             data,
         });
         error.data.expect("a -32006 error carries data")
+    }
+
+    #[test]
+    fn an_end_refusal_and_a_failing_filler_reach_the_shell_as_their_codes() {
+        use papote_core::engine::EngineError;
+        use papote_core::plugin::working_folder_end::EndRefusal;
+        let refused = RpcError::from(EngineError::EndRefused(EndRefusal {
+            reason: "conflicts".into(),
+            message: "src/a.rs".into(),
+        }));
+        assert_eq!(refused.code, -32002);
+        assert_eq!(
+            refused.data,
+            Some(json!({ "reason": "conflicts", "message": "src/a.rs" }))
+        );
+        let failed = RpcError::from(EngineError::Plugin(PluginError::Timeout("x".into())));
+        assert_eq!(failed.code, -32005);
+        assert_eq!(failed.data, Some(json!({ "reason": "timeout" })));
     }
 
     #[test]

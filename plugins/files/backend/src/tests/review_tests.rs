@@ -148,7 +148,7 @@ fn a_glob_without_a_slash_goes_to_rg_as_given_and_agrees_with_the_real_one() {
         eprintln!("rg is not installed: the comparison is skipped");
         return;
     }
-    let real = RealRg { root: ws.root.clone() };
+    let real = RealRg;
     for path in ["*.rs", "pkg/*.rs", "pkg"] {
         let with = search(&mut ws, json!({ "query": "restart", "path": path }), real.clone());
         let without = search(&mut ws, json!({ "query": "restart", "path": path }), NoRg::default());
@@ -196,7 +196,7 @@ struct SlowRg {
 }
 
 impl Programs for SlowRg {
-    fn run(&mut self, _: &str, _: &[String], timeout_ms: Option<u32>) -> Result<RunOutput, String> {
+    fn run(&mut self, _: &std::path::Path, _: &str, _: &[String], timeout_ms: Option<u32>) -> Result<RunOutput, String> {
         self.timeouts.borrow_mut().push(timeout_ms);
         Ok(RunOutput {
             timed_out: true,
@@ -221,7 +221,10 @@ fn rg_gets_the_time_of_its_call_and_a_timeout_is_not_followed_by_files_own_searc
     assert!((9_000..=10_000).contains(&handler), "{handler}");
     // A budget spent starts no run.
     let rg = SlowRg::default();
-    assert_eq!(Budget::new(&mut rg.clone(), 0).run("rg", &[], None).err().as_deref(), Some(TIMED_OUT));
+    assert_eq!(
+        Budget::new(&mut rg.clone(), 0).run(std::path::Path::new("."), "rg", &[], None).err().as_deref(),
+        Some(TIMED_OUT)
+    );
     assert!(rg.timeouts.borrow().is_empty());
 }
 

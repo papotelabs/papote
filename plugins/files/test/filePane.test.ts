@@ -81,9 +81,9 @@ describe("the header", () => {
     await open("src", "main.rs");
     expect(header().props).toMatchObject({ title: "src/main.rs", truncate: "middle" });
     expect(headRow().props.menu).toBe("files.editor");
-    expect(headRow().props.menuContext).toEqual({ path: "src/main.rs", link: "file:src/main.rs" });
+    expect(headRow().props.menuContext).toEqual({ path: "src/main.rs", full_path: "src/main.rs", link: "file:src/main.rs" });
     await open("notes.txt");
-    expect(headRow().props.menuContext).toEqual({ path: "notes.txt", link: "file:notes.txt" });
+    expect(headRow().props.menuContext).toEqual({ path: "notes.txt", full_path: "notes.txt", link: "file:notes.txt" });
     expect(viewErrors()).toEqual([]);
     expect(shell.refused).toEqual([]);
   });

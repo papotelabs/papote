@@ -3,8 +3,10 @@
 // empty list. Pure: what each item does is handed in, so the tests read the items alone. The list
 // rows' menu is drawn by RowMenu.tsx with the ⋯ menu's items (ConversationMenu.tsx).
 
+import type { EndAction } from "@bindings/EndAction";
 import type { ConversationOffers, StateAction, StateOffer } from "../../state/conversationMenu";
 import { dmt } from "../../state/dockMenuStrings";
+import { et } from "../../state/endStrings";
 import { SEPARATOR, type MenuEntry } from "../lib/contextMenu";
 
 /** Puts text on the clipboard (textMenu.ts's `copyText`, which says a refusal in a toast). */
@@ -16,6 +18,11 @@ export const STATE_ITEM: Record<StateAction, { label: string; icon: string }> = 
   reopen: { label: dmt("state.reopen"), icon: "undo-2" },
   ended: { label: dmt("state.ended"), icon: "square" },
 };
+
+/** An end action's item: its title with an ellipsis (it opens the end dialog), its icon, red when it destroys work. */
+export function endItem(action: EndAction): { label: string; icon: string; danger: boolean } {
+  return { label: et("item", { title: action.title }), icon: action.icon ?? "square", danger: action.danger === true };
+}
 
 /**
  * The whole address of a conversation (the `/c/<id>` entry address, wiki: URL format), or of one
@@ -47,6 +54,8 @@ export interface HeadActions {
   /** Saves it to a file (state/conversationExportToast.ts). */
   exportFile: () => void;
   setState: (offer: StateOffer) => void;
+  /** Opens the end dialog of one of its folder's end actions (state/conversationEnd.ts). */
+  end: (action: EndAction) => void;
   /** Opens the rename dialog. */
   rename: () => void;
   remove: () => void;
@@ -77,6 +86,10 @@ export function headEntries(offers: ConversationOffers, act: HeadActions, link: 
       disabled: offer.why !== null,
       run: () => { act.setState(offer); },
     });
+  }
+  for (const action of offers.ends) {
+    const item = endItem(action);
+    entries.push({ id: `end-${action.id}`, label: item.label, icon: item.icon, danger: item.danger, run: () => { act.end(action); } });
   }
   const compactOff = offers.compactWhy !== null;
   entries.push(

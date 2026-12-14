@@ -14,6 +14,7 @@ import type { ViewEnvironment } from "../../plugins/runtime";
 import { viewWorkspaceOf } from "../../plugins/viewWorkspace";
 import { workspaces } from "../../state/client";
 import { currentLocale } from "../../state/locale";
+import { viewWorktree } from "../../state/router";
 import { pageViewMounted } from "../../state/pageViews";
 import { pluginHost } from "../../state/pluginHosts";
 import { forgetViews, listenToViewEvents, pageDeps, reloadsOf, usePlugins } from "../../state/plugins";
@@ -67,6 +68,7 @@ export function PageView(props: PageViewProps) {
     size: size(),
     theme: { mode: themeMode(), tokens: themeTokens(themeMode()) },
     locale: currentLocale(),
+    worktree: viewWorktree(props.workspace),
   });
   createEffect(() => {
     if (!keepsPluginUp(props.slot)) return;

@@ -29,11 +29,13 @@ pub const LIST_FRESH_SECS: u64 = 10;
 /// Results answered at most, whatever `limit` asks.
 pub const MAX_RESULTS: usize = 200;
 
-/// The workspace's file names, as last listed.
+/// The file names of a root, as last listed.
 #[derive(Default)]
 pub struct FileList {
     files: Vec<String>,
     at: Option<Instant>,
+    /// The root listed ([`Workspace::folder`]): another root lists again.
+    folder: String,
 }
 
 impl FileList {
@@ -43,9 +45,24 @@ impl FileList {
     }
 
     fn get(&mut self, ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, fresh: bool) -> &[String] {
+        if self.folder != ws.folder {
+            // Another root: the last list is not its own, even to fall back on.
+            *self = FileList {
+                folder: ws.folder.clone(),
+                ..FileList::default()
+            };
+        }
         let stale = self.at.is_none_or(|at| fresh || at.elapsed() > Duration::from_secs(LIST_FRESH_SECS));
         if stale {
-            self.files = match rg::files(programs, limits, &Scope { dir: ".", glob: None }) {
+            self.files = match rg::files(
+                programs,
+                limits,
+                &Scope {
+                    root: ws,
+                    dir: ".",
+                    glob: None,
+                },
+            ) {
                 Ok(f) => f,
                 // Files' own walk would take longer still: the last list stays, listed again next time.
                 Err(why) if rg::is_final(&why) => {

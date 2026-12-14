@@ -5,6 +5,7 @@
 
 import { fileLink, workspaceLink, type ComponentProps, type DiffLayout, type DiffSide, type Tone, type ViewSize } from "@papote/plugin/view";
 import type { BlameRun, ChangeRow, ChangesOk, DiffSideName, FileDiff, HistoryCommit } from "../shared/types.ts";
+import { withFolder } from "./folder.ts";
 
 // The git family's row types are not exported by @papote/plugin/view: taken from the props.
 type CommitRow = ComponentProps["ui-commit-list"]["commits"][number];
@@ -145,7 +146,8 @@ export function isWhitespace(v: string): v is WhitespaceName {
 /** The two sides `ui-diff` reads through the backend's `side.open` and `side.read`. */
 export function diffSides(file: FileDiff, labels: { a: string; b: string }): { a: DiffSide; b: DiffSide } {
   // The texts are read as they are: ui-diff applies the whitespace option itself.
-  const side = (s: FileDiff["a"], label: string): DiffSide => ({ label, source: "side", args: { path: s.path, ref: s.ref } });
+  // `ui-diff` calls the handlers itself: the sides name the folder looked at too.
+  const side = (s: FileDiff["a"], label: string): DiffSide => ({ label, source: "side", args: withFolder({ path: s.path, ref: s.ref }) });
   return { a: side(file.a, labels.a), b: side(file.b, labels.b) };
 }
 

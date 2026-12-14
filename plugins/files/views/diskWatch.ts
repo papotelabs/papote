@@ -11,6 +11,7 @@
 // so the editor's own saves and a clash already shown are not sent again.
 
 import { createPoller, type Poller } from "@papote/plugin/view";
+import { docId } from "./root.ts";
 
 /** How often the file shown is looked at without a watch, in milliseconds. */
 export const POLL_MS = 2000;
@@ -40,7 +41,10 @@ function versionOf(answer: unknown): string | null {
 
 export class DiskWatch {
   private path: string | null = null;
-  /** The last version known per file, the most recently seen last: the editor's, or the disk's last seen. */
+  /**
+   * The last version known per file, the most recently seen last: the editor's, or the disk's last
+   * seen. Keyed by document id (root.ts), since a worktree's `a.txt` is not the main checkout's.
+   */
   private readonly known = new Map<string, string>();
   private poll: Poller;
   private readonly hooks: WatchHooks;
@@ -63,7 +67,8 @@ export class DiskWatch {
     return createPoller<unknown>({
       read: () => {
         const path = this.path;
-        return path === null ? Promise.resolve(null) : this.hooks.version(path).then((answer) => ({ path, answer }));
+        const key = path === null ? null : docId(path);
+        return path === null ? Promise.resolve(null) : this.hooks.version(path).then((answer) => ({ path, key, answer }));
       },
       onAnswer: (found) => { this.looked(found); },
       everyMs,
@@ -117,13 +122,13 @@ export class DiskWatch {
 
   /** The editor holds `version` of `path` (its base): no rebase for that one. */
   seen(path: string, version: string): void {
-    this.remember(path, version);
+    this.remember(docId(path), version);
   }
 
-  /** Keeps `version` of `path` as the newest entry, dropping the oldest past KNOWN_MAX. */
-  private remember(path: string, version: string): void {
-    this.known.delete(path);
-    this.known.set(path, version);
+  /** Keeps `version` of the document `key` as the newest entry, dropping the oldest past KNOWN_MAX. */
+  private remember(key: string, version: string): void {
+    this.known.delete(key);
+    this.known.set(key, version);
     for (const old of this.known.keys()) {
       if (this.known.size <= KNOWN_MAX) break;
       this.known.delete(old);
@@ -163,12 +168,13 @@ export class DiskWatch {
 
   private looked(found: unknown): void {
     if (typeof found !== "object" || found === null) return;
-    const { path, answer } = found as { path: string; answer: unknown };
-    if (path !== this.path) return;
+    const { path, key, answer } = found as { path: string; key: string; answer: unknown };
+    // A look asked at another root (the tab switched meanwhile) is about another file.
+    if (path !== this.path || key !== docId(path)) return;
     const now = versionOf(answer);
-    const known = this.known.get(path);
+    const known = this.known.get(key);
     if (now !== null && known !== undefined && now !== known) {
-      this.remember(path, now);
+      this.remember(key, now);
       this.changes += 1;
       this.hooks.changed(path);
     }

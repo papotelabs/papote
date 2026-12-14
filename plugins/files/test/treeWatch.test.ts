@@ -80,3 +80,21 @@ describe("TreeWatch", () => {
     expect(none.asked).toEqual([[".", "src"], ["src"]]);
   });
 });
+
+describe("TreeWatch at another root", () => {
+  it("asks again after a reset, even for the same folder names, and drops what it gathered", async () => {
+    const r = rig();
+    r.watch.update(["", "a"]);
+    r.fire(["a"]);
+    r.watch.reset();
+    r.run();
+    expect(r.told).toEqual([]);
+    // The same names are other folders now: asked again.
+    r.watch.update(["", "a"]);
+    await r.settle();
+    expect(r.asked).toEqual([
+      [".", "a"],
+      [".", "a"],
+    ]);
+  });
+});

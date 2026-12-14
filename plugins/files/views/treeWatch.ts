@@ -8,7 +8,8 @@
 // changes are gathered for DEBOUNCE_MS (a checkout or a build touches many folders at once) and the
 // Explorer lists the changed folders again. When the server refuses `.` (an older Papote), the
 // watch goes on without the workspace folder; when it refuses the watch, the tree has none, and the
-// Refresh button stays the way to list it again.
+// Refresh button stays the way to list it again. At a worktree the Explorer prefixes the paths
+// (root.ts) and `reset`s the watch when the root changes.
 
 import { WATCH_MAX_PATHS } from "@papote/plugin/view";
 
@@ -101,6 +102,17 @@ export class TreeWatch {
       this.pending.clear();
       this.hooks.changed(dirs);
     }, DEBOUNCE_MS);
+  }
+
+  /**
+   * The tab shows another root: the same folder names are other folders now, so the next
+   * `update` asks again; changes gathered and a late refusal of the old root's watch are dropped.
+   */
+  reset(): void {
+    this.stop();
+    this.recent = [];
+    this.sent = null;
+    this.asks += 1;
   }
 
   /** Drops the changes gathered and not yet told (the view is going). */

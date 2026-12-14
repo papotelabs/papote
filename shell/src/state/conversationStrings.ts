@@ -42,6 +42,16 @@ const EN = {
   "card.pluginWho": "{plugin} asked for your go-ahead in the middle of its tool call; the words above are the plugin's own.",
   "card.pluginDecline": "Declined, {plugin} is told and does not go on with it.",
   "card.pluginExpired": "Expired: the plugin's call ended before an answer",
+  // The new-conversation form's own-working-folder switch (ui/dock/OwnFolderSwitch.tsx)
+  "ownFolder.label": "Own working folder",
+  "ownFolder.hint": "A folder of its own, made when you send the first message. Other agents can work in the workspace meanwhile.",
+  "ownFolder.defaultOn": "On by default in this workspace:",
+  "ownFolder.defaultOff": "Off by default in this workspace:",
+  "ownFolder.settings": "Settings › This workspace",
+  // The header's working-folder chip (ui/dock/WorkingFolderChip.tsx)
+  "folderChip.title": "Works in its own folder: {path}",
+  "folderChip.details": "Working folder details",
+  "folderChip.folder": "Folder",
   "composer.reply": "Reply to {agent}…",
   "composer.working": "While {agent} works, what you send waits in the queue; {agent} reads it at its next step.",
   "composer.needsYou": "Answer the card above to let {agent} go on; what you send meanwhile waits in the queue.",

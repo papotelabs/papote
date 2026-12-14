@@ -117,6 +117,8 @@ fn the_card_survives_the_gate_and_a_card_inside_the_run() {
         choice: ConfirmChoice::Confirm,
         reason: None,
         typed: None,
+        pick: None,
+        options: None,
     };
     let resumed = block_on(w.engine.answer_card(&gate.id, &confirm))
         .unwrap()

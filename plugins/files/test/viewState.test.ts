@@ -125,3 +125,29 @@ describe("renderedScroll", () => {
     expect(textKey("ab")).toBe(textKey("ab"));
   });
 });
+
+describe("ViewMemory per root", () => {
+  it("keeps each root's places apart", () => {
+    const m = new ViewMemory();
+    m.scrolled("a.txt", 10, 0);
+    m.showRoot("", "fix-x");
+    expect(m.get("a.txt")).toBeUndefined();
+    m.scrolled("a.txt", 20, 0);
+    m.showRoot("fix-x", "");
+    expect(m.get("a.txt")?.first).toBe(10);
+    m.showRoot("", "fix-x");
+    expect(m.get("a.txt")?.first).toBe(20);
+  });
+
+  it("follows a rename made in a root not shown, and leaves the root shown's places", () => {
+    const m = new ViewMemory();
+    m.scrolled("src/a.txt", 10, 0);
+    m.showRoot("", "fix-x");
+    m.scrolled("src/a.txt", 20, 0);
+    m.renamedAt("", "src", "lib");
+    expect(m.get("src/a.txt")?.first).toBe(20);
+    m.showRoot("fix-x", "");
+    expect(m.get("src/a.txt")).toBeUndefined();
+    expect(m.get("lib/a.txt")?.first).toBe(10);
+  });
+});

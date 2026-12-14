@@ -12,7 +12,7 @@ import { viewWorkspaceOf } from "../../plugins/viewWorkspace";
 import { workspaces } from "../../state/client";
 import { closeOverlays } from "../../plugins/overlays";
 import { currentLocale } from "../../state/locale";
-import { currentAddress } from "../../state/router";
+import { currentAddress, viewWorktree } from "../../state/router";
 import { forgetViews, listenToViewEvents, reloadsOf, usePlugins, viewDeps } from "../../state/plugins";
 import { sameRunner, viewRunnerOf, type ViewRunner } from "../../plugins/pageEntry";
 import { safeMode } from "../../state/safeMode";
@@ -139,6 +139,7 @@ function WorkerView(props: RemoteViewProps) {
     size: size(),
     theme: { mode: themeMode(), tokens: themeTokens(themeMode()) },
     locale: currentLocale(),
+    worktree: viewWorktree(props.workspace),
   });
   // A tab, pane or viewer keeps its plugin from the idle stop while it is mounted (state/openViews.ts).
   createEffect(() => {

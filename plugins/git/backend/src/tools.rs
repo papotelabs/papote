@@ -1,7 +1,8 @@
 //! The agent's tools: the read-only `status`, `diff`, `log`, `show` and `blame` of slice G1, and
 //! the writes of G2, `stage`, `unstage`, `commit` and `push` (`edit.rs`). The manifest sizes the
 //! writes (`medium`, `push` `large`), and the conversation's approval level decides whether a call
-//! asks the person on a card first (wiki: Plugin manifest › tools). `git.status` for people,
+//! asks the person on a card first (wiki: Plugin manifest › tools). `finish`, which asks the
+//! person itself and waits, is in `finish_tool.rs`; the plugin runs it apart. `git.status` for people,
 //! `git__status` on the wire; wiki: Git plugin › The agent's tools. Schemas are objects with
 //! `additionalProperties: false`, the arguments read with the SDK's [`Args`] (the writes' with the
 //! parsers `edit.rs` shares with the handlers); a refusal is the tool's result with `isError`, its
@@ -13,13 +14,14 @@ use serde_json::{Value, json};
 use crate::blame::{self, BlameArgs};
 use crate::diff::{self, Against, DiffArgs};
 use crate::edit;
+use crate::finish_tool;
 use crate::git::{Git, Repo};
 use crate::history::{self, LogArgs};
 use crate::limits::{Limits, Whitespace};
 use crate::paths::{repo_path, revision};
 use crate::status;
 
-pub const NAMES: [&str; 9] = ["status", "diff", "log", "show", "blame", "stage", "unstage", "commit", "push"];
+pub const NAMES: [&str; 10] = ["status", "diff", "log", "show", "blame", "stage", "unstage", "commit", "push", finish_tool::NAME];
 /// The tools that change the repository.
 pub const WRITES: [&str; 4] = ["stage", "unstage", "commit", "push"];
 
@@ -132,6 +134,7 @@ pub fn tools() -> Value {
                 "setUpstream": { "type": "boolean", "description": "Make the remote branch the branch's upstream (git push -u); needed for a branch that has none; default false." },
             }), &[]),
         },
+        finish_tool::schema(),
     ])
 }
 
@@ -146,6 +149,7 @@ fn allowed(name: &str) -> Option<&'static [&'static str]> {
         "stage" | "unstage" => &edit::TARGET_KEYS,
         "commit" => &edit::COMMIT_KEYS,
         "push" => &edit::PUSH_KEYS,
+        finish_tool::NAME => &finish_tool::KEYS,
         _ => return None,
     })
 }

@@ -151,6 +151,8 @@ pub fn confirmation(plugin: &PluginId, before: Option<PluginState>) -> Confirmat
         target: None,
         warnings: Vec::new(),
         type_to_confirm: None,
+        choices: Vec::new(),
+        plans: None,
     }
 }
 

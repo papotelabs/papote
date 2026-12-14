@@ -13,7 +13,8 @@ import { moved, nameOf } from "./address.ts";
 import type { SaveDialog } from "./dialogs.ts";
 import { EditorTabs } from "./editorTabs.ts";
 import type { Strings } from "./strings.ts";
-import { TabList } from "./tabList.ts";
+import { PerRoot } from "./perRoot.ts";
+import { TabList, renameKept, type TabsKept } from "./tabList.ts";
 import type { ViewMemory } from "./viewState.ts";
 
 /** What closing needs of the file pane (filePane.ts). */
@@ -42,6 +43,10 @@ export class OpenFiles {
   private readonly hooks: OpenFilesHooks;
   /** A close in progress: another waits for it, so two dialogs never overlap. */
   private closing: Promise<void> = Promise.resolve();
+  /** The tabs of the roots not shown, by root key (root.ts). */
+  private readonly roots = new PerRoot<TabsKept>(() => ({ paths: [], current: null }));
+  /** Counts the roots shown: a close started at another root stops after its next wait. */
+  private root = 0;
 
   constructor(hooks: OpenFilesHooks) {
     this.hooks = hooks;
@@ -67,6 +72,34 @@ export class OpenFiles {
     this.hooks.views.forget(path);
     this.tabs.setCurrent(null);
     this.strip.sync();
+  }
+
+  /**
+   * The tab shows the root `to` instead of `from` (root keys, root.ts): the strip shows its tabs,
+   * as they were. A close in progress stops: its dialog is cancelled, and it changes nothing of `to`.
+   */
+  showRoot(from: string, to: string): void {
+    this.root += 1;
+    this.hooks.dialog.cancel();
+    this.tabs.restore(this.roots.swap(from, this.tabs.keep(), to));
+    this.strip.sync();
+  }
+
+  /**
+   * The root `key`, not shown, is gone: its tabs without unsaved edits (`dirty`) are dropped, the
+   * others kept in memory, never shown in another root. Answers how many are kept.
+   */
+  dropClean(key: string, dirty: ReadonlySet<string>): number {
+    const paths = this.roots.get(key)?.paths.filter((p) => dirty.has(p)) ?? [];
+    if (paths.length === 0) this.roots.forget(key);
+    else this.roots.set(key, { paths, current: null });
+    return paths.length;
+  }
+
+  /** A file or folder of the root `key`, not shown, was renamed or moved: its kept tabs follow. */
+  renamedAt(key: string, from: string, to: string): void {
+    const kept = this.roots.get(key);
+    if (kept !== undefined) this.roots.set(key, renameKept(kept, from, to));
   }
 
   /** A mark changed (unsaved, read-only). */
@@ -112,10 +145,13 @@ export class OpenFiles {
   }
 
   private async closeNow(paths: readonly string[], keep?: string): Promise<void> {
+    const root = this.root;
     const before = this.tabs.current;
     const going = paths.filter((p) => this.tabs.has(p));
     for (const path of going) {
-      if (this.hooks.pane.dirty.has(path) && !(await this.settle(path))) {
+      if (this.hooks.pane.dirty.has(path) && !(await this.settle(path, root))) {
+        // Another root is shown now: its tabs are not these.
+        if (this.root !== root) return;
         // Cancelled, or the save was refused: back to the file shown before, when it stays open.
         if (before !== null && before !== this.tabs.current && this.tabs.has(before)) await this.hooks.show(before, true);
         return;
@@ -132,16 +168,19 @@ export class OpenFiles {
     if (this.tabs.current !== shownNow) await this.hooks.show(this.tabs.current, true);
   }
 
-  /** Shows `path`, asks about its unsaved edits, and saves or drops them; false to stop closing. */
-  private async settle(path: string): Promise<boolean> {
+  /**
+   * Shows `path`, asks about its unsaved edits, and saves or drops them; false to stop closing,
+   * as when the tab shows another root than `root` after a wait.
+   */
+  private async settle(path: string, root: number): Promise<boolean> {
     if (path !== this.tabs.current) await this.hooks.show(path, true);
-    if (this.tabs.current !== path) return false;
+    if (this.root !== root || this.tabs.current !== path) return false;
     const choice = await this.hooks.dialog.ask(nameOf(path));
-    if (choice === "cancel") return false;
+    if (this.root !== root || choice === "cancel") return false;
     if (choice === "discard") {
       this.hooks.pane.discard();
       return true;
     }
-    return this.hooks.pane.saveNow();
+    return (await this.hooks.pane.saveNow()) && this.root === root;
   }
 }

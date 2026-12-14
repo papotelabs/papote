@@ -19,8 +19,8 @@ fn the_working_folder_is_the_conversations_when_inside_the_workspace() {
     let ws = "C:/work/dev";
     assert_eq!(working_folder(ws, None), ("/workspace".to_owned(), ws.to_owned()));
     assert_eq!(
-        working_folder(ws, Some("C:\\work\\dev\\.git\\papote-worktrees\\fix")),
-        ("/workspace/.git/papote-worktrees/fix".to_owned(), "C:/work/dev/.git/papote-worktrees/fix".to_owned())
+        working_folder(ws, Some("C:\\work\\dev\\.papote\\work\\fix")),
+        ("/workspace/.papote/work/fix".to_owned(), "C:/work/dev/.papote/work/fix".to_owned())
     );
     assert_eq!(working_folder(ws, Some("D:\\elsewhere")), ("/workspace".to_owned(), ws.to_owned()));
     assert_eq!(working_folder(ws, Some("C:\\work\\dev")), ("/workspace".to_owned(), ws.to_owned()));

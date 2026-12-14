@@ -3,9 +3,11 @@
 // again), on Refresh, and when another of Git's views read something new (the notice `changes`
 // with a fingerprint it has not seen) or a branch moved (`branch`). It does not watch the files
 // itself (the branch chip does, `branch.ts`), so a change made elsewhere shows on Refresh or the
-// next visit.
+// next visit. It reads the folder the address looks at (`wt`, `folder.ts`): the main checkout, or
+// a conversation's worktree, named in a banner with Back to the main checkout.
 
 import { onContext, onEnvironmentChange, onInit } from "@papote/plugin/view";
+import { setViewedFolder, worktreeOf } from "./folder.ts";
 import { GitTab } from "./gitTab.ts";
 import { readPlace } from "./model.ts";
 import { readOnNotices } from "./parts.ts";
@@ -13,6 +15,7 @@ import { readOnNotices } from "./parts.ts";
 let tab: GitTab | null = null;
 
 onInit(async (context, init) => {
+  setViewedFolder(worktreeOf(init));
   tab = new GitTab(init.locale, init.size);
   tab.setPlace(readPlace(context));
   tab.render();
@@ -28,6 +31,8 @@ onContext(async (context) => {
 onEnvironmentChange((env, changed) => {
   if (changed.includes("locale")) tab?.setLocale(env.locale);
   if (changed.includes("size")) tab?.setSize(env.size);
+  // Another folder looked at (the branch chip's Worktrees, Back, an address): read it.
+  if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void tab?.switchFolder();
 });
 
 readOnNotices(() => tab);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_QUERY_KEYS, checkPath, checkQuery, parsePluginQuery, tabHref } from "../src/state/pluginAddress";
+import { MAX_QUERY_KEYS, checkPath, checkQuery, checkWorktree, hrefWithWorktree, parseEndAction, parsePluginQuery, parseWorktree, tabHref } from "../src/state/pluginAddress";
 import { parsePane, parseRightPane, parseRoute } from "../src/state/routes";
 import { parseWorkerMessage } from "../src/plugins/protocol";
 
@@ -83,5 +83,34 @@ describe("navigate from a view", () => {
     ]) {
       expect(parseWorkerMessage(data)).toMatchObject({ t: "navigate-refused" });
     }
+  });
+});
+
+describe("the shell keys wt and end", () => {
+  it("are the shell's own: kept by a tab's navigate, never the plugin's", () => {
+    expect(parsePluginQuery("?wt=fix&end=merge&line=3")).toEqual({ line: "3" });
+    expect(tabHref("dev", "git", ["log"], { wt: "x", end: "y", sel: "1" }, "?c=c_1&wt=fix&end=merge&sel=old")).toBe("/w/dev/git/log?c=c_1&wt=fix&end=merge&sel=1");
+  });
+
+  it("reads a worktree slug, null for the main checkout or a malformed one", () => {
+    expect(parseWorktree("fix-runner")).toBe("fix-runner");
+    expect(parseWorktree("con-wt")).toBe("con-wt");
+    expect(parseWorktree("a")).toBe("a");
+    for (const bad of [null, "", "Fix", "-a", "a-", "..", "a/b", "a%2Fb", "x".repeat(65)]) expect(parseWorktree(bad)).toBeNull();
+    expect(checkWorktree(null)).toBeNull();
+    expect(checkWorktree("fix")).toBe("fix");
+    expect(checkWorktree("../fix")).toBeUndefined();
+  });
+
+  it("reads an end action id", () => {
+    expect(parseEndAction("merge")).toBe("merge");
+    expect(parseEndAction("push-branch")).toBe("push-branch");
+    for (const bad of [null, "", "1merge", "Merge", "a_b", "x".repeat(33)]) expect(parseEndAction(bad)).toBeNull();
+  });
+
+  it("sets or removes wt on an address, keeping the rest", () => {
+    expect(hrefWithWorktree("/w/dev/files/a.rs?c=c_1&line=2#L2", "fix")).toBe("/w/dev/files/a.rs?c=c_1&line=2&wt=fix#L2");
+    expect(hrefWithWorktree("/w/dev/files?wt=old&q=a%20b", null)).toBe("/w/dev/files?q=a%20b");
+    expect(hrefWithWorktree("/w/dev/files?wt=old", "new")).toBe("/w/dev/files?wt=new");
   });
 });

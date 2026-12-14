@@ -55,6 +55,9 @@ pub enum Kind {
     GitMissing,
     Timeout,
     Failed,
+    /// A view asked for a worktree (`folder`) that git does not list at `.papote/work/<slug>`:
+    /// the view falls back to the main checkout (`viewed.rs`).
+    WorktreeGone,
 }
 
 impl Kind {
@@ -66,6 +69,7 @@ impl Kind {
             Self::GitMissing => "git-missing",
             Self::Timeout => "timeout",
             Self::Failed => "failed",
+            Self::WorktreeGone => "worktree-gone",
         }
     }
 }
@@ -106,6 +110,17 @@ impl<'a> Git<'a> {
         self.timeout_ms = timeout_ms;
     }
 
+    /// Runs the later commands in another folder of the workspace (a conversation's worktree),
+    /// `cwd` by its name in the component and `host` its host path, which becomes a safe
+    /// directory too. The config listing is read again there: a worktree has its own scope.
+    pub fn set_cwd(&mut self, cwd: &str, host: &str) {
+        self.cwd = cwd.to_owned();
+        if !self.safe.iter().any(|s| s == host) {
+            self.safe.push(host.to_owned());
+        }
+        self.config = None;
+    }
+
     /// Takes `key` out of the environment added by [`Git::env`].
     pub fn remove_env(&mut self, key: &str) {
         self.extra_env.retain(|(k, _)| k != key);
@@ -120,6 +135,11 @@ impl<'a> Git<'a> {
     /// [`Git::until`] on a `Git` already made.
     pub fn set_deadline(&mut self, deadline: Option<Instant>) {
         self.deadline = deadline;
+    }
+
+    /// What is left of the call's time; None when it has no deadline.
+    pub fn time_left(&self) -> Option<Duration> {
+        self.deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()))
     }
 
     /// Adds `key=value` to the environment of every later run; only a key of
@@ -152,8 +172,12 @@ impl<'a> Git<'a> {
             full.push((*option).to_owned());
         }
         full.push("--no-pager".to_owned());
-        full.push("--literal-pathspecs".to_owned());
-        match hardening::command(args) {
+        let command = hardening::command(args);
+        // `check-ignore` refuses the flag: it takes path names, never pathspec magic or globs.
+        if !matches!(command, Some((_, "check-ignore"))) {
+            full.push("--literal-pathspecs".to_owned());
+        }
+        match command {
             Some((at, command)) => {
                 full.extend(args[..=at].iter().map(|a| (*a).to_owned()));
                 full.extend(hardening::command_options(command).iter().map(|a| (*a).to_owned()));
@@ -274,6 +298,11 @@ pub fn workspace_host_path(host: &mut dyn Host, timeout_ms: u32, deadline: Optio
     let out = git.ok(&["rev-parse", "--sq-quote", "${workspace}"]).map_err(|m| git.refusal(m))?;
     let text = String::from_utf8_lossy(&out);
     parse_sq_quote(&text).map(|path| normalize(&path)).ok_or_else(|| git.refusal(format!("git did not print the workspace folder back: {}", text.trim())))
+}
+
+/// A commit's hash as the views and messages show it: its first 7 characters.
+pub fn short(hash: &str) -> &str {
+    hash.get(..7).unwrap_or(hash)
 }
 
 /// The end of a call's time, `ms` from now.

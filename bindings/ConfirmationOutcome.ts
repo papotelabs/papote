@@ -13,4 +13,8 @@ decision: ConfirmDecision,
 /**
  * The person's reason for a decline; `null` when none, and always on a confirm.
  */
-reason: string | null, };
+reason: string | null, 
+/**
+ * On a card with `choices`, confirmed: the `id` of the choice picked. Absent otherwise.
+ */
+pick?: string, };

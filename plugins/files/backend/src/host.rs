@@ -9,14 +9,15 @@ use papote_plugin_sdk::component::slots;
 use papote_plugin_sdk::component::trash::{self, TrashError};
 use papote_plugin_sdk::programs::{self, Request};
 use serde_json::Value;
+use std::path::Path;
 
-/// Programs run by the runner, in the workspace folder.
+/// Programs run by the runner, in a root's folder.
 pub struct Runner;
 
 impl Programs for Runner {
     /// `Err` is the runner's refusal as `program-missing: rg`, `not-granted: rg`…
-    fn run(&mut self, program: &str, args: &[String], timeout_ms: Option<u32>) -> Result<RunOutput, String> {
-        let mut request = Request::new(program, args.iter().cloned()).cwd("/workspace");
+    fn run(&mut self, cwd: &Path, program: &str, args: &[String], timeout_ms: Option<u32>) -> Result<RunOutput, String> {
+        let mut request = Request::new(program, args.iter().cloned()).cwd(&cwd.to_string_lossy());
         if let Some(ms) = timeout_ms {
             request = request.timeout_ms(ms);
         }

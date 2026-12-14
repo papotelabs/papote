@@ -5,7 +5,40 @@
 import { queryString, workspaceHref } from "./routes";
 
 /** The shell's own parameters: never the plugin's, and kept when a plugin navigates. */
-export const SHELL_PARAMS: ReadonlySet<string> = new Set(["c", "pane", "rpane", "palette", "preview", "ws", "q", "plugin", "show"]);
+export const SHELL_PARAMS: ReadonlySet<string> = new Set(["c", "pane", "rpane", "palette", "preview", "ws", "q", "plugin", "show", "wt", "end"]);
+
+/**
+ * A worktree's slug, `?wt=<slug>` (wiki: Git plugin, "Worktrees"): lowercase letters, digits and
+ * `-`, neither first nor last, at most 64 characters (the Git plugin makes them up to 40, then
+ * `-wt` or `-2`…). The folder is `.papote/work/<slug>`, so nothing here can climb out of it.
+ */
+const WORKTREE_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+/** An end action's id, `?end=<id>` (wiki: Core slot handlers, "End actions"). */
+const END_ACTION = /^[a-z][a-z0-9-]{0,31}$/;
+
+/** The worktree shown, read from `?wt`; null for the main checkout, or a malformed slug. */
+export function parseWorktree(value: string | null): string | null {
+  return value !== null && WORKTREE_SLUG.test(value) ? value : null;
+}
+
+/** A worktree a view asked to show: a slug or null (the main checkout); undefined when malformed. */
+export function checkWorktree(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return typeof value === "string" && WORKTREE_SLUG.test(value) ? value : undefined;
+}
+
+/** The end action whose dialog the address opens, read from `?end`; null when absent or malformed. */
+export function parseEndAction(value: string | null): string | null {
+  return value !== null && END_ACTION.test(value) ? value : null;
+}
+
+/** `href` (an in-app address) with `?wt` set to `worktree`, or removed for null; the rest kept. */
+export function hrefWithWorktree(href: string, worktree: string | null): string {
+  const url = new URL(href, "https://papote.invalid");
+  if (worktree === null) url.searchParams.delete("wt");
+  else url.searchParams.set("wt", worktree);
+  return `${url.pathname}${queryString(url.searchParams)}${url.hash}`;
+}
 /** At most this many plugin parameters; the rest are dropped. */
 export const MAX_QUERY_KEYS = 20;
 /** A longer value (in characters) drops its parameter. */
@@ -73,7 +106,7 @@ export function tabHref(slug: string, segment: string, path: readonly string[], 
  * a handler's route leads to, as a view's `navigate` keeps them.
  */
 export function keepShellParams(route: string, search: string): string {
-  const url = new URL(route, "http://papote.invalid");
+  const url = new URL(route, "https://papote.invalid");
   for (const [key, value] of new URLSearchParams(search)) {
     if (SHELL_PARAMS.has(key) && !url.searchParams.has(key)) url.searchParams.set(key, value);
   }

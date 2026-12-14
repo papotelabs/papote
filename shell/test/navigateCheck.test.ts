@@ -54,3 +54,19 @@ describe("resolving a papote: route against the view's workspace", () => {
     expect(resolveNavigate({ t: "navigate", route: "papote:files" }, "")).toEqual(refused);
   });
 });
+
+describe("a view's navigate setting the worktree (`wt`)", () => {
+  it("keeps a slug or null, alone or with a place", () => {
+    expect(parseNavigate({ worktree: "fix-runner" })).toEqual({ t: "navigate", worktree: "fix-runner" });
+    expect(parseNavigate({ worktree: null, replace: true })).toEqual({ t: "navigate", worktree: null, replace: true });
+    expect(parseNavigate({ route: "/w/dev/files", worktree: "a-2" })).toEqual({ t: "navigate", route: "/w/dev/files", worktree: "a-2" });
+    expect(parseNavigate({ path: ["src"], worktree: "work" })).toEqual({ t: "navigate", path: ["src"], worktree: "work" });
+  });
+
+  it("refuses a malformed worktree, and drops wt and end from a query", () => {
+    for (const worktree of ["", "Fix", "-a", "a-", "../x", "a/b", "a b", "x".repeat(65), 3, {}]) {
+      expect(parseNavigate({ worktree })).toEqual(refused);
+    }
+    expect(parseNavigate({ query: { wt: "fix", end: "merge", line: "1" } })).toEqual({ t: "navigate", query: { line: "1" } });
+  });
+});

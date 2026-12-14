@@ -1,6 +1,6 @@
 //! The Git plugin's backend, slices G1, G1b and G2 (wiki: Git plugin › Slices): the agent's tools
 //! `git.status`, `git.diff`, `git.log`, `git.show` and `git.blame` (read-only) and `git.stage`,
-//! `git.unstage`, `git.commit` and `git.push` (`edit.rs`), and the handlers of the Git tab's
+//! `git.unstage`, `git.commit` and `git.push` (`edit.rs`), `git.finish` (`finish_tool.rs`), and the handlers of the Git tab's
 //! Changes pane and diff view and of the branch switcher, Git's first writes (`handlers.rs`), answered by running `git`
 //! through the runner's `papote:plugin/process` (granted in `permissions.programs.always`), in
 //! the workspace folder (`/workspace`) or the conversation's working folder inside it.
@@ -18,7 +18,12 @@ pub mod decorations;
 pub mod diff;
 pub mod edit;
 pub mod explore;
+pub mod fastforward;
 pub mod fetch;
+pub mod finish;
+pub mod finish_end;
+pub mod finish_plan;
+pub mod finish_tool;
 pub mod git;
 pub mod gutter;
 pub mod handlers;
@@ -27,13 +32,17 @@ pub mod history;
 pub mod host;
 pub mod limits;
 pub mod linechanges;
+pub mod merge;
 pub mod network;
 pub mod paths;
 pub mod plugin;
+pub mod record;
 pub mod sides;
 pub mod status;
 pub mod switch;
 pub mod tools;
+pub mod viewed;
+pub mod worktree;
 
 #[cfg(test)]
 mod tests;
@@ -80,6 +89,10 @@ mod component {
 
         fn write(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
             crate::host::write_file(std::path::Path::new(path), bytes)
+        }
+
+        fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+            crate::host::put_file(std::path::Path::new(path), bytes)
         }
     }
 

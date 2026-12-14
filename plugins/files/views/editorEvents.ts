@@ -9,6 +9,7 @@ import type { DiskSync } from "./diskSync.ts";
 import type { EditorExtensions } from "./editorExtensions.ts";
 import type { PaneHooks } from "./filePane.ts";
 import type { Strings } from "./strings.ts";
+import type { SaveRun } from "./paneSave.ts";
 import type { Restorer } from "./viewState.ts";
 
 /** What the editor's events need from the pane. */
@@ -23,15 +24,9 @@ export interface EditorHost {
   live(node: ElementNode<"ui-code-editor">): boolean;
   /** The file shown. */
   current(): string | null;
-  /** Runs the save of `path` in `node`. */
-  save(node: ElementNode<"ui-code-editor">, path: string): void;
+  /** The save running (paneSave.ts). */
+  readonly saves: SaveRun;
   setDirty(path: string, dirty: boolean): void;
-  /** The save running is an auto save. */
-  saveAuto(): boolean;
-  /** The file whose save runs. */
-  saveRunning(): string | null;
-  /** Tells those waiting on a save how it went. */
-  saveDone(ok: boolean): void;
   /** `path` opened `locked` (read-only); `encoding` names the one that is not UTF-8. */
   lock(path: string, locked: boolean, encoding?: string): void;
   /** The editor refused `path`: it is binary or too large; the pane says so. */
@@ -42,7 +37,7 @@ export interface EditorHost {
 export function editorEvents(host: EditorHost, path: string, self: () => ElementNode<"ui-code-editor">): EventHandlers<"ui-code-editor"> {
   const live = () => host.live(self());
   return {
-    save: () => host.save(self(), path),
+    save: () => host.saves.start(self(), path),
     navigate: ({ path: to, line }) => host.hooks.navigate(to, line),
     references: (found) => host.hooks.references(found),
     ready: ({ encoding, lines, mode, version }) => {
@@ -62,13 +57,13 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
     saved: ({ version }) => {
       host.setDirty(path, false);
       if (live()) host.sync.saved(path, version);
-      if (!host.saveAuto()) toast(host.strings().t("saved", { name: nameOf(path) }), { id: "files-saved", timeoutMs: 2000 });
-      if (host.current() === path) host.saveDone(true);
+      if (!host.saves.auto) toast(host.strings().t("saved", { name: nameOf(path) }), { id: "files-saved", timeoutMs: 2000 });
+      if (host.current() === path) host.saves.done(true);
     },
     conflict: ({ theirs }) => {
       if (!live()) return;
       host.sync.conflict(path, theirs);
-      host.saveDone(false);
+      host.saves.done(false);
     },
     merged: (e) => {
       if (live()) host.sync.merged(path, e);
@@ -80,8 +75,8 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
     error: ({ code, message }) => {
       if (host.current() !== path) return;
       if (code === "binary" || code === "too-large") return host.refuse(path, code);
-      if (host.saveRunning() !== path) return host.extensions.problem(path, nameOf(path), code, message);
-      host.saveDone(false);
+      if (host.saves.path !== path) return host.extensions.problem(path, nameOf(path), code, message);
+      host.saves.done(false);
       toast(host.strings().t("saveFailed", { name: nameOf(path), reason: message }), { id: "files-save-failed", tone: "danger" });
     },
   };

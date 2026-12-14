@@ -2,8 +2,11 @@
 // notice of a repository Git cannot read (wiki: Git plugin › Edge states); and how both read again
 // on Git's notices.
 
-import { el, onViewEvent, type ElementNode, type PageHeaderProps, type Tone, type ToolbarItem } from "@papote/plugin/view";
+import { el, onViewEvent, workspaceLink, type ElementNode, type PageHeaderProps, type Tone, type ToolbarItem } from "@papote/plugin/view";
 import type { Changes, ChangesOk } from "../shared/types.ts";
+import type { WorktreeRow } from "../shared/worktrees.ts";
+import { WORKTREE_ICON } from "./worktreeModel.ts";
+import { sameFolder } from "./folder.ts";
 import type { Words } from "./strings.ts";
 
 /** A page of the Git tab: its one header, and the body drawn under it. */
@@ -68,6 +71,29 @@ export function stateNotice(w: Words, changes: Exclude<Changes, ChangesOk>): Ele
   return nodes;
 }
 
+/**
+ * The banner above the Git tab while a worktree is looked at (mockup git-worktrees page 3): whose
+ * worktree it is, linked to its conversation, its folder and branch, and Back to the main checkout.
+ */
+export function worktreeBanner(w: Words, slug: string, row: WorktreeRow | null, back: () => void): ElementNode {
+  const folder = row?.path ?? `.papote/work/${slug}`;
+  const words: (ElementNode | string)[] = [];
+  if (row?.conversation) {
+    const name = row.title ?? slug;
+    words.push(w.t("wt.bannerBefore"), el("ui-link", { href: workspaceLink([], { c: row.conversation }), tone: "primary" }, [name]), ": ", el("ui-code", {}, [folder]));
+  } else {
+    words.push(w.t("wt.bannerFolder"), el("ui-code", {}, [folder]));
+  }
+  if (row?.branch) words.push(w.t("wt.on"), el("ui-code", {}, [row.branch]));
+  words.push(w.t("wt.bannerAfter"));
+  return el("ui-panel", { label: w.t("wt.viewing"), tone: "primary" }, [
+    el("ui-row", { gap: 3, justify: "between", wrap: true }, [
+      el("ui-row", { gap: 2 }, [el("ui-badge", { icon: WORKTREE_ICON, tone: "primary" }), el("ui-text", {}, words)]),
+      el("ui-button", { size: "small", icon: "arrow-left" }, [w.t("wt.back")], { press: back }),
+    ]),
+  ]);
+}
+
 /** A view that reads the repository's changes: the reads still out, and what it last read. */
 export interface ChangesReader {
   readonly reading: number;
@@ -76,13 +102,15 @@ export interface ChangesReader {
 }
 
 /**
- * Reads again on Git's notices, unless a read is out: `changes` with a fingerprint the view has not
- * seen (another of Git's views read something new), and `branch` (a branch switched, created or
+ * Reads again on Git's notices, unless a read is out: `changes` of the folder it looks at with a
+ * fingerprint the view has not seen (another of Git's views read something new), and `branch` (a branch switched, created or
  * fetched: the files may differ now).
  */
 export function readOnNotices(reader: () => ChangesReader | null): void {
   onViewEvent("changes", (data) => {
     const view = reader();
+    // Another folder's changes (a worktree's, while this view looks at the main checkout).
+    if (!sameFolder(data)) return;
     const fingerprint = typeof data === "object" && data !== null ? (data as Record<string, unknown>).fingerprint : null;
     if (view?.reading === 0 && fingerprint !== view.fingerprint) void view.load();
   });

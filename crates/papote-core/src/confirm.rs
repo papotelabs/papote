@@ -5,8 +5,10 @@
 //! command tool, by the conversation's approval mode, and every call of a plugin tool its
 //! manifest marks in `confirm` (`engine/gate.rs`).
 
+use crate::plugin::working_folder_end::EndPlan;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use ts_rs::TS;
 
 /// Dotted name of the tool.
@@ -129,6 +131,40 @@ pub struct ConfirmationData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub type_to_confirm: Option<String>,
+    /// From a plugin's `confirm.ask`: 2 to 4 choices, drawn as one button each (the first as
+    /// primary) in place of **Confirm**, with **Decline** shown as **Cancel**. A **Confirm**
+    /// of such a card names one (`card.answer`'s `pick`). Absent (empty) on every other card.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<PluginChoice>>")]
+    pub choices: Vec<PluginChoice>,
+    /// From a plugin's `confirm.ask` with `choices`: what the end dialog of a choice naming an
+    /// end action shows, by choice id, checked and cut as the filler's `endPlan` answer is. The
+    /// plugin is blocked in its tool while the card waits and cannot answer `endPlan`, so
+    /// `conversation.endPlan` with this `card` reads it from here. Absent when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plans: Option<BTreeMap<String, EndPlan>>,
+}
+
+/// One choice of a plugin's `confirm.ask` (`choices`): a button of its card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct PluginChoice {
+    /// `[a-z][a-z0-9-]{0,31}`, unique on the card: what the answer's `choice` and the
+    /// outcome's `pick` say. May name an end action of the plugin's working folder, which the
+    /// shell then opens as the end dialog instead of answering.
+    pub id: String,
+    /// The button's text, one line of 1 to 40 visible characters.
+    pub title: String,
+    /// A Lucide icon name, as a manifest's icons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<String>,
+    /// Drawn in the danger tone (a discard). Absent (false) otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub danger: bool,
 }
 
 impl ConfirmationData {
@@ -146,6 +182,8 @@ impl ConfirmationData {
             target: None,
             warnings: Vec::new(),
             type_to_confirm: None,
+            choices: Vec::new(),
+            plans: None,
         }
     }
 }
@@ -186,6 +224,21 @@ pub struct ConfirmationOutcome {
     pub decision: ConfirmDecision,
     /// The person's reason for a decline; `null` when none, and always on a confirm.
     pub reason: Option<String>,
+    /// On a card with `choices`, confirmed: the `id` of the choice picked. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pick: Option<String>,
+}
+
+impl ConfirmationOutcome {
+    /// `decision` with `reason`, no pick.
+    pub fn of(decision: ConfirmDecision, reason: Option<String>) -> Self {
+        Self {
+            decision,
+            reason,
+            pick: None,
+        }
+    }
 }
 
 /// The `inputSchema` of `papote.confirm`.
@@ -269,23 +322,14 @@ pub fn outcome_of(
     reason: Option<&str>,
 ) -> Result<ConfirmationOutcome, String> {
     Ok(match choice {
-        ConfirmChoice::Confirm => ConfirmationOutcome {
-            decision: ConfirmDecision::Confirmed,
-            reason: None,
-        },
-        ConfirmChoice::AlwaysAllow => ConfirmationOutcome {
-            decision: ConfirmDecision::AlwaysAllowed,
-            reason: None,
-        },
+        ConfirmChoice::Confirm => ConfirmationOutcome::of(ConfirmDecision::Confirmed, None),
+        ConfirmChoice::AlwaysAllow => ConfirmationOutcome::of(ConfirmDecision::AlwaysAllowed, None),
         ConfirmChoice::Decline => {
             let reason = reason.map(str::trim).filter(|r| !r.is_empty());
             if reason.is_some_and(|r| r.chars().count() > REASON_MAX) {
                 return Err(format!("the reason is over {REASON_MAX} characters"));
             }
-            ConfirmationOutcome {
-                decision: ConfirmDecision::Declined,
-                reason: reason.map(str::to_owned),
-            }
+            ConfirmationOutcome::of(ConfirmDecision::Declined, reason.map(str::to_owned))
         }
     })
 }

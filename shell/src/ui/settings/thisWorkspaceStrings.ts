@@ -39,6 +39,12 @@ const EN = {
   "folder.clear": "Clear",
   "folder.cleared": "Folder cleared.",
   "folder.unchanged": "Nothing to save: this is the folder in use.",
+  // Advanced
+  "advanced.hint": "own working folder by default, {limits}",
+  "ownFolder.section": "New conversations",
+  "ownFolder.label": "Own working folder by default",
+  "ownFolder.hint": "A new conversation starts in a folder of its own, so its changes don't mix with {workspace}'s folder. Each conversation can still switch it in the new-conversation form. Takes effect only when a plugin of {workspace} provides working folders.",
+  "ownFolder.failed": "The setting was not saved: {message}",
 } as const;
 
 export type ThisWorkspaceKey = keyof typeof EN;

@@ -13,6 +13,7 @@ import type { Changes, ChangesOk, EditRefusal } from "../shared/types.ts";
 import { ChangeList } from "./changeList.ts";
 import { fileKey } from "./changeTree.ts";
 import { Backend, type EditTarget } from "./data.ts";
+import { fallBack, setViewedFolder, worktreeOf } from "./folder.ts";
 import { changesOf, pickChange, routePlace, type Place } from "./model.ts";
 import { branchLine, readOnNotices, stateNotice } from "./parts.ts";
 import { words, type Words } from "./strings.ts";
@@ -56,6 +57,8 @@ class ChangesPane {
   private body: ElementNode<"ui-stack"> | null = null;
   private ui: Ui | null = null;
   private asked = 0;
+  /** Counts the folders looked at: a write started in an earlier one says nothing here. */
+  private folders = 0;
   /** Reads under way: a notice that comes meanwhile is about one of them, and is not followed. */
   reading = 0;
   private filterShown = false;
@@ -95,11 +98,24 @@ class ChangesPane {
     return this.changes?.state === "ok" ? this.changes.fingerprint : null;
   }
 
+  /** Another folder is looked at: drops the old folder's changes, so no control writes there, then reads the new one. */
+  async switchFolder(): Promise<void> {
+    this.asked += 1;
+    this.folders += 1;
+    this.changes = null;
+    this.error = null;
+    this.note = null;
+    this.clearBox = false;
+    this.render();
+    await this.load();
+  }
+
   async load(): Promise<void> {
     const seq = ++this.asked;
     this.reading += 1;
     const read = await this.backend.changes(this.filter).finally(() => (this.reading -= 1));
     if (seq !== this.asked) return;
+    if (read.ok && read.value.state === "worktree-gone") fallBack();
     this.changes = read.ok ? read.value : this.changes;
     this.error = read.ok ? null : read.reason;
     this.render();
@@ -283,12 +299,15 @@ class ChangesPane {
     this.busy = true;
     this.note = null;
     this.render();
+    const folder = this.folders;
     try {
-      this.note = await run();
+      const note = await run();
+      if (folder === this.folders) this.note = note;
     } finally {
       this.busy = false;
     }
-    await this.load();
+    if (folder === this.folders) await this.load();
+    else this.render();
   }
 
   /** The words of a refused write: ours for the reasons that need a setting, else the backend's. */
@@ -311,13 +330,17 @@ class ChangesPane {
   private async commit(): Promise<void> {
     const changes = this.changes;
     if (changes?.state !== "ok" || !this.canCommit(changes)) return;
+    const folder = this.folders;
     await this.write(async () => {
       const done = await this.backend.commit(this.message, this.amend);
       if (!done.ok) return this.failed(done.reason);
       if (!done.value.ok) return this.refused(done.value);
-      this.message = "";
-      this.amend = false;
-      this.clearBox = true;
+      // Another folder looked at meanwhile: the draft in the box is its own, not the one committed.
+      if (folder === this.folders) {
+        this.message = "";
+        this.amend = false;
+        this.clearBox = true;
+      }
       return { tone: "success", text: this.w.t(done.value.amended ? "amended" : "committed", { commit: done.value.commit }) };
     });
   }
@@ -348,6 +371,7 @@ class ChangesPane {
 let pane: ChangesPane | null = null;
 
 onInit(async (context, init) => {
+  setViewedFolder(worktreeOf(init));
   pane = new ChangesPane(init.locale);
   pane.setRoute(context);
   pane.mount();
@@ -363,6 +387,8 @@ onContext((context) => {
 
 onEnvironmentChange((env, changed) => {
   if (changed.includes("locale")) pane?.setLocale(env.locale);
+  // Another folder looked at: its changes, staged and committed there.
+  if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void pane?.switchFolder();
 });
 
 readOnNotices(() => pane);

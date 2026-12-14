@@ -232,6 +232,6 @@ export function refusalBox(w: Words, action: Action, r: Refusal): RefusalBox {
   if (r.reason === "exists" && r.tracks === true) text = w.t("br.why.existsTracking");
   if (r.reason === "elsewhere" && r.worktree) text = `${text} (${worktreeWords(w, r.worktree)})`;
   // Plain words say it all for these; the others keep git's sentence under them.
-  const plain = ["operation", "elsewhere", "exists", "invalid-name", "credentials", "ssh", "host-not-granted", "no-remote", "locked"].includes(r.reason);
+  const plain = ["operation", "elsewhere", "exists", "invalid-name", "credentials", "ssh", "host-not-granted", "no-remote", "locked", "worktree"].includes(r.reason);
   return { title, text: text === "" ? r.message : text, files: [], more: 0, end: null, detail: plain || text === "" ? null : r.message, changes: r.reason === "conflicts" };
 }

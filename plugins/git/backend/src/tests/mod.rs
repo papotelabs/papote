@@ -11,16 +11,22 @@ mod config_tests;
 mod decoration_tests;
 mod edit_tests;
 mod explore_tests;
+mod fastforward_tests;
+mod finish_tests;
+mod finish_tool_tests;
 mod gutter_tests;
 mod handler_tests;
 mod hostile_tests;
 mod linechange_tests;
+mod merge_tests;
 mod parse_tests;
 mod paths_tests;
 mod push_tests;
 mod repo_tests;
 mod repo_tests_more;
 mod switch_tests;
+mod viewed_tests;
+mod worktree_tests;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -165,6 +171,10 @@ impl Host for NativeHost {
 
     fn write(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
         crate::host::write_file(&self.map(path).ok_or("outside the workspace")?, bytes)
+    }
+
+    fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        crate::host::put_file(&self.map(path).ok_or("outside the workspace")?, bytes)
     }
 }
 

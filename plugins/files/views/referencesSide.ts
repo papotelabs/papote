@@ -78,6 +78,13 @@ export class ReferencesSide {
     return true;
   }
 
+  /** The tab shows another root: the results, about the root left, go; the side says how to ask. */
+  clear(): void {
+    this.results.set("", []);
+    this.asked = false;
+    this.draw();
+  }
+
   relabel(): void {
     const s = this.strings();
     this.draw((ui) => [setProp(ui.list, "label", s.t("referencesResults"))]);

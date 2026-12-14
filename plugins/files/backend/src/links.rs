@@ -9,8 +9,10 @@
 //! `{ lines }`. One `stat` per link (and a listing of each folder on the way, once per batch,
 //! for the real letter case on a case-insensitive disk); no file is read.
 //!
-//! Not built: `base` (a conversation's own working folder: the core does not send it yet), the
-//! `preview` (the core does not relay it yet).
+//! Not built: `base`, the root of the conversation that wrote the link (its worktree,
+//! `.papote/work/<slug>`), which the core sends: it is accepted and not applied yet, so a link
+//! resolves in the root the call names (the workspace folder for the core's call; Files plugin ›
+//! `file:` links). The `preview` (the core does not relay it yet).
 
 use crate::kind::kind_of;
 use crate::workspace::{Workspace, normalize};

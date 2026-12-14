@@ -51,8 +51,9 @@ readPageMaxBytes: number,
 /**
  * "Own working folder by default": whether a new conversation gets its own working folder
  * (made by the plugin filling `conversation.workingFolder`) when `conversation.create` does
- * not say. Default `true`; only meaningful when the workspace has a filler. Rows written
- * before it existed load the default.
+ * not say. Default `false`: a filler such as Git is opt-in per workspace, since each folder
+ * it makes leaves a branch behind. Only meaningful when the workspace has a filler. Rows
+ * written before it existed load the default.
  */
 ownWorkingFolderByDefault: boolean, 
 /**

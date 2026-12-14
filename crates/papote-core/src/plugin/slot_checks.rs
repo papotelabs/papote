@@ -1,9 +1,57 @@
 //! The checks of the slot entries [`super`] types: names, places, scopes, props, languages,
 //! schemes. A child of `slots`, which re-exports them to the rest of `plugin`.
 
-use super::{MenuEntry, PropType, RESERVED_SCHEMES, VIEWERS_SUBMENU, ViewerMatch};
+use super::{EndAction, MenuEntry, PropType, RESERVED_SCHEMES, VIEWERS_SUBMENU, ViewerMatch};
 use crate::plugin::names::{PluginId, check_entry_id, check_handler, check_icon};
 use crate::plugin::prepared::{START_PLACE, check_prepared};
+
+/// Most end actions a `conversation.workingFolder` entry declares.
+const MAX_END_ACTIONS: usize = 5;
+
+/// Longest title of an end action, in characters: it is a menu item.
+const MAX_END_TITLE: usize = 40;
+
+/// `end` of a `conversation.workingFolder` entry: at most [`MAX_END_ACTIONS`], each id
+/// `[a-z][a-z0-9-]{0,31}` and unique, each title one line of 1 to [`MAX_END_TITLE`] characters,
+/// an icon a Lucide name.
+pub(in crate::plugin) fn check_end_actions(actions: &[EndAction]) -> Result<(), String> {
+    if actions.len() > MAX_END_ACTIONS {
+        return Err(format!("end: at most {MAX_END_ACTIONS} actions"));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for a in actions {
+        if !is_end_action_id(&a.id) {
+            return Err(format!(
+                "end: {:?} is not an action id (a lowercase letter, then lowercase letters, digits or `-`, at most 32)",
+                a.id
+            ));
+        }
+        if !seen.insert(a.id.as_str()) {
+            return Err(format!("end: {:?} appears twice", a.id));
+        }
+        let title = a.title.trim();
+        if title.is_empty() || title.chars().count() > MAX_END_TITLE || title.contains(['\n', '\r'])
+        {
+            return Err(format!(
+                "end: the title of {:?} must be one line of 1 to {MAX_END_TITLE} characters",
+                a.id
+            ));
+        }
+        a.icon
+            .as_deref()
+            .map_or(Ok(()), check_icon)
+            .map_err(|e| format!("end: {e}"))?;
+    }
+    Ok(())
+}
+
+/// `[a-z][a-z0-9-]{0,31}`: an end action's id.
+fn is_end_action_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    id.len() <= 32
+        && chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
 
 /// Most props a widget declares.
 const MAX_WIDGET_PROPS: usize = 32;

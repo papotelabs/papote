@@ -8,7 +8,12 @@
 //!
 //! - **Answered** apart from the loop ([`Engine::answer_plugin_confirm`]): the card is saved
 //!   answered or declined and the plugin is told; a **Confirm** of a card with `typeToConfirm`
-//!   must carry that text typed, else `-32602` and the card stays pending.
+//!   must carry that text typed, else `-32602` and the card stays pending; a **Confirm** of a
+//!   card with `choices` must `pick` one it lists, optionally with a dialog's `options`, both
+//!   handed to the plugin. A choice that is an end action of the conversation's folder filler,
+//!   on a card that filler's plugin raised, is confirmed only through `conversation.end` with
+//!   the card (`engine/end.rs`), which checks it (against a stored plan, if any) and marks the
+//!   end; the card's other choices and its Decline still come here.
 //! - **The call ends first** (the plugin answered its call, or its process died): the card
 //!   expires and the plugin, if it still waits, is answered `declined` / [`STOPPED`]
 //!   ([`Engine::close_plugin_confirms`]).
@@ -19,14 +24,18 @@
 use super::drive::Run;
 use super::{Engine, EngineError};
 use crate::card::{Card, CardAnswer, CardBody, CardOutcome, CardStatus};
-use crate::confirm::{ConfirmChoice, ConfirmDecision, ConfirmSource, outcome_of};
+use crate::confirm::{
+    ConfirmChoice, ConfirmDecision, ConfirmSource, ConfirmationOutcome, PluginChoice, outcome_of,
+};
 use crate::conversation::ConversationState;
 use crate::ids::{CardId, ConversationId, RunId, ToolCallId};
 use crate::plugin::call_desk::{CallPump, Taken};
 use crate::plugin::confirm_ask::{
     ConfirmAskAnswer, ConfirmDesk, PluginConfirmAsk, STOPPED, card_data, fallback, typed_matches,
 };
+use crate::plugin::working_folder_end::check_options;
 use crate::store::ChangeSet;
+use serde_json::{Map, Value};
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -131,6 +140,8 @@ impl Engine {
             choice,
             reason,
             typed,
+            pick,
+            options,
         } = answer
         else {
             return Err(EngineError::Invalid(
@@ -138,14 +149,25 @@ impl Engine {
             ));
         };
         let _answering = self.answering(card)?;
-        let mut card = self.card(card).await?;
-        let wanted = match &card.body {
-            CardBody::Confirmation(data) => data.type_to_confirm.clone(),
+        let card = self.card(card).await?;
+        let (wanted, choices) = match &card.body {
+            CardBody::Confirmation(data) => (data.type_to_confirm.clone(), data.choices.clone()),
             _ => return Err(EngineError::Invalid("not a confirmation card".into())),
         };
         if card.status != Some(CardStatus::Pending) {
             return Err(EngineError::Conflict(
                 "this card was already answered".into(),
+            ));
+        }
+        // A choice that is an end action of the folder's filler ends the conversation: only
+        // `conversation.end` with the card checks it (against a stored plan, if any) and marks
+        // the end. Other choices, and Decline, still come here.
+        if *choice == ConfirmChoice::Confirm
+            && let Some(pick) = pick.as_deref()
+            && self.picks_end_action(&card, pick).await?
+        {
+            return Err(EngineError::Invalid(
+                "this choice ends the conversation: confirm it with conversation.end".into(),
             ));
         }
         if *choice == ConfirmChoice::AlwaysAllow {
@@ -160,15 +182,29 @@ impl Engine {
                 wanted.unwrap_or_default()
             )));
         }
-        let outcome = outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
+        let mut outcome = outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
+        outcome.pick = picked(&choices, *choice, pick.as_deref())?;
+        let options = picked_options(outcome.pick.as_deref(), options.as_ref())?;
         let Some(taken) = self.permits().confirms.remove(&card.id) else {
             // Nobody waits any more (its call ended, Papote restarted): the card closes.
             let conv = card.conversation_id.clone();
             self.settle_plugin_cards(&conv, vec![card]).await?;
-            return Err(EngineError::Conflict(
-                "the plugin no longer waits for this answer: its tool call has ended".into(),
-            ));
+            return Err(EngineError::Conflict(NO_LONGER_WAITS.into()));
         };
+        self.settle_plugin_confirm(card, outcome, options, taken)
+            .await
+    }
+
+    /// Saves `card` settled with `outcome` (answered, or declined) and tells the plugin waiting
+    /// on `taken`, with the dialog's `options` on a confirm. When the save fails the question is held on the card again, still pending,
+    /// so the person may answer again.
+    pub(super) async fn settle_plugin_confirm(
+        &self,
+        mut card: Card,
+        outcome: ConfirmationOutcome,
+        options: Option<Map<String, Value>>,
+        taken: HeldAsk,
+    ) -> Result<(), EngineError> {
         card.status = Some(match outcome.decision {
             ConfirmDecision::Declined => CardStatus::Declined,
             ConfirmDecision::Confirmed | ConfirmDecision::AlwaysAllowed => CardStatus::Answered,
@@ -179,11 +215,10 @@ impl Engine {
             .settle_plugin_cards(&card.conversation_id, vec![card.clone()])
             .await
         {
-            // Still pending: the person may answer again.
             self.permits().confirms.insert(card.id.clone(), taken);
             return Err(e);
         }
-        taken.answer(ConfirmAskAnswer::of(&outcome));
+        taken.answer(ConfirmAskAnswer::of(&outcome, options));
         Ok(())
     }
 
@@ -217,7 +252,7 @@ impl Engine {
     /// Saves `cards` settled (those still pending expire), and the conversation back to
     /// working when they were what it needed the person for; publishes them and settles their
     /// bell entries.
-    async fn settle_plugin_cards(
+    pub(super) async fn settle_plugin_cards(
         &self,
         conv: &ConversationId,
         mut cards: Vec<Card>,
@@ -296,5 +331,48 @@ impl Drop for HeldCards<'_> {
         };
         // Dropped once the lock is released: a dropped question wakes the host.
         drop(dropped);
+    }
+}
+
+/// Why an answer to a plugin's card finds nobody to tell.
+pub(super) const NO_LONGER_WAITS: &str =
+    "the plugin no longer waits for this answer: its tool call has ended";
+
+/// The choice a `card.answer` picked on a card listing `choices`: required on **Confirm** of
+/// such a card and one it lists; refused on a card without; ignored on **Decline**.
+fn picked(
+    choices: &[PluginChoice],
+    button: ConfirmChoice,
+    pick: Option<&str>,
+) -> Result<Option<String>, EngineError> {
+    match (choices.is_empty(), button, pick) {
+        (true, _, None) | (false, ConfirmChoice::Decline, _) => Ok(None),
+        (true, _, Some(_)) => Err(EngineError::Invalid(
+            "this card lists no choices to pick from".into(),
+        )),
+        (false, _, None) => Err(EngineError::Invalid(
+            "pick one of the card's choices".into(),
+        )),
+        (false, _, Some(id)) if choices.iter().any(|c| c.id == id) => Ok(Some(id.to_owned())),
+        (false, _, Some(id)) => Err(EngineError::Invalid(format!(
+            "{id:?} is not one of the card's choices"
+        ))),
+    }
+}
+
+/// The dialog's `options` sent with a `card.answer`: only with a pick, checked as
+/// `conversation.end` checks them.
+fn picked_options(
+    pick: Option<&str>,
+    options: Option<&Value>,
+) -> Result<Option<Map<String, Value>>, EngineError> {
+    match (pick, options) {
+        (_, None) => Ok(None),
+        (None, Some(_)) => Err(EngineError::Invalid(
+            "options go only with a pick of one of the card's choices".into(),
+        )),
+        (Some(_), Some(options)) => check_options(Some(options))
+            .map(Some)
+            .map_err(EngineError::Invalid),
     }
 }

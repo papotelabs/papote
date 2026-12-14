@@ -8,13 +8,14 @@ use crate::methods::App;
 use crate::rpc::{
     CardAnswerParams, CardAnswerResult, ConversationChoicesParams, ConversationChooseParams,
     ConversationChooseResult, ConversationCreateParams, ConversationCreateResult,
-    ConversationDeleteResult, ConversationIdParams, ConversationMoveParams, ConversationMoveResult,
-    ConversationRestoreResult, ConversationSendParams, ConversationSendResult,
-    ConversationSetStateParams, ConversationSetStateResult, ConversationStopParams,
-    ConversationStopResult, RpcError, SettingsAgentFileParams, SettingsAgentFileResult,
-    SettingsAgentsParams, SettingsAgentsResult, SettingsGeneralAgentDefaultParams,
-    SettingsSetAgentDefaultParams, SettingsSetGeneralAgentDefaultParams, SettingsSetParams,
-    parse_params, to_json,
+    ConversationDeleteResult, ConversationEndParams, ConversationEndPlanParams,
+    ConversationEndPlanResult, ConversationEndResult, ConversationIdParams, ConversationMoveParams,
+    ConversationMoveResult, ConversationRestoreResult, ConversationSendParams,
+    ConversationSendResult, ConversationSetStateParams, ConversationSetStateResult,
+    ConversationStopParams, ConversationStopResult, RpcError, SettingsAgentFileParams,
+    SettingsAgentFileResult, SettingsAgentsParams, SettingsAgentsResult,
+    SettingsGeneralAgentDefaultParams, SettingsSetAgentDefaultParams,
+    SettingsSetGeneralAgentDefaultParams, SettingsSetParams, parse_params, to_json,
 };
 use papote_core::agent_default::AgentDefault;
 use papote_core::engine::Sent;
@@ -41,6 +42,8 @@ impl App {
             "conversation.send" => self.send(params).await,
             "conversation.stop" => self.stop(params).await,
             "conversation.setState" => self.set_state(params).await,
+            "conversation.endPlan" => self.end_plan(params).await,
+            "conversation.end" => self.end(params).await,
             "conversation.rename" => self.conversation_rename(params).await,
             "conversation.compact" => self.compact(params).await,
             "conversation.delete" => self.delete(params).await,
@@ -157,6 +160,51 @@ impl App {
         let p: ConversationSetStateParams = parse_params(params)?;
         let conversation = self.engine.set_state(&p.conversation, p.state).await?;
         to_json(ConversationSetStateResult { conversation })
+    }
+
+    /// What an end action of the folder's filler would do; changes nothing.
+    async fn end_plan(&self, params: Value) -> Result<Value, RpcError> {
+        let p: ConversationEndPlanParams = parse_params(params)?;
+        let plan = match &p.card {
+            Some(card) => {
+                self.engine
+                    .end_plan_through_card(&p.conversation, &p.action, card)
+                    .await?
+            }
+            None => {
+                self.engine
+                    .end_plan(&p.conversation, &p.action, p.options.as_ref())
+                    .await?
+            }
+        };
+        to_json(ConversationEndPlanResult { plan })
+    }
+
+    /// Ends a conversation with an end action of its folder's filler: the filler first, then
+    /// the conversation, or nothing changed. With `card`, answers that card instead and the
+    /// conversation ends when its turn completes.
+    async fn end(&self, params: Value) -> Result<Value, RpcError> {
+        let p: ConversationEndParams = parse_params(params)?;
+        if let Some(card) = &p.card {
+            let conversation = self
+                .engine
+                .end_through_card(&p.conversation, &p.action, p.options.as_ref(), card)
+                .await?;
+            return to_json(ConversationEndResult {
+                conversation,
+                message: None,
+                warnings: Vec::new(),
+            });
+        }
+        let (conversation, done) = self
+            .engine
+            .end_conversation(&p.conversation, &p.action, p.options.as_ref())
+            .await?;
+        to_json(ConversationEndResult {
+            conversation,
+            message: done.message,
+            warnings: done.warnings,
+        })
     }
 
     async fn compact(&self, params: Value) -> Result<Value, RpcError> {

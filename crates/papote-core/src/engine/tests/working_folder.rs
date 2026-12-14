@@ -73,13 +73,13 @@ pub(super) fn set_folder(w: &World) {
     block_on(w.engine.set_settings(&w.slug, &patch)).unwrap();
 }
 
-/// A workspace with a folder and a filler `wt` added, and a new conversation in it that took
-/// the workspace's default (an own working folder).
+/// A workspace with a folder and a filler `wt` added, and a new conversation in it that asked
+/// for an own working folder (the workspace default is `false`).
 pub(super) fn with_filler() -> World {
     let mut w = world();
     set_folder(&w);
     add_plugins(&w, &[("wt", true)]);
-    w.conv = new_conversation(&w, None);
+    w.conv = new_conversation(&w, Some(true));
     w
 }
 
@@ -157,19 +157,22 @@ fn the_choice_is_the_asked_one_else_the_workspace_default_and_needs_a_filler() {
     assert!(!conv(Some(true)).own_working_folder);
 
     add_plugins(&w, &[("wt", true)]);
-    assert!(WorkspaceSettings::default().own_working_folder_by_default);
-    assert!(conv(None).own_working_folder, "on by default");
+    assert!(!WorkspaceSettings::default().own_working_folder_by_default);
+    assert!(!conv(None).own_working_folder, "off by default");
     assert!(!conv(Some(false)).own_working_folder);
     assert!(conv(Some(true)).own_working_folder);
 
-    let off = SettingsPatch {
-        own_working_folder_by_default: Some(false),
+    let on = SettingsPatch {
+        own_working_folder_by_default: Some(true),
         ..Default::default()
     };
-    let settings = block_on(w.engine.set_settings(&w.slug, &off)).unwrap();
-    assert!(!settings.own_working_folder_by_default);
-    assert!(!conv(None).own_working_folder, "the setting is the default");
-    assert!(conv(Some(true)).own_working_folder, "the asked choice wins");
+    let settings = block_on(w.engine.set_settings(&w.slug, &on)).unwrap();
+    assert!(settings.own_working_folder_by_default);
+    assert!(conv(None).own_working_folder, "the setting is the default");
+    assert!(
+        !conv(Some(false)).own_working_folder,
+        "the asked choice wins"
+    );
 
     // A plugin added that does not fill the slot is no filler.
     add_plugins(&w, &[("other", false)]);
@@ -181,7 +184,7 @@ fn the_first_plugin_added_that_fills_the_slot_is_the_filler() {
     let mut w = world();
     set_folder(&w);
     add_plugins(&w, &[("plain", false), ("first", true), ("second", true)]);
-    w.conv = new_conversation(&w, None);
+    w.conv = new_conversation(&w, Some(true));
     w.plugins.push_handler(Ok(made(".papote/work/a")));
     w.provider.push_text("ok");
     w.send("hi");
@@ -371,8 +374,8 @@ fn work_in_the_workspace_folder_starts_the_turn_there_for_this_conversation_only
         serde_json::to_value(&settled.outcome).unwrap(),
         json!({ "choice": "workspace-folder" })
     );
-    // Only this conversation: the next one still takes the default.
-    let next = new_conversation(&w, None);
+    // Only this conversation: the next one that asks still gets one.
+    let next = new_conversation(&w, Some(true));
     let next = block_on(w.store.conversation(&next)).unwrap().unwrap();
     assert!(next.own_working_folder);
 }
@@ -381,7 +384,7 @@ fn work_in_the_workspace_folder_starts_the_turn_there_for_this_conversation_only
 fn nothing_is_made_when_the_workspace_has_no_folder_to_make_it_in() {
     let mut w = world();
     add_plugins(&w, &[("wt", true)]);
-    w.conv = new_conversation(&w, None);
+    w.conv = new_conversation(&w, Some(true));
     let run = w.send("Go.");
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     assert!(w.plugins.handler_calls().is_empty());

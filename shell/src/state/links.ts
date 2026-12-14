@@ -12,7 +12,7 @@ import { linkScheme } from "./linkText";
 import { joinNames, pcs } from "./pluginCountStrings";
 import { pluginList, pluginTabs } from "../plugins/slots";
 import { currentSearch, navigate } from "./router";
-import { marketplaceHref, storeHref, workspaceHref } from "./routes";
+import { keepConversation, marketplaceHref, storeHref, workspaceHref } from "./routes";
 import { statusLinkRoute } from "./statusLink";
 import { toasts } from "./toasts";
 import { queryWithDrawings } from "../ui/lib/diagrams/drawingRoot";
@@ -24,15 +24,7 @@ followConnection(linkCache, connection);
 export const RING_MS = 2400;
 export const RING_WAIT_MS = 3000;
 
-/** `route` with the open conversation (`?c`) kept, so following a link leaves the panel as it was. */
-export function keepConversation(route: string, search: string): string {
-  const c = new URLSearchParams(search).get("c");
-  if (!c) return route;
-  const url = new URL(route, "http://papote.invalid");
-  if (url.searchParams.has("c")) return route;
-  url.searchParams.set("c", c);
-  return `${url.pathname}${url.search.replaceAll("+", "%20")}${url.hash}`;
-}
+export { keepConversation };
 
 /** The selector that finds a target the shell rings; null for lines, which the owner's view rings from its route. */
 export function ringSelector(target: LinkTarget | undefined): string | null {

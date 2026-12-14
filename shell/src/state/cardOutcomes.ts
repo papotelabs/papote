@@ -20,7 +20,12 @@ export function confirmOutcomeOf(outcome: CardOutcome | null): ConfirmationOutco
   const decision: unknown = outcome.decision;
   if (decision !== "confirmed" && decision !== "always-allowed" && decision !== "declined") return null;
   const reason: unknown = "reason" in outcome ? outcome.reason : null;
-  return { decision, reason: typeof reason === "string" && reason.trim() !== "" ? reason : null };
+  const pick: unknown = "pick" in outcome ? outcome.pick : undefined;
+  return {
+    decision,
+    reason: typeof reason === "string" && reason.trim() !== "" ? reason : null,
+    ...(typeof pick === "string" && pick !== "" ? { pick } : {}),
+  };
 }
 
 /** The settled words of a host card (the Browser origin gate) that was allowed, or null for any other decision. */

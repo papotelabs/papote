@@ -46,12 +46,15 @@ export interface ToastOptions {
 
 /**
  * What a repeated `init` may change without remounting the view: the slot's size class, the
- * theme and the locale. `api`, `slot` and `context` stay those of the first `init`.
+ * theme, the locale and the worktree shown. `api`, `slot` and `context` stay those of the first
+ * `init`.
  */
 export interface ViewEnvironment {
   readonly size: ViewSize;
   readonly theme: ThemeInfo;
   readonly locale: string;
+  /** The worktree the address shows (`wt`, a slug of `.papote/work/`); `null`: the main checkout. */
+  readonly worktree: string | null;
 }
 
 /** Which part of the environment changed. */

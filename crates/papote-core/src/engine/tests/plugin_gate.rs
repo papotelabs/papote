@@ -51,6 +51,8 @@ pub(super) fn answer(w: &World, choice: ConfirmChoice, reason: Option<&str>) {
         choice,
         reason: reason.map(str::to_owned),
         typed: None,
+        pick: None,
+        options: None,
     };
     let run = block_on(w.engine.answer_card(&card.id, &answer))
         .unwrap()
@@ -308,6 +310,8 @@ fn a_marked_tool_asks_every_time_even_once_allowed_and_offers_no_always_allow() 
         choice: ConfirmChoice::AlwaysAllow,
         reason: None,
         typed: None,
+        pick: None,
+        options: None,
     };
     assert!(block_on(w.engine.answer_card(&card.id, &always)).is_err());
 }

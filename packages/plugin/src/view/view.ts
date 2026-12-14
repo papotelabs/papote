@@ -2,10 +2,11 @@
 // records, calls the backend, and hears init (and its repeats), events, results, view events, pings and
 // dispose. `createView` takes the worker's scope as a `Port`, so tests drive it with a fake.
 
-import { ANNOUNCE_TEXT_MAX, ROOT_ID, SUGGEST_MAX, type AnnounceMessage, type CallProgress, type InitMessage, type NavigateMessage, type SuggestItem, type ToastMessage, type ViewSize, type ViewWorkspace, type ThemeInfo, type MutationRecord, type WireNode, type WorkerMessage } from "../protocol.js";
+import { ANNOUNCE_TEXT_MAX, ROOT_ID, SUGGEST_MAX, type AnnounceMessage, type CallProgress, type InitMessage, type NavigateMessage, type SuggestItem, type ToastMessage, type ViewWorkspace, type MutationRecord, type WireNode, type WorkerMessage } from "../protocol.js";
 import { pluginSettingsRoute } from "../links.js";
 import { COPY_TEXT_MAX_BYTES, copyTextBytes, httpsHref } from "../hostActs.js";
 import { createAsks } from "./asks.js";
+import { environmentOf, environmentUpdate } from "./environment.js";
 import { createViewState } from "./state.js";
 import { CallError, type CallOptions, type ElementNode, type EnvironmentChange, type Parent, type Port, type ToastOptions, type View, type ViewEnvironment } from "./viewTypes.js";
 
@@ -135,22 +136,9 @@ export function createView(port: Port): View {
     if (typeof parent !== "string") live(parent, what);
   }
 
-  /** A repeated `init`: keeps what changed of size, theme and locale, and tells the handlers. */
-  function update(current: InitMessage, next: { size?: unknown; theme?: unknown; locale?: unknown }): void {
-    const updated: InitMessage = { ...current };
-    const changed: EnvironmentChange[] = [];
-    if (isSize(next.size) && next.size !== current.size) {
-      updated.size = next.size;
-      changed.push("size");
-    }
-    if (isTheme(next.theme) && !sameTheme(next.theme, current.theme)) {
-      updated.theme = next.theme;
-      changed.push("theme");
-    }
-    if (typeof next.locale === "string" && next.locale !== current.locale) {
-      updated.locale = next.locale;
-      changed.push("locale");
-    }
+  /** A repeated `init`: keeps what changed of size, theme, locale and worktree, and tells the handlers. */
+  function update(current: InitMessage, next: Record<string, unknown>): void {
+    const { updated, changed } = environmentUpdate(current, next);
     if (changed.length === 0) return;
     init = updated;
     const environment = environmentOf(updated);
@@ -433,6 +421,7 @@ export function createView(port: Port): View {
       if (to.path !== undefined) message.path = [...to.path];
       if (to.query !== undefined) message.query = { ...to.query };
       if (to.route !== undefined) message.route = to.route;
+      if (to.worktree !== undefined) message.worktree = to.worktree;
       if (to.replace !== undefined) message.replace = to.replace;
       post(message);
     },
@@ -457,25 +446,8 @@ export function createView(port: Port): View {
 /** What a call made at or after dispose rejects with. */
 const DISPOSED = "The view was closed before the call was answered.";
 
-const SIZES: readonly unknown[] = ["compact", "regular", "wide"] satisfies ViewSize[];
-const isSize = (value: unknown): value is ViewSize => SIZES.includes(value);
-
-function isTheme(value: unknown): value is ThemeInfo {
-  if (typeof value !== "object" || value === null) return false;
-  const theme = value as { mode?: unknown; tokens?: unknown };
-  return (theme.mode === "light" || theme.mode === "dark") && typeof theme.tokens === "object" && theme.tokens !== null;
-}
-
-function sameTheme(a: ThemeInfo, b: ThemeInfo): boolean {
-  if (a.mode !== b.mode) return false;
-  const keys = Object.keys(a.tokens);
-  return keys.length === Object.keys(b.tokens).length && keys.every((k) => a.tokens[k] === b.tokens[k]);
-}
-
 /** A progress amount as the shell checked it: a finite number, at least 0. */
 const isAmount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
-
-const environmentOf = (init: InitMessage): ViewEnvironment => ({ size: init.size, theme: init.theme, locale: init.locale });
 
 /** `init.workspace` when it has the shape the shell sends (a copy), else null. */
 function workspaceOf(init: InitMessage): ViewWorkspace | null {

@@ -106,7 +106,7 @@ fn switch_is_refused_during_a_merge() {
 fn switch_is_refused_for_a_branch_another_worktree_has() {
     let lab = repo();
     let ws = lab.ws();
-    sh(&ws, &["worktree", "add", "-q", "-b", "papote/fix-it", ".git/papote-worktrees/fix-it"]);
+    sh(&ws, &["worktree", "add", "-q", "-b", "papote/fix-it", ".papote/work/fix-it"]);
     let mut p = plugin(&lab);
     let answer = handler(&mut p, "branch.switch", json!({ "branch": "papote/fix-it" })).unwrap();
     assert_eq!(refused(&answer), "elsewhere");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepConversationAcross, keepTab } from "../src/state/routes";
+import { keepConversationAcross, keepTab, keepWorktree } from "../src/state/routes";
 
 const here = (pathname: string, search = "") => ({ pathname, search });
 
@@ -55,5 +55,39 @@ describe("a notification's link keeps the tab shown", () => {
     expect(keepTab("/?c=c_new", here("/w/dev/files"))).toBe("/?c=c_new");
     expect(keepTab("/w/dev/git?c=c_new", here("/w/dev/files"))).toBe("/w/dev/git?c=c_new");
     expect(keepTab("/w/dev?c=c_new", here("/settings/general"))).toBe("/w/dev?c=c_new");
+  });
+});
+
+describe("the viewed worktree follows across the workspace's pages", () => {
+  it("keeps wt, with c, from a tab to another tab and to Settings framed on the workspace", () => {
+    expect(keepConversationAcross("/w/dev/git", here("/w/dev/files", "?c=c_1&wt=fix-x"))).toBe("/w/dev/git?c=c_1&wt=fix-x");
+    expect(keepConversationAcross("/w/dev/git", here("/w/dev/files", "?wt=fix-x"))).toBe("/w/dev/git?wt=fix-x");
+    expect(keepConversationAcross("/settings/general?ws=dev", here("/w/dev/files", "?wt=fix-x"))).toBe("/settings/general?ws=dev&wt=fix-x");
+  });
+
+  it("lets the target set or drop it, and leaves a same-path link alone", () => {
+    expect(keepConversationAcross("/w/dev/git?wt=other", here("/w/dev/files", "?wt=fix-x"))).toBe("/w/dev/git?wt=other");
+    expect(keepConversationAcross("/w/dev/git", here("/w/dev/files", "?wt=fix-x"), false)).toBe("/w/dev/git");
+    expect(keepConversationAcross("/w/dev/files", here("/w/dev/files", "?wt=fix-x"))).toBe("/w/dev/files");
+  });
+
+  it("never carries it to another workspace, Home or another workspace's Settings", () => {
+    const from = here("/w/dev/files", "?c=c_1&wt=fix-x");
+    expect(keepConversationAcross("/w/other/files", from)).toBe("/w/other/files");
+    expect(keepConversationAcross("/", from)).toBe("/");
+    expect(keepConversationAcross("/settings/general?ws=other", from)).toBe("/settings/general?ws=other");
+    expect(keepWorktree("/w/other/git", from)).toBe("/w/other/git");
+    expect(keepWorktree("/", from)).toBe("/");
+  });
+
+  it("keepWorktree adds wt within the workspace only when the route sets none", () => {
+    const from = here("/w/dev/files", "?wt=fix-x");
+    expect(keepWorktree("/w/dev/git?c=c_2", from)).toBe("/w/dev/git?c=c_2&wt=fix-x");
+    expect(keepWorktree("/w/dev/git?wt=y", from)).toBe("/w/dev/git?wt=y");
+    expect(keepWorktree("/w/dev/git", here("/w/dev/files", "?c=c_1"))).toBe("/w/dev/git");
+  });
+
+  it("keepTab keeps wt of the tab shown when a bare workspace link names a conversation", () => {
+    expect(keepTab("/w/dev?c=c_2", here("/w/dev/git", "?wt=fix-x"))).toBe("/w/dev/git?wt=fix-x&c=c_2");
   });
 });

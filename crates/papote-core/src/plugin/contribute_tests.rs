@@ -294,6 +294,53 @@ fn working_folder_is_typed_and_a_plugin_fills_it_once() {
     assert!(c.other.is_empty());
 }
 
+#[test]
+fn working_folder_end_actions_are_read_strictly() {
+    let mut v = files_like();
+    v["conversation.workingFolder"] = json!([{ "handler": "worktree", "end": [
+        { "id": "discard", "title": "End and discard", "danger": true, "icon": "trash-2" },
+        { "id": "merge", "title": "End and merge into the current branch" },
+    ] }]);
+    let (c, _) = read(v).unwrap();
+    let end = &c.working_folder[0].end;
+    assert_eq!(end.len(), 2);
+    assert!(end[0].danger && !end[1].danger);
+    assert_eq!(end[0].icon.as_deref(), Some("trash-2"));
+    let wire = serde_json::to_value(&c.working_folder[0]).unwrap();
+    assert_eq!(
+        wire["end"][1],
+        json!({ "id": "merge", "title": "End and merge into the current branch" })
+    );
+
+    let with = |end: Value| {
+        refused(move |v| {
+            v["conversation.workingFolder"] = json!([{ "handler": "wt", "end": end }]);
+        })
+    };
+    let a = |id: &str| json!({ "id": id, "title": "End" });
+    let six = with(json!([a("a"), a("b"), a("c"), a("d"), a("e"), a("f")]));
+    assert!(six.contains("at most 5"), "{six}");
+    for bad in ["Merge", "1st", "-a", "a_b", "", &"a".repeat(33)] {
+        let e = with(json!([a(bad)]));
+        assert!(e.contains("action id"), "{bad:?}: {e}");
+    }
+    assert!(with(json!([a("a"), a("a")])).contains("twice"));
+    for title in ["", "  ", "two\nlines", &"x".repeat(41)] {
+        let e = with(json!([{ "id": "a", "title": title }]));
+        assert!(e.contains("one line"), "{title:?}: {e}");
+    }
+    let icon = with(json!([{ "id": "a", "title": "End", "icon": "Not An Icon!" }]));
+    assert!(icon.contains("end:"), "{icon}");
+    let unknown = with(json!([{ "id": "a", "title": "End", "colour": "red" }]));
+    assert!(unknown.contains("colour"), "{unknown}");
+    // The longest id and title pass.
+    let mut v = files_like();
+    let id = format!("a{}", "-".repeat(31));
+    v["conversation.workingFolder"] =
+        json!([{ "handler": "wt", "end": [{ "id": id, "title": "x".repeat(40) }] }]);
+    assert!(read(v).is_ok());
+}
+
 fn clock() -> Value {
     json!({ "id": "clock", "title": "Clock", "icon": "clock", "view": "widgets/clock.js",
         "props": { "zone": "string", "size": "integer", "ratio": "number", "on": "boolean",

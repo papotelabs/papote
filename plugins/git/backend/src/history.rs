@@ -29,7 +29,7 @@ pub struct Commit {
 impl Commit {
     pub fn to_json(&self) -> Value {
         json!({
-            "hash": self.hash, "short": &self.hash[..self.hash.len().min(7)], "parents": self.parents,
+            "hash": self.hash, "short": crate::git::short(&self.hash), "parents": self.parents,
             "author": self.author, "email": self.email, "date": self.date, "subject": self.subject,
             "conversation": self.conversation,
         })

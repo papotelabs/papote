@@ -5,9 +5,37 @@
 
 import { dirOf, moved, nameOf, within } from "./address.ts";
 
+/** The tabs of a root not shown: kept as they were, to come back when it is shown again. */
+export interface TabsKept {
+  paths: readonly string[];
+  current: string | null;
+}
+
+/** `kept` after a file or folder was renamed or moved: its tabs follow; one landing on an open file merges. */
+export function renameKept(kept: TabsKept, from: string, to: string): TabsKept {
+  const paths: string[] = [];
+  for (const p of kept.paths) {
+    const q = moved(p, from, to);
+    if (!paths.includes(q)) paths.push(q);
+  }
+  const current = kept.current !== null && within(kept.current, from) ? moved(kept.current, from, to) : kept.current;
+  return { paths, current };
+}
+
 export class TabList {
   private list: string[] = [];
   private now: string | null = null;
+
+  /** The tabs as they are, to keep while another root is shown. */
+  keep(): TabsKept {
+    return { paths: [...this.list], current: this.now };
+  }
+
+  /** The tabs of another root, as kept (none: no tab). */
+  restore(kept: TabsKept | undefined): void {
+    this.list = kept ? [...kept.paths] : [];
+    this.now = kept?.current ?? null;
+  }
 
   /** The open files, in tab order. */
   get paths(): readonly string[] {
@@ -70,13 +98,7 @@ export class TabList {
 
   /** A file or folder was renamed or moved: its tabs follow; one landing on an open file merges. */
   renamed(from: string, to: string): void {
-    const next: string[] = [];
-    for (const p of this.list) {
-      const q = moved(p, from, to);
-      if (!next.includes(q)) next.push(q);
-    }
-    this.list = next;
-    if (this.now !== null && within(this.now, from)) this.now = moved(this.now, from, to);
+    this.restore(renameKept(this.keep(), from, to));
   }
 
   /**

@@ -28,6 +28,7 @@ mod core_tools;
 mod create_workspace;
 mod delete_workspace;
 mod drive;
+mod end;
 mod error;
 mod export;
 mod feedback;

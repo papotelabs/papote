@@ -19,6 +19,7 @@
 
 import type { LineCol, RevealAlign } from "@papote/plugin/view";
 import { moved, within } from "./address.ts";
+import { PerRoot } from "./perRoot.ts";
 
 /** Where a rendered document was: its `scroll` event, and the text it was of (`textKey`). */
 export interface RenderedPlace {
@@ -56,9 +57,20 @@ export function textKey(text: string): string {
   return `${text.length}:${(hash >>> 0).toString(36)}`;
 }
 
-/** The view state of each open file, by path. */
+/** The view state of each open file, by path, for the root shown (root.ts); the other roots' kept aside. */
 export class ViewMemory {
-  private readonly states = new Map<string, ViewState>();
+  private states = new Map<string, ViewState>();
+  private readonly roots = new PerRoot(() => new Map<string, ViewState>());
+
+  /** The tab shows the root `to` instead of `from` (root keys): each keeps its own files' places. */
+  showRoot(from: string, to: string): void {
+    this.states = this.roots.swap(from, this.states, to);
+  }
+
+  /** A root not shown is gone: its files' places are forgotten. */
+  forgetRoot(key: string): void {
+    this.roots.forget(key);
+  }
 
   get(path: string): ViewState | undefined {
     return this.states.get(path);
@@ -92,11 +104,20 @@ export class ViewMemory {
 
   /** A file or folder was renamed or moved: the files in it keep their places. */
   renamed(from: string, to: string): void {
-    for (const [path, state] of [...this.states]) {
-      if (!within(path, from)) continue;
-      this.states.delete(path);
-      this.states.set(moved(path, from, to), state);
-    }
+    renameStates(this.states, from, to);
+  }
+
+  /** The same for the root `key`, not shown. */
+  renamedAt(key: string, from: string, to: string): void {
+    this.roots.update(key, (states) => { renameStates(states, from, to); });
+  }
+}
+
+function renameStates(states: Map<string, ViewState>, from: string, to: string): void {
+  for (const [path, state] of [...states]) {
+    if (!within(path, from)) continue;
+    states.delete(path);
+    states.set(moved(path, from, to), state);
   }
 }
 

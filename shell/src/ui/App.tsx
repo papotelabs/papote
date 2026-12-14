@@ -15,6 +15,7 @@ import { DevRestartHost } from "./frame/DevRestartHost";
 import { Toasts } from "./frame/Toasts";
 import { InstallGrantsHost } from "./settings/InstallGrantsHost";
 import { LearnDialog } from "./dock/LearnDialog";
+import { EndDialog, EndKey } from "./dock/EndDialog";
 import { NoProviderDialog } from "./frame/NoProviderDialog";
 import { UnlockPrompt } from "./secrets/UnlockPrompt";
 import { ShellMenuHost } from "./plugins/ShellMenu";
@@ -108,6 +109,8 @@ export function App() {
       <DevRestartHost />
       <InstallGrantsHost />
       <LearnDialog />
+      <EndDialog />
+      <EndKey />
       <NoProviderDialog />
       <UnlockPrompt />
       <ShellMenuHost />

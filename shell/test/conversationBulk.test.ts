@@ -11,6 +11,28 @@ const row = (id: string, state: ConversationState, workspace: string | null = "d
 const states = (rows: ReturnType<typeof row>[]) =>
   bulkOffers(rows).states.map((s) => `${s.action}:${s.ids.join(",")}${s.why === null ? "" : ` (${s.why})`}`);
 
+describe("bulkOffers: End N and working folders", () => {
+  const folder = { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" };
+  const withFolder = (id: string, state: ConversationState) => ({ ...row(id, state), workingFolder: folder });
+
+  it("skips a conversation with a working folder, which ends from its own menu", () => {
+    const offers = bulkOffers([row("a", "your-turn"), withFolder("w", "your-turn"), row("b", "done")]);
+    const end = offers.states.find((s) => s.action === "ended");
+    expect(end?.ids).toEqual(["a", "b"]);
+    expect(end?.why).toBeNull();
+    // Mark done still applies to it: only End needs its dialog.
+    expect(offers.states.find((s) => s.action === "done")?.ids).toEqual(["a", "w"]);
+  });
+
+  it("shows End disabled, saying why, when every selected one has a working folder", () => {
+    expect(states([withFolder("a", "your-turn"), withFolder("b", "done")])).toEqual(["done:a", "reopen:b", "ended: (why.ownEnd)"]);
+  });
+
+  it("still says to stop first when one runs and the others have folders", () => {
+    expect(states([withFolder("a", "your-turn"), row("b", "working")])).toEqual(["done:a", "ended: (why.stop)"]);
+  });
+});
+
 describe("menuTargets", () => {
   it("acts on the selection when the row is one of two or more", () => {
     expect(menuTargets("b", ["a", "b", "c"])).toEqual(["a", "b", "c"]);

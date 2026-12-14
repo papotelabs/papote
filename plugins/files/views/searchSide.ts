@@ -4,11 +4,12 @@
 // same search as the agent's `files.search`, so the same skips (decision 12): excluded,
 // .gitignored and binary files are not searched. Replace is not built.
 
-import { call, el, insert, remove, send, setProp, setText, text, virtualRows, type ElementNode, type VirtualRows, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { el, insert, remove, send, setProp, setText, text, virtualRows, type ElementNode, type VirtualRows, type MutationRecord, type WireText } from "@papote/plugin/view";
 import { isSearchFile, isSearchRun } from "../shared/types.ts";
 import { iconOf } from "./address.ts";
 import { SIDE_TOP } from "./inset.ts";
 import { SearchResults, type SearchRow } from "./searchModel.ts";
+import { call } from "./root.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
 
@@ -100,6 +101,11 @@ export class SearchSide {
     this.query = query;
     if (this.ui) send(setProp(this.ui.field, "value", query));
     await this.run(query);
+  }
+
+  /** The tab shows another root: the search on screen runs again there. */
+  async rerun(): Promise<void> {
+    if (this.ran.query !== "") await this.run(this.ran.query);
   }
 
   relabel(): void {

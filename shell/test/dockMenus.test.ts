@@ -46,7 +46,7 @@ describe("copyConversationEntries", () => {
 });
 
 describe("headEntries", () => {
-  const act = { fullView: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, rename: noop, remove: noop };
+  const act = { fullView: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, remove: noop };
   it("holds the shared items, then Copy link and Copy id", () => {
     const offers = conversationOffers({ workspace: null, state: "your-turn" }, { frame: null, full: false });
     expect(ids(headEntries(offers, act, "l", "c", noop))).toEqual([
@@ -65,6 +65,21 @@ describe("headEntries", () => {
     const offers = conversationOffers({ workspace: "dev", state: "done" }, { frame: "dev", full: false });
     action(headEntries(offers, { ...act, setState }, "l", "c", noop), "state-reopen").run();
     expect(setState).toHaveBeenCalledWith(expect.objectContaining({ action: "reopen", to: "your-turn" }));
+  });
+  it("puts the folder's end actions in place of End conversation, each opening its dialog", () => {
+    const end = vi.fn();
+    const discard = { id: "discard", title: "End and discard", danger: true, icon: "trash-2" };
+    const merge = { id: "merge", title: "End and merge into the current branch" };
+    const offers = conversationOffers({ workspace: "dev", state: "your-turn" }, { frame: "dev", full: false }, [merge, discard]);
+    const entries = headEntries(offers, { ...act, end }, "l", "c", noop);
+    expect(ids(entries).slice(0, 5)).toEqual(["rename", "state-done", "end-merge", "end-discard", "|"]);
+    const item = action(entries, "end-discard");
+    expect(item.label).toBe("End and discard…");
+    expect(item.danger).toBe(true);
+    expect(item.icon).toBe("trash-2");
+    expect(action(entries, "end-merge").icon).toBe("square");
+    item.run();
+    expect(end).toHaveBeenCalledWith(discard);
   });
 });
 

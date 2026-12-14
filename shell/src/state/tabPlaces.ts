@@ -3,6 +3,7 @@
 // file. Kept in memory only; a reload starts afresh.
 
 import { createStore } from "solid-js/store";
+import { queryString } from "./routes";
 import { tabHref, type PluginQuery } from "./pluginAddress";
 
 interface TabPlace {
@@ -19,9 +20,14 @@ export function rememberTabPlace(slug: string, segment: string, path: readonly s
   setPlaces(keyOf(slug, segment), { path: [...path], query: { ...query } });
 }
 
-/** The address a header tab leads to: where it was last left, with the open conversation. Reactive. */
-export function tabPlaceHref(slug: string, segment: string, conversation: string | null): string {
+/**
+ * The address a header tab leads to: where it was last left, with the open conversation and the
+ * worktree viewed in `slug` (`viewWorktree(slug)`, null for another workspace's). Reactive.
+ */
+export function tabPlaceHref(slug: string, segment: string, conversation: string | null, worktree: string | null = null): string {
   const place = places[keyOf(slug, segment)];
-  const search = conversation ? `?c=${encodeURIComponent(conversation)}` : "";
-  return tabHref(slug, segment, place?.path ?? [], place?.query ?? {}, search);
+  const params = new URLSearchParams();
+  if (conversation) params.set("c", conversation);
+  if (worktree) params.set("wt", worktree);
+  return tabHref(slug, segment, place?.path ?? [], place?.query ?? {}, queryString(params));
 }

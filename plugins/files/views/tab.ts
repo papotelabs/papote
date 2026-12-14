@@ -12,9 +12,10 @@
 // dropped with a `replace` once used. The row menu's items, and the commands (Ctrl P, Ctrl ⇧ F,
 // New file, New folder) run while the tab is shown, reach the view as the backend's `action`
 // notice; a command run from another tab comes as the hint `do`. In a `compact` slot the
-// sides stack. Bundled into dist/views/tab.js by `pnpm build` (plugin.json names that file).
+// sides stack. With `wt` in the address the tab shows that worktree (root.ts): a banner says so,
+// and each root keeps its own tabs and buffers. Bundled into dist/views/tab.js by `pnpm build`.
 
-import { ROOT_ID, call, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, toast, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, toast, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { isAction, isFileInfo, isFolderInfo, type Action } from "../shared/types.ts";
 import { hasHint, moved, nameOf, readAddress, segmentsOf, within, type Address } from "./address.ts";
 import { PathDialog, SaveDialog } from "./dialogs.ts";
@@ -25,10 +26,13 @@ import type { Mode } from "./mode.ts";
 import { OpenFiles } from "./openFiles.ts";
 import { QuickOpen, type Pick } from "./quickOpen.ts";
 import { ReferencesSide } from "./referencesSide.ts";
+import { call, callAt, noticePath, onGone, rootKey, setWorktree, worktree } from "./root.ts";
 import { SearchSide } from "./searchSide.ts";
 import { strings, type Strings } from "./strings.ts";
 import { reason } from "./util.ts";
 import { ViewMemory } from "./viewState.ts";
+import { RootSwitch } from "./rootSwitch.ts";
+import { WorktreeBanner } from "./worktreeBanner.ts";
 
 let s: Strings = strings("en");
 const words = () => s;
@@ -120,10 +124,15 @@ const explorer = new Explorer({
   dirty: () => pane.dirty,
   open: (path) => openFile(path),
   renamed: (from, to) => {
-    pane.renamed(from, to);
+    pane.marks.renamed(from, to);
     open.renamed(from, to);
     const now = pane.current();
     if (now !== null && within(now, from)) navigate({ path: segmentsOf(moved(now, from, to)), query: {}, replace: true });
+  },
+  renamedAt: (key, from, to) => {
+    pane.marks.renamedAt(key, from, to);
+    open.renamedAt(key, from, to);
+    views.renamedAt(key, from, to);
   },
   delete: (path) => void trashEntry(path),
 });
@@ -140,6 +149,7 @@ const isTrashed = (v: unknown): v is { path: string; token: string | null } =>
  * the host keeps its copy. The host never deletes for good: a drive with no trash is said.
  */
 async function trashEntry(path: string): Promise<void> {
+  const key = rootKey();
   const name = nameOf(path);
   const inside = open.tabs.paths.filter((p) => within(p, path));
   if (inside.length > 0) {
@@ -154,15 +164,19 @@ async function trashEntry(path: string): Promise<void> {
     toast(s.t("trashFailed", { name, reason: reason(error) }), { id: "files-trash", tone: "danger" });
     return;
   }
-  await trashed(done.path, done.token);
+  await trashed(done.path, done.token, key);
 }
 
-/** `path` went to the trash (from this tab, or the agent's delete): the tree and the toast. */
-async function trashed(path: string, token: string | null): Promise<void> {
+/**
+ * `path` of the root `key` went to the trash (from this tab, or the agent's delete): the tree
+ * and the toast. The root is the one the delete named, taken before any wait: the tab may show
+ * another by now, whose tree is not touched.
+ */
+async function trashed(path: string, token: string | null, key: string): Promise<void> {
   const name = nameOf(path);
-  await explorer.removed(path);
+  if (rootKey() === key) await explorer.removed(path);
   if (token === null) toast(s.t("trashedNoUndo", { name }), { id: "files-trash" });
-  else toast(s.t("trashed", { name }), { id: "files-trash", action: { label: s.t("undo"), run: () => void restoreEntry(token, name) } });
+  else toast(s.t("trashed", { name }), { id: "files-trash", action: { label: s.t("undo"), run: () => void restoreEntry(token, name, key) } });
 }
 
 // The agent's delete sent a file to the trash (it is refused for a file with unsaved edits): its
@@ -171,21 +185,27 @@ onViewEvent("trashed", (data) => {
   const path = noticePath(data);
   const token = (data as { token?: unknown } | null)?.token;
   if (path === null) return;
+  const key = rootKey();
   void (async () => {
     const inside = open.tabs.paths.filter((p) => within(p, path) && !pane.dirty.has(p));
     if (inside.length > 0) await open.close(inside);
-    await trashed(path, typeof token === "string" ? token : null);
+    await trashed(path, typeof token === "string" ? token : null, key);
   })();
 });
 
-/** Undo of a delete: the host puts the item back from its copy, never over an entry. */
-async function restoreEntry(token: string, name: string): Promise<void> {
+/**
+ * Undo of a delete: the host puts the item back from its copy, never over an entry (the token
+ * names it: no root is needed). The tree shows it only while the root `key` it went from is shown.
+ */
+async function restoreEntry(token: string, name: string, key: string): Promise<void> {
   try {
-    const back = await call<unknown>("file.restore", { token });
+    const back = await callAt<unknown>(null, "file.restore", { token });
     const path = (back as { path?: unknown } | null)?.path;
     if (typeof path !== "string") throw new Error("the backend answered something else");
-    showSide("explorer");
-    await explorer.restored(path);
+    if (rootKey() === key) {
+      showSide("explorer");
+      await explorer.restored(path);
+    }
     toast(s.t("restored", { name }), { id: "files-trash", timeoutMs: 3000 });
   } catch (error) {
     toast(s.t("restoreFailed", { name, reason: reason(error) }), { id: "files-trash", tone: "danger" });
@@ -195,6 +215,17 @@ async function restoreEntry(token: string, name: string): Promise<void> {
 const searchSide = new SearchSide(words, (path, line) => openFile(path, line));
 const referencesSide = new ReferencesSide(words, (path, line) => openFile(path, line));
 const quickOpen = new QuickOpen(words, (pick: Pick) => openFile(pick.path, pick.line));
+
+// --- The root: the workspace folder, or the worktree the address names (`wt`, root.ts) ------------
+
+const banner = new WorktreeBanner();
+const roots = new RootSwitch({
+  strings: words, pane, views, open, explorer, searchSide, referencesSide, quickOpen, pathDialog,
+  banner: (slug) => send(...banner.records(slug, s)),
+  showTab,
+});
+
+onGone((slug) => void roots.giveUp(slug));
 
 // --- The left side: Explorer or Search ------------------------------------------------------------
 
@@ -337,12 +368,6 @@ onViewEvent("action", (data) => {
   if (isAction(data)) act(data);
 });
 
-/** The `path` of a backend notice about one file. */
-const noticePath = (data: unknown): string | null => {
-  const path = (data as { path?: unknown } | null)?.path;
-  return typeof path === "string" ? path : null;
-};
-
 // Files wrote a file for the agent: the editor showing it looks at the disk now.
 onViewEvent("disk", (data) => {
   const path = noticePath(data);
@@ -373,7 +398,7 @@ onViewEvent("contributors", () => pane.extensions.refresh());
 // --- The page ---------------------------------------------------------------------------------------
 
 // The tabs run flush to the side's top, left and right edges; each side pads its own top block.
-const left = el("ui-stack", {}, [sideTabs, sideBox]);
+const left = el("ui-stack", {}, [banner.node, sideTabs, sideBox]);
 // The tabs run across the file side only, over the file's head row.
 const right = el("ui-stack", { keys: FILE_KEYS }, [open.strip.node, pane.node], { key: ({ name }) => fileKey(name) });
 const split = el("ui-splitter", { label: s.t("splitLabel"), value: 30, min: 15, max: 70 }, [left, right]);
@@ -397,6 +422,7 @@ function relabel(): void {
   quickOpen.relabel();
   pane.relabel();
   open.strip.relabel();
+  send(...banner.records(worktree(), s));
 }
 
 onEnvironmentChange((env, changed) => {
@@ -405,6 +431,7 @@ onEnvironmentChange((env, changed) => {
     s = strings(env.locale);
     relabel();
   }
+  if (changed.includes("worktree")) void roots.show(env.worktree);
 });
 
 // The promise goes back to the SDK, so a throw in `follow` fails the view instead of escaping it.
@@ -412,11 +439,15 @@ onContext((context) => follow(context));
 
 onInit(async (context, init) => {
   s = strings(init.locale);
+  setWorktree(typeof init.worktree === "string" ? init.worktree : null);
   const page = el("ui-stack", { gap: 2 }, [split, pathDialog.node, saveDialog.node, quickOpen.node]);
   send(insert(ROOT_ID, 0, page), ...layout(init.size));
   relabel();
   await loadOptions();
   await pane.show(null);
+  const first = worktree();
   await explorer.load();
+  // A gone worktree falls back (giveUp), without its address.
+  if (worktree() !== first || roots.giving !== null) return;
   await follow(context);
 });

@@ -28,6 +28,10 @@ import type { ConversationOutputParams } from "@bindings/ConversationOutputParam
 import type { ConversationRenameParams } from "@bindings/ConversationRenameParams";
 import type { ConversationRenameResult } from "@bindings/ConversationRenameResult";
 import type { ConversationRestoreResult } from "@bindings/ConversationRestoreResult";
+import type { ConversationEndParams } from "@bindings/ConversationEndParams";
+import type { ConversationEndPlanParams } from "@bindings/ConversationEndPlanParams";
+import type { ConversationEndPlanResult } from "@bindings/ConversationEndPlanResult";
+import type { ConversationEndResult } from "@bindings/ConversationEndResult";
 import type { ConversationSetStateParams } from "@bindings/ConversationSetStateParams";
 import type { ConversationSetStateResult } from "@bindings/ConversationSetStateResult";
 import type { ConversationCompactParams } from "@bindings/ConversationCompactParams";
@@ -213,6 +217,10 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.move": { params: ConversationMoveParams; result: ConversationMoveResult };
   /** Mark done, End or Reopen: `-32002` while `working` or `needs-you`, and from `ended` to `done`. */
   "conversation.setState": { params: ConversationSetStateParams; result: ConversationSetStateResult };
+  /** What ending with an end action of its folder's filler would do (or, with `card`, the card's); changes nothing. `-32602` for an action the filler does not declare. */
+  "conversation.endPlan": { params: ConversationEndPlanParams; result: ConversationEndPlanResult };
+  /** Ends it with that action; `-32002` with `EndRefusal` as `data` when the plugin refused, the conversation unchanged. With `card`, answers that pending card. */
+  "conversation.end": { params: ConversationEndParams; result: ConversationEndResult };
   /** A new title (trimmed, 1 to 60 characters, one line): `-32602` for a refused one, `-32002` while `working` or `needs-you`. */
   "conversation.rename": { params: ConversationRenameParams; result: ConversationRenameResult };
   "conversation.compact": { params: ConversationCompactParams; result: ConversationCompactResult };

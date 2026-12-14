@@ -27,6 +27,7 @@ import { Loader } from "../brand/Loader";
 import { CardView } from "../cards/CardView";
 import { Replaceable } from "../plugins/Replaceable";
 import { AgentChip } from "./AgentChip";
+import { WorkingFolderChip } from "./WorkingFolderChip";
 import { Composer } from "./Composer";
 import { ConversationMenu } from "./ConversationMenu";
 import { StateChip } from "./Dock";
@@ -262,16 +263,19 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         agent={conv().agent}
         workspace={conv().workspace}
         chip={
-          <AgentChip
-            value={conv()}
-            workspace={conv().workspace}
-            panelId={`pame-${conv().id}`}
-            noAvatar
-            hasMessages={hasMessages()}
-            conversation={conv()}
-            plan={plan()}
-            onChoose={(choice) => chooseFor(conv().id, choice)}
-          />
+          <>
+            <AgentChip
+              value={conv()}
+              workspace={conv().workspace}
+              panelId={`pame-${conv().id}`}
+              noAvatar
+              hasMessages={hasMessages()}
+              conversation={conv()}
+              plan={plan()}
+              onChoose={(choice) => chooseFor(conv().id, choice)}
+            />
+            <Show when={conv().workingFolder}>{(folder) => <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} />}</Show>
+          </>
         }
         meta={<><CostAndContext conversation={conv()} /><TagList tags={conv().tags} /></>}
         onBack={props.onBack}

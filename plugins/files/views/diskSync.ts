@@ -21,9 +21,10 @@
 //   gets a strip with **Compare**: a read-only diff of the agent's text (`proposal.open`) against
 //   the buffer.
 
-import { call, command, el, onVisibilityChange, remove, setProp, setText, text, toast, visible, watchPaths, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { command, el, onVisibilityChange, remove, setProp, setText, text, toast, visible, watchPaths, type ElementNode, type MutationRecord, type Region, type WireText } from "@papote/plugin/view";
 import type { CodeEditorEvents, TextChange } from "@papote/plugin";
 import { nameOf } from "./address.ts";
+import { atRoot, call, docId, watchPath } from "./root.ts";
 import { DiskWatch } from "./diskWatch.ts";
 import { EDGE } from "./inset.ts";
 import type { Strings } from "./strings.ts";
@@ -92,7 +93,7 @@ export class DiskSync {
     this.watch = new DiskWatch({
       version: (path) => call("editor.version", { path }),
       // `${workspace}` is Files' one folder, so a workspace path is a path of its grant.
-      watchFiles: (path, onChange) => watchPaths(`disk-${String(++watchCount)}`, [path], () => { onChange(); }),
+      watchFiles: (path, onChange) => watchPaths(`disk-${String(++watchCount)}`, [watchPath(path)], () => { onChange(); }),
       changed: (path) => {
         this.send(path, "rebase");
         this.hooks.changed?.(path);
@@ -223,9 +224,41 @@ export class DiskSync {
     return el("ui-button", { size: "small", emphasis }, [label], { press });
   }
 
+  /**
+   * The Refresh button on `path` in the editor or previewed: a look at its version now. A change
+   * comes in as any change on disk does; none, or a clean reload, is said in a toast (a dirty
+   * buffer's merge or clash brings its own, of the same id). Nothing is said once `path` is left.
+   */
+  async recheck(path: string, stillShown: () => boolean, dirty: () => boolean): Promise<void> {
+    const changed = await this.watch.check(path);
+    if (!stillShown()) return;
+    const name = nameOf(path);
+    if (!changed) toast(this.s.t("fileUpToDate", { name }), { id: "files-disk", timeoutMs: 3000 });
+    else if (!dirty()) toast(this.s.t("fileReloaded", { name }), { id: "files-disk", timeoutMs: 3000 });
+  }
+
   /** The merged strip is gone from the screen (or never drawn): nothing to change in place. */
   forgetStrip(): void {
     this.strip = null;
+  }
+
+  /**
+   * The pane's notice line `region`: the strip of `path` shown in the editor (`editing`), which
+   * stays while its file, words and note do, so its buttons keep the focus; else `other`'s note.
+   */
+  noticeRecords(region: Region, path: string | null, editing: boolean, s: Strings, other: () => ElementNode | null): MutationRecord[] {
+    if (path === null || !editing) {
+      this.forgetStrip();
+      return region.fill(other());
+    }
+    const key = [path, s, this.noteId()];
+    // Undo the merge: the strip changes in place, so the button pressed keeps the focus.
+    const inPlace = this.unmergeRecords();
+    if (inPlace !== null) {
+      region.rekey(key);
+      return inPlace;
+    }
+    return region.show(key, () => this.noteNode(path));
   }
 
   /**
@@ -298,7 +331,7 @@ export class DiskSync {
     const close = () => this.set(this.note, null);
     const diff =
       c.kind === "disk"
-        ? el("ui-diff", { path, mode: "resolve", a: { label: s.t("onDisk"), source: "editor", args: { path } }, b: { label: s.t("yours"), doc: path } }, [], {
+        ? el("ui-diff", { path, mode: "resolve", a: { label: s.t("onDisk"), source: "editor", args: atRoot({ path }) }, b: { label: s.t("yours"), doc: docId(path) } }, [], {
             hunks: ({ count }) => {
               if (count === 0) {
                 toast(s.t("noDifference", { name: nameOf(path) }), { id: "files-disk", timeoutMs: 3000 });
@@ -306,7 +339,7 @@ export class DiskSync {
               }
             },
           })
-        : el("ui-diff", { path, mode: "view", a: { label: s.t("agentEdit"), source: "proposal", args: { id: c.id } }, b: { label: s.t("yours"), doc: path } });
+        : el("ui-diff", { path, mode: "view", a: { label: s.t("agentEdit"), source: "proposal", args: { id: c.id } }, b: { label: s.t("yours"), doc: docId(path) } });
     return el("ui-stack", { gap: 1 }, [
       el("ui-row", { gap: 2, align: "center", justify: "between", ...EDGE }, [
         el("ui-text", { emphasis: "low" }, [s.t(c.kind === "disk" ? "compareDisk" : "compareProposal")]),

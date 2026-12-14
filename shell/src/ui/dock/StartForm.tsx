@@ -6,18 +6,20 @@
 
 import { Show, createEffect, createSignal, untrack } from "solid-js";
 import { admitImages, attachmentCache, draftImages } from "../../state/attach";
-import { messageOf, startConversation, workspaces, type FirstImages } from "../../state/client";
+import { messageOf, startConversation, useWorkspace, workspaces, type FirstImages } from "../../state/client";
 import { prepareImage, type DraftImage } from "../../state/draftImages";
 import { browserCodec } from "../../state/imageCodec";
 import { LIMITS, WORDS, dataUrl, sniffMime, toBase64 } from "../../state/images";
 import { startFocus, startPrompt, takeStartPrompt } from "../../state/layout";
 import { conversationHref, navigate } from "../../state/router";
-import { createStartChoice } from "../../state/startChoice";
+import { usePlugins } from "../../state/plugins";
+import { createOwnFolderChoice, createStartChoice } from "../../state/startChoice";
 import { AgentAvatar } from "../brand/Avatar";
 import { AgentChip } from "./AgentChip";
 import { IMAGE_TYPES } from "./Composer";
 import { DraftImageStrip } from "./DraftImageStrip";
 import { createImageDrop } from "./imageDrop";
+import { OwnFolderSwitch } from "./OwnFolderSwitch";
 import { DemoStrip } from "./ProviderNotes";
 import { Button, Chip, IconButton, Select, TextArea, pickFiles } from "../lib";
 import { cx } from "../lib/native";
@@ -128,6 +130,9 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const pame = createStartChoice(where);
+  const plugins = usePlugins(where);
+  const snapshot = useWorkspace(where);
+  const ownFolder = createOwnFolderChoice(where, () => plugins().data, () => snapshot().data?.workspace.settings);
   const whereName = () => {
     const slug = where();
     return slug === null ? "outside any workspace" : `in ${workspaces.list.find((w) => w.slug === slug)?.name ?? slug}`;
@@ -161,7 +166,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
     const workspace = where();
     const choice = pame.patch();
     try {
-      const id = await startConversation(workspace, message, choice, images.upload());
+      const id = await startConversation(workspace, message, choice, images.upload(), ownFolder.value());
       props.onStarted();
       navigate(conversationHref(props.frame, id, workspace));
     } catch (err) {
@@ -230,6 +235,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
         </label>
         <Show when={drop.dragging()}><p class={I.DROP_HINT} aria-hidden="true">{WORDS.dropHint}</p></Show>
         <Show when={images.refused() ?? images.notice()}>{(m) => <p class={I.NOTICE} role="alert" data-image-notice>{m()}</p>}</Show>
+        <Show when={where()}>{(ws) => <OwnFolderSwitch choice={ownFolder} workspace={ws()} />}</Show>
         <Show when={pame.value()}>{(v) => <DemoStrip provider={v().provider} />}</Show>
         <Show when={error()}>{(m) => <p class="text-xs text-bad-text" role="alert">{m()}</p>}</Show>
         <div class={L.FORM_ROW}>

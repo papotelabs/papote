@@ -7,7 +7,7 @@ import { createMemo, createRoot, createSignal } from "solid-js";
 import { readStored, tabStorage, writeStored } from "./browserStorage";
 import { canGoBack, canGoForward, parseTop, stateWith, stepsAfterPop, stepsAfterPush, stepsAtLoad, type Steps } from "./historySteps";
 import type { RightPane } from "./routes";
-import { parsePluginQuery, sameQuery } from "./pluginAddress";
+import { parseEndAction, parsePluginQuery, parseWorktree, sameQuery } from "./pluginAddress";
 import { rememberPlace, restoreLastPlace } from "./placeMemory";
 import { CONVERSATION_ID, SLUG, entryTarget, framedOf, keepConversationAcross, keepTab, parseActivityPlugin, parsePane, parseRightPane, parseRoute, parseSearchQuery, parseShowAdded, queryString, safeDecode, searchWithActivityPlugin, searchWithPane, searchWithQuery, searchWithRightPane } from "./routes";
 
@@ -102,9 +102,13 @@ const memos = createRoot(() => {
   const paneParam = createMemo(() => parsePane(new URLSearchParams(place().search).get("pane")));
   /** The plugin's parameters of the address: every one but the shell's own (state/pluginAddress.ts). */
   const pluginQuery = createMemo(() => parsePluginQuery(place().search), undefined, { equals: sameQuery });
-  return { route, conversationParam, workspaceParam, searchParam, showAddedParam, fragment, rightPaneParam, activityPluginParam, paneParam, pluginQuery };
+  /** The worktree shown, `?wt=<slug>` (wiki: Git plugin, "Worktrees"); null: the main checkout. */
+  const worktreeParam = createMemo(() => parseWorktree(new URLSearchParams(place().search).get("wt")));
+  /** The end action whose dialog opens for the open conversation, `?end=<id>`; null: none. */
+  const endParam = createMemo(() => parseEndAction(new URLSearchParams(place().search).get("end")));
+  return { route, conversationParam, workspaceParam, searchParam, showAddedParam, fragment, rightPaneParam, activityPluginParam, paneParam, pluginQuery, worktreeParam, endParam };
 });
-export const { route, conversationParam, workspaceParam, searchParam, showAddedParam, fragment, rightPaneParam, activityPluginParam, paneParam, pluginQuery } = memos;
+export const { route, conversationParam, workspaceParam, searchParam, showAddedParam, fragment, rightPaneParam, activityPluginParam, paneParam, pluginQuery, worktreeParam, endParam } = memos;
 
 /** The address as it stands, path and query (no fragment): tracked, so an effect reading it runs at each move. */
 export function currentAddress(): string {
@@ -121,10 +125,12 @@ export function currentSearch(): string {
  * Goes to `to`; pushes a history entry unless `replace` (redirects, hints). A bare address of the
  * workspace on screen (`/w/<ws>?c=<id>`) keeps the tab shown (`keepTab`), rather than fall back
  * to the first tab: to reach a tab, name it. Between pages framed on the same workspace (its tabs
- * and its Settings pages), the open conversation stays open (`keepConversationAcross`).
+ * and its Settings pages), the open conversation and the worktree stay (`keepConversationAcross`);
+ * `dropWorktree`: a view asked for the main checkout, so `wt` is not put back. `exact`: `to` is
+ * taken as it is, with none of the above restored (removing a parameter the address carries).
  */
-export function navigate(to: string, options: { replace?: boolean } = {}): void {
-  const target = new URL(keepConversationAcross(keepTab(to, window.location), window.location), window.location.href);
+export function navigate(to: string, options: { replace?: boolean; dropWorktree?: boolean; exact?: boolean } = {}): void {
+  const target = new URL(options.exact === true ? to : keepConversationAcross(keepTab(to, window.location), window.location, options.dropWorktree !== true), window.location.href);
   const now = window.location;
   if (target.pathname === now.pathname && target.search === now.search && target.hash === now.hash) return;
   const url = target.pathname + target.search + target.hash;
@@ -187,6 +193,11 @@ export function followLink(event: MouseEvent, href: string): void {
 /** The workspace whose panel the page holds: a workspace's tab, or a Settings page framed on it (`?ws`); null elsewhere. */
 export function framedWorkspace(): string | null {
   return framedOf(route(), workspaceParam());
+}
+
+/** The worktree a view of `workspace` is told (`?wt`): only the workspace the page holds shows one. Tracked. */
+export function viewWorktree(workspace: string | null): string | null {
+  return workspace !== null && framedWorkspace() === workspace ? worktreeParam() : null;
 }
 
 /**

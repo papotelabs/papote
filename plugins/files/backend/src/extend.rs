@@ -64,6 +64,9 @@ pub fn language_of(path: &str) -> &'static str {
 
 /// The unsaved text of one file, as last sent by the widget.
 struct Kept {
+    /// The file's root ([`crate::workspace::Workspace::folder`]): a worktree's `a.rs` is not the
+    /// main checkout's.
+    folder: String,
     path: String,
     base: String,
     rev: u64,
@@ -92,7 +95,8 @@ impl Extensions {
     /// `editor.extend { path, version, rev, slot, dirty, position? }`: one slot about the saved
     /// text at `version`. Hover and definition in a dirty buffer ask the live contributors, with
     /// the text at `rev` when Files holds it (the widget sends the typing first), else nothing.
-    pub fn extend(&mut self, slots: &mut dyn Slots, params: &Value) -> Result<Value, String> {
+    /// `folder` is the root of `path`.
+    pub fn extend(&mut self, slots: &mut dyn Slots, folder: &str, params: &Value) -> Result<Value, String> {
         let args = Args::new(params);
         args.only_for(&["path", "version", "rev", "slot", "dirty", "position"], "this tool")?;
         let path = args.string("path")?;
@@ -113,7 +117,7 @@ impl Extensions {
         }
         let live = placed && args.flag("dirty")?;
         if live {
-            let Some(kept) = self.kept.iter().find(|k| k.path == path && k.rev == rev) else {
+            let Some(kept) = self.kept.iter().find(|k| k.folder == folder && k.path == path && k.rev == rev) else {
                 return Ok(json!({ "results": [] }));
             };
             if kept.text.len() > TEXT_MAX {
@@ -131,8 +135,9 @@ impl Extensions {
 
     /// `editor.live { path, base, rev, slots, since?, changes?, text? }`: the unsaved text, for
     /// the live contributors of `slots`. `changes` apply to the text kept at rev `since`; with no
-    /// such text the answer is `resync: true`. `elapsed` is the time since the request came.
-    pub fn live(&mut self, slots: &mut dyn Slots, params: &Value, elapsed: &dyn Fn() -> Duration) -> Result<Value, String> {
+    /// such text the answer is `resync: true`. `elapsed` is the time since the request came;
+    /// `folder` is the root of `path`.
+    pub fn live(&mut self, slots: &mut dyn Slots, folder: &str, params: &Value, elapsed: &dyn Fn() -> Duration) -> Result<Value, String> {
         let args = Args::new(params);
         args.only_for(&["path", "base", "rev", "slots", "since", "changes", "text"], "this tool")?;
         let path = args.string("path")?;
@@ -147,7 +152,7 @@ impl Extensions {
                 .collect(),
             _ => return Err("slots must be a list of slot ids".into()),
         };
-        let Some(at) = self.take_text(path, params)? else {
+        let Some(at) = self.take_text(folder, path, params)? else {
             return Ok(json!({ "results": [], "resync": true }));
         };
         let mut kept = self.kept.remove(at);
@@ -183,8 +188,8 @@ impl Extensions {
 
     /// Where the text at `rev` is now kept for `path`, after taking `text` or applying `changes`;
     /// `None` when `changes` do not start from the text kept.
-    fn take_text(&mut self, path: &str, params: &Value) -> Result<Option<usize>, String> {
-        let found = self.kept.iter().position(|k| k.path == path);
+    fn take_text(&mut self, folder: &str, path: &str, params: &Value) -> Result<Option<usize>, String> {
+        let found = self.kept.iter().position(|k| k.folder == folder && k.path == path);
         if let Some(text) = params.get("text") {
             let text = text.as_str().ok_or("text must be a string")?.to_owned();
             return Ok(Some(match found {
@@ -194,6 +199,7 @@ impl Extensions {
                 }
                 None => {
                     self.kept.push(Kept {
+                        folder: folder.to_owned(),
                         path: path.to_owned(),
                         base: String::new(),
                         rev: 0,

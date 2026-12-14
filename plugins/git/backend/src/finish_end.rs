@@ -1,0 +1,180 @@
+//! What the end actions do once the checks passed (`finish.rs`): discard and push, and the
+//! steps every action shares: the "commit first" of the uncommitted files, the removal of the
+//! folder and the branch, and the record's tombstone. The merge itself is `merge.rs`.
+
+use serde_json::{Value, json};
+
+use crate::edit::{self, CommitArgs, Targets};
+use crate::finish::{Facts, Inputs, commit_of, ignored, in_folder, lost_commits};
+use crate::git::{Git, open_repo, short};
+use crate::limits::Limits;
+use crate::network;
+use crate::paths::clip;
+use crate::switch::{not_run, refusal};
+use crate::worktree;
+
+/// Commits every uncommitted file of the worktree as the person, with `message`: its full hash.
+/// A refusal keeps git's `no-identity`, `empty-message` and `invalid-message`; any other is
+/// `commit-failed`.
+pub fn commit_first(git: &mut Git, limits: &Limits, facts: &Facts, message: &str) -> Result<Option<String>, Value> {
+    let Some(folder) = facts.folder.as_ref().filter(|f| !f.dirty.is_empty()) else { return Ok(None) };
+    in_folder(git, &folder.cwd, &folder.host, &facts.workspace, |git| {
+        let repo = open_repo(git, &facts.workspace, &folder.host).map_err(|r| refusal(r.kind.name(), r.message))?;
+        let answer = match edit::stage(git, &Targets { paths: Vec::new(), all: true }) {
+            Ok(_) => edit::commit(git, &repo, limits, &CommitArgs { message, amend: false, conversation: None }).unwrap_or_else(|refusal| refusal),
+            Err(refusal) => refusal,
+        };
+        if answer["ok"] != json!(true) {
+            let reason = answer["reason"].as_str().unwrap_or("failed");
+            let said = answer["message"].as_str().unwrap_or_default();
+            return Err(match reason {
+                "no-identity" | "empty-message" | "invalid-message" => answer,
+                _ => refusal("commit-failed", format!("the uncommitted files could not be committed, so nothing else was done: {said}")),
+            });
+        }
+        commit_of(git, "HEAD").map(|hash| hash.or_else(|| answer["commit"].as_str().map(str::to_owned)))
+    })
+}
+
+/// Adds to a refusal that the uncommitted files were committed first, as `commit`.
+pub fn after_commit(mut answer: Value, facts: &Facts, commit: Option<&str>) -> Value {
+    if let Some(commit) = commit {
+        let said = answer["message"].as_str().unwrap_or_default().to_owned();
+        answer["message"] = json!(format!("{said}. The uncommitted files were committed first, on {} as {}: nothing is lost", facts.branch, short(commit)));
+        answer["committed"] = json!(commit);
+    }
+    answer
+}
+
+/// Removes the worktree's folder (`--force` for discard, which throws its files away), then git's
+/// entries of folders already gone. Refused `remove-failed` when it cannot: a program holds a file.
+pub fn remove_folder(git: &mut Git, facts: &Facts, force: bool) -> Result<(), Value> {
+    if facts.folder.is_some() {
+        let folder = worktree::folder(&facts.slug);
+        let mut args = vec!["worktree", "remove"];
+        if force {
+            args.push("--force");
+        }
+        args.extend(["--end-of-options", folder.as_str()]);
+        let output = git.run(&args, None).map_err(|m| not_run(git, m))?;
+        if output.exit_code != Some(0) {
+            return Err(refusal(
+                "remove-failed",
+                format!(
+                    "the folder {folder} could not be removed (a program may hold a file in it: a terminal, a dev server): close it and press the action again. {}",
+                    crate::git::failure("worktree remove", &output)
+                ),
+            ));
+        }
+    }
+    if let Err(message) = git.ok(&["worktree", "prune"]) {
+        eprintln!("git: worktree prune after ending {}: {message}", facts.slug);
+    }
+    Ok(())
+}
+
+/// Deletes the branch; a warning when it cannot (the folder is gone all the same).
+pub fn delete_branch(git: &mut Git, facts: &Facts, warnings: &mut Vec<String>) {
+    if facts.tip.is_none() {
+        return;
+    }
+    if let Err(message) = git.ok(&["branch", "-D", "--end-of-options", &facts.branch]) {
+        warnings.push(clip(&format!("the branch {} could not be deleted: {message}", facts.branch)));
+    }
+}
+
+/// What [`update_record`] writes on the worktree's entry.
+pub enum Mark {
+    /// The merge is in and only the removal is left: `merged`.
+    Merged,
+    /// The worktree was removed, ended as said (`merged`, `pushed`, `discarded`): a tombstone,
+    /// which keeps the slug from being handed out again.
+    Removed(&'static str),
+}
+
+/// Marks the worktree's entry in the record; a warning when the record cannot be written. A
+/// record that cannot be read now is left as it is (written over, it would lose every other
+/// conversation's entry and the slugs they hold), with a warning.
+pub fn update_record(git: &mut Git, facts: &Facts, mark: Mark, warnings: &mut Vec<String>) {
+    let Ok(mut record) = worktree::read_checked(git) else {
+        warnings.push(format!(
+            "Git's record of its worktrees ({}) could not be read, so it was left as it was: it still names {} as there",
+            worktree::RECORD,
+            facts.slug
+        ));
+        return;
+    };
+    let entry = record.entry(facts.slug.clone()).or_insert_with(|| facts.entry.clone());
+    match mark {
+        Mark::Merged => entry["merged"] = json!(true),
+        Mark::Removed(how) => worktree::bury(entry, how),
+    }
+    if let Err(why) = worktree::write_record(git, &record) {
+        warnings.push(clip(&format!("the worktrees' record could not be written: {why}")));
+    }
+}
+
+/// A success: the folder is gone.
+pub fn done(message: String, warnings: Vec<String>) -> Value {
+    json!({ "ok": true, "removed": true, "message": message, "warnings": warnings })
+}
+
+/// Whether discarding loses anything: a commit no other ref holds, an uncommitted file, or an
+/// ignored file the folder takes with it.
+pub fn discard_loses(git: &mut Git, facts: &Facts) -> Result<bool, Value> {
+    Ok(lost_commits(git, facts)?.1 > 0 || !facts.dirty().is_empty() || ignored(git, facts)?.1 > 0)
+}
+
+pub fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
+    if !inputs.understand && discard_loses(git, facts)? {
+        return Err(refusal("not-confirmed", "discarding loses work: tick I understand to go on"));
+    }
+    remove_folder(git, facts, true)?;
+    let mut warnings = Vec::new();
+    delete_branch(git, facts, &mut warnings);
+    update_record(git, facts, Mark::Removed("discarded"), &mut warnings);
+    if facts.stray && facts.folder.is_none() {
+        warnings.push(format!("{} is still there: it is no worktree git lists, so Git left it", worktree::folder(&facts.slug)));
+    }
+    let message = match &facts.tip {
+        Some(tip) => format!("Discarded {}. To restore it until git collects it: git branch {} {tip}", facts.branch, facts.branch),
+        None => format!("Removed what was left of the worktree {}", facts.slug),
+    };
+    Ok(done(message, warnings))
+}
+
+pub fn push(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
+    let Some(remote) = inputs.remote.clone() else { return Err(refusal("no-remote", "this repository has no remote to push to")) };
+    let urls = network::urls(git, &remote, true).map_err(|m| not_run(git, m))?;
+    if !facts.dirty().is_empty() && inputs.commit_message.trim().is_empty() {
+        return Err(refusal("empty-message", "the commit message of the uncommitted files is empty: say what the change does"));
+    }
+    let committed = commit_first(git, limits, facts, &inputs.commit_message)?;
+    let refspec = format!("refs/heads/{}:refs/heads/{}", facts.branch, inputs.name);
+    let command = ["-c", "push.followTags=false", "push", "--porcelain", "--no-verify", "--recurse-submodules=no", "-u", "--end-of-options", &remote, &refspec];
+    git.set_timeout(edit::PUSH_TOOL_MS);
+    let output = match network::run(git, &urls, true, &command) {
+        Ok(output) => output,
+        Err(message) if git.refused == Some(crate::git::Kind::Timeout) => {
+            return Err(after_commit(edit::push_timed_out(&message, &remote, &facts.branch), facts, committed.as_deref()));
+        }
+        Err(message) => return Err(after_commit(not_run(git, message), facts, committed.as_deref())),
+    };
+    if output.exit_code != Some(0) {
+        return Err(after_commit(network::failed("push", &output, &remote), facts, committed.as_deref()));
+    }
+    let pushed = format!("Pushed {} to {remote}/{}", facts.branch, inputs.name);
+    remove_folder(git, facts, false).map_err(|refusal| {
+        let mut refusal = refusal;
+        let said = refusal["message"].as_str().unwrap_or_default().to_owned();
+        refusal["message"] = json!(format!("{pushed}, but {said}"));
+        refusal
+    })?;
+    let mut warnings = Vec::new();
+    update_record(git, facts, Mark::Removed("pushed"), &mut warnings);
+    let mut message = format!("{pushed} and removed the worktree; the local branch {} stays", facts.branch);
+    if let Some(commit) = &committed {
+        message.push_str(&format!(" (the uncommitted files were committed as {})", short(commit)));
+    }
+    Ok(done(message, warnings))
+}

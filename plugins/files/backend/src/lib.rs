@@ -40,6 +40,7 @@ pub mod proposals;
 pub mod quick;
 pub mod read;
 pub mod rg;
+pub mod root;
 pub mod save;
 pub mod search;
 pub mod textdiff;

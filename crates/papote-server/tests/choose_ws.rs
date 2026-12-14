@@ -151,21 +151,31 @@ async fn own_working_folder_is_asked_at_create_and_counts_only_with_a_filler() {
         .await;
     assert_eq!(bad["error"]["code"], -32602, "{bad}");
 
-    // The workspace setting: on by default, changed with `settings.set`.
+    // The workspace setting: off by default, changed with `settings.set`.
+    let default = c
+        .call(
+            "settings.set",
+            json!({ "workspace": "default", "settings": { "maxCostPerTurn": 2.0 } }),
+        )
+        .await;
+    assert_eq!(
+        default["result"]["ownWorkingFolderByDefault"], false,
+        "{default}"
+    );
     let set = c
         .call(
             "settings.set",
-            json!({ "workspace": "default", "settings": { "ownWorkingFolderByDefault": false } }),
+            json!({ "workspace": "default", "settings": { "ownWorkingFolderByDefault": true } }),
         )
         .await;
-    assert_eq!(set["result"]["ownWorkingFolderByDefault"], false, "{set}");
+    assert_eq!(set["result"]["ownWorkingFolderByDefault"], true, "{set}");
     let back = c
         .call(
             "settings.set",
             json!({ "workspace": "default", "settings": { "maxCostPerTurn": 3.0 } }),
         )
         .await;
-    assert_eq!(back["result"]["ownWorkingFolderByDefault"], false, "{back}");
+    assert_eq!(back["result"]["ownWorkingFolderByDefault"], true, "{back}");
     let not_bool = c
         .call(
             "settings.set",

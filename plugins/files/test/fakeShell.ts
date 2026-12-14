@@ -50,8 +50,10 @@ export class FakeShell extends CommonFakeShell {
       .map((n) => String(n.props.label));
   }
 
-  protected override failure(e: unknown): { code: string; message: string } {
-    return { code: "error", message: String(e) };
+  /** A failed call: its words, and the error's `data` when it has one, as the core passes a handler's (`{ reason }`). */
+  protected override failure(e: unknown): { code: string; message: string; data?: unknown } {
+    const data = typeof e === "object" && e !== null ? (e as { data?: unknown }).data : undefined;
+    return data === undefined ? { code: "error", message: String(e) } : { code: "error", message: String(e), data };
   }
 
   protected override afterRecords(): void {

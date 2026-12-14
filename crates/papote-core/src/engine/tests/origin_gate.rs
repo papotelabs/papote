@@ -113,6 +113,8 @@ fn answer(w: &World, choice: ConfirmChoice, reason: Option<&str>) -> Result<(), 
         choice,
         reason: reason.map(str::to_owned),
         typed: None,
+        pick: None,
+        options: None,
     };
     let run = block_on(w.engine.answer_card(&card.id, &answer))?.unwrap();
     block_on(w.engine.drive(&run)).unwrap();

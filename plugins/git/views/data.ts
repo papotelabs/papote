@@ -2,8 +2,10 @@
 // checked (shared/types.ts) before anything is drawn from it. A failure is the backend's own
 // sentence, shown as it is.
 
-import { ask, type Outcome } from "@papote/plugin/view";
+import { ask as askBackend, type Outcome } from "@papote/plugin/view";
 import { asCompare, asCompareFile, type Compare, type CompareFile } from "../shared/compare.ts";
+import { asWorktrees, type Worktrees } from "../shared/worktrees.ts";
+import { withFolder } from "./folder.ts";
 import {
   asBlame,
   asChanges,
@@ -33,6 +35,11 @@ export type EditTarget = { paths: string[] } | { all: true };
 
 /** How a call ended: its checked value, or why not (the SDK's `Outcome`). */
 export type { Outcome };
+
+/** Every call names the folder looked at (`folder.ts`). */
+function ask<T>(handler: string, args: Record<string, unknown>, check: (v: unknown) => T | null, unreadable: string): Promise<Outcome<T>> {
+  return askBackend(handler, withFolder(args), check, unreadable);
+}
 
 export class Backend {
   private readonly unreadable: string;
@@ -91,6 +98,11 @@ export class Backend {
     if (from !== undefined) args.from = from;
     if (whitespace !== null) args.whitespace = whitespace;
     return ask("compare.file", args, asCompareFile, this.unreadable);
+  }
+
+  /** `worktrees`: the main checkout and each worktree, whichever folder is looked at. */
+  worktrees(): Promise<Outcome<Worktrees>> {
+    return askBackend("worktrees", {}, asWorktrees, this.unreadable);
   }
 
   file(path: string, side: DiffSideName, from: string | undefined, whitespace: string | null): Promise<Outcome<FileDiff>> {

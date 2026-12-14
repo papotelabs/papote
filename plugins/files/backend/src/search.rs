@@ -95,6 +95,7 @@ pub fn search_value(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs
         return Err("query is empty".into());
     }
     let scope = Scope {
+        root: ws,
         dir: if dir.rel.is_empty() { "." } else { &dir.rel },
         glob: glob.as_deref(),
     };

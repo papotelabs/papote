@@ -15,7 +15,10 @@ import { Backend, type Outcome } from "./data.ts";
 import { CompareSection } from "./compare.ts";
 import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
 import { WHITESPACE, changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, viewHref, type Place } from "./model.ts";
-import { branchFacts, letterMeaning, pageHead, stateNotice, type HeadBar, type Page } from "./parts.ts";
+import { branchFacts, letterMeaning, pageHead, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
+import type { WorktreeRow } from "../shared/worktrees.ts";
+import { fallBack, forgetGone, goneFolder, lookAt, viewedFolder } from "./folder.ts";
+import { rowOf } from "./worktreeModel.ts";
 import { words, type Words } from "./strings.ts";
 
 export class GitTab {
@@ -26,6 +29,12 @@ export class GitTab {
   private changes: Changes | null = null;
   private loadError: string | null = null;
   private file: Outcome<FileDiff> | null = null;
+  /** The worktree looked at, as the list names it; null for the main checkout or before the list says. */
+  private worktree: WorktreeRow | null = null;
+  /** The row above is read: it names the folder, so it is read again only when the folder changes. */
+  private worktreeRead = false;
+  /** The next load follows a change of folder: it says the worktree was gone, if it was; a later one does not. */
+  private folderMoved = false;
   /** The person's choices, kept across files; null: the default (the setting, the view's width). */
   private whitespace: string | null = null;
   private layout: DiffLayout | null = null;
@@ -76,12 +85,39 @@ export class GitTab {
     return this.changes?.state === "ok" ? this.changes.fingerprint : null;
   }
 
+  /** Another folder is looked at: drops what the old one showed (its conflict chooser acts on the folder looked at), then reads the new one. */
+  async switchFolder(): Promise<void> {
+    this.asked += 1;
+    this.changes = null;
+    this.loadError = null;
+    this.file = null;
+    this.worktree = null;
+    this.worktreeRead = false;
+    this.folderMoved = true;
+    this.conflict.reset();
+    this.history.reset();
+    this.compare.reset();
+    this.render();
+    await this.load();
+  }
+
   /** Reads the repository's changes, then the file the address names, then draws. */
   async load(): Promise<void> {
     const seq = ++this.asked;
     this.reading += 1;
+    // A worktree looked at is named in the banner by its row of the list.
+    const slug = viewedFolder();
+    if (!this.folderMoved) forgetGone();
+    this.folderMoved = false;
+    const trees = slug === null || this.worktreeRead ? null : this.backend.worktrees();
     const read = await this.backend.changes().finally(() => (this.reading -= 1));
+    const listed = trees === null ? null : await trees;
     if (seq !== this.asked) return;
+    if (listed !== null) {
+      this.worktree = listed.ok && listed.value.state === "ok" ? rowOf(listed.value, slug) : null;
+      this.worktreeRead = listed.ok;
+    }
+    if (read.ok && read.value.state === "worktree-gone") fallBack();
     this.changes = read.ok ? read.value : this.changes;
     this.loadError = read.ok ? null : read.reason;
     await this.loadFile(seq);
@@ -135,7 +171,20 @@ export class GitTab {
     send(...out);
   }
 
+  /** The page, under the banner of the worktree looked at, or the note that it was gone. */
   private draw(): Page {
+    const page = this.drawPage();
+    return { head: page.head, body: [...this.folderNotes(), ...page.body] };
+  }
+
+  private folderNotes(): ElementNode[] {
+    const slug = viewedFolder();
+    if (slug !== null) return this.changes?.state === "ok" ? [worktreeBanner(this.w, slug, this.worktree, () => lookAt(null))] : [];
+    const gone = goneFolder();
+    return gone === null ? [] : [el("ui-text", { size: "small", tone: "warning" }, [this.w.t("wt.wentBack", { slug: gone })])];
+  }
+
+  private drawPage(): Page {
     const w = this.w;
     if (this.changes === null) {
       const head = pageHead({ title: w.t("overviewTitle") });

@@ -3,7 +3,7 @@
 // answer that passed one, so an older or broken backend shows "unreadable", never half a state.
 
 import { asRefusalBase, isNum, isRec, isStr, strings, type RefusalBase } from "./guards.ts";
-import type { RefusedState } from "./types.ts";
+import { REFUSED_STATES, type RefusedState } from "./types.ts";
 
 /** A merge, rebase, cherry-pick or revert in progress; `step` and `total` for a rebase only. */
 export interface Operation {
@@ -106,7 +106,7 @@ export interface Fetched {
   list: Branches | null;
 }
 
-const REFUSED: ReadonlySet<string> = new Set(["not-repository", "outside", "bare", "git-missing", "timeout", "failed"]);
+const REFUSED: ReadonlySet<string> = new Set(REFUSED_STATES);
 
 /** `v` as a string or null (undefined or null), or undefined when it is neither. */
 function strOrNull(v: unknown): string | null | undefined {

@@ -97,7 +97,21 @@ impl Engine {
             (CardBody::Question(data), CardAnswer::Question { answers }) => {
                 question_outcome(data, answers)
             }
-            (CardBody::Confirmation(data), CardAnswer::Confirmation { choice, reason, .. }) => {
+            (
+                CardBody::Confirmation(data),
+                CardAnswer::Confirmation {
+                    choice,
+                    reason,
+                    pick,
+                    options,
+                    ..
+                },
+            ) => {
+                if pick.is_some() || options.is_some() {
+                    return Err(EngineError::Invalid(
+                        "this card lists no choices to pick from".into(),
+                    ));
+                }
                 let outcome =
                     outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
                 self.answer_origin(conv, data, outcome.decision).await?;
@@ -229,12 +243,20 @@ impl Engine {
                 t
             })
             .collect();
+        // A top-level turn ends here (a failed turn dismissed, a budget stop): a folder the
+        // call `conversation.end` answered removed is cleared, as in `end_stopped`.
+        let ends_top = !resumes && !turn.is_nested();
+        let mut cleared = false;
         if resumes {
             turn.status = TurnStatus::Running;
             conv.state = ConversationState::Working;
         } else {
             turn.status = TurnStatus::Stopped;
             turn.ended_at = Some(now);
+            if ends_top {
+                let saved = self.ports.store.messages(&conv.id).await?;
+                cleared = self.end_mark_clears(&mut conv, &turn.id, &saved);
+            }
             conv.state = if callers.is_empty() {
                 ConversationState::YourTurn
             } else {
@@ -256,6 +278,9 @@ impl Engine {
             ..Default::default()
         })
         .await?;
+        if ends_top {
+            self.end_mark_saved(&conv.id, cleared);
+        }
         for k in &cards {
             self.publish_card(k);
         }

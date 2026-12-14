@@ -402,7 +402,7 @@ describe("a repeated init: size, theme and locale", () => {
     const v = createView(port);
     expect(v.environment()).toBeNull();
     shell(init);
-    expect(v.environment()).toEqual({ size: "regular", theme: init.theme, locale: "en" });
+    expect(v.environment()).toEqual({ size: "regular", theme: init.theme, locale: "en", worktree: null });
   });
 
   it("does not run onInit again, keeps the nodes, and tells what changed", () => {
@@ -419,10 +419,10 @@ describe("a repeated init: size, theme and locale", () => {
     shell({ ...init, size: "compact", theme: dark, locale: "fr" });
     expect(started).toHaveBeenCalledTimes(1);
     expect(changes.mock.calls).toEqual([
-      [{ size: "compact", theme: init.theme, locale: "en" }, ["size"]],
-      [{ size: "compact", theme: dark, locale: "fr" }, ["theme", "locale"]],
+      [{ size: "compact", theme: init.theme, locale: "en", worktree: null }, ["size"]],
+      [{ size: "compact", theme: dark, locale: "fr", worktree: null }, ["theme", "locale"]],
     ]);
-    expect(v.environment()).toEqual({ size: "compact", theme: dark, locale: "fr" });
+    expect(v.environment()).toEqual({ size: "compact", theme: dark, locale: "fr", worktree: null });
     // Records built before still address the same nodes: the view was not remounted.
     v.send(v.setText(t, "still here"));
     expect(posted.at(-1)).toEqual({ t: "mutations", records: [{ op: "text", id: t.id, data: "still here" }] });

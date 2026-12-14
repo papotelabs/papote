@@ -195,7 +195,7 @@ fn the_real_rg_agrees_with_files_own_search() {
         return;
     }
     let mut ws = tree();
-    let rg = RealRg { root: ws.root.clone() };
+    let rg = RealRg;
     let (text, _) = ws.call_with("search", json!({ "query": "restart" }), rg.clone());
     let with: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(with["searchedWith"], "rg", "{text}");

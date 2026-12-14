@@ -241,6 +241,8 @@ fn a_confirmed_card_adds_the_tool_from_the_same_turns_next_step() {
         choice: ConfirmChoice::Confirm,
         reason: None,
         typed: None,
+        pick: None,
+        options: None,
     };
     let resumed = block_on(w.engine.answer_card(&card.id, &answer))
         .unwrap()

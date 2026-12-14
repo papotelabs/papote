@@ -109,6 +109,12 @@ export function isEntry(v: unknown): v is Entry {
   );
 }
 
+/** `file.create`, `folder.create` and `file.copy`'s answer: the path made. */
+export const isMade = (v: unknown): v is { path: string } => isObject(v) && typeof v.path === "string" && v.path !== "";
+
+/** `file.rename`'s answer. */
+export const isRenamed = (v: unknown): v is { from: string; to: string } => isObject(v) && typeof v.from === "string" && typeof v.to === "string" && v.to !== "";
+
 export function isListing(v: unknown): v is Listing {
   return isObject(v) && typeof v.path === "string" && Array.isArray(v.entries) && v.entries.every(isEntry) && (v.more === undefined || isCount(v.more));
 }
