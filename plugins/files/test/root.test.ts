@@ -21,7 +21,9 @@ describe("a worktree", () => {
     setWorktree("fix-x");
     expect(atRoot({ path: "a.txt" })).toEqual({ path: "a.txt", folder: "fix-x" });
     // A handler name holds no `-`: the backend reads `_` back as `-`.
-    expect(editorSource()).toBe("wt.fix_x.editor");
+    expect(editorSource()).toBe("wt.sfix_x.editor");
+    // Each segment of a source starts with a letter, a slug may start with a digit.
+    expect(editorSource("123-fix")).toBe("wt.s123_fix.editor");
     expect(docId("a.txt")).toBe("wt:fix-x:a.txt");
     expect(rootKey()).toBe("fix-x");
     expect([watchPath("."), watchPath(""), watchPath("src/lib")]).toEqual([".papote/work/fix-x", ".papote/work/fix-x", ".papote/work/fix-x/src/lib"]);

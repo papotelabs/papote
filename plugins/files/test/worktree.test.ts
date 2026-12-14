@@ -15,6 +15,8 @@ const FILES: Record<string, string[]> = { "": ["a.txt", "main.txt"], "fix-x": ["
 let shell: FakeShell;
 let gone: Set<string>;
 let watched: { id: string; paths: string[] }[];
+/** While set, the main checkout's listings wait for the test to answer them. */
+let heldMain: ((entries: string[]) => void)[] | null = null;
 
 const rootOf = (args: Record<string, unknown>) => (typeof args.folder === "string" ? args.folder : "");
 
@@ -34,8 +36,12 @@ const init = (worktree: string | null, path: string[] = []) => ({
 async function start(worktree: string | null, path: string[] = [], goneRoots: string[] = []): Promise<void> {
   gone = new Set(goneRoots);
   watched = [];
+  heldMain = null;
   shell = new FakeShell({
-    "tree.list": backend((root) => ({ path: "", entries: (FILES[root] ?? []).map((name) => ({ name, dir: false, size: 1 })) })),
+    "tree.list": backend(async (root) => {
+      const names = root === "" && heldMain ? await new Promise<string[]>((answer) => heldMain?.push(answer)) : (FILES[root] ?? []);
+      return { path: "", entries: names.map((name) => ({ name, dir: false, size: 1 })) };
+    }),
     "file.info": backend((root, { path }) =>
       (FILES[root] ?? []).includes(String(path)) ? { path, size: 1, binary: false, tooLarge: false, maxOpenMB: 8 } : Promise.reject(new Error(`${String(path)}: not found`)),
     ),
@@ -93,7 +99,7 @@ describe("a view at a worktree", () => {
     expect(rows()).toEqual(["a.txt", "wt.txt"]);
     expect(callsOf("file.info").at(-1)).toEqual({ path: "wt.txt", folder: "fix-x" });
     // The editor calls its handlers itself: its source and document carry the root.
-    expect(editor().props).toMatchObject({ path: "wt.txt", doc: "wt:fix-x:wt.txt", source: "wt.fix_x.editor" });
+    expect(editor().props).toMatchObject({ path: "wt.txt", doc: "wt:fix-x:wt.txt", source: "wt.sfix_x.editor" });
     const b = banner();
     expect(b).toBeDefined();
     expect(shell.text(b)).toContain(s.t("worktreeBanner", { slug: "fix-x" }));
@@ -148,6 +154,19 @@ describe("when the worktree changes", () => {
     expect(watched.filter((w) => w.id === "tree").at(-1)?.paths).toEqual([".papote/work/fix-x"]);
   });
 
+  it("never fills the worktree's tree with a listing of the main checkout answered late", async () => {
+    await start(null);
+    heldMain = [];
+    shell.event(shell.find("ui-page-toolbar", (n) => n.props.label === s.t("explorerActions")), "press", { key: "refresh" });
+    await shell.settle();
+    const late = heldMain;
+    heldMain = null;
+    await view("fix-x");
+    for (const answer of late) answer(["late.txt"]);
+    for (let i = 0; i < 3; i++) await shell.settle();
+    expect(rows()).toEqual(["a.txt", "wt.txt"]);
+  });
+
   it("drops the hints of the address", async () => {
     await start(null);
     shell.post({ t: "context", context: { tab: "files", path: ["a.txt"], query: { line: "3" } } });
@@ -182,6 +201,30 @@ describe("unsaved buffers", () => {
     for (let i = 0; i < 3; i++) await shell.settle();
     expect(sent<{ text: string }>("toast").map((t) => t.text)).toContain(s.plural("worktreeGoneUnsaved", 1, { slug: "fix-x" }));
     expect(tabKeys()).toEqual([]);
+  });
+
+  it("of the main checkout are not touched by a close asked at a worktree that goes", async () => {
+    await start(null, ["a.txt"]);
+    shell.event(editor(), "dirty", { dirty: true, rev: 1 });
+    await shell.settle();
+    const main = editor().id;
+    await view("fix-x");
+    shell.event(editor(), "dirty", { dirty: true, rev: 1 });
+    await shell.settle();
+    const strip = shell.all("ui-tabs").find((n) => n.props.label === s.t("tabsLabel"));
+    if (!strip) throw new Error("no tab strip");
+    shell.event(strip, "close", { key: "a.txt" });
+    await shell.settle();
+    const dialog = () => shell.find("ui-dialog", (n) => n.props.title === s.t("closeTitle", { name: "a.txt" }));
+    expect(dialog().props.open).toBe(true);
+    gone.add("fix-x");
+    shell.event(shell.find("ui-tree", (n) => n.props.label === s.t("treeLabel")), "toggle", { key: "nowhere", expanded: true });
+    for (let i = 0; i < 4; i++) await shell.settle();
+    // The question was about the worktree's a.txt: it goes, and the main checkout's stays as it was.
+    expect(dialog().props.open).toBe(false);
+    expect(sent<{ name: string; node: string }>("command").filter((c) => c.name === "doc.close" && c.node === main)).toEqual([]);
+    expect(tabKeys()).toEqual(["a.txt"]);
+    expect(editor().props).toMatchObject({ doc: "a.txt" });
   });
 });
 

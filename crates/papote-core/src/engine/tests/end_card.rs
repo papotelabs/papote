@@ -11,12 +11,13 @@ use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::confirm::{ConfirmChoice, ConfirmSource};
 use crate::conversation::{ConversationState, TurnStatus};
 use crate::engine::EngineError;
-use crate::fakes::block_on;
+use crate::fakes::{Script, block_on};
 use crate::ids::{CardId, RunId};
+use crate::message::{MessageStatus, Role};
 use crate::plugin::confirm_ask::{CANCELLED, ConfirmAskAnswer, ConfirmAskParams};
 use crate::plugin::mcp::ToolOutcome;
 use crate::plugin::working_folder_end::EndPlan;
-use crate::provider::ToolSpec;
+use crate::provider::{ProviderEvent, ToolSpec};
 use serde_json::{Value, json};
 use std::future::poll_fn;
 use std::sync::{Arc, Mutex};
@@ -33,6 +34,13 @@ fn finishing(fails: bool) -> (World, Answers) {
 
 /// [`finishing`], the card also carrying `extra` params (`plans`).
 fn finishing_asking(fails: bool, extra: Value) -> (World, Answers) {
+    let (w, answers) = calling_finish(fails, extra);
+    w.provider.push_text("Ended.");
+    (w, answers)
+}
+
+/// [`finishing_asking`] without the agent's last answer: the caller scripts it.
+fn calling_finish(fails: bool, extra: Value) -> (World, Answers) {
     let w = with_folder();
     // So the first use of `finish` asks no gate card first.
     let never = ChoicePatch {
@@ -69,8 +77,19 @@ fn finishing_asking(fails: bool, extra: Value) -> (World, Answers) {
     }));
     w.provider
         .push_tool_call("toolu_9", "wt__finish", json!({}));
-    w.provider.push_text("Ended.");
     (w, answers)
+}
+
+/// Waits until `found` finds something in `w`, polling it.
+async fn until<T>(w: &World, found: impl Fn(&World) -> Option<T>) -> T {
+    poll_fn(|cx| match found(w) {
+        Some(t) => Poll::Ready(t),
+        None => {
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }
+    })
+    .await
 }
 
 fn pending_plugin_card(w: &World) -> Option<Card> {
@@ -85,14 +104,7 @@ fn pending_plugin_card(w: &World) -> Option<Card> {
 fn while_card_waits<T>(w: &World, act: impl FnOnce(&CardId) -> T) -> (RunId, T, ConversationState) {
     let run = block_on(w.engine.send(&w.conv, "Finish it.")).unwrap();
     let acting = async {
-        let card = poll_fn(|cx| match pending_plugin_card(w) {
-            Some(card) => Poll::Ready(card),
-            None => {
-                cx.waker().wake_by_ref();
-                Poll::Pending
-            }
-        })
-        .await;
+        let card = until(w, pending_plugin_card).await;
         let got = act(&card.id);
         (got, w.conversation().state)
     };
@@ -299,4 +311,101 @@ fn a_card_without_a_plan_for_the_action_or_not_pending_refuses_the_plan() {
         .unwrap();
     let r = block_on(w.engine.end_plan_through_card(&w.conv, "merge", &card.id));
     assert!(r.is_err(), "{r:?}");
+}
+
+#[test]
+fn a_card_with_plans_confirms_only_through_conversation_end_and_declines_through_card_answer() {
+    let (w, answers) = finishing_asking(false, json!({ "plans": { "merge": merge_plan() } }));
+    let (_, results, _) = while_card_waits(&w, |card| {
+        let answer = |choice, pick: Option<&str>| CardAnswer::Confirmation {
+            choice,
+            reason: None,
+            typed: None,
+            pick: pick.map(str::to_owned),
+            options: None,
+        };
+        let picked = block_on(
+            w.engine
+                .answer_card(card, &answer(ConfirmChoice::Confirm, Some("merge"))),
+        );
+        let marked = w.engine.permits().ends.is_empty();
+        let declined = block_on(
+            w.engine
+                .answer_card(card, &answer(ConfirmChoice::Decline, None)),
+        );
+        (picked, marked, declined)
+    });
+    let (picked, unmarked, declined) = results;
+    assert!(matches!(picked, Err(EngineError::Invalid(_))), "{picked:?}");
+    assert!(unmarked, "nothing marked to end");
+    assert_eq!(declined.unwrap(), None);
+    assert_eq!(answers.lock().unwrap().len(), 1, "only the decline");
+    assert_eq!(
+        serde_json::to_value(&answers.lock().unwrap()[0]).unwrap()["decision"],
+        "declined"
+    );
+    let conv = w.conversation();
+    assert_eq!(conv.state, ConversationState::YourTurn);
+    assert!(conv.working_folder.is_some());
+}
+
+/// The agent's answer after `finish` streams "Ok" and then hangs, until stopped.
+fn stopped_after_finish(fails: bool) -> World {
+    let (w, _) = calling_finish(fails, json!({}));
+    w.provider
+        .push(Script::Hang(vec![Ok(ProviderEvent::TextDelta(
+            "Ok".into(),
+        ))]));
+    let run = block_on(w.engine.send(&w.conv, "Finish it.")).unwrap();
+    let acting = async {
+        let card = until(&w, pending_plugin_card).await;
+        end_with(&w, &card.id, "merge", json!({})).unwrap();
+        // The final answer streams: the tool's result is saved.
+        until(&w, |w| {
+            w.messages()
+                .iter()
+                .any(|m| m.role == Role::Assistant && m.status == MessageStatus::Streaming)
+                .then_some(())
+        })
+        .await;
+        w.engine.stop(&w.conv).await
+    };
+    let (driven, stopped) = both(w.engine.drive(&run), acting);
+    driven.unwrap();
+    assert_eq!(stopped.unwrap(), Some(run));
+    w
+}
+
+#[test]
+fn a_turn_stopped_after_the_tool_removed_the_folder_clears_it() {
+    let w = stopped_after_finish(false);
+    let conv = w.conversation();
+    assert_eq!(
+        conv.state,
+        ConversationState::YourTurn,
+        "stopped, not ended"
+    );
+    assert_eq!(conv.working_folder, None);
+    assert!(w.engine.permits().ends.is_empty());
+
+    // The next turn makes a new folder: the session forgot the removed one.
+    w.plugins.answer_method(
+        "wt",
+        "worktree.create",
+        Ok(super::working_folder::made(".papote/work/a-2")),
+    );
+    w.provider.push_text("again");
+    w.send("More.");
+    assert_eq!(calls_of(&w, "worktree.create").len(), 2);
+}
+
+#[test]
+fn a_turn_stopped_after_the_tool_failed_keeps_the_folder() {
+    let w = stopped_after_finish(true);
+    let conv = w.conversation();
+    assert_eq!(
+        conv.working_folder.map(|f| f.path),
+        Some(".papote/work/a".into())
+    );
+    assert!(w.engine.permits().ends.is_empty());
 }

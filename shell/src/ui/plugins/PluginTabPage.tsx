@@ -8,7 +8,7 @@ import { withWorktree } from "../../plugins/navigate";
 import type { NavigateMessage } from "../../plugins/protocol";
 import { tabHref, type PluginQuery } from "../../state/pluginAddress";
 import type { PluginTab } from "../../state/plugins";
-import { currentSearch, navigate } from "../../state/router";
+import { currentAddress, currentSearch, navigate } from "../../state/router";
 import { Button, Glyph } from "../lib";
 import { createPluginReload } from "./pluginReload";
 import { RemoteView } from "./RemoteView";
@@ -20,8 +20,12 @@ export function PluginTabPage(props: { workspace: string; entry: PluginTab; path
    * `path` and `query` replace the tab's part (the shell's own parameters stay); `route` goes
    * anywhere in the app; `worktree` sets `wt` on where either leads, or on the tab as it stands.
    */
+  const tabAddress = (m: NavigateMessage) =>
+    m.path === undefined && m.query === undefined
+      ? currentAddress() + location.hash
+      : tabHref(props.workspace, props.entry.segment, m.path ?? props.path, m.query ?? props.query, currentSearch());
   const onNavigate = (m: NavigateMessage) => {
-    const to = m.route ?? tabHref(props.workspace, props.entry.segment, m.path ?? props.path, m.query ?? props.query, currentSearch());
+    const to = m.route ?? tabAddress(m);
     navigate(withWorktree(to, m), { replace: m.replace === true, dropWorktree: m.worktree === null });
   };
   return (

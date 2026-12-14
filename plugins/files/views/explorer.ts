@@ -251,37 +251,42 @@ export class Explorer {
     ]);
   }
 
-  /** Lists a folder into the tree (`""`: the workspace folder). */
-  private async listFolder(dir: string): Promise<void> {
+  /** Lists a folder (`""`: the root) into `tree`, the tree of the root the call names, shown or not by then. */
+  private async listFolder(dir: string, tree: FileTree): Promise<void> {
     const answer = await call<unknown>("tree.list", { path: dir });
     if (!isListing(answer)) throw new Error("the backend answered something else");
-    this.tree.setFolder(dir, answer.entries, answer.more ?? 0);
+    tree.setFolder(dir, answer.entries, answer.more ?? 0);
   }
+
+  /** Whether the tab shows another root than `tree`'s now: what was asked there draws nothing. */
+  private left = (tree: FileTree): boolean => tree !== this.tree;
 
   /** Opens or closes a folder, listing it the first time. */
   private async setFolderOpen(dir: string, open: boolean): Promise<void> {
-    this.tree.setOpen(dir, open);
-    if (open && !this.tree.listed(dir)) {
+    const tree = this.tree;
+    tree.setOpen(dir, open);
+    if (open && !tree.listed(dir)) {
       try {
-        await this.listFolder(dir);
+        await this.listFolder(dir, tree);
       } catch (error) {
-        this.tree.setOpen(dir, false);
-        this.draw(this.s.t("listFailed", { path: dir, reason: reason(error) }));
+        tree.setOpen(dir, false);
+        if (!this.left(tree)) this.draw(this.s.t("listFailed", { path: dir, reason: reason(error) }));
         return;
       }
     }
-    this.draw();
+    if (!this.left(tree)) this.draw();
   }
 
   /** Lists the workspace folder and shows it; a failure is said above the tree. */
   async load(): Promise<void> {
     this.loaded = true;
     this.decorations.refresh();
+    const tree = this.tree;
     try {
-      await this.listFolder("");
-      this.draw(this.tree.rows().length === 0 ? this.s.t("empty") : "");
+      await this.listFolder("", tree);
+      if (!this.left(tree)) this.draw(tree.rows().length === 0 ? this.s.t("empty") : "");
     } catch (error) {
-      this.draw(this.s.t("listFailed", { path: this.s.t("workspace"), reason: reason(error) }));
+      if (!this.left(tree)) this.draw(this.s.t("listFailed", { path: this.s.t("workspace"), reason: reason(error) }));
     }
   }
 
@@ -309,18 +314,20 @@ export class Explorer {
   /** Lists again the folders already listed among `dirs`, outermost first, and redraws. */
   private async refresh(dirs: readonly string[]): Promise<void> {
     const depth = (dir: string) => (dir === "" ? 0 : dir.split("/").length);
+    const tree = this.tree;
     for (const dir of [...new Set(dirs)].sort((a, b) => depth(a) - depth(b))) {
-      if (!this.tree.listed(dir)) continue;
+      if (!tree.listed(dir)) continue;
       // Gone from its parent's new listing (deleted or moved on disk): forgotten and closed.
-      if (!this.tree.inParent(dir)) {
-        this.tree.forget(dir);
-        this.tree.setOpen(dir, false);
+      if (!tree.inParent(dir)) {
+        tree.forget(dir);
+        tree.setOpen(dir, false);
         continue;
       }
       // A folder that cannot be listed again keeps its rows; the reason goes to the log.
-      await this.listFolder(dir).catch((error: unknown) => { console.warn(`files: could not list ${dir || "."} again: ${reason(error)}`); });
+      await this.listFolder(dir, tree).catch((error: unknown) => { console.warn(`files: could not list ${dir || "."} again: ${reason(error)}`); });
+      if (this.left(tree)) return;
     }
-    this.draw(this.tree.rows().length === 0 ? this.s.t("empty") : "");
+    this.draw(tree.rows().length === 0 ? this.s.t("empty") : "");
     this.decorations.refresh();
   }
 
@@ -335,27 +342,30 @@ export class Explorer {
     if (this.refreshing || !this.loaded) return;
     this.refreshing = true;
     const s = this.s;
+    const tree = this.tree;
     try {
-      for (const dir of this.tree.listedFolders()) {
-        if (!this.tree.inParent(dir)) {
-          this.tree.forget(dir);
-          this.tree.setOpen(dir, false);
+      for (const dir of tree.listedFolders()) {
+        if (!tree.inParent(dir)) {
+          tree.forget(dir);
+          tree.setOpen(dir, false);
           continue;
         }
         try {
-          await this.listFolder(dir);
+          await this.listFolder(dir, tree);
         } catch (error) {
+          if (this.left(tree)) return;
           if (dir === "") {
             this.refused(s.t("listFailed", { path: s.t("workspace"), reason: reason(error) }));
             return;
           }
           // Gone between its parent's listing and its own, or unreadable now: closed, asked again when opened.
-          this.tree.forget(dir);
-          this.tree.setOpen(dir, false);
+          tree.forget(dir);
+          tree.setOpen(dir, false);
         }
+        if (this.left(tree)) return;
       }
-      if (this.selected !== null && !this.tree.rows().some((r) => r.key === this.selected)) this.selected = null;
-      this.draw(this.tree.rows().length === 0 ? s.t("empty") : "");
+      if (this.selected !== null && !tree.rows().some((r) => r.key === this.selected)) this.selected = null;
+      this.draw(tree.rows().length === 0 ? s.t("empty") : "");
       announce(s.t("treeRefreshed"));
     } finally {
       this.refreshing = false;
@@ -366,11 +376,13 @@ export class Explorer {
   /** Opens the folders above `path` (and `path` itself when `open`), selects its row and scrolls to it. */
   async reveal(path: string, open = false): Promise<void> {
     const dirs = open ? [...ancestors(path), path] : ancestors(path);
+    const tree = this.tree;
     for (const dir of dirs) {
-      this.tree.setOpen(dir, true);
-      if (!this.tree.listed(dir)) await this.listFolder(dir).catch(() => undefined);
+      tree.setOpen(dir, true);
+      if (!tree.listed(dir)) await this.listFolder(dir, tree).catch(() => undefined);
+      if (this.left(tree)) return;
     }
-    const index = this.tree.indexOf(path);
+    const index = tree.indexOf(path);
     this.selected = index < 0 ? null : path;
     this.draw(undefined, (ui) => [
       setProp(ui.list, "selected", index < 0 ? [] : [path]),

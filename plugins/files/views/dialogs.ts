@@ -143,6 +143,13 @@ export class SaveDialog {
     return new Promise((resolve) => (this.answer = resolve));
   }
 
+  /** Closes the dialog when open, answering Cancel (the tab shows another root). */
+  cancel(): void {
+    if (this.answer === null) return;
+    send(setProp(this.node, "open", false));
+    this.settle("cancel");
+  }
+
   private settle(choice: SaveChoice): void {
     const answer = this.answer;
     this.answer = null;

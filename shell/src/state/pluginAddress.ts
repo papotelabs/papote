@@ -34,7 +34,7 @@ export function parseEndAction(value: string | null): string | null {
 
 /** `href` (an in-app address) with `?wt` set to `worktree`, or removed for null; the rest kept. */
 export function hrefWithWorktree(href: string, worktree: string | null): string {
-  const url = new URL(href, "http://papote.invalid");
+  const url = new URL(href, "https://papote.invalid");
   if (worktree === null) url.searchParams.delete("wt");
   else url.searchParams.set("wt", worktree);
   return `${url.pathname}${queryString(url.searchParams)}${url.hash}`;
@@ -106,7 +106,7 @@ export function tabHref(slug: string, segment: string, path: readonly string[], 
  * a handler's route leads to, as a view's `navigate` keeps them.
  */
 export function keepShellParams(route: string, search: string): string {
-  const url = new URL(route, "http://papote.invalid");
+  const url = new URL(route, "https://papote.invalid");
   for (const [key, value] of new URLSearchParams(search)) {
     if (SHELL_PARAMS.has(key) && !url.searchParams.has(key)) url.searchParams.set(key, value);
   }

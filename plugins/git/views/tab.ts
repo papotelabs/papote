@@ -32,7 +32,7 @@ onEnvironmentChange((env, changed) => {
   if (changed.includes("locale")) tab?.setLocale(env.locale);
   if (changed.includes("size")) tab?.setSize(env.size);
   // Another folder looked at (the branch chip's Worktrees, Back, an address): read it.
-  if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void tab?.load();
+  if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void tab?.switchFolder();
 });
 
 readOnNotices(() => tab);

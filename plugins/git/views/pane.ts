@@ -96,6 +96,15 @@ class ChangesPane {
     return this.changes?.state === "ok" ? this.changes.fingerprint : null;
   }
 
+  /** Another folder is looked at: drops the old folder's changes, so no control writes there, then reads the new one. */
+  async switchFolder(): Promise<void> {
+    this.asked += 1;
+    this.changes = null;
+    this.error = null;
+    this.render();
+    await this.load();
+  }
+
   async load(): Promise<void> {
     const seq = ++this.asked;
     this.reading += 1;
@@ -367,7 +376,7 @@ onContext((context) => {
 onEnvironmentChange((env, changed) => {
   if (changed.includes("locale")) pane?.setLocale(env.locale);
   // Another folder looked at: its changes, staged and committed there.
-  if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void pane?.load();
+  if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void pane?.switchFolder();
 });
 
 readOnNotices(() => pane);

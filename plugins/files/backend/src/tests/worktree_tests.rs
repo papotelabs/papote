@@ -26,7 +26,7 @@ fn workspace(name: &str) -> Ws {
             (".papote/work/fix/a.txt", b"worktree\n"),
         ],
     );
-    ws.server.plugin.workspace_host = Some(Ok(HOST.to_owned()));
+    ws.server.plugin.workspace_host = Some(HOST.to_owned());
     ws
 }
 
@@ -137,6 +137,28 @@ fn unsaved_edits_of_the_main_checkout_do_not_hold_the_worktrees_file() {
     assert_eq!(ws.file("a.txt"), "main\n");
 }
 
+#[test]
+fn a_worktree_file_dirty_in_its_editor_is_held_when_named_from_the_workspace_folder() {
+    let mut ws = workspace("wt-dirty-id");
+    ws.handler("wt.sfix.editor.dirty", json!({ "path": "a.txt", "dirty": true })).unwrap();
+    let held = ws.ok_json("edit", json!({ "path": ".papote/work/fix/a.txt", "old": "worktree", "new": "agent" }));
+    assert_eq!(held["pending"], true, "{held}");
+    assert_eq!(ws.file(".papote/work/fix/a.txt"), "worktree\n");
+    // The proposal is the worktree editor's, under its own path, and the view is told so.
+    let listed = ws.handler("wt.sfix.editor.proposals", json!({ "path": "a.txt" })).unwrap();
+    assert_eq!(listed["proposals"].as_array().map(Vec::len), Some(1), "{listed}");
+    let notes = ws.notes();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n["params"]["data"] == json!({ "path": "a.txt", "folder": ".papote/work/fix" })),
+        "{notes:?}"
+    );
+    // The workspace folder's own a.txt is another file.
+    let (text, err) = ws.call_in(HOST, "edit", json!({ "path": "a.txt", "old": "main", "new": "agent" }), NoRg::default());
+    assert!(!err && !text.contains("pending"), "{text}");
+}
+
 /// `rg` failing on the probe's missing name, as on Windows.
 struct ProbeRg;
 
@@ -157,7 +179,7 @@ fn the_workspace_host_path_is_learnt_from_rg() {
     ws.server.plugin.workspace_host = None;
     let (text, err) = ws.call_in(WORKTREE, "read", json!({ "path": "a.txt" }), ProbeRg);
     assert!(!err && text.contains("worktree"), "{text}");
-    assert_eq!(ws.server.plugin.workspace_host, Some(Ok("C:/work/dev".to_owned())));
+    assert_eq!(ws.server.plugin.workspace_host, Some("C:/work/dev".to_owned()));
 }
 
 #[test]
@@ -169,6 +191,10 @@ fn without_rg_a_worktree_is_refused_and_the_workspace_folder_still_works() {
     let (text, err) = ws.call_in(HOST, "read", json!({ "path": "a.txt" }), NoRg::default());
     assert!(!err && text.contains("main"), "{text}");
     assert_eq!(ws.file(".papote/work/fix/a.txt"), "worktree\n");
+    assert_eq!(ws.server.plugin.workspace_host, None);
+    // rg works again: the next call learns the path, rather than repeating the first failure.
+    let (text, err) = ws.call_in(WORKTREE, "read", json!({ "path": "a.txt" }), ProbeRg);
+    assert!(!err && text.contains("worktree"), "{text}");
 }
 
 #[test]

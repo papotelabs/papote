@@ -16,6 +16,7 @@ export function pluginOf(plugins: Record<string, PluginView | null> | undefined,
  * worktree alone; a `path` or `query` is a tab's alone and is ignored here.
  */
 export function goToRoute(m: NavigateMessage): void {
-  const move = routeMove(m, currentAddress());
+  // A move of `wt` alone keeps the fragment (a message's anchor) too.
+  const move = routeMove(m, currentAddress() + location.hash);
   if (move) navigate(move.to, { replace: move.replace, dropWorktree: m.worktree === null });
 }

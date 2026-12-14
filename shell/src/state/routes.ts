@@ -243,7 +243,7 @@ export function keepConversation(route: string, search: string, pathname: string
 function keepOpenConversation(route: string, search: string): string {
   const c = new URLSearchParams(search).get("c");
   if (!c) return route;
-  const url = new URL(route, "http://papote.invalid");
+  const url = new URL(route, "https://papote.invalid");
   if (url.searchParams.has("c")) return route;
   url.searchParams.set("c", c);
   return `${url.pathname}${url.search.replaceAll("+", "%20")}${url.hash}`;

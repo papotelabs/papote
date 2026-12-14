@@ -74,12 +74,13 @@ pub fn is_slug(slug: &str) -> bool {
         && !slug.ends_with('-')
 }
 
-/// The handler prefix of the editor of a worktree's file: `wt.<slug>.` with each `-` written
+/// The handler prefix of the editor of a worktree's file: `wt.s<slug>.` with each `-` written
 /// `_`, since a handler name holds no `-` (the editor widget calls `<source>.open` with the
-/// path only, so its source carries the root). A slug never holds `_`.
-pub const EDITOR_PREFIX: &str = "wt.";
+/// path only, so its source carries the root). A slug never holds `_`; the `s` is there because
+/// each segment of a source starts with a letter, and a slug may start with a digit.
+pub const EDITOR_PREFIX: &str = "wt.s";
 
-/// A view handler's name and the worktree it names: `wt.<slug>.<name>` is `<name>` in the
+/// A view handler's name and the worktree it names: `wt.s<slug>.<name>` is `<name>` in the
 /// worktree `<slug>`, any other name is itself with none.
 pub fn split_worktree(method: &str) -> (&str, Option<String>) {
     let Some(rest) = method.strip_prefix(EDITOR_PREFIX) else {

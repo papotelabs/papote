@@ -56,11 +56,11 @@ fn the_tree_and_the_info_are_the_worktrees() {
 #[test]
 fn the_editor_reads_and_saves_in_the_worktree_through_its_source() {
     let mut ws = workspace("vwt-save");
-    let opened = ws.handler("wt.fix_x.editor.open", json!({ "path": "a.txt" })).unwrap();
+    let opened = ws.handler("wt.sfix_x.editor.open", json!({ "path": "a.txt" })).unwrap();
     assert_eq!(opened["text"], "worktree\n", "{opened}");
     let base = opened["version"].as_str().unwrap().to_owned();
     ws.handler(
-        "wt.fix_x.editor.save",
+        "wt.sfix_x.editor.save",
         json!({ "path": "a.txt", "base": base, "rev": 1, "changes": [{ "from": 0, "to": 8, "insert": "saved" }] }),
     )
     .unwrap();
@@ -107,7 +107,7 @@ fn unsaved_edits_at_the_worktree_hold_the_agents_edit_of_that_file_only() {
     assert!(main.get("pending").is_none(), "{main}");
     assert_eq!(ws.file("a.txt"), "agent\n");
     // The agent in the worktree is held, and the view at the worktree is shown the proposal.
-    ws.server.plugin.workspace_host = Some(Ok("C:/w".to_owned()));
+    ws.server.plugin.workspace_host = Some("C:/w".to_owned());
     let args = json!({ "path": "a.txt", "old": "worktree", "new": "agent" });
     let (text, err) = ws.call_in("C:\\w\\.papote\\work\\fix-x", "edit", args, NoRg::default());
     assert!(!err && text.contains("pending"), "{text}");
@@ -130,7 +130,7 @@ fn a_gone_or_hostile_slug_answers_worktree_gone() {
         let why = ws.handler("tree.list", json!({ "path": "", "folder": slug })).unwrap_err();
         assert!(why.starts_with("worktree-gone"), "{slug}: {why}");
     }
-    let why = ws.handler("wt.ended.editor.open", json!({ "path": "a.txt" })).unwrap_err();
+    let why = ws.handler("wt.sended.editor.open", json!({ "path": "a.txt" })).unwrap_err();
     assert!(why.starts_with("worktree-gone"), "{why}");
     // A worktree deleted while viewed.
     std::fs::remove_dir_all(ws.path(".papote/work/fix-x")).unwrap();
@@ -150,7 +150,8 @@ fn a_worktree_folder_through_a_link_is_gone() {
 
 #[test]
 fn the_editor_source_names_its_worktree() {
-    assert_eq!(split_worktree("wt.fix_x.editor.open"), ("editor.open", Some("fix-x".to_owned())));
+    assert_eq!(split_worktree("wt.sfix_x.editor.open"), ("editor.open", Some("fix-x".to_owned())));
+    assert_eq!(split_worktree("wt.s123_fix.editor.open"), ("editor.open", Some("123-fix".to_owned())));
     assert_eq!(split_worktree("editor.open"), ("editor.open", None));
     assert_eq!(split_worktree("wt.editor"), ("wt.editor", None));
     assert_eq!(split_worktree("wt..open"), ("wt..open", None));

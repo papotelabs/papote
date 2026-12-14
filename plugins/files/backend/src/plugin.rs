@@ -76,9 +76,9 @@ pub struct Files {
     undos: Undos,
     /// The unsaved texts and contributors the editor's extensions keep between calls.
     extensions: Extensions,
-    /// The workspace folder's host path, or why it could not be learnt: asked of `rg` once per
-    /// start, at the first tool call that names a working folder ([`root`]).
-    pub workspace_host: Option<Result<String, String>>,
+    /// The workspace folder's host path once learnt: asked of `rg` at the first tool call that
+    /// names a working folder ([`root`]), and again at each later one while that fails.
+    pub workspace_host: Option<String>,
 }
 
 impl Files {
@@ -269,7 +269,7 @@ impl Files {
                 self.files.drop_list();
                 self.links_dirty = true;
                 // The Files tab closes the file's tab, lists its folder again and offers Undo.
-                out.event("trashed", notice(&ws, json!({ "path": answer["path"], "dir": false, "token": token })));
+                out.event("trashed", notice(&ws.folder, json!({ "path": answer["path"], "dir": false, "token": token })));
                 Ok(answer.to_string())
             }
             other => Err(format!("Unknown tool {other}.")),
@@ -277,39 +277,40 @@ impl Files {
     }
 
     /// The root of a tool call whose working folder is `meta` (a host path), learning the
-    /// workspace folder's host path from `rg` the first time a call names one ([`root`]).
+    /// workspace folder's host path from `rg` the first time a call names one ([`root`]). Only a
+    /// path learnt is kept: a failed probe (rg missing or slow) is tried again at the next call.
     fn root_of(&mut self, meta: Option<&str>) -> Result<Workspace, String> {
         if meta.is_none_or(|m| m.trim().is_empty()) {
             return Ok(self.ws.clone());
         }
-        let ws = &self.ws;
-        let programs = self.programs.as_mut();
-        let host = self.workspace_host.get_or_insert_with(|| {
-            let learnt = workspace_host_path(ws, programs);
-            if let Err(why) = &learnt {
-                eprintln!("files: the workspace folder's host path is unknown: {why}");
+        if self.workspace_host.is_none() {
+            match workspace_host_path(&self.ws, self.programs.as_mut()) {
+                Ok(host) => self.workspace_host = Some(host),
+                Err(why) => {
+                    eprintln!("files: the workspace folder's host path is unknown: {why}");
+                    return root::working_root(&self.ws, Err(&why), meta);
+                }
             }
-            learnt
-        });
-        root::working_root(ws, host.as_deref().map_err(String::as_str), meta)
+        }
+        let host = self.workspace_host.as_deref().ok_or("unknown");
+        root::working_root(&self.ws, host, meta)
     }
 
     /// `edit` or `write` in the root `ws`: a file the Files tab has unsaved edits in is not
     /// written but held as a proposal (decision 13), and the view is told to show it; a file
     /// written is told to the view as `disk`, so an open editor brings the change in without
-    /// waiting for its next look.
+    /// waiting for its next look. The file is dirty whichever root the tab shows it from (a
+    /// worktree's, or the workspace folder's `.papote/work/<slug>/…`): the proposal goes to that one.
     fn write_tool(&mut self, ws: &Workspace, name: &str, args: &Args, out: &mut Outbox) -> Result<Value, String> {
         let (proposals, bases) = (&mut self.proposals, &self.bases);
-        let mut event: Option<(&str, String)> = None;
+        let mut event: Option<(&str, String, String)> = None;
         let mut decide = |p: Planned| {
-            let rel = p.rel.clone();
-            let (kind, answer) = if proposals.is_dirty(&ws.folder, &rel) {
-                ("proposal", proposals.hold(&ws.folder, p, bases))
-            } else {
-                ("disk", p.commit())
+            let (kind, (folder, path), answer) = match proposals.dirty_in(&ws.folder, &p.rel) {
+                Some(at) => ("proposal", at.clone(), proposals.hold((&at.0, &at.1), p, bases)),
+                None => ("disk", (ws.folder.clone(), p.rel.clone()), p.commit()),
             };
             if answer.is_ok() {
-                event = Some((kind, rel));
+                event = Some((kind, folder, path));
             }
             answer
         };
@@ -318,8 +319,8 @@ impl Files {
         } else {
             edit::write(ws, &self.limits, args, &mut decide)
         };
-        if let Some((kind, path)) = event {
-            out.event(kind, notice(ws, json!({ "path": path })));
+        if let Some((kind, folder, path)) = event {
+            out.event(kind, notice(&folder, json!({ "path": path })));
         }
         answer
     }
@@ -345,11 +346,12 @@ fn take_folder(params: &Value, named: Option<String>) -> Result<(Cow<'_, Value>,
     Ok((Cow::Owned(rest), named.or(slug)))
 }
 
-/// A notice to the view about a file of the root `ws`: with the root's `folder` when it is
-/// not the workspace folder, so that a view acts on it only while it shows that root.
-fn notice(ws: &Workspace, mut data: Value) -> Value {
-    if !ws.folder.is_empty() {
-        data["folder"] = json!(ws.folder);
+/// A notice to the view about a file of the root `folder` ([`Workspace::folder`]): with that
+/// `folder` when it is not the workspace folder, so that a view acts on it only while it shows
+/// that root.
+fn notice(folder: &str, mut data: Value) -> Value {
+    if !folder.is_empty() {
+        data["folder"] = json!(folder);
     }
     data
 }

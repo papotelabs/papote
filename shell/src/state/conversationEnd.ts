@@ -39,11 +39,19 @@ export function endActionsOf(conversation: Pick<Conversation, "workingFolder">, 
 
 /** The end actions of `conversation()`, from its workspace's plugins (subscribed only when it has a folder). */
 export function useEndActions(conversation: Accessor<Pick<Conversation, "workingFolder" | "workspace">>): Accessor<EndAction[]> {
+  return useEndActionState(conversation).actions;
+}
+
+/** The end actions of `conversation()`, and whether they are known: false while its workspace's plugins are still loading. */
+export function useEndActionState(conversation: Accessor<Pick<Conversation, "workingFolder" | "workspace">>): { actions: Accessor<EndAction[]>; ready: Accessor<boolean> } {
   const plugins = usePlugins(() => {
     const c = conversation();
     return c.workingFolder === undefined ? null : c.workspace;
   });
-  return () => endActionsOf(conversation(), plugins().data);
+  return {
+    actions: () => endActionsOf(conversation(), plugins().data),
+    ready: () => conversation().workingFolder === undefined || plugins().data !== undefined,
+  };
 }
 
 type ConfirmationCard = Extract<Card, { kind: "confirmation" }>;

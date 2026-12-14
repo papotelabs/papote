@@ -12,7 +12,8 @@
 //! the core does not call it: it answers the card `{ confirmed, choice, options }`, the
 //! waiting tool does the action itself in the same call, and the conversation ends, its saved
 //! folder cleared, when the turn that made the call completes with that call's result not an
-//! error, as `papote.close` ends it.
+//! error, as `papote.close` ends it. When the person stops that turn instead, a folder the call
+//! removed (its result not an error) is still cleared; the conversation stays open.
 
 use super::drive::Run;
 use super::plugin_confirm::{NO_LONGER_WAITS, is_plugin_confirm};
@@ -21,7 +22,7 @@ use crate::card::{Card, CardBody, CardStatus};
 use crate::confirm::{ConfirmDecision, ConfirmationOutcome};
 use crate::conversation::{Conversation, ConversationState, WorkingFolder};
 use crate::ids::{CardId, ConversationId, RunId, ToolCallId, WorkspaceSlug};
-use crate::message::{Block, Role};
+use crate::message::{Block, Message, Role};
 use crate::plugin::names::PluginId;
 use crate::plugin::working_folder::{Filler, check_path};
 use crate::plugin::working_folder_end::{
@@ -226,13 +227,27 @@ impl Engine {
     /// saved folder is cleared from `run` and forgotten for the session, as an `end` that
     /// removed it: the plugin's tool did the end action.
     pub(super) fn ends_through_card(&self, run: &mut Run) -> bool {
-        let Some(mark) = self.permits().ends.remove(&run.conv.id) else {
+        self.settle_end_mark(&mut run.conv, &run.turn.id, &run.history)
+    }
+
+    /// Takes the end mark of `conv`, if any, for the turn `turn` ending with `messages` saved:
+    /// whether the call whose card was answered returned a result that is not an error. When it
+    /// did, the plugin removed the folder: it is cleared from `conv` and forgotten for the
+    /// session. A stopped turn calls it too, so the next turn does not reuse a folder the
+    /// plugin removed before the stop; a failed call keeps the folder.
+    pub(super) fn settle_end_mark(
+        &self,
+        conv: &mut Conversation,
+        turn: &RunId,
+        messages: &[Message],
+    ) -> bool {
+        let Some(mark) = self.permits().ends.remove(&conv.id) else {
             return false;
         };
-        let ends = mark.turn == run.turn.id && call_succeeded(run, &mark.call);
+        let ends = mark.turn == *turn && call_succeeded(messages, turn, &mark.call);
         if ends {
-            run.conv.working_folder = None;
-            self.forget_folder(&run.conv.id);
+            conv.working_folder = None;
+            self.forget_folder(&conv.id);
         }
         ends
     }
@@ -284,11 +299,12 @@ fn stored_plan<'c>(card: &'c Card, action: &str) -> Result<&'c EndPlan, EngineEr
         })
 }
 
-/// Whether the turn `run` drives got a result for its tool call `call` that is not an error.
-fn call_succeeded(run: &Run, call: &ToolCallId) -> bool {
-    run.history
+/// Whether `messages` hold a result of the turn `turn` for its tool call `call` that is not an
+/// error.
+fn call_succeeded(messages: &[Message], turn: &RunId, call: &ToolCallId) -> bool {
+    messages
         .iter()
-        .filter(|m| m.turn_id == run.turn.id && m.role == Role::Tool)
+        .filter(|m| m.turn_id == *turn && m.role == Role::Tool)
         .flat_map(|m| &m.blocks)
         .any(|b| {
             matches!(b, Block::ToolResult { tool_call_id, is_error: false, .. } if tool_call_id == call)

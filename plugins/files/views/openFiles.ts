@@ -44,6 +44,8 @@ export class OpenFiles {
   private closing: Promise<void> = Promise.resolve();
   /** The tabs of the roots not shown, by root key (root.ts). */
   private readonly otherRoots = new Map<string, TabsKept>();
+  /** Counts the roots shown: a close started at another root stops after its next wait. */
+  private root = 0;
 
   constructor(hooks: OpenFilesHooks) {
     this.hooks = hooks;
@@ -71,8 +73,13 @@ export class OpenFiles {
     this.strip.sync();
   }
 
-  /** The tab shows the root `to` instead of `from` (root keys, root.ts): the strip shows its tabs, as they were. */
+  /**
+   * The tab shows the root `to` instead of `from` (root keys, root.ts): the strip shows its tabs,
+   * as they were. A close in progress stops: its dialog is cancelled, and it changes nothing of `to`.
+   */
   showRoot(from: string, to: string): void {
+    this.root += 1;
+    this.hooks.dialog.cancel();
     this.otherRoots.set(from, this.tabs.keep());
     this.tabs.restore(this.otherRoots.get(to));
     this.otherRoots.delete(to);
@@ -134,10 +141,13 @@ export class OpenFiles {
   }
 
   private async closeNow(paths: readonly string[], keep?: string): Promise<void> {
+    const root = this.root;
     const before = this.tabs.current;
     const going = paths.filter((p) => this.tabs.has(p));
     for (const path of going) {
-      if (this.hooks.pane.dirty.has(path) && !(await this.settle(path))) {
+      if (this.hooks.pane.dirty.has(path) && !(await this.settle(path, root))) {
+        // Another root is shown now: its tabs are not these.
+        if (this.root !== root) return;
         // Cancelled, or the save was refused: back to the file shown before, when it stays open.
         if (before !== null && before !== this.tabs.current && this.tabs.has(before)) await this.hooks.show(before, true);
         return;
@@ -154,16 +164,19 @@ export class OpenFiles {
     if (this.tabs.current !== shownNow) await this.hooks.show(this.tabs.current, true);
   }
 
-  /** Shows `path`, asks about its unsaved edits, and saves or drops them; false to stop closing. */
-  private async settle(path: string): Promise<boolean> {
+  /**
+   * Shows `path`, asks about its unsaved edits, and saves or drops them; false to stop closing,
+   * as when the tab shows another root than `root` after a wait.
+   */
+  private async settle(path: string, root: number): Promise<boolean> {
     if (path !== this.tabs.current) await this.hooks.show(path, true);
-    if (this.tabs.current !== path) return false;
+    if (this.root !== root || this.tabs.current !== path) return false;
     const choice = await this.hooks.dialog.ask(nameOf(path));
-    if (choice === "cancel") return false;
+    if (this.root !== root || choice === "cancel") return false;
     if (choice === "discard") {
       this.hooks.pane.discard();
       return true;
     }
-    return this.hooks.pane.saveNow();
+    return (await this.hooks.pane.saveNow()) && this.root === root;
   }
 }

@@ -177,6 +177,13 @@ export class ConflictSection {
     this.host = host;
   }
 
+  /** Forgets the conflict shown and refuses the answers still on their way: the folder it came from is left. */
+  reset(): void {
+    this.loads += 1;
+    this.saves += 1;
+    this.data = null;
+  }
+
   async load(path: string): Promise<void> {
     const load = ++this.loads;
     this.data = null;

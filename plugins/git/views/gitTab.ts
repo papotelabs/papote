@@ -81,6 +81,17 @@ export class GitTab {
     return this.changes?.state === "ok" ? this.changes.fingerprint : null;
   }
 
+  /** Another folder is looked at: drops what the old one showed (its conflict chooser acts on the folder looked at), then reads the new one. */
+  async switchFolder(): Promise<void> {
+    this.asked += 1;
+    this.changes = null;
+    this.loadError = null;
+    this.file = null;
+    this.conflict.reset();
+    this.render();
+    await this.load();
+  }
+
   /** Reads the repository's changes, then the file the address names, then draws. */
   async load(): Promise<void> {
     const seq = ++this.asked;

@@ -10,8 +10,9 @@
 //!   answered or declined and the plugin is told; a **Confirm** of a card with `typeToConfirm`
 //!   must carry that text typed, else `-32602` and the card stays pending; a **Confirm** of a
 //!   card with `choices` must `pick` one it lists, optionally with a dialog's `options`, both
-//!   handed to the plugin. `conversation.end` with the card answers it the same way
-//!   (`engine/end.rs`).
+//!   handed to the plugin. A card with `plans` (an end card) is confirmed only through
+//!   `conversation.end` with the card (`engine/end.rs`), which checks the stored plan and
+//!   marks the end; its Decline still comes here.
 //! - **The call ends first** (the plugin answered its call, or its process died): the card
 //!   expires and the plugin, if it still waits, is answered `declined` / [`STOPPED`]
 //!   ([`Engine::close_plugin_confirms`]).
@@ -148,13 +149,24 @@ impl Engine {
         };
         let _answering = self.answering(card)?;
         let card = self.card(card).await?;
-        let (wanted, choices) = match &card.body {
-            CardBody::Confirmation(data) => (data.type_to_confirm.clone(), data.choices.clone()),
+        let (wanted, choices, ends) = match &card.body {
+            CardBody::Confirmation(data) => (
+                data.type_to_confirm.clone(),
+                data.choices.clone(),
+                data.plans.is_some(),
+            ),
             _ => return Err(EngineError::Invalid("not a confirmation card".into())),
         };
         if card.status != Some(CardStatus::Pending) {
             return Err(EngineError::Conflict(
                 "this card was already answered".into(),
+            ));
+        }
+        // An end card's choices end the conversation: only `conversation.end` with the card
+        // checks them against the stored plans and marks the end. Decline still comes here.
+        if ends && *choice == ConfirmChoice::Confirm {
+            return Err(EngineError::Invalid(
+                "this card ends the conversation: confirm it with conversation.end".into(),
             ));
         }
         if *choice == ConfirmChoice::AlwaysAllow {

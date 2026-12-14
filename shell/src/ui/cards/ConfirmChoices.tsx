@@ -9,7 +9,7 @@ import type { CardAnswer } from "@bindings/CardAnswer";
 import type { PluginChoice } from "@bindings/PluginChoice";
 import { For } from "solid-js";
 import { useConversation } from "../../state/client";
-import { endActionOfChoice, openEnd, useEndActions } from "../../state/conversationEnd";
+import { endActionOfChoice, openEnd, useEndActionState } from "../../state/conversationEnd";
 import { et } from "../../state/endStrings";
 import { Button } from "../lib";
 
@@ -29,9 +29,11 @@ export function pickedText(card: ConfirmationRecord, pick: string): string {
 export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean; send: (answer: CardAnswer) => void }) {
   const snapshot = useConversation(() => props.card.conversationId);
   const header = () => snapshot().data?.conversation;
-  const ends = useEndActions(() => header() ?? { workspace: null });
+  const ends = useEndActionState(() => header() ?? { workspace: null });
+  // A plugin's choice may be an end action: until the conversation and its plugins are known, it is not answered.
+  const undecided = () => props.card.data.source === "plugin" && (header() === undefined || !ends.ready());
   const press = (choice: PluginChoice) => {
-    const action = endActionOfChoice(props.card, choice.id, header()?.workingFolder?.plugin, ends());
+    const action = endActionOfChoice(props.card, choice.id, header()?.workingFolder?.plugin, ends.actions());
     if (action !== undefined) openEnd({ conversation: props.card.conversationId, action, card: props.card.id });
     else props.send({ kind: "confirmation", choice: "confirm", pick: choice.id });
   };
@@ -42,7 +44,7 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
           tone={choice.danger === true ? "danger" : i() === 0 ? "primary" : undefined}
           emphasis={choice.danger === true ? "low" : undefined}
           icon={choice.icon}
-          disabled={props.busy}
+          disabled={props.busy || undecided()}
           data-action="choice"
           data-choice={choice.id}
           onPress={() => { press(choice); }}

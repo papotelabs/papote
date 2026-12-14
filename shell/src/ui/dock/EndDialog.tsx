@@ -229,7 +229,7 @@ export function EndKey() {
 
 /** The address without `?end`, in place: the key only opens the dialog. */
 function dropKey(): void {
-  const url = new URL(currentAddress(), "http://papote.invalid");
+  const url = new URL(currentAddress(), "https://papote.invalid");
   url.searchParams.delete("end");
   navigate(`${url.pathname}${url.search}${location.hash}`, { replace: true });
 }

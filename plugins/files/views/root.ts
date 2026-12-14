@@ -6,7 +6,7 @@
 // - `call` adds `folder: <slug>` to each handler call, so the backend roots it there (an answer
 //   starting with `worktree-gone` says the worktree is not there any more: `isGone`);
 // - the editor calls its handlers itself with the path only, so its `source` carries the root
-//   (`wt.<slug with _ for ->.editor`) and its `doc` too, so that the shell keeps the unsaved buffers
+//   (`wt.s<slug with _ for ->.editor`) and its `doc` too, so that the shell keeps the unsaved buffers
 //   of each root apart;
 // - Papote's watches name paths from the workspace folder: `watchPath` prefixes them, `fromWatch`
 //   takes the prefix off what a watch reports.
@@ -74,9 +74,12 @@ export function isGone(error: unknown): boolean {
   return reason(error).includes(WORKTREE_GONE);
 }
 
-/** The editor's handler prefix at the root `of`: a handler name holds no `-`, and a slug no `_`. */
+/**
+ * The editor's handler prefix at the root `of`, `wt.s<slug>.editor`: a handler name holds no `-`
+ * (a slug no `_`), and each segment of a source starts with a letter (a slug may start with a digit).
+ */
 export function editorSource(of: string | null = slug): string {
-  return of === null ? EDITOR_SOURCE : `wt.${of.replaceAll("-", "_")}.${EDITOR_SOURCE}`;
+  return of === null ? EDITOR_SOURCE : `wt.s${of.replaceAll("-", "_")}.${EDITOR_SOURCE}`;
 }
 
 /** The editor's document id of `path` at the root `of`: the path itself in the main checkout. */
@@ -93,7 +96,8 @@ export function watchPath(path: string): string {
 /** A path a watch reported, back to the root shown: `.` for the root itself; null for one outside it. */
 export function fromWatch(path: string): string | null {
   if (slug === null) return path;
-  const p = path.replaceAll("\\", "/").replace(/\/+$/, "");
+  let p = path.replaceAll("\\", "/");
+  while (p.endsWith("/")) p = p.slice(0, -1);
   const folder = rootFolder();
   if (p === folder) return ".";
   return p.startsWith(`${folder}/`) ? p.slice(folder.length + 1) : null;
