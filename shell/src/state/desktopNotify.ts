@@ -11,15 +11,17 @@
 // notification's own `onclick` says it. In the app the plugin's desktop side sends no click back
 // (2.4.0), so the notification is shown by the app's own command, `notify_clickable`
 // (crates/papote-app/src/notify_click.rs), which on a click sends `papote://notification-click`
-// with the notification's tag and waits for the page's `notification_click_ack` before it brings
-// the window to the front (1.5 s at most): the last `CLICKS_KEPT` tags are kept here with what their
-// click does, and the event is heard from the first check, so a click on one shown before a reload
-// is heard too. Any click, its tag known or not, is first told to `DesktopDeps.clicked`, then
-// acknowledged, then its entry opens: the conversation open until then is held before the window
-// comes to the front, so it is not seen on the way (notifications.ts). An app built before the ack
-// refuses it and has focused already. An app built before `notify_clickable` refuses that too, and
-// a page that could not hear the clicks does not ask for it: the notification is then the plugin's,
-// and its click does nothing (the entry is in the bell).
+// with the notification's tag and the click's number, and waits for the page's
+// `notification_click_ack` of that number before it brings the window to the front (1.5 s at
+// most; the late ack of an older click does not focus for a newer one): the last `CLICKS_KEPT`
+// tags are kept here with what their click does, and the event is heard from the first check, so
+// a click on one shown before a reload is heard too. Any click, its tag known or not, is first
+// told to `DesktopDeps.clicked`, then acknowledged, then its entry opens: the conversation open
+// until then is held before the window comes to the front, so it is not seen on the way
+// (notifications.ts). An app built before the ack refuses it and has focused already. An app
+// built before `notify_clickable` refuses that too, and a page that could not hear the clicks does
+// not ask for it: the notification is then the plugin's, and its click does nothing (the entry is
+// in the bell).
 
 import type { NotificationClick } from "@bindings/NotificationClick";
 import { createSignal } from "solid-js";
@@ -95,7 +97,7 @@ function fromRequest(answer: unknown): DesktopPermission {
 }
 
 function isClick(payload: unknown): payload is NotificationClick {
-  return isRecord(payload) && typeof payload.tag === "string";
+  return isRecord(payload) && typeof payload.tag === "string" && typeof payload.click === "number";
 }
 
 export function createDesktopNotify(deps: DesktopDeps) {
@@ -117,14 +119,14 @@ export function createDesktopNotify(deps: DesktopDeps) {
 
   /**
    * The app says a notification was clicked: told to `deps.clicked` (the hold is recorded), then
-   * acknowledged, so the app brings the window to the front only now, then its entry's click, once.
-   * An unknown tag (one of the oldest, or shown before a reload) opens nothing. An ack refused is an
-   * app built before it, which has focused the window by itself.
+   * acknowledged with its number, so the app brings the window to the front only now, then its
+   * entry's click, once. An unknown tag (one of the oldest, or shown before a reload) opens nothing.
+   * An ack refused is an app built before it, which has focused the window by itself.
    */
   const clicked = (bridge: TauriBridge, payload: unknown): void => {
     if (!isClick(payload)) return;
     deps.clicked();
-    bridge.invoke(NOTIFICATION_CLICK_ACK).catch(() => undefined);
+    bridge.invoke(NOTIFICATION_CLICK_ACK, { click: payload.click }).catch(() => undefined);
     const onClick = clicks.get(payload.tag);
     if (onClick === undefined) return;
     clicks.delete(payload.tag);

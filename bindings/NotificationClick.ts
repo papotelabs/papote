@@ -7,4 +7,9 @@ export type NotificationClick = {
 /**
  * The `tag` `notify_clickable` was given for it.
  */
-tag: string, };
+tag: string, 
+/**
+ * The click's number, which the shell gives back to `notification_click_ack`. 0 only from
+ * an app that keeps no pending click, which then focused at once.
+ */
+click: number, };

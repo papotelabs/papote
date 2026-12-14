@@ -90,22 +90,25 @@ describe("desktop notifications in the app", () => {
     expect(heard.map((l) => l.event)).toEqual([NOTIFICATION_CLICK_EVENT]);
   });
 
-  it("tells every click first, acknowledges it, then calls the clicked notification's onClick, once; a tag it does not know opens nothing", async () => {
+  it("tells every click first, acknowledges it with its number, then calls the clicked notification's onClick, once; a tag it does not know opens nothing", async () => {
     const { deps, emit, sent, order } = appDeps(GRANTED);
     const d = createDesktopNotify(deps);
     await d.check();
     for (const tag of ["n_1", "n_2"]) d.show({ ...note, tag, onClick: () => { order.push(tag); } });
     await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(2); });
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2", click: 1 });
     expect(order.splice(0)).toEqual(["clicked", "ack", "n_2"]);
-    expect(sent(ACK)[0]?.args).toBeUndefined();
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_9" });
+    expect(sent(ACK)[0]?.args).toEqual({ click: 1 });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2", click: 2 });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_9", click: 3 });
     expect(order.splice(0)).toEqual(["clicked", "ack", "clicked", "ack"]);
+    expect(sent(ACK).map((c) => c.args)).toEqual([{ click: 1 }, { click: 2 }, { click: 3 }]);
     emit(NOTIFICATION_CLICK_EVENT, "n_1");
-    emit(NOTIFICATION_CLICK_EVENT, { tag: 1 });
-    expect(order).toEqual([]);
+    emit(NOTIFICATION_CLICK_EVENT, { tag: 1, click: 4 });
+    // Without its number the click could not be acknowledged: not one the app sends.
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
+    expect(order).toEqual([]);
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1", click: 5 });
     expect(order).toEqual(["clicked", "ack", "n_1"]);
   });
 
@@ -115,7 +118,7 @@ describe("desktop notifications in the app", () => {
     await d.check();
     d.show({ ...note, onClick: () => { order.push("open"); } });
     await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(1); });
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1", click: 1 });
     expect(order).toEqual(["clicked", "ack", "open"]);
   });
 
@@ -133,9 +136,9 @@ describe("desktop notifications in the app", () => {
     expect(d.show({ ...note, tag: "n_2", onClick })).toBe(true);
     await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(1); });
     expect(sent(NOTIFY)).toHaveLength(1);
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1", click: 1 });
     expect(onClick).not.toHaveBeenCalled();
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2", click: 2 });
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
@@ -143,7 +146,7 @@ describe("desktop notifications in the app", () => {
     const { deps, heard, emit, order } = appDeps(GRANTED);
     await createDesktopNotify(deps).check();
     expect(heard.map((l) => l.event)).toEqual([NOTIFICATION_CLICK_EVENT]);
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_old" });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_old", click: 1 });
     expect(order).toEqual(["clicked", "ack"]);
   });
 
@@ -154,9 +157,9 @@ describe("desktop notifications in the app", () => {
     const clicked: string[] = [];
     for (let i = 0; i <= CLICKS_KEPT; i += 1) d.show({ ...note, tag: `n_${i}`, onClick: () => { clicked.push(`n_${i}`); } });
     await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(CLICKS_KEPT + 1); });
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_0" });
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
-    emit(NOTIFICATION_CLICK_EVENT, { tag: `n_${CLICKS_KEPT}` });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_0", click: 1 });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1", click: 2 });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: `n_${CLICKS_KEPT}`, click: 3 });
     expect(clicked).toEqual(["n_1", `n_${CLICKS_KEPT}`]);
   });
 
@@ -173,7 +176,7 @@ describe("desktop notifications in the app", () => {
     await vi.waitFor(() => { expect(sent(NOTIFY)).toHaveLength(2); });
     expect(sent(NOTIFY)[1]?.args).toEqual({ options: { title: "Plan needs you" } });
     // The plugin's notification reports no click: nothing is kept for it.
-    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1", click: 1 });
     expect(onClick).not.toHaveBeenCalled();
   });
 
