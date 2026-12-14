@@ -53,11 +53,12 @@ fn failed(why: &dyn std::fmt::Display) -> String {
     format!("The notification could not be shown ({why}).")
 }
 
-/// A click: the window first, so the shell opens the entry in a window the person sees.
+/// A click: the shell is told first, then the window comes to the front. In that order the
+/// shell knows the focus comes from a notification before it sees the focus, so it does not
+/// count the conversation shown until then as seen (and mark it read) on the way to the entry.
 #[cfg(any(windows, test))]
 fn clicked<R: Runtime>(app: &AppHandle<R>, tag: &str) {
     use tauri::Emitter;
-    crate::screenshot_commands::bring_to_front(app, "a notification was clicked");
     let click = NotificationClick {
         tag: tag.to_owned(),
     };
@@ -67,6 +68,7 @@ fn clicked<R: Runtime>(app: &AppHandle<R>, tag: &str) {
             &format!("telling the window of a notification's click: {e}"),
         );
     }
+    crate::screenshot_commands::bring_to_front(app, "a notification was clicked");
 }
 
 /// Whether the app runs from cargo's own `target/debug` or `target/release`: there the plugin

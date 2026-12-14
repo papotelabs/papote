@@ -25,11 +25,19 @@ function appDeps(answers: Record<string, unknown>, fails: readonly string[] = []
   };
   // The page's `Notification` the plugin injects on Windows: "denied" though the plugin allows.
   const injected = { permission: "denied" } as unknown as NotificationCtor;
-  const deps: DesktopDeps = { inApp: () => true, bridge: () => Promise.resolve(bridge), web: () => injected, focus: () => undefined };
+  /** Every step, in order: "clicked" when a click is told first, then what each onClick adds. */
+  const order: string[] = [];
+  const deps: DesktopDeps = {
+    inApp: () => true,
+    bridge: () => Promise.resolve(bridge),
+    web: () => injected,
+    focus: () => undefined,
+    clicked: () => { order.push("clicked"); },
+  };
   /** The app sends the window an event. */
   const emit = (event: string, payload: unknown) => { for (const l of heard) if (l.event === event) l.handler(payload); };
   const sent = (command: string) => calls.filter((c) => c.command === command);
-  return { deps, calls, heard, emit, sent };
+  return { deps, calls, heard, emit, sent, order };
 }
 
 const GRANTED = { "plugin:notification|is_permission_granted": true };
@@ -74,22 +82,30 @@ describe("desktop notifications in the app", () => {
     expect(heard.map((l) => l.event)).toEqual([NOTIFICATION_CLICK_EVENT]);
   });
 
-  it("calls the clicked notification's onClick, once, and ignores a tag it does not know", async () => {
-    const { deps, emit, sent } = appDeps(GRANTED);
+  it("tells every click first, then calls the clicked notification's onClick, once; a tag it does not know opens nothing", async () => {
+    const { deps, emit, sent, order } = appDeps(GRANTED);
     const d = createDesktopNotify(deps);
     await d.check();
-    const clicked: string[] = [];
-    for (const tag of ["n_1", "n_2"]) d.show({ ...note, tag, onClick: () => { clicked.push(tag); } });
+    for (const tag of ["n_1", "n_2"]) d.show({ ...note, tag, onClick: () => { order.push(tag); } });
     await vi.waitFor(() => { expect(sent(CLICKABLE)).toHaveLength(2); });
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
-    expect(clicked).toEqual(["n_2"]);
+    expect(order.splice(0)).toEqual(["clicked", "n_2"]);
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_2" });
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_9" });
+    expect(order.splice(0)).toEqual(["clicked", "clicked"]);
     emit(NOTIFICATION_CLICK_EVENT, "n_1");
     emit(NOTIFICATION_CLICK_EVENT, { tag: 1 });
-    expect(clicked).toEqual(["n_2"]);
+    expect(order).toEqual([]);
     emit(NOTIFICATION_CLICK_EVENT, { tag: "n_1" });
-    expect(clicked).toEqual(["n_2", "n_1"]);
+    expect(order).toEqual(["clicked", "n_1"]);
+  });
+
+  it("hears the clicks from the first check, before any notification (one shown before a reload)", async () => {
+    const { deps, heard, emit, order } = appDeps(GRANTED);
+    await createDesktopNotify(deps).check();
+    expect(heard.map((l) => l.event)).toEqual([NOTIFICATION_CLICK_EVENT]);
+    emit(NOTIFICATION_CLICK_EVENT, { tag: "n_old" });
+    expect(order).toEqual(["clicked"]);
   });
 
   it("keeps the clicks of the newest notifications only", async () => {
@@ -146,6 +162,7 @@ describe("desktop notifications in a browser", () => {
       bridge: () => Promise.reject(new Error("no Tauri in a browser")),
       web: () => FakeNotification as unknown as NotificationCtor,
       focus: () => undefined,
+      clicked: () => undefined,
     };
     return { deps, made };
   }
@@ -165,7 +182,7 @@ describe("desktop notifications in a browser", () => {
     expect(made).toEqual([{ title: "Plan needs you", options: { tag: "n_1", body: "Which colour?" } }]);
   });
 
-  it("a click brings the window to the front, then calls the note's onClick", async () => {
+  it("a click is told first, then brings the window to the front, then calls the note's onClick", async () => {
     const shown: { onclick: (() => void) | null }[] = [];
     const order: string[] = [];
     class FakeNotification {
@@ -180,15 +197,16 @@ describe("desktop notifications in a browser", () => {
       bridge: () => Promise.reject(new Error("no Tauri in a browser")),
       web: () => FakeNotification as unknown as NotificationCtor,
       focus: () => { order.push("focus"); },
+      clicked: () => { order.push("clicked"); },
     });
     await d.check();
     d.show({ ...note, onClick: () => { order.push("open"); } });
     shown[0]?.onclick?.();
-    expect(order).toEqual(["focus", "open", "close"]);
+    expect(order).toEqual(["clicked", "focus", "open", "close"]);
   });
 
   it("is unsupported without the API", async () => {
-    const d = createDesktopNotify({ inApp: () => false, bridge: () => Promise.reject(new Error("none")), web: () => null, focus: () => undefined });
+    const d = createDesktopNotify({ inApp: () => false, bridge: () => Promise.reject(new Error("none")), web: () => null, focus: () => undefined, clicked: () => undefined });
     expect(await d.check()).toBe("unsupported");
   });
 });

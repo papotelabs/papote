@@ -84,3 +84,14 @@ export function followAppFront(): void {
   if (typeof window === "undefined") return;
   app.follow();
 }
+
+/**
+ * Hears the person's own presses in the window (a pointer or a key down, before the page handles
+ * them; not one a script makes). Inside a plugin's frame the window hears nothing.
+ */
+export function onPersonInput(fn: () => void): void {
+  if (typeof window === "undefined") return;
+  const heard = (e: Event) => { if (e.isTrusted) fn(); };
+  window.addEventListener("pointerdown", heard, true);
+  window.addEventListener("keydown", heard, true);
+}
