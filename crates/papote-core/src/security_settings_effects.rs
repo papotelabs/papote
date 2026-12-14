@@ -16,6 +16,7 @@
 use crate::permission_items::{
     ApprovalLevel, Item, Kind, RiskSizes, Rule, Size, SizeCondition, State,
 };
+use crate::security_settings_probes::{Probe, probes};
 use crate::security_settings_tool::state_word;
 use std::collections::BTreeMap;
 
@@ -266,9 +267,10 @@ fn overlap_lines(before: &ApprovalLevel, after: &ApprovalLevel) -> Vec<Line> {
 /// removed), judged by what each of `levels` (a name, and the level as it answers) answers the
 /// item at each size: a size moves an act past a rule's size condition, which may widen in one
 /// level and narrow in another, so the size order alone says nothing. A glob row also sizes
-/// the acts it names and the rows of a level inside it, each asked at its own sizes
-/// ([`probes`]); a glob item one of the levels names only in part may be answered differently
-/// beyond what is asked: said as "may widen".
+/// the acts it names and the rows of a level inside it, each asked at its own sizes, and the
+/// acts sized after any of those, adding a tool or granting an item ([`probes`]). A glob item
+/// one of the levels names only in part, or another row of the table sizes in part, may be
+/// answered differently beyond what is asked: said as "may widen".
 pub fn size_lines(
     before: &RiskSizes,
     after: &RiskSizes,
@@ -293,7 +295,13 @@ pub fn size_lines(
             _ => format!("`{item}`"),
         };
         let asked = probes((before, after), declared, item, (was, now), levels);
-        if asked.is_empty() {
+        let glob = item.is_glob();
+        // Acts it shares with another row of the table may change size whatever the probes
+        // find; it matters only to a level that answers its acts by size.
+        let sized_in_part = glob
+            && (crossed(before, item) || crossed(after, item))
+            && levels.iter().any(|(_, l)| size_matters(l, item));
+        if asked.is_empty() && !sized_in_part {
             // Nothing it sizes is sized otherwise: no answer can move.
             lines.push(Line::new(Effect::Same, format!("{what}: stays {now}")));
             continue;
@@ -317,7 +325,8 @@ pub fn size_lines(
                 .filter(|r| !r.item.covers(item) && !item.covers(&r.item))
                 .any(|r| r.item.may_overlap(item))
         };
-        if item.is_glob() && levels.iter().any(|(_, l)| in_part(l)) {
+        let named_in_part = glob && levels.iter().any(|(_, l)| in_part(l));
+        if named_in_part {
             lines.push(Line::new(
                 Effect::MayWiden,
                 format!(
@@ -325,7 +334,18 @@ pub fn size_lines(
                      answered differently; the card does not work out which way"
                 ),
             ));
-        } else if !moves {
+        }
+        if sized_in_part {
+            lines.push(Line::new(
+                Effect::MayWiden,
+                format!(
+                    "{head}: acts it sizes that another row of the table sizes in part may \
+                     change size, and be answered differently; the card does not work out \
+                     which way"
+                ),
+            ));
+        }
+        if !moves && !named_in_part && !sized_in_part {
             lines.push(Line::new(
                 Effect::Same,
                 format!("{head}; no level answers it differently"),
@@ -335,96 +355,25 @@ pub fn size_lines(
     lines
 }
 
-/// One question a size change asks each level: `item` at the size `before`, then `after`.
-/// `label` names it on the line; empty for the changed row's own item.
-struct Probe {
-    item: Item,
-    before: Size,
-    after: Size,
-    label: String,
+/// Whether the acts the glob `item` names may change size where another row of `table` sizes
+/// them in part (the two share acts, neither covering the other): which of the two sizes a
+/// shared act follows depends on the rows' precision, which the probes do not work out.
+fn crossed(table: &RiskSizes, item: &Item) -> bool {
+    table.rows().iter().any(|r| {
+        r.item.kind() == item.kind()
+            && !r.item.covers(item)
+            && !item.covers(&r.item)
+            && r.item.may_overlap(item)
+    })
 }
 
-/// What a change of `item`'s row (sized `was` then `now`) asks the levels, each sized
-/// otherwise: the item itself; for a glob, the acts it names that no more specific row sizes
-/// (a kind's bare `*` row sizes only globs, so they may move while the glob stays), and every
-/// item a level's row or a plugin's declared tool names inside it, at its own sizes. Empty:
-/// nothing it sizes changes size, which proves no answer moves.
-fn probes(
-    (before, after): (&RiskSizes, &RiskSizes),
-    declared: &BTreeMap<String, Size>,
-    item: &Item,
-    (was, now): (Size, Size),
-    levels: &[(String, ApprovalLevel)],
-) -> Vec<Probe> {
-    let mut asked = Vec::new();
-    if was != now {
-        asked.push(Probe {
-            item: item.clone(),
-            before: was,
-            after: now,
-            label: String::new(),
-        });
-    }
-    if !item.is_glob() {
-        return asked;
-    }
-    let (acts_was, acts_now) = (acts_size(before, item), acts_size(after, item));
-    if acts_was != acts_now && (acts_was, acts_now) != (was, now) {
-        asked.push(Probe {
-            item: item.clone(),
-            before: acts_was,
-            after: acts_now,
-            label: format!("the acts it names, {acts_was} → {acts_now}: "),
-        });
-    }
-    let mut inside: Vec<Item> = Vec::new();
-    let named = levels
-        .iter()
-        .flat_map(|(_, l)| l.rules.iter().map(|r| r.item.clone()));
-    let tools = declared.keys().filter_map(|name| {
-        Item::with_kind(
-            Kind::Tool,
-            name,
-            crate::plugin::permissions::HostOs::current(),
-        )
-        .ok()
-    });
-    for found in named.chain(tools) {
-        if found != *item
-            && found.kind() == item.kind()
-            && item.covers(&found)
-            && !inside.contains(&found)
-        {
-            inside.push(found);
-        }
-    }
-    for found in inside {
-        let (b, a) = (
-            sized(before, declared, &found),
-            sized(after, declared, &found),
-        );
-        if b != a {
-            let label = format!("`{found}`, {b} → {a}: ");
-            asked.push(Probe {
-                item: found,
-                before: b,
-                after: a,
-                label,
-            });
-        }
-    }
-    asked
-}
-
-/// The size `table` gives an act `glob` names that no row more specific than the glob's own
-/// sizes: the most specific row that covers the glob, a kind's bare `*` left out (it sizes
-/// only globs), else the kind's size, as [`RiskSizes::size_of`] sizes a value.
-fn acts_size(table: &RiskSizes, glob: &Item) -> Size {
-    let rows = table.rows().iter();
-    rows.filter(|r| r.item.kind() == glob.kind() && r.item.covers(glob))
-        .filter(|r| r.item.target() != "*")
-        .max_by_key(|r| (r.item.precision(), r.size))
-        .map_or_else(|| Size::of_kind(glob.kind()), |r| r.size)
+/// Whether `level` answers the acts of `item` differently at some size: only then can a size
+/// it cannot work out matter.
+fn size_matters(level: &ApprovalLevel, item: &Item) -> bool {
+    let small = answer(level, item, Size::Small);
+    [Size::Medium, Size::Large]
+        .into_iter()
+        .any(|size| answer(level, item, size) != small)
 }
 
 /// The levels whose answer to `probe` moves, grouped: those it widens, then those it narrows.

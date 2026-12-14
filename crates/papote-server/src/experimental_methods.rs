@@ -98,16 +98,19 @@ impl App {
         flag: ExperimentalFlag,
         enabled: bool,
     ) -> Result<ExperimentalFlags, RpcError> {
-        let (before, after) = self
-            .experimental
-            .set(flag, enabled)
+        // The effects run under the save's hold, in the order the changes were saved: run
+        // after it, a change overlapping another could close the MCP registry after the
+        // other opened it, and leave it closed with the flag on.
+        self.experimental
+            .set_then(flag, enabled, |before, after| {
+                if before != after {
+                    self.hub.experimental_changed(&after);
+                    self.experimental_changed(before, after);
+                }
+                after
+            })
             .await
-            .map_err(|e| RpcError::new(codes::INTERNAL, e))?;
-        if before != after {
-            self.hub.experimental_changed(&after);
-            self.experimental_changed(before, after);
-        }
-        Ok(after)
+            .map_err(|e| RpcError::new(codes::INTERNAL, e))
     }
 
     /// Starts or stops what the change of flags governs (see the module).

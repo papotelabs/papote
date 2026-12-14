@@ -124,13 +124,11 @@ impl Engine {
         })
     }
 
-    /// Saves `level` (an edit of a built-in level, or the person's own), as it is: its id
-    /// well formed, its name and description of a sensible length, at most [`MAX_RULES`] rules.
-    /// "Once a turn" is kept only on an Ask rule.
-    ///
-    /// # Errors
-    /// [`EngineError::Invalid`] when the level breaks one of those rules.
-    pub async fn save_level(&self, level: ApprovalLevel) -> Result<LevelEntry, EngineError> {
+    /// [`Engine::save_level`], the security settings held by the caller.
+    pub(super) async fn save_level_held(
+        &self,
+        level: ApprovalLevel,
+    ) -> Result<LevelEntry, EngineError> {
         let level = checked(level)?;
         self.levels.save_level(&level).await?;
         Ok(level.into())
@@ -163,9 +161,11 @@ impl Engine {
         .await
     }
 
-    /// Takes a built-in level back to Papote's rows (**Reset to Papote's**). A custom level has
-    /// nothing to go back to: [`EngineError::Invalid`].
-    pub async fn reset_level(&self, id: &ApprovalMode) -> Result<LevelEntry, EngineError> {
+    /// [`Engine::reset_level`], the security settings held by the caller.
+    pub(super) async fn reset_level_held(
+        &self,
+        id: &ApprovalMode,
+    ) -> Result<LevelEntry, EngineError> {
         let Some(preset) = Preset::from_id(id.as_str()) else {
             return Err(EngineError::Invalid(format!(
                 "{id} is not one of Papote's levels: nothing to go back to"
@@ -175,12 +175,8 @@ impl Engine {
         Ok(ApprovalLevel::preset(preset).into())
     }
 
-    /// Saves what `workspace` changes in a level: rows it adds and states it changes.
-    ///
-    /// # Errors
-    /// [`EngineError::Invalid`] for too many rows; [`EngineError::NotFound`] for a workspace or
-    /// a level that is none.
-    pub async fn save_level_override(
+    /// [`Engine::save_level_override`], the security settings held by the caller.
+    pub(super) async fn save_level_override_held(
         &self,
         workspace: &WorkspaceSlug,
         mut change: LevelOverride,
@@ -201,8 +197,8 @@ impl Engine {
         Ok(change)
     }
 
-    /// Takes `workspace`'s changes of the level `id` away (**Revert**); whether there were any.
-    pub async fn delete_level_override(
+    /// [`Engine::delete_level_override`], the security settings held by the caller.
+    pub(super) async fn delete_level_override_held(
         &self,
         workspace: &WorkspaceSlug,
         id: &ApprovalMode,
@@ -262,14 +258,11 @@ impl Engine {
         }
     }
 
-    /// Keeps `rows` as the person's Risk sizes table, whole. A row sizes a value or a glob of
-    /// a kind that a size can be set for, once: not a `plugin.grant`, which takes the size of
-    /// what it wraps. A `tool` row overrides the size the tool's plugin declares (wiki:
-    /// Permissions and approval levels › 3, Manifest).
-    ///
-    /// # Errors
-    /// [`EngineError::Invalid`] for such a row, a repeated item or more than [`MAX_SIZE_ROWS`].
-    pub async fn save_risk_sizes(&self, rows: Vec<SizeRow>) -> Result<RiskSizesView, EngineError> {
+    /// [`Engine::save_risk_sizes`], the security settings held by the caller.
+    pub(super) async fn save_risk_sizes_held(
+        &self,
+        rows: Vec<SizeRow>,
+    ) -> Result<RiskSizesView, EngineError> {
         if rows.len() > MAX_SIZE_ROWS {
             return Err(EngineError::Invalid(format!(
                 "the Risk sizes table has at most {MAX_SIZE_ROWS} rows"
@@ -295,8 +288,8 @@ impl Engine {
         Ok(self.risk_sizes_view().await)
     }
 
-    /// Takes the whole table back to Papote's rows (**Reset**).
-    pub async fn reset_risk_sizes(&self) -> Result<RiskSizesView, EngineError> {
+    /// [`Engine::reset_risk_sizes`], the security settings held by the caller.
+    pub(super) async fn reset_risk_sizes_held(&self) -> Result<RiskSizesView, EngineError> {
         self.levels.save_risk_sizes(None).await?;
         Ok(self.risk_sizes_view().await)
     }

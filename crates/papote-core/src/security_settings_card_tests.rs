@@ -31,6 +31,8 @@ fn the_card_says_plainly_what_widens_and_what_narrows() {
          - **Narrows**: Everything else: allow → ask\n\
          \n**Risk sizes**\n\n\
          - **Widens**: `program:bash`: large → small; Ask for shells: ask, once a turn → allow\n\
+         - **Widens**: `program:bash`: large → small; `plugin.grant:*:program:bash`, large → \
+         small: Mine: ask → allow\n\
          \n**Papote's own permissions, in this workspace**\n\n\
          - **Widens**: papote.run_trimmed may run `bash` as the person (large permission)\n\
          \n**Secret `secret:github/token` (Token) of GitHub**\n\n\

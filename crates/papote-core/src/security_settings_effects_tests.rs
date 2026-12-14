@@ -151,15 +151,21 @@ fn a_size_change_is_judged_by_what_each_level_answers() {
         [
             "Widens: `program:bash`: large → small; Asks: ask, once a turn → allow",
             "Narrows: `program:bash`: large → small; Allows: allow → deny",
+            // Granting it is judged at its size too, past the locked `plugin.grant:*` · large.
+            "Widens: `program:bash`: large → small; `plugin.grant:*:program:bash`, large → \
+             small: Asks: ask → allow, Never ask: ask → allow",
+            "Narrows: `program:bash`: large → small; `plugin.grant:*:program:bash`, large → \
+             small: Allows: ask → deny",
         ]
     );
     // A level that answers both sizes alike: no effect, said as such, not as a widening.
+    let alike = [("Alike".to_owned(), level(Vec::new(), State::Ask))];
     let lines = size_lines(
         &before,
         &after,
         &BTreeMap::new(),
         &[item("program:bash")],
-        &levels[2..],
+        &alike,
     );
     assert_eq!(
         said(&lines),
@@ -192,7 +198,9 @@ fn a_glob_row_that_keeps_its_own_size_may_still_resize_the_acts_it_names() {
         said(&lines),
         [
             "Widens: `program:git*`, a new row: stays large; the acts it names, medium → large: \
-             Mine: deny → allow"
+             Mine: deny → allow",
+            "Widens: `program:git*`, a new row: stays large; `plugin.grant:*:program:git*`, \
+             medium → large: Mine: deny → ask",
         ]
     );
 }
@@ -214,8 +222,95 @@ fn a_level_row_inside_a_resized_glob_is_asked_at_its_own_sizes() {
         said(&lines),
         [
             "Widens: `program:git*`: medium → large; `program:gitpush`, medium → large: Mine: \
-             deny → allow"
+             deny → allow",
+            "Widens: `program:git*`: medium → large; `plugin.grant:*:program:git*`, medium → \
+             large: Mine: deny → ask",
+            "Widens: `program:git*`: medium → large; `plugin.grant:*:program:gitpush`, medium \
+             → large: Mine: deny → ask",
         ]
+    );
+}
+
+#[test]
+fn acts_sized_after_the_item_are_asked_too() {
+    let any = SizeCondition::Any;
+    // Mine calls and adds every tool at any size: only the locked `tool.add:*` · large asks.
+    let mine = level(
+        vec![
+            rule("tool:*", any, State::Allow, false),
+            rule("tool.add:*", any, State::Allow, false),
+        ],
+        State::Deny,
+    );
+    let mut before = RiskSizes::empty();
+    before.set(item("tool:demo.x"), Size::Large);
+    let mut after = RiskSizes::empty();
+    after.set(item("tool:demo.x"), Size::Small);
+    let tool = [item("tool:demo.x")];
+    let levels = [("Mine".to_owned(), mine)];
+    let lines = size_lines(&before, &after, &BTreeMap::new(), &tool, &levels);
+    assert_eq!(
+        said(&lines),
+        [
+            "Widens: `tool:demo.x`: large → small; `tool.add:demo.x`, large → small: Mine: ask → \
+          allow"
+        ]
+    );
+
+    // Granting `program:bash` is judged at its size: Mine grants anything to docker, and only
+    // the locked `plugin.grant:*` · large asks.
+    let mine = level(
+        vec![rule("plugin.grant:docker:*", any, State::Allow, false)],
+        State::Deny,
+    );
+    let before = RiskSizes::shipped();
+    let mut after = before.clone();
+    after.set(item("program:bash"), Size::Small);
+    let bash = [item("program:bash")];
+    let levels = [("Mine".to_owned(), mine)];
+    let lines = size_lines(&before, &after, &BTreeMap::new(), &bash, &levels);
+    assert_eq!(
+        said(&lines),
+        [
+            // Any other plugin: no row grants it, so a small item is denied.
+            "Narrows: `program:bash`: large → small; `plugin.grant:*:program:bash`, large → \
+             small: Mine: ask → deny",
+            "Widens: `program:bash`: large → small; `plugin.grant:docker:program:bash`, large → \
+             small: Mine: ask → allow",
+        ]
+    );
+}
+
+#[test]
+fn a_glob_row_sharing_acts_with_another_row_may_widen() {
+    // `program:gitpush` is in both `program:*push*` and the new `program:gitp*`: which one
+    // sizes it is not worked out, and Mine answers programs by size.
+    let mut before = RiskSizes::empty();
+    before.set(item("program:g*"), Size::Medium);
+    before.set(item("program:*push*"), Size::Small);
+    let mut after = before.clone();
+    after.set(item("program:gitp*"), Size::Large);
+    let medium_up = SizeCondition::MediumOrLarge;
+    let mine = level(
+        vec![rule("program:*", medium_up, State::Allow, false)],
+        State::Deny,
+    );
+    let levels = [("Mine".to_owned(), mine)];
+    let glob = [item("program:gitp*")];
+    let lines = size_lines(&before, &after, &BTreeMap::new(), &glob, &levels);
+    assert!(
+        lines.iter().any(|l| l.effect == Effect::MayWiden
+            && l.text.contains("another row of the table sizes in part")),
+        "{:?}",
+        said(&lines)
+    );
+    // A level that answers every size alike cannot be moved by it.
+    let alike = [("Alike".to_owned(), level(Vec::new(), State::Ask))];
+    let lines = size_lines(&before, &after, &BTreeMap::new(), &glob, &alike);
+    assert!(
+        lines.iter().all(|l| l.effect != Effect::MayWiden),
+        "{:?}",
+        said(&lines)
     );
 }
 

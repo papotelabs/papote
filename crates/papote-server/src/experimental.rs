@@ -16,7 +16,8 @@ use tokio::sync::watch;
 pub struct Experimental {
     /// The file; `None` keeps the flags in memory only (tests, a server without a data folder).
     path: Option<PathBuf>,
-    /// Held from writing the file to publishing the value: the last written is the one held.
+    /// Held from writing the file to publishing the value and running what the change starts
+    /// or stops ([`Experimental::set_then`]): the last written is the one held, and acted on.
     saving: tokio::sync::Mutex<()>,
     flags: watch::Sender<ExperimentalFlags>,
 }
@@ -68,6 +69,21 @@ impl Experimental {
         flag: ExperimentalFlag,
         enabled: bool,
     ) -> Result<(ExperimentalFlags, ExperimentalFlags), String> {
+        self.set_then(flag, enabled, |before, after| (before, after))
+            .await
+    }
+
+    /// As [`Experimental::set`], then `effects` with the flags before and after, still under
+    /// the same hold: what a change starts or stops (the MCP registry opened or closed) runs
+    /// in the order the changes were saved, so a change that overlaps another never leaves
+    /// its effects behind the other's. `effects` must not wait: it runs while every other
+    /// change waits.
+    pub async fn set_then<T>(
+        &self,
+        flag: ExperimentalFlag,
+        enabled: bool,
+        effects: impl FnOnce(ExperimentalFlags, ExperimentalFlags) -> T,
+    ) -> Result<T, String> {
         let _saving = self.saving.lock().await;
         let before = self.now();
         let after = before.with(flag, enabled);
@@ -77,7 +93,7 @@ impl Experimental {
                 .map_err(|e| format!("{FILE_NAME} could not be written: {e}"))??;
         }
         self.flags.send_replace(after);
-        Ok((before, after))
+        Ok(effects(before, after))
     }
 }
 
@@ -162,5 +178,39 @@ mod tests {
         assert_eq!(*watch.borrow_and_update(), after);
         let (again, warning) = Experimental::load(&dir);
         assert_eq!((again.now(), warning), (after, None));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn overlapping_changes_run_their_effects_in_the_order_they_were_saved() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (experimental, _) = Experimental::load(tmp.path());
+        let experimental = std::sync::Arc::new(experimental);
+        // What each change's effects saw, in the order they ran.
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let changes = (0..40).map(|at| {
+            let (experimental, seen) = (experimental.clone(), seen.clone());
+            tokio::spawn(async move {
+                let flag = ExperimentalFlag::McpServers;
+                experimental
+                    .set_then(flag, at % 2 == 0, |before, after| {
+                        seen.lock()
+                            .unwrap()
+                            .push((before.mcp_servers, after.mcp_servers));
+                    })
+                    .await
+                    .unwrap();
+            })
+        });
+        for change in changes.collect::<Vec<_>>() {
+            change.await.unwrap();
+        }
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 40);
+        // Each change's effects start from where the one before them left the flag, and the
+        // last effects run are those of the flag kept.
+        for pair in seen.windows(2) {
+            assert_eq!(pair[1].0, pair[0].1, "{seen:?}");
+        }
+        assert_eq!(seen.last().unwrap().1, experimental.now().mcp_servers);
     }
 }
