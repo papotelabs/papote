@@ -3,35 +3,36 @@
 //! one squash commit, by a rebase, or with a merge commit, then removes the worktree and the branch.
 //!
 //! A conflict is never left in the main checkout. `merge-tree --write-tree` and `commit-tree` only
-//! write objects; a rebase runs in the worktree and is aborted there on a conflict; the one command
-//! that changes the main checkout's files is `merge --ff-only`, which cannot conflict (and never
-//! stashes: `--no-autostash`). Git refuses it when it would overwrite the person's uncommitted
-//! changes (`overwrite`), and when the target moved meanwhile (`target-moved`).
+//! write objects; a rebase runs in the worktree and is aborted there on a conflict; the one change
+//! to the main checkout is a fast-forward (`fast_forward`): `read-tree -m -u`, which cannot
+//! conflict and never stashes, then `update-ref` of the target branch from the tip the plan named.
+//! It is refused when it would overwrite the person's uncommitted, untracked or ignored files
+//! (`overwrite`), and when the target moved meanwhile (`target-moved`).
 
 use serde_json::{Value, json};
 
 use crate::edit::{self, MAX_MESSAGE};
 use crate::finish::{Facts, Inputs, commit_of, failed, in_folder};
-use crate::finish_end::{after_commit, commit_first, delete_branch, done, remove_folder, short, update_record};
-use crate::git::{Git, failure};
+use crate::finish_end::{Mark, after_commit, commit_first, delete_branch, done, remove_folder, short, update_record};
+use crate::git::{Git, WORKSPACE, failure};
 use crate::limits::{Limits, MergeHow};
-use crate::switch::{MAX_FILES, not_run, overwritten, refusal};
+use crate::paths::clip;
+use crate::switch::{MAX_FILES, not_run, refusal};
 use crate::worktree;
 
 /// The most conflicted files a refusal's message names; `files` lists up to [`MAX_FILES`].
 const NAMED: usize = 10;
 
-/// Merges the worktree of `facts` into its target as `inputs` say. `planned` is the current
-/// branch the plan named: another one now is `target-moved`.
-pub fn merge(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs, planned: Option<&str>) -> Result<Value, Value> {
+/// Merges the worktree of `facts` into its target as `inputs` say. The target the person
+/// confirmed (`inputs.target`, the plan's [`crate::finish::TARGET`]) must be the current branch
+/// at the same tip: another, or none sent, is `target-moved`.
+pub fn merge(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
     let (Some(target), Some(target_tip)) = (facts.target.as_deref(), facts.target_tip.as_deref()) else {
         return Err(refusal("no-target", "the workspace's current branch has no commit to merge into"));
     };
-    if planned.is_some_and(|p| p != target) {
-        return Err(refusal(
-            "target-moved",
-            format!("the workspace's current branch is now {target}, not {}: look at the plan again", planned.unwrap_or_default()),
-        ));
+    // Once merged, the target has moved by the merge itself: only the removal is left.
+    if !facts.merged() {
+        confirmed_target(facts, inputs.target.as_deref())?;
     }
     let Some(tip) = facts.tip.as_deref() else { return Err(refusal("gone", format!("the branch {} is gone", facts.branch))) };
     let dirty = !facts.dirty().is_empty();
@@ -70,7 +71,7 @@ pub fn merge(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs, pla
     }
     fast_forward(git, target, target_tip, &commit).map_err(refused)?;
     let mut warnings = Vec::new();
-    update_record(git, facts, true, &mut warnings);
+    update_record(git, facts, Mark::Merged, &mut warnings);
     let how = match inputs.how {
         MergeHow::Squash => format!("squash commit {}", short(&commit)),
         MergeHow::Rebase => format!("rebased, now at {}", short(&commit)),
@@ -93,8 +94,26 @@ fn finish(git: &mut Git, facts: &Facts, merged: String) -> Result<Value, Value> 
     })?;
     let mut warnings = Vec::new();
     delete_branch(git, facts, &mut warnings);
-    update_record(git, facts, false, &mut warnings);
+    update_record(git, facts, Mark::Removed("merged"), &mut warnings);
     Ok(done(format!("{merged}; the worktree and its branch were removed"), warnings))
+}
+
+/// Refuses `target-moved` unless `confirmed` (`<branch> <tip>`) is the current branch at its tip.
+fn confirmed_target(facts: &Facts, confirmed: Option<&str>) -> Result<(), Value> {
+    let now = facts.target_choice();
+    match confirmed {
+        Some(confirmed) if now.as_deref() == Some(confirmed) => Ok(()),
+        Some(confirmed) => {
+            let (branch, tip) = confirmed.split_once(' ').unwrap_or((confirmed, ""));
+            let said = if facts.target.as_deref() == Some(branch) {
+                format!("{branch} moved since the plan (it was at {}): look at the plan again", short(tip))
+            } else {
+                format!("the workspace's current branch is now {}, not {}: look at the plan again", facts.target.as_deref().unwrap_or("none"), clip(branch))
+            };
+            Err(refusal("target-moved", said))
+        }
+        None => Err(refusal("target-moved", "the merge's target was not confirmed (the plan's Into field): look at the plan again")),
+    }
 }
 
 fn nothing(facts: &Facts, target: &str) -> Value {
@@ -206,37 +225,115 @@ fn rebase(git: &mut Git, limits: &Limits, facts: &Facts, onto: &str) -> Result<S
     })
 }
 
-/// Fast-forwards the main checkout's `target` from `target_tip` to `commit`: the one command that
-/// changes its files.
+/// Fast-forwards the main checkout's `target` from `target_tip` to `commit`, the one change to its
+/// files, bound to that branch and tip at the mutation:
+/// - a file the commit adds where the main checkout has an untracked or ignored file or folder is
+///   refused `overwrite` (git's two-tree `read-tree`, like `merge`, would delete an ignored one);
+/// - `read-tree -m -u` moves the index and the files from `target_tip` to `commit`, refusing to
+///   overwrite the person's changes;
+/// - `update-ref refs/heads/<target> <commit> <target_tip>` moves that branch only while it is
+///   still at `target_tip`: never another branch, whatever HEAD names by then. When it refuses, or
+///   the person switched branches meanwhile, the files are moved back and it is `target-moved`.
 fn fast_forward(git: &mut Git, target: &str, target_tip: &str, commit: &str) -> Result<(), Value> {
+    on_target(git, target, target_tip)?;
+    let in_the_way = in_the_way(git, target_tip, commit)?;
+    if !in_the_way.is_empty() {
+        return Err(overwrite(in_the_way.into_iter().map(|path| (path, true)).collect()));
+    }
+    let output = git.run(&["read-tree", "-m", "-u", target_tip, commit], None).map_err(|m| not_run(git, m))?;
+    if output.exit_code != Some(0) {
+        return Err(read_tree_failed(&output));
+    }
+    let moved_meanwhile = on_target(git, target, target_tip).is_err();
+    let message = format!("merge {commit}: Fast-forward (Papote)");
+    let full = format!("refs/heads/{target}");
+    if moved_meanwhile || !matches!(git.run(&["update-ref", "-m", &message, &full, commit, target_tip], None), Ok(out) if out.exit_code == Some(0)) {
+        // The files back to `target_tip`; the person's own changes stay, as read-tree kept them.
+        if let Err(message) = git.ok(&["read-tree", "-m", "-u", commit, target_tip]) {
+            eprintln!("git: moving the main checkout's files back after {target} moved: {message}");
+        }
+        return Err(moved(target));
+    }
+    Ok(())
+}
+
+/// Refuses `target-moved` unless the main checkout is on `target` at `target_tip`.
+fn on_target(git: &mut Git, target: &str, target_tip: &str) -> Result<(), Value> {
     let now = worktree::current_branch(git).map_err(failed)?;
     let tip = commit_of(git, &format!("refs/heads/{target}"))?;
     if now.as_deref() != Some(target) || tip.as_deref() != Some(target_tip) {
         return Err(moved(target));
     }
-    let args = ["-c", "merge.autoStash=false", "merge", "--ff-only", "--no-autostash", "--quiet", "--end-of-options", commit];
-    let output = git.run(&args, None).map_err(|m| not_run(git, m))?;
-    if output.exit_code == Some(0) {
-        return Ok(());
+    Ok(())
+}
+
+/// The paths where the main checkout has something git does not track in the way of a file
+/// `commit` adds over `from`: the file's own path, or a file where it needs a folder.
+fn in_the_way(git: &mut Git, from: &str, commit: &str) -> Result<Vec<String>, Value> {
+    let out = git.ok(&["diff-tree", "-r", "-z", "--no-renames", "--name-status", "--diff-filter=AD", from, commit]).map_err(|m| not_run(git, m))?;
+    let text = String::from_utf8_lossy(&out);
+    let fields: Vec<&str> = text.split('\0').filter(|f| !f.is_empty()).collect();
+    let (mut added, mut deleted) = (Vec::new(), std::collections::BTreeSet::new());
+    for pair in fields.chunks(2) {
+        match pair {
+            ["A", path] => added.push(*path),
+            ["D", path] => {
+                deleted.insert(*path);
+            }
+            _ => {}
+        }
     }
+    let mut found: Vec<String> = Vec::new();
+    for path in added {
+        let mut parents = path.match_indices('/').map(|(i, _)| &path[..i]);
+        let blocking = parents.find(|p| !deleted.contains(p) && git.host().file_size(&format!("{WORKSPACE}/{p}")).is_some());
+        let hit = if git.host().exists(&format!("{WORKSPACE}/{path}")) { Some(path) } else { blocking };
+        if let Some(hit) = hit
+            && !found.iter().any(|f| f == hit)
+        {
+            found.push(hit.to_owned());
+        }
+    }
+    Ok(found)
+}
+
+/// What a `read-tree -m -u` that refused means: the files it would overwrite, from its standard
+/// error (`Entry '<path>' not uptodate`, `Untracked working tree file '<path>' would be
+/// overwritten`), or another index's lock.
+fn read_tree_failed(output: &crate::host::RunOutput) -> Value {
     let stderr = String::from_utf8_lossy(&output.stderr).replace('\r', "");
-    let files = overwritten(&stderr);
+    let mut files: Vec<(String, bool)> = Vec::new();
+    for line in stderr.lines().filter(|l| l.starts_with("error:")) {
+        if let (Some(start), Some(end)) = (line.find('\''), line.rfind('\''))
+            && start < end
+        {
+            let untracked = line.contains("Untracked") || line.contains("untracked");
+            files.push((line[start + 1..end].to_owned(), untracked));
+        }
+    }
     if !files.is_empty() {
-        let names: Vec<&str> = files.iter().take(NAMED).map(|(path, _)| path.as_str()).collect();
-        let mut answer = refusal(
-            "overwrite",
-            format!(
-                "the merge would overwrite uncommitted changes in the workspace folder ({}): commit or discard them there first (Git never stashes them). Nothing was changed",
-                names.join(", ")
-            ),
+        return overwrite(files);
+    }
+    if stderr.contains("index.lock") {
+        return refusal(
+            "locked",
+            format!("another git is writing in the workspace folder (its index.lock is there): try again once it ends. {}", failure("read-tree", output)),
         );
-        answer["files"] = json!(files.iter().take(MAX_FILES).map(|(path, untracked)| json!({ "path": path, "untracked": untracked })).collect::<Vec<_>>());
-        return Err(answer);
     }
-    if stderr.to_ascii_lowercase().contains("not possible to fast-forward") {
-        return Err(moved(target));
-    }
-    Err(refusal("failed", failure("merge", &output)))
+    refusal("failed", failure("read-tree", output))
+}
+
+fn overwrite(files: Vec<(String, bool)>) -> Value {
+    let names: Vec<&str> = files.iter().take(NAMED).map(|(path, _)| path.as_str()).collect();
+    let mut answer = refusal(
+        "overwrite",
+        format!(
+            "the merge would overwrite files in the workspace folder that are not committed, ignored ones included ({}): commit them, discard them or move them away there first (Git never stashes them). Nothing was changed",
+            names.join(", ")
+        ),
+    );
+    answer["files"] = json!(files.iter().take(MAX_FILES).map(|(path, untracked)| json!({ "path": path, "untracked": untracked })).collect::<Vec<_>>());
+    answer
 }
 
 fn moved(target: &str) -> Value {

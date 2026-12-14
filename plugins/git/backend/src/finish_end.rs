@@ -1,11 +1,11 @@
 //! What the end actions do once the checks passed (`finish.rs`): discard and push, and the
 //! steps every action shares: the "commit first" of the uncommitted files, the removal of the
-//! folder, the branch and the record. The merge itself is `merge.rs`.
+//! folder and the branch, and the record's tombstone. The merge itself is `merge.rs`.
 
 use serde_json::{Value, json};
 
 use crate::edit::{self, CommitArgs, Targets};
-use crate::finish::{Facts, Inputs, commit_of, in_folder, lost_commits};
+use crate::finish::{Facts, Inputs, commit_of, ignored, in_folder, lost_commits};
 use crate::git::{Git, open_repo};
 use crate::limits::Limits;
 use crate::network;
@@ -87,19 +87,22 @@ pub fn delete_branch(git: &mut Git, facts: &Facts, warnings: &mut Vec<String>) {
     }
 }
 
-/// Takes the worktree's entry out of the record, or sets `merged` on it; a warning when the
-/// record cannot be written.
-pub fn update_record(git: &mut Git, facts: &Facts, merged: bool, warnings: &mut Vec<String>) {
+/// What [`update_record`] writes on the worktree's entry.
+pub enum Mark {
+    /// The merge is in and only the removal is left: `merged`.
+    Merged,
+    /// The worktree was removed, ended as said (`merged`, `pushed`, `discarded`): a tombstone,
+    /// which keeps the slug from being handed out again.
+    Removed(&'static str),
+}
+
+/// Marks the worktree's entry in the record; a warning when the record cannot be written.
+pub fn update_record(git: &mut Git, facts: &Facts, mark: Mark, warnings: &mut Vec<String>) {
     let mut record = worktree::read_record(git);
-    if merged {
-        match record.get_mut(&facts.slug) {
-            Some(entry) => entry["merged"] = json!(true),
-            None => {
-                record.insert(facts.slug.clone(), json!({ "merged": true }));
-            }
-        }
-    } else if record.remove(&facts.slug).is_none() {
-        return;
+    let entry = record.entry(facts.slug.clone()).or_insert_with(|| facts.entry.clone());
+    match mark {
+        Mark::Merged => entry["merged"] = json!(true),
+        Mark::Removed(how) => worktree::bury(entry, how),
     }
     if let Err(why) = worktree::write_record(git, &record) {
         warnings.push(clip(&format!("the worktrees' record could not be written: {why}")));
@@ -111,15 +114,20 @@ pub fn done(message: String, warnings: Vec<String>) -> Value {
     json!({ "ok": true, "removed": true, "message": message, "warnings": warnings })
 }
 
+/// Whether discarding loses anything: a commit no other ref holds, an uncommitted file, or an
+/// ignored file the folder takes with it.
+pub fn discard_loses(git: &mut Git, facts: &Facts) -> Result<bool, Value> {
+    Ok(lost_commits(git, facts)?.1 > 0 || !facts.dirty().is_empty() || ignored(git, facts)?.1 > 0)
+}
+
 pub fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
-    let (_, lost) = lost_commits(git, facts)?;
-    if (lost > 0 || !facts.dirty().is_empty()) && !inputs.understand {
+    if !inputs.understand && discard_loses(git, facts)? {
         return Err(refusal("not-confirmed", "discarding loses work: tick I understand to go on"));
     }
     remove_folder(git, facts, true)?;
     let mut warnings = Vec::new();
     delete_branch(git, facts, &mut warnings);
-    update_record(git, facts, false, &mut warnings);
+    update_record(git, facts, Mark::Removed("discarded"), &mut warnings);
     if facts.stray && facts.folder.is_none() {
         warnings.push(format!("{} is still there: it is no worktree git lists, so Git left it", worktree::folder(&facts.slug)));
     }
@@ -158,7 +166,7 @@ pub fn push(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs) -> R
         refusal
     })?;
     let mut warnings = Vec::new();
-    update_record(git, facts, false, &mut warnings);
+    update_record(git, facts, Mark::Removed("pushed"), &mut warnings);
     let mut message = format!("{pushed} and removed the worktree; the local branch {} stays", facts.branch);
     if let Some(commit) = &committed {
         message.push_str(&format!(" (the uncommitted files were committed as {})", short(commit)));

@@ -110,8 +110,14 @@ pub fn worktrees(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits) -
         let gone = l.prunable || !git.host().exists(&format!("{WORKSPACE}/{path}"));
         rows.push(Row { path, slug, branch: l.branch.clone(), entry, gone });
     }
-    // A record git no longer lists: its conversation's worktree is gone.
-    rows.extend(record.into_iter().map(|(slug, entry)| Row { path: worktree::folder(&slug), slug: Some(slug), branch: None, entry, gone: true }));
+    // A record git no longer lists: its conversation's worktree is gone. A tombstone was ended.
+    rows.extend(record.into_iter().filter(|(_, entry)| !worktree::is_removed(entry)).map(|(slug, entry)| Row {
+        path: worktree::folder(&slug),
+        slug: Some(slug),
+        branch: None,
+        entry,
+        gone: true,
+    }));
     let total = rows.len();
     rows.truncate(limits.worktrees_listed);
     let worktrees: Vec<Value> = rows.iter().map(|row| row_json(git, workspace, repo.head.as_deref(), row)).collect();

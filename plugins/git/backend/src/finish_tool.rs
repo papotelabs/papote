@@ -12,14 +12,17 @@
 //!   commit message titled with when it applies. Its `details` is Markdown from git: the branch,
 //!   the commits ahead of the current branch, the uncommitted files.
 //! - **The end.** [`finish::run`] with the choice and the dialog's options: the facts read again,
-//!   the checks run again. A refusal is the tool's error, so the core does not end the
-//!   conversation; a cancel or a stop is `cancelled`. Nothing the agent writes reaches git.
+//!   the checks run again, a merge only into the target the plan named. A refusal is the tool's
+//!   error, so the core does not end the conversation; a cancel or a stop is `cancelled`.
+//!   Nothing the agent writes reaches git.
+//! - **Time.** The core gives the call [`TOOL_MS`] and pauses it while the person decides: the
+//!   preparing and the end share what is left of it, less [`RESERVE_MS`] for the reply.
 
 use serde_json::{Map, Value, json};
 
 use crate::finish::{self, Action, Call, Facts};
 use crate::finish_plan;
-use crate::git::{Git, WORKSPACE};
+use crate::git::{Git, WORKSPACE, deadline_in};
 use crate::host::Host;
 use crate::limits::{Limits, MergeHow};
 use crate::paths::relative_to;
@@ -39,14 +42,19 @@ const CHOICES: [(&str, &str, &str, bool); 3] = [
 const SHOWN: usize = 20;
 const MESSAGE_TITLE: &str = "Commit message (squash or merge commit)";
 const COMMIT_FIRST_TITLE: &str = "Commit message of the uncommitted files (rebase or merge commit)";
+/// The time the core gives a tool call, paused while a card waits for the person.
+const TOOL_MS: u64 = 120_000;
+/// What the end leaves of [`TOOL_MS`] for the views' read after it (`plugin.rs`, 10 s) and the
+/// reply.
+const RESERVE_MS: u64 = 13_000;
+/// The most the preparing (the facts, the three plans) may take, so the end keeps most of the time.
+const PREPARE_MS: u64 = 30_000;
 
 /// What the tool asks before the wait, and what it needs after.
 struct Asked {
     params: Value,
     path: String,
     conversation: String,
-    /// The workspace's current branch when the plans were made: a merge into another is refused.
-    target: Option<String>,
 }
 
 /// The schema of `git.finish`.
@@ -79,10 +87,12 @@ pub fn call(host: &mut dyn Host, workspace: &str, limits: &Limits, arguments: &V
         Some(Value::String(id)) if Action::parse(id).is_some() => Some(id.clone()),
         Some(_) => return Err("action must be push, merge or discard".to_owned()),
     };
+    let started = std::time::Instant::now();
     let asked = {
-        let mut git = Git::new(host, WORKSPACE, vec![workspace.to_owned()], limits.timeout_read_ms);
+        let mut git = Git::new(host, WORKSPACE, vec![workspace.to_owned()], limits.timeout_read_ms).until(Some(deadline_in(PREPARE_MS)));
         prepare(&mut git, workspace, limits, meta, first.as_deref())?
     };
+    let prepared = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     let answer = host.confirm(&asked.params.to_string()).map_err(|why| format!("could not ask the person: {why}"))?;
     let answer: Value = serde_json::from_str(&answer).map_err(|e| format!("confirm.ask: the core's answer is not JSON: {e}"))?;
     if answer["decision"] != json!("confirmed") {
@@ -97,8 +107,8 @@ pub fn call(host: &mut dyn Host, workspace: &str, limits: &Limits, arguments: &V
         _ => Map::new(),
     };
     let call = Call { conversation: asked.conversation, path: asked.path, action, options };
-    let mut git = Git::new(host, WORKSPACE, vec![workspace.to_owned()], limits.timeout_read_ms);
-    let ended = finish::run(&mut git, workspace, limits, &call, asked.target.as_deref());
+    let mut git = Git::new(host, WORKSPACE, vec![workspace.to_owned()], limits.timeout_read_ms).until(Some(deadline_in(end_budget(prepared))));
+    let ended = finish::run(&mut git, workspace, limits, &call);
     if ended["ok"] != json!(true) {
         let reason = ended["reason"].as_str().unwrap_or("failed");
         let message = ended["message"].as_str().unwrap_or("git did not do it");
@@ -117,10 +127,16 @@ pub fn call(host: &mut dyn Host, workspace: &str, limits: &Limits, arguments: &V
     Ok((json!({ "outcome": outcome, "details": details }), true))
 }
 
+/// The time the end has once the person answered, when preparing took `prepared` ms: the core's
+/// timer goes on from where it stopped for the card, and [`RESERVE_MS`] is kept for the reply.
+pub(crate) fn end_budget(prepared: u64) -> u64 {
+    TOOL_MS.saturating_sub(RESERVE_MS).saturating_sub(prepared)
+}
+
 /// The worktree of the calling conversation, its plans and the card's params.
 fn prepare(git: &mut Git, workspace: &str, limits: &Limits, meta: &Value, first: Option<&str>) -> Result<Asked, String> {
     let (path, conversation) = own_worktree(git, workspace, meta)?;
-    let facts = finish::gather(git, workspace, &path).map_err(|r| said(&r))?;
+    let facts = finish::gather(git, workspace, &path, &conversation).map_err(|r| said(&r))?;
     let mut plans = Map::new();
     for (id, ..) in CHOICES {
         let action = Action::parse(id).ok_or("no such action")?;
@@ -149,7 +165,7 @@ fn prepare(git: &mut Git, workspace: &str, limits: &Limits, meta: &Value, first:
         "choices": choices,
         "plans": plans,
     });
-    Ok(Asked { params, path, conversation, target: facts.target.clone() })
+    Ok(Asked { params, path, conversation })
 }
 
 /// A refusal's text for the agent.
@@ -167,17 +183,18 @@ fn own_worktree(git: &Git, workspace: &str, meta: &Value) -> Result<(String, Str
     let path = relative_to(folder, workspace).filter(|p| !p.is_empty()).ok_or_else(|| not_one("this conversation works in the workspace folder"))?;
     let slug = worktree::slug_of_path(&path).ok_or_else(|| not_one("this conversation's folder is no worktree Git made"))?;
     let record = worktree::read_record(git);
-    if record.get(slug).is_none_or(|entry| entry["conversation"] != conversation) {
+    if worktree::entry_of(&record, slug, conversation).is_none_or(worktree::is_removed) {
         return Err(not_one("this worktree is not this conversation's"));
     }
     Ok((path.clone(), conversation.to_owned()))
 }
 
-/// The end plan of `call`, static: the merge plan holds every field any way of joining needs.
+/// The end plan of `call`, static: the merge plan holds every field any way of joining needs,
+/// its summary says what each does, and its target is the one the end will require.
 fn plan(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Result<Value, Value> {
     let inputs = finish::inputs(git, limits, facts, call)?;
     let blockers = finish::blockers(git, facts, call.action, &inputs)?;
-    let mut plan = finish_plan::plan(git, facts, call, &inputs, &blockers)?;
+    let mut plan = finish_plan::plan(git, facts, call, &inputs, &blockers, finish_plan::Summary::EveryWay)?;
     if call.action != Action::Merge {
         return Ok(plan);
     }
@@ -188,7 +205,7 @@ fn plan(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Result<Va
     } else {
         inputs.message
     };
-    let mut options: Vec<Value> = plan["options"].as_array().into_iter().flatten().filter(|o| o["id"] == "how").cloned().collect();
+    let mut options: Vec<Value> = plan["options"].as_array().into_iter().flatten().filter(|o| o["id"] == finish::TARGET || o["id"] == "how").cloned().collect();
     if !facts.dirty().is_empty() {
         options.push(field("commitMessage", COMMIT_FIRST_TITLE, &inputs.commit_message));
     }

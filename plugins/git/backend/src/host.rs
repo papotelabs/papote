@@ -25,8 +25,11 @@ pub fn write_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Writes a whole file, creating it and its folder when missing (the worktree record in `/data`,
-/// `.git/info/exclude`): never through a symbolic link, and never over a folder.
+/// `.git/info/exclude`): never through a symbolic link, and never over a folder. Atomic: the
+/// bytes go to a new file beside it, which then replaces it, so a write that fails halfway leaves
+/// the old file whole.
 pub fn put_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
     match std::fs::symlink_metadata(path) {
         Ok(meta) if !meta.is_file() => return Err("it is not a regular file".to_owned()),
         Ok(_) => {}
@@ -36,7 +39,19 @@ pub fn put_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
             }
         }
     }
-    std::fs::write(path, bytes).map_err(|e| e.to_string())
+    let name = path.file_name().ok_or("it has no file name")?.to_string_lossy();
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let temp = path.with_file_name(format!(".{name}.{nanos}.tmp"));
+    // `create_new`: never through a link or over a file already there.
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).and_then(|mut file| {
+        file.write_all(bytes)?;
+        file.sync_all()
+    });
+    let replaced = written.and_then(|()| std::fs::rename(&temp, path));
+    replaced.map_err(|e| {
+        let _ = std::fs::remove_file(&temp);
+        e.to_string()
+    })
 }
 
 pub trait Host {

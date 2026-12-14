@@ -121,7 +121,7 @@ fn a_retry_answers_the_worktree_already_made() {
     let made = create(&mut p, "c_1", "Fix").unwrap();
     assert_eq!(made["path"], ".papote/work/fix-2");
     let record = record(&lab);
-    assert!(record.get("fix").is_none() && record["fix-2"]["conversation"] == "c_1", "{record}");
+    assert!(record["fix"]["removed"].is_string() && record["fix"]["ended"] == "gone" && record["fix-2"]["conversation"] == "c_1", "{record}");
 }
 
 #[test]
@@ -199,8 +199,8 @@ fn resolve_finds_the_worktree_by_its_saved_path_or_says_it_is_gone() {
     // Without `path` (a core that does not send it), the record names the folder.
     assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_1" })).unwrap(), found);
     assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_9" })).unwrap(), json!({ "gone": true }));
-    // The path decides, not the record: another conversation's id finds the same folder.
-    assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_9", "path": ".papote/work/fix" })).unwrap(), found);
+    // Another conversation's saved path is not its worktree, even where git lists one.
+    assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_9", "path": ".papote/work/fix" })).unwrap(), json!({ "gone": true }));
     for path in [".papote/work/nope", ".git/papote-worktrees/fix", ".papote/work/../work/fix", "C:/elsewhere", ".papote/work/fix/sub", ""] {
         assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_1", "path": path })).unwrap(), json!({ "gone": true }), "{path}");
     }
@@ -235,4 +235,91 @@ fn a_worktree_made_by_create_is_papotes_in_the_branch_list() {
     let list = handler(&mut p, "branches", json!({})).unwrap();
     let fix = list["local"].as_array().unwrap().iter().find(|l| l["name"] == "papote/fix-it").unwrap();
     assert_eq!(fix["worktree"], json!({ "path": ".papote/work/fix-it", "inWorkspace": true, "papote": true, "slug": "fix-it" }));
+}
+
+#[test]
+fn a_slug_is_never_handed_out_again_and_its_old_path_stays_gone() {
+    let lab = repo();
+    let ws = lab.ws();
+    super::finish_tests::with_identity(&lab);
+    let mut p = plugin(&lab);
+    create(&mut p, "c_1", "Fix").unwrap();
+    let discard = json!({ "conversation": "c_1", "path": ".papote/work/fix", "action": "discard", "options": {} });
+    assert_eq!(handler(&mut p, "worktree.end", discard).unwrap()["ok"], true);
+    assert_eq!(branches(&ws), "");
+    // Removed, folder, branch and all: the name stays the first conversation's.
+    let made = create(&mut p, "c_2", "Fix").unwrap();
+    assert_eq!(made["path"], ".papote/work/fix-2");
+    let record = record(&lab);
+    assert_eq!((record["fix"]["conversation"].as_str(), record["fix"]["ended"].as_str()), (Some("c_1"), Some("discarded")), "{record}");
+    // The first conversation's saved folder finds nothing, nor does a reopen of it.
+    let gone = json!({ "gone": true });
+    assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_1", "path": ".papote/work/fix" })).unwrap(), gone);
+    assert_eq!(call(&mut p, "worktree.resolve", json!({ "conversation": "c_1" })).unwrap(), gone);
+    // The branch list does not show the tombstone as a worktree.
+    let rows = handler(&mut p, "worktrees", json!({})).unwrap();
+    let paths: Vec<&str> = rows["worktrees"].as_array().unwrap().iter().map(|r| r["path"].as_str().unwrap()).collect();
+    assert!(!paths.contains(&".papote/work/fix"), "{rows}");
+    // The first conversation, reopened, gets a new worktree under a new name.
+    assert_eq!(create(&mut p, "c_1", "Fix").unwrap()["path"], ".papote/work/fix-3");
+}
+
+#[test]
+fn a_damaged_record_refuses_create_since_it_lost_the_names_given() {
+    let lab = repo();
+    std::fs::write(lab.path().join("data").join("worktrees.json"), "{ not json").unwrap();
+    let (reason, message) = create(&mut plugin(&lab), "c_1", "Fix").unwrap_err();
+    assert_eq!(reason, "record", "{message}");
+    assert_eq!(branches(&lab.ws()), "");
+}
+
+#[test]
+fn an_exclude_line_that_cannot_be_written_refuses_create() {
+    let lab = repo();
+    let ws = lab.ws();
+    let exclude = ws.join(".git").join("info").join("exclude");
+    let _ = std::fs::remove_file(&exclude);
+    std::fs::create_dir_all(&exclude).unwrap();
+    let (reason, message) = create(&mut plugin(&lab), "c_1", "Fix").unwrap_err();
+    assert_eq!(reason, "exclude", "{message}");
+    assert!(message.contains(EXCLUDE_LINE), "{message}");
+    assert_eq!(branches(&ws), "");
+    assert!(!ws.join(".papote").join("work").join("fix").exists());
+}
+
+#[test]
+fn a_failed_add_undoes_only_what_this_call_made() {
+    let lab = repo();
+    let ws = lab.ws();
+    // `.papote/work` is a file: git cannot make the folder, and the file is not Git's to remove.
+    write(&ws, ".papote/work", "someone's\n");
+    let (reason, message) = create(&mut plugin(&lab), "c_1", "Fix").unwrap_err();
+    assert_eq!(reason, "failed", "{message}");
+    assert!(!message.contains("Not all of it"), "{message}");
+    assert_eq!(branches(&ws), "", "the branch the call claimed went");
+    assert_eq!(std::fs::read_to_string(ws.join(".papote").join("work")).unwrap(), "someone's\n");
+}
+
+#[test]
+fn a_branch_someone_else_holds_is_never_taken_or_removed() {
+    let lab = repo();
+    let ws = lab.ws();
+    sh(&ws, &["branch", "papote/fix"]);
+    let tip = sh(&ws, &["rev-parse", "papote/fix"]);
+    let made = create(&mut plugin(&lab), "c_1", "Fix").unwrap();
+    assert_eq!(made["path"], ".papote/work/fix-2");
+    assert_eq!(sh(&ws, &["rev-parse", "papote/fix"]), tip);
+}
+
+#[test]
+fn put_file_replaces_the_file_whole_and_leaves_no_temporary_file() {
+    let lab = TempDir::new();
+    let file = lab.path().join("data").join("record.json");
+    crate::host::put_file(&file, b"first").unwrap();
+    crate::host::put_file(&file, b"second, longer").unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"second, longer");
+    let names: Vec<String> = std::fs::read_dir(lab.path().join("data")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["record.json"]);
+    std::fs::create_dir_all(lab.path().join("data").join("folder")).unwrap();
+    assert!(crate::host::put_file(&lab.path().join("data").join("folder"), b"x").is_err());
 }

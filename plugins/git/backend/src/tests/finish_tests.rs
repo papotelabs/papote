@@ -35,8 +35,29 @@ pub fn plan(p: &mut Rig, action: &str, options: Value) -> Value {
     handler(p, "worktree.endPlan", json!({ "conversation": "c_1", "path": PATH, "action": action, "options": options })).unwrap()
 }
 
+/// Ends with `action` as the end dialog does: a merge sends back the target its plan named.
 pub fn end(p: &mut Rig, action: &str, options: Value) -> Value {
+    let mut options = options;
+    if action == "merge" && options.get("target").is_none() {
+        let named = plan(p, "merge", options.clone());
+        if let Some(target) = option(&named, "target") {
+            options["target"] = target["value"].clone();
+        }
+    }
+    end_raw(p, action, options)
+}
+
+/// Ends with `action` and `options` as they are.
+pub fn end_raw(p: &mut Rig, action: &str, options: Value) -> Value {
     handler(p, "worktree.end", json!({ "conversation": "c_1", "path": PATH, "action": action, "options": options })).unwrap()
+}
+
+/// The record's tombstone of `slug`: its worktree was removed, ended as `how`.
+pub fn assert_buried(lab: &TempDir, slug: &str, how: &str) {
+    let record = record(lab);
+    let entry = &record[slug];
+    assert_eq!((entry["conversation"].as_str(), entry["ended"].as_str()), (Some("c_1"), Some(how)), "{record}");
+    assert!(entry["removed"].is_string() && entry.get("merged").is_none(), "{record}");
 }
 
 pub fn refused(answer: &Value, reason: &str) -> String {
@@ -108,7 +129,7 @@ fn discard_counts_what_is_lost_asks_to_understand_and_says_how_to_restore() {
     assert!(message.contains(&tip), "{message}");
     assert!(!folder.exists());
     assert_eq!(branches(&ws), "");
-    assert!(record(&lab).get("fix").is_none());
+    assert_buried(&lab, "fix", "discarded");
     // The hash restores it.
     sh(&ws, &["branch", "papote/fix", &tip]);
 }
@@ -136,10 +157,61 @@ fn discard_is_safe_to_repeat_once_the_folder_is_gone() {
     ended(&end(&mut p, "discard", json!({})));
     assert_eq!(branches(&ws), "");
     assert_eq!(sh(&ws, &["worktree", "list", "--porcelain"]).matches("worktree ").count(), 1);
-    // Again, with nothing left at all.
+    // Again, once it was removed: the plan says it is gone, and any end answers that it ended.
+    assert_eq!(blockers(&plan(&mut p, "discard", json!({}))), ["gone"]);
+    for action in ["discard", "merge", "push"] {
+        let message = ended(&end_raw(&mut p, action, json!({})));
+        assert!(message.contains("ended already (discarded)"), "{message}");
+    }
+}
+
+#[test]
+fn a_worktree_whose_folder_and_branch_went_by_hand_is_already_gone() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    std::fs::remove_dir_all(&folder).unwrap();
+    sh(&ws, &["worktree", "prune"]);
+    sh(&ws, &["branch", "-D", "papote/fix"]);
     let plan = plan(&mut p, "discard", json!({}));
     assert!(plan["summary"].as_str().unwrap().contains("already gone"), "{plan}");
     ended(&end(&mut p, "discard", json!({})));
+    assert_buried(&lab, "fix", "discarded");
+}
+
+#[test]
+fn discard_counts_ignored_files_as_lost_and_asks_to_understand() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    std::fs::write(lab.ws().join(".git").join("info").join("exclude"), "/.papote/work/\n*.log\n").unwrap();
+    write(&folder, "build.log", "kept by nobody else\n");
+    let plan = plan(&mut p, "discard", json!({}));
+    let summary = plan["summary"].as_str().unwrap();
+    assert!(summary.contains("**1 ignored file or folder**") && summary.contains("`build.log`"), "{summary}");
+    assert!(!summary.contains("Nothing is lost"), "{summary}");
+    assert_eq!(option(&plan, "understand").unwrap()["required"], true);
+    refused(&end(&mut p, "discard", json!({})), "not-confirmed");
+    assert!(folder.join("build.log").exists());
+    ended(&end(&mut p, "discard", json!({ "understand": true })));
+    assert!(!folder.exists());
+}
+
+#[test]
+fn another_conversations_saved_folder_is_gone_to_the_plan_and_the_end() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    for action in ["discard", "merge", "push"] {
+        let params = json!({ "conversation": "c_2", "path": PATH, "action": action, "options": { "understand": true } });
+        let planned = handler(&mut p, "worktree.endPlan", params.clone()).unwrap();
+        assert_eq!(blockers(&planned), ["gone"], "{action}");
+        refused(&handler(&mut p, "worktree.end", params).unwrap(), "gone");
+    }
+    assert!(folder.exists());
+    assert_eq!(branches(&lab.ws()), "papote/fix");
 }
 
 #[test]
@@ -219,4 +291,34 @@ fn the_manifest_declares_the_three_actions_and_the_settings() {
     assert!(end.as_array().unwrap().iter().all(|a| a["title"].as_str().unwrap().len() <= 40));
     assert_eq!(manifest["settings"]["worktreeMerge"]["default"], "squash");
     assert_eq!(manifest["settings"]["worktreesListed"]["maximum"], 500);
+}
+
+#[test]
+fn the_remote_the_plan_names_is_among_the_capped_choices() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    worktree(&mut p, &lab);
+    for n in 1..=20 {
+        sh(&ws, &["remote", "add", &format!("aa-mirror-{n:02}"), &format!("https://example.com/m{n}.git")]);
+    }
+    sh(&ws, &["remote", "add", "origin", "https://example.com/origin.git"]);
+    let plan = plan(&mut p, "push", json!({}));
+    let remote = option(&plan, "remote").unwrap();
+    let ids: Vec<&str> = remote["choices"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 20);
+    assert!(ids.contains(&"origin"), "{ids:?}");
+    assert_eq!(remote["value"], "origin");
+    assert!(plan["summary"].as_str().unwrap().contains("to `origin`"), "{plan}");
+}
+
+#[test]
+fn remote_choices_keep_the_selected_one() {
+    use crate::finish_plan::remote_choices;
+    let remotes: Vec<String> = (1..=25).map(|n| format!("r{n:02}")).collect();
+    let names = remote_choices(&remotes, Some("r25")).unwrap();
+    assert_eq!((names.len(), names.last().map(String::as_str)), (20, Some("r25")));
+    assert_eq!(remote_choices(&remotes, Some("r03")).unwrap(), remotes[..20].to_vec());
+    assert_eq!(remote_choices(&remotes, Some("nope")).unwrap(), remotes[..20].to_vec());
+    assert_eq!(remote_choices(&[], None), None);
 }

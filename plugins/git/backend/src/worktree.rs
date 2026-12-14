@@ -4,10 +4,13 @@
 //! and `worktree.resolve` finds it again after a restart.
 //!
 //! What git says is the truth: a worktree is one `git worktree list` names at `.papote/work/<slug>`.
-//! The record `${data}/worktrees.json` only names things (the conversation, its title, the base):
-//! it is never trusted for a path or a branch, so a lost or edited record changes a name, not an
-//! action. The slug is `[a-z0-9-]`, never starts with `-`, and every command also takes
-//! `--end-of-options` before it, so nothing from a title reaches git as an option.
+//! The record `${data}/worktrees.json` names things (the conversation, its title, the base) and
+//! says whose a slug is: it is never trusted for a path or a branch, but `resolve` and the end
+//! actions act only on a slug whose entry names the calling conversation. A slug is never handed
+//! out twice: a removed worktree keeps its entry as a tombstone (`removed`), so a saved folder can
+//! never come to mean another conversation's worktree. The slug is `[a-z0-9-]`, never starts with
+//! `-`, and every command also takes `--end-of-options` before it, so nothing from a title reaches
+//! git as an option.
 //!
 //! A refusal of `create` is an error whose message the core puts on the `working-folder-failed`
 //! card, with `{ reason }` as its `data` ([`Failure`]).
@@ -20,6 +23,8 @@ use crate::branches::{PAPOTE_WORKTREES, iso_utc};
 use crate::git::{Git, Kind, Refusal, WORKSPACE, failure, open_repo};
 use crate::hardening::{self, CONFIG_LIST};
 use crate::paths::{normalize, relative_to};
+pub use crate::record::RECORD;
+pub(crate) use crate::record::{bury, entry_of, is_removed, now_ms, read_checked, read_record, recorded, write_record};
 use crate::status;
 
 /// The handler that makes a worktree.
@@ -29,10 +34,11 @@ pub const RESOLVE: &str = "worktree.resolve";
 /// Both, by name: the `handler` of the manifest's `conversation.workingFolder` entry is `worktree`.
 pub const NAMES: [&str; 2] = [CREATE, RESOLVE];
 /// The time `create`'s git commands share: under the core's 60 s (`CREATE_TIMEOUT`), since a
-/// worktree of a big repository is slow to check out.
-pub const CREATE_MS: u64 = 55_000;
-/// The record, by its name in the component.
-pub const RECORD: &str = "/data/worktrees.json";
+/// worktree of a big repository is slow to check out, with [`ROLLBACK_MS`] kept for undoing it.
+pub const CREATE_MS: u64 = 54_000;
+/// The time the undoing of a `create` that failed has, from when it starts: never an expired
+/// deadline, and still under the core's 60 s.
+const ROLLBACK_MS: u64 = 4_000;
 /// The line `create` adds to `.git/info/exclude`, so the main checkout's `git status` does not
 /// list the worktrees as untracked.
 pub const EXCLUDE_LINE: &str = "/.papote/work/";
@@ -189,31 +195,6 @@ pub(crate) fn listed<'a>(listed: &'a [Listed], workspace: &str, slug: &str) -> O
     listed.iter().find(|l| relative_to(&l.path, workspace).as_deref() == Some(folder.as_str()))
 }
 
-/// The record: for each slug `{ conversation, title, branch, base, baseBranch, created }`. A
-/// record that is missing or not JSON is empty; entries under a key that is no slug are dropped.
-pub(crate) fn read_record(git: &Git) -> Map<String, Value> {
-    let Some(bytes) = git.host().read(RECORD) else { return Map::new() };
-    let mut record = match serde_json::from_slice::<Value>(&bytes) {
-        Ok(Value::Object(map)) => map,
-        _ => {
-            eprintln!("git: {RECORD} is not a JSON object; worktrees are named by their slug");
-            Map::new()
-        }
-    };
-    record.retain(|slug, entry| is_slug(slug) && entry.is_object());
-    record
-}
-
-pub(crate) fn write_record(git: &Git, record: &Map<String, Value>) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(record).map_err(|e| e.to_string())?;
-    git.host().put(RECORD, &bytes)
-}
-
-/// The slug the record gives `conversation`, if any.
-fn recorded<'a>(record: &'a Map<String, Value>, conversation: &str) -> Option<&'a str> {
-    record.iter().find(|(_, entry)| entry["conversation"] == conversation).map(|(slug, _)| slug.as_str())
-}
-
 /// The id of the conversation the core names: non-empty text, no control character.
 pub(crate) fn conversation_of(args: &Args) -> Result<String, RpcError> {
     let id = args.string("conversation").map_err(RpcError::invalid_params)?;
@@ -261,20 +242,31 @@ fn make(git: &mut Git, workspace: &str, conversation: &str, title: &str) -> Resu
     }
     check_config(git)?;
     let worktrees = list(git)?;
-    let mut record = read_record(git);
+    let mut record = read_checked(git).map_err(|()| {
+        Failure::new(
+            "record",
+            format!("Git's record of its worktrees ({RECORD}) is damaged, so Git cannot tell which names it gave already: restore it or delete it, then retry"),
+        )
+    })?;
     if let Some(slug) = recorded(&record, conversation).map(str::to_owned) {
         match listed(&worktrees, workspace, &slug).filter(|l| !l.prunable) {
             // A retry after the core gave up on an answer: the worktree made then.
-            Some(found) => return Ok(answer(&slug, found.branch.as_deref(), &record[&slug], None)),
+            Some(found) => return Ok(answer(&slug, found.branch.as_deref(), &record[&slug])),
             None => {
-                record.remove(&slug);
+                if let Some(entry) = record.get_mut(&slug) {
+                    bury(entry, "gone");
+                }
             }
         }
     }
-    let slug = free_slug(git, workspace, &record, &worktrees, title)?;
     let base_branch = current_branch(git)?;
-    add(git, &slug, &base)?;
-    let excluded = exclude(git, workspace).err();
+    // Before the worktree exists: without the line, the main checkout's stage-all would commit
+    // the worktree as a gitlink.
+    exclude(git, workspace).map_err(|why| {
+        Failure::new("exclude", format!("`{EXCLUDE_LINE}` could not be added to `.git/info/exclude` ({why}), so the main checkout would list the worktree as a change: make that file writable, then retry"))
+    })?;
+    let slug = claim(git, workspace, &record, &worktrees, title, &base)?;
+    add(git, workspace, &slug, &base)?;
     let entry = json!({
         "conversation": conversation,
         "title": title,
@@ -285,22 +277,17 @@ fn make(git: &mut Git, workspace: &str, conversation: &str, title: &str) -> Resu
     });
     record.insert(slug.clone(), entry.clone());
     if let Err(why) = write_record(git, &record) {
-        remove(git, &slug);
-        return Err(Failure::new("failed", format!("the worktree was made but its record could not be written ({why}), so it was removed again")));
+        let left = rollback(git, workspace, &slug, &base);
+        return Err(Failure::new("failed", format!("the worktree was made but its record could not be written ({why}), so it was removed again{left}")));
     }
-    Ok(answer(&slug, Some(&format!("refs/heads/{}", branch(&slug))), &entry, excluded.as_deref()))
+    Ok(answer(&slug, Some(&format!("refs/heads/{}", branch(&slug))), &entry))
 }
 
 /// The answer of `create` for the worktree of `slug`, named by its record `entry`.
-fn answer(slug: &str, checked_out: Option<&str>, entry: &Value, exclude_failed: Option<&str>) -> Value {
+fn answer(slug: &str, checked_out: Option<&str>, entry: &Value) -> Value {
     let base = entry["base"].as_str().map(|b| &b[..b.len().min(12)]).unwrap_or("?");
     let on = entry["baseBranch"].as_str().map_or_else(|| "a detached HEAD".to_owned(), |b| format!("`{b}`"));
-    let mut details = format!("- Branch: `{}`\n- Base: `{base}` on {on}\n- Folder: `{}`", branch(slug), folder(slug));
-    if let Some(why) = exclude_failed {
-        details.push_str(&format!(
-            "\n\n`{EXCLUDE_LINE}` could not be added to `.git/info/exclude` ({why}): the main checkout's `git status` lists the folder as untracked."
-        ));
-    }
+    let details = format!("- Branch: `{}`\n- Base: `{base}` on {on}\n- Folder: `{}`", branch(slug), folder(slug));
     json!({ "path": folder(slug), "label": label(slug, checked_out), "details": details })
 }
 
@@ -314,21 +301,32 @@ pub(crate) fn check_config(git: &mut Git) -> Result<(), Failure> {
     }
 }
 
-/// The first slug from `title` that no record, folder, listed worktree or branch has.
-fn free_slug(git: &mut Git, workspace: &str, record: &Map<String, Value>, worktrees: &[Listed], title: &str) -> Result<String, Failure> {
-    let base = slug(title);
+/// The first slug from `title` that no record entry (tombstones included), folder, listed
+/// worktree or branch has, claimed by creating its branch `papote/<slug>` at `base`: git creates
+/// it only when no such branch exists, so the branch is this call's, and the token by which a
+/// rollback knows what it made. A name taken meanwhile goes on to the next.
+fn claim(git: &mut Git, workspace: &str, record: &Map<String, Value>, worktrees: &[Listed], title: &str, base: &str) -> Result<String, Failure> {
+    let stem = slug(title);
     for n in 1..=MAX_TRIES {
-        let slug = candidate(&base, n);
-        let folder = folder(&slug);
+        let slug = candidate(&stem, n);
+        let full = format!("refs/heads/{}", branch(&slug));
         let taken = record.contains_key(&slug)
-            || git.host().exists(&format!("{WORKSPACE}/{folder}"))
+            || git.host().exists(&format!("{WORKSPACE}/{}", folder(&slug)))
             || listed(worktrees, workspace, &slug).is_some()
-            || ref_exists(git, &format!("refs/heads/{}", branch(&slug)))?;
-        if !taken {
+            || ref_exists(git, &full)?;
+        if taken {
+            continue;
+        }
+        // The empty old value: only when the branch does not exist.
+        let output = git.run(&["update-ref", "-m", "papote: worktree branch", &full, base, ""], None).map_err(|m| Failure::of(git, m))?;
+        if output.exit_code == Some(0) {
             return Ok(slug);
         }
+        if !ref_exists(git, &full)? {
+            return Err(Failure::new("failed", failure("update-ref", &output)));
+        }
     }
-    Err(Failure::new("failed", format!("no free name for a worktree from {base:?}: {MAX_TRIES} are taken")))
+    Err(Failure::new("failed", format!("no free name for a worktree from {stem:?}: {MAX_TRIES} are taken")))
 }
 
 pub(crate) fn ref_exists(git: &mut Git, full: &str) -> Result<bool, Failure> {
@@ -346,36 +344,64 @@ pub(crate) fn current_branch(git: &mut Git) -> Result<Option<String>, Failure> {
     }
 }
 
-/// `git worktree add -b papote/<slug> .papote/work/<slug> <base>`; what it left is removed when
-/// it fails, so a retry starts clean.
-fn add(git: &mut Git, slug: &str, base: &str) -> Result<(), Failure> {
+/// `git worktree add .papote/work/<slug> papote/<slug>`, on the branch [`claim`] created; what
+/// this call made is undone when it fails, so a retry starts clean.
+fn add(git: &mut Git, workspace: &str, slug: &str, base: &str) -> Result<(), Failure> {
     let (branch, folder) = (branch(slug), folder(slug));
-    let result = match git.run(&["worktree", "add", "-b", &branch, "--end-of-options", &folder, base], None) {
+    let result = match git.run(&["worktree", "add", "--end-of-options", &folder, &branch], None) {
         Ok(output) if output.exit_code == Some(0) => return Ok(()),
         Ok(output) => Failure::new("failed", failure("worktree add", &output)),
         Err(message) => Failure::of(git, message),
     };
-    remove(git, slug);
-    Err(result)
+    let left = rollback(git, workspace, slug, base);
+    Err(Failure { message: format!("{}{left}", result.message), ..result })
 }
 
-/// Removes the worktree of `slug` and its branch, made by this call: each step whatever the
-/// one before did.
-fn remove(git: &mut Git, slug: &str) {
+/// Undoes what this call made for `slug`, with its own [`ROLLBACK_MS`]: the worktree git lists
+/// at its folder only when it has the branch `papote/<slug>` checked out (which [`claim`] made,
+/// so no other worktree can have it), then that branch only while it is still at `base`. Empty
+/// when all of it went; else a sentence that says what is left, for the refusal's message.
+fn rollback(git: &mut Git, workspace: &str, slug: &str, base: &str) -> String {
+    git.set_deadline(Some(crate::git::deadline_in(ROLLBACK_MS)));
     let (branch, folder) = (branch(slug), folder(slug));
-    for args in [
-        vec!["worktree", "remove", "--force", "--end-of-options", folder.as_str()],
-        vec!["worktree", "prune"],
-        vec!["branch", "-D", "--end-of-options", branch.as_str()],
-    ] {
-        if let Err(message) = git.run(&args, None) {
-            eprintln!("git: removing the worktree {slug} that failed: {message}");
+    let full = format!("refs/heads/{branch}");
+    let mut left = Vec::new();
+    let ours = match list(git) {
+        Ok(worktrees) => listed(&worktrees, workspace, slug).is_some_and(|l| l.branch.as_deref() == Some(full.as_str())),
+        Err(failure) => {
+            left.push(format!("the worktrees could not be listed ({})", failure.message));
+            false
         }
+    };
+    let mut step = |git: &mut Git, args: &[&str], what: String| match git.run(args, None) {
+        Ok(output) if output.exit_code == Some(0) => true,
+        Ok(output) => {
+            left.push(format!("{what} ({})", failure(args[0], &output)));
+            false
+        }
+        Err(message) => {
+            left.push(format!("{what} ({message})"));
+            false
+        }
+    };
+    if ours {
+        step(git, &["worktree", "remove", "--force", "--end-of-options", &folder], format!("the folder {folder} is still there"));
     }
+    step(git, &["worktree", "prune"], "git's entries of removed worktrees were not pruned".to_owned());
+    // Deleted only from `base`: a commit made on it meanwhile is not this call's to throw away.
+    step(git, &["update-ref", "-d", &full, base], format!("the branch {branch} is still there"));
+    if !ours && git.host().exists(&format!("{WORKSPACE}/{folder}")) {
+        left.push(format!("the folder {folder} is there but is not this call's worktree, so it was left"));
+    }
+    if left.is_empty() {
+        return String::new();
+    }
+    eprintln!("git: undoing the worktree {slug}: {}", left.join("; "));
+    format!(". Not all of it could be undone: {}", left.join("; "))
 }
 
 /// Adds [`EXCLUDE_LINE`] to the repository's `info/exclude` when it is not there; Err with why
-/// when it cannot (the worktree stands all the same).
+/// when it cannot, and `create` makes no worktree then.
 fn exclude(git: &mut Git, workspace: &str) -> Result<(), String> {
     let out = git.ok(&["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])?;
     let host = normalize(String::from_utf8_lossy(&out).trim());
@@ -397,20 +423,17 @@ fn exclude(git: &mut Git, workspace: &str) -> Result<(), String> {
     git.host().put(&name, &bytes)
 }
 
-fn now_ms() -> u64 {
-    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    u64::try_from(since.as_millis()).unwrap_or(0)
-}
-
 /// `worktree.resolve { conversation, path? }`: `{ path, label }` of the worktree git lists at the
-/// saved `path` (`.papote/work/<slug>`), or `{ gone: true }`. Without `path` (a core that does not
-/// send it yet) the record's slug of the conversation names the folder; git still decides.
+/// saved `path` (`.papote/work/<slug>`) when the record gives that slug to `conversation` and it
+/// was not removed, or `{ gone: true }`. Without `path` (a core that does not send it yet) the
+/// record's slug of the conversation names the folder; git still decides.
 pub fn resolve(git: &mut Git, workspace: &str, params: &Value) -> Result<Value, RpcError> {
     let args = Args::new(params);
     let conversation = conversation_of(&args)?;
+    let record = read_record(git);
     let slug = match args.opt_string("path").map_err(RpcError::invalid_params)? {
-        Some(path) => slug_of_path(path).map(str::to_owned),
-        None => recorded(&read_record(git), &conversation).map(str::to_owned),
+        Some(path) => slug_of_path(path).filter(|slug| entry_of(&record, slug, &conversation).is_some_and(|e| !is_removed(e))).map(str::to_owned),
+        None => recorded(&record, &conversation).map(str::to_owned),
     };
     let Some(slug) = slug else { return Ok(gone()) };
     match open_repo(git, workspace, workspace) {

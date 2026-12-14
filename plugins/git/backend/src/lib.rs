@@ -35,6 +35,7 @@ pub mod merge;
 pub mod network;
 pub mod paths;
 pub mod plugin;
+pub mod record;
 pub mod sides;
 pub mod status;
 pub mod switch;

@@ -92,8 +92,6 @@ pub struct State {
     pub edits: u64,
     /// HEAD's text of the files the change bars were asked about (`linechanges.rs`).
     pub heads: HeadCache,
-    /// The current branch each worktree's last end plan named (`finish.rs`).
-    pub end_targets: finish::PlanTargets,
 }
 
 fn string<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, String> {

@@ -135,8 +135,8 @@ impl GitPlugin {
         let workspace = self.workspace_path(Some(deadline)).map_err(worktree::Failure::from)?;
         let mut git = handlers::git_for(self.host.as_mut(), &workspace, self.limits.timeout_read_ms, deadline);
         let answer = match method {
-            finish::PLAN => finish::plan(&mut git, &workspace, &self.limits, &mut self.handlers.end_targets, params)?,
-            finish::END => finish::end(&mut git, &workspace, &self.limits, &self.handlers.end_targets, params)?,
+            finish::PLAN => finish::plan(&mut git, &workspace, &self.limits, params)?,
+            finish::END => finish::end(&mut git, &workspace, &self.limits, params)?,
             _ => handlers::worktree(&mut git, &workspace, method, params)?,
         };
         if method == worktree::CREATE {

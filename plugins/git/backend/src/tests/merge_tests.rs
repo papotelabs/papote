@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::json;
 
 use super::branch_tests::commit;
-use super::finish_tests::{blockers, branches, end, ended, lab, option, plan, record, refused, worktree};
+use super::finish_tests::{assert_buried, blockers, branches, end, end_raw, ended, lab, option, plan, record, refused, worktree};
 use super::{plugin, sh, write};
 
 /// The main checkout as it stands: HEAD, the status and every file's bytes outside `.git`
@@ -62,7 +62,7 @@ fn a_squash_takes_the_uncommitted_files_into_its_one_commit() {
     assert_eq!(sh(&ws, &["status", "--porcelain"]), "");
     assert!(!folder.exists());
     assert_eq!(branches(&ws), "");
-    assert!(record(&lab).get("fix").is_none());
+    assert_buried(&lab, "fix", "merged");
 }
 
 #[test]
@@ -187,16 +187,107 @@ fn nothing_to_merge_no_target_and_a_moved_target_are_refused() {
 
     commit(&folder, "b.txt", "b\n", "Add b");
     refused(&end(&mut p, "merge", json!({ "message": "  " })), "empty-message");
-    // The plan named main; the person switches to another branch before confirming.
-    plan(&mut p, "merge", json!({}));
+    // The plan named main at its tip; the person switches to another branch at the same commit
+    // before confirming: the dialog sends back what it showed.
+    let main = sh(&ws, &["rev-parse", "main"]);
+    let into = option(&plan(&mut p, "merge", json!({})), "target").unwrap().clone();
+    assert_eq!(into["value"], format!("main {main}"));
+    assert_eq!(into["kind"], "choice");
+    assert_eq!(into["choices"], json!([{ "id": format!("main {main}"), "title": format!("main at {}", &main[..7]) }]));
     sh(&ws, &["switch", "-q", "-c", "dev"]);
-    refused(&end(&mut p, "merge", json!({ "message": "Add b" })), "target-moved");
-    assert_eq!(sh(&ws, &["rev-parse", "dev"]), sh(&ws, &["rev-parse", "main"]));
+    let message = refused(&end_raw(&mut p, "merge", json!({ "message": "Add b", "target": into["value"] })), "target-moved");
+    assert!(message.contains("now dev, not main"), "{message}");
+    assert_eq!(sh(&ws, &["rev-parse", "dev"]), main);
+    assert_eq!(sh(&ws, &["rev-parse", "main"]), main);
+    sh(&ws, &["switch", "-q", "main"]);
 
     sh(&ws, &["switch", "-q", "--detach"]);
     assert!(blockers(&plan(&mut p, "merge", json!({}))).contains(&"no-target"));
     refused(&end(&mut p, "merge", json!({ "message": "Add b" })), "no-target");
     assert!(folder.exists());
+}
+
+#[test]
+fn the_merge_is_bound_to_the_target_and_tip_the_plan_named() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    let into = option(&plan(&mut p, "merge", json!({})), "target").unwrap()["value"].clone();
+    // A later plan (another client, after main moved) does not change what this one confirmed.
+    commit(&ws, "d.txt", "d\n", "Main moves on");
+    let moved = sh(&ws, &["rev-parse", "main"]);
+    plan(&mut p, "merge", json!({}));
+    let message = refused(&end_raw(&mut p, "merge", json!({ "message": "Add b", "target": into })), "target-moved");
+    assert!(message.contains("main moved since the plan"), "{message}");
+    assert_eq!(sh(&ws, &["rev-parse", "main"]), moved);
+    // No target at all is no confirmation of one.
+    let message = refused(&end_raw(&mut p, "merge", json!({ "message": "Add b" })), "target-moved");
+    assert!(message.contains("not confirmed"), "{message}");
+    // A target the person never saw.
+    refused(&end_raw(&mut p, "merge", json!({ "message": "Add b", "target": format!("main {}", "0".repeat(40)) })), "target-moved");
+    assert_eq!(sh(&ws, &["rev-parse", "main"]), moved);
+    assert!(folder.exists());
+    // The fresh plan's target is the one that merges.
+    ended(&end(&mut p, "merge", json!({ "message": "Add b" })));
+    assert_eq!(sh(&ws, &["rev-parse", "main^"]), moved);
+    assert_eq!(sh(&ws, &["log", "-1", "--format=%s", "main"]), "Add b");
+}
+
+#[test]
+fn the_fast_forward_keeps_an_ignored_file_of_the_main_checkout() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    write(&folder, "local.cfg", "theirs\n");
+    sh(&folder, &["add", "-f", "local.cfg"]);
+    sh(&folder, &["commit", "-q", "-m", "Track local.cfg"]);
+    // Ignored in the main checkout, and there: the person's own settings.
+    std::fs::write(ws.join(".git").join("info").join("exclude"), "/.papote/work/\nlocal.cfg\n").unwrap();
+    write(&ws, "local.cfg", "mine\n");
+    let before = snapshot(&ws);
+    let answer = end(&mut p, "merge", json!({ "message": "Track it" }));
+    let message = refused(&answer, "overwrite");
+    assert!(message.contains("local.cfg") && message.contains("ignored"), "{message}");
+    assert_eq!(answer["files"], json!([{ "path": "local.cfg", "untracked": true }]));
+    assert_eq!(snapshot(&ws), before);
+    assert_eq!(std::fs::read_to_string(ws.join("local.cfg")).unwrap(), "mine\n");
+    // A file where the commit needs a folder is in the way too.
+    let lab = lab_with_ignored_file_where_a_folder_comes();
+    assert_eq!(lab.1["reason"], "overwrite", "{}", lab.1);
+}
+
+/// A worktree whose commit adds `cfg/app.toml` while the main checkout has an ignored file `cfg`:
+/// the end's answer.
+fn lab_with_ignored_file_where_a_folder_comes() -> (super::TempDir, serde_json::Value) {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "cfg/app.toml", "x = 1\n", "Add cfg");
+    std::fs::write(ws.join(".git").join("info").join("exclude"), "/.papote/work/\n/cfg\n").unwrap();
+    write(&ws, "cfg", "mine\n");
+    let answer = end(&mut p, "merge", json!({ "message": "Add cfg" }));
+    assert_eq!(std::fs::read_to_string(ws.join("cfg")).unwrap(), "mine\n");
+    (lab, answer)
+}
+
+#[test]
+fn a_fast_forward_moves_only_the_target_branch() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    sh(&ws, &["branch", "twin"]);
+    let twin = sh(&ws, &["rev-parse", "twin"]);
+    ended(&end(&mut p, "merge", json!({ "message": "Add b" })));
+    assert_eq!(sh(&ws, &["rev-parse", "twin"]), twin);
+    assert_eq!(sh(&ws, &["symbolic-ref", "--short", "HEAD"]), "main");
+    assert_eq!(sh(&ws, &["status", "--porcelain"]), "");
+    assert_eq!(sh(&ws, &["log", "-1", "--format=%gs", "-g", "HEAD"]), format!("merge {}: Fast-forward (Papote)", sh(&ws, &["rev-parse", "HEAD"])));
 }
 
 #[test]

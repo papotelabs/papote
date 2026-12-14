@@ -124,11 +124,22 @@ fn discard_ends_the_worktree_and_says_the_conversation_ends() {
     assert!(p.outbox().messages().iter().any(|m| m.contains("\"name\":\"branch\"")));
 }
 
+/// A fake person who confirms the merge with `options` over the card's merge plan's target, as
+/// the end dialog sends it back, after running `meanwhile` (what happens while the card waits).
+fn merger(options: Value, meanwhile: impl Fn() + 'static) -> Confirm {
+    Box::new(move |params: &Value| {
+        let mut options = options.clone();
+        options["target"] = field(&params["plans"]["merge"], "target").unwrap()["value"].clone();
+        meanwhile();
+        Ok(confirmed("merge", options))
+    })
+}
+
 #[test]
 fn merge_squashes_into_the_current_branch() {
     let lab = lab();
     let ws = lab.ws();
-    let (confirm, _) = person(confirmed("merge", json!({ "how": "squash", "message": "Add b and c", "commitMessage": "unused" })));
+    let confirm = merger(json!({ "how": "squash", "message": "Add b and c", "commitMessage": "unused" }), || {});
     let mut p = rig(&lab, confirm);
     let folder = worktree(&mut p, &lab);
     commit(&folder, "b.txt", "b\n", "Add b");
@@ -138,6 +149,43 @@ fn merge_squashes_into_the_current_branch() {
     assert_eq!(sh(&ws, &["log", "-1", "--format=%s"]), "Add b and c");
     assert!(ws.join("b.txt").exists() && ws.join("c.txt").exists());
     assert!(!folder.exists());
+}
+
+#[test]
+fn a_merge_whose_target_moved_while_the_card_waited_is_refused() {
+    let lab = lab();
+    let ws = lab.ws();
+    let main = ws.clone();
+    let confirm = merger(json!({ "how": "squash", "message": "Add b" }), move || commit(&main, "d.txt", "d\n", "Main moves on"));
+    let mut p = rig(&lab, confirm);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    let error = finish(&mut p, &folder, json!({})).unwrap_err();
+    assert!(error.starts_with("target-moved:") && error.contains("not ended"), "{error}");
+    assert_eq!(sh(&ws, &["log", "-1", "--format=%s"]), "Main moves on");
+    assert!(folder.exists());
+    // Without the plan's target, nothing merges either.
+    let (confirm, _) = person(confirmed("merge", json!({ "how": "squash", "message": "Add b" })));
+    let mut p = rig(&lab, confirm);
+    assert!(finish(&mut p, &folder, json!({})).unwrap_err().starts_with("target-moved:"));
+}
+
+#[test]
+fn the_static_merge_summary_says_what_every_way_does() {
+    let lab = lab();
+    let (confirm, asked) = person(json!({ "decision": "declined", "reason": "cancelled" }));
+    let mut p = rig(&lab, confirm);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    write(&folder, "c.txt", "c\n");
+    finish(&mut p, &folder, json!({})).unwrap();
+    let merge = &asked.borrow()[0]["plans"]["merge"];
+    let summary = merge["summary"].as_str().unwrap();
+    for way in ["**Squash into one commit**: as one squash commit", "**Rebase onto main**: by rebasing", "**Merge commit**: with a merge commit"] {
+        assert!(summary.contains(way), "{way}: {summary}");
+    }
+    assert!(summary.contains("go into the squash commit with a squash, and are committed first otherwise"), "{summary}");
+    assert!(field(merge, "target").unwrap()["value"].as_str().unwrap().starts_with("main "));
 }
 
 #[test]
@@ -195,4 +243,13 @@ fn it_refuses_outside_the_conversation_s_own_worktree_without_asking() {
     assert!(refused(&mut p, meta(&other, "c_1")).contains("no worktree"));
     assert!(call_meta(&mut p, "finish", json!({ "action": "keep" }), meta(&folder, "c_1")).unwrap_err().contains("push, merge or discard"));
     assert!(asked.borrow().is_empty());
+}
+
+#[test]
+fn the_end_has_what_preparing_left_of_the_call_less_the_reply() {
+    use crate::finish_tool::end_budget;
+    assert_eq!(end_budget(0), 107_000);
+    // 30 s preparing: a push that needs 95 s no longer outlives the core's timer.
+    assert_eq!(end_budget(30_000), 77_000);
+    assert_eq!(end_budget(200_000), 0);
 }

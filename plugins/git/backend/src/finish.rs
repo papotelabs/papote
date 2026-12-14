@@ -15,11 +15,13 @@
 //! is the conversation's and is there, the config is clean, then the action's own); a refusal
 //! changed nothing, or says what was committed first. A refusal is `{ ok: false, reason, message }`.
 //!
+//! Both act only on a worktree whose record entry names the calling conversation: a saved folder
+//! of another conversation, or one the record does not know, is `gone`.
+//!
 //! `end` is safe to repeat: with the folder already gone, discard removes what is left, and merge
 //! and push still read the branch. A merge whose fast-forward worked but whose folder could not be
-//! removed marks its record `merged`, so pressing the action again finishes the removal.
-
-use std::collections::BTreeMap;
+//! removed marks its record `merged`, so pressing the action again finishes the removal; once the
+//! worktree is removed its entry is a tombstone, and any action again answers that it ended.
 
 use serde_json::{Map, Value, json};
 
@@ -50,9 +52,10 @@ pub const SHOWN: usize = 20;
 /// The most uncommitted files the plan lists (wiki: at most 50, with a count).
 pub const FILES_SHOWN: usize = 50;
 
-/// The main checkout's current branch each worktree's last plan named, by slug: the merge is
-/// refused `target-moved` when it is another at the end.
-pub type PlanTargets = BTreeMap<String, String>;
+/// The merge plan's field that binds the end to the target the person saw: one choice,
+/// `<branch> <tip>` (a branch name has no space), sent back unchanged; `end` refuses
+/// `target-moved` when the main checkout's current branch or its tip is another.
+pub const TARGET: &str = "target";
 
 /// One of the manifest's end actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,7 +132,7 @@ pub struct Facts {
     pub target_tip: Option<String>,
     /// An operation in progress in the main checkout.
     pub main_operation: Option<&'static str>,
-    /// The record's entry, `null` when it has none: it only names things.
+    /// The record's entry, which names the calling conversation (checked by [`gather`]).
     pub entry: Value,
 }
 
@@ -147,6 +150,23 @@ impl Facts {
     /// A merge already brought this branch in and only the removal is left (`merged` in the record).
     pub fn merged(&self) -> bool {
         self.entry["merged"] == json!(true)
+    }
+
+    /// The value of the merge plan's [`TARGET`] field: the current branch and its tip.
+    pub fn target_choice(&self) -> Option<String> {
+        Some(format!("{} {}", self.target.as_deref()?, self.target_tip.as_deref()?))
+    }
+}
+
+/// The record's entry of the worktree at `path` when it is `conversation`'s (a tombstone
+/// included); `gone` otherwise.
+pub fn owned_entry(git: &Git, path: &str, conversation: &str) -> Result<(String, Value), Value> {
+    let Some(slug) = worktree::slug_of_path(path) else {
+        return Err(refusal("gone", format!("{} is not a worktree Git made (.papote/work/<name>): Git has nothing to end there", clip(path))));
+    };
+    match worktree::entry_of(&worktree::read_record(git), slug, conversation) {
+        Some(entry) => Ok((slug.to_owned(), entry.clone())),
+        None => Err(refusal("gone", format!("Git's record does not give {} to this conversation: Git ends only a conversation's own worktree", clip(path)))),
     }
 }
 
@@ -170,15 +190,16 @@ pub fn in_folder<T>(git: &mut Git, cwd: &str, host: &str, workspace: &str, run: 
     out
 }
 
-/// Reads the facts of the worktree at the saved `path`, refusing what no action can go on from:
-/// a repository Git cannot read, a config that runs a program, a path that is none of Git's.
-pub fn gather(git: &mut Git, workspace: &str, path: &str) -> Result<Facts, Value> {
+/// Reads the facts of `conversation`'s worktree at the saved `path`, refusing what no action can
+/// go on from: a repository Git cannot read, a config that runs a program, a path that is none of
+/// Git's or not this conversation's, a worktree already removed.
+pub fn gather(git: &mut Git, workspace: &str, path: &str, conversation: &str) -> Result<Facts, Value> {
     let main = open_repo(git, workspace, workspace).map_err(|r| refusal(r.kind.name(), r.message))?;
     worktree::check_config(git).map_err(failed)?;
-    let Some(slug) = worktree::slug_of_path(path) else {
-        return Err(refusal("gone", format!("{} is not a worktree Git made (.papote/work/<name>): Git has nothing to end there", clip(path))));
-    };
-    let slug = slug.to_owned();
+    let (slug, entry) = owned_entry(git, path, conversation)?;
+    if worktree::is_removed(&entry) {
+        return Err(refusal("gone", format!("the worktree {} was removed already: there is nothing left to end", clip(path))));
+    }
     let branch = worktree::branch(&slug);
     let tip = commit_of(git, &format!("refs/heads/{branch}"))?;
     let listed = worktree::list(git).map_err(failed)?;
@@ -190,7 +211,6 @@ pub fn gather(git: &mut Git, workspace: &str, path: &str) -> Result<Facts, Value
         None => None,
     };
     let main_operation = status::operation(git, &main).filter(|kind| *kind != "bisect");
-    let entry = worktree::read_record(git).remove(&slug).unwrap_or(Value::Null);
     let folder = if found { Some(read_folder(git, workspace, &slug)?) } else { None };
     Ok(Facts { workspace: workspace.to_owned(), slug, branch, tip, folder, stray: there && !found, target, target_tip, main_operation, entry })
 }
@@ -228,6 +248,8 @@ pub struct Inputs {
     pub name: String,
     /// **I understand**, for discard.
     pub understand: bool,
+    /// The [`TARGET`] the person confirmed, for merge; None when the call sent none.
+    pub target: Option<String>,
 }
 
 fn text(options: &Map<String, Value>, id: &str) -> Option<String> {
@@ -245,6 +267,7 @@ pub fn inputs(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Res
         remotes: Vec::new(),
         name: text(&call.options, "branch").unwrap_or_else(|| facts.branch.clone()),
         understand: call.options.get("understand") == Some(&json!(true)),
+        target: text(&call.options, TARGET),
     };
     let trailer = crate::gutter::conversation_id(&call.conversation);
     if call.action == Action::Merge && how != MergeHow::Rebase {
@@ -304,6 +327,17 @@ pub fn lost_commits(git: &mut Git, facts: &Facts) -> Result<(Vec<String>, usize)
     let Some(tip) = &facts.tip else { return Ok((Vec::new(), 0)) };
     let exclude = format!("--exclude={}", facts.branch);
     subjects(git, &[tip.as_str(), "--not", &exclude, "--branches", "--remotes", "--tags"])
+}
+
+/// The ignored files and folders of the worktree's folder (a folder counted once, as `name/`),
+/// which a discard deletes with it: the first [`SHOWN`] and how many there are.
+pub fn ignored(git: &mut Git, facts: &Facts) -> Result<(Vec<String>, usize), Value> {
+    let Some(folder) = &facts.folder else { return Ok((Vec::new(), 0)) };
+    in_folder(git, &folder.cwd, &folder.host, &facts.workspace, |git| {
+        let out = git.ok(&["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]).map_err(|m| not_run(git, m))?;
+        let all: Vec<String> = String::from_utf8_lossy(&out).split('\0').filter(|p| !p.is_empty()).map(str::to_owned).collect();
+        Ok(listed(&all))
+    })
 }
 
 /// The commits of the branch the target lacks.
@@ -394,47 +428,43 @@ fn push_blockers(git: &mut Git, inputs: &Inputs, out: &mut Vec<Value>) -> Result
 }
 
 /// `worktree.endPlan`: what ending with the action would do; changes nothing.
-pub fn plan(git: &mut Git, workspace: &str, limits: &Limits, targets: &mut PlanTargets, params: &Value) -> Result<Value, RpcError> {
+pub fn plan(git: &mut Git, workspace: &str, limits: &Limits, params: &Value) -> Result<Value, RpcError> {
     let call = call_of(params)?;
-    let facts = match gather(git, workspace, &call.path) {
-        Ok(facts) => facts,
-        Err(refusal) => return Ok(finish_plan::refused(&refusal)),
-    };
-    let planned = inputs(git, limits, &facts, &call).and_then(|inputs| {
+    let planned = gather(git, workspace, &call.path, &call.conversation).and_then(|facts| {
+        let inputs = inputs(git, limits, &facts, &call)?;
         let blockers = blockers(git, &facts, call.action, &inputs)?;
-        finish_plan::plan(git, &facts, &call, &inputs, &blockers)
+        finish_plan::plan(git, &facts, &call, &inputs, &blockers, finish_plan::Summary::Chosen)
     });
-    if let Some(target) = &facts.target {
-        if targets.len() > 200 {
-            targets.clear();
-        }
-        targets.insert(facts.slug.clone(), target.clone());
-    }
     Ok(planned.unwrap_or_else(|refusal| finish_plan::refused(&refusal)))
 }
 
 /// `worktree.end`: does the action. `{ ok: true, removed, message, warnings }` or a refusal.
-pub fn end(git: &mut Git, workspace: &str, limits: &Limits, targets: &PlanTargets, params: &Value) -> Result<Value, RpcError> {
+pub fn end(git: &mut Git, workspace: &str, limits: &Limits, params: &Value) -> Result<Value, RpcError> {
     let call = call_of(params)?;
-    let planned = worktree::slug_of_path(&call.path).and_then(|slug| targets.get(slug)).map(String::as_str);
-    Ok(run(git, workspace, limits, &call, planned))
+    Ok(run(git, workspace, limits, &call))
 }
 
 /// Ends the worktree at `call.path` with `call.action` and `call.options`, as the person chose:
 /// the facts read again, the checks run again, then the action. The answer of `worktree.end`;
 /// a plain function so that a tool that asked the person itself (`git.finish`) runs the same
-/// action in its own call. `planned` is the current branch the plan named, if one did.
-pub fn run(git: &mut Git, workspace: &str, limits: &Limits, call: &Call, planned: Option<&str>) -> Value {
+/// action in its own call. A worktree this conversation already ended answers so, removed.
+pub fn run(git: &mut Git, workspace: &str, limits: &Limits, call: &Call) -> Value {
     git.set_timeout(u32::try_from(END_MS).unwrap_or(u32::MAX));
+    if let Ok((slug, entry)) = owned_entry(git, &call.path, &call.conversation)
+        && worktree::is_removed(&entry)
+    {
+        let how = entry["ended"].as_str().unwrap_or("removed");
+        return finish_end::done(format!("The worktree {slug} was ended already ({how})"), Vec::new());
+    }
     let answer = (|| {
-        let facts = gather(git, workspace, &call.path)?;
+        let facts = gather(git, workspace, &call.path, &call.conversation)?;
         let inputs = inputs(git, limits, &facts, call)?;
         if let Some(first) = blockers(git, &facts, call.action, &inputs)?.into_iter().next() {
             return Err(first);
         }
         match call.action {
             Action::Discard => finish_end::discard(git, &facts, &inputs),
-            Action::Merge => merge::merge(git, limits, &facts, &inputs, planned),
+            Action::Merge => merge::merge(git, limits, &facts, &inputs),
             Action::Push => finish_end::push(git, limits, &facts, &inputs),
         }
     })();
