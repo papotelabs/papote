@@ -171,6 +171,7 @@ function HoverCard(props: { diagnostics: (DiagnosticMark & { plugin: string })[]
       <For each={props.sections}>
         {(s) => (
           <section class="cm-ext-sec">
+            {/* The contributing plugin wrote it, and the card knows no workspace to read its grant in: no code copy button. */}
             <Markdown text={s.markdown} headingOffset={3} class="cm-ext-md" />
             <span class="cm-ext-from cm-ext-from-end">{s.plugin}</span>
           </section>

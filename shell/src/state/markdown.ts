@@ -33,6 +33,7 @@ import { gfm } from "micromark-extension-gfm";
 import { chipLink } from "./linkText";
 import { limitStrayClosers } from "./markdownGuard";
 import { headingSlug, imagePath, localHref } from "./markdownLinks";
+import { codeSource, sourceLines, type SourceLines } from "./markdownSource";
 import { aboutImagePath, hostOf, safeHttpsUrl } from "./storePage";
 import { MAX_WIKI_LINKS, splitWikiLinks, type WikiBudget } from "./wikiLinks";
 
@@ -67,7 +68,8 @@ export type MdBlock =
   | { t: "p"; children: MdInline[] }
   /** `slug`: its anchor in the document (`install` for `## Install`), unique in it; `""` when its text has none. */
   | { t: "heading"; level: MdHeadingLevel; slug: string; children: MdInline[] }
-  | { t: "pre"; value: string; lang: string | null }
+  /** `value`: the code as parsed, drawn; `source`: as written, when the parser's safeguards (`tame`) changed it: what a copy takes. */
+  | { t: "pre"; value: string; lang: string | null; source?: string }
   | { t: "quote"; children: MdBlock[] }
   | { t: "list"; ordered: boolean; start: number | null; items: MdItem[] }
   /** `head`: the first row's cells; `rows`: the others, each as long as `head`. */
@@ -212,6 +214,8 @@ interface Context {
   wiki: WikiBudget | null;
   /** Inside a Markdown link's words, where no `[[…]]` link is made. */
   inLink: boolean;
+  /** The text's lines as written and as tamed, for a code block's source; null when taming changed nothing. */
+  source: SourceLines | null;
 }
 
 /** CommonMark's label matching: case-folded, inner whitespace collapsed. */
@@ -372,8 +376,12 @@ function blockNodes(node: Nodes, ctx: Context, depth: number): MdBlock[] {
         slug: headingSlug(textOf(node), ctx.slugs),
         children: inlines(node.children, ctx, depth),
       }];
-    case "code":
-      return [{ t: "pre", value: node.value, lang: node.lang ? node.lang.slice(0, MAX_LANG) : null }];
+    case "code": {
+      // As written, where taming changed a line of it (markdownSource.ts): the parsed text is drawn, the source copied.
+      const at = node.position;
+      const source = ctx.source !== null && at ? codeSource(node.value, at.start.line, at.end.line, ctx.source) : undefined;
+      return [{ t: "pre", value: node.value, lang: node.lang ? node.lang.slice(0, MAX_LANG) : null, ...(source === undefined ? {} : { source }) }];
+    }
     // Raw HTML is off: an HTML block shows as its text.
     case "html":
       return [{ t: "p", children: [{ t: "text", value: node.value }] }];
@@ -406,13 +414,16 @@ function blocks(nodes: readonly Nodes[], ctx: Context, depth: number): MdBlock[]
 
 function render(text: string, policy: Policy, wikiLinks = false): MdBlock[] {
   let root: Root;
+  let tamed: string;
   try {
-    root = fromMarkdown(tame(text, policy.max), { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+    tamed = tame(text, policy.max);
+    root = fromMarkdown(tamed, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
   } catch {
     return text.trim() === "" ? [] : [{ t: "p", children: [{ t: "text", value: text.slice(0, policy.max) }] }];
   }
   const wiki = wikiLinks ? { left: MAX_WIKI_LINKS } : null;
-  return blocks(root.children, { policy, definitions: collectDefinitions(root), slugs: new Map(), wiki, inLink: false }, 0);
+  const source = sourceLines(text.slice(0, policy.max), tamed);
+  return blocks(root.children, { policy, definitions: collectDefinitions(root), slugs: new Map(), wiki, inLink: false, source }, 0);
 }
 
 /** The blocks of a plugin's store-page Markdown, safe to render; none for a blank or unreadable text. */

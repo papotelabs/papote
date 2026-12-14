@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COPY_TEXT_MAX } from "@papote/plugin";
-import { copyTextOf, copyWithGrant, mayCopy } from "../src/ui/lib/copy/copyModel";
+import { copyShown, copyTextOf, copyWithGrant, mayCopy } from "../src/ui/lib/copy/copyModel";
 
 const GRANT = ["clipboard.write"];
 
@@ -37,5 +37,14 @@ describe("copyModel", () => {
     const refusing = { writeText: () => Promise.reject(new Error("denied")) };
     expect((await copyWithGrant(GRANT, "x", refusing))?.code).toBe("clipboard-failed");
     expect((await copyWithGrant(GRANT, "x", undefined))?.code).toBe("clipboard-failed");
+  });
+
+  it("writes a text the shell shows without a grant, and says clipboard-failed when refused", async () => {
+    const written: string[] = [];
+    const clipboard = { writeText: (t: string) => { written.push(t); return Promise.resolve(); } };
+    expect(await copyShown("  a\n\tb\n", clipboard)).toBeNull();
+    expect(written).toEqual(["  a\n\tb\n"]);
+    expect((await copyShown("x", { writeText: () => Promise.reject(new Error("denied")) }))?.code).toBe("clipboard-failed");
+    expect((await copyShown("x", undefined))?.code).toBe("clipboard-failed");
   });
 });
