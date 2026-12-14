@@ -172,7 +172,8 @@ impl Scheduler {
 
 /// Wakes `plugin` in `ws`; one that could not be started is tried again, waiting longer each
 /// time from `first`, while it still holds `capability:automation` and has not listed its
-/// automations since the server started. One started is never started again here.
+/// automations since the server started. One started is never started again here. A grant
+/// that could not be read is no answer: the wake is tried again.
 async fn wake_until_listed(
     automations: &Weak<Automations>,
     facts: &dyn FactSource,
@@ -199,8 +200,15 @@ async fn wake_until_listed(
             return;
         };
         let pair = (ws.clone(), plugin.clone());
-        if service.listed_pairs().contains(&pair) || !facts.holders().await.contains(&pair) {
+        if service.listed_pairs().contains(&pair) {
             return;
+        }
+        match facts.holds(ws, plugin).await {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(e) => {
+                eprintln!("papote-server: automations: the grant of {plugin} in {ws}: {e}");
+            }
         }
     }
 }

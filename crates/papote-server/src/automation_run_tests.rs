@@ -80,6 +80,10 @@ impl FactSource for Facts {
     async fn holders(&self) -> Vec<(WorkspaceSlug, PluginId)> {
         Vec::new()
     }
+
+    async fn holds(&self, _: &WorkspaceSlug, _: &PluginId) -> Result<bool, String> {
+        Ok(false)
+    }
 }
 
 struct World {

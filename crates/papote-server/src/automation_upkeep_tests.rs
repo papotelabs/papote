@@ -96,6 +96,25 @@ async fn a_failing_wake_stops_once_the_plugin_listed_or_lost_its_grant() {
 }
 
 #[tokio::test]
+async fn a_grant_that_cannot_be_read_does_not_stop_the_wake() {
+    let world = World::new();
+    *held(&world.facts.1) = vec![world.pair()];
+    world.plugin.wake_fails.store(usize::MAX, Ordering::SeqCst);
+    let wakes = || world.plugin.wakes.load(Ordering::SeqCst);
+    // The next three reads of its grant fail: no answer, so the wake is tried again.
+    world.facts.2.store(3, Ordering::SeqCst);
+    let papote = world.start();
+    papote.scheduler.wake_plugins().await;
+    until("five wakes", || wakes() >= 5).await;
+    assert_eq!(world.facts.2.load(Ordering::SeqCst), 0);
+    // A read that answers the grant gone stops it.
+    held(&world.facts.1).clear();
+    let granted = wakes();
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert!(wakes() <= granted + 1, "{} after {granted}", wakes());
+}
+
+#[tokio::test]
 async fn an_end_the_store_could_not_record_is_written_again_without_a_second_finished() {
     let world = World::new();
     let papote = world.start();

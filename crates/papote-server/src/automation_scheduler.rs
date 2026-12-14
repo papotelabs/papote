@@ -62,6 +62,10 @@ pub(crate) trait FactSource: Send + Sync {
     /// Every plugin granted `capability:automation`, with its workspace: those to wake at
     /// the server's start.
     async fn holders(&self) -> Vec<(WorkspaceSlug, PluginId)>;
+
+    /// Whether `plugin` still holds `capability:automation` in `ws` (`false` too when the
+    /// workspace is gone). `Err` when that could not be read: not an answer either way.
+    async fn holds(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Result<bool, String>;
 }
 
 /// What the timer keeps right in what runs automations, besides the scheduler's own.

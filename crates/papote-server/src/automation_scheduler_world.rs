@@ -57,10 +57,12 @@ impl LocalZone for TestZone {
     }
 }
 
-/// The facts the test sets, and the plugins holding `capability:automation`.
+/// The facts the test sets, the plugins holding `capability:automation`, and how many reads
+/// of one plugin's grant fail next.
 pub(super) struct TestFacts(
     pub Mutex<RunFacts>,
     pub Mutex<Vec<(WorkspaceSlug, PluginId)>>,
+    pub AtomicUsize,
 );
 
 #[async_trait]
@@ -71,6 +73,13 @@ impl FactSource for TestFacts {
 
     async fn holders(&self) -> Vec<(WorkspaceSlug, PluginId)> {
         held(&self.1).clone()
+    }
+
+    async fn holds(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Result<bool, String> {
+        if take_one(&self.2) {
+            return Err("grants: failing on purpose".into());
+        }
+        Ok(held(&self.1).contains(&(ws.clone(), plugin.clone())))
     }
 }
 
@@ -263,7 +272,11 @@ impl World {
             flaky,
             clock: Arc::new(TestClock(AtomicI64::new(t(START).0))),
             zone: Arc::new(TestZone(AtomicI32::new(3600))),
-            facts: Arc::new(TestFacts(Mutex::new(facts), Mutex::default())),
+            facts: Arc::new(TestFacts(
+                Mutex::new(facts),
+                Mutex::default(),
+                AtomicUsize::new(0),
+            )),
             launcher: Arc::default(),
             plugin: Arc::default(),
             general: GeneralSettings::default(),

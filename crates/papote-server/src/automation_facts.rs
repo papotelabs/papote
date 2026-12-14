@@ -175,6 +175,20 @@ impl FactSource for EngineFacts {
         }
         holders
     }
+
+    async fn holds(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Result<bool, String> {
+        // The core is stopping: there is nothing to wake any more.
+        let Some(engine) = self.engine.upgrade() else {
+            return Ok(false);
+        };
+        let workspaces = engine.workspaces().await.map_err(|e| e.to_string())?;
+        if !workspaces.iter().any(|w| &w.slug == ws) {
+            return Ok(false);
+        }
+        let gateway = engine.plugin_gateway();
+        let holds = gateway.holds_host(ws, plugin.as_str(), HostCapability::Automation);
+        holds.await.map_err(|e| e.to_string())
+    }
 }
 
 impl Wired {
