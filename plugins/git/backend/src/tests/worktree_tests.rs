@@ -335,3 +335,24 @@ fn a_symbolic_ref_under_the_name_is_taken_and_kept() {
     assert_eq!(sh(&ws, &["symbolic-ref", "refs/heads/papote/fix"]), "refs/heads/victim");
     assert!(!ws.join(".git").join("refs").join("heads").join("victim").exists());
 }
+
+#[test]
+fn a_gitignore_that_re_includes_the_worktrees_refuses_create() {
+    let lab = repo();
+    let ws = lab.ws();
+    write(&ws, ".gitignore", "!/.papote/work/\n");
+    let (reason, message) = create(&mut plugin(&lab), "c_1", "Fix").unwrap_err();
+    assert_eq!(reason, "exclude", "{message}");
+    assert!(message.contains("re-include"), "{message}");
+    assert_eq!(branches(&ws), "");
+    assert!(!ws.join(".papote").join("work").join("fix").exists());
+}
+
+#[test]
+fn tombstones_never_use_up_the_names_of_a_title() {
+    let lab = repo();
+    let tombstone = json!({ "conversation": "c_old", "title": "Fix", "removed": "2026-01-01T00:00:00Z", "ended": "discarded" });
+    let record: serde_json::Map<String, Value> = (1..=1000).map(|n| (candidate("fix", n), tombstone.clone())).collect();
+    std::fs::write(lab.path().join("data").join("worktrees.json"), Value::Object(record).to_string()).unwrap();
+    assert_eq!(create(&mut plugin(&lab), "c_1", "Fix").unwrap()["path"], ".papote/work/fix-1001");
+}

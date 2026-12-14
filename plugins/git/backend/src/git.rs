@@ -172,8 +172,12 @@ impl<'a> Git<'a> {
             full.push((*option).to_owned());
         }
         full.push("--no-pager".to_owned());
-        full.push("--literal-pathspecs".to_owned());
-        match hardening::command(args) {
+        let command = hardening::command(args);
+        // `check-ignore` refuses the flag: it takes path names, never pathspec magic or globs.
+        if !matches!(command, Some((_, "check-ignore"))) {
+            full.push("--literal-pathspecs".to_owned());
+        }
+        match command {
             Some((at, command)) => {
                 full.extend(args[..=at].iter().map(|a| (*a).to_owned()));
                 full.extend(hardening::command_options(command).iter().map(|a| (*a).to_owned()));

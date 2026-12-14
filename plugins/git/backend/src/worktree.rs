@@ -267,6 +267,7 @@ fn make(git: &mut Git, workspace: &str, conversation: &str, title: &str) -> Resu
     exclude(git, workspace).map_err(|why| {
         Failure::new("exclude", format!("`{EXCLUDE_LINE}` could not be added to `.git/info/exclude` ({why}), so the main checkout would list the worktree as a change: make that file writable, then retry"))
     })?;
+    check_excluded(git)?;
     let slug = claim(git, workspace, &record, &worktrees, title, &base)?;
     add(git, workspace, &slug, &base)?;
     let entry = json!({
@@ -306,16 +307,23 @@ pub(crate) fn check_config(git: &mut Git) -> Result<(), Failure> {
 /// The first slug from `title` that no record entry (tombstones included), folder, listed
 /// worktree or branch has, claimed by creating its branch `papote/<slug>` at `base`: git creates
 /// it only when no such branch exists, so the branch is this call's, and the token by which a
-/// rollback knows what it made. A name taken meanwhile goes on to the next.
+/// rollback knows what it made. A name taken meanwhile goes on to the next. Names the record
+/// holds (tombstones of worktrees long gone among them) are passed over without counting against
+/// [`MAX_TRIES`], so a title ended a thousand times still gets a name.
 fn claim(git: &mut Git, workspace: &str, record: &Map<String, Value>, worktrees: &[Listed], title: &str, base: &str) -> Result<String, Failure> {
     let stem = slug(title);
-    for n in 1..=MAX_TRIES {
+    let mut tries = 0;
+    for n in 1..=u32::MAX {
         let slug = candidate(&stem, n);
+        if record.contains_key(&slug) {
+            continue;
+        }
+        tries += 1;
+        if tries > MAX_TRIES {
+            break;
+        }
         let full = format!("refs/heads/{}", branch(&slug));
-        let taken = record.contains_key(&slug)
-            || git.host().exists(&format!("{WORKSPACE}/{}", folder(&slug)))
-            || listed(worktrees, workspace, &slug).is_some()
-            || occupied(git, &full)?;
+        let taken = git.host().exists(&format!("{WORKSPACE}/{}", folder(&slug))) || listed(worktrees, workspace, &slug).is_some() || occupied(git, &full)?;
         if taken {
             continue;
         }
@@ -434,6 +442,24 @@ fn exclude(git: &mut Git, workspace: &str) -> Result<(), String> {
     bytes.extend_from_slice(EXCLUDE_LINE.as_bytes());
     bytes.push(b'\n');
     git.host().put(&name, &bytes)
+}
+
+/// Refuses `exclude` when the repository's own ignore rules undo [`EXCLUDE_LINE`] (a
+/// `!/.papote/work/` in a `.gitignore`, which wins over `info/exclude`): the main checkout's
+/// stage-all would then commit the worktree as a gitlink.
+fn check_excluded(git: &mut Git) -> Result<(), Failure> {
+    let folder = EXCLUDE_LINE.trim_start_matches('/');
+    let output = git.run(&["check-ignore", "-q", "--no-index", "--", folder], None).map_err(|m| Failure::of(git, m))?;
+    match output.exit_code {
+        Some(0) => Ok(()),
+        Some(1) => Err(Failure::new(
+            "exclude",
+            format!(
+                "the repository's ignore rules re-include `{folder}` (a `!` line in a .gitignore), so the main checkout would stage the worktree as a change: remove that line, then retry"
+            ),
+        )),
+        _ => Err(Failure::new("failed", failure("check-ignore", &output))),
+    }
 }
 
 /// `worktree.resolve { conversation, path }`: `{ path, label }` of the worktree git lists at the

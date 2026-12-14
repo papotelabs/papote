@@ -387,4 +387,6 @@ fn only_a_read_tree_refused_by_its_checks_wrote_nothing() {
     assert_eq!(read_tree_refused(&output("fatal: Unable to create '/w/.git/index.lock': File exists.\n")).unwrap()["reason"], "locked");
     // A write that failed partway is no such refusal: the files may have changed.
     assert!(read_tree_refused(&output("error: unable to write file 'big.bin': File too large\nfatal: cannot write\n")).is_none());
+    // Nor is one of a tracked file named index.lock, whatever its message names.
+    assert!(read_tree_refused(&output("error: unable to write file index.lock\nfatal: cannot write\n")).is_none());
 }

@@ -11,6 +11,7 @@ mod config_tests;
 mod decoration_tests;
 mod edit_tests;
 mod explore_tests;
+mod fastforward_tests;
 mod finish_tests;
 mod finish_tool_tests;
 mod gutter_tests;
