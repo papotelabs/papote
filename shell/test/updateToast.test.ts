@@ -68,7 +68,7 @@ describe("the update toast in a browser", () => {
 });
 
 describe("the update toast in the desktop app", () => {
-  it("raises one toast whose Update now waits to install and opens Settings › General", async () => {
+  it("raises one toast whose Update now waits to install and opens Settings › Papote › Updates", async () => {
     (globalThis as { isTauri?: unknown }).isTauri = true;
     app.status = status(AVAILABLE, 1);
     const { startUpdateToasts, updates, toasts } = await shell();
@@ -82,7 +82,7 @@ describe("the update toast in the desktop app", () => {
     if (toast?.kind !== "view") throw new Error("expected the update toast");
     expect(toast.view).toMatchObject({ text: "Papote 0.3.0 is available", action: "Update now", from: "Papote" });
     toasts.act(toast.id);
-    expect(navigate).toHaveBeenCalledWith("/settings/general?ws=dev");
+    expect(navigate).toHaveBeenCalledWith("/settings/papote/updates?ws=dev");
     expect(toasts.list).toHaveLength(0);
     // Ready already: the install waits for the running turns, never cuts one.
     expect(updates.state.installWhenClear).toBe(true);
@@ -111,7 +111,7 @@ describe("the update toast in the desktop app", () => {
     expect(toast.view).toMatchObject({ text: "2 updates are available", action: "Update now" });
     toasts.act(toast.id);
     expect(openUpdateAll).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith("/settings/marketplace?ws=dev");
+    expect(navigate).toHaveBeenCalledWith("/settings/plugins/marketplace?ws=dev");
     // Papote's install belongs to the confirmed run: the toast starts none.
     expect(updates.state.installWhenClear).toBe(false);
     updates.stop();

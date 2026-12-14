@@ -38,31 +38,69 @@ export const CARD = cx(CARD_BASE, "gap-3");
 
 /* ---------- The Settings frame: the category list, then the page ---------- */
 
-/** Two columns; one at compact width, the list then a row of pills above the page. */
+/** Two columns; one at compact width, the list then rows of pills above the page. */
 export const LAYOUT_SIDE = cx(
   "grid grid-cols-[14rem_minmax(0,1fr)] items-start gap-5",
   "@min-regular/page:@max-[60rem]/page:grid-cols-[12rem_minmax(0,1fr)] @max-[60rem]/page:gap-4",
   "@max-regular/page:grid-cols-[minmax(0,1fr)]",
 );
+/** The categories, the open one's sub-pages under it. At compact width they wrap as pills, the sub-pages on a row of their own after them. */
 export const SIDENAV = cx(
   "sticky inset-bs-4 flex flex-col gap-[2px]",
-  "@max-regular/page:static @max-regular/page:-mx-3 @max-regular/page:flex-row @max-regular/page:gap-2 @max-regular/page:overflow-x-auto",
-  "@max-regular/page:px-3 @max-regular/page:pbs-0 @max-regular/page:pbe-[2px] @max-regular/page:[scrollbar-width:none]",
-  "@max-regular/page:[&::-webkit-scrollbar]:hidden",
+  "@max-regular/page:static @max-regular/page:flex-row @max-regular/page:flex-wrap @max-regular/page:gap-2",
 );
-/** A group's label; gone at compact width. */
-export const SIDENAV_LABEL = "px-[0.7rem] pbs-3 pbe-1 text-xs font-bold text-muted @max-regular/page:hidden";
-/** A category; the open one (`aria-current`) tinted. A pill at compact width. */
-/** Settings › Marketplace’s count of plugin updates in the left list (wiki: "a badge on Plugins"). */
+/** The page column, right of the list: the crumb, then the page. */
+export const SETTINGS_COL = "flex min-inline-0 flex-col gap-1";
+/** "Agents & models ›" above a page's title: the category the page is in. */
+export const PAGE_CRUMB = "m-0 text-xs text-muted";
+/** Settings › Plugins' count of plugin updates in the left list (wiki: "a badge on Plugins"). */
 export const NAV_COUNT = "ms-auto inline-flex min-inline-[1.25rem] justify-center rounded-pill bg-accent px-[0.4rem] text-xs font-semibold text-on-accent";
-export const SIDENAV_LINK = cx(
-  "flex items-center gap-2 rounded-sm border-0 bg-transparent px-[0.7rem] py-[0.45rem] text-start text-sm text-inherit no-underline",
+/** The workspace's name at the end of the Workspace category. */
+export const NAV_DETAIL = "ms-auto max-inline-[6rem] truncate text-xs font-normal text-muted @max-regular/page:ms-0";
+const SIDENAV_ENTRY = cx(
+  "flex items-center gap-2 rounded-sm border-0 bg-transparent px-[0.7rem] text-start text-inherit no-underline",
   "hover:bg-surface-2 aria-[current]:bg-accent-soft aria-[current]:font-semibold aria-[current]:text-accent-text",
-  "[&>.ui-glyph]:inline-[1.1em]! [&>.ui-glyph]:block-[1.1em]! [&>.ui-glyph]:align-[0]!",
+  "[&>.ui-glyph]:inline-[1.1em]! [&>.ui-glyph]:block-[1.1em]! [&>.ui-glyph]:flex-none [&>.ui-glyph]:align-[0]!",
   "@max-regular/page:min-block-[40px] @max-regular/page:flex-none @max-regular/page:rounded-sm @max-regular/page:border",
   "@max-regular/page:border-border @max-regular/page:bg-surface @max-regular/page:px-[0.9rem] @max-regular/page:py-0 @max-regular/page:whitespace-nowrap",
   "@max-regular/page:aria-[current]:border-accent @max-regular/page:aria-[current]:bg-accent-soft",
 );
+/** A category; the open one (`aria-current`) tinted. A pill at compact width. */
+export const SIDENAV_LINK = cx(SIDENAV_ENTRY, "py-[0.45rem] text-sm");
+/** The open category's sub-pages, set in from it; at compact width a row of their own, scrolled sideways. */
+export const SIDENAV_SUB = cx(
+  "mbe-1 flex flex-col gap-[2px] ps-4",
+  "@max-regular/page:order-last @max-regular/page:mbe-0 @max-regular/page:basis-full @max-regular/page:flex-row @max-regular/page:gap-2",
+  "@max-regular/page:overflow-x-auto @max-regular/page:ps-0 @max-regular/page:pbe-[2px] @max-regular/page:[scrollbar-width:none]",
+  "@max-regular/page:[&::-webkit-scrollbar]:hidden",
+);
+/** A sub-page; the one shown (`aria-current`) tinted. */
+export const SIDENAV_SUBLINK = cx(SIDENAV_ENTRY, "py-[0.35rem] text-sm");
+/** Above the categories: the search box, then "Ask the Settings agent". One row at compact width. */
+export const SIDENAV_TOP = cx(
+  "mbe-2 flex flex-col gap-2",
+  "@max-regular/page:mbe-0 @max-regular/page:basis-full @max-regular/page:flex-row @max-regular/page:flex-wrap @max-regular/page:items-center",
+);
+/** The search box: the list's width; what the row has left at compact width. */
+export const SIDENAV_SEARCH = "inline-full @max-regular/page:inline-auto @max-regular/page:min-inline-[10rem] @max-regular/page:flex-1";
+/** "Ask the Settings agent": as wide as its words, at the list's start. */
+export const SIDENAV_ASK = "self-start @max-regular/page:self-auto";
+/** What the search found, in place of the categories: each category with a page found, its pages under it. */
+export const SIDENAV_FOUND = "flex flex-col gap-[2px] @max-regular/page:basis-full @max-regular/page:gap-2";
+/** One category of them; at compact width a row that wraps, its name first. */
+export const SIDENAV_FOUND_GROUP = "flex flex-col gap-[2px] @max-regular/page:flex-row @max-regular/page:flex-wrap @max-regular/page:items-center @max-regular/page:gap-2";
+/** The category's name above its pages found: a heading here, not an entry. */
+export const SIDENAV_FOUND_NAME = cx(
+  "flex items-center gap-2 px-[0.7rem] py-[0.45rem] text-sm text-muted @max-regular/page:px-0 @max-regular/page:py-0",
+  "[&>.ui-glyph]:inline-[1.1em]! [&>.ui-glyph]:block-[1.1em]! [&>.ui-glyph]:flex-none [&>.ui-glyph]:align-[0]!",
+);
+/** A page found, set in from its category as a sub-page is. */
+export const SIDENAV_FOUND_LINK = cx(SIDENAV_SUBLINK, "ms-4 @max-regular/page:ms-0");
+/** Its name, and under it the card it was found by. */
+export const SIDENAV_FOUND_TEXT = "flex min-inline-0 flex-col";
+export const SIDENAV_FOUND_CARD = "truncate text-xs font-normal text-muted";
+/** "No setting matches", where the categories were. */
+export const SIDENAV_NONE = "m-0 block px-[0.7rem] py-[0.45rem] text-sm text-muted @max-regular/page:basis-full @max-regular/page:px-0";
 
 /* ---------- One setting: what it is on the left, its control on the right ---------- */
 

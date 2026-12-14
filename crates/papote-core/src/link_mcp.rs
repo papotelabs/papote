@@ -33,6 +33,12 @@ enter on the card. Nothing connects to the server until the person tests or link
 card; the turn waits, and their choice is this call's result. Once linked, its tools are \
 available from your next step.";
 
+/// What a call (and a card's **Link**) is refused with while the `mcpServers` experimental
+/// feature is off ([`crate::experimental::ExperimentalFlag::McpServers`]): nothing is linked,
+/// and the agent can tell the person where the switch is.
+pub const MCP_SERVERS_OFF: &str = "The MCP servers feature is off in Settings › Experimental: \
+no MCP server can be linked until the person turns on \"MCP servers\" there.";
+
 /// Most tools the agent may say the server lends.
 pub const TOOLS_MAX: usize = 20;
 /// Longest name of a tool the agent says the server lends, in characters.

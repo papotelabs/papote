@@ -26,7 +26,9 @@ impl Engine {
         call: LinkCall,
         input: &Value,
     ) -> Result<PluginEnded, EngineError> {
-        let Some(registry) = self.link_registry() else {
+        // Read now, not at the gate: MCP servers turned off while the call waited on its card
+        // sends nothing.
+        let Some(registry) = self.live_registry() else {
             return Ok(PluginEnded::failed(format!(
                 "unknown tool: {}",
                 call.dotted

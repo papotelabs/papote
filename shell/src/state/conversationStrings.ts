@@ -52,7 +52,7 @@ const EN = {
   "ownFolder.hint": "A folder of its own, made when you send the first message. Other agents can work in the workspace meanwhile.",
   "ownFolder.defaultOn": "On by default in this workspace:",
   "ownFolder.defaultOff": "Off by default in this workspace:",
-  "ownFolder.settings": "Settings › This workspace",
+  "ownFolder.settings": "Settings › Workspace › Folder",
   // The header's working-folder chip (ui/dock/WorkingFolderChip.tsx)
   "folderChip.title": "Works in its own folder: {path}",
   "folderChip.details": "Working folder details",

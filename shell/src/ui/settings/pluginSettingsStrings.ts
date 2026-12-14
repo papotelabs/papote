@@ -5,7 +5,6 @@
 import { catalogue } from "../../state/catalog";
 
 const EN = {
-  "nav.plugins": "Plugins in {workspace}",
   "page.lede": "Settings of {plugin} in {workspace}. Each workspace keeps its own.",
   "page.loading": "Loading {plugin}'s settings…",
   "page.failed": "{plugin}'s settings could not be loaded: {message}",

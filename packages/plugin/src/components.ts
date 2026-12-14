@@ -85,7 +85,7 @@ export interface ComponentProps {
   "ui-icon-button": Keyed & { icon: string; label: string; tone?: Tone; size?: Size; disabled?: boolean };
   /**
    * `href`: an in-app route (`/settings/general`), a page of the view's own workspace written
-   * `papote:<route>` (`papote:settings/plugins/runner`, `papote:files/src`; see `workspaceLink`),
+   * `papote:<route>` (`papote:settings/plugins/plugin/runner`, `papote:files/src`; see `workspaceLink`),
    * an `https://` address, or a link of a plugin's scheme (`file:src/main.rs`), resolved by its
    * owner in the view's workspace. Anything else is drawn as text. Children are the text. Inside
    * a `ui-text` or `ui-heading` it takes that text's size (a `size: "small"` line); standing

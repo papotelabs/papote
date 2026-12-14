@@ -173,18 +173,23 @@ describe("the source filter's options", () => {
 });
 
 describe("the install view of a source's plugin", () => {
-  it("reads and writes /settings/marketplace/install/<source>/<plugin>", () => {
-    expect(parseRoute("/settings/marketplace/install/acme/acme-jira")).toEqual({
-      name: "settings", category: "marketplace", plugin: null, install: true, from: { source: "acme", plugin: "acme-jira" },
+  it("reads and writes /settings/plugins/marketplace/install/<source>/<plugin>", () => {
+    expect(parseRoute("/settings/plugins/marketplace/install/acme/acme-jira")).toEqual({
+      name: "settings", category: "plugins", page: "marketplace", plugin: null, install: true, from: { source: "acme", plugin: "acme-jira" },
     });
-    expect(sourceInstallHref({ source: "acme", plugin: "acme-jira" }, "dev")).toBe("/settings/marketplace/install/acme/acme-jira?ws=dev");
-    expect(settingsRouteHref({ category: "marketplace", plugin: null, install: true, from: { source: "acme", plugin: "x" } }, "general", "ops"))
-      .toBe("/settings/marketplace/install/acme/x?ws=ops");
+    expect(sourceInstallHref({ source: "acme", plugin: "acme-jira" }, "dev")).toBe("/settings/plugins/marketplace/install/acme/acme-jira?ws=dev");
+    expect(settingsRouteHref({ category: "plugins", page: "marketplace", plugin: null, install: true, from: { source: "acme", plugin: "x" } }, "papote/general", "ops"))
+      .toBe("/settings/plugins/marketplace/install/acme/x?ws=ops");
   });
 
-  it("refuses `file` as a source, a source that is not an id, and a sixth segment", () => {
+  it("refuses `file` as a source, a source that is not an id, and a segment more", () => {
+    expect(parseRoute("/settings/plugins/marketplace/install/file/x").name).toBe("not-found");
+    expect(parseRoute("/settings/plugins/marketplace/install/Acme%20Inc/x").name).toBe("not-found");
+    expect(parseRoute("/settings/plugins/marketplace/install/acme/x/y").name).toBe("not-found");
+  });
+
+  it("leads the earlier address to it, and nowhere when it was not one", () => {
+    expect(parseRoute("/settings/marketplace/install/acme/acme-jira")).toEqual({ name: "redirect", to: "/settings/plugins/marketplace/install/acme/acme-jira", keep: true });
     expect(parseRoute("/settings/marketplace/install/file/x").name).toBe("not-found");
-    expect(parseRoute("/settings/marketplace/install/Acme%20Inc/x").name).toBe("not-found");
-    expect(parseRoute("/settings/marketplace/install/acme/x/y").name).toBe("not-found");
   });
 });

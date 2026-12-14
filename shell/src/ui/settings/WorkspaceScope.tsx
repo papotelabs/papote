@@ -11,7 +11,7 @@ import { Match, Switch, createMemo, createSignal, createUniqueId, onMount } from
 import { workspaces } from "../../state/client";
 import { formatCost } from "../../state/format";
 import { navigate, route, searchParam, settingsScopeHref, showAddedParam } from "../../state/router";
-import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
+import { DEFAULT_PAGE } from "../../state/settingsCategories";
 import { wt, wtCount } from "../../state/workspaceStrings";
 import { WorkspaceAvatar } from "../brand/Avatar";
 import { Loader } from "../brand/Loader";
@@ -61,7 +61,7 @@ export function WorkspaceScope(props: { workspace: Workspace; kind?: ScopeKind }
     setOpen(false);
     if (slug === props.workspace.slug) return;
     refocus = { slug, until: performance.now() + REFOCUS_MS };
-    navigate(settingsScopeHref(route(), DEFAULT_CATEGORY, slug, searchParam(), showAddedParam()));
+    navigate(settingsScopeHref(route(), DEFAULT_PAGE, slug, searchParam(), showAddedParam()));
   };
 
   return (

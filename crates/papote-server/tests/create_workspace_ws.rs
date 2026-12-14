@@ -122,6 +122,8 @@ async fn the_new_workspaces_folder_is_read_set_checked_and_announced() {
         json!("  "),
         json!(r"\\host\share"),
         json!(text(&file)),
+        // Under a file: it could never be made a folder.
+        json!(text(&file.join("sub").join("deeper"))),
     ] {
         let r = c
             .call("general.set", json!({ "newWorkspacesFolder": bad }))

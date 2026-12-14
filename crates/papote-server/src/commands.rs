@@ -19,12 +19,13 @@ use async_trait::async_trait;
 use papote_core::command::runner::{
     CommandError, CommandFinished, CommandRequest, CommandRunner, host_homes,
 };
+use papote_core::permission_items::Item;
 use papote_core::plugin::activity::Activity;
 use papote_core::plugin::activity_log::ActivityLog;
 use papote_core::plugin::names::GrantOwner;
 use papote_core::plugin::permissions::HostOs;
 use papote_core::plugin::program_env::{ProgramEnv, clean_environment};
-use papote_core::plugin::sandbox::{NetworkEntry, ProxyAccess, network_entry};
+use papote_core::plugin::sandbox::{NetworkEntry, ProxyAccess, guarded_entry};
 use papote_process::{Limits, ProcessError, Spec, run_folders};
 use papote_proxy::ProxyHandle;
 use std::path::{Path, PathBuf};
@@ -120,13 +121,14 @@ impl Drop for RunGuard {
     }
 }
 
-/// The run's network grant as the proxy reads it. Settings checks each entry when it is added,
-/// so one that does not read is a store edited by hand: it is left out (the run gets less, never
-/// more) and said on stderr, rather than dropped without a word.
-fn granted_network(entries: &[String]) -> Vec<NetworkEntry> {
+/// The run's network grant as the proxy reads it, each `*.` entry refusing the hosts `blocked`
+/// names under it. Settings checks each entry when it is added, so one that does not read is a
+/// store edited by hand: it is left out (the run gets less, never more) and said on stderr,
+/// rather than dropped without a word.
+fn granted_network(entries: &[String], blocked: &[Item]) -> Vec<NetworkEntry> {
     entries
         .iter()
-        .filter_map(|e| match network_entry(e) {
+        .filter_map(|e| match guarded_entry(e, blocked) {
             Ok(entry) => Some(entry),
             Err(err) => {
                 eprintln!("papote-server: the core's network grant entry {e:?} is left out: {err}");
@@ -171,7 +173,7 @@ impl CommandRunner for ProcessCommands {
         let mut access = None;
         let mut refused = None;
         if let Some(proxy) = &self.proxy {
-            let network = granted_network(&request.network);
+            let network = granted_network(&request.network, &request.blocked);
             let (credential, watch) = proxy
                 .credentials()
                 .issue_for_run(&request.workspace, GrantOwner::core(), network)
@@ -339,8 +341,24 @@ mod tests {
     #[test]
     fn an_unreadable_network_entry_is_left_out_and_the_others_kept() {
         let entries = ["https://crates.io".to_owned(), "ftp://nope".to_owned()];
-        let kept = granted_network(&entries);
+        let kept = granted_network(&entries, &[]);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].host, "crates.io");
+    }
+
+    #[test]
+    fn a_host_blocked_under_a_granted_wildcard_is_refused_by_the_proxy() {
+        use papote_core::plugin::network::{Reach, granting};
+        let entries = ["https://*.example.com".to_owned()];
+        let blocked = [Item::parse("network:https://evil.example.com").unwrap()];
+        let network = granted_network(&entries, &blocked);
+        assert_eq!(network[0].except, ["evil.example.com"]);
+        // As the proxy checks a `CONNECT`.
+        let reach = Reach::HttpProxy;
+        assert!(granting(&network, reach, "evil.example.com", 443).is_none());
+        assert!(granting(&network, reach, "ok.example.com", 443).is_some());
+        // Without the Blocked list the wildcard alone would let it through.
+        let open = granted_network(&entries, &[]);
+        assert!(granting(&open, reach, "evil.example.com", 443).is_some());
     }
 }

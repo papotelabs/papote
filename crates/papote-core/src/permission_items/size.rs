@@ -109,10 +109,13 @@ const LARGE_PROGRAMS: [&str; 24] = [
 /// medium; the tools that change settings, plugins, links or workspaces, and the one that
 /// sends a message into another conversation, are large, so adding one to a conversation
 /// always asks (the locked row `tool.add:*` · large).
-const CORE_TOOL_SIZES: [(&str, Size); 10] = [
+const CORE_TOOL_SIZES: [(&str, Size); 13] = [
     ("read_conversation", Size::Medium),
     ("send_message", Size::Large),
     ("set_settings", Size::Large),
+    ("set_agent_defaults", Size::Large),
+    ("set_global_settings", Size::Large),
+    ("set_security_settings", Size::Large),
     ("propose_plugin", Size::Large),
     ("add_plugin_source", Size::Large),
     ("reload_plugin_source", Size::Large),
@@ -120,6 +123,18 @@ const CORE_TOOL_SIZES: [(&str, Size); 10] = [
     ("link_mcp", Size::Large),
     ("create_workspace", Size::Large),
     ("delete_workspace", Size::Large),
+];
+
+/// The settings whose change is large whatever the table says: the security settings an agent
+/// changes with `papote.set_security_settings` (the approval levels, this table, Papote's own
+/// permissions, the secrets), each the target of a `settings.change` act. No row makes one
+/// smaller, so a level's rule on large acts always reaches them, and an agent cannot shrink
+/// the size of the act that changes the sizes.
+pub const ALWAYS_LARGE_SETTINGS: [&str; 4] = [
+    "approvalLevels",
+    "riskSizes",
+    "papotePermissions",
+    "secrets",
 ];
 
 impl RiskSizes {
@@ -188,13 +203,17 @@ impl RiskSizes {
     /// the table says "anywhere is large" while one named host stays small. With no such row, a
     /// glob takes the largest size of the rows it covers and at least its kind's size, so
     /// `program:*` is large; a value takes its kind's size. A `plugin.grant` takes the size of
-    /// the item it wraps, and the largest when it wraps "any item".
+    /// the item it wraps, and the largest when it wraps "any item". Changing a security
+    /// setting ([`ALWAYS_LARGE_SETTINGS`]) is large whatever the rows say.
     pub fn size_of(&self, item: &Item) -> Size {
         if item.kind() == Kind::PluginGrant {
             return match item.grant_parts() {
                 Some((_, Some(inner))) => self.size_of(inner),
                 _ => Size::Large,
             };
+        }
+        if item.kind() == Kind::SettingsChange && ALWAYS_LARGE_SETTINGS.contains(&item.target()) {
+            return Size::Large;
         }
         let kind_size = Size::of_kind(item.kind());
         if let Some(size) = self.row_size(item) {

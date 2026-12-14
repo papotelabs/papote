@@ -6,6 +6,7 @@
 
 mod add_plugin_source;
 mod agent_defaults;
+mod agent_defaults_tool;
 mod agents;
 mod answer;
 mod attachments;
@@ -35,6 +36,7 @@ mod export;
 mod feedback;
 mod find_place;
 mod gate;
+mod global_settings_tool;
 mod grant_hold;
 mod hold;
 mod home;
@@ -76,11 +78,13 @@ mod run;
 mod run_gate;
 mod search_plugins;
 mod secret_reveal;
+mod security_settings_tool;
 mod send;
 mod send_message;
 mod settings;
 mod settings_claude;
 mod settings_command;
+mod settings_reconfirm;
 mod shutdown;
 mod side_call;
 mod signal;
@@ -105,7 +109,7 @@ mod tests;
 pub use compact::Summariser;
 pub use error::EngineError;
 pub use learn::LearnEstimate;
-pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES};
+pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES, MAX_SIZE_ROWS};
 pub use links::{LINK_FIRST_USE_NOTE, LINK_GATE_NOTE, LinkRefreshHook};
 pub use queue::Sent;
 pub use secret_reveal::{RevealError, Revealed};
@@ -238,7 +242,8 @@ pub struct Engine {
     /// `papote.request_restart` is offered ([`Engine::with_dev_loop`]).
     dev_loop: bool,
     /// The experimental flags, read at each use: with `experimentalPlugins` off, plugins whose
-    /// manifest says `experimental` are not proposable ([`Engine::with_flag_source`]).
+    /// manifest says `experimental` are not proposable; with `mcpServers` off, no MCP link is
+    /// read, lent or made ([`Engine::with_flag_source`]).
     flag_source: Arc<dyn crate::experimental::FlagSource>,
     /// What the enabled sources offer, for `papote.search_plugins` ([`Engine::with_plugin_offers`]).
     offers: Arc<dyn crate::plugin::offers::PluginOffers>,
@@ -265,6 +270,15 @@ pub struct Engine {
     /// The automations' runs going on ([`unattended`]): what each is told, why it failed, and
     /// the monthly budget each is checked against ([`Engine::with_month_budget`]).
     unattended: unattended::Unattended,
+    /// Papote's own settings, read and changed by the two global settings tools
+    /// ([`Engine::with_global_settings`]).
+    global_settings: Arc<dyn crate::global_settings::GlobalSettings>,
+    /// The secrets' names and the removal of a value, for the two security settings tools
+    /// ([`Engine::with_secret_names`]); `None`: their `secrets` section is not available.
+    secret_names: Option<Arc<dyn crate::security_settings::SecretNames>>,
+    /// The whole plan behind each settings card shown, for when its call resumes
+    /// ([`settings_reconfirm`]). In memory.
+    shown_plans: settings_reconfirm::ShownPlans,
     /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
     /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
     turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
@@ -321,13 +335,16 @@ impl Engine {
             title_jobs: Default::default(),
             asks: Default::default(),
             unattended: Default::default(),
+            global_settings: Arc::new(crate::global_settings::NoGlobalSettings),
+            secret_names: None,
+            shown_plans: Default::default(),
             turn_starter: None,
         }
     }
 
     /// Where the experimental flags are read; by default the defaults (experimental plugins
-    /// off). The server gives its live holder, so Settings › Experimental counts from the next
-    /// step.
+    /// and MCP servers off, so [`Engine::with_links`] alone lends nothing). The server gives
+    /// its live holder, so Settings › Experimental counts from the next step.
     pub fn with_flag_source(mut self, source: Arc<dyn crate::experimental::FlagSource>) -> Self {
         self.flag_source = source;
         self

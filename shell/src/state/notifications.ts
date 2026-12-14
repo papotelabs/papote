@@ -7,19 +7,19 @@
 
 import type { NotificationParams } from "@bindings/NotificationParams";
 import type { NotificationsSettledParams } from "@bindings/NotificationsSettledParams";
-import { createEffect, createRoot, createSignal, untrack } from "solid-js";
-import { appInFront, appVisible, followAppFront } from "./appFront";
+import { createEffect, createRoot, createSignal, on, untrack } from "solid-js";
+import { appInFront, checkAppFront, followAppFront, onPersonInput } from "./appFront";
 import { createBell } from "./bell";
 import { desktopText, entryHref } from "./bellLinks";
 import { connection, messageOf, workspaces } from "./client";
-import { checkDesktopPermission, showDesktop } from "./desktopNotify";
+import { checkDesktopPermission, onDesktopClick, showDesktop } from "./desktopNotify";
 import { dndEnd, followPrefsAcrossWindows, notificationPrefs } from "./notificationPrefs";
 import { reactionTo, seenToMark } from "./notificationRules";
 import { conversationParam, framedWorkspace, navigate } from "./router";
 import { keepTab } from "./routes";
 import { followShow } from "./showFollow";
 import { parseShow } from "./showLink";
-import { sounds, unlockSoundsOnGesture } from "./sounds";
+import { keepSoundsReady, sounds } from "./sounds";
 import { toasts } from "./toasts";
 
 export const bell = createBell(
@@ -41,9 +41,48 @@ export const notificationClock = clock;
 /** Until when Do not disturb holds now; null when off. Follows the clock and the settings. */
 export const dndUntilNow = (): number | null => dndEnd(notificationPrefs, clock());
 
-/** The conversation open in a visible window. */
+/**
+ * How long Papote stays in front before the open conversation counts as seen. A desktop
+ * notification's click is told before the window comes to the front (`activation` below): the app
+ * waits for the page's ack (desktopNotify.ts). The wait still covers a focus heard first, from an app
+ * built before the ack (which focuses by itself) or one whose ack came too late, and a window only
+ * passed through on the way to another.
+ */
+export const SEEN_AFTER_FRONT_MS = 300;
+
+/** Papote has stayed in front that long, or was in front when the notifications started. */
+const [stayedFront, setStayedFront] = createSignal(false);
+
+/**
+ * A desktop notification was clicked and is bringing Papote to the front: `held` is the
+ * conversation open then. Until the click is resolved, `held` is not on screen: the person came for
+ * the notification, not for it, and a conversation-wide read would take its entries the bell has
+ * not loaded too. Resolved when the open conversation changes (the click opened its own), when the
+ * click opened the one held, on the person's own press in the window, or when Papote leaves the
+ * front. A click whose tag is no longer known opens nothing: `held` waits for the person's press.
+ */
+const [activation, setActivation] = createSignal<{ held: string | null } | null>(null);
+
+/**
+ * A desktop notification's click, told before the window comes to the front (desktopNotify.ts).
+ * The page is asked first (appFront.ts): left from a plugin's frame, Papote may still read as in
+ * front, and the late news it left would end the hold just made.
+ */
+function notificationClicked(): void {
+  checkAppFront();
+  setActivation({ held: untrack(conversationParam) });
+}
+
+/**
+ * The conversation on screen: the one open, while Papote is in front and has stayed there
+ * `SEEN_AFTER_FRONT_MS`, unless a notification's click is bringing the person past it. Behind
+ * another program it is not on screen, though its window may still show: the person is not looking
+ * at it.
+ */
 function onScreen(): string | null {
-  return appVisible() ? conversationParam() : null;
+  if (!appInFront() || !stayedFront()) return null;
+  const id = conversationParam();
+  return activation()?.held === id ? null : id;
 }
 
 function workspaceName(slug: string | undefined): string | null {
@@ -66,16 +105,26 @@ export function openEntry(n: NotificationParams, href: string | null = entryHref
   toasts.dismissEntry(n.id);
 }
 
-/** What one new entry does beyond the bell. */
-function raise(n: NotificationParams): void {
+/** What one new entry does beyond the bell; `front`: Papote is in front, as asked when it came. */
+function raise(n: NotificationParams, front: boolean): void {
   const prefs = notificationPrefs;
-  const r = untrack(() => reactionTo(n, prefs, { now: Date.now(), front: appInFront(), onScreen: onScreen() }));
+  // Not on screen (Papote behind, or only just in front), an entry about the open conversation
+  // reacts as any other and stays unread.
+  const r = untrack(() => reactionTo(n, prefs, { now: Date.now(), front, onScreen: onScreen() }));
   if (r.markRead) void bell.markRead([n.id]);
   if (r.toast) toasts.pushBell(n, r.toastMs);
   if (r.sound) sounds.play(r.sound, prefs.volume);
   if (r.desktop) {
     const text = desktopText(n, prefs.showText, workspaceName(n.workspace));
-    showDesktop({ ...text, tag: n.id, onClick: () => { openEntry(n); } });
+    showDesktop({
+      ...text,
+      tag: n.id,
+      onClick: () => {
+        openEntry(n);
+        // About the conversation held (open when clicked): the person came for it, so it is seen.
+        if (n.conversation !== undefined && n.conversation === untrack(activation)?.held) setActivation(null);
+      },
+    });
   }
 }
 
@@ -97,13 +146,19 @@ export function startNotifications(): void {
   if (started) return;
   started = true;
   followAppFront();
+  onDesktopClick(notificationClicked);
+  onPersonInput(() => { setActivation(null); });
   followPrefsAcrossWindows();
-  unlockSoundsOnGesture();
+  keepSoundsReady();
   void checkDesktopPermission();
   connection.onReady(() => { void bell.load(); });
   connection.onNotification((n) => {
+    // Asked now, not as last heard: with the focus in a frame the window hears no blur
+    // (appFront.ts). Before the bell takes the entry, so one that comes while the person is away
+    // is not read as seen.
+    const front = checkAppFront();
     bell.receive(n);
-    raise(n);
+    raise(n, front);
   });
   connection.onNotificationsRead((read) => { bell.applyRead(read); });
   connection.onNotificationsSettled(settle);
@@ -111,8 +166,22 @@ export function startNotifications(): void {
   createRoot(() => {
     // A finished turn's 6 s count only while Papote is in front.
     createEffect(() => { toasts.setAway(!appInFront()); });
+    // In front at the start, Papote is looked at; coming in front later counts once it has stayed
+    // `SEEN_AFTER_FRONT_MS`, and leaving ends it at once.
+    setStayedFront(checkAppFront());
+    let stay: ReturnType<typeof setTimeout> | undefined;
+    createEffect(() => {
+      const front = appInFront();
+      clearTimeout(stay);
+      if (!front) {
+        setStayedFront(false);
+        setActivation(null);
+      } else if (!untrack(stayedFront)) stay = setTimeout(() => setStayedFront(true), SEEN_AFTER_FRONT_MS);
+    });
+    // Another conversation open: the click that was bringing the person in front is resolved.
+    createEffect(on(conversationParam, () => { setActivation(null); }, { defer: true }));
     // The conversation seen, by whatever route it came on screen (the bell, the list, a toast, a
-    // link, the window shown again): its toasts go and its entries are read. On arrival (and again
+    // link, Papote coming in front again): its toasts go and its entries are read. On arrival (and again
     // after a reconnect) one conversation-wide mark reads them all on the server, the entries the
     // bell has not loaded (past its newest page) too; the entries the bell's list brings in later
     // (the first page after a reload, an older page) are marked by id.
@@ -120,6 +189,10 @@ export function startNotifications(): void {
     let wholeSent = false;
     let asked = new Set<string>();
     createEffect(() => {
+      // Asked now, not as last heard (appFront.ts), each time this decides: what comes while the
+      // person is away (a pushed entry, a page of the list, a reconnect) stays unread. Asked before
+      // `onScreen` is read, so the answer is the one this run follows.
+      untrack(checkAppFront);
       const id = onScreen();
       const ready = connection.isReady();
       if (id !== seen) {

@@ -1,8 +1,10 @@
-// Settings › Agents (`/settings/agents?ws=<ws>`): the workspace's agents grouped by where they
-// come from (Papote's own, the workspace's `.papote/agents/` files, each plugin's), each with its
-// file's description, model, effort, tools and warnings, and its default here (wiki: Agent
-// protocol, The agent file and Settings › Agents; mockup generic/settings-agents.html). Only the
-// defaults are editable; the files are edited in the Files tab.
+// Settings › Agents & models › Agent defaults (`/settings/agents/agent-defaults?ws=<ws>`): the
+// workspace's agents grouped by where they come from (Papote's own, the workspace's
+// `.papote/agents/` files, each plugin's), each with its file's description, model, effort, tools
+// and warnings, and its default here (wiki: Agent protocol, The agent file and Settings › Agents;
+// mockups generic/settings-agents.html and settings/redo "Settings frame (Agent defaults)"). Only
+// the defaults are editable; the files are edited in the Files tab. The approval levels and the
+// risk sizes are Security's pages (SecurityPages.tsx).
 //
 // The list is the topic `workspace/<slug>/agents` (set again whole on any change of a file). The
 // defaults come from `settings.agents`, listed again when the workspace topic's `agentDefaults`
@@ -24,13 +26,12 @@ import { usePlugins } from "../../state/plugins";
 import { pluginList } from "../../plugins/slots";
 import { GeneralDefault } from "./AgentDefaults";
 import { AgentRow } from "./AgentRow";
-import { ApprovalLevels } from "./ApprovalLevels";
-import { RiskSizes } from "./RiskSizes";
-import { WorkspaceScope } from "./WorkspaceScope";
+import { SettingsHead } from "./SettingsHead";
+import { pageLabel } from "./settingsViewStrings";
 import { Button } from "../lib";
 import {
   AG_CAPTION, AG_CARD, AG_COLS, AG_GNAME, AG_GNOTE, AG_GROUP, AG_GT, AG_ORDER, AG_ORDER_L, AG_PATH, AG_STEP, AG_STEP_ON,
-  PAGE_HEAD, PAGE_TITLE, SETTINGS_MAIN,
+  SETTINGS_MAIN,
 } from "./look";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 
@@ -44,11 +45,6 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
     const p = plugins();
     return (p.status === "ready" ? pluginList(p.data).find((v) => v.id === id)?.name : undefined) ?? id;
   };
-  /** The plugins added here, whose tools Risk sizes offers to size. */
-  const added = createMemo(() => {
-    const p = plugins();
-    return p.status === "ready" ? pluginList(p.data).filter((v) => v.added !== null).map((v) => ({ id: v.id, name: v.name })) : [];
-  });
 
   const [rows, setRows] = createStore<AgentDefaultView[]>([]);
   const [defaultsError, setDefaultsError] = createSignal<string | null>(null);
@@ -105,13 +101,7 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
 
   return (
     <div class={SETTINGS_MAIN} data-settings-page="agents">
-      <div class={PAGE_HEAD}>
-        <div class={PAGE_TITLE}>
-          <h1>{at("title")}</h1>
-          <WorkspaceScope workspace={ws()} />
-        </div>
-        <p>{at("intro", { workspace: ws().name })}</p>
-      </div>
+      <SettingsHead title={pageLabel("agents/agent-defaults")} scope="workspace" workspace={ws()} lead={at("intro", { workspace: ws().name })} />
 
       <div class={AG_ORDER} aria-label={at("order.label")} data-agent-order="">
         <span class={AG_ORDER_L}>{at("order.lead")}</span>
@@ -191,11 +181,6 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
           </Match>
         </Switch>
       </section>
-
-      {/* The same on this computer for every workspace: how much an agent may do without asking, and what each permission weighs. */}
-      <ApprovalLevels />
-
-      <RiskSizes workspace={ws().slug} plugins={added()} />
     </div>
   );
 }

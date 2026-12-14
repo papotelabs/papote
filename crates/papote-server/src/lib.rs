@@ -41,6 +41,7 @@ mod fs_watch;
 pub mod general;
 mod general_methods;
 mod git_clone;
+mod global_settings;
 mod hub;
 mod install_methods;
 mod install_pending;
@@ -251,11 +252,10 @@ pub fn app(
             s.proxy.clone(),
             commands::into_log(activity.clone()),
         )),
-        compactor: rtk::RtkCompactor::new(
+        compactor: rtk::checked_at_start(rtk::RtkCompactor::new(
             s.runner.with_file_name(rtk::rtk_file_name()),
             &s.app_data,
-        )
-        .checked_at_start(),
+        )),
         outputs: stores.outputs.clone(),
         grants: stores.core_grants.clone(),
         limits: CommandLimits::default(),
@@ -337,6 +337,9 @@ pub fn app(
     .with_activity_sink(grant_sink)
     .with_notifications(bell.clone())
     .with_secret_source(secrets.clone())
+    // The security settings tools list the secrets' names and remove a value as
+    // `secrets.clear` does, over the same service.
+    .with_secret_names(secrets.clone())
     .with_window_console(window_console.clone())
     .with_agent_files(agent_files)
     .with_dev_loop(stores.dev_loop)
@@ -355,9 +358,11 @@ pub fn app(
         stores.general.clone(),
         stores.git.clone(),
     )))
-    // `papote.add_plugin_source` adds a local folder source as `plugin.sourceAdd` does, and a
-    // turn `papote.send_message` starts is spawned, over the app, bound below once it exists.
+    // `papote.add_plugin_source` adds a local folder source as `plugin.sourceAdd` does, the
+    // global settings tools change Papote's own settings, and a turn `papote.send_message`
+    // starts is spawned, over the app, bound below once it exists.
     .with_folder_sources(late.folders.clone())
+    .with_global_settings(late.settings.clone())
     .with_turn_starter(late.turns.clone());
     let engine = match commands {
         Some(ports) => engine.with_commands(ports),

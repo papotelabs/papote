@@ -35,6 +35,8 @@ const COMMANDS: &[&str] = &[
     "native_menu_ready",
     "native_menu_pick",
     "app_flavour",
+    "notify_clickable",
+    "notification_click_ack",
 ];
 
 /// The Tauri resource (`bundle.resources` of tauri.conf.json): the offline export of the plugins

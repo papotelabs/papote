@@ -50,6 +50,33 @@ impl Item {
         }
     }
 
+    /// Whether some act could be matched by both items, neither covering the other needed.
+    /// Sound one way only: never `false` when an act is matched by both, and `true` where it
+    /// cannot tell (folder paths), so a caller warns rather than misses.
+    pub fn may_overlap(&self, other: &Item) -> bool {
+        if self.kind() != other.kind() {
+            return false;
+        }
+        if self.covers(other) || other.covers(self) {
+            return true;
+        }
+        match self.kind() {
+            k if k.is_files() => true,
+            Kind::Network | Kind::Page | Kind::Embed => origins_meet(self.target(), other.target()),
+            Kind::PluginGrant => match (self.wrapped(), other.wrapped()) {
+                (Some(a), Some(b)) => {
+                    globs_meet(&a.plugin, &b.plugin)
+                        && match (&a.inner, &b.inner) {
+                            (Some(x), Some(y)) => x.may_overlap(y),
+                            _ => true,
+                        }
+                }
+                _ => true,
+            },
+            _ => globs_meet(self.target(), other.target()),
+        }
+    }
+
     /// How precise the item is; see [`Precision`].
     pub fn precision(&self) -> Precision {
         Precision {
@@ -99,6 +126,56 @@ pub(super) fn text_covers(pattern: &str, text: &str) -> bool {
         }
     }
     p[i..].iter().all(Option::is_none)
+}
+
+/// Whether some text is matched by both globs (`*` any run of characters, empty included): a
+/// walk over the pairs of positions, each visited once.
+pub(super) fn globs_meet(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let (n, m) = (a.len(), b.len());
+    let mut seen = vec![vec![false; m + 1]; n + 1];
+    let mut todo = vec![(0, 0)];
+    while let Some((i, j)) = todo.pop() {
+        if seen[i][j] {
+            continue;
+        }
+        seen[i][j] = true;
+        if (i, j) == (n, m) {
+            return true;
+        }
+        let star_a = i < n && a[i] == '*';
+        let star_b = j < m && b[j] == '*';
+        // A star may end, matching no more.
+        if star_a {
+            todo.push((i + 1, j));
+        }
+        if star_b {
+            todo.push((i, j + 1));
+        }
+        // One character read by both: two equal letters, or a star taking the other's letter.
+        if i < n && j < m {
+            match (star_a, star_b) {
+                (false, false) if a[i] == b[j] => todo.push((i + 1, j + 1)),
+                (true, false) => todo.push((i, j + 1)),
+                (false, true) => todo.push((i + 1, j)),
+                _ => {}
+            }
+        }
+    }
+    false
+}
+
+/// Whether some origin is matched by both origin globs; `true` when one does not read.
+fn origins_meet(a: &str, b: &str) -> bool {
+    if a == "*" || b == "*" {
+        return true;
+    }
+    let (Ok(p), Ok(o)) = (parse_origin(a), parse_origin(b)) else {
+        return true;
+    };
+    p.scheme == o.scheme
+        && globs_meet(&p.host, &o.host)
+        && globs_meet(&p.effective_port(), &o.effective_port())
 }
 
 /// Folder by folder: `**` takes any number of folders, `*` any run within one; once the pattern

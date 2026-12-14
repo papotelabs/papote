@@ -150,7 +150,7 @@ export interface View {
   workspace(): ViewWorkspace | null;
   /**
    * The route of this view's own plugin's settings page in its workspace,
-   * `/settings/plugins/<plugin>?ws=<slug>`, with `#setting-<key>` for one setting (Settings
+   * `/settings/plugins/plugin/<plugin>?ws=<slug>`, with `#setting-<key>` for one setting (Settings
    * scrolls to it and rings it). For a `ui-link` `href` or `navigate`. `null` when `workspace()`
    * is, or the shell did not send `init.plugin`.
    */
@@ -209,7 +209,7 @@ export interface View {
    * Changes the address. In a tab, `path` and `query` replace its part of the address (the
    * shell keeps its own parameters). `route` goes to another page: `papote:<route>`, a page of
    * the view's own workspace as `workspaceLink` builds it (`papote:files/src/a.rs?line=12`,
-   * `papote:settings/plugins/<id>`), or `/…`, any in-app address; a string alone is a `route`
+   * `papote:settings/plugins/plugin/<id>`), or `/…`, any in-app address; a string alone is a `route`
    * (`navigate(workspaceLink(["files", "a.rs"], { line: "12" }))`). `replace` adds no history
    * entry: use it for hints and scrolling, and push when the selection changes (another file).
    * The new context comes back through `onContext`. One the shell refuses (a `papote:` address

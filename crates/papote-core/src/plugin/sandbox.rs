@@ -20,7 +20,7 @@ use super::root_paths::{reaches_app_data, within};
 use super::sandbox_roots::{Roots, resolve};
 use crate::ids::WorkspaceSlug;
 pub use homes::program_homes;
-pub use network_read::{network_entries, network_entry};
+pub use network_read::{guarded_entry, network_entries, network_entry};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 

@@ -27,6 +27,10 @@ pub struct CommandRequest {
     pub program_dirs: Vec<PathBuf>,
     /// The hosts the command's proxy credential allows (grant entries).
     pub network: Vec<String>,
+    /// The core grant's Blocked items: a `*.` entry of `network` refuses the hosts they name
+    /// ([`crate::plugin::sandbox::guarded_entry`]), as [`super::grant::CoreGrant::decide`]
+    /// answers, since the proxy reads the entries only.
+    pub blocked: Vec<crate::permission_items::Item>,
     /// After this the process tree is killed.
     pub timeout: Duration,
     /// Bytes kept of standard output, and apart of standard error; the rest is dropped.

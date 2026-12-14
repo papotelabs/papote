@@ -1,4 +1,4 @@
-// Settings › This workspace: the per-turn cap's fields, checked and saved through `settings.set`,
+// Settings › Workspace › Limits: the per-turn cap's fields, checked and saved through `settings.set`,
 // and the Settings addresses.
 
 import type { SettingsPatch } from "@bindings/SettingsPatch";
@@ -18,11 +18,7 @@ import {
   saveRetention,
 } from "../src/state/settingsForm";
 import { hasContent } from "../src/ui/settings/Advanced";
-import { DEFAULT_CATEGORY, SETTINGS_CATEGORY_IDS, findCategory } from "../src/state/settingsCategories";
-
-/** The build's categories, as ui/settings/categories.ts lists them. */
-const LIST = SETTINGS_CATEGORY_IDS.map((id) => ({ id }));
-const categoryOf = (id: string | null) => findCategory(LIST, id);
+import { DEFAULT_PAGE, SETTINGS_PAGE_IDS, pageIdOf } from "../src/state/settingsCategories";
 
 const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096 };
 
@@ -114,47 +110,26 @@ describe("saveCaps", () => {
   });
 });
 
-describe("Settings addresses and categories", () => {
-  it("reads /settings and /settings/<category>", () => {
-    expect(parseRoute("/settings")).toEqual({ name: "settings", category: null, plugin: null });
-    expect(parseRoute("/settings/")).toEqual({ name: "settings", category: null, plugin: null });
-    expect(parseRoute("/settings/this-workspace")).toEqual({ name: "settings", category: "this-workspace", plugin: null });
+// The tree, the earlier addresses and where they lead: settingsCategories.test.ts.
+describe("Settings addresses", () => {
+  it("reads /settings and /settings/<category>/<page>", () => {
+    expect(parseRoute("/settings")).toEqual({ name: "settings", category: null, page: null, plugin: null });
+    expect(parseRoute("/settings/")).toEqual({ name: "settings", category: null, page: null, plugin: null });
+    expect(parseRoute("/settings/workspace/limits")).toEqual({ name: "settings", category: "workspace", page: "limits", plugin: null });
+    expect(parseRoute("/settings/workspace/limits/")).toEqual({ name: "settings", category: "workspace", page: "limits", plugin: null });
   });
 
   it("writes the workspace as ?ws=", () => {
-    expect(settingsHref("this-workspace", "dev")).toBe("/settings/this-workspace?ws=dev");
-    expect(settingsHref("this-workspace")).toBe("/settings/this-workspace");
+    expect(settingsHref("workspace/folder", "dev")).toBe("/settings/workspace/folder?ws=dev");
+    expect(settingsHref("papote/general")).toBe("/settings/papote/general");
+    expect(settingsHref(DEFAULT_PAGE, "dev")).toBe("/settings/workspace/folder?ws=dev");
   });
 
-  it("opens This workspace by default; an unknown category finds no page", () => {
-    expect(categoryOf(null)?.id).toBe(DEFAULT_CATEGORY);
-    expect(categoryOf("this-workspace")?.id).toBe("this-workspace");
-    expect(categoryOf("providers")?.id).toBe("providers");
-    expect(categoryOf("usage")).toBeUndefined();
-  });
-
-  it("resolves /settings/general first in the list, while /settings alone stays This workspace", () => {
-    const route = parseRoute("/settings/general");
-    expect(route).toEqual({ name: "settings", category: "general", plugin: null });
-    expect(route.name === "settings" ? categoryOf(route.category)?.id : null).toBe("general");
-    expect(settingsHref("general", "dev")).toBe("/settings/general?ws=dev");
-    expect(categoryOf(null)?.id).toBe("this-workspace");
-  });
-
-  it("resolves /settings/agents, after This workspace", () => {
-    const route = parseRoute("/settings/agents");
-    expect(route).toEqual({ name: "settings", category: "agents", plugin: null });
-    expect(route.name === "settings" ? categoryOf(route.category)?.id : null).toBe("agents");
-    expect(settingsHref("agents", "dev")).toBe("/settings/agents?ws=dev");
-  });
-
-  it("resolves /settings/marketplace, after Agents", () => {
-    const route = parseRoute("/settings/marketplace");
-    expect(route).toEqual({ name: "settings", category: "marketplace", plugin: null });
-    expect(route.name === "settings" ? categoryOf(route.category)?.id : null).toBe("marketplace");
-    expect(settingsHref("marketplace", "dev")).toBe("/settings/marketplace?ws=dev");
-    expect(SETTINGS_CATEGORY_IDS).toEqual(["marketplace", "mcp", "general", "this-workspace", "providers", "agents", "secrets", "notifications", "appearance", "keyboard-shortcuts", "prepared-conversations", "experimental"]);
-    expect(DEFAULT_CATEGORY).toBe("this-workspace");
+  it("reads back every page it writes", () => {
+    for (const id of SETTINGS_PAGE_IDS) {
+      const route = parseRoute(settingsHref(id));
+      expect(route.name === "settings" ? pageIdOf(route.category, route.page) : null, id).toBe(id);
+    }
   });
 });
 

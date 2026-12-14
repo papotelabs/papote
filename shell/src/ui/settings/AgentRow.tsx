@@ -30,7 +30,7 @@ import {
 } from "./look";
 
 /** Providers & models, at its Tiers card. */
-const tiersHref = (workspace: string) => `${settingsHref("providers", workspace)}#tiers`;
+const tiersHref = (workspace: string) => `${settingsHref("agents/model-tiers", workspace)}#tiers`;
 
 export function AgentRow(props: {
   agent: AgentEntry;

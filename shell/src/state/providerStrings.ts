@@ -10,7 +10,7 @@ const EN = {
   "demo.lead": "Demo provider: no model is called, it only echoes your message.",
   "demo.reason": "Why: {reason}.",
   "demo.connect": "To connect one, install Claude Code and run {login}, or set {key}, then press {detect}.",
-  "demo.detect": "Detect in Settings › Providers & models",
+  "demo.detect": "Detect in Settings › Agents & models › Providers",
   "demo.choose": "Choose another provider in the agent chip to have a model answer.",
   "demo.label": "Demo provider: no model is called",
   "ran": "{provider} ran {model}",
@@ -29,9 +29,7 @@ const EN = {
   "wait": "{provider} asks to wait {duration}",
   "wait.until": "{provider} asks to wait until {when} ({duration})",
   "wait.left": "{duration} left",
-  // Settings › Providers & models (ui/settings/Providers.tsx).
-  "page.title": "Providers & models",
-  "page.scope": "this computer",
+  // Settings › Agents & models › Providers (ui/settings/Providers.tsx).
   "page.scopeTitle": "For every workspace on this computer",
   "page.lead": "The providers Papote can run conversations on, and the one new conversations start on.",
   "list.label": "Providers",
@@ -123,7 +121,7 @@ const EN = {
   "np.env.remote": "The server sees an API key or a changed {path} only once it is restarted from the place where you set them, on {server}. Installing {claude} in {bin} there, and signing in there with {login}, are seen by Detect again at once.",
   "np.server.named": "the server ({host})",
   "np.server": "the server's machine",
-  "np.settings": "Settings › Providers & models",
+  "np.settings": "Settings › Agents & models › Providers",
   "np.continue": "Continue with the demo",
   "np.detect": "Detect again",
   "np.detectTitle": "Look for the providers again",

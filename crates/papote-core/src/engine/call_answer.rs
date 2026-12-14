@@ -26,8 +26,10 @@ impl Engine {
         input: &Value,
     ) -> ToolStep {
         match super::gate::gate_answer(card) {
-            Some(_) if !card_holds(card, name) => ToolStep::error(reused_id(id)),
-            Some(Ok(())) => self.allowed_call(run, cards, id, name, input).await,
+            Some(_) if !card_holds(card, name) || !one_call(run, id, name, input) => {
+                ToolStep::error(reused_id(id))
+            }
+            Some(Ok(())) => self.allowed_call(run, cards, card, id, name, input).await,
             Some(Err(declined)) => ToolStep::error(declined),
             None => card_result(card),
         }
@@ -39,6 +41,7 @@ impl Engine {
         &self,
         run: &Run,
         cards: &[Card],
+        card: &Card,
         id: &ToolCallId,
         name: &str,
         input: &Value,
@@ -51,6 +54,16 @@ impl Engine {
         }
         match name {
             crate::settings_tool::SET_SETTINGS => self.apply_settings_call(run, input).await,
+            crate::agent_defaults_tool::SET_AGENT_DEFAULTS => {
+                self.apply_agent_defaults_call(run, card, id, input).await
+            }
+            crate::global_settings_tool::SET_GLOBAL_SETTINGS => {
+                self.apply_global_settings_call(run, card, id, input).await
+            }
+            crate::security_settings_tool::SET_SECURITY_SETTINGS => {
+                self.apply_security_settings_call(run, card, id, input)
+                    .await
+            }
             crate::permission_tools::REQUEST_PERMISSION => {
                 self.apply_permission_call(run, input).await
             }
@@ -96,7 +109,21 @@ fn card_holds(card: &Card, name: &str) -> bool {
     }
 }
 
-/// The error result of a call whose id an earlier call of another tool used in this turn.
+/// Whether every call of this turn with the id `id` is this one, `name` with `input`: the
+/// card was raised for the call that first had the id, and a provider that reuses it with
+/// other arguments must not run them under the answer the person gave for the first. A
+/// resumed call is the saved one, so it passes.
+fn one_call(run: &Run, id: &ToolCallId, name: &str, input: &Value) -> bool {
+    run.history
+        .iter()
+        .filter(|m| m.turn_id == run.turn.id)
+        .flat_map(|m| m.tool_calls())
+        .filter(|(call, _, _)| *call == id)
+        .all(|(_, called, with)| called == name && with == input)
+}
+
+/// The error result of a call whose id an earlier call of another tool, or of the same tool
+/// with other arguments, used in this turn.
 pub(super) fn reused_id(id: &ToolCallId) -> String {
     format!(
         "the call id {} was already used in this turn by another call: not run. Give each \

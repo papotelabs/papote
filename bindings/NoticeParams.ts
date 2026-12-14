@@ -21,7 +21,7 @@ title: string,
 body?: string, 
 /**
  * For a refusal outside any turn: what was refused (the shell can link to
- * `#/settings/plugins/<plugin>`).
+ * `/settings/plugins/plugin/<plugin>`).
  */
 refused?: Refusal, 
 /**

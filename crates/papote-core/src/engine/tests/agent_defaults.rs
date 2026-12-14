@@ -24,7 +24,10 @@ fn without_defaults_each_agent_resolves_to_the_launch_default() {
     let w = world();
     let rows = block_on(w.engine.agent_defaults(&w.slug)).unwrap();
     let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
-    assert_eq!(names, ["assistant", "papote.agent-writer"]);
+    assert_eq!(
+        names,
+        ["assistant", "papote.agent-writer", "papote.settings"]
+    );
     let row = &rows[0];
     assert_eq!(
         (row.name.as_str(), row.label.as_str()),

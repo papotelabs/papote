@@ -12,7 +12,7 @@
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use papote_core::agent_file::AgentModel;
-use papote_core::general::GeneralSetParams;
+use papote_core::general::{GeneralSetParams, GeneralSettingsView};
 use papote_core::plugin::granted_roots::is_network_path;
 use papote_core::tiers::check_tier;
 use serde::{Deserialize, Serialize};
@@ -47,7 +47,16 @@ impl App {
     }
 
     async fn general_set(&self, params: Value) -> Result<Value, RpcError> {
-        let mut p: GeneralSetParams = parse_params(params)?;
+        to_json(self.patch_general(parse_params(params)?).await?)
+    }
+
+    /// Applies a patch, for `general.set` and the agents' `papote.set_global_settings`
+    /// ([`crate::global_settings`]) alike: checked, saved and told to every window. Answers
+    /// the view after the change.
+    pub(crate) async fn patch_general(
+        &self,
+        mut p: GeneralSetParams,
+    ) -> Result<GeneralSettingsView, RpcError> {
         p.check()
             .map_err(|e| RpcError::new(codes::INVALID_PARAMS, e))?;
         if let Some(Some(text)) = &p.new_workspaces_folder {
@@ -66,7 +75,7 @@ impl App {
             // A raised `automationConcurrency` gives waiting runs their places now.
             self.automation_scheduler.settings_changed();
         }
-        to_json(after)
+        Ok(after)
     }
 
     /// An exact title model must be one an offered provider has, unless it is the one saved
@@ -90,7 +99,7 @@ impl App {
 
 /// `text` trimmed, when it can be the folder new workspaces go in: absolute, not a network
 /// path, and not a file (it need not exist yet).
-async fn checked_root(text: &str) -> Result<String, RpcError> {
+pub(crate) async fn checked_root(text: &str) -> Result<String, RpcError> {
     let invalid = |why: String| Err(RpcError::new(codes::INVALID_PARAMS, why));
     let text = text.trim().to_owned();
     if text.is_empty() {
@@ -107,11 +116,56 @@ async fn checked_root(text: &str) -> Result<String, RpcError> {
     if !path.is_absolute() {
         return invalid(format!("folder {text:?} is not an absolute path"));
     }
-    let is_file = tokio::task::spawn_blocking(move || path.is_file())
+    let file = tokio::task::spawn_blocking(move || file_on_the_way(&path))
         .await
-        .unwrap_or(false);
-    if is_file {
-        return invalid(format!("folder {text:?} is a file"));
+        .unwrap_or(None);
+    match file {
+        Some(file) if file.as_os_str() == text.as_str() => {
+            invalid(format!("folder {text:?} is a file"))
+        }
+        Some(file) => invalid(format!(
+            "folder {text:?} cannot be made: {:?} is a file",
+            file.display().to_string()
+        )),
+        None => Ok(text),
     }
-    Ok(text)
+}
+
+/// The first of `path` and its parents, nearest first, that exists and is not a folder:
+/// `path` could never be made a folder then. A path missing under a folder has none. A
+/// lookup that fails for another reason than a missing entry ends the walk with none, as a
+/// failed lookup was always taken: the folder is made, or refused, when first needed.
+fn file_on_the_way(path: &std::path::Path) -> Option<PathBuf> {
+    use std::io::ErrorKind;
+    for at in path.ancestors() {
+        match std::fs::metadata(at) {
+            Ok(meta) if meta.is_dir() => return None,
+            Ok(_) => return Some(at.to_path_buf()),
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {}
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_on_the_way;
+
+    #[test]
+    fn a_folder_under_a_file_is_found_and_a_missing_one_under_a_folder_is_not() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(file_on_the_way(&file), Some(file.clone()));
+        assert_eq!(
+            file_on_the_way(&file.join("sub").join("deeper")),
+            Some(file)
+        );
+        assert_eq!(
+            file_on_the_way(&tmp.path().join("new").join("deeper")),
+            None
+        );
+        assert_eq!(file_on_the_way(tmp.path()), None);
+    }
 }

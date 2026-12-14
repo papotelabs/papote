@@ -20,7 +20,7 @@ const EN = {
   "notFound.unknownWorkspace": "The workspace {workspace} is no longer found.",
   "notFound.unknownCard": "This card is no longer found: its conversation may have been deleted.",
   "notFound.unknownConversation": "This conversation is no longer found.",
-  "notFound.outputRemoved": "This output was removed: saved command outputs are kept for a limited time, see Settings › This workspace › Commands.",
+  "notFound.outputRemoved": "This output was removed: saved command outputs are kept for a limited time, see Settings › Workspace › Limits › Commands.",
   "unavailable.unavailable": "{plugin} could not be started: its plugin.json was refused or its process did not start.",
   "unavailable.timeout": "{plugin} did not answer in time.",
   "unavailable.protocol": "{plugin} answered in a way Papote could not read.",

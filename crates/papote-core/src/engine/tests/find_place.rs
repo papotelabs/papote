@@ -110,7 +110,7 @@ fn in_a_workspace_it_lists_the_added_plugins_places_with_links_for_it() {
     let (answer, _) = find(&w, "toolu_2", json!({ "query": "approval levels" }));
     assert_eq!(
         answer["places"][0]["link"],
-        format!("show:/settings/agents?ws={slug}#approval-levels")
+        format!("show:/settings/security/approval-levels?ws={slug}#approval-levels")
     );
 }
 

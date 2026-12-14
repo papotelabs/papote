@@ -134,7 +134,7 @@ export function SecretSetting(props: SecretSettingProps) {
       setBusy(false);
     }
   };
-  const secretsHref = () => settingsHref("secrets");
+  const secretsHref = () => settingsHref("security/secrets");
   const menu = () => secretSettingEntries(
     { reference: reference(), locked: locked(), isSet: isSet(), busy: busy(), known: known(), editing: editing(), shown: reveal.shown() },
     { unlock, open, clear: () => void clear(), show: () => void show(), hide: reveal.hide },

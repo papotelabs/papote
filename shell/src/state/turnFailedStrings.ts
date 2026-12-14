@@ -18,7 +18,7 @@ const EN = {
   "switch.label": "Model to switch to",
   "switch.loading": "Loading the models…",
   "switch.none": "No model is offered.",
-  "providers.link": "Settings › Providers & models",
+  "providers.link": "Settings › Agents & models › Providers",
   "providers.hint": "Map a model to the tier there, or switch to another model here.",
   "providers.authHint": "Sign in again or change the key in the provider's settings:",
 } as const;

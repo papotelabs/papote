@@ -56,7 +56,7 @@ export function UnlockPrompt() {
     }
   };
 
-  const secretsHref = () => settingsHref("secrets");
+  const secretsHref = () => settingsHref("security/secrets");
 
   return (
     <Dialog open={unlockRequest() !== null} title={secx("unlock.title")} size="small" data-dialog="unlock-secrets" onClose={close}>
