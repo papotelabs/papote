@@ -147,6 +147,7 @@ impl Engine {
             own_working_folder: false,
             working_folder: None,
             proposed_by: None,
+            prepared_by: None,
             created_at: now,
             updated_at: now,
         }

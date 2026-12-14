@@ -1,6 +1,6 @@
 //! The plugin's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`'s
-//! [`Plugin`]: the agent's tools (five that read, four that write: `tools.rs`; `finish`, which asks
-//! the person: `finish_tool.rs`), and the Git tab's
+//! [`Plugin`]: the agent's tools (five that read, four that write: `tools.rs`; `create_pull_request`,
+//! which asks GitHub: `pull_request.rs`; `finish`, which asks the person: `finish_tool.rs`), and the Git tab's
 //! handlers (`handlers.rs`), whose notices go out as `view.event` through the SDK's [`Outbox`],
 //! and the methods of the core's `conversation.workingFolder` slot (`worktree.rs`).
 
@@ -20,7 +20,8 @@ use crate::worktree;
 /// handlers › How the path reaches tools; proposed, not set by the core yet).
 pub const WORKING_FOLDER: &str = "papote/workingFolder";
 /// The key the core sets on every tool call to `{ id, title }` of the conversation calling it
-/// (wiki: Plugin runtime): `git.commit` names it in its trailer.
+/// (wiki: Plugin runtime): `git.commit` names it in its trailer, `git.create_pull_request` at
+/// the end of the pull request's body.
 pub const CONVERSATION: &str = "papote/conversation";
 /// How long the read after a tool's write may take in all: the views' notice falls back to a
 /// fingerprint of its own past it.
@@ -51,21 +52,22 @@ impl GitPlugin {
         }
         let mut git = Git::new(self.host.as_mut(), &cwd, safe, timeout);
         let repo = open_repo(&mut git, &workspace, &top)?;
-        let answer = tools::call(&mut git, &repo, &self.limits, name, arguments, conversation)?;
-        // A write that worked: the Changes pane (and, after a commit or a push, the branch
-        // switcher) read the repository again, within [`AFTER_WRITE_MS`] so that a slow read
-        // never takes the call past its 120 s after a write that worked.
-        if tools::WRITES.contains(&name) {
+        let answer = tools::call(&mut git, &repo, &self.limits, name, arguments, conversation);
+        // A write that worked, or a push made on the way to a pull request, even one GitHub then
+        // refused: the Changes pane (and, after a commit or a push, the branch switcher) read
+        // the repository again, within [`AFTER_WRITE_MS`] so that a slow read never takes the
+        // call past its 120 s after a write that worked.
+        if (answer.is_ok() && tools::WRITES.contains(&name)) || git.pushed {
             git.set_timeout(timeout);
             git.set_deadline(Some(deadline_in(AFTER_WRITE_MS)));
             out.event("changes", handlers::changed(&mut git, &workspace, &self.limits, &mut self.handlers));
             // The rail's badge counts the changes: the shell asks its handler again now.
             out.event("badge.changed", serde_json::json!({}));
-            if matches!(name, "commit" | "push") {
+            if matches!(name, "commit" | "push") || git.pushed {
                 out.event("branch", serde_json::json!({ "method": name }));
             }
         }
-        Ok(answer)
+        answer
     }
 
     /// `git.finish`: checks the worktree and leaves its card (`finish_tool.rs`); changes nothing.

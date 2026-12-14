@@ -39,6 +39,39 @@ async fn server() -> u16 {
     port
 }
 
+/// A server on loopback that answers each request with the value of its `authorization` header.
+async fn authorization_echo() -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let (mut s, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut buf).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => head.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let head = String::from_utf8_lossy(&head).into_owned();
+                let value = head
+                    .lines()
+                    .filter_map(|line| line.split_once(": "))
+                    .find(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+                    .map_or("", |(_, value)| value);
+                let answer = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{value}",
+                    value.len()
+                );
+                let _ = s.write_all(answer.as_bytes()).await;
+            });
+        }
+    });
+    port
+}
+
 /// The platform shell, granted as `sh`, and the arguments that print `$PATH`'s value.
 fn shell() -> (GrantedProgram, Vec<&'static str>) {
     if cfg!(windows) {
@@ -138,6 +171,65 @@ async fn a_question_to_the_person_pauses_the_calls_timeout() {
     // A loop still ends at the limit: only the question is not counted.
     let spun = r.tool("spin", json!({})).await;
     assert_eq!(spun["error"]["data"]["reason"], "timeout", "{spun}");
+    r.stop().await;
+}
+
+/// `Bearer secret:<plugin>/<id>` written by the component: the server gets the word and the
+/// value, another plugin's secret is refused, and no report or log line holds the value. (The
+/// component reads it here only because this server echoes it.)
+#[tokio::test]
+async fn a_secret_after_a_scheme_word_is_resolved_for_the_component() {
+    let port = authorization_echo().await;
+    let lab = Lab::new();
+    let mut config = lab.config();
+    config.network = vec![NetworkEntry {
+        scheme: NetworkScheme::Http,
+        host: "localhost".into(),
+        port,
+        except: Vec::new(),
+    }];
+    config.secrets = vec!["token".into()];
+    let mut r = Runner::start(&config).await;
+    r.secret = Some("s3cret".into());
+    let url = format!("http://localhost:{port}/");
+
+    let got = r
+        .tool(
+            "fetch",
+            json!({ "url": url, "authorization": "Bearer secret:demo/token" }),
+        )
+        .await;
+    assert_eq!(text(&got), "200|Bearer s3cret", "{got}; log: {}", r.log());
+    let foreign = r
+        .tool(
+            "fetch",
+            json!({ "url": url, "authorization": "Bearer secret:other/token" }),
+        )
+        .await;
+    assert!(
+        text(&foreign).contains("belongs to another plugin"),
+        "{foreign}"
+    );
+
+    let seen: Vec<String> = activities(&r)
+        .iter()
+        .map(|a| format!("{} {}", a["interface"], a["outcome"]))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            r#""secrets" "allowed""#,
+            r#""http" "allowed""#,
+            r#""secrets" "refused""#
+        ]
+    );
+    assert!(
+        r.notifications
+            .iter()
+            .all(|n| !n.to_string().contains("s3cret")),
+        "a secret's value is never reported"
+    );
+    assert!(!r.log().contains("s3cret"), "{}", r.log());
     r.stop().await;
 }
 

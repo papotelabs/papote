@@ -1,9 +1,31 @@
 //! What the plugin needs from its host: running `git` (the runner's `papote:plugin/process`,
-//! wiki: Plugin sandbox › `papote:process`) and reading files in a pre-open. The component
-//! implements it over the SDK's `programs::run` and `std::fs` (`lib.rs`); the tests implement it
-//! natively over a temporary folder that stands for `/workspace`.
+//! wiki: Plugin sandbox › `papote:process`), reading files in a pre-open, and one request to
+//! GitHub's API over `wasi:http` (`github.rs`). The component implements it over the SDK's
+//! `programs::run`, `std::fs` and `http` (`lib.rs`); the tests implement it natively over a
+//! temporary folder that stands for `/workspace`, and answer the requests themselves.
 
 pub use papote_plugin_sdk::programs::{RunError, RunOutput};
+
+/// One request over `wasi:http`: a POST when it has a body, else a GET. Never followed through a
+/// redirect: a 3xx is the answer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HttpRequest {
+    pub url: String,
+    /// Each header's name and value. A value may hold the runner's reference to the Git token
+    /// (`Bearer secret:git/token`), which the runner resolves: never the token itself.
+    pub headers: Vec<(String, String)>,
+    /// A POST's body, sent as JSON; None for a GET.
+    pub json: Option<serde_json::Value>,
+    /// The most the whole exchange may take.
+    pub timeout_ms: u32,
+}
+
+/// The answer to an [`HttpRequest`]: any status is one, an error status included.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
 
 /// One run of git: everything after `git`, the folder by its name in the component.
 pub struct Run<'a> {
@@ -77,5 +99,11 @@ pub trait Host {
     /// ([`put_file`]); Err with why when it cannot. A host that cannot write keeps this.
     fn put(&self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("this host cannot write files".to_owned())
+    }
+    /// Sends `request` and reads the whole answer; Err says why in words when there is none (the
+    /// runner's refusal as it wrote it, a timeout, a name that did not resolve). A host with no
+    /// network keeps this.
+    fn http(&mut self, _request: &HttpRequest) -> Result<HttpResponse, String> {
+        Err("this host cannot reach the network".to_owned())
     }
 }

@@ -176,6 +176,12 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub proposed_by: Option<crate::plugin::names::PluginId>,
+    /// The agent that prepared it (`papote.call_agent` in mode `new`), with the task unsent in
+    /// its composer: the shell shows it for review. Kept once the task is sent. Absent for any
+    /// other conversation; rows written before it existed load none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub prepared_by: Option<PreparedBy>,
     /// When it was created.
     pub created_at: Timestamp,
     /// When it last changed.
@@ -197,6 +203,27 @@ pub struct WorkingFolder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub details: Option<String>,
+}
+
+/// Who prepared a conversation with `papote.call_agent` in mode `new`. Its agent, provider,
+/// model, effort and approval level are the conversation's own, and the task is its
+/// `nextMessage`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PreparedBy {
+    /// The conversation whose turn made the call.
+    pub conversation: ConversationId,
+    /// The agent that made the call: that conversation's, or the called agent of a nested run.
+    pub agent: String,
+    /// Whether it works in a folder made for another conversation, which that one may end (the
+    /// call's `workingFolder: "caller"`, the caller owning its folder or sharing it itself): its
+    /// `workingFolder` is then a copy of the caller's, which it does not own (`ownWorkingFolder`
+    /// is absent), so it never makes one and cannot end it, and each of its turns first checks
+    /// that a conversation still owns the folder. `false` when the caller had no folder, or one
+    /// a plugin proposed it in (copied too, with no owner to check), and once this
+    /// conversation left the folder for the workspace's.
+    pub shared_folder: bool,
 }
 
 /// Who shrank the model's view in a compaction.
@@ -266,6 +293,22 @@ impl Conversation {
         self.approval_mode = choice.approval_mode;
         self.model_chosen = choice.model_chosen;
         self.effort_chosen = choice.effort_chosen;
+    }
+
+    /// Whether the working folder it has is its own: made for it by the filler of
+    /// `conversation.workingFolder`, not one it was prepared or proposed in. Only its owner
+    /// ends a folder with an end action.
+    pub fn owns_working_folder(&self) -> bool {
+        self.own_working_folder && self.working_folder.is_some()
+    }
+
+    /// Leaves its working folder for the workspace's; a folder it shared with the
+    /// conversation that prepared it is no longer shared.
+    pub fn leave_working_folder(&mut self) {
+        self.working_folder = None;
+        if let Some(by) = &mut self.prepared_by {
+            by.shared_folder = false;
+        }
     }
 }
 

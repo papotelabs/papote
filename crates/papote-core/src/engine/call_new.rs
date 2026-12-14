@@ -6,19 +6,31 @@
 //! brings an approval level: the conversation gets the level the calling turn runs under,
 //! neither stricter nor more lenient, as a nested run and a handoff keep it. The level a
 //! default names is not read here.
+//!
+//! **Its working folder.** As any new conversation's, unless the call says
+//! `workingFolder: "caller"`: it then works where the calling turn's tools run, in a copy of
+//! the caller's saved folder that it does not own (no folder is made for it, and it cannot end
+//! that one: [`Conversation::owns_working_folder`]), or in the workspace folder when the caller
+//! has none of its own. A nested run's caller is its conversation: the folder is the same.
+//! When the owner later leaves or ends the folder, the next turn here waits on a
+//! `working-folder-failed` card ([`Engine::prepare_working_folder`]). A caller working in a
+//! folder a plugin proposed it in has no such owner: the prepared conversation works there
+//! unchecked, as the caller does (`sharedFolder` is then `false`).
 
 use super::drive::Run;
 use super::{Engine, EngineError};
-use crate::call_agent::{self, CallPlan};
+use crate::call_agent::{self, CallPlan, WorkingFolderOf};
 use crate::choice::{ApprovalMode, ChoicePatch};
+use crate::conversation::{Conversation, PreparedBy, WorkingFolder};
 use crate::notify::NotificationData;
+use crate::plugin::working_folder::check_path;
 use crate::store::ChangeSet;
 
 impl Engine {
     /// `new`: the conversation, with the called agent and the task as its next message, unsent,
     /// on the caller's approval level ([`Engine::callers_level`]). Naming the level is no
     /// choice of the person's of a model or an effort: a later switch of agent in the chip
-    /// still resolves both.
+    /// still resolves both. It records who prepared it ([`Conversation::prepared_by`]).
     ///
     /// # Errors
     /// [`EngineError::Invalid`] outside a workspace, or when the caller's level no longer
@@ -36,7 +48,21 @@ impl Engine {
             approval_mode: Some(self.callers_level(run).await?),
             ..Default::default()
         };
-        let mut conv = self.create_conversation(Some(&slug), &patch).await?;
+        // In the caller's folder it makes none of its own, whatever the workspace's default.
+        let reuse = plan.working_folder == Some(WorkingFolderOf::Caller);
+        let own = reuse.then_some(false);
+        let mut conv = self
+            .create_conversation_with(Some(&slug), &patch, own)
+            .await?;
+        if reuse {
+            conv.working_folder = callers_folder(&run.conv);
+        }
+        let shared = conv.working_folder.as_deref().map(|f| f.path.clone());
+        conv.prepared_by = Some(PreparedBy {
+            conversation: run.conv.id.clone(),
+            agent: run.choice.agent.clone(),
+            shared_folder: shared.is_some() && has_an_owner(&run.conv),
+        });
         conv.title = super::send::title_from(&plan.task);
         conv.next_message = Some(plan.task.clone());
         conv.updated_at = self.ports.clock.now();
@@ -47,8 +73,12 @@ impl Engine {
         .await?;
         self.publish_conversation(&conv);
         let link = format!("/w/{slug}?c={}", conv.id);
+        let mut text = call_agent::prepared_text(&plan.agent, &conv.title, &link);
+        if reuse {
+            text.push_str(&call_agent::shared_folder_text(shared.as_deref()));
+        }
         Ok((
-            call_agent::prepared_text(&plan.agent, &conv.title, &link),
+            text,
             call_agent::prepared_notification(&plan.agent, &conv.title, &link),
         ))
     }
@@ -73,4 +103,26 @@ impl Engine {
             Err(e) => Err(e),
         }
     }
+}
+
+/// The saved working folder of `caller`, copied for a conversation prepared in it; `None` when
+/// it has none, or one whose path is not inside the workspace folder (its own tools then run
+/// in the workspace folder: [`super::working_folder::working_folder_in`]).
+fn callers_folder(caller: &Conversation) -> Option<Box<WorkingFolder>> {
+    caller
+        .working_folder
+        .clone()
+        .filter(|f| check_path(&f.path).is_ok())
+}
+
+/// Whether the folder `caller` works in was made for a conversation that may end it: its own,
+/// or one it shares itself with its owner. Not a folder a plugin proposed it in
+/// (`conversation.propose`), which no end action removes: a conversation prepared there works
+/// in it as the caller does, with no owner to look for before each turn.
+fn has_an_owner(caller: &Conversation) -> bool {
+    caller.owns_working_folder()
+        || caller
+            .prepared_by
+            .as_ref()
+            .is_some_and(|by| by.shared_folder)
 }

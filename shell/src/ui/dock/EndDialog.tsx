@@ -4,7 +4,9 @@
 // commit message, the remote and branch, the "I understand" tick), asking the plan again when a
 // choice or a tick changes. Its button runs `conversation.end`; a refusal is said under the
 // buttons and the conversation is unchanged. Opened from a pending card's choice, it answers that
-// card instead, and its Cancel declines the card `cancelled` (state/conversationEnd.ts). Mounted
+// card instead, and its Cancel declines the card `cancelled` (state/conversationEnd.ts). A
+// conversation that works in a folder it does not own has no end action: nothing opens the dialog
+// for it, and open on one it says whose the folder is, its button off. Mounted
 // once (App.tsx), with EndKey, which opens it from the shell key `end=<action>`.
 
 import type { EndOption } from "@bindings/EndOption";
@@ -33,6 +35,7 @@ import {
 import { messageOf, useConversation } from "../../state/client";
 import { et } from "../../state/endStrings";
 import { usePlugins } from "../../state/plugins";
+import { sharedFolderNote } from "../../state/sharedFolder";
 import { endsNow } from "../../state/conversationMenu";
 import { conversationParam, currentAddress, endParam, navigate } from "../../state/router";
 import { Button, Checkbox, Dialog, Glyph, Segmented, Select, TextArea, TextField } from "../lib";
@@ -91,7 +94,16 @@ export function EndDialog() {
     const p = plan();
     return p === null ? null : endBlocked(p, values());
   };
-  const ready = () => plan() !== null && !asking() && !busy() && blocked() === null;
+  /**
+   * Whose the folder is, when it is not the conversation's own (state/sharedFolder.ts): the server
+   * refuses the plan and the end, so the dialog says so in the plan's place and its button stays off.
+   * No menu, key or card opens the dialog for such a conversation: this guards any other way in.
+   */
+  const shared = () => {
+    const c = snapshot().data?.conversation;
+    return c === undefined ? null : sharedFolderNote(c);
+  };
+  const ready = () => plan() !== null && !asking() && !busy() && blocked() === null && shared() === null;
 
   /** A changed field; a choice or a tick may change the plan, so it is asked again. */
   const edit = (option: EndOption, value: string | boolean) => {
@@ -132,6 +144,9 @@ export function EndDialog() {
       onClose={cancel}
     >
       <Switch>
+        <Match when={shared()}>
+          {(note) => <p class="m-0 text-sm" role="note" data-end-shared="">{note()}</p>}
+        </Match>
         <Match when={plan()}>
           {(p) => (
             <>
@@ -177,7 +192,7 @@ export function EndDialog() {
           tone={action()?.danger === true ? "danger" : "primary"}
           icon={action()?.icon}
           disabled={!ready()}
-          title={blocked() ?? undefined}
+          title={shared() ?? blocked() ?? undefined}
           data-action="end"
           onPress={confirm}
         >

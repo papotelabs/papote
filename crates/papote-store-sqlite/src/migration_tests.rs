@@ -40,6 +40,7 @@ fn conv(n: u32, workspace: Option<&str>) -> Conversation {
         own_working_folder: false,
         working_folder: None,
         proposed_by: None,
+        prepared_by: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(2),
     }
