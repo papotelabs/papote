@@ -28,6 +28,8 @@ function wikiLinkText(href: string, label: string | null): string {
 
 const STREAMING: MdDraw = {
   look: MSG_MD_LOOK,
+  // Drawn again many times a second: a press would miss the button. A settled text has it.
+  copyCode: false,
   // A store page's image: messageMarkdown makes none. While the text streams it is drawn again
   // many times a second: every image is a placeholder until it settles.
   image: () => null,
@@ -44,6 +46,7 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
   const diagrams = useFenceDiagrams();
   const settled: MdDraw = {
     ...STREAMING,
+    copyCode: true,
     // A file of the workspace, its path read from the workspace's root (a reply has no folder).
     fileImage: (path, alt) => <MdFileImage class={MSG_MD_LOOK.picture} path={path} alt={alt} />,
     webImages: true,

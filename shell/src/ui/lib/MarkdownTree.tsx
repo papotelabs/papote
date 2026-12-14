@@ -4,12 +4,15 @@
 // local link are handled. An `https:` link opens outside Papote (`onExternalClick`); a local link
 // (relative, `#anchor`) never navigates the page: it goes to `draw.local`. A file of the workspace
 // is an image `draw.fileImage` fetches; an `https:` image loads on a click of its placeholder
-// where `draw.webImages` is on; any other image is a placeholder with its alt text.
+// where `draw.webImages` is on; any other image is a placeholder with its alt text. A code block
+// that stays code (no diagram) has a copy button in its corner, unless `draw.copyCode` is false.
 
 import { For, Index, Match, Show, Switch, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { externalTitle, onExternalClick } from "../../state/external";
 import type { MdAlign, MdBlock, MdHeadingLevel, MdInline, MdItem } from "../../state/markdown";
+import { CopyButton } from "./copy/Copy";
+import { copyShown } from "./copy/copyModel";
 import { Glyph } from "./Icon";
 import { lib } from "./libStrings";
 import { MdPicture, MdWebImage } from "./MarkdownImages";
@@ -54,6 +57,8 @@ export interface MdDraw {
   wiki?: (href: string, label: string | null) => JSX.Element;
   /** Fenced blocks of the languages in `langs` (`mermaid`, `salt`) drawn as pictures by `draw`; others stay code. */
   diagram?: { langs: ReadonlySet<string>; draw: (lang: string, source: string) => JSX.Element };
+  /** False where a code block has no copy button (a text that streams is drawn again many times a second: a press would miss it); absent, it has one. */
+  copyCode?: boolean;
 }
 
 const ALIGN: Record<Exclude<MdAlign, null>, string> = { start: "text-start", center: "text-center", end: "text-end" };
@@ -79,12 +84,7 @@ export function MdBlocks(props: { blocks: MdBlock[]; draw: MdDraw }) {
           <Match when={b.t === "pre" && b.lang !== null && props.draw.diagram?.langs.has(b.lang.toLowerCase()) === true && b}>
             {(c) => props.draw.diagram?.draw((c().lang ?? "").toLowerCase(), c().value)}
           </Match>
-          <Match when={b.t === "pre" && b}>
-            {(c) => (
-              // Focusable, so a long line scrolls by the keyboard too.
-              <pre class={look().pre} tabindex="0" data-lang={c().lang ?? undefined}><code class={look().preCode}>{c().value}</code></pre>
-            )}
-          </Match>
+          <Match when={b.t === "pre" && b}>{(c) => <MdCode code={c()} draw={props.draw} />}</Match>
           <Match when={b.t === "quote" && b}>{(q) => <blockquote class={look().quote}><MdBlocks blocks={q().children} draw={props.draw} /></blockquote>}</Match>
           <Match when={b.t === "list" && b}>
             {(l) => (
@@ -98,6 +98,32 @@ export function MdBlocks(props: { blocks: MdBlock[]; draw: MdDraw }) {
         </Switch>
       )}
     </For>
+  );
+}
+
+/** A code block's box: what its copy button is placed in (`data-md-code`: the streaming caret, tailwind.css). */
+const CODE_BOX = "group/code relative min-inline-0";
+/** Room after the lines for the button: text is under it only in a block that scrolls sideways, and scrolls clear of it. */
+const CODE_ROOM = "pe-[2.25rem]";
+/** The button's corner: shown while the block is hovered or holds the focus, always where nothing hovers (touch). */
+const CODE_COPY =
+  "absolute inset-bs-1 inset-e-1 flex rounded-sm border border-border bg-surface opacity-0 transition-opacity select-none group-hover/code:opacity-100 group-focus-within/code:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100";
+
+/** The shell's own write of a code block's text: what the person sees, so no grant is asked (copyModel.ts). */
+const copyCode = (text: string) => copyShown(text, typeof navigator === "undefined" ? undefined : navigator.clipboard);
+
+/** A fenced or indented code block, with a button that copies its source as written. */
+function MdCode(props: { code: Extract<MdBlock, { t: "pre" }>; draw: MdDraw }) {
+  return (
+    <div class={CODE_BOX} data-md-code="">
+      {/* Focusable, so a long line scrolls by the keyboard too. */}
+      <pre class={cx(props.draw.look.pre, CODE_ROOM)} tabindex="0" data-lang={props.code.lang ?? undefined}><code class={props.draw.look.preCode}>{props.code.value}</code></pre>
+      <Show when={props.draw.copyCode !== false}>
+        <span class={CODE_COPY}>
+          <CopyButton size="small" text={props.code.value} copy={copyCode} copyLabel={mdt("code.copy")} copiedLabel={mdt("code.copied")} />
+        </span>
+      </Show>
+    </div>
   );
 }
 

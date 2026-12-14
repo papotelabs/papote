@@ -50,6 +50,15 @@ export interface TextClipboard {
  */
 export async function copyWithGrant(host: readonly string[] | undefined, text: string, clipboard: TextClipboard | undefined): Promise<CopyFailure | null> {
   if (!mayCopy(host)) return { code: "no-permission", message: COPY_WORDS["no-permission"] };
+  return copyShown(text, clipboard);
+}
+
+/**
+ * Puts on `clipboard` a `text` the shell itself draws in full and the person could select and copy
+ * (a Markdown code block): no grant is asked. `null` when it is there, else why not; it never
+ * rejects. Call it from the person's press.
+ */
+export async function copyShown(text: string, clipboard: TextClipboard | undefined): Promise<CopyFailure | null> {
   try {
     if (clipboard === undefined) throw new Error("no clipboard");
     await clipboard.writeText(text);
