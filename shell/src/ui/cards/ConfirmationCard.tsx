@@ -34,7 +34,6 @@ import { toolName } from "../../state/format";
 import { useAskerName } from "./askerContext";
 import { MarkdownView } from "../settings/MarkdownView";
 import { cx } from "../lib/native";
-import { copyShownCode, type CodeCopy } from "../lib/MarkdownTree";
 import {
   ACTIONS,
   CONFIRM_DETAILS,
@@ -56,15 +55,6 @@ import { PluginAsks, PluginFacts, TypeToConfirm, pluginNameOf, typedMatches, unt
 import { ConfirmChoices, choicesOf, pickedText } from "./ConfirmChoices";
 
 type ConfirmationRecord = Extract<Card, { kind: "confirmation" }>;
-
-/**
- * The copy of the details' code blocks: the shell's own write where an agent or the core wrote
- * them, as an agent's reply; none on a plugin's own `confirm.ask`, whose details the plugin wrote
- * and whose grant this card does not read.
- */
-function detailsCopy(data: ConfirmationRecord["data"]): CodeCopy | undefined {
-  return data.source === "plugin" ? undefined : copyShownCode;
-}
 
 
 /** `workspaceName` is the workspace the conversation sits in, for the host card's "always allowed in …" line. */
@@ -212,7 +202,8 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
         )}
       </Show>
       <Show when={careful() && data().details.trim()}>
-        <div class={CONFIRM_DETAILS}><MarkdownView text={data().details} plugin="papote" look="notes" copyCode={detailsCopy(data())} /></div>
+        {/* No code copy: the core may quote a plugin's words here (a tool's description), so who raised the card says not who wrote each block. */}
+        <div class={CONFIRM_DETAILS}><MarkdownView text={data().details} plugin="papote" look="notes" /></div>
       </Show>
       <Show when={want()}>
         {(w) => (
@@ -314,7 +305,7 @@ function WhyAsked(props: { card: ConfirmationRecord; workspaceName: string; agen
         </Show>
         <Show when={held()}>{(tool) => <p class="font-mono text-text">{tool()}</p>}</Show>
         <Show when={!props.detailsShown && data().details.trim()}>
-          <div class={CONFIRM_DETAILS}><MarkdownView text={data().details} plugin="papote" look="notes" copyCode={detailsCopy(data())} /></div>
+          <div class={CONFIRM_DETAILS}><MarkdownView text={data().details} plugin="papote" look="notes" /></div>
         </Show>
       </div>
     </details>
