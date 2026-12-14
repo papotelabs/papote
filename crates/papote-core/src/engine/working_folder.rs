@@ -7,6 +7,11 @@
 //! known. A failure, or a folder found gone, **raises a `working-folder-failed` card and the
 //! turn does not start**; nothing is written in the workspace folder before the person chooses.
 //!
+//! A conversation may also work in a folder made for another one, which it never owns: one an
+//! agent prepared with `workingFolder: "caller"` ([`super::call_new`]) or a plugin proposed
+//! there. Nothing is made or resolved for it; the first kind is checked, at each turn, for a
+//! conversation that still owns the folder.
+//!
 //! Later parts, not built here: `status`, `remove`, `release` and `workingFolder.changed`.
 
 use super::drive::Run;
@@ -23,6 +28,11 @@ use std::path::{Path, PathBuf};
 
 /// What a `working-folder-failed` card says when `resolve` found the folder gone.
 pub(super) const GONE: &str = "The folder no longer exists";
+
+/// What it says in a conversation prepared in its caller's folder once no conversation owns
+/// that folder any more.
+pub(super) const OWNER_LEFT: &str =
+    "The conversation this folder was made for ended it or no longer works in it";
 
 /// What it says when the saved folder's path is not one inside the workspace folder.
 const BAD_PATH: &str = "The saved folder is not a path inside the workspace folder";
@@ -86,7 +96,10 @@ impl Engine {
         let Some(slug) = run.conv.workspace.clone() else {
             return Ok(true);
         };
-        if !run.conv.own_working_folder || self.folder_known(&run.conv.id) {
+        if !run.conv.own_working_folder {
+            return self.shared_folder_still_owned(run, &slug).await;
+        }
+        if self.folder_known(&run.conv.id) {
             return Ok(true);
         }
         let added: Vec<PluginId> = self
@@ -199,6 +212,42 @@ impl Engine {
         }
     }
 
+    /// For a conversation prepared in its caller's folder ([`PreparedBy::shared_folder`]):
+    /// whether a conversation of the workspace still owns that folder. Asked of the store at
+    /// every turn, never of the filler, which answers only the folder's owner. `Ok(false)` once
+    /// the owner ended it with the folder removed, or left it: a `working-folder-failed` card
+    /// is raised rather than run the turn in a folder that may be gone (**Retry** asks again,
+    /// **Work in the workspace folder** leaves it). Any other conversation: `Ok(true)`.
+    ///
+    /// [`PreparedBy::shared_folder`]: crate::conversation::PreparedBy::shared_folder
+    async fn shared_folder_still_owned(
+        &self,
+        run: &mut Run,
+        slug: &crate::ids::WorkspaceSlug,
+    ) -> Result<bool, EngineError> {
+        let shares = run
+            .conv
+            .prepared_by
+            .as_ref()
+            .is_some_and(|by| by.shared_folder);
+        let Some(shared) = run.conv.working_folder.clone().filter(|_| shares) else {
+            return Ok(true);
+        };
+        // By path: the owner's label changes with what `resolve` answers it.
+        let owns = |c: &Conversation| {
+            c.owns_working_folder()
+                && c.working_folder
+                    .as_deref()
+                    .is_some_and(|f| f.path == shared.path)
+        };
+        let owned = self.ports.store.conversations(slug).await?.iter().any(owns);
+        if !owned {
+            self.working_folder_failed(run, &shared.plugin, OWNER_LEFT.to_owned(), false)
+                .await?;
+        }
+        Ok(owned)
+    }
+
     /// Saves `run`'s conversation with its new working folder, publishes it, and keeps the
     /// answer for the session.
     async fn save_working_folder(&self, run: &mut Run) -> Result<(), EngineError> {
@@ -253,13 +302,13 @@ impl Engine {
         let outcome = match choice {
             WorkingFolderChoice::Retry => {
                 if data.gone {
-                    conv.working_folder = None;
+                    conv.leave_working_folder();
                 }
                 Choice::Retried
             }
             WorkingFolderChoice::WorkspaceFolder => {
                 conv.own_working_folder = false;
-                conv.working_folder = None;
+                conv.leave_working_folder();
                 Choice::WorkspaceFolder
             }
         };

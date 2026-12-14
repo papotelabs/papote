@@ -2,7 +2,9 @@
 // card that answers; mockup git-worktrees page 10): one per choice, the first as primary, in place
 // of Confirm. A choice that names an end action of the conversation's working-folder filler (the
 // same plugin) opens the end dialog on this card, which answers it once confirmed; any other choice
-// answers the card at once with its `pick`. Cancel is ConfirmationCard's Decline.
+// answers the card at once with its `pick`. Cancel is ConfirmationCard's Decline. In a conversation
+// that works in a folder it does not own, such a choice is off (the server refuses it), and a line
+// says whose the folder is (state/sharedFolder.ts).
 
 import type { Card } from "@bindings/Card";
 import type { CardAnswer } from "@bindings/CardAnswer";
@@ -11,6 +13,7 @@ import { For, Show } from "solid-js";
 import { useConversation } from "../../state/client";
 import { endActionOfChoice, openEnd, useEndActionState } from "../../state/conversationEnd";
 import { et } from "../../state/endStrings";
+import { sharedFolderNote } from "../../state/sharedFolder";
 import { Button } from "../lib";
 import { FORM_ERROR } from "../look";
 
@@ -33,6 +36,13 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
   const ends = useEndActionState(() => header() ?? { workspace: null });
   // A plugin's choice may be an end action: until the conversation and its plugins are known, it is not answered.
   const undecided = () => props.card.data.source === "plugin" && (header() === undefined || !ends.ready());
+  /** An end action of a folder the conversation does not own: only the folder's owner ends it. */
+  const refused = (choice: PluginChoice) =>
+    endActionOfChoice(props.card, choice.id, header()?.workingFolder?.plugin, ends.refused()) !== undefined;
+  const sharedNote = () => {
+    const c = header();
+    return c !== undefined && choicesOf(props.card).some(refused) ? sharedFolderNote(c) : null;
+  };
   const press = (choice: PluginChoice) => {
     const action = endActionOfChoice(props.card, choice.id, header()?.workingFolder?.plugin, ends.actions());
     if (action !== undefined) openEnd({ conversation: props.card.conversationId, action, card: props.card.id });
@@ -48,13 +58,16 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
           </>
         )}
       </Show>
+      <Show when={sharedNote()}>
+        {(note) => <p class="m-0 basis-full text-xs text-muted" role="note" data-choices-shared="">{note()}</p>}
+      </Show>
       <For each={choicesOf(props.card)}>
       {(choice, i) => (
         <Button
           tone={choice.danger === true ? "danger" : i() === 0 ? "primary" : undefined}
           emphasis={choice.danger === true ? "low" : undefined}
           icon={choice.icon}
-          disabled={props.busy || undecided()}
+          disabled={props.busy || undecided() || refused(choice)}
           data-action="choice"
           data-choice={choice.id}
           onPress={() => { press(choice); }}

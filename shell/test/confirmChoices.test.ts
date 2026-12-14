@@ -10,12 +10,18 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const fakes = vi.hoisted(() => ({
   pluginsFailed: false,
+  /** Whether the conversation owns its folder; false: an agent prepared it in its caller's. */
+  owns: true,
   answerCard: vi.fn<(id: string, answer: unknown) => Promise<void>>(() => Promise.resolve()),
 }));
 vi.mock("../src/state/client", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/state/client")>();
   const ready = (data: unknown) => () => ({ status: "ready", error: null, errorCode: null, data });
-  const header = { id: "c", workspace: "dev", state: "needs-you", workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } };
+  const header = {
+    id: "c", workspace: "dev", state: "needs-you", workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" },
+    get ownWorkingFolder() { return fakes.owns; },
+    get preparedBy() { return fakes.owns ? undefined : { conversation: "c_caller", agent: "rust.writer", sharedFolder: true }; },
+  };
   const plugins = { plugins: { git: { id: "git", added: {}, workingFolder: [{ handler: "worktree", end: [{ id: "push", title: "End and push to a branch" }, { id: "discard", title: "End and discard", danger: true }] }] } } };
   return {
     ...real,
@@ -48,7 +54,7 @@ function choiceCard(over: Record<string, unknown> = {}): Card {
 
 let dispose: (() => void) | undefined;
 beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } disconnect(): void { /* none */ } }); });
-afterEach(() => { fakes.pluginsFailed = false; closeEnd(); dispose?.(); dispose = undefined; document.body.innerHTML = ""; fakes.answerCard.mockClear(); });
+afterEach(() => { fakes.pluginsFailed = false; fakes.owns = true; closeEnd(); dispose?.(); dispose = undefined; document.body.innerHTML = ""; fakes.answerCard.mockClear(); });
 
 function mount(card: Card): HTMLElement {
   const host = document.createElement("div");
@@ -75,6 +81,20 @@ describe("a card with choices", () => {
     choice(host, "push")?.click();
     expect(fakes.answerCard).not.toHaveBeenCalled();
     expect(endRequest()).toEqual({ conversation: "c", action: { id: "push", title: "End and push to a branch" }, card: "k1" });
+  });
+
+  it("turns off the end actions of a folder the conversation does not own, saying whose it is", async () => {
+    fakes.owns = false;
+    const host = mount(choiceCard());
+    expect(choice(host, "push")?.hasAttribute("disabled")).toBe(true);
+    expect(choice(host, "discard")?.hasAttribute("disabled")).toBe(true);
+    expect(host.querySelector("[data-choices-shared]")?.textContent).toContain("belongs to the conversation that prepared this one");
+    choice(host, "push")?.click();
+    expect(endRequest()).toBeNull();
+    // A choice that is no end action still answers the card.
+    choice(host, "later")?.click();
+    await flush();
+    expect(fakes.answerCard).toHaveBeenCalledWith("k1", { kind: "confirmation", choice: "confirm", pick: "later" });
   });
 
   it("answers any other choice at once with its pick", async () => {

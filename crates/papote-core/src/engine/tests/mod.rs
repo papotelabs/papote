@@ -15,6 +15,7 @@ mod avatar;
 mod bell;
 mod call_agent;
 mod call_card;
+mod call_folder;
 mod call_level;
 mod caps;
 mod choose;

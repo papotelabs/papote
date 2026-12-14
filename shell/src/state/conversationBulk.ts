@@ -9,8 +9,9 @@ import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
 import type { BulkStringKey } from "./bulkStrings";
 import { canMove, conversationOffers, stateOffers, type StateAction, type StateOffer } from "./conversationMenu";
+import { sharesFolder } from "./sharedFolder";
 
-type Row = Pick<Conversation, "id" | "workspace" | "state"> & Partial<Pick<Conversation, "workingFolder">>;
+type Row = Pick<Conversation, "id" | "workspace" | "state"> & Partial<Pick<Conversation, "workingFolder" | "ownWorkingFolder">>;
 
 /** One bulk item: the ids it applies to, and why it cannot be chosen now (`null`: it can). */
 export interface BulkOffer {
@@ -48,15 +49,16 @@ function blockedWhy(states: ConversationState[]): BulkStringKey | null {
 
 /**
  * The rows `action` applies to, the states of those that offer it but are blocked, and how many
- * were skipped: End N leaves out a conversation with a working folder, whose end actions each
- * need their own dialog (wiki: App shell and workspace, The panel).
+ * were skipped: End N leaves out a conversation with a working folder of its own, whose end
+ * actions each need their own dialog (wiki: App shell and workspace, The panel). One that works in
+ * a folder it does not own has none (state/sharedFolder.ts): it ends plainly, the folder kept.
  */
 function sortForAction(rows: readonly Row[], action: StateAction): { ids: string[]; blocked: ConversationState[]; skipped: number } {
   const ids: string[] = [];
   const blocked: ConversationState[] = [];
   let skipped = 0;
   for (const row of rows) {
-    if (action === "ended" && row.workingFolder !== undefined) {
+    if (action === "ended" && row.workingFolder !== undefined && !sharesFolder(row)) {
       skipped += 1;
       continue;
     }

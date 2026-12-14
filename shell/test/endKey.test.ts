@@ -11,7 +11,7 @@ const [turnState, setTurnState] = createSignal("your-turn");
 vi.mock("../src/state/client", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/state/client")>();
   const ready = (data: unknown) => () => ({ status: "ready", error: null, errorCode: null, data });
-  const header = { id: "c_1", workspace: "dev", get state() { return turnState(); }, workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } };
+  const header = { id: "c_1", workspace: "dev", get state() { return turnState(); }, ownWorkingFolder: true, workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } };
   const card = {
     id: "k1", conversationId: "c_1", owner: "papote", kind: "confirmation", status: "pending",
     data: { source: "plugin", action: "Finish", details: "", why: "hard-to-undo", plugin: { id: "git", name: "Git" }, choices: [{ id: "merge", title: "Merge" }, { id: "push", title: "Push" }] },

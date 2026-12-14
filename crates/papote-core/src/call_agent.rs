@@ -7,7 +7,8 @@
 //! - **`handoff`**: the called agent becomes the conversation's agent and goes on with the task,
 //!   in the same turn, seeing everything so far.
 //! - **`new`**: a new conversation with the called agent, the task waiting in it unsent for
-//!   the person to read and send. Nothing runs.
+//!   the person to read and send. Nothing runs. With `workingFolder: "caller"` it works in the
+//!   caller's working folder, which it shares and never owns ([`WorkingFolderOf`]).
 //!
 //! `nested` and `handoff` are held on the gate's card as the conversation's approval mode
 //! says (every mode but **Never ask**); `new` runs nothing, so it asks nothing.
@@ -33,7 +34,10 @@ whole) and at most your tools; you wait, and its last message is this call's res
 `Outcome: completed` or `Outcome: stopped`. mode `handoff`: it takes this conversation over in the \
 same turn, sees everything so far and goes on with `task`; you stop once this call returns. mode \
 `new`: a new conversation with it, holding `task` unsent for the person to read and send; nothing \
-runs. The person may be asked first, as the conversation's approval mode says. In every mode \
+runs. With mode `new` only, `workingFolder: \"caller\"` makes that conversation work in this \
+conversation's working folder, on the same files, instead of a folder of its own (in the \
+workspace folder when this conversation has none of its own); it shares the folder and cannot \
+end it. The person may be asked first, as the conversation's approval mode says. In every mode \
 the called agent keeps your approval level. A called agent cannot hand off; calls nest at most \
 3 deep.";
 
@@ -61,6 +65,11 @@ pub fn call_agent_schema() -> Value {
             "mode": {
                 "type": "string",
                 "enum": ["nested", "handoff", "new"]
+            },
+            "workingFolder": {
+                "type": "string",
+                "enum": ["caller"],
+                "description": "Only with mode `new`. `caller`: the new conversation works in your conversation's working folder instead of one of its own."
             }
         },
         "required": ["agent", "task", "mode"],
@@ -90,15 +99,37 @@ pub struct CallPlan {
     pub task: String,
     /// How it runs.
     pub mode: Mode,
+    /// `workingFolder`, with [`Mode::New`] only: whose working folder the prepared conversation
+    /// works in. `None`: as any new conversation (a folder of its own when the workspace's
+    /// setting says so, else the workspace folder).
+    #[serde(default, rename = "workingFolder")]
+    pub working_folder: Option<WorkingFolderOf>,
+}
+
+/// Whose working folder a conversation prepared by `new` works in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WorkingFolderOf {
+    /// The calling conversation's: the prepared one gets a copy of its saved folder and never
+    /// owns it (it makes none, and cannot end it). The workspace folder when the caller has
+    /// none of its own.
+    Caller,
 }
 
 /// Checks a call's input: an agent named, a task of 1 to [`TASK_MAX`] characters once
-/// trimmed, a mode.
+/// trimmed, a mode, and `workingFolder` only with mode `new`.
 pub fn parse_call(input: &Value) -> Result<CallPlan, String> {
     let mut plan: CallPlan =
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     plan.agent = plan.agent.trim().to_owned();
     plan.task = plan.task.trim().to_owned();
+    if plan.working_folder.is_some() && plan.mode != Mode::New {
+        return Err(
+            "invalid params: `workingFolder` goes with mode `new` only: a nested run and a \
+             handoff already work in this conversation's folder"
+                .into(),
+        );
+    }
     if plan.agent.is_empty() {
         return Err("invalid params: name the agent".into());
     }
@@ -187,6 +218,21 @@ pub fn prepared_text(agent: &str, title: &str, link: &str) -> String {
         "Prepared a conversation with {agent}, not sent: [{title}]({link}). The task waits \
          there for the person to read and send."
     )
+}
+
+/// What the result of `new` adds for `workingFolder: "caller"`: `folder` is the caller's own
+/// working folder (its path in the workspace folder) the prepared conversation shares, `None`
+/// when the caller has none of its own.
+pub fn shared_folder_text(folder: Option<&str>) -> String {
+    match folder {
+        Some(path) => format!(
+            " It works in this conversation's working folder, `{path}`, on the same files: \
+             it shares the folder and cannot end it."
+        ),
+        None => " This conversation has no working folder of its own, so the new one works \
+                 in the workspace folder."
+            .to_owned(),
+    }
 }
 
 /// `agent-call` data: the call a nested run answers, written once when the run starts.
@@ -320,11 +366,56 @@ mod tests {
     }
 
     #[test]
+    fn the_callers_working_folder_is_asked_for_only_with_mode_new() {
+        let call = |mode: &str, folder: Value| {
+            parse_call(&json!({ "agent": "r", "task": "t", "mode": mode, "workingFolder": folder }))
+        };
+        let plan = call("new", json!("caller")).unwrap();
+        assert_eq!(plan.working_folder, Some(WorkingFolderOf::Caller));
+        let plain = parse_call(&json!({ "agent": "r", "task": "t", "mode": "new" })).unwrap();
+        assert_eq!(
+            plain.working_folder, None,
+            "not asked: as any new conversation"
+        );
+        for mode in ["nested", "handoff"] {
+            let refused = call(mode, json!("caller")).unwrap_err();
+            assert!(
+                refused.contains("`workingFolder` goes with mode `new` only"),
+                "{mode}: {refused}"
+            );
+        }
+        // Nothing but `caller`: no path, no flag.
+        for bad in [
+            json!("own"),
+            json!(".papote/work/a"),
+            json!(true),
+            json!(""),
+        ] {
+            assert!(call("new", bad.clone()).is_err(), "{bad}");
+        }
+        // The schema offers what the parser takes.
+        let schema = call_agent_schema();
+        assert_eq!(
+            schema["properties"]["workingFolder"]["enum"],
+            json!(["caller"])
+        );
+        assert!(CALL_AGENT_DESCRIPTION.contains("`workingFolder: \"caller\"`"));
+    }
+
+    #[test]
+    fn the_result_says_where_a_conversation_sharing_the_callers_folder_works() {
+        let shared = shared_folder_text(Some(".papote/work/a"));
+        assert!(shared.contains("`.papote/work/a`") && shared.contains("cannot end it"));
+        assert!(shared_folder_text(None).contains("works in the workspace folder"));
+    }
+
+    #[test]
     fn the_card_says_what_runs_and_quotes_the_task() {
         let plan = CallPlan {
             agent: "mockups.designer".into(),
             task: "Draw the Files tab.\nIn ui kind.".into(),
             mode: Mode::Handoff,
+            working_folder: None,
         };
         let data = confirmation(&plan);
         assert_eq!(data.source, ConfirmSource::Gate);
@@ -347,6 +438,7 @@ mod tests {
             agent: "reviewer".into(),
             task: "\nReview main.rs.\nLook at errors.".into(),
             mode: Mode::Nested,
+            working_folder: None,
         };
         let run = RunId::parse("r_01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
         let data = agent_call_data(&plan, run);
