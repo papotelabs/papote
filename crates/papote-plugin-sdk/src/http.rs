@@ -239,6 +239,64 @@ fn total_left(total: Duration, elapsed: Duration) -> Option<Duration> {
     total.checked_sub(elapsed).filter(|left| !left.is_zero())
 }
 
+/// What [`upload`] writes a request's body to: `wasi:io`'s output stream in the component, a
+/// fake in the tests. `Err(())` means the reader is gone.
+#[cfg(any(target_arch = "wasm32", test))]
+trait Sink {
+    /// How many bytes may be written now; 0 until there is room again, or until a flush is done.
+    fn room(&self) -> Result<u64, ()>;
+    fn put(&self, bytes: &[u8]) -> Result<(), ()>;
+    fn flush(&self) -> Result<(), ()>;
+    /// Waits for room; false when the request's budget ran out first.
+    fn wait(&self) -> bool;
+}
+
+/// How writing a request's body ended.
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, PartialEq, Eq)]
+enum Upload {
+    /// All of it written and flushed: the body may be ended.
+    Written,
+    /// The reader is gone (the runner refused the request, or the server answered without
+    /// reading it): the response says which.
+    ReaderGone,
+    /// The budget ran out while the sink had no room: the request is to be dropped.
+    OutOfTime,
+}
+
+/// Writes `bytes` to `sink` as it makes room, then flushes it. Every wait is [`Sink::wait`]'s,
+/// so a server that stops reading cannot hold the request past its total budget.
+#[cfg(any(target_arch = "wasm32", test))]
+fn upload(sink: &impl Sink, bytes: &[u8]) -> Upload {
+    let mut rest = bytes;
+    let mut flushed = false;
+    loop {
+        match sink.room() {
+            Err(()) => return Upload::ReaderGone,
+            Ok(0) => {
+                if !sink.wait() {
+                    return Upload::OutOfTime;
+                }
+            }
+            // A flush is done once there is room again.
+            Ok(_) if flushed => return Upload::Written,
+            Ok(_) if rest.is_empty() => {
+                if sink.flush().is_err() {
+                    return Upload::ReaderGone;
+                }
+                flushed = true;
+            }
+            Ok(room) => {
+                let take = usize::try_from(room).unwrap_or(usize::MAX).min(rest.len());
+                if sink.put(&rest[..take]).is_err() {
+                    return Upload::ReaderGone;
+                }
+                rest = &rest[take..];
+            }
+        }
+    }
+}
+
 /// Whether `status` is a redirect this module follows.
 #[cfg(any(target_arch = "wasm32", test))]
 fn is_redirect(status: u16) -> bool {

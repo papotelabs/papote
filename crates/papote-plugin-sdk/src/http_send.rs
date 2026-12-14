@@ -2,8 +2,8 @@
 //! component only.
 
 use super::{
-    Get, Parts, Post, Response, duration_words, is_redirect, next_hop, phase_wait, split,
-    total_left, with_length,
+    Get, Parts, Post, Response, Sink, Upload, duration_words, is_redirect, next_hop, phase_wait,
+    split, total_left, upload, with_length,
 };
 use std::time::{Duration, Instant};
 use wasip2::clocks::monotonic_clock;
@@ -13,10 +13,7 @@ use wasip2::http::types::{
     Scheme,
 };
 use wasip2::io::poll::{self, Pollable};
-use wasip2::io::streams::StreamError;
-
-/// The most bytes `blocking-write-and-flush` takes in one call (`wasi:io/streams`).
-const WRITE_CHUNK: usize = 4096;
+use wasip2::io::streams::{OutputStream, StreamError};
 
 impl Get {
     /// Sends the GET and reads the whole answer, following redirects as allowed. `Err` says
@@ -84,22 +81,26 @@ fn ready_within(ready: &Pollable, wait: Duration) -> bool {
     ready.ready()
 }
 
-/// Writes `bytes` as a request's body and ends it. Called once the request is handed over, so
-/// a body larger than the host's buffer is read as it is written; each write waits no longer
-/// than the runner lets the request connect and be answered. A failed write is not an error
-/// here: the body's reader is gone (the runner refused the request, or the server answered
-/// without reading it), and the response's future says which.
-fn write_body(body: OutgoingBody, bytes: &[u8]) {
-    let written = match body.write() {
-        Ok(stream) => bytes
-            .chunks(WRITE_CHUNK)
-            .all(|chunk| stream.blocking_write_and_flush(chunk).is_ok()),
-        Err(()) => false,
-    };
-    // The stream is dropped by now, as ending the body requires. Left unended, the host aborts
-    // the request rather than send a short body.
-    if written {
-        let _ = OutgoingBody::finish(body, None);
+/// A request body's stream, for [`upload`]: each wait for room is [`Parts::await_ready`]'s.
+struct BodyStream<'a> {
+    stream: OutputStream,
+    parts: &'a Parts,
+    started: Instant,
+}
+
+impl Sink for BodyStream<'_> {
+    fn room(&self) -> Result<u64, ()> {
+        self.stream.check_write().map_err(|_| ())
+    }
+    fn put(&self, bytes: &[u8]) -> Result<(), ()> {
+        self.stream.write(bytes).map_err(|_| ())
+    }
+    fn flush(&self) -> Result<(), ()> {
+        self.stream.flush().map_err(|_| ())
+    }
+    fn wait(&self) -> bool {
+        self.parts
+            .await_ready(&self.stream.subscribe(), self.started)
     }
 }
 
@@ -150,27 +151,62 @@ impl Parts {
         let said = |e| self.said(e, authority);
         let future = outgoing_handler::handle(request, Some(options)).map_err(said)?;
         if let Some((outgoing, bytes)) = outgoing {
-            write_body(outgoing, bytes);
+            self.write_body(outgoing, bytes, started)?;
         }
         // Connecting and the first byte are each bounded by the runner; with a total budget, the
         // head is awaited no longer than what is left of it. The request is dropped, so aborted,
         // when the budget runs out first.
-        let ready = future.subscribe();
-        match self.total {
-            Some(total) => {
-                let left = total_left(total, started.elapsed()).ok_or_else(|| self.late())?;
-                if !ready_within(&ready, left) {
-                    return Err(self.late());
-                }
-            }
-            None => ready.block(),
+        if !self.await_ready(&future.subscribe(), started) {
+            return Err(self.late());
         }
-        drop(ready);
         future
             .get()
             .ok_or("no answer")?
             .map_err(|()| "the answer was taken twice")?
             .map_err(said)
+    }
+
+    /// Writes `bytes` as a request's body and ends it. Called once the request is handed over, so
+    /// a body larger than the host's buffer is read as it is written. Without a total budget each
+    /// wait for room lasts as long as the runner lets the request connect and be answered; with
+    /// one, no longer than what is left of it: `Err` then, and the request is dropped. A reader
+    /// gone is not an error here: the response's future says why.
+    fn write_body(&self, body: OutgoingBody, bytes: &[u8], started: Instant) -> Result<(), String> {
+        let ended = match body.write() {
+            Ok(stream) => upload(
+                &BodyStream {
+                    stream,
+                    parts: self,
+                    started,
+                },
+                bytes,
+            ),
+            Err(()) => Upload::ReaderGone,
+        };
+        // The stream is dropped by now, as ending the body requires. Left unended, the host aborts
+        // the request rather than send a short body.
+        match ended {
+            Upload::Written => {
+                let _ = OutgoingBody::finish(body, None);
+                Ok(())
+            }
+            Upload::ReaderGone => Ok(()),
+            Upload::OutOfTime => Err(self.late()),
+        }
+    }
+
+    /// Waits for `ready`: until it is, without a total budget (the runner bounds each phase);
+    /// no longer than what is left of the budget with one. Whether it became ready in time.
+    fn await_ready(&self, ready: &Pollable, started: Instant) -> bool {
+        match self.total {
+            None => {
+                ready.block();
+                true
+            }
+            Some(total) => {
+                total_left(total, started.elapsed()).is_some_and(|left| ready_within(ready, left))
+            }
+        }
     }
 
     /// How long the next phase may wait, or the error when the total budget is spent.

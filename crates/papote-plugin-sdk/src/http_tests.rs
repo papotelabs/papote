@@ -96,6 +96,76 @@ fn the_wait_for_the_head_is_what_is_left_of_the_total_not_a_fresh_phase() {
     assert_eq!(total_left(s(15), s(0)), Some(s(15)));
 }
 
+/// A body's stream as a test scripts it: the room it gives at each ask, whether a wait for room
+/// comes in time, and what it was given.
+struct FakeSink {
+    rooms: std::cell::RefCell<std::collections::VecDeque<Result<u64, ()>>>,
+    in_time: bool,
+    written: std::cell::RefCell<Vec<u8>>,
+    flushes: std::cell::Cell<u32>,
+    waits: std::cell::Cell<u32>,
+}
+
+impl FakeSink {
+    fn new(rooms: &[Result<u64, ()>], in_time: bool) -> FakeSink {
+        FakeSink {
+            rooms: std::cell::RefCell::new(rooms.iter().copied().collect()),
+            in_time,
+            written: std::cell::RefCell::default(),
+            flushes: std::cell::Cell::new(0),
+            waits: std::cell::Cell::new(0),
+        }
+    }
+}
+
+impl Sink for FakeSink {
+    fn room(&self) -> Result<u64, ()> {
+        self.rooms.borrow_mut().pop_front().unwrap_or(Ok(1024))
+    }
+    fn put(&self, bytes: &[u8]) -> Result<(), ()> {
+        self.written.borrow_mut().extend_from_slice(bytes);
+        Ok(())
+    }
+    fn flush(&self) -> Result<(), ()> {
+        self.flushes.set(self.flushes.get() + 1);
+        Ok(())
+    }
+    fn wait(&self) -> bool {
+        self.waits.set(self.waits.get() + 1);
+        self.in_time
+    }
+}
+
+#[test]
+fn a_body_is_written_as_the_stream_makes_room_then_flushed() {
+    // Room for 3 bytes, none for a while, then 4: written in pieces, waited for in between,
+    // then flushed and the flush awaited (no room until it is done).
+    let sink = FakeSink::new(&[Ok(3), Ok(0), Ok(4), Ok(1), Ok(0)], true);
+    assert_eq!(upload(&sink, b"abcdefg"), Upload::Written);
+    assert_eq!(&*sink.written.borrow(), b"abcdefg");
+    assert_eq!((sink.flushes.get(), sink.waits.get()), (1, 2));
+    // An empty body is flushed and ends.
+    let sink = FakeSink::new(&[], true);
+    assert_eq!(upload(&sink, b""), Upload::Written);
+    assert_eq!(sink.flushes.get(), 1);
+}
+
+#[test]
+fn a_server_that_stops_reading_cannot_hold_the_body_past_the_budget() {
+    // No room, and the wait runs out: the upload stops there, nothing more written.
+    let sink = FakeSink::new(&[Ok(2), Ok(0)], false);
+    assert_eq!(upload(&sink, b"abcdef"), Upload::OutOfTime);
+    assert_eq!(&*sink.written.borrow(), b"ab");
+    assert_eq!(sink.flushes.get(), 0);
+    // A flush that does not end in time is out of time too.
+    let sink = FakeSink::new(&[Ok(8), Ok(8), Ok(0)], false);
+    assert_eq!(upload(&sink, b"abc"), Upload::OutOfTime);
+    assert_eq!(sink.flushes.get(), 1);
+    // A reader gone is said apart: the response tells why.
+    let sink = FakeSink::new(&[Ok(2), Err(())], true);
+    assert_eq!(upload(&sink, b"abcdef"), Upload::ReaderGone);
+}
+
 #[test]
 fn builds_a_get_and_reads_a_response() {
     let get = Get::new("https://a.com")
