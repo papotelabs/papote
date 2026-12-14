@@ -88,7 +88,7 @@ describe("a card with choices", () => {
     const host = mount(choiceCard());
     expect(choice(host, "push")?.hasAttribute("disabled")).toBe(true);
     expect(choice(host, "discard")?.hasAttribute("disabled")).toBe(true);
-    expect(host.querySelector("[data-choices-shared]")?.textContent).toContain("belongs to the conversation that prepared this one");
+    expect(host.querySelector("[data-choices-shared]")?.textContent).toContain("made for another conversation");
     choice(host, "push")?.click();
     expect(endRequest()).toBeNull();
     // A choice that is no end action still answers the card.

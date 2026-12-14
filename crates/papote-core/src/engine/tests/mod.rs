@@ -62,6 +62,7 @@ mod next_message;
 mod origin_gate;
 mod outside;
 mod outside_fake;
+mod outside_folder;
 mod outside_hostile;
 mod outside_purge;
 mod outside_steps;

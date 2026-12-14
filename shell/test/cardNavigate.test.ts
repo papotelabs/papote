@@ -106,7 +106,8 @@ function mount(component: () => JSX.Element): void {
 async function drawCard(): Promise<FakeWorker> {
   world.snapshot = { plugins: { git } };
   world.conversation = {
-    conversation: { id: "c_1", workspace: "dev", state: "your-turn", workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } },
+    // Its own folder: only the folder's owner has end actions (state/sharedFolder.ts).
+    conversation: { id: "c_1", workspace: "dev", state: "your-turn", ownWorkingFolder: true, workingFolder: { plugin: "git", path: ".papote/work/fix", label: "worktree papote/fix" } },
     cards: { k1: finishCard },
   };
   navigate("/w/dev/git?c=c_1", { exact: true });

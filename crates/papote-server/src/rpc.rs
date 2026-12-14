@@ -158,10 +158,11 @@ pub struct TopicParams {
 #[ts(export)]
 #[allow(dead_code)] // reason: only the exported TypeScript type is read.
 pub enum Snapshot {
-    /// For `workspace/<slug>`.
-    Workspace(WorkspaceSnapshot),
+    /// For `workspace/<slug>`. This one and `Conversation` are boxed: they are far larger than
+    /// the others, and boxing changes neither the JSON nor the TypeScript type.
+    Workspace(Box<WorkspaceSnapshot>),
     /// For `conversation/<id>`.
-    Conversation(ConversationSnapshot),
+    Conversation(Box<ConversationSnapshot>),
     /// For `workspace/<slug>/plugins`.
     Plugins(PluginsSnapshot),
     /// For `conversations`. After `Workspace`, whose snapshot also has `conversations`.

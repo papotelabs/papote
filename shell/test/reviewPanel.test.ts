@@ -153,5 +153,36 @@ describe("the review panel", () => {
     await flush();
     expect(host.querySelector("[data-review-error]")?.textContent).toContain("the conversation has ended");
     expect(box.value).toBe("Go");
+    // A refusal leaves the task to edit and send again.
+    expect(box.readOnly).toBe(false);
+    expect(send.disabled).toBe(false);
+  });
+
+  it("takes no typing while Send runs, and keeps the sent task unsendable until the review closes", async () => {
+    const host = mount({ ...prepared, id: "c_s" });
+    const box = host.querySelector<HTMLTextAreaElement>("textarea[data-review-task]");
+    const send = host.querySelector<HTMLButtonElement>('[data-action="send-review"]');
+    if (!box || !send) throw new Error("no form");
+    box.value = "Review crate x";
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    let accept: () => void = () => undefined;
+    fakes.send.mockImplementationOnce(() => new Promise<void>((resolve) => { accept = resolve; }));
+    send.click();
+    await flush();
+    // Pending: what would be typed now would be lost when the edit is forgotten.
+    expect(box.readOnly).toBe(true);
+    expect(send.disabled).toBe(true);
+    accept();
+    await flush();
+    // Sent, and the conversation's patch not applied yet: the box keeps the sent text, and
+    // neither Send nor Ctrl+Enter sends the prepared task again.
+    expect(box.value).toBe("Review crate x");
+    expect(box.readOnly).toBe(true);
+    expect(send.disabled).toBe(true);
+    send.click();
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
+    await flush();
+    expect(fakes.send).toHaveBeenCalledTimes(1);
+    expect(fakes.send.mock.calls[0]?.slice(0, 2)).toEqual(["c_s", "Review crate x"]);
   });
 });

@@ -46,21 +46,33 @@ export function ReviewPanel(props: {
   workspaceFolder: string | null;
 }) {
   const [busy, setBusy] = createSignal(false);
+  // The task once the server took it: the panel holds it, read-only and unsendable, until the
+  // conversation's patch closes the review (a frame later), so a second Ctrl+Enter meanwhile
+  // never sends the prepared task again. Per conversation, should the panel be reused for another.
+  const [sent, setSent] = createSignal<{ conversation: string; text: string } | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const titleId = createUniqueId();
   const id = () => props.conversation.id;
-  const text = () => editedOf(id()) ?? props.review.task;
-  const canSend = () => !busy() && text().trim() !== "";
+  const sentText = () => {
+    const s = sent();
+    return s !== null && s.conversation === id() ? s.text : undefined;
+  };
+  const text = () => sentText() ?? editedOf(id()) ?? props.review.task;
+  // While Send runs, and once it is done, the box takes no typing: what it would take is lost.
+  const locked = () => busy() || sentText() !== undefined;
+  const canSend = () => !locked() && text().trim() !== "";
   // The approval level's name, when it is one of the person's own.
   onMount(() => { void loadLevels(); });
 
   const send = async () => {
     if (!canSend()) return;
     const conversation = id();
+    const body = text();
     setBusy(true);
     setError(null);
     try {
-      await sendMessage(conversation, text());
+      await sendMessage(conversation, body);
+      setSent({ conversation, text: body });
       forgetEdit(conversation);
       // The composer takes this panel's place: the focus goes to it.
       requestComposerFocus(conversation);
@@ -143,6 +155,8 @@ export function ReviewPanel(props: {
           class={L.REVIEW_TASK}
           rows={14}
           value={text()}
+          readOnly={locked()}
+          aria-busy={busy()}
           data-review-task=""
           onInput={(v) => { setEdited((all) => ({ ...all, [id()]: v })); }}
           onSubmit={() => { void send(); }}

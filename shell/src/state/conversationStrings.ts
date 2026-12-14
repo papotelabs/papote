@@ -53,9 +53,11 @@ const EN = {
   "folderChip.sharedTitle": "Works in a folder it does not own: {path}",
   // A folder the conversation works in without owning it (state/sharedFolder.ts): in the chip's
   // popover, the end dialog and a card's choices; the shorter ones under a menu's End conversation.
-  "sharedFolder.note": "This folder belongs to the conversation that prepared this one: only that conversation can merge, push or discard it.",
+  // A prepared conversation's folder was made for another conversation, which is not always the one
+  // that prepared it (A owns it, B shares it and prepares C in it): none of them names the preparer.
+  "sharedFolder.note": "This folder was made for another conversation: only that conversation can merge, push or discard it.",
   "sharedFolder.noteOther": "This folder was not made for this conversation: it cannot merge, push or discard it.",
-  "sharedFolder.end": "the folder stays with the conversation that prepared this one",
+  "sharedFolder.end": "the folder stays with the conversation it was made for",
   "sharedFolder.endOther": "the folder stays: it was not made for this conversation",
   // The review of a conversation an agent prepared (`papote.call_agent`, mode `new`), its task unsent (ui/dock/ReviewPanel.tsx)
   "review.title": "Review before sending",

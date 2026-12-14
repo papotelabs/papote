@@ -30,10 +30,16 @@ describe("sharesFolder", () => {
 });
 
 describe("the line that says whose the folder is", () => {
-  it("names the conversation that prepared it, or says the folder was not made for it", () => {
-    expect(sharedFolderNote({ workingFolder: folder, preparedBy: by })).toContain("belongs to the conversation that prepared this one");
+  it("says the folder was made for another conversation, or not made for this one", () => {
+    expect(sharedFolderNote({ workingFolder: folder, preparedBy: by })).toContain("made for another conversation");
     expect(sharedFolderNote({ workingFolder: folder })).toContain("was not made for this conversation");
-    expect(sharedFolderEndDetail({ workingFolder: folder, preparedBy: by })).toBe("the folder stays with the conversation that prepared this one");
+    expect(sharedFolderEndDetail({ workingFolder: folder, preparedBy: by })).toBe("the folder stays with the conversation it was made for");
+  });
+  it("never names the conversation that prepared it as the owner: in a chain, it may share the folder too", () => {
+    // A owns the folder; B, prepared in it, prepares C there: C's preparer is B, which cannot end it.
+    const chained = { workingFolder: folder, preparedBy: { ...by, conversation: "c_b" } };
+    expect(sharedFolderNote(chained)).not.toContain("prepared");
+    expect(sharedFolderEndDetail(chained)).not.toContain("prepared");
   });
   it("is nothing for a conversation that owns its folder or has none", () => {
     expect(sharedFolderNote({ workingFolder: folder, ownWorkingFolder: true, preparedBy: by })).toBeNull();
@@ -64,12 +70,12 @@ describe("the menus of a conversation in a folder it does not own", () => {
     expect(offers.ends).toEqual([]);
     expect(offers.states).toEqual([
       { action: "done", to: "done", why: null },
-      { action: "ended", to: "ended", why: null, detail: "the folder stays with the conversation that prepared this one" },
+      { action: "ended", to: "ended", why: null, detail: "the folder stays with the conversation it was made for" },
     ]);
     const entries = headEntries(offers, act, "l", "c", noop).filter((e): e is MenuAction => e !== SEPARATOR && !isSubmenu(e));
     expect(entries.some((e) => e.id.startsWith("end-"))).toBe(false);
     const end = entries.find((e) => e.id === "state-ended");
-    expect(end).toMatchObject({ disabled: false, detail: "the folder stays with the conversation that prepared this one" });
+    expect(end).toMatchObject({ disabled: false, detail: "the folder stays with the conversation it was made for" });
   });
 
   it("keep what to do first on the disabled End while a turn runs", () => {
