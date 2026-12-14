@@ -92,9 +92,20 @@ impl WorkspaceFolders for FakeWorkspaceFolders {
 pub(super) struct Knobs {
     fail_deletes: AtomicBool,
     pause_reads: AtomicBool,
+    fail_purges: AtomicBool,
 }
 
 impl Knobs {
+    /// A store error when purges are set to fail.
+    pub(super) fn refuse_purge(&self) -> Result<(), StoreError> {
+        if self.fail_purges.load(Ordering::SeqCst) {
+            return Err(StoreError::Backend(
+                "purge_conversation: failing on purpose".into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// A store error when deletes are set to fail.
     pub(super) fn refuse_delete(&self) -> Result<(), StoreError> {
         if self.fail_deletes.load(Ordering::SeqCst) {
@@ -135,5 +146,10 @@ impl super::MemoryStore {
     /// their write.
     pub fn pause_reads(&self, on: bool) {
         self.knobs.pause_reads.store(on, Ordering::SeqCst);
+    }
+
+    /// Makes `purge_conversation` fail, removing nothing (`true`), or remove again (`false`).
+    pub fn fail_purges(&self, on: bool) {
+        self.knobs.fail_purges.store(on, Ordering::SeqCst);
     }
 }

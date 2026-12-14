@@ -109,6 +109,7 @@ pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES};
 pub use links::{LINK_FIRST_USE_NOTE, LINK_GATE_NOTE, LinkRefreshHook};
 pub use queue::Sent;
 pub use secret_reveal::{RevealError, Revealed};
+pub use unattended::OpenFailed;
 
 use crate::attachment::ImageLimits;
 use crate::card::{CORE_OWNER, Card, CardBody, CardStatus};

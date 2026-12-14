@@ -18,12 +18,12 @@ use async_trait::async_trait;
 use papote_core::automation::schedule::LocalZone;
 use papote_core::automation::unattended::run_title;
 use papote_core::automation::{
-    Automation, AutomationRef, AutomationRun, AutomationStore, RunLauncher, RunOpened, RunOutcome,
-    RunStopper,
+    Automation, AutomationRef, AutomationRun, AutomationStore, OpenedRun, RunLauncher, RunOpened,
+    RunOutcome, RunStopper,
 };
 use papote_core::engine::{Engine, EngineError};
 use papote_core::ids::ConversationId;
-use papote_core::time::Clock;
+use papote_core::time::{Clock, Timestamp};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
@@ -94,6 +94,22 @@ impl EngineRuns {
     fn going(&self) -> MutexGuard<'_, HashMap<AutomationRef, Going>> {
         self.going.lock().unwrap_or_else(|p| p.into_inner())
     }
+
+    /// Marks for the cleanup the hidden conversation of `run`, which no run row holds and
+    /// which could not be removed at once: the cleanup tries it again until it is gone.
+    async fn mark_left(&self, at: &AutomationRef, run: &OpenedRun, now: Timestamp) {
+        let record = AutomationRun {
+            automation: at.clone(),
+            run: run.run.clone(),
+            conversation: run.conversation.clone(),
+            started_at: now,
+            end: None,
+        };
+        if let Err(e) = self.store.mark_automation_cleanup(&record).await {
+            let id = &run.conversation;
+            eprintln!("papote-server: automations: {id} not marked for cleanup: {e}");
+        }
+    }
 }
 
 #[async_trait]
@@ -111,7 +127,13 @@ impl RunLauncher for EngineRuns {
         let title = run_title(&automation.title, now, self.zone.offset_seconds(now));
         let run = match engine.open_unattended(at, automation, &title).await {
             Ok(run) => run,
-            Err(e) => return failed(e.to_string()),
+            Err(e) => {
+                // A conversation the engine could not take back is marked, as below.
+                if let Some(left) = &e.left {
+                    self.mark_left(at, left, now).await;
+                }
+                return failed(e.to_string());
+            }
         };
         // Known before it is told as open: a stop that comes at once finds it.
         let (ended, closes) = watch::channel(());
@@ -131,16 +153,7 @@ impl RunLauncher for EngineRuns {
             if let Err(e) = engine.purge_unattended(&run.conversation).await {
                 let id = &run.conversation;
                 eprintln!("papote-server: automations: the unopened run {id} was not removed: {e}");
-                let record = AutomationRun {
-                    automation: at.clone(),
-                    run: run.run.clone(),
-                    conversation: run.conversation.clone(),
-                    started_at: now,
-                    end: None,
-                };
-                if let Err(e) = self.store.mark_automation_cleanup(&record).await {
-                    eprintln!("papote-server: automations: {id} not marked for cleanup: {e}");
-                }
+                self.mark_left(at, &run, now).await;
             }
             return failed("the run could not be recorded as started");
         }

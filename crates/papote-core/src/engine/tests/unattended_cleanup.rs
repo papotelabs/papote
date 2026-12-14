@@ -8,7 +8,7 @@ use super::{World, both, engine_over, world};
 use crate::automation::unattended::STOPPED;
 use crate::automation::{Automation, AutomationRef, RunOutcome};
 use crate::conversation::TurnStatus;
-use crate::engine::{Engine, EngineError};
+use crate::engine::{Engine, EngineError, OpenFailed};
 use crate::fakes::{Script, block_on};
 use crate::ids::ConversationId;
 use crate::plugin::browser::{
@@ -16,6 +16,7 @@ use crate::plugin::browser::{
 };
 use crate::plugin::names::PluginId;
 use crate::provider::{ProviderError, ProviderErrorKind, ProviderEvent};
+use crate::store::Store;
 use async_trait::async_trait;
 use serde_json::json;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -192,8 +193,42 @@ fn an_opening_and_a_workspace_deletion_never_cross() {
     );
     deleted.unwrap();
     assert!(
-        matches!(opened, Err(EngineError::NotFound { .. })),
+        matches!(
+            opened,
+            Err(OpenFailed {
+                error: EngineError::NotFound { .. },
+                left: None
+            })
+        ),
         "{opened:?}"
     );
     assert!(w.engine.unattended_going_in(&w.slug).is_empty());
+}
+
+#[test]
+fn an_opening_that_cannot_remove_its_conversation_says_which() {
+    let w = world();
+    // An empty prompt: the conversation is saved, then its turn refused.
+    let mut blank = automation();
+    blank.prompt = "   ".into();
+    let Err(removed) = block_on(w.engine.open_unattended(&at(&w), &blank, "Markets")) else {
+        panic!("opened");
+    };
+    assert!(removed.left.is_none(), "removed at once: {removed:?}");
+    // The store refuses the removal too: the conversation left is named, with a run id of
+    // its own, for the caller to mark.
+    w.store.fail_purges(true);
+    let Err(failed) = block_on(w.engine.open_unattended(&at(&w), &blank, "Markets")) else {
+        panic!("opened");
+    };
+    assert!(
+        matches!(failed.error, EngineError::Conflict(_)),
+        "{failed:?}"
+    );
+    let Some(left) = failed.left else {
+        panic!("no conversation named as left");
+    };
+    let conv = block_on(w.store.conversation(&left.conversation)).unwrap();
+    assert!(conv.is_some_and(|c| c.automation.is_some()));
+    assert!(block_on(w.store.turn(&left.run)).unwrap().is_none());
 }

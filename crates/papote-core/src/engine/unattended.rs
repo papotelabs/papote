@@ -60,6 +60,30 @@ pub(super) struct Unattended {
     budget: Arc<dyn MonthBudget>,
 }
 
+/// Why [`Engine::open_unattended`] opened no run.
+#[derive(Debug)]
+pub struct OpenFailed {
+    /// What stopped the opening.
+    pub error: EngineError,
+    /// The hidden conversation the opening saved and then could not remove (the store
+    /// failed), with a run id made for it alone (no turn has it): no run row holds the
+    /// conversation, so the caller marks it for the automations' cleanup under that id.
+    /// `None` when nothing was left behind.
+    pub left: Option<OpenedRun>,
+}
+
+impl From<EngineError> for OpenFailed {
+    fn from(error: EngineError) -> Self {
+        Self { error, left: None }
+    }
+}
+
+impl std::fmt::Display for OpenFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
 impl Default for Unattended {
     fn default() -> Self {
         Self {
@@ -110,13 +134,14 @@ impl Engine {
     ///
     /// # Errors
     /// The workspace or the agent is not there, the provider is not configured or lacks the
-    /// model, or the store failed: nothing is left behind.
+    /// model, or the store failed: nothing is left behind, but a hidden conversation saved
+    /// before its turn failed and that could not be removed either ([`OpenFailed::left`]).
     pub async fn open_unattended(
         &self,
         at: &AutomationRef,
         automation: &Automation,
         title: &str,
-    ) -> Result<OpenedRun, EngineError> {
+    ) -> Result<OpenedRun, OpenFailed> {
         let tier = automation.model.as_deref().and_then(Tier::parse);
         let patch = ChoicePatch {
             agent: Some(automation.agent.clone()),
@@ -162,10 +187,15 @@ impl Engine {
         .await?;
         let run = match self.start_turn(conv, automation.prompt.trim(), &[]).await {
             Ok(run) => run,
-            Err(e) => {
-                // Nothing of a run that never opened is kept.
-                let _ = self.ports.store.purge_conversation(&conversation).await;
-                return Err(e);
+            Err(error) => {
+                // Nothing of a run that never opened is kept; what cannot be removed now is
+                // said, for the caller to mark for the cleanup.
+                let purged = self.ports.store.purge_conversation(&conversation).await;
+                let left = purged.is_err().then(|| OpenedRun {
+                    run: RunId::generate(self.ports.ids.as_ref()),
+                    conversation,
+                });
+                return Err(OpenFailed { error, left });
             }
         };
         let going = Going {

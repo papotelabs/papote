@@ -429,6 +429,7 @@ impl Store for MemoryStore {
         Ok(out)
     }
     async fn purge_conversation(&self, id: &ConversationId) -> Result<(), StoreError> {
+        self.knobs.refuse_purge()?;
         let mut t = lock(&self.tables);
         t.deleted.remove(id);
         t.conversations.remove(id);

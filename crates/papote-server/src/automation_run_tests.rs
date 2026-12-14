@@ -309,3 +309,30 @@ async fn a_run_that_cannot_be_recorded_runs_nothing_and_leaves_nothing() {
     assert!(matches!(outcome, RunOutcome::Failed { .. }), "{outcome:?}");
     assert_eq!(opened.told.lock().unwrap().len(), 1, "not told again");
 }
+
+#[tokio::test]
+async fn an_opening_whose_conversation_cannot_be_removed_marks_it_for_the_cleanup() {
+    let w = world().await;
+    let opened = Opened {
+        world: &w,
+        record: true,
+        told: Mutex::default(),
+    };
+    // An empty prompt: the engine saves the conversation, then refuses its turn; the store
+    // refuses to remove the conversation too.
+    let mut blank = automation();
+    blank.prompt = " ".into();
+    w.store.fail_purges(true);
+    let outcome = w.runs.launch(&w.at, &blank, &opened).await;
+    assert!(matches!(outcome, RunOutcome::Failed { .. }), "{outcome:?}");
+    assert!(opened.told.lock().unwrap().is_empty(), "never told open");
+    let marked = w.records.automation_cleanups().await.unwrap();
+    assert_eq!(marked.len(), 1, "{marked:?}");
+    assert_eq!(marked[0].automation, w.at);
+    // The cleanup's next pass removes it once the store answers again.
+    w.store.fail_purges(false);
+    let gone = w.runs.forget_runs(&marked).await;
+    assert_eq!(gone, [marked[0].conversation.clone()]);
+    let left = w.store.conversation(&marked[0].conversation).await;
+    assert!(left.unwrap().is_none());
+}
