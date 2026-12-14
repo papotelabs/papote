@@ -91,6 +91,7 @@ mod tool_requests;
 mod tools;
 mod turn_failed;
 pub mod turn_watch;
+mod unattended;
 mod views;
 mod working_folder;
 mod workspace_hold;
@@ -258,6 +259,9 @@ pub struct Engine {
     /// How often each plugin proposed a conversation or notified, for their limits
     /// ([`plugin_asks`]). In memory.
     asks: plugin_asks::AskRates,
+    /// The automations' runs going on ([`unattended`]): what each is told, why it failed, and
+    /// the monthly budget each is checked against ([`Engine::with_month_budget`]).
+    unattended: unattended::Unattended,
 }
 
 impl Engine {
@@ -310,6 +314,7 @@ impl Engine {
             general: Arc::new(crate::general::GeneralSettings::default()),
             title_jobs: Default::default(),
             asks: Default::default(),
+            unattended: Default::default(),
         }
     }
 

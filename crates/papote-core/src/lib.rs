@@ -13,6 +13,7 @@ pub mod agents_tool;
 pub mod approval_levels;
 pub mod ask;
 pub mod attachment;
+pub mod automation;
 pub mod boot;
 pub mod call_agent;
 pub mod card;

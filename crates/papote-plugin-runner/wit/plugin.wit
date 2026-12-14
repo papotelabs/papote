@@ -268,6 +268,36 @@ interface confirm {
   request: func(method: string, params: string) -> result<string, string>;
 }
 
+/// The core's automations (wiki: Automated notes › The host capability and the server's
+/// methods): the `automation.*` request family. The plugin lists prompts the core runs
+/// unattended, as turns of an agent, on a trigger; the schedule, the runs and the person's
+/// approval live in the core, so they outlive the component's idle stop and a Reload. Answered
+/// only for a plugin granted `permissions.host: ["automation"]` (large), read at each request;
+/// any other is refused, whatever it asks. From any message, a timer's tick included: the list
+/// is the plugin's own. Nothing here approves an automation or starts a run: that is the
+/// person's press, sent by the shell (`automation.approve`, `automation.runNow`,
+/// `automation.revoke` are refused here). Each request is logged in Activity.
+interface automation {
+  /// Sends the core request `method` with `params`, a JSON object as text; a method not
+  /// starting with `automation.` is refused here.
+  /// - `automation.sync` `{ "automations": [{ "key", "title", "prompt", "agent", "provider"?,
+  ///   "model"?, "effort"?, "trigger" }] }`: the plugin's whole list in its workspace. Answers
+  ///   `{ "states": [...], "refused"?: [{ "index", "key"?, "code": -32602, "reason",
+  ///   "message" }] }`: an entry over the limits, with a bad trigger or an unknown agent is
+  ///   refused alone and the others stand. A key listed no more is removed with its approval,
+  ///   runs and schedule.
+  /// - `automation.state` `{ "keys"?: [key] }`: answers `{ "states": [{ "key", "approved",
+  ///   "hash", "running"?, "last"?, "nextDue"?, "blocked"?, "skipped"? }] }`.
+  /// - `automation.stop` `{ "key" }`: stops the run going on; answers `{ "stopped": bool }`.
+  ///
+  /// The core sends the plugin, through `rpc.handle`: the request `automation.finished`
+  /// `{ "key", "run", "conversation", "ok", "text"?, "error"? }` when a run ended, answered
+  /// `{ "written": true }` once its output is kept, or `{ "error": "…" }`; and the notification
+  /// `automation.changed` `{ "states" }` after each change of them.
+  /// Answers the core's answer as JSON text, or why not.
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
 /// The plugin's own clock (wiki: Plugin runtime › As built: timers). A component runs only
 /// inside a call; a timer has the runner call it. Each tick is the notification `papote/timer`
 /// `{ "id": … }` handed to `rpc.handle` between the core's messages, which go first; what the
@@ -309,7 +339,7 @@ interface trash {
 }
 
 /// A plugin backend: the runner gives the host interface, timers, programs, secrets, settings, slot
-/// calls, the Claude Code status, the core's browser, terminals and runs, the system trash and WASI 0.2 (with
+/// calls, the Claude Code status, the core's browser, terminals, runs and automations, the system trash and WASI 0.2 (with
 /// `wasi:http` and `wasi:sockets` checked against the grant), and calls `rpc`. An import added
 /// here keeps the package's version: a component built before it does not import it and still
 /// links.
@@ -327,5 +357,6 @@ world plugin {
   import trash;
   import conversation;
   import confirm;
+  import automation;
   export rpc;
 }

@@ -34,6 +34,8 @@ const DEFAULTS: GeneralSettingsView = {
   defaultNewWorkspacesFolder: "/h/Papote",
   autoTitle: true,
   autoTitleModel: { kind: "tier", tier: "fast" },
+  automationConcurrency: 2,
+  automationRunsKept: 5,
 };
 const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true });
 const OPTIONS: ChoiceOptions = {

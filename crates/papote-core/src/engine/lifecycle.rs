@@ -73,6 +73,7 @@ impl Engine {
         id: &ConversationId,
         target: ConversationState,
     ) -> Result<Conversation, EngineError> {
+        self.refuse_hidden(id).await?;
         let _hold = self.hold(id)?;
         let mut conv = self.conversation(id).await?;
         check_change(conv.state, target)?;
@@ -270,7 +271,7 @@ impl Engine {
     }
 
     /// Has every outside agent remove its own files of the purged conversation `id`.
-    async fn tell_outside_agents(&self, id: &ConversationId) {
+    pub(super) async fn tell_outside_agents(&self, id: &ConversationId) {
         let providers = self.ports.providers.current();
         for provider in providers.iter() {
             if let Some(agent) = provider.outside() {
@@ -285,7 +286,7 @@ impl Engine {
     /// the notes for its next step and any plugin's question still held on one of its cards.
     /// (What **Allow once** lent its turns went when each turn ended, or at the purge for a turn
     /// left open.)
-    fn forget(&self, id: &ConversationId) {
+    pub(super) fn forget(&self, id: &ConversationId) {
         self.notified
             .lock()
             .unwrap_or_else(|p| p.into_inner())

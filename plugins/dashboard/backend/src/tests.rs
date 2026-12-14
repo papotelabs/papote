@@ -1,12 +1,15 @@
 //! The protocol end to end, natively, on a temporary folder: the handlers, the version check,
 //! the `changed` event, the tools and the file never written over when unreadable.
 
+use crate::automate::Automations;
 use crate::plugin::{Dashboard, Slots};
 use crate::store::{FILE, Store};
 use papote_plugin_sdk::Server;
 use papote_plugin_sdk::ids::new_id;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 struct Lent;
 
@@ -21,8 +24,89 @@ impl Slots for Lent {
     }
 }
 
+/// The core's automations, faked: every request is kept in `calls`; while `down`, each is refused
+/// as for a plugin without the grant.
+#[derive(Clone, Default)]
+pub(crate) struct Core {
+    pub calls: Rc<RefCell<Vec<(String, Value)>>>,
+    pub down: Rc<Cell<bool>>,
+}
+
+impl Core {
+    /// The lists sent with `automation.sync`, oldest first.
+    pub fn synced(&self) -> Vec<Value> {
+        let calls = self.calls.borrow();
+        let sent = calls.iter().filter(|(m, _)| m == "automation.sync");
+        sent.map(|(_, p)| p["automations"].clone()).collect()
+    }
+}
+
+impl Automations for Core {
+    fn request(&mut self, method: &str, params: &Value) -> Result<Value, String> {
+        self.calls.borrow_mut().push((method.to_owned(), params.clone()));
+        if self.down.get() {
+            return Err(format!("{method}: plugin dashboard is not granted automations"));
+        }
+        let state = |key: &Value| json!({ "key": key, "approved": false, "hash": "h" });
+        Ok(match method {
+            "automation.sync" => {
+                let list = params["automations"].as_array().unwrap();
+                let refused: Vec<Value> = list.iter().enumerate().filter(|(_, a)| a["agent"] == "ghost").map(|(i, a)| json!({ "index": i, "key": a["key"], "code": -32602, "reason": "unknown-agent", "message": "the agent \"ghost\" is not in this workspace" })).collect();
+                let states: Vec<Value> = list.iter().filter(|a| a["agent"] != "ghost").map(|a| state(&a["key"])).collect();
+                if refused.is_empty() {
+                    json!({ "states": states })
+                } else {
+                    json!({ "states": states, "refused": refused })
+                }
+            }
+            "automation.state" => {
+                json!({ "states": params["keys"].as_array().map_or_else(|| vec![state(&json!("p_all"))], |keys| keys.iter().map(state).collect()) })
+            }
+            "automation.stop" => json!({ "stopped": true }),
+            other => panic!("the backend sent the core {other}"),
+        })
+    }
+}
+
+/// A Note panel as the file holds it, on its own row.
+pub(crate) fn note(id: &str, row: u32, config: Value) -> Value {
+    json!({ "id": id, "plugin": "dashboard", "panel": "note", "title": format!("Note {id}"), "width": 2, "height": "fit", "column": 1, "row": row, "config": config })
+}
+
+/// An automation as a Note's config holds it.
+pub(crate) fn automation(prompt: &str) -> Value {
+    json!({ "prompt": prompt, "agent": "assistant", "trigger": { "kind": "daily", "at": "07:30" } })
+}
+
+/// Writes `dashboards.json` with one dashboard, `d_first`, of `panels`, as a pull would.
+pub(crate) fn write_file(dir: &Path, panels: Value) {
+    let book = json!({ "version": 1, "dashboards": [{ "id": "d_first", "name": "Dashboard", "icon": "house", "panels": panels }] });
+    std::fs::write(dir.join(FILE), serde_json::to_string_pretty(&book).unwrap()).unwrap();
+}
+
+/// A server as [`plugin`], talking to `core`.
+pub(crate) fn plugin_with(dir: &PathBuf, core: &Core) -> P {
+    let dashboard = Dashboard::new(Store::new(dir), Box::new(Lent)).with_automations(Box::new(core.clone()));
+    Server::new(dashboard).with_settings(|| Ok("{}".into()))
+}
+
+/// Sends a notification.
+pub(crate) fn tell(p: &mut P, method: &str, params: Value) {
+    let msg = json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string();
+    assert!(p.handle(&msg).is_none());
+}
+
+/// The `view.event`s queued, `(name, data)`, taken.
+pub(crate) fn events(p: &mut P) -> Vec<(String, Value)> {
+    let sent = p.outbox().take();
+    let notes = sent.iter().map(|m| serde_json::from_str::<Value>(m).unwrap());
+    notes
+        .map(|m| (m["params"]["name"].as_str().unwrap().to_owned(), m["params"]["data"].clone()))
+        .collect()
+}
+
 /// A temporary folder, removed when the test ends.
-struct Folder(PathBuf);
+pub(crate) struct Folder(PathBuf);
 
 impl std::ops::Deref for Folder {
     type Target = PathBuf;
@@ -37,27 +121,27 @@ impl Drop for Folder {
     }
 }
 
-fn folder() -> Folder {
+pub(crate) fn folder() -> Folder {
     let dir = std::env::temp_dir().join(format!("papote-dashboard-{}", new_id("x")));
     std::fs::create_dir_all(&dir).unwrap();
     Folder(dir)
 }
 
-type P = Server<Dashboard>;
+pub(crate) type P = Server<Dashboard>;
 
 /// A server whose settings are known (the manifest's defaults), so no request asks for them.
 fn plugin(dir: &PathBuf) -> P {
     Server::new(Dashboard::new(Store::new(dir), Box::new(Lent))).with_settings(|| Ok("{}".into()))
 }
 
-fn call(p: &mut P, method: &str, params: Value) -> Value {
+pub(crate) fn call(p: &mut P, method: &str, params: Value) -> Value {
     let msg = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }).to_string();
     let answer: Value = serde_json::from_str(&p.handle(&msg).unwrap()).unwrap();
     assert_eq!(answer["id"], 1);
     answer
 }
 
-fn tool(p: &mut P, name: &str, arguments: Value) -> (Value, bool) {
+pub(crate) fn tool(p: &mut P, name: &str, arguments: Value) -> (Value, bool) {
     let r = call(p, "tools/call", json!({ "name": name, "arguments": arguments }))["result"].clone();
     let text = r["content"][0]["text"].as_str().unwrap().to_owned();
     (serde_json::from_str(&text).unwrap_or(Value::String(text)), r["isError"] == true)

@@ -14,6 +14,8 @@ fn a_file_reads_back_and_unknown_fields_are_ignored() {
         new_workspaces_folder: Some("/w".into()),
         auto_title: Some(false),
         auto_title_model: Some(exact()),
+        automation_concurrency: Some(4),
+        automation_runs_kept: Some(10),
     };
     assert_eq!(parse(&to_text(&s)), Ok(s));
     assert_eq!(parse("{}"), Ok(GeneralSettings::default()));
@@ -57,6 +59,8 @@ fn the_auto_title_is_on_by_the_fast_tier_unless_saved_otherwise() {
             "defaultNewWorkspacesFolder": null,
             "autoTitle": true,
             "autoTitleModel": { "kind": "tier", "tier": "fast" },
+            "automationConcurrency": 2,
+            "automationRunsKept": 5,
         })
     );
     let saved = GeneralSettings {
@@ -76,6 +80,8 @@ fn a_patch_keeps_what_it_does_not_name_and_null_puts_the_default_back() {
         new_workspaces_folder: Some("/w".into()),
         auto_title: Some(false),
         auto_title_model: Some(exact()),
+        automation_concurrency: Some(4),
+        automation_runs_kept: Some(10),
     };
     assert_eq!(saved.patched(&patch(json!({}))), saved);
 
@@ -94,6 +100,7 @@ fn a_patch_keeps_what_it_does_not_name_and_null_puts_the_default_back() {
 
     let cleared = saved.patched(&patch(json!({
         "newWorkspacesFolder": null, "autoTitle": null, "autoTitleModel": null,
+        "automationConcurrency": null, "automationRunsKept": null,
     })));
     assert_eq!(cleared, GeneralSettings::default());
 
@@ -104,4 +111,41 @@ fn a_patch_keeps_what_it_does_not_name_and_null_puts_the_default_back() {
         serde_json::to_value(patch(json!({ "autoTitle": null }))).unwrap(),
         json!({ "autoTitle": null })
     );
+}
+
+#[test]
+fn the_limits_of_automated_runs_default_to_2_and_5_and_stay_in_their_ranges() {
+    let patch = |v: serde_json::Value| serde_json::from_value::<GeneralSetParams>(v).unwrap();
+    let defaults = GeneralSettings::default();
+    assert_eq!(defaults.automation_concurrency_now(), 2);
+    assert_eq!(defaults.automation_runs_kept_now(), 5);
+
+    let set = patch(json!({ "automationConcurrency": 8, "automationRunsKept": 1 }));
+    assert_eq!(set.check(), Ok(()));
+    let view = defaults.patched(&set).view(None);
+    assert_eq!(
+        (view.automation_concurrency, view.automation_runs_kept),
+        (8, 1)
+    );
+    assert_eq!(patch(json!({ "automationRunsKept": null })).check(), Ok(()));
+
+    for (bad, field) in [
+        (
+            json!({ "automationConcurrency": 0 }),
+            "automationConcurrency",
+        ),
+        (
+            json!({ "automationConcurrency": 9 }),
+            "automationConcurrency",
+        ),
+        (json!({ "automationRunsKept": 0 }), "automationRunsKept"),
+        (json!({ "automationRunsKept": 51 }), "automationRunsKept"),
+    ] {
+        let refused = patch(bad).check().unwrap_err();
+        assert!(refused.starts_with(field), "{refused}");
+    }
+    // A file edited by hand to a number out of range is held within it.
+    let edited = parse(r#"{"automationConcurrency":99,"automationRunsKept":0}"#).unwrap();
+    assert_eq!(edited.automation_concurrency_now(), 8);
+    assert_eq!(edited.automation_runs_kept_now(), 1);
 }

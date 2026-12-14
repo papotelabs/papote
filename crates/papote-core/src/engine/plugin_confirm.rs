@@ -87,6 +87,11 @@ impl Engine {
         call: &ToolCallId,
         taken: HeldAsk,
     ) -> Option<CardId> {
+        // An unattended run has nobody to ask: the host refuses the plugin's request.
+        if run.turn.unattended {
+            taken.answer(ConfirmAskAnswer::unattended());
+            return None;
+        }
         let data = card_data(&taken.question);
         let text = fallback(&taken.question);
         let card = self.new_card(

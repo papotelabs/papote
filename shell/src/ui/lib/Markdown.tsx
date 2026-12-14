@@ -1,5 +1,6 @@
 // `ui-markdown`: a Markdown document (a README, a wiki page) drawn from the safe tree of
-// state/markdown.ts, never from HTML. An `https:` link opens outside Papote; a `#anchor` of a
+// state/markdown.ts, never from HTML. An `https:` link opens outside Papote (an `http:` one too
+// with `httpLinks`, its tooltip saying it is not encrypted); a `#anchor` of a
 // heading of this document is scrolled to here; any other local link (a relative path, an
 // anchor of no heading here) goes to `onLink`, resolved against `path`. An image that is a file
 // of the workspace (a relative path, read from `path`'s folder) is loaded at once, through the
@@ -43,6 +44,8 @@ export interface MarkdownProps extends Native<HTMLDivElement> {
   linkScheme?: string | null;
   /** A `[[target]]` chip was followed, after the shell opened it: `href` the target as written. */
   onWikiLink?: ((href: string) => void);
+  /** `http:` links open too, their tooltip saying "not encrypted"; off by default (`https:` only). Never images. */
+  httpLinks?: boolean;
   /** Followed once per `seq`: `block` (and `top`) when given, else the heading `anchor` (and `top`). */
   scrollTo?: MarkdownScrollTo;
   /** Where it is scrolled to, at most every 100 ms; asked only while it is given. */
@@ -53,12 +56,12 @@ export interface MarkdownProps extends Native<HTMLDivElement> {
 const PLACE_MS = 100;
 
 export function Markdown(props: MarkdownProps) {
-  const [own, rest] = splitProps(props, ["text", "path", "headingOffset", "onLink", "wikiLinks", "linkScheme", "onWikiLink", "scrollTo", "onPlace", "class", "ref"]);
+  const [own, rest] = splitProps(props, ["text", "path", "headingOffset", "onLink", "wikiLinks", "linkScheme", "onWikiLink", "httpLinks", "scrollTo", "onPlace", "class", "ref"]);
   const prefix = `md${createUniqueId()}`;
   let root: HTMLDivElement | undefined;
   let body: HTMLElement | undefined;
   // Parsed on the page when small, else in a worker (state/parsedMarkdown.ts).
-  const parsed = createParsedMarkdown(() => ({ kind: "document", text: own.text, headingOffset: own.headingOffset ?? 0, wikiLinks: own.wikiLinks === true, path: own.path }));
+  const parsed = createParsedMarkdown(() => ({ kind: "document", text: own.text, headingOffset: own.headingOffset ?? 0, wikiLinks: own.wikiLinks === true, path: own.path, httpLinks: own.httpLinks === true }));
   const tree = () => parsed().blocks;
   const scheme = () => own.linkScheme ?? null;
   // Every link of the document, asked in one batch (and again when one is dropped from the cache).
@@ -130,6 +133,10 @@ export function Markdown(props: MarkdownProps) {
     // A file of the workspace, its path already resolved against `path`'s folder by the parse.
     fileImage: (file, alt) => <MdFileImage class={DOC_LOOK.picture} path={file} alt={alt} />,
     webImages: true,
+    // Read at each click: the parse above made `http:` links only while it is on.
+    get httpLinks() {
+      return own.httpLinks === true;
+    },
     local: follow,
     wiki: (href, label) => (
       <Show when={wikiLinkOf(href, scheme())} fallback={wikiSource(href, label)}>

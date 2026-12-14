@@ -8,6 +8,11 @@ pub(crate) mod atomic_file;
 mod attachment_methods;
 pub mod auth;
 mod auto_updates;
+mod automation_facts;
+mod automation_lanes;
+mod automation_methods;
+mod automation_run;
+mod automation_scheduler;
 pub mod boot_out;
 pub mod builtin_source;
 pub mod catalogue;
@@ -131,20 +136,6 @@ pub use stores::Stores;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-/// `rtk` as the core's compactor, its version checked now in the background when there is a
-/// runtime (else on the first compaction), so a missing or wrong `rtk` is logged at start.
-fn rtk_checked_at_start(rtk: rtk::RtkCompactor) -> Arc<rtk::RtkCompactor> {
-    let rtk = Arc::new(rtk);
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        let checked = rtk.clone();
-        runtime.spawn(async move {
-            // A failure is logged by the check and kept for every later compaction.
-            let _ = checked.check().await;
-        });
-    }
-    rtk
-}
-
 /// Wires the hub as the engine's and the plugin host's event sink, the providers' admin's
 /// replaceable set as the engine's providers, and the host behind the
 /// core's port and plugin gateway, and returns the methods' state. `plugins` are the plugins
@@ -258,10 +249,11 @@ pub fn app(
             s.proxy.clone(),
             commands::into_log(activity.clone()),
         )),
-        compactor: rtk_checked_at_start(rtk::RtkCompactor::new(
+        compactor: rtk::RtkCompactor::new(
             s.runner.with_file_name(rtk::rtk_file_name()),
             &s.app_data,
-        )),
+        )
+        .checked_at_start(),
         outputs: stores.outputs.clone(),
         grants: stores.core_grants.clone(),
         limits: CommandLimits::default(),
@@ -288,6 +280,8 @@ pub fn app(
     // A plugin's `conversation.*` and its workspace's name are the engine's, bound below.
     let late_conversations = Arc::new(plugin_conversations::LateConversations::default());
     host.set_conversations(late_conversations.clone());
+    // A plugin's `automation.*`, the person's approvals and what the core tells the plugin.
+    let automations = automation_methods::wire(&host, stores.automations.clone());
     let host: Arc<dyn PluginHost> = Arc::new(host);
     let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals)
         .with_folders(stores.local_settings, Arc::new(folder_probe::DiskFolders));
@@ -375,8 +369,11 @@ pub fn app(
     let keymap = Keymap::new(stores.keys);
     let engine = Arc::new(engine);
     late_conversations.bind(&engine);
+    let automation_scheduler = automations.bind(&engine, clock.clone(), stores.general.clone());
     agent_files::start(Arc::downgrade(&engine), Arc::downgrade(&hub));
     let app = Arc::new(App {
+        automations: automations.service,
+        automation_scheduler,
         clock,
         engine,
         hub,

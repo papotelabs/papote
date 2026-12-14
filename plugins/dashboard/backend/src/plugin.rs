@@ -1,16 +1,19 @@
 //! The protocol part that is the Dashboard's own, on `papote-plugin-sdk` (the SDK answers MCP's
 //! handshake, `tools/list`, errors and settings): the tab's handlers, the `shell.search`
-//! handler, the 13 tools and the notifications `slot.changed` and the settings'.
+//! handler, the 13 tools and the notifications `slot.changed` and the settings'. The automated
+//! notes' handlers and the core's `automation.*` messages are in [`crate::automate`].
 //!
 //! Every change goes through [`Dashboard::change`]: read the file, check the version the caller
 //! read (when it gave one), apply, write, then tell every running view `changed { version }`
 //! through the [`Outbox`], which the component sends after each answer.
 
+use crate::automate::{Automations, RESYNC, Synced};
 use crate::model::{self, Book};
 use crate::ops::{self, Limits};
+use crate::outputs::{self, Outputs};
 use crate::slot_list::SlotList;
 use crate::store::{self, Loaded, Store};
-use crate::tools;
+use crate::{switch, tools};
 use papote_plugin_sdk::{Args, Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
 
@@ -42,21 +45,37 @@ pub enum Refused {
 
 pub struct Dashboard {
     pub store: Store,
+    /// The automated notes' outputs, in `local/` beside the file.
+    pub outputs: Outputs,
     pub limits: Limits,
     pub slots: Box<dyn Slots>,
+    /// The core's `automation.*` requests; without one ([`NoCore`]) nothing is listed.
+    pub automations: Box<dyn Automations>,
+    pub(crate) synced: Synced,
 }
 
 impl Dashboard {
     pub fn new(store: Store, slots: Box<dyn Slots>) -> Dashboard {
         Dashboard {
+            outputs: Outputs::new(store.dir().join(outputs::DIR)),
             store,
             limits: Limits::default(),
             slots,
+            automations: Box::new(NoCore),
+            synced: Synced::default(),
         }
     }
 
+    /// With the core's automations (`papote:plugin/automation` in the component).
+    pub fn with_automations(mut self, automations: Box<dyn Automations>) -> Dashboard {
+        self.automations = automations;
+        self
+    }
+
     /// Reads the file, applies `f`, writes it and tells the views. `expect`: the version the caller
-    /// read, refused when the file is no longer that.
+    /// read, refused when the file is no longer that. A Note switched to automated or back, and a
+    /// panel removed, change the output files with it ([`switch::plan`]); the automations are
+    /// then listed again for the core.
     pub fn change<T>(
         &mut self,
         out: &mut Outbox,
@@ -78,7 +97,9 @@ impl Dashboard {
                 )));
             }
         };
+        let before = book.clone();
         let result = f(&mut book, &self.limits).map_err(Refused::Failed)?;
+        let effects = switch::plan(&before, &mut book, &self.outputs, &self.limits).map_err(Refused::Failed)?;
         // Never write what the reader would refuse (its size cap, then its parser): that would
         // make every dashboard read-only.
         let text = model::to_text(&book);
@@ -92,8 +113,24 @@ impl Dashboard {
                 "This change would make the dashboards file unreadable ({why:?}): nothing is saved."
             )));
         }
+        // A note's text moved to its output is written there first: a text that could not be
+        // kept is not taken out of the shared file.
+        for (panel, moved) in &effects.write {
+            self.outputs
+                .write(panel, moved, None, &outputs::now(), self.limits.max_output_kb)
+                .map_err(Refused::Failed)?;
+        }
         let version = self.store.save(&text).map_err(Refused::Failed)?;
+        for panel in &effects.remove {
+            if let Err(why) = self.outputs.remove(panel) {
+                eprintln!("dashboard: {why}");
+            }
+        }
         out.event("changed", json!({ "version": version }));
+        for (panel, _) in &effects.write {
+            out.event("output", json!({ "panel": panel }));
+        }
+        self.sync(&book, &version, out);
         Ok((result, version))
     }
 
@@ -122,7 +159,11 @@ impl Dashboard {
     fn call_handler(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Option<Result<Value, String>> {
         let args = Args::new(params);
         let r = match method {
-            "dashboards.read" => args.only(&[]).and_then(|()| self.read()),
+            "dashboards.read" => args.only(&[]).and_then(|()| self.read(out)),
+            "outputs.read" => self.outputs_read(args),
+            "automation.state" => self.automation_state(args, out),
+            "automation.stop" => self.automation_stop(args),
+            "automation.finished" => self.finished(args, out),
             "contributions.list" => args.only(&[]).and_then(|()| self.slots.list(SLOT)),
             "dashboard.save" => (|| {
                 args.only(&["version", "dashboard"])?;
@@ -164,10 +205,13 @@ impl Dashboard {
         Some(r)
     }
 
-    /// `dashboards.read`: the file as the view needs it.
-    fn read(&mut self) -> Result<Value, String> {
+    /// `dashboards.read`: the file as the view needs it. The view reads again when its tab is
+    /// shown, so this is where a pull or a hand edit is noticed.
+    fn read(&mut self, out: &mut Outbox) -> Result<Value, String> {
         let limits = self.limits.to_value();
-        Ok(match self.store.load()? {
+        let loaded = self.store.load()?;
+        self.notice(&loaded, out);
+        Ok(match loaded {
             Loaded::Missing => json!({ "state": "missing", "version": "", "dashboards": model::book_value(&Book::first())["dashboards"], "limits": limits }),
             Loaded::Read { book, version } => {
                 json!({ "state": "ok", "version": version, "dashboards": model::book_value(&book)["dashboards"], "limits": limits })
@@ -236,14 +280,16 @@ impl Dashboard {
         if tools::writes(name) {
             self.write_tool(name, args, out)
         } else if tools::reads(name) {
-            self.read_tool(name, args)
+            self.read_tool(name, args, out)
         } else {
             Err(format!("Unknown tool {name}."))
         }
     }
 
-    fn read_tool(&mut self, name: &str, args: Args) -> Result<Value, String> {
-        match self.store.load()? {
+    fn read_tool(&mut self, name: &str, args: Args, out: &mut Outbox) -> Result<Value, String> {
+        let loaded = self.store.load()?;
+        self.notice(&loaded, out);
+        match loaded {
             Loaded::Missing => tools::read(name, &Book::first(), "", args),
             Loaded::Read { book, version } => tools::read(name, &book, &version, args),
             Loaded::Unreadable { reason, .. } => Err(format!(
@@ -283,24 +329,44 @@ impl Plugin for Dashboard {
     }
 
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
+        self.start(out);
         self.run_tool(call.name, Args::new(call.arguments), out).map(|v| ToolResult::json(&v))
     }
 
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
+        self.start(out);
         Ok(self.call_handler(method, params, out).ok_or_else(|| RpcError::no_method(method))??)
     }
 
     fn notification(&mut self, method: &str, params: &Value, out: &mut Outbox) {
+        self.start(out);
         if method == "slot.changed" && params["slot"] == SLOT {
             out.event("contributions", json!({ "slot": SLOT }));
+        } else if method == "automation.changed" {
+            self.changed(params, out);
         }
     }
 
+    fn timer(&mut self, id: &str, out: &mut Outbox) {
+        self.start(out);
+        if id == RESYNC {
+            self.resync(out);
+        }
+    }
+
+    /// The settings come with `initialize`: the first message, where the automations are listed
+    /// with the output limit just read. A limit changed later lists them again: the agent is
+    /// told it.
     fn settings(&mut self, values: &Value, out: &mut Outbox) {
         let before = self.limits.clone();
         self.limits.apply(values);
         if before != self.limits {
             out.event("limits", self.limits.to_value());
+        }
+        if before.max_output_kb != self.limits.max_output_kb {
+            self.list_again(out);
+        } else {
+            self.start(out);
         }
     }
 }

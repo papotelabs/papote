@@ -82,6 +82,12 @@ pub struct App {
     pub window_console: Arc<papote_core::window_console::WindowConsole>,
     /// The file watches views asked for (`fs.watch`), ended with their connection.
     pub watches: crate::fs_watch::FsWatches,
+    /// The automations plugins list, for the person's `automation.*` methods; the plugin host
+    /// answers the plugins' own requests from the same.
+    pub automations: Arc<papote_core::automation::Automations>,
+    /// What decides when those automations run and gives each run a place; bound to
+    /// [`App::automations`] as what starts a run. [`App::start_automations`] starts its timer.
+    pub automation_scheduler: Arc<crate::automation_scheduler::Scheduler>,
 }
 
 impl From<EngineError> for RpcError {
@@ -194,6 +200,7 @@ impl App {
             "notifications" => self.call_notification_method(method, p).await,
             "windowConsole" => self.call_window_console_method(method, p).await,
             "activity" => self.call_activity_method(method, p).await,
+            "automation" => self.call_automation_method(method, p).await,
             "keys" => self.call_keys_method(method, p).await,
             "prepared" => self.call_prepared_method(method, p).await,
             "providers" => self.call_provider_method(method, p).await,

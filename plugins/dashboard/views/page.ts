@@ -5,14 +5,15 @@
 
 import { ROOT_ID, announce, el, insert, navigate, remove, send, toast, workspaceLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { NoRoom, emptySlots, movePanel, placeOf, placePanel, placed, removePanel, resizePanel, type EmptySlot, type Height, type Placed } from "../shared/layout.ts";
-import { NOTE, OWN, TODOS, configBytes, type DashboardData, type PanelData } from "../shared/types.ts";
+import { NOTE, OWN, configBytes, type DashboardData, type PanelData } from "../shared/types.ts";
 import { Bar } from "./bar.ts";
 import { chooser } from "./chooser.ts";
 import { Data, type Outcome } from "./data.ts";
 import { confirmDialog, detailsDialog, panelMenu } from "./dialogs.ts";
 import { moved, readMove, readResize, resized } from "./drop.ts";
 import { Grid, slotKey } from "./grid.ts";
-import { deleteCounts, heightWord, newId, panelState, removeAsks, removeOnly, reordered, widthWord, type Choice } from "./model.ts";
+import { Local } from "./local.ts";
+import { deleteCounts, heightWord, newId, panelState, removeAsks, removeOnly, reordered, startingConfig, widthWord, type Choice } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
 /** What an open chooser was built from: rebuilt only when it changes. */
@@ -23,16 +24,10 @@ interface ChooserState {
   list: Data["list"];
 }
 
-/** What a new panel of the dashboard's own kinds starts with: no items, an empty text; any other panel starts empty. */
-function startingConfig(c: Choice): Record<string, unknown> {
-  if (c.plugin !== OWN) return {};
-  if (c.panel === TODOS) return { items: [] };
-  return c.panel === NOTE ? { text: "" } : {};
-}
-
 export class Page {
   w: Words;
   readonly data = new Data();
+  readonly local = new Local();
   private narrow: boolean;
   private path: string[] = [];
   private root: ElementNode<"ui-stack"> | null = null;
@@ -134,9 +129,7 @@ export class Page {
     return all.find((d) => d.id === id) ?? null;
   }
 
-  private placedPanels(d: DashboardData): Placed<PanelData>[] {
-    return placed(d.panels);
-  }
+  private readonly placedPanels = (d: DashboardData): Placed<PanelData>[] => placed(d.panels);
 
   private draw(): MutationRecord[] {
     const out: MutationRecord[] = [...this.drawBanner()];
@@ -233,6 +226,8 @@ export class Page {
     return {
       w: this.w,
       data: this.data,
+      local: this.local,
+      reload: () => void this.reload(),
       dashboardId: () => this.current()?.id ?? "",
       openMenu: (p: PanelData, where: { anchor: string } | { at: { x: number; y: number } }) => this.openMenu(p, where),
       savePanel: (id: string, change: { config: Record<string, unknown>; title?: string }) => this.savePanel(id, change),
@@ -273,6 +268,7 @@ export class Page {
         height: (height: Height) => this.change(at, p.id, (now) => resizePanel(now, p.id, { height }), () => this.w.t("announceHeight", { title: p.title, size: heightWord(this.w, height) })),
         step: (step) => this.change(at, p.id, (now) => movePanel(now, p.id, step), (next) => this.w.t("announceMoved", { title: p.title, place: placeOf(placed(next), p.id) }), true),
         remove: () => this.askRemove(at, p),
+        turnOff: this.local.known(p.id).state?.approved ? () => void this.local.revoke(p.id).then((why) => why !== null && toast(this.w.t("actFailed", { reason: why }), { tone: "danger" })) : null,
         close: () => this.closeOverlay(),
       }),
     );
@@ -317,7 +313,7 @@ export class Page {
       go();
       return;
     }
-    const body = "items" in asks ? this.w.plural("removeTodos", asks.items) : this.w.t("removeNote");
+    const body = "items" in asks ? this.w.plural("removeTodos", asks.items) : this.w.t("automated" in asks ? "removeAutomated" : "removeNote");
     this.showOverlay(confirmDialog(this.w, this.w.t("removeTitle", { title: p.title }), body, this.w.t("remove"), go, () => this.closeOverlay()));
   }
 

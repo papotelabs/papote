@@ -57,6 +57,7 @@ export const INTERFACE_LABEL: Record<ActivityInterface, string> = {
   conversation: "Conversation",
   confirm: "Confirmation",
   notify: "Notification",
+  automation: "Automation",
 };
 
 export const OUTCOME_LABEL: Record<ActivityOutcome, string> = {

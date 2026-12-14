@@ -8,6 +8,7 @@
 //     el("ui-text", {}, [count]),
 //   ]))));
 
+import type { AutomationApproved, AutomationRun } from "../automation.js";
 import type { NodeProps, Tag } from "../components.js";
 import type { CommandTag, WidgetCommands } from "../diff.js";
 import { createLogAppender, type LogAppender, type LogAppenderOptions } from "./logAppender.js";
@@ -65,6 +66,7 @@ export * from "../links.js";
 export * from "../hostActs.js";
 export * from "../viewAsks.js";
 export * from "../viewState.js";
+export * from "../automation.js";
 export * from "../editor.js";
 export * from "../diff.js";
 export * from "../log.js";
@@ -311,6 +313,34 @@ export const viewState: ViewStateStore = {
   getAll: (keys) => view().state.getAll(keys),
   set: (key, value) => view().state.set(key, value),
 };
+
+/**
+ * Approves the automation `key` of this view's plugin on this computer, as the panel showed it
+ * (`hash`: its `AutomationState.hash` then), from an event handler: the person's press within about
+ * a second, one act per press. The shell sends `automation.approve` itself, with the view's own
+ * workspace and plugin. Resolves with `{ state }`. Rejects with a `CallError`: `invalid`,
+ * `no-gesture`, `no-workspace`, `changed-since-shown` (read the state again and show it),
+ * `disposed`, or the core's code and words. See {@link View.approveAutomation}.
+ */
+export function approveAutomation(key: string, hash: string): Promise<AutomationApproved> {
+  return view().approveAutomation(key, hash);
+}
+
+/**
+ * Approves the automation as {@link approveAutomation} does, then starts a run unless one is going:
+ * resolves with `{ state, started }`. The same press rule and rejections. See {@link View.runAutomation}.
+ */
+export function runAutomation(key: string, hash: string): Promise<AutomationRun> {
+  return view().runAutomation(key, hash);
+}
+
+/**
+ * Turns the automation `key` off on this computer, from an event handler (the same press rule): its
+ * approval goes, the automation stays in the file. See {@link View.revokeAutomation}.
+ */
+export function revokeAutomation(key: string): Promise<void> {
+  return view().revokeAutomation(key);
+}
 
 /**
  * Runs `fn(context)` each time the shell sends the slot's context again: a tab's address moved

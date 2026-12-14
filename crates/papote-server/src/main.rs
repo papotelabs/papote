@@ -262,6 +262,9 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     boot.ready(port)?;
     // In the background: a slow or unreachable source never holds up the start.
     app.start_source_checks().await;
+    // The automations' scheduler begins now that the server has started and the workspaces'
+    // plugins are read: runs a closed Papote left open are failed, then what came due runs.
+    drop(app.start_automations()); // runs for the process's life
     // Also in the background: programs missing or unfit are looked for again, and the recorded
     // ones' versions read again (wiki: Plugin sandbox › Grants and recorded paths).
     {

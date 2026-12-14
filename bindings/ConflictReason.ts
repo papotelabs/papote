@@ -4,4 +4,4 @@
  * Why an action does not fit the conversation's state. Only the cases the shell acts on have
  * one; any other conflict has no `data`.
  */
-export type ConflictReason = "ended";
+export type ConflictReason = "ended" | "changed-since-shown";

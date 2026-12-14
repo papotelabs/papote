@@ -158,6 +158,9 @@ impl Engine {
                 _ => running.push(conv.id.clone()),
             }
         }
+        // An automation's run going there is a turn in progress too, in a conversation no
+        // listing shows.
+        running.extend(self.unattended_going_in(slug));
         if !running.is_empty() {
             return Err(EngineError::WorkspaceRunning {
                 workspace: slug.clone(),

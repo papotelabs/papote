@@ -293,6 +293,13 @@ impl Engine {
         missing: Vec<String>,
     ) -> Result<PluginEnded, EngineError> {
         let (run, id, plugin, tool) = (call.run, call.id, call.plugin, call.tool);
+        // What would wait on the person's card (a host to open, a terminal, a run) is refused
+        // in an unattended run.
+        let held = round.held.is_some() || round.gated.0.is_some() || round.gated.1.is_some();
+        if held && run.turn.unattended {
+            let refused = self.refuse_unattended(run, &format!("{plugin}.{tool}"));
+            return Ok(PluginEnded::failed(refused));
+        }
         if let Some(hold) = round.held {
             let card = self.origin_card(run, id, plugin, tool, hold);
             return Ok(PluginEnded::held_on(card));

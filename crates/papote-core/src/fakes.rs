@@ -115,6 +115,11 @@ impl Tables {
         !self.deleted.contains_key(id)
     }
 
+    /// In the listings: not pending deletion, and no automation's hidden run.
+    fn listed(&self, conv: &Conversation) -> bool {
+        self.shown(&conv.id) && conv.automation.is_none()
+    }
+
     /// Sets the header's message count from the messages held, as the SQLite store does.
     fn count_messages(&mut self, id: &ConversationId) {
         let held = self
@@ -192,7 +197,7 @@ impl Store for MemoryStore {
         let t = lock(&self.tables);
         Ok(t.conversations
             .values()
-            .filter(|c| c.workspace.as_ref() == Some(slug) && t.shown(&c.id))
+            .filter(|c| c.workspace.as_ref() == Some(slug) && t.listed(c))
             .cloned()
             .collect())
     }
@@ -200,7 +205,7 @@ impl Store for MemoryStore {
         let t = lock(&self.tables);
         Ok(t.conversations
             .values()
-            .filter(|c| t.shown(&c.id))
+            .filter(|c| t.listed(c))
             .cloned()
             .collect())
     }

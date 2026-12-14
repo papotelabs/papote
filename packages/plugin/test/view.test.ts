@@ -266,7 +266,7 @@ describe("the component list", () => {
     type Events<T extends Tag> = (typeof COMPONENTS)[T]["events"][number];
     expectTypeOf<{ [T in Tag]: Listed<T> }>().toEqualTypeOf<{ [T in Tag]: keyof ComponentProps[T] }>();
     expectTypeOf<{ [T in Tag]: Events<T> }>().toEqualTypeOf<{ [T in Tag]: keyof ComponentEvents[T] }>();
-    expect(Object.keys(COMPONENTS)).toHaveLength(99);
+    expect(Object.keys(COMPONENTS)).toHaveLength(100);
   });
 
   it("has ui-browser: page, label and quality in; live and error out; no pixels either way", () => {
@@ -306,8 +306,8 @@ describe("the component list", () => {
     expect([field.tag, dialog.tag]).toEqual(["ui-path-field", "ui-file-dialog"]);
   });
 
-  it("has the Markdown document: text, the path its links resolve against, wikiLinks, scrollTo, and the link and scroll events", () => {
-    expect(COMPONENTS["ui-markdown"]).toEqual({ props: ["text", "path", "wikiLinks", "scrollTo"], events: ["link", "scroll"], children: false });
+  it("has the Markdown document: text, the path its links resolve against, wikiLinks, httpLinks, scrollTo, and the link and scroll events", () => {
+    expect(COMPONENTS["ui-markdown"]).toEqual({ props: ["text", "path", "wikiLinks", "httpLinks", "scrollTo"], events: ["link", "scroll"], children: false });
     expect(MAX_MARKDOWN_TEXT).toBe(524_288);
     const v = createView(fakePort().port);
     const doc = v.el("ui-markdown", { text: "# Read me\n\nSee [setup](docs/setup.md).", path: "README.md" }, [], {

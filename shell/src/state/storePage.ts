@@ -28,6 +28,24 @@ export function failureOf(code: number | null): DetailsFailure {
  * password. Anything else is null, and the page shows the text without a link.
  */
 export function safeHttpsUrl(text: string | null | undefined): string | null {
+  return safeUrl(text, false);
+}
+
+/**
+ * As {@link safeHttpsUrl}, with `http:` allowed too: for a link, never an image, of a document
+ * whose view asked for it (`ui-markdown`'s `httpLinks`; wiki: Automated notes, "Links in a note").
+ * The same checks: parsed, at most 2,048 characters, a host, no user or password.
+ */
+export function safeWebUrl(text: string | null | undefined): string | null {
+  return safeUrl(text, true);
+}
+
+/** Whether `href`, an address one of the two checks above gave, is not encrypted (`http:`). */
+export function notEncrypted(href: string): boolean {
+  return href.startsWith("http:");
+}
+
+function safeUrl(text: string | null | undefined, http: boolean): string | null {
   if (typeof text !== "string" || text.length > 2048) return null;
   let url: URL;
   try {
@@ -35,7 +53,8 @@ export function safeHttpsUrl(text: string | null | undefined): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.hostname === "") return null;
+  if (url.protocol !== "https:" && !(http && url.protocol === "http:")) return null;
+  if (url.username !== "" || url.password !== "" || url.hostname === "") return null;
   return url.href;
 }
 

@@ -32,7 +32,9 @@ impl Engine {
     /// The turn waits on `card`: `needs-you`, titled with the conversation, the card's text as
     /// its body.
     pub(super) async fn tell_needs_you(&self, conv: &Conversation, card: &Card) {
-        let mut new = about(conv, NotificationKind::NeedsYou);
+        let Some(mut new) = about(conv, NotificationKind::NeedsYou) else {
+            return;
+        };
         new.card = Some(card.id.clone());
         new.body = clip(&card.fallback, BODY_MAX, true);
         self.tell(new).await;
@@ -46,7 +48,9 @@ impl Engine {
         history: &[Message],
         turn: &RunId,
     ) {
-        let mut new = about(conv, NotificationKind::TurnFinished);
+        let Some(mut new) = about(conv, NotificationKind::TurnFinished) else {
+            return;
+        };
         new.body = last_answer(history, turn).and_then(|t| clip(t, BODY_MAX, true));
         self.tell(new).await;
     }
@@ -56,7 +60,9 @@ impl Engine {
         let CardBody::Notification(data) = &card.body else {
             return;
         };
-        let mut new = about(conv, NotificationKind::Notify);
+        let Some(mut new) = about(conv, NotificationKind::Notify) else {
+            return;
+        };
         new.title = data.title.clone();
         new.body = data.body.clone();
         new.action = data.action.clone();
@@ -80,14 +86,18 @@ impl Engine {
     }
 }
 
-/// A notification of `kind` about `conv`, titled with it.
-fn about(conv: &Conversation, kind: NotificationKind) -> NewNotification {
+/// A notification of `kind` about `conv`, titled with it. None about an automation's hidden
+/// run: the bell tells the person of nothing they cannot see in a list.
+fn about(conv: &Conversation, kind: NotificationKind) -> Option<NewNotification> {
+    if conv.automation.is_some() {
+        return None;
+    }
     let title = clip(&conv.title, TITLE_MAX, true).unwrap_or_else(|| UNTITLED.to_owned());
-    NewNotification {
+    Some(NewNotification {
         workspace: conv.workspace.clone(),
         conversation: Some(conv.id.clone()),
         ..NewNotification::new(kind, title)
-    }
+    })
 }
 
 /// The text of the last answer of `turn` that has any.

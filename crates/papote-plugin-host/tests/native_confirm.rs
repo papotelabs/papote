@@ -142,6 +142,7 @@ fn confirmed() -> ConfirmAskAnswer {
         choice: None,
         options: None,
         reason: None,
+        unattended: false,
     }
 }
 

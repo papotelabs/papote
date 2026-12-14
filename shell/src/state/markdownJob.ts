@@ -8,8 +8,8 @@ import { MAX_DOCUMENT, MAX_MARKDOWN, documentMarkdown, messageMarkdown, renderab
 export type MarkdownJob =
   /** A plugin's store page (`about`, `releaseNotes`): renderableMarkdown. */
   | { kind: "store"; text: string; aboutImages: readonly string[] }
-  /** A document a view shows (`ui-markdown`): documentMarkdown. `path`: its own path in the workspace, for its images. */
-  | { kind: "document"; text: string; headingOffset: number; wikiLinks: boolean; path?: string }
+  /** A document a view shows (`ui-markdown`): documentMarkdown. `path`: its own path in the workspace, for its images. `httpLinks`: `http:` links open too. */
+  | { kind: "document"; text: string; headingOffset: number; wikiLinks: boolean; path?: string; httpLinks?: boolean }
   /** An agent's reply: messageMarkdown. */
   | { kind: "message"; text: string };
 
@@ -19,7 +19,7 @@ export function parseJob(job: MarkdownJob): MdBlock[] {
     case "store":
       return renderableMarkdown(job.text, job.aboutImages);
     case "document":
-      return documentMarkdown(job.text, job.headingOffset, job.wikiLinks, job.path);
+      return documentMarkdown(job.text, job.headingOffset, job.wikiLinks, job.path, job.httpLinks === true);
     case "message":
       return messageMarkdown(job.text);
   }

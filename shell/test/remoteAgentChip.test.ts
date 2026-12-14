@@ -1,0 +1,190 @@
+// @vitest-environment jsdom
+// `ui-agent-chip` drawn (ui/plugins/RemoteAgentChip.tsx; wiki: Automated notes › The panel): the
+// shell's own chip under the field's label, its panel with Agent, Provider, Model and Effort but no
+// Approval entry and no cache note; a choice shown at once and sent as `change { value }`; a value
+// that does not read refused with `bad-prop`.
+
+import type { AgentDefaultView } from "@bindings/AgentDefaultView";
+import type { ChoiceOptions } from "@bindings/ChoiceOptions";
+import type { ModelOption } from "@bindings/ModelOption";
+import { createComponent } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { RuntimeDeps } from "../src/plugins/runtime";
+import { FakeWorker } from "./fakes";
+
+const worker = new FakeWorker();
+
+type Handler = (params: Record<string, unknown>) => unknown;
+const handlers = vi.hoisted(() => new Map<string, Handler>());
+const request = vi.hoisted(() => vi.fn((method: string, params: Record<string, unknown>) => {
+  const h = handlers.get(method);
+  return h ? Promise.resolve().then(() => h(params)) : Promise.reject(new Error(`no ${method}`));
+}));
+vi.mock("../src/state/client", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/state/client")>();
+  Object.assign(real.connection, { request });
+  return real;
+});
+
+vi.mock("../src/state/plugins", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/state/plugins")>()),
+  viewDeps: (): RuntimeDeps => ({
+    load: () => Promise.resolve("// view"),
+    spawn: () => worker,
+    call: () => Promise.resolve(null),
+    setTimer: () => 1,
+    clearTimer: () => undefined,
+    later: () => undefined,
+  }),
+  listenToViewEvents: () => () => undefined,
+  reloadsOf: () => 0,
+  usePlugins: () => () => ({ status: "ready", error: null, errorCode: null, data: undefined }),
+  forgetViews: () => undefined,
+}));
+
+const { RemoteView } = await import("../src/ui/plugins/RemoteView");
+const { setChoices } = await import("../src/state/choices");
+
+const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true });
+const AGENTS = [{ name: "assistant", label: "Assistant" }, { name: "wiki.writer", label: "Wiki writer" }];
+const OPTIONS: ChoiceOptions = {
+  agents: AGENTS,
+  providers: [
+    { id: "anthropic", label: "Anthropic", kind: "api", reason: null, defaultModel: "sonnet", models: [model("sonnet", "Sonnet 5.5"), model("haiku", "Haiku 4.5"), model("balanced", "Balanced")] },
+    { id: "ollama", label: "Ollama", kind: "api", reason: null, defaultModel: "qwen", models: [model("qwen", "Qwen")] },
+  ],
+};
+const row = (name: string, id: string, effort: AgentDefaultView["resolved"]["effort"]): AgentDefaultView => ({
+  name, label: name, default: null, resolved: { provider: "anthropic", model: id, effort }, defaultUnavailable: false,
+});
+
+beforeAll(() => {
+  vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } unobserve(): void { /* none */ } disconnect(): void { /* none */ } });
+  vi.stubGlobal("IntersectionObserver", class { observe(): void { /* none */ } unobserve(): void { /* none */ } disconnect(): void { /* none */ } });
+});
+
+let dispose: (() => void) | undefined;
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  document.body.innerHTML = "";
+  handlers.clear();
+  request.mockClear();
+});
+
+const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+function q(host: ParentNode, sel: string): HTMLElement {
+  const el = host.querySelector(sel);
+  if (!(el instanceof HTMLElement)) throw new Error(`missing ${sel}`);
+  return el;
+}
+
+/** The `change` events the shell posted the view, oldest first. */
+const changes = () => worker.posted.flatMap((m) => {
+  const e = m as { t?: string; node?: string; name?: string; payload?: unknown };
+  return e.t === "event" && e.name === "change" ? [{ node: e.node, payload: e.payload }] : [];
+});
+
+/** A view in workspace `dev` holding one `ui-agent-chip` with `value`, listening to `change`. */
+async function mount(value: unknown): Promise<HTMLElement> {
+  setChoices({ status: "ready", error: null, options: OPTIONS });
+  handlers.set("settings.agents", () => ({ agents: [row("assistant", "haiku", "high"), row("wiki.writer", "sonnet", null)] }));
+  handlers.set("conversation.choices", () => ({ ...OPTIONS, agents: AGENTS }));
+  const host = document.createElement("div");
+  document.body.append(host);
+  dispose = render(() => createComponent(RemoteView, {
+    workspace: "dev", plugin: "dashboard", pluginName: "Dashboard", path: "views/tab.js", viewId: "tab", slot: "shell.tab", context: {},
+  }), host);
+  await flush();
+  worker.emit({ t: "mutations", records: [
+    { op: "insert", parent: "~", index: 0, node: { id: "chip", kind: "element", tag: "ui-agent-chip", props: { label: "Agent", value }, events: ["change"], children: [] } },
+  ] });
+  await flush();
+  worker.posted = [];
+  return host;
+}
+
+/** Opens the chip's panel and answers it (the popover is drawn in the window's layer, not in the view). */
+async function openPanel(host: HTMLElement): Promise<HTMLElement> {
+  q(host, '[data-action="agent-chip"]').click();
+  await flush();
+  return q(document, '[data-overlay="popover"]');
+}
+
+describe("ui-agent-chip", () => {
+  it("draws the shell's chip under the field's label, the absent options as the agent's default", async () => {
+    const host = await mount({ agent: "assistant" });
+    const field = q(host, ".ui-agent-chip");
+    expect(field.getAttribute("role")).toBe("group");
+    expect(document.getElementById(field.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("Agent");
+    expect(q(field, '[data-chip="agent"]').textContent).toBe("Assistant");
+    expect(q(field, '[data-chip="model"]').textContent).toBe("Haiku 4.5");
+    expect(q(field, '[data-chip="effort"]').textContent).toBe("high");
+    expect(request).toHaveBeenCalledWith("settings.agents", { workspace: "dev" });
+    expect(request).toHaveBeenCalledWith("conversation.choices", { workspace: "dev" });
+  });
+
+  it("has Agent, Provider, Model and Effort in its panel, and no Approval entry, Tools entry or cache note", async () => {
+    // An approval level a view sends is not read: the chip and its panel never show one.
+    const host = await mount({ agent: "assistant", approvalMode: "never" });
+    expect(host.querySelector('[data-chip="approval"]')).toBeNull();
+    const panel = await openPanel(host);
+    for (const section of ["agent", "provider", "model", "effort"]) expect(panel.querySelector(`[data-pp="${section}"]`)).not.toBeNull();
+    expect(panel.querySelector('[data-pp="approval"]')).toBeNull();
+    expect(panel.querySelector('[data-pp-choices="approval"]')).toBeNull();
+    expect(panel.querySelector('[data-pp="cache-note"]')).toBeNull();
+    expect(panel.textContent).not.toContain("Approval");
+    expect(panel.textContent).not.toContain("Tools");
+    expect([...panel.querySelectorAll('[data-pp-choices="agent"] [role="option"]')].map((o) => o.getAttribute("data-value"))).toEqual(["assistant", "wiki.writer"]);
+    expect([...panel.querySelectorAll('[data-pp-choices="model"] [role="option"]')].map((o) => o.getAttribute("data-value"))).toEqual(["sonnet", "haiku", "balanced"]);
+  });
+
+  it("shows a choice at once and sends change with the whole value, the untouched options left out", async () => {
+    const host = await mount({ agent: "assistant" });
+    const panel = await openPanel(host);
+    q(panel, '[data-pp-choices="model"] [data-value="balanced"]').click();
+    await flush();
+    expect(changes()).toEqual([{ node: "chip", payload: { value: { agent: "assistant", provider: "anthropic", model: "balanced" } } }]);
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Balanced");
+    q(panel, '[data-pp-choices="effort"] [data-value="low"]').click();
+    await flush();
+    expect(changes().at(-1)).toEqual({ node: "chip", payload: { value: { agent: "assistant", provider: "anthropic", model: "balanced", effort: "low" } } });
+    expect(q(host, '[data-chip="effort"]').textContent).toBe("low");
+    q(panel, '[data-pp-choices="agent"] [data-value="wiki.writer"]').click();
+    await flush();
+    expect(changes().at(-1)).toEqual({ node: "chip", payload: { value: { agent: "wiki.writer", provider: "anthropic", model: "balanced", effort: "low" } } });
+    expect(q(host, '[data-chip="agent"]').textContent).toBe("Wiki writer");
+    q(panel, '[data-pp-choices="provider"] [data-value="ollama"]').click();
+    await flush();
+    expect(changes().at(-1)).toEqual({ node: "chip", payload: { value: { agent: "wiki.writer", provider: "ollama", model: "qwen", effort: "low" } } });
+  });
+
+  it("follows the value the view sets back", async () => {
+    const host = await mount({ agent: "assistant" });
+    worker.emit({ t: "mutations", records: [{ op: "prop", id: "chip", name: "value", value: { agent: "wiki.writer", provider: "ollama", model: "qwen", effort: "max" } }] });
+    await flush();
+    expect(q(host, '[data-chip="agent"]').textContent).toBe("Wiki writer");
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Qwen");
+    expect(q(host, '[data-chip="effort"]').textContent).toBe("max");
+  });
+
+  it("refuses a value that does not read, shows the Assistant, and still sends a clean value on a choice", async () => {
+    for (const bad of [{ agent: "" }, { agent: "assistant", effort: "extreme" }, { agent: "assistant", provider: 7 }, "assistant", null]) {
+      dispose?.();
+      document.body.innerHTML = "";
+      const host = await mount({ agent: "assistant" });
+      worker.emit({ t: "mutations", records: [{ op: "prop", id: "chip", name: "value", value: bad }] });
+      await flush();
+      expect(worker.posted).toContainEqual(expect.objectContaining({ t: "error", code: "bad-prop", node: "chip" }));
+      expect(q(host, '[data-chip="agent"]').textContent).toBe("Assistant");
+      expect(q(host, '[data-chip="model"]').textContent).toBe("Haiku 4.5");
+    }
+    const host = await mount({ agent: 3, model: { toString: "x" } });
+    const panel = await openPanel(host);
+    q(panel, '[data-pp-choices="model"] [data-value="sonnet"]').click();
+    await flush();
+    expect(changes()).toEqual([{ node: "chip", payload: { value: { agent: "assistant", provider: "anthropic", model: "sonnet" } } }]);
+  });
+});

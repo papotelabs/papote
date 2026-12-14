@@ -7,6 +7,11 @@ import { catalogue } from "./catalog";
 
 const EN = {
   "untitled": "Untitled conversation",
+  /** A `conversation:` link's chip with no label of its own (ui/links/LinkChip.tsx). */
+  "link.chip": "Conversation",
+  /** The banner of a hidden automated run, opened read only (ui/dock/AutomatedRun.tsx). */
+  "run.banner": "Automated run of the note {note} on {plugin}, {date}",
+  "run.label": "Automated run, read only",
   /** The agent's name when the conversation's agent is not known. */
   "agent.fallback": "the Assistant",
   "card.askedBy": "asked by {agent}",

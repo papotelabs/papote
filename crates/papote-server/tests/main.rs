@@ -18,6 +18,7 @@ mod agents_ws;
 mod attachments_ws;
 mod auto_title_ws;
 mod auto_update_ws;
+mod automation_ws;
 mod builtin_source_ws;
 mod choose_ws;
 mod command_process;

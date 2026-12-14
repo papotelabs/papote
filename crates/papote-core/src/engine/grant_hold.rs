@@ -96,6 +96,12 @@ impl Engine {
                 });
                 None
             }
+            // Nobody answers an unattended run's card: refused, with none raised.
+            State::Ask if run.turn.unattended => {
+                let refused = self.refuse_unattended(run, &format!("{plugin}.{tool}"));
+                question.answer(GrantAnswer::Refused(refused));
+                None
+            }
             State::Ask => self.hold_on_card(run, call, plugin, tool, question).await,
         }
     }

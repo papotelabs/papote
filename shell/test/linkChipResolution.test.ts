@@ -50,6 +50,17 @@ describe("useLinkResolution", () => {
     });
   });
 
+  it("asks no owner for the shell's own links, show: and conversation:", async () => {
+    const { calls, cache } = setup();
+    await createRoot(async (dispose) => {
+      inScope(() => "dev", () => { useLinkResolution(() => ["conversation:c_1", "show:/w/dev#bell", "file:a.md", "conversation:c_1#m_2"], cache); });
+      await tick();
+      expect(calls).toEqual([{ workspace: "dev", links: ["file:a.md"] }]);
+      expect(cache.get("dev", "conversation:c_1")).toBeUndefined();
+      dispose();
+    });
+  });
+
   it("asks nothing outside a workspace, then asks once there is one", async () => {
     const { calls, cache } = setup();
     await createRoot(async (dispose) => {

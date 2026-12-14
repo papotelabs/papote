@@ -76,4 +76,10 @@ parent?: TurnParent,
  * until the turn ends, so a handoff never widens the caller's tools. Saved with the turn,
  * so the bound holds across a wait on a card and a restart. Absent: never handed over.
  */
-handedFrom?: Array<string>, };
+handedFrom?: Array<string>, 
+/**
+ * Set on the turn of an automation's run: nobody is there to answer. It never waits on a
+ * card: what the approval level would ask about is refused, and a cap or a failure ends
+ * it (wiki: Automated notes › Unattended runs). Absent: a turn of the person's message.
+ */
+unattended?: boolean, };

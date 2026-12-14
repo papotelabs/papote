@@ -90,6 +90,10 @@ pub enum ConfirmRefusal {
     /// The core could not ask (no engine listens, the server stopping) (`-32001`).
     #[error("{0}")]
     Unavailable(String),
+    /// The tool call is an unattended run's: nobody is there to answer (`-32001`). The plugin
+    /// decides what its tool then does.
+    #[error("nobody can answer in an unattended run")]
+    Unattended,
 }
 
 impl ConfirmRefusal {
@@ -346,6 +350,10 @@ pub struct ConfirmAskAnswer {
     /// [`STOPPED`] when nobody answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Nobody could be asked: the call is an unattended run's. Never on the wire: the host
+    /// refuses the request instead of answering it ([`ConfirmRefusal::Unattended`]).
+    #[serde(skip)]
+    pub unattended: bool,
 }
 
 impl ConfirmAskAnswer {
@@ -356,6 +364,15 @@ impl ConfirmAskAnswer {
             choice: None,
             options: None,
             reason: Some(reason.to_owned()),
+            unattended: false,
+        }
+    }
+
+    /// Not asked: the plugin serves an unattended run, where nobody can answer.
+    pub fn unattended() -> Self {
+        Self {
+            unattended: true,
+            ..Self::declined(crate::automation::unattended::NOBODY_ANSWERS)
         }
     }
 
@@ -367,12 +384,14 @@ impl ConfirmAskAnswer {
                 choice: outcome.pick.clone(),
                 options,
                 reason: None,
+                unattended: false,
             },
             ConfirmDecision::Declined => Self {
                 decision: ConfirmAskDecision::Declined,
                 choice: None,
                 options: None,
                 reason: outcome.reason.clone(),
+                unattended: false,
             },
         }
     }

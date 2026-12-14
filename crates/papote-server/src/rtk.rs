@@ -61,6 +61,20 @@ impl RtkCompactor {
         }
     }
 
+    /// This compactor as the core's, its version checked now in the background when there is
+    /// a runtime (else on the first compaction), so a missing or wrong `rtk` is logged at start.
+    pub(crate) fn checked_at_start(self) -> std::sync::Arc<Self> {
+        let rtk = std::sync::Arc::new(self);
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let checked = rtk.clone();
+            runtime.spawn(async move {
+                // A failure is logged by the check and kept for every later compaction.
+                let _ = checked.check().await;
+            });
+        }
+        rtk
+    }
+
     /// Whether `rtk` is there at the expected version. Checked on the first call only, which
     /// logs a failure; every later call answers the same. The server calls it at start.
     pub async fn check(&self) -> Result<(), CompactError> {

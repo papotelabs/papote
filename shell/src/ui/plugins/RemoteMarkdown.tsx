@@ -4,6 +4,7 @@
 // scrolled to goes as `scroll` to a view that listens, and its `scrollTo` prop goes back there.
 // With `wikiLinks`, `[[target]]` links are chips resolved through `shell.link`, a target with no
 // scheme through the first scheme the view's plugin owns; one followed is reported as `link { href }`.
+// With `httpLinks`, `http:` links open outside Papote as `https:` ones do (never images).
 
 import type { MarkdownLinkPayload, MarkdownScroll } from "@papote/plugin";
 import { MAX_PATH_PROP } from "../../plugins/components";
@@ -29,6 +30,7 @@ export const RemoteMarkdown: Part = (props) => {
       path={documentPath(props.node.props.path)}
       headingOffset={props.ctx.headingOffset}
       wikiLinks={props.node.props.wikiLinks === true}
+      httpLinks={props.node.props.httpLinks === true}
       linkScheme={pluginScheme(scope.plugins(), props.ctx.plugin)}
       scrollTo={markdownScrollToOf(props.node.props.scrollTo)}
       onPlace={props.ctx.rt.tree.listens(props.node.id, "scroll")

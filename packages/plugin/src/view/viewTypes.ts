@@ -1,6 +1,7 @@
 // The types of a view's side of the contract (`View` and what it takes), apart from their
 // implementation in view.ts, which re-exports them.
 
+import type { AutomationApproved, AutomationRun } from "../automation.js";
 import type { ComponentEvents, NodeProps, Tag } from "../components.js";
 import type { CommandTag, WidgetCommands } from "../diff.js";
 import type { Tone } from "../contract.js";
@@ -276,6 +277,28 @@ export interface View {
    * limit: 200 keys, 256 KiB in all), -32001 (the plugin is no longer added to the workspace).
    */
   readonly state: ViewStateStore;
+  /**
+   * Approves the automation `key` of the view's plugin on this computer, as the panel showed it:
+   * `hash` is its `AutomationState.hash` then. Call it from an event handler: as
+   * {@link View.openExternal}, the shell honours it only within about a second of the person's
+   * press in this view, one act per press, and sends `automation.approve` itself with the view's
+   * own workspace and plugin. Resolves with the state now. Rejects with a {@link CallError}:
+   * `invalid` (checked before anything is sent), `no-gesture`, `no-workspace`,
+   * `changed-since-shown` (the automation is no longer the one shown: read its state again),
+   * `disposed`, or the core's own code and words (-32001: no automation of that key).
+   */
+  approveAutomation(key: string, hash: string): Promise<AutomationApproved>;
+  /**
+   * Approves the automation as {@link View.approveAutomation} does, then starts a run unless one is
+   * going (`started: false`): `automation.runNow`. The same press rule and the same rejections.
+   */
+  runAutomation(key: string, hash: string): Promise<AutomationRun>;
+  /**
+   * Turns the automation off on this computer (`automation.revoke`): its approval is removed, the
+   * automation stays in the file. The same press rule; rejects as {@link View.approveAutomation},
+   * but never with `changed-since-shown`.
+   */
+  revokeAutomation(key: string): Promise<void>;
   /** Runs `fn` when the view goes away; the worker is stopped a second later. */
   onDispose(fn: () => unknown): void;
   /** Gives up: the shell stops the view and shows `message` with Reload. */

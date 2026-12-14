@@ -1,0 +1,210 @@
+// What this computer alone knows of the page's automated notes (wiki: Automated notes › Where the
+// output is kept, › On which computer it runs): the core's state of each (approved here, running,
+// last run, next due) and the last output kept here. None of it is in `dashboards.json`.
+//
+// The states are asked once for the page (`automation.state`), when the first automated note is
+// drawn, then follow the backend's `automation` events, merged by key. The outputs are asked for the
+// notes drawn, several in one `outputs.read` (asked again for what it puts off in `later`), and
+// again after an `output` event. A panel watches its own id and draws again when told.
+
+import { approveAutomation, call, isObject, revokeAutomation, type AutomationState } from "@papote/plugin/view";
+import { asState, type Known } from "./automation.ts";
+
+/** A note's last output here; `unreadable`: its file cannot be read. */
+export type Output = { text: string } | { unreadable: true };
+
+function reasonOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function asOutput(v: unknown): Output | null {
+  if (v === undefined) return null;
+  return isObject(v) && typeof v.text === "string" ? { text: v.text } : { unreadable: true };
+}
+
+export class Local {
+  private readonly states = new Map<string, AutomationState>();
+  private readonly refusals = new Map<string, { reason: string; message: string }>();
+  private readonly outputs = new Map<string, Output | null>();
+  /** The keys this page saw approved here. */
+  private readonly approved = new Set<string>();
+  private readonly watchers = new Map<string, Set<() => void>>();
+  private readonly queue = new Set<string>();
+  private flushing = false;
+  private asked = false;
+  private ready = false;
+  private unavailable: string | null = null;
+
+  /** Follows what is known of panel `id`: `changed` runs after each change. Answers how to stop. */
+  watch(id: string, changed: () => void): () => void {
+    const set = this.watchers.get(id) ?? new Set();
+    this.watchers.set(id, set);
+    set.add(changed);
+    void this.ask();
+    if (!this.outputs.has(id)) this.enqueue(id);
+    return () => {
+      set.delete(changed);
+      if (set.size === 0) this.watchers.delete(id);
+    };
+  }
+
+  known(id: string): Known {
+    return { ready: this.ready, state: this.states.get(id), refused: this.refusals.get(id), unavailable: this.unavailable, wasApproved: this.approved.has(id) };
+  }
+
+  /** The last output of `id` here: `undefined` while asked, `null` when there is none. */
+  output(id: string): Output | null | undefined {
+    return this.outputs.get(id);
+  }
+
+  private notify(ids: Iterable<string>): void {
+    for (const id of ids) for (const changed of [...(this.watchers.get(id) ?? [])]) changed();
+  }
+
+  /** Asks the states, once for the page. */
+  private async ask(): Promise<void> {
+    if (this.asked) return;
+    this.asked = true;
+    try {
+      this.merge(await call("automation.state"), true);
+    } catch (e) {
+      this.unavailable = reasonOf(e);
+    }
+    this.ready = true;
+    this.notify([...this.watchers.keys()]);
+  }
+
+  /** The tab is shown again: asks once more when the core took nothing the last time (the grant may have come). */
+  again(): void {
+    if (!this.asked || !this.ready || this.unavailable === null) return;
+    this.asked = false;
+    void this.ask();
+  }
+
+  /**
+   * Takes `{ states, refused?, unavailable? }`: an `automation` event (some keys' states) or
+   * `automation.state`'s answer (`whole`: every key the core holds). Each state replaces the one
+   * kept for its key; the rest stay.
+   */
+  merge(data: unknown, whole = false): void {
+    if (!isObject(data)) return;
+    const was = this.unavailable;
+    this.unavailable = typeof data.unavailable === "string" ? data.unavailable : null;
+    const touched = new Set<string>();
+    if (whole || Array.isArray(data.refused)) {
+      for (const key of this.refusals.keys()) touched.add(key);
+      this.refusals.clear();
+    }
+    for (const r of Array.isArray(data.refused) ? data.refused : []) {
+      if (!isObject(r) || typeof r.key !== "string") continue;
+      this.refusals.set(r.key, { reason: typeof r.reason === "string" ? r.reason : "", message: typeof r.message === "string" ? r.message : "" });
+      // An entry the core refused is one it holds no state of.
+      this.states.delete(r.key);
+      touched.add(r.key);
+    }
+    for (const v of Array.isArray(data.states) ? data.states : []) this.put(v, touched);
+    this.notify(was === this.unavailable ? touched : this.watchers.keys());
+  }
+
+  /** Keeps one state, checked (an act's answer); tells its panel unless `touched` collects the keys to tell. */
+  put(value: unknown, touched?: Set<string>): void {
+    const state = asState(value);
+    if (!state) return;
+    this.states.set(state.key, state);
+    this.refusals.delete(state.key);
+    if (state.approved) this.approved.add(state.key);
+    if (touched) touched.add(state.key);
+    else this.notify([state.key]);
+  }
+
+  /** Reads the state of `key` again (its hash now); `undefined` when the core holds none. */
+  async readOne(key: string): Promise<AutomationState | undefined> {
+    this.states.delete(key);
+    try {
+      this.merge(await call("automation.state", { keys: [key] }));
+    } catch (e) {
+      this.unavailable = reasonOf(e);
+    }
+    this.notify([key]);
+    return this.states.get(key);
+  }
+
+  /**
+   * After the form's save, still within the press that saved: reads the hash the core now holds for
+   * `key` and approves it on this computer (the press's one act). Answers whether it is approved:
+   * `false` when the press had passed or the shell refused (the panel then offers Run here), `null`
+   * when the core holds no such automation (the panel says why it cannot run).
+   */
+  async approveSaved(key: string): Promise<boolean | null> {
+    const state = await this.readOne(key);
+    if (!state) return null;
+    if (state.approved) return true;
+    try {
+      this.put((await approveAutomation(key, state.hash)).state);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Turn off on this computer (within the person's press); answers why not, or `null`. */
+  async revoke(key: string): Promise<string | null> {
+    try {
+      await revokeAutomation(key);
+    } catch (e) {
+      return reasonOf(e);
+    }
+    this.approved.delete(key);
+    // The core purges its runs here with the approval: read what is left.
+    await this.readOne(key);
+    return null;
+  }
+
+  /** The note is manual again, or gone: nothing of it is kept. */
+  forget(id: string): void {
+    this.states.delete(id);
+    this.refusals.delete(id);
+    this.outputs.delete(id);
+    this.approved.delete(id);
+  }
+
+  /** The backend wrote (or moved) the output of `id`: read again if a panel shows it. */
+  outputChanged(id: string): void {
+    if (this.watchers.has(id) || this.outputs.has(id)) this.enqueue(id);
+  }
+
+  private enqueue(id: string): void {
+    this.queue.add(id);
+    if (this.flushing) return;
+    this.flushing = true;
+    queueMicrotask(() => void this.flush());
+  }
+
+  /** Reads the outputs asked for, together; what the backend puts off (`later`) is asked again. */
+  private async flush(): Promise<void> {
+    while (this.queue.size > 0) {
+      let left = [...this.queue];
+      this.queue.clear();
+      while (left.length > 0) {
+        let answer: unknown;
+        try {
+          answer = await call("outputs.read", { panels: left });
+        } catch {
+          answer = null;
+        }
+        const found = isObject(answer) && isObject(answer.outputs) ? answer.outputs : null;
+        const put: unknown[] = found !== null && isObject(answer) && Array.isArray(answer.later) ? answer.later : [];
+        const asked = left;
+        const later = asked.filter((id) => put.includes(id));
+        // An answer that is none, or that puts everything off, is not asked again: said unreadable.
+        const stuck = found === null || later.length === asked.length;
+        left = stuck ? [] : later;
+        const read = asked.filter((id) => !left.includes(id));
+        const outputs = found ?? {};
+        for (const id of read) this.outputs.set(id, stuck ? { unreadable: true } : asOutput(Object.hasOwn(outputs, id) ? outputs[id] : undefined));
+        this.notify(read);
+      }
+    }
+    this.flushing = false;
+  }
+}

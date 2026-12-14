@@ -59,6 +59,10 @@ impl Engine {
     /// The error a call of `name` answers when `run` is not offered it: named, with the way to
     /// get it, when the tool exists here and can be requested; `unknown tool` otherwise.
     pub(super) async fn missing_tool(&self, run: &Run, name: &str) -> ToolStep {
+        // Withheld from an unattended run: said so, never offered for request.
+        if let Some(step) = self.withheld_step(run, name) {
+            return step;
+        }
         if NOT_REQUESTABLE.contains(&name) || !self.exists_here(run, name).await {
             return unknown(name);
         }

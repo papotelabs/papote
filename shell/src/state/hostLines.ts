@@ -1,6 +1,7 @@
 // What a plugin's `permissions.host` says on the add card, the Add confirmation and its store
-// page (wiki: Screenshot plugin, "6. Permissions: permissions.host"): one line per capability,
-// word for word from the wiki's table, and the large mark the core computed (`hostFlags`).
+// page (wiki: Screenshot plugin, "6. Permissions: permissions.host"; Automated notes, "The host
+// capability" for `automation`): one line per capability, word for word from the wiki, and the
+// large mark the core computed (`hostFlags`).
 // Pure, so it is tested without a page.
 
 import type { HostCapability } from "@bindings/HostCapability";
@@ -19,6 +20,7 @@ export const HOST_WORDS: Record<HostCapability, string> = {
   "terminal.person": "Acts as you in those terminals from its own views, at any time they are shown: opens shells as you, types into every session, yours and the agents', and reads them all",
   run: "Runs your project's commands on your computer as you: any program and any file you can reach, with your environment, and your network outside Papote's proxy",
   "run.person": "From the Runner tab, starts, stops and reads any run as you",
+  automation: "Has agents run on their own on your computer, on a schedule, with their tools, and pays for it from your providers",
   reveal: "Can show a folder in your file manager when you press a button",
 };
 

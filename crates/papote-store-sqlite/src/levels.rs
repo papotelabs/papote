@@ -245,7 +245,8 @@ mod tests {
         use papote_core::permission_items::{Item, Rule, SizeCondition};
         let mut conn = rusqlite::Connection::open_in_memory().unwrap();
         let migrations = crate::schema::MIGRATIONS;
-        let at = migrations.len() - 1;
+        // Step 27 is `migrations[26]`: stop right before it, whatever steps came after.
+        let at = 26;
         crate::schema::run_steps(&mut conn, &migrations[..at], 0).unwrap();
         let mut mine = level("mine");
         mine.rules.push(Rule {

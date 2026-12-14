@@ -72,6 +72,14 @@ pub enum HostCapability {
     /// holds it, never on the manifest's word.
     #[serde(rename = "run.person")]
     RunPerson,
+    /// The backend may send the core's `automation.*` requests (wiki: Automated notes › The
+    /// host capability and the server's methods): it lists automations the core's scheduler
+    /// then runs unattended, each a turn of an agent with that agent's tools, paid from the
+    /// person's providers. Large. It never approves one: whether an automation runs on this
+    /// computer is the person's press, sent by the shell itself. The host answers only when
+    /// the recorded grant holds it, read at each request.
+    #[serde(rename = "automation")]
+    Automation,
     /// A view may ask Papote to show a folder of this computer in the file manager
     /// (`plugin.reveal`, wiki: Plugin SDK › Show in Explorer). The server opens the manager on a
     /// **folder** (a file's own folder, never the file) the person can see, only when the server
@@ -82,7 +90,7 @@ pub enum HostCapability {
 
 impl HostCapability {
     /// Every capability, in the order the add card lists them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::CaptureWindow,
         Self::CaptureScreen,
         Self::ClipboardWrite,
@@ -93,6 +101,7 @@ impl HostCapability {
         Self::TerminalPerson,
         Self::Run,
         Self::RunPerson,
+        Self::Automation,
         Self::Reveal,
     ];
 
@@ -109,6 +118,7 @@ impl HostCapability {
             Self::TerminalPerson => "terminal.person",
             Self::Run => "run",
             Self::RunPerson => "run.person",
+            Self::Automation => "automation",
             Self::Reveal => "reveal",
         }
     }
@@ -125,6 +135,7 @@ impl HostCapability {
                 | Self::TerminalPerson
                 | Self::Run
                 | Self::RunPerson
+                | Self::Automation
         )
     }
 
@@ -163,6 +174,10 @@ impl HostCapability {
                  you can reach, with your environment, and your network outside Papote's proxy"
             }
             Self::RunPerson => "From the Runner tab, starts, stops and reads any run as you",
+            Self::Automation => {
+                "Has agents run on their own on your computer, on a schedule, with their tools, \
+                 and pays for it from your providers"
+            }
             Self::Reveal => "Can show a folder in your file manager when you press a button",
         }
     }
@@ -245,7 +260,7 @@ mod tests {
         assert_eq!(
             large,
             [
-                false, true, false, true, true, true, true, true, true, true, false
+                false, true, false, true, true, true, true, true, true, true, true, false
             ]
         );
         assert_eq!(
@@ -313,6 +328,19 @@ mod tests {
             serde_json::json!({ "capability": "run.person", "large": true })
         );
         assert_eq!(HostCapability::Run.as_str(), "run");
+    }
+
+    #[test]
+    fn automation_is_large_and_worded_as_the_automated_notes_page() {
+        assert_eq!(
+            HostCapability::Automation.label(),
+            "Has agents run on their own on your computer, on a schedule, with their tools, and \
+             pays for it from your providers"
+        );
+        assert_eq!(
+            serde_json::to_value(host_flags(&[HostCapability::Automation])).unwrap(),
+            serde_json::json!([{ "capability": "automation", "large": true }])
+        );
     }
 
     #[test]

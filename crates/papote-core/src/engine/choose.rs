@@ -80,6 +80,28 @@ impl Engine {
         choice: &ChoicePatch,
         own_working_folder: Option<bool>,
     ) -> Result<Conversation, EngineError> {
+        let (mut conv, ws) = self.resolved_conversation(slug, choice).await?;
+        if let (Some(slug), Some(ws)) = (slug, &ws) {
+            let wanted = own_working_folder.unwrap_or(ws.settings.own_working_folder_by_default);
+            conv.own_working_folder = wanted && self.has_working_folder_filler(slug).await?;
+        }
+        self.commit(ChangeSet {
+            conversations: vec![conv.clone()],
+            ..Default::default()
+        })
+        .await?;
+        self.publish_conversation(&conv);
+        Ok(conv)
+    }
+
+    /// A new conversation's header in `slug`, its agent, provider, model, effort and approval
+    /// level resolved as [`Engine::create_conversation`] says, not saved; with the workspace,
+    /// when it is in one.
+    pub(super) async fn resolved_conversation(
+        &self,
+        slug: Option<&WorkspaceSlug>,
+        choice: &ChoicePatch,
+    ) -> Result<(Conversation, Option<crate::conversation::Workspace>), EngineError> {
         let agent = choice.agent.as_deref().unwrap_or(ASSISTANT);
         if let Some(mode) = &choice.approval_mode {
             self.ensure_level(mode).await?;
@@ -106,17 +128,7 @@ impl Engine {
         )?;
         let mut conv = self.blank_conversation(slug);
         conv.set_choice(chosen);
-        if let (Some(slug), Some(ws)) = (slug, &ws) {
-            let wanted = own_working_folder.unwrap_or(ws.settings.own_working_folder_by_default);
-            conv.own_working_folder = wanted && self.has_working_folder_filler(slug).await?;
-        }
-        self.commit(ChangeSet {
-            conversations: vec![conv.clone()],
-            ..Default::default()
-        })
-        .await?;
-        self.publish_conversation(&conv);
-        Ok(conv)
+        Ok((conv, ws))
     }
 
     /// A new conversation's header, on the person's turn, with no title, choice or message.
@@ -147,6 +159,7 @@ impl Engine {
             own_working_folder: false,
             working_folder: None,
             proposed_by: None,
+            automation: None,
             created_at: now,
             updated_at: now,
         }
@@ -345,6 +358,10 @@ impl Engine {
             &Topic::Conversation(conv.id.clone()),
             ops(path!["conversation"]),
         );
+        // An automation's hidden run is in no list.
+        if conv.automation.is_some() {
+            return;
+        }
         let in_list = path!["conversations", conv.id.to_string()];
         self.ports
             .sink

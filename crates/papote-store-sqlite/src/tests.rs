@@ -46,6 +46,7 @@ pub(crate) fn records() -> ChangeSet {
         own_working_folder: false,
         working_folder: None,
         proposed_by: None,
+        automation: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(2),
     };
@@ -62,6 +63,7 @@ pub(crate) fn records() -> ChangeSet {
         ended_at: None,
         parent: None,
         handed_from: Vec::new(),
+        unattended: false,
     };
     let messages = (3..5)
         .map(|n| Message {
@@ -399,5 +401,38 @@ async fn a_row_that_no_longer_decodes_is_skipped_from_a_listing_not_failing_it()
         changes.conversations
     );
     assert_eq!(store.messages(&conv.id).await.unwrap(), changes.messages);
+    assert_eq!(store.deleted_conversations().await.unwrap(), []);
+}
+
+#[tokio::test]
+async fn an_automations_hidden_run_is_in_no_listing_and_read_by_its_id() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let changes = records();
+    let listed = changes.conversations[0].clone();
+    let mut hidden = listed.clone();
+    hidden.id = ConversationId::parse(&format!("c_{}", id(9))).unwrap();
+    // The store counts the messages it holds: none here.
+    hidden.message_count = 0;
+    hidden.automation = Some(papote_core::automation::AutomationTag {
+        plugin: papote_core::plugin::names::PluginId::parse("dashboard").unwrap(),
+        key: "p_1".into(),
+    });
+    store.commit(changes).await.unwrap();
+    store
+        .commit(ChangeSet {
+            conversations: vec![hidden.clone()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let slug = listed.workspace.clone().unwrap();
+    let only_listed = std::slice::from_ref(&listed);
+    assert_eq!(store.conversations(&slug).await.unwrap(), only_listed);
+    assert_eq!(store.all_conversations().await.unwrap(), only_listed);
+    // Read by its id, header and all, and gone for good once purged.
+    let read = store.conversation(&hidden.id).await.unwrap();
+    assert_eq!(read, Some(hidden.clone()));
+    store.purge_conversation(&hidden.id).await.unwrap();
+    assert_eq!(store.conversation(&hidden.id).await.unwrap(), None);
     assert_eq!(store.deleted_conversations().await.unwrap(), []);
 }

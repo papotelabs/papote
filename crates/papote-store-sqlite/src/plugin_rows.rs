@@ -14,8 +14,15 @@ use rusqlite::{Transaction, params};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-/// The tables keyed by workspace, plugin and key that a removed plugin's rows leave.
-const PER_PLUGIN: [&str; 2] = ["plugin_view_state", "plugin_local_settings"];
+/// The tables naming a workspace and a plugin that a removed plugin's rows leave. Its
+/// automations' approvals go too: added again, the plugin runs nothing until approved again.
+const PER_PLUGIN: [&str; 5] = [
+    "plugin_view_state",
+    "plugin_local_settings",
+    "automation_approvals",
+    "automation_runs",
+    "automation_schedule",
+];
 
 /// Deletes, in `tx`, the rows of `PER_PLUGIN` whose plugin is no longer added to `workspace`
 /// (the `workspace_plugins` rows `tx` just wrote).

@@ -54,6 +54,7 @@ impl Engine {
     /// queued or a turn is in progress; [`EngineError::Ended`] on `ended`; `Busy` while
     /// another action holds the conversation.
     pub async fn send_queued(&self, id: &ConversationId) -> Result<RunId, EngineError> {
+        self.refuse_hidden(id).await?;
         let _hold = self.hold(id)?;
         let conv = self.conversation(id).await?;
         match conv.state {
@@ -79,6 +80,7 @@ impl Engine {
             return Err(EngineError::Invalid("the message is empty".into()));
         }
         self.check_image_list(attachments)?;
+        self.refuse_hidden(id).await?;
         // A loop drives a turn: the message waits in it, and the loop is told.
         if may_queue && let Some(signals) = self.driving(id)? {
             let conv = self.conversation(id).await?;
@@ -174,6 +176,8 @@ impl Engine {
             ended_at: None,
             parent: None,
             handed_from: Vec::new(),
+            // A hidden conversation's one turn: the automation's run.
+            unattended: conv.automation.is_some(),
         };
         let read: Vec<Message> = queued.iter().map(|m| self.read_copy(m, &turn.id)).collect();
         let mut changes = super::queue::read_changes(queued, &read);

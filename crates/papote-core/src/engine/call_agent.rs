@@ -340,6 +340,7 @@ impl Engine {
                 outside_session: None,
             }),
             handed_from: Vec::new(),
+            unattended: run.turn.unattended,
         };
         let task = Message {
             id: MessageId::generate(self.ports.ids.as_ref()),

@@ -105,8 +105,8 @@ impl Inner {
     }
 
     /// What answers a runner's requests for `slot`, started on `grant`: its secrets,
-    /// `claude.status`, `browser.*`, `terminal.*`, `run.*`, settings and slots, then
-    /// `grant.ask`. `callers` tells each request who the message being served is for.
+    /// `claude.status`, `browser.*`, `terminal.*`, `run.*`, settings and slots, `automation.*`,
+    /// then `grant.ask`. `callers` tells each request who the message being served is for.
     fn runner_requests(
         &self,
         slot: &Slot,
@@ -140,6 +140,8 @@ impl Inner {
         });
         let confirm = self.confirm_access(ws, plugin, &slot.manifest.name, callers);
         let base = crate::requests_confirm::with_confirms(base, confirm, true);
+        let automation = self.automation_access(ws, plugin);
+        let base = crate::requests_automation::with_automations(base, automation);
         crate::requests_grant::with_grants(
             base,
             crate::requests_grant::GrantAccess {

@@ -128,6 +128,8 @@ pub fn tally<'a>(entries: impl IntoIterator<Item = &'a ActivityEntry>) -> Vec<Pl
                 ActivityInterface::Confirm => {}
                 // Nor is a word to the person.
                 ActivityInterface::Notify => {}
+                // Nor is a list of automations: their runs cost in the conversations' usage.
+                ActivityInterface::Automation => {}
                 ActivityInterface::Http | ActivityInterface::Sockets => {
                     usage.network.add(a.count, a.bytes)
                 }

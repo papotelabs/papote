@@ -89,8 +89,23 @@ async fn the_new_workspaces_folder_is_read_set_checked_and_announced() {
             "defaultNewWorkspacesFolder": null,
             "autoTitle": false,
             "autoTitleModel": { "kind": "tier", "tier": "fast" },
+            "automationConcurrency": 2,
+            "automationRunsKept": 5,
         })
     );
+    // The limits of automated runs: set within their ranges, refused out of them.
+    let limits = json!({ "automationConcurrency": 4, "automationRunsKept": 50 });
+    let set = c.call("general.set", limits).await;
+    assert_eq!(set["result"]["automationConcurrency"], 4, "{set}");
+    assert_eq!(set["result"]["automationRunsKept"], 50, "{set}");
+    c.notification("general.changed").await;
+    for bad in [
+        json!({ "automationConcurrency": 9 }),
+        json!({ "automationRunsKept": 0 }),
+    ] {
+        let r = c.call("general.set", bad.clone()).await;
+        assert_eq!(r["error"]["code"], -32602, "{bad}: {r}");
+    }
 
     let tmp = tempfile::tempdir().unwrap();
     let view = set_root(&mut c, tmp.path()).await;

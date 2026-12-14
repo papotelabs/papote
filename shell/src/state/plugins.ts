@@ -26,7 +26,7 @@ import { createPromiseCache } from "./promiseCache";
 import { bumpReload } from "./reloadCount";
 import { route } from "./router";
 import { toasts } from "./toasts";
-import { viewAskDeps, viewStateDeps } from "./viewAsks";
+import { viewAskDeps, viewAutomationDeps, viewStateDeps } from "./viewAsks";
 
 export { fenceOwners, type FenceOwner } from "../plugins/fences";
 export { cardViewOf, pluginList, pluginTabs, statusItems, tabAt, tabWentAway, pluginGoneFrom, type PluginStatus, type PluginTab, type StatusPlace } from "../plugins/slots";
@@ -256,6 +256,7 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
     workspace,
     asks: viewAskDeps(workspace, plugin),
     viewState: viewStateDeps(workspace, plugin),
+    automation: viewAutomationDeps(workspace, plugin),
   };
 }
 

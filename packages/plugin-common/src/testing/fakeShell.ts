@@ -231,6 +231,15 @@ export class FakeShell<M = unknown> {
       if (!this.onMessage(message)) this.post({ t: "result", id: message.id, ok: true, value });
       return;
     }
+    // `approveAutomation`, `runAutomation` and `revokeAutomation`: done, as within the person's press
+    // (the state approved with the hash asked, a run started), unless a subclass answers them itself
+    // (a stale hash: `changed-since-shown`); a test reads them with `sent("automation")`.
+    if (message.t === "automation") {
+      const state = { key: message.key, approved: true, hash: message.hash };
+      const value = message.act === "revoke" ? null : message.act === "run" ? { state, started: true } : { state };
+      if (!this.onMessage(message)) this.post({ t: "result", id: message.id, ok: true, value });
+      return;
+    }
     if (message.t !== "mutations" || !message.records) {
       this.onMessage(message);
       return;

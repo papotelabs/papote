@@ -1,16 +1,48 @@
 // A stand-in for the shell, to run the Dashboard tab (views/dashboard.ts) in a test: the common
-// FakeShell (@papote/plugin-common/testing) with how that view is `init`ed and given its context.
+// FakeShell (@papote/plugin-common/testing) with how that view is `init`ed and given its context,
+// and the shell's rule for an automation's acts (`approveAutomation`, `runAutomation`,
+// `revokeAutomation`): one per press of the person's, answered by the test's stand-in core.
 
-import { FakeShell as CommonFakeShell } from "@papote/plugin-common/testing";
+import { FakeShell as CommonFakeShell, type Message, type Node } from "@papote/plugin-common/testing";
 
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
+/** How an act on an automation is answered: its value, or the error the view's promise rejects with. */
+export type ActAnswer = { ok: true; value: unknown } | { ok: false; error: { code: string | number; message: string } };
+
 export class FakeShell extends CommonFakeShell {
+  /** The stand-in core: answers an act the press allows. Without one, the common fake's answer. */
+  acts: ((act: unknown, key: unknown, hash: unknown) => ActAnswer) | null = null;
+  /** The press has passed (a save that took over a second): its act is refused `no-gesture`. */
+  pressPassed = false;
+  /** Whether the last press of the person's still has its one act. */
+  private free = false;
+
   init(path: string[] = [], size = "wide"): void {
     this.initView("shell.tab", { tab: "dashboard", path, query: {} }, size);
   }
 
   context(path: string[]): void {
     this.sendContext({ tab: "dashboard", path, query: {} });
+  }
+
+  /** An event of the person's: a new press, with one act on an automation. */
+  override event(node: Node, name: string, payload: unknown = null): void {
+    this.free = true;
+    super.event(node, name, payload);
+  }
+
+  protected override onMessage(message: Message): boolean {
+    if (message.t !== "automation") return false;
+    let answer: ActAnswer | null = null;
+    if (!this.free || this.pressPassed) {
+      answer = { ok: false, error: { code: "no-gesture", message: "Papote approves, runs or turns off an automation for a view only right after the person's own press in it, one per press." } };
+    } else {
+      this.free = false;
+      answer = this.acts?.(message.act, message.key, message.hash) ?? null;
+    }
+    if (answer === null) return false;
+    this.post({ t: "result", id: message.id, ...answer });
+    return true;
   }
 }

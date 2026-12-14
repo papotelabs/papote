@@ -2,7 +2,8 @@
 //! value, [`SECRET_READ`]; the plugin's settings, [`SETTINGS_GET`]; its slot calls,
 //! [`SLOT_CALL`], and slot lists, [`SLOT_LIST`]; the Claude Code provider's status,
 //! [`CLAUDE_STATUS`]; the core's browser, [`BROWSER_PREFIX`], terminals, [`TERMINAL_PREFIX`],
-//! and runs, [`RUN_PREFIX`]) and its `activity` notifications.
+//! runs, [`RUN_PREFIX`], and automations, [`AUTOMATION_PREFIX`]) and its `activity`
+//! notifications.
 //!
 //! The core's messages and the answers to the runner's requests share stdin. A reader task
 //! takes every line: an answer whose id is one of the runner's (`runner-<n>`, a string the
@@ -16,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use papote_core::automation::AUTOMATION_PREFIX;
 use papote_core::plugin::activity::{ACTIVITY, Activity};
 use papote_core::plugin::browser::{BROWSER_PREFIX, RelayedRequest};
 use papote_core::plugin::claude_status::CLAUDE_STATUS;
@@ -315,6 +317,22 @@ impl Core {
     ) -> Result<Value, String> {
         if !method.starts_with(CONVERSATION_PREFIX) {
             return Err(format!("{method:?} is not a conversation request"));
+        }
+        self.for_caller(method, serving, params).await
+    }
+
+    /// Relays the plugin's `automation.*` request `method` ([`AUTOMATION_PREFIX`]) as
+    /// [`Core::run`] relays the runs'. The core checks the `automation` grant at each request
+    /// and answers the plugin's own three methods only: what approves an automation or starts
+    /// a run is the person's, and never passes here.
+    pub async fn automation(
+        &self,
+        method: &str,
+        serving: Option<u64>,
+        params: &str,
+    ) -> Result<Value, String> {
+        if !method.starts_with(AUTOMATION_PREFIX) {
+            return Err(format!("{method:?} is not an automation request"));
         }
         self.for_caller(method, serving, params).await
     }

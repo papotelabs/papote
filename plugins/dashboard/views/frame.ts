@@ -1,7 +1,7 @@
 // One panel's frame (wiki: Dashboard plugin › Frame, › Panel states, › How a panel is drawn): a
 // `ui-grid-cell` holding a `ui-panel` (banded when another plugin lends it, dashed when that panel
-// is missing) with the head (the title as the cell's `ui-grid-handle`, the lending plugin, Edit
-// text on a Note, the pencil), a divider, and the body: the Note, the Todos, the lent view in a
+// is missing) with the head (the title as the cell's `ui-grid-handle`, the lending plugin, a Note's
+// own buttons, the pencil), a divider, and the body: the Note, the Todos, the lent view in a
 // `ui-slot`, or the words of its state. A fixed-height panel scrolls its body in a `ui-scroll`.
 //
 // A frame is kept while its shape holds (its state) and updated in place: a new place or size is a
@@ -11,6 +11,7 @@
 
 import { OWNED_SLOT_CONTEXT_MAX_BYTES, command, el, insert, remove, setProp, setText, text, workspaceLink, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
 import type { Data } from "./data.ts";
+import type { Local } from "./local.ts";
 import { pluginName, removeOnly, type PanelState } from "./model.ts";
 import { NoteBody } from "./note.ts";
 import type { Words } from "./strings.ts";
@@ -22,6 +23,10 @@ import type { Placed } from "../shared/layout.ts";
 export interface PanelHost {
   readonly w: Words;
   readonly data: Data;
+  /** What this computer knows of the automated notes: their states and last outputs. */
+  readonly local: Local;
+  /** Reads the file again and draws it (an automation changed since it was shown). */
+  reload(): void;
   readonly dashboardId: () => string;
   /** Opens the size-and-place menu of `panel`: by the pencil (`anchor`) or at a point. */
   openMenu(panel: PanelData, where: { anchor: string } | { at: { x: number; y: number } }): void;
@@ -62,8 +67,10 @@ export class Frame {
   readonly cell: ElementNode<"ui-grid-cell">;
   readonly shape: string;
   private readonly title: WireText;
-  /** The nodes the title names: the pencil, Edit text (a Note's only), the scroll box. */
-  private readonly named: { pencil: ElementNode<"ui-icon-button">; editText: ElementNode<"ui-button"> | null; scroll: ElementNode<"ui-scroll"> | null };
+  /** The nodes the title names: the pencil, the scroll box (a Note names its own buttons). */
+  private readonly named: { pencil: ElementNode<"ui-icon-button">; scroll: ElementNode<"ui-scroll"> | null };
+  /** The head's buttons: a Note's own (its `head`), then the pencil. */
+  private readonly actions: ElementNode<"ui-row">;
   private body: Body;
   private readonly state: PanelState;
   /** The frame: the head, a divider, then the body (in its scroll box when the height is fixed). */
@@ -88,16 +95,9 @@ export class Frame {
     const pencil: ElementNode<"ui-icon-button"> = el("ui-icon-button", { icon: "pencil", label: w.t("editPanel", { title: placed.title }), size: "small" }, [], {
       press: () => host.openMenu(this.placed, { anchor: pencil.id }),
     });
-    const editText =
-      state.kind === "note"
-        ? el("ui-button", { emphasis: "low", size: "small", label: w.t("editTextOf", { title: placed.title }) }, [w.t("editText")], {
-            press: () => {
-              if (this.body instanceof NoteBody) this.body.edit();
-            },
-          })
-        : null;
-    this.named = { pencil, editText, scroll: null };
+    this.named = { pencil, scroll: null };
     this.body = this.bodyFor(placed, open);
+    this.actions = el("ui-row", { gap: 1, align: "center" }, [...(this.body instanceof NoteBody ? [this.body.head] : []), pencil]);
     const { other, lent, missing } = marks(state);
     const head = el(
       "ui-row",
@@ -107,7 +107,7 @@ export class Frame {
           el("ui-heading", { level: 3, size: "small" }, [el("ui-grid-handle", {}, [this.title])]),
           ...(other ? [el("ui-badge", { icon: "puzzle" }, [w.t("lentBy", { plugin: this.pluginName() })])] : []),
         ]),
-        el("ui-row", { gap: 1, align: "center" }, [...(editText ? [editText] : []), pencil]),
+        this.actions,
       ],
       { contextmenu: (p) => host.openMenu(this.placed, { at: { x: p.x, y: p.y } }) },
     );
@@ -143,7 +143,7 @@ export class Frame {
     const state = this.state;
     switch (state.kind) {
       case "note":
-        return new NoteBody(this.host, p, this.named.editText as ElementNode<"ui-button">, open);
+        return new NoteBody(this.host, p, open);
       case "todos":
         return new TodosBody(this.host, p);
       case "lent":
@@ -191,15 +191,15 @@ export class Frame {
       const w = this.host.w;
       const title = placed.title;
       out.push(setText(this.title, title), setProp(this.named.pencil, "label", w.t("editPanel", { title })), setProp(this.frame, "label", this.frameLabel(title)));
-      if (this.named.editText) out.push(setProp(this.named.editText, "label", w.t("editTextOf", { title })));
       if (this.named.scroll) out.push(setProp(this.named.scroll, "label", w.t("scrollable", { title })));
     }
     if ((placed.height === "fit") !== (before.height === "fit")) {
+      const note = this.body instanceof NoteBody;
       this.body.dispose?.();
       this.body = this.bodyFor(placed, false);
       out.push(remove(this.frame, 2), insert(this.frame, 2, this.content(placed)));
-      // A Note built again is not editing: its Edit text button is enabled again.
-      if (this.named.editText) out.push(setProp(this.named.editText, "disabled", false));
+      // A Note built again is not editing: its buttons are built again with it.
+      if (note && this.body instanceof NoteBody) out.push(remove(this.actions, 0), insert(this.actions, 0, this.body.head));
       return out;
     }
     out.push(...this.body.update(placed));

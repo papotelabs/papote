@@ -52,6 +52,12 @@ impl Engine {
                 continue;
             }
             let mut conv = self.conversation(&turn.conversation_id).await?;
+            // An automation's run cut off is over: nobody is there to resume it, and its
+            // scheduler has recorded it as failed.
+            if turn.unattended {
+                self.end_stopped(turn, conv).await?;
+                continue;
+            }
             let cut: Vec<_> = self
                 .ports
                 .store

@@ -30,6 +30,8 @@ pub struct Stores {
     pub local_settings: Arc<dyn LocalSettingStore>,
     /// The plugins' view state (`plugin.state.*`), never in a workspace folder.
     pub view_states: Arc<dyn ViewStateStore>,
+    /// The person's approvals of automations, their runs and their schedule.
+    pub automations: Arc<dyn papote_core::automation::AutomationStore>,
     /// The saved output of the core's command tool (`out_<n>`).
     pub outputs: Arc<dyn OutputStore>,
     /// The core's own grant per workspace, owner `papote`.
@@ -84,6 +86,7 @@ impl Stores {
             approvals: store.clone(),
             local_settings: store.clone(),
             view_states: store.clone(),
+            automations: store.clone(),
             outputs: store.clone(),
             core_grants: store.clone(),
             levels: store.clone(),

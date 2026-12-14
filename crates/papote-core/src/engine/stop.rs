@@ -163,8 +163,11 @@ impl Engine {
         turn.status = TurnStatus::Stopped;
         turn.interrupted = false;
         turn.ended_at = Some(now);
-        // A nested run's caller says how the conversation stands once it ends.
-        if !turn.is_nested() {
+        // A nested run's caller says how the conversation stands once it ends. An automation's
+        // run is over for good: nobody takes a turn in its conversation.
+        if turn.unattended {
+            conv.state = ConversationState::Ended;
+        } else if !turn.is_nested() {
             conv.state = ConversationState::YourTurn;
         }
         conv.updated_at = now;

@@ -102,6 +102,7 @@ async fn the_answer_comes_from_the_desk_and_the_call_is_held_meanwhile() {
             choice: None,
             options: None,
             reason: None,
+            unattended: false,
         });
     };
     let (answer, ()) = tokio::join!(asking, engine);
@@ -160,6 +161,38 @@ async fn a_question_dropped_by_the_engine_is_declined_stopped() {
     assert_eq!(
         answer.ok(),
         Some(json!({ "decision": "declined", "reason": STOPPED }))
+    );
+}
+
+#[tokio::test]
+async fn an_unattended_runs_question_is_refused_not_answered() {
+    let s = setup();
+    let _call = s
+        .access
+        .callers
+        .enter(TOOL_CALL, Caller::Tool(conv(), None));
+    let pump = s.desk.pump(&conv(), &plugin());
+    let asking = {
+        let mut params = ask_params();
+        params["serving"] = json!(TOOL_CALL);
+        let requests: Requests = Arc::new(|_, _| crate::requests::plain(async { Ok(Value::Null) }));
+        with_confirms(requests, s.access.clone(), false)(CONFIRM_ASK.into(), params)
+    };
+    let engine = async { pump.next().await.answer(ConfirmAskAnswer::unattended()) };
+    let (answer, ()) = tokio::join!(asking, engine);
+    let refused = answer.map_err(crate::requests::Refusal::pair);
+    assert_eq!(
+        refused.err(),
+        Some((REFUSED, "nobody can answer in an unattended run".to_owned()))
+    );
+    let logged = s.logged.lock().unwrap_or_else(|p| p.into_inner());
+    let last = logged.last().map(|a| (a.outcome, a.reason.clone()));
+    assert_eq!(
+        last,
+        Some((
+            ActivityOutcome::Refused,
+            Some("nobody can answer in an unattended run".to_owned())
+        ))
     );
 }
 

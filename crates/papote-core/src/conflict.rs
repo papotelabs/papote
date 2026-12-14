@@ -13,6 +13,9 @@ pub enum ConflictReason {
     /// The conversation is ended: it takes no message nor image until it is reopened
     /// (`conversation.send`, `attachment.add`).
     Ended,
+    /// The automation is not the one the panel showed when the person approved it
+    /// (`automation.approve`, `automation.runNow`): the panel reads the state again.
+    ChangedSinceShown,
 }
 
 /// `data` of a `-32002` error that names its reason.

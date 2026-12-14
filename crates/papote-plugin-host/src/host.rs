@@ -6,6 +6,7 @@ use crate::client::Client;
 use crate::compile::Compiles;
 use crate::requests::{Declared, LockedReads};
 use crate::sandbox::Sandbox;
+use papote_core::automation::{NoAutomations, PluginAutomations};
 use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::PluginError;
@@ -151,6 +152,9 @@ pub(crate) struct Inner {
     /// Where a plugin's own `confirm.ask` waits for the person ([`Host::set_confirm_desk`]);
     /// a desk nobody pumps (every ask refused) until the engine shares its own.
     pub confirms: RwLock<Arc<ConfirmDesk>>,
+    /// Where a runner's `automation.*` is answered ([`Host::set_automations`]); none until the
+    /// server binds the core's automations.
+    pub automations: RwLock<Arc<dyn PluginAutomations>>,
 }
 
 /// The plugin host. Cheap to clone. Implements the core's
@@ -210,6 +214,7 @@ impl Host {
             owners: RwLock::default(),
             conversations: RwLock::new(Arc::new(NoConversations)),
             confirms: RwLock::default(),
+            automations: RwLock::new(Arc::new(NoAutomations)),
         });
         crate::settings_watch::start(Arc::downgrade(&inner));
         if let Some(root) = inner.dev_root() {
@@ -253,6 +258,17 @@ impl Host {
             .unwrap_or_else(|p| p.into_inner()) = conversations;
     }
 
+    /// Binds what answers a runner's `automation.*` requests, once the host has checked the
+    /// plugin's `automation` grant: the core's automations, in the server. Until then they
+    /// are refused.
+    pub fn set_automations(&self, automations: Arc<dyn PluginAutomations>) {
+        *self
+            .inner
+            .automations
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = automations;
+    }
+
     /// The slots in `ws` of the plugins found there that have a backend.
     pub(crate) fn backends(&self, ws: &WorkspaceSlug) -> Vec<Arc<Slot>> {
         self.inner
@@ -280,6 +296,11 @@ impl Inner {
     /// What answers `conversation.*` now ([`Host::set_conversations`]).
     pub(crate) fn conversations(&self) -> Arc<dyn PluginConversations> {
         read(&self.conversations).clone()
+    }
+
+    /// What answers `automation.*` now ([`Host::set_automations`]).
+    pub(crate) fn automations(&self) -> Arc<dyn PluginAutomations> {
+        read(&self.automations).clone()
     }
 
     /// The name of workspace `ws` as the core knows it, else its slug.

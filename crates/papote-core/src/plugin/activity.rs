@@ -135,6 +135,12 @@ pub enum ActivityInterface {
     /// backend or a view, [`super::plugin_asks`]). `target` is the title, `reason` why it was
     /// refused or dropped.
     Notify,
+    /// Not a use of the machine by itself: a plugin's `automation.*` request
+    /// ([`crate::automation`]). `target` is the method, `reason` what it changed (how many
+    /// automations kept and refused, the key stopped) or why it was refused. Also a tool call
+    /// an unattended run was refused because the approval level would have asked the person:
+    /// `target` is the tool (`git.push`), `reason` says so.
+    Automation,
 }
 
 /// How a use ended.

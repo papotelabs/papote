@@ -151,6 +151,7 @@ import type { WorkspaceResult } from "@bindings/WorkspaceResult";
 import type { ExperimentalMethods } from "./experimentalWire";
 import type { PreparedMethods } from "./preparedWire";
 import type { GeneralMethods } from "./generalWire";
+import type { AutomationMethods } from "./automationWire";
 import type { PtyMethods } from "./ptyWire";
 import type { ScreencastMethods } from "./screencastWire";
 import type { SourceMethods } from "./sourcesWire";
@@ -188,7 +189,7 @@ export const codes = {
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
-export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, WindowConsoleMethods, PluginAsksMethods {
+export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, WindowConsoleMethods, PluginAsksMethods {
   hello: { params: HelloParams; result: HelloResult };
   sub: { params: TopicParams; result: SubResult };
   unsub: { params: TopicParams; result: unknown };

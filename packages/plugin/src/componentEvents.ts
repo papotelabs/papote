@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-generated-empty-object-type -- `Record<never, never>`: a component
    without events takes none, which is what `{}` means here. */
 
+import type { AgentChipEvents } from "./automation.js";
 import type { BrowserEvents } from "./browser.js";
 import type { BreadcrumbEvents, PickerEvents, SplitButtonEvents, ToolbarEvents } from "./navigation.js";
 import type { PageToolbarEvents } from "./pageHeader.js";
@@ -148,6 +149,8 @@ export interface ComponentEvents {
   "ui-tag-input": TagInputEvents;
   "ui-kv-editor": KvEditorEvents;
   "ui-icon-picker": IconPickerEvents;
+  /** `change`: the whole new value, already shown; see {@link AgentChipEvents}. */
+  "ui-agent-chip": AgentChipEvents;
   "ui-commit-list": CommitListEvents;
   "ui-blame": BlameEvents;
   "ui-conflict": ConflictEvents;

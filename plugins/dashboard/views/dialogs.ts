@@ -63,6 +63,8 @@ export interface MenuActions {
   height(height: Height): void;
   step(step: -1 | 1): void;
   remove(): void;
+  /** Turn off on this computer, for an automated note approved here; `null`: not offered. */
+  turnOff?: (() => void) | null;
   close(): void;
 }
 
@@ -93,6 +95,15 @@ export function panelMenu(
       el("ui-menu-item", { label: w.t("moveLater"), icon: "arrow-right", disabled: place.at >= place.count }, [], { select: () => act.step(1) }),
       el("ui-divider"),
     );
+  }
+  const turnOff = act.turnOff;
+  if (turnOff) {
+    // The revoke is sent in this press, before the menu closes.
+    const select = () => {
+      turnOff();
+      act.close();
+    };
+    items.push(el("ui-menu-item", { label: w.t("turnOff"), icon: "eye-off" }, [], { select }), el("ui-divider"));
   }
   items.push(el("ui-menu-item", { label: w.t("remove"), icon: "trash-2", danger: true }, [], { select: () => act.remove() }));
   return el("ui-menu", { open: true, label: w.t("menuLabel", { title: p.title }), ...where }, items, { close: () => act.close() });

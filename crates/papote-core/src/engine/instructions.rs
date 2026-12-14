@@ -28,7 +28,11 @@ impl Engine {
             rules: self.config.system_prompt.clone(),
             workspace,
             // Layer 4: the agent file's body; the Assistant's fixed text for the Assistant.
-            agent: run.agent.instructions.clone(),
+            // An unattended run's ends with what Papote tells it of the run.
+            agent: match (run.agent.instructions.clone(), self.unattended_block(run)) {
+                (Some(own), Some(block)) => Some(format!("{own}\n\n{block}")),
+                (own, block) => own.or(block),
+            },
         };
         Ok(layers.render())
     }

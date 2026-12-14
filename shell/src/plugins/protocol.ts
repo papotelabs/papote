@@ -8,6 +8,7 @@ import { isRecord } from "../api/patch";
 import { parseNavigate, type NavigateRefusal } from "./navigate";
 import { parseSuggest, type ReadSuggest } from "./suggestions";
 import { parseAsk, type ReadAsk } from "./viewAsks";
+import { parseAutomation, type ReadAutomation } from "./viewAutomation";
 import { parseState, type ReadState } from "./viewState";
 
 export {
@@ -27,12 +28,13 @@ export {
 
 /** A worker's message once sorted: a batch's records are still unread (`parseRecord` reads each). */
 export type ReceivedMessage =
-  | Exclude<WorkerMessage, { t: "mutations" | "suggest" | "copy-text" | "propose" | "notify" | "watch-turns" | "state-get" | "state-set" }>
+  | Exclude<WorkerMessage, { t: "mutations" | "suggest" | "copy-text" | "propose" | "notify" | "watch-turns" | "state-get" | "state-set" | "automation" }>
   | { t: "mutations"; records: unknown[] }
   | { t: "copy-text"; id: number; text: string | null }
   | ReadSuggest
   | ReadAsk
   | ReadState
+  | ReadAutomation
   | NavigateRefusal;
 
 function parseError(data: Record<string, unknown>): ReceivedMessage {
@@ -81,6 +83,9 @@ export function parseWorkerMessage(data: unknown): ReceivedMessage | null {
     case "state-set":
       // As an ask: a malformed one with an id is answered `invalid`.
       return parseState(data);
+    case "automation":
+      // As an ask: a malformed one with an id is answered `invalid`.
+      return parseAutomation(data);
     default:
       return null;
   }

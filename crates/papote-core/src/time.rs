@@ -29,6 +29,27 @@ pub fn format_rfc3339(ms: i64) -> String {
     )
 }
 
+/// `ms` since the Unix epoch as a date and a time of day on a clock `offset_seconds` east of
+/// UTC, for a text the person reads: `13 Dec 07:30`.
+pub fn format_day_time(ms: i64, offset_seconds: i32) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let wall = ms.saturating_add(i64::from(offset_seconds) * 1000);
+    let in_day = wall.rem_euclid(86_400_000);
+    let (_, m, d) = civil_from_days(wall.div_euclid(86_400_000));
+    let month = usize::try_from(m - 1)
+        .ok()
+        .and_then(|i| MONTHS.get(i))
+        .copied()
+        .unwrap_or("?");
+    format!(
+        "{d} {month} {:02}:{:02}",
+        in_day / 3_600_000,
+        in_day / 60_000 % 60
+    )
+}
+
 /// The year, month and day of `days` since 1970-01-01 (proleptic Gregorian).
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
@@ -131,6 +152,22 @@ fn utc_offset_minutes(b: &[u8], i: usize) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_day_and_time_are_written_on_the_local_clock() {
+        // 2027-01-15T08:00:00Z.
+        assert_eq!(format_day_time(1_800_000_000_123, 0), "15 Jan 08:00");
+        assert_eq!(format_day_time(1_800_000_000_123, 3600), "15 Jan 09:00");
+        // Past midnight on a clock east of UTC, before it on one west.
+        assert_eq!(
+            format_day_time(1_800_000_000_123, 16 * 3600),
+            "16 Jan 00:00"
+        );
+        assert_eq!(
+            format_day_time(1_800_000_000_123, -9 * 3600),
+            "14 Jan 23:00"
+        );
+    }
 
     #[test]
     fn times_round_trip_through_rfc3339() {

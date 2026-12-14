@@ -21,6 +21,8 @@ pub struct Limits {
     pub max_dashboards: usize,
     pub max_panels: usize,
     pub max_config_kb: usize,
+    /// The most one run of an automated note may write ([`crate::outputs`]).
+    pub max_output_kb: usize,
 }
 
 impl Default for Limits {
@@ -29,6 +31,7 @@ impl Default for Limits {
             max_dashboards: 9,
             max_panels: 12,
             max_config_kb: 16,
+            max_output_kb: 32,
         }
     }
 }
@@ -53,6 +56,9 @@ impl Limits {
         if let Some(n) = get("maxConfigKB", MAX_CONFIG_KB) {
             self.max_config_kb = n;
         }
+        if let Some(n) = get("maxOutputKB", crate::outputs::MAX_OUTPUT_KB) {
+            self.max_output_kb = n;
+        }
     }
 
     pub fn max_config_bytes(&self) -> usize {
@@ -60,7 +66,7 @@ impl Limits {
     }
 
     pub fn to_value(&self) -> Value {
-        json!({ "maxDashboards": self.max_dashboards, "maxPanels": self.max_panels, "maxConfigKB": self.max_config_kb })
+        json!({ "maxDashboards": self.max_dashboards, "maxPanels": self.max_panels, "maxConfigKB": self.max_config_kb, "maxOutputKB": self.max_output_kb })
     }
 }
 
@@ -324,6 +330,11 @@ fn own_panel<'a>(book: &'a mut Book, id: &str, kind: &str) -> Result<&'a mut Pan
 /// Sets a Note's text; answers its size in bytes.
 pub fn write_note(book: &mut Book, id: &str, text: &str, limits: &Limits) -> Result<usize, String> {
     let p = own_panel(book, id, NOTE)?;
+    if p.automation().is_some() {
+        return Err(format!(
+            "Panel {id} is an automated note: its runs write its text, and a text written here would never be shown."
+        ));
+    }
     let mut config = p.config.clone();
     config.insert("text".into(), json!(text));
     check_growth(&p.config, &config, limits)?;
