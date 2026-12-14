@@ -7,7 +7,7 @@
 //! shown. A turn waits only for a link with no cache yet or whose last check failed; the
 //! others are offered from their cache and handed back to be refreshed without waiting.
 
-use super::fence::WorkFence;
+use super::fence::{Closed, WorkFence};
 use super::id::LinkId;
 use super::notice::LinkNotice;
 use super::ports::{LinkError, LinkStore, McpClient, ServerNews};
@@ -94,9 +94,10 @@ impl LinkRegistry {
 
     /// The MCP servers feature is off: refuses every refresh and call from now on and aborts
     /// those running, so none reaches a server after this returns ([`WorkFence`]). Call it
-    /// before the sessions are ended, so none is made again after.
-    pub fn close(&self) {
-        self.fence.close();
+    /// before the sessions are ended, so none is made again after; the sweep that ends them
+    /// asks [`LinkRegistry::still_closed`] with the answer.
+    pub fn close(&self) -> Closed {
+        self.fence.close()
     }
 
     /// The MCP servers feature is on: refreshes and calls run again.
@@ -107,6 +108,12 @@ impl LinkRegistry {
     /// Whether refreshes and calls may run ([`LinkRegistry::close`]).
     pub fn is_open(&self) -> bool {
         self.fence.is_open()
+    }
+
+    /// Whether the registry is still closed by `closed`: neither opened since nor closed
+    /// again.
+    pub fn still_closed(&self, closed: Closed) -> bool {
+        self.fence.still_closed(closed)
     }
 
     fn stale(&self) -> MutexGuard<'_, BTreeSet<LinkId>> {

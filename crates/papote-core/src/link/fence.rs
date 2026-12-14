@@ -18,10 +18,18 @@ use std::sync::{Mutex, MutexGuard};
 #[derive(Debug)]
 struct State {
     open: bool,
+    /// How many times the fence was closed: what a [`Closed`] names.
+    closes: u64,
     /// The work running, by a number of its own.
     running: HashMap<u64, AbortHandle>,
     next: u64,
 }
+
+/// One closing of a [`WorkFence`], answered by [`WorkFence::close`]. The sweep that follows a
+/// closing runs in the background; a reopening (and a later closing) may come before it, so
+/// it asks [`WorkFence::still_closed`] with this rather than closing the fence again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Closed(u64);
 
 /// Open or closed, with the work running through it. Open when made: the server closes it at
 /// its start when the feature is off.
@@ -35,6 +43,7 @@ impl Default for WorkFence {
         Self {
             state: Mutex::new(State {
                 open: true,
+                closes: 0,
                 running: HashMap::new(),
                 next: 0,
             }),
@@ -61,12 +70,15 @@ impl WorkFence {
     }
 
     /// Refuses new work and aborts the work running: none of it reaches a server again.
-    pub fn close(&self) {
+    /// Answers this closing, for the sweep that follows it.
+    pub fn close(&self) -> Closed {
         let mut state = self.lock();
         state.open = false;
+        state.closes = state.closes.wrapping_add(1);
         for (_, handle) in state.running.drain() {
             handle.abort();
         }
+        Closed(state.closes)
     }
 
     /// Lets work run again.
@@ -77,6 +89,13 @@ impl WorkFence {
     /// Whether work may run now.
     pub fn is_open(&self) -> bool {
         self.lock().open
+    }
+
+    /// Whether the fence is still closed by `closed`: not opened since, nor closed again (the
+    /// later closing has a sweep of its own).
+    pub fn still_closed(&self, closed: Closed) -> bool {
+        let state = self.lock();
+        !state.open && state.closes == closed.0
     }
 
     /// Runs `work` unless the fence is closed, until it ends or the fence closes; refused
@@ -133,5 +152,20 @@ mod tests {
         fence.close();
         assert_eq!(work.now_or_never(), Some(Err(off())));
         assert!(fence.lock().running.is_empty());
+    }
+
+    #[test]
+    fn a_closing_is_over_once_opened_or_closed_again() {
+        let fence = WorkFence::default();
+        let first = fence.close();
+        assert!(fence.still_closed(first));
+        fence.open();
+        assert!(!fence.still_closed(first), "opened since");
+        let second = fence.close();
+        assert!(
+            !fence.still_closed(first),
+            "closed again: the later closing sweeps"
+        );
+        assert!(fence.still_closed(second));
     }
 }

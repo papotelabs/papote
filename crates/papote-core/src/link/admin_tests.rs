@@ -90,7 +90,8 @@ fn disconnecting_every_link_ends_its_session_and_keeps_all_that_is_saved() {
     let w = added();
     let saved = w.store.saved(&id("acme"));
     let (published, listed) = (w.published(), w.client.listed());
-    block_on(w.admin.disconnect_all()).unwrap();
+    let closed = w.admin.close();
+    block_on(w.admin.disconnect_all(closed)).unwrap();
     assert_eq!(w.client.ended(), [id("acme")]);
     // The MCP servers feature turned off changes no record: turned on again, the link is as
     // it was, on where it was, with its secret.
@@ -113,6 +114,25 @@ fn disconnecting_every_link_ends_its_session_and_keeps_all_that_is_saved() {
     w.admin.reopen();
     block_on(w.admin.check(&id("acme"))).unwrap();
     assert!(w.client.listed().len() > listed.len(), "read again once on");
+}
+
+#[test]
+fn a_sweep_that_runs_after_the_feature_is_on_again_leaves_the_links_working() {
+    let w = added();
+    let closed = w.admin.close();
+    // Turned on again before the background sweep ran.
+    w.admin.reopen();
+    block_on(w.admin.disconnect_all(closed)).unwrap();
+    assert!(
+        w.client.ended().is_empty(),
+        "no session ended once on again"
+    );
+    let listed = w.client.listed();
+    block_on(w.admin.check(&id("acme"))).unwrap();
+    assert!(
+        w.client.listed().len() > listed.len(),
+        "still open: read again"
+    );
 }
 
 #[test]

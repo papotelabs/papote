@@ -12,6 +12,7 @@
 
 use super::create::{LinkPorts, NewLink, create_link, missing_credential};
 use super::draft::{DraftTest, LinkDraft, draft_link, test_draft};
+use super::fence::Closed;
 use super::field::LinkField;
 use super::id::{LinkId, LinkSecret, check_enable_link};
 use super::ports::{LinkError, McpClient, OAuthSignIn, SignInSpawn};
@@ -267,12 +268,20 @@ impl LinkAdmin {
     /// the workspaces they are on in stay, so turning the feature on again finds them as a
     /// start of Papote does, each connected to again at its first use.
     ///
-    /// The registry is closed first ([`LinkAdmin::close`]): a refresh or call admitted before
-    /// is aborted and no new one runs, so none makes a session again once they are ended.
-    /// [`LinkAdmin::reopen`] lets them run again.
-    pub async fn disconnect_all(&self) -> Result<(), LinkError> {
-        self.close();
+    /// `closed` is the registry's closing this sweep follows ([`LinkAdmin::close`], which
+    /// aborted the refreshes and calls admitted before, so none makes a session again once
+    /// they are ended). The sweep runs in the background, so the feature may be on again by
+    /// then ([`LinkAdmin::reopen`]): it then ends nothing, and never closes the registry
+    /// again, which would leave the feature on with every call refused.
+    pub async fn disconnect_all(&self, closed: Closed) -> Result<(), LinkError> {
+        if !self.registry.still_closed(closed) {
+            return Ok(());
+        }
         let links = self.ports.store.links().await?;
+        // Reading the links waited: the feature may have been turned on meanwhile.
+        if !self.registry.still_closed(closed) {
+            return Ok(());
+        }
         for link in &links {
             self.stop_sign_in(&link.id);
         }
@@ -282,16 +291,16 @@ impl LinkAdmin {
 
     /// The MCP servers feature is off: refuses every refresh and call of a saved link and
     /// aborts those running ([`LinkRegistry::close`]). Synchronous, so the server calls it at
-    /// the switch, before the sweep it runs in the background.
-    pub fn close(&self) {
-        self.registry.close();
+    /// the switch, before the sweep it runs in the background ([`LinkAdmin::disconnect_all`]
+    /// with the answer).
+    pub fn close(&self) -> Closed {
+        self.registry.close()
     }
 
     /// The MCP servers feature is on again: refreshes and calls run again.
     pub fn reopen(&self) {
         self.registry.open();
     }
-
     /// Ends `id`'s sign-in, if one runs, without a word on the link.
     fn stop_sign_in(&self, id: &LinkId) {
         if let Some(desk) = &self.sign_ins {
