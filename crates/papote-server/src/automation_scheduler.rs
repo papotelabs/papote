@@ -34,7 +34,7 @@ use papote_core::automation::{
     RunLauncher, RunStarter, Trigger,
 };
 use papote_core::general::GeneralSource;
-use papote_core::ids::WorkspaceSlug;
+use papote_core::ids::{RunId, WorkspaceSlug};
 use papote_core::plugin::names::PluginId;
 use papote_core::time::{Clock, Timestamp};
 use std::collections::{HashMap, HashSet};
@@ -60,8 +60,9 @@ pub(crate) trait FactSource: Send + Sync {
     async fn facts(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> RunFacts;
 
     /// Every plugin granted `capability:automation`, with its workspace: those to wake at
-    /// the server's start.
-    async fn holders(&self) -> Vec<(WorkspaceSlug, PluginId)>;
+    /// the server's start; and whether every workspace and its plugins could be read (`false`:
+    /// some holders may be missing, the caller reads them again).
+    async fn holders(&self) -> (Vec<(WorkspaceSlug, PluginId)>, bool);
 
     /// Whether `plugin` still holds `capability:automation` in `ws` (`false` too when the
     /// workspace is gone). `Err` when that could not be read: not an answer either way.
@@ -135,9 +136,12 @@ pub struct Scheduler {
     pub(crate) places: Mutex<Places>,
     /// The runs whose end the store could not record, written again on the timer.
     pub(crate) unended: Mutex<Unended>,
-    /// The automations whose broken run (its launcher panicked) could not be read to be
-    /// failed, tried again on the timer.
-    pub(crate) broken: Mutex<HashSet<AutomationRef>>,
+    /// The runs that broke (their launcher panicked) whose history could not be read to fail
+    /// them, by run, with their automation: tried again on the timer.
+    pub(crate) broken: Mutex<HashMap<RunId, AutomationRef>>,
+    /// How many times each automation was turned off since the server started
+    /// ([`Scheduler::generation`]).
+    pub(crate) generations: Mutex<HashMap<AutomationRef, u64>>,
     /// The facts last told to the plugins.
     pub(crate) facts_seen: tokio::sync::Mutex<FactsSeen>,
     /// Set when a grant, a provider or an agent may have changed: the next tick reads the
@@ -158,6 +162,7 @@ impl Scheduler {
             places: Mutex::default(),
             unended: Mutex::default(),
             broken: Mutex::default(),
+            generations: Mutex::default(),
             facts_seen: tokio::sync::Mutex::default(),
             facts_moved: AtomicBool::new(false),
             wake: Notify::new(),
@@ -186,6 +191,14 @@ impl Scheduler {
                 }
             }
         })
+    }
+
+    /// How many times `at` was turned off (or no longer listed) since the server started. A
+    /// job, a run's start or a due time counted from it, made under another count, belongs to
+    /// an approval that is gone, though the same definition may be approved again since.
+    pub(crate) fn generation(&self, at: &AutomationRef) -> u64 {
+        let generations = self.generations.lock().unwrap_or_else(|p| p.into_inner());
+        generations.get(at).copied().unwrap_or(0)
     }
 
     /// Settings › General changed: the timer looks again now, so a raised
@@ -223,11 +236,13 @@ impl Scheduler {
         plugin: &PluginId,
         tell: bool,
     ) -> Option<Timestamp> {
+        // The list is read under the book's lock, as the approvals are: a look that took an
+        // older list never undoes the schedule a newer one's approval made since.
+        let mut book = self.book.lock().await;
         let listed = automations.listed_by(ws, plugin);
         if listed.is_empty() {
             return None;
         }
-        let mut book = self.book.lock().await;
         let store = &self.ports.store;
         let kept = match (
             store.automation_approvals(ws, plugin).await,
@@ -318,6 +333,7 @@ impl Scheduler {
             automation: automation.clone(),
             due: true,
             tell: None,
+            generation: self.generation(at),
         };
         !matches!(self.submit(job), Submitted::Refused)
     }
@@ -342,13 +358,15 @@ impl Scheduler {
     /// The run a due time of `at` started, under the approval `approved`, is recorded as
     /// started at `started`: "every N hours" counts from there, so a run that waited for a
     /// place does not bring the next one closer. Other triggers keep what the look computed,
-    /// and so does an automation approved again meanwhile (another trigger, maybe): the
-    /// schedule its look made stands.
+    /// and so does an automation approved again meanwhile (another trigger, maybe), or turned
+    /// off since its job was made (`generation`, [`Scheduler::generation`]), the same definition
+    /// approved again notwithstanding: the schedule its look made stands.
     pub(crate) async fn count_from(
         &self,
         at: &AutomationRef,
         trigger: &Trigger,
         approved: &str,
+        generation: u64,
         started: Timestamp,
     ) {
         if !matches!(trigger, Trigger::Every { .. }) {
@@ -356,6 +374,10 @@ impl Scheduler {
         }
         let next_due = schedule::next_due(trigger, started, self.ports.zone.as_ref());
         let mut book = self.book.lock().await;
+        // Under the book's lock, as a revoke counts it.
+        if self.generation(at) != generation {
+            return;
+        }
         let store = &self.ports.store;
         let (approvals, schedules) = match (
             store.automation_approvals(&at.workspace, &at.plugin).await,
@@ -406,6 +428,7 @@ impl RunStarter for Scheduler {
             automation: automation.clone(),
             due: false,
             tell: Some(tell),
+            generation: self.generation(at),
         };
         match self.submit(job) {
             Submitted::Refused => Ok(false),
@@ -433,8 +456,16 @@ impl RunStarter for Scheduler {
     /// Under the book's lock, so a look going on writes its schedule before, never after. That
     /// write may still restore what the revoke removed: the empty schedule left in its place
     /// stands over it, so the next look drops it, or starts a new approval afresh.
+    /// Its jobs still waiting or opening, and a due time a run of it counts later, belong to
+    /// the approval turned off: the count moves, so none of them counts any more.
     async fn revoked(&self, at: &AutomationRef) {
         let mut book = self.book.lock().await;
+        *self
+            .generations
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .entry(at.clone())
+            .or_default() += 1;
         book.unsaved
             .insert(at.clone(), AutomationSchedule::default());
         book.recount.remove(at);

@@ -103,7 +103,8 @@ impl CdpClient {
     }
 
     /// Sends `method` with `params` to the browser, or to the page of `session`, and waits up
-    /// to `timeout` for its result.
+    /// to `timeout` for its result: the send included, so a writer the browser stopped reading
+    /// (a full queue) never holds the caller past it.
     pub(crate) async fn call(
         &self,
         session: Option<&str>,
@@ -121,21 +122,26 @@ impl CdpClient {
         if let Some(session) = session {
             command["sessionId"] = json!(session);
         }
-        if self.pipe.send(command.to_string()).await.is_err() {
-            lock(&self.shared.pending).remove(&id);
-            return Err(CdpError::Closed);
-        }
-        match tokio::time::timeout(timeout, rx).await {
-            Ok(Ok(answer)) => answer.map_err(|e| named(method, e)),
-            Ok(Err(_)) => Err(CdpError::Closed),
-            Err(_) => {
-                lock(&self.shared.pending).remove(&id);
-                Err(CdpError::Timeout {
-                    method: method.to_owned(),
-                    seconds: timeout.as_secs(),
-                })
+        let exchange = async {
+            if self.pipe.send(command.to_string()).await.is_err() {
+                return Err(CdpError::Closed);
             }
+            match rx.await {
+                Ok(answer) => answer.map_err(|e| named(method, e)),
+                Err(_) => Err(CdpError::Closed),
+            }
+        };
+        let answer = match tokio::time::timeout(timeout, exchange).await {
+            Ok(answer) => answer,
+            Err(_) => Err(CdpError::Timeout {
+                method: method.to_owned(),
+                seconds: timeout.as_secs(),
+            }),
+        };
+        if answer.is_err() {
+            lock(&self.shared.pending).remove(&id);
         }
+        answer
     }
 
     /// The events of `session` from now on. The stream ends when the session is detached

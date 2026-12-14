@@ -9,9 +9,55 @@ use crate::automation::check_list;
 use crate::automation::{Automation, AutomationError, AutomationRef};
 use crate::ids::WorkspaceSlug;
 use crate::plugin::names::PluginId;
+use futures_util::lock::{Mutex as AsyncMutex, OwnedMutexGuard};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+/// The lock of each plugin's automations in each workspace held so far.
+pub(super) type Holds = Mutex<HashMap<(WorkspaceSlug, PluginId), Arc<AsyncMutex<()>>>>;
 
 impl Automations {
+    /// Holds the automations of `plugin` in `ws` for one change, waiting while another holds
+    /// them: a sync, the person's approval and revoke, the plugin's removal. An approval read
+    /// against a list a sync then changes, or a plugin then removed, would otherwise write an
+    /// approval the removal already took away, standing again for the same definition listed
+    /// later. Let go on drop.
+    pub(super) async fn hold(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> OwnedMutexGuard<()> {
+        let lock = {
+            let mut held = self.held.lock().unwrap_or_else(|p| p.into_inner());
+            held.entry((ws.clone(), plugin.clone()))
+                .or_default()
+                .clone()
+        };
+        lock.lock_owned().await
+    }
+
+    /// Takes away, under [`Automations::hold`], the approvals the store still holds for
+    /// `plugin` in `ws` once its list is forgotten: one an approval going on wrote after the
+    /// store dropped the plugin's rows. Their runs go to the cleanup as a removal's do.
+    async fn drop_approvals(&self, ws: &WorkspaceSlug, plugin: &PluginId) {
+        let keys = match self.store.automation_approvals(ws, plugin).await {
+            Ok(approvals) => approvals.into_keys().collect::<Vec<_>>(),
+            Err(e) => {
+                eprintln!("papote-core: automations: the approvals of {plugin} in {ws}: {e}");
+                return;
+            }
+        };
+        for key in keys {
+            let at = AutomationRef {
+                workspace: ws.clone(),
+                plugin: plugin.clone(),
+                key,
+            };
+            match self.store.revoke_automation(&at).await {
+                Ok(runs) if !runs.is_empty() => self.forget_runs(&runs).await,
+                Ok(_) => {}
+                Err(e) => eprintln!("papote-core: automations: {} not revoked: {e}", at.key),
+            }
+        }
+    }
+
     /// Disposes of the conversations of every run the store removed and still marks
     /// ([`crate::automation::AutomationStore::automation_cleanups`]): a cleanup a failure or a
     /// closed Papote cut off. Each disposed of is unmarked; the others wait for the next call.
@@ -36,23 +82,38 @@ impl Automations {
     }
 
     /// `plugin` left the added list of `ws` (the store dropped its automations' rows, marking
-    /// their runs): its list is forgotten, and its runs' conversations disposed of, a run
-    /// still going stopped first.
+    /// their runs): its list is forgotten, an approval written since is taken away, and its
+    /// runs' conversations disposed of, a run still going stopped first.
     pub async fn plugin_removed(&self, ws: &WorkspaceSlug, plugin: &PluginId) {
-        self.listed
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .remove(&(ws.clone(), plugin.clone()));
+        {
+            let _hold = self.hold(ws, plugin).await;
+            self.listed
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .remove(&(ws.clone(), plugin.clone()));
+            self.drop_approvals(ws, plugin).await;
+        }
         self.clean_up().await;
     }
 
     /// Workspace `ws` was deleted (the store dropped its automations' rows, marking their
-    /// runs): every list of it is forgotten, and its runs' conversations disposed of.
+    /// runs): every list of it is forgotten, an approval written since taken away, and its
+    /// runs' conversations disposed of.
     pub async fn workspace_deleted(&self, ws: &WorkspaceSlug) {
-        self.listed
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .retain(|(listed_in, _), _| listed_in != ws);
+        let plugins: Vec<PluginId> = self
+            .listed_pairs()
+            .into_iter()
+            .filter(|(listed_in, _)| listed_in == ws)
+            .map(|(_, plugin)| plugin)
+            .collect();
+        for plugin in &plugins {
+            let _hold = self.hold(ws, plugin).await;
+            self.listed
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .remove(&(ws.clone(), plugin.clone()));
+            self.drop_approvals(ws, plugin).await;
+        }
         self.clean_up().await;
     }
 

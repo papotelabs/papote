@@ -73,6 +73,26 @@ describe("openExternal from a view", () => {
     expect(a.takeProposal()).toBe(true);
   });
 
+  it("counts the inputs a held key makes in a field as one press, however long it is held", () => {
+    const { a, told, later } = acts();
+    const input = () => { told(press("input")); };
+    told(press("keydown"));
+    expect(a.takeAutomation()).toBe(true);
+    // Held for three seconds: a repeat and its input every 50 ms, or the inputs alone when the
+    // view hears no keydown.
+    for (let i = 0; i < 60; i++) {
+      later(50);
+      if (i % 2 === 0) told({ type: "keydown", isTrusted: true, repeat: true } as unknown as Event);
+      input();
+      expect(a.takeAutomation()).toBe(false);
+      expect(a.takeProposal()).toBe(i === 0);
+    }
+    // Let go, then a new input after a pause: a new press.
+    later(ACT_GESTURE_MS);
+    input();
+    expect(a.takeAutomation()).toBe(true);
+  });
+
   it("does not count an untrusted event, nor one that is not a press (a scroll, a blur, a socket message)", async () => {
     const { a, told } = acts();
     for (const e of [press("click", false), press("scroll"), press("blur"), press("message"), null]) {

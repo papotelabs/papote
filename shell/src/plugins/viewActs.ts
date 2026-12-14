@@ -101,8 +101,11 @@ export class ViewActs {
   /**
    * The runtime posts the view an event or a toast action (the event being dispatched), or a page
    * view's listener heard `e`: noted when it is the person's own press. A new press frees one more
-   * address, proposal and automation act; an event that follows the start of the press heard last
-   * does not, nor a held key's repeat.
+   * address, proposal and automation act. A press starts with a pointerdown, a mousedown or a
+   * keydown that is not a repeat; any other event starts one only when it stands alone: neither
+   * within ACT_GESTURE_MS of the start heard last nor right after another event of the person's.
+   * So a held key's repeats, and the `input` each of them makes in a field (which has no `repeat`),
+   * stay one press however long the key is held.
    */
   note(e: Event | undefined = this.deps.currentEvent()): void {
     if (e === undefined || !this.deps.trusted(e) || !PERSON_EVENTS.has(e.type)) return;
@@ -110,7 +113,8 @@ export class ViewActs {
     const repeat = (e as { repeat?: unknown }).repeat === true;
     const starts = PRESS_STARTS.has(e.type) && !repeat;
     const followsStart = this.started !== null && now - this.started <= ACT_GESTURE_MS;
-    if (starts || (!repeat && !followsStart)) {
+    const continues = this.heard !== null && now - this.heard < ACT_GESTURE_MS;
+    if (starts || (!repeat && !followsStart && !continues)) {
       this.opened = false;
       this.proposed = false;
       this.automated = false;

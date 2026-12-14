@@ -82,6 +82,28 @@ fn a_listing_the_core_refused_is_tried_again_with_no_view_open() {
 }
 
 #[test]
+fn a_file_that_could_not_be_read_to_list_the_automations_is_read_again() {
+    let dir = folder();
+    let core = Core::default();
+    // A merge left the file unreadable when Papote woke the plugin: nothing is listed.
+    std::fs::write(dir.join(FILE), "<<<<<<< HEAD").unwrap();
+    let mut p = plugin_with(&dir, &core);
+    tell(&mut p, "notifications/initialized", json!({}));
+    assert!(core.synced().is_empty());
+    let every = |every_ms| TimerChange::Every { id: RETRY.into(), every_ms };
+    assert_eq!(p.outbox().take_timers(), [every(30_000)]);
+    // Still unreadable at the tick: tried again later.
+    tell(&mut p, "papote/timer", json!({ "id": RETRY }));
+    assert!(core.synced().is_empty());
+    assert_eq!(p.outbox().take_timers().last(), Some(&every(60_000)));
+    // Resolved: the next tick lists it, and no more tries.
+    write_file(&dir, json!([note("p_n", 1, json!({ "automation": automation("Recap") }))]));
+    tell(&mut p, "papote/timer", json!({ "id": RETRY }));
+    assert_eq!(core.synced(), [json!([entry("p_n", "Recap", 32)])]);
+    assert_eq!(p.outbox().take_timers(), [TimerChange::Stop { id: RETRY.into() }]);
+}
+
+#[test]
 fn the_view_gets_the_hash_of_each_automation_it_shows_and_saves() {
     use crate::model::automation::hash;
     let dir = folder();

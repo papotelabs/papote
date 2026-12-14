@@ -277,11 +277,26 @@ async fn still_current() {
 
 async fn lists_forgotten() {
     let s = setup();
+    let approvals = || async {
+        let held = s.store.automation_approvals(&s.ws, &s.plugin).await;
+        held.unwrap_or_else(|e| panic!("{e}")).len()
+    };
     s.sync(json!([entry("a", "One")])).await;
+    // An approval written after the store dropped the plugin's rows (here: never dropped).
+    let hash = s.state("a").await.hash;
+    assert!(s.automations.approve(&s.at("a"), &hash).await.is_ok());
     s.automations.plugin_removed(&s.ws, &s.plugin).await;
     assert!(s.automations.listed_by(&s.ws, &s.plugin).is_empty());
+    assert_eq!(
+        approvals().await,
+        0,
+        "the plugin added again needs a new approval"
+    );
     s.sync(json!([entry("a", "One")])).await;
+    assert!(!s.state("a").await.approved);
+    assert!(s.automations.approve(&s.at("a"), &hash).await.is_ok());
     assert_eq!(s.automations.listed_pairs().len(), 1);
     s.automations.workspace_deleted(&s.ws).await;
     assert!(s.automations.listed_pairs().is_empty());
+    assert_eq!(approvals().await, 0);
 }

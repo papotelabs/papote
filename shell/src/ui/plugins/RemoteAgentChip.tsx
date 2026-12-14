@@ -7,19 +7,26 @@
 // `bad-prop` and the chip shows the Assistant. A choice is shown at once and sent as `change`.
 
 import type { ChoicePatch } from "@bindings/ChoicePatch";
-import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { textOf } from "../../plugins/components";
 import { BAD_VALUE, UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, fileTier, shownPame, valueTier, type AgentRows, type TierMaps } from "../../state/agentChipValue";
 import { useAgents } from "../../state/agentList";
-import { choices, listAgentDefaults, listTiers } from "../../state/choices";
+import { choices, listAgentDefaults, listTiers, loadChoices } from "../../state/choices";
 import { useWorkspace } from "../../state/client";
 import { tiersVersion } from "../../state/tiers";
 import { AgentChip } from "../dock/AgentChip";
+import { Button } from "../lib";
+import { FORM_ERROR } from "../look";
 import { bind, type Part } from "./remoteCtx";
 
 /** The field's name when the view gives none. */
 const LABEL = "Agent";
 const LOADING = "Reading the agent's default…";
+/** The options could not be listed: said, with the way to list them again (the panel's own Try again is in the chip). */
+const CHOICES_FAILED = "The choices could not be listed:";
+const RETRY = "Try again";
+/** No provider is offered: no model can be shown, nor chosen. */
+const NO_PROVIDER = "No AI provider is available, so no model can be chosen.";
 
 export const RemoteAgentChip: Part = (props) => {
   const id = () => props.node.id;
@@ -101,7 +108,19 @@ export const RemoteAgentChip: Part = (props) => {
       data-node={id()}
     >
       <span class="ui-field-label text-xs text-muted" id={labelId()}>{textOf(props.node.props.label) || LABEL}</span>
-      <Show when={shown()} fallback={<output class="text-xs text-muted">{LOADING}</output>}>
+      <Show when={shown()} fallback={
+        <Switch fallback={<output class="text-xs text-muted">{LOADING}</output>}>
+          <Match when={choices.status === "error" && choices.options === null}>
+            <span class="flex items-center gap-2 text-xs">
+              <span class={FORM_ERROR} role="alert">{CHOICES_FAILED} {choices.error ?? "unknown error"}.</span>
+              <Button data-action="agent-chip-retry" onPress={() => { loadChoices(); }}>{RETRY}</Button>
+            </span>
+          </Match>
+          <Match when={choices.status === "ready" && rows().status !== "loading" && choices.options?.providers.length === 0}>
+            <output class="text-xs text-muted">{NO_PROVIDER}</output>
+          </Match>
+        </Switch>
+      }>
         {(pame) => <AgentChip value={pame()} workspace={workspace()} panelId={`${props.ctx.domId}-${id()}-agent-panel`} onChoose={choose} />}
       </Show>
     </div>

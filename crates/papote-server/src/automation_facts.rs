@@ -152,14 +152,20 @@ impl FactSource for EngineFacts {
         }
     }
 
-    async fn holders(&self) -> Vec<(WorkspaceSlug, PluginId)> {
+    async fn holders(&self) -> (Vec<(WorkspaceSlug, PluginId)>, bool) {
+        // The core is stopping: there is nothing to wake any more.
         let Some(engine) = self.engine.upgrade() else {
-            return Vec::new();
+            return (Vec::new(), true);
         };
         let gateway = engine.plugin_gateway();
         let mut holders = Vec::new();
-        for workspace in engine.workspaces().await.unwrap_or_default() {
+        let Ok(workspaces) = engine.workspaces().await else {
+            return (holders, false);
+        };
+        let mut whole = true;
+        for workspace in workspaces {
             let Ok(listed) = gateway.list(&workspace.slug).await else {
+                whole = false;
                 continue;
             };
             let grants = listed
@@ -173,7 +179,7 @@ impl FactSource for EngineFacts {
                 }
             }
         }
-        holders
+        (holders, whole)
     }
 
     async fn holds(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Result<bool, String> {

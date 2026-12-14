@@ -28,6 +28,8 @@ export class Local {
   private readonly states = new Map<string, AutomationState>();
   private readonly refusals = new Map<string, { reason: string; message: string }>();
   private readonly outputs = new Map<string, Output | null>();
+  /** The outputs shown unreadable because their request failed, not their file: asked again. */
+  private readonly unsure = new Set<string>();
   /** The keys this page saw approved here. */
   private readonly approved = new Set<string>();
   private readonly watchers = new Map<string, Set<() => void>>();
@@ -56,7 +58,7 @@ export class Local {
     this.watchers.set(id, set);
     set.add(changed);
     void this.ask();
-    if (!this.outputs.has(id)) this.enqueue(id);
+    if (!this.outputs.has(id) || this.unsure.has(id)) this.enqueue(id);
     return () => {
       set.delete(changed);
       if (set.size === 0) this.watchers.delete(id);
@@ -90,8 +92,12 @@ export class Local {
     this.notify([...this.watchers.keys()]);
   }
 
-  /** The tab is shown again: asks once more when the core took nothing the last time (the grant may have come). */
+  /**
+   * The tab is shown again: reads again the outputs whose request failed, and asks the states once
+   * more when the core took nothing the last time (the grant may have come).
+   */
   again(): void {
+    for (const id of this.unsure) if (this.watchers.has(id)) this.enqueue(id);
     if (!this.asked || !this.ready || this.unavailable === null) return;
     this.asked = false;
     void this.ask();
@@ -204,6 +210,7 @@ export class Local {
     this.states.delete(id);
     this.refusals.delete(id);
     this.outputs.delete(id);
+    this.unsure.delete(id);
     this.approved.delete(id);
   }
 
@@ -226,10 +233,12 @@ export class Local {
       this.queue.clear();
       while (left.length > 0) {
         let answer: unknown;
+        let failed = false;
         try {
           answer = await call("outputs.read", { panels: left });
         } catch {
           answer = null;
+          failed = true;
         }
         const found = isObject(answer) && isObject(answer.outputs) ? answer.outputs : null;
         const put: unknown[] = found !== null && isObject(answer) && Array.isArray(answer.later) ? answer.later : [];
@@ -240,7 +249,12 @@ export class Local {
         left = stuck ? [] : later;
         const read = asked.filter((id) => !left.includes(id));
         const outputs = found ?? {};
-        for (const id of read) this.outputs.set(id, stuck ? { unreadable: true } : asOutput(Object.hasOwn(outputs, id) ? outputs[id] : undefined));
+        for (const id of read) {
+          this.outputs.set(id, stuck ? { unreadable: true } : asOutput(Object.hasOwn(outputs, id) ? outputs[id] : undefined));
+          // A request that failed says nothing of the file: read again on the next look.
+          if (failed) this.unsure.add(id);
+          else this.unsure.delete(id);
+        }
         this.notify(read);
       }
     }

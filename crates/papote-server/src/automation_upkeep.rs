@@ -76,20 +76,37 @@ impl Scheduler {
 
     /// Starts, in the background, the backend of each plugin granted `capability:automation`:
     /// it lists its automations when it starts, which brings the first look at them. One that
-    /// could not be started is tried again ([`wake_until_listed`]).
+    /// could not be started is tried again ([`wake_until_listed`]). Holders that could not all
+    /// be read (a workspace or its plugins unreadable) are read again, waiting longer each
+    /// time, until they are; a plugin already woken is not woken twice.
     pub(crate) async fn wake_plugins(&self) {
-        let holders = self.ports.facts.holders().await;
-        if holders.is_empty() {
-            return;
-        }
         let automations = self.ports.automations.clone();
         let facts = self.ports.facts.clone();
         let first = self.ports.first_retry;
         tokio::spawn(async move {
-            let waking = holders.iter().map(|(ws, plugin)| {
-                wake_until_listed(&automations, facts.as_ref(), ws, plugin, first)
-            });
-            futures_util::future::join_all(waking).await;
+            let (mut woken, mut wait) = (HashSet::new(), first);
+            loop {
+                let (found, whole) = facts.holders().await;
+                for pair in found {
+                    if woken.insert(pair.clone()) {
+                        let (automations, facts) = (automations.clone(), facts.clone());
+                        tokio::spawn(async move {
+                            let (ws, plugin) = pair;
+                            wake_until_listed(&automations, facts.as_ref(), &ws, &plugin, first)
+                                .await;
+                        });
+                    }
+                }
+                if whole || automations.upgrade().is_none() {
+                    return;
+                }
+                eprintln!(
+                    "papote-server: automations: the plugins to wake could not all be read \
+                     (tried again)"
+                );
+                tokio::time::sleep(wait).await;
+                wait = (wait * 2).min(LONGEST_WAIT);
+            }
         });
     }
 

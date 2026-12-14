@@ -23,6 +23,7 @@ use papote_core::automation::{
     Automation, AutomationFinished, AutomationRef, AutomationRun, Automations, OpenedRun, RunEnd,
     RunOpened, RunOutcome,
 };
+use papote_core::ids::RunId;
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::oneshot;
@@ -30,6 +31,9 @@ use tokio::sync::oneshot;
 /// Where a **Run now** hears how its run started: `true` once recorded, `false` when the
 /// automation had a run going after all, or why none started.
 type Tell = oneshot::Sender<Result<bool, String>>;
+
+/// Why a job of an approval turned off since is not run.
+const TURNED_OFF: &str = "the automation was turned off since the run was asked for";
 
 /// One run to make.
 pub(crate) struct Job {
@@ -42,6 +46,9 @@ pub(crate) struct Job {
     pub due: bool,
     /// Who waits to hear that it started, if any.
     pub tell: Option<Tell>,
+    /// [`Scheduler::generation`] of `at` when the job was made: a job of an approval turned off
+    /// since never runs, the same definition approved again notwithstanding.
+    pub generation: u64,
 }
 
 /// The lanes going and the jobs waiting for one.
@@ -121,13 +128,19 @@ impl Scheduler {
     async fn lane(self: Arc<Self>, mut job: Job) {
         loop {
             let at = job.at.clone();
-            // On a task of its own: a launcher that panics ends its run, never the lane.
+            // On a task of its own: a launcher that panics ends its run, never the lane. The
+            // run it recorded as started, if any, is known here to be failed.
+            let recorded: Arc<Mutex<Option<RunId>>> = Arc::default();
             let scheduler = self.clone();
-            let run = tokio::spawn(async move { scheduler.run(job).await });
+            let kept = recorded.clone();
+            let run = tokio::spawn(async move { scheduler.run(job, &kept).await });
             if let Err(e) = run.await {
                 let (key, ws) = (&at.key, &at.workspace);
                 eprintln!("papote-server: automations: the run of {key} in {ws} broke: {e}");
-                self.fail_left_open(&at).await;
+                let left = held(&recorded).take();
+                if let Some(run) = left {
+                    self.fail_left_open(&at, &run).await;
+                }
             }
             let next = {
                 let mut places = held(&self.places);
@@ -149,13 +162,15 @@ impl Scheduler {
         }
     }
 
-    /// One job, from the launcher's start to the run recorded as ended.
-    async fn run(&self, job: Job) {
+    /// One job, from the launcher's start to the run recorded as ended. The run recorded as
+    /// started is put in `recorded` at once.
+    async fn run(&self, job: Job, recorded: &Mutex<Option<RunId>>) {
         let Job {
             at,
             automation,
             due,
             tell,
+            generation,
         } = job;
         let Some(automations) = self.ports.automations.upgrade() else {
             return;
@@ -166,10 +181,17 @@ impl Scheduler {
             at: &at,
             automation: &automation,
             due,
+            generation,
             tell: Mutex::new(tell),
             opened: Mutex::default(),
+            recorded,
         };
-        if let Err(why) = self.may_launch(&automations, &at, &automation).await {
+        let launchable = if self.generation(&at) == generation {
+            self.may_launch(&automations, &at, &automation).await
+        } else {
+            Err(TURNED_OFF.to_owned())
+        };
+        if let Err(why) = launchable {
             let (key, ws) = (&at.key, &at.workspace);
             eprintln!("papote-server: automations: the run of {key} in {ws} not launched: {why}");
             opening.tell(Err(why));
@@ -272,12 +294,14 @@ impl Scheduler {
         automations.notify_changed(ws, &at.plugin, changed).await;
     }
 
-    /// A run that broke (its launcher panicked) may be left recorded as going, which would
-    /// hold its automation back until the next start: it is failed now. A history that cannot
-    /// be read keeps `at` for the timer to try again ([`Scheduler::fail_broken_again`]); an end
-    /// that cannot be written is written again as any run's ([`Scheduler::end_later`]). While
-    /// that run stays open, the store admits no other run of `at`.
-    async fn fail_left_open(&self, at: &AutomationRef) {
+    /// The run `run` of `at` broke (its launcher panicked) and may be left recorded as going,
+    /// which would hold its automation back until the next start: it is failed now, it alone,
+    /// never a later run of `at`. One no longer in the history (turned off meanwhile) is done.
+    /// A history that cannot be read keeps the run for the timer to try again
+    /// ([`Scheduler::fail_broken_again`]); an end that cannot be written is written again as
+    /// any run's ([`Scheduler::end_later`]). While that run stays open, the store admits no
+    /// other run of `at`.
+    async fn fail_left_open(&self, at: &AutomationRef, run: &RunId) {
         let store = &self.ports.store;
         let runs = match store.automation_runs(at).await {
             Ok(runs) => runs,
@@ -286,19 +310,20 @@ impl Scheduler {
                 eprintln!(
                     "papote-server: automations: the broken run of {key} in {ws} (tried again): {e}"
                 );
-                held(&self.broken).insert(at.clone());
+                held(&self.broken).insert(run.clone(), at.clone());
                 return;
             }
         };
-        for run in runs.iter().filter(|run| run.end.is_none()) {
+        let open = runs.iter().any(|r| &r.run == run && r.end.is_none());
+        if open {
             let end = RunEnd {
                 at: self.ports.clock.now(),
                 ok: false,
                 error: Some("The run ended unexpectedly".to_owned()),
             };
-            if let Err(e) = store.end_automation_run(&run.run, end.clone()).await {
+            if let Err(e) = store.end_automation_run(run, end.clone()).await {
                 eprintln!("papote-server: automations: a broken run could not be ended: {e}");
-                self.end_later(at, &run.run, end);
+                self.end_later(at, run, end);
             }
         }
         if let Some(automations) = self.ports.automations.upgrade() {
@@ -309,14 +334,14 @@ impl Scheduler {
         }
     }
 
-    /// [`Scheduler::fail_left_open`] again for each automation whose broken run could not be
+    /// [`Scheduler::fail_left_open`] again for each broken run whose history could not be
     /// read; those still unreadable are kept for the next tick.
     pub(crate) async fn fail_broken_again(&self) {
-        let broken: Vec<AutomationRef> = std::mem::take(&mut *held(&self.broken))
+        let broken: Vec<(RunId, AutomationRef)> = std::mem::take(&mut *held(&self.broken))
             .into_iter()
             .collect();
-        for at in broken {
-            self.fail_left_open(&at).await;
+        for (run, at) in broken {
+            self.fail_left_open(&at, &run).await;
         }
     }
 }
@@ -328,9 +353,13 @@ struct Opening<'a> {
     at: &'a AutomationRef,
     automation: &'a Automation,
     due: bool,
+    /// The job's [`Job::generation`].
+    generation: u64,
     tell: Mutex<Option<Tell>>,
     /// The run recorded as started.
     opened: Mutex<Option<OpenedRun>>,
+    /// Its id, kept by the lane for a launcher that panics.
+    recorded: &'a Mutex<Option<RunId>>,
 }
 
 impl Opening<'_> {
@@ -368,6 +397,11 @@ impl RunOpened for Opening<'_> {
             end: None,
         };
         let approved = self.automation.hash();
+        // Turned off since the job was made, then maybe approved again: not this job's run.
+        if self.scheduler.generation(self.at) != self.generation {
+            self.tell(Err(TURNED_OFF.to_owned()));
+            return false;
+        }
         match ports.store.start_automation_run(&record, &approved).await {
             Ok(true) => {}
             // Refused: the approval is gone or changed (a revoke came first), or a run is
@@ -381,11 +415,12 @@ impl RunOpened for Opening<'_> {
                 return false;
             }
         }
+        *held(self.recorded) = Some(run.run.clone());
         *held(&self.opened) = Some(run);
         if self.due {
             let trigger = &self.automation.trigger;
             self.scheduler
-                .count_from(self.at, trigger, &approved, started_at)
+                .count_from(self.at, trigger, &approved, self.generation, started_at)
                 .await;
         }
         let changed = std::slice::from_ref(&self.at.key);

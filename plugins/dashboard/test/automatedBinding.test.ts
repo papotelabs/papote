@@ -168,6 +168,40 @@ describe("late answers", () => {
     expect(button("Run now").props.disabled).toBe(false);
   });
 
+  it("reads an output again when the tab is shown again after its request failed, not after an unreadable file", async () => {
+    const b = new FakeBackend([dash([note()])]);
+    b.states.p_n = { key: "p_n", approved: true, hash: hashOf(AUTO) };
+    b.outputs.p_n = { text: "Kept", writtenAt: "2026-12-14T06:31:04Z" };
+    const handlers = b.handlers();
+    const read = handlers["outputs.read"];
+    if (!read) throw new Error("no outputs.read");
+    let fails = 1;
+    handlers["outputs.read"] = (a) => {
+      if (fails-- > 0) throw new Error("the backend is restarting");
+      return read(a);
+    };
+    backend = b;
+    shell = new FakeShell(handlers);
+    b.emit = (name, data) => shell.viewEvent(name, data);
+    shell.install();
+    vi.resetModules();
+    await import("../views/dashboard.ts");
+    shell.init();
+    await shell.settle();
+    expect(cell()).toContain("The last output on this computer cannot be read");
+    shell.context([]);
+    await shell.settle();
+    expect(shell.one("ui-markdown").props.text).toBe("Kept");
+    // A file that cannot be read is not asked again for showing the tab.
+    b.outputs.p_n = { unreadable: true };
+    shell.viewEvent("output", { panel: "p_n" });
+    await shell.settle();
+    const reads = shell.calls.filter((c) => c.handler === "outputs.read").length;
+    shell.context([]);
+    await shell.settle();
+    expect(shell.calls.filter((c) => c.handler === "outputs.read")).toHaveLength(reads);
+  });
+
   it("a dashboard no longer shown stops following its notes' states and outputs", async () => {
     const b = new FakeBackend([dash([note()]), dash([note("p_o", { text: "Other" })], "d_2")]);
     b.states.p_n = { key: "p_n", approved: true, hash: hashOf(AUTO) };

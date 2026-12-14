@@ -69,6 +69,21 @@ async fn a_wake_that_failed_is_tried_again_until_the_plugin_starts() {
 }
 
 #[tokio::test]
+async fn holders_that_could_not_be_read_at_the_start_are_read_again_and_woken() {
+    let world = World::new();
+    *held(&world.facts.1) = vec![world.pair()];
+    // The workspaces cannot be read twice: no holder is known yet, and none is woken.
+    world.facts.3.store(2, Ordering::SeqCst);
+    let papote = world.start();
+    papote.scheduler.wake_plugins().await;
+    let wakes = || world.plugin.wakes.load(Ordering::SeqCst);
+    until("a wake once the holders are read", || wakes() == 1).await;
+    assert_eq!(world.facts.3.load(Ordering::SeqCst), 0);
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert_eq!(wakes(), 1, "woken once");
+}
+
+#[tokio::test]
 async fn a_failing_wake_stops_once_the_plugin_listed_or_lost_its_grant() {
     let world = World::new();
     *held(&world.facts.1) = vec![world.pair()];
@@ -274,14 +289,14 @@ async fn a_run_counts_its_next_due_time_only_under_the_approval_that_launched_it
     let trigger = &automation.trigger;
     papote
         .scheduler
-        .count_from(&at, trigger, older, started)
+        .count_from(&at, trigger, older, 0, started)
         .await;
     assert_eq!(world.schedule("a").await, before);
     // Under the approval standing: counted from the run's own start.
     let hash = automation.hash();
     papote
         .scheduler
-        .count_from(&at, trigger, &hash, started)
+        .count_from(&at, trigger, &hash, 0, started)
         .await;
     let next = Timestamp(started.0 + HOUR);
     assert_eq!(world.schedule("a").await.next_due, Some(next));
@@ -301,7 +316,7 @@ async fn a_due_time_counted_from_a_start_that_could_not_read_the_store_is_taken_
     let (trigger, hash) = (&automation.trigger, automation.hash());
     papote
         .scheduler
-        .count_from(&at, trigger, &hash, started)
+        .count_from(&at, trigger, &hash, 0, started)
         .await;
     assert_eq!(world.schedule("a").await, before, "not written yet");
     // The next look takes it, so the first due time is not run early.
@@ -314,6 +329,46 @@ async fn a_due_time_counted_from_a_start_that_could_not_read_the_store_is_taken_
         world.launcher.launched().is_empty(),
         "not due before {next:?}"
     );
+}
+
+#[tokio::test]
+async fn what_an_approval_turned_off_left_waiting_neither_runs_nor_counts_once_approved_again() {
+    let world = World::new();
+    let gate = world.launcher.hold_runs();
+    let papote = world.start();
+    papote
+        .sync(&[manual("b"), manual("c"), manual("m"), every("a", 1)])
+        .await;
+    for key in ["b", "c", "m", "a"] {
+        papote.approve(key).await;
+    }
+    // Both places taken: Run now on `m` waits for one.
+    assert!(papote.run_now("b").await.unwrap());
+    assert!(papote.run_now("c").await.unwrap());
+    assert!(papote.run_now("m").await.unwrap());
+    // Turned off, then approved again as it was, before a place frees.
+    papote.automations.revoke(&world.at("m")).await.unwrap();
+    papote.approve("m").await;
+    gate.add_permits(3);
+    settle().await;
+    assert_eq!(
+        world.launcher.launched(),
+        ["b", "c"],
+        "the old job does not run"
+    );
+    assert!(world.runs("m").await.is_empty());
+    // A due time a run of the old approval counts comes too late as well.
+    papote.automations.revoke(&world.at("a")).await.unwrap();
+    papote.approve("a").await;
+    let fresh = world.schedule("a").await;
+    let automation = papote.automations.listed(&world.at("a")).unwrap();
+    let late = Timestamp(world.now().0 + 5 * HOUR);
+    let (at, hash) = (world.at("a"), automation.hash());
+    papote
+        .scheduler
+        .count_from(&at, &automation.trigger, &hash, 0, late)
+        .await;
+    assert_eq!(world.schedule("a").await, fresh);
 }
 
 #[tokio::test]
@@ -368,6 +423,32 @@ async fn a_broken_run_whose_history_could_not_be_read_is_failed_at_the_next_tick
     world.launcher.panics.store(false, Ordering::SeqCst);
     gate.add_permits(1);
     assert!(papote.run_now("a").await.unwrap());
+}
+
+#[tokio::test]
+async fn the_retry_of_a_broken_run_fails_that_run_alone_never_a_later_one() {
+    let world = World::new();
+    let gate = world.launcher.hold_runs();
+    world.launcher.panics.store(true, Ordering::SeqCst);
+    let papote = world.start();
+    papote.sync(&[manual("a")]).await;
+    papote.approve("a").await;
+    assert!(papote.run_now("a").await.unwrap());
+    world.flaky.fail(Op::Runs, 1);
+    gate.add_permits(1);
+    settle().await;
+    // Turned off (its run with it) and approved again: a new run starts before the next tick.
+    papote.automations.revoke(&world.at("a")).await.unwrap();
+    papote.approve("a").await;
+    world.launcher.panics.store(false, Ordering::SeqCst);
+    assert!(papote.run_now("a").await.unwrap());
+    papote.tick().await;
+    let runs = world.runs("a").await;
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].end.is_none(), "the new run goes on");
+    gate.add_permits(1);
+    settle().await;
+    assert!(world.runs("a").await[0].end.as_ref().is_some_and(|e| e.ok));
 }
 
 #[tokio::test]

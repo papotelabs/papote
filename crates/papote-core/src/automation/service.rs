@@ -62,6 +62,8 @@ pub struct Automations {
     /// kept until [`Automations::take_untold`] hands them to the scheduler, which tells them
     /// again until it can.
     untold: Mutex<HashSet<(WorkspaceSlug, PluginId)>>,
+    /// One change of a plugin's automations in a workspace at a time ([`Automations::hold`]).
+    held: upkeep::Holds,
 }
 
 impl Automations {
@@ -81,6 +83,7 @@ impl Automations {
             stopper: RwLock::new(Arc::new(NoRunStopper)),
             listed: Mutex::default(),
             untold: Mutex::default(),
+            held: Mutex::default(),
         }
     }
 
@@ -171,6 +174,7 @@ impl Automations {
         let names = self.agents.agent_names(ws).await.ok_or_else(|| {
             AutomationError::Unavailable(format!("the agents of workspace {ws} cannot be read"))
         })?;
+        let _hold = self.hold(ws, plugin).await;
         let before = self.states(ws, plugin, None).await?;
         let mut named = BTreeSet::new();
         let (mut kept, mut refused) = (Vec::new(), Vec::new());
@@ -325,6 +329,8 @@ impl Automations {
         at: &AutomationRef,
         shown: &str,
     ) -> Result<(Automation, Vec<AutomationState>), AutomationError> {
+        // From the list read to the approval written: a sync or a removal comes before or after.
+        let _hold = self.hold(&at.workspace, &at.plugin).await;
         let automation = self
             .listed(at)
             .ok_or_else(|| AutomationError::Unknown(at.key.clone()))?;
@@ -367,7 +373,9 @@ impl Automations {
     /// of `at`, its runs and its schedule, its run stopped. The automation stays listed, not
     /// approved. One not listed is revoked all the same.
     pub async fn revoke(&self, at: &AutomationRef) -> Result<(), AutomationError> {
+        let hold = self.hold(&at.workspace, &at.plugin).await;
         self.remove(at).await?;
+        drop(hold);
         self.notify_changed(&at.workspace, &at.plugin, std::slice::from_ref(&at.key))
             .await;
         Ok(())

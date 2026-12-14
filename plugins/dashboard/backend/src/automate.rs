@@ -69,6 +69,8 @@ pub struct Synced {
     retries: u32,
     /// Whether [`RETRY`] is set.
     retry_set: bool,
+    /// The file could not be read the last time the automations were to be listed.
+    unread: bool,
 }
 
 /// The panel ids of `key`, a list.
@@ -95,12 +97,22 @@ impl Dashboard {
         }
     }
 
-    /// Reads the file and lists its automations if it is not the one last listed.
+    /// Reads the file and lists its automations if it is not the one last listed. A file that
+    /// could not be read is read again on [`RETRY`], the core keeping what it had meanwhile.
     pub(crate) fn look(&mut self, out: &mut Outbox) {
         match self.store.load() {
             Ok(loaded) => self.notice(&loaded, out),
-            Err(why) => eprintln!("dashboard: automations not listed: {why}"),
+            Err(why) => {
+                eprintln!("dashboard: automations not listed: {why}");
+                self.unread(out);
+            }
         }
+    }
+
+    /// The file could not be read to list the automations: tried again on [`RETRY`].
+    fn unread(&mut self, out: &mut Outbox) {
+        self.synced.unread = true;
+        self.set_retry(out);
     }
 
     /// Lists the automations of a file just read when it changed since the last listing (a pull,
@@ -118,7 +130,7 @@ impl Dashboard {
         match loaded {
             Loaded::Missing => self.sync(&Book::first(), store::NO_FILE, out),
             Loaded::Read { book, version } => self.sync(book, version, out),
-            Loaded::Unreadable { .. } => {}
+            Loaded::Unreadable { .. } => self.unread(out),
         }
     }
 
@@ -160,6 +172,7 @@ impl Dashboard {
     /// list last sent. The states it answers go to the views.
     pub(crate) fn sync(&mut self, book: &Book, version: &str, out: &mut Outbox) {
         self.synced.seen = Some(version.to_owned());
+        self.synced.unread = false;
         let entries = automation::entries(book, self.limits.max_output_kb);
         let keep: HashSet<&str> = entries.iter().filter_map(|e| e["key"].as_str()).collect();
         // A view showing a deleted output reads it again, and forgets it.
@@ -212,10 +225,11 @@ impl Dashboard {
     }
 
     /// The tick of [`RETRY`]: the list again, though the file did not change, while the core
-    /// has not taken it all; a listing that is refused again sets the next try.
+    /// has not taken it all or the file could not be read; a listing refused again, or a file
+    /// still unreadable, sets the next try.
     pub(crate) fn retry(&mut self, out: &mut Outbox) {
         self.stop_retry(out);
-        if self.synced.error.is_some() || !self.synced.refused.is_empty() {
+        if self.synced.unread || self.synced.error.is_some() || !self.synced.refused.is_empty() {
             self.list_again(out);
         }
     }

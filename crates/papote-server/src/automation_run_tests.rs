@@ -77,8 +77,8 @@ impl FactSource for Facts {
         }
     }
 
-    async fn holders(&self) -> Vec<(WorkspaceSlug, PluginId)> {
-        Vec::new()
+    async fn holders(&self) -> (Vec<(WorkspaceSlug, PluginId)>, bool) {
+        (Vec::new(), true)
     }
 
     async fn holds(&self, _: &WorkspaceSlug, _: &PluginId) -> Result<bool, String> {

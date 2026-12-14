@@ -192,14 +192,16 @@ impl Outputs {
         let ignore = self.dir.join(IGNORE);
         let held = match std::fs::read_to_string(&ignore) {
             Ok(held) => held,
-            Err(e) if e.kind() == ErrorKind::NotFound => return std::fs::write(&ignore, IGNORE_ALL),
+            Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
             Err(e) => return Err(e),
         };
         if ignores_all(&held) {
             return Ok(());
         }
         let gap = if held.is_empty() || held.ends_with('\n') { "" } else { "\n" };
-        std::fs::write(&ignore, format!("{held}{gap}{IGNORE_ALL}"))
+        // Through a temporary file and a rename: a write cut short never leaves the file
+        // emptied, which would let git take the outputs already there.
+        replace(&self.dir, IGNORE, &format!("{held}{gap}{IGNORE_ALL}"))
     }
 
     /// Deletes the output of `panel`; `false` when it had none.

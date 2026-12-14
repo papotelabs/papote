@@ -192,6 +192,21 @@ describe("ui-agent-chip", () => {
     expect(request.mock.calls.filter(([m]) => m === "settings.agents")).toHaveLength(2);
   });
 
+  it("says why when the choices could not be listed, and lists them again on Try again", async () => {
+    // No row for the agent: what it runs on is Papote's default, which the choices give.
+    const host = await mount({ agent: "assistant" }, [row("wiki.writer", "sonnet", null)]);
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Sonnet 5.5");
+    setChoices({ status: "error", error: "Not connected to Papote's backend", options: null });
+    await flush();
+    expect(host.querySelector('[data-chip="model"]')).toBeNull();
+    expect(q(host, '[role="alert"]').textContent).toBe("The choices could not be listed: Not connected to Papote's backend.");
+    handlers.set("conversation.choices", () => OPTIONS);
+    q(host, '[data-action="agent-chip-retry"]').click();
+    await flush();
+    expect(request).toHaveBeenCalledWith("conversation.choices", {});
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Sonnet 5.5");
+  });
+
   it("shows the model a tier named as the value's model maps to on its provider", async () => {
     handlers.set("providers.tiers", (): TiersView => ({
       providers: [{ provider: "ollama", label: "Ollama", noneMapped: false, tiers: [{ tier: "balanced", model: "llama", saved: "llama", suggested: null, standsIn: null }] }],
