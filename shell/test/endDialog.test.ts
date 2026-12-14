@@ -77,6 +77,28 @@ const endButton = () => document.querySelector<HTMLButtonElement>('[data-dialog=
 const calls = (method: string) => fakes.request.mock.calls.filter(([m]) => m === method).map(([, p]) => p);
 
 describe("the end dialog", () => {
+  it("draws a single-choice option as read-only text and still sends its value", async () => {
+    const target = "feature/x 0123456789abcdef0123456789abcdef01234567";
+    serve(() => mergePlan({ options: [{ id: "target", title: "Into", kind: "choice", value: target, choices: [{ id: target, title: target }] }] }));
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: null });
+    await flush();
+    const field = q('[data-end-option="target"]');
+    expect(field?.querySelector("button, select, [role]")).toBeNull();
+    expect(field?.textContent).toBe("Intofeature/x 0123456");
+    endButton()?.click();
+    await flush();
+    expect(calls("conversation.end")).toEqual([{ conversation: "c", action: "merge", options: { target } }]);
+  });
+
+  it("shows a single-choice value of another form as it is", async () => {
+    serve(() => mergePlan({ options: [{ id: "target", title: "Into", kind: "choice", value: "develop", choices: [{ id: "develop", title: "develop" }] }] }));
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: null });
+    await flush();
+    expect(q('[data-end-option="target"] [data-end-fixed]')?.textContent).toBe("develop");
+  });
+
   it("asks the plan, draws it, and ends with the values", async () => {
     serve(() => mergePlan());
     await mount();

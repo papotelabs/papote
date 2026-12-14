@@ -172,13 +172,27 @@ export function EndDialog() {
   );
 }
 
-/** One field of the plan, drawn by its kind. */
+/** A `<branch> <tip>` value as its branch and the tip's first 7 characters; `null` for any other form. */
+function branchAndTip(value: string): { branch: string; tip: string } | null {
+  const m = /^(\S+) ([0-9a-f]{7,40})$/i.exec(value);
+  return m === null ? null : { branch: m[1] ?? "", tip: (m[2] ?? "").slice(0, 7) };
+}
+
+/** One field of the plan, drawn by its kind; a choice with a single choice is read-only text. */
 function EndField(props: { option: EndOption; value: string | boolean; disabled: boolean; onChange: (value: string | boolean) => void }) {
   const text = () => (typeof props.value === "string" ? props.value : "");
   const choices = () => (props.option.choices ?? []).map((c) => ({ value: c.id, label: c.title }));
   return (
     <div class="flex flex-col gap-1" data-end-option={props.option.id} data-kind={props.option.kind}>
       <Switch>
+        <Match when={props.option.kind === "choice" && choices().length === 1}>
+          <span class="text-xs text-muted">{props.option.title}</span>
+          <span class="text-sm" data-end-fixed="">
+            <Show when={branchAndTip(text())} fallback={text()}>
+              {(f) => <><code>{f().branch}</code> <span class="text-muted">{f().tip}</span></>}
+            </Show>
+          </span>
+        </Match>
         <Match when={props.option.kind === "choice" && choices().length <= SEGMENTS_MAX}>
           <span class="text-xs text-muted" aria-hidden="true">{props.option.title}</span>
           <Segmented label={props.option.title} value={text()} options={choices()} disabled={props.disabled} onChange={(v) => { props.onChange(v); }} />
