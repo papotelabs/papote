@@ -406,24 +406,24 @@ fn grant_overlaps(levels: &[(String, ApprovalLevel)], item: &Item) -> Vec<(Item,
             .collect();
         for (at, (a, (owner_a, given_a))) in rows.iter().enumerate() {
             for (b, (owner_b, given_b)) in &rows[at + 1..] {
-                let crossed = globs_meet(owner_a, owner_b)
-                    && !text_covers(owner_a, owner_b)
-                    && !text_covers(owner_b, owner_a);
-                let same_acts = match (given_a, given_b) {
-                    (Some(x), Some(y)) => x.may_overlap(y),
-                    _ => true,
-                };
                 let answers = |r: &Rule| (r.state, r.once_a_turn, r.size);
                 // Two rows that admit every size answer a plugin both name alike at any size.
                 let by_size = (a.size, b.size) != (SizeCondition::Any, SizeCondition::Any);
-                let pair = (a.item.clone(), b.item.clone());
-                if crossed
-                    && same_acts
-                    && by_size
+                let same_acts = || match (given_a, given_b) {
+                    (Some(x), Some(y)) => x.may_overlap(y),
+                    _ => true,
+                };
+                // Cheap checks first: `globs_meet` walks both patterns, for up to every pair
+                // of a level's rows.
+                let crossed = by_size
                     && answers(a) != answers(b)
-                    && !pairs.contains(&pair)
-                {
-                    pairs.push(pair);
+                    && same_acts()
+                    && !text_covers(owner_a, owner_b)
+                    && !text_covers(owner_b, owner_a)
+                    && globs_meet(owner_a, owner_b);
+                let pair = || (a.item.clone(), b.item.clone());
+                if crossed && !pairs.contains(&pair()) {
+                    pairs.push(pair());
                 }
             }
         }
