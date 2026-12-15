@@ -82,17 +82,9 @@ fn inside(
         });
     }
     let mut inside: Vec<Item> = Vec::new();
-    // A level's rows, the item a `plugin.grant` row gives (its size moves the grant's), and the
-    // tool a `tool.add` row adds (adding is sized as calling it).
-    let named = levels.iter().flat_map(|(_, l)| {
-        l.rules.iter().flat_map(|r| {
-            let inner = r.item.grant_parts().and_then(|(_, inner)| inner.cloned());
-            let added = (r.item.kind() == Kind::ToolAdd)
-                .then(|| Item::with_kind(Kind::Tool, r.item.target(), HostOs::current()).ok())
-                .flatten();
-            std::iter::once(r.item.clone()).chain(inner).chain(added)
-        })
-    });
+    let named = levels
+        .iter()
+        .flat_map(|(_, l)| l.rules.iter().flat_map(|r| named_by(&r.item)));
     let tools = declared
         .keys()
         .filter_map(|name| Item::with_kind(Kind::Tool, name, HostOs::current()).ok());
@@ -153,6 +145,17 @@ fn derived(probe: &Probe, levels: &[(String, ApprovalLevel)]) -> Vec<Probe> {
     }
     acts.extend(owners.iter().filter_map(|o| Item::grant(o, item).ok()));
     framed(probe, acts)
+}
+
+/// The items a level's row `rule` names whose size moves its answer: the row's own item, the
+/// item a `plugin.grant` row gives (its size moves the grant's), and the tool a `tool.add` row
+/// adds (adding is sized as calling it).
+pub(crate) fn named_by(rule: &Item) -> impl Iterator<Item = Item> {
+    let given = rule.grant_parts().and_then(|(_, given)| given.cloned());
+    let added = (rule.kind() == Kind::ToolAdd)
+        .then(|| Item::with_kind(Kind::Tool, rule.target(), HostOs::current()).ok())
+        .flatten();
+    std::iter::once(rule.clone()).chain(given).chain(added)
 }
 
 /// Papote's sized core tools as items of `kind`, for `tool` and `tool.add` (adding one is

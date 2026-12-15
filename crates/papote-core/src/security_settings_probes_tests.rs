@@ -159,6 +159,40 @@ fn a_grant_row_with_a_glob_owner_is_asked_too() {
 }
 
 #[test]
+fn an_item_a_grant_or_tool_add_row_names_in_part_may_widen() {
+    // `program:gitpush` is in both `program:*push` and the resized `program:git*`: docker's
+    // grant of it goes small, past the row that asks medium-or-large grants.
+    let push = level(
+        vec![rule(
+            "plugin.grant:docker:program:*push",
+            SizeCondition::MediumOrLarge,
+            State::Ask,
+        )],
+        State::Allow,
+    );
+    let lines = resized("program:git*", (Size::Medium, Size::Small), push);
+    has(
+        &lines,
+        "May widen: `program:git*`: medium → small: acts it sizes that a level's row names \
+         only in part may be answered differently; the card does not work out which way",
+    );
+    // `papote.get_settings` is in both `tool.add:papote.*_settings` and `tool:papote.get_*`.
+    let add = level(
+        vec![rule(
+            "tool.add:papote.*_settings",
+            SizeCondition::MediumOrLarge,
+            State::Ask,
+        )],
+        State::Allow,
+    );
+    let lines = resized("tool:papote.get_*", (Size::Medium, Size::Small), add);
+    has(
+        &lines,
+        "May widen: `tool:papote.get_*`: medium → small: acts it sizes that a level's row names \
+         only in part may be answered differently; the card does not work out which way",
+    );
+}
+#[test]
 fn grant_rows_whose_plugin_globs_share_plugins_may_widen() {
     // `docker` is in both `doc*` and `*ker`: asked at medium it meets the first row (ask), at
     // small the second (allow); each plugin glob asked apart says only "narrows".

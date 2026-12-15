@@ -17,7 +17,7 @@ use crate::permission_items::{
     ApprovalLevel, Item, Kind, RiskSizes, Rule, Size, SizeCondition, State, globs_meet, text_covers,
 };
 use crate::permission_tools::grantable;
-use crate::security_settings_probes::{Probe, probes};
+use crate::security_settings_probes::{Probe, named_by, probes};
 use crate::security_settings_tool::state_word;
 use std::collections::BTreeMap;
 
@@ -322,11 +322,12 @@ pub fn size_lines(
                 lines.push(Line::new(effect, text));
             }
         }
+        // A row's own item, or the item its grant gives or the tool it adds, sized by `item`.
         let in_part = |level: &ApprovalLevel| {
-            let rules = level.rules.iter();
-            rules
-                .filter(|r| !r.item.covers(item) && !item.covers(&r.item))
-                .any(|r| r.item.may_overlap(item))
+            let named = level.rules.iter().flat_map(|r| named_by(&r.item));
+            named
+                .filter(|n| !n.covers(item) && !item.covers(n))
+                .any(|n| n.may_overlap(item))
         };
         let named_in_part = glob && levels.iter().any(|(_, l)| in_part(l));
         if named_in_part {
