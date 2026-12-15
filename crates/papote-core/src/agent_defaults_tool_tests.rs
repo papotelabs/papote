@@ -69,6 +69,7 @@ pub(crate) fn row(
         },
         default_unavailable: false,
         tier: None,
+        file_tier: None,
     }
 }
 

@@ -182,6 +182,13 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub prepared_by: Option<PreparedBy>,
+    /// The automation it is a run of (wiki: Automated notes › A run): a **hidden**
+    /// conversation, holding one unattended turn. It is in no list (the `conversations` and
+    /// `workspace/<slug>` topics, the stores' listings, the bell) and is read through
+    /// `conversation/<id>` alone, read only. Absent for every other conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub automation: Option<crate::automation::AutomationTag>,
     /// When it was created.
     pub created_at: Timestamp,
     /// When it last changed.
@@ -373,6 +380,12 @@ pub struct Turn {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub handed_from: Vec<String>,
+    /// Set on the turn of an automation's run: nobody is there to answer. It never waits on a
+    /// card: what the approval level would ask about is refused, and a cap or a failure ends
+    /// it (wiki: Automated notes › Unattended runs). Absent: a turn of the person's message.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub unattended: bool,
 }
 
 /// The call a nested run answers, and the agent that runs it.

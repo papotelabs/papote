@@ -21,4 +21,14 @@ autoTitle?: boolean | null,
  * exact `provider/model`, which must be offered now; `null` puts the default back (the
  * `fast` tier).
  */
-autoTitleModel?: AgentModel | null, };
+autoTitleModel?: AgentModel | null, 
+/**
+ * How many automated runs go on at once across Papote, 1 to 8; `null` puts the default
+ * back (2). Runs going on are never stopped by a lower number.
+ */
+automationConcurrency?: number | null, 
+/**
+ * How many runs are kept of each automation, 1 to 50; `null` puts the default back (5).
+ * It counts from each automation's next run.
+ */
+automationRunsKept?: number | null, };

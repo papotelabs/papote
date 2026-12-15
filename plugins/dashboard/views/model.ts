@@ -4,6 +4,7 @@
 
 import type { EmptySlot, Height } from "../shared/layout.ts";
 import { NOTE, OWN, TODOS, entrySize, noteText, todoItems, type DashboardData, type PanelData, type SlotList } from "../shared/types.ts";
+import { automationOf } from "./automation.ts";
 import type { Key, Words } from "./strings.ts";
 
 const WIDTH_KEYS: Record<number, Key> = { 1: "widthQuarter", 2: "widthHalf", 3: "widthThree", 4: "widthFull" };
@@ -133,14 +134,23 @@ export function deleteCounts(d: DashboardData): { panels: number; todos: number 
   return { panels: d.panels.length, todos };
 }
 
-/** Whether removing the panel loses what the person wrote, and asks first. */
-export function removeAsks(p: PanelData): { items: number } | { note: true } | null {
+/** Whether removing the panel loses what the person wrote (an automated note: its prompt and its output here), and asks first. */
+export function removeAsks(p: PanelData): { items: number } | { note: true } | { automated: true } | null {
   if (p.plugin !== OWN) return null;
   if (p.panel === TODOS) {
     const n = todoItems(p.config)?.length ?? 0;
     return n > 0 ? { items: n } : null;
   }
-  return p.panel === NOTE && noteText(p.config).trim() !== "" ? { note: true } : null;
+  if (p.panel !== NOTE) return null;
+  if (automationOf(p.config) !== null) return { automated: true };
+  return noteText(p.config).trim() !== "" ? { note: true } : null;
+}
+
+/** What a new panel of the dashboard's own kinds starts with: no items, an empty text; any other panel starts empty. */
+export function startingConfig(c: Choice): Record<string, unknown> {
+  if (c.plugin !== OWN) return {};
+  if (c.panel === TODOS) return { items: [] };
+  return c.panel === NOTE ? { text: "" } : {};
 }
 
 /** The dashboards' ids with `id` moved by `step` (-1 earlier, 1 later); `null` at an end. */

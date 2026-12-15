@@ -184,6 +184,9 @@ function ModelSection(props: { id: string; options: ChoiceOptions; value: Pame; 
 
 function EffortSection(props: { id: string; options: ChoiceOptions; value: Pame; busy: boolean; onChoose: (effort: Pame["effort"]) => void }) {
   const noEffort = () => !takesEffort(props.options, props.value);
+  // A function, not a ternary in the prop: a press reads `value` outside any owner, where the
+  // compiled ternary's memo would never be disposed.
+  const pressed = () => (noEffort() ? undefined : (props.value.effort ?? undefined));
   return (
     <div class={L.PP_SEC_NEXT} data-pp="effort" data-off={noEffort() ? "" : undefined}>
       <span class={noEffort() ? L.PP_LABEL_OFF : L.POP_LABEL} id={`${props.id}-effort`}>Effort</span>
@@ -191,7 +194,7 @@ function EffortSection(props: { id: string; options: ChoiceOptions; value: Pame;
         aria-labelledby={`${props.id}-effort`}
         class={noEffort() ? L.PP_SEGMENTED_OFF : L.PP_SEGMENTED}
         data-pp-choices="effort"
-        value={noEffort() ? undefined : (props.value.effort ?? undefined)}
+        value={pressed()}
         options={EFFORT_CHOICES}
         disabled={noEffort() || props.busy}
         onChange={(effort) => { const e = EFFORTS.find((x) => x === effort); if (e !== undefined) props.onChoose(e); }}

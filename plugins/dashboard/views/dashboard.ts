@@ -1,7 +1,8 @@
 // The Dashboard tab (wiki: Dashboard plugin), run by the shell in a Web Worker. The tab's path is
 // the shown dashboard's id (`/w/<workspace>/dashboard/d_…`; none: the first). It reads the file when
 // it starts and again when the address changes (the tab shown again), follows the backend's
-// `changed`, `contributions` and `limits` events, and the plugin's three commands.
+// `changed`, `contributions`, `limits`, `output` and `automation` events, and the plugin's three
+// commands.
 
 import { onContext, onEnvironmentChange, onInit, onViewEvent } from "@papote/plugin/view";
 import { Page } from "./page.ts";
@@ -25,6 +26,7 @@ onContext(async (context) => {
   page.setPath(pathOf(context));
   // Decision 14: a change made outside the plugin is seen when the dashboard is shown again.
   await page.reload();
+  page.local.again();
 });
 
 onEnvironmentChange((env) => {
@@ -35,6 +37,13 @@ onViewEvent("changed", (data) => {
   const version = typeof data === "object" && data !== null ? (data as { version?: unknown }).version : undefined;
   if (page && version !== page.data.version) void page.reload();
 });
+
+// Automated notes: a run's output was written here, and the core's states (some keys, merged by key).
+onViewEvent("output", (data) => {
+  const panel = typeof data === "object" && data !== null ? (data as { panel?: unknown }).panel : undefined;
+  if (typeof panel === "string") page?.local.outputChanged(panel);
+});
+onViewEvent("automation", (data) => page?.local.merge(data));
 
 onViewEvent("limits", () => void page?.reload());
 onViewEvent("contributions", () => void page?.relist());

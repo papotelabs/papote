@@ -74,9 +74,14 @@ impl Run {
 
     /// The tools this run may be offered and call now: read at every step and at every call,
     /// so a change made while a step runs applies to the next (wiki: Agent protocol › Tools of
-    /// a conversation).
+    /// a conversation). An unattended run's leaves out the tools withheld from it.
     pub fn tool_filter(&self) -> ToolFilter {
-        self.agent.effective(&self.live_tools())
+        let filter = self.agent.effective(&self.live_tools());
+        if self.turn.unattended {
+            filter.unattended()
+        } else {
+            filter
+        }
     }
 
     /// Whether call `id` added a tool in this run's turn (a granted `papote.request_tool`): only

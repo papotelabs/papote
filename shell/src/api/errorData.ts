@@ -5,6 +5,7 @@
 // - `-32001` → NotFoundData `{ reason }`
 // - `-32002` from plugin.add / addPlan / remove → ChangeRefusalData, tagged by `reason`
 // - `-32002` on an ended conversation (a send, an image) → ConflictData `{ reason: "ended" }`
+// - `-32002` on an automation approved or run with a stale hash → ConflictData `{ reason: "changed-since-shown" }`
 // - `-32005` → PluginUnavailableData `{ reason }`
 // - `-32006` → PluginErrorData `{ code, message }`
 
@@ -40,7 +41,7 @@ const NOT_FOUND = membersOf<NotFoundReason>({
   "unknown-mcp-link": true,
 });
 const UNAVAILABLE = membersOf<UnavailableReason>({ unavailable: true, timeout: true, protocol: true });
-const CONFLICT = membersOf<ConflictReason>({ ended: true });
+const CONFLICT = membersOf<ConflictReason>({ ended: true, "changed-since-shown": true });
 
 export function text(value: unknown): string | null {
   return typeof value === "string" ? value.slice(0, MAX_TEXT) : null;
@@ -129,7 +130,10 @@ export function readNotFound(data: unknown): NotFoundReason | null {
   return isRecord(data) ? oneOf(NOT_FOUND, data.reason) : null;
 }
 
-/** Why a `-32002` was refused when it says (ConflictData: `ended`, the conversation has ended); null for another conflict. */
+/**
+ * Why a `-32002` was refused when it says (ConflictData: `ended`, the conversation has ended;
+ * `changed-since-shown`, an automation is no longer the one the panel showed); null for another conflict.
+ */
 export function conflictReason(error: unknown): ConflictReason | null {
   if (!(error instanceof RpcFailure) || error.code !== codes.conflict || !isRecord(error.data)) return null;
   return oneOf(CONFLICT, error.data.reason);

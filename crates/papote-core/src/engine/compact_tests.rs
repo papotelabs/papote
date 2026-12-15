@@ -38,6 +38,7 @@ fn conv(compactions: Vec<Compaction>) -> Conversation {
         working_folder: None,
         proposed_by: None,
         prepared_by: None,
+        automation: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(1),
     }

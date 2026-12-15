@@ -143,4 +143,17 @@ fn an_agent_asking_for_a_tier_runs_the_model_mapped_on_its_provider() {
     let quick = rows.iter().find(|r| r.name == "quick").unwrap();
     assert_eq!(quick.resolved.model, "fake-small");
     assert_eq!(quick.tier.as_ref().and_then(|t| t.used), Some(Tier::Fast));
+    assert_eq!(quick.file_tier, Some(Tier::Fast));
+    // A default naming a model replaces the tier in `resolved`; the row still says the file's,
+    // which a conversation moved to another provider without a model runs there.
+    let exact =
+        serde_json::from_value(json!({ "provider": "fake", "model": "fake-model" })).unwrap();
+    let row = block_on(w.engine.set_agent_default(&w.slug, "quick", Some(exact))).unwrap();
+    assert_eq!(
+        (row.resolved.model.as_str(), row.tier),
+        ("fake-model", None)
+    );
+    assert_eq!(row.file_tier, Some(Tier::Fast));
+    let assistant = rows.iter().find(|r| r.name == "assistant").unwrap();
+    assert_eq!(assistant.file_tier, None);
 }

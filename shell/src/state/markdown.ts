@@ -10,6 +10,7 @@
 //   document also keeps its relative links and `#anchors` as `local` links (markdownLinks.ts);
 //   any other (javascript:, data:, vbscript:, file:, http:, mailto:) keeps its text and loses
 //   the link. Reference-style links resolve through their definitions and pass the same check.
+//   A document whose view set `httpLinks` opens `http:` addresses too, under the same checks.
 //   A reply also draws a link of a plugin's scheme (`file:`) or a valid `show:` link as a chip,
 //   as linkText.ts reads them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
 //   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together.
@@ -34,14 +35,14 @@ import { chipLink } from "./linkText";
 import { limitStrayClosers } from "./markdownGuard";
 import { headingSlug, imagePath, localHref } from "./markdownLinks";
 import { codeSource, sourceLines, type SourceLines } from "./markdownSource";
-import { aboutImagePath, hostOf, safeHttpsUrl } from "./storePage";
+import { aboutImagePath, hostOf, safeHttpsUrl, safeWebUrl } from "./storePage";
 import { MAX_WIKI_LINKS, splitWikiLinks, type WikiBudget } from "./wikiLinks";
 
 export type MdInline =
   | { t: "text"; value: string }
   | { t: "code"; value: string }
   | { t: "strong" | "em" | "del"; children: MdInline[] }
-  /** `external`: an `https:` address, opened outside Papote; `local`: relative or `#anchor`, for the view. */
+  /** `external`: an `https:` address (`http:` too with `httpLinks`), opened outside Papote; `local`: relative or `#anchor`, for the view. */
   | { t: "link"; kind: "external" | "local"; href: string; title: string | null; children: MdInline[] }
   /** A store page's image: `path` as the manifest lists it in `aboutImages`. */
   | { t: "image"; path: string; alt: string }
@@ -192,12 +193,19 @@ function imagePolicy(document: string | undefined): Policy["image"] {
   };
 }
 
-function documentPolicy(headingOffset: number, path: string | undefined): Policy {
+/** As `external`, with `http:` too: the links of a document whose view set `httpLinks`. Never its images. */
+const web = (url: string) => {
+  const href = safeWebUrl(url);
+  return href === null ? null : { kind: "external" as const, href };
+};
+
+function documentPolicy(headingOffset: number, path: string | undefined, httpLinks: boolean): Policy {
   return {
     max: MAX_DOCUMENT,
     link: (url) => {
       const local = localHref(url);
-      return local === null ? external(url) : { kind: "local", href: local };
+      if (local !== null) return { kind: "local", href: local };
+      return httpLinks ? web(url) : external(url);
     },
     image: imagePolicy(path),
     level: (depth) => Math.min(6, depth + headingOffset) as MdHeadingLevel,
@@ -440,10 +448,12 @@ export function renderableMarkdown(text: string, aboutImages: readonly string[] 
  * image's relative path resolves; without it, against the workspace's root.
  * Images: a file of the workspace is a `fileImage`, loaded at once; an `https:` one a `webImage`,
  * loaded on a click; any other a `picture`, never loaded (`imagePolicy`).
+ * `httpLinks`: an `http:` link (`[words](http://…)`, a bare `http://…`) is an `external` link too,
+ * under the checks of an `https:` one; an `http:` image stays a `picture` with or without it.
  */
-export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = false, path?: string): MdBlock[] {
+export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = false, path?: string, httpLinks = false): MdBlock[] {
   const offset = Number.isFinite(headingOffset) ? Math.min(5, Math.max(0, Math.trunc(headingOffset))) : 0;
-  return render(text, documentPolicy(offset, typeof path === "string" ? path : undefined), wikiLinks);
+  return render(text, documentPolicy(offset, typeof path === "string" ? path : undefined, httpLinks), wikiLinks);
 }
 
 

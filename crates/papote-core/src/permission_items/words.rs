@@ -170,6 +170,11 @@ fn capability(t: &str) -> Phrase {
         "terminal.person" => phrase("Types", "type", "into your terminals as you"),
         "run" => phrase("Runs", "run", "your scripts as you"),
         "run.person" => phrase("Starts and stops", "start and stop", "any run as you"),
+        "automation" => phrase(
+            "Runs",
+            "run",
+            "agents on their own, on a schedule, paid from your providers",
+        ),
         "reveal" => phrase("Shows", "show", "folders in your file manager"),
         other => phrase("Uses", "use", format!("the capability `{other}`")),
     }

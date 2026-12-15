@@ -3,6 +3,7 @@
 // definition, used by the shell (which checks what a worker sends against it) and by views.
 
 import type { Tone } from "./contract.js";
+import type { AutomationMessage } from "./automation.js";
 import type { CopyTextMessage, OpenExternalMessage } from "./hostActs.js";
 import type { NotifyMessage, ProposeMessage, TurnEndedMessage, WatchTurnsMessage } from "./viewAsks.js";
 import type { StateGetMessage, StateSetMessage } from "./viewState.js";
@@ -207,7 +208,8 @@ export type WorkerMessage =
   | NotifyMessage
   | WatchTurnsMessage
   | StateGetMessage
-  | StateSetMessage;
+  | StateSetMessage
+  | AutomationMessage;
 
 export interface ThemeInfo {
   mode: "light" | "dark";

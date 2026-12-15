@@ -1,7 +1,9 @@
 // One open conversation: its header, its messages and cards in time order, and the composer.
 // The same in a workspace's panel and on Home's, whose conversation may be outside any
 // workspace (`workspace: null`): its header says so and its menu offers to move it into one. Its
-// messages and its composer are views a power plugin may replace or wrap (Replaceable).
+// messages and its composer are views a power plugin may replace or wrap (Replaceable). It is
+// read from `conversation/<id>` alone, so one no list holds opens too: a hidden automated run,
+// which is drawn read only under its banner (AutomatedRun.tsx).
 
 import type { Conversation } from "@bindings/Conversation";
 import type { Message } from "@bindings/Message";
@@ -27,6 +29,7 @@ import { Loader } from "../brand/Loader";
 import { CardView } from "../cards/CardView";
 import { Replaceable } from "../plugins/Replaceable";
 import { AgentChip } from "./AgentChip";
+import { RunAgent, RunBanner } from "./AutomatedRun";
 import { WorkingFolderChip } from "./WorkingFolderChip";
 import { Composer } from "./Composer";
 import { ReviewPanel } from "./ReviewPanel";
@@ -122,6 +125,8 @@ function Head(props: { title: string; agent?: string; workspace?: string | null;
 
 function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null; full: boolean; onBack: () => void }) {
   const conv = () => props.snapshot.conversation;
+  /** A hidden automated run (AutomatedRun.tsx): read only, so no composer, no Stop, no ⋯ menu and no chip to choose from. */
+  const run = () => conv().automation;
   // The workspace whose plugins draw the fences of its messages, on any address (null: none).
   const conversationWorkspace = () => conv().workspace;
   /** The workspace it lives in: the frame's own record when it is the frame's, else Home's list. */
@@ -268,7 +273,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         agent={conv().agent}
         workspace={conv().workspace}
         chip={
-          <>
+          <Show when={!run()} fallback={<RunAgent conversation={conv()} />}>
             <AgentChip
               value={conv()}
               workspace={conv().workspace}
@@ -284,23 +289,26 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                 <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} workspace={conv().workspace} note={sharedFolderNote(conv())} />
               )}
             </Show>
-          </>
+          </Show>
         }
         meta={<><CostAndContext conversation={conv()} /><TagList tags={conv().tags} /></>}
         onBack={props.onBack}
         ref={setHead}
       >
         <StateChip state={conv().state} compacting={compacting(conv().id)} />
-        <StopButton conversation={conv()} onError={setActionError} />
-        <ConversationMenu
-          conversation={conv()}
-          frame={props.frame?.slug ?? null}
-          full={props.full}
-          onBack={props.onBack}
-          onError={setActionError}
-          head={head()}
-        />
+        <Show when={!run()}>
+          <StopButton conversation={conv()} onError={setActionError} />
+          <ConversationMenu
+            conversation={conv()}
+            frame={props.frame?.slug ?? null}
+            full={props.full}
+            onBack={props.onBack}
+            onError={setActionError}
+            head={head()}
+          />
+        </Show>
       </Head>
+      <Show when={run()}>{(r) => <RunBanner conversation={conv()} run={r()} />}</Show>
       <RunLines conversation={conv()} />
       <Show when={actionError()}>
         {(m) => <p class={cx(FORM_ERROR, L.STOP_ERROR)} role="alert" data-stop-error>{m()}</p>}
@@ -313,7 +321,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         messages={
       <Replaceable id="conversation.transcript">
       <div class={review() ? L.MESSAGES_AWAY : L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0">
-        <Show when={items().length === 0}>
+        <Show when={items().length === 0 && !run()}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
         </Show>
         <LinkScopeProvider workspace={conv().workspace} conversation={conv().id}>
@@ -375,12 +383,15 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
       </Replaceable>
         }
         composer={
-      // An agent prepared it and its task is unsent: the review stands in the messages' and the composer's place.
-      <Show
-        when={review()}
-        fallback={<Replaceable id="conversation.composer"><Composer conversation={conv()} onBack={props.onBack} /></Replaceable>}
-      >
-        {(r) => <ReviewPanel conversation={conv()} review={r()} frame={props.frame?.slug ?? null} workspaceFolder={home()?.folder ?? null} />}
+      // A hidden automated run is read only: no composer. An agent prepared it and its task is
+      // unsent: the review stands in the messages' and the composer's place.
+      <Show when={!run()}>
+        <Show
+          when={review()}
+          fallback={<Replaceable id="conversation.composer"><Composer conversation={conv()} onBack={props.onBack} /></Replaceable>}
+        >
+          {(r) => <ReviewPanel conversation={conv()} review={r()} frame={props.frame?.slug ?? null} workspaceFolder={home()?.folder ?? null} />}
+        </Show>
       </Show>
         }
       />

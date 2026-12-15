@@ -243,6 +243,10 @@ pub fn link(engine: &Engine, component: &Component) -> anyhow::Result<PluginPre<
         |s| s,
     )?;
     bindings::papote::plugin::confirm::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
+    bindings::papote::plugin::automation::add_to_linker::<State, HasSelf<State>>(
+        &mut linker,
+        |s| s,
+    )?;
     PluginPre::new(linker.instantiate_pre(component)?)
 }
 

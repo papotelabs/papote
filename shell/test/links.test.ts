@@ -19,8 +19,9 @@ describe("finding links in a text", () => {
     ]);
   });
 
-  it("leaves web addresses, the core's schemes, code and bare words as text", () => {
-    for (const text of ["[[https://x.dev]]", "[x](https://x.dev)", "[[conversation:c_1]]", "[[show:#/files]]", "`[[file:a.rs]]`", "file:a.rs", "[[no scheme]]", "[[file:]]"]) {
+  it("leaves web addresses, the core's schemes written wrong, code and bare words as text", () => {
+    // A valid `conversation:` or `show:` link is the shell's own chip (conversationLink.test.ts, showLink.test.ts).
+    for (const text of ["[[https://x.dev]]", "[x](https://x.dev)", "[[conversation:nope]]", "[[show:#/files]]", "`[[file:a.rs]]`", "file:a.rs", "[[no scheme]]", "[[file:]]"]) {
       expect(splitLinks(text)).toEqual([{ t: "text", value: text }]);
     }
   });

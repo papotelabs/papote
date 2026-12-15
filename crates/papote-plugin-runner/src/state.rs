@@ -230,6 +230,20 @@ impl crate::plugin::bindings::papote::plugin::confirm::Host for State {
     }
 }
 
+/// The `papote:plugin/automation` import: the core's automations
+/// ([`crate::core::Core::automation`]); the core checks the grant at each request.
+impl crate::plugin::bindings::papote::plugin::automation::Host for State {
+    async fn request(&mut self, method: String, params: String) -> Result<String, String> {
+        let serving = self.broker.serving();
+        let answer = self
+            .broker
+            .core
+            .automation(&method, serving, &params)
+            .await?;
+        Ok(answer.to_string())
+    }
+}
+
 /// The `papote:plugin/trash` import: the system trash with an undo copy ([`crate::trash`]).
 impl crate::plugin::bindings::papote::plugin::trash::Host for State {
     async fn trash(&mut self, path: String) -> Result<Option<String>, TrashError> {

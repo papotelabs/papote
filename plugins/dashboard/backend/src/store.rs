@@ -7,7 +7,7 @@
 use crate::model::{self, Book, Unreadable};
 use papote_plugin_sdk::{ids::new_id, version_of};
 use std::io::{ErrorKind, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const FILE: &str = "dashboards.json";
 /// The file is read up to this size (as the settings file is).
@@ -94,37 +94,47 @@ impl Store {
         })
     }
 
-    /// Removes the temporary files a killed write left: there is one writer, one message at a time,
-    /// so any that exists when a write starts is stale.
-    fn prune_temp(&self) {
-        let prefix = format!(".{FILE}.");
-        let Ok(entries) = std::fs::read_dir(&self.dir) else { return };
-        for e in entries.flatten() {
-            let name = e.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with(&prefix) && name.ends_with(".tmp") {
-                let _ = std::fs::remove_file(e.path());
-            }
-        }
+    /// The folder, for what is kept beside the file ([`crate::outputs`]).
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     /// Writes `text` (a book's [`model::to_text`], already checked by the caller), by a temporary
     /// file renamed over the file; answers the new version.
     pub fn save(&self, text: &str) -> Result<String, String> {
-        self.prune_temp();
-        let path = self.path();
-        let temp = self.dir.join(format!(".{FILE}.{}.tmp", new_id("w")));
-        let written = (|| {
-            let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
-            f.write_all(text.as_bytes())?;
-            f.sync_all()?;
-            drop(f);
-            std::fs::rename(&temp, &path)
-        })();
-        if let Err(e) = written {
-            let _ = std::fs::remove_file(&temp);
-            return Err(format!("could not write .papote/dashboard/{FILE}: {e}"));
-        }
+        replace(&self.dir, FILE, text).map_err(|e| format!("could not write .papote/dashboard/{FILE}: {e}"))?;
         Ok(version_of(text.as_bytes()))
     }
+}
+
+/// Whether `name` is a temporary file of a write of `file` in its folder (`.<file>.<id>.tmp`).
+pub(crate) fn is_temp_of(name: &str, file: &str) -> bool {
+    name.strip_prefix('.')
+        .and_then(|n| n.strip_prefix(file))
+        .is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".tmp"))
+}
+
+/// Writes `text` as the whole of `dir/file`: into a temporary file beside it, renamed over it, so
+/// a reader never sees it half written. The temporary files a killed write of that file left are
+/// removed first: there is one writer, one message at a time, so any that exists is stale.
+pub(crate) fn replace(dir: &Path, file: &str, text: &str) -> std::io::Result<()> {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.flatten() {
+            if is_temp_of(&e.file_name().to_string_lossy(), file) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let temp = dir.join(format!(".{file}.{}.tmp", new_id("w")));
+    let written = (|| {
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&temp, dir.join(file))
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written
 }

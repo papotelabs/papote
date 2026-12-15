@@ -10,7 +10,10 @@ use rusqlite::params;
 
 /// The tables holding rows kept for a workspace, besides `workspaces` and `conversations`;
 /// each names it in a `workspace` column. Every one goes with the workspace.
-const ROWS_OF_A_WORKSPACE: [&str; 12] = [
+const ROWS_OF_A_WORKSPACE: [&str; 15] = [
+    "automation_approvals",
+    "automation_runs",
+    "automation_schedule",
     "plugin_view_state",
     "plugin_local_settings",
     "level_overrides",
@@ -85,6 +88,10 @@ impl SqliteStore {
                     moved.push(conv);
                 }
             }
+            // Its automations' runs go below: their hidden conversations, moved out with the
+            // others, are marked for the core to purge
+            // ([`papote_core::automation::Automations::workspace_deleted`]).
+            crate::automations::mark_for_cleanup(&tx, "workspace = ?1", [&slug])?;
             for table in ROWS_OF_A_WORKSPACE {
                 // Names from the constant above, never from input.
                 let sql = format!("DELETE FROM {table} WHERE workspace = ?1");

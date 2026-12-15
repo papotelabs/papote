@@ -98,6 +98,7 @@ mod tool_requests;
 mod tools;
 mod turn_failed;
 pub mod turn_watch;
+mod unattended;
 mod views;
 mod working_folder;
 mod workspace_hold;
@@ -113,6 +114,7 @@ pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES, MAX_SIZE_ROWS};
 pub use links::{LINK_FIRST_USE_NOTE, LINK_GATE_NOTE, LinkRefreshHook};
 pub use queue::Sent;
 pub use secret_reveal::{RevealError, Revealed};
+pub use unattended::OpenFailed;
 
 use crate::attachment::ImageLimits;
 use crate::card::{CORE_OWNER, Card, CardBody, CardStatus};
@@ -268,6 +270,9 @@ pub struct Engine {
     /// How often each plugin proposed a conversation or notified, for their limits
     /// ([`plugin_asks`]). In memory.
     asks: plugin_asks::AskRates,
+    /// The automations' runs going on ([`unattended`]): what each is told, why it failed, and
+    /// the monthly budget each is checked against ([`Engine::with_month_budget`]).
+    unattended: unattended::Unattended,
     /// Papote's own settings, read and changed by the two global settings tools
     /// ([`Engine::with_global_settings`]).
     global_settings: Arc<dyn crate::global_settings::GlobalSettings>,
@@ -333,6 +338,7 @@ impl Engine {
             general: Arc::new(crate::general::GeneralSettings::default()),
             title_jobs: Default::default(),
             asks: Default::default(),
+            unattended: Default::default(),
             global_settings: Arc::new(crate::global_settings::NoGlobalSettings),
             secret_names: None,
             shown_plans: Default::default(),

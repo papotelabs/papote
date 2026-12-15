@@ -42,6 +42,8 @@ const DEFAULTS: GeneralSettingsView = {
   defaultNewWorkspacesFolder: "/h/Papote",
   autoTitle: true,
   autoTitleModel: { kind: "tier", tier: "fast" },
+  automationConcurrency: 2,
+  automationRunsKept: 5,
 };
 const flush = () => new Promise((r) => setTimeout(r, 0));
 

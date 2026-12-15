@@ -22,6 +22,11 @@ impl Engine {
                 Some("USD".to_owned()),
             ),
         };
+        // Nobody is there to continue once: the cap ends an automation's run.
+        if run.turn.unattended {
+            let reached = cap_words(cap, spent, limit);
+            return self.fail_unattended(run, reached).await;
+        }
         let data = BudgetPausedData {
             scope: BudgetScope::Turn,
             cap: Some(cap),
@@ -40,9 +45,14 @@ impl Engine {
 /// The card's text where it is not drawn (the bell, an export, a desktop notification): the
 /// steps as whole numbers, a cost to the cent.
 fn cap_reached(cap: TurnCap, spent: f64, limit: f64) -> String {
+    format!("{}. Turn paused.", cap_words(cap, spent, limit))
+}
+
+/// Which cap was reached and how far, with no full stop: an unattended run's error.
+fn cap_words(cap: TurnCap, spent: f64, limit: f64) -> String {
     match cap {
-        TurnCap::Steps => format!("Turn cap reached: {spent:.0} of {limit:.0} steps. Turn paused."),
-        TurnCap::Cost => format!("Turn cap reached: {spent:.2} of {limit:.2} USD. Turn paused."),
+        TurnCap::Steps => format!("Turn cap reached: {spent:.0} of {limit:.0} steps"),
+        TurnCap::Cost => format!("Turn cap reached: {spent:.2} of {limit:.2} USD"),
     }
 }
 

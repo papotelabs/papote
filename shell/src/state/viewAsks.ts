@@ -1,10 +1,12 @@
 // A plugin view's asks bound to its workspace and plugin (plugins/viewAsks.ts): `conversation.propose`
 // then the new conversation opened in the panel, `plugin.notify`, and the turn ends of the
-// workspace for the views that listen; and its own store, `plugin.state.*` (plugins/viewState.ts). The workspace and plugin come from the shell's props
-// (viewDeps), never from what the worker sent.
+// workspace for the views that listen; its own store, `plugin.state.*` (plugins/viewState.ts); and
+// the person's acts on its automations, `automation.*` (plugins/viewAutomation.ts). The workspace
+// and plugin come from the shell's props (viewDeps), never from what the worker sent.
 
 import { TurnEnds } from "../plugins/turnEnds";
 import type { ViewAskDeps } from "../plugins/viewAsks";
+import type { ViewAutomationDeps } from "../plugins/viewAutomation";
 import type { ViewStateDeps } from "../plugins/viewState";
 import { connection, topics } from "./client";
 import { framedWorkspace, navigate } from "./router";
@@ -35,6 +37,22 @@ export function viewStateDeps(workspace: string, plugin: string): ViewStateDeps 
     get: async (keys) => (await connection.request("plugin.state.get", { workspace, plugin, ...(keys === undefined ? {} : { keys }) })).values,
     set: async (key, value) => {
       await connection.request("plugin.state.set", { workspace, plugin, key, value });
+    },
+  };
+}
+
+/**
+ * The person's acts on the automations of `plugin` in `workspace` (`automation.approve`, `.runNow`,
+ * `.revoke`): the shell sends them itself, the view naming the key and the hash alone. Null outside
+ * a workspace.
+ */
+export function viewAutomationDeps(workspace: string, plugin: string): ViewAutomationDeps | null {
+  if (workspace === "") return null;
+  return {
+    approve: (key, hash) => connection.request("automation.approve", { workspace, plugin, key, hash }),
+    runNow: (key, hash) => connection.request("automation.runNow", { workspace, plugin, key, hash }),
+    revoke: async (key) => {
+      await connection.request("automation.revoke", { workspace, plugin, key });
     },
   };
 }

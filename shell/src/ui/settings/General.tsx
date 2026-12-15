@@ -1,9 +1,10 @@
 // Settings › Papote › General (`/settings/papote/general`): the log limits, where new workspaces
-// go and whether conversations title themselves (`general.get` / `general.set`). Instance-wide
-// like Marketplace: the workspace only picks the frame around the page. Papote's version and how
-// it updates are Updates.tsx.
+// go, whether conversations title themselves and the automations' limits (`general.get` /
+// `general.set`). Instance-wide like Marketplace: the workspace only picks the frame around the
+// page. Papote's version and how it updates are Updates.tsx.
 
 import { AutoTitle } from "./AutoTitle";
+import { AutomationLimits } from "./AutomationLimits";
 import { LogSettings } from "./LogSettings";
 import { SETTINGS_MAIN } from "./look";
 import { NewWorkspaces } from "./NewWorkspaces";
@@ -19,6 +20,7 @@ export function General() {
       <LogSettings />
       <NewWorkspaces />
       <AutoTitle />
+      <AutomationLimits />
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { generalDefaultParams } from "./agentDefaultEdit";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { AgentOption } from "@bindings/AgentOption";
+import type { TiersView } from "@bindings/TiersView";
 import { createStore, reconcile } from "solid-js/store";
 import { RpcFailure, codes } from "../api/rpc";
 import { connection, messageOf } from "./client";
@@ -86,6 +87,11 @@ export async function chooseFor(conversation: string, choice: ChoicePatch): Prom
 export async function listAgentDefaults(workspace: string): Promise<AgentDefaultView[]> {
   const result = await connection.request("settings.agents", { workspace });
   return result.agents;
+}
+
+/** Each offered provider's tiers and the model each runs (`providers.tiers`). Runs nothing. */
+export async function listTiers(): Promise<TiersView> {
+  return connection.request("providers.tiers", {});
 }
 
 /** Sets an agent's default in a workspace, or clears it with null; answers its new row. */

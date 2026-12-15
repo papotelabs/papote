@@ -7,17 +7,18 @@
 // own (a terminal's output, a scroll, a blur when the person clicks elsewhere) is not the person's
 // press, and a press elsewhere in the window reaches no view. A page view, which handles its own
 // DOM events, has its runtime listen for these on the view's host and shadow root instead, and hand
-// each event to `note`. One press opens one address and proposes one conversation: the events
-// that follow its start (a pointerdown's click, a keydown's click) do not make it a new one.
+// each event to `note`. One press opens one address, proposes one conversation and does one act on
+// an automation (viewAutomation.ts): the events that follow its start (a pointerdown's click, a
+// keydown's click) do not make it a new one.
 // Copying also needs the plugin's grant `clipboard.write`, as the core serves it
 // (`PluginView.host`), and a text within COPY_TEXT_MAX_BYTES.
 
-import { ACT_GESTURE_MS, CLIPBOARD_GRANT, COPY_TEXT_MAX_BYTES, httpsHref, type CopyTextErrorCode, type OpenExternalErrorCode, type ToastMessage, type ViewAskErrorCode } from "@papote/plugin";
+import { ACT_GESTURE_MS, CLIPBOARD_GRANT, COPY_TEXT_MAX_BYTES, httpsHref, type AutomationErrorCode, type CopyTextErrorCode, type OpenExternalErrorCode, type ToastMessage, type ViewAskErrorCode } from "@papote/plugin";
 import { openExternal, type OpenResult } from "../state/external";
 import type { TextClipboard } from "../ui/lib/copy/copyModel";
 import { jsonByteLength } from "./limits";
 
-export type ViewActCode = OpenExternalErrorCode | CopyTextErrorCode | ViewAskErrorCode;
+export type ViewActCode = OpenExternalErrorCode | CopyTextErrorCode | ViewAskErrorCode | AutomationErrorCode;
 
 /** Why the shell did not open or copy for a view: the `CallError` the view's promise rejects with. */
 export class ViewActRefusal extends Error {
@@ -40,6 +41,7 @@ export const VIEW_ACT_WORDS: Record<ViewActCode, string> = {
   "clipboard-failed": "Could not copy: the clipboard refused it.",
   invalid: "The view's request was malformed.",
   "no-workspace": "This view is drawn in no workspace.",
+  "changed-since-shown": "The automation changed since it was shown: nothing was approved. Read its state again.",
 };
 
 const refuse = (code: ViewActCode) => new ViewActRefusal(code, VIEW_ACT_WORDS[code]);
@@ -52,6 +54,14 @@ export const PERSON_EVENTS: ReadonlySet<string> = new Set([
 
 /** The events that start a press; the others follow one, or stand alone when none started within the window. */
 const PRESS_STARTS: ReadonlySet<string> = new Set(["pointerdown", "mousedown", "keydown"]);
+
+/** The clicks a pointer makes (`detail` counts them); a key's click on a button has `detail` 0. */
+const POINTER_CLICKS: ReadonlySet<string> = new Set(["click", "auxclick"]);
+
+function pointerClick(e: Event): boolean {
+  const detail = (e as { detail?: unknown }).detail;
+  return POINTER_CLICKS.has(e.type) && typeof detail === "number" && detail > 0;
+}
 
 export interface ViewActDeps {
   /** The plugin's granted capabilities, as the core serves them (`PluginView.host`); undefined: not known, so none. */
@@ -80,6 +90,8 @@ export class ViewActs {
   private opened = false;
   /** That press proposed a conversation already. */
   private proposed = false;
+  /** That press approved, ran or turned off an automation already. */
+  private automated = false;
   /** When the press heard last began (a pointerdown, a mousedown, a first keydown); null: never. */
   private started: number | null = null;
 
@@ -97,20 +109,27 @@ export class ViewActs {
   /**
    * The runtime posts the view an event or a toast action (the event being dispatched), or a page
    * view's listener heard `e`: noted when it is the person's own press. A new press frees one more
-   * address and proposal; an event that follows the start of the press heard last does not, nor a
-   * held key's repeat.
+   * address, proposal and automation act. A press starts with a pointerdown, a mousedown or a
+   * keydown that is not a repeat, and with a pointer's click (`detail` above 0: a button whose
+   * view hears only clicks) that follows no such start; any other event starts one only when it
+   * stands alone: neither within ACT_GESTURE_MS of the start heard last nor right after another
+   * event of the person's. So two clicks are two presses however close, while a held key's
+   * repeats, the `input` each makes in a field (which has no `repeat`) and the clicks a held
+   * Enter makes on a button (`detail` 0) stay one press however long the key is held.
    */
   note(e: Event | undefined = this.deps.currentEvent()): void {
     if (e === undefined || !this.deps.trusted(e) || !PERSON_EVENTS.has(e.type)) return;
     const now = this.deps.now();
     const repeat = (e as { repeat?: unknown }).repeat === true;
-    const starts = PRESS_STARTS.has(e.type) && !repeat;
     const followsStart = this.started !== null && now - this.started <= ACT_GESTURE_MS;
-    if (starts || (!repeat && !followsStart)) {
+    const starts = (PRESS_STARTS.has(e.type) && !repeat) || (pointerClick(e) && !followsStart);
+    const continues = this.heard !== null && now - this.heard < ACT_GESTURE_MS;
+    if (starts || (!repeat && !followsStart && !continues)) {
       this.opened = false;
       this.proposed = false;
+      this.automated = false;
     }
-    if (starts) this.started = now;
+    if (PRESS_STARTS.has(e.type) && !repeat) this.started = now;
     this.heard = now;
   }
 
@@ -118,6 +137,16 @@ export class ViewActs {
   takeProposal(): boolean {
     if (!this.withinPress() || this.proposed) return false;
     this.proposed = true;
+    return true;
+  }
+
+  /**
+   * Whether an automation may be approved, run or turned off now (viewAutomation.ts): within the
+   * person's press, the first act for it. Takes the press when it may.
+   */
+  takeAutomation(): boolean {
+    if (!this.withinPress() || this.automated) return false;
+    this.automated = true;
     return true;
   }
 

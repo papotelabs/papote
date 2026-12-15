@@ -50,10 +50,10 @@ pub(super) enum CallEnd {
 }
 
 /// A call's result, before it is saved with the cards it raised.
-struct CallResult {
+pub(super) struct CallResult {
     content: String,
     is_error: bool,
-    cards: Vec<Card>,
+    pub(super) cards: Vec<Card>,
     failure: Option<ToolFailure>,
     images: Vec<ToolImage>,
     command: Option<CommandMeta>,
@@ -188,11 +188,10 @@ impl Engine {
         results_at: &mut Option<usize>,
     ) -> Result<CallEnd, EngineError> {
         self.mark_call_started(run, call.id).await?;
-        let step = self
-            .call_tool(run, cards, added, call.id, call.name, call.input)
-            .await;
+        let step = self.call_tool(run, cards, added, call).await;
+        let step = self.unattended_step(run, call, step);
         let r = match self.settle_step(run, stop, call, step).await? {
-            Ok(result) => result,
+            Ok(result) => self.attended_result(run, result),
             Err(ended) => return Ok(ended),
         };
         let block = Block::ToolResult {
@@ -362,9 +361,7 @@ impl Engine {
         run: &Run,
         cards: &[Card],
         added: &[PluginGrant],
-        id: &ToolCallId,
-        name: &str,
-        input: &Value,
+        PendingCall { id, name, input }: PendingCall<'_>,
     ) -> ToolStep {
         // This turn's card only: an agent may reuse a call id in a later turn. The last one: a
         // call held by the origin gate after the manifest's gate has two.

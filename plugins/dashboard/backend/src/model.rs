@@ -5,6 +5,8 @@
 //! range that is not this shape makes the whole file unreadable ([`parse`]), and it is never
 //! repaired. Written back pretty-printed with sorted keys ([`to_text`]).
 
+pub mod automation;
+
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 
@@ -79,6 +81,15 @@ pub struct Panel {
 impl Panel {
     pub fn is(&self, plugin: &str, panel: &str) -> bool {
         self.plugin == plugin && self.panel == panel
+    }
+
+    /// The automation of an automated note: a Note whose config holds `automation`, checked when
+    /// the panel was read ([`automation::check`]). Its `text`, if any, is then not shown.
+    pub fn automation(&self) -> Option<&Map<String, Value>> {
+        if !self.is(OWN, NOTE) {
+            return None;
+        }
+        self.config.get(automation::KEY).and_then(Value::as_object)
     }
 
     /// The todo items of a Todos panel, as stored (unchecked shapes count as none).
@@ -256,6 +267,12 @@ pub fn parse_panel(v: &Value) -> Result<Panel, String> {
         Some(Value::Object(c)) => c.clone(),
         Some(_) => return Err(format!("{what}: config is not an object")),
     };
+    if plugin == OWN
+        && panel == NOTE
+        && let Some(a) = config.get(automation::KEY)
+    {
+        automation::check(&what, a)?;
+    }
     let title = clean_title(string(&what, o, "title")?).map_err(|e| format!("{what}: {e}"))?;
     Ok(Panel {
         id: id.into(),

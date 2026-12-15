@@ -6,6 +6,7 @@ import { ANNOUNCE_TEXT_MAX, ROOT_ID, SUGGEST_MAX, type AnnounceMessage, type Cal
 import { pluginSettingsRoute } from "../links.js";
 import { COPY_TEXT_MAX_BYTES, copyTextBytes, httpsHref } from "../hostActs.js";
 import { createAsks } from "./asks.js";
+import { createAutomationCalls } from "./automation.js";
 import { environmentOf, environmentUpdate } from "./environment.js";
 import { createViewState } from "./state.js";
 import { CallError, type CallOptions, type ElementNode, type EnvironmentChange, type Parent, type Port, type ToastOptions, type View, type ViewEnvironment } from "./viewTypes.js";
@@ -87,7 +88,7 @@ export function createView(port: Port): View {
 
   /**
    * Sends a message the shell answers with a `result` of its id, as a `call`'s (`config`,
-   * `open-external`, `copy-text`, `propose`, `notify`); resolves with its value when `keep`.
+   * `open-external`, `copy-text`, `propose`, `notify`, `automation`); resolves with its value when `keep`.
    */
   function request<T = void>(make: (id: number) => WorkerMessage, keep = false): Promise<T> {
     if (disposed) return Promise.reject(new CallError("disposed", DISPOSED));
@@ -99,6 +100,7 @@ export function createView(port: Port): View {
   }
 
   const asks = createAsks({ request: (make) => request<unknown>(make, true), post, guard });
+  const automation = createAutomationCalls((make) => request<unknown>(make, true));
 
   /** At dispose, no answer will come: every call still waiting rejects. */
   function settleCalls(): void {
@@ -338,6 +340,9 @@ export function createView(port: Port): View {
     notify: (options) => asks.notify(options),
     onTurnEnd: (fn) => asks.onTurnEnd(fn),
     state: createViewState((make) => request<unknown>(make, true)),
+    approveAutomation: (key, hash) => automation.approve(key, hash),
+    runAutomation: (key, hash) => automation.run(key, hash),
+    revokeAutomation: (key) => automation.revoke(key),
 
     onInit(fn) {
       onInit = fn;

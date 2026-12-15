@@ -3,11 +3,15 @@
 // when no added plugin opens it; marked when the owner says it is gone or refused. The cache
 // is filled by useLinkResolution: by whoever draws the text in a batch (LinkedText, a message,
 // Markdown), and by the chip itself for the one it draws, so no chip stays pending unasked.
-// A `show:` link is the shell's own: drawn at once, never asked (ShowChip, wiki: Show links).
+// A `show:` link is the shell's own: drawn at once, never asked (ShowChip, wiki: Show links); so
+// is a `conversation:` link (ConversationChip).
 
 import type { LinkFailure } from "@bindings/LinkFailure";
 import type { ResolvedLink } from "@bindings/ResolvedLink";
 import { Match, Show, Switch, type JSX } from "solid-js";
+import { followConversation } from "../../state/conversationFollow";
+import { conversationAddress, parseConversationLink, type ConversationLink } from "../../state/conversationLink";
+import { cvt } from "../../state/conversationStrings";
 import { failedHref, linkCache, noOwnerText, openFailed, openResolved } from "../../state/links";
 import { linkScheme } from "../../state/linkText";
 import { statusLinkRoute } from "../../state/statusLink";
@@ -41,13 +45,45 @@ type ChipProps = { link: string; label: string | null; children?: JSX.Element; o
 /**
  * `children`, when given (a view's `ui-link`), are drawn instead of the label or the owner's title.
  * `onFollow` hears a resolved chip followed, after the shell opened it (a `ui-markdown`'s `link`).
- * A valid `show:` link is the shell's own (ShowChip); any other is its owner's to resolve.
+ * A valid `show:` or `conversation:` link is the shell's own (ShowChip, ConversationChip); any other is its owner's to resolve.
  */
 export function LinkChip(props: ChipProps) {
   return (
-    <Show when={parseShow(props.link)} fallback={<OwnedChip link={props.link} label={props.label} onFollow={props.onFollow}>{props.children}</OwnedChip>}>
-      {(show) => <ShowChip link={props.link} show={show()} label={props.label} onFollow={props.onFollow}>{props.children}</ShowChip>}
-    </Show>
+    <Switch fallback={<OwnedChip link={props.link} label={props.label} onFollow={props.onFollow}>{props.children}</OwnedChip>}>
+      <Match when={parseShow(props.link)}>
+        {(show) => <ShowChip link={props.link} show={show()} label={props.label} onFollow={props.onFollow}>{props.children}</ShowChip>}
+      </Match>
+      <Match when={parseConversationLink(props.link)}>
+        {(to) => <ConversationChip link={props.link} to={to()} label={props.label} onFollow={props.onFollow}>{props.children}</ConversationChip>}
+      </Match>
+    </Switch>
+  );
+}
+
+/**
+ * A `conversation:` link (wiki: Automated notes, "Conversation links"): a link to the entry
+ * address `/c/<id>[#m_<id>]`, so a modified click and Copy link act as a link's; a plain press
+ * opens the conversation in place of the open one (state/conversationFollow.ts). Nothing is
+ * fetched to draw it: its words are the writer's label, else "Conversation", and its tooltip the id.
+ */
+function ConversationChip(props: { link: string; to: ConversationLink; label: string | null; children?: JSX.Element; onFollow?: () => void }) {
+  return (
+    <a
+      class={cx(CHIP, LIVE)}
+      href={conversationAddress(props.to)}
+      data-link={props.link}
+      data-link-state="conversation"
+      title={props.to.id}
+      onClick={(e) => {
+        if (!plainClick(e)) return;
+        e.preventDefault();
+        followConversation(props.to);
+        props.onFollow?.();
+      }}
+    >
+      <Icon name="message-square" class={CHIP_ICON} />
+      <span class={TITLE}>{props.children ?? props.label ?? cvt("link.chip")}</span>
+    </a>
   );
 }
 

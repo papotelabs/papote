@@ -6,6 +6,23 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-14
+
+### Added
+
+- **Automated notes.** A Note can be written by an agent instead of by hand: **Automate…** beside **Edit text** opens a form with a title, a prompt (up to 4,000 characters), the agent chip (agent, provider, model, effort) and a trigger: Manual, Every N hours (1 to 168), At Papote start, or Daily at a time. Each run's answer replaces the note's text.
+- An automated note runs only on a computer where it was approved. Saving the form or pressing **Run now** approves what is shown; a note that came with the file (a pull, a clone, a hand edit) says "Not running on this computer" with its prompt and agent, and **Run here**. One whose prompt, agent or trigger changed outside Papote asks for approval again. **Turn off on this computer**, in the panel's pencil menu, removes the approval and leaves the automation in the file.
+- The automated note's status line, in words and a mark: never run (with the next run in local time), running (with **Open the run** and **Stop**), done, failed (with why), skipped, not running here, changed, and why it cannot run with a link to where that is fixed. **Open the last run** opens the run's conversation, read only.
+- Each run's output is kept on this computer only, in `.papote/dashboard/local/`, which git ignores: `dashboards.json` holds the prompt, the agent and the trigger, never the answer, so a run makes no commit. A teammate sees "No output on this computer yet." until a run on their computer.
+- **Edit automation** replaces **Edit text** on an automated note. **Make it a manual note** in its form writes this computer's last output into the shared file as the note's text.
+- Setting **Largest output of an automated note** (32 KB by default): a longer answer fails the run and the note keeps its text; an answer is never cut.
+- Permission **Runs agents on its own** (`capability:automation`): without it the notes stay as they are and say that they cannot run.
+
+### Changed
+
+- Every Note, hand-written or automated, draws `[[wiki:Page]]`, `[[file:path]]` and `[[conversation:<id>]]` as link chips, and opens `http:` links as it does `https:` ones, their tooltip saying "not encrypted".
+- Removing an automated note asks first: its prompt and its last output on this computer go with it.
+
 ## [0.1.13] - 2026-12-13
 
 ### Changed

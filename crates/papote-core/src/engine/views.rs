@@ -55,12 +55,16 @@ impl Engine {
     }
 
     /// Publishes a header on its own topic, on `conversations` (every one), and on its
-    /// workspace's topic when it has one.
+    /// workspace's topic when it has one. An automation's hidden run
+    /// ([`Conversation::automation`]) is published on its own topic alone: no list holds it.
     pub(super) fn publish_conversation(&self, conv: &Conversation) {
         self.ports.sink.publish(
             &Topic::Conversation(conv.id.clone()),
             vec![PatchOp::set(path!["conversation"], conv)],
         );
+        if conv.automation.is_some() {
+            return;
+        }
         let in_list = || PatchOp::set(path!["conversations", conv.id.to_string()], conv);
         self.ports
             .sink

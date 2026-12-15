@@ -186,6 +186,10 @@ async fn answer(access: ConfirmAccess, serving: Option<u64>, params: Value) -> A
         format!("asked the person: {action}"),
     );
     let answer = asked.await;
+    // An unattended run: nobody was asked, and the plugin is told so rather than "declined".
+    if answer.unattended {
+        return Err(refused(&access, &target, &ConfirmRefusal::Unattended));
+    }
     logged_outcome(&access, &target, &action, &answer);
     serde_json::to_value(answer).map_err(|e| (REFUSED, e.to_string()))
 }

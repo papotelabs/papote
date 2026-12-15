@@ -5,9 +5,10 @@
 // - Found in the parser's text only: code spans and fenced or indented blocks are never text, so
 //   `[[…]]` written in code stays an example of the syntax. Nor inside a Markdown link's words.
 // - `href` is the target as written, trimmed (`Page#Heading`, `file:src/main.rs#16-17`). A target
-//   with a scheme no plugin may own (`https:`, `mailto:`, `conversation:`…), over MAX_LINK or
-//   with a control character stays text, as in a message (state/linkText.ts); a valid `show:`
-//   link is drawn as the shell's own chip (state/showLink.ts).
+//   with a scheme no plugin may own (`https:`, `mailto:`, `papote:`…), over MAX_LINK or with a
+//   control character stays text, as in a message (state/linkText.ts); a valid `show:` or
+//   `conversation:` link is drawn as the shell's own chip (state/showLink.ts,
+//   state/conversationLink.ts).
 // - A target with no scheme is the hosting plugin's: it resolves as `<its scheme>:<target>`
 //   (`wiki:Page#Heading` in the Wiki); a plugin that owns no scheme leaves it as its text.
 
@@ -31,7 +32,7 @@ export interface WikiBudget {
   left: number;
 }
 
-/** Whether `target`, trimmed, may be drawn as a link: no scheme, a plugin's, or a valid `show:` link. */
+/** Whether `target`, trimmed, may be drawn as a link: no scheme, a plugin's, or a valid `show:` or `conversation:` link. */
 function drawable(target: string): boolean {
   if (target === "" || target.length > MAX_LINK || CONTROL.test(target)) return false;
   return !ANY_SCHEME.test(target) || chipLink(target);

@@ -397,7 +397,8 @@ impl Engine {
             return self.complete_nested(run).await;
         }
         let cleared = self.end_mark_clears(&mut run.conv, &run.turn.id, &run.history);
-        run.conv.state = if cleared || close_requested(run) {
+        // An automation's run is over for good: nobody takes a turn in its conversation.
+        run.conv.state = if cleared || close_requested(run) || run.turn.unattended {
             ConversationState::Ended
         } else {
             ConversationState::YourTurn
@@ -448,12 +449,16 @@ impl Engine {
         self.wait_on(run, card).await
     }
 
-    /// Suspends the turn on a pending card: card, turn and conversation saved together.
+    /// Suspends the turn on a pending card: card, turn and conversation saved together. An
+    /// unattended turn has nobody to wait for: it ends failed, for the card's words.
     pub(super) async fn wait_on(
         &self,
         run: &mut Run,
         card: crate::card::Card,
     ) -> Result<(), EngineError> {
+        if run.turn.unattended {
+            return self.fail_unattended(run, card.fallback).await;
+        }
         run.turn.status = TurnStatus::Waiting;
         run.conv.state = ConversationState::NeedsYou;
         run.conv.updated_at = self.ports.clock.now();

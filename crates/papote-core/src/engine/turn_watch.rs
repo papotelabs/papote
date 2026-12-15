@@ -48,7 +48,9 @@ impl Engine {
                     ConversationState::Working | ConversationState::NeedsYou
                 )
             });
-            if driven || pending {
+            // An automation's run is a turn in progress in a conversation no listing shows.
+            let unattended = !self.unattended_going_in(&workspace.slug).is_empty();
+            if driven || pending || unattended {
                 return Ok(true);
             }
         }

@@ -5,7 +5,8 @@
 //! puts its default back. A change is written before it is answered, then every window hears
 //! `general.changed` with the whole [`papote_core::general::GeneralSettingsView`], the window
 //! that made it included. Codes: `-32602` for a folder that is not an absolute local path or
-//! names a file, and for an exact title model no provider offers now; `-32603` when the file
+//! names a file, for an exact title model no provider offers now, and for
+//! `automationConcurrency` or `automationRunsKept` out of its range; `-32603` when the file
 //! cannot be written (nothing changed).
 
 use crate::methods::App;
@@ -56,6 +57,8 @@ impl App {
         &self,
         mut p: GeneralSetParams,
     ) -> Result<GeneralSettingsView, RpcError> {
+        p.check()
+            .map_err(|e| RpcError::new(codes::INVALID_PARAMS, e))?;
         if let Some(Some(text)) = &p.new_workspaces_folder {
             p.new_workspaces_folder = Some(Some(checked_root(text).await?));
         }
@@ -69,6 +72,8 @@ impl App {
             .map_err(|e| RpcError::new(codes::INTERNAL, e))?;
         if before != after {
             self.hub.general_changed(&after);
+            // A raised `automationConcurrency` gives waiting runs their places now.
+            self.automation_scheduler.settings_changed();
         }
         Ok(after)
     }

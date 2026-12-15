@@ -6,6 +6,10 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
+    // Each file's first test imports the view cold (`vi.resetModules`), which took over the
+    // 5 s default on a Windows runner while `pnpm check:plugins` built and tested the other
+    // plugins' backends beside it.
+    testTimeout: 30_000,
     coverage: { include: ["views/**/*.ts"] },
   },
 });

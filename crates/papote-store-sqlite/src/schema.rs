@@ -335,6 +335,61 @@ pub(crate) const MIGRATIONS: &[&str] = &[
             SELECT 1 FROM json_each(approval_levels.body, '$.rules') AS r
              WHERE json_extract(r.value, '$.item') LIKE 'tool.add:%'
         );",
+    // 28: automations (wiki: Automated notes), per workspace, plugin and key (the Dashboard's
+    // panel id). `automation_approvals`: the person's approval to run one on this computer, the
+    // hash of what they approved (prompt, agent, provider, model, effort, trigger), as a
+    // `sensitive` setting's (11); never in the workspace folder, which a clone brings.
+    // `automation_runs`: one row per run, `run` the turn's id; times are ms since the epoch
+    // (UTC); `ended_at`, `ok` and `error` are NULL while it runs, and the unique partial index
+    // holds an automation to one run going. `automation_schedule`: what the scheduler keeps
+    // between runs, when the trigger is next due and the due time of the last run skipped.
+    // All three go with the workspace and with the plugin when it leaves the added list.
+    "CREATE TABLE automation_approvals (
+         workspace TEXT NOT NULL,
+         plugin TEXT NOT NULL,
+         key TEXT NOT NULL,
+         hash TEXT NOT NULL,
+         PRIMARY KEY (workspace, plugin, key)
+     ) WITHOUT ROWID;
+     CREATE TABLE automation_runs (
+         run TEXT PRIMARY KEY,
+         workspace TEXT NOT NULL,
+         plugin TEXT NOT NULL,
+         key TEXT NOT NULL,
+         conversation TEXT NOT NULL,
+         started_at INTEGER NOT NULL,
+         ended_at INTEGER,
+         ok INTEGER,
+         error TEXT
+     );
+     CREATE INDEX automation_runs_by_key
+         ON automation_runs (workspace, plugin, key, started_at);
+     CREATE UNIQUE INDEX automation_runs_open
+         ON automation_runs (workspace, plugin, key) WHERE ended_at IS NULL;
+     CREATE TABLE automation_schedule (
+         workspace TEXT NOT NULL,
+         plugin TEXT NOT NULL,
+         key TEXT NOT NULL,
+         next_due INTEGER,
+         last_skipped INTEGER,
+         PRIMARY KEY (workspace, plugin, key)
+     ) WITHOUT ROWID;",
+    // 29: the runs of automations removed (a revoke, a purge, a plugin leaving the added list,
+    // a workspace deleted) whose hidden conversations are not yet known gone, as their
+    // `automation_runs` rows were: written in the transaction that removes those rows, and
+    // dropped once the conversation is purged, so a cleanup cut off is tried again. Not kept
+    // per workspace: it outlives the workspace it names.
+    "CREATE TABLE automation_cleanup (
+         run TEXT PRIMARY KEY,
+         workspace TEXT NOT NULL,
+         plugin TEXT NOT NULL,
+         key TEXT NOT NULL,
+         conversation TEXT NOT NULL,
+         started_at INTEGER NOT NULL,
+         ended_at INTEGER,
+         ok INTEGER,
+         error TEXT
+     );",
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].

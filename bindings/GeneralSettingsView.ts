@@ -23,4 +23,12 @@ autoTitle: boolean,
 /**
  * The model that writes that title: as saved, else the `fast` tier.
  */
-autoTitleModel: AgentModel, };
+autoTitleModel: AgentModel, 
+/**
+ * How many automated runs go on at once across Papote: as saved, else 2.
+ */
+automationConcurrency: number, 
+/**
+ * How many runs are kept of each automation: as saved, else 5.
+ */
+automationRunsKept: number, };

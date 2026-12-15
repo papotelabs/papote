@@ -6,6 +6,7 @@
 
 mod activity;
 mod attachments;
+mod automations;
 mod commands;
 mod commit;
 mod deletions;
@@ -213,14 +214,20 @@ impl Store for SqliteStore {
     }
 
     async fn conversations(&self, slug: &WorkspaceSlug) -> Result<Vec<Conversation>, StoreError> {
+        // An automation's hidden run (`automation` in its header) is in no list. A body that
+        // is not JSON is still listed, then skipped as one that no longer decodes.
         let sql = "SELECT body FROM conversations \
-                   WHERE workspace = ?1 AND deleted_at IS NULL ORDER BY id";
+                   WHERE workspace = ?1 AND deleted_at IS NULL AND \
+                   (NOT json_valid(body) OR json_extract(body, '$.automation') IS NULL) \
+                   ORDER BY id";
         self.many(sql, slug.to_string()).await
     }
 
     async fn all_conversations(&self) -> Result<Vec<Conversation>, StoreError> {
-        self.all("SELECT body FROM conversations WHERE deleted_at IS NULL ORDER BY id")
-            .await
+        let sql = "SELECT body FROM conversations WHERE deleted_at IS NULL AND \
+                   (NOT json_valid(body) OR json_extract(body, '$.automation') IS NULL) \
+                   ORDER BY id";
+        self.all(sql).await
     }
 
     async fn messages(&self, id: &ConversationId) -> Result<Vec<Message>, StoreError> {

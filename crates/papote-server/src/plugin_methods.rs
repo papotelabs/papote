@@ -175,6 +175,7 @@ impl App {
             "link.resolve" => self.link_resolve(params).await,
             _ => return None,
         };
+        self.automations_after_plugin_method(method, &result);
         Some(result)
     }
 
@@ -207,6 +208,8 @@ impl App {
     async fn plugin_remove(&self, params: Value) -> Result<Value, RpcError> {
         let p: PluginRemoveParams = parse_params(params)?;
         self.plugins.remove(&p.workspace, &p.plugin).await?;
+        self.automations_after_removal(&p.workspace, &p.plugin)
+            .await;
         Ok(json!({}))
     }
 

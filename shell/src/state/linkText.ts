@@ -3,17 +3,19 @@
 // "Links") and the Markdown form `[the entry point](file:src/main.rs)`. Pure.
 //
 // - A link is `<scheme>:<rest>`; web and mail addresses (`http:`, `https:`, `mailto:`) are not
-//   owned by a plugin and stay text, as do the core's own `conversation:`, which the shell does
-//   not open from a message yet, and `papote:`, a view's link to a page of its own workspace
-//   (state/workspaceLink.ts), which no plugin may own and a message does not open.
-// - The core's `show:` is no plugin's either, but a valid one (state/showLink.ts) is a link here:
-//   the shell draws it as a chip and opens it itself, with no owner to ask (wiki: Show links).
+//   owned by a plugin and stay text, as does `papote:`, a view's link to a page of its own
+//   workspace (state/workspaceLink.ts), which no plugin may own and a message does not open.
+// - The core's `show:` and `conversation:` are no plugin's either, but a valid one
+//   (state/showLink.ts, state/conversationLink.ts) is a link here: the shell draws it as a chip
+//   and opens it itself, with no owner to ask (wiki: Show links; Automated notes, "Conversation
+//   links"). An invalid one stays text.
 // - The schemes a browser runs or reads inline (`javascript:`, `vbscript:`, `data:`, `blob:`)
 //   are never a plugin's here: such a link in an agent's reply stays text, not a chip.
 // - Text in backticks is code: a link written there stays text.
 // - A link longer than MAX_LINK, or with a control character, stays text (the core refuses it).
 
 import { WORKSPACE_LINK_SCHEME } from "@papote/plugin";
+import { parseConversationLink } from "./conversationLink";
 import { parseShow } from "./showLink";
 
 export type LinkSegment = { t: "text"; value: string } | { t: "link"; link: string; label: string | null };
@@ -55,9 +57,9 @@ function ownable(link: string): boolean {
   return link.length <= MAX_LINK && !CONTROL.test(link) && linkScheme(link) !== null;
 }
 
-/** Whether `link` is drawn as a chip: a plugin's scheme, or a valid `show:` link. */
+/** Whether `link` is drawn as a chip: a plugin's scheme, or a valid `show:` or `conversation:` link. */
 export function chipLink(link: string): boolean {
-  return ownable(link) || parseShow(link) !== null;
+  return ownable(link) || parseShow(link) !== null || parseConversationLink(link) !== null;
 }
 
 /** Whether `text` may hold a link at all: a cheap test before splitting. */

@@ -84,6 +84,12 @@ describe("conflictReason", () => {
     expect(conflictReason(new Error("ended"))).toBeNull();
   });
 
+  it("reads an automation's stale hash, on a conflict alone", () => {
+    expect(conflictReason(conflict({ reason: "changed-since-shown" }, "the automation changed"))).toBe("changed-since-shown");
+    expect(conflictReason(new RpcFailure({ code: codes.notFound, message: "x", data: { reason: "changed-since-shown" } }))).toBeNull();
+    expect(conflictReason(conflict({ reason: "changed" }))).toBeNull();
+  });
+
   it("says an image refused on an ended conversation in the shell's words, another conflict in the server's", () => {
     expect(addErrorText(conflict({ reason: "ended" }, "conflict: ended"))).toBe("This conversation has ended.");
     expect(addErrorText(conflict(undefined, "already sent"))).toBe("already sent");

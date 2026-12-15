@@ -7,6 +7,7 @@
 /* eslint-disable @typescript-eslint/no-generated-empty-object-type -- `Record<never, never>`: a component
    without props or events takes none, which is what `{}` means here. */
 
+import type { AgentChipProps } from "./automation.js";
 import type { BrowserProps } from "./browser.js";
 import type { FrameProps } from "./frame.js";
 import type { CaptureProps } from "./capture.js";
@@ -418,6 +419,8 @@ export interface ComponentProps {
   "ui-kv-editor": KvEditorProps;
   /** A grid of icons to choose from; see {@link IconPickerProps}. */
   "ui-icon-picker": IconPickerProps;
+  /** The shell's agent chip: agent, provider, model and effort chosen in one panel; see {@link AgentChipProps}. */
+  "ui-agent-chip": AgentChipProps;
   /** Commits newest first, with an optional graph column; see {@link CommitListProps}. */
   "ui-commit-list": CommitListProps;
   /** A file's text with a blame column; see {@link BlameProps}. */

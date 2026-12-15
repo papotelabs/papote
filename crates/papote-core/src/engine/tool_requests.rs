@@ -17,6 +17,7 @@ use super::Engine;
 use super::drive::Run;
 use super::tool_list::ToolStanding;
 use super::tools::{ToolStep, unknown};
+use crate::automation::unattended::{withheld, withheld_text};
 use crate::card::CardBody;
 use crate::confirm;
 use crate::conversation_tools::{ToolAction, ToolChange, ToolChanger, ToolScope, standing_removal};
@@ -61,6 +62,10 @@ impl Engine {
     /// The error a call of `name` answers when `run` is not offered it: named, with the way to
     /// get it, when the tool exists here and can be requested; `unknown tool` otherwise.
     pub(super) async fn missing_tool(&self, run: &Run, name: &str) -> ToolStep {
+        // Withheld from an unattended run: said so, never offered for request.
+        if let Some(step) = self.withheld_step(run, name) {
+            return step;
+        }
         if NOT_REQUESTABLE.contains(&name) || !self.exists_here(run, name).await {
             return unknown(name);
         }
@@ -85,6 +90,11 @@ impl Engine {
     /// agent will never be listed that it has it.
     async fn judge_tool_request(&self, run: &Run, request: &ToolRequest) -> Result<Judged, String> {
         let tool = request.tool.as_str();
+        // Withheld from an unattended run whatever is added: an add would promise a tool its
+        // next step still lacks.
+        if run.turn.unattended && withheld(tool) {
+            return Err(withheld_text(tool));
+        }
         let named = |t: &ToolSpec| dotted_name(&t.name) == tool;
         let (offered, rest) = self.tools_split(run).await;
         if offered.iter().any(named) {

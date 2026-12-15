@@ -118,6 +118,83 @@ const EN = {
   "removeTodos.one": "Its {count} item is deleted too.",
   "removeTodos.other": "Its {count} items are deleted too.",
   removeNote: "Its text is deleted too.",
+  removeAutomated: "Its prompt and its last output on this computer are deleted too.",
+  automate: "Automate…",
+  automateOf: "Automate {title}: have an agent write it",
+  editAutomation: "Edit automation",
+  editAutomationOf: "Edit the automation of {title}",
+  runNow: "Run now",
+  runNowOf: "Run {title} now",
+  runningSince: "Running since {time}",
+  promptField: "Prompt",
+  promptCount: "{count} of {max} characters",
+  agentField: "Agent",
+  triggerField: "Trigger",
+  triggerManual: "Manual",
+  triggerEvery: "Every N hours",
+  triggerStart: "At Papote start",
+  triggerDaily: "Daily at",
+  hoursField: "Hours",
+  timeField: "Time (HH:MM, 24-hour)",
+  automationLocal: "Runs only on this computer until each teammate approves it.",
+  makeManual: "Make it a manual note",
+  promptEmpty: "Not saved: write the prompt, what each run asks the agent.",
+  promptTooLong: "Not saved: the prompt is {count} characters, and {max} are allowed at most.",
+  hoursBad: "Not saved: the hours are a whole number from 1 to 168.",
+  timeBad: "Not saved: the time is written HH:MM, from 00:00 to 23:59.",
+  automationTooLarge: "Not saved: the settings are {size}, and a panel keeps {max} at most. Shorten the prompt, or raise the limit in the Dashboard's settings.",
+  savedNotApproved: "Saved, but not approved in the same press. Press Run here to run it on this computer.",
+  noteAutomatedSince: "Not saved: this note was automated since you opened it, so its text would not be shown. Copy your text, then press Cancel.",
+  wordChecking: "Checking",
+  wordNever: "Never run",
+  wordRunning: "Running",
+  wordDone: "Done",
+  wordFailed: "Failed",
+  wordSkipped: "Skipped",
+  wordNotHere: "Not running here",
+  wordChanged: "Changed",
+  wordCannot: "Cannot run",
+  stChecking: "Checking whether it runs on this computer…",
+  stNever: "Not run yet.",
+  stNeverManual: "Not run yet. Runs when you press Run now.",
+  stNeverStart: "Not run yet. Runs at the next Papote start.",
+  stRunning: "Running since {time} with {agent}…",
+  stDone: "Updated {when}.",
+  stFailed: "Failed {when}: {error}",
+  stFailedBare: "Failed {when}.",
+  stNext: "Next: {when}.",
+  stSkipped: "Skipped at {time}: the previous run was still going.",
+  stSkippedDay: "Skipped {when}: the previous run was still going.",
+  stNotHere: "Not running on this computer.",
+  stChanged: "Changed outside Papote: approve to run it here.",
+  blNoCapability: "The Dashboard plugin may not run agents: grant it “Runs agents on its own”.",
+  blUnknownAgent: "The agent {name} is not in this workspace.",
+  blProvider: "{name} is not configured.",
+  blNoFolder: "This workspace has no folder, or its folder is gone.",
+  blPlugin: "The Dashboard plugin is not running in this workspace.",
+  blOther: "It cannot run now: {reason}.",
+  blUnavailable: "Automated notes cannot run here: {reason}",
+  blRefused: "Papote did not take this automation: {message}",
+  theProvider: "The agent's provider",
+  linkGrant: "Open the Dashboard's permissions",
+  linkAgents: "Settings › Agents",
+  linkProviders: "Settings › Providers",
+  linkWorkspace: "Settings › This workspace",
+  openRun: "Open the run",
+  openLastRun: "Open the last run",
+  stop: "Stop",
+  runHere: "Run here",
+  turnOff: "Turn off on this computer",
+  noOutput: "No output on this computer yet.",
+  outputUnreadable: "The last output on this computer cannot be read.",
+  actChanged: "The automation changed since it was shown: nothing was approved. Check it, then press again.",
+  actNoGesture: "Papote took no press for this: press again.",
+  actFailed: "Could not do it: {reason}",
+  alreadyRunning: "A run was going already.",
+  dayToday: "today {time}",
+  dayTomorrow: "tomorrow {time}",
+  dayYesterday: "yesterday {time}",
+  dayOther: "{day} {time}",
   atLimit: "This workspace holds {count} dashboards, the most it may (setting “Most dashboards in a workspace”).",
   iconDashboard: "Dashboard",
   iconKanban: "Board",
@@ -159,6 +236,19 @@ export interface Words {
   count(n: number): string;
   /** A size with its unit, as the SDK's formatters write it: `17.4 kB`. */
   bytes(bytes: number): string;
+  /** A time of day, in this computer's local time. */
+  time(ms: number): string;
+  /** A moment in local time, relative within a week: "today 07:30", "tomorrow 07:30", "Monday 07:30", else the date. */
+  when(ms: number, now: number): string;
+}
+
+/** How many calendar days `ms` is after `now` in local time (0: the same day; negative: before). */
+export function daysApart(ms: number, now: number): number {
+  const day = (t: number) => {
+    const d = new Date(t);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  };
+  return Math.round((day(ms) - day(now)) / 86_400_000);
 }
 
 export function words(locale: string): Words {
@@ -168,7 +258,18 @@ export function words(locale: string): Words {
   const rules = new Intl.PluralRules(loc);
   const fill = fillerFor(loc);
   const format = formats(loc);
+  const weekday = new Intl.DateTimeFormat(loc, { weekday: "long" });
+  const date = new Intl.DateTimeFormat(loc, { dateStyle: "medium" });
   return {
+    time: (ms) => format.time(ms),
+    when: (ms, now) => {
+      const time = format.time(ms);
+      const apart = daysApart(ms, now);
+      if (apart === 0) return fill(text.dayToday, { time });
+      if (apart === 1) return fill(text.dayTomorrow, { time });
+      if (apart === -1) return fill(text.dayYesterday, { time });
+      return fill(text.dayOther, { day: (Math.abs(apart) < 7 ? weekday : date).format(ms), time });
+    },
     locale: loc,
     t: (key, vars) => fill(text[key], vars),
     plural: (key, count, vars) => {

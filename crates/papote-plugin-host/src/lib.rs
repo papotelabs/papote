@@ -37,6 +37,9 @@
 //!   [`slot_calls`]) and `slot.list` (a view slot's contributions listed, [`slot_lists`]), as
 //!   the slot's owner only; the owner is sent `slot.changed` when a view slot's list may have
 //!   changed.
+//! - **Automations:** a runner's `automation.*` is answered by the core's automations for a
+//!   plugin granted `automation` ([`Host::set_automations`]); the core sends the plugin
+//!   `automation.finished` and `automation.changed` through the host.
 //! - **Starts:** a step's tool list starts the idle plugins in parallel under one timeout and
 //!   waits only for those whose list is unknown; each list is kept across restarts.
 //! - **Failures:** a plugin that cannot start, or exits on its own, is marked failed with its
@@ -51,6 +54,7 @@
 mod added;
 mod api;
 mod assets;
+mod automation_backend;
 mod callers;
 mod calls;
 pub mod catalog;
@@ -75,6 +79,7 @@ pub mod process_owners;
 mod push_rate;
 mod reload;
 mod requests;
+mod requests_automation;
 mod requests_browser;
 mod requests_confirm;
 mod requests_conversation;

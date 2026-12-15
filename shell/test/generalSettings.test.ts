@@ -1,17 +1,20 @@
 // Settings › General › New workspaces: what Save and Use default send through `general.set`, the
-// server's refusal kept as it said it, and the `general.changed` reader (the folders and the auto
-// title's two settings; the auto title's state is autoTitle.test.ts's).
+// server's refusal kept as it said it, and the `general.changed` reader (the folders, the auto
+// title's two settings and the automations' two counts; the auto title's state is autoTitle.test.ts's).
 
 import type { GeneralSettingsView } from "@bindings/GeneralSettingsView";
 import { describe, expect, it } from "vitest";
-import { agentModelOf, generalChangedOf } from "../src/api/generalWire";
+import { AUTOMATION_CONCURRENCY, AUTOMATION_RUNS_KEPT, agentModelOf, generalChangedOf } from "../src/api/generalWire";
 import { RpcFailure, codes } from "../src/api/rpc";
 import { parseIncoming } from "../src/api/incomingWire";
-import { canUseDefault, defaultPlaceholder, fieldText, folderToSave, saveNewWorkspaces } from "../src/state/generalSettings";
+import { canUseDefault, countToSave, defaultPlaceholder, fieldText, folderToSave, saveNewWorkspaces } from "../src/state/generalSettings";
 
-/** A view with the auto title as the server defaults it, and the folders given. */
+/** The automations' two counts as the server defaults them. */
+const COUNTS = { automationConcurrency: 2, automationRunsKept: 5 };
+
+/** A view with the auto title and the automations' counts as the server defaults them, and the folders given. */
 function viewOf(folders: Pick<GeneralSettingsView, "newWorkspacesFolder" | "defaultNewWorkspacesFolder">): GeneralSettingsView {
-  return { ...folders, autoTitle: true, autoTitleModel: { kind: "tier", tier: "fast" } };
+  return { ...folders, autoTitle: true, autoTitleModel: { kind: "tier", tier: "fast" }, ...COUNTS };
 }
 
 function recorder(fail?: RpcFailure) {
@@ -89,23 +92,42 @@ describe("general.changed", () => {
   const folders = { newWorkspacesFolder: "D:\\ws", defaultNewWorkspacesFolder: null };
 
   it("reads the view, the auto title and its model with it", () => {
-    const tier: GeneralSettingsView = { ...folders, autoTitle: false, autoTitleModel: { kind: "tier", tier: "best" } };
+    const tier: GeneralSettingsView = { ...folders, autoTitle: false, autoTitleModel: { kind: "tier", tier: "best" }, ...COUNTS };
     expect(generalChangedOf(tier)).toEqual(tier);
-    const exact: GeneralSettingsView = { ...folders, autoTitle: true, autoTitleModel: { kind: "exact", provider: "anthropic", model: "claude-haiku-4-5" } };
+    const exact: GeneralSettingsView = { ...folders, autoTitle: true, autoTitleModel: { kind: "exact", provider: "anthropic", model: "claude-haiku-4-5" }, ...COUNTS };
     expect(generalChangedOf(exact)).toEqual(exact);
   });
   it("keeps nothing of the wire but the view's own fields", () => {
     const sent = { ...folders, autoTitle: true, autoTitleModel: { kind: "tier", tier: "fast", provider: "x" }, extra: 1 };
-    expect(generalChangedOf(sent)).toEqual({ ...folders, autoTitle: true, autoTitleModel: { kind: "tier", tier: "fast" } });
+    expect(generalChangedOf(sent)).toEqual({ ...folders, autoTitle: true, autoTitleModel: { kind: "tier", tier: "fast" }, ...COUNTS });
   });
-  it("reads a field the server omits as its default: no folder, the auto title on, the fast tier", () => {
+  it("reads a field the server omits as its default: no folder, the auto title on, the fast tier, 2 runs at once and 5 kept", () => {
     expect(generalChangedOf({})).toEqual({
       newWorkspacesFolder: null,
       defaultNewWorkspacesFolder: null,
       autoTitle: true,
       autoTitleModel: { kind: "tier", tier: "fast" },
+      automationConcurrency: AUTOMATION_CONCURRENCY.default,
+      automationRunsKept: AUTOMATION_RUNS_KEPT.default,
     });
-    expect(generalChangedOf({ ...folders, autoTitle: false })).toEqual({ ...folders, autoTitle: false, autoTitleModel: { kind: "tier", tier: "fast" } });
+    expect(generalChangedOf({ ...folders, autoTitle: false })).toEqual({ ...folders, autoTitle: false, autoTitleModel: { kind: "tier", tier: "fast" }, ...COUNTS });
+  });
+  it("reads the automations' two counts, whole numbers of at least 1", () => {
+    expect(AUTOMATION_CONCURRENCY).toEqual({ min: 1, max: 8, default: 2 });
+    expect(AUTOMATION_RUNS_KEPT).toEqual({ min: 1, max: 50, default: 5 });
+    expect(generalChangedOf({ ...folders, automationConcurrency: 8, automationRunsKept: 50 })).toMatchObject({ automationConcurrency: 8, automationRunsKept: 50 });
+    for (const bad of [0, -1, 2.5, "4", null, Number.NaN]) {
+      expect(generalChangedOf({ ...folders, automationConcurrency: bad })).toBeNull();
+      expect(generalChangedOf({ ...folders, automationRunsKept: bad })).toBeNull();
+    }
+  });
+  it("takes a count typed in a field only as a whole number of its range", () => {
+    expect(countToSave(" 4 ", AUTOMATION_CONCURRENCY)).toBe(4);
+    expect(countToSave("1", AUTOMATION_CONCURRENCY)).toBe(1);
+    expect(countToSave("8", AUTOMATION_CONCURRENCY)).toBe(8);
+    expect(countToSave("50", AUTOMATION_RUNS_KEPT)).toBe(50);
+    for (const bad of ["", "0", "9", "-2", "2.5", "2e0", "two", "0x2", "99999999999999999999"]) expect(countToSave(bad, AUTOMATION_CONCURRENCY)).toBeNull();
+    expect(countToSave("51", AUTOMATION_RUNS_KEPT)).toBeNull();
   });
   it("drops anything that is not a view", () => {
     expect(generalChangedOf({ newWorkspacesFolder: 3 })).toBeNull();
@@ -131,8 +153,9 @@ describe("general.changed", () => {
   });
   it("arrives as a general-changed message, and a malformed one is dropped", () => {
     const text = (params: unknown) => JSON.stringify({ jsonrpc: "2.0", method: "general.changed", params });
-    const view: GeneralSettingsView = { newWorkspacesFolder: null, defaultNewWorkspacesFolder: "/h/Papote", autoTitle: false, autoTitleModel: { kind: "tier", tier: "balanced" } };
+    const view: GeneralSettingsView = { newWorkspacesFolder: null, defaultNewWorkspacesFolder: "/h/Papote", autoTitle: false, autoTitleModel: { kind: "tier", tier: "balanced" }, automationConcurrency: 3, automationRunsKept: 10 };
     expect(parseIncoming(text(view))).toEqual({ kind: "general-changed", view });
     expect(parseIncoming(text({ ...view, autoTitleModel: { kind: "exact", provider: "anthropic" } }))).toBeNull();
+    expect(parseIncoming(text({ ...view, automationConcurrency: "3" }))).toBeNull();
   });
 });

@@ -108,10 +108,13 @@ pub trait Store: AttachmentStore + Send + Sync {
     /// A conversation header by id; `None` for one pending deletion too
     /// ([`Store::mark_deleted`]), so every action on it finds nothing.
     async fn conversation(&self, id: &ConversationId) -> Result<Option<Conversation>, StoreError>;
-    /// A workspace's conversations, oldest first, without those pending deletion.
+    /// A workspace's conversations, oldest first, without those pending deletion and without
+    /// the hidden runs of automations ([`Conversation::automation`]), which no list holds:
+    /// [`Store::conversation`] alone reads one.
     async fn conversations(&self, slug: &WorkspaceSlug) -> Result<Vec<Conversation>, StoreError>;
     /// Every conversation, of every workspace and outside any, oldest first (the
-    /// `conversations` topic), without those pending deletion.
+    /// `conversations` topic), without those pending deletion and without the hidden runs of
+    /// automations.
     async fn all_conversations(&self) -> Result<Vec<Conversation>, StoreError>;
     /// Hides a conversation, pending deletion since `at`: the readers above no longer see it,
     /// nor does [`Store::turns_with_status`] see its turns; everything else is kept, so

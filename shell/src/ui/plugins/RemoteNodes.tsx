@@ -41,6 +41,7 @@ import { Card, FileIcon, Findings, ItemList, Kv, Stat } from "./RemoteData";
 import { Breadcrumb, PageHeader, PageToolbar, Picker, SplitButton, Toolbar } from "./RemoteNav";
 import { Combobox, IconPicker, KvEditor, MultiPicker, NumberField, RangeSlider, Slider, TagInput } from "./RemoteForms";
 import { Blame, CommitList, Conflict } from "./RemoteGit";
+import { RemoteAgentChip } from "./RemoteAgentChip";
 import { NodeSwitch } from "./NodeSwitch";
 import { anchorOf, bind, flag, scopeOf, type Ctx, type Part } from "./remoteCtx";
 import { NodeAnchor } from "./NodeAnchor";
@@ -293,6 +294,7 @@ function partFor(tag: string): Part {
     "ui-tag-input": TagInput,
     "ui-kv-editor": KvEditor,
     "ui-icon-picker": IconPicker,
+    "ui-agent-chip": RemoteAgentChip,
     "ui-commit-list": CommitList,
     "ui-blame": Blame,
     "ui-conflict": Conflict,

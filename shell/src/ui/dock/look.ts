@@ -123,6 +123,8 @@ export const CONVO_TITLE_TEXT = "min-inline-0 truncate";
 export const CV_SUB = "mbs-[2px] flex min-inline-0 items-center gap-[0.3rem] self-stretch text-xs text-muted [&_.ui-chip]:py-[0.05rem]";
 export const CV_META = "min-inline-0 flex-[0_3_auto] truncate text-xs text-muted";
 export const STOP_ERROR = "m-0 flex-none border-be border-border px-3 py-1";
+/** The banner of a hidden automated run, opened read only (AutomatedRun.tsx): under the head. */
+export const RUN_BANNER = "m-0 flex-none border-be border-border bg-surface-2 px-3 py-2 text-xs text-muted [overflow-wrap:anywhere]";
 /** The context's size, after the cost in the head's meta line. */
 export const CONTEXT_SIZE = "tabular-nums whitespace-nowrap";
 

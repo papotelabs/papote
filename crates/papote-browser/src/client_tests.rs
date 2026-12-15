@@ -124,3 +124,25 @@ async fn a_call_gives_up_after_its_timeout() {
         .await;
     assert!(matches!(answer, Err(CdpError::Timeout { method, .. }) if method == "A.slow"));
 }
+
+#[tokio::test]
+async fn a_call_gives_up_after_its_timeout_when_the_browser_reads_nothing() {
+    // The browser stops reading: its pipe fills, then the queue, and a send waits.
+    let (client, _reads, _writes, _pumps) = client();
+    let big = "x".repeat(4096);
+    for _ in 0..400 {
+        let (client, big) = (client.clone(), big.clone());
+        tokio::spawn(async move {
+            client
+                .call(None, "A.fill", json!({ "x": big }), CALL_TIMEOUT)
+                .await
+        });
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let late = client.call(None, "A.late", json!({}), Duration::from_millis(100));
+    let answer = tokio::time::timeout(Duration::from_secs(5), late).await;
+    assert!(
+        matches!(&answer, Ok(Err(CdpError::Timeout { method, .. })) if method == "A.late"),
+        "{answer:?}"
+    );
+}

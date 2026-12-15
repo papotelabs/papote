@@ -69,6 +69,7 @@ fn base(title: &str) -> ChangeSet {
             working_folder: None,
             proposed_by: None,
             prepared_by: None,
+            automation: None,
             created_at: Timestamp(1),
             updated_at: Timestamp(1),
         }],
@@ -85,6 +86,7 @@ fn base(title: &str) -> ChangeSet {
             ended_at: None,
             parent: None,
             handed_from: Vec::new(),
+            unattended: false,
         }],
         ..Default::default()
     }

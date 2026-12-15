@@ -197,5 +197,6 @@ fn view(
         resolved: resolved.choice.into(),
         default_unavailable: resolved.default_unavailable,
         tier: resolved.tier,
+        file_tier: file.tier,
     })
 }

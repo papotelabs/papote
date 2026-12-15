@@ -58,6 +58,9 @@ pub struct ToolFilter {
     /// Tools the person removed from the conversation (exact dotted names): refused here
     /// whatever the lists say, `ask`, `confirm` and `notify` aside.
     removed: Vec<String>,
+    /// The filter of an unattended run ([`ToolFilter::unattended`]): the tools withheld from
+    /// it are refused before anything else is read, `ask`, `confirm` and `notify` included.
+    unattended: bool,
 }
 
 impl ToolFilter {
@@ -69,7 +72,16 @@ impl ToolFilter {
             outer: None,
             added: Vec::new(),
             removed: Vec::new(),
+            unattended: false,
         }
+    }
+
+    /// This filter for an unattended run: what [`crate::automation::unattended::WITHHELD_TOOLS`]
+    /// names is never allowed, whatever the file, the conversation or the always-present rule
+    /// say (wiki: Automated notes › Unattended runs).
+    pub fn unattended(mut self) -> Self {
+        self.unattended = true;
+        self
     }
 
     /// This layer with a conversation's live changes put on it: `added` pass it, `removed`
@@ -122,6 +134,9 @@ impl ToolFilter {
 
     /// Whether the tool of dotted name `name` (`git.push`, `papote.ask`) is allowed.
     pub fn allows(&self, name: &str) -> bool {
+        if self.unattended && crate::automation::unattended::withheld(name) {
+            return false;
+        }
         if ALWAYS_PRESENT.contains(&name) {
             return true;
         }
@@ -196,6 +211,22 @@ mod tests {
         assert!(called.allows("papote.ask"), "always present");
         let deeper = ToolFilter::default().within(called);
         assert!(!deeper.allows("files.write") && !deeper.allows("git.push"));
+    }
+
+    #[test]
+    fn an_unattended_run_is_refused_the_withheld_tools_whatever_else_says() {
+        use super::ToolFilter;
+        let added = vec!["papote.call_agent".to_owned()];
+        let filter = ToolFilter::new(None, Vec::new())
+            .with_changes(added, Vec::new())
+            .unattended();
+        for withheld in ["papote.ask", "papote.notify", "papote.call_agent"] {
+            assert!(!filter.allows(withheld), "{withheld}");
+        }
+        assert!(filter.allows("papote.rename") && filter.allows("files.read"));
+        // An agent file that allows nothing still runs, with no tools.
+        let none = ToolFilter::always_present_only().unattended();
+        assert!(!none.allows("papote.ask") && !none.allows("files.read"));
     }
 
     #[test]

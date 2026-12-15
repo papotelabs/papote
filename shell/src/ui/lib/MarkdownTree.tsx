@@ -1,7 +1,8 @@
 // Draws the safe Markdown tree of state/markdown.ts with Solid: every node is an element or a
 // text, no HTML string is ever parsed. What differs by where it shows (a store page's About,
 // a view's `ui-markdown`) comes in `draw`: the classes, the heading levels, how an image and a
-// local link are handled. An `https:` link opens outside Papote (`onExternalClick`); a local link
+// local link are handled. An `https:` link opens outside Papote (`onExternalClick`), an `http:`
+// one too where `draw.httpLinks` is on, its tooltip saying it is not encrypted; a local link
 // (relative, `#anchor`) never navigates the page: it goes to `draw.local`. A file of the workspace
 // is an image `draw.fileImage` fetches; an `https:` image loads on a click of its placeholder
 // where `draw.webImages` is on; any other image is a placeholder with its alt text. A code block
@@ -55,6 +56,8 @@ export interface MdDraw {
   fileImage?: (path: string, alt: string) => JSX.Element;
   /** Whether an `https:` image's placeholder loads it on a click (MarkdownImages.tsx); else it is a plain placeholder. */
   webImages?: boolean;
+  /** Whether an `http:` link opens (a `ui-markdown` with `httpLinks`); without it a click on one opens nothing. */
+  httpLinks?: boolean;
   /** A local link was followed (click, Enter); the page does not navigate. */
   local: (href: string) => void;
   /** A `[[target]]` link (with `wikiLinks`); without it, the brackets are drawn as written. */
@@ -212,8 +215,8 @@ export function MdInlines(props: { nodes: MdInline[]; draw: MdDraw }) {
                 title={externalTitle(a().href, a().title)}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={(e) => { onExternalClick(e, a().href); }}
-                onAuxClick={(e) => { onExternalClick(e, a().href); }}
+                onClick={(e) => { onExternalClick(e, a().href, { http: props.draw.httpLinks === true }); }}
+                onAuxClick={(e) => { onExternalClick(e, a().href, { http: props.draw.httpLinks === true }); }}
               >
                 <MdInlines nodes={a().children} draw={props.draw} />
                 <span class="sr-only">{" "}{lib("link.outside")}</span>

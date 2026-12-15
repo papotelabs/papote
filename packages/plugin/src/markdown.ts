@@ -20,9 +20,18 @@ export interface MarkdownProps {
    * are: `[[file:src/main.rs#16-17]]` resolves through its scheme's owner, and a target with no
    * scheme (`[[Page#Heading]]`) through the scheme of the plugin showing the text (the Wiki's
    * `wiki:`). Following one opens what its owner answers, and the view hears `link` with `href`
-   * the target as written (no `path`, no `anchor`). Off by default: the brackets stay text.
+   * the target as written (no `path`, no `anchor`). `[[conversation:<id>]]` (optionally
+   * `#m_<id>`, `|label`) is the shell's own chip: it opens that conversation in the panel. Off
+   * by default: the brackets stay text.
    */
   wikiLinks?: boolean;
+  /**
+   * Opens `http:` links too (`[label](http://…)`, a bare `http://…`), in the system's browser as
+   * `https:` ones, their tooltip the real address followed by "· not encrypted". Off by default:
+   * an `http:` link then stays its words. An `http:` image is never loaded, with or without it,
+   * and an address with a user or a password stays text.
+   */
+  httpLinks?: boolean;
   /** Scrolls back to a place a `scroll` event gave; see {@link MarkdownScrollTo}. */
   scrollTo?: MarkdownScrollTo;
 }

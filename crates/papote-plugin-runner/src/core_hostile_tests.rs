@@ -160,6 +160,18 @@ async fn params_that_are_not_an_object_are_refused_before_the_core_is_asked() {
             "{params}"
         );
     }
+    // The automation import carries `automation.*` only.
+    let not_automation = l.core.automation("conversation.propose", None, "{}").await;
+    assert_eq!(
+        not_automation,
+        Err("\"conversation.propose\" is not an automation request".to_owned())
+    );
+    assert!(
+        l.core
+            .automation("automation.sync", None, "[]")
+            .await
+            .is_err()
+    );
     // The confirm import carries `confirm.*` only.
     let not_confirm = l.core.confirm("conversation.tags.set", Some(1), "{}").await;
     assert_eq!(

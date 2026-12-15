@@ -1,5 +1,5 @@
-// Settings › General's "New workspaces go in" and "Auto title" (wiki: Updates and distribution ›
-// Settings › General): `general.get` read when a card first shows and after a reconnect,
+// Settings › General's "New workspaces go in", "Auto title" and "Automations" (wiki: Updates and
+// distribution › Settings › General): `general.get` read when a card first shows and after a reconnect,
 // `general.changed` (to every window, the sender included) followed live. The pure parts (what Save
 // sends, what the field shows; state/autoTitle.ts for the auto title's) are apart from the store so
 // the tests reach them. The server checks what is set; its words show.
@@ -8,6 +8,7 @@ import type { AgentModel } from "@bindings/AgentModel";
 import type { GeneralSetParams } from "@bindings/GeneralSetParams";
 import type { GeneralSettingsView } from "@bindings/GeneralSettingsView";
 import { createSignal, untrack } from "solid-js";
+import type { CountRange } from "../api/generalWire";
 import { connection, messageOf } from "./client";
 import { latestAnswer } from "./latest";
 
@@ -89,15 +90,24 @@ export async function loadGeneral(): Promise<void> {
   );
 }
 
+/** The `general.set` calls, in the order made: each is sent once the one before has answered. */
+let setQueue: Promise<unknown> = Promise.resolve();
+
 /**
  * `general.set` through the connection, with the fields to change alone (the others keep their
  * value). The view comes back as `general.changed` too. A refusal rejects and nothing changes.
+ * Sent one at a time, so each answer's complete view holds every change made before it, and an
+ * older one never replaces it.
  */
-async function setGeneral(patch: GeneralSetParams): Promise<GeneralSettingsView> {
-  const view = await connection.request("general.set", patch);
-  generalAnswer.supersede();
-  setLoad({ status: "ready", view });
-  return view;
+function setGeneral(patch: GeneralSetParams): Promise<GeneralSettingsView> {
+  const run = setQueue.then(async () => {
+    const view = await connection.request("general.set", patch);
+    generalAnswer.supersede();
+    setLoad({ status: "ready", view });
+    return view;
+  });
+  setQueue = run.catch(() => undefined);
+  return run;
 }
 
 /** "New workspaces go in"; `null` puts the default folder back. */
@@ -119,6 +129,24 @@ export function setAutoTitle(on: boolean | null): Promise<GeneralSettingsView> {
 /** The model that writes the title: a tier or an exact model; `null` puts the default back (the `fast` tier). */
 export function setAutoTitleModel(model: AgentModel | null): Promise<GeneralSettingsView> {
   return setGeneral({ autoTitleModel: model });
+}
+
+/** How many automated runs go on at once across Papote, 1 to 8; `null` puts the default back (2). */
+export function setAutomationConcurrency(automationConcurrency: number | null): Promise<GeneralSettingsView> {
+  return setGeneral({ automationConcurrency });
+}
+
+/** How many runs are kept of each automation, 1 to 50; `null` puts the default back (5). */
+export function setAutomationRunsKept(automationRunsKept: number | null): Promise<GeneralSettingsView> {
+  return setGeneral({ automationRunsKept });
+}
+
+/** The count a field's text names when it is a whole number of `range` (digits alone, spaces around them dropped); else null. */
+export function countToSave(text: string, range: CountRange): number | null {
+  const t = text.trim();
+  if (!/^\d{1,9}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= range.min && n <= range.max ? n : null;
 }
 
 let started = false;

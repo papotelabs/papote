@@ -1,26 +1,15 @@
-// Opening a log's URL outside Papote (wiki: Log widget, "Links"): `https:` through the shell's one
-// path for external links (state/external.ts); `http:` on a loopback host (`pnpm dev`'s
-// `http://localhost:5173/`) the same way, which only a log allows. The address is checked again
-// here, whatever drew the link.
+// Opening a log's URL outside Papote (wiki: Log widget, "Links"): `https:`, and `http:` on a
+// loopback host only (`pnpm dev`'s `http://localhost:5173/`), through the shell's one path for
+// external links (state/external.ts). The address is checked here, whatever drew the link: the
+// desktop opener's capability allows any `http:` host since a note's links open them (wiki:
+// Automated notes, "Links in a note"), so the loopback rule is this check's alone (`logUrlOf`).
 
-import { isTauri, openExternal, type OpenResult } from "../state/external";
+import { openExternal, type OpenResult } from "../state/external";
 import { logUrlOf } from "./links";
 
 export async function openLogUrl(url: string): Promise<OpenResult> {
   const href = logUrlOf(url);
   if (href === null) return "refused";
-  if (href.startsWith("https:")) return openExternal(href);
-  if (isTauri()) {
-    try {
-      const { openUrl } = await import("@tauri-apps/plugin-opener");
-      await openUrl(href);
-      return "tauri";
-    } catch (err: unknown) {
-      // The opener's capability (capabilities/default.json) allows `https://*` and loopback `http:`.
-      console.error("The link could not be opened in the system browser:", err instanceof Error ? err.message : String(err));
-      return "failed";
-    }
-  }
-  window.open(href, "_blank", "noopener,noreferrer");
-  return "browser";
+  // `http` is allowed only for what `logUrlOf` passed: a loopback host.
+  return openExternal(href, { http: href.startsWith("http:") });
 }

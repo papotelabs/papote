@@ -15,6 +15,7 @@ import { SuggestionStore } from "./suggestions";
 import { ViewTree } from "./tree";
 import { ViewActRefusal, ViewActs, type ViewActDeps } from "./viewActs";
 import { ViewAsks, type ViewAskDeps } from "./viewAsks";
+import { answerAutomation, type ViewAutomationDeps } from "./viewAutomation";
 import { answerState, type ViewStateDeps } from "./viewState";
 import { PONG_TIMEOUT_MS, Watchdog } from "./watchdog";
 
@@ -54,6 +55,8 @@ export interface RuntimeDeps {
   asks?: ViewAskDeps | null;
   /** `state-get` and `state-set`, bound to the view's workspace and plugin (none: refused, `no-workspace`). */
   viewState?: ViewStateDeps | null;
+  /** `automation`: the server's three methods, bound to the view's workspace and plugin (none: refused, `no-workspace`). */
+  automation?: ViewAutomationDeps | null;
   /** Runs `fn` once after `ms` (the dispose grace). */
   later?: (fn: () => void, ms: number) => void;
   now?: () => number;
@@ -122,6 +125,7 @@ export class ViewRuntime {
       acts: { grant: () => undefined },
       asks: null,
       viewState: null,
+      automation: null,
       ...deps,
     };
     this.acts = new ViewActs(this.deps.acts);
@@ -373,6 +377,9 @@ export class ViewRuntime {
       case "state-get":
       case "state-set":
         void this.answer(message.id, () => answerState(message, this.deps.viewState));
+        return;
+      case "automation":
+        void this.answer(message.id, () => answerAutomation(message, this.deps.automation, this.acts));
         return;
       case "announce":
         this.announcer.say(message.text, message.assertive === true);

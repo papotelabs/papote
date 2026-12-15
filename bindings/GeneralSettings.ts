@@ -20,4 +20,15 @@ autoTitle: boolean | null,
  * The model that writes that title, a tier or an exact `provider/model`; `null` for the
  * default ([`DEFAULT_TITLE_MODEL`]).
  */
-autoTitleModel: AgentModel | null, };
+autoTitleModel: AgentModel | null, 
+/**
+ * How many automated runs go on at once, across Papote
+ * ([`AUTOMATION_CONCURRENCY_RANGE`]); `null` for the default
+ * ([`DEFAULT_AUTOMATION_CONCURRENCY`]).
+ */
+automationConcurrency: number | null, 
+/**
+ * How many runs are kept of each automation ([`AUTOMATION_RUNS_KEPT_RANGE`]); `null` for
+ * the default ([`DEFAULT_AUTOMATION_RUNS_KEPT`]).
+ */
+automationRunsKept: number | null, };

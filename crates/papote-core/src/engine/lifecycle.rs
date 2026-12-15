@@ -73,6 +73,7 @@ impl Engine {
         id: &ConversationId,
         target: ConversationState,
     ) -> Result<Conversation, EngineError> {
+        self.refuse_hidden(id).await?;
         let _hold = self.hold(id)?;
         let mut conv = self.conversation(id).await?;
         check_change(conv.state, target)?;
@@ -108,7 +109,7 @@ impl Engine {
     /// title changes nothing. Holds the conversation, waiting for a holder that is about to
     /// let go ([`Engine::hold_for_rename`]). Errors: `Invalid` for a refused title; `NotFound`
     /// for an unknown conversation; `Conflict` while a turn runs or waits on a card (its run
-    /// would write the old title back).
+    /// would write the old title back), and for an automation's hidden run, which is read only.
     pub async fn rename_conversation(
         &self,
         id: &ConversationId,
@@ -116,6 +117,8 @@ impl Engine {
     ) -> Result<Conversation, EngineError> {
         let title = parse_title(&serde_json::json!({ "title": title }))
             .map_err(|e| EngineError::Invalid(e.trim_start_matches("invalid params: ").into()))?;
+        // An automation's run keeps the title Papote wrote: it is read only.
+        self.refuse_hidden(id).await?;
         let conflict = || {
             EngineError::Conflict(
                 "a turn is running or waiting on a card; stop it before renaming the conversation"
@@ -270,7 +273,7 @@ impl Engine {
     }
 
     /// Has every outside agent remove its own files of the purged conversation `id`.
-    async fn tell_outside_agents(&self, id: &ConversationId) {
+    pub(super) async fn tell_outside_agents(&self, id: &ConversationId) {
         let providers = self.ports.providers.current();
         for provider in providers.iter() {
             if let Some(agent) = provider.outside() {
@@ -285,7 +288,7 @@ impl Engine {
     /// the notes for its next step and any plugin's question still held on one of its cards.
     /// (What **Allow once** lent its turns went when each turn ended, or at the purge for a turn
     /// left open.)
-    fn forget(&self, id: &ConversationId) {
+    pub(super) fn forget(&self, id: &ConversationId) {
         self.notified
             .lock()
             .unwrap_or_else(|p| p.into_inner())
