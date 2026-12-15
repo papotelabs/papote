@@ -109,6 +109,10 @@ const LARGE_PROGRAMS: [&str; 24] = [
 /// medium; the tools that change settings, plugins, links or workspaces, and the one that
 /// sends a message into another conversation, are large, so adding one to a conversation
 /// always asks (the locked row `tool.add:*` · large).
+///
+/// These sizes also stand when no row of the person's table covers the tool
+/// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
+/// leave a tool that changes settings small.
 const CORE_TOOL_SIZES: [(&str, Size); 13] = [
     ("read_conversation", Size::Medium),
     ("send_message", Size::Large),
@@ -202,9 +206,11 @@ impl RiskSizes {
     /// plain list), except that a row that is a kind's bare `*` sizes only globs: it is how
     /// the table says "anywhere is large" while one named host stays small. With no such row, a
     /// glob takes the largest size of the rows it covers and at least its kind's size, so
-    /// `program:*` is large; a value takes its kind's size. A `plugin.grant` takes the size of
-    /// the item it wraps, and the largest when it wraps "any item". Changing a security
-    /// setting ([`ALWAYS_LARGE_SETTINGS`]) is large whatever the rows say.
+    /// `program:*` is large; a value takes its kind's size. A core tool no row covers takes
+    /// Papote's size for it ([`CORE_TOOL_SIZES`]), and a glob of tools at least the sizes of
+    /// the core tools it names. A `plugin.grant` takes the size of the item it wraps, and the
+    /// largest when it wraps "any item". Changing a security setting
+    /// ([`ALWAYS_LARGE_SETTINGS`]) is large whatever the rows say.
     pub fn size_of(&self, item: &Item) -> Size {
         if item.kind() == Kind::PluginGrant {
             return match item.grant_parts() {
@@ -226,12 +232,14 @@ impl RiskSizes {
             return self.size_of(&tool);
         }
         if !item.is_glob() {
-            return kind_size;
+            return core_tool_size(item).unwrap_or(kind_size);
         }
+        let core = core_tools_in(item).map(|tool| self.size_of(&tool));
         self.rows
             .iter()
             .filter(|r| item.covers(&r.item))
             .map(|r| r.size)
+            .chain(core)
             .fold(kind_size, Size::max)
     }
 
@@ -253,4 +261,31 @@ impl RiskSizes {
             .max_by_key(|r| (r.item.precision(), r.size))
             .map(|r| r.size)
     }
+}
+
+/// Papote's size for `item` when it is a core tool of [`CORE_TOOL_SIZES`]
+/// (`tool:papote.set_settings`); `None` for any other item.
+fn core_tool_size(item: &Item) -> Option<Size> {
+    let name = (item.kind() == Kind::Tool).then(|| item.target().strip_prefix("papote."));
+    let name = name.flatten()?;
+    let sized = CORE_TOOL_SIZES.iter().find(|(tool, _)| *tool == name);
+    sized.map(|(_, size)| *size)
+}
+
+/// The dotted names of the core tools Papote sizes ([`CORE_TOOL_SIZES`], `papote.set_settings`):
+/// acts whose size no row may give, so whoever asks what a row's change moves must ask them by
+/// name, as [`RiskSizes::size_of`] sizes them.
+pub(crate) fn sized_core_tools() -> impl Iterator<Item = String> {
+    CORE_TOOL_SIZES
+        .iter()
+        .map(|(name, _)| format!("papote.{name}"))
+}
+
+/// The core tools of [`CORE_TOOL_SIZES`] that the glob `item` names, for a `tool` glob.
+fn core_tools_in(item: &Item) -> impl Iterator<Item = Item> + '_ {
+    let tools = (item.kind() == Kind::Tool).then_some(CORE_TOOL_SIZES.iter());
+    tools.into_iter().flatten().filter_map(move |(name, _)| {
+        let tool = Item::with_kind(Kind::Tool, &format!("papote.{name}"), HostOs::current());
+        tool.ok().filter(|tool| item.covers(tool))
+    })
 }

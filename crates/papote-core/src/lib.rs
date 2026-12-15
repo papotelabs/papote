@@ -78,6 +78,7 @@ pub mod security_settings_card;
 pub mod security_settings_effects;
 mod security_settings_parse;
 pub mod security_settings_plan;
+mod security_settings_probes;
 mod security_settings_reach;
 pub mod security_settings_read;
 pub mod security_settings_tool;

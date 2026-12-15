@@ -68,6 +68,8 @@ impl Engine {
         for ws in self.ports.store.workspaces().await? {
             self.move_defaults_off_level(&ws.slug, id, &to).await?;
         }
+        // As every writer of the levels ([`super::security_hold`]).
+        let _edit = self.edit_security().await;
         self.levels.delete_level(id.as_str()).await?;
         self.levels.delete_overrides_of(id.as_str()).await?;
         Ok(uses)

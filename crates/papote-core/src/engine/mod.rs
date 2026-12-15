@@ -78,6 +78,7 @@ mod run;
 mod run_gate;
 mod search_plugins;
 mod secret_reveal;
+mod security_hold;
 mod security_settings_tool;
 mod send;
 mod send_message;
@@ -253,6 +254,8 @@ pub struct Engine {
     window_console: Arc<crate::window_console::WindowConsole>,
     /// One change of a workspace's record or presets at a time ([`workspace_hold`]).
     workspace_locks: workspace_hold::WorkspaceLocks,
+    /// One change of the approval levels or the Risk sizes at a time ([`security_hold`]).
+    security_lock: security_hold::SecurityLock,
     /// The MCP links' registry and each turn's frozen snapshot ([`Engine::with_links`]).
     links: links::EngineLinks,
     /// What became of the person's queued messages: read, handed over or taken back
@@ -324,6 +327,7 @@ impl Engine {
             folder_sources: Arc::new(crate::plugin::folder_sources::NoFolderSources),
             window_console,
             workspace_locks: Mutex::default(),
+            security_lock: Default::default(),
             links: Default::default(),
             queue: Default::default(),
             general: Arc::new(crate::general::GeneralSettings::default()),

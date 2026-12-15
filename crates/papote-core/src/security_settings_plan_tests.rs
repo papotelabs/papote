@@ -349,13 +349,23 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
         lines(&plan),
         [
             "Widens: `program:bash`: large → small; Ask for shells: ask, once a turn → allow",
-            "Widens: `tool:papote.set_settings`, its row removed: large → small; Ask for \
-             shells: ask → allow, Only most important: ask → allow",
+            // Granting a program is judged at its size: past the locked `plugin.grant:*` ·
+            // large.
+            "Widens: `program:bash`: large → small; `plugin.grant:*:program:bash`, large → \
+             small: Never ask: ask → allow, Mine: ask → allow",
+            // A core tool with no row takes Papote's size for it.
+            "No effect: `tool:papote.set_settings`, its row removed: stays large",
             "Narrows: `program:cargo`, a new row: medium → large; Ask for shells: allow → ask, \
              once a turn",
+            "Narrows: `program:cargo`, a new row: medium → large; `plugin.grant:*:program:cargo`, \
+             medium → large: Never ask: allow → ask, Mine: allow → ask",
             // Its plugin declares it large: the row overrides that. Mine denies it at any size.
             "Widens: `tool:git.push`, a new row: large → small; Ask for shells: ask → allow, \
              Only most important: ask → allow",
+            // Adding it to a conversation is judged at its size, past the locked
+            // `tool.add:*` · large.
+            "Widens: `tool:git.push`, a new row: large → small; `tool.add:git.push`, large → \
+             small: Never ask: ask → allow, Mine: ask → allow",
             // No row makes a security setting's change smaller.
             "No effect: `settings.change:riskSizes`, a new row: stays large",
         ]
@@ -395,9 +405,12 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
         lines(&plan),
         [
             "Narrows: `program:bash`: small → large; Ask for shells: allow → ask, once a turn",
-            // Smaller, but no level answers a host by its size: not a widening.
-            "No effect: `network:https://crates.io`, its row removed: large → small; no level \
-             answers it differently",
+            "Narrows: `program:bash`: small → large; `plugin.grant:*:program:bash`, small → \
+             large: Never ask: allow → ask, Mine: allow → ask",
+            // No level answers a host by its size, but granting it is judged at its size.
+            "Widens: `network:https://crates.io`, its row removed: large → small; \
+             `plugin.grant:*:network:https://crates.io`, large → small: Never ask: ask → allow, \
+             Mine: ask → allow",
         ]
     );
 }

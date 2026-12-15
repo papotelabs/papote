@@ -93,6 +93,7 @@ mod restart_plugin_tool;
 mod run_gate;
 mod search_plugins;
 mod secret_reveal;
+mod security_settings_hold;
 mod security_settings_secrets;
 mod security_settings_tool;
 mod send_message;

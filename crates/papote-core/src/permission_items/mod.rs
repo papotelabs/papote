@@ -29,10 +29,12 @@ mod tests;
 mod words_tests;
 
 pub use cover::{Precision, host_glob_covers, network_exceptions};
+pub(crate) use cover::{globs_meet, text_covers};
 pub use item::{Act, Item, ItemError, Kind};
 pub use level::{
     ApprovalLevel, LevelOverride, Matched, NeverUsed, Preset, Rule, SizeCondition, State,
     StateOverride, Verdict, locked_rules,
 };
 pub use list::{Decision, Permissions};
+pub(crate) use size::sized_core_tools;
 pub use size::{ALWAYS_LARGE_SETTINGS, RiskSizes, Size, SizeRow};

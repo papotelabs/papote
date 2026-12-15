@@ -101,7 +101,7 @@ impl Item {
 
 /// Whether the glob `pattern` covers `text` entirely; a `*` of `text` is matched only by a `*`
 /// of `pattern`, so a glob can be compared with a glob. Linear passes, no backtracking blow-up.
-pub(super) fn text_covers(pattern: &str, text: &str) -> bool {
+pub(crate) fn text_covers(pattern: &str, text: &str) -> bool {
     let tokens = |s: &str| -> Vec<Option<char>> {
         s.chars()
             .map(|c| if c == '*' { None } else { Some(c) })
@@ -130,7 +130,7 @@ pub(super) fn text_covers(pattern: &str, text: &str) -> bool {
 
 /// Whether some text is matched by both globs (`*` any run of characters, empty included): a
 /// walk over the pairs of positions, each visited once.
-pub(super) fn globs_meet(a: &str, b: &str) -> bool {
+pub(crate) fn globs_meet(a: &str, b: &str) -> bool {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let (n, m) = (a.len(), b.len());
     let mut seen = vec![vec![false; m + 1]; n + 1];

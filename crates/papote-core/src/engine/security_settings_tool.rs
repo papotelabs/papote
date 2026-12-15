@@ -22,7 +22,7 @@ use crate::approval_levels::all;
 use crate::card::Card;
 use crate::choice::ApprovalMode;
 use crate::ids::{ToolCallId, WorkspaceSlug};
-use crate::permission_items::State;
+use crate::permission_items::{RiskSizes, State};
 use crate::security_settings::{NO_SECRET_STORE, SecretNames, SecretsNow, SecurityNow};
 use crate::security_settings_card as card;
 use crate::security_settings_plan::{self as planning, Op, Plan};
@@ -101,6 +101,9 @@ impl Engine {
         let Some(ws) = &run.conv.workspace else {
             return failed(format!("unknown tool: {SET_SECURITY_SETTINGS}"));
         };
+        // From the read to the last write: the plan saves whole records built over the one
+        // read, so a change saved in between would be written over ([`super::security_hold`]).
+        let _edit = self.edit_security().await;
         let plan = match self.plan_security_settings(ws, input).await {
             Ok(plan) => plan,
             Err(e) => return failed(e),
@@ -139,9 +142,12 @@ impl Engine {
         planning::plan(&now, &change)
     }
 
-    /// The security settings as they stand for `ws`.
+    /// The security settings as they stand for `ws`. A store that cannot be read fails the
+    /// call rather than reading as Papote's: a plan built over Papote's rows would save them
+    /// over the person's.
     async fn security_now(&self, ws: &WorkspaceSlug) -> Result<SecurityNow, String> {
         let stored = self.levels.levels().await.map_err(|e| e.to_string())?;
+        let sizes = self.levels.risk_sizes().await.map_err(|e| e.to_string())?;
         let overrides = self.levels.overrides(ws).await;
         let found = self.ports.plugins.found();
         let mut declared = std::collections::BTreeMap::new();
@@ -164,7 +170,7 @@ impl Engine {
         Ok(SecurityNow {
             levels: all(&stored),
             overrides: overrides.map_err(|e| e.to_string())?,
-            sizes: self.risk_sizes().await,
+            sizes: sizes.unwrap_or_else(RiskSizes::shipped),
             declared,
             grant,
             secrets,
@@ -182,25 +188,32 @@ impl Engine {
         done(card::changed_text(plan))
     }
 
+    /// One step, the security settings held by the caller ([`super::security_hold`]).
     async fn apply_security_step(&self, ws: &WorkspaceSlug, op: &Op) -> Result<(), String> {
         let mode = |id: &str| ApprovalMode::new(id).map_err(|e| e.to_string());
         let said = |e: super::EngineError| e.to_string();
         match op {
-            Op::SaveLevel(level) => self.save_level(level.clone()).await.map(drop).map_err(said),
-            Op::ResetLevel(id) => self.reset_level(&mode(id)?).await.map(drop).map_err(said),
+            Op::SaveLevel(level) => {
+                let saved = self.save_level_held(level.clone()).await;
+                saved.map(drop).map_err(said)
+            }
+            Op::ResetLevel(id) => {
+                let reset = self.reset_level_held(&mode(id)?).await;
+                reset.map(drop).map_err(said)
+            }
             Op::SaveOverride(change) => {
-                let saved = self.save_level_override(ws, change.clone()).await;
+                let saved = self.save_level_override_held(ws, change.clone()).await;
                 saved.map(drop).map_err(said)
             }
             Op::RevertOverride(id) => {
-                let reverted = self.delete_level_override(ws, &mode(id)?).await;
+                let reverted = self.delete_level_override_held(ws, &mode(id)?).await;
                 reverted.map(drop).map_err(said)
             }
             Op::SaveSizes(rows) => {
-                let saved = self.save_risk_sizes(rows.clone()).await;
+                let saved = self.save_risk_sizes_held(rows.clone()).await;
                 saved.map(drop).map_err(said)
             }
-            Op::ResetSizes => self.reset_risk_sizes().await.map(drop).map_err(said),
+            Op::ResetSizes => self.reset_risk_sizes_held().await.map(drop).map_err(said),
             Op::CoreGrant(change) => {
                 let changed = self.change_core_grant(ws, change).await;
                 changed.map(drop).map_err(said)

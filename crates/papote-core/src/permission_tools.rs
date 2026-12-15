@@ -130,7 +130,7 @@ fn check_owner(plugin: &str) -> Result<(), String> {
 
 /// Whether a plugin may be granted an item of `kind`: what its code reaches. The rest of the
 /// kinds are acts a level judges (a tool, a settings change), not permissions.
-fn grantable(kind: Kind) -> bool {
+pub(crate) fn grantable(kind: Kind) -> bool {
     matches!(
         kind,
         Kind::Program
