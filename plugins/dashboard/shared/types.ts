@@ -50,7 +50,8 @@ export interface ReadAnswer {
 
 /** `{ <panel id>: <hash> }` of an answer, checked: what is not text is left out. */
 export function asHashes(v: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
+  // No prototype: no id can reach an inherited setter.
+  const out = Object.create(null) as Record<string, string>;
   if (isObject(v)) for (const [id, hash] of Object.entries(v)) if (typeof hash === "string") out[id] = hash;
   return out;
 }

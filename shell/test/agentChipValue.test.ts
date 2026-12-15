@@ -38,8 +38,9 @@ describe("what a new conversation of the agent would run on", () => {
     expect(chipBase("assistant", { status: "none" }, OPTIONS)).toEqual({ agent: "assistant", ...papote });
   });
 
-  it("is not known while the list is read, or without the options", () => {
+  it("is not known while the list is read, when it could not be read, or without the options", () => {
     expect(chipBase("assistant", { status: "loading" }, OPTIONS)).toBeNull();
+    expect(chipBase("assistant", { status: "failed" }, OPTIONS)).toBeNull();
     expect(chipBase("assistant", { status: "none" }, null)).toBeNull();
   });
 });

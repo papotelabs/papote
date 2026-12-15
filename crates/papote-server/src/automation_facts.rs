@@ -43,6 +43,49 @@ pub(crate) struct EngineFacts {
     engine: Weak<Engine>,
     agents: Arc<EngineAgents>,
     folders: FolderProbes,
+    /// The reads of a workspace's agents going on.
+    agent_reads: Arc<Mutex<HashMap<WorkspaceSlug, AgentsRead>>>,
+}
+
+/// How long the facts wait for a workspace's agents (their files, read from its folder):
+/// past it they count as not read, which holds no run back, rather than hold the scheduler
+/// (and the book it may hold) on a drive that hangs.
+const AGENTS_WAIT: Duration = Duration::from_secs(5);
+
+/// One read of a workspace's agents, shared by every caller waiting on it.
+type AgentsRead = Shared<BoxFuture<'static, Option<BTreeSet<String>>>>;
+
+impl EngineFacts {
+    /// The agents of `ws`, at most one read of them at a time: a read that hangs is waited on
+    /// by the next callers, never started again, until it ends. `None` past [`AGENTS_WAIT`].
+    async fn agent_names(&self, ws: &WorkspaceSlug) -> Option<BTreeSet<String>> {
+        let read = {
+            let mut going = self.agent_reads.lock().unwrap_or_else(|p| p.into_inner());
+            let (agents, reads) = (self.agents.clone(), Arc::downgrade(&self.agent_reads));
+            let slug = ws.clone();
+            // Started when first waited on, after it is in the map: its end takes it out.
+            let read = async move {
+                let names = tokio::spawn(async move {
+                    let names = agents.agent_names(&slug).await;
+                    if let Some(reads) = reads.upgrade() {
+                        reads
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .remove(&slug);
+                    }
+                    names
+                });
+                names.await.ok().flatten()
+            };
+            going
+                .entry(ws.clone())
+                .or_insert_with(|| read.boxed().shared())
+                .clone()
+        };
+        tokio::time::timeout(AGENTS_WAIT, read)
+            .await
+            .unwrap_or(None)
+    }
 }
 
 /// How long the facts wait for a folder's check: past it the folder counts as unavailable
@@ -120,7 +163,7 @@ impl FolderProbes {
 #[async_trait]
 impl FactSource for EngineFacts {
     async fn facts(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> RunFacts {
-        let agents = self.agents.agent_names(ws).await;
+        let agents = self.agent_names(ws).await;
         let Some(engine) = self.engine.upgrade() else {
             // The core is stopping: nothing runs.
             return RunFacts {
@@ -216,6 +259,7 @@ impl Wired {
             engine: Arc::downgrade(engine),
             agents: self.agents.clone(),
             folders: FolderProbes::default(),
+            agent_reads: Arc::default(),
         };
         let zone = Arc::new(SystemZone);
         let runs = EngineRuns::new(engine, self.store.clone(), clock.clone(), zone.clone());

@@ -6,7 +6,7 @@
 
 use super::Automations;
 use crate::automation::check_list;
-use crate::automation::{Automation, AutomationError, AutomationRef};
+use crate::automation::{Automation, AutomationError, AutomationRef, RunFacts};
 use crate::ids::WorkspaceSlug;
 use crate::plugin::names::PluginId;
 use futures_util::lock::{Mutex as AsyncMutex, OwnedMutexGuard};
@@ -17,6 +17,20 @@ use std::sync::{Arc, Mutex};
 /// The lock of each plugin's automations in each workspace held so far.
 pub(super) type Holds = Mutex<HashMap<(WorkspaceSlug, PluginId), Arc<AsyncMutex<()>>>>;
 
+/// The lock of `plugin` in `ws` among `holds`, held; let go on drop.
+async fn lock_of(holds: &Holds, ws: &WorkspaceSlug, plugin: &PluginId) -> OwnedMutexGuard<()> {
+    let lock = {
+        let mut held = holds.lock().unwrap_or_else(|p| p.into_inner());
+        held.entry((ws.clone(), plugin.clone()))
+            .or_default()
+            .clone()
+    };
+    lock.lock_owned().await
+}
+
+/// One plugin's states to tell, with the facts they are to be told under, if read already.
+pub type ToTell = ((WorkspaceSlug, PluginId), Option<RunFacts>);
+
 impl Automations {
     /// Holds the automations of `plugin` in `ws` for one change, waiting while another holds
     /// them: a sync, the person's approval and revoke, the plugin's removal. An approval read
@@ -24,19 +38,42 @@ impl Automations {
     /// approval the removal already took away, standing again for the same definition listed
     /// later. Let go on drop.
     pub(super) async fn hold(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> OwnedMutexGuard<()> {
-        let lock = {
-            let mut held = self.held.lock().unwrap_or_else(|p| p.into_inner());
-            held.entry((ws.clone(), plugin.clone()))
-                .or_default()
-                .clone()
-        };
-        lock.lock_owned().await
+        lock_of(&self.held, ws, plugin).await
     }
 
-    /// Takes away, under [`Automations::hold`], the approvals the store still holds for
-    /// `plugin` in `ws` once its list is forgotten: one an approval going on wrote after the
-    /// store dropped the plugin's rows. Their runs go to the cleanup as a removal's do.
-    async fn drop_approvals(&self, ws: &WorkspaceSlug, plugin: &PluginId) {
+    /// Holds the telling of the states of `plugin` in `ws`: a reading of them and its sending,
+    /// or a write of an approval. An approval taken away while states read before are on their
+    /// way would otherwise be told approved again after its revoke was told. Never held while a
+    /// run is stopped, which may itself tell.
+    pub(super) async fn telling(
+        &self,
+        ws: &WorkspaceSlug,
+        plugin: &PluginId,
+    ) -> OwnedMutexGuard<()> {
+        lock_of(&self.telling, ws, plugin).await
+    }
+
+    /// Takes away, under [`Automations::hold`], what is left of `plugin` in `ws` once it is
+    /// gone: its list, the scheduler's work for each automation it listed (a job waiting
+    /// never runs under an approval given again after the plugin is added again), and the
+    /// approvals the store still holds: one an approval going on wrote after the store dropped
+    /// the plugin's rows. Their runs go to the cleanup as a removal's do.
+    async fn forget_plugin(&self, ws: &WorkspaceSlug, plugin: &PluginId) {
+        let _hold = self.hold(ws, plugin).await;
+        let pair = (ws.clone(), plugin.clone());
+        let listed = self
+            .listed
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&pair);
+        let at = |key: String| AutomationRef {
+            workspace: ws.clone(),
+            plugin: plugin.clone(),
+            key,
+        };
+        for automation in listed.unwrap_or_default() {
+            self.starter().revoked(&at(automation.key)).await;
+        }
         let keys = match self.store.automation_approvals(ws, plugin).await {
             Ok(approvals) => approvals.into_keys().collect::<Vec<_>>(),
             Err(e) => {
@@ -44,17 +81,19 @@ impl Automations {
                 return;
             }
         };
-        for key in keys {
-            let at = AutomationRef {
-                workspace: ws.clone(),
-                plugin: plugin.clone(),
-                key,
-            };
-            match self.store.revoke_automation(&at).await {
-                Ok(runs) if !runs.is_empty() => self.forget_runs(&runs).await,
-                Ok(_) => {}
-                Err(e) => eprintln!("papote-core: automations: {} not revoked: {e}", at.key),
+        let mut removed = Vec::new();
+        {
+            let _telling = self.telling(ws, plugin).await;
+            for key in keys {
+                let at = at(key);
+                match self.store.revoke_automation(&at).await {
+                    Ok(runs) => removed.extend(runs),
+                    Err(e) => eprintln!("papote-core: automations: {} not revoked: {e}", at.key),
+                }
             }
+        }
+        if !removed.is_empty() {
+            self.forget_runs(&removed).await;
         }
     }
 
@@ -82,23 +121,16 @@ impl Automations {
     }
 
     /// `plugin` left the added list of `ws` (the store dropped its automations' rows, marking
-    /// their runs): its list is forgotten, an approval written since is taken away, and its
+    /// their runs): what is left of it is forgotten ([`Automations::forget_plugin`]), and its
     /// runs' conversations disposed of, a run still going stopped first.
     pub async fn plugin_removed(&self, ws: &WorkspaceSlug, plugin: &PluginId) {
-        {
-            let _hold = self.hold(ws, plugin).await;
-            self.listed
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .remove(&(ws.clone(), plugin.clone()));
-            self.drop_approvals(ws, plugin).await;
-        }
+        self.forget_plugin(ws, plugin).await;
         self.clean_up().await;
     }
 
     /// Workspace `ws` was deleted (the store dropped its automations' rows, marking their
-    /// runs): every list of it is forgotten, an approval written since taken away, and its
-    /// runs' conversations disposed of.
+    /// runs): what is left of each plugin of it is forgotten, and its runs' conversations
+    /// disposed of.
     pub async fn workspace_deleted(&self, ws: &WorkspaceSlug) {
         let plugins: Vec<PluginId> = self
             .listed_pairs()
@@ -107,12 +139,7 @@ impl Automations {
             .map(|(_, plugin)| plugin)
             .collect();
         for plugin in &plugins {
-            let _hold = self.hold(ws, plugin).await;
-            self.listed
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .remove(&(ws.clone(), plugin.clone()));
-            self.drop_approvals(ws, plugin).await;
+            self.forget_plugin(ws, plugin).await;
         }
         self.clean_up().await;
     }
@@ -131,9 +158,18 @@ impl Automations {
         &self,
         pairs: &[(WorkspaceSlug, PluginId)],
     ) -> Vec<(WorkspaceSlug, PluginId)> {
+        let given: Vec<ToTell> = pairs.iter().map(|pair| (pair.clone(), None)).collect();
+        self.tell_states_under(&given).await
+    }
+
+    /// [`Automations::tell_states`], each plugin's states read under the facts given with it
+    /// when there are, so what is told is what the caller compared: the scheduler keeps the
+    /// facts it read, and a later reading of them would not tell what it believes was told.
+    pub async fn tell_states_under(&self, given: &[ToTell]) -> Vec<(WorkspaceSlug, PluginId)> {
         let mut untold = Vec::new();
-        for (ws, plugin) in pairs {
-            match self.states(ws, plugin, None).await {
+        for ((ws, plugin), facts) in given {
+            let _telling = self.telling(ws, plugin).await;
+            match self.states_under(ws, plugin, None, facts.clone()).await {
                 Ok(states) if !states.is_empty() => self.tell(ws, plugin, &states),
                 Ok(_) => {}
                 Err(e) => {

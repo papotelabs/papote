@@ -55,6 +55,14 @@ export const PERSON_EVENTS: ReadonlySet<string> = new Set([
 /** The events that start a press; the others follow one, or stand alone when none started within the window. */
 const PRESS_STARTS: ReadonlySet<string> = new Set(["pointerdown", "mousedown", "keydown"]);
 
+/** The clicks a pointer makes (`detail` counts them); a key's click on a button has `detail` 0. */
+const POINTER_CLICKS: ReadonlySet<string> = new Set(["click", "auxclick"]);
+
+function pointerClick(e: Event): boolean {
+  const detail = (e as { detail?: unknown }).detail;
+  return POINTER_CLICKS.has(e.type) && typeof detail === "number" && detail > 0;
+}
+
 export interface ViewActDeps {
   /** The plugin's granted capabilities, as the core serves them (`PluginView.host`); undefined: not known, so none. */
   grant: () => readonly string[] | undefined;
@@ -102,24 +110,26 @@ export class ViewActs {
    * The runtime posts the view an event or a toast action (the event being dispatched), or a page
    * view's listener heard `e`: noted when it is the person's own press. A new press frees one more
    * address, proposal and automation act. A press starts with a pointerdown, a mousedown or a
-   * keydown that is not a repeat; any other event starts one only when it stands alone: neither
-   * within ACT_GESTURE_MS of the start heard last nor right after another event of the person's.
-   * So a held key's repeats, and the `input` each of them makes in a field (which has no `repeat`),
-   * stay one press however long the key is held.
+   * keydown that is not a repeat, and with a pointer's click (`detail` above 0: a button whose
+   * view hears only clicks) that follows no such start; any other event starts one only when it
+   * stands alone: neither within ACT_GESTURE_MS of the start heard last nor right after another
+   * event of the person's. So two clicks are two presses however close, while a held key's
+   * repeats, the `input` each makes in a field (which has no `repeat`) and the clicks a held
+   * Enter makes on a button (`detail` 0) stay one press however long the key is held.
    */
   note(e: Event | undefined = this.deps.currentEvent()): void {
     if (e === undefined || !this.deps.trusted(e) || !PERSON_EVENTS.has(e.type)) return;
     const now = this.deps.now();
     const repeat = (e as { repeat?: unknown }).repeat === true;
-    const starts = PRESS_STARTS.has(e.type) && !repeat;
     const followsStart = this.started !== null && now - this.started <= ACT_GESTURE_MS;
+    const starts = (PRESS_STARTS.has(e.type) && !repeat) || (pointerClick(e) && !followsStart);
     const continues = this.heard !== null && now - this.heard < ACT_GESTURE_MS;
     if (starts || (!repeat && !followsStart && !continues)) {
       this.opened = false;
       this.proposed = false;
       this.automated = false;
     }
-    if (starts) this.started = now;
+    if (PRESS_STARTS.has(e.type) && !repeat) this.started = now;
     this.heard = now;
   }
 

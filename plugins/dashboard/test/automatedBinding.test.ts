@@ -202,6 +202,36 @@ describe("late answers", () => {
     expect(shell.calls.filter((c) => c.handler === "outputs.read")).toHaveLength(reads);
   });
 
+  it("asks the states again when the tab is shown again after the first ask failed, events since notwithstanding", async () => {
+    const b = new FakeBackend([dash([note("p_a"), { ...note("p_b"), row: 5 }])]);
+    b.states.p_a = { key: "p_a", approved: true, hash: hashOf(AUTO) };
+    b.states.p_b = { key: "p_b", approved: true, hash: hashOf(AUTO) };
+    const handlers = b.handlers();
+    const read = handlers["automation.state"];
+    if (!read) throw new Error("no automation.state");
+    let fails = 1;
+    handlers["automation.state"] = (a) => {
+      if (fails-- > 0) throw new Error("the backend is restarting");
+      return read(a);
+    };
+    backend = b;
+    shell = new FakeShell(handlers);
+    b.emit = (name, data) => shell.viewEvent(name, data);
+    shell.install();
+    vi.resetModules();
+    await import("../views/dashboard.ts");
+    shell.init();
+    await shell.settle();
+    // An event for `p_b` alone says nothing of `p_a`.
+    shell.viewEvent("automation", { states: [b.states.p_b] });
+    await shell.settle();
+    const asks = shell.calls.filter((c) => c.handler === "automation.state").length;
+    shell.context([]);
+    await shell.settle();
+    expect(shell.calls.filter((c) => c.handler === "automation.state")).toHaveLength(asks + 1);
+    expect(cell("p_a")).toContain("Not run yet.");
+  });
+
   it("a dashboard no longer shown stops following its notes' states and outputs", async () => {
     const b = new FakeBackend([dash([note()]), dash([note("p_o", { text: "Other" })], "d_2")]);
     b.states.p_n = { key: "p_n", approved: true, hash: hashOf(AUTO) };

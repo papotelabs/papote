@@ -25,6 +25,10 @@ const LOADING = "Reading the agent's default…";
 /** The options could not be listed: said, with the way to list them again (the panel's own Try again is in the chip). */
 const CHOICES_FAILED = "The choices could not be listed:";
 const RETRY = "Try again";
+/** The agent's default, or the model its tier maps to, could not be read: never another shown in its place. */
+const DEFAULT_FAILED = "What this agent runs on could not be read.";
+/** A choice whose model name is longer than a chip keeps. */
+const CANNOT_KEEP = "This model's name is too long to keep here: choose another.";
 /** No provider is offered: no model can be shown, nor chosen. */
 const NO_PROVIDER = "No AI provider is available, so no model can be chosen.";
 
@@ -52,8 +56,10 @@ export const RemoteAgentChip: Part = (props) => {
     return t.status === "ready" ? (t.data?.agents ?? []).filter((a) => a.problem === undefined).map((a) => a.name).join("\n") : "";
   };
   const [rows, setRows] = createSignal<AgentRows>({ status: "loading" });
+  /** Counts the person's Try again after a read failed: each reads the defaults and tiers again. */
+  const [again, setAgain] = createSignal(0);
   let rowsOf: string | null = null;
-  createEffect(on([workspace, topicDefaults, loaded, tiersVersion], ([ws]) => {
+  createEffect(on([workspace, topicDefaults, loaded, tiersVersion, again], ([ws]) => {
     if (ws === null) {
       rowsOf = null;
       setRows({ status: "none" });
@@ -61,12 +67,12 @@ export const RemoteAgentChip: Part = (props) => {
     }
     let live = true;
     onCleanup(() => { live = false; });
-    if (rowsOf !== ws) setRows({ status: "loading" });
+    if (rowsOf !== ws || rows().status === "failed") setRows({ status: "loading" });
     rowsOf = ws;
     listAgentDefaults(ws).then(
       (agents) => { if (live) setRows({ status: "ready", rows: agents }); },
-      // Without the list the chip shows Papote's default; a run still resolves the agent's own.
-      () => { if (live) setRows({ status: "none" }); },
+      // Not known: said, with Try again, rather than another model shown as the agent's.
+      () => { if (live) setRows({ status: "failed" }); },
     );
   }));
 
@@ -76,7 +82,7 @@ export const RemoteAgentChip: Part = (props) => {
   const [maps, setMaps] = createSignal<TierMaps>({ status: "loading" });
   const asked = createMemo(() => fileTier(value().agent, rows()));
   const needsTiers = createMemo(() => valueTier(value().model) !== null || (value().provider !== undefined && value().model === undefined && asked() !== null));
-  createEffect(on([needsTiers, tiersVersion], ([needed]) => {
+  createEffect(on([needsTiers, tiersVersion, again], ([needed]) => {
     if (!needed) return;
     let live = true;
     onCleanup(() => { live = false; });
@@ -84,8 +90,8 @@ export const RemoteAgentChip: Part = (props) => {
     setMaps({ status: "loading" });
     listTiers().then(
       (view) => { if (live) setMaps({ status: "ready", view }); },
-      // Without them the chip shows the provider's model as if no tier were asked; the run maps it.
-      () => { if (live) setMaps({ status: "none" }); },
+      // Not known: said, with Try again; a tier named as the model shows its own name meanwhile.
+      () => { if (live) setMaps({ status: "failed" }); },
     );
   }));
 
@@ -94,6 +100,9 @@ export const RemoteAgentChip: Part = (props) => {
     const now = shown();
     if (now === null) return Promise.resolve();
     const next = chosenValue(value(), now, patch, choices.options);
+    // A choice the chip could not keep (a model name over its limit) is refused in its panel,
+    // never sent for the view to refuse.
+    if (agentChipValueOf(next) === null) return Promise.reject(new Error(CANNOT_KEEP));
     props.ctx.rt.tree.local(id(), "value", next);
     props.ctx.rt.event(id(), "change", { value: { ...next } });
     return Promise.resolve();
@@ -114,6 +123,12 @@ export const RemoteAgentChip: Part = (props) => {
             <span class="flex items-center gap-2 text-xs">
               <span class={FORM_ERROR} role="alert">{CHOICES_FAILED} {choices.error ?? "unknown error"}.</span>
               <Button data-action="agent-chip-retry" onPress={() => { loadChoices(); }}>{RETRY}</Button>
+            </span>
+          </Match>
+          <Match when={rows().status === "failed" || maps().status === "failed"}>
+            <span class="flex items-center gap-2 text-xs">
+              <span class={FORM_ERROR} role="alert">{DEFAULT_FAILED}</span>
+              <Button data-action="agent-chip-again" onPress={() => setAgain((n) => n + 1)}>{RETRY}</Button>
             </span>
           </Match>
           <Match when={choices.status === "ready" && rows().status !== "loading" && choices.options?.providers.length === 0}>

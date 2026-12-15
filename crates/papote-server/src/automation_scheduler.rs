@@ -41,7 +41,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
-use tokio::sync::{Notify, OnceCell, oneshot};
+use tokio::sync::{Notify, OnceCell};
 use tokio::task::JoinHandle;
 
 /// The longest the timer waits between two looks: a zone change or a clock set is noticed
@@ -411,32 +411,29 @@ impl Scheduler {
 
 #[async_trait]
 impl RunStarter for Scheduler {
-    /// **Run now**: a place like any run's, and no due time moved. With a place free, it
-    /// answers once the run is recorded as started; with none, the run waits and `true` is
-    /// answered at once. Refused while the scheduler has not begun.
+    /// **Run now** under the approval standing now ([`Scheduler::run_now_of`]).
     async fn start_run(&self, at: &AutomationRef, automation: &Automation) -> Result<bool, String> {
-        self.begin()
-            .await
-            .map_err(|e| format!("automations are not ready yet: {e}"))?;
-        let facts = self.ports.facts.facts(&at.workspace, &at.plugin).await;
-        if let Some(blocked) = facts.blocked(automation) {
-            return Err(blocked.to_string());
-        }
-        let (tell, told) = oneshot::channel();
-        let job = Job {
-            at: at.clone(),
-            automation: automation.clone(),
-            due: false,
-            tell: Some(tell),
-            generation: self.generation(at),
-        };
-        match self.submit(job) {
-            Submitted::Refused => Ok(false),
-            Submitted::Waiting => Ok(true),
-            Submitted::Started => told
-                .await
-                .unwrap_or_else(|_| Err("the run ended before it was recorded".to_owned())),
-        }
+        self.run_now_of(at, automation, self.generation(at)).await
+    }
+
+    /// **Run now** under the approval of `generation` ([`Scheduler::run_now_of`]).
+    async fn start_run_of(
+        &self,
+        at: &AutomationRef,
+        automation: &Automation,
+        generation: u64,
+    ) -> Result<bool, String> {
+        self.run_now_of(at, automation, generation).await
+    }
+
+    fn approval_generation(&self, at: &AutomationRef) -> u64 {
+        self.generation(at)
+    }
+
+    /// A new approval: what an earlier definition's schedule and work held stands for nothing,
+    /// as after a revoke.
+    async fn approved_anew(&self, at: &AutomationRef) {
+        self.revoked(at).await;
     }
 
     async fn review(&self, ws: &WorkspaceSlug, plugin: &PluginId) {

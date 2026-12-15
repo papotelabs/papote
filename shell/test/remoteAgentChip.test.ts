@@ -207,6 +207,43 @@ describe("ui-agent-chip", () => {
     expect(q(host, '[data-chip="model"]').textContent).toBe("Sonnet 5.5");
   });
 
+  it("says when the agent's default could not be read, rather than show another model, and reads it again on Try again", async () => {
+    setChoices({ status: "ready", error: null, options: OPTIONS });
+    handlers.set("settings.agents", () => { throw new Error("the workspace cannot be read"); });
+    handlers.set("conversation.choices", () => ({ ...OPTIONS, agents: AGENTS }));
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => createComponent(RemoteView, {
+      workspace: "dev", plugin: "dashboard", pluginName: "Dashboard", path: "views/tab.js", viewId: "tab", slot: "shell.tab", context: {},
+    }), host);
+    await flush();
+    worker.emit({ t: "mutations", records: [
+      { op: "insert", parent: "~", index: 0, node: { id: "chip", kind: "element", tag: "ui-agent-chip", props: { label: "Agent", value: { agent: "assistant" } }, events: ["change"], children: [] } },
+    ] });
+    await flush();
+    expect(host.querySelector('[data-chip="model"]')).toBeNull();
+    expect(q(host, '[role="alert"]').textContent).toBe("What this agent runs on could not be read.");
+    handlers.set("settings.agents", () => ({ agents: ROWS }));
+    q(host, '[data-action="agent-chip-again"]').click();
+    await flush();
+    expect(q(host, '[data-chip="model"]').textContent).toBe("Haiku 4.5");
+  });
+
+  it("refuses in its panel a model whose name is longer than a chip keeps, and sends nothing", async () => {
+    const long = "m".repeat(201);
+    const [anthropic, ollama] = OPTIONS.providers;
+    if (!anthropic || !ollama) throw new Error("two providers");
+    const options: ChoiceOptions = { ...OPTIONS, providers: [{ ...anthropic, models: [...anthropic.models, model(long, "Long")] }, ollama] };
+    const host = await mount({ agent: "assistant" });
+    setChoices({ status: "ready", error: null, options });
+    await flush();
+    const panel = await openPanel(host);
+    q(panel, `[data-pp-choices="model"] [data-value="${long}"]`).click();
+    await flush();
+    expect(changes()).toEqual([]);
+    expect(panel.textContent).toContain("too long to keep here");
+  });
+
   it("shows the model a tier named as the value's model maps to on its provider", async () => {
     handlers.set("providers.tiers", (): TiersView => ({
       providers: [{ provider: "ollama", label: "Ollama", noneMapped: false, tiers: [{ tier: "balanced", model: "llama", saved: "llama", suggested: null, standsIn: null }] }],

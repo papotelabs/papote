@@ -35,7 +35,7 @@ pub use ports::{
     AutomationError, AutomationFinished, AutomationRefused, ENTRY_REFUSED_CODE, NoAutomations,
     NoRunStarter, NoRunStopper, PluginAutomations, RunStarter, RunStopper,
 };
-pub use service::{Automations, Synced};
+pub use service::{Automations, Synced, ToTell};
 pub use store::{AutomationRef, AutomationRun, AutomationSchedule, AutomationStore, RunEnd};
 pub use unattended::{AutomationTag, MonthBudget, NoMonthBudget};
 
@@ -204,10 +204,15 @@ impl AutomationState {
         let newest_start = runs.iter().map(|r| r.started_at).max();
         let approved = approved_hash == Some(hash.as_str());
         // The scheduler keeps a blocked automation's due time to try it again then; it is not
-        // when it runs, so it is not told.
+        // when it runs, so it is not told; nor one a manual or start trigger kept from an
+        // earlier definition whose reset could not be written.
+        let periodic = matches!(
+            automation.trigger,
+            Trigger::Every { .. } | Trigger::Daily { .. }
+        );
         let next_due = schedule
             .and_then(|s| s.next_due)
-            .filter(|_| approved && blocked.is_none());
+            .filter(|_| periodic && approved && blocked.is_none());
         Self {
             key: automation.key.clone(),
             approved,

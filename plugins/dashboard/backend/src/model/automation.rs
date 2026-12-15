@@ -13,8 +13,10 @@ pub const KEY: &str = "automation";
 pub const MAX_PROMPT: usize = 4000;
 /// The longest period of "every N hours" (a week).
 pub const MAX_HOURS: u64 = 168;
-/// The longest agent, provider, model or effort name, in characters.
-const MAX_NAME: usize = 128;
+/// The longest agent, provider, model or effort name, in characters: what the agent chip keeps
+/// (`AGENT_CHIP_TEXT_MAX` of `@papote/plugin`, a JavaScript string's length, never fewer
+/// characters than that), so whatever the person picks in the chip is saved.
+const MAX_NAME: usize = 200;
 
 /// A name the chip saved: text of 1 to [`MAX_NAME`] characters, no control character.
 fn name(what: &str, o: &Map<String, Value>, key: &str, required: bool) -> Result<(), String> {
@@ -203,7 +205,10 @@ mod tests {
         });
         assert!(refused(no_agent).contains("agent is not a name"));
         assert!(refused(automation(|a| a["model"] = json!(["opus"]))).contains("model is not a name"));
-        assert!(refused(automation(|a| a["effort"] = json!("x".repeat(129)))).contains("effort is not a name"));
+        assert!(refused(automation(|a| a["effort"] = json!("x".repeat(201)))).contains("effort is not a name"));
+        // As long as the chip keeps: a model of 200 characters is saved.
+        let long = automation(|a| a["model"] = json!("m".repeat(200)));
+        assert!(parse(&file(json!({ "automation": long }))).is_ok());
         assert!(refused(automation(|a| a["provider"] = json!("a\nb"))).contains("provider is not a name"));
         assert!(refused(automation(|a| a["trigger"] = json!("daily"))).contains("no object \"trigger\""));
         for (trigger, why) in [

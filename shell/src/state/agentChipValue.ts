@@ -23,17 +23,19 @@ export const UNREAD_VALUE: AgentChipValue = { agent: ASSISTANT };
 export const BAD_VALUE = "ui-agent-chip: `value` must be { agent, provider?, model?, effort? }: each a non-empty text of at most 200 characters, effort one of low, medium, high, max.";
 
 /**
- * The agents' defaults of the chip's workspace (`settings.agents`): being read, read, or none (no
- * workspace, or the read failed: Papote's default then stands in, as in the New-conversation form).
+ * The agents' defaults of the chip's workspace (`settings.agents`): being read, read, none (no
+ * workspace: Papote's default stands in, as in the New-conversation form), or failed (the read
+ * failed: what the agent runs on is not known, and no other model is shown in its place).
  */
-export type AgentRows = { status: "loading" } | { status: "ready"; rows: readonly AgentDefaultView[] } | { status: "none" };
+export type AgentRows = { status: "loading" } | { status: "ready"; rows: readonly AgentDefaultView[] } | { status: "none" } | { status: "failed" };
 
 /**
  * What a new conversation of `agent` would run on: its resolved default in the workspace, else
- * Papote's default (the first provider and its default model). Null while it is not known yet.
+ * Papote's default (the first provider and its default model). Null while it is not known yet, and
+ * when the defaults could not be read.
  */
 export function chipBase(agent: string, rows: AgentRows, options: ChoiceOptions | null): Pame | null {
-  if (rows.status === "loading") return null;
+  if (rows.status === "loading" || rows.status === "failed") return null;
   const row = rows.status === "ready" ? rows.rows.find((r) => r.name === agent) : undefined;
   if (row) return fromResolved(agent, row.resolved);
   const fallback = defaults(options);
@@ -41,10 +43,11 @@ export function chipBase(agent: string, rows: AgentRows, options: ChoiceOptions 
 }
 
 /**
- * The tiers' models on each provider (`providers.tiers`): being read, read, or none (the read
- * failed: a provider alone then shows as though the agent's file named no tier).
+ * The tiers' models on each provider (`providers.tiers`): being read, read, none (a provider alone
+ * then shows as though the agent's file named no tier), or failed (the read failed: the model the
+ * file's tier maps to is not known, and no other is shown in its place).
  */
-export type TierMaps = { status: "loading" } | { status: "ready"; view: TiersView } | { status: "none" };
+export type TierMaps = { status: "loading" } | { status: "ready"; view: TiersView } | { status: "none" } | { status: "failed" };
 
 /** The tier a value's `model` names (`balanced`), which a run maps on its provider; null for a model (or none). */
 export function valueTier(model: string | undefined): Tier | null {
@@ -118,7 +121,7 @@ export function shownPame(value: AgentChipValue, base: Pame | null, options: Cho
   const start: Pame = { agent, provider: base.provider, model: base.model, effort: value.effort ?? base.effort };
   if (provider === undefined) return model === undefined ? start : { ...start, model: modelShown(model, base.provider, options, tier.maps) };
   if (provider !== base.provider && tier.asked !== null) {
-    if (tier.maps.status === "loading") return null;
+    if (tier.maps.status === "loading" || tier.maps.status === "failed") return null;
     const mapped = tier.maps.status === "ready" ? tierModel(tier.maps.view, options, provider, tier.asked) : null;
     if (mapped !== null) return { ...start, provider, model: mapped };
   }

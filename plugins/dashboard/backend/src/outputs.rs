@@ -1,5 +1,6 @@
 //! The automated notes' outputs (wiki: Automated notes › Where the output is kept):
-//! `.papote/dashboard/local/<panel id>.json`, one file per automated note, on this computer only:
+//! `.papote/dashboard/local/<panel id>.json` (a capital written `^` and its small letter, so
+//! ids differing in case never share a file), one file per automated note, on this computer only:
 //! `{ version: 1, text, run, writtenAt }`. `run` is the run that wrote it, or `null` for a
 //! hand-written text moved here when the note was made automated.
 //!
@@ -132,13 +133,42 @@ impl Outputs {
         Outputs { dir: dir.into() }
     }
 
-    /// `<panel>.json`, for a panel id only.
+    /// `<panel>.json`, for a panel id only, written so that ids differing only in case never
+    /// name one file where names ignore case (Windows, macOS): each capital is `^` and its
+    /// small letter (`p_aB` is `p_a^b.json`).
     fn file(panel: &str) -> Result<String, String> {
-        if model::is_id(panel, 'p') {
-            Ok(format!("{panel}.json"))
-        } else {
-            Err(format!("{panel:?} is not a panel's id"))
+        if !model::is_id(panel, 'p') {
+            return Err(format!("{panel:?} is not a panel's id"));
         }
+        let mut name = String::with_capacity(panel.len() + 6);
+        for c in panel.chars() {
+            if c.is_ascii_uppercase() {
+                name.push('^');
+                name.push(c.to_ascii_lowercase());
+            } else {
+                name.push(c);
+            }
+        }
+        name.push_str(".json");
+        Ok(name)
+    }
+
+    /// The panel id a file's name without `.json` stands for ([`Outputs::file`]); `None` for a
+    /// name no id is written as.
+    fn panel_of(stem: &str) -> Option<String> {
+        let mut id = String::with_capacity(stem.len());
+        let mut chars = stem.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '^' => match chars.next() {
+                    Some(small) if small.is_ascii_lowercase() => id.push(small.to_ascii_uppercase()),
+                    _ => return None,
+                },
+                c if c.is_ascii_uppercase() => return None,
+                c => id.push(c),
+            }
+        }
+        model::is_id(&id, 'p').then_some(id)
     }
 
     /// Reads the output of `panel`, refusing a text over `max_kb`.
@@ -226,16 +256,16 @@ impl Outputs {
             let stale = name
                 .strip_prefix('.')
                 .and_then(|n| n.split_once(".json."))
-                .is_some_and(|(id, rest)| model::is_id(id, 'p') && rest.ends_with(".tmp"));
+                .is_some_and(|(stem, rest)| Self::panel_of(stem).is_some() && rest.ends_with(".tmp"));
             if stale {
                 let _ = std::fs::remove_file(e.path());
                 continue;
             }
-            let Some(id) = name.strip_suffix(".json").filter(|id| model::is_id(id, 'p')) else {
+            let Some(id) = name.strip_suffix(".json").and_then(Self::panel_of) else {
                 continue;
             };
-            if !keep.contains(id) && std::fs::remove_file(e.path()).is_ok() {
-                gone.push(id.to_owned());
+            if !keep.contains(id.as_str()) && std::fs::remove_file(e.path()).is_ok() {
+                gone.push(id);
             }
         }
         gone.sort_unstable();

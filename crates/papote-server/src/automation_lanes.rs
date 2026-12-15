@@ -99,6 +99,40 @@ impl Scheduler {
         Submitted::Started
     }
 
+    /// **Run now** of the approval standing at `generation` ([`Scheduler::generation`]): a place
+    /// like any run's, and no due time moved. With a place free, it answers once the run is
+    /// recorded as started; with none, the run waits and `true` is answered at once. Refused
+    /// while the scheduler has not begun. A job of an approval turned off since never runs.
+    pub(crate) async fn run_now_of(
+        &self,
+        at: &AutomationRef,
+        automation: &Automation,
+        generation: u64,
+    ) -> Result<bool, String> {
+        self.begin()
+            .await
+            .map_err(|e| format!("automations are not ready yet: {e}"))?;
+        let facts = self.ports.facts.facts(&at.workspace, &at.plugin).await;
+        if let Some(blocked) = facts.blocked(automation) {
+            return Err(blocked.to_string());
+        }
+        let (tell, told) = oneshot::channel();
+        let job = Job {
+            at: at.clone(),
+            automation: automation.clone(),
+            due: false,
+            tell: Some(tell),
+            generation,
+        };
+        match self.submit(job) {
+            Submitted::Refused => Ok(false),
+            Submitted::Waiting => Ok(true),
+            Submitted::Started => told
+                .await
+                .unwrap_or_else(|_| Err("the run ended before it was recorded".to_owned())),
+        }
+    }
+
     /// Gives waiting jobs the lanes a raised `automationConcurrency` allows.
     pub(crate) fn fill_places(&self) {
         loop {
@@ -403,6 +437,25 @@ impl RunOpened for Opening<'_> {
             return false;
         }
         match ports.store.start_automation_run(&record, &approved).await {
+            // Turned off while the start was written, then approved again: the store took it
+            // under the approval given since, which is not this job's. It ends at once.
+            Ok(true) if self.scheduler.generation(self.at) != self.generation => {
+                let end = RunEnd {
+                    at: ports.clock.now(),
+                    ok: false,
+                    error: Some(TURNED_OFF.to_owned()),
+                };
+                if ports
+                    .store
+                    .end_automation_run(&run.run, end.clone())
+                    .await
+                    .is_err()
+                {
+                    self.scheduler.end_later(self.at, &run.run, end);
+                }
+                self.tell(Err(TURNED_OFF.to_owned()));
+                return false;
+            }
             Ok(true) => {}
             // Refused: the approval is gone or changed (a revoke came first), or a run is
             // going after all (the store's word), or a launcher opened twice.

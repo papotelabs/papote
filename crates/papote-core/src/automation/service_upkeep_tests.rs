@@ -10,6 +10,8 @@ tests! {
     a_history_that_cannot_be_read_starts_nothing_and_the_approval_is_told => unreadable_history,
     approving_one_tells_another_whose_due_time_the_review_moved => review_moves_another,
     states_that_could_not_be_told_are_kept_for_a_later_telling => untold_kept,
+    the_scheduler_hears_each_approval_lifetime_and_a_run_now_is_tied_to_its_own => lifetimes,
+    revoke_turns_it_off_here_and_keeps_it_listed => revoke,
     an_entry_whose_key_cannot_be_read_removes_nothing => unnamed_entry,
     a_revoke_that_comes_first_refuses_the_runs_admission => revoke_wins,
     a_conversation_not_disposed_of_is_tried_again => cleanup_retried,
@@ -123,10 +125,61 @@ async fn untold_kept() {
     assert_eq!(s.automations.take_untold().len(), 1);
 }
 
-async fn review_moves_another() {
+async fn revoke() {
+    let s = setup();
+    s.sync(json!([entry("a", "One")])).await;
+    let hash = s.state("a").await.hash;
+    assert!(s.automations.approve(&s.at("a"), &hash).await.is_ok());
+    assert_eq!(
+        s.store
+            .start_automation_run(&run(&s.at("a"), RUN_A, 10), &hash)
+            .await,
+        Ok(true)
+    );
+    let told = s.changes();
+    assert_eq!(s.automations.revoke(&s.at("a")).await, Ok(()));
+    let state = s.state("a").await;
+    assert!(!state.approved && state.running.is_none() && state.last.is_none());
+    assert_eq!(state.hash, hash, "still listed, as it was");
+    assert_eq!(*held(&s.world.stopped), ["a"]);
+    assert_eq!(held(&s.world.forgotten).len(), 1);
+    assert_eq!(s.changes(), told + 1);
+    // One not listed is revoked all the same, and nobody is told.
+    assert_eq!(s.automations.revoke(&s.at("gone")).await, Ok(()));
+    assert_eq!(s.changes(), told + 1);
+}
+
+async fn lifetimes() {
     let s = setup();
     s.sync(json!([entry("a", "One"), entry("b", "Two")])).await;
-    // `b` approved, so its due time is told.
+    let told = || held(&s.world.told_starter).clone();
+    let hash = s.state("a").await.hash;
+    // A first approval starts its schedule afresh; approving it again keeps it.
+    assert!(s.automations.approve(&s.at("a"), &hash).await.is_ok());
+    assert!(s.automations.approve(&s.at("a"), &hash).await.is_ok());
+    assert_eq!(told(), ["anew:a"]);
+    // Run now is tied to the approval its press made.
+    assert!(s.automations.run_now(&s.at("a"), &hash).await.is_ok());
+    assert_eq!(told().last().map(String::as_str), Some("run:a@0"));
+    // A revoke tells the scheduler first; the approval given again is a new lifetime.
+    s.automations
+        .revoke(&s.at("a"))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(s.automations.run_now(&s.at("a"), &hash).await.is_ok());
+    assert_eq!(told()[2..], ["revoked:a", "anew:a", "run:a@1"]);
+    // The plugin removed: the scheduler hears of every automation it listed.
+    held(&s.world.told_starter).clear();
+    s.automations.plugin_removed(&s.ws, &s.plugin).await;
+    assert_eq!(told(), ["revoked:a", "revoked:b"]);
+}
+
+async fn review_moves_another() {
+    let s = setup();
+    let mut every = entry("b", "Two");
+    every["trigger"] = json!({ "kind": "every", "hours": 6 });
+    s.sync(json!([entry("a", "One"), every])).await;
+    // `b` approved, and periodic, so its due time is told.
     let b = s.state("b").await.hash;
     assert!(s.automations.approve(&s.at("b"), &b).await.is_ok());
     *held(&s.world.review_moves) = Some((s.store.clone(), s.at("b")));

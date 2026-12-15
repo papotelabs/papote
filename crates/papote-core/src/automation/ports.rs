@@ -202,6 +202,34 @@ pub trait RunStarter: Send + Sync {
     /// with why it cannot run.
     async fn start_run(&self, at: &AutomationRef, automation: &Automation) -> Result<bool, String>;
 
+    /// [`RunStarter::start_run`] for the approval that was standing at `generation`
+    /// ([`RunStarter::approval_generation`]): a run the person asked for under an approval
+    /// turned off since, the same definition approved again notwithstanding, never starts.
+    /// The default knows no generations and starts it as `start_run` does.
+    async fn start_run_of(
+        &self,
+        at: &AutomationRef,
+        automation: &Automation,
+        generation: u64,
+    ) -> Result<bool, String> {
+        let _ = generation;
+        self.start_run(at, automation).await
+    }
+
+    /// How many times `at` was turned off (or approved anew) since the server started: what
+    /// an approval's press is tied to. The default is always 0.
+    fn approval_generation(&self, at: &AutomationRef) -> u64 {
+        let _ = at;
+        0
+    }
+
+    /// `at` was approved where no approval of its definition stood (a first approval, another
+    /// definition approved): its due times start from now, never from a schedule an earlier
+    /// definition left. The default does nothing.
+    async fn approved_anew(&self, at: &AutomationRef) {
+        let _ = at;
+    }
+
     /// The automations `plugin` lists in `ws`, or their approvals, changed (a sync, an
     /// approval): the scheduler sets their due times before the states are answered. The
     /// first time it is told of a plugin since the server started, it also starts what came

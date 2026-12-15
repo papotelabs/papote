@@ -289,14 +289,26 @@ async fn a_run_counts_its_next_due_time_only_under_the_approval_that_launched_it
     let trigger = &automation.trigger;
     papote
         .scheduler
-        .count_from(&at, trigger, older, 0, started)
+        .count_from(
+            &at,
+            trigger,
+            older,
+            papote.scheduler.generation(&at),
+            started,
+        )
         .await;
     assert_eq!(world.schedule("a").await, before);
     // Under the approval standing: counted from the run's own start.
     let hash = automation.hash();
     papote
         .scheduler
-        .count_from(&at, trigger, &hash, 0, started)
+        .count_from(
+            &at,
+            trigger,
+            &hash,
+            papote.scheduler.generation(&at),
+            started,
+        )
         .await;
     let next = Timestamp(started.0 + HOUR);
     assert_eq!(world.schedule("a").await.next_due, Some(next));
@@ -316,7 +328,13 @@ async fn a_due_time_counted_from_a_start_that_could_not_read_the_store_is_taken_
     let (trigger, hash) = (&automation.trigger, automation.hash());
     papote
         .scheduler
-        .count_from(&at, trigger, &hash, 0, started)
+        .count_from(
+            &at,
+            trigger,
+            &hash,
+            papote.scheduler.generation(&at),
+            started,
+        )
         .await;
     assert_eq!(world.schedule("a").await, before, "not written yet");
     // The next look takes it, so the first due time is not run early.

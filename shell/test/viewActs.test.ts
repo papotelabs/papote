@@ -93,6 +93,34 @@ describe("openExternal from a view", () => {
     expect(a.takeAutomation()).toBe(true);
   });
 
+  it("counts two pointer clicks as two presses however close, and a held Enter's clicks on a button as one", () => {
+    const { a, told, later } = acts();
+    const click = (detail: number) => { told({ type: "click", isTrusted: true, detail } as unknown as Event); };
+    // A button whose view hears only clicks: each click is a press.
+    click(1);
+    expect(a.takeAutomation()).toBe(true);
+    later(300);
+    click(1);
+    expect(a.takeAutomation()).toBe(true);
+    // A pointerdown's own click is that press.
+    later(300);
+    told(press("pointerdown"));
+    expect(a.takeAutomation()).toBe(true);
+    later(80);
+    click(1);
+    expect(a.takeAutomation()).toBe(false);
+    // Enter held on a button: one keydown, then repeats each making a click of `detail` 0.
+    later(ACT_GESTURE_MS);
+    told(press("keydown"));
+    expect(a.takeAutomation()).toBe(true);
+    for (let i = 0; i < 40; i++) {
+      later(50);
+      told({ type: "keydown", isTrusted: true, repeat: true } as unknown as Event);
+      click(0);
+      expect(a.takeAutomation()).toBe(false);
+    }
+  });
+
   it("does not count an untrusted event, nor one that is not a press (a scroll, a blur, a socket message)", async () => {
     const { a, told } = acts();
     for (const e of [press("click", false), press("scroll"), press("blur"), press("message"), null]) {

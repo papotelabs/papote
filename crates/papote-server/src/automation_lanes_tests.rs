@@ -291,3 +291,62 @@ async fn a_waiting_run_is_dropped_when_the_plugin_loses_its_grant_meanwhile() {
     assert!(world.runs("b").await.is_empty());
     assert!(papote.state("b").await.approved);
 }
+
+#[tokio::test]
+async fn a_new_definition_approved_counts_from_its_approval_never_from_the_old_schedule() {
+    let world = World::new();
+    let papote = world.start();
+    papote.sync(&[every("a", 1)]).await;
+    papote.approve("a").await;
+    let old = world.schedule("a").await;
+    world.pass(HOUR / 2);
+    // Every six hours now; the old due time stays in the store (its clear could not be written).
+    papote.sync(&[every("a", 6)]).await;
+    world
+        .store
+        .set_automation_schedule(&world.at("a"), old)
+        .await
+        .unwrap();
+    papote.approve("a").await;
+    let next = Timestamp(world.now().0 + 6 * HOUR);
+    assert_eq!(world.schedule("a").await.next_due, Some(next));
+}
+
+#[tokio::test]
+async fn a_run_now_of_an_approval_turned_off_since_starts_nothing() {
+    let world = World::new();
+    let papote = world.start();
+    papote
+        .sync(&[entry("m", json!({ "kind": "manual" }))])
+        .await;
+    papote.approve("m").await;
+    let at = world.at("m");
+    let pressed = papote.scheduler.generation(&at);
+    // Turned off, then approved again as it was, before the press's run is asked for.
+    papote.automations.revoke(&at).await.unwrap();
+    papote.approve("m").await;
+    let automation = papote.automations.listed(&at).unwrap();
+    let run = papote.scheduler.run_now_of(&at, &automation, pressed).await;
+    settle().await;
+    assert!(run.is_err(), "{run:?}");
+    assert_eq!(world.launcher.launched(), [""; 0]);
+    assert!(world.runs("m").await.is_empty());
+}
+
+#[tokio::test]
+async fn the_first_reading_of_a_plugins_facts_tells_its_states() {
+    let world = World::new();
+    let papote = world.start();
+    papote
+        .sync(&[entry("m", json!({ "kind": "manual" }))])
+        .await;
+    let told = || held(&world.plugin.changed).len();
+    let before = told();
+    // A state may have been read before the facts it shows were first kept: told again.
+    papote.tick().await;
+    assert_eq!(told(), before + 1);
+    // Read again unchanged: nothing more.
+    world.pass(11_000);
+    papote.tick().await;
+    assert_eq!(told(), before + 1);
+}

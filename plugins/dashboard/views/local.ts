@@ -38,6 +38,10 @@ export class Local {
   private asked = false;
   private ready = false;
   private unavailable: string | null = null;
+  /** The page's ask of the states failed: asked again when the tab is shown again, until it answers. */
+  private unread = false;
+  /** The outputs whose read is on its way: an `output` event naming one reads it again after. */
+  private readonly reading = new Set<string>();
   /** Counts the `automation` events; each key keeps the count of the last one that named it. */
   private tick = 0;
   private readonly heard = new Map<string, number>();
@@ -85,8 +89,10 @@ export class Local {
     const since = this.mark();
     try {
       this.merge(await call("automation.state"), true, since);
+      this.unread = false;
     } catch (e) {
       this.unavailable = reasonOf(e);
+      this.unread = true;
     }
     this.ready = true;
     this.notify([...this.watchers.keys()]);
@@ -94,11 +100,12 @@ export class Local {
 
   /**
    * The tab is shown again: reads again the outputs whose request failed, and asks the states once
-   * more when the core took nothing the last time (the grant may have come).
+   * more when the core took nothing the last time (the grant may have come), or when that ask
+   * itself failed, whatever events came since (one note's state says nothing of the others').
    */
   again(): void {
     for (const id of this.unsure) if (this.watchers.has(id)) this.enqueue(id);
-    if (!this.asked || !this.ready || this.unavailable === null) return;
+    if (!this.asked || !this.ready || (this.unavailable === null && !this.unread)) return;
     this.asked = false;
     void this.ask();
   }
@@ -214,9 +221,12 @@ export class Local {
     this.approved.delete(id);
   }
 
-  /** The backend wrote (or moved) the output of `id`: read again if a panel shows it. */
+  /**
+   * The backend wrote (or moved) the output of `id`: read again if a panel shows it, or a read of
+   * it is on its way (its answer may be older than the event, which can come first).
+   */
   outputChanged(id: string): void {
-    if (this.watchers.has(id) || this.outputs.has(id)) this.enqueue(id);
+    if (this.watchers.has(id) || this.outputs.has(id) || this.reading.has(id)) this.enqueue(id);
   }
 
   private enqueue(id: string): void {
@@ -234,12 +244,14 @@ export class Local {
       while (left.length > 0) {
         let answer: unknown;
         let failed = false;
+        for (const id of left) this.reading.add(id);
         try {
           answer = await call("outputs.read", { panels: left });
         } catch {
           answer = null;
           failed = true;
         }
+        for (const id of left) this.reading.delete(id);
         const found = isObject(answer) && isObject(answer.outputs) ? answer.outputs : null;
         const put: unknown[] = found !== null && isObject(answer) && Array.isArray(answer.later) ? answer.later : [];
         const asked = left;

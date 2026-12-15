@@ -130,3 +130,20 @@ fn a_sweep_removes_the_outputs_of_panels_no_longer_kept_and_nothing_else() {
     assert_eq!(outputs.remove("p_keep"), Ok(true));
     assert_eq!(outputs.remove("p_keep"), Ok(false));
 }
+
+#[test]
+fn ids_that_differ_only_in_case_keep_an_output_each_wherever_names_ignore_case() {
+    let dir = folder();
+    let local = dir.join(DIR);
+    let outputs = Outputs::new(&local);
+    outputs.write("p_a", "small", None, AT, 32).unwrap();
+    outputs.write("p_A", "capital", None, AT, 32).unwrap();
+    assert!(matches!(outputs.read("p_a", 32), Kept::Read(o) if o.text == "small"));
+    assert!(matches!(outputs.read("p_A", 32), Kept::Read(o) if o.text == "capital"));
+    assert_eq!(names(&local), [".gitignore", "p_^a.json", "p_a.json"]);
+    // A name no id is written as is left alone; the sweep reads names back as their ids.
+    std::fs::write(local.join("p_B.json"), "{}").unwrap();
+    std::fs::write(local.join(".p_^c.json.w_dead.tmp"), "half").unwrap();
+    assert_eq!(outputs.sweep(&HashSet::from(["p_a"])), ["p_A"]);
+    assert_eq!(names(&local), [".gitignore", "p_B.json", "p_a.json"]);
+}

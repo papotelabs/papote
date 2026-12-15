@@ -202,6 +202,16 @@ fn the_hash_is_stable_and_canonical() {
     )
     .unwrap();
     assert_eq!(hash, value_hash(&canonical));
+    // Pinned: the SHA-256 of those bytes, sorted and compact, as computed elsewhere, so a change
+    // of how the JSON is written (spaces, order) can never pass unnoticed: every approval
+    // stored would stop matching its unchanged definition.
+    // `{"agent":"assistant","effort":"low","model":"balanced","prompt":"Give me a recap of the
+    // financial news of the last 24 hours.","provider":"anthropic","trigger":{"at":"07:30",
+    // "kind":"daily"}}`
+    assert_eq!(
+        hash,
+        "5f5ff3b5a18c7421751c21f5940ab6629bc6c9172d808d04e362d2196eda4317"
+    );
     // Whatever the order the file wrote the fields in, and whatever the key and title.
     let reordered: Automation = serde_json::from_str(
         r#"{"trigger":{"at":"07:30","kind":"daily"},"effort":"low","model":"balanced",
@@ -319,6 +329,13 @@ fn the_state_tells_the_run_going_on_the_last_one_ended_and_a_skip() {
     assert_eq!(approved(Some(gone)), None, "blocked: no due time");
     let unapproved = AutomationState::of(&a, None, &runs, Some(&schedule), None);
     assert_eq!(unapproved.next_due, None, "not approved: no due time");
+    // A manual one is never due, whatever a schedule left from its earlier trigger says.
+    let manual = Automation {
+        trigger: Trigger::Manual,
+        ..a.clone()
+    };
+    let kept = AutomationState::of(&manual, Some(&manual.hash()), &runs, Some(&schedule), None);
+    assert_eq!(kept.next_due, None, "manual: no due time");
     // A run started since the skip: the skip is no longer the last thing that happened.
     let later = [run(3, 500, None)];
     let state = AutomationState::of(&a, None, &later, Some(&schedule), None);

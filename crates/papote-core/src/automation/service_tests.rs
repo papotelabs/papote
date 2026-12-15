@@ -3,7 +3,7 @@ use crate::automation::memory::MemoryAutomations;
 use crate::automation::ports::{
     AUTOMATION_STATE, AUTOMATION_STOP, AUTOMATION_SYNC, PluginAutomations,
 };
-use crate::automation::{AutomationRun, AutomationSchedule, RunEnd};
+use crate::automation::{AutomationBlockedReason, AutomationRun, AutomationSchedule, RunEnd};
 use crate::fakes::block_on;
 use crate::ids::{ConversationId, RunId};
 use crate::time::Timestamp;
@@ -26,6 +26,10 @@ struct World {
     keeps_conversations: Mutex<bool>,
     /// The schedule a review writes, as the scheduler gives one approved its due time.
     review_moves: Mutex<Option<(Arc<MemoryAutomations>, AutomationRef)>>,
+    /// What the scheduler was told, in order: `revoked:<key>`, `anew:<key>`, `run:<key>@<gen>`;
+    /// each revoke moves the generation.
+    told_starter: Mutex<Vec<String>>,
+    generation: Mutex<u64>,
 }
 
 fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -72,6 +76,29 @@ impl RunStarter for World {
     async fn start_run(&self, at: &AutomationRef, _: &Automation) -> Result<bool, String> {
         held(&self.started).push(at.key.clone());
         Ok(true)
+    }
+
+    async fn start_run_of(
+        &self,
+        at: &AutomationRef,
+        a: &Automation,
+        n: u64,
+    ) -> Result<bool, String> {
+        held(&self.told_starter).push(format!("run:{}@{n}", at.key));
+        self.start_run(at, a).await
+    }
+
+    fn approval_generation(&self, _: &AutomationRef) -> u64 {
+        *held(&self.generation)
+    }
+
+    async fn approved_anew(&self, at: &AutomationRef) {
+        held(&self.told_starter).push(format!("anew:{}", at.key));
+    }
+
+    async fn revoked(&self, at: &AutomationRef) {
+        *held(&self.generation) += 1;
+        held(&self.told_starter).push(format!("revoked:{}", at.key));
     }
 
     async fn review(&self, _ws: &WorkspaceSlug, _plugin: &PluginId) {
@@ -185,7 +212,6 @@ tests! {
     what_a_restart_forgot_is_still_removed_and_unreadable_agents_change_nothing => restart,
     approve_with_a_stale_hash_is_refused_changed_since_shown => stale_hash,
     run_now_approves_then_starts_a_run_unless_one_is_going => run_now,
-    revoke_turns_it_off_here_and_keeps_it_listed => revoke,
     a_plugin_reads_states_and_stops_but_never_approves => plugin_requests,
 }
 
@@ -387,30 +413,6 @@ async fn run_now() {
     assert_eq!(s.store.end_automation_run(&id, ended).await, Ok(true));
     let idle = s.automations.run_now(&s.at("a"), &hash).await;
     assert!(idle.is_ok_and(|(state, started)| state.last.is_some() && !started));
-}
-
-async fn revoke() {
-    let s = setup();
-    s.sync(json!([entry("a", "One")])).await;
-    let hash = s.state("a").await.hash;
-    assert!(s.automations.approve(&s.at("a"), &hash).await.is_ok());
-    assert_eq!(
-        s.store
-            .start_automation_run(&run(&s.at("a"), RUN_A, 10), &hash)
-            .await,
-        Ok(true)
-    );
-    let told = s.changes();
-    assert_eq!(s.automations.revoke(&s.at("a")).await, Ok(()));
-    let state = s.state("a").await;
-    assert!(!state.approved && state.running.is_none() && state.last.is_none());
-    assert_eq!(state.hash, hash, "still listed, as it was");
-    assert_eq!(*held(&s.world.stopped), ["a"]);
-    assert_eq!(held(&s.world.forgotten).len(), 1);
-    assert_eq!(s.changes(), told + 1);
-    // One not listed is revoked all the same, and nobody is told.
-    assert_eq!(s.automations.revoke(&s.at("gone")).await, Ok(()));
-    assert_eq!(s.changes(), told + 1);
 }
 
 async fn plugin_requests() {

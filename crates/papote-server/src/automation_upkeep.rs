@@ -15,7 +15,7 @@
 //!   whose states could not be told before ([`Automations::take_untold`]).
 
 use crate::automation_scheduler::{FactSource, LONGEST_WAIT, Scheduler};
-use papote_core::automation::{AutomationRef, Automations, RunEnd, RunFacts};
+use papote_core::automation::{AutomationRef, Automations, RunEnd, RunFacts, ToTell};
 use papote_core::ids::{RunId, WorkspaceSlug};
 use papote_core::plugin::names::PluginId;
 use papote_core::time::Timestamp;
@@ -156,8 +156,9 @@ impl Scheduler {
 
     /// Reads the facts of every plugin with automations listed, at most every
     /// [`FACTS_EVERY_MS`] unless they moved, and tells every plugin its states again when
-    /// they changed since the last read. Those whose states could not be read then are told
-    /// at the next tick, until they are.
+    /// they changed since the last read, or were read for it for the first time; told under
+    /// the very facts read and kept, so what the next read is compared with is what was told.
+    /// Those whose states could not be read then are told at the next tick, until they are.
     async fn read_facts_again(&self, automations: &Automations) {
         let moved = self.facts_moved.swap(false, Ordering::SeqCst);
         let now = self.ports.clock.now();
@@ -170,19 +171,21 @@ impl Scheduler {
             .read_at
             .is_some_and(|at| (0..FACTS_EVERY_MS).contains(&now.0.saturating_sub(at.0)));
         let mut changed = moved;
+        let mut under: Vec<ToTell> = Vec::new();
         if moved || !recent {
             seen.read_at = Some(now);
             let mut by = HashMap::new();
             for pair in automations.listed_pairs() {
                 let facts = self.ports.facts.facts(&pair.0, &pair.1).await;
-                changed |= seen.by.get(&pair).is_some_and(|before| before != &facts);
+                changed |= seen.by.get(&pair).is_none_or(|before| before != &facts);
+                under.push((pair.clone(), Some(facts.clone())));
                 by.insert(pair, facts);
             }
             seen.by = by;
         }
         drop(seen);
         let failed = if changed {
-            automations.facts_changed().await
+            automations.tell_states_under(&under).await
         } else if !untold.is_empty() {
             automations.tell_states(&untold).await
         } else {
