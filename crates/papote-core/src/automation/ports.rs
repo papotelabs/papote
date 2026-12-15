@@ -23,7 +23,10 @@ pub const AUTOMATION_STATE: &str = "automation.state";
 /// From a plugin's backend: `{ key }` → `{ stopped }`.
 pub const AUTOMATION_STOP: &str = "automation.stop";
 /// To a plugin's backend, a request: [`AutomationFinished`] → `{ written: true }` or
-/// `{ error }`.
+/// `{ error }`. Its `hash` is the approval hash of the definition the run used: when the
+/// plugin's entry for the key no longer has it (edited, made manual, removed during the run),
+/// the output is stale and the plugin drops it, answering `{ written: true, dropped: true }`;
+/// a request with no `hash` has its output kept.
 pub const AUTOMATION_FINISHED: &str = "automation.finished";
 /// To a plugin's backend, a notification: `{ states }` after each change of them.
 pub const AUTOMATION_CHANGED: &str = "automation.changed";
