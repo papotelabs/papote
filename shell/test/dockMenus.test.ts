@@ -46,19 +46,19 @@ describe("copyConversationEntries", () => {
 });
 
 describe("headEntries", () => {
-  const act = { fullView: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, remove: noop };
+  const act = { fullView: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, editTags: noop, remove: noop };
   it("holds the shared items, then Copy link and Copy id", () => {
     const offers = conversationOffers({ workspace: null, state: "your-turn" }, { frame: null, full: false });
     expect(ids(headEntries(offers, act, "l", "c", noop))).toEqual([
-      "open-full-view", "move", "|", "rename", "state-done", "state-ended", "|", "compact", "compact-with", "learn", "export", "|", "delete", "|", "copy-link", "copy-id",
+      "open-full-view", "move", "|", "rename", "edit-tags", "state-done", "state-ended", "|", "compact", "compact-with", "learn", "export", "|", "delete", "|", "copy-link", "copy-id",
     ]);
     expect(action(headEntries(offers, act, "l", "c", noop), "learn").disabled).toBe(true);
   });
   it("leaves out full view and move in a workspace, and greys what a running turn forbids", () => {
     const offers = conversationOffers({ workspace: "dev", state: "working" }, { frame: "dev", full: false });
     const entries = headEntries(offers, act, "l", "c", noop);
-    expect(ids(entries)).toEqual(["rename", "state-ended", "|", "compact", "compact-with", "learn", "export", "|", "delete", "|", "copy-link", "copy-id"]);
-    expect(disabled(entries)).toEqual(["rename", "state-ended", "compact", "compact-with", "learn", "delete"]);
+    expect(ids(entries)).toEqual(["rename", "edit-tags", "state-ended", "|", "compact", "compact-with", "learn", "export", "|", "delete", "|", "copy-link", "copy-id"]);
+    expect(disabled(entries)).toEqual(["rename", "edit-tags", "state-ended", "compact", "compact-with", "learn", "delete"]);
   });
   it("hands the chosen state offer on", () => {
     const setState = vi.fn();
@@ -72,7 +72,7 @@ describe("headEntries", () => {
     const merge = { id: "merge", title: "End and merge into the current branch" };
     const offers = conversationOffers({ workspace: "dev", state: "your-turn" }, { frame: "dev", full: false }, [merge, discard]);
     const entries = headEntries(offers, { ...act, end }, "l", "c", noop);
-    expect(ids(entries).slice(0, 5)).toEqual(["rename", "state-done", "end-merge", "end-discard", "|"]);
+    expect(ids(entries).slice(0, 6)).toEqual(["rename", "edit-tags", "state-done", "end-merge", "end-discard", "|"]);
     const item = action(entries, "end-discard");
     expect(item.label).toBe("End and discard…");
     expect(item.danger).toBe(true);

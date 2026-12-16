@@ -24,7 +24,8 @@ import { Notifications } from "./Notifications";
 import { PreparedConversations } from "./PreparedConversations";
 import { Providers } from "./Providers";
 import { Secrets } from "./Secrets";
-import { ApprovalLevelsPage, PermissionsPage, RiskSizesPage } from "./SecurityPages";
+import { ApprovalLevelsPage, RiskSizesPage } from "./AgentsPages";
+import { PermissionsPage } from "./SecurityPages";
 import { categoryLabel, pageLabel } from "./settingsViewStrings";
 import { FolderPage, LimitsPage } from "./ThisWorkspace";
 import { ModelTiers } from "./Tiers";
@@ -73,10 +74,10 @@ const PAGES: Record<SettingsPageId, Pick<SettingsPage, "icon" | "page">> = {
   "agents/providers": { icon: "plug-zap", page: Providers },
   "agents/model-tiers": { icon: "layers", page: ModelTiers },
   "agents/agent-defaults": { icon: "bot", page: Agents },
-  // What agents may do without asking, what each permission weighs, what the core's tool may
-  // reach in the `?ws` workspace, and the secret store.
-  "security/approval-levels": { icon: "shield-check", page: ApprovalLevelsPage },
-  "security/risk-sizes": { icon: "scale", page: RiskSizesPage },
+  // What agents may do without asking, and what each permission weighs.
+  "agents/approval-levels": { icon: "shield-check", page: ApprovalLevelsPage },
+  "agents/risk-sizes": { icon: "scale", page: RiskSizesPage },
+  // What the core's tool may reach in the `?ws` workspace, and the secret store.
   "security/permissions": { icon: "lock", page: PermissionsPage },
   "security/secrets": { icon: "key", page: Secrets },
   // For the whole Papote: the snapshot names the workspace whose plugins topic lists the

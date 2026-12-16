@@ -1,7 +1,10 @@
-//! The housekeeping tools on the conversation itself, with no card: `papote.tag`,
-//! `papote.rename`, `papote.close`; and `papote.guide`, a plugin's full guide. Schemas, checks
-//! and result texts; the engine applies them.
+//! The housekeeping tools on the conversation itself, with no card: `papote.tag` (which may
+//! also name another conversation of the workspace), `papote.rename`, `papote.close`; and
+//! `papote.guide`, a plugin's full guide. Schemas, checks and result texts; the engine applies
+//! them.
 
+use crate::ids::ConversationId;
+use crate::plugin::conversation_tags::TagOp;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -15,9 +18,11 @@ pub const CLOSE: &str = "papote.close";
 pub const GUIDE: &str = "papote.guide";
 
 /// Description of `papote.tag`.
-pub const TAG_DESCRIPTION: &str = "Add or remove tags of this conversation, to label it by its \
-topic, state or the area it touches. Tags are lower case; spaces become '-'; at most 12. The \
-result is the tags now.";
+pub const TAG_DESCRIPTION: &str = "Add or remove tags of a conversation, to label it by its \
+topic, state or the area it touches. Without `conversation`, this conversation. To label others \
+of this workspace (\"tag the conversations whose PR is merged\"), first find their ids with \
+papote.list_conversations, then call this once per conversation with its id. Tags are lower \
+case; spaces become '-'; at most 12. The result is the tags now.";
 /// Description of `papote.rename`.
 pub const RENAME_DESCRIPTION: &str = "Give this conversation a new title, when the person asks: \
 a few words, at most 60 characters, no quotes, no final full stop.";
@@ -60,7 +65,13 @@ pub fn tag_schema() -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
-        "properties": { "add": tags, "remove": tags }
+        "properties": {
+            "add": tags,
+            "remove": tags,
+            "conversation": { "type": "string",
+                "description": "Another conversation of this workspace, by its id (c_...) as \
+    papote.list_conversations gives it; left out: this conversation." }
+        }
     })
 }
 
@@ -102,6 +113,36 @@ struct TagInput {
     add: Vec<String>,
     #[serde(default)]
     remove: Vec<String>,
+    /// Read by [`tag_target`]; [`apply_tags`] only lets it through.
+    #[serde(default)]
+    conversation: Option<String>,
+}
+
+fn tag_input(input: &Value) -> Result<TagInput, String> {
+    serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))
+}
+
+/// The conversation a `papote.tag` call names (`conversation`), checked as an id; `None` when
+/// it names none, which is the calling conversation. Whether that conversation may be tagged
+/// (its workspace, whether it exists) is the engine's to check.
+pub fn tag_target(input: &Value) -> Result<Option<ConversationId>, String> {
+    match tag_input(input)?.conversation {
+        None => Ok(None),
+        Some(id) => ConversationId::parse(id.trim()).map(Some).map_err(|_| {
+            format!("invalid params: conversation must be a conversation id (c_...): {id:?}")
+        }),
+    }
+}
+
+/// A `papote.tag` call as changes of the stored tags: the removals, then the adds, each
+/// normalized ([`normalize_tag`]). Applied with [`crate::plugin::conversation_tags::apply_ops`]
+/// they give [`apply_tags`]'s tags: what the loop of another conversation that runs a turn is
+/// handed, as a plugin's tags are.
+pub fn tag_ops(input: &Value) -> Result<Vec<TagOp>, String> {
+    let TagInput { add, remove, .. } = tag_input(input)?;
+    let removes = normalized_tags(&remove)?.into_iter().map(TagOp::Remove);
+    let adds = normalized_tags(&add)?.into_iter().map(TagOp::Add);
+    Ok(removes.chain(adds).collect())
 }
 
 /// A tag as kept: trimmed, lower case, each run of white space one `-`.
@@ -112,27 +153,49 @@ pub fn normalize_tag(tag: &str) -> String {
         .to_lowercase()
 }
 
+/// Each of `list` as kept ([`normalize_tag`]), in order; an error for one that is empty or
+/// longer than [`TAG_MAX`] once normalized.
+fn normalized_tags(list: &[String]) -> Result<Vec<String>, String> {
+    list.iter()
+        .map(|t| {
+            let n = normalize_tag(t);
+            if n.is_empty() || n.chars().count() > TAG_MAX {
+                Err(format!(
+                    "invalid params: a tag must be 1 to {TAG_MAX} characters: {t:?}"
+                ))
+            } else {
+                Ok(n)
+            }
+        })
+        .collect()
+}
+
+/// The tags the person sets on a conversation (`conversation.setTags`), replacing its own:
+/// each normalized as `papote.tag` does, a repeat dropped, in order. Unlike the tool, which
+/// leaves the adds past [`TAGS_MAX`] out and says so, more than [`TAGS_MAX`] distinct tags is
+/// an error: the person's list is kept whole or not at all.
+pub fn person_tags(list: &[String]) -> Result<Vec<String>, String> {
+    let mut tags: Vec<String> = Vec::with_capacity(list.len());
+    for tag in normalized_tags(list)? {
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    if tags.len() > TAGS_MAX {
+        return Err(format!(
+            "invalid params: at most {TAGS_MAX} tags, {} given",
+            tags.len()
+        ));
+    }
+    Ok(tags)
+}
+
 /// The tags after a `papote.tag` call on `tags`, and the result text. Removes first, then adds
 /// in order, skipping those already there; adds past [`TAGS_MAX`] are left out and named in
 /// the result (the tool has no errors of its own). Bad params are an error for the model.
 pub fn apply_tags(tags: &[String], input: &Value) -> Result<(Vec<String>, String), String> {
-    let TagInput { add, remove } =
-        serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
-    let normalized = |list: Vec<String>| -> Result<Vec<String>, String> {
-        list.iter()
-            .map(|t| {
-                let n = normalize_tag(t);
-                if n.is_empty() || n.chars().count() > TAG_MAX {
-                    Err(format!(
-                        "invalid params: a tag must be 1 to {TAG_MAX} characters: {t:?}"
-                    ))
-                } else {
-                    Ok(n)
-                }
-            })
-            .collect()
-    };
-    let (add, remove) = (normalized(add)?, normalized(remove)?);
+    let TagInput { add, remove, .. } = tag_input(input)?;
+    let (add, remove) = (normalized_tags(&add)?, normalized_tags(&remove)?);
     let mut now: Vec<String> = tags
         .iter()
         .filter(|t| !remove.contains(t))
@@ -257,6 +320,32 @@ mod tests {
     }
 
     #[test]
+    fn a_call_may_name_another_conversation() {
+        let id = "c_01JD3X9A2K0000000000000000";
+        let input =
+            json!({ "conversation": format!(" {id} "), "add": ["PR Ready"], "remove": ["x"] });
+        assert_eq!(
+            tag_target(&input).map(|t| t.map(|i| i.to_string())),
+            Ok(Some(id.to_owned()))
+        );
+        assert_eq!(tag_target(&json!({ "add": ["a"] })), Ok(None));
+        assert!(tag_target(&json!({ "conversation": "m_01JD3X9A2K0000000000000000" })).is_err());
+        assert_eq!(
+            tag_ops(&input),
+            Ok(vec![
+                TagOp::Remove("x".into()),
+                TagOp::Add("pr-ready".into())
+            ])
+        );
+        // The id is no tag: the tags are the same with or without it.
+        let (now, _) = apply_tags(&[], &input).unwrap();
+        assert_eq!(now, tags(&["pr-ready"]));
+        let mut applied = Vec::new();
+        crate::plugin::conversation_tags::apply_ops(&mut applied, &tag_ops(&input).unwrap());
+        assert_eq!(applied, now);
+    }
+
+    #[test]
     fn at_most_twelve_tags() {
         let full: Vec<String> = (0..12).map(|i| format!("t{i}")).collect();
         let (now, text) = apply_tags(&full, &json!({ "add": ["late", "t1"] })).unwrap();
@@ -265,6 +354,23 @@ mod tests {
             text.ends_with("\nNot added (at most 12 tags): late"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn the_persons_tags_are_normalized_and_kept_whole() {
+        let given = tags(&["Needs  Review", "BUG", "bug", " ui "]);
+        assert_eq!(
+            person_tags(&given),
+            Ok(tags(&["needs-review", "bug", "ui"]))
+        );
+        assert_eq!(person_tags(&[]), Ok(Vec::new()));
+        assert!(person_tags(&tags(&["  "])).is_err());
+        assert!(person_tags(&["x".repeat(33)]).is_err());
+        let twelve: Vec<String> = (0..12).map(|i| format!("T{i}")).collect();
+        assert_eq!(person_tags(&twelve).map(|t| t.len()), Ok(12));
+        let thirteen: Vec<String> = (0..13).map(|i| format!("t{i}")).collect();
+        let refused = person_tags(&thirteen).unwrap_err();
+        assert!(refused.contains("at most 12"), "{refused}");
     }
 
     #[test]

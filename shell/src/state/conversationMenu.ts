@@ -6,6 +6,7 @@ import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
 import type { EndAction } from "@bindings/EndAction";
 import { renameWhy } from "./conversationRename";
+import { tagsWhy } from "./conversationTags";
 import { learnWhy } from "./learnOffers";
 import { sharedFolderEndDetail } from "./sharedFolder";
 
@@ -40,6 +41,8 @@ export interface ConversationOffers {
   states: StateOffer[];
   /** Why Rename… cannot be chosen now; `null`: it can (not while a turn runs or a card waits). */
   renameWhy: string | null;
+  /** Why Edit tags… cannot be chosen now; `null`: it can (state/conversationTags.ts). */
+  tagsWhy: string | null;
   /** Why Delete… cannot be chosen now; `null`: it can. */
   deleteWhy: string | null;
   /** Why Compact cannot be chosen now; `null`: it can (on the person's turn, with messages). */
@@ -102,7 +105,7 @@ export function endsNow(state: ConversationState): boolean {
  * not own has no end actions (`endActionsOf` gives none): its End conversation says the folder stays.
  */
 export function conversationOffers(
-  conversation: Pick<Conversation, "workspace" | "state"> & Partial<Pick<Conversation, "messageCount" | "workingFolder" | "ownWorkingFolder" | "preparedBy">>,
+  conversation: Pick<Conversation, "workspace" | "state"> & Partial<Pick<Conversation, "messageCount" | "workingFolder" | "ownWorkingFolder" | "preparedBy" | "automation">>,
   place: MenuPlace,
   ends: readonly EndAction[] = [],
 ): ConversationOffers {
@@ -115,6 +118,7 @@ export function conversationOffers(
     states: replaced ? states.filter((s) => s.action !== "ended") : states,
     ends: replaced ? [...ends] : [],
     renameWhy: renameWhy(conversation.state),
+    tagsWhy: tagsWhy(conversation),
     // A waiting conversation can be deleted (its card goes with it); a running turn is stopped first.
     deleteWhy: conversation.state === "working" ? STOP_FIRST : null,
     compactWhy: compactWhy(conversation.state, conversation.messageCount),

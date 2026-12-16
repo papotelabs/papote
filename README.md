@@ -1,4 +1,8 @@
 # Papote
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=papotelabs_papote&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=papotelabs_papote)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=papotelabs_papote&metric=coverage)](https://sonarcloud.io/summary/new_code?id=papotelabs_papote)
+[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=papotelabs_papote&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=papotelabs_papote)
+
 Papote is an AI workspace you build by chatting: ask for the tool you need, and use it right there.
 
 > Instead of adding AI to your tools, add tools to your AI.

@@ -88,7 +88,7 @@ describe("searchSettings", () => {
   });
 
   it("finds every sub-page of a category by the category's label", () => {
-    expect(found(searchSettings("c-security", entries()))).toEqual(["security/approval-levels", "security/risk-sizes", "security/permissions", "security/secrets"]);
+    expect(found(searchSettings("c-security", entries()))).toEqual(["security/permissions", "security/secrets"]);
     // A category's label and a page's, together.
     expect(found(searchSettings("c-security secrets", entries()))).toEqual(["security/secrets"]);
   });
@@ -139,7 +139,10 @@ describe("the shell's own index", () => {
   it("finds the pages by the shell's labels, the core's places and the pages' leads", () => {
     const real = (query: string, mcp = false) => found(searchSettings(query, settingsSearchEntries(mcp, [])));
     expect(real("agent defaults")).toEqual(["agents/agent-defaults"]);
-    expect(real("agents & models")).toEqual(["agents/providers", "agents/model-tiers", "agents/agent-defaults"]);
+    expect(real("agents & models")).toEqual(["agents/providers", "agents/model-tiers", "agents/agent-defaults", "agents/approval-levels", "agents/risk-sizes"]);
+    // Approval levels and Risk sizes moved from Security to Agents: their names still find them there.
+    expect(real("approval levels")).toContain("agents/approval-levels");
+    expect(real("risk sizes")).toContain("agents/risk-sizes");
     expect(real("idle stop")).toEqual(["workspace/limits"]);
     expect(real("do not disturb")).toEqual(["papote/notifications"]);
     // A lead: General says where new workspaces go.

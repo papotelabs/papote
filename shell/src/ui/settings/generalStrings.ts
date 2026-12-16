@@ -47,6 +47,13 @@ const EN = {
   "card.checking": "Checking for a new version…",
   "card.checkNow": "Check now",
   "card.checkingShort": "Checking…",
+  "card.checkingPlugins": "Checking plugins…",
+  // Check now's question (CheckNowButton.tsx)
+  "ask.title": "Check the plugins too?",
+  "ask.lede": "Papote can also check your plugin sources for new versions. If an update is found, Papote shows what it would install and asks first.",
+  "ask.all": "Papote and plugins",
+  "ask.papote": "Papote only",
+  "ask.cancel": "Cancel",
   "card.available": "Papote {version} is ready to download",
   "card.download": "Download",
   "card.downloadNote": "You can keep working while it downloads. Papote asks before it restarts.",

@@ -93,9 +93,11 @@ function build(): NonNullable<typeof page> {
   const servicesBox = new Region({});
   const planBox = new Region({});
   const open = el("ui-link", { href: workspaceLink(["claude"]) }, [s.t("openTab")]);
+  // Wide: the link closes the services column, which is shorter than the quota, so it sits
+  // right under the status page's link rather than under the quota's last line.
   const root = narrow()
     ? el("ui-stack", { gap: 3 }, [servicesBox.node, planBox.node, open])
-    : el("ui-stack", { gap: 3 }, [el("ui-grid", { columns: 2, gap: 4, fold: false }, [servicesBox.node, planBox.node]), open]);
+    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [el("ui-stack", { gap: 2 }, [servicesBox.node, open]), planBox.node]);
   return { root, servicesBox, planBox };
 }
 

@@ -53,7 +53,7 @@ describe("Settings' side list", () => {
       "/settings/papote/general?ws=dev",
       "/settings/workspace/folder?ws=dev",
       "/settings/agents/providers?ws=dev",
-      "/settings/security/approval-levels?ws=dev",
+      "/settings/security/permissions?ws=dev",
       "/settings/plugins/marketplace?ws=dev",
       "/settings/experimental/features?ws=dev",
     ]);
@@ -64,7 +64,7 @@ describe("Settings' side list", () => {
 
   it("shows the sub-pages of the open category alone, the page shown marked", () => {
     const { nav, go } = mount(at({ category: "agents", page: "agents/agent-defaults" }));
-    expect(pages(nav)).toEqual(["agents/providers", "agents/model-tiers", "agents/agent-defaults"]);
+    expect(pages(nav)).toEqual(["agents/providers", "agents/model-tiers", "agents/agent-defaults", "agents/approval-levels", "agents/risk-sizes"]);
     expect([...nav.querySelectorAll("[data-category-pages]")].map((g) => g.getAttribute("data-category-pages"))).toEqual(["agents"]);
     expect(nav.querySelector("[data-category-pages]")?.getAttribute("role")).toBe("group");
     expect(category(nav, "agents")?.getAttribute("aria-current")).toBe("true");
@@ -76,7 +76,7 @@ describe("Settings' side list", () => {
     expect(category(nav, "agents")?.nextElementSibling?.getAttribute("data-category-pages")).toBe("agents");
 
     go(at({ category: "security", page: "security/permissions" }));
-    expect(pages(nav)).toEqual(["security/approval-levels", "security/risk-sizes", "security/permissions", "security/secrets"]);
+    expect(pages(nav)).toEqual(["security/permissions", "security/secrets"]);
     expect(category(nav, "agents")?.hasAttribute("aria-current")).toBe(false);
     expect(page(nav, "security/permissions")?.getAttribute("aria-current")).toBe("page");
   });

@@ -99,16 +99,16 @@
     "id": "shell.settings-agents.approval-levels",
     "title": "Approval levels",
     "description": "What agents may do without asking: each level's rules, Allow, Ask or Deny, and making or changing a level.",
-    "where": "Settings › Security › Approval levels",
-    "route": "/settings/security/approval-levels?ws={ws}",
+    "where": "Settings › Agents & models › Approval levels",
+    "route": "/settings/agents/approval-levels?ws={ws}",
     "anchor": "approval-levels"
   },
   {
     "id": "shell.settings-agents.risk-sizes",
     "title": "Risk sizes",
     "description": "How large each kind of permission or program counts (small, medium, large), which the approval levels judge by.",
-    "where": "Settings › Security › Risk sizes",
-    "route": "/settings/security/risk-sizes?ws={ws}",
+    "where": "Settings › Agents & models › Risk sizes",
+    "route": "/settings/agents/risk-sizes?ws={ws}",
     "anchor": "risk-sizes"
   },
   {

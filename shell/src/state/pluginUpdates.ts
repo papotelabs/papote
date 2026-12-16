@@ -128,6 +128,6 @@ export function startPluginUpdates(): void {
   connection.onPluginSourcesChanged(() => void loadUpdates());
   // Offers change with no notice of their own when the connection was away.
   connection.onReady(() => void loadUpdates());
-  // Plugin updates need both flags: either one turned on or off reads them again.
+  // Plugin updates follow the Updates flag; any flag change reads them again.
   onFlagsChanged(() => void loadUpdates());
 }

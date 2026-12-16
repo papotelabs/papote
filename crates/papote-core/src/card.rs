@@ -52,7 +52,10 @@ pub struct Card {
     pub body: CardBody,
     /// Plain text where the card cannot be drawn.
     pub fallback: String,
-    /// `pending` until the person answers; `null` for a card that waits for nobody.
+    /// `pending` until the person answers; `null` for a card that waits for nobody. One
+    /// exception: the `notification` card of `papote.call_agent` in mode `new` turns
+    /// `declined` when the person rejects the conversation it prepared
+    /// (`conversation.reject`), and `null` again when that conversation is restored.
     pub status: Option<CardStatus>,
     /// What the person chose; `null` until then.
     pub outcome: Option<CardOutcome>,
@@ -67,7 +70,8 @@ pub enum CardStatus {
     Pending,
     /// The person chose.
     Answered,
-    /// The person said no or dismissed everything.
+    /// The person said no or dismissed everything; on the `notification` card of
+    /// `papote.call_agent` in mode `new`, the person rejected the conversation it prepared.
     Declined,
     /// The turn was stopped or abandoned.
     Expired,
