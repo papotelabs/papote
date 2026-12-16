@@ -68,7 +68,7 @@ describe("workPlace", () => {
 describe("the menus of a conversation in a folder it does not own", () => {
   const place = { frame: "dev", full: false };
   const noop = () => undefined;
-  const act: HeadActions = { fullView: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, remove: noop };
+  const act: HeadActions = { fullView: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, editTags: noop, remove: noop };
   const shared = { workspace: "dev", state: "your-turn" as const, workingFolder: folder, preparedBy: by };
   const owner = { ...shared, ownWorkingFolder: true, preparedBy: undefined };
 

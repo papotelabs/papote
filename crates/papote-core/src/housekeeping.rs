@@ -112,6 +112,39 @@ pub fn normalize_tag(tag: &str) -> String {
         .to_lowercase()
 }
 
+/// `tag` normalised ([`normalize_tag`]), or why it is refused: empty after normalising, or
+/// longer than [`TAG_MAX`] characters. The one check of a tag, whoever sets it (`papote.tag`,
+/// the person's `conversation.setTags`, a plugin's bare tag).
+pub fn checked_tag(tag: &str) -> Result<String, String> {
+    let n = normalize_tag(tag);
+    if n.is_empty() || n.chars().count() > TAG_MAX {
+        Err(format!("a tag must be 1 to {TAG_MAX} characters: {tag:?}"))
+    } else {
+        Ok(n)
+    }
+}
+
+/// A whole tag list as the person sets it: each tag [`checked_tag`], duplicates after
+/// normalising dropped (the first kept, order kept), then at most [`TAGS_MAX`]. Unlike
+/// `papote.tag`, which leaves extra adds out, too many is refused whole: the person sees the
+/// list they typed or an error, never a list cut short.
+pub fn normalize_tags(tags: &[String]) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::with_capacity(tags.len());
+    for tag in tags {
+        let n = checked_tag(tag)?;
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    if out.len() > TAGS_MAX {
+        return Err(format!(
+            "a conversation can have at most {TAGS_MAX} tags, not {}",
+            out.len()
+        ));
+    }
+    Ok(out)
+}
+
 /// The tags after a `papote.tag` call on `tags`, and the result text. Removes first, then adds
 /// in order, skipping those already there; adds past [`TAGS_MAX`] are left out and named in
 /// the result (the tool has no errors of its own). Bad params are an error for the model.
@@ -120,16 +153,7 @@ pub fn apply_tags(tags: &[String], input: &Value) -> Result<(Vec<String>, String
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     let normalized = |list: Vec<String>| -> Result<Vec<String>, String> {
         list.iter()
-            .map(|t| {
-                let n = normalize_tag(t);
-                if n.is_empty() || n.chars().count() > TAG_MAX {
-                    Err(format!(
-                        "invalid params: a tag must be 1 to {TAG_MAX} characters: {t:?}"
-                    ))
-                } else {
-                    Ok(n)
-                }
-            })
+            .map(|t| checked_tag(t).map_err(|e| format!("invalid params: {e}")))
             .collect()
     };
     let (add, remove) = (normalized(add)?, normalized(remove)?);
@@ -265,6 +289,41 @@ mod tests {
             text.ends_with("\nNot added (at most 12 tags): late"),
             "{text}"
         );
+    }
+
+    /// The person's whole list: normalised as `papote.tag` does, deduped after normalising,
+    /// order kept; an empty, too long or thirteenth tag refuses the whole list.
+    #[test]
+    fn a_whole_list_is_normalised_or_refused() {
+        assert_eq!(
+            normalize_tags(&tags(&[
+                " Needs  Review ",
+                "BUG",
+                "bug",
+                "needs-review",
+                "gh:x"
+            ])),
+            Ok(tags(&["needs-review", "bug", "gh:x"]))
+        );
+        assert_eq!(normalize_tags(&[]), Ok(Vec::new()));
+        assert_eq!(
+            normalize_tags(&tags(&[&"é".repeat(32)])).map(|t| t.len()),
+            Ok(1)
+        );
+        let empty = normalize_tags(&tags(&["ok", " \t "])).unwrap_err();
+        assert!(empty.contains("1 to 32 characters"), "{empty}");
+        let long = normalize_tags(&tags(&[&"x".repeat(33)])).unwrap_err();
+        assert!(long.contains("1 to 32 characters"), "{long}");
+        let twelve: Vec<String> = (0..12).map(|i| format!("t{i}")).collect();
+        assert_eq!(normalize_tags(&twelve).map(|t| t.len()), Ok(12));
+        // A duplicate is not a thirteenth tag.
+        let mut dup = twelve.clone();
+        dup.push("T0".into());
+        assert_eq!(normalize_tags(&dup), Ok(twelve.clone()));
+        let mut thirteen = twelve;
+        thirteen.push("t12".into());
+        let many = normalize_tags(&thirteen).unwrap_err();
+        assert!(many.contains("at most 12 tags, not 13"), "{many}");
     }
 
     #[test]

@@ -81,6 +81,7 @@ mod source_check_ws;
 mod source_install_ws;
 mod sources_ws;
 mod store_page_ws;
+mod tags_ws;
 mod tiers_ws;
 mod updates_ws;
 mod view_release_ws;

@@ -45,6 +45,7 @@ impl App {
             "conversation.endPlan" => self.end_plan(params).await,
             "conversation.end" => self.end(params).await,
             "conversation.rename" => self.conversation_rename(params).await,
+            "conversation.setTags" => self.conversation_set_tags(params).await,
             "conversation.compact" => self.compact(params).await,
             "conversation.delete" => self.delete(params).await,
             "conversation.restore" => self.restore(params).await,

@@ -255,7 +255,7 @@ function RowContent(props: { conversation: Conversation }) {
           <span class={c().state === "ended" ? L.CROW_TITLE_ENDED : L.CROW_TITLE}>{titleOrUntitled(c().title)}</span>
           <span class={L.CROW_WHEN}>{formatWhen(c().updatedAt)}</span>
         </span>
-        <span class={L.CROW_META}>{agentLabel(c().agent, choices.options?.agents)}<span> · {c().model}</span><TagList tags={c().tags} /></span>
+        <span class={L.CROW_META}>{agentLabel(c().agent, choices.options?.agents)}<span> · {c().model}</span><TagList conversation={c()} /></span>
       </span>
       <span class={L.CROW_SIDE}>
         <StateChip state={c().state} compacting={compacting(c().id)} />

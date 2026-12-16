@@ -196,6 +196,12 @@ export async function renameConversation(conversation: string, title: string): P
   await connection.request("conversation.rename", { conversation, title });
 }
 
+/** Replaces a conversation's tags (`[]` clears); answers them as the server keeps them. Rejects with `-32602` for a refused list. */
+export async function setConversationTags(conversation: string, tags: string[]): Promise<string[]> {
+  const result = await connection.request("conversation.setTags", { conversation, tags });
+  return result.tags;
+}
+
 /**
  * Compacts a conversation on the person's turn: the model's view shrinks to a summary (or the
  * provider's own compaction); `with` picks the model, else the conversation's. Its patch comes

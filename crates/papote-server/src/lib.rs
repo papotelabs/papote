@@ -25,6 +25,7 @@ pub mod commands;
 pub mod config;
 mod connection;
 mod conversation_rename;
+mod conversation_tags;
 mod core_methods;
 pub mod data_lock;
 mod demo;

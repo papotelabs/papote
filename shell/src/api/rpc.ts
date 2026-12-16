@@ -34,6 +34,8 @@ import type { ConversationEndPlanResult } from "@bindings/ConversationEndPlanRes
 import type { ConversationEndResult } from "@bindings/ConversationEndResult";
 import type { ConversationSetStateParams } from "@bindings/ConversationSetStateParams";
 import type { ConversationSetStateResult } from "@bindings/ConversationSetStateResult";
+import type { ConversationSetTagsParams } from "@bindings/ConversationSetTagsParams";
+import type { ConversationSetTagsResult } from "@bindings/ConversationSetTagsResult";
 import type { ConversationCompactParams } from "@bindings/ConversationCompactParams";
 import type { ConversationCompactResult } from "@bindings/ConversationCompactResult";
 import type { ConversationSetToolsParams } from "@bindings/ConversationSetToolsParams";
@@ -224,6 +226,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.end": { params: ConversationEndParams; result: ConversationEndResult };
   /** A new title (trimmed, 1 to 60 characters, one line): `-32602` for a refused one, `-32002` while `working` or `needs-you`. */
   "conversation.rename": { params: ConversationRenameParams; result: ConversationRenameResult };
+  /** Replaces its whole tag list (`[]` clears); answers the list as kept (lower case, spaces as `-`, no duplicates). `-32602` refuses the whole list: over 12 tags, or one empty or over 32 characters. */
+  "conversation.setTags": { params: ConversationSetTagsParams; result: ConversationSetTagsResult };
   "conversation.compact": { params: ConversationCompactParams; result: ConversationCompactResult };
   /** The tools a conversation has and those of its workspace it lacks (wiki: Conversations and agents › Tools of a conversation). */
   "conversation.tools": { params: ConversationToolsParams; result: ConversationTools };

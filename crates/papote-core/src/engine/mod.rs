@@ -64,6 +64,7 @@ mod outside_prompt;
 mod outside_queue;
 mod pause;
 mod permission_tools;
+mod person_tags;
 mod plugin_asks;
 mod plugin_call;
 mod plugin_confirm;

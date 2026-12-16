@@ -68,6 +68,7 @@ mod outside_purge;
 mod outside_steps;
 mod permission_steps;
 mod permission_tools;
+mod person_tags;
 mod plugin_asks;
 mod plugin_confirm;
 mod plugin_gate;
