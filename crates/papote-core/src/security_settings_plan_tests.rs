@@ -1,5 +1,5 @@
 //! A `papote.set_security_settings` call planned over settings written by hand: what a
-//! change of a level, of a workspace's part of one and of the Risk sizes widens and narrows,
+//! change of a level, of the Always deny list and of the Risk sizes widens and narrows,
 //! the names it refuses with the valid ones, and what changes nothing. Papote's own
 //! permissions and the secrets: `security_settings_reach_tests`; the card and the results:
 //! `security_settings_card_tests`.
@@ -7,7 +7,7 @@
 use super::*;
 use crate::approval_levels::all;
 use crate::command::grant::CoreGrant;
-use crate::permission_items::{Rule, Size, SizeCondition, State, StateOverride};
+use crate::permission_items::{Rule, Size, SizeCondition, State};
 use crate::secret_store::service::PluginSecret;
 use crate::secret_store::{KeyMode, SecretStoreStatus};
 use crate::security_settings::{DeclaredSecrets, SecretsNow};
@@ -50,8 +50,9 @@ pub(crate) fn now() -> SecurityNow {
         set: Some(set),
     };
     SecurityNow {
+        target: Default::default(),
         levels: all(&[mine]),
-        overrides: Vec::new(),
+        always_deny: Vec::new(),
         sizes: RiskSizes::shipped(),
         declared: BTreeMap::from([("git.push".to_owned(), Size::Large)]),
         grant: Some(grant),
@@ -101,7 +102,7 @@ fn a_levels_new_rules_say_what_they_widen_and_narrow() {
     let step = &plan.steps[0];
     assert_eq!(
         step.title,
-        "Approval level Only most important (`important-only`), in every workspace"
+        "Approval level Only most important (`important-only`), in this workspace only"
     );
     let Op::SaveLevel(saved) = &step.op else {
         panic!("{:?}", step.op)
@@ -177,115 +178,71 @@ fn a_level_is_reset_only_when_it_is_papotes_and_differs() {
 }
 
 #[test]
-fn a_workspaces_change_is_read_against_the_level_and_names_its_rows() {
+fn an_item_added_to_always_deny_narrows_and_one_removed_widens() {
     let mut now = now();
-    let change = |what: Value| {
-        let mut entry = json!({ "level": "important-only" });
-        entry
-            .as_object_mut()
-            .unwrap()
-            .extend(what.as_object().unwrap().clone());
-        json!({ "approvalLevels": { "workspaceChanges": [entry] } })
-    };
-    let states = change(
-        json!({ "states": [ { "item": "page:*", "state": "allow" } ],
-        "added": [ { "item": "program:cargo", "state": "deny" } ] }),
-    );
-    let plan = planned(&now, states).unwrap();
+    let deny = |items: Value| json!({ "approvalLevels": { "alwaysDeny": items } });
+    let plan = planned(&now, deny(json!(["program:docker", " program:docker "]))).unwrap();
+    assert_eq!(plan.areas(), [Area::ApprovalLevels]);
+    assert_eq!(plan.steps[0].title, "Always deny, in this workspace only");
     assert_eq!(
-        plan.steps[0].title,
-        "Approval level Only most important (`important-only`), in this workspace only"
+        plan.steps[0].op,
+        Op::SaveAlwaysDeny(vec![item("program:docker")]),
+        "each item once"
     );
     assert_eq!(
         lines(&plan),
-        [
-            "Widens: `page:*`: ask → allow",
-            "Narrows: `program:cargo` (medium): allow → deny",
-        ]
+        ["Narrows: `program:docker`: always denied, with no card, whatever the level says"]
     );
-    let Op::SaveOverride(saved) = plan.steps[0].op.clone() else {
-        panic!("{:?}", plan.steps[0].op)
-    };
-    assert_eq!(saved.added, [rule("program:cargo", State::Deny)]);
-    assert_eq!(
-        saved.states,
-        [StateOverride {
-            item: item("page:*"),
-            size: SizeCondition::Any,
-            state: State::Allow
-        }]
-    );
-
-    // A row the level has not is refused with its rows.
-    let missing = change(json!({ "states": [ { "item": "program:*", "state": "allow" } ] }));
-    assert_eq!(
-        planned(&now, missing).unwrap_err(),
-        "the level \"important-only\" has no row `program:*`; its rows: `tool:*` · medium or \
-         large, `agent.call:*`, `settings.change:*`, `plugin.add:*`, `tool.add:*`, \
-         `plugin.grant:*`, `page:*`"
-    );
-    let unknown = json!({ "approvalLevels": { "workspaceChanges": [
-        { "level": "strict", "revert": true } ] } });
-    assert!(
-        planned(&now, unknown)
-            .unwrap_err()
-            .starts_with("unknown approval level \"strict\"")
-    );
-
-    // Nothing to revert; then, once saved, the revert narrows what the change widened, and
-    // only the part given is replaced.
-    assert!(
-        planned(&now, change(json!({ "revert": true })))
-            .unwrap()
-            .unchanged()
-    );
-    now.overrides = vec![saved.clone()];
-    let plan = planned(&now, change(json!({ "revert": true }))).unwrap();
-    assert_eq!(
-        plan.steps[0].op,
-        Op::RevertOverride("important-only".into())
-    );
+    now.always_deny = vec![
+        item("program:docker"),
+        item("network:https://*.example.com"),
+    ];
+    // Removing a row widens: the levels answer it again.
+    let plan = planned(&now, deny(json!(["network:https://*.example.com"]))).unwrap();
     assert_eq!(
         lines(&plan),
-        [
-            "Widens: `program:cargo` (medium): deny → allow",
-            "Narrows: `page:*`: allow → ask",
-        ]
+        ["Widens: `program:docker`: no longer always denied; the levels answer it again"]
     );
-    let plan = planned(
-        &now,
-        change(json!({ "added": [], "everythingElse": "ask" })),
-    )
-    .unwrap();
-    let Op::SaveOverride(kept) = &plan.steps[0].op else {
-        panic!("{:?}", plan.steps[0].op)
-    };
-    assert!(kept.added.is_empty());
-    assert_eq!(kept.states, saved.states, "what was not named is kept");
-    assert_eq!(kept.everything_else, Some(State::Ask));
-    // Emptied whole, it is a revert.
-    let emptied = change(json!({ "added": [], "states": [], "everythingElse": null }));
-    let plan = planned(&now, emptied).unwrap();
+    // The same list: nothing to do; another order: saved, nothing answered otherwise.
+    let same = deny(json!(["program:docker", "network:https://*.example.com"]));
+    assert!(planned(&now, same).unwrap().unchanged());
+    let turned = deny(json!(["network:https://*.example.com", "program:docker"]));
     assert_eq!(
-        plan.steps[0].op,
-        Op::RevertOverride("important-only".into())
+        planned(&now, turned).unwrap().steps[0].lines[0].effect,
+        Effect::Same
     );
+    // An item that is none is refused with the kinds.
+    assert!(planned(&now, deny(json!(["nope:x"]))).is_err());
 }
 
 #[test]
-fn a_workspaces_change_is_read_against_the_level_as_the_same_call_leaves_it() {
-    // The level stops asking for pages; the workspace's row then asks again, there only.
-    let input = json!({ "approvalLevels": {
-        "levels": [ { "id": "never", "rules": [ { "item": "page:*", "state": "deny" } ] } ],
-        "workspaceChanges": [ { "level": "never",
-            "states": [ { "item": "page:*", "state": "ask" } ] } ] } });
-    let plan = planned(&now(), input).unwrap();
-    assert_eq!(plan.steps.len(), 2);
-    assert_eq!(plan.areas(), [Area::ApprovalLevels], "one act for both");
-    let texts = |at: usize| plan.steps[at].lines[0].text.clone();
-    assert_eq!(texts(0), "`page:*`: allow → deny");
-    assert_eq!(texts(1), "`page:*`: deny → ask");
-    assert_eq!(plan.steps[1].lines[0].effect, Effect::Widens);
+fn the_template_is_named_in_every_title_of_a_change_aimed_at_it() {
+    let mut now = now();
+    now.target = crate::security_settings_tool::LevelsTarget::Template;
+    let input = json!({ "approvalLevels": { "target": "template",
+        "levels": [ { "id": "never", "everythingElse": "ask" } ],
+        "alwaysDeny": ["program:docker"] } });
+    let plan = planned(&now, input).unwrap();
+    let titles: Vec<&str> = plan.steps.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Approval level Never ask (`never`), in the template for new workspaces (no \
+             workspace made before changes)",
+            "Always deny, in the template for new workspaces (no workspace made before changes)",
+        ]
+    );
+    let unknown = json!({ "approvalLevels": { "target": "everywhere", "alwaysDeny": [] } });
+    assert_eq!(
+        planned(&now, unknown).unwrap_err(),
+        "unknown target \"everywhere\"; the targets: workspace, template"
+    );
+    let alone = json!({ "approvalLevels": { "target": "template" } });
+    assert!(
+        planned(&now, alone)
+            .unwrap_err()
+            .starts_with("invalid params: ")
+    );
 }
 
 #[test]
@@ -304,26 +261,6 @@ fn a_size_is_judged_by_the_levels_as_the_same_call_leaves_them() {
         .iter()
         .find(|l| l.effect == Effect::Widens && l.text.contains("Mine: deny → allow"));
     assert!(widens.is_some(), "{:?}", sizes.lines);
-}
-
-#[test]
-fn a_size_is_judged_by_the_workspaces_change_as_the_same_call_leaves_it() {
-    let input = json!({
-        "approvalLevels": { "workspaceChanges": [ { "level": "mine", "everythingElse": "deny",
-            "added": [ { "item": "program:cargo", "size": "large", "state": "allow" } ] } ] },
-        "riskSizes": { "rows": [ { "item": "program:cargo", "size": "large" } ] } });
-    let plan = planned(&now(), input).unwrap();
-    let sizes = plan.steps.last().unwrap();
-    assert_eq!(sizes.area, Area::RiskSizes);
-    let here = "Mine in this workspace: deny → allow";
-    assert!(
-        sizes
-            .lines
-            .iter()
-            .any(|l| l.effect == Effect::Widens && l.text.contains(here)),
-        "{:?}",
-        sizes.lines
-    );
 }
 
 #[test]
@@ -416,43 +353,6 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
 }
 
 #[test]
-fn a_levels_change_says_what_it_does_under_this_workspaces_own_changes() {
-    // The workspace denies bash in Mine; Mine drops its bash row, so bash is allowed there
-    // too, from deny rather than from ask.
-    let mut now = now();
-    now.overrides = vec![LevelOverride {
-        level: "mine".into(),
-        states: vec![StateOverride {
-            item: item("program:bash"),
-            size: SizeCondition::Any,
-            state: State::Deny,
-        }],
-        ..Default::default()
-    }];
-    let input = json!({ "approvalLevels": { "levels": [ { "id": "mine", "rules": [
-        { "item": "tool:git.push", "state": "deny" } ] } ] } });
-    let plan = planned(&now, input).unwrap();
-    assert_eq!(
-        lines(&plan),
-        [
-            "Widens: `program:bash` (large): ask → allow",
-            "Widens: in this workspace, with its own changes: `program:bash` (large): deny → \
-             allow",
-        ]
-    );
-    // A workspace whose change the level's change does not reach adds nothing.
-    now.overrides[0].states[0].item = item("tool:git.push");
-    let input = json!({ "approvalLevels": { "levels": [ { "id": "mine", "rules": [
-        { "item": "program:bash", "state": "deny" },
-        { "item": "tool:git.push", "state": "deny" } ] } ] } });
-    let plan = planned(&now, input).unwrap();
-    assert_eq!(
-        lines(&plan),
-        ["Narrows: `program:bash` (large): ask → deny"]
-    );
-}
-
-#[test]
 fn a_list_too_long_is_refused_before_any_card() {
     let many = |n: usize| -> Vec<Value> {
         (0..n)
@@ -464,11 +364,11 @@ fn a_list_too_long_is_refused_before_any_card() {
         planned(&now(), level).unwrap_err(),
         "a level has at most 200 rows"
     );
-    let workspace = json!({ "approvalLevels": { "workspaceChanges": [
-        { "level": "mine", "added": many(201) } ] } });
+    let items: Vec<String> = (0..201).map(|i| format!("program:p{i}")).collect();
+    let denied = json!({ "approvalLevels": { "alwaysDeny": items } });
     assert_eq!(
-        planned(&now(), workspace).unwrap_err(),
-        "a workspace changes at most 200 rows"
+        planned(&now(), denied).unwrap_err(),
+        "the Always deny list has at most 200 rows"
     );
     let rows: Vec<Value> = (0..470)
         .map(|i| json!({ "item": format!("program:p{i}"), "size": "small" }))

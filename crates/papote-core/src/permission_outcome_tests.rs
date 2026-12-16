@@ -31,7 +31,7 @@ fn at(level: &ApprovalLevel, text: &str, granted: &[&str], blocked: &[&str]) -> 
         &item(text),
         &granted,
         &blocked,
-        level,
+        (level, &[]),
         &RiskSizes::shipped(),
     )
     .unwrap()
@@ -93,8 +93,9 @@ fn a_request_that_cannot_be_made_is_an_error() {
     let level = custom(State::Allow);
     let sizes = RiskSizes::shipped();
     let wrapped = item("plugin.grant:demo:program:git");
-    assert!(outcome("demo", &wrapped, &[], &[], &level, &sizes).is_err());
-    assert!(outcome("Not An Id", &item(SMALL), &[], &[], &level, &sizes).is_err());
+    let judged = (&level, &[][..]);
+    assert!(outcome("demo", &wrapped, &[], &[], judged, &sizes).is_err());
+    assert!(outcome("Not An Id", &item(SMALL), &[], &[], judged, &sizes).is_err());
 }
 
 #[test]
@@ -141,7 +142,7 @@ fn the_gaps_are_what_the_manifest_asks_that_the_lists_do_not_grant() {
         &requested,
         &[item(MEDIUM)],
         &[item("network:https://x.example")],
-        &custom(State::Allow),
+        (&custom(State::Allow), &[]),
         &RiskSizes::shipped(),
     );
     let seen: Vec<(String, Size, Outcome)> = found
@@ -183,7 +184,7 @@ fn a_file_gap_says_when_it_applies_and_a_long_list_is_counted() {
         &[item("files.write:${workspace}/out")],
         &[],
         &[],
-        &level,
+        (&level, &[]),
         &sizes,
     );
     let text = gaps_text("demo", &files).unwrap();
@@ -197,7 +198,7 @@ fn a_file_gap_says_when_it_applies_and_a_long_list_is_counted() {
         &[item("files.write:${workspace}/out")],
         &[],
         &[item("files.write:${workspace}/out")],
-        &level,
+        (&level, &[]),
         &sizes,
     );
     assert!(!gaps_text("demo", &blocked).unwrap().contains("restarts"));
@@ -205,7 +206,8 @@ fn a_file_gap_says_when_it_applies_and_a_long_list_is_counted() {
     let many: Vec<Item> = (0..MAX_GAPS + 3)
         .map(|i| item(&format!("network:https://h{i}.example")))
         .collect();
-    let text = gaps_text("demo", &gaps("demo", &many, &[], &[], &level, &sizes)).unwrap();
+    let found = gaps("demo", &many, &[], &[], (&level, &[]), &sizes);
+    let text = gaps_text("demo", &found).unwrap();
     assert_eq!(
         text.lines().filter(|l| l.starts_with("- ")).count(),
         MAX_GAPS

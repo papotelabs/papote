@@ -27,7 +27,7 @@ fn the_card_says_plainly_what_widens_and_what_narrows() {
         data.details,
         "**Widens**: agents and plugins do more without asking the person. **Narrows**: they \
          do less, or are asked more.\n\
-         \n**Approval level Never ask (`never`), in every workspace**\n\n\
+         \n**Approval level Never ask (`never`), in this workspace only**\n\n\
          - **Narrows**: Everything else: allow → ask\n\
          \n**Risk sizes**\n\n\
          - **Widens**: `program:bash`: large → small; Ask for shells: ask, once a turn → allow\n\
@@ -104,7 +104,7 @@ fn the_results_say_what_changed_what_was_refused_and_what_was_not_tried() {
     assert_eq!(
         changed_text(&plan),
         "Security settings changed, confirmed by the person. Approval level Never ask \
-         (`never`), in every workspace: Everything else: allow → ask (narrows). Papote's own \
+         (`never`), in this workspace only: Everything else: allow → ask (narrows). Papote's own \
          permissions, in this workspace: papote.run_trimmed may run `bash` as the person \
          (large permission) (widens). Secret `secret:github/token` (Token) of GitHub: its \
          value is removed, and cannot be put back: GitHub reads it as not set until the person \
@@ -114,9 +114,9 @@ fn the_results_say_what_changed_what_was_refused_and_what_was_not_tried() {
     assert_eq!(
         failed_text(&plan, 1, "the store is read-only."),
         "Papote's own permissions, in this workspace was not changed: the store is read-only. \
-         Changed before it: Approval level Never ask (`never`), in every workspace: Everything \
-         else: allow → ask (narrows). Not tried: Secret `secret:github/token` (Token) of \
-         GitHub."
+         Changed before it: Approval level Never ask (`never`), in this workspace only: \
+         Everything else: allow → ask (narrows). Not tried: Secret `secret:github/token` \
+         (Token) of GitHub."
     );
     assert!(failed_text(&plan, 0, "no").contains("Nothing was changed."));
     assert_eq!(

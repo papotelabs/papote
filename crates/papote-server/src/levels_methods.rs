@@ -1,59 +1,63 @@
-//! The approval levels' methods (wiki: Permissions and approval levels › 8, Settings › Agents ›
-//! Approval levels): the levels the person has, edits and deletes, what a workspace changes in
-//! one, and **Try it**. Thin calls into the engine.
+//! The approval levels' methods (spec: Approval levels per workspace; Settings › Security ›
+//! Approval levels): a workspace's levels and its Always deny list, or the template new
+//! workspaces are given, edited, deleted and tried. Thin calls into the engine.
 //!
-//! - `settings.levels` `{ }`: every level, Papote's four first, as the person has them.
-//! - `settings.level` `{ level, workspace? }`: one level as a workspace sees it (its changes
-//!   applied) with the rules that can never match.
-//! - `settings.saveLevel` `{ level }`: a built-in level edited, or one of their own, saved whole.
-//! - `settings.newLevel` `{ copy, name }`: a level of their own, a copy of `copy`.
-//! - `settings.resetLevel` `{ level }`: a built-in level back to Papote's rows.
-//! - `settings.levelUses` / `settings.deleteLevel` `{ level }`: what names a level, and its
-//!   deletion, which moves those to *Only most important*. A `workspace` is refused here, as
-//!   by `settings.resetLevel`: they act on the person's level, which no workspace changes.
-//! - `settings.saveLevelOverride` `{ workspace, change }` / `settings.revertLevelOverride`
-//!   `{ workspace, level }`: what a workspace adds to a level and changes in it.
-//! - `settings.tryLevel` `{ level, act, workspace? }`: the row that answers an act.
+//! Every level method names its `scope`: `{ "workspace": "<slug>" }` or `"template"`
+//! ([`LevelScope`]); a workspace that is none is refused as not found.
+//!
+//! - `settings.levels` `{ scope }`: every level of the scope, Papote's four first.
+//! - `settings.level` `{ scope, level }`: one level with the rules that can never match (a
+//!   locked row, an Always deny item or a rule above covers them).
+//! - `settings.saveLevel` `{ scope, level }`: a built-in level edited, or one of the person's
+//!   own, saved whole.
+//! - `settings.newLevel` `{ scope, copy, name }`: a level of their own, a copy of `copy`.
+//! - `settings.resetLevel` `{ scope, level }`: a built-in level back to Papote's own rows
+//!   (never the template's).
+//! - `settings.levelUses` / `settings.deleteLevel` `{ scope, level }`: what names a level of the
+//!   scope (the workspace's conversations and defaults; for the template, the conversations
+//!   outside any workspace), and its deletion, which moves those to *Only most important*.
+//! - `settings.tryLevel` `{ scope, level, act }`: the row that answers an act, Always deny
+//!   included (`matched: { row: "always-deny", index }`).
+//! - `settings.alwaysDeny` `{ scope }` / `settings.saveAlwaysDeny` `{ scope, items }`: the
+//!   scope's Always deny list, read or saved whole (each item once).
 //! - `settings.riskSizes` `{ }`: the Risk sizes table as the person has it (`rows`), Papote's
-//!   (`shipped`) and what plugins declare for their tools (`declared`).
+//!   (`shipped`) and what plugins declare for their tools (`declared`). The same everywhere.
 //! - `settings.saveRiskSizes` `{ rows }` / `settings.resetRiskSizes` `{ }`: the whole table
 //!   saved, or Papote's rows again.
 
 use crate::methods::App;
 use crate::rpc::{RpcError, parse_params, to_json};
+use papote_core::approval_levels::LevelScope;
 use papote_core::choice::ApprovalMode;
 use papote_core::engine::LevelEntry;
-use papote_core::ids::WorkspaceSlug;
-use papote_core::permission_items::{ApprovalLevel, LevelOverride, SizeRow};
+use papote_core::permission_items::{ApprovalLevel, Item, SizeRow};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-/// `settings.levels`, `settings.riskSizes` and `settings.resetRiskSizes` params: none.
+/// `settings.riskSizes` and `settings.resetRiskSizes` params: none.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct SettingsNoParams {}
 
-/// `settings.level` and `settings.tryLevel`'s level, as a workspace sees it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export)]
-pub struct SettingsLevelParams {
-    /// The level's id.
-    pub level: ApprovalMode,
-    /// The workspace whose changes are applied; absent: the level as the person has it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub workspace: Option<WorkspaceSlug>,
-}
-
-/// `settings.resetLevel`, `settings.levelUses` and `settings.deleteLevel` params: a level
-/// of the person's, which no workspace changes.
+/// `settings.levels` and `settings.alwaysDeny` params: whose.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
-pub struct SettingsLevelIdParams {
+pub struct SettingsScopeParams {
+    /// A workspace's levels, or the template's.
+    pub scope: LevelScope,
+}
+
+/// `settings.level`, `settings.resetLevel`, `settings.levelUses` and `settings.deleteLevel`
+/// params: one level of a scope.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SettingsLevelParams {
+    /// A workspace's levels, or the template's.
+    pub scope: LevelScope,
     /// The level's id.
     pub level: ApprovalMode,
 }
@@ -63,6 +67,8 @@ pub struct SettingsLevelIdParams {
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct SettingsSaveLevelParams {
+    /// A workspace's levels, or the template's.
+    pub scope: LevelScope,
     /// A built-in level edited, or one of the person's own.
     pub level: ApprovalLevel,
 }
@@ -81,50 +87,41 @@ pub struct SettingsSaveRiskSizesParams {
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct SettingsNewLevelParams {
-    /// The level the new one is a copy of.
+    /// A workspace's levels, or the template's: where the copy is made.
+    pub scope: LevelScope,
+    /// The level of the scope the new one is a copy of.
     pub copy: ApprovalMode,
     /// Its name.
     pub name: String,
 }
 
-/// `settings.saveLevelOverride` params: what a workspace adds to a level and changes in it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-#[ts(export)]
-pub struct SettingsSaveLevelOverrideParams {
-    /// The workspace.
-    pub workspace: WorkspaceSlug,
-    /// Its change, saved whole.
-    pub change: LevelOverride,
-}
-
-/// `settings.revertLevelOverride` params.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-#[ts(export)]
-pub struct SettingsRevertLevelOverrideParams {
-    /// The workspace.
-    pub workspace: WorkspaceSlug,
-    /// The level whose change in it is dropped.
-    pub level: ApprovalMode,
-}
-
 /// `settings.tryLevel` params (**Try it**).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct SettingsTryLevelParams {
+    /// A workspace's levels, or the template's: its Always deny list answers too.
+    pub scope: LevelScope,
     /// The level's id.
     pub level: ApprovalMode,
     /// The act to answer: `program:bash`, a value.
     pub act: String,
-    /// The workspace whose changes are applied; absent: the level as the person has it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub workspace: Option<WorkspaceSlug>,
 }
 
-/// `settings.levels` result: every level, Papote's four first.
+/// `settings.saveAlwaysDeny` params: the whole list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SettingsSaveAlwaysDenyParams {
+    /// A workspace's list, or the template's.
+    pub scope: LevelScope,
+    /// The items (`program:docker`, `network:https://*.example.com`), in order; one that is
+    /// no item is `-32602`, more than 200 too.
+    #[ts(as = "Vec<String>")]
+    pub items: Vec<Item>,
+}
+
+/// `settings.levels` result: every level of the scope, Papote's four first.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct SettingsLevelsResult {
@@ -141,20 +138,13 @@ pub struct SettingsLevelResult {
     pub level: LevelEntry,
 }
 
-/// `settings.saveLevelOverride` result: the change as saved.
+/// `settings.alwaysDeny` and `settings.saveAlwaysDeny` result: the list as kept.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
-pub struct SettingsSaveLevelOverrideResult {
-    /// The workspace's change.
-    pub change: LevelOverride,
-}
-
-/// `settings.revertLevelOverride` result.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[ts(export)]
-pub struct SettingsRevertLevelOverrideResult {
-    /// Whether there was a change to drop.
-    pub reverted: bool,
+pub struct SettingsAlwaysDenyResult {
+    /// The items, in order; `matched.index` of an `always-deny` row points here.
+    #[ts(as = "Vec<String>")]
+    pub items: Vec<Item>,
 }
 
 impl App {
@@ -172,9 +162,9 @@ impl App {
             "settings.resetLevel" => self.level_reset(params).await,
             "settings.levelUses" => self.level_uses(params).await,
             "settings.deleteLevel" => self.level_delete(params).await,
-            "settings.saveLevelOverride" => self.level_override_save(params).await,
-            "settings.revertLevelOverride" => self.level_override_revert(params).await,
             "settings.tryLevel" => self.level_try(params).await,
+            "settings.alwaysDeny" => self.always_deny(params).await,
+            "settings.saveAlwaysDeny" => self.always_deny_save(params).await,
             "settings.riskSizes" => self.risk_sizes(params).await,
             "settings.saveRiskSizes" => self.risk_sizes_save(params).await,
             "settings.resetRiskSizes" => self.risk_sizes_reset(params).await,
@@ -198,69 +188,59 @@ impl App {
     }
 
     async fn levels_list(&self, params: Value) -> Result<Value, RpcError> {
-        let SettingsNoParams {} = parse_params(params)?;
-        let levels = self.engine.levels().await?;
+        let p: SettingsScopeParams = parse_params(params)?;
+        let levels = self.engine.levels(&p.scope).await?;
         to_json(SettingsLevelsResult { levels })
     }
 
     async fn level_view(&self, params: Value) -> Result<Value, RpcError> {
         let p: SettingsLevelParams = parse_params(params)?;
-        to_json(self.engine.level_in(p.workspace.as_ref(), &p.level).await?)
+        to_json(self.engine.level_in(&p.scope, &p.level).await?)
     }
 
     async fn level_save(&self, params: Value) -> Result<Value, RpcError> {
         let p: SettingsSaveLevelParams = parse_params(params)?;
-        let level = self.engine.save_level(p.level).await?;
+        let level = self.engine.save_level(&p.scope, p.level).await?;
         to_json(SettingsLevelResult { level })
     }
 
     async fn level_new(&self, params: Value) -> Result<Value, RpcError> {
         let p: SettingsNewLevelParams = parse_params(params)?;
-        let level = self.engine.new_level(&p.copy, &p.name).await?;
+        let level = self.engine.new_level(&p.scope, &p.copy, &p.name).await?;
         to_json(SettingsLevelResult { level })
     }
 
     async fn level_reset(&self, params: Value) -> Result<Value, RpcError> {
-        let p: SettingsLevelIdParams = parse_params(params)?;
-        let level = self.engine.reset_level(&p.level).await?;
+        let p: SettingsLevelParams = parse_params(params)?;
+        let level = self.engine.reset_level(&p.scope, &p.level).await?;
         to_json(SettingsLevelResult { level })
     }
 
     async fn level_uses(&self, params: Value) -> Result<Value, RpcError> {
-        let p: SettingsLevelIdParams = parse_params(params)?;
-        to_json(self.engine.level_uses(&p.level).await?)
+        let p: SettingsLevelParams = parse_params(params)?;
+        to_json(self.engine.level_uses(&p.scope, &p.level).await?)
     }
 
     async fn level_delete(&self, params: Value) -> Result<Value, RpcError> {
-        let p: SettingsLevelIdParams = parse_params(params)?;
-        to_json(self.engine.delete_level(&p.level).await?)
-    }
-
-    async fn level_override_save(&self, params: Value) -> Result<Value, RpcError> {
-        let p: SettingsSaveLevelOverrideParams = parse_params(params)?;
-        let change = self
-            .engine
-            .save_level_override(&p.workspace, p.change)
-            .await?;
-        to_json(SettingsSaveLevelOverrideResult { change })
-    }
-
-    async fn level_override_revert(&self, params: Value) -> Result<Value, RpcError> {
-        let p: SettingsRevertLevelOverrideParams = parse_params(params)?;
-        let reverted = self
-            .engine
-            .delete_level_override(&p.workspace, &p.level)
-            .await?;
-        to_json(SettingsRevertLevelOverrideResult { reverted })
+        let p: SettingsLevelParams = parse_params(params)?;
+        to_json(self.engine.delete_level(&p.scope, &p.level).await?)
     }
 
     async fn level_try(&self, params: Value) -> Result<Value, RpcError> {
         let p: SettingsTryLevelParams = parse_params(params)?;
-        to_json(
-            self.engine
-                .try_level(p.workspace.as_ref(), &p.level, &p.act)
-                .await?,
-        )
+        to_json(self.engine.try_level(&p.scope, &p.level, &p.act).await?)
+    }
+
+    async fn always_deny(&self, params: Value) -> Result<Value, RpcError> {
+        let p: SettingsScopeParams = parse_params(params)?;
+        let items = self.engine.always_deny(&p.scope).await?;
+        to_json(SettingsAlwaysDenyResult { items })
+    }
+
+    async fn always_deny_save(&self, params: Value) -> Result<Value, RpcError> {
+        let p: SettingsSaveAlwaysDenyParams = parse_params(params)?;
+        let items = self.engine.save_always_deny(&p.scope, p.items).await?;
+        to_json(SettingsAlwaysDenyResult { items })
     }
 }
 
@@ -270,10 +250,18 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn a_field_a_method_does_not_read_is_refused() {
-        let level_only =
-            parse_params::<SettingsLevelIdParams>(json!({ "level": "mine", "workspace": "dev" }));
-        assert!(level_only.is_err(), "workspace was ignored");
+    fn a_field_a_method_does_not_read_is_refused_and_the_scope_is_named() {
+        let old =
+            parse_params::<SettingsLevelParams>(json!({ "level": "mine", "workspace": "dev" }));
+        assert!(old.is_err(), "the old `workspace` field is not read");
+        let none = parse_params::<SettingsLevelParams>(json!({ "level": "mine" }));
+        assert!(none.is_err(), "a scope is always named");
+        let here = json!({ "scope": { "workspace": "dev" }, "level": "mine" });
+        assert!(parse_params::<SettingsLevelParams>(here).is_ok());
+        let template = json!({ "scope": "template" });
+        assert!(parse_params::<SettingsScopeParams>(template).is_ok());
+        let bad = json!({ "scope": "template", "items": ["nope"] });
+        assert!(parse_params::<SettingsSaveAlwaysDenyParams>(bad).is_err());
         assert!(parse_params::<SettingsNoParams>(json!({ "all": true })).is_err());
         assert!(parse_params::<SettingsNoParams>(Value::Null).is_ok());
     }

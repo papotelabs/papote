@@ -1,14 +1,14 @@
-//! The engine reading approval levels: a custom level's rules and size conditions, a workspace's
-//! overrides, an id nothing has any more, and the locked rows. The four built-in levels keep
-//! the behaviour the other gate tests pin down.
+//! The engine reading approval levels: a custom level's rules and size conditions, each
+//! workspace's own levels and Always deny list, the template, an id nothing has any more, and
+//! the locked rows. The four built-in levels keep the behaviour the other gate tests pin down.
 
 use super::command::{Cmd, cmd_world};
 use super::confirm_notify::result_of;
-use crate::approval_levels::{LevelStore, MemoryLevels};
+use crate::approval_levels::{LevelScope, LevelStore, MemoryLevels};
 use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::fakes::block_on;
 use crate::permission_items::{
-    ApprovalLevel, Item, LevelOverride, Rule, SizeCondition, State, StateOverride, locked_rules,
+    ApprovalLevel, Item, Preset, Rule, SizeCondition, State, locked_rules,
 };
 use crate::plugin::added::Found;
 use crate::plugin::manifest::parse;
@@ -56,7 +56,7 @@ fn on_level(c: &mut Cmd, store: &Arc<MemoryLevels>, id: &str) {
 fn a_custom_levels_rules_judge_the_programs_and_tools_an_agent_uses() {
     let mut c = cmd_world();
     let store = Arc::new(MemoryLevels::default());
-    block_on(store.save_level(&tight())).unwrap();
+    block_on(store.save_level(&c.w.scope(), &tight())).unwrap();
     on_level(&mut c, &store, "tight");
     c.grant(&["cargo", "docker"], &[]);
 
@@ -85,7 +85,7 @@ fn a_denied_plugin_tool_is_refused_before_it_runs() {
         refused: Default::default(),
     });
     let store = Arc::new(MemoryLevels::default());
-    block_on(store.save_level(&tight())).unwrap();
+    block_on(store.save_level(&w.scope(), &tight())).unwrap();
     let mut w = w;
     w.engine = w.restarted().with_levels(store);
     let patch = ChoicePatch {
@@ -106,10 +106,10 @@ fn a_denied_plugin_tool_is_refused_before_it_runs() {
 fn a_level_that_is_gone_is_the_default_level() {
     let mut c = cmd_world();
     let store = Arc::new(MemoryLevels::default());
-    block_on(store.save_level(&tight())).unwrap();
+    block_on(store.save_level(&c.w.scope(), &tight())).unwrap();
     on_level(&mut c, &store, "tight");
     // Deleted behind the conversation's back (another window): it reads as the default.
-    assert!(block_on(store.delete_level("tight")).unwrap());
+    assert!(block_on(store.delete_level(&c.w.scope(), "tight")).unwrap());
     c.grant(&["docker"], &[]);
     c.call("t1", json!({ "argv": ["docker", "ps"] }));
     c.w.provider.push_text("Done.");
@@ -120,39 +120,27 @@ fn a_level_that_is_gone_is_the_default_level() {
 }
 
 #[test]
-fn a_workspaces_override_adds_rows_and_changes_states_for_that_workspace_only() {
+fn the_workspaces_always_deny_refuses_a_program_its_level_allows_with_no_card() {
     let mut c = cmd_world();
     let store = Arc::new(MemoryLevels::default());
-    block_on(store.save_level(&tight())).unwrap();
-    block_on(store.save_override(
-        &c.w.slug,
-        &LevelOverride {
-            level: "tight".into(),
-            // Here docker asks (a row added) and cargo is refused (a row's state changed).
-            added: vec![rule("program:docker", SizeCondition::Any, State::Ask)],
-            states: vec![StateOverride {
-                item: Item::parse("program:cargo").unwrap(),
-                size: SizeCondition::Any,
-                state: State::Deny,
-            }],
-            everything_else: None,
-        },
-    ))
-    .unwrap();
+    block_on(store.save_level(&c.w.scope(), &tight())).unwrap();
+    let denied = [Item::parse("program:cargo").unwrap()];
+    block_on(store.save_always_deny(&c.w.scope(), &denied)).unwrap();
+    // The template's list is another's: it does not reach this workspace.
+    let docker = [Item::parse("program:docker").unwrap()];
+    block_on(store.save_always_deny(&LevelScope::Template, &docker)).unwrap();
     on_level(&mut c, &store, "tight");
-    c.grant(&["cargo", "docker"], &[]);
+    c.grant(&["cargo", "git"], &[]);
     c.call("t1", json!({ "argv": ["cargo", "test"] }));
-    c.call("t2", json!({ "argv": ["docker", "ps"] }));
+    c.call("t2", json!({ "argv": ["git", "status"] }));
     c.w.provider.push_text("Done.");
-    let run = c.w.send("Run both.");
+    c.w.send("Run both.");
     let cargo = result_of(&c.w, "t1");
-    assert!(cargo.1 && cargo.0.contains("approval level"), "{cargo:?}");
-    // The turn waits on docker's card.
-    assert_eq!(c.cards_of("confirmation").len(), 1);
-    assert_eq!(
-        c.w.turn(&run).status,
-        crate::conversation::TurnStatus::Waiting
-    );
+    assert!(cargo.1, "{cargo:?}");
+    assert!(cargo.0.contains("Always deny"), "{cargo:?}");
+    assert!(cargo.0.contains("program:cargo"), "{cargo:?}");
+    assert!(!result_of(&c.w, "t2").1, "git goes");
+    assert!(c.cards_of("confirmation").is_empty(), "nothing asked");
 }
 
 fn world_with_levels() -> (super::World, Arc<MemoryLevels>) {
@@ -163,9 +151,10 @@ fn world_with_levels() -> (super::World, Arc<MemoryLevels>) {
 }
 
 #[test]
-fn the_person_keeps_levels_edits_a_built_in_one_and_resets_it() {
+fn a_workspace_keeps_its_levels_edits_a_built_in_one_and_resets_it_to_papotes() {
     let (w, store) = world_with_levels();
-    let all = block_on(w.engine.levels()).unwrap();
+    let here = w.scope();
+    let all = block_on(w.engine.levels(&here)).unwrap();
     assert_eq!(all.len(), 4);
     // Each says whether it is one of Papote's four, and the locked rows above its rules.
     assert!(all.iter().all(|l| l.built_in && l.locked == locked_rules()));
@@ -178,7 +167,11 @@ fn the_person_keeps_levels_edits_a_built_in_one_and_resets_it() {
         "the level's own fields stay at the top"
     );
     // A copy of a level under a new name gets an id of its own.
-    let mine = block_on(w.engine.new_level(&ApprovalMode::AskEvery, "My level")).unwrap();
+    let mine = block_on(
+        w.engine
+            .new_level(&here, &ApprovalMode::AskEvery, "My level"),
+    )
+    .unwrap();
     assert!(!mine.built_in);
     let mine = mine.level;
     assert_eq!(
@@ -186,41 +179,74 @@ fn the_person_keeps_levels_edits_a_built_in_one_and_resets_it() {
         ("my-level", "My level")
     );
     assert_eq!(mine.everything_else, State::Ask);
-    let again = block_on(w.engine.new_level(&ApprovalMode::AskEvery, "My level")).unwrap();
+    let again = block_on(
+        w.engine
+            .new_level(&here, &ApprovalMode::AskEvery, "My level"),
+    )
+    .unwrap();
     assert_eq!(again.level.id, "my-level-2");
-    assert_eq!(block_on(w.engine.levels()).unwrap().len(), 6);
-    // Editing a built-in level keeps its id; resetting goes back to Papote's.
-    let mut never = ApprovalLevel::preset(crate::permission_items::Preset::NeverAsk);
+    assert_eq!(block_on(w.engine.levels(&here)).unwrap().len(), 6);
+    assert_eq!(
+        block_on(w.engine.levels(&LevelScope::Template))
+            .unwrap()
+            .len(),
+        4,
+        "the template has none of the workspace's own"
+    );
+    // Editing a built-in level keeps its id; resetting writes Papote's own rows back.
+    let mut never = ApprovalLevel::preset(Preset::NeverAsk);
     never.everything_else = State::Ask;
-    block_on(w.engine.save_level(never)).unwrap();
-    let viewed = block_on(w.engine.level_in(None, &ApprovalMode::Never)).unwrap();
+    block_on(w.engine.save_level(&here, never)).unwrap();
+    let viewed = block_on(w.engine.level_in(&here, &ApprovalMode::Never)).unwrap();
     assert_eq!(viewed.level.level.everything_else, State::Ask);
     assert!(viewed.level.built_in);
-    let back = block_on(w.engine.reset_level(&ApprovalMode::Never)).unwrap();
+    let back = block_on(w.engine.reset_level(&here, &ApprovalMode::Never)).unwrap();
     assert_eq!(back.level.everything_else, State::Allow);
+    let kept = block_on(store.levels(&here)).unwrap();
     assert_eq!(
-        block_on(store.levels()).unwrap().len(),
-        2,
-        "only the person's own"
+        kept.iter().find(|l| l.id == "never"),
+        Some(&ApprovalLevel::preset(Preset::NeverAsk)),
+        "a workspace keeps Papote's rows as its own"
     );
     assert!(
         block_on(
             w.engine
-                .reset_level(&ApprovalMode::new("my-level").unwrap())
+                .reset_level(&here, &ApprovalMode::new("my-level").unwrap())
         )
         .is_err()
     );
     // What breaks a rule of the shape is refused.
     let mut bad = mine.clone();
     bad.name = "  ".into();
-    assert!(block_on(w.engine.save_level(bad)).is_err());
+    assert!(block_on(w.engine.save_level(&here, bad)).is_err());
     let mut bad = mine;
     bad.rules = vec![rule("program:*", SizeCondition::Any, State::Ask); 201];
-    assert!(block_on(w.engine.save_level(bad)).is_err());
+    assert!(block_on(w.engine.save_level(&here, bad)).is_err());
+    // A workspace that is none is refused.
+    let nowhere = LevelScope::Workspace(crate::ids::WorkspaceSlug::parse("nowhere").unwrap());
+    assert!(block_on(w.engine.levels(&nowhere)).is_err());
 }
 
 #[test]
-fn a_conversation_may_only_choose_a_level_that_exists() {
+fn a_reset_in_the_template_forgets_its_edit() {
+    let (w, store) = world_with_levels();
+    let mut never = ApprovalLevel::preset(Preset::NeverAsk);
+    never.everything_else = State::Ask;
+    block_on(w.engine.save_level(&LevelScope::Template, never)).unwrap();
+    block_on(
+        w.engine
+            .reset_level(&LevelScope::Template, &ApprovalMode::Never),
+    )
+    .unwrap();
+    assert!(
+        block_on(store.levels(&LevelScope::Template))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_conversation_may_only_choose_a_level_its_workspace_has() {
     let (w, _) = world_with_levels();
     let ghost = ChoicePatch {
         approval_mode: Some(ApprovalMode::new("ghost").unwrap()),
@@ -230,13 +256,18 @@ fn a_conversation_may_only_choose_a_level_that_exists() {
         block_on(w.engine.choose(&w.conv, &ghost)),
         Err(crate::engine::EngineError::NotFound { .. })
     ));
-    let mine = block_on(w.engine.new_level(&ApprovalMode::Never, "Mine"))
-        .unwrap()
-        .level;
+    // The template's own level is no level of this workspace.
+    block_on(
+        w.engine
+            .new_level(&LevelScope::Template, &ApprovalMode::Never, "Mine"),
+    )
+    .unwrap();
     let patch = ChoicePatch {
-        approval_mode: Some(ApprovalMode::new(&mine.id).unwrap()),
+        approval_mode: Some(ApprovalMode::new("mine").unwrap()),
         ..Default::default()
     };
+    assert!(block_on(w.engine.choose(&w.conv, &patch)).is_err());
+    block_on(w.engine.new_level(&w.scope(), &ApprovalMode::Never, "Mine")).unwrap();
     assert_eq!(
         block_on(w.engine.choose(&w.conv, &patch))
             .unwrap()
@@ -249,7 +280,8 @@ fn a_conversation_may_only_choose_a_level_that_exists() {
 #[test]
 fn deleting_a_level_moves_what_names_it_to_the_default_and_counts_it() {
     let (w, store) = world_with_levels();
-    let mine = block_on(w.engine.new_level(&ApprovalMode::Never, "Mine"))
+    let here = w.scope();
+    let mine = block_on(w.engine.new_level(&here, &ApprovalMode::Never, "Mine"))
         .unwrap()
         .level;
     let id = ApprovalMode::new(&mine.id).unwrap();
@@ -263,14 +295,14 @@ fn deleting_a_level_moves_what_names_it_to_the_default_and_counts_it() {
         ..Default::default()
     };
     block_on(w.engine.set_general_agent_default(&w.slug, Some(general))).unwrap();
-    let uses = block_on(w.engine.level_uses(&id)).unwrap();
+    let uses = block_on(w.engine.level_uses(&here, &id)).unwrap();
     assert_eq!((uses.conversations, uses.defaults), (1, 1));
     assert!(
-        block_on(w.engine.delete_level(&ApprovalMode::Never)).is_err(),
+        block_on(w.engine.delete_level(&here, &ApprovalMode::Never)).is_err(),
         "built in"
     );
 
-    let moved = block_on(w.engine.delete_level(&id)).unwrap();
+    let moved = block_on(w.engine.delete_level(&here, &id)).unwrap();
     assert_eq!(moved, uses);
     assert_eq!(w.conversation().approval_mode, ApprovalMode::ImportantOnly);
     let general = block_on(w.engine.general_agent_default(&w.slug)).unwrap();
@@ -278,18 +310,22 @@ fn deleting_a_level_moves_what_names_it_to_the_default_and_counts_it() {
         general.default.approval_mode,
         Some(ApprovalMode::ImportantOnly)
     );
-    assert!(block_on(store.levels()).unwrap().is_empty());
-    assert!(block_on(w.engine.delete_level(&id)).is_err(), "gone");
+    assert!(block_on(store.levels(&here)).unwrap().is_empty());
+    assert!(block_on(w.engine.delete_level(&here, &id)).is_err(), "gone");
 }
 
 #[test]
-fn deleting_a_level_moves_stale_defaults_and_home_conversations_too() {
+fn deleting_a_level_moves_stale_defaults_and_the_template_moves_home_conversations() {
     use crate::store::Store;
     let (w, _) = world_with_levels();
-    let mine = block_on(w.engine.new_level(&ApprovalMode::Never, "Mine"))
-        .unwrap()
-        .level;
-    let id = ApprovalMode::new(&mine.id).unwrap();
+    let here = w.scope();
+    let id = ApprovalMode::new("mine").unwrap();
+    block_on(w.engine.new_level(&here, &ApprovalMode::Never, "Mine")).unwrap();
+    block_on(
+        w.engine
+            .new_level(&LevelScope::Template, &ApprovalMode::Never, "Mine"),
+    )
+    .unwrap();
     let on_mine = crate::agent_default::AgentDefault {
         approval_mode: Some(id.clone()),
         provider: Some("gone".into()),
@@ -312,9 +348,9 @@ fn deleting_a_level_moves_stale_defaults_and_home_conversations_too() {
     let home = block_on(w.engine.create_conversation(None, &patch)).unwrap();
     block_on(w.engine.choose(&w.conv, &patch)).unwrap();
 
-    let uses = block_on(w.engine.level_uses(&id)).unwrap();
-    assert_eq!((uses.conversations, uses.defaults), (2, 3));
-    assert_eq!(block_on(w.engine.delete_level(&id)).unwrap(), uses);
+    let uses = block_on(w.engine.level_uses(&here, &id)).unwrap();
+    assert_eq!((uses.conversations, uses.defaults), (1, 3));
+    assert_eq!(block_on(w.engine.delete_level(&here, &id)).unwrap(), uses);
     let defaults = block_on(w.store.agent_defaults(&w.slug)).unwrap();
     for agent in ["removed.agent", "papote.teacher"] {
         let d = &defaults[agent];
@@ -325,63 +361,23 @@ fn deleting_a_level_moves_stale_defaults_and_home_conversations_too() {
         .unwrap()
         .unwrap();
     assert_eq!(general.approval_mode, Some(ApprovalMode::ImportantOnly));
+    assert_eq!(w.conversation().approval_mode, ApprovalMode::ImportantOnly);
+    // The Home conversation reads the template: still on its level there.
+    let kept = block_on(w.store.conversation(&home.id)).unwrap().unwrap();
+    assert_eq!(kept.approval_mode, id);
+
+    let template = LevelScope::Template;
+    let uses = block_on(w.engine.level_uses(&template, &id)).unwrap();
+    assert_eq!((uses.conversations, uses.defaults), (1, 0));
+    block_on(w.engine.delete_level(&template, &id)).unwrap();
     let home = block_on(w.store.conversation(&home.id)).unwrap().unwrap();
     assert_eq!(home.approval_mode, ApprovalMode::ImportantOnly);
-    assert_eq!(w.conversation().approval_mode, ApprovalMode::ImportantOnly);
-}
-
-#[test]
-fn a_workspaces_changes_are_saved_reverted_and_seen_in_its_view_only() {
-    let (w, _) = world_with_levels();
-    let change = LevelOverride {
-        level: "never".into(),
-        added: vec![rule("program:docker", SizeCondition::Any, State::Ask)],
-        ..Default::default()
-    };
-    block_on(w.engine.save_level_override(&w.slug, change)).unwrap();
-    let here = block_on(w.engine.level_in(Some(&w.slug), &ApprovalMode::Never)).unwrap();
-    assert_eq!(here.level.level.rules[0].item.to_string(), "program:docker");
-    let global = block_on(w.engine.level_in(None, &ApprovalMode::Never)).unwrap();
-    assert_ne!(global.level.level.rules.len(), here.level.level.rules.len());
-    let verdict = block_on(w.engine.try_level(
-        Some(&w.slug),
-        &ApprovalMode::Never,
-        "program:docker",
-    ))
-    .unwrap();
-    assert_eq!(verdict.state, State::Ask);
-    let verdict = block_on(
-        w.engine
-            .try_level(None, &ApprovalMode::Never, "program:docker"),
-    )
-    .unwrap();
-    assert_eq!(verdict.state, State::Allow);
-    assert!(block_on(w.engine.try_level(None, &ApprovalMode::Never, "program:*")).is_err());
-    assert!(
-        block_on(
-            w.engine
-                .delete_level_override(&w.slug, &ApprovalMode::Never)
-        )
-        .unwrap()
-    );
-    assert!(
-        !block_on(
-            w.engine
-                .delete_level_override(&w.slug, &ApprovalMode::Never)
-        )
-        .unwrap()
-    );
-    let ghost = LevelOverride {
-        level: "ghost".into(),
-        ..Default::default()
-    };
-    assert!(block_on(w.engine.save_level_override(&w.slug, ghost)).is_err());
 }
 
 #[test]
 fn the_view_names_the_rules_that_can_never_match() {
     let (w, _) = world_with_levels();
-    let mut level = ApprovalLevel::preset(crate::permission_items::Preset::OnlyMostImportant);
+    let mut level = ApprovalLevel::preset(Preset::OnlyMostImportant);
     level.id = "hidden".into();
     level
         .rules
@@ -389,10 +385,10 @@ fn the_view_names_the_rules_that_can_never_match() {
     level
         .rules
         .insert(1, rule("program:cargo", SizeCondition::Any, State::Allow));
-    block_on(w.engine.save_level(level)).unwrap();
+    block_on(w.engine.save_level(&LevelScope::Template, level)).unwrap();
     let view = block_on(
         w.engine
-            .level_in(None, &ApprovalMode::new("hidden").unwrap()),
+            .level_in(&LevelScope::Template, &ApprovalMode::new("hidden").unwrap()),
     )
     .unwrap();
     assert_eq!(view.never_used.len(), 1);
@@ -404,7 +400,7 @@ fn an_edited_risk_sizes_table_changes_what_a_size_condition_asks() {
     let (w, _) = world_with_levels();
     let ask_large = ApprovalMode::new("ask-large").unwrap();
     let state = |act: &str| {
-        block_on(w.engine.try_level(None, &ask_large, act))
+        block_on(w.engine.try_level(&w.scope(), &ask_large, act))
             .unwrap()
             .state
     };
@@ -445,49 +441,18 @@ fn an_edited_risk_sizes_table_changes_what_a_size_condition_asks() {
 #[test]
 fn a_level_is_looked_up_by_the_conversations_id_whatever_the_stores_order() {
     let store = MemoryLevels::default();
-    block_on(store.save_level(&tight())).unwrap();
-    let mut edited = ApprovalLevel::preset(crate::permission_items::Preset::NeverAsk);
+    let scope = LevelScope::Template;
+    block_on(store.save_level(&scope, &tight())).unwrap();
+    let mut edited = ApprovalLevel::preset(Preset::NeverAsk);
     edited.everything_else = State::Deny;
-    block_on(store.save_level(&edited)).unwrap();
-    let stored = block_on(store.levels()).unwrap();
-    let never = crate::approval_levels::resolve(&ApprovalMode::Never, &stored, None);
+    block_on(store.save_level(&scope, &edited)).unwrap();
+    let stored = block_on(store.levels(&scope)).unwrap();
+    let never = crate::approval_levels::resolve(&ApprovalMode::Never, &stored);
     assert_eq!(
         never.everything_else,
         State::Deny,
         "an edited built-in level"
     );
-    let tight =
-        crate::approval_levels::resolve(&ApprovalMode::new("tight").unwrap(), &stored, None);
+    let tight = crate::approval_levels::resolve(&ApprovalMode::new("tight").unwrap(), &stored);
     assert_eq!(tight.name, "Tight");
-}
-
-#[test]
-fn a_reset_keeps_the_workspaces_overrides_and_a_deleted_level_drops_them() {
-    let (w, store) = world_with_levels();
-    let added = |level: &str| LevelOverride {
-        level: level.into(),
-        added: vec![rule("program:docker", SizeCondition::Any, State::Ask)],
-        ..Default::default()
-    };
-    let mut never = ApprovalLevel::preset(crate::permission_items::Preset::NeverAsk);
-    never.everything_else = State::Ask;
-    block_on(w.engine.save_level(never)).unwrap();
-    block_on(w.engine.save_level_override(&w.slug, added("never"))).unwrap();
-    block_on(w.engine.reset_level(&ApprovalMode::Never)).unwrap();
-    assert_eq!(
-        block_on(store.overrides(&w.slug)).unwrap(),
-        [added("never")]
-    );
-
-    let mine = block_on(w.engine.new_level(&ApprovalMode::Never, "Mine")).unwrap();
-    block_on(w.engine.save_level_override(&w.slug, added(&mine.level.id))).unwrap();
-    block_on(
-        w.engine
-            .delete_level(&ApprovalMode::new(&mine.level.id).unwrap()),
-    )
-    .unwrap();
-    assert_eq!(
-        block_on(store.overrides(&w.slug)).unwrap(),
-        [added("never")]
-    );
 }

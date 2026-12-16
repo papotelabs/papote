@@ -168,15 +168,15 @@ fn a_row_of_the_table_overrides_the_size_a_manifest_declares() {
     let push = Act::parse_for("tool:git.push", UNIX).unwrap();
     let ps = Act::parse_for("tool:docker.ps", UNIX).unwrap();
     assert_eq!(
-        important.decide_declared(&push, &s, Size::Small).state,
+        important.decide_declared(&push, &[], &s, Size::Small).state,
         State::Ask
     );
     assert_eq!(
-        important.decide_declared(&ps, &s, Size::Small).state,
+        important.decide_declared(&ps, &[], &s, Size::Small).state,
         State::Allow
     );
     assert_eq!(
-        important.decide_declared(&ps, &s, Size::Large).state,
+        important.decide_declared(&ps, &[], &s, Size::Large).state,
         State::Ask
     );
 }
@@ -187,7 +187,7 @@ fn verdict(level: &ApprovalLevel, text: &str) -> Verdict {
     let mut sizes = RiskSizes::shipped();
     sizes.set(Item::parse("tool:git.push").unwrap(), Size::Large);
     sizes.set(Item::parse("tool:git.commit").unwrap(), Size::Medium);
-    level.decide(&Act::parse(text).unwrap(), &sizes)
+    level.decide(&Act::parse(text).unwrap(), &[], &sizes)
 }
 
 fn state(level: &ApprovalLevel, text: &str) -> State {
@@ -338,7 +338,7 @@ fn never_used_finds_rules_a_rule_above_covers() {
         State::Allow,
     );
     let found: Vec<(usize, Matched)> = l
-        .never_used(&sizes)
+        .never_used(&[], &sizes)
         .into_iter()
         .map(|n| (n.rule, n.covered_by))
         .collect();
@@ -366,7 +366,7 @@ fn a_rule_on_a_value_below_a_sized_rule_is_reached_by_its_own_size() {
         ],
         State::Deny,
     );
-    assert!(l.never_used(&sizes).is_empty());
+    assert!(l.never_used(&[], &sizes).is_empty());
     // bash is large: the rule above answers first.
     let l = level(
         vec![
@@ -375,7 +375,7 @@ fn a_rule_on_a_value_below_a_sized_rule_is_reached_by_its_own_size() {
         ],
         State::Deny,
     );
-    assert_eq!(l.never_used(&sizes).len(), 1);
+    assert_eq!(l.never_used(&[], &sizes).len(), 1);
 }
 
 #[test]
@@ -459,7 +459,7 @@ fn the_four_presets_are_the_pages_table() {
         assert_eq!(level.id, p.id());
         assert_eq!(Preset::from_id(p.id()), Some(p));
         assert!(
-            level.never_used(&RiskSizes::shipped()).is_empty(),
+            level.never_used(&[], &RiskSizes::shipped()).is_empty(),
             "{}",
             p.name()
         );

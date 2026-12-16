@@ -8,6 +8,7 @@ use crate::command::grant::{CoreGrantChange, CoreGrantView};
 use crate::command::output::{OutputId, SavedOutput};
 use crate::ids::{ConversationId, RunId, WorkspaceSlug};
 use crate::not_found::NotFoundReason;
+use crate::permission_items::{Act, Item, Kind};
 use crate::plugin::permissions_view::{self, PermissionsView};
 use crate::plugin::refused::Addition;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,36 @@ pub(super) struct CoreLent {
     pub programs: Vec<(String, Option<PathBuf>)>,
     /// Network entries.
     pub hosts: Vec<String>,
+}
+
+/// The hosts a command's proxy credential allows (the grant's, then those `lent` adds) and the
+/// items it refuses: the grant's Blocked ones and the workspace's `always_deny` `network`
+/// items, so a `*.` entry refuses the hosts they name. Always deny wins over a grant or a
+/// loan: a host it covers is left out of the allowed ones.
+pub(super) fn network_reach(
+    grant: &crate::command::grant::CoreGrant,
+    lent: &CoreLent,
+    always_deny: &[Item],
+) -> (Vec<String>, Vec<Item>) {
+    let mut network = grant.network.clone();
+    network.extend(
+        lent.hosts
+            .iter()
+            .filter(|h| !grant.network.contains(h))
+            .cloned(),
+    );
+    let denied = |entry: &String| {
+        Act::parse(&format!("network:{entry}"))
+            .is_ok_and(|act| always_deny.iter().any(|d| d.covers(act.item())))
+    };
+    network.retain(|entry| !denied(entry));
+    let mut blocked = grant.blocked.clone();
+    for item in always_deny {
+        if item.kind() == Kind::Network && !blocked.contains(item) {
+            blocked.push(item.clone());
+        }
+    }
+    (network, blocked)
 }
 
 /// Lines of a saved output, for the panel (`conversation.output`).

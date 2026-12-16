@@ -127,7 +127,7 @@ impl Engine {
                 Err(e) => return ToolStep::error(e),
             }
         }
-        match tools::listing(&lists, &run.level, &run.sizes) {
+        match tools::listing(&lists, (&run.level, &run.always_deny), &run.sizes) {
             Ok(text) => ToolStep::ok(text),
             Err(e) => ToolStep::error(e),
         }
@@ -163,7 +163,7 @@ impl Engine {
             &request.item,
             &granted,
             &blocked,
-            &run.level,
+            (&run.level, &run.always_deny),
             &run.sizes,
         )
         .map_err(|e| ToolStep::error(format!("invalid params: {e}")))?;
@@ -279,7 +279,8 @@ impl Engine {
         item: &Item,
     ) -> Option<Outcome> {
         let (granted, blocked) = self.item_lists(ws, owner).await.ok()?;
-        outcome(owner, item, &granted, &blocked, &run.level, &run.sizes).ok()
+        let judged = (&run.level, run.always_deny.as_slice());
+        outcome(owner, item, &granted, &blocked, judged, &run.sizes).ok()
     }
 
     /// The items `plugin`'s manifest requests, as found now, that its grant in `ws` does not
@@ -302,9 +303,8 @@ impl Engine {
         let Ok((granted, blocked)) = self.item_lists(ws, plugin).await else {
             return Vec::new();
         };
-        gaps(
-            plugin, &requested, &granted, &blocked, &run.level, &run.sizes,
-        )
+        let judged = (&run.level, run.always_deny.as_slice());
+        gaps(plugin, &requested, &granted, &blocked, judged, &run.sizes)
     }
 
     /// [`Engine::grant_gaps`] as the lines a result ends with; `None` when the grant covers

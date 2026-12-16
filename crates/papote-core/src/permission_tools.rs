@@ -33,7 +33,8 @@ pub const LIST_PERMISSIONS_DESCRIPTION: &str = "What a plugin's code may reach i
 workspace: its Granted items with their size and where each came from, and its Blocked items \
 (refused at once); and this conversation's approval level with its rules, which says what you \
 may do without asking: the first rule that matches an act answers it (allow, ask on a card, \
-deny), the `lockedRulesFirst` rows before any of the level's, `everythingElse` last. `plugin` is \
+deny), the `lockedRulesFirst` rows first, then this workspace's `alwaysDeny` items (refused \
+with no card), then the level's, `everythingElse` last. `plugin` is \
 a plugin id, or `papote` for Papote's own permissions (the programs and hosts \
 `papote.run_trimmed` may reach); absent: every plugin added here and Papote's.";
 
@@ -285,14 +286,14 @@ pub struct OwnerLists {
 }
 
 /// The text `papote.list_permissions` answers: each owner's Granted and Blocked items, and the
-/// conversation's level with its rules.
+/// conversation's level with its rules and its workspace's Always deny list.
 ///
 /// # Errors
 /// A sentence for the model when a part cannot be written as JSON, rather than a list that
 /// silently lacks it.
 pub fn listing(
     owners: &[OwnerLists],
-    level: &ApprovalLevel,
+    (level, always_deny): (&ApprovalLevel, &[Item]),
     sizes: &RiskSizes,
 ) -> Result<String, String> {
     let unwritable = |e: serde_json::Error| format!("the permissions could not be written: {e}");
@@ -323,9 +324,11 @@ pub fn listing(
     // The two rows no level stores, since none can change them: without them a level that
     // allows `plugin.grant:*` would read as adding a large item with no card.
     let locked = serde_json::to_value(locked_rules()).map_err(unwritable)?;
+    let denied: Vec<String> = always_deny.iter().map(Item::to_string).collect();
     let all = json!({
         "permissions": owners,
         "lockedRulesFirst": locked,
+        "alwaysDeny": denied,
         "approvalLevel": level,
     });
     serde_json::to_string_pretty(&all).map_err(unwritable)

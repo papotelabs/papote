@@ -33,9 +33,9 @@ pub enum Outcome {
 }
 
 /// What asking to add `item` (a value or a glob) to `owner`'s Granted list would come to:
-/// `owner`'s lists answer first (granted already, or blocked by the person), then `level` judges
-/// the act `plugin.grant:<owner>:<item>` at the size `sizes` gives the item, as step ③ of an
-/// access does. `owner` is a plugin id or `papote`.
+/// `owner`'s lists answer first (granted already, or blocked by the person), then `level`, with
+/// its workspace's `always_deny` list, judges the act `plugin.grant:<owner>:<item>` at the size
+/// `sizes` gives the item, as step ③ of an access does. `owner` is a plugin id or `papote`.
 ///
 /// # Errors
 /// [`ItemError`] when `owner` is not an id or `item` is itself a `plugin.grant`: no such request
@@ -45,7 +45,7 @@ pub fn outcome(
     item: &Item,
     granted: &[Item],
     blocked: &[Item],
-    level: &ApprovalLevel,
+    (level, always_deny): (&ApprovalLevel, &[Item]),
     sizes: &RiskSizes,
 ) -> Result<Outcome, ItemError> {
     match standing(item, granted, blocked) {
@@ -55,7 +55,10 @@ pub fn outcome(
     }
     let wrapped = Item::grant(owner, item)?;
     Ok(
-        match level.decide_item(&wrapped, sizes.size_of(item)).state {
+        match level
+            .decide_item(&wrapped, always_deny, sizes.size_of(item))
+            .state
+        {
             State::Allow => Outcome::AtOnce,
             State::Ask => Outcome::Card,
             State::Deny => Outcome::Refused,
@@ -209,14 +212,14 @@ pub fn gaps(
     requested: &[Item],
     granted: &[Item],
     blocked: &[Item],
-    level: &ApprovalLevel,
+    judged: (&ApprovalLevel, &[Item]),
     sizes: &RiskSizes,
 ) -> Vec<Gap> {
     requested
         .iter()
         .filter(|item| !granted.contains(item))
         .filter_map(
-            |item| match outcome(owner, item, granted, blocked, level, sizes) {
+            |item| match outcome(owner, item, granted, blocked, judged, sizes) {
                 Ok(Outcome::Granted) | Err(_) => None,
                 Ok(outcome) => Some(Gap {
                     item: item.clone(),

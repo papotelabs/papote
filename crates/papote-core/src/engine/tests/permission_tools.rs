@@ -170,7 +170,7 @@ fn world_on_custom(state: State) -> World {
         state,
         once_a_turn: false,
     }];
-    block_on(store.save_level(&level)).unwrap();
+    block_on(store.save_level(&super::dev_scope(), &level)).unwrap();
     block_on(w.engine.choose(
         &w.conv,
         &ChoicePatch {
@@ -253,7 +253,7 @@ fn papotes_own_permissions_are_listed_and_a_program_is_added_to_them() {
         state: State::Allow,
         once_a_turn: false,
     }];
-    block_on(store.save_level(&level)).unwrap();
+    block_on(store.save_level(&super::dev_scope(), &level)).unwrap();
     let placeholder = c.w.restarted();
     let engine = std::mem::replace(&mut c.w.engine, placeholder);
     c.w.engine = engine.with_levels(store);

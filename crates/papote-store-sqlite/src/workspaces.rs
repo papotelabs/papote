@@ -1,5 +1,6 @@
-//! Creating and deleting a workspace (`workspace.create`, `workspace.delete`). No migration:
-//! every table keyed by workspace already names it in a `workspace` column.
+//! Creating and deleting a workspace (`workspace.create`, `workspace.delete`). Every table keyed
+//! by workspace names it in a `workspace` column. A workspace is given the template's approval
+//! levels and Always deny list in the transaction that inserts it (migration 30).
 
 use super::{SqliteStore, backend, decode, encode};
 use papote_core::conversation::{Conversation, Workspace};
@@ -10,13 +11,14 @@ use rusqlite::params;
 
 /// The tables holding rows kept for a workspace, besides `workspaces` and `conversations`;
 /// each names it in a `workspace` column. Every one goes with the workspace.
-const ROWS_OF_A_WORKSPACE: [&str; 15] = [
+const ROWS_OF_A_WORKSPACE: [&str; 16] = [
     "automation_approvals",
     "automation_runs",
     "automation_schedule",
     "plugin_view_state",
     "plugin_local_settings",
-    "level_overrides",
+    "workspace_levels",
+    "workspace_always_deny",
     "workspace_mcp_links",
     "workspace_plugins",
     "agent_defaults",
@@ -29,6 +31,8 @@ const ROWS_OF_A_WORKSPACE: [&str; 15] = [
 ];
 
 impl SqliteStore {
+    /// Inserts `workspace` unless its slug is taken, and gives it the template's levels and
+    /// Always deny list in the same transaction; whether it was inserted.
     pub(crate) async fn insert_workspace_row(
         &self,
         workspace: &Workspace,
@@ -36,13 +40,18 @@ impl SqliteStore {
         let slug = workspace.slug.to_string();
         let body = encode(workspace)?;
         self.run(move |conn| {
-            let added = conn
+            let tx = conn.transaction().map_err(backend)?;
+            let added = tx
                 .execute(
                     "INSERT INTO workspaces (slug, body) VALUES (?1, ?2) \
                      ON CONFLICT (slug) DO NOTHING",
                     params![slug, body],
                 )
                 .map_err(backend)?;
+            if added == 1 {
+                crate::levels::seed(&tx, &slug)?;
+            }
+            tx.commit().map_err(backend)?;
             Ok(added == 1)
         })
         .await

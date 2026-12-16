@@ -1,7 +1,7 @@
 //! The security settings as `papote.get_security_settings` and `papote.set_security_settings`
-//! read them ([`crate::security_settings_tool`]): the approval levels and what the workspace
-//! changes in them, the Risk sizes table, Papote's own permissions in the workspace and the
-//! names of the secrets. Never a secret's value: nothing here can hold one.
+//! read them ([`crate::security_settings_tool`]): the workspace's approval levels and Always
+//! deny list (or the template's), the Risk sizes table, Papote's own permissions in the
+//! workspace and the names of the secrets. Never a secret's value: nothing here can hold one.
 //!
 //! The engine keeps the levels, the sizes and Papote's grant itself. The secret store is the
 //! server's ([`crate::secret_store::service::SecretService`]), reached through
@@ -10,20 +10,23 @@
 //! processes hear `secret.changed`, as when the person clears it in Settings.
 
 use crate::command::grant::CoreGrant;
-use crate::permission_items::{ApprovalLevel, LevelOverride, RiskSizes, Size};
+use crate::permission_items::{ApprovalLevel, Item, RiskSizes, Size};
 use crate::plugin::manifest::Manifest;
 use crate::secret_store::SecretStoreStatus;
 use crate::secret_store::service::{PluginSecret, SecretService, SecretsSnapshot};
+use crate::security_settings_tool::LevelsTarget;
 use async_trait::async_trait;
 use std::collections::BTreeMap;
 
 /// The security settings as they stand now, for one workspace.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SecurityNow {
-    /// Every level the person has, Papote's four first, without any workspace's changes.
+    /// Whose levels and Always deny list these are: the workspace's, or the template's.
+    pub target: LevelsTarget,
+    /// Every level of the target, Papote's four first.
     pub levels: Vec<ApprovalLevel>,
-    /// What the workspace changes in each level.
-    pub overrides: Vec<LevelOverride>,
+    /// The target's Always deny list, in order.
+    pub always_deny: Vec<Item>,
     /// The Risk sizes table the person has.
     pub sizes: RiskSizes,
     /// The size each found plugin declares for a tool of its own, by dotted name

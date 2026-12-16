@@ -50,7 +50,7 @@ fn sec_world(mode: &str, own: &[ApprovalLevel]) -> Sec {
     });
     let levels = Arc::new(MemoryLevels::default());
     for level in own {
-        block_on(levels.save_level(level)).unwrap();
+        block_on(levels.save_level(&super::dev_scope(), level)).unwrap();
     }
     let commands = Arc::new(FakeCommands::default());
     let secrets = Arc::new(SecretService::new(
@@ -110,8 +110,7 @@ fn every_area() -> Value {
     json!({
         "approvalLevels": {
             "levels": [ { "id": "ask-every", "everythingElse": "allow" } ],
-            "workspaceChanges": [ { "level": "ask-every",
-                "added": [ { "item": "program:bash", "state": "deny" } ] } ] },
+            "alwaysDeny": ["program:bash"] },
         "riskSizes": { "rows": [ { "item": "program:bash", "size": "small" } ] },
         "papotePermissions": { "addPrograms": ["cargo"], "addHosts": ["https://crates.io"] },
         "secrets": { "remove": [ { "plugin": "github", "id": "token" } ] }
@@ -128,7 +127,7 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
 
     // Never ask lets every other act through; this one waits for the person.
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
-    assert!(block_on(s.levels.levels()).unwrap().is_empty());
+    assert!(block_on(s.levels.levels(&w.scope())).unwrap().is_empty());
     assert_eq!(block_on(s.levels.risk_sizes()).unwrap(), None);
     assert!(s.granted().is_empty());
     assert_eq!(s.token_set(), Some(true), "nothing before the answer");
@@ -144,10 +143,10 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
         "Change security settings: widens and narrows what agents may do"
     );
     for line in [
-        "**Approval level Ask every (`ask-every`), in every workspace**",
-        "- **Widens**: Everything else: ask → allow",
         "**Approval level Ask every (`ask-every`), in this workspace only**",
-        "- **Narrows**: `program:bash` (large): allow → deny",
+        "- **Widens**: Everything else: ask → allow",
+        "**Always deny, in this workspace only**",
+        "- **Narrows**: `program:bash`: always denied, with no card, whatever the level says",
         "- **Widens**: `program:bash`: large → small",
         "- **Widens**: papote.run_trimmed may run `cargo` as the person (medium permission)",
         "- **Widens**: its commands may reach `https://crates.io`",
@@ -159,16 +158,17 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
 
     answer(w, ConfirmChoice::Confirm, None);
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
-    // Saved where Settings saves each.
-    let saved = block_on(s.levels.levels()).unwrap();
+    // Saved where Settings saves each: the workspace's levels and list, not the template's.
+    let saved = block_on(s.levels.levels(&w.scope())).unwrap();
     assert_eq!(saved.len(), 1);
     assert_eq!(
         (saved[0].id.as_str(), saved[0].everything_else),
         ("ask-every", State::Allow)
     );
-    let overrides = block_on(s.levels.overrides(&w.slug)).unwrap();
-    assert_eq!(overrides.len(), 1);
-    assert_eq!(overrides[0].added[0].item.to_string(), "program:bash");
+    let denied = block_on(s.levels.always_deny(&w.scope())).unwrap();
+    assert_eq!(denied, [Item::parse("program:bash").unwrap()]);
+    let template = crate::approval_levels::LevelScope::Template;
+    assert!(block_on(s.levels.levels(&template)).unwrap().is_empty());
     let sizes = block_on(s.levels.risk_sizes()).unwrap().unwrap();
     assert_eq!(
         sizes.size_of(&Item::parse("program:bash").unwrap()),
@@ -185,7 +185,7 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
     assert!(
         text.starts_with(
             "Security settings changed, confirmed by the person. Approval level Ask every \
-             (`ask-every`), in every workspace: Everything else: ask → allow (widens). "
+             (`ask-every`), in this workspace only: Everything else: ask → allow (widens). "
         ),
         "{text}"
     );
@@ -201,14 +201,41 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
 }
 
 #[test]
+fn the_template_is_changed_only_when_named_and_no_workspace_follows() {
+    let s = sec_world("never", &[]);
+    let w = &s.w;
+    let input = json!({ "approvalLevels": { "target": "template",
+        "levels": [ { "id": "never", "everythingElse": "ask" } ], "alwaysDeny": ["program:git"] } });
+    w.provider.push_tool_call("t1", SET, input);
+    w.provider.push_text("Set.");
+    w.send("Make new workspaces stricter.");
+    let CardBody::Confirmation(data) = &w.pending_card().body else {
+        panic!("not a confirmation")
+    };
+    assert!(data.details.contains("in the template for new workspaces"));
+    answer(w, ConfirmChoice::Confirm, None);
+    let template = crate::approval_levels::LevelScope::Template;
+    let saved = block_on(s.levels.levels(&template)).unwrap();
+    assert_eq!(saved[0].everything_else, State::Ask);
+    assert_eq!(block_on(s.levels.always_deny(&template)).unwrap().len(), 1);
+    assert!(block_on(s.levels.levels(&w.scope())).unwrap().is_empty());
+    assert!(
+        block_on(s.levels.always_deny(&w.scope()))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn a_decline_changes_nothing() {
     let s = sec_world("important-only", &[]);
     s.w.provider.push_tool_call("toolu_1", SET, every_area());
     s.w.provider.push_text("Left it.");
     s.w.send("Loosen everything.");
     answer(&s.w, ConfirmChoice::Decline, Some("Too much."));
-    assert!(block_on(s.levels.levels()).unwrap().is_empty());
-    assert!(block_on(s.levels.overrides(&s.w.slug)).unwrap().is_empty());
+    assert!(block_on(s.levels.levels(&s.w.scope())).unwrap().is_empty());
+    let denied = block_on(s.levels.always_deny(&s.w.scope())).unwrap();
+    assert!(denied.is_empty());
     assert_eq!(block_on(s.levels.risk_sizes()).unwrap(), None);
     assert!(s.granted().is_empty());
     assert_eq!(s.token_set(), Some(true));
@@ -385,7 +412,8 @@ fn the_read_lists_levels_sizes_and_secret_names_never_a_value() {
         read["approvalLevels"]["levels"][4]["rules"][0],
         json!({ "item": "program:bash", "state": "ask" })
     );
-    assert_eq!(read["approvalLevels"]["workspaceChanges"], json!([]));
+    assert_eq!(read["approvalLevels"]["alwaysDeny"], json!([]));
+    assert_eq!(read["approvalLevels"]["target"], "workspace");
     assert_eq!(read["riskSizes"]["rows"][0]["item"], "program:bash");
     assert!(
         read["papotePermissions"]

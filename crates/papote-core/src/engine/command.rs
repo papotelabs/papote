@@ -9,7 +9,7 @@
 //! ([`super::command_run`]).
 
 use super::Engine;
-use super::command_grant::CoreLent;
+use super::command_grant::{CoreLent, network_reach};
 use super::command_words::shell_words;
 use super::drive::Run;
 use super::gate::gate_answer;
@@ -182,13 +182,7 @@ impl Engine {
             return Ok(ToolStep::Show(Box::new(card)));
         }
         let program_dirs = program_dirs(&grant, &lent);
-        let mut network = grant.network.clone();
-        network.extend(
-            lent.hosts
-                .iter()
-                .filter(|h| !grant.network.contains(h))
-                .cloned(),
-        );
+        let (network, blocked) = network_reach(&grant, &lent, &run.always_deny);
         let limits = place.limits;
         let timeout = call
             .timeout_seconds
@@ -202,7 +196,7 @@ impl Engine {
                 cwd,
                 program_dirs,
                 network,
-                blocked: grant.blocked.clone(),
+                blocked,
                 timeout,
                 max_output: limits.max_output,
             },
@@ -221,9 +215,14 @@ impl Engine {
         grant: &CoreGrant,
         program: &str,
     ) -> Result<(), ToolStep> {
-        if self.judge(run, &format!("program:{program}")).state
-            == crate::permission_items::State::Deny
-        {
+        let verdict = self.judge(run, &format!("program:{program}"));
+        if verdict.state == crate::permission_items::State::Deny {
+            if let crate::permission_items::Matched::AlwaysDeny(_) = verdict.matched {
+                return Err(failed(format!(
+                    "refused by this workspace's Always deny list: program:{program}. Only the \
+                     person can change it, in Settings › Security › Approval levels."
+                )));
+            }
             return Err(failed(format!(
                 "refused by the agent's approval level: program:{program} is not allowed here"
             )));

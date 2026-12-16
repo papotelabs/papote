@@ -38,7 +38,7 @@ const AGENT: &str = "papote__set_agent_defaults";
 fn custom_world(rules: &[(&str, State)]) -> (World, Arc<MemoryLevels>) {
     let mut w = world();
     let levels = Arc::new(MemoryLevels::default());
-    block_on(levels.save_level(&custom(rules))).unwrap();
+    block_on(levels.save_level(&w.scope(), &custom(rules))).unwrap();
     w.engine = w.restarted().with_levels(levels.clone());
     let patch = ChoicePatch {
         approval_mode: Some(ApprovalMode::new("custom").unwrap()),
@@ -193,7 +193,7 @@ fn an_area_the_level_denies_once_the_card_is_answered_is_refused() {
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     // The person's level, saved again while the card waits: the plan is the card's.
     let deny = custom(&[("settings.change:general", State::Deny)]);
-    block_on(levels.save_level(&deny)).unwrap();
+    block_on(levels.save_level(&w.scope(), &deny)).unwrap();
     confirm(&w);
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     assert!(settings.applied().is_empty());
@@ -290,7 +290,7 @@ fn a_security_area_the_level_denies_once_the_card_is_answered_is_refused() {
     let run = w.send("Shrink bash.");
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     let deny = custom(&[("settings.change:riskSizes", State::Deny)]);
-    block_on(levels.save_level(&deny)).unwrap();
+    block_on(levels.save_level(&w.scope(), &deny)).unwrap();
     confirm(&w);
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     assert_eq!(block_on(levels.risk_sizes()).unwrap(), None);
@@ -329,18 +329,18 @@ fn a_line_the_card_counted_without_showing_that_changed_meanwhile_asks_again() {
     let mut edited = borrowed.clone();
     edited[30].1 = State::Allow;
     edited[31].1 = State::Deny;
-    block_on(levels.save_level(&custom(&edited))).unwrap();
+    block_on(levels.save_level(&w.scope(), &custom(&edited))).unwrap();
     confirm(&w);
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     let again = w.pending_card();
     assert_ne!(again.id, first.id, "the hidden change is asked again");
-    let saved = block_on(levels.levels()).unwrap();
+    let saved = block_on(levels.levels(&w.scope())).unwrap();
     let custom_now = saved.iter().find(|l| l.id == "custom").unwrap();
     assert_eq!(custom_now.rules[31].state, State::Deny, "nothing applied");
 
     confirm(&w);
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
-    let saved = block_on(levels.levels()).unwrap();
+    let saved = block_on(levels.levels(&w.scope())).unwrap();
     let custom_now = saved.iter().find(|l| l.id == "custom").unwrap();
     assert!(custom_now.rules.iter().all(|r| r.state == State::Allow));
 }
@@ -414,7 +414,7 @@ fn an_agent_default_the_level_denies_once_the_card_is_answered_is_refused() {
     let run = w.send("Give the Assistant the most effort.");
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     let deny = custom(&[("settings.change:agentDefaults", State::Deny)]);
-    block_on(levels.save_level(&deny)).unwrap();
+    block_on(levels.save_level(&w.scope(), &deny)).unwrap();
     confirm(&w);
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     assert_eq!(

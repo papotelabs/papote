@@ -1,6 +1,6 @@
-//! Settings › Agents › Approval levels over the socket: the levels the person has, a new one,
-//! choosing it for a conversation, **Try it**, a workspace's changes, and deleting a level that
-//! a conversation runs on.
+//! Settings › Security › Approval levels over the socket: a workspace's levels, a new one,
+//! choosing it for a conversation, **Try it**, the Always deny list, the template apart from
+//! the workspace, and deleting a level that a conversation runs on.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -8,14 +8,19 @@
 use crate::common;
 
 use common::*;
-use serde_json::json;
+use serde_json::{Value, json};
+
+/// The scope of the test server's workspace.
+fn here() -> Value {
+    json!({ "workspace": "default" })
+}
 
 #[tokio::test]
 async fn the_four_built_in_levels_are_listed_and_a_new_one_is_a_copy_the_person_owns() {
     let (port, _) = start().await;
     let mut c = Client::connect(port).await;
     c.hello().await;
-    let listed = c.call("settings.levels", json!({})).await;
+    let listed = c.call("settings.levels", json!({ "scope": here() })).await;
     let ids: Vec<&str> = listed["result"]["levels"]
         .as_array()
         .unwrap()
@@ -31,20 +36,25 @@ async fn the_four_built_in_levels_are_listed_and_a_new_one_is_a_copy_the_person_
     let made = c
         .call(
             "settings.newLevel",
-            json!({ "copy": "ask-large", "name": "Careful" }),
+            json!({ "scope": here(), "copy": "ask-large", "name": "Careful" }),
         )
         .await;
     assert_eq!(made["result"]["level"]["id"], "careful", "{made}");
     assert_eq!(made["result"]["level"]["rules"][0]["item"], "program:*");
     assert_eq!(made["result"]["level"]["rules"][0]["onceATurn"], true);
-    let listed = c.call("settings.levels", json!({})).await;
+    let listed = c.call("settings.levels", json!({ "scope": here() })).await;
     assert_eq!(listed["result"]["levels"].as_array().unwrap().len(), 5);
+    // The template has none of the workspace's own.
+    let template = c
+        .call("settings.levels", json!({ "scope": "template" }))
+        .await;
+    assert_eq!(template["result"]["levels"].as_array().unwrap().len(), 4);
 
     // Try it: the row that answers.
     let tried = c
         .call(
             "settings.tryLevel",
-            json!({ "level": "careful", "act": "program:bash" }),
+            json!({ "scope": here(), "level": "careful", "act": "program:bash" }),
         )
         .await;
     assert_eq!(tried["result"]["state"], "ask", "{tried}");
@@ -56,7 +66,7 @@ async fn the_four_built_in_levels_are_listed_and_a_new_one_is_a_copy_the_person_
     let tried = c
         .call(
             "settings.tryLevel",
-            json!({ "level": "careful", "act": "workspace.delete:x" }),
+            json!({ "scope": here(), "level": "careful", "act": "workspace.delete:x" }),
         )
         .await;
     assert_eq!(
@@ -67,10 +77,17 @@ async fn the_four_built_in_levels_are_listed_and_a_new_one_is_a_copy_the_person_
     let glob = c
         .call(
             "settings.tryLevel",
-            json!({ "level": "careful", "act": "program:*" }),
+            json!({ "scope": here(), "level": "careful", "act": "program:*" }),
         )
         .await;
     assert!(glob["error"].is_object(), "an act is a value: {glob}");
+    let nowhere = c
+        .call(
+            "settings.levels",
+            json!({ "scope": { "workspace": "nowhere" } }),
+        )
+        .await;
+    assert!(nowhere["error"].is_object(), "no such workspace: {nowhere}");
 }
 
 #[tokio::test]
@@ -89,7 +106,7 @@ async fn a_conversation_runs_on_a_level_and_deleting_it_moves_the_conversation()
 
     c.call(
         "settings.newLevel",
-        json!({ "copy": "never", "name": "Mine" }),
+        json!({ "scope": here(), "copy": "never", "name": "Mine" }),
     )
     .await;
     let chosen = c
@@ -102,21 +119,21 @@ async fn a_conversation_runs_on_a_level_and_deleting_it_moves_the_conversation()
         chosen["result"]["conversation"]["approvalMode"], "mine",
         "{chosen}"
     );
-    let uses = c
-        .call("settings.levelUses", json!({ "level": "mine" }))
-        .await;
+    let mine = json!({ "scope": here(), "level": "mine" });
+    let uses = c.call("settings.levelUses", mine.clone()).await;
     assert_eq!(uses["result"]["conversations"], 1, "{uses}");
     let refused = c
-        .call("settings.deleteLevel", json!({ "level": "never" }))
+        .call(
+            "settings.deleteLevel",
+            json!({ "scope": here(), "level": "never" }),
+        )
         .await;
     assert!(
         refused["error"].is_object(),
         "a built-in level stays: {refused}"
     );
 
-    let deleted = c
-        .call("settings.deleteLevel", json!({ "level": "mine" }))
-        .await;
+    let deleted = c.call("settings.deleteLevel", mine).await;
     assert_eq!(deleted["result"]["conversations"], 1, "{deleted}");
     let snap = c.resub(&format!("conversation/{conv}")).await;
     assert_eq!(
@@ -126,40 +143,64 @@ async fn a_conversation_runs_on_a_level_and_deleting_it_moves_the_conversation()
 }
 
 #[tokio::test]
-async fn a_workspaces_changes_show_in_its_view_and_are_reverted_with_the_level_intact() {
+async fn the_always_deny_list_answers_first_in_its_workspace_only() {
     let (port, _) = start().await;
     let mut c = Client::connect(port).await;
     c.hello().await;
     let saved = c
         .call(
-            "settings.saveLevelOverride",
-            json!({ "workspace": "default", "change": {
-                "level": "never",
-                "added": [{ "item": "program:docker", "state": "ask" }]
-            }}),
-        )
-        .await;
-    assert_eq!(saved["result"]["change"]["level"], "never", "{saved}");
-    let here = c
-        .call(
-            "settings.level",
-            json!({ "level": "never", "workspace": "default" }),
+            "settings.saveAlwaysDeny",
+            json!({ "scope": here(),
+                "items": ["program:docker", "network:https://*.example.com", "program:docker"] }),
         )
         .await;
     assert_eq!(
-        here["result"]["level"]["rules"][0]["item"], "program:docker",
-        "{here}"
+        saved["result"]["items"],
+        json!(["program:docker", "network:https://*.example.com"]),
+        "{saved}"
     );
-    let global = c.call("settings.level", json!({ "level": "never" })).await;
-    // Papote's *Never ask* has no rules of its own: the workspace's row is not the global's.
-    assert_eq!(global["result"]["level"]["rules"], json!([]), "{global}");
-    let reverted = c
+    let read = c
+        .call("settings.alwaysDeny", json!({ "scope": here() }))
+        .await;
+    assert_eq!(read["result"], saved["result"]);
+    let tried = c
         .call(
-            "settings.revertLevelOverride",
-            json!({ "workspace": "default", "level": "never" }),
+            "settings.tryLevel",
+            json!({ "scope": here(), "level": "never", "act": "program:docker" }),
         )
         .await;
-    assert_eq!(reverted["result"]["reverted"], true);
+    assert_eq!(tried["result"]["state"], "deny", "{tried}");
+    assert_eq!(
+        tried["result"]["matched"],
+        json!({ "row": "always-deny", "index": 0 })
+    );
+    // The template's list is its own.
+    let template = c
+        .call("settings.alwaysDeny", json!({ "scope": "template" }))
+        .await;
+    assert_eq!(template["result"]["items"], json!([]), "{template}");
+    let tried = c
+        .call(
+            "settings.tryLevel",
+            json!({ "scope": "template", "level": "never", "act": "program:docker" }),
+        )
+        .await;
+    assert_eq!(tried["result"]["state"], "allow", "{tried}");
+    let bad = c
+        .call(
+            "settings.saveAlwaysDeny",
+            json!({ "scope": here(), "items": ["docker"] }),
+        )
+        .await;
+    assert!(bad["error"].is_object(), "not an item: {bad}");
+    // The overlay methods are gone.
+    let gone = c
+        .call(
+            "settings.saveLevelOverride",
+            json!({ "workspace": "default", "change": { "level": "never" } }),
+        )
+        .await;
+    assert!(gone["error"].is_object(), "{gone}");
 }
 
 #[tokio::test]

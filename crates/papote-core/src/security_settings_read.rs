@@ -34,7 +34,7 @@ pub fn listed(now: &SecurityNow, conversation_level: &str, sections: &[Area]) ->
     serde_json::to_string_pretty(&Value::Object(out)).unwrap_or_default()
 }
 
-/// The levels as the person has them, and what the workspace changes in them.
+/// The target's levels and Always deny list (the workspace's, or the template's).
 fn levels(now: &SecurityNow, conversation_level: &str) -> Value {
     let levels: Vec<Value> = now
         .levels
@@ -48,11 +48,13 @@ fn levels(now: &SecurityNow, conversation_level: &str) -> Value {
             level_value
         })
         .collect();
+    let denied: Vec<String> = now.always_deny.iter().map(Item::to_string).collect();
     json!({
+        "target": now.target.as_str(),
         "conversationLevel": conversation_level,
         "lockedRulesFirst": value(&locked_rules()),
+        "alwaysDeny": denied,
         "levels": levels,
-        "workspaceChanges": value(&now.overrides),
     })
 }
 
