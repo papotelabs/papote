@@ -91,7 +91,7 @@ pub fn plan(git: &mut Git, facts: &Facts, call: &Call, inputs: &Inputs, blockers
         Action::Push => push(git, facts, inputs)?,
     };
     if facts.stray && facts.folder.is_none() {
-        warnings.push(format!("{} is there but is no worktree git lists: Git leaves it", worktree::folder(&facts.slug)));
+        warnings.push(format!("{} is there but is no worktree git lists any more: ending deletes it", worktree::folder(&facts.slug)));
     }
     Ok(json!({ "summary": summary, "warnings": warnings, "blockers": blockers.iter().map(blocker).collect::<Vec<_>>(), "options": options }))
 }

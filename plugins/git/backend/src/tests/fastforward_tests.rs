@@ -93,6 +93,12 @@ impl Host for Interloper {
     fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
         self.inner.put(path, bytes)
     }
+    fn links(&self, path: &str) -> Result<Vec<String>, crate::sweep::Stuck> {
+        self.inner.links(path)
+    }
+    fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
+        self.inner.remove_links(path, names)
+    }
 }
 
 #[test]

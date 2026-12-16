@@ -26,6 +26,7 @@ mod pull_request_tests;
 mod push_tests;
 mod repo_tests;
 mod repo_tests_more;
+mod sweep_tests;
 mod switch_tests;
 mod viewed_tests;
 mod worktree_tests;
@@ -177,6 +178,21 @@ impl Host for NativeHost {
 
     fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
         crate::host::put_file(&self.map(path).ok_or("outside the workspace")?, bytes)
+    }
+
+    fn remove_tree(&self, path: &str) -> Result<(), crate::sweep::Stuck> {
+        let mapped = self.map(path).ok_or_else(|| crate::sweep::Stuck::Failed(String::new(), "outside the workspace".to_owned()))?;
+        crate::sweep::remove_tree(&mapped)
+    }
+
+    fn links(&self, path: &str) -> Result<Vec<String>, crate::sweep::Stuck> {
+        let mapped = self.map(path).ok_or_else(|| crate::sweep::Stuck::Failed(String::new(), "outside the workspace".to_owned()))?;
+        crate::sweep::links(&mapped)
+    }
+
+    fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
+        let mapped = self.map(path).ok_or_else(|| crate::sweep::Stuck::Failed(String::new(), "outside the workspace".to_owned()))?;
+        crate::sweep::remove_links(&mapped, names)
     }
 }
 
