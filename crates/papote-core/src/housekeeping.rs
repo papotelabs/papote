@@ -112,27 +112,50 @@ pub fn normalize_tag(tag: &str) -> String {
         .to_lowercase()
 }
 
+/// Each of `list` as kept ([`normalize_tag`]), in order; an error for one that is empty or
+/// longer than [`TAG_MAX`] once normalized.
+fn normalized_tags(list: &[String]) -> Result<Vec<String>, String> {
+    list.iter()
+        .map(|t| {
+            let n = normalize_tag(t);
+            if n.is_empty() || n.chars().count() > TAG_MAX {
+                Err(format!(
+                    "invalid params: a tag must be 1 to {TAG_MAX} characters: {t:?}"
+                ))
+            } else {
+                Ok(n)
+            }
+        })
+        .collect()
+}
+
+/// The tags the person sets on a conversation (`conversation.setTags`), replacing its own:
+/// each normalized as `papote.tag` does, a repeat dropped, in order. Unlike the tool, which
+/// leaves the adds past [`TAGS_MAX`] out and says so, more than [`TAGS_MAX`] distinct tags is
+/// an error: the person's list is kept whole or not at all.
+pub fn person_tags(list: &[String]) -> Result<Vec<String>, String> {
+    let mut tags: Vec<String> = Vec::with_capacity(list.len());
+    for tag in normalized_tags(list)? {
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    if tags.len() > TAGS_MAX {
+        return Err(format!(
+            "invalid params: at most {TAGS_MAX} tags, {} given",
+            tags.len()
+        ));
+    }
+    Ok(tags)
+}
+
 /// The tags after a `papote.tag` call on `tags`, and the result text. Removes first, then adds
 /// in order, skipping those already there; adds past [`TAGS_MAX`] are left out and named in
 /// the result (the tool has no errors of its own). Bad params are an error for the model.
 pub fn apply_tags(tags: &[String], input: &Value) -> Result<(Vec<String>, String), String> {
     let TagInput { add, remove } =
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
-    let normalized = |list: Vec<String>| -> Result<Vec<String>, String> {
-        list.iter()
-            .map(|t| {
-                let n = normalize_tag(t);
-                if n.is_empty() || n.chars().count() > TAG_MAX {
-                    Err(format!(
-                        "invalid params: a tag must be 1 to {TAG_MAX} characters: {t:?}"
-                    ))
-                } else {
-                    Ok(n)
-                }
-            })
-            .collect()
-    };
-    let (add, remove) = (normalized(add)?, normalized(remove)?);
+    let (add, remove) = (normalized_tags(&add)?, normalized_tags(&remove)?);
     let mut now: Vec<String> = tags
         .iter()
         .filter(|t| !remove.contains(t))
@@ -265,6 +288,23 @@ mod tests {
             text.ends_with("\nNot added (at most 12 tags): late"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn the_persons_tags_are_normalized_and_kept_whole() {
+        let given = tags(&["Needs  Review", "BUG", "bug", " ui "]);
+        assert_eq!(
+            person_tags(&given),
+            Ok(tags(&["needs-review", "bug", "ui"]))
+        );
+        assert_eq!(person_tags(&[]), Ok(Vec::new()));
+        assert!(person_tags(&tags(&["  "])).is_err());
+        assert!(person_tags(&["x".repeat(33)]).is_err());
+        let twelve: Vec<String> = (0..12).map(|i| format!("T{i}")).collect();
+        assert_eq!(person_tags(&twelve).map(|t| t.len()), Ok(12));
+        let thirteen: Vec<String> = (0..13).map(|i| format!("t{i}")).collect();
+        let refused = person_tags(&thirteen).unwrap_err();
+        assert!(refused.contains("at most 12"), "{refused}");
     }
 
     #[test]

@@ -73,6 +73,7 @@ mod plugin_confirm;
 mod plugin_gate;
 mod plugin_tags;
 mod plugins;
+mod prepared_review;
 mod presets;
 mod propose;
 mod propose_experimental;

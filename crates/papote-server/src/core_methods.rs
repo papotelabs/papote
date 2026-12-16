@@ -60,6 +60,9 @@ impl App {
             "conversation.tools" | "conversation.setTools" => {
                 return self.call_tools_method(method, params).await;
             }
+            "conversation.reject" | "conversation.setTags" | "conversation.setWorkPlace" => {
+                return self.call_review_method(method, params).await;
+            }
             _ => return self.call_learn_method(method, params).await,
         })
     }
@@ -325,7 +328,7 @@ impl App {
     /// Purges, once `undo_ms` have passed, every deletion whose undo window is over. A
     /// deletion still pending when the server stops is purged at the next start
     /// ([`papote_core::engine::Engine::finish_deletions`]).
-    fn schedule_purge(&self, undo_ms: i64) {
+    pub(crate) fn schedule_purge(&self, undo_ms: i64) {
         let engine = self.engine.clone();
         // A few milliseconds more, so the window has passed by the engine's clock too.
         let wait = Duration::from_millis(u64::try_from(undo_ms).unwrap_or(0) + 50);

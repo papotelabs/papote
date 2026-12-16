@@ -154,7 +154,7 @@ impl Engine {
     /// (the bell, what was handed to it): the person may rename as soon as that shows, so the
     /// rename waits for the loop to let go rather than fail `Busy`, as it waits for a short
     /// action. `None` while the loop's turn has not ended (saved `working` or `needs-you`).
-    async fn hold_for_rename(
+    pub(super) async fn hold_for_rename(
         &self,
         id: &ConversationId,
     ) -> Result<Option<super::hold::Hold<'_>>, EngineError> {
@@ -183,6 +183,11 @@ impl Engine {
     pub async fn delete(&self, id: &ConversationId) -> Result<(), EngineError> {
         let _hold = self.hold(id)?;
         let conv = self.conversation(id).await?;
+        self.delete_held(&conv).await
+    }
+
+    /// [`Engine::delete`] of `conv`, which the caller holds and read under that hold.
+    pub(super) async fn delete_held(&self, conv: &Conversation) -> Result<(), EngineError> {
         if conv.state == ConversationState::Working {
             return Err(EngineError::Conflict(
                 "a turn is running; stop it before deleting the conversation".into(),
@@ -190,15 +195,16 @@ impl Engine {
         }
         self.ports
             .store
-            .mark_deleted(id, self.ports.clock.now())
+            .mark_deleted(&conv.id, self.ports.clock.now())
             .await?;
-        self.publish_removed(&conv);
+        self.publish_removed(conv);
         Ok(())
     }
 
     /// Undoes the deletion of conversation `id` within its window and returns it, published
-    /// again as it was. `NotFound` when it is not pending deletion (never deleted, unknown or
-    /// already purged); `Conflict` when its window has passed.
+    /// again as it was; for a prepared conversation the person rejected, the rejection too
+    /// ([`Engine::undo_rejection`]). `NotFound` when it is not pending deletion (never deleted,
+    /// unknown or already purged); `Conflict` when its window has passed.
     pub async fn restore(&self, id: &ConversationId) -> Result<Conversation, EngineError> {
         let _hold = self.hold(id)?;
         let pending = self.ports.store.deleted_conversations().await?;
@@ -220,6 +226,7 @@ impl Engine {
             )
         })?;
         self.publish_conversation(&conv);
+        self.undo_rejection(&conv).await?;
         Ok(conv)
     }
 
@@ -303,6 +310,7 @@ impl Engine {
             let mut permits = self.permits();
             permits.forget_conversation(id);
             permits.notes.remove(id);
+            permits.notes_in_flight.remove(id);
             let cards: Vec<_> = permits
                 .waiting
                 .iter()
