@@ -6,6 +6,34 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-16
+
+### Added
+
+- A conversation can work in its own Git worktree (`.papote/work/<name>`, on a branch `papote/<name>`), so several agents can work at once without touching each other's files. Turn on **Own working folder** for it. It ends by merging into the current branch, pushing to a branch or discarding, from the End menu or the card the agent leaves with `git.finish`. The Files tab follows the worktree you pick in the Git branch chip.
+- Agents can open a GitHub pull request with `git.create_pull_request`. The conversation's approval level asks you first, and the **Git token** needs the **pull requests: write** permission.
+- Automated notes on the Dashboard: a Note panel can run a saved prompt with an agent you pick, by hand, every N hours, at Papote's start or daily at a set time. The agent's last message replaces the note's text, which is kept on this computer, outside git. You approve each automation before it runs. It runs unattended: anything that would ask you is refused. They are listed under Settings › Automations.
+- An agent can send a message into another conversation of its workspace with `papote.send_message`. You are asked on a card each time, and the message shows as coming from another conversation, never from you.
+- `papote.call_agent` in mode `new` can let the prepared conversation share the caller's working folder. A prepared conversation opens on a review panel: who prepared it, the suggested agent, its model, effort and approval level, and the task, with Send.
+- Settings are reorganised into categories (Papote, Workspace, Agents & models, Security, Plugins, Experimental), with a search box. A new **Settings agent** changes settings from plain requests ("make this agent use a faster model"), through the new tools `papote.get/set_agent_defaults`, `papote.get/set_global_settings` and `papote.get/set_security_settings`. Security changes always ask you first. Old settings addresses redirect.
+- Markdown code blocks have a **Copy code** button.
+- Clicking a notification opens its conversation, whether it is a bell toast or, on Windows, the system notification.
+
+### Changed
+
+- **MCP servers are now an experimental feature, off by default.** While off, saved links are kept but not connected, their tools are not lent and `papote.link_mcp` is refused. Turn it on in Settings › Experimental.
+- The **Never ask** approval level adds small and medium plugin permissions without a card. A large permission still asks.
+- Agents put a closing next-step question on a card rather than in the text, and the Assistant offers only options it has checked can be done.
+- The Files plugin's `search` tool says when a query that looks like a regular expression found nothing because it was searched as plain text.
+- The Security plugin's scanners image downloads its tools over HTTPS only and skips npm install scripts.
+- The 16 bundled plugins are rebuilt for Papote 0.1.14: Browser 0.1.12, Claude 0.1.12, Dashboard 0.1.15, Diagrams 0.1.12, Docker 0.0.13, Files 0.15.1, Git 0.4.1, Mockups 0.1.12, Monitor 0.1.11, Runner 0.1.10, Rust 0.0.13, Screenshot 1.0.12, Security 0.0.13, Terminal 0.1.11, TypeScript 0.0.13 and Wiki 0.3.12.
+
+### Fixed
+
+- papote-server no longer crashes with a stack overflow when conversations run `papote.call_agent` calls nested several deep, which ended every running turn.
+- Notification sounds no longer go missing in the desktop app, and the open conversation counts as seen only while Papote is in front.
+- `papote.request_tool` no longer answers "already available" for a tool the conversation is not actually offered.
+
 ## [0.1.13] - 2026-12-13
 
 ### Added
