@@ -15,6 +15,7 @@ mod checks;
 mod failures;
 mod files;
 mod fixture_fresh;
+mod handler_limit;
 mod host;
 mod host_allow;
 mod host_broker;
