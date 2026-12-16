@@ -333,7 +333,10 @@ fn notes(steps: &[Step]) -> Vec<String> {
         );
     }
     if sets(ExperimentalFlag::Updates, false) {
-        notes.push("With updates off, Papote no longer looks for its own updates.".to_owned());
+        notes.push(
+            "With updates off, Papote no longer looks for its own updates nor its plugins'."
+                .to_owned(),
+        );
     }
     if sets(ExperimentalFlag::McpServers, false) {
         notes.push(
