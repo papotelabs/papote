@@ -98,6 +98,15 @@ impl Host for Github {
     fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
         self.inner.put(path, bytes)
     }
+    fn remove_tree(&self, path: &str) -> Result<(), crate::sweep::Stuck> {
+        self.inner.remove_tree(path)
+    }
+    fn links(&self, path: &str) -> Result<Vec<String>, crate::sweep::Stuck> {
+        self.inner.links(path)
+    }
+    fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
+        self.inner.remove_links(path, names)
+    }
 }
 
 /// A workspace whose `origin` is [`GITHUB`], with an empty bare folder beside it standing in.
