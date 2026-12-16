@@ -59,6 +59,8 @@ There is no "not granted" refusal for the core. A program or host is simply avai
 | **Always allow** | Adds an **allow row** (`item`, any size) at **index 0** of the rules of the level the conversation runs on, **in that workspace only**. Nothing is added when an identical allow row is already first. Editing a built-in level this way makes it differ from Papote's; **Reset** puts it back. It sits above the level's other rules (so above an ask or deny row for a covered item), but below the locked rows and Always deny. |
 | **Never** | Adds the item to the workspace's **Always deny** (once); the call is refused with the text above. |
 
+Unlisted hosts ask: Papote's levels whose `everythingElse` allows (*Ask for shells*, *Only most important*, *Never ask*) end with `network:*` → ask (any size), after their other rules. So a host no row names raises the card, as it did when the core grant lacked it, and the allow row **Always allow** writes at index 0 wins over it. *Ask every* asks anyway. *Never ask* has the row too: before, its lending covered programs only, and a host it lacked raised the card.
+
 Host acts: the proxy cannot ask in mid-run. Keep today's mechanism: a host the level answers *ask* is refused for this run, reported in `CommandFinished::refused_hosts` (written as the origin, `https://host`), and a card follows with the same three answers; the model retries. A host the level allows passes; a host denied is refused. The proxy therefore receives, per call, a judge of the level (or the list of allowed origins computed from it) instead of `CommandRequest::network` and `blocked` from a grant (*the Rust engineer decides how*).
 
 Programs are **found on `PATH` at run time** (`gateway.locate_program`), as *Never ask*'s lending already does; `program_paths` and the pinned path go. The clean environment's `PATH` holds the folder of the program called and of those already run in the conversation (the memory `core_conversation_programs` keeps). A program found nowhere fails with `program not found: <name>`, as today.
@@ -72,8 +74,9 @@ One schema migration (next number after 29 in `schema.rs`: 30), in one transacti
 1. **Levels**. Take the shared levels: Papote's four (the stored row where the person edited one, else Papote's shipped rows) and the person's own, in their order. Apply `W`'s `LevelOverride` of each level (`level_overrides`): `added` rows first, then the inherited rows with `states` applied (found by item and size, a change naming a row the level no longer has does nothing), and `everythingElse` if set (exactly `with_overrides`). An override of a level that no longer exists is dropped. Write the result as `W`'s own levels.
 2. **Always deny**. `W`'s core grant `blocked` items, in order, each once, become `W`'s Always deny.
 3. **Core grant Granted programs and hosts are not turned into rules.** Under the old model a grant never stopped a level from asking: the gate still asked per the level. A grant only spared the "not granted" card, which no longer exists. Turning them into allow rows would loosen the person's levels. They are dropped.
-4. The shared levels stay as the **template**, and the template's Always deny starts empty.
-5. Drop `core_grants` and `level_overrides` after migrating (preferred over leaving them unread). `workspace_plugins` is untouched.
+4. **Unlisted hosts keep asking.** Every copied level (a built-in as edited, or the person's own) that would let a host it names in no rule through (its answer for `network:*` itself, at any size, is allow) gets `network:*` → ask (any size) appended after its rules, unless it has a `network:*` row already. The template's stored levels get it too. Before, a host the grant lacked raised a card whatever the level said; this row keeps that.
+5. The shared levels stay as the **template**, and the template's Always deny starts empty.
+6. Drop `core_grants` and `level_overrides` after migrating (preferred over leaving them unread). `workspace_plugins` is untouched.
 
 A workspace created later gets the template (see above). A database with no workspace needs no copy.
 

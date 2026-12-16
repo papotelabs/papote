@@ -10,12 +10,15 @@
 //! 2. **Always deny**: the workspace's core grant Blocked items, in order, each once.
 //! 3. The core grant's Granted programs and hosts are **not** turned into rules: a grant never
 //!    stopped a level from asking, so allow rows would loosen the person's levels.
+//! 4. **Hosts ask**: a level that would let a host it does not name through gets `network:*` →
+//!    Ask after its rules (unless it has a `network:*` row), so a host still raises a card as
+//!    it did when the grant lacked it. The template's stored levels get it too.
 //!
 //! The shared levels stay as the template, whose Always deny list starts empty; then
 //! `level_overrides` is dropped. `core_grants` is read here and dropped by migration 31.
 
 use papote_core::approval_levels::all;
-use papote_core::permission_items::{ApprovalLevel, Item, Rule, SizeCondition, State};
+use papote_core::permission_items::{ApprovalLevel, Item, Rule, Size, SizeCondition, State};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
@@ -60,6 +63,47 @@ fn with_override(level: &ApprovalLevel, change: &OldOverride) -> ApprovalLevel {
         everything_else: change.everything_else.unwrap_or(level.everything_else),
         ..level.clone()
     }
+}
+
+/// `level` with `network:*` → Ask (any size) appended after its rules when it would let a host
+/// it does not name through and has no `network:*` row yet. Before 30, a host of
+/// `papote.run_trimmed` Papote's own grant did not hold raised a card whatever the level said;
+/// the grant's hosts are not migrated, so this row keeps an unlisted host asking. "Unlisted"
+/// is the glob itself: a rule answers it only when it covers every host, so the precise rows
+/// above (an allow row for one host) are kept as they are and still win.
+fn asking_for_hosts(mut level: ApprovalLevel) -> ApprovalLevel {
+    let Ok(any_host) = Item::parse("network:*") else {
+        return level;
+    };
+    let named = level.rules.iter().any(|r| r.item == any_host);
+    let lets_through = [Size::Small, Size::Medium, Size::Large]
+        .into_iter()
+        .any(|size| level.decide_item(&any_host, &[], size).state == State::Allow);
+    if lets_through && !named {
+        level.rules.push(Rule {
+            item: any_host,
+            size: SizeCondition::Any,
+            state: State::Ask,
+            once_a_turn: false,
+        });
+    }
+    level
+}
+
+/// The template's stored levels (`approval_levels`), each given [`asking_for_hosts`]; a level
+/// not stored is Papote's, whose rows already have it.
+fn template_asking_for_hosts(conn: &Connection, stored: &[ApprovalLevel]) -> rusqlite::Result<()> {
+    for level in stored {
+        let asking = asking_for_hosts(level.clone());
+        if asking != *level {
+            let body = serde_json::to_string(&asking).map_err(failed)?;
+            conn.execute(
+                "UPDATE approval_levels SET body = ?1 WHERE id = ?2",
+                params![body, asking.id],
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// A value this step cannot read or write, as SQLite's error: the step fails and the database
@@ -116,13 +160,13 @@ pub(crate) fn per_workspace(conn: &Connection) -> rusqlite::Result<()> {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for (position, level) in shared.iter().enumerate() {
             let own = overrides.iter().find(|(id, _)| *id == level.id);
-            let level = match own {
+            let level = asking_for_hosts(match own {
                 Some((_, body)) => {
                     let change: OldOverride = serde_json::from_str(body).map_err(failed)?;
                     with_override(level, &change)
                 }
                 None => level.clone(),
-            };
+            });
             let body = serde_json::to_string(&level).map_err(failed)?;
             conn.execute(
                 "INSERT INTO workspace_levels (workspace, id, position, body) \
@@ -149,6 +193,7 @@ pub(crate) fn per_workspace(conn: &Connection) -> rusqlite::Result<()> {
             )?;
         }
     }
+    template_asking_for_hosts(conn, &stored)?;
     conn.execute_batch("DROP TABLE level_overrides;")
 }
 

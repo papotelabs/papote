@@ -397,7 +397,8 @@ fn the_four_presets_are_the_pages_table() {
             "settings.change:*",
             "plugin.add:*",
             "tool.add:*",
-            "plugin.grant:*"
+            "plugin.grant:*",
+            "network:*"
         ]
     );
     assert_eq!(shells.rules[0].size, SizeCondition::Large);
@@ -425,7 +426,8 @@ fn the_four_presets_are_the_pages_table() {
             "plugin.add:*",
             "tool.add:*",
             "plugin.grant:*",
-            "page:*"
+            "page:*",
+            "network:*"
         ]
     );
     assert_eq!(ask(&important, "program:bash"), State::Allow);
@@ -444,7 +446,9 @@ fn the_four_presets_are_the_pages_table() {
     assert_eq!(Preset::default(), Preset::OnlyMostImportant);
 
     let never = ApprovalLevel::preset(Preset::NeverAsk);
-    assert!(never.rules.is_empty());
+    let items: Vec<String> = never.rules.iter().map(|r| r.item.to_string()).collect();
+    assert_eq!(items, ["network:*"]);
+    assert_eq!(ask(&never, "network:https://crates.io"), State::Ask);
     assert_eq!(ask(&never, "tool:git.push"), State::Allow);
     assert_eq!(
         ask(&never, "plugin.grant:docker:network:https://ghcr.io"),

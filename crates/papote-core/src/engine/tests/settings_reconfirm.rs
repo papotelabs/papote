@@ -311,8 +311,10 @@ fn a_line_the_card_counted_without_showing_that_changed_meanwhile_asks_again() {
         .collect();
     let borrowed: Vec<(&str, State)> = rows.iter().map(|(i, s)| (i.as_str(), *s)).collect();
     let (w, levels) = custom_world(&borrowed);
+    // Never ask's own `network:*` row kept, so only the 32 rows change.
     let all: Vec<_> = (0..32)
         .map(|n| json!({ "item": name(n), "state": "allow" }))
+        .chain([json!({ "item": "network:*", "state": "ask" })])
         .collect();
     let input = json!({ "approvalLevels": { "levels": [ { "id": "custom", "rules": all } ] } });
     w.provider.push_tool_call("toolu_1", SECURITY, input);
@@ -342,7 +344,12 @@ fn a_line_the_card_counted_without_showing_that_changed_meanwhile_asks_again() {
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     let saved = block_on(levels.levels(&w.scope())).unwrap();
     let custom_now = saved.iter().find(|l| l.id == "custom").unwrap();
-    assert!(custom_now.rules.iter().all(|r| r.state == State::Allow));
+    assert!(
+        custom_now.rules[..32]
+            .iter()
+            .all(|r| r.state == State::Allow)
+    );
+    assert_eq!(custom_now.rules[32].state, State::Ask, "network:* kept");
 }
 
 #[test]

@@ -81,8 +81,10 @@ fn the_card_says_plainly_what_widens_and_what_narrows() {
     assert_eq!(swapped.why, ConfirmWhy::GrantsReach);
 
     // A long list is cut, and counted.
+    // Never ask's own `network:*` row kept, so every line narrows.
     let rules: Vec<Value> = (0..40)
         .map(|i| json!({ "item": format!("program:p{i}"), "state": "deny" }))
+        .chain([json!({ "item": "network:*", "state": "ask" })])
         .collect();
     let long =
         only(json!({ "approvalLevels": { "levels": [ { "id": "never", "rules": rules } ] } }));

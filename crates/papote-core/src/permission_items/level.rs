@@ -299,7 +299,9 @@ impl ApprovalLevel {
         out
     }
 
-    /// The built-in level `preset`, as the wiki's table lists it.
+    /// The built-in level `preset`, as the wiki's table lists it. Every level whose Everything
+    /// else allows ends with `network:*` → Ask, so a host of `papote.run_trimmed` the level
+    /// does not name raises a card; an allow row **Always allow** puts first still wins.
     pub fn preset(preset: Preset) -> Self {
         use SizeCondition::{Any, Large, MediumOrLarge};
         use State::Ask;
@@ -314,6 +316,7 @@ impl ApprovalLevel {
                     ("plugin.add:*", Any, false),
                     ("tool.add:*", Any, false),
                     ("plugin.grant:*", Any, false),
+                    ("network:*", Any, false),
                 ],
                 State::Allow,
             ),
@@ -326,11 +329,13 @@ impl ApprovalLevel {
                     ("tool.add:*", Any, false),
                     ("plugin.grant:*", Any, false),
                     ("page:*", Any, false),
+                    ("network:*", Any, false),
                 ],
                 State::Allow,
             ),
-            // A large grant still asks: the locked row answers it before any rule.
-            Preset::NeverAsk => (&[], State::Allow),
+            // A large grant still asks: the locked row answers it before any rule. A host of
+            // `papote.run_trimmed` asks too, as it did when Papote kept a grant of its own.
+            Preset::NeverAsk => (&[("network:*", Any, false)], State::Allow),
         };
         Self {
             id: preset.id().to_owned(),
@@ -366,7 +371,7 @@ pub enum Preset {
     #[serde(rename = "important-only")]
     OnlyMostImportant,
     /// Never asks, but for the locked rows (a large permission for a plugin, a large tool,
-    /// deleting a workspace).
+    /// deleting a workspace) and a host of `papote.run_trimmed` no rule allows.
     #[serde(rename = "never")]
     NeverAsk,
 }
@@ -413,7 +418,10 @@ impl Preset {
                 "Asks before a shell or an interpreter, and before the most important acts."
             }
             Preset::OnlyMostImportant => "Asks only before the most important acts.",
-            Preset::NeverAsk => "Never asks, except before giving a plugin a large permission.",
+            Preset::NeverAsk => {
+                "Never asks, except before giving a plugin a large permission or letting a \
+                 command reach a host."
+            }
         }
     }
 }

@@ -158,7 +158,9 @@ fn a_level_is_reset_only_when_it_is_papotes_and_differs() {
          for shells), important-only (Only most important), never (Never ask), mine (Mine)"
     );
     // Edited: Never ask asks before a shell. The reset widens it again.
-    now.levels[3].rules = vec![rule("program:bash", State::Ask)];
+    now.levels[3]
+        .rules
+        .insert(0, rule("program:bash", State::Ask));
     let plan = planned(&now, reset("never")).unwrap();
     assert_eq!(plan.steps[0].op, Op::ResetLevel("never".into()));
     assert_eq!(
@@ -167,7 +169,8 @@ fn a_level_is_reset_only_when_it_is_papotes_and_differs() {
     );
     // The rules it has already: nothing to do.
     let same = json!({ "approvalLevels": { "levels": [ { "id": "never", "rules": [
-        { "item": "program:bash", "state": "ask" } ], "everythingElse": "allow" } ] } });
+        { "item": "program:bash", "state": "ask" }, { "item": "network:*", "state": "ask" } ],
+        "everythingElse": "allow" } ] } });
     assert!(planned(&now, same).unwrap().unchanged());
 }
 

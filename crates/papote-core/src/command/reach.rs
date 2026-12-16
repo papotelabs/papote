@@ -74,26 +74,46 @@ mod tests {
         }
     }
 
+    fn row(item: &str, state: State) -> Rule {
+        Rule {
+            item: Item::parse(item).unwrap(),
+            size: SizeCondition::Any,
+            state,
+            once_a_turn: false,
+        }
+    }
+
+    #[test]
+    fn every_shipped_level_asks_about_a_host_no_row_names() {
+        for preset in Preset::ALL {
+            assert_eq!(
+                judge(preset).verdict("https://crates.io"),
+                HostVerdict::Ask,
+                "{preset:?}"
+            );
+        }
+    }
+
     #[test]
     fn the_level_answers_each_host() {
-        assert!(judge(Preset::OnlyMostImportant).allows("https://crates.io"));
-        assert_eq!(
-            judge(Preset::AskEvery).verdict("https://crates.io"),
-            HostVerdict::Ask
+        let mut j = judge(Preset::NeverAsk);
+        // As Always allow writes it: at index 0, above `network:*` → Ask.
+        j.level
+            .rules
+            .insert(0, row("network:https://crates.io", State::Allow));
+        j.level
+            .rules
+            .insert(0, row("network:https://*.evil.example", State::Deny));
+        assert!(j.allows("https://crates.io"));
+        assert_eq!(j.verdict("https://a.evil.example"), HostVerdict::Deny);
+        assert_eq!(j.verdict("https://evil.example"), HostVerdict::Ask);
+        assert_eq!(j.verdict("not a host"), HostVerdict::Deny);
+        let mut open = judge(Preset::NeverAsk);
+        open.level.rules.clear();
+        assert!(
+            open.allows("https://evil.example"),
+            "a level without the row"
         );
-        let mut deny = judge(Preset::NeverAsk);
-        deny.level.rules.insert(
-            0,
-            Rule {
-                item: Item::parse("network:https://*.evil.example").unwrap(),
-                size: SizeCondition::Any,
-                state: State::Deny,
-                once_a_turn: false,
-            },
-        );
-        assert_eq!(deny.verdict("https://a.evil.example"), HostVerdict::Deny);
-        assert!(deny.allows("https://evil.example"));
-        assert_eq!(deny.verdict("not a host"), HostVerdict::Deny);
     }
 
     #[test]
