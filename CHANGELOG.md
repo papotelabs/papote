@@ -6,6 +6,26 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-17
+
+### Added
+
+- Agents can list the workspace's conversations with `papote.list_conversations` (titles, tags, state, dates and working folder, filtered by tag or title), and `papote.tag` can now tag another conversation of the same workspace by its id. The list updates at once.
+- A conversation an agent prepared can be set up in full on its review panel before **Send**: its title, agent, provider, model, effort, approval level, working folder (the workspace's, its own, or shared with the agent that prepared it) and tags. **Reject** deletes it (with Undo) and tells the agent that prepared it, with your reason; that agent's card then shows Rejected.
+
+### Changed
+
+- Plugin updates need only **Updates** (Settings › Experimental), no longer **Remote marketplace** too. Browsing and installing plugins from remote sources still needs Remote marketplace. PRIVACY.md lists the plugin update check on its own.
+- Approval levels and Risk sizes moved under Settings › Agents & models.
+- The 16 bundled plugins are rebuilt for Papote 0.1.15: Browser 0.1.13, Claude 0.1.13, Dashboard 0.1.16, Diagrams 0.1.13, Docker 0.0.14, Files 0.15.2, Git 0.4.2, Mockups 0.1.13, Monitor 0.1.12, Runner 0.1.11, Rust 0.0.14, Screenshot 1.0.13, Security 0.0.14, Terminal 0.1.12, TypeScript 0.0.14 and Wiki 0.3.13.
+
+### Fixed
+
+- **End and merge** of a conversation's worktree no longer fails with "did not answer within 120 s": the plugin runner cut the call at 15 s while Papote still waited for it.
+- Ending a worktree on Windows after `pnpm install` no longer fails with "Directory not empty", and never deletes files outside the worktree through pnpm's junctions (Git plugin 0.4.2).
+- A plugin's optional program that is granted but not installed (ripgrep for Files, for example) is reported as missing, with **Detect again**, instead of raising a "refused by the sandbox" card at every run.
+- The Dashboard's fixed-height panels fill their whole height, rather than leaving an empty area below a long Todos or Note list.
+
 ## [0.1.14] - 2026-12-16
 
 ### Added
