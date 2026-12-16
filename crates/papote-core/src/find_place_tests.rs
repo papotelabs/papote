@@ -157,8 +157,8 @@ fn a_result_has_the_pages_fields_and_a_ready_link() {
             "id": "shell.settings-agents.approval-levels",
             "title": "Approval levels",
             "description": first["description"],
-            "where": "Settings › Security › Approval levels",
-            "link": "show:/settings/security/approval-levels?ws=dev#approval-levels"
+            "where": "Settings › Agents & models › Approval levels",
+            "link": "show:/settings/agents/approval-levels?ws=dev#approval-levels"
         })
     );
 }

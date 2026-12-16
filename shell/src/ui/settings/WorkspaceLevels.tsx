@@ -1,4 +1,4 @@
-// Settings › Security › Approval levels, its workspace card (wiki: Permissions and approval levels › 4, 8): each
+// Settings › Agents › Approval levels, its workspace card (wiki: Permissions and approval levels › 4, 8): each
 // level's list as this workspace has it. A workspace may **add rows** (they come first, right after
 // the locked ones) and **change the state** of an inherited row (Allow · Ask · Deny), and nothing
 // else: it cannot move or remove an inherited row, nor make a level. A row added here is marked
