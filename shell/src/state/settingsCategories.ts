@@ -7,8 +7,8 @@
 export const SETTINGS_TREE = [
   { id: "papote", pages: ["general", "updates", "appearance", "notifications", "keyboard-shortcuts"] },
   { id: "workspace", pages: ["folder", "limits", "prepared-conversations"] },
-  { id: "agents", pages: ["providers", "model-tiers", "agent-defaults"] },
-  { id: "security", pages: ["approval-levels", "risk-sizes", "permissions", "secrets"] },
+  { id: "agents", pages: ["providers", "model-tiers", "agent-defaults", "approval-levels", "risk-sizes"] },
+  { id: "security", pages: ["permissions", "secrets"] },
   // Then one page per plugin added to the workspace, `/settings/plugins/plugin/<plugin id>`.
   { id: "plugins", pages: ["marketplace"] },
   // `mcp-servers` is listed only while the experimental flag `mcpServers` is on.
@@ -115,14 +115,29 @@ export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, Sett
     "claude-settings": "workspace/limits",
     advanced: "workspace/limits",
     "core-grant": "security/permissions",
-    "workspace-levels": "security/approval-levels",
+    "workspace-levels": "agents/approval-levels",
   },
   providers: { tiers: "agents/model-tiers" },
   agents: {
-    "approval-levels": "security/approval-levels",
-    "risk-sizes": "security/risk-sizes",
+    "approval-levels": "agents/approval-levels",
+    "risk-sizes": "agents/risk-sizes",
   },
 };
+
+/**
+ * Sub-pages that moved to another category, by their old `<category>/<page>`: Approval levels and
+ * Risk sizes were under Security before Agents, where people looked for them.
+ */
+export const MOVED_SUBPAGES: Readonly<Record<string, SettingsPageId>> = {
+  "security/approval-levels": "agents/approval-levels",
+  "security/risk-sizes": "agents/risk-sizes",
+};
+
+/** Where the old `/settings/<category>/<page>` leads now; null for one that did not move. */
+export function movedSubpage(category: string, page: string): SettingsPageId | null {
+  const old = `${category}/${page}`;
+  return Object.hasOwn(MOVED_SUBPAGES, old) ? (MOVED_SUBPAGES[old] ?? null) : null;
+}
 
 /** Where `/settings/<old id>#<fragment>` leads now; null for an id the flat list never had. */
 export function movedPage(old: string, fragment: string): SettingsPageId | null {
