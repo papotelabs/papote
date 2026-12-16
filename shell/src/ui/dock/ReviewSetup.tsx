@@ -159,7 +159,7 @@ export function ReviewSetup(props: {
   const changeTags = (next: string[]) => {
     const mine = { conversation: id(), tags: normalTags(next) };
     setPendingTags(mine);
-    void run(() => setConversationTags(mine.conversation, mine.tags)).finally(() => {
+    void run(async () => { await setConversationTags(mine.conversation, mine.tags); }).finally(() => {
       setPendingTags((now) => (now === mine ? null : now));
     });
   };

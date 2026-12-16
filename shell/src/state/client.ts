@@ -225,9 +225,13 @@ export async function rejectConversation(conversation: string, reason: string): 
   return result.undoMs;
 }
 
-/** Replaces a conversation's tags (the server normalises them); its patch comes first. */
-export async function setConversationTags(conversation: string, tags: readonly string[]): Promise<void> {
-  await connection.request("conversation.setTags", { conversation, tags: [...tags] });
+/**
+ * Replaces a conversation's tags (`[]` clears; the server normalises them); answers them as kept.
+ * Its patch comes first. Rejects with `-32602` for a refused list, `-32002` while a turn runs.
+ */
+export async function setConversationTags(conversation: string, tags: readonly string[]): Promise<string[]> {
+  const result = await connection.request("conversation.setTags", { conversation, tags: [...tags] });
+  return result.conversation.tags;
 }
 
 /** Where a conversation an agent prepared is to work, before its task is sent; its patch comes first. */

@@ -26,6 +26,7 @@ import { FORM_ERROR } from "../look";
 import { BulkDeleteDialog, BulkItems, BulkMovePopover } from "./BulkItems";
 import { CompactPopover, MovePopover, SharedItems } from "./ConversationMenu";
 import { RenameConversationDialog } from "./RenameDialog";
+import { TagsDialog } from "./TagsDialog";
 
 /**
  * The row the menu was last opened on. It outlives the menu's closing, so the menu stays mounted
@@ -43,7 +44,7 @@ interface Target {
 /** What a row hands its list to open the menu on it. */
 export type OpenRowMenu = (id: string, at: { x: number; y: number }, row: HTMLElement) => void;
 
-type View = "closed" | "menu" | "move" | "compact" | "confirm" | "rename";
+type View = "closed" | "menu" | "move" | "compact" | "confirm" | "rename" | "tags";
 
 /**
  * The list's menu and its opener. `conversations` are the rows, in the list's order: a conversation
@@ -147,6 +148,7 @@ export function createRowMenu(props: {
               onMove={() => { setView("move"); }}
               onCompactWith={() => { setView("compact"); }}
               onRename={() => { setView("rename"); }}
+              onEditTags={() => { setView("tags"); }}
               onError={setError}
             />
             <MenuDivider />
@@ -156,6 +158,7 @@ export function createRowMenu(props: {
           <MovePopover id="cv-row-move" open={view() === "move"} conversation={c()} near={target()?.row} placement="bottom-start" onClose={close} />
           <CompactPopover id="cv-row-compact" open={view() === "compact"} conversation={c()} near={target()?.row} placement="bottom-start" onClose={close} />
           <RenameConversationDialog open={view() === "rename"} conversation={c()} onClose={close} />
+          <TagsDialog open={view() === "tags"} conversation={c()} onClose={close} />
         </>
       )}
     </Show>
