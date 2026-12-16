@@ -108,6 +108,7 @@ mod settings_tool;
 mod shutdown;
 mod stop;
 mod streaming;
+mod tag_other;
 mod terminal_gate;
 mod timing;
 mod tool_calls_hostile;

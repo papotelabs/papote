@@ -92,6 +92,7 @@ mod side_call;
 mod signal;
 mod stop;
 mod streaming;
+mod tag_tools;
 mod terminal_gate;
 mod tool_images;
 mod tool_list;
