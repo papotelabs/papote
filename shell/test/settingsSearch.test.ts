@@ -88,7 +88,7 @@ describe("searchSettings", () => {
   });
 
   it("finds every sub-page of a category by the category's label", () => {
-    expect(found(searchSettings("c-security", entries()))).toEqual(["security/approval-levels", "security/risk-sizes", "security/permissions", "security/secrets"]);
+    expect(found(searchSettings("c-security", entries()))).toEqual(["security/approval-levels", "security/risk-sizes", "security/secrets"]);
     // A category's label and a page's, together.
     expect(found(searchSettings("c-security secrets", entries()))).toEqual(["security/secrets"]);
   });

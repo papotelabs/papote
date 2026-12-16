@@ -7,7 +7,7 @@
 import type { AgentDefault } from "@bindings/AgentDefault";
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
-import { Show, createSignal, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on } from "solid-js";
 import {
   generalAsDefault, parseApproval, parseEffort, providerOffered, resolvedTakesEffort, withApproval, withEffort, withModel,
   withProvider,
@@ -41,6 +41,7 @@ export function AgentDefaults(props: {
   return (
     <DefaultFields
       scope="agent"
+      workspace={props.workspace}
       value={props.row.default}
       takesEffort={resolvedTakesEffort(choices.options, props.row.resolved)}
       unavailable={props.row.defaultUnavailable}
@@ -70,6 +71,7 @@ export function GeneralDefault(props: {
   return (
     <DefaultFields
       scope="general"
+      workspace={props.workspace}
       value={value()}
       takesEffort={takesEffort()}
       unavailable={props.view?.unavailable ?? false}
@@ -81,6 +83,8 @@ export function GeneralDefault(props: {
 
 function DefaultFields(props: {
   scope: "agent" | "general";
+  /** Whose levels the approval select lists. */
+  workspace: string;
   value: AgentDefault | null;
   takesEffort: boolean;
   unavailable: boolean;
@@ -89,8 +93,8 @@ function DefaultFields(props: {
 }) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  // The approval select lists the person's own levels beside Papote's four.
-  onMount(() => { void loadLevels(); });
+  // The approval select lists the workspace's levels: Papote's four, then the person's own.
+  createEffect(on(() => props.workspace, (ws) => { void loadLevels(ws); }));
   /** Where focus goes once Reset, which then hides, has done its work. */
   let providerSelect: HTMLSelectElement | undefined;
   const options = () => choices.options;

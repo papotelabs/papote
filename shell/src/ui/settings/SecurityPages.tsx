@@ -1,31 +1,66 @@
-// Settings › Security's pages made of cards that were on Agents and This workspace: Approval
-// levels (`/settings/security/approval-levels`: the levels, the same in every workspace, then what
-// the `?ws` workspace changes of them), Risk sizes (`/settings/security/risk-sizes`: what each
-// permission weighs, everywhere) and Permissions (`/settings/security/permissions`: what the
-// core's command tool may run and reach in the `?ws` workspace). Secrets is Secrets.tsx. Each card
-// reads and saves on its own (wiki: Permissions and approval levels; Core tools and cards › Which
-// programs: the grant).
+// Settings › Security's pages made of cards: Approval levels (`/settings/security/approval-levels`:
+// the `?ws` workspace's own locked rows, Always deny list and levels; with `?template=1`, the
+// template a workspace created later is given) and Risk sizes (`/settings/security/risk-sizes`:
+// what each permission weighs, everywhere). Secrets is Secrets.tsx. Each card reads and saves on
+// its own (wiki: Permissions and approval levels).
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { createMemo } from "solid-js";
+import { Show, createMemo } from "solid-js";
 import { pluginList } from "../../plugins/slots";
 import { usePlugins } from "../../state/plugins";
+import { currentSearch, followLink } from "../../state/router";
+import { settingsHref } from "../../state/settingsHrefs";
+import { TOOL_LINK } from "../dock/look";
 import { ApprovalLevels } from "./ApprovalLevels";
-import { CoreGrant } from "./CoreGrant";
 import { SETTINGS_MAIN } from "./look";
 import { RiskSizes } from "./RiskSizes";
 import { SettingsHead } from "./SettingsHead";
 import { pageLabel, sv } from "./settingsViewStrings";
-import { WorkspaceLevels } from "./WorkspaceLevels";
+
+/** The address parameter of Approval levels' template mode: `?template=1`. */
+export const TEMPLATE_PARAM = "template";
+
+/** Whether a query (`?…`) asks for the template's levels rather than the workspace's. */
+export function templateAsked(search: string): boolean {
+  return new URLSearchParams(search).get(TEMPLATE_PARAM) === "1";
+}
+
+/** Approval levels in the frame of `ws`: the workspace's own, or the template's with `template`. */
+export function approvalLevelsHref(ws: string, template: boolean): string {
+  const href = settingsHref("security/approval-levels", ws);
+  return template ? `${href}&${TEMPLATE_PARAM}=1` : href;
+}
 
 export function ApprovalLevelsPage(props: { snapshot: WorkspaceSnapshot }) {
   const ws = () => props.snapshot.workspace;
+  const template = createMemo(() => templateAsked(currentSearch()));
+  /** The other mode's address: the template from a workspace, the workspace back from the template. */
+  const otherHref = () => approvalLevelsHref(ws().slug, !template());
+  const other = () => (
+    <a class={TOOL_LINK} href={otherHref()} data-action={template() ? "levels-to-workspace" : "levels-to-template"} onClick={(e) => { followLink(e, otherHref()); }}>
+      {template() ? sv("levels.toWorkspace", { workspace: ws().name }) : sv("levels.toTemplate")}
+    </a>
+  );
+  /** Whose levels are drawn: the workspace's slug, or null for the template. */
+  const scope = createMemo(() => (template() ? null : ws().slug));
   return (
-    <div class={SETTINGS_MAIN} data-settings-page="approval-levels">
-      {/* For every workspace; the picker chooses whose own changes the second card shows. */}
-      <SettingsHead title={pageLabel("security/approval-levels")} scope="all" workspace={ws()} lead={sv("lead.security/approval-levels", { workspace: ws().name })} />
-      <ApprovalLevels />
-      <WorkspaceLevels workspace={ws()} />
+    <div class={SETTINGS_MAIN} data-settings-page="approval-levels" data-level-mode={template() ? "template" : "workspace"}>
+      <Show
+        when={template()}
+        fallback={
+          <SettingsHead title={pageLabel("security/approval-levels")} scope="workspace" workspace={ws()} lead={sv("lead.security/approval-levels", { workspace: ws().name })}>
+            {other()}
+          </SettingsHead>
+        }
+      >
+        <SettingsHead title={pageLabel("security/approval-levels")} scope="template" lead={sv("lead.security/approval-levels.template")}>
+          {other()}
+        </SettingsHead>
+      </Show>
+      {/* Keyed on the scope: another workspace, or the template, gets its own sections, nothing of the last one's kept. */}
+      <Show when={{ scope: scope() }} keyed>
+        {(s) => <ApprovalLevels workspace={s.scope} />}
+      </Show>
     </div>
   );
 }
@@ -43,16 +78,6 @@ export function RiskSizesPage(props: { snapshot: WorkspaceSnapshot }) {
       {/* Sizes hold everywhere; the picker chooses whose plugins' tools are offered to size. */}
       <SettingsHead title={pageLabel("security/risk-sizes")} scope="all" workspace={props.snapshot.workspace} lead={sv("lead.security/risk-sizes")} />
       <RiskSizes workspace={slug()} plugins={added()} />
-    </div>
-  );
-}
-
-export function PermissionsPage(props: { snapshot: WorkspaceSnapshot }) {
-  const ws = () => props.snapshot.workspace;
-  return (
-    <div class={SETTINGS_MAIN} data-settings-page="permissions">
-      <SettingsHead title={pageLabel("security/permissions")} scope="workspace" workspace={ws()} lead={sv("lead.security/permissions", { workspace: ws().name })} />
-      <CoreGrant workspace={ws()} />
     </div>
   );
 }

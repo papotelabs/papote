@@ -27,10 +27,8 @@ const EN = {
   "origin.person": "Added by you",
   "origin.level": "Added by {level}",
   "origin.levelInConversation": "Added by {level} in a conversation",
-  "origin.papote": "Added by you, or from a card",
   // The line under the lists
   "lists.anythingElse": "Anything else: added or asked by the agent's approval level when a tool needs it; refused otherwise.",
-  "lists.papoteAnythingElse": "Anything else the assistant's commands need: added or asked by the agent's approval level when a command needs it; refused otherwise.",
 } as const;
 
 export type PermissionKey = keyof typeof EN;

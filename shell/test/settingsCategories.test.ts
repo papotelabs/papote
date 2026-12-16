@@ -9,6 +9,7 @@ import {
   DEFAULT_PAGE,
   MOVED_ANCHORS,
   MOVED_PAGES,
+  REMOVED_PAGES,
   SETTINGS_CATEGORY_IDS,
   SETTINGS_PAGE_IDS,
   SETTINGS_TREE,
@@ -17,6 +18,7 @@ import {
   isCategory,
   movedPage,
   pageIdOf,
+  removedPage,
   visiblePages,
 } from "../src/state/settingsCategories";
 
@@ -33,7 +35,7 @@ describe("the tree", () => {
       "papote/general", "papote/updates", "papote/appearance", "papote/notifications", "papote/keyboard-shortcuts",
       "workspace/folder", "workspace/limits", "workspace/prepared-conversations",
       "agents/providers", "agents/model-tiers", "agents/agent-defaults",
-      "security/approval-levels", "security/risk-sizes", "security/permissions", "security/secrets",
+      "security/approval-levels", "security/risk-sizes", "security/secrets",
       "plugins/marketplace",
       "experimental/features", "experimental/mcp-servers",
     ]);
@@ -113,7 +115,8 @@ describe("the addresses of the earlier flat list", () => {
     expect(lands("/settings/providers", "", "#providers")).toBe("/settings/agents/providers#providers");
     expect(lands("/settings/general", "", "#papote")).toBe("/settings/papote/updates#papote");
     expect(lands("/settings/general", "", "#logs")).toBe("/settings/papote/general#logs");
-    expect(lands("/settings/this-workspace", "?ws=dev", "#core-grant")).toBe("/settings/security/permissions?ws=dev#core-grant");
+    // Papote's own permissions are gone: their old anchor leads to the workspace's approval levels.
+    expect(lands("/settings/this-workspace", "?ws=dev", "#core-grant")).toBe("/settings/security/approval-levels?ws=dev#core-grant");
     expect(lands("/settings/this-workspace", "?ws=dev", "#workspace-levels")).toBe("/settings/security/approval-levels?ws=dev#workspace-levels");
     // The update settings' sections, which went with them to Updates.
     for (const anchor of ["ch", "chk", "inst"]) {
@@ -144,6 +147,23 @@ describe("the addresses of the earlier flat list", () => {
     }
     // `tiers` was on Providers & models, never on Agents.
     expect(lands("/settings/agents", "", "#tiers")).toBe("/settings/agents/agent-defaults#tiers");
+  });
+
+  it("leads a sub-page since removed to the page that took it over, its query and fragment kept", () => {
+    expect(REMOVED_PAGES).toEqual({ "security/permissions": "security/approval-levels" });
+    expect(parseRoute("/settings/security/permissions")).toEqual({ name: "redirect", to: "/settings/security/approval-levels", keep: true });
+    expect(lands("/settings/security/permissions", "?ws=dev")).toBe("/settings/security/approval-levels?ws=dev");
+    expect(lands("/settings/security/permissions", "?ws=dev", "#core-grant")).toBe("/settings/security/approval-levels?ws=dev#core-grant");
+    expect(removedPage("security", "risk-sizes")).toBeNull();
+    expect(removedPage("security", "toString")).toBeNull();
+    expect(removedPage(null, "permissions")).toBeNull();
+    // A page removed is in no list, and what it leads to is.
+    for (const [old, page] of Object.entries(REMOVED_PAGES)) {
+      expect(SETTINGS_PAGE_IDS, old).not.toContain(old);
+      expect(SETTINGS_PAGE_IDS, old).toContain(page);
+    }
+    // Under it nothing is kept: no page of that name has sub-pages.
+    expect(parseRoute("/settings/security/permissions/x").name).toBe("not-found");
   });
 
   it("leaves a new address alone", () => {

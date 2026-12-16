@@ -1,5 +1,6 @@
-// A level's rules, as one table (wiki: Permissions and approval levels › 8, Settings › Agents ›
-// Approval levels): the two locked rows on top, then the rules in order (first match wins), each
+// A level's rules, as one table (wiki: Permissions and approval levels › 8, Settings › Security ›
+// Approval levels): the rules in order (first match wins, after the page's locked rows and Always
+// deny, drawn above the levels), each
 // with its item and words, its size condition, Allow · Ask · Deny, "once a turn" on an Ask, and
 // Move up, Move down and Remove; **Everything else** at the bottom; **Add rule** (a kind, then a
 // value or a glob: the new row goes above the first rule that would hide it) and **Try it** (an act,
@@ -9,8 +10,8 @@
 // Rows are moved by dragging their handle with a mouse or a pen (rowDrag.ts), or with the two buttons
 // on each row: the same on a keyboard and a phone.
 
-import type { LevelEntry, LevelRule, LevelState, Matched, NeverUsed, SizeCondition, Verdict } from "../../api/levelWire";
-import { For, Index, Show, createSignal } from "solid-js";
+import type { LevelEntry, LevelRule, LevelScope, LevelState, Matched, NeverUsed, SizeCondition, Verdict } from "../../api/levelWire";
+import { Index, Show, createSignal } from "solid-js";
 import { connection, messageOf } from "../../state/client";
 import {
   RULE_KINDS, SIZE_CONDITIONS, STATES, changeRule, conditionOf, conditionWord, itemWords, matchedName, moveRule, neverUsedNote,
@@ -22,7 +23,7 @@ import { Button, Checkbox, IconButton, Segmented, Select, TextField, type Choice
 import { dropTarget } from "../lib/listOrder";
 import { createRowDrag } from "../lib/rowDrag";
 import {
-  LV_ANSWER, LV_BUTTONS, LV_HANDLE, LV_FORM, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_NEVER, LV_RULE, LV_RULES, LV_RULE_FIXED, LV_WORDS, TAG_QUIET,
+  LV_ANSWER, LV_BUTTONS, LV_HANDLE, LV_FORM, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_NEVER, LV_RULE, LV_RULES, LV_RULE_FIXED, LV_WORDS,
 } from "./levelsLook";
 
 const STATE_CHOICES: Choice[] = STATES.map((s) => ({ value: s, label: stateWord(s) }));
@@ -36,11 +37,16 @@ export function LevelRules(props: {
   level: LevelEntry;
   neverUsed: readonly NeverUsed[];
   busy: boolean;
-  /** The workspace whose reading **Try it** asks, when the level is seen from one. */
-  workspace?: string;
+  /** Whose level it is: **Try it** asks there, that scope's Always deny list included. */
+  scope: LevelScope;
+  /** The scope's Always deny list, to name the item a Try it answer or a "Never used" note points at. */
+  alwaysDeny: readonly string[];
   onChange: (next: LevelEntry) => void;
+  /** The row **Try it** marks, for the page to mark a locked or Always deny row it draws. */
+  onHit?: (m: Matched | null) => void;
 }) {
-  const [hit, setHit] = createSignal<Matched | null>(null);
+  const [hit, setHitHere] = createSignal<Matched | null>(null);
+  const setHit = (m: Matched | null) => { setHitHere(m); props.onHit?.(m); };
   const isHit = (m: Matched) => {
     const h = hit();
     if (h === null || h.row !== m.row) return false;
@@ -82,20 +88,6 @@ export function LevelRules(props: {
   return (
     <div class="flex flex-col gap-3" data-part="level-rules" data-level={props.level.id}>
       <ul ref={list} class={LV_RULES} aria-label={lv("rules.label", { level: props.level.name })} {...drag.handlers}>
-        <For each={props.level.locked}>
-          {(row, i) => (
-            <li class={isHit({ row: "locked", index: i() }) ? `${LV_RULE_FIXED} ${LV_HIT}` : LV_RULE_FIXED} data-row="locked" data-index={i()}>
-              <span class={LV_ITEM}>
-                <span class={LV_ITEM_CODE}>{row.item}</span>
-                <span class={LV_WORDS}>
-                  {lv(row.size === "large" ? "locked.wordsLarge" : "locked.words", { words: itemWords(row.item) })}
-                </span>
-              </span>
-              <span class={TAG_QUIET}>{lv("locked.tag")}</span>
-              <span class="text-sm font-semibold">{lv("locked.state")}</span>
-            </li>
-          )}
-        </For>
         <Index each={rules()}>
           {(rule, i) => (
             <li class={isHit({ row: "rule", index: i }) ? `${LV_RULE} ${LV_HIT}` : LV_RULE} data-row="rule" data-index={i} data-key={String(i)} data-rule-item={rule().item}>
@@ -105,7 +97,7 @@ export function LevelRules(props: {
                   <span class={LV_ITEM_CODE}>{rule().item}</span>
                 </span>
                 <span class={LV_WORDS}>{itemWords(rule().item)}</span>
-                <Show when={neverUsedNote(props.level, props.neverUsed, i)}>
+                <Show when={neverUsedNote(props.level, props.neverUsed, i, props.alwaysDeny)}>
                   {(note) => <p class={LV_NEVER} data-part="never-used">{note()}</p>}
                 </Show>
               </span>
@@ -159,7 +151,7 @@ export function LevelRules(props: {
         </li>
       </ul>
       <AddRule busy={props.busy} onAdd={(rule) => { set(withRule(rules(), rule)); }} />
-      <TryIt level={props.level.id} workspace={props.workspace} onAnswer={setHit} />
+      <TryIt level={props.level.id} scope={props.scope} alwaysDeny={props.alwaysDeny} onAnswer={setHit} />
     </div>
   );
 }
@@ -207,7 +199,7 @@ function AddRule(props: { busy: boolean; onAdd: (rule: LevelRule) => void }) {
 }
 
 /** Try it: an act (`program:bash`) and the row that answers it. */
-function TryIt(props: { level: string; workspace?: string; onAnswer: (m: Matched | null) => void }) {
+function TryIt(props: { level: string; scope: LevelScope; alwaysDeny: readonly string[]; onAnswer: (m: Matched | null) => void }) {
   const [act, setAct] = createSignal("");
   const [answer, setAnswer] = createSignal<Verdict | null>(null);
   const [error, setError] = createSignal<string | null>(null);
@@ -215,8 +207,7 @@ function TryIt(props: { level: string; workspace?: string; onAnswer: (m: Matched
     const text = act().trim();
     if (text === "") { setError(lv("try.empty")); return; }
     setError(null);
-    const params = props.workspace === undefined ? { level: props.level, act: text } : { level: props.level, act: text, workspace: props.workspace };
-    connection.request("settings.tryLevel", params).then(
+    connection.request("settings.tryLevel", { scope: props.scope, level: props.level, act: text }).then(
       (v) => { setAnswer(v); props.onAnswer(v.matched); },
       (err: unknown) => { setAnswer(null); props.onAnswer(null); setError(messageOf(err)); },
     );
@@ -239,7 +230,7 @@ function TryIt(props: { level: string; workspace?: string; onAnswer: (m: Matched
         {(v) => (
           <output class={`${LV_ANSWER} block basis-full`} data-part="try-answer">
             {(() => {
-              const [before, after] = lvAround("try.answer", "state", { once: v().onceATurn ? lv("try.once") : "", row: matchedName(v().matched) });
+              const [before, after] = lvAround("try.answer", "state", { once: v().onceATurn ? lv("try.once") : "", row: matchedName(v().matched, props.alwaysDeny) });
               return <>{before}<b>{stateWord(v().state)}</b>{after}</>;
             })()}
           </output>

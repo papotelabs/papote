@@ -8,7 +8,7 @@
 // text with `conversation.send`, as the composer does, and the conversation then shows as any other.
 
 import type { Conversation } from "@bindings/Conversation";
-import { Match, Show, Switch, createSignal, createUniqueId, onMount } from "solid-js";
+import { Match, Show, Switch, createEffect, createSignal, createUniqueId, on } from "solid-js";
 import { agentsOf, chooseFor } from "../../state/choices";
 import { knownConversation, messageOf, sendMessage } from "../../state/client";
 import { cvt, cvtAround } from "../../state/conversationStrings";
@@ -62,7 +62,7 @@ export function ReviewPanel(props: {
   const locked = () => busy() || sentText() !== undefined;
   const canSend = () => !locked() && text().trim() !== "";
   // The approval level's name, when it is one of the person's own.
-  onMount(() => { void loadLevels(); });
+  createEffect(on(() => props.conversation.workspace, (ws) => { void loadLevels(ws); }));
 
   const send = async () => {
     if (!canSend()) return;

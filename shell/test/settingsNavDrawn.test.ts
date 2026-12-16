@@ -75,10 +75,10 @@ describe("Settings' side list", () => {
     // The sub-list comes right after its category, before the next one.
     expect(category(nav, "agents")?.nextElementSibling?.getAttribute("data-category-pages")).toBe("agents");
 
-    go(at({ category: "security", page: "security/permissions" }));
-    expect(pages(nav)).toEqual(["security/approval-levels", "security/risk-sizes", "security/permissions", "security/secrets"]);
+    go(at({ category: "security", page: "security/risk-sizes" }));
+    expect(pages(nav)).toEqual(["security/approval-levels", "security/risk-sizes", "security/secrets"]);
     expect(category(nav, "agents")?.hasAttribute("aria-current")).toBe(false);
-    expect(page(nav, "security/permissions")?.getAttribute("aria-current")).toBe("page");
+    expect(page(nav, "security/risk-sizes")?.getAttribute("aria-current")).toBe("page");
   });
 
   it("puts Activity on Limits: Workspace has no such page", () => {

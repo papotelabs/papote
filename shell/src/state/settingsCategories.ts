@@ -8,7 +8,7 @@ export const SETTINGS_TREE = [
   { id: "papote", pages: ["general", "updates", "appearance", "notifications", "keyboard-shortcuts"] },
   { id: "workspace", pages: ["folder", "limits", "prepared-conversations"] },
   { id: "agents", pages: ["providers", "model-tiers", "agent-defaults"] },
-  { id: "security", pages: ["approval-levels", "risk-sizes", "permissions", "secrets"] },
+  { id: "security", pages: ["approval-levels", "risk-sizes", "secrets"] },
   // Then one page per plugin added to the workspace, `/settings/plugins/plugin/<plugin id>`.
   { id: "plugins", pages: ["marketplace"] },
   // `mcp-servers` is listed only while the experimental flag `mcpServers` is on.
@@ -114,7 +114,8 @@ export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, Sett
     "command-limits-section": "workspace/limits",
     "claude-settings": "workspace/limits",
     advanced: "workspace/limits",
-    "core-grant": "security/permissions",
+    // Papote's own permissions are gone: the workspace's levels and Always deny answer now.
+    "core-grant": "security/approval-levels",
     "workspace-levels": "security/approval-levels",
   },
   providers: { tiers: "agents/model-tiers" },
@@ -123,6 +124,22 @@ export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, Sett
     "risk-sizes": "security/risk-sizes",
   },
 };
+
+/**
+ * Sub-pages of the tree since removed, by the address they had after `/settings/`: each leads to
+ * the page that took over what it showed (`MOVED_PAGES` maps only the flat list's ids).
+ */
+export const REMOVED_PAGES: Readonly<Record<string, SettingsPageId>> = {
+  // Papote's own permissions (the core grant) were folded into the workspace's approval levels.
+  "security/permissions": "security/approval-levels",
+};
+
+/** Where the removed sub-page `/settings/<category>/<page>` leads now; null for one never removed. */
+export function removedPage(category: string | null, page: string | null): SettingsPageId | null {
+  if (category === null || page === null) return null;
+  const id = `${category}/${page}`;
+  return Object.hasOwn(REMOVED_PAGES, id) ? (REMOVED_PAGES[id] ?? null) : null;
+}
 
 /** Where `/settings/<old id>#<fragment>` leads now; null for an id the flat list never had. */
 export function movedPage(old: string, fragment: string): SettingsPageId | null {

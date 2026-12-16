@@ -31,6 +31,8 @@ const EN = {
   "card.onlyYou": "Only you can answer; {agent} waits.",
   "card.gateHolds": "Papote holds this call before it runs, whichever agent makes it.",
   "card.approvalMode": "This conversation's approval mode asks before this command runs (Approval, in the agent chip).",
+  /** The gate card of a command with choices (Allow once, Always allow, Never): what the last two write. */
+  "card.gateChoices": "Always allow adds {target} at the top of this conversation's approval level in {workspace}; Never adds it to {workspace}'s Always deny list. Both are in Settings › Security › Approval levels.",
   "card.agentAsks": "{agent} asked for your go-ahead before going on.",
   "card.hostOnce": "Allow once",
   "card.hostAlways": "Always allow {host}",
