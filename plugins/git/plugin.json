@@ -15,14 +15,14 @@
       { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
     ]
   },
-  "version": "0.4.1",
+  "version": "0.4.2",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "A Git worktree per conversation: with **Own working folder** on, a conversation works in `.papote/work/<name>` on a branch `papote/<name>`, and ends with **End and merge into the current branch**, **End and push to a branch** or **End and discard**, each from a dialog that says what will happen first. The agent's tool `git.finish` leaves you a card with those three choices.\n\nNew tool `git.create_pull_request`: the agent opens a pull request on GitHub for a branch (a title, a Markdown body, the base, by default the repository's default branch, and optionally a draft). The branch is pushed first when GitHub does not have its commits, as `git.push` does it: never forced, https only. It is a large change, so the conversation's approval level asks you first, on a card. It works for a remote on github.com reached over https, signed in with the **Git token**, which then needs the **pull requests: write** permission; the plugin still never sees the token. The pull request's body ends with the conversation's `Papote-Conversation:` reference. New permission: `network:https://api.github.com`, GitHub's API.",
+  "releaseNotes": "Ending a conversation's worktree on Windows works after `pnpm install`: it no longer fails with \"Directory not empty\" and leaves the folder behind, and pressing the action again deletes a folder Git no longer lists. It never deletes anything outside the worktree: pnpm's junctions inside it are removed as links first, since Git for Windows would follow them. When a program still holds a file open, the message names that file. No new permission. Rebuilt for Papote 0.1.15.",
   "keywords": [
     "git",
     "diff",

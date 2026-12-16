@@ -6,6 +6,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-17
+
+### Changed
+
+- The Dashboard's Claude Status panel, at two columns, puts **Open the Claude tab** right under the services rather than below the taller plan quota, with no gap under the status link.
+- Rebuilt for Papote 0.1.15.
+
 ## [0.1.12] - 2026-12-16
 
 ### Changed
