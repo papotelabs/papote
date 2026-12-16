@@ -42,12 +42,12 @@ export const updatesOn = (): boolean => state.flags.updates;
 export const experimentalPluginsOn = (): boolean => state.flags.experimentalPlugins === true;
 /** The links to outside MCP servers: Experimental › MCP servers in the Settings list. Off, the saved servers stay but none is connected. */
 export const mcpServersOn = (): boolean => state.flags.mcpServers === true;
-/** Plugin updates need both: they come from sources. */
+/** Plugin updates need only Updates: their sources are checked whatever Remote marketplace says. */
 export const pluginUpdatesOn = (): boolean => pluginUpdatesAllowed(state.flags);
 
 /** Whether plugin updates are on under `flags`. Pure. */
 export function pluginUpdatesAllowed(flags: ExperimentalFlags): boolean {
-  return flags.remoteMarketplace && flags.updates;
+  return flags.updates;
 }
 
 /** The flags whose value differs between `before` and `now`. Pure. */
