@@ -143,6 +143,31 @@ async fn an_access_the_grant_does_not_list_waits_for_the_core_and_is_refused_as_
     r.stop().await;
 }
 
+/// A program the core says is granted that the runner still does not list (an optional one the
+/// last detection did not find, so with no recorded path) is missing, never refused: no card a
+/// grant cannot cure, and the person is told to detect again.
+#[tokio::test]
+async fn a_granted_program_left_unlisted_is_missing_not_refused() {
+    let lab = Lab::new();
+    let mut r = Runner::start(&lab.config()).await;
+    r.grant_answer = json!({ "answer": "granted" });
+
+    let got = r.tool("run", json!({ "program": "rg" })).await;
+    assert!(is_error(&got), "{got}");
+    assert!(text(&got).contains("ProgramMissing"), "{got}");
+    assert_eq!(r.grant_asks, ["program:rg"]);
+    let refused = activities(&r)
+        .iter()
+        .filter(|a| a["notGranted"] == true)
+        .count();
+    assert_eq!(refused, 0, "no refusal card: {:?}", activities(&r));
+    let missing = activities(&r)
+        .iter()
+        .any(|a| a["target"] == "rg" && a["outcome"] == "failed");
+    assert!(missing, "{:?}", activities(&r));
+    r.stop().await;
+}
+
 /// "The call waits, with its timeout paused" (wiki: Plugin sandbox › Refusals and the card): a
 /// person who takes longer than the call's limit over the card does not end the call, and the
 /// component keeps its state.
