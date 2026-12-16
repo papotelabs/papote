@@ -72,14 +72,6 @@
     "anchor": "workspace-folder"
   },
   {
-    "id": "shell.settings-this-workspace.core-grant",
-    "title": "Papote's permissions",
-    "description": "The programs and network hosts Papote's own command tool may use in this workspace, granted and blocked; grant, block or remove one.",
-    "where": "Settings › Security › Permissions",
-    "route": "/settings/security/permissions?ws={ws}",
-    "anchor": "core-grant"
-  },
-  {
     "id": "shell.settings-providers.providers",
     "title": "Providers found",
     "description": "The AI providers found on this computer, Detect to look again, and the default provider and model for new conversations.",
@@ -98,10 +90,18 @@
   {
     "id": "shell.settings-agents.approval-levels",
     "title": "Approval levels",
-    "description": "What agents may do without asking: each level's rules, Allow, Ask or Deny, and making or changing a level.",
+    "description": "What agents may do without asking in this workspace: its own levels and their rules (Papote's commands included), its Always deny list, and the template new workspaces get.",
     "where": "Settings › Security › Approval levels",
     "route": "/settings/security/approval-levels?ws={ws}",
     "anchor": "approval-levels"
+  },
+  {
+    "id": "shell.settings-agents.always-deny",
+    "title": "Always deny",
+    "description": "What this workspace refuses for good, with no card, whatever the level says: programs, hosts or any other item; add or remove one.",
+    "where": "Settings › Security › Approval levels › Always deny",
+    "route": "/settings/security/approval-levels?ws={ws}",
+    "anchor": "always-deny"
   },
   {
     "id": "shell.settings-agents.risk-sizes",

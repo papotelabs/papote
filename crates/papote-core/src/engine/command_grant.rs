@@ -1,61 +1,26 @@
-//! The core's own workspace grant from the engine's side: what **Allow once** lent the
-//! command tool for a turn, **Always allow** writing the grant, Settings › This workspace
-//! reading and changing it, and the panel reading a saved output.
+//! The command tool from the engine's side, beyond its checks: the hosts **Allow once** lent it
+//! for a turn, the programs it found for a conversation, and the panel reading a saved output.
+//! Papote keeps no grant of its own (spec: Approval levels per workspace).
 
 use super::{Engine, EngineError};
 use crate::command::CommandPorts;
-use crate::command::grant::{CoreGrantChange, CoreGrantView};
 use crate::command::output::{OutputId, SavedOutput};
-use crate::ids::{ConversationId, RunId, WorkspaceSlug};
+use crate::ids::{ConversationId, RunId};
 use crate::not_found::NotFoundReason;
-use crate::permission_items::{Act, Item, Kind};
-use crate::plugin::permissions_view::{self, PermissionsView};
 use crate::plugin::refused::Addition;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 use std::sync::Arc;
 use ts_rs::TS;
 
 /// Most lines one `conversation.output` returns.
 pub const OUTPUT_PAGE_LINES: usize = 5_000;
 
-/// What **Allow once** lent the core in one turn.
+/// What **Allow once** lent the core in one turn: network entries (`https://host`), which the
+/// run's proxy credential lets through even where the level would ask.
 #[derive(Debug, Default)]
 pub(super) struct CoreLent {
-    /// Program names, with where each was found when lent.
-    pub programs: Vec<(String, Option<PathBuf>)>,
     /// Network entries.
     pub hosts: Vec<String>,
-}
-
-/// The hosts a command's proxy credential allows (the grant's, then those `lent` adds) and the
-/// items it refuses: the grant's Blocked ones and the workspace's `always_deny` `network`
-/// items, so a `*.` entry refuses the hosts they name. Always deny wins over a grant or a
-/// loan: a host it covers is left out of the allowed ones.
-pub(super) fn network_reach(
-    grant: &crate::command::grant::CoreGrant,
-    lent: &CoreLent,
-    always_deny: &[Item],
-) -> (Vec<String>, Vec<Item>) {
-    let mut network = grant.network.clone();
-    network.extend(
-        lent.hosts
-            .iter()
-            .filter(|h| !grant.network.contains(h))
-            .cloned(),
-    );
-    let denied = |entry: &String| {
-        Act::parse(&format!("network:{entry}"))
-            .is_ok_and(|act| always_deny.iter().any(|d| d.covers(act.item())))
-    };
-    network.retain(|entry| !denied(entry));
-    let mut blocked = grant.blocked.clone();
-    for item in always_deny {
-        if item.kind() == Kind::Network && !blocked.contains(item) {
-            blocked.push(item.clone());
-        }
-    }
-    (network, blocked)
 }
 
 /// Lines of a saved output, for the panel (`conversation.output`).
@@ -93,112 +58,11 @@ impl Engine {
     pub(super) fn core_lent(&self, turn: &RunId) -> CoreLent {
         let mut out = CoreLent::default();
         for lent in self.permits().core_lent(turn) {
-            match lent {
-                (Addition::Program(name), path) => out.programs.push((name, path)),
-                (Addition::Network(host), _) => out.hosts.push(host),
-                _ => {}
+            if let (Addition::Network(host), _) = lent {
+                out.hosts.push(host);
             }
         }
         out
-    }
-
-    /// **Always allow** on a card the command tool raised: the program (found on `PATH`
-    /// now, and recorded) or the host is added to the core's grant in `workspace`.
-    pub(super) async fn allow_core_always(
-        &self,
-        workspace: &WorkspaceSlug,
-        addition: &Addition,
-    ) -> Result<(), EngineError> {
-        let ports = self.command_ports()?;
-        let mut grant = ports.grants.core_grant(workspace).await?;
-        match addition {
-            Addition::Program(name) => {
-                let path = self.gateway.locate_program(name).await;
-                grant
-                    .add_program(name, path)
-                    .map_err(EngineError::Invalid)?;
-            }
-            Addition::Network(host) => {
-                grant.add_host(host).map_err(EngineError::Invalid)?;
-            }
-            other => {
-                return Err(EngineError::Invalid(format!(
-                    "the core's grant holds programs and hosts only, not {other:?}"
-                )));
-            }
-        }
-        ports.grants.set_core_grant(workspace, &grant).await?;
-        Ok(())
-    }
-
-    /// **Never** on a card the command tool raised: `item` joins Blocked in the core's grant in
-    /// `workspace`, so a command naming it is refused at once with no card.
-    pub(super) async fn block_core(
-        &self,
-        workspace: &WorkspaceSlug,
-        item: &crate::permission_items::Item,
-    ) -> Result<(), EngineError> {
-        let ports = self.command_ports()?;
-        let mut grant = ports.grants.core_grant(workspace).await?;
-        if grant.block_item(item.clone()) {
-            ports.grants.set_core_grant(workspace, &grant).await?;
-        }
-        Ok(())
-    }
-
-    /// The core's grant in `workspace`, for Settings › This workspace.
-    pub async fn core_grant(
-        &self,
-        workspace: &WorkspaceSlug,
-    ) -> Result<CoreGrantView, EngineError> {
-        self.workspace(workspace).await?;
-        let ports = self.command_ports()?;
-        Ok(ports.grants.core_grant(workspace).await?.view())
-    }
-
-    /// The core's own Granted and Blocked lists in `workspace` as Settings › This workspace ›
-    /// Permissions shows them: each item with its words and size, each program with where it
-    /// runs from.
-    pub async fn core_permissions(
-        &self,
-        workspace: &WorkspaceSlug,
-    ) -> Result<PermissionsView, EngineError> {
-        self.workspace(workspace).await?;
-        let ports = self.command_ports()?;
-        let grant = ports.grants.core_grant(workspace).await?;
-        let sizes = self.risk_sizes().await;
-        Ok(permissions_view::of_lists(
-            &grant.granted_items(),
-            &grant.blocked,
-            &grant.program_paths,
-            &sizes,
-        ))
-    }
-
-    /// Changes the core's grant in `workspace`: removals, then additions, each program added
-    /// found on `PATH` now and its path recorded. An entry refused (a path for a name, a bad
-    /// host) changes nothing ([`EngineError::Invalid`]).
-    pub async fn change_core_grant(
-        &self,
-        workspace: &WorkspaceSlug,
-        change: &CoreGrantChange,
-    ) -> Result<CoreGrantView, EngineError> {
-        self.workspace(workspace).await?;
-        let ports = self.command_ports()?;
-        let grant = ports.grants.core_grant(workspace).await?;
-        let found = if change.add_programs.is_empty() {
-            Default::default()
-        } else {
-            self.ports
-                .plugins
-                .locate_programs(&change.add_programs)
-                .await
-        };
-        let next = grant.apply(change, &found).map_err(EngineError::Invalid)?;
-        if next != grant {
-            ports.grants.set_core_grant(workspace, &next).await?;
-        }
-        Ok(next.view())
     }
 
     /// Lines `from..=to` (1-based; absent: from the first, to the last) of output `id` of

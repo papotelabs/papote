@@ -86,7 +86,7 @@ impl Engine {
         if self.dev_loop {
             tools.push(crate::tools::request_restart_tool());
         }
-        // The command tools run in a workspace's folder, under its core grant.
+        // The command tools run in a workspace's folder, judged by its approval levels.
         if in_workspace && self.commands.is_some() {
             tools.extend(crate::command::command_tools());
         }

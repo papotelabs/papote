@@ -3,7 +3,7 @@
 use super::*;
 use crate::permission_items::{ALWAYS_LARGE_SETTINGS, Act, RiskSizes};
 use crate::security_settings_plan::tests::now;
-use crate::security_settings_read::{PERMISSIONS_NOTE, listed};
+use crate::security_settings_read::listed;
 use serde_json::{Value, json};
 
 fn item(text: &str) -> Item {
@@ -11,7 +11,7 @@ fn item(text: &str) -> Item {
 }
 
 #[test]
-fn a_change_names_levels_sizes_permissions_and_secrets() {
+fn a_change_names_levels_sizes_and_secrets() {
     let change = parse_set(&json!({
         "approvalLevels": {
             "levels": [
@@ -24,8 +24,6 @@ fn a_change_names_levels_sizes_permissions_and_secrets() {
         },
         "riskSizes": { "rows": [ { "item": "program:bash", "size": "small" },
             { "item": "program:cargo", "size": null } ] },
-        "papotePermissions": { "addPrograms": [" cargo ", "cargo"], "removeHosts": ["https://a.org"],
-            "block": ["program:docker"] },
         "secrets": { "remove": [ { "plugin": "github", "id": "token" },
             { "plugin": "github", "id": "token" } ] }
     }))
@@ -76,9 +74,6 @@ fn a_change_names_levels_sizes_permissions_and_secrets() {
         ]
     );
     assert!(!change.reset_sizes);
-    assert_eq!(change.permissions.add_programs, ["cargo"], "trimmed, once");
-    assert_eq!(change.permissions.remove_network, ["https://a.org"]);
-    assert_eq!(change.permissions.block, ["program:docker"]);
     assert_eq!(change.remove_secrets.len(), 1);
 
     let reset = parse_set(&json!({ "riskSizes": { "reset": true } })).unwrap();
@@ -114,8 +109,7 @@ fn an_unknown_name_is_refused_with_the_valid_ones() {
     );
     assert_eq!(
         parse_get(&json!({ "sections": ["levels"] })).unwrap_err(),
-        "unknown section \"levels\"; the sections: approvalLevels, riskSizes, \
-         papotePermissions, secrets"
+        "unknown section \"levels\"; the sections: approvalLevels, riskSizes, secrets"
     );
 }
 
@@ -145,8 +139,8 @@ fn a_call_that_says_nothing_or_too_much_is_refused() {
         rows(json!([ { "item": "program:bash" } ])),
         rows(json!([ { "item": "program:bash", "size": "small" },
             { "item": "program:bash", "size": "large" } ])),
-        json!({ "papotePermissions": { "addPrograms": [" "] } }),
-        json!({ "papotePermissions": { "programs": ["cargo"] } }),
+        // Papote's own permissions are gone: the section is refused, saying why.
+        json!({ "papotePermissions": { "addPrograms": ["cargo"] } }),
         json!({ "secrets": { "remove": [ { "plugin": "github", "id": " " } ] } }),
         // A value is never set through the tool: there is no field for one.
         json!({ "secrets": { "set": [ { "plugin": "github", "id": "token", "value": "x" } ] } }),
@@ -192,12 +186,7 @@ fn the_schemas_name_what_the_parser_reads() {
     let properties = &schema["properties"];
     assert_eq!(
         names(properties),
-        [
-            "approvalLevels",
-            "papotePermissions",
-            "riskSizes",
-            "secrets"
-        ]
+        ["approvalLevels", "riskSizes", "secrets"]
     );
     assert_eq!(schema["additionalProperties"], false);
     let levels = &properties["approvalLevels"]["properties"];
@@ -225,17 +214,6 @@ fn the_schemas_name_what_the_parser_reads() {
         names(&properties["riskSizes"]["properties"]),
         ["reset", "rows"]
     );
-    assert_eq!(
-        names(&properties["papotePermissions"]["properties"]),
-        [
-            "addHosts",
-            "addPrograms",
-            "block",
-            "removeHosts",
-            "removePrograms",
-            "unblock"
-        ]
-    );
     // Removing a value is offered; setting one is not.
     assert_eq!(names(&properties["secrets"]["properties"]), ["remove"]);
     assert_eq!(
@@ -246,12 +224,7 @@ fn the_schemas_name_what_the_parser_reads() {
     assert_eq!(names(&get["properties"]), ["sections", "target"]);
     assert_eq!(
         get["properties"]["sections"]["items"]["enum"],
-        json!([
-            "approvalLevels",
-            "riskSizes",
-            "papotePermissions",
-            "secrets"
-        ])
+        json!(["approvalLevels", "riskSizes", "secrets"])
     );
     for text in [
         GET_SECURITY_SETTINGS_DESCRIPTION,
@@ -335,9 +308,8 @@ fn the_list_shows_each_section_as_its_settings_page_does_and_never_a_value() {
     assert_eq!(sizes["declaredByPlugins"], json!({ "git.push": "large" }));
     assert_eq!(sizes["alwaysLarge"][1], "settings.change:riskSizes");
 
-    // Read elsewhere: said, not repeated.
-    assert_eq!(read["papotePermissions"], PERMISSIONS_NOTE);
-    assert!(PERMISSIONS_NOTE.contains("papote__list_permissions"));
+    // Papote keeps no permissions of its own: no section for them.
+    assert!(read.get("papotePermissions").is_none());
 
     let secrets = &read["secrets"];
     assert_eq!(

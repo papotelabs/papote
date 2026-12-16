@@ -416,6 +416,11 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          position INTEGER PRIMARY KEY,
          item TEXT NOT NULL
      );",
+    // 31: Papote keeps no grant of its own (spec: Approval levels per workspace, part 2): the
+    // conversation's level and the workspace's Always deny list answer every program and host
+    // of `papote.run_trimmed`. Step 30 already moved each grant's Blocked items to Always deny,
+    // and its Granted programs and hosts never decided anything a level did not: the table goes.
+    "DROP TABLE core_grants;",
 ];
 
 /// What a step does that its script cannot: run right after it, in its transaction.

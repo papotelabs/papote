@@ -258,7 +258,6 @@ pub fn app(
             &s.app_data,
         )),
         outputs: stores.outputs.clone(),
-        grants: stores.core_grants.clone(),
         limits: CommandLimits::default(),
     });
     let host = Host::with_sandbox(

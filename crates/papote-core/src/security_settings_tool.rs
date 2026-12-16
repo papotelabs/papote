@@ -1,15 +1,16 @@
 //! `papote.get_security_settings` and `papote.set_security_settings`: an agent reads and
 //! changes the settings that say what agents and plugins may do without the person. One pair
-//! of tools, four sections, each an area the approval level judges apart ([`Area`]):
+//! of tools, three sections, each an area the approval level judges apart ([`Area`]):
 //! `approvalLevels` (Settings › Security › Approval levels: the conversation's workspace's
 //! levels and its Always deny list, or with `target: "template"` those new workspaces are
-//! given), `riskSizes` (Settings › Security › Risk sizes), `papotePermissions` (Settings › This
-//! workspace: the programs and hosts `papote.run_trimmed` may reach) and `secrets` (Settings ›
-//! Secrets: names and state, never a value).
+//! given), `riskSizes` (Settings › Security › Risk sizes) and `secrets` (Settings › Secrets:
+//! names and state, never a value). Papote keeps no permissions of its own: its tools, the
+//! programs and hosts of `papote.run_trimmed` included, are judged by the levels and Always
+//! deny alone.
 //!
 //! Not offered: making, renaming or deleting a level, the master password and the vault,
 //! locking or unlocking the store, and setting a secret's value, which the person types in
-//! Settings. `papote.list_permissions` already reads Papote's own permissions and the
+//! Settings. `papote.list_permissions` already reads the plugins' permissions and the
 //! conversation's level with its rules: the read here does not repeat the first.
 //!
 //! `set_security_settings` never applies without the person: each area it changes is the act
@@ -20,7 +21,6 @@
 //! is shown, with the checks of the Settings pages, so the person is never asked to confirm
 //! one that would be refused.
 
-use crate::command::grant::CoreGrantChange;
 use crate::permission_items::{Item, Rule, Size, SizeCondition, State};
 use serde_json::{Value, json};
 
@@ -42,8 +42,8 @@ every workspace): `rows`, the size of each item the table names (`papotes` where
 another), `removed` (rows of Papote's taken out), `kindDefaults` for an item no row covers, \
 `declaredByPlugins` for the plugins' tools. `secrets` (Settings › Secrets): the store's state \
 and, by plugin, the secrets it declares and whether each is set; never a value, which no tool \
-reads. Papote's own permissions (the programs and hosts papote__run_trimmed may reach here) are \
-read with papote__list_permissions, `plugin: \"papote\"`. Call it before \
+reads. Papote has no permissions of its own: the programs and hosts papote__run_trimmed reaches \
+are answered by this workspace's level and `alwaysDeny` alone. Call it before \
 papote__set_security_settings.";
 
 /// Description of `papote.set_security_settings`.
@@ -56,10 +56,10 @@ refuses it at once. `approvalLevels` changes this workspace's levels, or with `t
 `reset: true` to take one of Papote's four back to Papote's own rows; `alwaysDeny`, the whole \
 list of items refused with no card whatever the level says. A rule is `item` (`kind:target`, a \
 value or a glob), `state` (allow, ask, deny), an optional `size` (any, medium-or-large, large) \
-and `onceATurn`. `riskSizes`: `rows`, each an `item` and its `size` (small, medium, large; null \
-removes the row), or `reset: true` for Papote's table. `papotePermissions`: the programs and \
-hosts papote__run_trimmed may reach in this workspace: `addPrograms`, `removePrograms`, \
-`addHosts`, `removeHosts`, and `block`, `unblock` (items). `secrets.remove`: the secrets \
+and `onceATurn`. The programs and hosts papote__run_trimmed may reach are rules and \
+`alwaysDeny` items like any other (`program:cargo`, `network:https://crates.io`): Papote keeps \
+no grant of its own. `riskSizes`: `rows`, each an `item` and its `size` (small, medium, large; \
+null removes the row), or `reset: true` for Papote's table. `secrets.remove`: the secrets \
 (`plugin`, `id`) whose value is removed, which cannot be undone; a value is never set here: \
 the person types it in Settings. Names are as papote__get_security_settings and \
 papote__list_permissions list them; an unknown one is refused with the valid ones. Levels are \
@@ -102,24 +102,18 @@ impl LevelsTarget {
 /// A section of the two tools: what the approval level judges a change by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Area {
-    /// Settings › Agents › Approval levels, and a workspace's changes of a level.
+    /// Settings › Security › Approval levels: a workspace's levels and Always deny list, or
+    /// the template's.
     ApprovalLevels,
-    /// Settings › Agents › Risk sizes.
+    /// Settings › Security › Risk sizes.
     RiskSizes,
-    /// Settings › This workspace: Papote's own permissions.
-    PapotePermissions,
     /// Settings › Secrets.
     Secrets,
 }
 
 impl Area {
     /// Every area, in the order the tools list them.
-    pub const ALL: [Area; 4] = [
-        Area::ApprovalLevels,
-        Area::RiskSizes,
-        Area::PapotePermissions,
-        Area::Secrets,
-    ];
+    pub const ALL: [Area; 3] = [Area::ApprovalLevels, Area::RiskSizes, Area::Secrets];
 
     /// The section's name in the tools (`riskSizes`): one of
     /// [`crate::permission_items::ALWAYS_LARGE_SETTINGS`].
@@ -127,7 +121,6 @@ impl Area {
         match self {
             Area::ApprovalLevels => "approvalLevels",
             Area::RiskSizes => "riskSizes",
-            Area::PapotePermissions => "papotePermissions",
             Area::Secrets => "secrets",
         }
     }
@@ -295,18 +288,6 @@ pub fn set_security_settings_schema() -> Value {
                 },
                 "additionalProperties": false
             },
-            "papotePermissions": {
-                "type": "object",
-                "properties": {
-                    "addPrograms": strings("Program names to grant (`cargo`): a name, never a path."),
-                    "removePrograms": strings("Granted program names to take back."),
-                    "addHosts": strings("Hosts to allow: `https://host[:port]`, `http://host[:port]`, `tcp://host:port`."),
-                    "removeHosts": strings("Allowed hosts to take back."),
-                    "block": strings("Items to refuse at once, with no card (`program:docker`)."),
-                    "unblock": strings("Blocked items to lift.")
-                },
-                "additionalProperties": false
-            },
             "secrets": {
                 "type": "object",
                 "properties": {
@@ -387,8 +368,6 @@ pub struct SecurityChange {
     pub sizes: Vec<SizeChange>,
     /// Papote's table again; never with `sizes`.
     pub reset_sizes: bool,
-    /// Papote's own permissions in the workspace: what to add, take back, block and unblock.
-    pub permissions: CoreGrantChange,
     /// The secrets whose value is removed, each once.
     pub remove_secrets: Vec<SecretRef>,
 }

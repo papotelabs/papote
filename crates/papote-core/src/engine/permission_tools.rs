@@ -13,14 +13,14 @@ use super::tools::ToolStep;
 use crate::card::CardBody;
 use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
-use crate::permission_items::{Item, Kind};
+use crate::permission_items::Item;
 use crate::permission_outcome::{
     Gap, Outcome, gaps, gaps_text, outcome, refusal_result, settings_place,
 };
-use crate::permission_tools::{self as tools, Listed, OwnerLists, PermissionRequest};
+use crate::permission_tools::{self as tools, CORE_JUDGED, Listed, OwnerLists, PermissionRequest};
 use crate::plugin::grant_items::GrantOrigin;
 use crate::plugin::names::CORE_ID;
-use crate::plugin::refused::{Addition, Refusal};
+use crate::plugin::refused::Refusal;
 use serde_json::Value;
 
 /// What `papote.request_permission` answers a request that `outcome` refuses with no card: the
@@ -47,25 +47,15 @@ fn refusal_of(outcome: Outcome, request: &PermissionRequest) -> Option<String> {
 }
 
 impl Engine {
-    /// The Granted and Blocked items of `owner` (a plugin added to `ws`, or `papote`).
+    /// The Granted and Blocked items of `owner`, a plugin added to `ws`. Papote itself has no
+    /// lists ([`CORE_JUDGED`]).
     async fn lists_of(
         &self,
         ws: &WorkspaceSlug,
         owner: &str,
     ) -> Result<(Vec<Listed>, Vec<Item>), String> {
         if owner == CORE_ID {
-            let ports = self.command_ports().map_err(|e| e.to_string())?;
-            let grant = ports
-                .grants
-                .core_grant(ws)
-                .await
-                .map_err(|e| e.to_string())?;
-            let granted = grant
-                .granted_items()
-                .into_iter()
-                .map(|item| Listed { item, origin: None })
-                .collect();
-            return Ok((granted, grant.blocked));
+            return Err(CORE_JUDGED.to_owned());
         }
         let added = self
             .ports
@@ -89,7 +79,8 @@ impl Engine {
     }
 
     /// `papote.list_permissions`: what each plugin (or the one named) may reach, and the
-    /// conversation's level.
+    /// conversation's level. Named `papote`, no plugin is listed: the answer says Papote's own
+    /// tools are judged by the level and Always deny alone, and shows them.
     pub(super) async fn list_permissions_tool(
         &self,
         run: &Run,
@@ -101,17 +92,14 @@ impl Engine {
             Err(e) => return ToolStep::error(e),
         };
         let owners: Vec<String> = match only {
+            Some(owner) if owner == CORE_ID => Vec::new(),
             Some(owner) => vec![owner],
             None => {
                 let added = match self.ports.store.added_plugins(ws).await {
                     Ok(a) => a,
                     Err(e) => return ToolStep::error(e.to_string()),
                 };
-                added
-                    .iter()
-                    .map(|g| g.plugin.as_str().to_owned())
-                    .chain(std::iter::once(CORE_ID.to_owned()))
-                    .collect()
+                added.iter().map(|g| g.plugin.as_str().to_owned()).collect()
             }
         };
         let mut lists = Vec::new();
@@ -122,8 +110,6 @@ impl Engine {
                     granted,
                     blocked,
                 }),
-                // Papote's own, when commands are not available here: nothing to list.
-                Err(_) if owner == CORE_ID => {}
                 Err(e) => return ToolStep::error(e),
             }
         }
@@ -133,8 +119,8 @@ impl Engine {
         }
     }
 
-    /// The Granted and Blocked items of `owner` (a plugin added to `ws`, or `papote`), as the
-    /// plain lists an access, a request and [`Engine::grant_gaps`] are judged against.
+    /// The Granted and Blocked items of `owner` (a plugin added to `ws`), as the plain lists an
+    /// access, a request and [`Engine::grant_gaps`] are judged against.
     async fn item_lists(
         &self,
         ws: &WorkspaceSlug,
@@ -230,22 +216,6 @@ impl Engine {
         origin: GrantOrigin,
         asked: bool,
     ) -> ToolStep {
-        if request.plugin == CORE_ID {
-            let name = request.item.target().to_owned();
-            let addition = match request.item.kind() {
-                Kind::Program => Addition::Program(name),
-                Kind::Network => Addition::Network(name),
-                // `parse_request` admits only these two for Papote; kept so a change there
-                // cannot turn another kind into a host.
-                _ => return ToolStep::error("Papote's own permissions are programs and hosts"),
-            };
-            return match self.allow_core_always(ws, &addition).await {
-                Ok(()) => ToolStep::ok(tools::granted_text(request, true, asked)),
-                Err(e) => {
-                    ToolStep::error(format!("cannot add {} to Papote's own: {e}", request.item))
-                }
-            };
-        }
         match self
             .gateway
             .allow_item(ws, &request.plugin, &request.item, origin)
@@ -268,9 +238,9 @@ impl Engine {
 /// item. A note never fails its call: with the lists unreadable or the manifest not found,
 /// nothing is said.
 impl Engine {
-    /// What asking to add `item` to `owner` (a plugin added to `ws`, or `papote`) would come to
-    /// now, at `run`'s level; `None` when its lists cannot be read or no such request can be
-    /// made.
+    /// What asking to add `item` to `owner` (a plugin added to `ws`) would come to now, at
+    /// `run`'s level; `None` when its lists cannot be read or no such request can be made
+    /// (`papote`, which has none).
     async fn outcome_of(
         &self,
         run: &Run,

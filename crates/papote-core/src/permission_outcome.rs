@@ -66,11 +66,11 @@ pub fn outcome(
     )
 }
 
-/// Where the person changes `owner`'s lists themselves: a plugin's page, or the workspace's
-/// settings for Papote's own permissions.
+/// Where the person changes what answers for `owner`: a plugin's page, or for Papote's own tools
+/// (which have no lists of their own) the workspace's approval levels and Always deny list.
 pub fn settings_place(owner: &str) -> &'static str {
     if owner == CORE_ID {
-        "Settings › This workspace › Permissions"
+        "Settings › Security › Approval levels"
     } else {
         "the plugin's settings"
     }

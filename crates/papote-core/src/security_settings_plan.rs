@@ -5,16 +5,15 @@
 //! ([`crate::security_settings_card`]) and applies each step in order, over the code Settings
 //! uses.
 //!
-//! Every name is checked here, before any card: an unknown level, row, program, host or
-//! secret is refused with the valid ones.
+//! Every name is checked here, before any card: an unknown level, row or secret is refused
+//! with the valid ones.
 
 use crate::agent_defaults_plan::{list, named};
-use crate::command::grant::CoreGrantChange;
 use crate::engine::{MAX_RULES, MAX_SIZE_ROWS};
 use crate::permission_items::{ApprovalLevel, Item, Preset, RiskSizes, SizeRow};
 use crate::security_settings::SecurityNow;
 use crate::security_settings_effects::{Effect, Line, level_lines, size_lines};
-use crate::security_settings_reach::{permission_step, secret_steps};
+use crate::security_settings_reach::secret_steps;
 use crate::security_settings_tool::{Area, LevelEdit, SecurityChange};
 
 /// What applying a [`Step`] asks of the engine.
@@ -31,8 +30,6 @@ pub enum Op {
     SaveSizes(Vec<SizeRow>),
     /// Papote's table again, as `settings.resetRiskSizes` does.
     ResetSizes,
-    /// Change Papote's own permissions in the workspace, as `settings.changeCoreGrant` does.
-    CoreGrant(CoreGrantChange),
     /// Remove a secret's value, as `secrets.clear` does.
     RemoveSecret {
         /// The plugin that declares it.
@@ -58,8 +55,8 @@ pub struct Step {
 /// A checked change: every name in it exists, and every step differs from what is saved.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Plan {
-    /// The steps: the levels, the Always deny list, the sizes, Papote's own permissions, then
-    /// the secrets; none: the call changes nothing.
+    /// The steps: the levels, the Always deny list, the sizes, then the secrets; none: the call
+    /// changes nothing.
     pub steps: Vec<Step>,
 }
 
@@ -82,8 +79,8 @@ impl Plan {
 /// the Settings pages.
 ///
 /// # Errors
-/// The text for the model: an unknown level, row, program, host or secret, each with the
-/// valid ones; a locked secret store; a list too long.
+/// The text for the model: an unknown level, row or secret, each with the valid ones; a locked
+/// secret store; a list too long.
 pub fn plan(now: &SecurityNow, change: &SecurityChange) -> Result<Plan, String> {
     let mut steps = Vec::new();
     let levels = level_steps(now, change, &mut steps)?;
@@ -91,7 +88,6 @@ pub fn plan(now: &SecurityNow, change: &SecurityChange) -> Result<Plan, String> 
     // A size step is applied after the levels' steps, so it is judged by the levels as they
     // will answer then.
     steps.extend(size_step(now, change, &judged(&levels))?);
-    steps.extend(permission_step(now, &change.permissions)?);
     secret_steps(now, &change.remove_secrets, &mut steps)?;
     Ok(Plan { steps })
 }

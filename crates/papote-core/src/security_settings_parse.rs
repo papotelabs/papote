@@ -4,7 +4,6 @@
 //! refusal listing the valid ones. Whether a level, a row, a program or a secret exists
 //! depends on the settings as they stand: that is [`crate::security_settings_plan::plan`]'s.
 
-use crate::command::grant::CoreGrantChange;
 use crate::permission_items::{Item, Kind, Rule, SizeCondition, State};
 use crate::security_settings_tool::{
     Area, CONDITIONS, LevelChange, LevelEdit, LevelsTarget, SIZES, STATES, SecretRef,
@@ -27,7 +26,6 @@ struct GetInput {
 struct SetInput {
     approval_levels: Option<LevelsInput>,
     risk_sizes: Option<SizesInput>,
-    papote_permissions: Option<PermissionsInput>,
     secrets: Option<SecretsInput>,
 }
 
@@ -78,23 +76,6 @@ struct SizeInput {
     // Required: a row named without a size says nothing.
     #[serde(deserialize_with = "crate::present::deserialize")]
     size: Option<Option<String>>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct PermissionsInput {
-    #[serde(default)]
-    add_programs: Vec<String>,
-    #[serde(default)]
-    remove_programs: Vec<String>,
-    #[serde(default)]
-    add_hosts: Vec<String>,
-    #[serde(default)]
-    remove_hosts: Vec<String>,
-    #[serde(default)]
-    block: Vec<String>,
-    #[serde(default)]
-    unblock: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -256,23 +237,6 @@ fn size_changes(input: SizesInput, change: &mut SecurityChange) -> Result<(), St
     Ok(())
 }
 
-/// The entries of one list of `papotePermissions`, trimmed, each once.
-fn entries(input: Vec<String>, list: &str) -> Result<Vec<String>, String> {
-    let mut out: Vec<String> = Vec::new();
-    for text in input {
-        let text = text.trim().to_owned();
-        if text.is_empty() {
-            return Err(format!(
-                "invalid params: papotePermissions.{list} has an empty entry"
-            ));
-        }
-        if !out.contains(&text) {
-            out.push(text);
-        }
-    }
-    Ok(out)
-}
-
 /// The whole Always deny list as given: items, each once, in order.
 fn always_deny(input: Vec<String>) -> Result<Vec<Item>, String> {
     let mut out: Vec<Item> = Vec::new();
@@ -288,6 +252,13 @@ fn always_deny(input: Vec<String>) -> Result<Vec<Item>, String> {
 /// Checks the shape of a `papote.set_security_settings` call: at least one setting, states,
 /// sizes and item kinds that exist (an unknown one is refused with the valid ones).
 pub fn parse_set(input: &Value) -> Result<SecurityChange, String> {
+    // The section Papote's own grant had: said plainly rather than as an unknown field.
+    if input.get("papotePermissions").is_some() {
+        return Err(format!(
+            "invalid params: there is no papotePermissions section any more. {}",
+            crate::permission_tools::CORE_JUDGED
+        ));
+    }
     let input: SetInput =
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     let mut change = SecurityChange::default();
@@ -301,16 +272,6 @@ pub fn parse_set(input: &Value) -> Result<SecurityChange, String> {
     }
     if let Some(sizes) = input.risk_sizes {
         size_changes(sizes, &mut change)?;
-    }
-    if let Some(p) = input.papote_permissions {
-        change.permissions = CoreGrantChange {
-            add_programs: entries(p.add_programs, "addPrograms")?,
-            remove_programs: entries(p.remove_programs, "removePrograms")?,
-            add_network: entries(p.add_hosts, "addHosts")?,
-            remove_network: entries(p.remove_hosts, "removeHosts")?,
-            unblock: entries(p.unblock, "unblock")?,
-            block: entries(p.block, "block")?,
-        };
     }
     for secret in input.secrets.map(|s| s.remove).unwrap_or_default() {
         let wanted = SecretRef {

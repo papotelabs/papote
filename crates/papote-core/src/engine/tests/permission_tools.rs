@@ -242,51 +242,48 @@ fn a_large_item_asks_though_the_level_allows_grants() {
 }
 
 #[test]
-fn papotes_own_permissions_are_listed_and_a_program_is_added_to_them() {
-    let mut c = super::command::cmd_world();
-    let store = Arc::new(MemoryLevels::default());
-    let mut level = ApprovalLevel::preset(Preset::NeverAsk);
-    level.id = "custom".into();
-    level.rules = vec![Rule {
-        item: item("plugin.grant:*"),
-        size: SizeCondition::Any,
-        state: State::Allow,
-        once_a_turn: false,
-    }];
-    block_on(store.save_level(&super::dev_scope(), &level)).unwrap();
-    let placeholder = c.w.restarted();
-    let engine = std::mem::replace(&mut c.w.engine, placeholder);
-    c.w.engine = engine.with_levels(store);
-    block_on(c.w.engine.choose(
-        &c.w.conv,
-        &ChoicePatch {
-            approval_mode: Some(ApprovalMode::new("custom").unwrap()),
-            ..Default::default()
-        },
-    ))
-    .unwrap();
-    c.grant(&["git"], &[]);
+fn papote_has_no_permissions_both_tools_point_to_the_levels() {
+    let c = super::command::cmd_world();
+    c.mode(ApprovalMode::Never);
     c.w.provider.push_tool_call(
         "toolu_1",
         "papote__request_permission",
         request("papote", "program:cargo"),
     );
+    c.w.provider.push_tool_call(
+        "toolu_2",
+        "papote__list_permissions",
+        json!({ "plugin": "papote" }),
+    );
     c.w.provider
-        .push_tool_call("toolu_2", "papote__list_permissions", json!({}));
+        .push_tool_call("toolu_3", "papote__list_permissions", json!({}));
     c.w.provider.push_text("Done.");
-    c.w.send("Get ready to build.");
+    let run = c.w.send("Get ready to build.");
+    assert_eq!(c.w.turn(&run).status, TurnStatus::Completed);
+    assert_eq!(confirmation_cards(&c.w), 0, "nothing to ask");
 
     let (text, is_error) = result_of(&c.w, "toolu_1");
-    assert!(!is_error, "{text}");
-    let view = block_on(c.w.engine.core_grant(&c.w.slug)).unwrap();
-    let names: Vec<&str> = view.programs.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["git", "cargo"]);
-    let (text, _) = result_of(&c.w, "toolu_2");
-    let v: Value = serde_json::from_str(&text).unwrap();
-    let all = v["permissions"].as_array().unwrap();
-    let papote = all.iter().find(|o| o["plugin"] == "papote").unwrap();
-    assert_eq!(papote["granted"][0]["item"], "program:git");
-    assert_eq!(papote["granted"][1]["item"], "program:cargo");
+    assert!(is_error, "nothing is added: {text}");
+    assert_eq!(text, crate::permission_tools::CORE_JUDGED);
+    assert!(
+        text.contains("Settings › Security › Approval levels"),
+        "{text}"
+    );
+    for id in ["toolu_2", "toolu_3"] {
+        let (text, is_error) = result_of(&c.w, id);
+        assert!(!is_error, "{text}");
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert!(
+            v["permissions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|o| o["plugin"] != "papote"),
+            "{text}"
+        );
+        assert_eq!(v["papote"], crate::permission_tools::CORE_JUDGED);
+        assert_eq!(v["approvalLevel"]["id"], "never");
+    }
 }
 
 #[test]

@@ -77,9 +77,6 @@ impl App {
             "settings.generalAgentDefault" => self.general_agent_default(params).await,
             "settings.setGeneralAgentDefault" => self.set_general_agent_default(params).await,
             "settings.agentFile" => self.agent_file(params).await,
-            "settings.coreGrant" => self.core_grant(params).await,
-            "settings.changeCoreGrant" => self.change_core_grant(params).await,
-            "settings.corePermissions" => self.core_permissions(params).await,
             _ => return self.call_levels_method(method, params).await,
         })
     }

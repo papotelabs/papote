@@ -117,7 +117,8 @@ pub struct ConfirmationData {
     #[ts(optional)]
     pub plugin: Option<ConfirmPlugin>,
     /// From a plugin's `confirm.ask`: what the action acts on, one line (a repository, an
-    /// environment, a pull request). Absent when the plugin named none, and on other cards.
+    /// environment, a pull request). On the gate's card of `papote.run_trimmed`: the item its
+    /// **Always allow** and **Never** write (`program:cargo`). Absent on other cards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub target: Option<String>,
@@ -133,7 +134,11 @@ pub struct ConfirmationData {
     pub type_to_confirm: Option<String>,
     /// From a plugin's `confirm.ask`: 2 to 4 choices, drawn as one button each (the first as
     /// primary) in place of **Confirm**, with **Decline** shown as **Cancel**. A **Confirm**
-    /// of such a card names one (`card.answer`'s `pick`). Absent (empty) on every other card.
+    /// of such a card names one (`card.answer`'s `pick`). The gate's card of
+    /// `papote.run_trimmed` has three: `allow-once` (runs the call), `always-allow` (an allow
+    /// row at the top of the conversation's level in its workspace, then runs it) and `never`
+    /// (the item joins the workspace's Always deny list; the call is refused). Absent (empty)
+    /// on every other card.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<PluginChoice>>")]
     pub choices: Vec<PluginChoice>,

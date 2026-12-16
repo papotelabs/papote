@@ -1,12 +1,11 @@
 //! A `papote.set_security_settings` call planned over settings written by hand: what a
 //! change of a level, of the Always deny list and of the Risk sizes widens and narrows,
-//! the names it refuses with the valid ones, and what changes nothing. Papote's own
-//! permissions and the secrets: `security_settings_reach_tests`; the card and the results:
-//! `security_settings_card_tests`.
+//! the names it refuses with the valid ones, and what changes nothing. The secrets (and the
+//! refused `papotePermissions` section): `security_settings_reach_tests`; the card and the
+//! results: `security_settings_card_tests`.
 
 use super::*;
 use crate::approval_levels::all;
-use crate::command::grant::CoreGrant;
 use crate::permission_items::{Rule, Size, SizeCondition, State};
 use crate::secret_store::service::PluginSecret;
 use crate::secret_store::{KeyMode, SecretStoreStatus};
@@ -29,8 +28,8 @@ pub(crate) fn rule(text: &str, state: State) -> Rule {
 }
 
 /// Papote's four levels and `mine` (Never ask, with two rows); no change in the workspace;
-/// Papote's sizes, `git.push` declared large; `cargo` and crates.io granted, `docker` blocked;
-/// GitHub's `token` set and `other` not, and a link's secret no plugin declares.
+/// Papote's sizes, `git.push` declared large; GitHub's `token` set and `other` not, and a
+/// link's secret no plugin declares.
 pub(crate) fn now() -> SecurityNow {
     let mut mine = ApprovalLevel::preset(Preset::NeverAsk);
     mine.id = "mine".into();
@@ -39,10 +38,6 @@ pub(crate) fn now() -> SecurityNow {
         rule("program:bash", State::Ask),
         rule("tool:git.push", State::Deny),
     ];
-    let mut grant = CoreGrant::default();
-    grant.add_program("cargo", None).unwrap();
-    grant.add_host("https://crates.io").unwrap();
-    grant.block_item(item("program:docker"));
     let secret = |id: &str, label: &str, set: bool| PluginSecret {
         id: id.into(),
         label: label.into(),
@@ -55,7 +50,6 @@ pub(crate) fn now() -> SecurityNow {
         always_deny: Vec::new(),
         sizes: RiskSizes::shipped(),
         declared: BTreeMap::from([("git.push".to_owned(), Size::Large)]),
-        grant: Some(grant),
         secrets: Some(SecretsNow {
             status: SecretStoreStatus {
                 mode: KeyMode::Vault,

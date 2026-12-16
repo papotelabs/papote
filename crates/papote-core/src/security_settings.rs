@@ -1,15 +1,15 @@
 //! The security settings as `papote.get_security_settings` and `papote.set_security_settings`
 //! read them ([`crate::security_settings_tool`]): the workspace's approval levels and Always
-//! deny list (or the template's), the Risk sizes table, Papote's own permissions in the
-//! workspace and the names of the secrets. Never a secret's value: nothing here can hold one.
+//! deny list (or the template's), the Risk sizes table and the names of the secrets. Never a
+//! secret's value: nothing here can hold one. Papote keeps no permissions of its own: its tools
+//! are judged by the levels and Always deny alone.
 //!
-//! The engine keeps the levels, the sizes and Papote's grant itself. The secret store is the
+//! The engine keeps the levels and the sizes itself. The secret store is the
 //! server's ([`crate::secret_store::service::SecretService`]), reached through
 //! [`SecretNames`]: its names and state, and the removal of one value over the code of
 //! `secrets.clear`, so every window follows on the topic `secrets` and the plugin's running
 //! processes hear `secret.changed`, as when the person clears it in Settings.
 
-use crate::command::grant::CoreGrant;
 use crate::permission_items::{ApprovalLevel, Item, RiskSizes, Size};
 use crate::plugin::manifest::Manifest;
 use crate::secret_store::SecretStoreStatus;
@@ -32,9 +32,6 @@ pub struct SecurityNow {
     /// The size each found plugin declares for a tool of its own, by dotted name
     /// (`git.push`): what sizes the tool when no row of the table covers it.
     pub declared: BTreeMap<String, Size>,
-    /// Papote's own permissions in the workspace; `None` when the command tools are not
-    /// served here.
-    pub grant: Option<CoreGrant>,
     /// The secrets' names; `None` when no secret store is wired.
     pub secrets: Option<SecretsNow>,
 }

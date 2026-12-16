@@ -12,7 +12,7 @@
 //!    stopped a level from asking, so allow rows would loosen the person's levels.
 //!
 //! The shared levels stay as the template, whose Always deny list starts empty; then
-//! `level_overrides` is dropped. `core_grants` stays until the core grant itself goes.
+//! `level_overrides` is dropped. `core_grants` is read here and dropped by migration 31.
 
 use papote_core::approval_levels::all;
 use papote_core::permission_items::{ApprovalLevel, Item, Rule, SizeCondition, State};

@@ -58,7 +58,7 @@ fn a_custom_levels_rules_judge_the_programs_and_tools_an_agent_uses() {
     let store = Arc::new(MemoryLevels::default());
     block_on(store.save_level(&c.w.scope(), &tight())).unwrap();
     on_level(&mut c, &store, "tight");
-    c.grant(&["cargo", "docker"], &[]);
+    c.on_path(&["cargo", "docker"]);
 
     c.call("t1", json!({ "argv": ["cargo", "test"] }));
     c.call("t2", json!({ "argv": ["docker", "ps"] }));
@@ -110,7 +110,7 @@ fn a_level_that_is_gone_is_the_default_level() {
     on_level(&mut c, &store, "tight");
     // Deleted behind the conversation's back (another window): it reads as the default.
     assert!(block_on(store.delete_level(&c.w.scope(), "tight")).unwrap());
-    c.grant(&["docker"], &[]);
+    c.on_path(&["docker"]);
     c.call("t1", json!({ "argv": ["docker", "ps"] }));
     c.w.provider.push_text("Done.");
     c.w.send("Run it.");
@@ -130,7 +130,7 @@ fn the_workspaces_always_deny_refuses_a_program_its_level_allows_with_no_card() 
     let docker = [Item::parse("program:docker").unwrap()];
     block_on(store.save_always_deny(&LevelScope::Template, &docker)).unwrap();
     on_level(&mut c, &store, "tight");
-    c.grant(&["cargo", "git"], &[]);
+    c.on_path(&["cargo", "git"]);
     c.call("t1", json!({ "argv": ["cargo", "test"] }));
     c.call("t2", json!({ "argv": ["git", "status"] }));
     c.w.provider.push_text("Done.");

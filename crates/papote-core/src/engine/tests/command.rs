@@ -1,18 +1,19 @@
-//! `papote.run_trimmed` over the fake command ports: the tools offered, the core's grant and its
-//! `permission-refused` card (plugin `papote`), and the never-ask allowance. The saved output,
-//! `rtk` and Settings: `command_output`. The gate, the network and Stop: `command_gate`.
+//! `papote.run_trimmed` over the fake command ports: the tools offered, programs found on `PATH`
+//! at run time, and what the conversation's level and its workspace's Always deny list answer
+//! (spec: Approval levels per workspace › Cards). Papote keeps no grant of its own. The gate's
+//! card and its three answers, the network and Stop: `command_gate`. The saved output, `rtk`:
+//! `command_output`.
 
 use super::confirm_notify::result_of;
-use super::{World, ask_input, world};
-use crate::card::{Card, CardAnswer, QuestionAnswer};
+use super::{World, world};
+use crate::approval_levels::{LevelScope, MemoryLevels};
+use crate::card::Card;
 use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::command::fake::FakeCommands;
-use crate::command::grant::CoreGrant;
 use crate::conversation::TurnStatus;
 use crate::fakes::block_on;
-
+use crate::permission_items::{Item, Rule, SizeCondition, State};
 use crate::plugin::activity::{ActivityInterface, ActivityOutcome};
-use crate::plugin::refused::PermissionChoice;
 use crate::store::{ChangeSet, Store};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -29,11 +30,14 @@ fn folder() -> PathBuf {
     std::env::temp_dir().join("papote-ws")
 }
 
-/// A world whose workspace has a folder and whose engine serves the command tools.
+/// A world whose workspace has a folder and whose engine serves the command tools, with a level
+/// store in memory (what **Always allow** and **Never** write).
 pub(super) fn cmd_world() -> Cmd {
     let mut w = world();
     let fake = Arc::new(FakeCommands::default());
-    w.engine = (w.restarted().with_commands(fake.ports())).with_activity_sink(w.sink.clone());
+    w.engine = (w.restarted().with_commands(fake.ports()))
+        .with_activity_sink(w.sink.clone())
+        .with_levels(Arc::new(MemoryLevels::default()));
     let mut ws = block_on(w.store.workspace(&w.slug)).unwrap().unwrap();
     ws.folder = Some(folder().to_string_lossy().into_owned());
     block_on(w.store.commit(ChangeSet {
@@ -49,16 +53,14 @@ pub(super) fn cmd_world() -> Cmd {
 }
 
 impl Cmd {
-    pub fn grant(&self, programs: &[&str], network: &[&str]) {
-        let mut g = CoreGrant::default();
-        for p in programs {
-            g.add_program(p, Some(PathBuf::from(format!("/bin/{p}"))))
-                .unwrap();
-        }
-        for h in network {
-            g.add_host(h).unwrap();
-        }
-        self.fake.grant(&self.w.slug, g);
+    /// Puts `programs` on `PATH`, each at `/bin/<name>`, where the command tool finds them.
+    pub fn on_path(&self, programs: &[&str]) {
+        self.w.plugins.set_programs(
+            programs
+                .iter()
+                .map(|p| ((*p).to_owned(), PathBuf::from(format!("/bin/{p}"))))
+                .collect(),
+        );
     }
 
     pub fn call(&self, id: &str, input: Value) {
@@ -81,6 +83,43 @@ impl Cmd {
             .into_iter()
             .filter(|c| c.kind() == kind)
             .collect()
+    }
+
+    /// The workspace's own levels and Always deny list.
+    pub fn scope(&self) -> LevelScope {
+        LevelScope::Workspace(self.w.slug.clone())
+    }
+
+    /// The rules of the level `mode` in the workspace.
+    pub fn rules(&self, mode: &ApprovalMode) -> Vec<Rule> {
+        let view = block_on(self.w.engine.level_in(&self.scope(), mode)).unwrap();
+        view.level.level.rules
+    }
+
+    /// The workspace's Always deny list, as written.
+    pub fn always_deny(&self) -> Vec<String> {
+        let items = block_on(self.w.engine.always_deny(&self.scope())).unwrap();
+        items.iter().map(Item::to_string).collect()
+    }
+
+    /// Puts `rule` first in the level `mode` of the workspace.
+    pub fn first_rule(&self, mode: &ApprovalMode, rule: Rule) {
+        let scope = self.scope();
+        let mut level = block_on(self.w.engine.level_in(&scope, mode))
+            .unwrap()
+            .level
+            .level;
+        level.rules.insert(0, rule);
+        block_on(self.w.engine.save_level(&scope, level)).unwrap();
+    }
+}
+
+pub(super) fn row(item: &str, state: State) -> Rule {
+    Rule {
+        item: Item::parse(item).unwrap(),
+        size: SizeCondition::Any,
+        state,
+        once_a_turn: false,
     }
 }
 
@@ -109,182 +148,9 @@ fn the_tools_are_offered_in_a_workspace_with_command_ports_only() {
 }
 
 #[test]
-fn a_program_not_granted_fails_at_once_and_raises_the_card_for_papote() {
+fn a_program_found_on_path_runs_at_the_default_level_with_no_card_and_no_grant() {
     let c = cmd_world();
-    c.call("t1", json!({ "argv": ["cargo", "test"] }));
-    c.call("t2", json!({ "argv": ["cargo", "build"] }));
-    c.w.provider.push_text("Asked.");
-    let run = c.w.send("Test it.");
-
-    assert_eq!(c.w.turn(&run).status, TurnStatus::Completed, "no wait");
-    let (text, is_error) = result_of(&c.w, "t1");
-    assert!(is_error);
-    assert_eq!(
-        text,
-        "refused by the sandbox: program cargo. The person has been asked; retry only if you \
-         are told it is allowed."
-    );
-    assert!(c.fake.requests().is_empty(), "nothing ran");
-    let cards = c.cards_of("permission-refused");
-    assert_eq!(cards.len(), 1, "once per target per turn");
-    let data = serde_json::to_value(&cards[0]).unwrap()["data"].clone();
-    assert_eq!(
-        data,
-        json!({ "plugin": "papote", "resource": "program", "target": "cargo",
-                "tool": "papote.run_trimmed", "allowOnce": true, "size": "medium" })
-    );
-    let refused = c.fake.activities();
-    assert_eq!(refused.len(), 2, "each refusal is logged");
-    assert!(refused[0].plugin.is_core());
-    assert_eq!(refused[0].outcome, ActivityOutcome::Refused);
-    assert_eq!(refused[0].interface, ActivityInterface::Process);
-}
-
-#[test]
-fn never_blocks_the_program_for_the_core_and_a_later_command_is_refused_with_no_card() {
-    let c = cmd_world();
-    c.call("t1", json!({ "argv": ["docker", "ps"] }));
-    c.w.provider.push_text("Asked.");
-    c.w.send("List containers.");
-    let card = c.cards_of("permission-refused").remove(0);
-    let answer = CardAnswer::PermissionRefused {
-        choice: PermissionChoice::Never,
-    };
-    block_on(c.w.engine.answer_card(&card.id, &answer)).unwrap();
-    let view = block_on(c.w.engine.core_grant(&c.w.slug)).unwrap();
-    assert!(view.programs.is_empty());
-    assert_eq!(view.blocked, ["program:docker"]);
-
-    c.call("t2", json!({ "argv": ["docker", "ps"] }));
-    c.w.provider.push_text("Blocked.");
-    c.w.send("Again.");
-    assert_eq!(c.cards_of("permission-refused").len(), 1, "no new card");
-    let result = result_of(&c.w, "t2");
-    assert!(
-        result.0.contains("blocked by the person: program:docker"),
-        "{result:?}"
-    );
-    assert!(result.1);
-
-    // Settings lifts the block: a command asks again.
-    let lift = crate::command::grant::CoreGrantChange {
-        unblock: vec!["program:docker".into()],
-        ..Default::default()
-    };
-    let view = block_on(c.w.engine.change_core_grant(&c.w.slug, &lift)).unwrap();
-    assert!(view.blocked.is_empty());
-    c.call("t3", json!({ "argv": ["docker", "ps"] }));
-    c.w.provider.push_text("Asked again.");
-    c.w.send("Once more.");
-    assert_eq!(c.cards_of("permission-refused").len(), 2);
-}
-
-#[test]
-fn always_allow_writes_the_core_grant_with_the_path_found() {
-    let c = cmd_world();
-    c.w.plugins.set_programs(BTreeMap::from([(
-        "cargo".to_owned(),
-        PathBuf::from("/tools/cargo"),
-    )]));
-    c.call("t1", json!({ "argv": ["cargo", "test"] }));
-    c.w.provider.push_text("Asked.");
-    c.w.send("Test it.");
-    let card = c.cards_of("permission-refused").remove(0);
-    let answer = CardAnswer::PermissionRefused {
-        choice: PermissionChoice::AlwaysAllow,
-    };
-    block_on(c.w.engine.answer_card(&card.id, &answer)).unwrap();
-
-    let view = block_on(c.w.engine.core_grant(&c.w.slug)).unwrap();
-    assert_eq!(view.programs.len(), 1);
-    assert_eq!(view.programs[0].name, "cargo");
-    assert_eq!(
-        view.programs[0].path.as_deref(),
-        Some(PathBuf::from("/tools/cargo").to_string_lossy().as_ref())
-    );
-    assert!(c.w.plugins.added(&c.w.slug).is_empty(), "no plugin row");
-    let logged = c.w.sink.activities();
-    assert_eq!(logged.len(), 1);
-    assert_eq!(logged[0].plugin.as_str(), "papote");
-    assert_eq!(
-        (logged[0].target.as_str(), logged[0].reason.as_deref()),
-        ("cargo", Some("programs.always"))
-    );
-    assert_eq!(
-        logged[0].outcome,
-        crate::plugin::activity::ActivityOutcome::Allowed
-    );
-
-    c.call("t2", json!({ "argv": ["cargo", "test"] }));
-    c.w.provider.push_text("Ran.");
-    c.w.send("Again.");
-    let ran = c.fake.requests();
-    assert_eq!(ran.len(), 1);
-    assert_eq!(ran[0].path, PathBuf::from("/tools/cargo"));
-    assert_eq!(ran[0].program_dirs, [PathBuf::from("/tools")]);
-    let first = c.w.provider.requests()[2].messages.clone();
-    let sent = serde_json::to_string(&first).unwrap();
-    assert!(sent.contains("Allowed always: cargo."), "{sent}");
-}
-
-#[test]
-fn allow_once_lends_the_program_for_the_rest_of_the_turn() {
-    let c = cmd_world();
-    c.w.plugins.set_programs(BTreeMap::from([(
-        "cargo".to_owned(),
-        PathBuf::from("/tools/cargo"),
-    )]));
-    c.call("t1", json!({ "argv": ["cargo", "test"] }));
-    c.w.provider
-        .push_tool_call("q1", "papote__ask", ask_input());
-    c.call("t2", json!({ "argv": ["cargo", "test"] }));
-    c.w.provider.push_text("Done.");
-    let run = c.w.send("Test it.");
-    assert_eq!(c.w.turn(&run).status, TurnStatus::Waiting);
-
-    let refused = c.cards_of("permission-refused").remove(0);
-    let once = CardAnswer::PermissionRefused {
-        choice: PermissionChoice::AllowOnce,
-    };
-    block_on(c.w.engine.answer_card(&refused.id, &once)).unwrap();
-    let question = c.w.pending_card();
-    let answer = CardAnswer::Question {
-        answers: vec![QuestionAnswer {
-            index: 0,
-            selected: vec!["SQLite".into()],
-            other: None,
-            notes: None,
-            dismissed: false,
-        }],
-    };
-    block_on(c.w.engine.answer_card(&question.id, &answer)).unwrap();
-    block_on(c.w.engine.drive(&run)).unwrap();
-
-    assert!(!result_of(&c.w, "t2").1);
-    assert_eq!(c.fake.requests()[0].path, PathBuf::from("/tools/cargo"));
-    let grant = block_on(c.w.engine.core_grant(&c.w.slug)).unwrap();
-    assert!(grant.programs.is_empty(), "only lent, not granted");
-
-    // The next turn has it no more.
-    c.call("t3", json!({ "argv": ["cargo", "test"] }));
-    c.w.provider.push_text("Refused again.");
-    c.w.send("Again.");
-    assert!(result_of(&c.w, "t3").1);
-    assert_eq!(c.fake.requests().len(), 1);
-}
-
-fn found(c: &Cmd, program: &str) {
-    c.w.plugins.set_programs(BTreeMap::from([(
-        program.to_owned(),
-        PathBuf::from(format!("/tools/{program}")),
-    )]));
-}
-
-#[test]
-fn never_ask_runs_an_ungranted_program_with_no_card_and_no_grant() {
-    let c = cmd_world();
-    found(&c, "cargo");
-    c.mode(ApprovalMode::Never);
+    c.on_path(&["cargo"]);
     c.call("t1", json!({ "argv": ["cargo", "test"] }));
     c.w.provider.push_text("Ran.");
     let run = c.w.send("Test it.");
@@ -293,78 +159,126 @@ fn never_ask_runs_an_ungranted_program_with_no_card_and_no_grant() {
     assert!(!result_of(&c.w, "t1").1);
     let ran = c.fake.requests();
     assert_eq!(ran.len(), 1);
-    assert_eq!(ran[0].path, PathBuf::from("/tools/cargo"));
-    assert!(c.cards_of("permission-refused").is_empty());
-    let grant = block_on(c.w.engine.core_grant(&c.w.slug)).unwrap();
-    assert!(grant.programs.is_empty(), "never written to the grant");
+    assert_eq!(ran[0].path, PathBuf::from("/bin/cargo"));
+    assert_eq!(ran[0].program_dirs, [PathBuf::from("/bin")]);
+    assert!(c.w.cards().is_empty(), "no card of any kind");
     let logged = c.fake.activities();
     assert_eq!(logged.len(), 1);
     assert_eq!(logged[0].outcome, ActivityOutcome::Allowed);
-    assert_eq!(logged[0].target, "cargo");
-    assert_eq!(logged[0].reason.as_deref(), Some("programs.never-ask"));
+    assert_eq!(logged[0].reason, None);
+    // Nothing was written: the level answered.
+    assert!(c.always_deny().is_empty());
 }
 
 #[test]
-fn never_ask_still_needs_the_program_to_be_found() {
+fn a_program_found_nowhere_fails_with_no_card() {
     let c = cmd_world();
-    c.mode(ApprovalMode::Never);
     c.call("t1", json!({ "argv": ["cargo", "test"] }));
     c.w.provider.push_text("Missing.");
     c.w.send("Test it.");
+
+    assert_eq!(
+        result_of(&c.w, "t1"),
+        ("program not found: cargo".to_owned(), true)
+    );
+    assert!(c.fake.requests().is_empty());
+    assert!(c.w.cards().is_empty());
+}
+
+#[test]
+fn a_program_is_looked_for_at_each_call_and_path_keeps_those_already_run() {
+    let c = cmd_world();
+    c.w.plugins.set_programs(BTreeMap::from([
+        ("cargo".to_owned(), PathBuf::from("/tools/cargo")),
+        ("git".to_owned(), PathBuf::from("/usr/bin/git")),
+    ]));
+    c.call("t1", json!({ "argv": ["cargo", "build"] }));
+    c.call("t2", json!({ "argv": ["git", "status"] }));
+    c.w.provider.push_text("Ran.");
+    c.w.send("Go.");
+    let ran = c.fake.requests();
+    assert_eq!(ran[1].path, PathBuf::from("/usr/bin/git"));
+    assert_eq!(
+        ran[1].program_dirs,
+        [PathBuf::from("/usr/bin"), PathBuf::from("/tools")],
+        "the program called first, then those already run"
+    );
+
+    // Gone from the machine: found nowhere now, whatever ran before.
+    c.w.plugins.set_programs(BTreeMap::new());
+    c.call("t3", json!({ "argv": ["cargo", "build"] }));
+    c.w.provider.push_text("Missing.");
+    c.w.send("Again.");
+    assert_eq!(
+        result_of(&c.w, "t3"),
+        ("program not found: cargo".to_owned(), true)
+    );
+}
+
+#[test]
+fn a_level_that_denies_refuses_with_no_card_and_names_the_level() {
+    let c = cmd_world();
+    c.on_path(&["docker"]);
+    c.first_rule(
+        &ApprovalMode::ImportantOnly,
+        row("program:docker", State::Deny),
+    );
+    c.call("t1", json!({ "argv": ["docker", "ps"] }));
+    c.w.provider.push_text("Refused.");
+    let run = c.w.send("List containers.");
+
+    assert_eq!(c.w.turn(&run).status, TurnStatus::Completed, "no wait");
+    assert_eq!(
+        result_of(&c.w, "t1"),
+        (
+            "refused by the approval level Only most important of this workspace: \
+             program:docker is not allowed here. Only the person can change it, in Settings › \
+             Security › Approval levels."
+                .to_owned(),
+            true
+        )
+    );
+    assert!(c.fake.requests().is_empty(), "nothing ran");
+    assert!(c.w.cards().is_empty());
+    let refused = c.fake.activities();
+    assert_eq!(refused.len(), 1, "the refusal is logged");
+    assert!(refused[0].plugin.is_core());
+    assert_eq!(refused[0].outcome, ActivityOutcome::Refused);
+    assert_eq!(refused[0].interface, ActivityInterface::Process);
+    assert!(!refused[0].not_granted, "no grant could cure it");
+}
+
+#[test]
+fn always_deny_refuses_above_every_level_and_says_so() {
+    let c = cmd_world();
+    c.on_path(&["docker"]);
+    c.mode(ApprovalMode::Never);
+    let denied = vec![Item::parse("program:docker").unwrap()];
+    block_on(c.w.engine.save_always_deny(&c.scope(), denied)).unwrap();
+    c.call("t1", json!({ "argv": ["docker", "ps"] }));
+    c.w.provider.push_text("Refused.");
+    c.w.send("List containers.");
 
     let (text, is_error) = result_of(&c.w, "t1");
     assert!(is_error);
-    assert_eq!(text, "program not found: cargo");
+    assert_eq!(
+        text,
+        "refused by this workspace's Always deny list: program:docker. Only the person can \
+         change it, in Settings › Security › Approval levels."
+    );
     assert!(c.fake.requests().is_empty());
-    assert!(c.cards_of("permission-refused").is_empty());
+    assert!(c.w.cards().is_empty());
 }
 
 #[test]
-fn the_never_ask_allowance_lasts_the_conversation_but_not_another_one() {
+fn never_ask_runs_a_found_program_with_no_card() {
     let c = cmd_world();
-    found(&c, "cargo");
+    c.on_path(&["bash"]);
     c.mode(ApprovalMode::Never);
-    c.call("t1", json!({ "argv": ["cargo", "test"] }));
+    c.call("t1", json!({ "argv": ["bash", "-c", "ls"] }));
     c.w.provider.push_text("Ran.");
-    c.w.send("Test it.");
+    c.w.send("List.");
+    assert!(!result_of(&c.w, "t1").1);
     assert_eq!(c.fake.requests().len(), 1);
-
-    // A later turn of the conversation runs it again, even if it can no longer be found.
-    c.w.plugins.set_programs(BTreeMap::new());
-    c.call("t2", json!({ "argv": ["cargo", "build"] }));
-    c.w.provider.push_text("Ran again.");
-    c.w.send("Again.");
-    assert!(!result_of(&c.w, "t2").1);
-    assert_eq!(c.fake.requests().len(), 2);
-    assert_eq!(c.fake.requests()[1].path, PathBuf::from("/tools/cargo"));
-
-    // Back to the default mode, the allowance is not honoured.
-    c.mode(ApprovalMode::ImportantOnly);
-    c.call("t3", json!({ "argv": ["cargo", "test"] }));
-    c.w.provider.push_text("Refused.");
-    c.w.send("Once more.");
-    assert!(result_of(&c.w, "t3").1);
-    assert_eq!(c.fake.requests().len(), 2);
-    assert_eq!(c.cards_of("permission-refused").len(), 1);
-
-    // Another conversation that never asks has nothing lent: it looks the program up itself.
-    let other = block_on(
-        c.w.engine
-            .create_conversation(Some(&c.w.slug), &Default::default()),
-    )
-    .unwrap()
-    .id;
-    let patch = ChoicePatch {
-        approval_mode: Some(ApprovalMode::Never),
-        ..Default::default()
-    };
-    block_on(c.w.engine.choose(&other, &patch)).unwrap();
-    c.w.provider
-        .push_tool_call("t4", "papote__run_trimmed", json!({ "argv": ["cargo"] }));
-    c.w.provider.push_text("Missing.");
-    let run = block_on(c.w.engine.send(&other, "Hi.")).unwrap();
-    block_on(c.w.engine.drive(&run)).unwrap();
-    assert_eq!(c.fake.requests().len(), 2, "nothing ran there");
-    let sent = serde_json::to_string(&block_on(c.w.store.messages(&other)).unwrap()).unwrap();
-    assert!(sent.contains("program not found: cargo"), "{sent}");
+    assert!(c.w.cards().is_empty());
 }

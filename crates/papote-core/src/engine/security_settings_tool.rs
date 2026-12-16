@@ -9,11 +9,10 @@
 //!
 //! A confirmed change is applied over the code Settings uses: [`Engine::save_level`],
 //! [`Engine::reset_level`], [`Engine::save_always_deny`], [`Engine::save_risk_sizes`],
-//! [`Engine::reset_risk_sizes`], [`Engine::change_core_grant`] and the secret store's
-//! `secrets.clear` ([`SecretNames::remove`]). So it is saved where Settings saves it and told
-//! as Settings tells it: a secret removed is published on the topic `secrets` and sent to the
-//! plugin's processes; the levels, the sizes and Papote's own permissions have no
-//! notification, for an agent as for Settings, and are read again when their page opens and
+//! [`Engine::reset_risk_sizes`] and the secret store's `secrets.clear`
+//! ([`SecretNames::remove`]). So it is saved where Settings saves it and told as Settings tells
+//! it: a secret removed is published on the topic `secrets` and sent to the plugin's
+//! processes; the levels, the Always deny lists and the sizes have no notification, for an agent as for Settings, and are read again when their page opens and
 //! when a turn starts.
 
 use super::Engine;
@@ -128,7 +127,7 @@ impl Engine {
         if let Some(again) = self.reconfirm(run, id, card, fresh, card::plan_lines(&plan)) {
             return again;
         }
-        self.apply_security_settings(ws, &scope_of(ws, target), &plan)
+        self.apply_security_settings(&scope_of(ws, target), &plan)
             .await
     }
 
@@ -177,13 +176,6 @@ impl Engine {
                 declared.insert(format!("{}.{name}", manifest.id.as_str()), *size);
             }
         }
-        let grant = match &self.commands {
-            Some(ports) => {
-                let grant = ports.grants.core_grant(ws).await;
-                Some(grant.map_err(|e| e.to_string())?)
-            }
-            None => None,
-        };
         let secrets = match &self.secret_names {
             Some(names) => Some(SecretsNow::of(&names.kept().await, &found.valid)),
             None => None,
@@ -194,21 +186,15 @@ impl Engine {
             always_deny: always_deny.map_err(|e| e.to_string())?,
             sizes: sizes.unwrap_or_else(RiskSizes::shipped),
             declared,
-            grant,
             secrets,
         })
     }
 
     /// Applies the plan's steps in order, a level's to `scope`. A step that is refused ends the
     /// call with an error that says what was changed before it: that stays changed.
-    async fn apply_security_settings(
-        &self,
-        ws: &WorkspaceSlug,
-        scope: &LevelScope,
-        plan: &Plan,
-    ) -> ToolStep {
+    async fn apply_security_settings(&self, scope: &LevelScope, plan: &Plan) -> ToolStep {
         for (at, step) in plan.steps.iter().enumerate() {
-            if let Err(e) = self.apply_security_step(ws, scope, &step.op).await {
+            if let Err(e) = self.apply_security_step(scope, &step.op).await {
                 return failed(card::failed_text(plan, at, &e));
             }
         }
@@ -216,12 +202,7 @@ impl Engine {
     }
 
     /// One step, the security settings held by the caller ([`super::security_hold`]).
-    async fn apply_security_step(
-        &self,
-        ws: &WorkspaceSlug,
-        scope: &LevelScope,
-        op: &Op,
-    ) -> Result<(), String> {
+    async fn apply_security_step(&self, scope: &LevelScope, op: &Op) -> Result<(), String> {
         let mode = |id: &str| ApprovalMode::new(id).map_err(|e| e.to_string());
         let said = |e: super::EngineError| e.to_string();
         match op {
@@ -242,10 +223,6 @@ impl Engine {
                 saved.map(drop).map_err(said)
             }
             Op::ResetSizes => self.reset_risk_sizes_held().await.map(drop).map_err(said),
-            Op::CoreGrant(change) => {
-                let changed = self.change_core_grant(ws, change).await;
-                changed.map(drop).map_err(said)
-            }
             Op::RemoveSecret { plugin, id } => match &self.secret_names {
                 Some(names) => names.remove(plugin, id).await,
                 None => Err(NO_SECRET_STORE.to_owned()),

@@ -1,6 +1,6 @@
-//! Migration 30 over a database at 29: each workspace's levels as its overrides made them,
-//! its core grant's Blocked items as its Always deny list, the Granted ones left out, and the
-//! shared levels kept as the template.
+//! Migrations 30 and 31 over a database at 29: each workspace's levels as its overrides made
+//! them, its core grant's Blocked items as its Always deny list, the Granted ones left out, the
+//! shared levels kept as the template, and the core grants' table dropped once read.
 
 #![allow(clippy::unwrap_used)] // a broken test setup panics: that is a failing test
 
@@ -144,8 +144,8 @@ fn an_override_of_a_built_in_level_becomes_the_workspaces_own_level() {
     assert_eq!(template, 1);
     assert!(!table_exists(&conn, "level_overrides"));
     assert!(
-        table_exists(&conn, "core_grants"),
-        "kept until the grant goes"
+        !table_exists(&conn, "core_grants"),
+        "Papote's own grant goes with migration 31"
     );
     let template_denied: i64 = conn
         .query_row("SELECT count(*) FROM template_always_deny", [], |r| {

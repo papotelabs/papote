@@ -117,11 +117,11 @@ fn each_outcome_names_the_tool_or_who_alone_can_act() {
         said(Outcome::Blocked),
         "blocked by the person; only they can unblock it, in the plugin's settings"
     );
-    // Papote's own permissions are the workspace's, not a plugin's.
+    // Papote has no lists of its own: the workspace's approval levels answer for it.
     assert!(
         Outcome::Blocked
             .next_step("papote")
-            .ends_with("in Settings › This workspace › Permissions")
+            .ends_with("in Settings › Security › Approval levels")
     );
     // Only the two outcomes the agent cannot act on send it to the person's settings.
     for o in [Outcome::AtOnce, Outcome::Card, Outcome::Granted] {
