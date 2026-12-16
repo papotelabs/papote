@@ -66,14 +66,19 @@ export const GRID_GAP_VAR: Record<Gap, string> = {
 /**
  * In a `fixedRows` grid: a cell of `--cell-h` rows is that tall in any layout (one column too),
  * its content clipped (a view scrolls it with a `ui-scroll`); a `fit` cell grows with its content.
- * Either way its content fills it, as a panel's frame does.
+ * Either way its content fills it, as a panel's frame does. In a fixed cell, the panel's own scroll
+ * box (a `ui-scroll` right under the cell's `ui-panel`, the dashboard's body) fills the rest of the
+ * panel down to its edge, uncapped (no 24rem, `--scroll-max` none on that box alone), and scrolls
+ * only what overflows; a table or scroll box deeper in the panel keeps its own cap. A `fit` cell
+ * leaves it at its content's height.
  */
-export const GRID_CELL_FIXED = "block-[calc(var(--cell-h)*var(--grid-row)+(var(--cell-h)-1)*var(--grid-gap))] overflow-hidden [&>*]:min-block-0 [&>*]:flex-1";
+export const GRID_CELL_FIXED = "block-[calc(var(--cell-h)*var(--grid-row)+(var(--cell-h)-1)*var(--grid-gap))] overflow-hidden [&>*]:min-block-0 [&>*]:flex-1 [&>.ui-panel>.ui-scroll]:flex-[1_1_auto] [&>.ui-panel>.ui-scroll]:min-block-0 [&>.ui-panel>.ui-scroll]:[--scroll-max:none]";
 export const GRID_CELL_FIT = "[&>*]:flex-1";
 
 /**
  * A box that scrolls both ways: it shrinks to the room its parent gives (a filling tab, a
- * splitter's region: `--scroll-max` none there) and is otherwise at most 24rem tall, a pane too. Focusable, so the keyboard
+ * splitter's region, a fixed-height dashboard panel's body: `--scroll-max` none there, GRID_CELL_FIXED)
+ * and is otherwise at most 24rem tall, a pane too. Focusable, so the keyboard
  * scrolls it; its ring inside, as the box clips.
  */
 export const SCROLL = cx("ui-scroll min-block-0 min-inline-0 overflow-auto max-block-[var(--scroll-max,24rem)]", FOCUS_INSET);
