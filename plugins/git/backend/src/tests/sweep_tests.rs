@@ -10,7 +10,7 @@ use super::branch_tests::commit;
 use super::finish_tests::{assert_buried, end, ended, lab, plan, with_identity, worktree};
 use super::push_tests::{bare, github, with_github};
 use super::{TempDir, plugin, sh, write};
-use crate::sweep::{Stuck, remove_tree};
+use crate::sweep::remove_tree;
 
 /// A link to the folder `target` at `link`: a junction on Windows, as pnpm makes them (no
 /// privilege needed), a symbolic link elsewhere.
@@ -87,6 +87,8 @@ fn a_dangling_link_is_removed() {
 #[test]
 fn a_held_file_is_named() {
     use std::os::windows::fs::OpenOptionsExt;
+
+    use crate::sweep::Stuck;
     let lab = TempDir::new();
     let tree = lab.path().join("tree");
     write(&tree, "logs/server.log", "running\n");
