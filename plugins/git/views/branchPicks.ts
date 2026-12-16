@@ -111,6 +111,6 @@ export class Picks {
   }
 
   private save(key: string, list: string[]): void {
-    viewState.set(key, list).catch((e: unknown) => { console.warn(`git: ${key} not kept`, e); });
+    viewState.set(key, list).catch((e: unknown) => { console.warn("git: a branch list was not kept:", key, e); });
   }
 }
