@@ -3,7 +3,7 @@
 // with an option's `trailing` and `group`, and `ui-text-field`'s `search` and `keyHint`.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { COMPONENTS, type ChoiceOption, type ComponentProps, type ListboxGroup } from "../src/components";
+import { COMPONENTS, type ChoiceOption, type ChoiceToggle, type ComponentEvents, type ComponentProps, type ListboxGroup } from "../src/components";
 import type { Tone } from "../src/contract";
 import { createView, type Port } from "../src/view/view";
 
@@ -24,6 +24,12 @@ describe("ui-listbox's rows and groups", () => {
     expectTypeOf<ComponentProps["ui-listbox"]["groups"]>().toEqualTypeOf<ListboxGroup[] | undefined>();
     expectTypeOf<ChoiceOption["trailing"]>().toEqualTypeOf<string | undefined>();
     expectTypeOf<ChoiceOption["group"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<ChoiceOption["toggle"]>().toEqualTypeOf<ChoiceToggle | undefined>();
+  });
+
+  it("sends toggle for an option's toggle button", () => {
+    expect(COMPONENTS["ui-listbox"].events).toEqual(["change", "toggle"]);
+    expectTypeOf<ComponentEvents["ui-listbox"]["toggle"]>().toEqualTypeOf<{ value: string; pressed: boolean }>();
   });
 
   it("builds the branch list a view sends", () => {
