@@ -68,6 +68,24 @@ export function withFirstOnPath(env, dir, platform = process.platform) {
 }
 
 /**
+ * When `env`'s PATH has no cargo but rustup's folder does ([`findCargo`]), puts that folder first
+ * on `env`'s PATH, in place, so every step started with it finds cargo, and the programs those
+ * start too (the Tauri CLI, the plugins' builds). Returns the folder added; undefined when PATH
+ * had cargo already, or nowhere has it (the step that needs it then says so).
+ * @param {NodeJS.ProcessEnv} [env] @param {NodeJS.Platform} [platform] @param {string} [home]
+ * @returns {string | undefined}
+ */
+export function putCargoOnPath(env = process.env, platform = process.platform, home = os.homedir()) {
+  if (which("cargo", env, platform)) return undefined;
+  const found = findCargo(env, platform, home);
+  if (!found) return undefined;
+  const dir = (platform === "win32" ? path.win32 : path.posix).dirname(found);
+  const next = withFirstOnPath(env, dir, platform);
+  for (const [k, v] of Object.entries(next)) if (env[k] !== v) env[k] = v;
+  return dir;
+}
+
+/**
  * How to start `name`: its absolute path, and whether it needs a shell (a Windows `.cmd` or
  * `.bat`, which Node starts only through cmd.exe; the path is then quoted). Fails when PATH has none.
  * @param {string} name @param {NodeJS.ProcessEnv} [env]
