@@ -1,4 +1,4 @@
-// Settings › Security › Approval levels, the workspace card's state (state/workspaceLevels.ts):
+// Settings › Agents › Approval levels, the workspace card's state (state/workspaceLevels.ts):
 // when the card above saves or resets the global level shown, its baseline is read again (rows,
 // states and Everything else), and no workspace change is saved until that read has answered.
 

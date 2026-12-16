@@ -55,7 +55,7 @@ const calls = () => request.mock.calls.filter(([m]) => m === "conversation.setTa
 
 describe("the tags dialog", () => {
   it("opens with the current tags and saves the whole list, a typed tag normalised", async () => {
-    request.mockResolvedValue({ tags: ["bug", "needs-review"] });
+    request.mockResolvedValue({ conversation: { id: "c_1", tags: ["bug", "needs-review"] } });
     const onClose = vi.fn();
     await mount(["bug"], onClose);
     expect(chips()).toEqual(["bug"]);
@@ -69,7 +69,7 @@ describe("the tags dialog", () => {
   });
 
   it("clears every tag with an empty list", async () => {
-    request.mockResolvedValue({ tags: [] });
+    request.mockResolvedValue({ conversation: { id: "c_1", tags: [] } });
     const onClose = vi.fn();
     await mount(["bug"], onClose);
     document.querySelector<HTMLButtonElement>('[data-tag="bug"] button')?.click();

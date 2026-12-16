@@ -10,6 +10,8 @@
 //! made before (a nested run's) carries them too ([`super::run::Run::sync_tags`]); what is left
 //! when the loop is done saving is saved by [`Engine::settle_tags`]. **Otherwise** (a plugin that
 //! asks after its call ended) the change is saved and published here, the conversation held.
+//! An agent's `papote.tag` naming another conversation of its workspace takes the same path
+//! ([`Engine::change_tags_of`], [`super::tag_tools`]).
 //!
 //! As built (2026-12-10): a change made during a call is in the store once the call has ended,
 //! so a `conversation.find` made during that same call does not see it yet.
@@ -77,9 +79,28 @@ impl Engine {
         change: &TagChange,
     ) -> Result<Vec<String>, TagRefusal> {
         let ops = ops_of(plugin, change)?;
+        self.change_tags_of(ws, id, &ops, |now| {
+            changed_by(now, &ops).map(|after| (after.clone(), after))
+        })
+        .await
+    }
+
+    /// Applies `ops` to conversation `id` in `ws`, from outside its own turn (a plugin's
+    /// `conversation.tags.set`, another conversation's `papote.tag`): `judge` gives the tags
+    /// after `ops` on its tags now, and the answer, or refuses. Handed to the loop that drives
+    /// a turn there, judged against the tags as saved plus the changes pending; else saved and
+    /// published here, the conversation held (module doc). [`TagRefusal::NoCaller`] for a
+    /// conversation that is gone or not in `ws`.
+    pub(super) async fn change_tags_of<R>(
+        &self,
+        ws: &WorkspaceSlug,
+        id: &ConversationId,
+        ops: &[TagOp],
+        judge: impl Fn(&[String]) -> Result<(Vec<String>, R), TagRefusal>,
+    ) -> Result<R, TagRefusal> {
         loop {
             let signals = match self.hold_when_free(id, None).await {
-                Ok(_hold) => return self.save_plugin_tags(ws, id, &ops).await,
+                Ok(_hold) => return self.save_tags_held(ws, id, &judge).await,
                 Err(Some(signals)) => signals,
                 Err(None) => return Err(unavailable(super::shutdown::STOPPING)),
             };
@@ -87,9 +108,9 @@ impl Engine {
             let judged = signals.change_tags(|pending| {
                 let mut now = conv.tags.clone();
                 apply_ops(&mut now, pending);
-                let after = changed_by(&now, &ops)?;
+                let (_, answer) = judge(&now)?;
                 pending.extend(ops.iter().cloned());
-                Ok(after)
+                Ok(answer)
             });
             if let Some(answer) = judged {
                 return answer;
@@ -99,19 +120,20 @@ impl Engine {
         }
     }
 
-    /// Saves and publishes `ops` on conversation `id` in `ws`, which the caller holds.
-    async fn save_plugin_tags(
+    /// Saves and publishes the tags `judge` gives conversation `id` in `ws`, which the caller
+    /// holds; nothing is saved when they are the same.
+    async fn save_tags_held<R>(
         &self,
         ws: &WorkspaceSlug,
         id: &ConversationId,
-        ops: &[TagOp],
-    ) -> Result<Vec<String>, TagRefusal> {
+        judge: impl Fn(&[String]) -> Result<(Vec<String>, R), TagRefusal>,
+    ) -> Result<R, TagRefusal> {
         let mut conv = self.tagged_conversation(ws, id).await?;
-        let after = changed_by(&conv.tags, ops)?;
+        let (after, answer) = judge(&conv.tags)?;
         if after == conv.tags {
-            return Ok(after);
+            return Ok(answer);
         }
-        conv.tags.clone_from(&after);
+        conv.tags = after;
         conv.updated_at = self.ports.clock.now();
         self.commit(ChangeSet {
             conversations: vec![conv.clone()],
@@ -120,7 +142,7 @@ impl Engine {
         .await
         .map_err(unavailable)?;
         self.publish_conversation(&conv);
-        Ok(after)
+        Ok(answer)
     }
 
     /// Called by the loop, still holding the conversation, once it is done saving: closes the

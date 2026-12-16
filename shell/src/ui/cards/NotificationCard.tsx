@@ -9,7 +9,10 @@
 // first, then asks the dev loop (the pre-flight); outside the loop it is greyed with where to
 // restart, and a refused restart shows its message under it. A notice the core raised about an MCP
 // link (`data.mcpLink`, mockup mcp-links/notice.html) offers what the link's status needs instead:
-// Sign in, Set token… or Review (LinkMcpSignIn.tsx).
+// Sign in, Set token… or Review (LinkMcpSignIn.tsx). The one notification with a status, the
+// "Conversation prepared" card of `papote.call_agent` mode `new`, turns `declined` when the person
+// rejects that conversation (`conversation.reject`): it says Rejected and drops its button, which
+// would lead to a deleted conversation; Undo (`conversation.restore`) sets it back to null.
 
 import type { Card } from "@bindings/Card";
 import { cx } from "../lib/native";
@@ -35,19 +38,24 @@ export function NotificationCard(props: { card: NotificationRecord; workspace: s
     return action === undefined ? null : notifyTarget(action);
   });
   const pressed = () => notifyPressed(props.card.outcome);
+  // The conversation this card opens was rejected: its button would lead nowhere.
+  const rejected = () => props.card.status === "declined";
   return (
-    <div class="flex flex-col gap-1" data-pressed={pressed() ? "" : undefined}>
+    <div class="flex flex-col gap-1" data-pressed={pressed() ? "" : undefined} data-rejected={rejected() ? "" : undefined}>
       <fieldset class={cx(KLINE, "m-0 min-inline-0")} aria-label={`Notification: ${data().title}`}>
         <Glyph name={target()?.kind === "app" ? "refresh-cw" : "bell"} />
         <span class={KLINE_TITLE}>{data().title}</span>
         <Show when={data().body}>{(b) => <span class="text-muted whitespace-pre-wrap">{b()}</span>}</Show>
         <span class="flex-1" />
-        <Show when={target()}>{(t) => <ActionButton card={props.card} target={t()} workspace={props.workspace} />}</Show>
+        <Show when={!rejected() && target()}>{(t) => <ActionButton card={props.card} target={t()} workspace={props.workspace} />}</Show>
         <Show when={data().mcpLink}>{(link) => <McpNoticeAction link={link()} workspace={props.workspace} workspaceName={props.workspaceName} />}</Show>
         <span class={BADGE_CORE}>notification · Papote</span>
       </fieldset>
       <Show when={data().mcpLink}>{(link) => <McpNoticeFollow link={link()} />}</Show>
-      <Show when={pressed() && target()}>
+      <Show when={rejected()}>
+        <Settled tone="no"><span>{nt("card.rejected")}</span></Settled>
+      </Show>
+      <Show when={!rejected() && pressed() && target()}>
         {(t) => (
           <Settled tone="ok">
             <Show when={commandOf(t())} fallback={<span>✓ Pressed: <b>{t().label}</b></span>}>

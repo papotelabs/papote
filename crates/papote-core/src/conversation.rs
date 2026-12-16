@@ -233,6 +233,22 @@ pub struct PreparedBy {
     pub shared_folder: bool,
 }
 
+/// Where a conversation an agent prepared is to work, as the person picks it in its review
+/// before the task is sent (`conversation.setWorkPlace`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum WorkPlace {
+    /// The workspace folder.
+    Workspace,
+    /// A folder of its own, made by the filler of `conversation.workingFolder` before its first
+    /// turn (the shell's `own-pending` until then).
+    Own,
+    /// The folder of the conversation that prepared it, which it does not own (as
+    /// `papote.call_agent`'s `workingFolder: "caller"` gives it).
+    Shared,
+}
+
 /// Who shrank the model's view in a compaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]

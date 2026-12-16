@@ -248,6 +248,15 @@ describe("the Status panel", () => {
     expect(opens).toHaveLength(1);
   });
 
+  it("at two columns: Open the Claude tab right under the services, not under the taller quota", async () => {
+    await start("panel", backend(), { columns: 2 });
+    const open = shell.byText("ui-link", "Open the Claude tab");
+    const [left, right] = shell.one("ui-grid").children;
+    const under = (id: string | undefined) => [...shell.walk(id ?? "")].includes(open);
+    expect(under(left)).toBe(true);
+    expect(under(right)).toBe(false);
+  });
+
   it("at one column: no grid", async () => {
     await start("panel", backend(), { columns: 1 });
     expect(shell.all("ui-grid")).toHaveLength(0);

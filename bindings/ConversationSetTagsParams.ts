@@ -6,10 +6,11 @@ import type { ConversationId } from "./ConversationId";
  */
 export type ConversationSetTagsParams = { 
 /**
- * The conversation.
+ * The conversation, neither `working` nor `needs-you`.
  */
 conversation: ConversationId, 
 /**
- * Its whole new tag list, replacing the old one; `[]` removes every tag.
+ * Its tags, replacing its own: each lower-cased, its spaces made `-`, 1 to 32 characters;
+ * a repeat dropped; at most 12.
  */
 tags: Array<string>, };

@@ -35,6 +35,11 @@ pub(super) struct Permits {
     /// What each runner was last told is lent it; absent: nothing.
     told: HashMap<(WorkspaceSlug, PluginId), Allowances>,
     pub(super) notes: HashMap<ConversationId, Vec<String>>,
+    /// How many of a conversation's first `notes` an outside agent's start was handed and has
+    /// not yet been told sent ([`Engine::peek_notes`]): those may already be on their way, so
+    /// [`Engine::withdraw_note`] leaves them. Stale after a start that failed, until the next
+    /// peek: a withdrawal is then only more careful.
+    pub(super) notes_in_flight: HashMap<ConversationId, usize>,
     pub(super) answering: HashSet<CardId>,
     /// The questions of runners held on a card, by the card ([`super::grant_hold`]): the
     /// answer to the card settles them.

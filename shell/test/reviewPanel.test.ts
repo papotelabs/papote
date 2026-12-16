@@ -4,6 +4,7 @@
 // runs with, where it works and the task to edit; its Send sends the edited text. The composer
 // neither takes the task into its box nor offers it as a "Next" chip.
 
+import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { Conversation } from "@bindings/Conversation";
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
@@ -12,16 +13,33 @@ import { offeredSuggestion, preparedReview, proposedTask } from "../src/ui/dock/
 
 const fakes = vi.hoisted(() => ({
   send: vi.fn<(conversation: string, text: string, attachments?: unknown[]) => Promise<void>>(() => Promise.resolve()),
+  rename: vi.fn<(conversation: string, title: string) => Promise<void>>(() => Promise.resolve()),
+  tags: vi.fn<(conversation: string, tags: readonly string[]) => Promise<void>>(() => Promise.resolve()),
+  place: vi.fn<(conversation: string, place: string) => Promise<void>>(() => Promise.resolve()),
+  reject: vi.fn<(conversation: string, reason: string) => Promise<number>>(() => Promise.resolve(5000)),
+  choose: vi.fn<(conversation: string, patch: unknown) => Promise<void>>(() => Promise.resolve()),
 }));
 
 vi.mock("../src/state/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/state/client")>()),
   sendMessage: fakes.send,
+  renameConversation: fakes.rename,
+  setConversationTags: fakes.tags,
+  setWorkPlace: fakes.place,
+  rejectConversation: fakes.reject,
+}));
+
+vi.mock("../src/state/choices", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/state/choices")>()),
+  chooseFor: fakes.choose,
 }));
 
 const { ReviewPanel } = await import("../src/ui/dock/ReviewPanel");
 const { Composer } = await import("../src/ui/dock/Composer");
 const { draftOf } = await import("../src/state/drafts");
+const { setChoices } = await import("../src/state/choices");
+const { toasts } = await import("../src/state/toasts");
+const { normalTags, placesOffered, wirePlace } = await import("../src/state/review");
 
 const by = { conversation: "c_caller", agent: "rust.writer", sharedFolder: true };
 const prepared = {
@@ -33,7 +51,31 @@ const prepared = {
 
 let dispose: (() => void) | undefined;
 beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } disconnect(): void { /* none */ } }); });
-afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; fakes.send.mockClear(); });
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  document.body.innerHTML = "";
+  for (const f of Object.values(fakes)) f.mockClear();
+});
+
+const options = {
+  agents: [{ name: "assistant", label: "Assistant" }, { name: "rust.reviewer", label: "rust.reviewer" }, { name: "rust.writer", label: "rust.writer" }],
+  providers: [
+    { id: "demo", label: "Demo", kind: "demo", reason: null, defaultModel: "demo", models: [{ id: "demo", label: "demo", takesEffort: false, takesImages: false }] },
+    { id: "anthropic", label: "Anthropic", kind: "api", reason: null, defaultModel: "opus", models: [{ id: "opus", label: "Opus", takesEffort: true, takesImages: true }] },
+  ],
+} as unknown as ChoiceOptions;
+
+/** Picks `value` in the review's select named `name`, as the person would. */
+function pick(host: HTMLElement, name: string, value: string): HTMLSelectElement {
+  const select = host.querySelector<HTMLSelectElement>(`select[data-review-pick="${name}"]`);
+  if (!select) throw new Error(`no ${name} picker`);
+  select.value = value;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  return select;
+}
+
+const optionValues = (select: HTMLSelectElement | null) => [...(select?.options ?? [])].map((o) => o.value);
 
 const flush = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0)); };
 
@@ -96,14 +138,25 @@ describe("the review panel", () => {
     expect(link?.getAttribute("href")).toContain("c=c_caller");
   });
 
-  it("shows what it runs with in the agent chip, its approval level, and the folder it shares", () => {
+  it("shows one labelled picker each for what it runs with, its approval level, and the folder it shares", () => {
+    setChoices({ status: "ready", error: null, options });
     const host = mount(prepared);
-    const chip = host.querySelector('[data-review-fact="runs-with"] [data-action="agent-chip"]');
-    expect(chip?.querySelector('[data-chip="agent"]')?.textContent).toBe("rust.reviewer");
-    expect(chip?.getAttribute("aria-controls")).toBe("review-pame-c_r");
+    const row = host.querySelector('[data-review-fact="runs-with"]');
+    const picked = (name: string) => row?.querySelector<HTMLSelectElement>(`select[data-review-pick="${name}"]`);
+    expect(picked("agent")?.value).toBe("rust.reviewer");
+    expect(picked("agent")?.closest("label")?.textContent).toContain("Agent");
+    expect(picked("provider")?.value).toBe("demo");
+    expect(optionValues(picked("provider") ?? null)).toEqual(["demo", "anthropic"]);
+    expect(picked("model")?.value).toBe("demo");
+    // The demo model takes no effort: the picker is off, and says so.
+    expect(picked("effort")?.disabled).toBe(true);
+    expect(picked("approval")?.value).toBe("ask-every");
     expect(host.querySelector('[data-review-fact="approval"]')?.getAttribute("data-approval")).toBe("ask-every");
+    // The chip and its hint are gone.
+    expect(host.querySelector('[data-action="agent-chip"]')).toBeNull();
     const where = host.querySelector('[data-review-fact="works-in"]');
     expect(where?.getAttribute("data-work-place")).toBe("shared");
+    expect(where?.querySelector<HTMLSelectElement>('select[data-review-pick="place"]')?.value).toBe("shared");
     expect(where?.textContent).toContain(".papote/work/fix");
     expect(where?.textContent).toContain("shared with the conversation that prepared this one");
     expect(where?.querySelector('[data-action="working-folder-chip"]')?.hasAttribute("data-shared")).toBe(true);
@@ -113,7 +166,9 @@ describe("the review panel", () => {
     const inWorkspace = mount({ ...prepared, workingFolder: undefined, preparedBy: { ...by, sharedFolder: false } });
     const where = inWorkspace.querySelector('[data-review-fact="works-in"]');
     expect(where?.getAttribute("data-work-place")).toBe("workspace");
-    expect(where?.textContent).toBe("The workspace folderC:\\work\\dev");
+    expect(where?.querySelector("[data-review-place]")?.textContent).toBe("C:\\work\\dev");
+    // No plugin makes folders and the preparer's is not known: only the workspace folder is offered.
+    expect(optionValues(where?.querySelector<HTMLSelectElement>('select[data-review-pick="place"]') ?? null)).toEqual(["workspace"]);
     dispose?.();
     const own = mount({ ...prepared, id: "c_o", workingFolder: undefined, ownWorkingFolder: true });
     expect(own.querySelector('[data-review-fact="works-in"]')?.getAttribute("data-work-place")).toBe("own-pending");
@@ -184,5 +239,133 @@ describe("the review panel", () => {
     await flush();
     expect(fakes.send).toHaveBeenCalledTimes(1);
     expect(fakes.send.mock.calls[0]?.slice(0, 2)).toEqual(["c_s", "Review crate x"]);
+  });
+});
+
+describe("the review's setup, saved at once", () => {
+  it("renames it when the title field commits a new title, and not for a blank or the same one", async () => {
+    const host = mount({ ...prepared, id: "c_t" });
+    const field = host.querySelector<HTMLInputElement>('input[data-review-field="title"]');
+    if (!field) throw new Error("no title field");
+    expect(field.value).toBe("Review the fix");
+    const commit = (text: string) => {
+      field.value = text;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    commit("   ");
+    commit("Review the fix");
+    await flush();
+    expect(fakes.rename).not.toHaveBeenCalled();
+    commit("  Review the fix in crate x ");
+    await flush();
+    expect(fakes.rename).toHaveBeenCalledWith("c_t", "Review the fix in crate x");
+  });
+
+  it("saves each picker with conversation.choose, the provider's default effort as null", async () => {
+    setChoices({ status: "ready", error: null, options });
+    const host = mount({ ...prepared, id: "c_p", provider: "anthropic", model: "opus", effort: "high" });
+    pick(host, "agent", "rust.writer");
+    pick(host, "provider", "demo");
+    pick(host, "effort", "");
+    pick(host, "approval", "never");
+    await flush();
+    expect(fakes.choose.mock.calls).toEqual([
+      ["c_p", { agent: "rust.writer" }],
+      ["c_p", { provider: "demo" }],
+      ["c_p", { effort: null }],
+      ["c_p", { approvalMode: "never" }],
+    ]);
+  });
+
+  it("says a refused change where Send's failures are, and shows the value it had", async () => {
+    setChoices({ status: "ready", error: null, options });
+    const host = mount({ ...prepared, id: "c_f" });
+    fakes.choose.mockRejectedValueOnce(new Error("unknown agent"));
+    const select = pick(host, "agent", "rust.writer");
+    await flush();
+    expect(host.querySelector("[data-review-error]")?.textContent).toContain("unknown agent");
+    expect(select.value).toBe("rust.reviewer");
+  });
+
+  it("moves it to the workspace folder with conversation.setWorkPlace", async () => {
+    const host = mount({ ...prepared, id: "c_w" });
+    pick(host, "place", "workspace");
+    await flush();
+    expect(fakes.place).toHaveBeenCalledWith("c_w", "workspace");
+  });
+
+  it("adds and removes tags with conversation.setTags, as the server keeps them", async () => {
+    const host = mount({ ...prepared, id: "c_g", tags: ["review"] });
+    const field = host.querySelector<HTMLInputElement>('[data-review-field="tags"] input');
+    if (!field) throw new Error("no tag field");
+    field.value = "Crate X";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await flush();
+    expect(fakes.tags).toHaveBeenLastCalledWith("c_g", ["review", "crate-x"]);
+    host.querySelector<HTMLButtonElement>('[data-tag="review"] button')?.click();
+    await flush();
+    expect(fakes.tags).toHaveBeenLastCalledWith("c_g", []);
+  });
+});
+
+describe("Reject", () => {
+  it("asks for an optional reason in place, and Cancel puts it away without rejecting", async () => {
+    const host = mount({ ...prepared, id: "c_x" });
+    expect(host.querySelector("[data-review-reject]")).toBeNull();
+    host.querySelector<HTMLButtonElement>('[data-action="reject-review"]')?.click();
+    await flush();
+    const question = host.querySelector("[data-review-reject]");
+    expect(question?.querySelector("label")?.textContent).toContain("Reason (optional), told to rust.writer");
+    host.querySelector<HTMLButtonElement>('[data-action="cancel-reject"]')?.click();
+    await flush();
+    expect(host.querySelector("[data-review-reject]")).toBeNull();
+    expect(fakes.reject).not.toHaveBeenCalled();
+  });
+
+  it("rejects with the reason, offers Undo as Delete does, and sends nothing", async () => {
+    const host = mount({ ...prepared, id: "c_j" });
+    host.querySelector<HTMLButtonElement>('[data-action="reject-review"]')?.click();
+    await flush();
+    const reason = host.querySelector<HTMLInputElement>("input[data-review-reason]");
+    if (!reason) throw new Error("no reason field");
+    reason.value = "Not needed any more";
+    reason.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    host.querySelector<HTMLButtonElement>('[data-action="confirm-reject"]')?.click();
+    await flush();
+    expect(fakes.reject).toHaveBeenCalledWith("c_j", "Not needed any more");
+    expect(fakes.send).not.toHaveBeenCalled();
+    expect(JSON.stringify(toasts.list)).toContain("Conversation rejected");
+  });
+
+  it("says a refusal where Send's are, and keeps the question open", async () => {
+    const host = mount({ ...prepared, id: "c_k" });
+    host.querySelector<HTMLButtonElement>('[data-action="reject-review"]')?.click();
+    await flush();
+    fakes.reject.mockRejectedValueOnce(new Error("its task was already sent: the review is over"));
+    host.querySelector<HTMLButtonElement>('[data-action="confirm-reject"]')?.click();
+    await flush();
+    expect(host.querySelector("[data-review-error]")?.textContent).toContain("the review is over");
+    expect(host.querySelector("[data-review-reject]")).not.toBeNull();
+  });
+});
+
+describe("the review's pure part", () => {
+  it("offers the workspace folder always, its own and the preparer's only when there is one, and the place it has", () => {
+    expect(placesOffered("workspace", { own: false, shared: false })).toEqual(["workspace"]);
+    expect(placesOffered("workspace", { own: true, shared: true })).toEqual(["workspace", "own", "shared"]);
+    expect(placesOffered("shared", { own: false, shared: false })).toEqual(["workspace", "shared"]);
+    expect(placesOffered("own", { own: false, shared: true })).toEqual(["workspace", "own", "shared"]);
+  });
+
+  it("names a folder of its own, made or not, `own`", () => {
+    expect(wirePlace({ kind: "own-pending" })).toBe("own");
+    expect(wirePlace({ kind: "workspace" })).toBe("workspace");
+    expect(wirePlace({ kind: "shared", folder: { plugin: "git", path: "x", label: "x" } })).toBe("shared");
+  });
+
+  it("keeps tags as the server does: lower case, spaces made -, blanks and repeats dropped", () => {
+    expect(normalTags([" Crate  X ", "crate-x", "", "Review"])).toEqual(["crate-x", "review"]);
   });
 });

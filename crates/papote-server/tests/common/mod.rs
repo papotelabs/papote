@@ -156,6 +156,18 @@ pub fn experimental_on() -> Arc<papote_server::experimental::Experimental> {
     ))
 }
 
+/// Every experimental flag off, `updates` too (on by default): for the tests of what stays
+/// shut while the features are off, since `updates` alone reads the sources for plugin
+/// updates.
+#[allow(dead_code)] // each test binary uses its own part of `common`
+pub fn experimental_off() -> Arc<papote_server::experimental::Experimental> {
+    let off = papote_core::experimental::ExperimentalFlags {
+        updates: false,
+        ..papote_core::experimental::ExperimentalFlags::default()
+    };
+    Arc::new(papote_server::experimental::Experimental::in_memory(off))
+}
+
 /// A server over `stores` (the installed plugins among them) with `plugins` found and nothing
 /// added.
 pub async fn start_stores_bare(stores: papote_server::Stores, plugins: Catalog) -> Server {

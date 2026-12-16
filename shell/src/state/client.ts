@@ -12,6 +12,7 @@ import type { ConversationSendResult } from "@bindings/ConversationSendResult";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
 import type { SettingsPatch } from "@bindings/SettingsPatch";
+import type { WorkPlace } from "@bindings/WorkPlace";
 import type { Workspace } from "@bindings/Workspace";
 import type { WorkspaceDeleteParams } from "@bindings/WorkspaceDeleteParams";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
@@ -196,12 +197,6 @@ export async function renameConversation(conversation: string, title: string): P
   await connection.request("conversation.rename", { conversation, title });
 }
 
-/** Replaces a conversation's tags (`[]` clears); answers them as the server keeps them. Rejects with `-32602` for a refused list. */
-export async function setConversationTags(conversation: string, tags: string[]): Promise<string[]> {
-  const result = await connection.request("conversation.setTags", { conversation, tags });
-  return result.tags;
-}
-
 /**
  * Compacts a conversation on the person's turn: the model's view shrinks to a summary (or the
  * provider's own compaction); `with` picks the model, else the conversation's. Its patch comes
@@ -218,6 +213,30 @@ export async function compactConversation(conversation: string, with_?: { provid
 export async function deleteConversation(conversation: string): Promise<number> {
   const result = await connection.request("conversation.delete", { conversation });
   return result.undoMs;
+}
+
+/**
+ * Rejects a conversation an agent prepared, its task unsent: deleted as `deleteConversation` does
+ * (answers the same undo window) and its preparer told, with `reason` when not blank.
+ */
+export async function rejectConversation(conversation: string, reason: string): Promise<number> {
+  const r = reason.trim();
+  const result = await connection.request("conversation.reject", r === "" ? { conversation } : { conversation, reason: r });
+  return result.undoMs;
+}
+
+/**
+ * Replaces a conversation's tags (`[]` clears; the server normalises them); answers them as kept.
+ * Its patch comes first. Rejects with `-32602` for a refused list, `-32002` while a turn runs.
+ */
+export async function setConversationTags(conversation: string, tags: readonly string[]): Promise<string[]> {
+  const result = await connection.request("conversation.setTags", { conversation, tags: [...tags] });
+  return result.conversation.tags;
+}
+
+/** Where a conversation an agent prepared is to work, before its task is sent; its patch comes first. */
+export async function setWorkPlace(conversation: string, place: WorkPlace): Promise<void> {
+  await connection.request("conversation.setWorkPlace", { conversation, place });
 }
 
 /** Brings a deleted conversation back, within the undo window. */

@@ -12,11 +12,11 @@
 //! the last one worked out (one notification per piece of news): a check that finds the same
 //! offers says nothing.
 //!
-//! **Behind `updates` and `remoteMarketplace`** (Settings › Experimental): plugin updates come
-//! from the sources, so they need both flags on. While either is off `plugin.updates` answers
-//! no offers (`offers: []`, `withdrawn: []`, `checkedAt: null`) and the offers worked out again
-//! are none: turning a flag off announces `count: 0` if there were some, and the auto-update
-//! policy does nothing.
+//! **Behind `updates`** (Settings › Experimental), whatever `remoteMarketplace` says: while
+//! `updates` is on the enabled sources are checked for them ([`crate::source_checks`]). While it
+//! is off `plugin.updates` answers no offers (`offers: []`, `withdrawn: []`, `checkedAt: null`)
+//! and the offers worked out again are none: turning it off announces `count: 0` if there were
+//! some, and the auto-update policy does nothing.
 
 use crate::auto_updates::policy;
 use crate::hub::Hub;
@@ -112,7 +112,8 @@ pub(crate) async fn offers_now(
     sources: &PluginSources,
     installed: Option<&InstalledPlugins>,
 ) -> Result<PluginUpdatesResult, RpcError> {
-    // Offers need both flags (`plugin_updates`), so the network sources are always read here.
+    // Offers need `updates` (`plugin_updates`), which reads every enabled source, network ones
+    // included, whatever `remoteMarketplace` says.
     let policy = policy(sources).await;
     let read = read_listing(sources, true).await?;
     let (index, local) = installed_now(installed).await?;

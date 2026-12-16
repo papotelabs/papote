@@ -5,10 +5,10 @@
 //!
 //! - **The namespace.** A plugin names a bare tag (`issue-12`); it is kept on the conversation
 //!   as `<plugin id>:<tag>` (`github-links:issue-12`). The bare tag is normalised as
-//!   `papote.tag` normalises ([`checked_tag`]: trimmed, lower case, each run of white space one
-//!   `-`) and must then be 1 to [`crate::housekeeping::TAG_MAX`] characters. A plugin id never
-//!   holds `:`, so a plugin only ever adds or removes tags that start with its own id and a
-//!   colon: never the person's, an agent's, nor another plugin's.
+//!   `papote.tag` normalises ([`normalize_tag`]: trimmed, lower case, each run of white space one
+//!   `-`) and must then be 1 to [`TAG_MAX`] characters. A plugin id never holds `:`, so a plugin
+//!   only ever adds or removes tags that start with its own id and a colon: never the person's,
+//!   an agent's, nor another plugin's.
 //! - **The cap.** A conversation has at most [`TAGS_MAX`] tags, whoever set them: a change that
 //!   would leave more is refused whole ([`TagRefusal::TooMany`]), nothing changed.
 //! - **Who.** The conversation is the one whose `tools/call` the plugin serves when it asks, as
@@ -17,7 +17,7 @@
 //! The core answers through [`PluginConversations`], which the engine implements; the host
 //! checks who calls and logs each change.
 
-use crate::housekeeping::{TAGS_MAX, checked_tag};
+use crate::housekeeping::{TAG_MAX, TAGS_MAX, normalize_tag};
 use crate::ids::{ConversationId, WorkspaceSlug};
 use crate::plugin::names::PluginId;
 use crate::plugin::plugin_asks::{AskRefusal, PluginNote, Proposal};
@@ -106,9 +106,14 @@ pub fn find_param(params: &Value) -> Result<String, TagRefusal> {
 }
 
 /// `bare` as `plugin` keeps it: `<plugin id>:<normalised tag>`. Refused when the normalised tag
-/// is empty or longer than [`crate::housekeeping::TAG_MAX`] characters.
+/// is empty or longer than [`TAG_MAX`] characters.
 pub fn plugin_tag(plugin: &PluginId, bare: &str) -> Result<String, TagRefusal> {
-    let tag = checked_tag(bare).map_err(TagRefusal::Invalid)?;
+    let tag = normalize_tag(bare);
+    if tag.is_empty() || tag.chars().count() > TAG_MAX {
+        return Err(TagRefusal::Invalid(format!(
+            "a tag must be 1 to {TAG_MAX} characters: {bare:?}"
+        )));
+    }
     Ok(format!("{plugin}:{tag}"))
 }
 
@@ -119,9 +124,6 @@ pub enum TagOp {
     Add(String),
     /// Removes the tag, if it is there.
     Remove(String),
-    /// Replaces the whole list: the person's `conversation.setTags`, already normalised and at
-    /// most [`TAGS_MAX`] ([`crate::housekeeping::normalize_tags`]).
-    Replace(Vec<String>),
 }
 
 /// `change` made by `plugin`, as changes in its namespace: the removals, then the adds.
@@ -147,10 +149,6 @@ pub fn apply_ops(tags: &mut Vec<String>, ops: &[TagOp]) {
                 tags.push(tag.clone());
             }
             TagOp::Add(_) => {}
-            TagOp::Replace(list) => {
-                tags.clone_from(list);
-                tags.truncate(TAGS_MAX);
-            }
         }
     }
 }
@@ -163,7 +161,6 @@ pub fn changed_by(tags: &[String], ops: &[TagOp]) -> Result<Vec<String>, TagRefu
             TagOp::Remove(tag) => after.retain(|t| t != tag),
             TagOp::Add(tag) if !after.contains(tag) => after.push(tag.clone()),
             TagOp::Add(_) => {}
-            TagOp::Replace(list) => after.clone_from(list),
         }
     }
     if after.len() > TAGS_MAX && after.len() > tags.len() {

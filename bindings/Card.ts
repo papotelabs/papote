@@ -61,7 +61,10 @@ settledAt: Timestamp | null,
  */
 fallback: string, 
 /**
- * `pending` until the person answers; `null` for a card that waits for nobody.
+ * `pending` until the person answers; `null` for a card that waits for nobody. One
+ * exception: the `notification` card of `papote.call_agent` in mode `new` turns
+ * `declined` when the person rejects the conversation it prepared
+ * (`conversation.reject`), and `null` again when that conversation is restored.
  */
 status: CardStatus | null, 
 /**

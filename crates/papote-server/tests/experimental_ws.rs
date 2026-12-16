@@ -1,5 +1,6 @@
-//! Over the WebSocket: the experimental flags (Settings › Experimental). Every flag is off by
-//! default; `experimental.set` saves one to `experimental.json` and tells every window
+//! Over the WebSocket: the experimental flags (Settings › Experimental). Only `updates` is on by
+//! default (the servers here start with it off, but for the test of the defaults);
+//! `experimental.set` saves one to `experimental.json` and tells every window
 //! `experimental.changed`; while `remoteMarketplace` is off the sources' methods refuse
 //! (`-32008`) for network sources but work for saved local folders and offline-export sources
 //! (both read a folder), the remote listing holds only the offline-export sources' plugins,
@@ -8,6 +9,7 @@
 use crate::common;
 
 use common::{Client, start_stores_bare};
+use papote_core::experimental::FILE_NAME;
 use papote_core::plugin::sources_view::CatalogueConfig;
 use papote_plugin_host::installed::Incoming;
 use papote_plugin_host::{Catalog, InstalledStore, SourcesStore};
@@ -20,15 +22,23 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// A server over `data` whose flags are its `experimental.json`, with one network source,
-/// `acme` (a company copy over https at a port nothing listens on; no root is kept for it, so
-/// a check records it untrusted before any request), and a saved local folder, `dev`.
+/// A server over `data` whose flags are its `experimental.json`, every flag off (`updates`
+/// too, which alone reads the sources for plugin updates), with one network source, `acme`
+/// (a company copy over https at a port nothing listens on; no root is kept for it, so a check
+/// records it untrusted before any request), and a saved local folder, `dev`.
 async fn server(data: &Path) -> common::Server {
     server_with(data, Vec::new()).await
 }
 
 /// [`server`] with `extra` sources saved after `dev`.
 async fn server_with(data: &Path, extra: Vec<serde_json::Value>) -> common::Server {
+    std::fs::create_dir_all(data).unwrap();
+    std::fs::write(data.join(FILE_NAME), "{\"updates\": false}").unwrap();
+    server_as_is(data, extra).await
+}
+
+/// [`server_with`] over the flags `data` holds already (none: the defaults).
+async fn server_as_is(data: &Path, extra: Vec<serde_json::Value>) -> common::Server {
     std::fs::create_dir_all(data.join("plugins")).unwrap();
     std::fs::create_dir_all(data.join("dev-plugins")).unwrap();
     let mut saved = vec![
@@ -75,7 +85,7 @@ fn checked(data: &Path) -> bool {
 #[tokio::test]
 async fn only_updates_is_on_until_set_and_a_set_is_saved_and_told_to_every_window() {
     let tmp = tempfile::tempdir().unwrap();
-    let server = server(tmp.path()).await;
+    let server = server_as_is(tmp.path(), Vec::new()).await;
     let mut c = client(server.port).await;
     let mut other = client(server.port).await;
 
@@ -359,7 +369,7 @@ async fn an_offline_export_source_stays_usable_while_the_remote_marketplace_is_o
     let removed = c.call("plugin.sourceRemove", json!({ "id": second })).await;
     assert!(removed.get("error").is_none(), "{removed}");
 
-    // Still gated: the settings, and the updates (they need both flags).
+    // Still gated while `updates` is off too: the settings.
     let settings = c.call("plugin.updateSettings", json!({})).await;
     assert_eq!(settings["error"]["code"], -32008, "{settings}");
     c.call(
@@ -367,13 +377,24 @@ async fn an_offline_export_source_stays_usable_while_the_remote_marketplace_is_o
         json!({ "flag": "updates", "enabled": true }),
     )
     .await;
+    // `updates` alone opens what plugin updates need: the settings, and the offers (none
+    // here, as no source was read yet).
+    let settings = c.call("plugin.updateSettings", json!({})).await;
+    assert!(settings.get("error").is_none(), "{settings}");
     let updates = c.call("plugin.updates", json!({})).await;
-    let empty = json!({ "offers": [], "withdrawn": [], "checkedAt": null, "settled": true });
-    assert_eq!(updates["result"], empty, "{updates}");
+    assert_eq!(updates["result"]["offers"], json!([]), "{updates}");
+    // Installing a plugin not installed from a remote source stays behind the marketplace.
+    let plan = c
+        .call(
+            "plugin.sourcePlan",
+            json!({ "source": "acme", "plugin": "notes" }),
+        )
+        .await;
+    assert_eq!(plan["error"]["code"], -32008, "{plan}");
 }
 
 #[tokio::test]
-async fn plugin_updates_are_empty_unless_both_flags_are_on() {
+async fn plugin_updates_are_empty_while_updates_is_off() {
     let tmp = tempfile::tempdir().unwrap();
     let server = server(tmp.path()).await;
     let mut c = client(server.port).await;
@@ -386,9 +407,15 @@ async fn plugin_updates_are_empty_unless_both_flags_are_on() {
         json!({ "flag": "updates", "enabled": true }),
     )
     .await;
-    // Papote's own updates only: without sources there is nothing to check plugins against.
+    // On, with the marketplace still off: plugin updates are on, the offers read from the
+    // sources (none read yet here, so none offered).
     let updates_only = c.call("plugin.updates", json!({})).await;
-    assert_eq!(updates_only["result"], empty, "{updates_only}");
+    assert!(updates_only.get("error").is_none(), "{updates_only}");
+    assert_eq!(
+        updates_only["result"]["offers"],
+        json!([]),
+        "{updates_only}"
+    );
 }
 
 #[tokio::test]
@@ -412,4 +439,28 @@ async fn no_source_is_checked_until_the_remote_marketplace_is_turned_on() {
     let rows = c.call("plugin.sources", json!({})).await;
     assert_eq!(rows["result"]["sources"][0]["id"], "acme", "{rows}");
     assert_eq!(rows["result"]["sources"][0]["state"], "untrusted", "{rows}");
+}
+
+#[tokio::test]
+async fn turning_updates_on_checks_the_sources_without_the_remote_marketplace() {
+    let tmp = tempfile::tempdir().unwrap();
+    let server = server(tmp.path()).await;
+    let mut c = client(server.port).await;
+
+    server.app.start_source_checks().await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!checked(tmp.path()), "a source was checked while off");
+
+    c.call(
+        "experimental.set",
+        json!({ "flag": "updates", "enabled": true }),
+    )
+    .await;
+    c.notification("plugin.sourcesChanged").await;
+    assert!(checked(tmp.path()), "turning updates on did not check");
+    let flags = c.call("experimental.get", json!({})).await;
+    assert_eq!(flags["result"]["remoteMarketplace"], false, "{flags}");
+    // Check now over every source, refused while both were off, goes through.
+    let check = c.call("plugin.sourceCheck", json!({})).await;
+    assert!(check.get("error").is_none(), "{check}");
 }

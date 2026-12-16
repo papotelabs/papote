@@ -4,7 +4,7 @@
 // and warnings, and its default here (wiki: Agent protocol, The agent file and Settings › Agents;
 // mockups generic/settings-agents.html and settings/redo "Settings frame (Agent defaults)"). Only
 // the defaults are editable; the files are edited in the Files tab. The approval levels and the
-// risk sizes are Security's pages (SecurityPages.tsx).
+// risk sizes are the pages after it (AgentsPages.tsx).
 //
 // The list is the topic `workspace/<slug>/agents` (set again whole on any change of a file). The
 // defaults come from `settings.agents`, listed again when the workspace topic's `agentDefaults`

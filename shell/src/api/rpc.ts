@@ -34,8 +34,6 @@ import type { ConversationEndPlanResult } from "@bindings/ConversationEndPlanRes
 import type { ConversationEndResult } from "@bindings/ConversationEndResult";
 import type { ConversationSetStateParams } from "@bindings/ConversationSetStateParams";
 import type { ConversationSetStateResult } from "@bindings/ConversationSetStateResult";
-import type { ConversationSetTagsParams } from "@bindings/ConversationSetTagsParams";
-import type { ConversationSetTagsResult } from "@bindings/ConversationSetTagsResult";
 import type { ConversationCompactParams } from "@bindings/ConversationCompactParams";
 import type { ConversationCompactResult } from "@bindings/ConversationCompactResult";
 import type { ConversationSetToolsParams } from "@bindings/ConversationSetToolsParams";
@@ -162,6 +160,7 @@ import type { LevelMethods } from "./levelWire";
 import type { McpMethods } from "./mcpWire";
 import type { WindowConsoleMethods } from "./windowConsoleWire";
 import type { PluginAsksMethods } from "./pluginAsksWire";
+import type { ReviewMethods } from "./reviewWire";
 /** The API version this shell speaks, sent in `hello`. */
 export const API_VERSION = 1;
 
@@ -191,7 +190,7 @@ export const codes = {
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
-export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, WindowConsoleMethods, PluginAsksMethods {
+export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, WindowConsoleMethods, PluginAsksMethods, ReviewMethods {
   hello: { params: HelloParams; result: HelloResult };
   sub: { params: TopicParams; result: SubResult };
   unsub: { params: TopicParams; result: unknown };
@@ -226,8 +225,6 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.end": { params: ConversationEndParams; result: ConversationEndResult };
   /** A new title (trimmed, 1 to 60 characters, one line): `-32602` for a refused one, `-32002` while `working` or `needs-you`. */
   "conversation.rename": { params: ConversationRenameParams; result: ConversationRenameResult };
-  /** Replaces its whole tag list (`[]` clears); answers the list as kept (lower case, spaces as `-`, no duplicates). `-32602` refuses the whole list: over 12 tags, or one empty or over 32 characters. */
-  "conversation.setTags": { params: ConversationSetTagsParams; result: ConversationSetTagsResult };
   "conversation.compact": { params: ConversationCompactParams; result: ConversationCompactResult };
   /** The tools a conversation has and those of its workspace it lacks (wiki: Conversations and agents › Tools of a conversation). */
   "conversation.tools": { params: ConversationToolsParams; result: ConversationTools };
