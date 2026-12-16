@@ -411,7 +411,11 @@ async fn plugin_updates_are_empty_while_updates_is_off() {
     // sources (none read yet here, so none offered).
     let updates_only = c.call("plugin.updates", json!({})).await;
     assert!(updates_only.get("error").is_none(), "{updates_only}");
-    assert_eq!(updates_only["result"]["offers"], json!([]), "{updates_only}");
+    assert_eq!(
+        updates_only["result"]["offers"],
+        json!([]),
+        "{updates_only}"
+    );
 }
 
 #[tokio::test]
