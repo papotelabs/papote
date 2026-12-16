@@ -112,7 +112,7 @@ impl Engine {
         run.level.asks_nothing(&run.sizes)
     }
 
-    // ---- The levels of a workspace or of the template (Settings › Security › Approval levels) ----
+    // ---- The levels of a workspace or of the template (Settings › Agents & models › Approval levels) ----
 
     /// `Ok` when `scope` is the template or a workspace that exists.
     ///

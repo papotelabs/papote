@@ -248,7 +248,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          workspace TEXT PRIMARY KEY,
          body TEXT NOT NULL
      ) WITHOUT ROWID;",
-    // 22: the person's approval levels (Settings › Security › Approval levels): the built-in
+    // 22: the person's approval levels (Settings › Agents & models › Approval levels): the built-in
     // levels they edited and the ones they made, the `ApprovalLevel` JSON as `body`, `position`
     // the order made. The same in every workspace, so no workspace column; never in a workspace
     // folder. Since 30, the template new workspaces are given. And what each workspace changes

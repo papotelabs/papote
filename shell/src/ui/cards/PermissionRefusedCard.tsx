@@ -6,7 +6,7 @@
 // The core's own refusals (owner `papote`: a host refused to its command tool `papote.run_trimmed`)
 // name Papote, not a plugin. Papote keeps no grant of its own: Always allow adds an allow row at the
 // top of the conversation's approval level in the workspace, and Never adds the item to its Always
-// deny list, both on Settings › Security › Approval levels, where the card links.
+// deny list, both on Settings › Agents & models › Approval levels, where the card links.
 //
 // Once answered it collapses to one line. Always allow on a file card says the grant applies
 // when the plugin next starts and offers Reload (`choice: "reload"`), after which it says so. A
@@ -133,7 +133,7 @@ function Pending(props: Props & { name: string }) {
   };
   const grants = () => pluginGrantsHref(data().plugin, props.workspace);
   const core = () => isCoreRefusal(data().plugin);
-  const levelsHref = () => `${settingsHref("security/approval-levels", props.workspace)}#always-deny`;
+  const levelsHref = () => `${settingsHref("agents/approval-levels", props.workspace)}#always-deny`;
   return (
     <fieldset
       ref={(el) => {
@@ -256,7 +256,7 @@ function Pending(props: Props & { name: string }) {
           <Show when={data().resource !== "file"}><b>Never</b>: added to {props.workspaceName}'s Always deny list, refused with no card. </Show>
           Both are changed in{" "}
           <a class={TOOL_LINK} href={levelsHref()} data-link="approval-levels" onClick={(e) => { followLink(e, levelsHref()); }}>
-            Settings › Security › Approval levels
+            Settings › Agents & models › Approval levels
           </a>.
         </p>
       </Show>

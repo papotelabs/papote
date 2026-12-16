@@ -121,7 +121,7 @@ fn each_outcome_names_the_tool_or_who_alone_can_act() {
     assert!(
         Outcome::Blocked
             .next_step("papote")
-            .ends_with("in Settings › Security › Approval levels")
+            .ends_with("in Settings › Agents & models › Approval levels")
     );
     // Only the two outcomes the agent cannot act on send it to the person's settings.
     for o in [Outcome::AtOnce, Outcome::Card, Outcome::Granted] {

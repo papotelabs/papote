@@ -19,7 +19,7 @@ const EN = {
   "approval.never.label": "Never ask",
   "approval.never.line": "Papote never asks anything: commands, plugin tools, browser hosts and the Assistant's confirmations all go ahead. Programs and paths not granted are still refused.",
   "approval.never.chip": "never asks",
-  "approval.own.line": "A level of your own: its rows are in Settings › Security › Approval levels.",
+  "approval.own.line": "A level of your own: its rows are in Settings › Agents & models › Approval levels.",
   // The chip's tooltip and accessible name
   "chip.title": "{agent} · {provider} {model} · {effort}",
   "chip.defaultEffort": "the provider's default effort",

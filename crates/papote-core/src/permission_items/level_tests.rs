@@ -13,7 +13,11 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 13);
+    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 14);
+    // Listing the conversations reads titles and tags only; tagging one has no row.
+    assert_eq!(size(&s, "tool:papote.list_conversations"), Size::Small);
+    assert_eq!(size(&s, "tool.add:papote.list_conversations"), Size::Small);
+    assert_eq!(size(&s, "tool:papote.tag"), Size::Small);
     for p in [
         "bash",
         "sh",

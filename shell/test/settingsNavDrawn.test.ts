@@ -53,7 +53,7 @@ describe("Settings' side list", () => {
       "/settings/papote/general?ws=dev",
       "/settings/workspace/folder?ws=dev",
       "/settings/agents/providers?ws=dev",
-      "/settings/security/approval-levels?ws=dev",
+      "/settings/security/secrets?ws=dev",
       "/settings/plugins/marketplace?ws=dev",
       "/settings/experimental/features?ws=dev",
     ]);
@@ -64,7 +64,7 @@ describe("Settings' side list", () => {
 
   it("shows the sub-pages of the open category alone, the page shown marked", () => {
     const { nav, go } = mount(at({ category: "agents", page: "agents/agent-defaults" }));
-    expect(pages(nav)).toEqual(["agents/providers", "agents/model-tiers", "agents/agent-defaults"]);
+    expect(pages(nav)).toEqual(["agents/providers", "agents/model-tiers", "agents/agent-defaults", "agents/approval-levels", "agents/risk-sizes"]);
     expect([...nav.querySelectorAll("[data-category-pages]")].map((g) => g.getAttribute("data-category-pages"))).toEqual(["agents"]);
     expect(nav.querySelector("[data-category-pages]")?.getAttribute("role")).toBe("group");
     expect(category(nav, "agents")?.getAttribute("aria-current")).toBe("true");
@@ -75,10 +75,10 @@ describe("Settings' side list", () => {
     // The sub-list comes right after its category, before the next one.
     expect(category(nav, "agents")?.nextElementSibling?.getAttribute("data-category-pages")).toBe("agents");
 
-    go(at({ category: "security", page: "security/risk-sizes" }));
-    expect(pages(nav)).toEqual(["security/approval-levels", "security/risk-sizes", "security/secrets"]);
+    go(at({ category: "papote", page: "papote/updates" }));
+    expect(pages(nav)).toEqual(["papote/general", "papote/updates", "papote/appearance", "papote/notifications", "papote/keyboard-shortcuts"]);
     expect(category(nav, "agents")?.hasAttribute("aria-current")).toBe(false);
-    expect(page(nav, "security/risk-sizes")?.getAttribute("aria-current")).toBe("page");
+    expect(page(nav, "papote/updates")?.getAttribute("aria-current")).toBe("page");
   });
 
   it("puts Activity on Limits: Workspace has no such page", () => {

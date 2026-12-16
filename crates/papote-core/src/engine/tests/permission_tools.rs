@@ -266,7 +266,7 @@ fn papote_has_no_permissions_both_tools_point_to_the_levels() {
     assert!(is_error, "nothing is added: {text}");
     assert_eq!(text, crate::permission_tools::CORE_JUDGED);
     assert!(
-        text.contains("Settings › Security › Approval levels"),
+        text.contains("Settings › Agents & models › Approval levels"),
         "{text}"
     );
     for id in ["toolu_2", "toolu_3"] {

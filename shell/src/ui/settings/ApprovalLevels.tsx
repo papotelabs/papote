@@ -1,4 +1,4 @@
-// Settings › Security › Approval levels (wiki: Permissions and approval levels › 4, 8), for one
+// Settings › Agents & models › Approval levels (wiki: Permissions and approval levels › 4, 8), for one
 // scope: a workspace's own levels, or the template a workspace created later is given. From top
 // to bottom, in the order a decision is answered: the locked rows (read only), the scope's Always
 // deny list (AlwaysDeny.tsx), then its levels: Papote's four (which the person may edit and reset to

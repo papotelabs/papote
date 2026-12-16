@@ -9,6 +9,7 @@ import {
   DEFAULT_PAGE,
   MOVED_ANCHORS,
   MOVED_PAGES,
+  MOVED_SUBPAGES,
   REMOVED_PAGES,
   SETTINGS_CATEGORY_IDS,
   SETTINGS_PAGE_IDS,
@@ -17,6 +18,7 @@ import {
   firstPage,
   isCategory,
   movedPage,
+  movedSubpage,
   pageIdOf,
   removedPage,
   visiblePages,
@@ -34,8 +36,8 @@ describe("the tree", () => {
     expect(SETTINGS_PAGE_IDS).toEqual([
       "papote/general", "papote/updates", "papote/appearance", "papote/notifications", "papote/keyboard-shortcuts",
       "workspace/folder", "workspace/limits", "workspace/prepared-conversations",
-      "agents/providers", "agents/model-tiers", "agents/agent-defaults",
-      "security/approval-levels", "security/risk-sizes", "security/secrets",
+      "agents/providers", "agents/model-tiers", "agents/agent-defaults", "agents/approval-levels", "agents/risk-sizes",
+      "security/secrets",
       "plugins/marketplace",
       "experimental/features", "experimental/mcp-servers",
     ]);
@@ -60,7 +62,7 @@ describe("the tree", () => {
     for (const c of SETTINGS_TREE) expect(firstPage(c.id), c.id).toBe(`${c.id}/${c.pages[0]}`);
     expect(lands("/settings/papote", "?ws=dev")).toBe("/settings/papote/general?ws=dev");
     expect(lands("/settings/workspace", "?ws=dev")).toBe("/settings/workspace/folder?ws=dev");
-    expect(lands("/settings/security")).toBe("/settings/security/approval-levels");
+    expect(lands("/settings/security")).toBe("/settings/security/secrets");
     expect(lands("/settings/plugins", "?ws=dev&show=added")).toBe("/settings/plugins/marketplace?ws=dev&show=added");
   });
 
@@ -109,15 +111,15 @@ describe("the addresses of the earlier flat list", () => {
   });
 
   it("follows the part a fragment names to the page that holds it now", () => {
-    expect(lands("/settings/agents", "?ws=dev", "#approval-levels")).toBe("/settings/security/approval-levels?ws=dev#approval-levels");
-    expect(lands("/settings/agents", "?ws=dev", "#risk-sizes")).toBe("/settings/security/risk-sizes?ws=dev#risk-sizes");
+    expect(lands("/settings/agents", "?ws=dev", "#approval-levels")).toBe("/settings/agents/approval-levels?ws=dev#approval-levels");
+    expect(lands("/settings/agents", "?ws=dev", "#risk-sizes")).toBe("/settings/agents/risk-sizes?ws=dev#risk-sizes");
     expect(lands("/settings/providers", "", "#tiers")).toBe("/settings/agents/model-tiers#tiers");
     expect(lands("/settings/providers", "", "#providers")).toBe("/settings/agents/providers#providers");
     expect(lands("/settings/general", "", "#papote")).toBe("/settings/papote/updates#papote");
     expect(lands("/settings/general", "", "#logs")).toBe("/settings/papote/general#logs");
     // Papote's own permissions are gone: their old anchor leads to the workspace's approval levels.
-    expect(lands("/settings/this-workspace", "?ws=dev", "#core-grant")).toBe("/settings/security/approval-levels?ws=dev#core-grant");
-    expect(lands("/settings/this-workspace", "?ws=dev", "#workspace-levels")).toBe("/settings/security/approval-levels?ws=dev#workspace-levels");
+    expect(lands("/settings/this-workspace", "?ws=dev", "#core-grant")).toBe("/settings/agents/approval-levels?ws=dev#core-grant");
+    expect(lands("/settings/this-workspace", "?ws=dev", "#workspace-levels")).toBe("/settings/agents/approval-levels?ws=dev#workspace-levels");
     // The update settings' sections, which went with them to Updates.
     for (const anchor of ["ch", "chk", "inst"]) {
       expect(lands("/settings/general", "", `#${anchor}`), anchor).toBe(`/settings/papote/updates#${anchor}`);
@@ -132,7 +134,7 @@ describe("the addresses of the earlier flat list", () => {
 
   it("keeps a fragment it does not know on the page's default, and reads an escaped one", () => {
     expect(lands("/settings/agents", "", "#gone")).toBe("/settings/agents/agent-defaults#gone");
-    expect(lands("/settings/agents", "", "#approval%2Dlevels")).toBe("/settings/security/approval-levels#approval%2Dlevels");
+    expect(lands("/settings/agents", "", "#approval%2Dlevels")).toBe("/settings/agents/approval-levels#approval%2Dlevels");
     expect(movedPage("agents", "")).toBe("agents/agent-defaults");
     expect(movedPage("usage", "tiers")).toBeNull();
   });
@@ -150,10 +152,10 @@ describe("the addresses of the earlier flat list", () => {
   });
 
   it("leads a sub-page since removed to the page that took it over, its query and fragment kept", () => {
-    expect(REMOVED_PAGES).toEqual({ "security/permissions": "security/approval-levels" });
-    expect(parseRoute("/settings/security/permissions")).toEqual({ name: "redirect", to: "/settings/security/approval-levels", keep: true });
-    expect(lands("/settings/security/permissions", "?ws=dev")).toBe("/settings/security/approval-levels?ws=dev");
-    expect(lands("/settings/security/permissions", "?ws=dev", "#core-grant")).toBe("/settings/security/approval-levels?ws=dev#core-grant");
+    expect(REMOVED_PAGES).toEqual({ "security/permissions": "agents/approval-levels" });
+    expect(parseRoute("/settings/security/permissions")).toEqual({ name: "redirect", to: "/settings/agents/approval-levels", keep: true });
+    expect(lands("/settings/security/permissions", "?ws=dev")).toBe("/settings/agents/approval-levels?ws=dev");
+    expect(lands("/settings/security/permissions", "?ws=dev", "#core-grant")).toBe("/settings/agents/approval-levels?ws=dev#core-grant");
     expect(removedPage("security", "risk-sizes")).toBeNull();
     expect(removedPage("security", "toString")).toBeNull();
     expect(removedPage(null, "permissions")).toBeNull();
@@ -164,6 +166,23 @@ describe("the addresses of the earlier flat list", () => {
     }
     // Under it nothing is kept: no page of that name has sub-pages.
     expect(parseRoute("/settings/security/permissions/x").name).toBe("not-found");
+  });
+
+  it("leads the sub-pages that moved category to their new address, the query and fragment kept", () => {
+    expect(MOVED_SUBPAGES).toEqual({ "security/approval-levels": "agents/approval-levels", "security/risk-sizes": "agents/risk-sizes" });
+    expect(parseRoute("/settings/security/approval-levels")).toEqual({ name: "redirect", to: "/settings/agents/approval-levels", keep: true });
+    expect(lands("/settings/security/approval-levels", "?ws=dev", "#approval-levels")).toBe("/settings/agents/approval-levels?ws=dev#approval-levels");
+    expect(lands("/settings/security/risk-sizes", "?ws=dev", "#risk-sizes")).toBe("/settings/agents/risk-sizes?ws=dev#risk-sizes");
+    expect(lands("/settings/security/approval-levels", "", "#workspace-levels")).toBe("/settings/agents/approval-levels#workspace-levels");
+    // Every old address is no page of the tree, and its new one is.
+    for (const [old, page] of Object.entries(MOVED_SUBPAGES)) {
+      expect(SETTINGS_PAGE_IDS, old).not.toContain(old);
+      expect(SETTINGS_PAGE_IDS, old).toContain(page);
+    }
+    expect(movedSubpage("security", "permissions")).toBeNull();
+    expect(movedSubpage("security", "__proto__")).toBeNull();
+    // Only the page itself moves: nothing is under it.
+    expect(parseRoute("/settings/security/approval-levels/x").name).toBe("not-found");
   });
 
   it("leaves a new address alone", () => {

@@ -291,7 +291,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
             </Show>
           </Show>
         }
-        meta={<><CostAndContext conversation={conv()} /><TagList tags={conv().tags} /></>}
+        meta={<><CostAndContext conversation={conv()} /><TagList conversation={conv()} /></>}
         onBack={props.onBack}
         ref={setHead}
       >

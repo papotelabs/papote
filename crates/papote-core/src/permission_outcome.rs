@@ -70,7 +70,7 @@ pub fn outcome(
 /// (which have no lists of their own) the workspace's approval levels and Always deny list.
 pub fn settings_place(owner: &str) -> &'static str {
     if owner == CORE_ID {
-        "Settings › Security › Approval levels"
+        "Settings › Agents & models › Approval levels"
     } else {
         "the plugin's settings"
     }

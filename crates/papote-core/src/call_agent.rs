@@ -17,7 +17,7 @@
 //! run and a handoff keep the caller's, and `new` gives it to the conversation it prepares.
 
 use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData};
-use crate::ids::RunId;
+use crate::ids::{ConversationId, RunId, WorkspaceSlug};
 use crate::notify::{BODY_MAX, NotificationData, NotifyAction, TITLE_MAX};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -210,6 +210,12 @@ pub fn handoff_text(from: &str, to: &str, task: &str) -> String {
         "Handed over. You are now {to}, this conversation's agent: {from} handed it to you, \
          with this task:\n\n{task}"
     )
+}
+
+/// The in-app link to conversation `id` of workspace `slug` that the result of `new` and its
+/// card's button carry. The one place it is written: a rejection finds the card by it.
+pub fn prepared_link(slug: &WorkspaceSlug, id: &ConversationId) -> String {
+    format!("/w/{slug}?c={id}")
 }
 
 /// The result of `new`: where the prepared conversation is.

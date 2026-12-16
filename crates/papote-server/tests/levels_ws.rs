@@ -1,4 +1,4 @@
-//! Settings › Security › Approval levels over the socket: a workspace's levels, a new one,
+//! Settings › Agents & models › Approval levels over the socket: a workspace's levels, a new one,
 //! choosing it for a conversation, **Try it**, the Always deny list, the template apart from
 //! the workspace, and deleting a level that a conversation runs on.
 

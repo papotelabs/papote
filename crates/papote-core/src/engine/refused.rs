@@ -138,21 +138,52 @@ impl Engine {
 
     /// The notes waiting for the conversation's next step, as one text; taken, so sent once.
     fn take_notes(&self, conv: &ConversationId) -> Option<String> {
-        self.permits().notes.remove(conv).map(|n| n.join("\n"))
+        let mut permits = self.permits();
+        permits.notes_in_flight.remove(conv);
+        permits.notes.remove(conv).map(|n| n.join("\n"))
     }
 
     /// The notes waiting for the conversation's next step, as one text, and how many they
-    /// are; left waiting until [`Engine::drop_notes`] says they were sent.
+    /// are; left waiting until [`Engine::drop_notes`] says they were sent, and counted in
+    /// flight until then.
     pub(super) fn peek_notes(&self, conv: &ConversationId) -> Option<(String, usize)> {
-        let permits = self.permits();
+        let mut permits = self.permits();
         let notes = permits.notes.get(conv).filter(|n| !n.is_empty())?;
-        Some((notes.join("\n"), notes.len()))
+        let peeked = (notes.join("\n"), notes.len());
+        permits.notes_in_flight.insert(conv.clone(), peeked.1);
+        Some(peeked)
+    }
+
+    /// Takes back the first note of the conversation that `is_it` matches, while it waits
+    /// for the next step and is not in flight (handed to a start that may be sending it).
+    /// Whether one was taken back: when not, it was sent, or may have been.
+    pub(super) fn withdraw_note(
+        &self,
+        conv: &ConversationId,
+        is_it: impl Fn(&str) -> bool,
+    ) -> bool {
+        let mut permits = self.permits();
+        let in_flight = permits.notes_in_flight.get(conv).copied().unwrap_or(0);
+        let Some(notes) = permits.notes.get_mut(conv) else {
+            return false;
+        };
+        // Past the notes in flight only: removing one of them would shift what `drop_notes`
+        // drains onto a note never sent.
+        let Some(at) = notes.iter().skip(in_flight).position(|n| is_it(n)) else {
+            return false;
+        };
+        notes.remove(in_flight + at);
+        if notes.is_empty() {
+            permits.notes.remove(conv);
+        }
+        true
     }
 
     /// The first `sent` notes of the conversation were sent: they go. Notes added since stay
     /// for the next step.
     pub(super) fn drop_notes(&self, conv: &ConversationId, sent: usize) {
         let mut permits = self.permits();
+        permits.notes_in_flight.remove(conv);
         if let Some(notes) = permits.notes.get_mut(conv) {
             notes.drain(..sent.min(notes.len()));
             if notes.is_empty() {

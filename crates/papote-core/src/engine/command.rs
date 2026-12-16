@@ -36,7 +36,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Where the person changes what answered a refusal: named in every refusal text.
-pub(super) const LEVELS_PLACE: &str = "Settings › Security › Approval levels";
+pub(super) const LEVELS_PLACE: &str = "Settings › Agents & models › Approval levels";
 
 /// The gate card's answer that runs the call once (`card.answer`'s `pick`).
 pub(crate) const PICK_ALLOW_ONCE: &str = "allow-once";

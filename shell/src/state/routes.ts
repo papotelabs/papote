@@ -1,7 +1,7 @@
 // The URL format's addresses, read and written (wiki: URL format). Pure: no window here.
 
 import { queryParamOf } from "./query";
-import { MARKETPLACE_PAGE, MCP_PAGE, MOVED_PAGES, PLUGIN_PAGE_SEGMENT, firstPage, isCategory, movedPage, removedPage } from "./settingsCategories";
+import { MARKETPLACE_PAGE, MCP_PAGE, MOVED_PAGES, PLUGIN_PAGE_SEGMENT, firstPage, isCategory, movedPage, movedSubpage, removedPage } from "./settingsCategories";
 import { SHOW_ADDED, marketplaceHref, pluginSettingsHref } from "./settingsHrefs";
 import { withoutTrailing } from "./trimEnd";
 
@@ -135,6 +135,9 @@ function settingsRoute(parts: readonly string[]): Route | null {
   }
   if (!isCategory(second) || third === undefined) return null;
   const rest = parts.slice(3);
+  // A sub-page that moved to another category: its old address leads to the new one.
+  const moved = rest.length === 0 ? movedSubpage(second, third) : null;
+  if (moved !== null) return { name: "redirect", to: `/settings/${moved}`, keep: true };
   if (second === "plugins") return pluginsRoute(third, rest);
   // A sub-page since removed leads to the one that took over what it showed, its query kept.
   const removed = rest.length === 0 ? removedPage(second, third) : null;

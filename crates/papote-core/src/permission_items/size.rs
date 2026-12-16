@@ -105,15 +105,20 @@ const LARGE_PROGRAMS: [&str; 24] = [
 ];
 
 /// The core tools Papote sizes (wiki: Permissions and approval levels › 11): a core tool has no
-/// declared size and is small unless a row says otherwise. Reading other conversations is
-/// medium; the tools that change settings, plugins, links or workspaces, and the one that
-/// sends a message into another conversation, are large, so adding one to a conversation
-/// always asks (the locked row `tool.add:*` · large).
+/// declared size and is small unless a row says otherwise. Listing the workspace's
+/// conversations is small, said here so the table shows it: it reads titles, tags and dates,
+/// never a message. Reading other conversations is medium; the tools that change settings,
+/// plugins, links or workspaces, and the one that sends a message into another conversation,
+/// are large, so adding one to a conversation always asks (the locked row `tool.add:*` ·
+/// large). `papote.tag` has no row: small, even naming another conversation of the workspace,
+/// since a tag is a label the person sees on the list and takes off in one click, and the
+/// conversation's messages are neither read nor changed.
 ///
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 13] = [
+const CORE_TOOL_SIZES: [(&str, Size); 14] = [
+    ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
     ("send_message", Size::Large),
     ("set_settings", Size::Large),

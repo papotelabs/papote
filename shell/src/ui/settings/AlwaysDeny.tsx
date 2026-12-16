@@ -1,4 +1,4 @@
-// The Always deny section of Settings › Security › Approval levels (wiki: Permissions and approval
+// The Always deny section of Settings › Agents & models › Approval levels (wiki: Permissions and approval
 // levels › 4), anchored `#always-deny`: the items of one scope (a workspace's, or the template's)
 // refused at once, with no card, after the locked rows and before any level's rule. Read with
 // `settings.alwaysDeny`; **Add** and **Remove** save the whole list with `settings.saveAlwaysDeny`,

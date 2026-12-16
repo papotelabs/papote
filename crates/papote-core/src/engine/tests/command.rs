@@ -232,8 +232,8 @@ fn a_level_that_denies_refuses_with_no_card_and_names_the_level() {
         result_of(&c.w, "t1"),
         (
             "refused by the approval level Only most important of this workspace: \
-             program:docker is not allowed here. Only the person can change it, in Settings › \
-             Security › Approval levels."
+             program:docker is not allowed here. Only the person can change it, in Settings › Agents & models › \
+             Approval levels."
                 .to_owned(),
             true
         )
@@ -264,7 +264,7 @@ fn always_deny_refuses_above_every_level_and_says_so() {
     assert_eq!(
         text,
         "refused by this workspace's Always deny list: program:docker. Only the person can \
-         change it, in Settings › Security › Approval levels."
+         change it, in Settings › Agents & models › Approval levels."
     );
     assert!(c.fake.requests().is_empty());
     assert!(c.w.cards().is_empty());

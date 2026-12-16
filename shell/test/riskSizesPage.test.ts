@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings › Security › Risk sizes (ui/settings/SecurityPages.tsx): the sizes hold for every
+// Settings › Agents › Risk sizes (ui/settings/AgentsPages.tsx): the sizes hold for every
 // workspace, yet the page lists the `?ws` workspace's plugins' tools, so its head keeps the
 // workspace picker next to the "Every workspace" badge.
 
@@ -26,7 +26,7 @@ vi.mock("../src/ui/settings/WorkspaceScope", () => ({
   },
 }));
 
-import { RiskSizesPage } from "../src/ui/settings/SecurityPages";
+import { RiskSizesPage } from "../src/ui/settings/AgentsPages";
 
 let dispose: (() => void) | undefined;
 afterEach(() => {

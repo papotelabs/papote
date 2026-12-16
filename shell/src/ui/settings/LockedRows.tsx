@@ -1,4 +1,4 @@
-// The locked rows of Settings › Security › Approval levels (wiki: Permissions and approval levels
+// The locked rows of Settings › Agents & models › Approval levels (wiki: Permissions and approval levels
 // › 4): they answer before Always deny and every level, always Ask, and are not stored, so they are
 // shown read only. The server sends them with each level (`LevelEntry.locked`); the page passes
 // the shown level's. The row **Try it** answered with, when it is one of them, is marked.

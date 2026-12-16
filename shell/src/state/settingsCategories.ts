@@ -7,8 +7,8 @@
 export const SETTINGS_TREE = [
   { id: "papote", pages: ["general", "updates", "appearance", "notifications", "keyboard-shortcuts"] },
   { id: "workspace", pages: ["folder", "limits", "prepared-conversations"] },
-  { id: "agents", pages: ["providers", "model-tiers", "agent-defaults"] },
-  { id: "security", pages: ["approval-levels", "risk-sizes", "secrets"] },
+  { id: "agents", pages: ["providers", "model-tiers", "agent-defaults", "approval-levels", "risk-sizes"] },
+  { id: "security", pages: ["secrets"] },
   // Then one page per plugin added to the workspace, `/settings/plugins/plugin/<plugin id>`.
   { id: "plugins", pages: ["marketplace"] },
   // `mcp-servers` is listed only while the experimental flag `mcpServers` is on.
@@ -115,13 +115,13 @@ export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, Sett
     "claude-settings": "workspace/limits",
     advanced: "workspace/limits",
     // Papote's own permissions are gone: the workspace's levels and Always deny answer now.
-    "core-grant": "security/approval-levels",
-    "workspace-levels": "security/approval-levels",
+    "core-grant": "agents/approval-levels",
+    "workspace-levels": "agents/approval-levels",
   },
   providers: { tiers: "agents/model-tiers" },
   agents: {
-    "approval-levels": "security/approval-levels",
-    "risk-sizes": "security/risk-sizes",
+    "approval-levels": "agents/approval-levels",
+    "risk-sizes": "agents/risk-sizes",
   },
 };
 
@@ -131,7 +131,7 @@ export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, Sett
  */
 export const REMOVED_PAGES: Readonly<Record<string, SettingsPageId>> = {
   // Papote's own permissions (the core grant) were folded into the workspace's approval levels.
-  "security/permissions": "security/approval-levels",
+  "security/permissions": "agents/approval-levels",
 };
 
 /** Where the removed sub-page `/settings/<category>/<page>` leads now; null for one never removed. */
@@ -139,6 +139,21 @@ export function removedPage(category: string | null, page: string | null): Setti
   if (category === null || page === null) return null;
   const id = `${category}/${page}`;
   return Object.hasOwn(REMOVED_PAGES, id) ? (REMOVED_PAGES[id] ?? null) : null;
+}
+
+/**
+ * Sub-pages that moved to another category, by their old `<category>/<page>`: Approval levels and
+ * Risk sizes were under Security before Agents, where people looked for them.
+ */
+export const MOVED_SUBPAGES: Readonly<Record<string, SettingsPageId>> = {
+  "security/approval-levels": "agents/approval-levels",
+  "security/risk-sizes": "agents/risk-sizes",
+};
+
+/** Where the old `/settings/<category>/<page>` leads now; null for one that did not move. */
+export function movedSubpage(category: string, page: string): SettingsPageId | null {
+  const old = `${category}/${page}`;
+  return Object.hasOwn(MOVED_SUBPAGES, old) ? (MOVED_SUBPAGES[old] ?? null) : null;
 }
 
 /** Where `/settings/<old id>#<fragment>` leads now; null for an id the flat list never had. */

@@ -175,7 +175,7 @@ async fn a_program_found_on_path_runs_in_a_turn_and_always_deny_refuses_it() {
         result["content"],
         format!(
             "refused by this workspace's Always deny list: {item}. Only the person can change \
-             it, in Settings › Security › Approval levels."
+             it, in Settings › Agents & models › Approval levels."
         )
     );
 }

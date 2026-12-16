@@ -1,4 +1,4 @@
-//! The Risk sizes table (Settings › Security › Risk sizes): how risky an item is, a fact about
+//! The Risk sizes table (Settings › Agents & models › Risk sizes): how risky an item is, a fact about
 //! the item, so one table for every workspace (spec: Approval levels per workspace › Model).
 //! The levels read it to size an act ([`super::levels`]).
 
@@ -78,7 +78,7 @@ impl Engine {
     }
 }
 
-/// The Risk sizes table as Settings › Security › Risk sizes shows it.
+/// The Risk sizes table as Settings › Agents & models › Risk sizes shows it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

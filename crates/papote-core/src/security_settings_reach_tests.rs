@@ -20,7 +20,7 @@ fn papote_permissions_are_no_section_any_more() {
         "{refused}"
     );
     assert!(
-        refused.contains("Settings › Security › Approval levels"),
+        refused.contains("Settings › Agents & models › Approval levels"),
         "{refused}"
     );
 }

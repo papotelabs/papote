@@ -1,7 +1,8 @@
-// Settings › Security's pages made of cards: Approval levels (`/settings/security/approval-levels`:
-// the `?ws` workspace's own locked rows, Always deny list and levels; with `?template=1`, the
-// template a workspace created later is given) and Risk sizes (`/settings/security/risk-sizes`:
-// what each permission weighs, everywhere). Secrets is Secrets.tsx. Each card reads and saves on
+// Settings › Agents' pages made of cards: Approval levels (`/settings/agents/approval-levels`: the
+// `?ws` workspace's own locked rows, Always deny list and levels; with `?template=1`, the template
+// a workspace created later is given) and Risk sizes (`/settings/agents/risk-sizes`: what each
+// permission weighs, everywhere). They were under Security until people looked for them under
+// Agents; the old addresses lead here (state/settingsCategories.ts). Each card reads and saves on
 // its own (wiki: Permissions and approval levels).
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
@@ -27,7 +28,7 @@ export function templateAsked(search: string): boolean {
 
 /** Approval levels in the frame of `ws`: the workspace's own, or the template's with `template`. */
 export function approvalLevelsHref(ws: string, template: boolean): string {
-  const href = settingsHref("security/approval-levels", ws);
+  const href = settingsHref("agents/approval-levels", ws);
   return template ? `${href}&${TEMPLATE_PARAM}=1` : href;
 }
 
@@ -48,12 +49,12 @@ export function ApprovalLevelsPage(props: { snapshot: WorkspaceSnapshot }) {
       <Show
         when={template()}
         fallback={
-          <SettingsHead title={pageLabel("security/approval-levels")} scope="workspace" workspace={ws()} lead={sv("lead.security/approval-levels", { workspace: ws().name })}>
+          <SettingsHead title={pageLabel("agents/approval-levels")} scope="workspace" workspace={ws()} lead={sv("lead.agents/approval-levels", { workspace: ws().name })}>
             {other()}
           </SettingsHead>
         }
       >
-        <SettingsHead title={pageLabel("security/approval-levels")} scope="template" lead={sv("lead.security/approval-levels.template")}>
+        <SettingsHead title={pageLabel("agents/approval-levels")} scope="template" lead={sv("lead.agents/approval-levels.template")}>
           {other()}
         </SettingsHead>
       </Show>
@@ -76,7 +77,7 @@ export function RiskSizesPage(props: { snapshot: WorkspaceSnapshot }) {
   return (
     <div class={SETTINGS_MAIN} data-settings-page="risk-sizes">
       {/* Sizes hold everywhere; the picker chooses whose plugins' tools are offered to size. */}
-      <SettingsHead title={pageLabel("security/risk-sizes")} scope="all" workspace={props.snapshot.workspace} lead={sv("lead.security/risk-sizes")} />
+      <SettingsHead title={pageLabel("agents/risk-sizes")} scope="all" workspace={props.snapshot.workspace} lead={sv("lead.agents/risk-sizes")} />
       <RiskSizes workspace={slug()} plugins={added()} />
     </div>
   );

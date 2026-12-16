@@ -111,7 +111,7 @@ fn the_gate_card_offers_allow_once_always_allow_and_never() {
         "{details}"
     );
     assert!(
-        details.contains("Settings › Security › Approval levels"),
+        details.contains("Settings › Agents & models › Approval levels"),
         "{details}"
     );
 
@@ -182,8 +182,8 @@ fn never_adds_the_program_to_always_deny_and_refuses_the_call() {
     assert_eq!(
         text,
         "The person said Never to program:docker: it is on this workspace's Always deny list \
-         now, refused with no card. Only the person can change it, in Settings › Security › \
-         Approval levels."
+         now, refused with no card. Only the person can change it, in Settings › Agents & models \
+         › Approval levels."
     );
     assert!(c.fake.requests().is_empty());
     assert_eq!(c.always_deny(), ["program:docker"]);

@@ -116,5 +116,5 @@ export function levelName(id: string): string {
 export function levelLine(id: string): string {
   const read = levelsState.levels.find((l) => l.id === id)?.description;
   if (read !== undefined && read !== "") return read;
-  return APPROVAL[id]?.line ?? "A level of your own: its rows are in Settings › Security › Approval levels.";
+  return APPROVAL[id]?.line ?? "A level of your own: its rows are in Settings › Agents & models › Approval levels.";
 }

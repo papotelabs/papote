@@ -1,4 +1,4 @@
-//! The approval levels' methods (spec: Approval levels per workspace; Settings › Security ›
+//! The approval levels' methods (spec: Approval levels per workspace; Settings › Agents & models ›
 //! Approval levels): a workspace's levels and its Always deny list, or the template new
 //! workspaces are given, edited, deleted and tried. Thin calls into the engine.
 //!

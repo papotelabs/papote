@@ -1,9 +1,9 @@
 //! `papote.get_security_settings` and `papote.set_security_settings`: an agent reads and
 //! changes the settings that say what agents and plugins may do without the person. One pair
 //! of tools, three sections, each an area the approval level judges apart ([`Area`]):
-//! `approvalLevels` (Settings › Security › Approval levels: the conversation's workspace's
+//! `approvalLevels` (Settings › Agents & models › Approval levels: the conversation's workspace's
 //! levels and its Always deny list, or with `target: "template"` those new workspaces are
-//! given), `riskSizes` (Settings › Security › Risk sizes) and `secrets` (Settings › Secrets:
+//! given), `riskSizes` (Settings › Agents & models › Risk sizes) and `secrets` (Settings › Secrets:
 //! names and state, never a value). Papote keeps no permissions of its own: its tools, the
 //! programs and hosts of `papote.run_trimmed` included, are judged by the levels and Always
 //! deny alone.
@@ -32,12 +32,12 @@ pub const SET_SECURITY_SETTINGS: &str = "papote.set_security_settings";
 /// Description of `papote.get_security_settings`.
 pub const GET_SECURITY_SETTINGS_DESCRIPTION: &str = "The security settings: what agents and \
 plugins may do without asking the person. `sections` narrows the answer (absent: all). \
-`approvalLevels` (Settings › Security › Approval levels), this workspace's own, or with \
+`approvalLevels` (Settings › Agents & models › Approval levels), this workspace's own, or with \
 `target: \"template\"` the template new workspaces are given: `conversationLevel`, the id of \
 the level this conversation runs on; `lockedRulesFirst`, the rows no level changes; \
 `alwaysDeny`, items refused with no card, answered right after the locked rows, before any \
 level; `levels`, each with its `rules` (the first that matches an act answers it: allow, ask on \
-a card, deny) and `everythingElse`. `riskSizes` (Settings › Security › Risk sizes, the same in \
+a card, deny) and `everythingElse`. `riskSizes` (Settings › Agents & models › Risk sizes, the same in \
 every workspace): `rows`, the size of each item the table names (`papotes` where Papote ships \
 another), `removed` (rows of Papote's taken out), `kindDefaults` for an item no row covers, \
 `declaredByPlugins` for the plugins' tools. `secrets` (Settings › Secrets): the store's state \
@@ -102,10 +102,10 @@ impl LevelsTarget {
 /// A section of the two tools: what the approval level judges a change by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Area {
-    /// Settings › Security › Approval levels: a workspace's levels and Always deny list, or
+    /// Settings › Agents & models › Approval levels: a workspace's levels and Always deny list, or
     /// the template's.
     ApprovalLevels,
-    /// Settings › Security › Risk sizes.
+    /// Settings › Agents & models › Risk sizes.
     RiskSizes,
     /// Settings › Secrets.
     Secrets,

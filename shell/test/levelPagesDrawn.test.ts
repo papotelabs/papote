@@ -41,7 +41,7 @@ vi.mock("../src/ui/settings/WorkspaceScope", () => ({
 }));
 
 import { RiskSizes } from "../src/ui/settings/RiskSizes";
-import { ApprovalLevelsPage } from "../src/ui/settings/SecurityPages";
+import { ApprovalLevelsPage } from "../src/ui/settings/AgentsPages";
 
 let dispose: (() => void) | undefined;
 beforeAll(() => {
@@ -198,7 +198,7 @@ describe("Approval levels, a workspace's or the template's", () => {
     // The locked rows are drawn once, above, not again in the level's table.
     expect(q(host, '[data-part="level-rules"]').querySelector('[data-row="locked"]')).toBeNull();
     expect(q(host, "#always-deny").querySelector('[data-deny-item="program:docker"]')).not.toBeNull();
-    expect(q(host, '[data-action="levels-to-template"]').getAttribute("href")).toBe("/settings/security/approval-levels?ws=w1&template=1");
+    expect(q(host, '[data-action="levels-to-template"]').getAttribute("href")).toBe("/settings/agents/approval-levels?ws=w1&template=1");
   });
 
   it("edits the template with the same sections, saying it changes only workspaces created later", async () => {
@@ -208,7 +208,7 @@ describe("Approval levels, a workspace's or the template's", () => {
     expect(host.querySelector('[data-action="switch-settings-workspace"]')).toBeNull();
     expect(q(host, "[data-settings-page]").textContent).toContain("only the workspaces created later");
     expect(sections(host)).toEqual(["locked-rows", "always-deny", "approval-levels"]);
-    expect(q(host, '[data-action="levels-to-workspace"]').getAttribute("href")).toBe("/settings/security/approval-levels?ws=w1");
+    expect(q(host, '[data-action="levels-to-workspace"]').getAttribute("href")).toBe("/settings/agents/approval-levels?ws=w1");
   });
 
   it("adds an item to Always deny and removes one, saving the whole list", async () => {

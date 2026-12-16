@@ -35,7 +35,7 @@ pub const REASON_MAX: usize = 500;
 pub const CORE_JUDGED: &str = "Papote has no permissions of its own: its tools, the programs \
 and hosts of papote.run_trimmed included, are judged by this workspace's approval level alone, \
 after its Always deny list (refused with no card). Nothing can be added to `papote`. Only the \
-person changes the levels and Always deny, in Settings › Security › Approval levels.";
+person changes the levels and Always deny, in Settings › Agents & models › Approval levels.";
 
 /// Description of `papote.list_permissions`.
 pub const LIST_PERMISSIONS_DESCRIPTION: &str = "What a plugin's code may reach in this \
@@ -423,7 +423,7 @@ mod tests {
             let refused = req("papote", item).unwrap_err();
             assert_eq!(refused, CORE_JUDGED, "{item}");
         }
-        assert!(CORE_JUDGED.contains("Settings › Security › Approval levels"));
+        assert!(CORE_JUDGED.contains("Settings › Agents & models › Approval levels"));
     }
 
     #[test]

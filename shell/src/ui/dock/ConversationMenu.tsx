@@ -3,7 +3,8 @@
 // (state/conversationMenu.ts); a conversation whose working folder's filler declares end actions
 // shows those in place of End conversation, each opening the end dialog (state/conversationEnd.ts,
 // EndDialog.tsx). Delete… has no dialog, its toast offers Undo
-// (state/conversationDelete.ts). Rename… opens a small dialog (RenameDialog.tsx; `conversation.rename`).
+// (state/conversationDelete.ts). Rename… opens a small dialog (RenameDialog.tsx; `conversation.rename`),
+// and Edit tags… another (TagsDialog.tsx; `conversation.setTags`).
 // The list rows' right-click menu (RowMenu.tsx) shares its
 // items and its picker. A right-click on the header (`head`) opens the same items as data, with
 // Copy link and Copy id (dockMenus.ts).
@@ -30,8 +31,9 @@ import { copyText } from "../lib/textMenu";
 import { STATE_ITEM, conversationLink, endItem, headEntries } from "./dockMenus";
 import { dmt } from "../../state/dockMenuStrings";
 import { RenameConversationDialog } from "./RenameDialog";
+import { TagsDialog } from "./TagsDialog";
 
-type View = "closed" | "menu" | "move" | "compact" | "rename";
+type View = "closed" | "menu" | "move" | "compact" | "rename" | "tags";
 
 export function ConversationMenu(props: {
   conversation: Conversation;
@@ -68,6 +70,7 @@ export function ConversationMenu(props: {
           setState: (offer) => { runAction(props.onError, setConversationState(c.id, offer.to)); },
           end: (action) => { openEnd({ conversation: c.id, action, card: null }); },
           rename: () => { setView("rename"); },
+          editTags: () => { setView("tags"); },
           remove: () => { runAction(props.onError, deleteWithUndo(c.id)); },
         },
         conversationLink(location.origin, c.id),
@@ -103,12 +106,14 @@ export function ConversationMenu(props: {
           onMove={() => { setView("move"); }}
           onCompactWith={() => { setView("compact"); }}
           onRename={() => { setView("rename"); }}
+          onEditTags={() => { setView("tags"); }}
           onError={props.onError}
         />
       </Menu>
       <MovePopover id="cv-move" open={view() === "move"} conversation={props.conversation} anchor={button()} placement="bottom-end" onClose={closeMove} />
       <CompactPopover id="cv-compact" open={view() === "compact"} conversation={props.conversation} anchor={button()} placement="bottom-end" onClose={closeMove} />
       <RenameConversationDialog open={view() === "rename"} conversation={props.conversation} onClose={closeMove} />
+      <TagsDialog open={view() === "tags"} conversation={props.conversation} onClose={closeMove} />
     </div>
   );
 }
@@ -134,6 +139,8 @@ export function SharedItems(props: {
   onCompactWith: () => void;
   /** Opens the rename dialog. */
   onRename: () => void;
+  /** Opens the tags dialog. */
+  onEditTags: () => void;
   onError: (message: string | null) => void;
 }) {
   const ends = useEndActions(() => props.conversation);
@@ -157,6 +164,15 @@ export function SharedItems(props: {
         data-action="rename"
         aria-haspopup="dialog"
         onSelect={() => { props.onRename(); }}
+      />
+      <MenuItem
+        icon="tag"
+        label={dmt("item.tags")}
+        detail={offers().tagsWhy ?? undefined}
+        disabled={offers().tagsWhy !== null}
+        data-action="edit-tags"
+        aria-haspopup="dialog"
+        onSelect={() => { props.onEditTags(); }}
       />
       <For each={offers().states}>
         {(offer) => (

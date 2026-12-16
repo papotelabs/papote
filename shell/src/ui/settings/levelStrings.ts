@@ -1,4 +1,4 @@
-// The words of Settings › Security › Approval levels and Risk sizes (ApprovalLevels.tsx, LevelRules.tsx,
+// The words of Settings › Agents & models › Approval levels and Risk sizes (ApprovalLevels.tsx, LevelRules.tsx,
 // LockedRows.tsx, AlwaysDeny.tsx, RiskSizes.tsx, SizeChip.tsx), as the
 // other `*Strings.ts`: the shell's English catalogue for them, values put in by name, numbers in
 // the locale, plurals by the locale's rules (state/catalog.ts). Items (`program:bash`) and level

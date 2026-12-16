@@ -61,6 +61,7 @@ mod plugin_reload_ws;
 mod plugin_revoke_ws;
 mod plugin_settings_ws;
 mod plugins_ws;
+mod prepared_review_ws;
 mod prepared_ws;
 mod providers_ws;
 mod pty_input_ws;
