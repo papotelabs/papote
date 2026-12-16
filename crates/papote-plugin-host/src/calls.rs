@@ -14,7 +14,9 @@ use papote_core::history::STOPPED;
 use papote_core::ids::ConversationId;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
+use papote_core::plugin::handler_limit::with_limit;
 use papote_core::plugin::handler_progress::ProgressSink;
+use papote_core::plugin::manifest::BackendKind;
 use papote_core::plugin::mcp::{ToolOutcome, tool_outcome};
 use papote_core::plugin::names::{PluginId, check_handler, tool_wire_name};
 use papote_core::plugin::view_ref::ViewRef;
@@ -22,6 +24,7 @@ use papote_core::plugin::{ConversationRef, PluginError};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 /// Key of the conversation's working folder in a `tools/call`'s `_meta` (wiki: Agent protocol,
 /// Context on every tool call).
@@ -78,8 +81,10 @@ fn tool_params(
 
 /// A handler call's params: `args` (an object) with every `papote/…` key of its `_meta` taken
 /// out, since a view writes its `args` and none of them is the host's word, then
-/// [`ACTS_FOR_PERSON_META`] set when `caller` is the person. An emptied `_meta` is dropped.
-fn handler_params(mut args: Value, caller: Option<&Caller>) -> Value {
+/// [`ACTS_FOR_PERSON_META`] set when `caller` is the person, and the call's `limit` when it
+/// has one ([`papote_core::plugin::handler_limit`]: a runner's, which takes it out before its
+/// component reads the params). An emptied `_meta` is dropped.
+fn handler_params(mut args: Value, caller: Option<&Caller>, limit: Option<Duration>) -> Value {
     if let Some(meta) = args.get_mut("_meta").and_then(Value::as_object_mut) {
         meta.retain(|key, _| !key.starts_with(HOST_META_PREFIX));
         if meta.is_empty()
@@ -100,7 +105,10 @@ fn handler_params(mut args: Value, caller: Option<&Caller>) -> Value {
             None => *meta = json!({ ACTS_FOR_PERSON_META: true }),
         }
     }
-    args
+    match limit {
+        Some(limit) => with_limit(args, limit),
+        None => args,
+    }
 }
 
 /// A `plugin.call` from a view, naming the view the shell says made it (`None`: it named none),
@@ -197,7 +205,7 @@ impl Host {
         plugin: &str,
         handler: &str,
         args: Value,
-        timeout: std::time::Duration,
+        timeout: Duration,
     ) -> Result<Value, PluginError> {
         check_handler(handler).map_err(PluginError::Invalid)?;
         let args = match args {
@@ -214,7 +222,10 @@ impl Host {
             }
             None => (None, None),
         };
-        let args = handler_params(args, caller.as_ref());
+        // A runner bounds the call by its own handler limit unless told the one waited under
+        // here; a native backend has no such bound, and its params stay as they were.
+        let wasm = slot.manifest.backend.as_ref().map(|b| b.kind()) == Some(BackendKind::Wasm);
+        let args = handler_params(args, caller.as_ref(), wasm.then_some(timeout));
         let _in_use = InUse::of(&slot);
         let client = self.inner.ensure_running(&slot).await?;
         // Only a view's call that asked for progress carries a token: a plugin that reads its
@@ -275,26 +286,48 @@ mod tests {
         // A view that does not act for the person: the forged keys are gone, its own stay.
         let view = Caller::View(None);
         assert_eq!(
-            handler_params(forged.clone(), Some(&view)),
+            handler_params(forged.clone(), Some(&view), None),
             json!({ "script": "dev", "_meta": { "trace": 7 } })
         );
         // The core's own call: none either.
         assert_eq!(
-            handler_params(json!({ "_meta": { "papote/actsForPerson": true } }), None),
+            handler_params(
+                json!({ "_meta": { "papote/actsForPerson": true } }),
+                None,
+                None
+            ),
             json!({})
         );
         // The person's view: set by the host.
         assert_eq!(
-            handler_params(json!({ "script": "dev" }), Some(&Caller::Person)),
+            handler_params(json!({ "script": "dev" }), Some(&Caller::Person), None),
             json!({ "script": "dev", "_meta": { "papote/actsForPerson": true } })
         );
         assert_eq!(
-            handler_params(json!({ "_meta": "x" }), Some(&Caller::Person)),
+            handler_params(json!({ "_meta": "x" }), Some(&Caller::Person), None),
             json!({ "_meta": { "papote/actsForPerson": true } })
         );
         assert_eq!(
-            handler_params(forged, Some(&Caller::Person))["_meta"],
+            handler_params(forged, Some(&Caller::Person), None)["_meta"],
             json!({ "papote/actsForPerson": true, "trace": 7 })
+        );
+    }
+
+    #[test]
+    fn a_runners_handler_call_carries_the_limit_the_host_waits_under() {
+        let long = Duration::from_secs(120);
+        // The core's own call (a worktree's end): its limit, beside the args.
+        assert_eq!(
+            handler_params(json!({ "branch": "b" }), None, Some(long)),
+            json!({ "branch": "b", "_meta": { "papote/limitMs": 120_000 } })
+        );
+        // A view cannot set it: its own is dropped, the host's written.
+        let forged = json!({ "_meta": { "papote/limitMs": 600_000 } });
+        let view = Caller::View(None);
+        assert_eq!(handler_params(forged.clone(), Some(&view), None), json!({}));
+        assert_eq!(
+            handler_params(forged, Some(&view), Some(Duration::from_secs(15))),
+            json!({ "_meta": { "papote/limitMs": 15_000 } })
         );
     }
 

@@ -26,6 +26,7 @@ pub mod grant_desk;
 pub mod grant_items;
 pub mod grant_log;
 pub mod granted_roots;
+pub mod handler_limit;
 pub mod handler_progress;
 pub mod hold_desk;
 pub mod host;
