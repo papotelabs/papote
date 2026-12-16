@@ -4,7 +4,7 @@
 # workspace, not part of Papote's; built on papote-plugin-sdk. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-claude"
-version = "0.1.11"
+version = "0.1.12"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"

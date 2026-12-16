@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-runner",
   "private": true,
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Papote's Runner plugin: the workspace's scripts in .papote/runner/runner.json, the person's approval of each, and their runs in the core (wiki: Runner plugin); its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

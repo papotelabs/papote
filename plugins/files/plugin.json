@@ -13,7 +13,7 @@
       { "tone": "ink", "points": [[16, 3], [16, 16], [0, 16]] }
     ]
   },
-  "version": "0.15.0",
+  "version": "0.15.1",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -27,7 +27,7 @@
     "ripgrep"
   ],
   "license": "BUSL-1.1",
-  "releaseNotes": "The Files tab follows the worktree you view; no new permission.\n\n- **A worktree in the Files tab:** pick a conversation’s worktree in the Git branch chip and the Files tab shows `.papote/work/<slug>`: the tree, quick open, search, the editor and every file action act there. A banner names the worktree, with **Back to the main checkout**. Viewing it moves no conversation.\n- **Tabs per root:** each root keeps its own editor tabs and unsaved buffers, and they come back as they were.\n- **A worktree that is gone** (ended or deleted) brings you back to the main checkout, with a toast; its unsaved edits stay in memory.\n- **The agent’s tools** work in the conversation’s worktree when it has one.",
+  "releaseNotes": "The Files tab follows the worktree you view; no new permission.\n\n- **A worktree in the Files tab:** pick a conversation’s worktree in the Git branch chip and the Files tab shows `.papote/work/<slug>`: the tree, quick open, search, the editor and every file action act there. A banner names the worktree, with **Back to the main checkout**. Viewing it moves no conversation.\n- **Tabs per root:** each root keeps its own editor tabs and unsaved buffers, and they come back as they were.\n- **A worktree that is gone** (ended or deleted) brings you back to the main checkout, with a toast; its unsaved edits stay in memory.\n- **The agent’s tools** work in the conversation’s worktree when it has one.\n- **Search:** when a query that looks like a regular expression (`a|b`, `.*`) finds nothing as plain text, the agent's `search` tool says that `regex: true` searches it as a pattern.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/files.wasm"
