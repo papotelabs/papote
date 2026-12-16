@@ -55,9 +55,12 @@ fn the_whole_list_is_normalised_saved_and_published_on_every_list() {
     assert_eq!(saved(&w, &w.conv), want);
     assert_eq!(
         listed(&w, &Topic::Conversations, &w.conv)[before..],
-        [want.clone()]
+        *std::slice::from_ref(&want)
     );
-    assert_eq!(listed(&w, &ws, &w.conv)[before_ws..], [want.clone()]);
+    assert_eq!(
+        listed(&w, &ws, &w.conv)[before_ws..],
+        *std::slice::from_ref(&want)
+    );
 
     // The same list again: nothing saved, nothing published.
     let again = block_on(
