@@ -206,7 +206,9 @@ describe("Settings' search box", () => {
     const { nav, box } = mount();
     type(box, "security");
     const click = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
-    hits(nav)[2]?.dispatchEvent(click);
+    const hit = hits(nav)[1];
+    expect(hit).toBeDefined();
+    expect(hit?.dispatchEvent(click)).toBe(true);
     expect(here()).toBe("/");
     expect(box.value).toBe("security");
     expect(ring).not.toHaveBeenCalled();
