@@ -10,6 +10,8 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ### Added
 
+- A conversation's tags can be edited from its menu (the conversation's own menu and its row in the list), in a dialog.
+- Settings › General's **Check now** asks whether to check the plugins too (Papote and plugins, Papote only, or Cancel); when plugin updates are found, it offers **Update all**.
 - Agents can list the workspace's conversations with `papote.list_conversations` (titles, tags, state, dates and working folder, filtered by tag or title), and `papote.tag` can now tag another conversation of the same workspace by its id. The list updates at once.
 - A conversation an agent prepared can be set up in full on its review panel before **Send**: its title, agent, provider, model, effort, approval level, working folder (the workspace's, its own, or shared with the agent that prepared it) and tags. **Reject** deletes it (with Undo) and tells the agent that prepared it, with your reason; that agent's card then shows Rejected.
 
