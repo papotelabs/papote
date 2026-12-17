@@ -129,6 +129,9 @@ function run(command, args, { cwd = root, env = process.env, shell = false, capt
   fs.appendFileSync(prepareLog, `\n$ ${[command, ...args].join(" ")}   (in ${cwd})\n`);
   const out = fs.openSync(prepareLog, "a");
   return new Promise((resolve) => {
+    // `shell` is only ever true for pnpm on Windows, a .cmd that Node cannot start without one;
+    // the command and its arguments are this script's own constants, never outside input.
+    // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
     const child = spawn(command, args, { cwd, env, shell, windowsHide: true, stdio: ["ignore", capture ? "pipe" : out, out] });
     fs.closeSync(out);
     busy = child;
