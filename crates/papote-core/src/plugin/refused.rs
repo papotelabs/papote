@@ -22,7 +22,8 @@ use ts_rs::TS;
 
 /// `scheme://host:*` for a refused `scheme://host:port` whose host is the local machine: the
 /// ports a program's own test servers take change at every run, so the core's **Always allow**
-/// covers them all (wiki: Core tools and cards › The command tool). `None` for any other host.
+/// (an allow row in the level) and **Allow once** cover them all (wiki: Core tools and cards ›
+/// The command tool). `None` for any other host.
 fn any_loopback_port(target: &str) -> Option<String> {
     let (scheme, rest) = target.split_once("://")?;
     let host = rest.rsplit_once(':').map_or(rest, |(host, _)| host);
@@ -61,8 +62,9 @@ impl RefusedResource {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Refusal {
-    /// The plugin refused, or `papote` for the core's command tool (`papote.run_trimmed`),
-    /// whose **Always allow** writes the core's own workspace grant.
+    /// The plugin refused, or `papote` for a host refused to the core's command tool
+    /// (`papote.run_trimmed`), whose **Always allow** and **Never** write the workspace's
+    /// approval level and Always deny list: Papote keeps no grant of its own.
     pub plugin: GrantOwner,
     /// What kind of thing.
     pub resource: RefusedResource,
@@ -363,7 +365,7 @@ pub struct PermissionRefusedData {
     pub allow_once: bool,
     /// For a program, its class on the large list (`any-code` for `bash`, `node`…), so the
     /// card can say what **Always allow** gives; absent for an ordinary program and for every
-    /// other resource. Computed from the program's name, as `CoreGrantView` does.
+    /// other resource. Computed from the program's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub large: Option<LargePermission>,

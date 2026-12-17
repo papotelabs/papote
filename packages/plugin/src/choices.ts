@@ -30,6 +30,21 @@ export interface ChoiceOption {
   disabled?: boolean;
   trailing?: string;
   group?: string;
+  /** A list box's: a toggle button at the row's end, see {@link ChoiceToggle}; a radio draws none. */
+  toggle?: ChoiceToggle;
+}
+
+/**
+ * A list box option's toggle (a star, a pin): an icon button at the end of the row, apart from
+ * choosing it. `label` is its accessible name (`Star main`); `icon` a Lucide name (`star` by
+ * default), drawn filled while `pressed`. It shows on hover and focus, and always while pressed;
+ * Tab from the focused row reaches it. A press sends the list box's `toggle` with the option's
+ * `value` and the state asked for; the view sets `pressed` back. It works on a disabled option too.
+ */
+export interface ChoiceToggle {
+  label: string;
+  pressed: boolean;
+  icon?: string;
 }
 
 /**

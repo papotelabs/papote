@@ -19,7 +19,7 @@ says: string,
  */
 size: Size, 
 /**
- * Where a granted item came from; absent for a blocked one and for Papote's own.
+ * Where a granted item came from; absent for a blocked one.
  */
 origin?: GrantOrigin, 
 /**
