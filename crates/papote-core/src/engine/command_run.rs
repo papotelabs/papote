@@ -3,13 +3,17 @@
 //! its output id, whatever happens next; then `rtk` gets it unless `raw` is set; the first line
 //! says what the model reads, with the real exit code and the core's own line counts; anything
 //! over the cap is cut to head and tail. A non-zero exit is not an error; what stopped the
-//! program running (it could not start, its path is gone, the timeout) is. Hosts the proxy
-//! refused the command raise `permission-refused` (network, plugin `papote`).
+//! program running (it could not start, its path is gone, the timeout) is.
+//!
+//! Hosts the proxy refused the command: one the conversation's level would ask about raises
+//! `permission-refused` (network, plugin `papote`) after the run, whose **Always allow** and
+//! **Never** write the level and the Always deny list ([`super::level_answer`]); one the level
+//! or Always deny refuses gets a line saying so, with no card.
 //!
 //! This awaits the program while the turn stays `working`: the loop races it against Stop,
 //! and dropping it kills the process tree.
 
-use super::command::CommandPlan;
+use super::command::{CommandPlan, refused_text};
 use super::drive::Run;
 use super::{Engine, EngineError};
 use crate::card::Card;
@@ -18,6 +22,7 @@ use crate::command::compact::{
 };
 use crate::command::input::RUN_TRIMMED;
 use crate::command::output::NewOutput;
+use crate::command::reach::HostVerdict;
 use crate::command::runner::CommandFinished;
 use crate::command::{CommandLimits, CommandPorts};
 use crate::ids::ToolCallId;
@@ -51,11 +56,11 @@ impl Engine {
             argv,
             raw,
             limits,
-            never_ask,
         } = plan;
         let timeout = request.timeout;
         let program = request.program.clone();
         let workspace = request.workspace.clone();
+        let hosts = request.hosts.clone();
         let finished = ports.runner.run(request).await;
         let report = |outcome, reason| {
             ports.runner.report(Activity::one(
@@ -81,12 +86,7 @@ impl Engine {
             } else {
                 ActivityOutcome::Allowed
             },
-            match (finished.timed_out, never_ask) {
-                (true, true) => Some("timed out; programs.never-ask".to_owned()),
-                (true, false) => Some("timed out".to_owned()),
-                (false, true) => Some("programs.never-ask".to_owned()),
-                (false, false) => None,
-            },
+            finished.timed_out.then(|| "timed out".to_owned()),
         );
         let text = saved_text(&finished, &limits);
         let output = ports
@@ -123,17 +123,26 @@ impl Engine {
                 format!("{first}\n{body}")
             }
         };
-        let refusals: Vec<Refusal> = finished
-            .refused_hosts
-            .iter()
-            .map(|host| Refusal {
+        // A host the level refuses gets a line; one it would ask about, a card after the run.
+        let mut refusals: Vec<Refusal> = Vec::new();
+        for host in &finished.refused_hosts {
+            let item = format!("network:{host}");
+            if hosts.verdict(host) == HostVerdict::Deny {
+                let verdict = self.judge(run, &item);
+                content.push('\n');
+                content.push_str(&refused_text(&run.level.name, &verdict, &item));
+                continue;
+            }
+            let refusal = Refusal {
                 plugin: GrantOwner::core(),
                 resource: RefusedResource::Network,
                 target: host.clone(),
                 access: None,
-            })
-            .filter(|r| r.addition().is_ok())
-            .collect();
+            };
+            if refusal.addition().is_ok() {
+                refusals.push(refusal);
+            }
+        }
         let mut cards = Vec::new();
         if let Some((text, raised)) = self.refused_cards(run, id, RUN_TRIMMED, refusals).await? {
             content.push('\n');
@@ -151,7 +160,6 @@ impl Engine {
             }),
         })
     }
-
     /// What the model reads of `text`: `rtk`'s compaction when it has a filter and the core
     /// judges the result a real one; the raw text, and why, otherwise.
     async fn shown(&self, ports: &CommandPorts, argv: &[String], raw: bool, text: &str) -> Shown {
