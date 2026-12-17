@@ -249,7 +249,7 @@ async fn params_of_the_wrong_shape_are_invalid_params() {
         ),
         (
             "settings.set",
-            json!({ "workspace": "default", "settings": { "maxCostPerTurn": 0 } }),
+            json!({ "workspace": "default", "settings": { "maxCostPerTurn": 0.0000001 } }),
         ),
         (
             "settings.set",

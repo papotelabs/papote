@@ -176,9 +176,12 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
     {
         spec = spec.arg("--effort").arg(effort_flag(effort));
     }
-    spec = spec
-        .arg("--max-budget-usd")
-        .arg(format!("{:.6}", request.budget_micros as f64 / 1_000_000.0));
+    // No budget: the turn has no cost cap, so Claude Code gets no backstop either.
+    if let Some(budget) = request.budget_micros {
+        spec = spec
+            .arg("--max-budget-usd")
+            .arg(format!("{:.6}", budget as f64 / 1_000_000.0));
+    }
     spec = match &request.session {
         SessionStart::New(id) => spec.arg("--session-id").arg(id),
         SessionStart::Resume(id) => spec.arg("--resume").arg(id),
@@ -241,7 +244,7 @@ mod tests {
             session,
             working_folder: None,
             tools: Vec::new(),
-            budget_micros: 2_500_000,
+            budget_micros: Some(2_500_000),
             limits: Default::default(),
         }
     }
@@ -300,6 +303,25 @@ mod tests {
             "nor is a call that stays silent for five minutes"
         );
         assert_eq!(spec.memory_limit_bytes(), Some(4096 * 1024 * 1024));
+    }
+
+    #[test]
+    fn a_turn_with_no_cost_cap_passes_no_budget() {
+        let mut uncapped = request(SessionStart::New("u-1".into()), "default");
+        uncapped.budget_micros = None;
+        let spec = segment_spec(
+            &uncapped,
+            &Setup {
+                program: Path::new("claude.exe"),
+                mcp_config: Path::new("cfg.json"),
+                system_file: None,
+                folder: Path::new("."),
+                tmp: Path::new("tmp"),
+                env: &[],
+                credential: "cred",
+            },
+        );
+        assert!(!args(&spec).iter().any(|x| x == "--max-budget-usd"));
     }
 
     #[test]
