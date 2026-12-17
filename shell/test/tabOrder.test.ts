@@ -39,9 +39,23 @@ describe("arranging the tabs", () => {
     expect(segs(arrangeTabs(tabs("files", "dice", "wiki"), NO_PREFS))).toEqual(["files", "dice", "wiki"]);
   });
 
-  it("follows the stored order, puts a tab it lacks (a plugin added later) at the end, and ignores gone ones", () => {
+  it("follows the stored order, puts a tab it lacks (a plugin added later) after its default predecessor, and ignores gone ones", () => {
     const p = prefs(["wiki", "gone", "files"]);
     expect(segs(arrangeTabs(tabs("files", "dice", "wiki"), p))).toEqual(["wiki", "files", "dice"]);
+  });
+
+  it("puts a provider added later right after Claude's tab wherever the person moved it", () => {
+    // pluginTabs' order with OpenAI added: browser, claude, openai, openai-2, runner, wiki.
+    const all = tabs("browser", "claude", "openai", "openai-2", "runner", "wiki");
+    const p = prefs(["wiki", "claude", "runner", "browser"]);
+    expect(segs(arrangeTabs(all, p))).toEqual(["wiki", "claude", "openai", "openai-2", "runner", "browser"]);
+    // After a hidden Claude too; the hidden tab stays out of the strip.
+    expect(segs(visibleTabs(all, prefs([...p.order], ["claude"])))).toEqual(["wiki", "openai", "openai-2", "runner", "browser"]);
+  });
+
+  it("puts a new first tab at the start, and the ones after it after it", () => {
+    const p = prefs(["wiki", "files"]);
+    expect(segs(arrangeTabs(tabs("agents", "agents-2", "files", "wiki"), p))).toEqual(["agents", "agents-2", "wiki", "files"]);
   });
 
   it("leaves the hidden tabs out of the strip only; a new tab shows", () => {

@@ -1,7 +1,7 @@
 //! The runner's side of the channel to the core, beyond relaying: its own requests (a secret's
 //! value, [`SECRET_READ`]; the plugin's settings, [`SETTINGS_GET`]; its slot calls,
 //! [`SLOT_CALL`], and slot lists, [`SLOT_LIST`]; the Claude Code provider's status,
-//! [`CLAUDE_STATUS`]; the core's browser, [`BROWSER_PREFIX`], terminals, [`TERMINAL_PREFIX`],
+//! [`CLAUDE_STATUS`]; one provider's row, [`PROVIDERS_STATUS`]; the core's browser, [`BROWSER_PREFIX`], terminals, [`TERMINAL_PREFIX`],
 //! runs, [`RUN_PREFIX`], and automations, [`AUTOMATION_PREFIX`]) and its `activity`
 //! notifications.
 //!
@@ -25,6 +25,7 @@ use papote_core::plugin::confirm_ask::CONFIRM_PREFIX;
 use papote_core::plugin::conversation_tags::CONVERSATION_PREFIX;
 use papote_core::plugin::grant_desk::{GRANT_ASK, GrantAskAnswer};
 use papote_core::plugin::live_grant::{GRANT_UPDATE, LiveGrant};
+use papote_core::plugin::provider_status::PROVIDERS_STATUS;
 use papote_core::plugin::run::RUN_PREFIX;
 use papote_core::plugin::sandbox::TOOL_CALL_MS;
 use papote_core::plugin::secrets::SECRET_READ;
@@ -252,6 +253,12 @@ impl Core {
     /// as text. The core checks `refresh`.
     pub async fn claude_status(&self, params: &str) -> Result<Value, String> {
         self.object_request(CLAUDE_STATUS, params).await
+    }
+
+    /// Relays the plugin's `providers.status` ([`PROVIDERS_STATUS`]); `params` must be a JSON
+    /// object as text. The core checks `id` and `refresh`.
+    pub async fn providers_status(&self, params: &str) -> Result<Value, String> {
+        self.object_request(PROVIDERS_STATUS, params).await
     }
 
     /// Relays the plugin's `browser.*` request `method` ([`BROWSER_PREFIX`]); `params` must

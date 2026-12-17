@@ -44,9 +44,11 @@ export function UnlockPrompt() {
       return;
     }
     setBusy(true);
+    const asked = unlockRequest();
     try {
       await unlockStore(password);
       close();
+      asked?.onUnlocked?.();
     } catch (err) {
       if (secretsRefusalOf(err) === "wrongPassword") setWrong(true);
       else setError(secretsErrorText(err, messageOf));

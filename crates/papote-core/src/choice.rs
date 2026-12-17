@@ -8,7 +8,9 @@
 //! offer. Saved conversations may still name one that went away since (a provider no longer
 //! configured): the turn then fails, it is not rewritten.
 
+use crate::agent_file::Tier;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use ts_rs::TS;
 
 /// Papote's own agent, first in every list and the one a conversation runs when none is named.
@@ -177,6 +179,12 @@ pub struct ProviderOption {
     pub default_model: String,
     /// Its models, never empty.
     pub models: Vec<ModelOption>,
+    /// The provider's own default model of each tier ([`crate::provider::Provider::tier_defaults`]),
+    /// which the tier table prefers to its family match. Kept in the server: the shell reads
+    /// the outcome in `providers.tiers` (`suggested`), not this.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub tier_defaults: BTreeMap<Tier, String>,
 }
 
 /// An agent that can run a conversation here.

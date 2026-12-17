@@ -1,6 +1,7 @@
 //! The order that picks the default provider: a force › the saved default, if available now ›
-//! `ANTHROPIC_API_KEY` › a usable `claude` › the demo. Made at the sidecar's start, after
-//! each Detect and after each change of the saved default.
+//! an Anthropic key › a usable `claude` › an OpenAI key › the demo. A key is its variable
+//! (`ANTHROPIC_API_KEY`), which wins, or one saved in Papote. Made at the sidecar's
+//! start, after each Detect and after each change of the saved default.
 
 use super::{Detection, Force, ForcedBy};
 use crate::provider_pick::Picked;
@@ -15,7 +16,7 @@ pub struct Decision {
     pub default: Picked,
     /// Why, in the words of the log line; no secret in it.
     pub reason: String,
-    /// The providers to offer, the default first, then Anthropic, Claude Code, the demo.
+    /// The providers to offer, the default first, then in the order of [`Picked::ALL`].
     pub offered: Vec<Picked>,
 }
 
@@ -23,8 +24,9 @@ pub struct Decision {
 /// a debug build offers it whatever the default).
 pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool) -> bool {
     match provider {
-        Picked::Anthropic => detection.anthropic_key,
+        Picked::Anthropic => detection.anthropic_key.usable(),
         Picked::ClaudeCode => detection.claude.usable(),
+        Picked::OpenAi => detection.openai_key.usable(),
         Picked::Demo => debug_demo,
     }
 }
@@ -46,21 +48,25 @@ pub fn decide(
         (force.provider, force.reason.clone().unwrap_or(named))
     } else if let Some(saved) = saved.filter(|p| can_be_default(*p, detection, debug_demo)) {
         (saved, SAVED_REASON.to_owned())
-    } else if detection.anthropic_key {
-        (Picked::Anthropic, "ANTHROPIC_API_KEY is set".to_owned())
+    } else if detection.anthropic_key.usable() {
+        let why = key_reason("ANTHROPIC_API_KEY", "an Anthropic", detection.anthropic_key);
+        (Picked::Anthropic, why)
     } else if detection.claude.usable() {
         (Picked::ClaudeCode, detection.claude.line())
+    } else if detection.openai_key.usable() {
+        let why = key_reason("OPENAI_API_KEY", "an OpenAI", detection.openai_key);
+        (Picked::OpenAi, why)
     } else {
         (
             Picked::Demo,
             format!(
-                "no ANTHROPIC_API_KEY and no usable claude ({})",
+                "no Anthropic key, no usable claude ({}) and no OpenAI key",
                 detection.claude.line()
             ),
         )
     };
     let mut offered = vec![default];
-    for other in [Picked::Anthropic, Picked::ClaudeCode, Picked::Demo] {
+    for other in Picked::ALL {
         if other != default && can_be_default(other, detection, debug_demo) {
             offered.push(other);
         }
@@ -69,5 +75,14 @@ pub fn decide(
         default,
         reason,
         offered,
+    }
+}
+
+/// Why a usable key makes its provider the default: its variable, which wins, or the key saved.
+fn key_reason(variable: &str, an: &str, key: super::KeyCheck) -> String {
+    if key.variable_set {
+        format!("{variable} is set")
+    } else {
+        format!("{an} key is saved in Papote")
     }
 }

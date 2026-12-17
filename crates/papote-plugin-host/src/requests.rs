@@ -15,6 +15,8 @@
 //! - [`CLAUDE_STATUS`], from a wasm plugin's runner only, ungated: the Claude Code provider's
 //!   detection and the plan's latest usage report (wiki: Claude plugin › The core request),
 //!   read from [`crate::Sandbox::claude`];
+//! - `providers.status`, from a wasm plugin's runner only, ungated: one provider's row of
+//!   `providers.list`, answered by [`crate::requests_providers`] (a wrapper over these);
 //! - the `terminal.*` family ([`TERMINAL_PREFIX`]), from a wasm plugin's runner only: the
 //!   core's terminals (wiki: Terminal plugin, Decision 1), answered by
 //!   [`crate::requests_terminal`] from [`crate::Sandbox::terminal`], for a plugin granted

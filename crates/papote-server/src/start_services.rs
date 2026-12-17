@@ -21,12 +21,14 @@ use std::sync::Arc;
 
 /// The first detection and the provider set made of it, said on the boot screen and the log:
 /// `--provider` or `PAPOTE_PROVIDER` forces the default, else the saved default if available,
-/// else `ANTHROPIC_API_KEY`, a usable `claude`, the demo.
+/// else an Anthropic key, a usable `claude`, an OpenAI key, the demo. The keys saved in
+/// `secrets` count, and are read there at each turn when their variable is unset.
 pub(crate) async fn providers(
     args: &config::Args,
     store: Arc<SqliteStore>,
     boot: &BootOut,
     owners: Arc<ProcessOwners>,
+    secrets: Arc<dyn papote_core::secret_store::SecretStore>,
 ) -> anyhow::Result<ProviderAdmin> {
     let force = provider_admin::force_of(
         args.provider,
@@ -42,6 +44,7 @@ pub(crate) async fn providers(
         },
         Arc::new(EnvDetector {
             claude_path: args.claude_path.clone(),
+            secrets: Some(secrets.clone()),
         }),
         Arc::new(
             RealFactory::new(
@@ -49,12 +52,15 @@ pub(crate) async fn providers(
                 args.anthropic_base_url.clone(),
                 data_dir,
             )
-            .with_owners(owners),
+            .with_owners(owners)
+            .with_openai_base_url(args.openai_base_url.clone())
+            .with_secret_store(secrets.clone()),
         ),
         store,
         Arc::new(SystemClock),
     )
     .await?;
+    let admin = admin.with_secret_store(secrets);
     boot.log(&said);
     eprintln!("papote-server: {said}");
     Ok(admin)
@@ -155,6 +161,7 @@ pub(crate) fn sandbox(
         // Bound to the secret store and the provider admin by `papote_server::app`.
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

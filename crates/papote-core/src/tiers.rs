@@ -5,9 +5,10 @@
 //! The mapping is the person's own choices ([`SavedTier`], kept per computer beside the default
 //! provider) over **Papote's defaults**, worked out from the provider's model list by family
 //! name ([`suggested_model`]): `haiku` for [`Tier::Fast`], `sonnet` for [`Tier::Balanced`],
-//! `opus` for [`Tier::Best`], the newest of each. A provider whose models carry none of those
-//! names (Ollama, an OpenAI-compatible URL, the demo) has no default: its tiers are unmapped
-//! until the person maps them.
+//! `opus` for [`Tier::Best`], the newest of each, unless the provider names its own
+//! ([`crate::provider::Provider::tier_defaults`]: OpenAI's). A provider whose models carry none
+//! of those names and that names none (Ollama, the demo) has no default: its tiers are
+//! unmapped until the person maps them.
 //!
 //! An unmapped tier uses the **nearest mapped one**, the one above tried before the one below
 //! ([`Tier::fallbacks`]). When no tier is mapped at all on that provider, the agent file's
@@ -118,6 +119,17 @@ fn words(id: &str) -> impl Iterator<Item = String> + '_ {
         .map(str::to_ascii_lowercase)
 }
 
+/// Papote's default model for `tier` on `provider`: the provider's own default for it
+/// ([`ProviderOption::tier_defaults`]) while it offers that model, else [`suggested_model`].
+pub fn suggested_for(provider: &ProviderOption, tier: Tier) -> Option<String> {
+    provider
+        .tier_defaults
+        .get(&tier)
+        .filter(|id| provider.models.iter().any(|m| &m.id == *id))
+        .cloned()
+        .or_else(|| suggested_model(&provider.models, tier))
+}
+
 /// The version numbers of an id, then its date: `claude-opus-4-1-20250805` is `([4, 1],
 /// 20250805)`.
 fn version(id: &str) -> (Vec<u64>, u64) {
@@ -152,7 +164,7 @@ impl ProviderTierMap {
                     .iter()
                     .find(|s| s.provider == provider.id && s.tier == tier && offered(&s.model))
                     .map(|s| s.model.clone())
-                    .or_else(|| suggested_model(&provider.models, tier))
+                    .or_else(|| suggested_for(provider, tier))
                     .map(|model| (tier, model))
             })
             .collect();
@@ -279,7 +291,7 @@ pub fn tiers_view(providers: &[ProviderOption], saved: &[SavedTier]) -> TiersVie
                                 .iter()
                                 .find(|s| s.provider == p.id && s.tier == tier)
                                 .map(|s| s.model.clone()),
-                            suggested: suggested_model(&p.models, tier),
+                            suggested: suggested_for(p, tier),
                         }
                     })
                     .collect::<Vec<_>>();

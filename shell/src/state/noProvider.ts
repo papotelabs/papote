@@ -1,7 +1,8 @@
 // "No AI provider found" (mockup generic/no-provider*.html; wiki: Providers): the dialog Home
 // shows after every boot while new conversations would start on the demo because nothing usable
 // was found. Shown when `providers.list` says the default is the demo, nothing forces it
-// (`PAPOTE_PROVIDER`, `--provider`), and neither Claude Code nor the Anthropic API is available.
+// (`PAPOTE_PROVIDER`, `--provider`), and none of Claude Code, the Anthropic API and the OpenAI API
+// is available.
 // Detect again is the Settings page's `providers.detect` (state/providers.ts). The dialog closes
 // only on the person's word: Continue with the demo, Escape, the Settings link, or Start.
 
@@ -14,20 +15,32 @@ import { pt, type ProviderStringKey } from "./providerStrings";
 import { withoutTrailingDots } from "./trailingDots";
 
 /** The providers the dialog offers, in its order: the easiest first. */
-export const NP_PROVIDERS = ["claude-code", "anthropic"] as const;
+export const NP_PROVIDERS = ["claude-code", "anthropic", "openai"] as const;
 export type NpProvider = (typeof NP_PROVIDERS)[number];
 
 /** Each one's official setup guide, opened in the system browser. */
 export const SETUP_GUIDES: Record<NpProvider, string> = {
   "claude-code": "https://docs.claude.com/en/docs/claude-code/setup",
   anthropic: "https://docs.claude.com/en/api/getting-started",
+  openai: "https://platform.openai.com/docs/quickstart",
 };
+
+/** The variable each API provider's key is read from, when its row does not say it. */
+export const KEY_VARIABLES: Record<Exclude<NpProvider, "claude-code">, string> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  openai: "OPENAI_API_KEY",
+};
+
+/** The variable the setup line of `id`'s row names: the row's own, else the one known for it; "" for Claude Code. */
+export function keyVariable(row: ProviderStatus, id: NpProvider): string {
+  return row.key?.variable ?? (id === "claude-code" ? "" : KEY_VARIABLES[id]);
+}
 
 function isOffered(id: string): id is NpProvider {
   return (NP_PROVIDERS as readonly string[]).includes(id);
 }
 
-/** The dialog's rows: Claude Code then the Anthropic API, those the view lists. */
+/** The dialog's rows: Claude Code, the Anthropic API, then the OpenAI API, those the view lists. */
 export function offeredRows(view: ProvidersView): (ProviderStatus & { id: NpProvider })[] {
   return NP_PROVIDERS.flatMap((id) => view.providers.filter((p): p is ProviderStatus & { id: NpProvider } => p.id === id));
 }

@@ -44,6 +44,7 @@ import type { OutputPage } from "@bindings/OutputPage";
 import type { PluginSourcePlanParams } from "@bindings/PluginSourcePlanParams";
 import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
 import type { ProvidersSetDefaultParams } from "@bindings/ProvidersSetDefaultParams";
+import type { ProvidersSetKeyParams } from "@bindings/ProvidersSetKeyParams";
 import type { ProvidersSetTierParams } from "@bindings/ProvidersSetTierParams";
 import type { TiersView } from "@bindings/TiersView";
 import type { ProvidersView } from "@bindings/ProvidersView";
@@ -244,6 +245,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "providers.detect": { params: Record<string, never>; result: ProvidersView };
   /** Saves the default for new conversations, or clears it (`null`: automatic); `-32602` unknown, unavailable or forced. */
   "providers.setDefault": { params: ProvidersSetDefaultParams; result: ProvidersView };
+  /** Saves an API provider's key in the secret store, or removes it (`key: null`); its variable still wins. `-32602` unknown provider, one that takes no key, a bad key or a locked store. Never answers the key. */
+  "providers.setKey": { params: ProvidersSetKeyParams; result: ProvidersView };
   /** Settings › Providers & models › Tiers: each offered provider's three tiers and the model each runs. Runs nothing. */
   "providers.tiers": { params: Record<string, never>; result: TiersView };
   /** Maps one tier of a provider to one of its models, or (`null`) back to Papote's default; `-32602` for a provider not offered or a model it does not offer. */

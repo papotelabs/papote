@@ -1,13 +1,16 @@
-//! The real Detect: the sidecar's own environment (the app's at launch), `claude` checked,
-//! Ollama asked on loopback, `codex` located. In parallel, each bounded; nothing goes to the
-//! Internet and no program but `claude` runs. A key's value is read only to see that it is
-//! set: it is never kept, logged or returned.
+//! The real Detect: the sidecar's own environment (the app's at launch), the keys saved in the
+//! secret store (their names only), `claude` checked, Ollama asked on loopback, `codex`
+//! located. In parallel, each bounded; nothing goes to the Internet and no program but `claude`
+//! runs. A key's value is read only to see that it is set: it is never kept, logged or
+//! returned.
 
 use crate::provider_admin::Detector;
-use papote_core::provider_list::Detection;
+use papote_core::provider_list::{Detection, KeyCheck};
+use papote_core::secret_store::{SecretKey, SecretStore, SecretStoreError};
 use papote_provider_claude_code::detect;
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Ollama's model list, on its default address only (`OLLAMA_HOST` is not read).
@@ -19,10 +22,12 @@ pub const OLLAMA_TIMEOUT: Duration = Duration::from_millis(1500);
 /// The most of Ollama's answer read; a longer one counts as no answer.
 const OLLAMA_MAX_BODY: usize = 1024 * 1024;
 
-/// Detect over the process environment.
+/// Detect over the process environment and the secret store.
 pub struct EnvDetector {
     /// The `claude` to check instead of looking for one (`--claude-path`).
     pub claude_path: Option<PathBuf>,
+    /// Where the providers' keys are saved; `None`: no key is ever saved.
+    pub secrets: Option<Arc<dyn SecretStore>>,
 }
 
 #[async_trait::async_trait]
@@ -32,14 +37,38 @@ impl Detector for EnvDetector {
         let codex = tokio::task::spawn_blocking(|| {
             detect::locate_program("codex", None, |k| std::env::var_os(k))
         });
-        let (claude, ollama, codex) = tokio::join!(claude, ollama_models(OLLAMA_TAGS), codex);
+        let saved = async {
+            match &self.secrets {
+                Some(store) => store.keys().await,
+                None => Ok(Vec::new()),
+            }
+        };
+        let (claude, ollama, codex, saved) =
+            tokio::join!(claude, ollama_models(OLLAMA_TAGS), codex, saved);
         Detection {
             claude,
-            anthropic_key: is_set(std::env::var_os("ANTHROPIC_API_KEY")),
-            openai_key: is_set(std::env::var_os("OPENAI_API_KEY")),
+            anthropic_key: key_check(std::env::var_os("ANTHROPIC_API_KEY"), &saved, "anthropic"),
+            openai_key: key_check(std::env::var_os("OPENAI_API_KEY"), &saved, "openai"),
             ollama,
             codex: codex.ok().flatten(),
         }
+    }
+}
+
+/// Where `provider`'s key would come from: `variable`, set and not blank, and whether the
+/// store's keys (names only) hold one; not known when the store could not list them.
+pub fn key_check(
+    variable: Option<OsString>,
+    saved: &Result<Vec<SecretKey>, SecretStoreError>,
+    provider: &str,
+) -> KeyCheck {
+    let wanted = SecretKey::provider_key(provider);
+    KeyCheck {
+        variable_set: is_set(variable),
+        saved: match saved {
+            Ok(keys) => Some(wanted.is_some_and(|w| keys.contains(&w))),
+            Err(_) => None,
+        },
     }
 }
 
@@ -106,6 +135,23 @@ mod tests {
         assert!(is_set(Some("x".into())));
     }
 
+    #[test]
+    fn a_key_is_the_variable_or_one_saved_and_unknown_while_locked() {
+        let saved = Ok(SecretKey::provider_key("openai").into_iter().collect());
+        assert_eq!(key_check(None, &saved, "openai"), KeyCheck::SAVED);
+        assert_eq!(key_check(None, &saved, "anthropic"), KeyCheck::NONE);
+        assert_eq!(
+            key_check(Some("sk".into()), &saved, "openai"),
+            KeyCheck {
+                variable_set: true,
+                saved: Some(true)
+            }
+        );
+        let locked = Err(SecretStoreError::Locked);
+        assert_eq!(key_check(None, &locked, "openai"), KeyCheck::LOCKED);
+        assert!(key_check(Some("sk".into()), &locked, "openai").usable());
+    }
+
     /// Serves one HTTP answer on 127.0.0.1 and returns its URL.
     async fn serve_once(answer: &'static str) -> String {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
@@ -149,7 +195,12 @@ mod tests {
     #[tokio::test]
     #[ignore = "reads this machine's environment and runs the real claude"]
     async fn what_detect_finds_here() {
-        let found = EnvDetector { claude_path: None }.detect().await;
+        let found = EnvDetector {
+            claude_path: None,
+            secrets: None,
+        }
+        .detect()
+        .await;
         println!("{found:#?}\nclaude: {}", found.claude.line());
     }
 }

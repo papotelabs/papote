@@ -15,8 +15,8 @@ fn claude_ok() -> ClaudeCheck {
 fn nothing() -> Detection {
     Detection {
         claude: ClaudeCheck::not_found(),
-        anthropic_key: false,
-        openai_key: false,
+        anthropic_key: KeyCheck::NONE,
+        openai_key: KeyCheck::NONE,
         ollama: None,
         codex: None,
     }
@@ -31,7 +31,7 @@ fn with_claude() -> Detection {
 
 fn with_key_and_claude() -> Detection {
     Detection {
-        anthropic_key: true,
+        anthropic_key: KeyCheck::VARIABLE,
         ..with_claude()
     }
 }
@@ -132,11 +132,31 @@ fn then_the_key_then_claude_then_the_demo() {
         decide(None, None, &with_claude(), false).default,
         Picked::ClaudeCode
     );
+    let openai = Detection {
+        openai_key: KeyCheck::VARIABLE,
+        ..nothing()
+    };
+    let d = decide(None, None, &openai, false);
+    assert_eq!(
+        (d.default, d.reason.as_str()),
+        (Picked::OpenAi, "OPENAI_API_KEY is set")
+    );
+    let both = Detection {
+        openai_key: KeyCheck::SAVED,
+        ..with_claude()
+    };
+    let d = decide(None, None, &both, false);
+    assert_eq!(
+        d.default,
+        Picked::ClaudeCode,
+        "OpenAI comes after Claude Code"
+    );
+    assert_eq!(d.offered, vec![Picked::ClaudeCode, Picked::OpenAi]);
     let d = decide(None, None, &nothing(), false);
     assert_eq!(d.default, Picked::Demo);
     assert_eq!(
         d.reason,
-        "no ANTHROPIC_API_KEY and no usable claude (not found)"
+        "no Anthropic key, no usable claude (not found) and no OpenAI key"
     );
     assert_eq!(
         decide(None, None, &with_claude(), true).offered,
@@ -150,6 +170,19 @@ fn only_an_available_provider_can_be_made_the_default() {
     let d = with_claude();
     assert!(can_be_default(Picked::ClaudeCode, &d, false));
     assert!(!can_be_default(Picked::Anthropic, &d, false));
+    assert!(!can_be_default(Picked::OpenAi, &d, false));
+    let keyed = Detection {
+        openai_key: KeyCheck::SAVED,
+        ..nothing()
+    };
+    assert!(can_be_default(Picked::OpenAi, &keyed, false));
+    let locked = Detection {
+        openai_key: KeyCheck::LOCKED,
+        ..nothing()
+    };
+    assert!(!can_be_default(Picked::OpenAi, &locked, false));
+    let saved = decide(None, None, &keyed, false);
+    assert_eq!(saved.reason, "an OpenAI key is saved in Papote");
     assert!(!can_be_default(Picked::Demo, &d, false));
     assert!(can_be_default(Picked::Demo, &d, true));
 }
@@ -162,6 +195,7 @@ fn option(id: &str) -> ProviderOption {
         reason: None,
         default_model: "m".into(),
         models: vec![ModelOption::unnamed("m".to_owned(), false)],
+        tier_defaults: Default::default(),
     }
 }
 
@@ -179,7 +213,7 @@ fn view_of(d: &Detection, decision: &Decision, force: Option<&Force>) -> Provide
 #[test]
 fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let found = Detection {
-        openai_key: true,
+        openai_key: KeyCheck::VARIABLE,
         ollama: Some(vec!["llama3.3:70b".into()]),
         codex: Some(PathBuf::from("C:\\x\\codex.exe")),
         ..with_claude()
@@ -204,11 +238,13 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
         [
             ProviderState::Available,
             ProviderState::NotConfigured,
-            ProviderState::NotSupportedYet,
+            ProviderState::Available,
             ProviderState::NotSupportedYet,
             ProviderState::NotSupportedYet,
         ]
     );
+    assert_eq!(listed.providers[2].label, "OpenAI API");
+    assert_eq!(listed.providers[2].problem, None);
     let cc = &listed.providers[0];
     assert!(cc.is_default);
     assert_eq!(cc.kind, ProviderKind::OutsideAgent);
@@ -219,7 +255,18 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             .is_some_and(|r| r.starts_with("claude 2.1.319"))
     );
     let anthropic = &listed.providers[1];
-    assert_eq!(anthropic.detail, "ANTHROPIC_API_KEY is not set");
+    assert_eq!(
+        anthropic.detail,
+        "ANTHROPIC_API_KEY is not set and no key is saved"
+    );
+    assert_eq!(
+        anthropic.key,
+        Some(ProviderKeyStatus {
+            variable: "ANTHROPIC_API_KEY".into(),
+            check: KeyCheck::NONE,
+        })
+    );
+    assert_eq!(cc.key, None, "Claude Code takes no key");
     assert!(anthropic.models.is_empty() && !anthropic.is_default);
     assert_eq!(anthropic.default_reason, None);
     assert_eq!(
@@ -246,9 +293,15 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["demo", "anthropic", "claude-code"],
+        ["demo", "anthropic", "claude-code", "openai"],
         "the demo is listed when offered"
     );
+    assert_eq!(
+        listed.providers[3].detail,
+        "OPENAI_API_KEY is not set and no key is saved"
+    );
+    assert_eq!(listed.providers[3].state, ProviderState::NotConfigured);
+    assert_eq!(listed.providers[3].problem, Some(ProviderProblem::NoKey));
     assert_eq!(listed.providers[2].detail, "not found");
     assert_eq!(listed.forced_by, Some(ForcedBy::ProviderFlag));
 }
@@ -256,7 +309,8 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
 #[test]
 fn the_view_speaks_the_shells_words_and_never_a_key() {
     let d = Detection {
-        anthropic_key: true,
+        anthropic_key: KeyCheck::VARIABLE,
+        openai_key: KeyCheck::LOCKED,
         ..nothing()
     };
     let decision = decide(None, None, &d, false);
@@ -272,7 +326,19 @@ fn the_view_speaks_the_shells_words_and_never_a_key() {
         json["providers"][0]["detail"],
         "ANTHROPIC_API_KEY is set (not checked)"
     );
+    assert_eq!(
+        json["providers"][0]["key"],
+        serde_json::json!({ "variable": "ANTHROPIC_API_KEY", "variableSet": true, "saved": false })
+    );
     assert_eq!(json["providers"][1]["state"], "not-configured");
+    assert_eq!(json["providers"][1]["key"], serde_json::Value::Null);
+    let openai = &json["providers"][2];
+    assert_eq!(openai["problem"], "key-locked");
+    assert_eq!(openai["key"]["saved"], serde_json::Value::Null);
+    assert_eq!(
+        openai["detail"],
+        "OPENAI_API_KEY is not set and the secret store is locked"
+    );
     assert_eq!(json["providers"][0]["isDefault"], true);
     assert!(json["providers"][0].get("detectedModels").is_some());
     assert_eq!(json["detectedAt"], serde_json::Value::Null);
@@ -298,7 +364,10 @@ fn with_claude_check(claude: ClaudeCheck) -> Detection {
 
 #[test]
 fn an_available_row_has_no_problem() {
-    let d = with_key_and_claude();
+    let d = Detection {
+        openai_key: KeyCheck::VARIABLE,
+        ..with_key_and_claude()
+    };
     let listed = view_of(&d, &decide(None, None, &d, true), None);
     assert!(listed.providers.iter().all(|p| p.problem.is_none()));
     assert_eq!(listed.providers.last().map(|p| p.id.as_str()), Some("demo"));
@@ -368,7 +437,7 @@ fn a_forced_row_that_cannot_run_still_says_why() {
 #[test]
 fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     let d = Detection {
-        openai_key: true,
+        openai_key: KeyCheck::VARIABLE,
         ollama: Some(Vec::new()),
         codex: Some(PathBuf::from("C:\\x\\codex.exe")),
         ..nothing()
@@ -385,8 +454,13 @@ fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     assert_eq!(wire(ProviderProblem::NotSignedIn), "not-signed-in");
     assert_eq!(wire(ProviderProblem::CheckFailed), "check-failed");
     assert_eq!(wire(ProviderProblem::NoKey), "no-key");
+    assert_eq!(wire(ProviderProblem::KeyLocked), "key-locked");
     let json = serde_json::to_value(&listed).unwrap_or_default();
-    assert_eq!(json["providers"][0]["id"], "demo");
+    assert_eq!(
+        json["providers"][0]["id"], "openai",
+        "the key makes it the default"
+    );
+    assert_eq!(json["providers"][0]["state"], "available");
     assert_eq!(json["providers"][0]["problem"], serde_json::Value::Null);
     assert_eq!(json["providers"][1]["problem"], "no-key");
 }

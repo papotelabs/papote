@@ -297,6 +297,12 @@ export const PV_DETAIL = "font-mono text-xs text-muted [overflow-wrap:anywhere]"
 export const PV_LINE = "text-xs text-muted [&_b]:font-semibold [&_b]:text-text";
 /** The default for new conversations, and Automatic beside it. */
 export const PV_CHOICE = "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-border bg-surface-2 px-3 py-2 text-sm";
+/** An API row's key (ProviderKey.tsx): where it comes from, the locked store's advice, the field and its buttons. */
+export const PV_KEY = "flex flex-col gap-1 mbs-1";
+/** The field then Save and Remove, which wrap under it on a narrow page. */
+export const PV_KEY_FORM = "flex flex-wrap items-center gap-2 [&_.ui-text-field]:inline-[18rem] [&_.ui-text-field]:max-inline-full";
+export const PV_KEY_ADVICE = "m-0 flex flex-wrap items-center gap-2 rounded-sm border border-pending-border bg-pending-bg px-2 py-1 text-xs text-pending-text";
+export const PV_KEY_ERROR = "m-0 text-xs text-bad-text";
 
 /** The Settings pages' workspace picker (WorkspaceScope.tsx): its popover, as wide as the header's list. */
 export const SCOPE_POP = "inline-[min(24rem,calc(100vw-1rem))]";

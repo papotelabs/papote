@@ -267,7 +267,10 @@ impl App {
 
     async fn unlock(&self, params: Value) -> Result<Value, RpcError> {
         let p: SecretsUnlockParams = parse_params(params)?;
-        to_json(&self.secrets.unlock(&p.password).await?)
+        let status = self.secrets.unlock(&p.password).await?;
+        // The providers' keys saved in the store count as unknown while it is locked.
+        self.providers.detect_after_unlock();
+        to_json(&status)
     }
 
     async fn set_password(&self, params: Value) -> Result<Value, RpcError> {
@@ -281,7 +284,12 @@ impl App {
 
     async fn use_vault(&self, params: Value) -> Result<Value, RpcError> {
         let p: SecretsUseVaultParams = parse_params(params)?;
-        to_json(&self.secrets.use_vault(p.password.as_ref()).await?)
+        let status = self.secrets.use_vault(p.password.as_ref()).await?;
+        // A password given here unlocks a locked store too.
+        if p.password.is_some() && !status.locked {
+            self.providers.detect_after_unlock();
+        }
+        to_json(&status)
     }
 
     async fn list_secrets(&self, params: Value) -> Result<Value, RpcError> {

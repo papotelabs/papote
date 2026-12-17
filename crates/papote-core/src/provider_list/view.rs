@@ -1,9 +1,9 @@
-//! The page's rows: the default first, then Anthropic, Claude Code, the unsupported ones
-//! Detect found (OpenAI, Ollama, Codex), the demo last, and only when it is offered.
+//! The page's rows: the default first, then Anthropic, Claude Code, OpenAI, the unsupported
+//! ones Detect found (Ollama, Codex), the demo last, and only when it is offered.
 
 use super::{
-    Decision, Detection, Force, ProviderProblem, ProviderState, ProviderStatus, ProvidersView,
-    can_be_default,
+    Decision, Detection, Force, KeyCheck, ProviderKeyStatus, ProviderProblem, ProviderState,
+    ProviderStatus, ProvidersView, can_be_default,
 };
 use crate::choice::{ProviderKind, ProviderOption};
 use crate::provider_pick::Picked;
@@ -29,7 +29,7 @@ pub struct Listing<'a> {
 pub fn view(listing: &Listing<'_>) -> ProvidersView {
     let d = listing.detection;
     let offered = |p: Picked| listing.decision.offered.contains(&p);
-    // Anthropic and Claude Code (the demo's row is made apart, below). A forced default that
+    // The providers Papote runs (the demo's row is made apart, below). A forced default that
     // cannot run is offered too, and its row says it is not configured.
     let state_of = |p: Picked| {
         if can_be_default(p, d, false) {
@@ -43,7 +43,7 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
             listing,
             Picked::Anthropic,
             state_of(Picked::Anthropic),
-            anthropic(d),
+            key_line("ANTHROPIC_API_KEY", d.anthropic_key),
         ),
         row(
             listing,
@@ -51,15 +51,13 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
             state_of(Picked::ClaudeCode),
             d.claude.line(),
         ),
+        row(
+            listing,
+            Picked::OpenAi,
+            state_of(Picked::OpenAi),
+            key_line("OPENAI_API_KEY", d.openai_key),
+        ),
     ];
-    if d.openai_key {
-        rows.push(unsupported(
-            "openai",
-            "OpenAI",
-            ProviderKind::Api,
-            "OPENAI_API_KEY is set (not checked)".to_owned(),
-        ));
-    }
     if let Some(models) = &d.ollama {
         let mut ollama = unsupported(
             "ollama",
@@ -94,11 +92,39 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
     }
 }
 
-fn anthropic(d: &Detection) -> String {
-    if d.anthropic_key {
-        "ANTHROPIC_API_KEY is set (not checked)".to_owned()
-    } else {
-        "ANTHROPIC_API_KEY is not set".to_owned()
+/// The detail of a provider whose key comes from the variable `name` or the secret store:
+/// where it comes from, never its value.
+fn key_line(name: &str, key: KeyCheck) -> String {
+    match (key.variable_set, key.saved) {
+        (true, Some(true)) => {
+            format!("{name} is set (not checked); it is used, not the key saved in Papote")
+        }
+        (true, _) => format!("{name} is set (not checked)"),
+        (false, Some(true)) => "a key is saved in Papote (not checked)".to_owned(),
+        (false, Some(false)) => format!("{name} is not set and no key is saved"),
+        (false, None) => format!("{name} is not set and the secret store is locked"),
+    }
+}
+
+/// The key of an API provider, for its row; `None` for the others.
+fn key_of(p: Picked, d: &Detection) -> Option<ProviderKeyStatus> {
+    let (variable, check) = match p {
+        Picked::Anthropic => ("ANTHROPIC_API_KEY", d.anthropic_key),
+        Picked::OpenAi => ("OPENAI_API_KEY", d.openai_key),
+        Picked::ClaudeCode | Picked::Demo => return None,
+    };
+    Some(ProviderKeyStatus {
+        variable: variable.to_owned(),
+        check,
+    })
+}
+
+/// Why a key is not there: none at all, or the store that may hold one is locked.
+fn key_problem(key: KeyCheck) -> Option<ProviderProblem> {
+    match (key.usable(), key.saved) {
+        (true, _) => None,
+        (false, None) => Some(ProviderProblem::KeyLocked),
+        (false, Some(_)) => Some(ProviderProblem::NoKey),
     }
 }
 
@@ -108,8 +134,9 @@ fn problem(p: Picked, state: ProviderState, d: &Detection) -> Option<ProviderPro
         return None;
     }
     match p {
-        Picked::Anthropic => (!d.anthropic_key).then_some(ProviderProblem::NoKey),
+        Picked::Anthropic => key_problem(d.anthropic_key),
         Picked::ClaudeCode => d.claude.problem_kind(),
+        Picked::OpenAi => key_problem(d.openai_key),
         Picked::Demo => None,
     }
 }
@@ -118,6 +145,7 @@ fn row(listing: &Listing<'_>, p: Picked, state: ProviderState, detail: String) -
     let (label, kind) = match p {
         Picked::Anthropic => ("Anthropic API", ProviderKind::Api),
         Picked::ClaudeCode => ("Claude Code", ProviderKind::OutsideAgent),
+        Picked::OpenAi => ("OpenAI API", ProviderKind::Api),
         Picked::Demo => ("Demo", ProviderKind::Demo),
     };
     let is_default = listing.decision.default == p;
@@ -137,6 +165,7 @@ fn row(listing: &Listing<'_>, p: Picked, state: ProviderState, detail: String) -
         is_default,
         default_reason: is_default.then(|| listing.decision.reason.clone()),
         problem: problem(p, state, listing.detection),
+        key: key_of(p, listing.detection),
     }
 }
 
@@ -152,5 +181,6 @@ fn unsupported(id: &str, label: &str, kind: ProviderKind, detail: String) -> Pro
         is_default: false,
         default_reason: None,
         problem: None,
+        key: None,
     }
 }

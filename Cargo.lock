@@ -4034,6 +4034,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-provider-openai-compat"
+version = "0.1.15"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "futures-util",
+ "papote-core",
+ "reqwest 0.12.28",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "papote-proxy"
 version = "0.1.15"
 dependencies = [
@@ -4095,6 +4109,7 @@ dependencies = [
  "papote-process",
  "papote-provider-anthropic",
  "papote-provider-claude-code",
+ "papote-provider-openai-compat",
  "papote-proxy",
  "papote-secret-store",
  "papote-store-sqlite",

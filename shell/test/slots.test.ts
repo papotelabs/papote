@@ -31,12 +31,29 @@ describe("plugin slots", () => {
     expect(pluginTabs(snapshot(demo)).map((t) => t.segment)).toEqual(["dice"]);
   });
 
+  it("puts the model providers' tabs right after Claude's by default", () => {
+    const tab = (id: string) => plugin(id, { tabs: [{ id, title: id, view: "v.js" }, { id: `${id}-2`, title: id, view: "v.js" }] });
+    const tabs = pluginTabs(snapshot(tab("runner"), tab("openai"), tab("monitor"), tab("claude"), tab("browser"), tab("mistral")));
+    expect(tabs.map((t) => t.segment)).toEqual([
+      "browser", "browser-2", "claude", "claude-2", "openai", "openai-2", "mistral", "mistral-2", "monitor", "monitor-2", "runner", "runner-2",
+    ]);
+    // Without Claude the group keeps Claude's place.
+    expect(pluginTabs(snapshot(tab("runner"), tab("openai"), tab("browser"))).map((t) => t.segment)).toEqual([
+      "browser", "browser-2", "openai", "openai-2", "runner", "runner-2",
+    ]);
+  });
+
   it("finds the tab an address names; the workspace alone is its first tab", () => {
     const tabs = pluginTabs(snapshot(demo));
     expect(tabAt(tabs, null)?.tab.id).toBe("dice");
     expect(tabAt(tabs, "dice")?.tab.id).toBe("dice");
     expect(tabAt(tabs, "wiki")).toBeNull();
     expect(tabAt([], null)).toBeNull();
+    // The workspace alone opens the first plugin by id, not the group TAB_GROUPS moved first.
+    const two = (id: string) => plugin(id, { tabs: [{ id, title: id, view: "v.js" }, { id: `${id}-2`, title: id, view: "v.js" }] });
+    const grouped = pluginTabs(snapshot(two("openai"), two("dashboard"), two("wiki")));
+    expect(grouped[0]?.segment).toBe("openai");
+    expect(tabAt(grouped, null)?.segment).toBe("dashboard");
     expect(workspaceHref("dev", "c_1", "dice")).toBe("/w/dev/dice?c=c_1");
     expect(parseRoute("/w/dev/dice")).toEqual({ name: "workspace", slug: "dev", tab: "dice", path: [] });
   });

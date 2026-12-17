@@ -91,15 +91,64 @@ impl ClaudeCheck {
     }
 }
 
-/// What one Detect found. Never a key: only whether each variable is set and not blank.
+/// Where an API provider's key would come from: its environment variable, which wins, else a
+/// key the person saved in Papote's secret store (`providers.setKey`). Never the key itself,
+/// and never checked with the provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct KeyCheck {
+    /// The variable (`OPENAI_API_KEY`) is set and not blank: it is the key used.
+    pub variable_set: bool,
+    /// A key is saved in the secret store; `null` when the store is locked or cannot be read,
+    /// so whether one is saved is not known.
+    pub saved: Option<bool>,
+}
+
+impl KeyCheck {
+    /// No variable, no key saved.
+    pub const NONE: KeyCheck = KeyCheck {
+        variable_set: false,
+        saved: Some(false),
+    };
+    /// The variable is set, no key saved.
+    pub const VARIABLE: KeyCheck = KeyCheck {
+        variable_set: true,
+        saved: Some(false),
+    };
+    /// No variable, a key saved.
+    pub const SAVED: KeyCheck = KeyCheck {
+        variable_set: false,
+        saved: Some(true),
+    };
+    /// No variable, and the store is locked.
+    pub const LOCKED: KeyCheck = KeyCheck {
+        variable_set: false,
+        saved: None,
+    };
+
+    /// A key is there to send: the variable's or the saved one.
+    pub fn usable(self) -> bool {
+        self.variable_set || self.saved == Some(true)
+    }
+}
+
+impl Default for KeyCheck {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+
+/// What one Detect found. Never a key: only whether each variable is set and not blank, and
+/// whether a key is saved.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Detection {
     /// The check of `claude`.
     pub claude: ClaudeCheck,
-    /// `ANTHROPIC_API_KEY` is set and not blank (not checked with the provider).
-    pub anthropic_key: bool,
-    /// `OPENAI_API_KEY` is set and not blank; no adapter yet.
-    pub openai_key: bool,
+    /// Anthropic's key: `ANTHROPIC_API_KEY` or a key saved.
+    pub anthropic_key: KeyCheck,
+    /// OpenAI's key: `OPENAI_API_KEY` or a key saved.
+    pub openai_key: KeyCheck,
     /// The model names Ollama reported at `127.0.0.1:11434`; `None` when nothing answered.
     pub ollama: Option<Vec<String>>,
     /// The `codex` found (not run); no adapter yet.
@@ -169,6 +218,22 @@ pub struct ProviderStatus {
     /// Why it is not usable, so the shell can pick its advice without reading `detail`;
     /// `null` when available, and always for the demo and the unsupported rows.
     pub problem: Option<ProviderProblem>,
+    /// For a provider that takes an API key (Anthropic, OpenAI): where it comes from, so the
+    /// page can offer to save one (`providers.setKey`) or remove the one saved; `null` for the
+    /// others.
+    pub key: Option<ProviderKeyStatus>,
+}
+
+/// The key of an API provider's row: never the key, only where it would come from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ProviderKeyStatus {
+    /// The environment variable read first (`OPENAI_API_KEY`).
+    pub variable: String,
+    /// What was found.
+    #[serde(flatten)]
+    pub check: KeyCheck,
 }
 
 /// Settings › Providers & models: the result of `providers.list`, `providers.detect` and

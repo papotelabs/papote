@@ -66,6 +66,7 @@ fn provider(base_url: String) -> impl Provider {
     let network = AnthropicNetwork::new(NetworkConfig {
         base_url,
         api_key: Some(KEY.into()),
+        stored_key: None,
         max_retries: 1,
         first_backoff: Duration::from_millis(10),
     })
@@ -212,6 +213,7 @@ async fn a_missing_key_is_an_authentication_failure_without_a_call() {
     let network = AnthropicNetwork::new(NetworkConfig {
         base_url: "http://127.0.0.1:9".into(),
         api_key: None,
+        stored_key: None,
         max_retries: 0,
         first_backoff: Duration::from_millis(1),
     })
@@ -228,4 +230,42 @@ async fn a_missing_key_is_an_authentication_failure_without_a_call() {
         Ok(_) => panic!("expected an error"),
     };
     assert_eq!(err.kind, ProviderErrorKind::Authentication);
+    assert!(err.message.contains("Settings"), "{err}");
+}
+
+/// A key saved in Papote, as the server's secret store gives it.
+struct Saved(&'static str);
+
+#[async_trait::async_trait]
+impl papote_core::provider::StoredKey for Saved {
+    async fn read(&self) -> Result<Option<String>, papote_core::provider::ProviderError> {
+        Ok(Some(self.0.to_owned()))
+    }
+}
+
+#[tokio::test]
+async fn without_the_variable_the_saved_key_is_sent_and_scrubbed() {
+    const SAVED: &str = "saved-key-not-a-secret";
+    let refused = http(
+        "401 Unauthorized",
+        "",
+        &format!(
+            r#"{{"type":"error","error":{{"type":"authentication_error","message":"bad {SAVED}"}}}}"#
+        ),
+    );
+    let (url, seen) = serve(vec![refused]).await;
+    let p = papote_provider_anthropic::provider_with_saved_key(
+        None,
+        Some(Arc::new(Saved(SAVED))),
+        &url,
+    )
+    .unwrap();
+    let err = match p.stream(&request()).await {
+        Err(e) => e,
+        Ok(_) => panic!("expected an error"),
+    };
+    assert_eq!(err.kind, ProviderErrorKind::Authentication);
+    assert!(!err.message.contains(SAVED), "{err}");
+    let raw = seen.lock().unwrap()[0].to_lowercase();
+    assert!(raw.contains(&format!("x-api-key: {SAVED}")), "{raw}");
 }

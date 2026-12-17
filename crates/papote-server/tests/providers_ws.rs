@@ -28,9 +28,22 @@ async fn the_list_detect_and_refused_defaults() {
     let listed = c.call("providers.list", Value::Null).await;
     let view = &listed["result"];
     // Nothing found: the demo is the default the page names (the engine's set stays fixed).
-    assert_eq!(ids(view), ["demo", "anthropic", "claude-code"], "{listed}");
+    assert_eq!(
+        ids(view),
+        ["demo", "anthropic", "claude-code", "openai"],
+        "{listed}"
+    );
     assert_eq!(view["providers"][1]["state"], "not-configured");
     assert_eq!(view["providers"][2]["detail"], "not found");
+    assert_eq!(
+        view["providers"][3]["detail"],
+        "OPENAI_API_KEY is not set and no key is saved"
+    );
+    assert_eq!(view["providers"][3]["problem"], "no-key");
+    assert_eq!(
+        view["providers"][3]["key"],
+        json!({ "variable": "OPENAI_API_KEY", "variableSet": false, "saved": false })
+    );
     assert!(view["detectedAt"].is_number());
     assert_eq!(view["forcedBy"], Value::Null);
     assert_eq!(view["savedDefault"], Value::Null);
@@ -39,8 +52,9 @@ async fn the_list_detect_and_refused_defaults() {
     assert_eq!(ids(&detected["result"]), ids(view), "{detected}");
 
     for (provider, says) in [
-        (json!("openai"), "unknown provider"),
+        (json!("mistral"), "unknown provider"),
         (json!("anthropic"), "not available"),
+        (json!("openai"), "not available"),
     ] {
         let refused = c
             .call("providers.setDefault", json!({ "provider": provider }))
@@ -53,6 +67,17 @@ async fn the_list_detect_and_refused_defaults() {
         .call("providers.setDefault", json!({ "provider": 1, "x": 2 }))
         .await;
     assert_eq!(bad["error"]["code"], -32602, "{bad}");
+
+    // This server has no secret store: a key is refused, and never echoed.
+    for params in [
+        json!({ "provider": "openai", "key": "sk-ws-test" }),
+        json!({ "provider": "openai", "key": "sk-ws-test", "x": 1 }),
+        json!({ "provider": "claude-code", "key": null }),
+    ] {
+        let refused = c.call("providers.setKey", params).await;
+        assert_eq!(refused["error"]["code"], -32602, "{refused}");
+        assert!(!refused.to_string().contains("sk-ws-test"), "{refused}");
+    }
 
     let automatic = c
         .call("providers.setDefault", json!({ "provider": null }))

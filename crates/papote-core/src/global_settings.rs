@@ -206,6 +206,7 @@ mod fake {
                     is_default: default.as_deref() == Some(p.id.as_str()),
                     default_reason: None,
                     problem: None,
+                    key: None,
                 })
                 .collect();
             Ok(GlobalSettingsNow {

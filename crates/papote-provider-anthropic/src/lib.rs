@@ -2,7 +2,8 @@
 //! [`AnthropicPresentation`], [`AnthropicNetwork`] and [`AnthropicParsing`].
 //!
 //! The key comes from the caller (`papote-server` reads `ANTHROPIC_API_KEY` from its environment
-//! when it starts). It is sent in a header, removed from any error text, never logged.
+//! when it starts, else a key saved in Papote at each call). It is sent in a header, removed
+//! from any error text, never logged.
 
 mod errors;
 mod network;
@@ -15,7 +16,8 @@ pub use parsing::{AnthropicParser, AnthropicParsing};
 pub use presentation::AnthropicPresentation;
 
 use papote_core::choice::ModelOption;
-use papote_core::provider::{LayeredProvider, ModelPrice, PriceTable, ProviderError};
+use papote_core::provider::{LayeredProvider, ModelPrice, PriceTable, ProviderError, StoredKey};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// The provider id, as in `anthropic/<model>`.
@@ -77,14 +79,25 @@ pub fn models() -> Vec<ModelOption> {
         .collect()
 }
 
-/// The Anthropic provider over HTTP.
+/// The Anthropic provider over HTTP, with the key of the environment only.
 pub fn provider(
     api_key: Option<String>,
+    base_url: &str,
+) -> Result<AnthropicProvider, ProviderError> {
+    provider_with_saved_key(api_key, None, base_url)
+}
+
+/// The Anthropic provider over HTTP: `api_key` (the environment's) wins; without it the key
+/// saved in Papote is read from `stored_key` at each call.
+pub fn provider_with_saved_key(
+    api_key: Option<String>,
+    stored_key: Option<Arc<dyn StoredKey>>,
     base_url: &str,
 ) -> Result<AnthropicProvider, ProviderError> {
     let network = AnthropicNetwork::new(NetworkConfig {
         base_url: base_url.to_owned(),
         api_key,
+        stored_key,
         max_retries: 2,
         first_backoff: Duration::from_secs(1),
     })?;

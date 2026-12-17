@@ -61,7 +61,7 @@ fn claude() -> Detection {
 
 fn claude_and_key() -> Detection {
     Detection {
-        anthropic_key: true,
+        anthropic_key: papote_core::provider_list::KeyCheck::VARIABLE,
         ..claude()
     }
 }
@@ -125,7 +125,7 @@ async fn the_saved_default_applies_when_available_and_survives_its_absence() {
     assert_eq!(ids(&admin.set()), ["claude-code", "anthropic"]);
 
     detector.finds(Detection {
-        anthropic_key: true,
+        anthropic_key: papote_core::provider_list::KeyCheck::VARIABLE,
         ..Detection::default()
     });
     let view = admin.detect().await.unwrap();
@@ -201,6 +201,33 @@ async fn a_second_detect_joins_the_one_running() {
     );
 }
 
+#[tokio::test]
+async fn an_unlock_runs_detect_so_the_saved_keys_are_found() {
+    let detector = Arc::new(FakeDetector::default());
+    detector.finds(claude());
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let admin = Arc::new(admin(detector.clone(), None, store).await);
+    assert_eq!(
+        ids(&admin.set()),
+        ["claude-code"],
+        "the key unknown, locked"
+    );
+    detector.finds(Detection {
+        openai_key: papote_core::provider_list::KeyCheck::SAVED,
+        ..claude()
+    });
+    admin.detect_after_unlock();
+    let found = async {
+        while ids(&admin.set()) != ["claude-code", "openai"] {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), found)
+        .await
+        .unwrap();
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 2);
+}
+
 #[test]
 fn the_force_names_the_variable_when_the_app_passed_it_on() {
     let by = |flag, var| force_of(flag, None, var).unwrap().map(|f| f.by);
@@ -219,7 +246,8 @@ fn the_force_names_the_variable_when_the_app_passed_it_on() {
         Some(ForcedBy::PapoteProvider)
     );
     assert_eq!(by(None, Some(" ")), None);
-    assert!(force_of(None, None, Some("openai")).is_err());
+    assert_eq!(by(None, Some("openai")), Some(ForcedBy::PapoteProvider));
+    assert!(force_of(None, None, Some("mistral")).is_err());
 }
 
 /// [`FakeFactory`], except that it cannot make `refused` as the default.
@@ -280,4 +308,60 @@ async fn a_saved_default_that_cannot_be_made_does_not_stop_the_start() {
         Some("claude-code"),
         "the person's choice is kept"
     );
+}
+
+#[tokio::test]
+async fn a_saved_key_offers_its_provider_at_once_and_its_removal_withdraws_it() {
+    use papote_core::secret_store::fake::MemorySecretStore;
+    let detector = Arc::new(FakeDetector::default());
+    detector.finds(claude());
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let secrets = Arc::new(MemorySecretStore::new(true));
+    let admin = admin(detector, None, store)
+        .await
+        .with_secret_store(secrets.clone());
+    assert_eq!(ids(&admin.set()), ["claude-code"]);
+
+    let key = SecretText::new(" sk-proj-saved ");
+    let view = admin.set_key("openai", Some(&key)).await.unwrap();
+    assert_eq!(ids(&admin.set()), ["claude-code", "openai"], "offered now");
+    let row = view.providers.iter().find(|p| p.id == "openai").unwrap();
+    assert_eq!(
+        row.state,
+        papote_core::provider_list::ProviderState::Available
+    );
+    assert_eq!(row.key.as_ref().and_then(|k| k.check.saved), Some(true));
+    assert!(!serde_json::to_string(&view).unwrap().contains("sk-proj"));
+    let saved = secrets
+        .get(&provider_keys::store_key(Picked::OpenAi).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        saved.map(SecretText::into_inner).as_deref(),
+        Some("sk-proj-saved")
+    );
+
+    admin.set_key("openai", None).await.unwrap();
+    assert_eq!(ids(&admin.set()), ["claude-code"], "withdrawn");
+
+    for (provider, key) in [("claude-code", "k"), ("mistral", "k"), ("openai", "a b")] {
+        let err = admin
+            .set_key(provider, Some(&SecretText::new(key)))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AdminError::Refused(_)), "{provider}: {err:?}");
+    }
+    let locked = Arc::new(MemorySecretStore::new(false));
+    let refused = self::admin(
+        Arc::new(FakeDetector::default()),
+        None,
+        Arc::new(SqliteStore::open_in_memory().unwrap()),
+    )
+    .await
+    .with_secret_store(locked)
+    .set_key("anthropic", Some(&key))
+    .await
+    .unwrap_err();
+    assert!(matches!(refused, AdminError::Refused(_)), "{refused:?}");
+    assert!(!refused.to_string().contains("sk-proj"));
 }

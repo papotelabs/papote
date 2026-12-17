@@ -7,6 +7,7 @@
 //! The host asks it for a wasm plugin's runner ([`papote_plugin_host::ClaudeSource`]).
 
 use crate::provider_admin::{AdminError, ProviderAdmin};
+use crate::provider_status::PluginDetect;
 use async_trait::async_trait;
 use papote_core::outside::PlanUsage;
 use papote_core::plugin::claude_status::{
@@ -63,46 +64,38 @@ struct Reading {
 pub struct ServerClaudeStatus {
     store: Arc<dyn Store>,
     providers: Arc<ProviderAdmin>,
+    /// A `refresh`'s Detect, on the timer `providers.status` shares.
+    detect: Arc<PluginDetect>,
     reader: Arc<dyn UsageReader>,
     reading: Mutex<Reading>,
-    /// When a refresh last ran. Held while it runs, so refreshes asked meanwhile wait for it
-    /// and then answer what it found rather than run again.
-    refreshed: Mutex<Option<Instant>>,
 }
 
 impl ServerClaudeStatus {
-    /// Over `store`'s conversations and `providers`' detection, reading `/usage` from `claude`.
-    pub fn new(store: Arc<dyn Store>, providers: Arc<ProviderAdmin>) -> Self {
-        Self::with_reader(store, providers, Arc::new(RunClaude))
+    /// Over `store`'s conversations and `detect`'s admin, reading `/usage` from `claude`.
+    pub fn new(store: Arc<dyn Store>, detect: Arc<PluginDetect>) -> Self {
+        Self::with_reader(store, detect, Arc::new(RunClaude))
     }
 
     /// As [`Self::new`], with another way to read `/usage`.
     pub fn with_reader(
         store: Arc<dyn Store>,
-        providers: Arc<ProviderAdmin>,
+        detect: Arc<PluginDetect>,
         reader: Arc<dyn UsageReader>,
     ) -> Self {
         Self {
             store,
-            providers,
+            providers: detect.providers().clone(),
+            detect,
             reader,
             reading: Mutex::default(),
-            refreshed: Mutex::default(),
         }
     }
 
     /// Runs the provider Detect for a `refresh`, unless one ran less than [`REFRESH_EVERY`]
-    /// ago (or while this one waited its turn). Answers when it started, if it ran: only then
-    /// is `/usage` read again too.
+    /// ago, for this request or `providers.status` (or while this one waited its turn).
+    /// Answers when it started, if it ran: only then is `/usage` read again too.
     async fn refresh(&self) -> Result<Option<Instant>, ClaudeStatusUnavailable> {
-        let mut refreshed = self.refreshed.lock().await;
-        if refreshed.is_some_and(|t| t.elapsed() < REFRESH_EVERY) {
-            return Ok(None);
-        }
-        let started = Instant::now();
-        *refreshed = Some(started);
-        self.providers.detect().await.map_err(detect_failed)?;
-        Ok(Some(started))
+        self.detect.run().await.map_err(detect_failed)
     }
 
     /// The plan `/usage` last gave: read again when the reading is older than [`USAGE_EVERY`],

@@ -134,6 +134,7 @@ async fn params_that_are_not_an_object_are_refused_before_the_core_is_asked() {
         assert!(l.core.slot_call(params).await.is_err(), "{params}");
         assert!(l.core.slot_list(params).await.is_err(), "{params}");
         assert!(l.core.claude_status(params).await.is_err(), "{params}");
+        assert!(l.core.providers_status(params).await.is_err(), "{params}");
         assert!(
             l.core
                 .browser("browser.open", Some(1), params)

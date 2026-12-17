@@ -178,6 +178,14 @@ impl crate::plugin::bindings::papote::plugin::claude::Host for State {
     }
 }
 
+/// The `papote:plugin/providers` import: one provider's row of `providers.list`, asked of the
+/// core.
+impl crate::plugin::bindings::papote::plugin::providers::Host for State {
+    async fn status(&mut self, params: String) -> Result<String, String> {
+        self.broker.providers_status(&params).await
+    }
+}
+
 /// The `papote:plugin/browser` import: the core's browser, for the caller of the message being
 /// served ([`crate::core::Core::browser`]); the core checks the grant.
 impl crate::plugin::bindings::papote::plugin::browser::Host for State {

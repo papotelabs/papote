@@ -6,7 +6,7 @@ use std::fmt;
 use ts_rs::TS;
 
 /// Why a row is not configured: `ProviderStatus.problem`. Kebab-case on the wire.
-/// Only for Anthropic and Claude Code: the demo and the unsupported rows never have one.
+/// Only for Anthropic, Claude Code and OpenAI: the demo and the unsupported rows never have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
@@ -20,8 +20,12 @@ pub enum ProviderProblem {
     /// `claude --version` or `claude auth status` could not be started, failed, timed out,
     /// or printed no version.
     CheckFailed,
-    /// `ANTHROPIC_API_KEY` is not set, or blank.
+    /// The provider's variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) is not set, or blank,
+    /// and no key is saved.
     NoKey,
+    /// The variable is not set and the secret store is locked (or cannot be read): a key
+    /// saved there cannot be used until it is unlocked.
+    KeyLocked,
 }
 
 /// What stopped the check of a `claude` that was found ([`super::ClaudeCheck::problem`]).

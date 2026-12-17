@@ -92,6 +92,7 @@ fn provider(base_url: String) -> impl Provider {
     let network = AnthropicNetwork::new(NetworkConfig {
         base_url,
         api_key: Some(KEY.into()),
+        stored_key: None,
         max_retries: 1,
         first_backoff: Duration::from_millis(5),
     })

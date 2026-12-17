@@ -100,6 +100,47 @@ fn a_provider_is_reused_while_it_would_be_made_the_same() {
 }
 
 #[test]
+fn openai_is_made_once_with_its_models_and_tiers() {
+    let (_dir, factory) = factory(None);
+    let factory = factory.with_openai_base_url("http://127.0.0.1:9/v1".into());
+    let openai_first = Decision {
+        default: Picked::OpenAi,
+        reason: "OPENAI_API_KEY is set".into(),
+        offered: vec![Picked::OpenAi, Picked::Demo],
+    };
+    let first = factory.build(&openai_first, &found(None)).unwrap();
+    let again = factory.build(&openai_first, &found(None)).unwrap();
+    assert!(Arc::ptr_eq(
+        first.iter().next().unwrap(),
+        again.iter().next().unwrap()
+    ));
+    let option = &first.options()[0];
+    assert_eq!(
+        (option.id.as_str(), option.label.as_str()),
+        ("openai", "OpenAI")
+    );
+    assert_eq!(option.default_model, default_model(Picked::OpenAi));
+    assert!(option.models.iter().any(|m| m.id == option.default_model));
+    let tiers = papote_core::tiers::TierTable::new(&first.options(), &[]).provider("openai");
+    use papote_core::agent_file::Tier;
+    assert_eq!(tiers.mapped(Tier::Fast), Some("gpt-5-mini"));
+    assert_eq!(tiers.mapped(Tier::Balanced), Some("gpt-5.1"));
+    assert_eq!(tiers.mapped(Tier::Best), Some("gpt-5.2"));
+}
+
+#[test]
+fn one_model_list_read_at_a_time_and_none_once_read() {
+    let list = Arc::new(ModelList::default());
+    let reading = list.start().unwrap();
+    assert!(list.start().is_none(), "one under way");
+    drop(reading);
+    let reading = list.start().expect("a failed read lets the next build try");
+    reading.succeeded();
+    drop(reading);
+    assert!(list.start().is_none(), "read once: never again");
+}
+
+#[test]
 fn the_demo_alone_needs_nothing() {
     let (_dir, factory) = factory(None);
     let only = Decision {

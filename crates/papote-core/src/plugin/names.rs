@@ -17,8 +17,10 @@ pub const MAX_NAME: usize = 64;
 /// Ids no plugin may take: the core's (`papote`, and `shell` and `conversation`, the owners of
 /// its slots), and `own`, the source of the person's own presets ([`crate::presets::OWN`]): a
 /// plugin `own` would give its presets the ids (`own.<entry>`) of the person's own; and `mcp`,
-/// the owner of the MCP links' secrets ([`crate::link::LINK_OWNER`]), so no plugin reads them.
-pub const RESERVED_IDS: [&str; 5] = ["papote", "shell", "conversation", "own", "mcp"];
+/// the owner of the MCP links' secrets ([`crate::link::LINK_OWNER`]), so no plugin reads them;
+/// and `provider`, the owner of the providers' saved keys
+/// ([`crate::secret_store::PROVIDER_KEY_OWNER`]), for the same reason.
+pub const RESERVED_IDS: [&str; 6] = ["papote", "shell", "conversation", "own", "mcp", "provider"];
 /// Prefix of the key a refused manifest is listed under, `folder:<name>` (wiki: Plugin
 /// runtime, As built in the MVP: the plugin host). Ids never hold `:`, so such a key can never
 /// equal a plugin's id, and a broken folder cannot take a valid plugin's calls.

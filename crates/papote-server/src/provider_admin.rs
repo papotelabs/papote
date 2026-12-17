@@ -3,6 +3,7 @@
 //! ([`papote_core::provider_list::decide`]) and replaces the engine's provider set whole, live.
 //! The sidecar owns this choice; the app only passes a force (`--provider`).
 
+use crate::provider_keys;
 use papote_core::agent_file::Tier;
 use papote_core::provider_list::{
     ClaudeCheck, Decision, Detection, Force, ForcedBy, Listing, ProviderDefaultStore,
@@ -10,6 +11,7 @@ use papote_core::provider_list::{
 };
 use papote_core::provider_pick::{BadProvider, Picked};
 use papote_core::providers::{ProviderSet, Providers};
+use papote_core::secret_store::{SecretStore, SecretStoreError, SecretText};
 use papote_core::store::StoreError;
 use papote_core::tiers::{SavedTier, TiersView, check_tier, tiers_view, with_tier};
 use papote_core::time::{Clock, Timestamp};
@@ -50,6 +52,9 @@ pub enum AdminError {
     /// The saved default could not be read or written.
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// The secret store failed to save a key (its words hold no value).
+    #[error("the secret store: {0}")]
+    Secrets(String),
 }
 
 /// The force of a start: `--provider` when given, else `PAPOTE_PROVIDER`. The force is said to
@@ -110,6 +115,8 @@ pub struct ProviderAdmin {
     detecting: Mutex<()>,
     /// Detections finished so far.
     finished: AtomicU64,
+    /// Where `providers.setKey` saves the API keys; `None`: refused.
+    secrets: Option<Arc<dyn SecretStore>>,
 }
 
 impl ProviderAdmin {
@@ -157,8 +164,60 @@ impl ProviderAdmin {
             state: Mutex::new(state),
             detecting: Mutex::new(()),
             finished: AtomicU64::new(1),
+            secrets: None,
         };
         Ok((admin, said))
+    }
+
+    /// The same, `providers.setKey` saving the keys in `store` (the one Detect and the
+    /// providers read them from).
+    pub fn with_secret_store(mut self, store: Arc<dyn SecretStore>) -> Self {
+        self.secrets = Some(store);
+        self
+    }
+
+    /// `providers.setKey`: saves the API key of `provider` (Anthropic, OpenAI) in the secret
+    /// store, or removes it (`None`), then chooses again as a Detect would: the provider is
+    /// offered from now on when the key makes it available. The environment variable still
+    /// wins over a saved key. The key is never logged nor answered.
+    pub async fn set_key(
+        &self,
+        provider: &str,
+        key: Option<&SecretText>,
+    ) -> Result<ProvidersView, AdminError> {
+        let picked = Picked::parse(provider)
+            .ok_or_else(|| AdminError::Refused(format!("unknown provider {provider:?}")))?;
+        let store_key = provider_keys::store_key(picked)
+            .ok_or_else(|| AdminError::Refused(format!("{provider:?} takes no API key")))?;
+        let store = self
+            .secrets
+            .as_ref()
+            .ok_or_else(|| AdminError::Refused("this Papote has no secret store".into()))?;
+        if let Some(key) = key {
+            provider_keys::check_key(key.expose()).map_err(AdminError::Refused)?;
+        }
+        let value = key.map(|k| SecretText::new(k.expose().trim()));
+        let mut state = self.state.lock().await;
+        store
+            .put(&store_key, value.as_ref())
+            .await
+            .map_err(|e| match e {
+                SecretStoreError::Io(_) | SecretStoreError::Unreadable(_) => {
+                    AdminError::Secrets(e.to_string())
+                }
+                other => AdminError::Refused(other.to_string()),
+            })?;
+        let mut detection = state.detection.clone();
+        if let Some(check) = match picked {
+            Picked::Anthropic => Some(&mut detection.anthropic_key),
+            Picked::OpenAi => Some(&mut detection.openai_key),
+            Picked::ClaudeCode | Picked::Demo => None,
+        } {
+            check.saved = Some(value.is_some());
+        }
+        let (saved, detected_at) = (state.saved.clone(), state.detected_at);
+        self.apply(&mut state, detection, detected_at, saved)?;
+        Ok(self.view(&state))
     }
 
     /// An admin over a set that never changes, for tests and embedders: Detect finds nothing
@@ -212,6 +271,18 @@ impl ProviderAdmin {
         self.finished.fetch_add(1, Ordering::AcqRel);
         applied?;
         Ok(self.view(&state))
+    }
+
+    /// Starts a Detect in the background, for the secret store's unlock: while it was locked,
+    /// the keys saved in it could not be listed and counted as unknown, so their providers were
+    /// not offered; unlocked, Detect finds them. A failure is logged; nothing waits on it.
+    pub fn detect_after_unlock(self: &Arc<Self>) {
+        let admin = self.clone();
+        tokio::spawn(async move {
+            if let Err(e) = admin.detect().await {
+                eprintln!("papote-server: Detect after the secret store's unlock failed: {e}");
+            }
+        });
     }
 
     /// `providers.setDefault`: saves `provider` as the person's default (`None`: automatic)

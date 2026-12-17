@@ -39,10 +39,34 @@ export function pluginList(snapshot: PluginsSnapshot | undefined): PluginView[] 
 }
 
 /**
- * The header tabs plugins lend, in plugin then manifest order. A tab is addressed by its bare
- * id (`/w/dev/dice`); when two plugins lend the same id, the first keeps it and the other is
- * left out (see the report: an open question). A tab whose `when` does not hold for `facts`
- * is left out too, keeping its id from a later plugin; `null` lists every tab, `when` aside.
+ * Plugins whose tabs sit together by default, each group where its first id would sort: the
+ * model providers follow Claude's tab rather than land among the others by id. The person's
+ * own order (state/tabOrder) still wins over this one.
+ */
+const TAB_GROUPS: readonly (readonly string[])[] = [["claude", "openai", "ollama", "mistral"]];
+
+/** Where `id`'s tabs sort by default: its group's first id and its place there, else its own id. */
+function tabRank(id: string): [string, number] {
+  for (const group of TAB_GROUPS) {
+    const at = group.indexOf(id);
+    if (at >= 0) return [group[0] ?? id, at];
+  }
+  return [id, 0];
+}
+
+/** Plugins in their tabs' default order: by id, a group's members after its first. */
+function tabOrder(a: PluginView, b: PluginView): number {
+  const [ka, ia] = tabRank(a.id);
+  const [kb, ib] = tabRank(b.id);
+  return compareIds(ka, kb) || ia - ib || compareIds(a.id, b.id);
+}
+
+/**
+ * The header tabs plugins lend, in plugin then manifest order, plugins by id but grouped
+ * (TAB_GROUPS). A tab is addressed by its bare id (`/w/dev/dice`); when two plugins lend the
+ * same id, the first by id keeps it and the other is left out (see the report: an open
+ * question). A tab whose `when` does not hold for `facts` is left out too, keeping its id from
+ * a later plugin; `null` lists every tab, `when` aside.
  */
 export function pluginTabs(snapshot: PluginsSnapshot | undefined, facts: ShellFacts | null = NO_FACTS): PluginTab[] {
   const taken = new Set<string>();
@@ -56,12 +80,19 @@ export function pluginTabs(snapshot: PluginsSnapshot | undefined, facts: ShellFa
       tabs.push({ plugin, tab, segment });
     }
   }
-  return tabs;
+  // A stable sort: a plugin's tabs keep their manifest order.
+  return tabs.sort((a, b) => tabOrder(a.plugin, b.plugin));
 }
 
-/** The tab the address names; `/w/<ws>` alone is the first tab. */
+/**
+ * The tab the address names; `/w/<ws>` alone is the first tab of the first plugin by id, as
+ * before TAB_GROUPS: grouping moves tabs in the strip, not the tab a workspace opens on.
+ */
 export function tabAt(tabs: readonly PluginTab[], segment: string | null): PluginTab | null {
-  if (segment === null) return tabs[0] ?? null;
+  if (segment === null) {
+    // `tabs` is stable within a plugin: the first of the lowest id is its first in manifest order.
+    return tabs.reduce<PluginTab | null>((first, t) => (first === null || compareIds(t.plugin.id, first.plugin.id) < 0 ? t : first), null);
+  }
   return tabs.find((t) => t.segment === segment) ?? null;
 }
 

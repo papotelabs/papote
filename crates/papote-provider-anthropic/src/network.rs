@@ -6,8 +6,11 @@ use crate::sse::SseDecoder;
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
-use papote_core::provider::{Network, ProviderError, ProviderErrorKind, RawFrame, RawStream};
+use papote_core::provider::{
+    Network, ProviderError, ProviderErrorKind, RawFrame, RawStream, StoredKey,
+};
 use serde_json::Value;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// The API version header sent with every call.
@@ -18,8 +21,11 @@ pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 pub struct NetworkConfig {
     /// `https://api.anthropic.com` in production; a local server in tests.
     pub base_url: String,
-    /// The key; `None` makes every call fail with `authentication`.
+    /// The key of the environment; it wins over `stored_key`. With neither, every call fails
+    /// with `authentication`.
     pub api_key: Option<String>,
+    /// Where a key the person saved is read, at each call, when `api_key` is `None`.
+    pub stored_key: Option<Arc<dyn StoredKey>>,
     /// Retries on overload or server errors, before the stream starts.
     pub max_retries: u32,
     /// First wait between retries; doubled each time.
@@ -32,6 +38,7 @@ impl std::fmt::Debug for NetworkConfig {
         f.debug_struct("NetworkConfig")
             .field("base_url", &self.base_url)
             .field("api_key", &self.api_key.as_ref().map(|_| "[set]"))
+            .field("stored_key", &self.stored_key.as_ref().map(|_| "[store]"))
             .field("max_retries", &self.max_retries)
             .finish()
     }
@@ -54,21 +61,34 @@ impl AnthropicNetwork {
         Ok(Self { client, config })
     }
 
-    fn unavailable(&self, e: impl std::fmt::Display) -> ProviderError {
-        let text = scrub(&e.to_string(), self.config.api_key.as_deref());
+    fn unavailable(e: impl std::fmt::Display, key: &str) -> ProviderError {
+        let text = scrub(&e.to_string(), Some(key));
         ProviderError::new(ProviderErrorKind::Unavailable, text)
+    }
+
+    /// The key to send now: the environment's, else the one saved (read now).
+    async fn key(&self) -> Result<String, ProviderError> {
+        if let Some(key) = &self.config.api_key {
+            return Ok(key.clone());
+        }
+        if let Some(stored) = &self.config.stored_key
+            && let Some(key) = stored.read().await?.filter(|k| !k.trim().is_empty())
+        {
+            return Ok(key);
+        }
+        Err(ProviderError::new(
+            ProviderErrorKind::Authentication,
+            "no Anthropic API key: set ANTHROPIC_API_KEY before starting Papote, or save a key \
+             in Settings › Providers & models",
+        ))
     }
 }
 
 #[async_trait]
 impl Network for AnthropicNetwork {
     async fn open(&self, body: Value) -> Result<Box<dyn RawStream>, ProviderError> {
-        let Some(key) = self.config.api_key.as_deref() else {
-            return Err(ProviderError::new(
-                ProviderErrorKind::Authentication,
-                "no Anthropic API key: set ANTHROPIC_API_KEY before starting Papote",
-            ));
-        };
+        let key = self.key().await?;
+        let key = key.as_str();
         let url = format!("{}/v1/messages", self.config.base_url.trim_end_matches('/'));
         let mut attempt = 0;
         loop {
@@ -88,7 +108,7 @@ impl Network for AnthropicNetwork {
                     tokio::time::sleep(backoff(self.config.first_backoff, attempt)).await;
                     continue;
                 }
-                Err(e) => return Err(self.unavailable(e)),
+                Err(e) => return Err(Self::unavailable(e, key)),
             };
             let status = response.status().as_u16();
             if response.status().is_success() {
@@ -96,7 +116,7 @@ impl Network for AnthropicNetwork {
                     body: response.bytes_stream().boxed(),
                     decoder: SseDecoder::default(),
                     ended: false,
-                    key: self.config.api_key.clone(),
+                    key: Some(key.to_owned()),
                 }));
             }
             if retryable(status) && attempt < self.config.max_retries {

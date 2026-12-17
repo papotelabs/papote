@@ -145,15 +145,22 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
             }
         })?;
     boot.log("database open");
-    // The sidecar detects and chooses (Settings › Providers & models); a Detect does again.
-    boot.waiting("the providers");
     // Who owns each process the server starts: one registry, shared by every spawn's owner.
     let owners = ProcessOwners::new(Arc::new(SystemClock));
-    let providers = providers(&args, Arc::new(store.clone()), boot, owners.clone()).await?;
-    let sweep_store = store.clone();
-
+    // Opened before the providers: their saved keys are in it.
     boot.waiting("the secret store");
     let secrets = secret_store(&args.data_dir, boot).await?;
+    // The sidecar detects and chooses (Settings › Providers & models); a Detect does again.
+    boot.waiting("the providers");
+    let providers = providers(
+        &args,
+        Arc::new(store.clone()),
+        boot,
+        owners.clone(),
+        secrets.clone(),
+    )
+    .await?;
+    let sweep_store = store.clone();
 
     boot.step(BootStep::Plugins);
     let installed = Arc::new(InstalledStore::new(&sandbox.app_data));

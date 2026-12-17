@@ -1,0 +1,73 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "openai",
+  "name": "OpenAI",
+  "description": "Papote's OpenAI provider and the status of OpenAI's services, on a page and as a Dashboard panel.",
+  "category": "Tools",
+  "icon": "hexagon",
+  "mark": {
+    "colouring": "lagoon",
+    "pieces": [
+      { "tone": "ink", "points": [[8, 8], [8, 0], [15, 4]] },
+      { "tone": "accent", "points": [[8, 8], [15, 4], [15, 12]] },
+      { "tone": "ink", "points": [[8, 8], [15, 12], [8, 16]] },
+      { "tone": "accent", "points": [[8, 8], [8, 16], [1, 12]] },
+      { "tone": "ink", "points": [[8, 8], [1, 12], [1, 4]] },
+      { "tone": "accent", "points": [[8, 8], [1, 4], [8, 0]] },
+      { "tone": "ground", "points": [[8, 5], [10.6, 6.5], [10.6, 9.5], [8, 11], [5.4, 9.5], [5.4, 6.5]] }
+    ]
+  },
+  "version": "0.1.0",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "releaseNotes": "First release: an **OpenAI** tab with the provider, its API key's source, its models and the status of OpenAI's services from status.openai.com, and a **Status** panel for the Dashboard. One permission: `network:https://status.openai.com`.",
+  "keywords": [
+    "openai",
+    "gpt",
+    "status",
+    "provider"
+  ],
+  "about": "The OpenAI plugin shows what Papote's OpenAI provider and OpenAI's services are doing, for when a turn on OpenAI was slow or refused.\n\n- **OpenAI provider**: whether Papote's OpenAI provider can be used, whether an API key is set and where it comes from (the `OPENAI_API_KEY` environment variable or Papote's secret store; never the key itself), and the models it offers. **Look again** has Papote look for its providers again. A Papote that lists no OpenAI provider is told apart.\n- **Service status**: every one of OpenAI's services from status.openai.com, and the open incidents.\n\nWith the Dashboard plugin, a **Status** panel shows the same in small: the services that are not operational and the provider's state.\n\nIt reads status.openai.com, and nothing else on the network. It reads no file, runs no program and holds no key. To set a key, open Settings › Providers & models.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/openai.wasm"
+  },
+  "permissions": [
+    "network:https://status.openai.com"
+  ],
+  "settings": {
+    "statusRefreshMinutes": {
+      "type": "integer",
+      "title": "Refresh (minutes)",
+      "description": "How often the tab and the panel read OpenAI's status and the provider's state again.",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 5
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "openai",
+        "title": "OpenAI",
+        "icon": "hexagon",
+        "view": "dist/views/openai.js"
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "status",
+        "title": "Status",
+        "icon": "hexagon",
+        "description": "OpenAI's service status and the state of Papote's OpenAI provider.",
+        "view": "dist/views/panel.js",
+        "width": 2,
+        "height": "fit"
+      }
+    ]
+  }
+}

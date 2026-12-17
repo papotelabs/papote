@@ -28,6 +28,9 @@ pub struct Args {
     pub model: Option<String>,
     /// The Anthropic API's address, where the API key goes: only debug builds take another.
     pub anthropic_base_url: String,
+    /// The OpenAI API's address (`/v1` included), where `OPENAI_API_KEY` goes: only debug
+    /// builds take another.
+    pub openai_base_url: String,
     /// Exit when standard input closes: the parent (the Tauri app) is gone.
     pub exit_on_stdin_close: bool,
     /// Folders holding plugin folders (`<dir>/<plugin>/plugin.json`). Empty: a debug build
@@ -47,28 +50,33 @@ pub struct Args {
 /// Usage text for `--help` and errors.
 pub const USAGE: &str =
     "usage: papote-server --data-dir <dir> [--port <n>] [--allow-origin <origin>]... \
-[--provider anthropic|claude-code|demo] [--provider-reason <text>] \
-[--claude-path <path>] [--model <id>] [--anthropic-base-url <url>] [--exit-on-stdin-close] \
-[--plugins-dir <dir>]... [--catalogue-url <url>] [--catalogue-root <file>] [--dev-loop]
+[--provider anthropic|claude-code|openai|demo] [--provider-reason <text>] \
+[--claude-path <path>] [--model <id>] [--anthropic-base-url <url>] [--openai-base-url <url>] \
+[--exit-on-stdin-close] [--plugins-dir <dir>]... [--catalogue-url <url>] [--catalogue-root <file>] \
+[--dev-loop]
 --plugins-dir defaults to the repository's plugins/ in debug builds.
---allow-origin, --catalogue-url, --catalogue-root, --anthropic-base-url and --dev-loop are accepted
-by debug builds only: the second and third replace the Papote catalogue's address and root.json,
-which the build gives; the fourth is where ANTHROPIC_API_KEY is sent; --dev-loop says Papote runs in its dev loop, which rebuilds and relaunches it, so
-agents may ask the person for a restart (papote.request_restart).
+--allow-origin, --catalogue-url, --catalogue-root, --anthropic-base-url, --openai-base-url and
+--dev-loop are accepted by debug builds only: the second and third replace the Papote
+catalogue's address and root.json, which the build gives; the fourth is where ANTHROPIC_API_KEY
+is sent, the fifth where OPENAI_API_KEY is sent (with /v1); --dev-loop says Papote runs in its
+dev loop, which rebuilds and relaunches it, so agents may ask the person for a restart
+(papote.request_restart).
 The per-launch token is read from the first line of standard input.
 --provider forces the default provider; without it the server chooses, at start and on each
 Detect (Settings > Providers & models): PAPOTE_PROVIDER, else the saved default if it is
-available, else ANTHROPIC_API_KEY, else a usable claude, else the demo. Anthropic is offered
-too when ANTHROPIC_API_KEY is set, Claude Code when claude is usable (--claude-path names the
-one to check), and a debug build offers the demo provider too.
-Environment: ANTHROPIC_API_KEY (provider anthropic), PAPOTE_MODEL (default model),
-PAPOTE_PROVIDER, PAPOTE_CLAUDE_PATH.";
+available, else ANTHROPIC_API_KEY, else a usable claude, else OPENAI_API_KEY, else the demo.
+Anthropic is offered too when ANTHROPIC_API_KEY is set, Claude Code when claude is usable
+(--claude-path names the one to check), OpenAI when OPENAI_API_KEY is set, and a debug build
+offers the demo provider too.
+Environment: ANTHROPIC_API_KEY (provider anthropic), OPENAI_API_KEY (provider openai),
+PAPOTE_MODEL (default model), PAPOTE_PROVIDER, PAPOTE_CLAUDE_PATH.";
 
 /// The model of new conversations on `provider` when none is named.
 pub fn default_model(provider: Picked) -> &'static str {
     match provider {
         Picked::Anthropic => "claude-sonnet-5-5",
         Picked::ClaudeCode => papote_provider_claude_code::DEFAULT_MODEL,
+        Picked::OpenAi => papote_provider_openai_compat::openai::DEFAULT_MODEL,
         Picked::Demo => crate::demo::DEMO_MODEL,
     }
 }
@@ -96,6 +104,7 @@ pub fn parse(
         claude_path: None,
         model: None,
         anthropic_base_url: papote_provider_anthropic::DEFAULT_BASE_URL.into(),
+        openai_base_url: papote_provider_openai_compat::openai::DEFAULT_BASE_URL.into(),
         exit_on_stdin_close: false,
         plugin_dirs: Vec::new(),
         catalogue_url: None,
@@ -138,7 +147,13 @@ pub fn parse(
             "--dev-loop" if cfg!(debug_assertions) => out.dev_loop = true,
             // Where the API key is sent: a release build sends it only to Anthropic.
             "--anthropic-base-url" if cfg!(debug_assertions) => out.anthropic_base_url = value()?,
-            "--catalogue-url" | "--catalogue-root" | "--dev-loop" | "--anthropic-base-url" => {
+            // A release build sends OPENAI_API_KEY only to OpenAI.
+            "--openai-base-url" if cfg!(debug_assertions) => out.openai_base_url = value()?,
+            "--catalogue-url"
+            | "--catalogue-root"
+            | "--dev-loop"
+            | "--anthropic-base-url"
+            | "--openai-base-url" => {
                 return Err(format!("{flag} is accepted only by debug builds"));
             }
             other => return Err(format!("unknown argument {other:?}")),
@@ -174,6 +189,7 @@ mod tests {
             "--catalogue-url",
             "--catalogue-root",
             "--anthropic-base-url",
+            "--openai-base-url",
         ] {
             let err = parse(args(&["--data-dir", "d", flag, "x"]), None);
             assert!(err.unwrap_err().contains("debug builds"), "{flag}");
@@ -198,6 +214,23 @@ mod tests {
             None,
         );
         assert_eq!(b.unwrap().anthropic_base_url, "http://127.0.0.1:9");
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn debug_builds_take_another_openai_address() {
+        let a = parse(args(&["--data-dir", "d"]), None).unwrap();
+        assert_eq!(a.openai_base_url, "https://api.openai.com/v1");
+        let b = parse(
+            args(&[
+                "--data-dir",
+                "d",
+                "--openai-base-url",
+                "http://127.0.0.1:9/v1",
+            ]),
+            None,
+        );
+        assert_eq!(b.unwrap().openai_base_url, "http://127.0.0.1:9/v1");
     }
 
     #[test]
@@ -237,6 +270,9 @@ mod tests {
         assert_eq!(a.provider, None);
         assert_eq!(a.model_for(Picked::Anthropic), "claude-sonnet-5-5");
         assert_eq!(a.model_for(Picked::ClaudeCode), "default");
+        assert_eq!(a.model_for(Picked::OpenAi), "gpt-5.1");
+        let openai = parse(args(&["--data-dir", "d", "--provider", "openai"]), None).unwrap();
+        assert_eq!(openai.provider, Some(Picked::OpenAi));
 
         let b = parse(
             args(&[
@@ -306,6 +342,6 @@ mod tests {
         assert!(parse(args(&["--data-dir"]), None).is_err());
         assert!(parse(args(&["--data-dir", "d", "--token", "x"]), None).is_err());
         assert!(parse(args(&["--data-dir", "d", "--port", "x"]), None).is_err());
-        assert!(parse(args(&["--data-dir", "d", "--provider", "openai"]), None).is_err());
+        assert!(parse(args(&["--data-dir", "d", "--provider", "mistral"]), None).is_err());
     }
 }

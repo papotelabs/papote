@@ -28,3 +28,8 @@ export type { ClaudeStatus } from "../../../bindings/ClaudeStatus.js";
 export type { ClaudeCli } from "../../../bindings/ClaudeCli.js";
 export type { PlanUsage } from "../../../bindings/PlanUsage.js";
 export type { PlanWindow } from "../../../bindings/PlanWindow.js";
+// The answer of the core request `providers.status` (WIT `papote:plugin/providers`.`status`), for
+// a provider's plugin that passes its row on to its views: never the key, only where it comes from.
+export type { ProvidersStatusAnswer } from "../../../bindings/ProvidersStatusAnswer.js";
+export type { ProviderStatus } from "../../../bindings/ProviderStatus.js";
+export type { ProviderKeyStatus } from "../../../bindings/ProviderKeyStatus.js";

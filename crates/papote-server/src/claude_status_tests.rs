@@ -111,7 +111,8 @@ async fn source_with(
     )
     .await
     .unwrap();
-    let source = ServerClaudeStatus::with_reader(store, Arc::new(admin), reader.clone());
+    let detect = Arc::new(PluginDetect::new(Arc::new(admin)));
+    let source = ServerClaudeStatus::with_reader(store, detect, reader.clone());
     (source, detector, reader)
 }
 
