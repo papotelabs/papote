@@ -93,7 +93,8 @@ impl Engine {
     /// rather than prepare a conversation on a level the caller does not name.
     async fn callers_level(&self, run: &Run) -> Result<ApprovalMode, EngineError> {
         let level = run.choice.approval_mode.clone();
-        match self.ensure_level(&level).await {
+        let scope = crate::approval_levels::LevelScope::of(run.conv.workspace.as_ref());
+        match self.ensure_level(&scope, &level).await {
             Ok(()) => Ok(level),
             Err(EngineError::NotFound { .. }) => Err(EngineError::Invalid(format!(
                 "this conversation's approval level `{level}` no longer exists, and a new \

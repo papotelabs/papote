@@ -6,6 +6,18 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-17
+
+### Changed
+
+- When ending a conversation's worktree fails, the message names the file a program holds open (a terminal, a dev server) rather than always blaming "a program".
+- Rebuilt for Papote 0.1.15.
+
+### Fixed
+
+- Ending a worktree on Windows after `pnpm install` no longer fails with "Directory not empty" and leaves its folder behind. Pressing the action again now deletes a folder Git no longer lists rather than skipping it.
+- Ending a worktree never deletes files outside it: the links inside it (pnpm's junctions) are removed as links before Git deletes the folder, since Git for Windows walks a junction as a folder and deletes what it points to.
+
 ## [0.4.1] - 2026-12-16
 
 ### Changed

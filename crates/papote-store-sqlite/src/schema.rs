@@ -248,11 +248,12 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          workspace TEXT PRIMARY KEY,
          body TEXT NOT NULL
      ) WITHOUT ROWID;",
-    // 22: the person's approval levels (Settings › Agents › Approval levels): the built-in
+    // 22: the person's approval levels (Settings › Agents & models › Approval levels): the built-in
     // levels they edited and the ones they made, the `ApprovalLevel` JSON as `body`, `position`
     // the order made. The same in every workspace, so no workspace column; never in a workspace
-    // folder. And what each workspace changes in a level (`LevelOverride`), per workspace and
-    // level, removed with the workspace and with the level. No row: Papote's levels as shipped.
+    // folder. Since 30, the template new workspaces are given. And what each workspace changes
+    // in a level (`LevelOverride`), per workspace and level, folded into each workspace's own
+    // levels and dropped by 30. No row: Papote's levels as shipped.
     "CREATE TABLE approval_levels (
          id TEXT PRIMARY KEY,
          position INTEGER NOT NULL,
@@ -390,7 +391,43 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          ok INTEGER,
          error TEXT
      );",
+    // 30: approval levels per workspace (spec: Approval levels per workspace). A workspace
+    // owns its whole set of levels, `workspace_levels` (the `ApprovalLevel` JSON as `body`,
+    // `position` the order made), and its Always deny list, `workspace_always_deny` (one item
+    // per row, `position` its order); both go with the workspace. `approval_levels` stays as
+    // the template new workspaces are given, with `template_always_deny`. Each workspace then
+    // gets its levels, the shared ones with its overrides applied, and its core grant's Blocked
+    // items as its Always deny list ([`crate::levels_migration::per_workspace`], run in this
+    // step's transaction after the script), and `level_overrides` is dropped.
+    "CREATE TABLE workspace_levels (
+         workspace TEXT NOT NULL,
+         id TEXT NOT NULL,
+         position INTEGER NOT NULL,
+         body TEXT NOT NULL,
+         PRIMARY KEY (workspace, id)
+     ) WITHOUT ROWID;
+     CREATE TABLE workspace_always_deny (
+         workspace TEXT NOT NULL,
+         position INTEGER NOT NULL,
+         item TEXT NOT NULL,
+         PRIMARY KEY (workspace, position)
+     ) WITHOUT ROWID;
+     CREATE TABLE template_always_deny (
+         position INTEGER PRIMARY KEY,
+         item TEXT NOT NULL
+     );",
+    // 31: Papote keeps no grant of its own (spec: Approval levels per workspace, part 2): the
+    // conversation's level and the workspace's Always deny list answer every program and host
+    // of `papote.run_trimmed`. Step 30 already moved each grant's Blocked items to Always deny,
+    // and its Granted programs and hosts never decided anything a level did not: the table goes.
+    "DROP TABLE core_grants;",
 ];
+
+/// What a step does that its script cannot: run right after it, in its transaction.
+type CodeStep = fn(&Connection) -> rusqlite::Result<()>;
+
+/// The steps that run code after their script, by the version they bring the database to.
+const CODE_STEPS: &[(usize, CodeStep)] = &[(30, crate::levels_migration::per_workspace)];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].
 pub(crate) const LATEST: usize = MIGRATIONS.len();
@@ -421,8 +458,9 @@ pub fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
 }
 
 /// Runs `scripts[from..]`, each in its own transaction with the version it brings the
-/// database to, so a failed step leaves the database at the last step that succeeded.
-/// `scripts` is [`MIGRATIONS`] except in tests, which add a step that fails.
+/// database to, and the code of that version ([`CODE_STEPS`]) after its script, so a failed
+/// step leaves the database at the last step that succeeded. `scripts` is [`MIGRATIONS`]
+/// except in tests, which add a step that fails.
 pub(crate) fn run_steps(
     conn: &mut Connection,
     scripts: &[&str],
@@ -431,6 +469,9 @@ pub(crate) fn run_steps(
     for (i, script) in scripts.iter().enumerate().skip(from) {
         let tx = conn.transaction()?;
         tx.execute_batch(script)?;
+        for (_, code) in CODE_STEPS.iter().filter(|(v, _)| *v == i + 1) {
+            code(&tx)?;
+        }
         tx.pragma_update(None, "user_version", (i + 1) as i64)?;
         tx.commit()?;
     }

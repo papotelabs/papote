@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // A plugin's confirmation card with `choices` (ui/cards/ConfirmChoices.tsx): one button per choice
 // and Cancel…; a choice naming an end action of the conversation's folder filler opens the end
-// dialog on the card, any other answers it with its `pick`; the settled card shows the pick.
+// dialog on the card, any other answers it with its `pick`; the settled card shows the pick. The
+// gate's card of a command draws its three choices (Allow once, Always allow, Never) the same way.
 
 import type { Card } from "@bindings/Card";
 import { createComponent } from "solid-js";
@@ -129,5 +130,58 @@ describe("a card with choices", () => {
     const host = mount(choiceCard({ status: "answered", outcome: { decision: "declined", reason: "cancelled" } }));
     expect(host.textContent).toContain("You declined");
     expect(host.textContent).toContain("cancelled");
+  });
+});
+
+/** The gate's card of a command (`papote.run_trimmed`), with its three answers. */
+function gateCard(over: Record<string, unknown> = {}): Card {
+  return choiceCard({
+    fallback: "Run cargo test",
+    data: {
+      source: "gate", action: "Run cargo test", details: "", why: "changes-workspace", tool: "papote.run_trimmed", target: "program:cargo",
+      choices: [
+        { id: "allow-once", title: "Allow once" },
+        { id: "always-allow", title: "Always allow" },
+        { id: "never", title: "Never", danger: true },
+      ],
+    },
+    ...over,
+  });
+}
+
+describe("the gate's card of a command", () => {
+  it("draws Allow once (primary), Always allow and Never (danger) in place of Confirm, with Cancel…, and names the item", () => {
+    const host = mount(gateCard());
+    expect([...host.querySelectorAll('[data-action="choice"]')].map((b) => b.textContent)).toEqual(["Allow once", "Always allow", "Never"]);
+    expect(choice(host, "allow-once")?.getAttribute("data-tone")).toBe("primary");
+    expect(choice(host, "never")?.getAttribute("data-tone")).toBe("danger");
+    expect(host.querySelector('[data-action="confirm"]')).toBeNull();
+    expect(host.querySelector('[data-action="decline-open"]')?.textContent).toBe("Cancel…");
+    expect(host.querySelector("[data-gate-target]")?.textContent).toBe("program:cargo");
+    expect(host.querySelector("[data-gate-choices]")?.textContent).toContain("Always deny");
+  });
+
+  it("answers each choice with confirm and its pick, at once", async () => {
+    for (const id of ["allow-once", "always-allow", "never"]) {
+      const host = mount(gateCard());
+      choice(host, id)?.click();
+      await flush();
+      expect(fakes.answerCard).toHaveBeenLastCalledWith("k1", { kind: "confirmation", choice: "confirm", pick: id });
+      expect(endRequest()).toBeNull();
+      dispose?.();
+      dispose = undefined;
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("keeps Confirm on a gate card without choices", () => {
+    const host = mount(gateCard({ data: { source: "gate", action: "Run cargo test", details: "", why: "changes-workspace", tool: "papote.run_trimmed" } }));
+    expect(host.querySelector('[data-action="confirm"]')).not.toBeNull();
+    expect(host.querySelector('[data-action="choice"]')).toBeNull();
+  });
+
+  it("settles to the choice picked", () => {
+    const host = mount(gateCard({ status: "answered", outcome: { decision: "confirmed", reason: null, pick: "never" } }));
+    expect(host.querySelector("[data-pick]")?.textContent).toBe("✓ Never: Run cargo test");
   });
 });

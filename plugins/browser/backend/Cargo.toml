@@ -6,7 +6,7 @@
 # `browser` import. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-browser"
-version = "0.1.12"
+version = "0.1.13"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"

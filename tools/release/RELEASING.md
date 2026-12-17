@@ -1,0 +1,158 @@
+# Releasing Papote
+
+The whole release, from `main` to an installed Papote updating itself. Each command's details are
+in [README.md](README.md); this page is the order and the pitfalls. The example is 0.1.13: put the
+version you release in place of it.
+
+| Step | Who | Command | Goes public |
+|---|---|---|---|
+| 0. Prepare | an agent, then you | `node tools/release/prepare.mjs 0.1.13` | the two commits, once pushed |
+| 1. Release | you, in Git Bash | `tools/release/release.sh` | see step 2 below |
+| 2. Check | you | an installed previous version updates itself (from 0.1.14 on: see 4) | |
+
+## 0. Prepare (an agent can do all of it)
+
+Ask an agent, in a Papote conversation:
+
+> Prepare Papote 0.1.13 for release. First run `git status`: if anything is uncommitted, stop and
+> tell me what and where (by folder), without stashing, discarding or committing it. Otherwise run
+> `node tools/release/prepare.mjs 0.1.13 --dry-run`, then
+> `node tools/release/prepare.mjs 0.1.13`. Write the CHANGELOG.md entries of `## [0.1.13]` (Keep a
+> Changelog, user-facing) from the commits since the last release's build commit, and real entries
+> for each plugin it lists as changed (its CHANGELOG.md section, and its `releaseNotes` in
+> plugin.json). Write the release notes, a shorter user-facing version of that section, to
+> `%LOCALAPPDATA%\papote-release\notes-0.1.13.md` (look at notes-0.1.12.md there). Then run
+> `node tools/release/prepare.mjs commit` and `git push origin main`.
+
+What `prepare.mjs 0.1.13` does (it refuses a dirty checkout or a version not above Cargo.toml's):
+
+- `[workspace.package] version` in Cargo.toml, and Cargo.lock (`cargo update -w --offline`).
+- Each of the 16 plugins of `tools/release-plugins/plugins.json` raised by a patch version in
+  plugin.json, package.json and backend/Cargo.toml. A `releaseNotes` that says "Rebuilt for Papote
+  0.1.12." becomes "… 0.1.13."; other notes are left for a person to write.
+- `cargo update -w --offline` in every folder under `plugins/` with a Cargo.lock: the backends,
+  `plugins/shared/language-server`, the browser and terminal e2e tests, demo and dice-faces.
+- Each CHANGELOG.md's `[Unreleased]` moved under `## [<version>] - <today>`, with "Rebuilt for
+  Papote 0.1.13." in each plugin's Changed, and the list of the 16 rebuilt plugins in Papote's.
+- It then lists what is left to write by hand: Papote's entries when `[Unreleased]` was empty,
+  the plugins whose files changed since the build commit of 0.1.12 (from
+  `installers\build-0.1.12.json`; `--since <commit>` names another), shared plugin code that
+  changed, and the notes file.
+
+`--dry-run` shows all this and writes nothing. `--date YYYY-MM-DD` sets the date. `commit` makes
+"Release 0.1.13" (Cargo.toml, Cargo.lock, CHANGELOG.md), then "Bump plugins for Papote 0.1.13"
+(`plugins/`), in that order: the plugins' lockfiles name papote-plugin-sdk at the workspace
+version. It refuses changes outside those files. `--commit` on the first run commits right away,
+for when the entries were already written under `[Unreleased]`. It never pushes.
+
+Before the release, check that `git push origin main` was done and `git status` is clean.
+
+## 1. The release, one command (Git Bash)
+
+```bash
+tools/release/release.sh
+```
+
+That is all. It checks first, before asking anything: the notes file exists, the checkout is clean,
+HEAD is on `origin/main` (it fetches), the keys' folder has its six files (`C:/projects/keys/release`
+unless `PAPOTE_RELEASE_KEYS` says otherwise), and the clone of papotelabs/releases
+(`C:/projects/papotelabs-releases` unless `PAPOTE_RELEASE_PAGES` says otherwise) is clean and
+reaches GitHub without a question. Then it shows the version, steps and folders and asks to go on.
+
+papotelabs/releases must exist, serve Pages from Actions and hold the secret `TUF_TIMESTAMP_KEY`
+(README.md, The Pages repository): all done on 2026-12-13, so 0.1.13 is the first release to fill it.
+
+It asks two secrets, hidden, each when its step comes: the update key's password (build, at the
+start) and the GitHub token (github, about 30 minutes later). Make the token beforehand:
+github.com › Settings › Developer settings › Fine-grained tokens, resource owner **papotelabs**,
+**only** the repository papotelabs/papote, Repository permissions › **Contents: Read and write**.
+Neither secret is written or printed; each is cleared after its step and never leaves the script.
+
+## 2. What each step does, and what goes public when
+
+| Step | Does | Public after it |
+|---|---|---|
+| `build` | 15 to 30 min: the signed installer and the 16 plugin packages, in `%LOCALAPPDATA%\papote-release\installers` and `plugins\0.1.13`; `installers\build-0.1.13.json` records the commit and sha256s | nothing |
+| `publish` | pulls the Pages clone and takes the workflow's timestamp, then signs the release and the packages into the local TUF repository, with the notes, and writes the feed naming the GitHub asset | nothing |
+| `github` | `github --draft`: a draft with the notes and three assets (installer, `.sig`, `SHA256SUMS`); it waits for you to check it on https://github.com/papotelabs/papote/releases and say yes; then `github` publishes it, which makes the tag `v0.1.13` | the GitHub release and its installer, and the download page https://papotelabs.com/download/ (it takes GitHub's latest). No installed Papote is offered it yet |
+| `pages` | checks the installer downloads from GitHub, copies the repository (installers left out) into the clone of papotelabs/releases, commits "Papote 0.1.13", pushes, waits for the Deploy workflow and reads it back; then `status --remote` | **every installed Papote is offered 0.1.13** (https://papotelabs.github.io/releases) |
+| `verify` | `release.mjs verify`: the Pages feed names 0.1.13, is the local one, and its installer is the GitHub release's asset; GitHub's latest release is v0.1.13, public, with three assets of the build record's sizes and sha256; the installer's GitHub download answers 200 with the full size | |
+
+From then on, the Timestamp workflow of papotelabs/releases re-signs the timestamp daily (README.md,
+The timestamp workflow). Its first run after a release builds its signer from the release's commit
+(about 15 minutes); look at it once in the Actions tab after a release that changed
+`crates/papote-artifacts`.
+
+## 3. When something stops: pitfalls and re-runs
+
+Each step can be run again; the script ends a failed run with the `--from` that resumes it.
+
+```bash
+tools/release/release.sh --from publish   # after a good build (same as --skip-build)
+tools/release/release.sh --from github    # a draft not published yet, or a token refused
+tools/release/release.sh --from pages     # a push refused, or Pages slow to deploy
+tools/release/release.sh --only verify    # GitHub or Pages' cache was slow: read back again
+```
+
+- **Keys path.** Git Bash does not convert paths in environment variables: with
+  `PAPOTE_RELEASE_KEYS=/c/projects/keys/release`, Node read `C:\c\projects\...` and refused (0.1.12).
+  Now release.sh turns `/c/...` into `C:/...` (cygpath), and release.mjs does too (other `/...`
+  paths are refused, with the cygpath command to use). Running release.mjs by hand, set it once per
+  terminal: `export PAPOTE_RELEASE_KEYS=C:/projects/keys/release` (and `PAPOTE_RELEASE_PAGES` if
+  the clone is not `C:/projects/papotelabs-releases`).
+- **Forgot a variable between steps.** release.sh sets both defaults itself; by hand, each command
+  says which one it lacks.
+- **The password prompt** by hand needs `winpty node tools/release/release.mjs build` in Git Bash;
+  release.sh reads it with `read -s` and needs no winpty. A wrong password fails in the first
+  minute (build signs a test file first).
+- **"uncommitted changes or untracked files".** The release is a commit: commit or remove them
+  (an editor's swap file counts). Notes live outside the checkout for that reason. Usually it is
+  another Papote conversation's work in progress (0.1.13's first try met 92 files of one): the
+  refusal counts them by folder. Have that conversation commit and push it (it then ships in the
+  release), or wait for it. Never stash or discard it to release: the conversation may still be
+  writing those files.
+- **"HEAD is not on origin/main".** `git push origin main`. GitHub's tag goes on the commit in the
+  build record, which must be on GitHub.
+- **Build failed.** Nothing is public. Fix it, commit, push, `release.sh` again (it rebuilds).
+- **Publish says a plugin is already published with other bytes.** A plugin was not bumped:
+  prepare.mjs bumps all 16, so this means its version was changed back. Raise it, commit, rebuild.
+- **"no clone of papotelabs/releases", "has no remote origin", ".gitattributes must hold
+  `* -text`".** The Pages repository is not set up: README.md, The Pages repository.
+- **The Pages clone "has uncommitted changes".** Only the scripts write there. Look at
+  `git -C /c/projects/papotelabs-releases status`; if nothing in it is yours, remove it as the
+  message says, then `--from` the step.
+- **"git pull --ff-only failed".** The network, or the clone diverged from GitHub (a commit made
+  by hand): fix the clone (`git -C /c/projects/papotelabs-releases reset --hard origin/main` when
+  nothing local matters), then `--from` the step. Never `--offline` before a release: it could
+  sign below the workflow's timestamp.
+- **"names snapshot version N, not the local snapshot".** The Pages repository has metadata this
+  PC lacks (a release or refresh from another copy of the release folder), or the workflow ran
+  twice between `publish` and `pages`. Do not force anything: compare the two repositories and ask.
+- **"answers HTTP 404: publish the GitHub release first".** The GitHub release is still a draft:
+  `--from github`.
+- **"git push … failed".** The workflow pushed meanwhile, or the credential was refused. The
+  commit was undone and nothing is public: `--from pages`.
+- **"still does not serve the pushed …".** The Deploy workflow failed or Pages is slow: look at
+  https://github.com/papotelabs/releases/actions, re-run Deploy there if it failed, then
+  `--only verify`. The push itself is done; `pages` again pushes nothing.
+- **GitHub: an asset differs.** Never replaced: delete it on the draft's page if the local file is
+  right, then `--from github`. A token refused (401/403): a new token with the scope above.
+- **Stopped at the draft question.** The draft stays; `--from github` reuses it.
+
+## 4. Verify, and the update by hand
+
+`verify` (the last step, or `--only verify`) prints `ok`/`BAD` per check and fails on any `BAD`. By
+hand, the same:
+
+```bash
+curl -s "https://papotelabs.github.io/releases/updater/stable/latest.json?t=$(date +%s)" | head -c 400
+curl -s https://api.github.com/repos/papotelabs/papote/releases/latest | grep -E '"(tag_name|name|size|digest|browser_download_url)"'
+cat "$LOCALAPPDATA/papote-release/installers/build-0.1.13.json"
+```
+
+Left to you, the one check no script makes: **on a machine with the previous version installed,
+Settings › General › Check now** (or wait for its own check): it offers the new one, installs it,
+and Papote restarts on it with its plugins. 0.1.13 is the exception: 0.1.12 and earlier read
+papotelabs.com, which 0.1.13 does not use, so they are never offered it; install 0.1.13 by hand
+on the test machine, and make this check from 0.1.14 on. Also open
+https://papotelabs.com/download/: it offers the new version.

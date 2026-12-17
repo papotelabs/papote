@@ -2,7 +2,7 @@
 import type { LevelEntry } from "./LevelEntry";
 
 /**
- * `settings.levels` result: every level, Papote's four first.
+ * `settings.levels` result: every level of the scope, Papote's four first.
  */
 export type SettingsLevelsResult = { 
 /**
