@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "coverage");
 const tsDirs = [
-  "shell", "packages/plugin", "plugins/browser", "plugins/claude", "plugins/dashboard", "plugins/demo",
+  "shell", "packages/plugin", "plugins/browser", "plugins/claude", "plugins/ollama", "plugins/dashboard", "plugins/demo",
   "plugins/diagrams", "plugins/files", "plugins/gemini", "plugins/git", "plugins/mockups", "plugins/screenshot",
   "plugins/security", "plugins/wiki", "plugins/docker", "plugins/monitor", "plugins/runner", "plugins/terminal",
 ];
