@@ -1,0 +1,290 @@
+// The mechanical part of preparing a release (RELEASING.md, step 0): the version, the 16 bundled
+// plugins' patch bumps, their lockfiles and the changelog headings. Run by the person or an agent:
+// it uses no key and reaches no server. It never pushes, and commits only with --commit.
+//
+//   node tools/release/prepare.mjs <version> [--dry-run] [--commit] [--date YYYY-MM-DD] [--since <commit>]
+//   node tools/release/prepare.mjs commit      the prepared tree as the two release commits
+//
+// <version> must be above the one in Cargo.toml, and the checkout clean. It:
+// 1. sets [workspace.package] version in Cargo.toml, then `cargo update -w --offline` (Cargo.lock);
+// 2. raises each plugin of tools/release-plugins/plugins.json by a patch version, in plugin.json,
+//    package.json and backend/Cargo.toml, and a store note "Rebuilt for Papote <old>." to <version>;
+// 3. runs `cargo update -w --offline` in every folder under plugins/ with a tracked Cargo.lock
+//    (backends, plugins/shared, the e2e tests, demo and dice-faces), which follow papote-plugin-sdk;
+// 4. moves each [Unreleased] (CHANGELOG.md and the plugins') under a dated version heading, adding
+//    "Rebuilt for Papote <version>." (plugins) or the rebuilt plugins' list (CHANGELOG.md) to Changed;
+// 5. lists the plugins whose files changed since the last release's build commit
+//    (installers/build-<current>.json, or --since), whose entries are to be written by hand.
+//
+// `commit` makes "Release <v>" (Cargo.toml, Cargo.lock, CHANGELOG.md) then "Bump plugins for
+// Papote <v>" (plugins/): the plugins' lockfiles name papote-plugin-sdk at the workspace version.
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { checkout, fail, isVersion, option, refuseUnknown, runMain, workspaceVersion } from "../release-common/common.mjs";
+import { findCargo, withFirstOnPath } from "../release-common/which.mjs";
+import { loadList } from "../release-plugins/list.mjs";
+import { bumpPatch, pluginsBullet, rebuiltLine, releaseSection, setCargoVersion, setJsonVersion, setRebuiltNotes } from "./changelog.mjs";
+import { settings } from "./paths.mjs";
+import { compareVersions } from "./status.mjs";
+
+const USAGE = "usage: prepare.mjs <version> [--dry-run] [--commit] [--date YYYY-MM-DD] [--since <commit>] | prepare.mjs commit";
+
+/** What the plugins share, whose change touches every plugin's build. */
+export const SHARED = ["crates/papote-plugin-sdk", "crates/papote-plugin-common", "plugins/shared", "packages"];
+
+/** The commit subjects, in the order they are made. @param {string} v */
+export const subjects = (v) => [`Release ${v}`, `Bump plugins for Papote ${v}`];
+
+/** Runs git in `root`; its stdout, or a refusal. @param {string} root @param {string[]} args */
+export function git(root, args) {
+  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
+  if (r.error || r.status !== 0) fail(`git ${args.join(" ")} failed: ${(r.stderr || String(r.error)).trim()}`);
+  return r.stdout;
+}
+
+/** The changed and untracked files of `root` (git status --porcelain paths). @param {string} root */
+export function dirtyFiles(root) {
+  return git(root, ["status", "--porcelain", "--untracked-files=all"])
+    .split("\n")
+    .filter((l) => l.trim() !== "")
+    .map((l) => l.slice(3).replace(/^"|"$/g, "").split(" -> ").at(-1) ?? "");
+}
+
+/**
+ * The refusal for a dirty checkout: up to five files by name, more as counts by folder. The usual
+ * cause is another conversation's work in progress, to be committed there, never stashed here.
+ * @param {string[]} dirty
+ */
+export function dirtyRefusal(dirty) {
+  let what = dirty.join(", ");
+  if (dirty.length > 5) {
+    /** @type {Map<string, number>} */
+    const areas = new Map();
+    for (const f of dirty) {
+      const area = f.split("/").slice(0, -1).slice(0, 2).join("/") || ".";
+      areas.set(area, (areas.get(area) ?? 0) + 1);
+    }
+    const byCount = [...areas].sort((a, b) => b[1] - a[1]).map(([a, n]) => `${a} ${n}`);
+    what = `${dirty.length} files: ${byCount.join(", ")}`;
+  }
+  return `the checkout has uncommitted changes or untracked files (${what}): commit or remove them first. ` +
+    "If they are another conversation's work, have it committed there (it then ships in this release) or wait for it; never stash or discard work that is not yours";
+}
+
+/** Today in local time, YYYY-MM-DD. */
+export function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** @param {string} root @param {string} rel */
+const read = (root, rel) => fs.readFileSync(path.join(root, rel), "utf8");
+
+/**
+ * The edits of a release, computed without writing: file → new text, the folders whose
+ * Cargo.lock cargo updates, the plugins' old and new versions.
+ * @param {string} root @param {string} version @param {string} date @param {string[]} ids
+ */
+export function plan(root, version, date, ids) {
+  const current = workspaceVersion(path.join(root, "Cargo.toml"));
+  if (!isVersion(version)) fail(`${version} is not x.y.z`);
+  if (compareVersions(version, current) <= 0) fail(`${version} is not above the current version ${current}`);
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  files.set("Cargo.toml", setWorkspaceVersion(read(root, "Cargo.toml"), current, version));
+
+  /** @type {{ id: string, name: string, from: string, version: string, notes: boolean, crate?: string }[]} */
+  const plugins = [];
+  for (const id of ids) {
+    const dir = `plugins/${id}`;
+    const manifest = read(root, `${dir}/plugin.json`);
+    /** @type {{ version?: unknown, name?: unknown }} */
+    const doc = JSON.parse(manifest);
+    const from = typeof doc.version === "string" ? doc.version : fail(`${dir}/plugin.json has no version`);
+    const to = bumpPatch(from);
+    const notes = setRebuiltNotes(setJsonVersion(manifest, from, to, `${dir}/plugin.json`), version);
+    files.set(`${dir}/plugin.json`, notes.text);
+    files.set(`${dir}/package.json`, setJsonVersion(read(root, `${dir}/package.json`), from, to, `${dir}/package.json`));
+    const cargo = `${dir}/backend/Cargo.toml`;
+    const crate = fs.existsSync(path.join(root, cargo)) ? read(root, cargo) : undefined;
+    if (crate !== undefined) files.set(cargo, setCargoVersion(crate, from, to, cargo));
+    const log = `${dir}/CHANGELOG.md`;
+    if (fs.existsSync(path.join(root, log))) files.set(log, releaseSection(read(root, log), to, date, rebuiltLine(version), log).text);
+    plugins.push({ id, name: typeof doc.name === "string" ? doc.name : id, from, version: to, notes: notes.changed, crate: crate && crateName(crate) });
+  }
+  const changelog = releaseSection(read(root, "CHANGELOG.md"), version, date, pluginsBullet(version, plugins), "CHANGELOG.md");
+  files.set("CHANGELOG.md", changelog.text);
+  const lockDirs = git(root, ["ls-files", "--", ":(glob)plugins/**/Cargo.lock"])
+    .split("\n")
+    .filter((f) => f.trim() !== "")
+    .map((f) => path.posix.dirname(f))
+    .sort();
+  return { current, version, date, files, plugins, lockDirs, changelogHadEntries: changelog.hadEntries };
+}
+
+/** A Cargo.toml's [package] name. @param {string} text */
+function crateName(text) {
+  const section = text.split(/^\[package\]\s*$/m)[1]?.split(/^\[/m)[0] ?? "";
+  return section.match(/^name\s*=\s*"([^"]+)"/m)?.[1];
+}
+
+/** Cargo.toml's [workspace.package] version set. @param {string} text @param {string} from @param {string} to */
+function setWorkspaceVersion(text, from, to) {
+  const out = text.replace(/(^\[workspace\.package\]\s*$[\s\S]*?^version\s*=\s*")([^"]+)(")/m, (all, a, v, b) => (v === from ? `${a}${to}${b}` : all));
+  if (out === text) fail(`Cargo.toml: no [workspace.package] version "${from}"`);
+  return out;
+}
+
+/**
+ * The plugins whose files changed since `since` (the last release's build commit), and the shared
+ * code that changed (which every plugin's build takes in).
+ * @param {string} root @param {string} since @param {string[]} ids
+ */
+export function changedSince(root, since, ids) {
+  const names = git(root, ["diff", "--name-only", `${since}..HEAD`]).split("\n").filter((f) => f.trim() !== "");
+  const under = (/** @type {string} */ dir) => names.filter((f) => f.startsWith(`${dir}/`));
+  return {
+    plugins: ids.map((id) => ({ id, files: under(`plugins/${id}`) })).filter((p) => p.files.length > 0),
+    shared: SHARED.flatMap(under),
+  };
+}
+
+/** The last release's build commit, from its build record, or undefined. @param {string} installersDir @param {string} current */
+export function lastBuildCommit(installersDir, current) {
+  const file = path.join(installersDir, `build-${current}.json`);
+  if (!fs.existsSync(file)) return undefined;
+  /** @type {{ commit?: unknown }} */
+  const record = JSON.parse(fs.readFileSync(file, "utf8"));
+  return typeof record.commit === "string" && /^[0-9a-f]{40}$/.test(record.commit) ? record.commit : undefined;
+}
+
+/** The refusal when cargo is nowhere [`findCargo`] looks. */
+export const NO_CARGO = "cargo is not on PATH, nor in $CARGO_HOME/bin or ~/.cargo/bin: install Rust with rustup, or add cargo's folder to PATH";
+
+/** cargo's absolute path, on PATH or in rustup's folder ([`findCargo`]); fails when neither has it. */
+export function cargoPath() {
+  return findCargo() ?? fail(NO_CARGO);
+}
+
+/**
+ * `cargo update -w --offline` in `dir`, with the toolchain rust-toolchain.toml pins. A cargo found
+ * off PATH has its folder put first on the child's PATH, so rustup's proxies find their own.
+ * @param {string} dir
+ */
+export function cargoUpdate(dir) {
+  const cargo = cargoPath();
+  const env = withFirstOnPath(process.env, path.dirname(cargo));
+  delete env.RUSTUP_TOOLCHAIN;
+  const r = spawnSync(cargo, ["update", "-w", "--offline"], { cwd: dir, env, stdio: "inherit" });
+  if (r.error || r.status !== 0) fail(`cargo update -w --offline failed in ${dir}`);
+}
+
+/**
+ * Checks that `lock` names `pkg` at `version` (a path package: no source line).
+ * @param {string} lock The file's text. @param {string} pkg @param {string} version @param {string} file
+ */
+export function checkLock(lock, pkg, version, file) {
+  const re = new RegExp(`^name = "${pkg}"\\r?\\nversion = "${version.replace(/\./g, "\\.")}"`, "m");
+  if (!re.test(lock)) fail(`${file} does not name ${pkg} ${version} after cargo update`);
+}
+
+/**
+ * Prepares the release in `root`: refuses a dirty tree, writes the plan (unless dryRun), runs
+ * cargo, and returns what is left to do by hand.
+ * @param {{ root: string, version: string, date: string, ids: string[], since?: string, dryRun?: boolean, cargo?: (dir: string) => void, log?: (line: string) => void }} o
+ */
+export function prepare({ root, version, date, ids, since, dryRun = false, cargo = cargoUpdate, log = console.log }) {
+  const dirty = dirtyFiles(root);
+  if (dirty.length > 0) fail(dirtyRefusal(dirty));
+  const p = plan(root, version, date, ids);
+  log(`Papote ${p.current} -> ${version} (${date})${dryRun ? ", dry run: nothing is written" : ""}`);
+  for (const pl of p.plugins) log(`  ${pl.id.padEnd(11)} ${pl.from} -> ${pl.version}${pl.notes ? `  (releaseNotes: ${rebuiltLine(version)})` : ""}`);
+  log(`Files: ${[...p.files.keys()].join(", ")}`);
+  log(`cargo update -w --offline in: ., ${p.lockDirs.join(", ")}`);
+  // The real cargo is looked for before anything is written: a tree half prepared is worse.
+  if (cargo === cargoUpdate) {
+    if (!dryRun) cargoPath();
+    else log(`cargo: ${findCargo() ?? `none found (${NO_CARGO})`}`);
+  }
+  if (dryRun) log(`\nCHANGELOG.md's new section:\n\n${sectionOf(p.files.get("CHANGELOG.md") ?? "", version)}`);
+  else {
+    for (const [rel, text] of p.files) fs.writeFileSync(path.join(root, rel), text);
+    cargo(root);
+    checkLock(read(root, "Cargo.lock"), "papote-plugin-sdk", version, "Cargo.lock");
+    for (const dir of p.lockDirs) cargo(path.join(root, dir));
+    for (const pl of p.plugins) {
+      const lock = `plugins/${pl.id}/backend/Cargo.lock`;
+      if (pl.crate && fs.existsSync(path.join(root, lock))) checkLock(read(root, lock), pl.crate, pl.version, lock);
+    }
+  }
+  const changed = since ? changedSince(root, since, ids) : undefined;
+  const short = (since ?? "").slice(0, 8);
+  log("");
+  log("Left to write by hand:");
+  log(`  - CHANGELOG.md, ## [${version}]: ${p.changelogHadEntries ? "check the entries moved from [Unreleased]" : "[Unreleased] was empty: write the user-facing entries (Added / Changed / Fixed)"}`);
+  if (!changed) log("  - no build record of the last release (and no --since): check each plugin's changes by hand");
+  else {
+    if (changed.shared.length > 0) log(`  - shared plugin code changed since ${short} (${changed.shared.length} files under ${SHARED.join(", ")}): say so in the plugins it affects`);
+    if (changed.plugins.length === 0) log(`  - no plugin's own files changed since ${short}: "Rebuilt for Papote ${version}." is enough`);
+    for (const c of changed.plugins) {
+      const v = p.plugins.find((x) => x.id === c.id)?.version;
+      log(`  - plugins/${c.id}/CHANGELOG.md, ## [${v}]: real entries (${c.files.length} files changed, \`git diff ${short} -- plugins/${c.id}\`), and its plugin.json releaseNotes`);
+    }
+  }
+  log(`  - the release notes: ${path.join(settings([], process.env).root, `notes-${version}.md`)} (a short, user-facing CHANGELOG section)`);
+  if (!dryRun) log("Then: node tools/release/prepare.mjs commit, and git push origin main.");
+  return { ...p, changed };
+}
+
+/** The `## [<version>]` section of a changelog's text. @param {string} text @param {string} version */
+function sectionOf(text, version) {
+  const lf = text.replace(/\r\n/g, "\n");
+  const start = lf.indexOf(`## [${version}]`);
+  const next = lf.indexOf("\n## [", start + 1);
+  return lf.slice(start, next === -1 ? undefined : next).trim();
+}
+
+/**
+ * The prepared tree as two commits: "Release <v>" (Cargo.toml, Cargo.lock, CHANGELOG.md), then
+ * "Bump plugins for Papote <v>" (plugins/). Refuses a change anywhere else.
+ * @param {string} root
+ */
+export function commit(root) {
+  const version = workspaceVersion(path.join(root, "Cargo.toml"));
+  const top = ["Cargo.toml", "Cargo.lock", "CHANGELOG.md"];
+  const dirty = dirtyFiles(root);
+  const other = dirty.filter((f) => !top.includes(f) && !f.startsWith("plugins/"));
+  if (other.length > 0) fail(`changes outside the release's files: ${other.join(", ")}. Commit them apart first`);
+  if (!dirty.includes("Cargo.toml") || !dirty.some((f) => f.startsWith("plugins/"))) fail("nothing prepared: run prepare.mjs <version> first");
+  if (git(root, ["diff", "--cached", "--name-only"]).trim() !== "") fail("something is staged already: unstage it first (git restore --staged .)");
+  const [release, bump] = subjects(version);
+  git(root, ["add", "--", ...top.filter((f) => dirty.includes(f))]);
+  git(root, ["commit", "-q", "-m", release]);
+  git(root, ["add", "-A", "--", "plugins"]);
+  git(root, ["commit", "-q", "-m", bump]);
+  console.log(`Committed "${release}" and "${bump}". Next: git push origin main`);
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  if (args[0] === "commit") {
+    refuseUnknown(args.slice(1), {});
+    return commit(checkout);
+  }
+  const [version, ...rest] = args;
+  if (!version || version.startsWith("--")) fail(USAGE);
+  refuseUnknown(rest, { options: ["date", "since"], flags: ["dry-run", "commit"] });
+  const date = option(rest, "date") ?? today();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`--date ${date} is not YYYY-MM-DD`);
+  const dryRun = rest.includes("--dry-run");
+  if (dryRun && rest.includes("--commit")) fail("--dry-run and --commit do not go together");
+  const current = workspaceVersion();
+  const since = option(rest, "since") ?? lastBuildCommit(settings([], process.env).installersDir, current);
+  prepare({ root: checkout, version, date, ids: loadList(), since, dryRun });
+  if (rest.includes("--commit")) commit(checkout);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await runMain("prepare.mjs", main);

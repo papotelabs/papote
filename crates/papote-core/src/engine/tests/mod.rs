@@ -51,6 +51,7 @@ mod learn_sources;
 mod lending;
 mod lent_slots_tool;
 mod levels;
+mod levels_scope;
 mod lifecycle;
 mod link_mcp;
 mod links;
@@ -73,6 +74,7 @@ mod plugin_confirm;
 mod plugin_gate;
 mod plugin_tags;
 mod plugins;
+mod prepared_review;
 mod presets;
 mod propose;
 mod propose_experimental;
@@ -107,6 +109,7 @@ mod settings_tool;
 mod shutdown;
 mod stop;
 mod streaming;
+mod tag_other;
 mod terminal_gate;
 mod timing;
 mod tool_calls_hostile;
@@ -152,6 +155,18 @@ pub(super) struct World {
     pub plugins: Arc<FakePlugins>,
     pub slug: WorkspaceSlug,
     pub conv: ConversationId,
+}
+
+impl World {
+    /// The levels' scope of the world's workspace: what its conversations run on.
+    pub fn scope(&self) -> crate::approval_levels::LevelScope {
+        crate::approval_levels::LevelScope::Workspace(self.slug.clone())
+    }
+}
+
+/// The levels' scope of the workspace `dev`, which most worlds seed.
+pub(super) fn dev_scope() -> crate::approval_levels::LevelScope {
+    crate::approval_levels::LevelScope::Workspace(WorkspaceSlug::parse("dev").unwrap())
 }
 
 pub(super) fn config() -> EngineConfig {

@@ -100,6 +100,20 @@ pub trait Host {
     fn put(&self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("this host cannot write files".to_owned())
     }
+    /// Deletes a folder and everything in it without following a link ([`crate::sweep`]), by
+    /// its name in the component. A host that cannot write keeps this.
+    fn remove_tree(&self, path: &str) -> Result<(), crate::sweep::Stuck> {
+        Err(crate::sweep::Stuck::Failed(String::new(), format!("this host cannot remove {path}")))
+    }
+    /// The links inside a folder, never followed ([`crate::sweep::links`]), by its name in the
+    /// component. A host that cannot read folders keeps this.
+    fn links(&self, path: &str) -> Result<Vec<String>, crate::sweep::Stuck> {
+        Err(crate::sweep::Stuck::Failed(String::new(), format!("this host cannot list {path}")))
+    }
+    /// Removes the links `names` inside a folder as links ([`crate::sweep::remove_links`]).
+    fn remove_links(&self, path: &str, _names: &[String]) -> Result<(), crate::sweep::Stuck> {
+        Err(crate::sweep::Stuck::Failed(String::new(), format!("this host cannot remove links in {path}")))
+    }
     /// Sends `request` and reads the whole answer; Err says why in words when there is none (the
     /// runner's refusal as it wrote it, a timeout, a name that did not resolve). A host with no
     /// network keeps this.

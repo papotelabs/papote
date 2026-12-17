@@ -93,8 +93,8 @@ describe("Settings' search box", () => {
     // A category's name: every page of it, closed or not.
     type(box, "security");
     expect(groups(nav)).toEqual(["security"]);
-    expect(pagesFound(nav)).toEqual(["security/approval-levels", "security/risk-sizes", "security/permissions", "security/secrets"]);
-    expect(status(nav)?.textContent).toBe("4 pages match");
+    expect(pagesFound(nav)).toEqual(["security/secrets"]);
+    expect(status(nav)?.textContent).toBe("1 page matches");
   });
 
   it("names the card a page was found by, and leads to it", () => {
@@ -172,8 +172,8 @@ describe("Settings' search box", () => {
   it("opens the page clicked, and empties", () => {
     const { nav, box } = mount();
     type(box, "security");
-    hits(nav)[2]?.click();
-    expect(here()).toBe("/settings/security/permissions?ws=dev");
+    hits(nav)[0]?.click();
+    expect(here()).toBe("/settings/security/secrets?ws=dev");
     expect(box.value).toBe("");
     expect(hits(nav)).toEqual([]);
   });
@@ -206,7 +206,9 @@ describe("Settings' search box", () => {
     const { nav, box } = mount();
     type(box, "security");
     const click = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
-    hits(nav)[2]?.dispatchEvent(click);
+    const hit = hits(nav)[0];
+    expect(hit).toBeDefined();
+    expect(hit?.dispatchEvent(click)).toBe(true);
     expect(here()).toBe("/");
     expect(box.value).toBe("security");
     expect(ring).not.toHaveBeenCalled();
@@ -214,7 +216,7 @@ describe("Settings' search box", () => {
 
   it("moves through the pages found with the arrows, and back to the box", () => {
     const { nav, box } = mount();
-    type(box, "security");
+    type(box, "agents");
     box.focus();
     key(box, "ArrowDown");
     expect(document.activeElement).toBe(hits(nav)[0]);

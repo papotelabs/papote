@@ -15,7 +15,7 @@ import type { SourceView } from "@bindings/SourceView";
 import { createStore, reconcile } from "solid-js/store";
 import { sourceRefusalOf } from "../api/sourcesWire";
 import { connection, messageOf } from "./client";
-import { onFlagsChanged, remoteOn } from "./experimental";
+import { onFlagsChanged, pluginUpdatesOn, remoteOn } from "./experimental";
 import { createListLoad, type ListLoad } from "./pluginListLoad";
 import { sx, sxCount } from "./sourceStrings";
 import { listText } from "./catalog";
@@ -71,7 +71,7 @@ const sourcesList = createListLoad({
   request: () => connection.request("plugin.sources", {}),
   take: (result) => {
     setState("sources", reconcile(visibleSources(result.sources, remoteOn()), { key: "id" }));
-    setState("updates", remoteOn() ? result.updates : null);
+    setState("updates", remoteOn() || pluginUpdatesOn() ? result.updates : null);
   },
   // The server refused the read: no source and no update settings.
   clear: () => { setState({ sources: [], updates: null, busy: {}, errors: {}, removed: null, load: { status: "ready" } }); },
@@ -81,7 +81,7 @@ const sourcesList = createListLoad({
     const offs = [
       connection.onPluginSourcesChanged(reload),
       connection.onReady(reload),
-      onFlagsChanged((_, changed) => { if (changed.includes("remoteMarketplace")) reload(); }),
+      onFlagsChanged((_, changed) => { if (changed.includes("remoteMarketplace") || changed.includes("updates")) reload(); }),
     ];
     return () => { for (const off of offs) off(); };
   },

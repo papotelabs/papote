@@ -340,6 +340,7 @@ fn a_removal_that_failed_after_the_merge_is_finished_by_a_retry() {
     let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(folder.join("server.log")).unwrap();
     let message = refused(&end(&mut p, "merge", json!({ "message": "Add b" })), "remove-failed");
     assert!(message.starts_with("Merged papote/fix into main"), "{message}");
+    assert!(message.contains("a program holds .papote/work/fix/server.log open"), "{message}");
     assert_eq!(sh(&ws, &["log", "-1", "--format=%s"]), "Add b");
     assert_eq!(super::finish_tests::record(&lab)["fix"]["merged"], true);
     drop(held);

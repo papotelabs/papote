@@ -72,6 +72,15 @@ impl Engine {
                 avatar: None,
             };
             if self.ports.store.insert_workspace(&ws).await? {
+                // The template's levels and Always deny list, the workspace's own from now on.
+                // A store that seeds in the insert's transaction (SQLite) has done it already:
+                // this copies nothing then. Not seeded, it reads Papote's four levels.
+                if let Err(e) = self.levels.seed_workspace(&ws.slug).await {
+                    eprintln!(
+                        "papote-core: workspace {}: the template's approval levels could not be copied into it: {e}",
+                        ws.slug
+                    );
+                }
                 self.ports
                     .plugins
                     .set_workspace_folder(&ws.slug, ws.folder.as_ref().map(PathBuf::from));
@@ -184,6 +193,13 @@ impl Engine {
             self.ports.plugins.set_added(slug, added);
         }
         let (defaults, moved) = deleted?;
+        // Its levels and Always deny list go with it (a SQLite store removed them with its
+        // rows already). Left behind, a new workspace of the same slug would find them.
+        if let Err(e) = self.levels.delete_workspace(slug).await {
+            eprintln!(
+                "papote-core: workspace {slug}: its approval levels could not be removed: {e}"
+            );
+        }
         self.ports.plugins.set_added(slug, Vec::new());
         self.ports.plugins.set_workspace_folder(slug, None);
         self.publish_deletion(slug, &moved, defaults.keys());

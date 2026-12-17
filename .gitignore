@@ -55,10 +55,6 @@ coverage/
 # Old docs (wiki, design mockups): kept local until they are redone
 /doc.old/
 
-# Release tooling (the signed release and the updater test): kept local for now
-/tools/release/
-/tools/release-test/
-
 # Agent instructions for working on Papote: kept local
 /CLAUDE.md
 /.papote/agents/

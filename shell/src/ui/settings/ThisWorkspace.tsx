@@ -4,8 +4,8 @@
 // per-turn cap (TurnCap), the idle stop, the command and Claude Code limits, the Activity
 // retention, and the command tool's long-tail limits under Advanced (wiki: Providers › Per-turn
 // cap; MVP rows 93, 96, 169, 176). Each card saves on its own; the new values come back as the
-// workspace snapshot's patch. The commands the core's tool may run and the approval levels are
-// Security's (SecurityPages.tsx).
+// workspace snapshot's patch. What agents and the core's tool may do here is Approval levels'
+// (AgentsPages.tsx).
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { ActivityRetention } from "./ActivityRetention";

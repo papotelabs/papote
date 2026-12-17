@@ -101,7 +101,7 @@ impl Engine {
             let agent = self
                 .turn_agent(conv.workspace.as_ref(), &turn, &choice.agent)
                 .await?;
-            let level = self
+            let here = self
                 .level_for(conv.workspace.as_ref(), &choice.approval_mode)
                 .await;
             let sizes = self.risk_sizes().await;
@@ -109,7 +109,8 @@ impl Engine {
                 turn,
                 agent,
                 provider: self.ports.providers.get(&choice.provider),
-                level,
+                level: here.level,
+                always_deny: here.always_deny,
                 sizes,
                 choice,
                 conv,

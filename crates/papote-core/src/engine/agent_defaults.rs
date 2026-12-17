@@ -70,7 +70,8 @@ impl Engine {
         if let Some(d) = &default {
             options.check_general_default(d)?;
             if let Some(mode) = &d.approval_mode {
-                self.ensure_level(mode).await?;
+                let scope = crate::approval_levels::LevelScope::Workspace(slug.clone());
+                self.ensure_level(&scope, mode).await?;
             }
         }
         self.ports
@@ -123,7 +124,8 @@ impl Engine {
             Some(d) => {
                 options.check_default(agent, d)?;
                 if let Some(mode) = &d.approval_mode {
-                    self.ensure_level(mode).await?;
+                    let scope = crate::approval_levels::LevelScope::Workspace(slug.clone());
+                    self.ensure_level(&scope, mode).await?;
                 }
             }
             None if label.is_none() => {

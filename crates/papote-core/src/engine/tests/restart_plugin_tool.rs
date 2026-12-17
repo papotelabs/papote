@@ -83,7 +83,7 @@ fn world_on_custom(state: State) -> World {
             once_a_turn: false,
         },
     );
-    block_on(store.save_level(&level)).unwrap();
+    block_on(store.save_level(&w.scope(), &level)).unwrap();
     mode(&w, ApprovalMode::new("custom").unwrap());
     w
 }

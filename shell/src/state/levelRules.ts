@@ -1,9 +1,9 @@
 // The approval level editor's pure part (wiki: Permissions and approval levels › 4, 8): a rule's
-// words, where a new rule goes, moving and changing rows, and what a workspace changes in a level.
-// The server is the judge of every item and of which rows can never match (`neverUsed`); the checks
-// here only catch what is plainly not an item before asking, and place a new row.
+// words, where a new rule goes, and moving and changing rows. The server is the judge of every item
+// and of which rows can never match (`neverUsed`); the checks here only catch what is plainly not an
+// item before asking, and place a new row.
 
-import type { ApprovalLevel, LevelOverride, LevelRule, LevelState, Matched, NeverUsed, SizeCondition, StateOverride } from "../api/levelWire";
+import type { ApprovalLevel, LevelRule, LevelState, Matched, NeverUsed, SizeCondition } from "../api/levelWire";
 
 /** The kinds a rule may name, in the order Add rule lists them, with an example target for each. */
 export const RULE_KINDS: readonly { kind: string; example: string }[] = [
@@ -174,20 +174,27 @@ export function withoutRule(rules: readonly LevelRule[], index: number): LevelRu
   return rules.filter((_, i) => i !== index);
 }
 
-/** The words for one row of a level: where a `Matched` points. */
-export function matchedName(matched: Matched): string {
+/**
+ * The words for the row a `Matched` points at: a locked row, an item of Always deny (named when
+ * `alwaysDeny`, the scope's list, has it), a rule or Everything else.
+ */
+export function matchedName(matched: Matched, alwaysDeny: readonly string[] = []): string {
   if (matched.row === "locked") return matched.index === 0 ? "the locked row for large permissions" : "the locked row for deleting a workspace";
+  if (matched.row === "always-deny") {
+    const item = alwaysDeny[matched.index];
+    return item === undefined ? "Always deny" : `Always deny (${item})`;
+  }
   if (matched.row === "rule") return `rule ${matched.index + 1}`;
   return "Everything else";
 }
 
 /** The rule above that hides rule `index`, as a sentence, or null when nothing does. */
-export function neverUsedNote(level: ApprovalLevel, never: readonly NeverUsed[], index: number): string | null {
+export function neverUsedNote(level: ApprovalLevel, never: readonly NeverUsed[], index: number, alwaysDeny: readonly string[] = []): string | null {
   const found = never.find((n) => n.rule === index);
   if (found === undefined) return null;
   const by = found.covered_by;
   const above = by.row === "rule" ? level.rules[by.index]?.item : undefined;
-  return above !== undefined ? `Never used: ${above} covers it first.` : `Never used: ${matchedName(by)} covers it first.`;
+  return above !== undefined ? `Never used: ${above} covers it first.` : `Never used: ${matchedName(by, alwaysDeny)} covers it first.`;
 }
 
 /** A state's word, as the buttons say it. */
@@ -207,38 +214,4 @@ export function conditionWord(condition: SizeCondition): string {
 export function ruleLine(rule: LevelRule): string {
   const when = conditionOf(rule) === "any" ? "" : ` · ${conditionWord(conditionOf(rule)).toLowerCase()}`;
   return `${rule.item}${when} → ${stateWord(rule.state)}`;
-}
-
-/** What the person's workspace changes in `level` to make `merged`: the diff the server stores. */
-export function overrideOf(global: ApprovalLevel, merged: ApprovalLevel): LevelOverride {
-  const added = Math.max(0, merged.rules.length - global.rules.length);
-  const states: StateOverride[] = [];
-  global.rules.forEach((rule, i) => {
-    const here = merged.rules[added + i];
-    if (here !== undefined && here.state !== rule.state) {
-      states.push({ item: rule.item, ...(rule.size === undefined ? {} : { size: rule.size }), state: here.state });
-    }
-  });
-  const override: LevelOverride = { level: global.id, added: merged.rules.slice(0, added), states };
-  if (merged.everythingElse !== global.everythingElse) override.everythingElse = merged.everythingElse;
-  return override;
-}
-
-/** Whether a workspace changes nothing in a level: no row added, no state changed. */
-export function overrideIsEmpty(change: LevelOverride): boolean {
-  return change.added.length === 0 && change.states.length === 0 && change.everythingElse === undefined;
-}
-
-/** The state `rule` has in a workspace whose changes are `change`: its own when it is not changed. */
-export function stateHere(change: LevelOverride, rule: LevelRule): LevelState {
-  const found = change.states.find((s) => s.item === rule.item && (s.size ?? "any") === conditionOf(rule));
-  return found?.state ?? rule.state;
-}
-
-/** `change` with the state of the inherited `rule` set to `state`; back to the level's own drops the entry. */
-export function withStateHere(change: LevelOverride, rule: LevelRule, state: LevelState): LevelOverride {
-  const others = change.states.filter((s) => !(s.item === rule.item && (s.size ?? "any") === conditionOf(rule)));
-  const states: StateOverride[] =
-    state === rule.state ? others : [...others, { item: rule.item, ...(rule.size === undefined ? {} : { size: rule.size }), state }];
-  return { ...change, states };
 }

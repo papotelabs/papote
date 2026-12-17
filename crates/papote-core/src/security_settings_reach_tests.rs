@@ -1,87 +1,28 @@
-//! Papote's own permissions and the secrets in a `papote.set_security_settings` plan: what is
-//! granted, blocked and set now decides what a call changes, and a name that is not there is
-//! refused with those that are.
+//! The secrets in a `papote.set_security_settings` plan: what is set now decides what a call
+//! changes, and a name that is not there is refused with those that are. Papote's own
+//! permissions are gone: the section that changed them is refused, saying why.
 
 use super::*;
 use crate::security_settings::NO_SECRET_STORE;
 use crate::security_settings_plan::tests::{lines, now, planned};
-use serde_json::{Value, json};
+use serde_json::json;
 
 #[test]
-fn papotes_permissions_change_by_what_is_granted_and_blocked_now() {
+fn papote_permissions_are_no_section_any_more() {
     let now = now();
-    let change = |what: Value| json!({ "papotePermissions": what });
-    let plan = planned(
+    let refused = planned(
         &now,
-        change(json!({
-            "addPrograms": ["cargo", "bash", "docker"], "unblock": ["program:docker"],
-            "removeHosts": ["https://crates.io"], "addHosts": ["https://static.crates.io"],
-            "block": ["network:https://evil.example"]
-        })),
+        json!({ "papotePermissions": { "addPrograms": ["cargo"] } }),
     )
-    .unwrap();
-    assert_eq!(plan.areas(), [Area::PapotePermissions]);
-    assert_eq!(
-        plan.steps[0].title,
-        "Papote's own permissions, in this workspace"
+    .unwrap_err();
+    assert!(
+        refused.contains("no papotePermissions section"),
+        "{refused}"
     );
-    assert_eq!(
-        lines(&plan),
-        [
-            "Widens: `program:docker` is no longer blocked: a command that names it asks, \
-             instead of being refused at once",
-            "Narrows: its commands no longer reach `https://crates.io`",
-            "Narrows: `network:https://evil.example` is blocked: refused at once, with no card",
-            "Widens: papote.run_trimmed may run `bash` as the person (large permission)",
-            "Widens: papote.run_trimmed may run `docker` as the person (large permission)",
-            "Widens: its commands may reach `https://static.crates.io`",
-        ]
+    assert!(
+        refused.contains("Settings › Agents & models › Approval levels"),
+        "{refused}"
     );
-    // `cargo` is granted already: left out of what is applied.
-    let Op::CoreGrant(applied) = &plan.steps[0].op else {
-        panic!("{:?}", plan.steps[0].op)
-    };
-    assert_eq!(applied.add_programs, ["bash", "docker"]);
-    assert_eq!(applied.unblock, ["program:docker"]);
-
-    for (what, refusal) in [
-        (
-            json!({ "removePrograms": ["git"] }),
-            "program \"git\" is not granted here; the granted programs: cargo",
-        ),
-        (
-            json!({ "removeHosts": ["https://a.org"] }),
-            "host \"https://a.org\" is not allowed here; the allowed hosts: https://crates.io",
-        ),
-        (
-            json!({ "unblock": ["program:bash"] }),
-            "program:bash is not blocked here; what is blocked: program:docker",
-        ),
-        (
-            json!({ "addPrograms": ["docker"] }),
-            "program:docker is blocked here: name it in unblock too, to lift the block",
-        ),
-        (
-            json!({ "addPrograms": ["cargo"], "removePrograms": ["cargo"] }),
-            "invalid params: papotePermissions names the program \"cargo\" to add and to take \
-             back",
-        ),
-    ] {
-        assert_eq!(planned(&now, change(what)).unwrap_err(), refusal);
-    }
-    for bad in [
-        json!({ "addPrograms": ["/usr/bin/git"] }),
-        json!({ "addHosts": ["ftp://x.org"] }),
-        json!({ "block": ["nonsense"] }),
-    ] {
-        assert!(planned(&now, change(bad.clone())).is_err(), "{bad}");
-    }
-    // What is there already changes nothing; with no command tools, nothing can.
-    let same = change(json!({ "addPrograms": ["cargo"], "block": ["program:docker"] }));
-    assert!(planned(&now, same.clone()).unwrap().unchanged());
-    let mut bare = now.clone();
-    bare.grant = None;
-    assert_eq!(planned(&bare, same).unwrap_err(), NO_COMMANDS);
 }
 
 #[test]

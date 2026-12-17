@@ -321,7 +321,7 @@ describe("the component list", () => {
 
   it("has the radio group, list box, rail and splitter, with their parent rules", () => {
     expect(COMPONENTS["ui-radio-group"]).toMatchObject({ events: ["change"], children: false });
-    expect(COMPONENTS["ui-listbox"]).toMatchObject({ events: ["change"], children: false });
+    expect(COMPONENTS["ui-listbox"]).toMatchObject({ events: ["change", "toggle"], children: false });
     expect(COMPONENTS["ui-rail"]).toMatchObject({ events: ["select"], only: ["ui-rail-item", "ui-divider"] });
     expect(COMPONENTS["ui-rail-item"]).toMatchObject({ children: false, within: ["ui-rail"] });
     expect(COMPONENTS["ui-splitter"]).toMatchObject({ events: ["change"], children: true });

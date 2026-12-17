@@ -72,7 +72,7 @@ impl Engine {
         })
         .await?;
         self.publish_conversation(&conv);
-        let link = format!("/w/{slug}?c={}", conv.id);
+        let link = call_agent::prepared_link(&slug, &conv.id);
         let mut text = call_agent::prepared_text(&plan.agent, &conv.title, &link);
         if reuse {
             text.push_str(&call_agent::shared_folder_text(shared.as_deref()));
@@ -93,7 +93,8 @@ impl Engine {
     /// rather than prepare a conversation on a level the caller does not name.
     async fn callers_level(&self, run: &Run) -> Result<ApprovalMode, EngineError> {
         let level = run.choice.approval_mode.clone();
-        match self.ensure_level(&level).await {
+        let scope = crate::approval_levels::LevelScope::of(run.conv.workspace.as_ref());
+        match self.ensure_level(&scope, &level).await {
             Ok(()) => Ok(level),
             Err(EngineError::NotFound { .. }) => Err(EngineError::Invalid(format!(
                 "this conversation's approval level `{level}` no longer exists, and a new \
@@ -108,7 +109,7 @@ impl Engine {
 /// The saved working folder of `caller`, copied for a conversation prepared in it; `None` when
 /// it has none, or one whose path is not inside the workspace folder (its own tools then run
 /// in the workspace folder: [`super::working_folder::working_folder_in`]).
-fn callers_folder(caller: &Conversation) -> Option<Box<WorkingFolder>> {
+pub(super) fn callers_folder(caller: &Conversation) -> Option<Box<WorkingFolder>> {
     caller
         .working_folder
         .clone()
@@ -119,7 +120,7 @@ fn callers_folder(caller: &Conversation) -> Option<Box<WorkingFolder>> {
 /// or one it shares itself with its owner. Not a folder a plugin proposed it in
 /// (`conversation.propose`), which no end action removes: a conversation prepared there works
 /// in it as the caller does, with no owner to look for before each turn.
-fn has_an_owner(caller: &Conversation) -> bool {
+pub(super) fn has_an_owner(caller: &Conversation) -> bool {
     caller.owns_working_folder()
         || caller
             .prepared_by

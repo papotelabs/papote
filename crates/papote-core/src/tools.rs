@@ -32,6 +32,9 @@ use crate::housekeeping::{
     TAG_DESCRIPTION, close_schema, guide_schema, rename_schema, tag_schema,
 };
 use crate::link_mcp::{LINK_MCP, LINK_MCP_DESCRIPTION, link_mcp_schema};
+use crate::list_conversations::{
+    LIST_CONVERSATIONS, LIST_CONVERSATIONS_DESCRIPTION, list_conversations_schema,
+};
 use crate::notify::{NOTIFY, NOTIFY_DESCRIPTION, notify_schema};
 use crate::permission_tools::{
     LIST_PERMISSIONS, LIST_PERMISSIONS_DESCRIPTION, REQUEST_PERMISSION,
@@ -115,6 +118,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
             restart_plugin_schema(),
         ),
         tool(LINK_MCP, LINK_MCP_DESCRIPTION, link_mcp_schema()),
+        tool(
+            LIST_CONVERSATIONS,
+            LIST_CONVERSATIONS_DESCRIPTION,
+            list_conversations_schema(),
+        ),
         tool(TAG, TAG_DESCRIPTION, tag_schema()),
         tool(RENAME, RENAME_DESCRIPTION, rename_schema()),
         tool(CLOSE, CLOSE_DESCRIPTION, close_schema()),
@@ -204,8 +212,10 @@ pub fn request_restart_tool() -> ToolSpec {
 /// guide, the add-plugin and link-mcp cards add to a workspace, a plugin source is added
 /// from, or read again in, a workspace's folder, and a plugin's process runs in a workspace.
 /// The security settings tools read and change a workspace's own part too (its changes of a
-/// level, Papote's permissions in it), so they are a workspace's as well.
+/// level, Papote's permissions in it), so they are a workspace's as well, and listing the
+/// conversations lists a workspace's.
 pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
+    LIST_CONVERSATIONS,
     SHOW_SECRET,
     CALL_AGENT,
     GUIDE,
@@ -307,8 +317,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            30,
-            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            31,
+            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);
