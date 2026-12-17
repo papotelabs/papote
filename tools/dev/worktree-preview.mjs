@@ -122,17 +122,14 @@ function housekeeping() {
 /**
  * Runs a command, its output appended to prepare.log (stdout returned instead with `capture`).
  * @param {string} command @param {string[]} args
- * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, shell?: boolean, capture?: boolean }} [options]
+ * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, capture?: boolean }} [options]
  * @returns {Promise<{ code: number, why: string, stdout: string }>}
  */
-function run(command, args, { cwd = root, env = process.env, shell = false, capture = false } = {}) {
+function run(command, args, { cwd = root, env = process.env, capture = false } = {}) {
   fs.appendFileSync(prepareLog, `\n$ ${[command, ...args].join(" ")}   (in ${cwd})\n`);
   const out = fs.openSync(prepareLog, "a");
   return new Promise((resolve) => {
-    // `shell` is only ever true for pnpm on Windows, a .cmd that Node cannot start without one;
-    // the command and its arguments are this script's own constants, never outside input.
-    // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
-    const child = spawn(command, args, { cwd, env, shell, windowsHide: true, stdio: ["ignore", capture ? "pipe" : out, out] });
+    const child = spawn(command, args, { cwd, env, windowsHide: true, stdio: ["ignore", capture ? "pipe" : out, out] });
     fs.closeSync(out);
     busy = child;
     let stdout = "";
@@ -154,7 +151,8 @@ async function must(what, ...call) {
 }
 
 const pnpm = (/** @type {string[]} */ args, cwd = root, env = process.env) =>
-  /** @type {const} */ (["pnpm", args, { cwd, env, shell: WIN }]);
+  // pnpm is a .cmd on Windows, which Node starts only through cmd.exe: named here, with no shell option.
+  /** @type {const} */ (WIN ? ["cmd.exe", ["/d", "/s", "/c", "pnpm", ...args], { cwd, env }] : ["pnpm", args, { cwd, env }]);
 
 /** The newest mtime under `path` (a file or a folder walked, node_modules skipped); 0 when none. @param {string} path */
 function newest(path) {
