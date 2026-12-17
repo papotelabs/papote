@@ -15,6 +15,8 @@ import type { Part } from "../ui/plugins/remoteCtx";
 import { Button, IconButton } from "../ui/lib";
 import { cx } from "../ui/lib/native";
 import type { EditorDocument } from "./document";
+import type { AskedLines } from "./askAbout";
+import { askAboutLines } from "./askAboutStart";
 import { createDiffEditors, type DiffEditors, type DiffSideName } from "./diffEditors";
 import { DIFF, DIFF_BAR, DIFF_BODY, DIFF_COUNT, DIFF_HEAD, DIFF_HEADS, DIFF_HEADS_INLINE, DIFF_HOST, DIFF_LEGEND_A, DIFF_LEGEND_B, DIFF_MAP, DIFF_MARK_ADDED, DIFF_MARK_MODIFIED, DIFF_MARK_REMOVED, DIFF_STATE } from "./diffLook";
 import { sameMarks, type DiffMark } from "./diffMap";
@@ -123,6 +125,19 @@ export const DiffView: Part = (props) => {
     return roomy() ? "split" : "inline";
   };
 
+  /**
+   * "Ask about these lines" on b's selection, offered when b is the working tree (a Git side read
+   * at `worktree` or `index`): `owners` names who wrote the file's lines as they are on disk. A
+   * commit's lines are not those. The folder is the side's own (a worktree's slug).
+   */
+  const askFor = (): ((lines: AskedLines) => void) | null => {
+    const b = sides().b;
+    if (b?.kind !== "source") return null;
+    const { ref, folder } = b.args;
+    if (ref !== "worktree" && ref !== "index") return null;
+    return (lines) => { void askAboutLines(lines, props.ctx.workspace, typeof folder === "string" ? folder : null); };
+  };
+
   // The editors, built when both sides are ready and again when the layout or the sides change.
   const [host, setHost] = createSignal<HTMLElement>();
   const [editors, setEditors] = createSignal<DiffEditors | null>(null);
@@ -216,6 +231,8 @@ export const DiffView: Part = (props) => {
         onChange: queueRefresh,
         onDesync: redraw,
         onUse: useAt,
+        path: path(),
+        ask: untrack(askFor),
       });
       setEditors(built);
       setCurrent(-1);

@@ -19,7 +19,8 @@ import { DIFF_CONFIG, whitespaceOverride } from "./diffWhitespace";
 import { editorTheme } from "./theme";
 import { editorMenu } from "./editMenu";
 import { contextMenu, SEPARATOR, type MenuFacts } from "../ui/lib/contextMenu";
-import { diffUseEntries, menuPos } from "./editorMenus";
+import type { AskedLines } from "./askAbout";
+import { askEntries, diffUseEntries, menuPos } from "./editorMenus";
 
 /** Marks a transaction that copies the document's change into the diff (not to be sent back). */
 const mirrored = Annotation.define<boolean>();
@@ -50,6 +51,9 @@ export interface DiffSetup {
   onDesync: () => void;
   /** In `resolve`: settles hunk `index` as Use a / Use b do (the right-click menu's items). */
   onUse: (index: number, side: DiffSideName) => void;
+  /** The file's path, and what "Ask about these lines" does on a selection of b; null: not offered (b is not the working tree). */
+  path: string;
+  ask: ((lines: AskedLines) => void) | null;
 }
 
 export interface DiffEditors {
@@ -170,7 +174,7 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
     contextMenu(side.contentDOM, (facts) => [...editorMenu(side), SEPARATOR, ...useItems(side, "a", facts)]);
   }
   const bHistory = bDoc ? { state: () => bDoc.state, run: (cmd: StateCommand) => bDoc.runCommand(cmd) } : undefined;
-  contextMenu(b.contentDOM, (facts) => [...editorMenu(b, bHistory), SEPARATOR, ...useItems(b, "b", facts)]);
+  contextMenu(b.contentDOM, (facts) => [...editorMenu(b, bHistory), SEPARATOR, ...useItems(b, "b", facts), ...askEntries(b, s.path, s.ask)]);
 
   /** Changes a's copy (never a document). */
   const changeA = (specs: ChangeSpec[]) => {
