@@ -82,6 +82,20 @@ async fn the_runs_inside_the_folder_stop_and_those_beside_it_go_on() {
     runs.stop_all().await;
 }
 
+/// A run of `name` in `cwd` of `workspace` whose stop outlasts any short bound where it can:
+/// on Unix its group ignores `SIGTERM`, so the stop lasts [`crate::STOP_GRACE`] before the
+/// kill. It writes `trapped` once the trap is set. Windows kills at once (a Job object's end
+/// cannot be ignored): there it is [`long`].
+fn deaf(name: &str, workspace: &Path, cwd: Option<&str>) -> NewRun {
+    let mut new = long(name, workspace, cwd);
+    if !cfg!(windows) {
+        new.args = ["-c", "trap '' TERM; echo trapped; sleep 30"]
+            .map(String::from)
+            .to_vec();
+    }
+    new
+}
+
 #[tokio::test]
 async fn a_stop_past_its_bound_is_reported_live_and_goes_on() {
     let ws = tempfile::tempdir().unwrap();
@@ -89,19 +103,46 @@ async fn a_stop_past_its_bound_is_reported_live_and_goes_on() {
     let runs = table();
     let run = runs
         .start(
-            long("dev", ws.path(), Some(".papote/work/a")),
+            deaf("dev", ws.path(), Some(".papote/work/a")),
             Limits::default(),
         )
         .await
         .unwrap();
+    if !cfg!(windows) {
+        // A stop asked before the trap is set would end the shell at once.
+        let trapped = async {
+            while !run
+                .read(0, usize::MAX)
+                .chunks
+                .iter()
+                .any(|c| c.text.contains("trapped"))
+            {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(30), trapped)
+            .await
+            .expect("the shell sets its trap");
+    }
     let folder = resolve_cwd(ws.path(), Some(".papote/work/a")).unwrap();
     let got = runs
         .stop_under(&folder, StoppedBy::WorktreeEnd, Duration::ZERO)
         .await;
     assert_eq!(got.len(), 1);
-    assert!(got[0].state.is_live(), "{:?}", got[0]);
+    // On Windows the Job's kill may be over within the bound's timer tick: the record then
+    // says so, already stopped. On Unix the stop lasts its grace, far past the bound.
+    if cfg!(windows) {
+        assert!(
+            got[0].state.is_live() || got[0].state == RunState::Stopped,
+            "{:?}",
+            got[0]
+        );
+    } else {
+        assert!(got[0].state.is_live(), "{:?}", got[0]);
+    }
     assert_eq!(got[0].stopped_by, Some(StoppedBy::WorktreeEnd));
-    let info = tokio::time::timeout(Duration::from_secs(15), run.ended())
+    // Under the program's own 30 s: only the stop can end it in time.
+    let info = tokio::time::timeout(Duration::from_secs(20), run.ended())
         .await
         .expect("the stop went on");
     assert_eq!(info.state, RunState::Stopped);
