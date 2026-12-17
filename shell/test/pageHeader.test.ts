@@ -207,6 +207,25 @@ describe("a page header drawn", () => {
     expect(outside.closest(".ui-field")?.querySelector(".ui-field-label")?.textContent).toBe("Outside");
   });
 
+  it("draws tabs in a toolbar as a segmented row, through the toolbar's rules, leaving the strip's own classes", async () => {
+    const tab = (key: string, current = false) => el(key, "ui-tab", { key, label: key, current });
+    const host = await mount(
+      el("h", "ui-page-header", { title: "Dashboard" }, [el("tb", "ui-page-toolbar", { label: "Actions" }, [el("ts", "ui-tabs", { label: "Dashboards" }, [tab("a", true), tab("b")])])]),
+      el("other", "ui-tabs", { label: "Editor" }, [tab("x", true)]),
+    );
+    const bar = need(host.querySelector<HTMLElement>("[data-node=tb]"), "toolbar");
+    for (const rule of ["[&_.ui-tabs]:border", "[&_.ui-tabs]:bg-transparent", "[&_.ui-tab[data-current]]:bg-accent", "[&_.ui-tab[data-current]]:shadow-none"]) {
+      expect(bar.classList.contains(rule)).toBe(true);
+    }
+    const strip = need(bar.querySelector<HTMLElement>(".ui-page-toolbar-controls [role=tablist]"), "tab strip");
+    expect(strip.getAttribute("aria-label")).toBe("Dashboards");
+    expect(strip.querySelector("[aria-selected=true]")?.textContent).toBe("a");
+    // The strip elsewhere is under no toolbar: its editor look stays.
+    const other = need(host.querySelector<HTMLElement>("[data-node=other]"), "editor strip");
+    expect(other.closest(".ui-page-toolbar")).toBeNull();
+    expect(other.classList.contains("bg-surface-2")).toBe(true);
+  });
+
   it("stands alone as a row of its own outside a header", async () => {
     const host = await mount(el("tb", "ui-page-toolbar", { label: "Actions", items: [{ key: "a", label: "A" }] }, [el("b", "ui-button", {}, [text("bt", "B")])]));
     const bar = need(host.querySelector<HTMLElement>("[data-node=tb]"), "toolbar");
