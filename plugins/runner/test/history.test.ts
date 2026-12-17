@@ -134,6 +134,13 @@ describe("History's model", () => {
     expect(runs.map(endShown)).toEqual([{ kind: "live" }, { kind: "restart" }, { kind: "state", state: "stopped", code: null }]);
     expect(asHistory({})).toBeNull();
   });
+
+  it("says a run was stopped because its worktree ended", () => {
+    const runs = asHistory({ runs: [
+      { id: "x_4", script: "a", state: "stopped", startedAt: 4, endedAt: 5, worktree: ".papote/work/a", stoppedBy: "worktree-end", log: "kept" },
+    ] }) ?? [];
+    expect(runs.map(endShown)).toEqual([{ kind: "worktree-end" }]);
+  });
 });
 
 describe("the log reader", () => {
@@ -145,10 +152,10 @@ describe("the log reader", () => {
     expect(s.take(false)).toEqual([{ kind: "lines", lines: [
       { text: "a", stream: "stdout", ts: 1 }, { text: "x", stream: "stderr", ts: 2 }, { text: "bc", stream: "stdout", ts: 1 },
     ] }]);
-    s.add([chunk("ed", "stdout", 5), { kind: "close", stream: undefined }, { kind: "end", end: { state: "stopped", exitCode: null, endedAt: null, onRestart: false } }]);
+    s.add([chunk("ed", "stdout", 5), { kind: "close", stream: undefined }, { kind: "end", end: { state: "stopped", exitCode: null, endedAt: null, onRestart: false, stoppedBy: null } }]);
     expect(s.take(true)).toEqual([
       { kind: "lines", lines: [{ text: "opened", stream: "stdout", ts: 4 }] },
-      { kind: "end", end: { state: "stopped", exitCode: null, endedAt: null, onRestart: false } },
+      { kind: "end", end: { state: "stopped", exitCode: null, endedAt: null, onRestart: false, stoppedBy: null } },
     ]);
   });
 

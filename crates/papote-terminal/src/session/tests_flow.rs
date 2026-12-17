@@ -119,7 +119,7 @@ async fn a_close_ends_a_paused_session_and_its_tree(how: Close) {
             "@echo off\r\nfor /L %%i in (1,1,600) do ((echo tick)>>\"{}\" & ping -n 2 127.0.0.1 >nul)\r\n",
             ticks.display()
         );
-        std::fs::write(&tick, script).unwrap();
+        tokio::fs::write(&tick, script).await.unwrap();
         format!("start /b \"\" \"{}\" & {print}", tick.display())
     } else {
         // In a shell of its own, without job control, so the ticker shares the flood's group.
@@ -139,10 +139,10 @@ async fn a_close_ends_a_paused_session_and_its_tree(how: Close) {
         .expect("the close finishes though no widget acks")
         .unwrap();
     assert!(matches!(session.state(), SessionState::Ended { .. }));
-    let len = std::fs::metadata(&ticks).unwrap().len();
+    let len = tokio::fs::metadata(&ticks).await.unwrap().len();
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(
-        std::fs::metadata(&ticks).unwrap().len(),
+        tokio::fs::metadata(&ticks).await.unwrap().len(),
         len,
         "nothing of the tree writes any more"
     );

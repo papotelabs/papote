@@ -1,14 +1,13 @@
-//! A plugin's (or Papote's) Granted and Blocked lists as the settings pages show them (wiki:
-//! Permissions and approval levels › 8, *What it may touch* and *Permissions*): each item with the
-//! sentence that says what it lets happen, its size from the Risk sizes table, and where a granted
-//! item came from. Read with `plugin.permissions` and `settings.corePermissions`.
+//! A plugin's Granted and Blocked lists as its settings page shows them (wiki: Permissions and
+//! approval levels › 8, *What it may touch*): each item with the sentence that says what it lets
+//! happen, its size from the Risk sizes table, and where a granted item came from. Read with
+//! `plugin.permissions`. Papote itself has no lists: its tools are judged by the workspace's
+//! approval level alone.
 
 use crate::permission_items::{Item, RiskSizes, Size};
 use crate::plugin::added::PluginGrant;
 use crate::plugin::grant_items::GrantOrigin;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::path::PathBuf;
 use ts_rs::TS;
 
 /// One item of a list.
@@ -22,7 +21,7 @@ pub struct PermissionRow {
     pub says: String,
     /// Its size in the Risk sizes table.
     pub size: Size,
-    /// Where a granted item came from; absent for a blocked one and for Papote's own.
+    /// Where a granted item came from; absent for a blocked one.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub origin: Option<GrantOrigin>,
@@ -81,28 +80,6 @@ pub fn of_grant(grant: &PluginGrant, sizes: &RiskSizes) -> PermissionsView {
     }
 }
 
-/// The lists of Papote's own grant: programs (with where each was found) and hosts.
-pub fn of_lists(
-    granted: &[Item],
-    blocked: &[Item],
-    paths: &BTreeMap<String, PathBuf>,
-    sizes: &RiskSizes,
-) -> PermissionsView {
-    PermissionsView {
-        granted: granted
-            .iter()
-            .map(|item| {
-                let path = (item.kind() == crate::permission_items::Kind::Program)
-                    .then(|| paths.get(item.target()))
-                    .flatten()
-                    .map(|p| p.to_string_lossy().into_owned());
-                row(item, sizes, None, path)
-            })
-            .collect(),
-        blocked: blocked.iter().map(|i| row(i, sizes, None, None)).collect(),
-    }
-}
-
 /// A change of a plugin's lists from its page: items named as written, each of them in the list
 /// it is taken from. All of it applies or none.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -131,6 +108,8 @@ mod tests {
     use crate::plugin::names::PluginId;
     use crate::plugin::permissions::Permissions;
     use crate::time::Timestamp;
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
 
     fn grant() -> PluginGrant {
         PluginGrant {

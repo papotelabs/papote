@@ -13,6 +13,8 @@ const EN = {
   "edit.copy": "Copy",
   "edit.paste": "Paste",
   "edit.selectAll": "Select all",
+  "spell.add": "Add to dictionary",
+  "spell.none": "No suggestions",
   "link.label": "Link",
   "link.open": "Open link",
   "link.copy": "Copy link",

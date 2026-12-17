@@ -6,6 +6,9 @@ import type { ActivityListResult } from "@bindings/ActivityListResult";
 import type { ActivityUsageParams } from "@bindings/ActivityUsageParams";
 import type { ActivityUsageResult } from "@bindings/ActivityUsageResult";
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
+import type { AttachmentAddFileParams } from "@bindings/AttachmentAddFileParams";
+import type { AttachmentAddFilePartParams } from "@bindings/AttachmentAddFilePartParams";
+import type { AttachmentAddFileResult } from "@bindings/AttachmentAddFileResult";
 import type { AttachmentAddParams } from "@bindings/AttachmentAddParams";
 import type { AttachmentAddResult } from "@bindings/AttachmentAddResult";
 import type { AttachmentGetParams } from "@bindings/AttachmentGetParams";
@@ -39,7 +42,6 @@ import type { ConversationCompactResult } from "@bindings/ConversationCompactRes
 import type { ConversationSetToolsParams } from "@bindings/ConversationSetToolsParams";
 import type { ConversationTools } from "@bindings/ConversationTools";
 import type { ConversationToolsParams } from "@bindings/ConversationToolsParams";
-import type { CoreGrantView } from "@bindings/CoreGrantView";
 import type { OutputPage } from "@bindings/OutputPage";
 import type { PluginSourcePlanParams } from "@bindings/PluginSourcePlanParams";
 import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
@@ -47,14 +49,13 @@ import type { ProvidersSetDefaultParams } from "@bindings/ProvidersSetDefaultPar
 import type { ProvidersSetTierParams } from "@bindings/ProvidersSetTierParams";
 import type { TiersView } from "@bindings/TiersView";
 import type { ProvidersView } from "@bindings/ProvidersView";
-import type { SettingsChangeCoreGrantParams } from "@bindings/SettingsChangeCoreGrantParams";
-import type { SettingsCoreGrantParams } from "@bindings/SettingsCoreGrantParams";
 import type { ConversationSendParams } from "@bindings/ConversationSendParams";
 import type { ConversationSendResult } from "@bindings/ConversationSendResult";
 import type { ConversationSendQueuedParams } from "@bindings/ConversationSendQueuedParams";
 import type { ConversationUnqueueParams } from "@bindings/ConversationUnqueueParams";
 import type { ConversationStopParams } from "@bindings/ConversationStopParams";
 import type { ConversationStopResult } from "@bindings/ConversationStopResult";
+import type { FileUpload } from "@bindings/FileUpload";
 import type { FsListParams } from "@bindings/FsListParams";
 import type { FsListResult } from "@bindings/FsListResult";
 import type { FsStatParams } from "@bindings/FsStatParams";
@@ -212,7 +213,11 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.stop": { params: ConversationStopParams; result: ConversationStopResult };
   /** One image for the next message, base64; `-32602` for a refused type, size, pixels or header. */
   "attachment.add": { params: AttachmentAddParams; result: AttachmentAddResult };
-  /** An image not yet sent; answers `{}`, `-32002` once it is sent. */
+  /** A file of any type for the next message: its name made safe and unique (the result's), its bytes sent next; `-32602` over 50 MB or without a folder. */
+  "attachment.addFile": { params: AttachmentAddFileParams; result: AttachmentAddFileResult };
+  /** The next part of a file begun by `addFile`, at offset `received`; at most 4 MiB decoded. */
+  "attachment.addFilePart": { params: AttachmentAddFilePartParams; result: FileUpload };
+  /** An image or a file not yet sent; answers `{}`, `-32002` once it is sent. */
   "attachment.remove": { params: AttachmentRemoveParams; result: unknown };
   /** An image's bytes, base64, shown as a `data:` URL (the page's policy allows no `blob:`). */
   "attachment.get": { params: AttachmentGetParams; result: AttachmentGetResult };
@@ -319,10 +324,6 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "link.resolve": { params: LinkResolveParams; result: LinkResolveResult };
   /** Lines of a command's saved output (`out_<n>`), at most 5,000 a page. */
   "conversation.output": { params: ConversationOutputParams; result: OutputPage };
-  /** The core's own grant in a workspace (the command tool's programs and hosts); `-32002` without commands. */
-  "settings.coreGrant": { params: SettingsCoreGrantParams; result: CoreGrantView };
-  /** Changes it, removals then additions, all or nothing; answers the grant as it now is. */
-  "settings.changeCoreGrant": { params: SettingsChangeCoreGrantParams; result: CoreGrantView };
   /**
    * One folder's entries (folders first, at most 2,000; `more` counts the rest); no `path`: the
    * top. With `workspace` and `plugin`, only within that plugin's granted folders; `-32007` refused.

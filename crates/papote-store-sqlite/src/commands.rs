@@ -1,60 +1,14 @@
-//! The core's command tool over SQLite (migration 12): [`CoreGrantStore`] on `core_grants`,
-//! [`OutputStore`] on `command_outputs`.
+//! The core's command tool over SQLite (migration 12): [`OutputStore`] on `command_outputs`.
+//! (Papote's own grant, `core_grants`, went with migration 31: the approval levels judge its
+//! commands.)
 
 use super::{SqliteStore, backend, decode};
 use async_trait::async_trait;
-use papote_core::command::grant::{CoreGrant, CoreGrantStore};
 use papote_core::command::output::{NewOutput, OutputId, OutputStore, SavedOutput};
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::store::StoreError;
 use papote_core::time::Timestamp;
 use rusqlite::{OptionalExtension, params};
-
-#[async_trait]
-impl CoreGrantStore for SqliteStore {
-    async fn core_grant(&self, workspace: &WorkspaceSlug) -> Result<CoreGrant, StoreError> {
-        let ws = workspace.as_str().to_owned();
-        let body: Option<String> = self
-            .run(move |conn| {
-                conn.query_row(
-                    "SELECT body FROM core_grants WHERE workspace = ?1",
-                    [ws],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(backend)
-            })
-            .await?;
-        match body {
-            None => Ok(CoreGrant::default()),
-            Some(body) => serde_json::from_str(&body).map_err(|e| {
-                StoreError::Corrupt(format!(
-                    "the core's grant of {workspace} is unreadable: {e}"
-                ))
-            }),
-        }
-    }
-
-    async fn set_core_grant(
-        &self,
-        workspace: &WorkspaceSlug,
-        grant: &CoreGrant,
-    ) -> Result<(), StoreError> {
-        let ws = workspace.as_str().to_owned();
-        let body = serde_json::to_string(grant).map_err(backend)?;
-        self.run(move |conn| {
-            conn.execute(
-                "INSERT INTO core_grants (workspace, body) VALUES (?1, ?2) \
-                 ON CONFLICT (workspace) DO UPDATE SET body = excluded.body",
-                params![ws, body],
-            )
-            .map_err(backend)?;
-            Ok(())
-        })
-        .await
-    }
-}
-
 #[async_trait]
 impl OutputStore for SqliteStore {
     async fn save_output(&self, output: NewOutput) -> Result<OutputId, StoreError> {
@@ -180,48 +134,6 @@ impl OutputStore for SqliteStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test]
-    async fn the_core_grant_is_kept_per_workspace() {
-        let store = SqliteStore::open_in_memory().unwrap();
-        let dev = WorkspaceSlug::parse("dev").unwrap();
-        let other = WorkspaceSlug::parse("other").unwrap();
-        assert_eq!(store.core_grant(&dev).await.unwrap(), CoreGrant::default());
-        let mut g = CoreGrant::default();
-        g.add_program("cargo", Some("/bin/cargo".into())).unwrap();
-        g.add_host("https://crates.io").unwrap();
-        store.set_core_grant(&dev, &g).await.unwrap();
-        g.add_program("pnpm", None).unwrap();
-        store.set_core_grant(&dev, &g).await.unwrap();
-        assert_eq!(store.core_grant(&dev).await.unwrap(), g);
-        assert_eq!(
-            store.core_grant(&other).await.unwrap(),
-            CoreGrant::default()
-        );
-        // Not a plugin: the added plugins stay empty.
-        use papote_core::store::Store;
-        assert!(store.added_plugins(&dev).await.unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn an_unreadable_core_grant_is_corrupt_not_a_backend_failure() {
-        let store = SqliteStore::open_in_memory().unwrap();
-        let dev = WorkspaceSlug::parse("dev").unwrap();
-        store
-            .run(|conn| {
-                conn.execute(
-                    "INSERT INTO core_grants (workspace, body) VALUES ('dev', 'not json')",
-                    [],
-                )
-                .map_err(backend)?;
-                Ok(())
-            })
-            .await
-            .unwrap();
-        let err = store.core_grant(&dev).await.unwrap_err();
-        assert!(matches!(err, StoreError::Corrupt(_)), "{err:?}");
-    }
-
     #[tokio::test]
     async fn outputs_are_numbered_per_conversation_and_read_only_there() {
         let store = SqliteStore::open_in_memory().unwrap();

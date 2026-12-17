@@ -1,6 +1,6 @@
 //! Messages of a conversation: what the person sees and, once complete, the LLM history.
 
-use crate::attachment::{AttachmentInfo, ImageMime};
+use crate::attachment::{AttachmentInfo, FileAttachmentInfo, ImageMime};
 use crate::ids::{AttachmentId, ConversationId, MessageId, RunId, ToolCallId};
 use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -131,6 +131,20 @@ pub enum Block {
         /// Size in bytes.
         size: u32,
     },
+    /// A file of any type the person sent, by reference: never inlined, it is placed in the
+    /// conversation's working folder at `path`, and a model is told that path
+    /// ([`crate::attachment::file::attached_text`]) to read it with its own tools. A user
+    /// message holds its images first, then its files, then its text.
+    File {
+        /// The attachment whose record it is, tied to this message.
+        attachment: AttachmentId,
+        /// The name it is placed under.
+        name: String,
+        /// Where it is placed, relative to the working folder, `/`-separated.
+        path: String,
+        /// Size in bytes.
+        size: u32,
+    },
 }
 
 impl Block {
@@ -141,6 +155,16 @@ impl Block {
             mime: info.mime,
             width: info.width,
             height: info.height,
+            size: info.size,
+        }
+    }
+
+    /// The block of a sent file.
+    pub fn file(info: &FileAttachmentInfo) -> Self {
+        Block::File {
+            attachment: info.id.clone(),
+            name: info.name.clone(),
+            path: info.path.clone(),
             size: info.size,
         }
     }

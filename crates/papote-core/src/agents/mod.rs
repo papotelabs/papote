@@ -438,6 +438,8 @@ mod tests {
             "Never work around a refusal",
             "When another agent called you",
             "only when the request was refused by your level or the item is blocked",
+            "Papote itself has no permissions",
+            "Always deny",
         ] {
             assert!(PERMISSIONS.contains(said), "{said}");
         }

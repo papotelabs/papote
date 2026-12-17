@@ -76,6 +76,8 @@ pub use outbox::{Outbox, TimerChange};
 pub use progress::ProgressToken;
 pub use rpc::RpcError;
 pub use server::{Plugin, Server};
-pub use tools::{IMAGE_PATH_META, ToolCall, ToolImage, ToolResult};
+pub use tools::{
+    IMAGE_PATH_META, ToolCall, ToolImage, ToolResult, WORKING_FOLDER_META, WORKSPACE_FOLDER_META,
+};
 #[cfg(feature = "version")]
 pub use version::{Hasher, version_of};

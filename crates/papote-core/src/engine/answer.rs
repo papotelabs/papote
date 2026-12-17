@@ -8,7 +8,7 @@ use crate::card::{
     BudgetChoice, BudgetPausedData, Card, CardAnswer, CardBody, CardOutcome, CardStatus, Choice,
     ChoiceOutcome, QuestionAnswer, QuestionData, QuestionOutcome, TurnCap,
 };
-use crate::confirm::{ConfirmDecision, outcome_of};
+use crate::confirm::{ConfirmDecision, ConfirmSource, outcome_of};
 use crate::conversation::{Conversation, ConversationState, Turn, TurnStatus, usd_to_micros};
 use crate::ids::{CardId, RunId};
 use crate::not_found::NotFoundReason;
@@ -112,14 +112,31 @@ impl Engine {
                     ..
                 },
             ) => {
-                if pick.is_some() || options.is_some() {
+                if options.is_some() {
                     return Err(EngineError::Invalid(
                         "this card lists no choices to pick from".into(),
                     ));
                 }
-                let outcome =
-                    outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
-                self.answer_origin(conv, data, outcome.decision).await?;
+                // A command's gate card lists its three answers as choices.
+                let outcome = if data.source == ConfirmSource::Gate && !data.choices.is_empty() {
+                    self.answer_command_gate(
+                        conv,
+                        data,
+                        *choice,
+                        reason.as_deref(),
+                        pick.as_deref(),
+                    )
+                    .await?
+                } else if pick.is_some() {
+                    return Err(EngineError::Invalid(
+                        "this card lists no choices to pick from".into(),
+                    ));
+                } else {
+                    let outcome =
+                        outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
+                    self.answer_origin(conv, data, outcome.decision).await?;
+                    outcome
+                };
                 let status = match outcome.decision {
                     ConfirmDecision::Confirmed | ConfirmDecision::AlwaysAllowed => {
                         CardStatus::Answered

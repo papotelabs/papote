@@ -133,7 +133,7 @@ export function GrantList(props: {
                               </span>
                             )}
                           </Show>
-                          {/* The person's own tool folders the program is given: large, as the core's grant says. */}
+                          {/* The person's own tool folders the program is given: large. */}
                           <Show when={homes().length > 0}>
                             <span class={PLABELS} data-homes={chip.text}>
                               <For each={homes()}>

@@ -81,9 +81,6 @@ impl CallResult {
 pub(super) enum ToolStep {
     /// The call's result.
     Done { content: String, is_error: bool },
-    /// The call's error result and the cards raised with it, saved together (a program the
-    /// core's grant refused).
-    Failed { content: String, cards: Vec<Card> },
     /// The call's error result, of a kind the shell acts on (the secret store locked).
     FailedWith {
         content: String,
@@ -254,7 +251,6 @@ impl Engine {
         let PendingCall { id, input, .. } = call;
         Ok(Ok(match step {
             ToolStep::Done { content, is_error } => CallResult::new(content, is_error, Vec::new()),
-            ToolStep::Failed { content, cards } => CallResult::new(content, true, cards),
             ToolStep::FailedWith { content, failure } => CallResult {
                 failure: Some(failure),
                 ..CallResult::new(content, true, Vec::new())

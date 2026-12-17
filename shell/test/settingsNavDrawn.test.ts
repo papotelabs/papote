@@ -53,7 +53,7 @@ describe("Settings' side list", () => {
       "/settings/papote/general?ws=dev",
       "/settings/workspace/folder?ws=dev",
       "/settings/agents/providers?ws=dev",
-      "/settings/security/permissions?ws=dev",
+      "/settings/security/secrets?ws=dev",
       "/settings/plugins/marketplace?ws=dev",
       "/settings/experimental/features?ws=dev",
     ]);
@@ -75,10 +75,10 @@ describe("Settings' side list", () => {
     // The sub-list comes right after its category, before the next one.
     expect(category(nav, "agents")?.nextElementSibling?.getAttribute("data-category-pages")).toBe("agents");
 
-    go(at({ category: "security", page: "security/permissions" }));
-    expect(pages(nav)).toEqual(["security/permissions", "security/secrets"]);
+    go(at({ category: "papote", page: "papote/updates" }));
+    expect(pages(nav)).toEqual(["papote/general", "papote/updates", "papote/appearance", "papote/notifications", "papote/keyboard-shortcuts"]);
     expect(category(nav, "agents")?.hasAttribute("aria-current")).toBe(false);
-    expect(page(nav, "security/permissions")?.getAttribute("aria-current")).toBe("page");
+    expect(page(nav, "papote/updates")?.getAttribute("aria-current")).toBe("page");
   });
 
   it("puts Activity on Limits: Workspace has no such page", () => {

@@ -100,11 +100,12 @@ fn a_network_glob_for_a_plugin_is_a_leading_wildcard_label_as_in_a_manifest() {
 }
 
 #[test]
-fn papotes_own_permissions_are_named_programs_and_hosts() {
-    assert!(req("papote", "program:cargo").is_ok());
-    assert!(req("papote", "network:https://crates.io").is_ok());
-    assert!(req("papote", "program:*").is_err());
-    assert!(req("papote", "files.write:${workspace}/out").is_err());
+fn papote_has_no_permissions_to_ask_for() {
+    for item in ["program:cargo", "network:https://crates.io", "program:*"] {
+        let refused = req("papote", item).unwrap_err();
+        assert_eq!(refused, CORE_JUDGED, "{item}");
+    }
+    assert!(CORE_JUDGED.contains("Settings › Agents & models › Approval levels"));
 }
 
 #[test]
@@ -206,7 +207,7 @@ fn the_list_reports_an_accounts_scopes_and_their_size() {
         rules: Vec::new(),
         everything_else: crate::permission_items::State::Ask,
     };
-    let text = listing(&owners, &level, &RiskSizes::shipped()).unwrap();
+    let text = listing(&owners, (&level, &[]), &RiskSizes::shipped()).unwrap();
     let v: Value = serde_json::from_str(&text).unwrap();
     let entry = &v["permissions"][0]["granted"][0];
     assert_eq!(entry["scopes"], json!(["gmail.readonly"]));

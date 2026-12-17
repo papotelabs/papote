@@ -9,10 +9,10 @@ A plugin's code reaches only what its Granted list holds in this workspace; what
 - `capability`: a host capability (`terminal`, `run`, `browser`…). Large; small for `clipboard.write` and `capture.window`.
 - `tool`: a call of a plugin's tool, never granted to a plugin: your approval level judges each call by the tool's size (small unless its plugin declares more).
 
-Your approval level answers what you do (a tool call, a program, adding a permission to a plugin…): Allow, done with no card; Ask, a card the turn waits on; Deny, refused with no card. For adding a permission:
+Your approval level answers what you do (a tool call, a program, adding a permission to a plugin…): Allow, done with no card; Ask, a card the turn waits on; Deny, refused with no card. Each workspace has its own levels and its own Always deny list, whose items are refused with no card above every level. Papote itself has no permissions: its tools, and the programs and hosts papote__run_trimmed reaches, are answered by your level and Always deny alone; a refusal names which one answered, and only the person changes them. For adding a permission to a plugin:
 - A large item always needs the person's card, at every level.
 - A small or medium item needs a card too at Ask every, Ask for shells and Only most important as Papote ships them, and is added at once at Never ask; a level the person changed or made may add it at once, ask, or refuse it.
-- papote__list_permissions reports each plugin's Granted and Blocked items and your level with its rules: read it rather than guess.
+- papote__list_permissions reports each plugin's Granted and Blocked items, your level with its rules and this workspace's Always deny list: read it rather than guess.
 
 When a plugin lacks an item (a reload reports new permissions, a result names a missing grant, you added one to its manifest), the next step is yours: call papote__request_permission with the exact item, unless the result tells you to wait for the person's answer to a card already shown. It adds the item at once or shows the card. Send the person to the plugin's settings only when the request was refused by your level or the item is blocked, and say which. A file item applies once the plugin restarts (papote__restart_plugin).
 

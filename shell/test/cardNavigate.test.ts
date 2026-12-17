@@ -131,15 +131,15 @@ describe("a plugin's card view", () => {
     expect(worker.posted.filter((m) => (m as { t: string }).t === "error")).toEqual([]);
   });
 
-  it("opens the end dialog of git.finish's card on a press of End and push to a branch, with no card to answer", async () => {
+  it("opens the end form of git.finish's card under that card, not in a dialog, on a press of End and push to a branch", async () => {
     const worker = await drawCard();
     mount(() => createComponent(EndKey, {}));
     await flush();
     expect(endRequest()).toBeNull();
     worker.emit(PRESS_PUSH);
     await flush();
-    expect(endRequest()).toEqual({ conversation: "c_1", action: { id: "push", title: "End and push to a branch", icon: "upload" }, card: null });
-    // The key only opens the dialog: it is out of the address again.
+    expect(endRequest()).toEqual({ conversation: "c_1", action: { id: "push", title: "End and push to a branch", icon: "upload" }, card: null, inline: "k1" });
+    // The key only opens the form: it is out of the address again.
     expect(location.pathname + location.search).toBe("/w/dev/git?c=c_1");
   });
 

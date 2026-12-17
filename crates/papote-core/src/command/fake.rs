@@ -1,8 +1,7 @@
 //! A fake of the command ports, for tests (feature `fakes`): scripted runs that record what
 //! they were asked and whether a stop dropped them, a scripted `rtk`, files in memory, and the
-//! output and grant stores in memory.
+//! output store in memory.
 
-use super::grant::{CoreGrant, CoreGrantStore};
 use super::output::{NewOutput, OutputId, OutputStore, SavedOutput};
 use super::runner::{
     CommandError, CommandFinished, CommandRequest, CommandRunner, CompactError, Compactor,
@@ -42,7 +41,6 @@ pub struct FakeCommands {
     files: Mutex<BTreeMap<PathBuf, String>>,
     activities: Mutex<Vec<Activity>>,
     outputs: Mutex<Vec<SavedOutput>>,
-    grants: Mutex<BTreeMap<WorkspaceSlug, CoreGrant>>,
 }
 
 impl FakeCommands {
@@ -52,7 +50,6 @@ impl FakeCommands {
             runner: self.clone(),
             compactor: self.clone(),
             outputs: self.clone(),
-            grants: self.clone(),
             limits: CommandLimits::default(),
         }
     }
@@ -104,11 +101,6 @@ impl FakeCommands {
     /// The outputs saved.
     pub fn outputs(&self) -> Vec<SavedOutput> {
         lock(&self.outputs).clone()
-    }
-
-    /// Sets a workspace's grant directly.
-    pub fn grant(&self, workspace: &WorkspaceSlug, grant: CoreGrant) {
-        lock(&self.grants).insert(workspace.clone(), grant);
     }
 }
 
@@ -232,24 +224,5 @@ impl OutputStore for FakeCommands {
             .iter()
             .find(|o| &o.conversation == conversation && &o.id == id)
             .cloned())
-    }
-}
-
-#[async_trait]
-impl CoreGrantStore for FakeCommands {
-    async fn core_grant(&self, workspace: &WorkspaceSlug) -> Result<CoreGrant, StoreError> {
-        Ok(lock(&self.grants)
-            .get(workspace)
-            .cloned()
-            .unwrap_or_default())
-    }
-
-    async fn set_core_grant(
-        &self,
-        workspace: &WorkspaceSlug,
-        grant: &CoreGrant,
-    ) -> Result<(), StoreError> {
-        lock(&self.grants).insert(workspace.clone(), grant.clone());
-        Ok(())
     }
 }

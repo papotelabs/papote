@@ -2,7 +2,7 @@
 
 use crate::{experimental, general, installed_methods, sources_methods, workspace_folders};
 use papote_core::accounts::{AccountOAuth, AccountStore};
-use papote_core::command::grant::CoreGrantStore;
+use papote_core::attachment::file::{FileStaging, NoFileStaging};
 use papote_core::command::output::OutputStore;
 use papote_core::keymap::KeyBindingStore;
 use papote_core::link::LinkStore;
@@ -35,9 +35,8 @@ pub struct Stores {
     pub automations: Arc<dyn papote_core::automation::AutomationStore>,
     /// The saved output of the core's command tool (`out_<n>`).
     pub outputs: Arc<dyn OutputStore>,
-    /// The core's own grant per workspace, owner `papote`.
-    pub core_grants: Arc<dyn CoreGrantStore>,
-    /// The person's approval levels and each workspace's changes of them.
+    /// The approval levels and Always deny lists, the template's and each workspace's, and the
+    /// Risk sizes table.
     pub levels: Arc<dyn papote_core::approval_levels::LevelStore>,
     /// The person's notifications, the bell.
     pub notifications: Arc<dyn NotificationStore>,
@@ -81,6 +80,11 @@ pub struct Stores {
     /// store either; [`Stores::sqlite`] gives a new registry on the system clock, the binary
     /// the one its provider factory registers Claude Code's processes in.
     pub owners: Arc<ProcessOwners>,
+    /// Where attached files wait, in the data folder, until placed in a working folder. Not a
+    /// store either: [`Stores::sqlite`] gives none ([`NoFileStaging`]), so every file is
+    /// refused; the binary sets the data folder's `staged-files`
+    /// ([`crate::file_staging::DiskFileStaging`]).
+    pub file_staging: Arc<dyn FileStaging>,
 }
 
 impl Stores {
@@ -95,7 +99,6 @@ impl Stores {
             view_states: store.clone(),
             automations: store.clone(),
             outputs: store.clone(),
-            core_grants: store.clone(),
             levels: store.clone(),
             links: store.clone(),
             accounts: store.clone(),
@@ -116,6 +119,7 @@ impl Stores {
             git: Default::default(),
             screencasts: Arc::new(NoScreencasts),
             owners: ProcessOwners::new(Arc::new(crate::system::SystemClock)),
+            file_staging: Arc::new(NoFileStaging),
         }
     }
 }

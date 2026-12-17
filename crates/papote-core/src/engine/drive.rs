@@ -101,7 +101,7 @@ impl Engine {
             let agent = self
                 .turn_agent(conv.workspace.as_ref(), &turn, &choice.agent)
                 .await?;
-            let level = self
+            let here = self
                 .level_for(conv.workspace.as_ref(), &choice.approval_mode)
                 .await;
             let sizes = self.risk_sizes().await;
@@ -109,7 +109,8 @@ impl Engine {
                 turn,
                 agent,
                 provider: self.ports.providers.get(&choice.provider),
-                level,
+                level: here.level,
+                always_deny: here.always_deny,
                 sizes,
                 choice,
                 conv,
@@ -121,6 +122,8 @@ impl Engine {
             if !self.prepare_working_folder(&mut run, stop).await? {
                 return Ok(());
             }
+            // The files the person attached, placed in it before the model reads them.
+            self.place_files(&run.conv, &run.history).await;
             // The agent file's model that did not come true: a notice line, or the
             // `no-tier-mapped` card (the turn then waits).
             if !self.check_agent_model(&mut run).await? {

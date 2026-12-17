@@ -6,8 +6,11 @@
 //! The request is the act `plugin.grant:<plugin>:<item>`, judged by the agent's approval level as
 //! step ③ of an access is: Allow adds it with no card, Ask holds the call on the gate's card (a
 //! `confirmation` card, `source: "gate"`), Deny refuses it. Before any card the item must parse,
-//! the plugin be added to the workspace (or be `papote`), the item not be granted already and not
-//! blocked.
+//! the plugin be added to the workspace, the item not be granted already and not blocked.
+//!
+//! Papote itself (`papote`) has no permissions of its own (spec: Approval levels per workspace):
+//! its tools, `papote.run_trimmed`'s programs and hosts included, are judged by the workspace's
+//! approval level and Always deny list alone; both tools say so ([`CORE_JUDGED`]).
 
 use crate::confirm::{ACTION_MAX, ConfirmSource, ConfirmWhy, ConfirmationData};
 use crate::permission_items::account;
@@ -29,14 +32,21 @@ pub const REQUEST_PERMISSION: &str = "papote.request_permission";
 /// The longest `reason` kept.
 pub const REASON_MAX: usize = 500;
 
+/// What both tools answer about `papote`: Papote keeps no permissions of its own.
+pub const CORE_JUDGED: &str = "Papote has no permissions of its own: its tools, the programs \
+and hosts of papote.run_trimmed included, are judged by this workspace's approval level alone, \
+after its Always deny list (refused with no card). Nothing can be added to `papote`. Only the \
+person changes the levels and Always deny, in Settings › Agents & models › Approval levels.";
+
 /// Description of `papote.list_permissions`.
 pub const LIST_PERMISSIONS_DESCRIPTION: &str = "What a plugin's code may reach in this \
 workspace: its Granted items with their size and where each came from, and its Blocked items \
 (refused at once); and this conversation's approval level with its rules, which says what you \
 may do without asking: the first rule that matches an act answers it (allow, ask on a card, \
-deny), the `lockedRulesFirst` rows before any of the level's, `everythingElse` last. `plugin` is \
-a plugin id, or `papote` for Papote's own permissions (the programs and hosts \
-`papote.run_trimmed` may reach); absent: every plugin added here and Papote's.";
+deny), the `lockedRulesFirst` rows first, then this workspace's `alwaysDeny` items (refused \
+with no card), then the level's, `everythingElse` last. `plugin` is a plugin id; absent: every \
+plugin added here. Papote's own tools (`papote.run_trimmed`'s programs and hosts included) have \
+no permissions: the level and `alwaysDeny` alone answer them.";
 
 /// Description of `papote.request_permission`.
 pub const REQUEST_PERMISSION_DESCRIPTION: &str = "Asks for an item to be added to a plugin's \
@@ -49,8 +59,9 @@ when the plugin is not added here, when the item is already granted, and, with n
 the person blocked it: only then, or when your level refuses, is it for the person to add in \
 the plugin's settings. One item per call. A file item applies once the plugin restarts \
 (papote__restart_plugin). What a tool reaches while it runs is asked for by Papote itself: do \
-not ask ahead for what already works. An account of the person (`account:google`, or one \
-account `account:google/me@gmail.com`) is asked with the plugin's `scopes`, as its manifest \
+not ask ahead for what already works. Papote itself (`papote`) has no permissions to add: its \
+tools are judged by your approval level alone. An account of the person (`account:google`, or \
+one account `account:google/me@gmail.com`) is asked with the plugin's `scopes`, as its manifest \
 declares them: granted all or none, never a token to you.";
 
 /// The `inputSchema` of `papote.list_permissions`.
@@ -60,7 +71,7 @@ pub fn list_permissions_schema() -> Value {
         "properties": {
             "plugin": {
                 "type": "string",
-                "description": "A plugin id, or `papote`. Absent: every plugin added here, and Papote's."
+                "description": "A plugin id. Absent: every plugin added here."
             }
         },
         "additionalProperties": false
@@ -72,7 +83,7 @@ pub fn request_permission_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "plugin": { "type": "string", "description": "The plugin's id, or `papote`." },
+            "plugin": { "type": "string", "description": "The plugin's id." },
             "item": {
                 "type": "string",
                 "description": "`kind:target`, a value or a glob: program, files.read, files.write, files.cache, network, page, embed, secret, capability, or account (`account:<provider>` or `account:<provider>/<account>`, never a glob)."
@@ -114,7 +125,7 @@ pub fn parse_list(input: &Value) -> Result<Option<String>, String> {
 /// A checked `papote.request_permission` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionRequest {
-    /// The plugin's id, or [`CORE_ID`] (`papote`).
+    /// The plugin's id; never [`CORE_ID`], which has nothing to add ([`CORE_JUDGED`]).
     pub plugin: String,
     /// What is asked: a value or a glob of a kind a plugin may be granted. An account is one
     /// account or the request `account:<provider>`, which the engine resolves to one before
@@ -161,15 +172,19 @@ pub(crate) fn grantable(kind: Kind) -> bool {
     )
 }
 
-/// Checks a `papote.request_permission` call: the owner is an id or `papote`, the item parses and
-/// is one a plugin may be granted, the reason is given.
+/// Checks a `papote.request_permission` call: the owner is a plugin id, the item parses and is
+/// one a plugin may be granted, the reason is given.
 ///
 /// # Errors
-/// An `invalid params` sentence naming the field.
+/// An `invalid params` sentence naming the field; [`CORE_JUDGED`] for `papote`, which has no
+/// permissions to add.
 pub fn parse_request(input: &Value) -> Result<PermissionRequest, String> {
     let i: RequestInput =
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     check_owner(&i.plugin)?;
+    if i.plugin == CORE_ID {
+        return Err(CORE_JUDGED.to_owned());
+    }
     let item = Item::parse(&i.item).map_err(|e| format!("invalid params: item: {e}"))?;
     if !grantable(item.kind()) {
         return Err(format!(
@@ -178,15 +193,7 @@ pub fn parse_request(input: &Value) -> Result<PermissionRequest, String> {
             item.kind()
         ));
     }
-    if i.plugin == CORE_ID {
-        if !matches!(item.kind(), Kind::Program | Kind::Network) || item.is_glob() {
-            return Err(
-                "invalid params: item: Papote's own permissions are programs and hosts, each \
-                 named (`program:cargo`, `network:https://crates.io`), never a glob"
-                    .into(),
-            );
-        }
-    } else if item.kind() == Kind::Secret && !item.target().starts_with(&format!("{}/", i.plugin)) {
+    if item.kind() == Kind::Secret && !item.target().starts_with(&format!("{}/", i.plugin)) {
         return Err(format!(
             "invalid params: item: a plugin's secret is written secret:{}/<name>",
             i.plugin
@@ -297,11 +304,7 @@ pub fn plugin_account_confirmation(
 
 /// The card's data for `request` at `size`, its reason introduced by `said`.
 fn asking(request: &PermissionRequest, size: Size, said: &str) -> ConfirmationData {
-    let who = if request.plugin == CORE_ID {
-        "Papote's commands".to_owned()
-    } else {
-        format!("`{}`", request.plugin)
-    };
+    let who = format!("`{}`", request.plugin);
     let reason: String = request.reason.lines().map(|l| format!("> {l}\n")).collect();
     let applies = if request.item.kind().is_files() {
         "\n\nA file item applies once the plugin reloads."
@@ -369,7 +372,7 @@ fn account_lines(request: &PermissionRequest, who: &str) -> Option<String> {
 pub struct Listed {
     /// The item as written.
     pub item: Item,
-    /// Who or what added it; `None` for Blocked and for Papote's own.
+    /// Who or what added it; `None` for Blocked.
     pub origin: Option<GrantOrigin>,
     /// For an account: the scopes granted with it. Empty otherwise.
     pub scopes: Vec<String>,
@@ -377,7 +380,7 @@ pub struct Listed {
 
 /// What one owner's lists hold, for [`listing`].
 pub struct OwnerLists {
-    /// A plugin id, or [`CORE_ID`] (`papote`).
+    /// A plugin id.
     pub owner: String,
     /// Granted, in order.
     pub granted: Vec<Listed>,
@@ -386,14 +389,15 @@ pub struct OwnerLists {
 }
 
 /// The text `papote.list_permissions` answers: each owner's Granted and Blocked items, and the
-/// conversation's level with its rules.
+/// conversation's level with its rules and its workspace's Always deny list, with a line saying
+/// that Papote's own tools have no lists ([`CORE_JUDGED`]).
 ///
 /// # Errors
 /// A sentence for the model when a part cannot be written as JSON, rather than a list that
 /// silently lacks it.
 pub fn listing(
     owners: &[OwnerLists],
-    level: &ApprovalLevel,
+    (level, always_deny): (&ApprovalLevel, &[Item]),
     sizes: &RiskSizes,
 ) -> Result<String, String> {
     let unwritable = |e: serde_json::Error| format!("the permissions could not be written: {e}");
@@ -427,9 +431,12 @@ pub fn listing(
     // The two rows no level stores, since none can change them: without them a level that
     // allows `plugin.grant:*` would read as adding a large item with no card.
     let locked = serde_json::to_value(locked_rules()).map_err(unwritable)?;
+    let denied: Vec<String> = always_deny.iter().map(Item::to_string).collect();
     let all = json!({
         "permissions": owners,
+        "papote": CORE_JUDGED,
         "lockedRulesFirst": locked,
+        "alwaysDeny": denied,
         "approvalLevel": level,
     });
     serde_json::to_string_pretty(&all).map_err(unwritable)

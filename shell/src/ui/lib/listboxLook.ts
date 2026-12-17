@@ -22,6 +22,18 @@ export const ITEM_LABEL_MONO = "font-mono text-xs font-semibold";
 export const ITEM_DETAIL_BELOW = "ui-listbox-detail text-xs text-muted";
 /** `trailing`: plain muted text at the row's end, its figures lined up (`↑3 ↓1`). */
 export const ITEM_TRAILING = "ui-listbox-trailing flex-none text-xs whitespace-nowrap text-muted tabular-nums";
+/**
+ * An option's toggle (a star) at the row's end: hidden until the row is hovered or holds the
+ * focus, always shown while pressed, filled in the accent then; always shown where nothing hovers
+ * (touch). Its own focus ring, a hit area of the row's height.
+ */
+export const ITEM_TOGGLE = cx(
+  "ui-listbox-toggle flex flex-none cursor-pointer items-center justify-center self-stretch rounded-sm border-0 bg-transparent px-1 text-muted",
+  "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+  "hover:text-accent-text aria-pressed:opacity-100 aria-pressed:text-accent-text aria-pressed:[&_svg]:fill-current",
+  "[&_.ui-icon]:inline-[0.9rem] [&_.ui-icon]:block-[0.9rem]",
+  "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-[-2px]",
+);
 /** The check at the end of the row (`check: "end"`). */
 export const CHECK_END = "ui-listbox-check inline-[0.9rem] flex-none text-center font-bold text-accent-text";
 /** `check: "start"`: a leading column holding the chosen item's check, or the item's icon, muted. */

@@ -1,5 +1,5 @@
 // The look of the permission pages (wiki: Permissions and approval levels › 8): the size chips,
-// the approval level editor, the Risk sizes table, a workspace's changes to a level and the
+// the approval level editor, its locked rows and Always deny list, the Risk sizes table and the
 // Granted and Blocked lists, as Tailwind class lists (src/styles/tailwind.css).
 
 import { cx } from "../lib/native";
@@ -66,9 +66,6 @@ export const RS_ROW = cx(
   "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 py-[0.3rem] text-sm",
   "@max-[35rem]/page:grid-cols-[minmax(0,1fr)_auto]",
 );
-
-/** A workspace's levels: one row per inherited rule. */
-export const WL_LEVEL = "flex flex-col gap-2 border-bs border-border pbs-3 first:border-bs-0";
 
 /** Granted and Blocked lists. */
 export const PL_LIST = "m-0 flex list-none flex-col p-0";

@@ -89,7 +89,9 @@ pub trait PluginHost: Send + Sync {
     /// `working_folder` is the conversation's working folder, absolute (the workspace folder
     /// when it has none of its own; `None` when the workspace has no folder either): a host
     /// that speaks MCP sets it as `params._meta["papote/workingFolder"]` of the `tools/call`,
-    /// for the plugin to use as its root.
+    /// for the plugin to use as its root, and the workspace folder it knows, when there is one,
+    /// as `params._meta["papote/workspaceFolder"]` (the same display), so the plugin can tell
+    /// a worktree inside the workspace and make it relative.
     async fn call_tool_for(
         &self,
         conversation: &ConversationId,
@@ -237,6 +239,21 @@ pub trait PluginHost: Send + Sync {
     /// The server is stopping: every plugin process is stopped (given its grace to end on its
     /// own) and none starts again. Returns once they are gone. The default has none to stop.
     async fn shutdown(&self) {}
+
+    /// Stops every live run of `workspace`, in any plugin's table of runs, whose folder is
+    /// `folder` (relative to the workspace folder: a conversation's working folder about to be
+    /// ended) or lies inside it, compared as canonical paths, without case on Windows. Each
+    /// record says the folder's end stopped it. Waits at most `within` for their process trees
+    /// to end; one still live then is reported, its stop going on. Never fails: a folder that
+    /// is not there holds no run. The default holds no runs.
+    async fn stop_runs_under(
+        &self,
+        _workspace: &WorkspaceSlug,
+        _folder: &str,
+        _within: std::time::Duration,
+    ) -> super::working_folder_runs::FolderRunsStopped {
+        super::working_folder_runs::FolderRunsStopped::default()
+    }
 
     /// Every plugin found, valid or refused, for the add and remove rules. Starts nothing.
     fn found(&self) -> Found;
