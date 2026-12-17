@@ -19,6 +19,8 @@ fn nothing() -> Detection {
         openai_key: false,
         ollama: None,
         codex: None,
+        mistral: KeyedCheck::default(),
+        mammouth: KeyedCheck::default(),
     }
 }
 
@@ -162,6 +164,7 @@ fn option(id: &str) -> ProviderOption {
         reason: None,
         default_model: "m".into(),
         models: vec![ModelOption::unnamed("m".to_owned(), false)],
+        tier_defaults: Default::default(),
     }
 }
 
@@ -196,13 +199,23 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["claude-code", "anthropic", "openai", "ollama", "codex"]
+        [
+            "claude-code",
+            "anthropic",
+            "mistral",
+            "mammouth",
+            "openai",
+            "ollama",
+            "codex"
+        ]
     );
     let states: Vec<_> = listed.providers.iter().map(|p| p.state).collect();
     assert_eq!(
         states,
         [
             ProviderState::Available,
+            ProviderState::NotConfigured,
+            ProviderState::NotConfigured,
             ProviderState::NotConfigured,
             ProviderState::NotSupportedYet,
             ProviderState::NotSupportedYet,
@@ -224,12 +237,16 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     assert_eq!(anthropic.default_reason, None);
     assert_eq!(
         listed.providers[2].detail,
-        "OPENAI_API_KEY is set (not checked)"
+        "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key"
     );
-    assert_eq!(listed.providers[3].detected_models, ["llama3.3:70b"]);
-    assert_eq!(listed.providers[3].detail, "127.0.0.1:11434 answered");
     assert_eq!(
         listed.providers[4].detail,
+        "OPENAI_API_KEY is set (not checked)"
+    );
+    assert_eq!(listed.providers[5].detected_models, ["llama3.3:70b"]);
+    assert_eq!(listed.providers[5].detail, "127.0.0.1:11434 answered");
+    assert_eq!(
+        listed.providers[6].detail,
         "codex at C:\\x\\codex.exe (not run)"
     );
     assert_eq!(listed.detected_at, Some(Timestamp(7)));
@@ -246,7 +263,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["demo", "anthropic", "claude-code"],
+        ["demo", "anthropic", "claude-code", "mistral", "mammouth"],
         "the demo is listed when offered"
     );
     assert_eq!(listed.providers[2].detail, "not found");
@@ -300,7 +317,19 @@ fn with_claude_check(claude: ClaudeCheck) -> Detection {
 fn an_available_row_has_no_problem() {
     let d = with_key_and_claude();
     let listed = view_of(&d, &decide(None, None, &d, true), None);
-    assert!(listed.providers.iter().all(|p| p.problem.is_none()));
+    for row in &listed.providers {
+        assert_eq!(
+            row.problem.is_none(),
+            row.state == ProviderState::Available,
+            "{}",
+            row.id
+        );
+    }
+    assert_eq!(
+        problem_of(&d, "mistral"),
+        Some(ProviderProblem::NoKey),
+        "no Mistral key"
+    );
     assert_eq!(listed.providers.last().map(|p| p.id.as_str()), Some("demo"));
 }
 

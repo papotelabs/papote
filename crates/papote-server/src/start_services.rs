@@ -21,12 +21,14 @@ use std::sync::Arc;
 
 /// The first detection and the provider set made of it, said on the boot screen and the log:
 /// `--provider` or `PAPOTE_PROVIDER` forces the default, else the saved default if available,
-/// else `ANTHROPIC_API_KEY`, a usable `claude`, the demo.
+/// else `ANTHROPIC_API_KEY`, a usable `claude`, a Mistral key, a Mammouth key, the demo.
+/// `secrets` holds the Mistral and Mammouth plugins' keys, read when their variable is not set.
 pub(crate) async fn providers(
     args: &config::Args,
     store: Arc<SqliteStore>,
     boot: &BootOut,
     owners: Arc<ProcessOwners>,
+    secrets: Arc<dyn papote_core::secret_store::SecretStore>,
 ) -> anyhow::Result<ProviderAdmin> {
     let force = provider_admin::force_of(
         args.provider,
@@ -40,16 +42,15 @@ pub(crate) async fn providers(
             force,
             debug_demo: cfg!(debug_assertions),
         },
-        Arc::new(EnvDetector {
-            claude_path: args.claude_path.clone(),
-        }),
+        Arc::new(EnvDetector::new(args.claude_path.clone(), secrets.clone())),
         Arc::new(
             RealFactory::new(
                 args.model.clone(),
                 args.anthropic_base_url.clone(),
                 data_dir,
             )
-            .with_owners(owners),
+            .with_owners(owners)
+            .with_secrets(secrets),
         ),
         store,
         Arc::new(SystemClock),
@@ -155,6 +156,7 @@ pub(crate) fn sandbox(
         // Bound to the secret store and the provider admin by `papote_server::app`.
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

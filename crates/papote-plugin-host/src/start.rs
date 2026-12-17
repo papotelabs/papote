@@ -105,7 +105,8 @@ impl Inner {
     }
 
     /// What answers a runner's requests for `slot`, started on `grant`: its secrets,
-    /// `claude.status`, `browser.*`, `terminal.*`, `run.*`, settings and slots, `automation.*`,
+    /// `claude.status`, its own `provider.status`, `browser.*`, `terminal.*`, `run.*`, settings
+    /// and slots, `automation.*`,
     /// then `grant.ask`. `callers` tells each request who the message being served is for.
     fn runner_requests(
         &self,
@@ -119,6 +120,7 @@ impl Inner {
         let base = crate::requests::runner(crate::requests::RunnerSources {
             secrets: sandbox.secrets.clone(),
             claude: sandbox.claude.clone(),
+            providers: sandbox.providers.clone(),
             browser: browser::BrowserAccess {
                 link: sandbox.browser.clone(),
                 granted: browser::granted(me.clone(), ws.clone(), plugin.clone()),

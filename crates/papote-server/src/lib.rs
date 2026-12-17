@@ -76,7 +76,10 @@ mod process_owners;
 pub mod provider_admin;
 pub mod provider_detect;
 pub mod provider_factory;
+pub mod provider_keyed;
+mod provider_keyed_run;
 mod provider_methods;
+mod provider_status;
 mod pty_input;
 pub mod pty_methods;
 mod pty_rpc;
@@ -133,7 +136,9 @@ use papote_core::plugin::settings::service::SettingsService;
 use papote_core::secret_store::service::SecretService;
 use papote_core::time::Clock;
 use papote_core::view::EventSink;
-use papote_plugin_host::{BrowserLink, Catalog, ClaudeSource, Host, Sandbox, Secrets, Timeouts};
+use papote_plugin_host::{
+    BrowserLink, Catalog, ClaudeSource, Host, ProviderSource, Sandbox, Secrets, Timeouts,
+};
 use provider_admin::ProviderAdmin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -187,6 +192,10 @@ pub fn app(
         // A runner's `claude.status`: the provider admin's detection, the store's plan reports.
         s.claude = ClaudeSource(Arc::new(claude_status::ServerClaudeStatus::new(
             stores.store.clone(),
+            providers.clone(),
+        )));
+        // A runner's `provider.status`: its own key-based provider, from the same detection.
+        s.providers = ProviderSource(Arc::new(provider_status::ServerProviderStatus::new(
             providers.clone(),
         )));
         // A runner's `browser.*` (the Browser plugin's core requests): one engine for the

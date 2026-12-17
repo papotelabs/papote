@@ -36,10 +36,14 @@ const PROVIDER_NAMES: Record<string, string> = {
   openai: "OpenAI",
   ollama: "Ollama",
   mistral: "Mistral",
+  mammouth: "Mammouth",
   google: "Google",
   demo: "Demo",
   "claude-code": "Claude Code",
 };
+
+/** The providers known by name, each with its own dot (ui/dock/look.ts's `DOT_FILL`). */
+export const KNOWN_PROVIDERS: readonly string[] = Object.keys(PROVIDER_NAMES);
 
 /** A provider's display name: known ids by name, any other with its first letter raised. */
 export function providerName(id: string): string {

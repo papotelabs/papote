@@ -140,12 +140,16 @@ export const FACE_PENDING = "inline-block inline-[1.5rem] block-[1.5rem] flex-no
 
 /** A provider's dot; `prov-dot`: a pressed segment rings it (ui/lib/fields.tsx). */
 const DOT = "prov-dot inline-block inline-[8px] block-[8px] flex-none rounded-[50%]";
-/** By `providerDot`'s name (state/pame.ts), each written whole. */
+/**
+ * By `providerDot`'s name (state/pame.ts), each written whole. One fill for both themes, at 3:1 or
+ * more on `--surface` in the light palette and the dark one (test/providerDots.test.ts).
+ */
 const DOT_FILL: Record<string, string> = {
   "p-anthropic": cx(DOT, "bg-[#d97757]"),
   "p-openai": cx(DOT, "bg-[#10a37f]"),
   "p-ollama": cx(DOT, "bg-[#7a8b2e]"),
-  "p-mistral": cx(DOT, "bg-[#f2a73b]"),
+  "p-mistral": cx(DOT, "bg-[#e0690b]"),
+  "p-mammouth": cx(DOT, "bg-[#d14d8b]"),
   "p-google": cx(DOT, "bg-[#4285f4]"),
   "p-claude-code": cx(DOT, "bg-[#c15f3c]"),
   "p-demo": cx(DOT, "bg-[#8a7fd6]"),

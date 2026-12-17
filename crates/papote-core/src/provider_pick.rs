@@ -1,37 +1,48 @@
-//! The three providers Papote runs, by id, and `PAPOTE_PROVIDER`, which forces one. The order
-//! that picks the default is [`crate::provider_list::decide`].
+//! The providers Papote runs, by id, and `PAPOTE_PROVIDER`, which forces one. The order that
+//! picks the default is [`crate::provider_list::decide`].
 
 use std::fmt;
 
-/// A provider the launch can pick.
+/// A provider the launch can pick (its id on the wire and in `PAPOTE_PROVIDER`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Picked {
     /// Anthropic's API; the key comes from `ANTHROPIC_API_KEY`.
     Anthropic,
     /// Claude Code on the person's own login.
     ClaudeCode,
+    /// Mistral's API; the key comes from `MISTRAL_API_KEY`, else the Mistral plugin's secret.
+    Mistral,
+    /// Mammouth's API (mammouth.ai); the key comes from `MAMMOUTH_API_KEY`, else the Mammouth
+    /// plugin's secret.
+    Mammouth,
     /// The local stand-in: echoes, no key, no cost.
     Demo,
 }
 
 impl Picked {
+    /// Every provider, in the order the page and the default's choice list them.
+    pub const ALL: [Picked; 5] = [
+        Picked::Anthropic,
+        Picked::ClaudeCode,
+        Picked::Mistral,
+        Picked::Mammouth,
+        Picked::Demo,
+    ];
+
     /// Its provider id (`claude-code`), as `--provider` and conversations name it.
     pub fn id(self) -> &'static str {
         match self {
             Picked::Anthropic => "anthropic",
             Picked::ClaudeCode => "claude-code",
+            Picked::Mistral => "mistral",
+            Picked::Mammouth => "mammouth",
             Picked::Demo => "demo",
         }
     }
 
-    /// The provider named `id`, if it is one of the three.
+    /// The provider named `id`, if it is one Papote runs.
     pub fn parse(id: &str) -> Option<Self> {
-        match id {
-            "anthropic" => Some(Picked::Anthropic),
-            "claude-code" => Some(Picked::ClaudeCode),
-            "demo" => Some(Picked::Demo),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|p| p.id() == id)
     }
 }
 
@@ -41,9 +52,11 @@ impl fmt::Display for Picked {
     }
 }
 
-/// `PAPOTE_PROVIDER` holds something other than the three providers.
+/// `PAPOTE_PROVIDER` holds something other than a provider Papote runs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("PAPOTE_PROVIDER must be `anthropic`, `claude-code` or `demo`, not {0:?}")]
+#[error(
+    "PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `mistral`, `mammouth` or `demo`, not {0:?}"
+)]
 pub struct BadProvider(pub String);
 
 /// The provider `PAPOTE_PROVIDER` forces, if it names one; blank counts as unset.
@@ -61,14 +74,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_variable_names_one_of_three_or_nothing() {
+    fn the_variable_names_a_provider_or_nothing() {
         assert_eq!(forced(Some(" claude-code ")), Ok(Some(Picked::ClaudeCode)));
+        assert_eq!(forced(Some("mistral")), Ok(Some(Picked::Mistral)));
+        assert_eq!(forced(Some("mammouth")), Ok(Some(Picked::Mammouth)));
         assert_eq!(forced(Some(" ")), Ok(None));
         assert_eq!(forced(None), Ok(None));
         let err = forced(Some("openai")).unwrap_err();
         assert_eq!(err, BadProvider("openai".into()));
-        assert!(err.to_string().contains("`claude-code`"));
-        for p in [Picked::Anthropic, Picked::ClaudeCode, Picked::Demo] {
+        assert!(err.to_string().contains("`mammouth`"));
+        for p in Picked::ALL {
             assert_eq!(Picked::parse(p.id()), Some(p));
         }
     }

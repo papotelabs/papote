@@ -15,6 +15,9 @@
 //! - [`CLAUDE_STATUS`], from a wasm plugin's runner only, ungated: the Claude Code provider's
 //!   detection and the plan's latest usage report (wiki: Claude plugin › The core request),
 //!   read from [`crate::Sandbox::claude`];
+//! - [`PROVIDER_STATUS`], from a wasm plugin's runner only, ungated but for its own provider:
+//!   the key-based provider whose id is the plugin's, read from [`crate::Sandbox::providers`]
+//!   ([`crate::requests_provider`]);
 //! - the `terminal.*` family ([`TERMINAL_PREFIX`]), from a wasm plugin's runner only: the
 //!   core's terminals (wiki: Terminal plugin, Decision 1), answered by
 //!   [`crate::requests_terminal`] from [`crate::Sandbox::terminal`], for a plugin granted
@@ -40,6 +43,7 @@ use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::browser::BROWSER_PREFIX;
 use papote_core::plugin::claude_status::{CLAUDE_STATUS, refresh_param};
 use papote_core::plugin::names::PluginId;
+use papote_core::plugin::provider_status::PROVIDER_STATUS;
 use papote_core::plugin::run::RUN_PREFIX;
 use papote_core::plugin::secrets::SECRET_READ;
 use papote_core::plugin::settings::SETTINGS_GET;
@@ -57,7 +61,7 @@ use crate::host::{Inner, Slot};
 use crate::process_owners::OwnersNow;
 use crate::requests_conversation::ConversationAccess;
 use crate::requests_secret::NativeSecrets;
-use crate::sandbox::{ClaudeSource, Secrets};
+use crate::sandbox::{ClaudeSource, ProviderSource, Secrets};
 use papote_core::plugin::conversation_tags::CONVERSATION_PREFIX;
 use papote_core::process_owners::PROCESSES_OWNERS;
 
@@ -254,6 +258,8 @@ pub(crate) struct RunnerSources {
     pub secrets: Secrets,
     /// Where `claude.status` is read.
     pub claude: ClaudeSource,
+    /// Where `provider.status` is read, for `plugin`'s own provider only.
+    pub providers: ProviderSource,
     /// Where `browser.*` is answered, its grant check and the callers it acts for.
     pub browser: crate::requests_browser::BrowserAccess,
     /// Where `terminal.*` is answered, its grant check and the callers it acts for.
@@ -277,12 +283,13 @@ pub(crate) struct RunnerSources {
 }
 
 /// The requests a runner may make: its settings, its `slot.call`s and `slot.list`s,
-/// `claude.status`, `browser.*`, and its `declared` secrets read from `secrets`, each read
-/// answered "locked" counted in `locked`.
+/// `claude.status`, its own `provider.status`, `browser.*`, and its `declared` secrets read from
+/// `secrets`, each read answered "locked" counted in `locked`.
 pub(crate) fn runner(sources: RunnerSources) -> Requests {
     let RunnerSources {
         secrets,
         claude,
+        providers,
         browser,
         terminal,
         run,
@@ -306,6 +313,10 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
         }
         if method == CLAUDE_STATUS {
             return plain(claude_status(claude.clone(), params));
+        }
+        if method == PROVIDER_STATUS {
+            let (source, plugin) = (providers.clone(), plugin.clone());
+            return plain(crate::requests_provider::answer(source, plugin, params));
         }
         if method.starts_with(BROWSER_PREFIX) {
             let (access, plugin) = (browser.clone(), plugin.clone());
@@ -394,6 +405,7 @@ mod tests {
         let requests = plain_requests(runner(RunnerSources {
             secrets: Secrets(Arc::new(OneSecret)),
             claude: ClaudeSource::default(),
+            providers: ProviderSource::default(),
             browser: Default::default(),
             terminal: crate::requests_terminal::TerminalAccess::refusing(
                 WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,

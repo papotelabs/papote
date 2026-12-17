@@ -36,6 +36,7 @@ fn runner_with(claude: ClaudeSource) -> Result<PlainRequests, String> {
     Ok(plain_requests(runner(RunnerSources {
         secrets: Secrets::default(),
         claude,
+        providers: Default::default(),
         browser: Default::default(),
         terminal: crate::requests_terminal::TerminalAccess::refusing(
             WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,

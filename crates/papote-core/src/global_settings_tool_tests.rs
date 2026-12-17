@@ -22,6 +22,7 @@ pub(crate) fn options() -> Vec<ProviderOption> {
         reason: None,
         default_model: models[0].id.clone(),
         models,
+        tier_defaults: Default::default(),
     };
     vec![
         provider(
@@ -309,6 +310,7 @@ fn a_provider_the_engine_offers_without_a_row_of_the_page_is_listed_after_the_ro
             takes_effort: false,
             takes_images: false,
         }],
+        tier_defaults: Default::default(),
     });
     let mut now = now();
     now.tiers = tiers_view(&offered, &[]);

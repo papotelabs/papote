@@ -337,6 +337,15 @@ impl Broker {
         self.core.claude_status(params).await.map(|v| v.to_string())
     }
 
+    /// A `provider.status` with `params` (JSON text), asked of the core, its answer as JSON
+    /// text. Not reported, as `claude.status`: the core answers the plugin's own provider only.
+    pub async fn provider_status(&self, params: &str) -> Result<String, String> {
+        self.core
+            .provider_status(params)
+            .await
+            .map(|v| v.to_string())
+    }
+
     /// The value of the declared secret `id`, asked of the core; refused, and reported, when
     /// it is not declared. The value is never logged.
     pub async fn secret(&self, id: &str) -> Result<String, String> {

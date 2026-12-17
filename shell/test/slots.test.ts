@@ -3,6 +3,7 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { describe, expect, it } from "vitest";
 import { cardViewOf, pluginTabs, statusItems, tabAt } from "../src/plugins/slots";
 import { parseRoute, workspaceHref } from "../src/state/routes";
+import { arrangeTabs } from "../src/state/tabOrder";
 
 function plugin(id: string, over: Partial<PluginView> = {}): PluginView {
   return {
@@ -29,6 +30,21 @@ describe("plugin slots", () => {
     const tabs = pluginTabs(snapshot(demo, other));
     expect(tabs.map((t) => [t.plugin.id, t.segment])).toEqual([["another", "dice"]]);
     expect(pluginTabs(snapshot(demo)).map((t) => t.segment)).toEqual(["dice"]);
+  });
+
+  const tabsOf = (...ids: string[]) =>
+    pluginTabs(snapshot(...ids.map((id) => plugin(id, { tabs: [{ id, title: id, view: "v.js" }] }))));
+
+  it("puts the provider plugins' tabs together right after Claude's, by id; the others by id", () => {
+    const tabs = tabsOf("git", "mistral", "browser", "claude", "mammouth", "claude-x", "files");
+    expect(tabs.map((t) => t.segment)).toEqual(["browser", "claude", "mammouth", "mistral", "claude-x", "files", "git"]);
+    // Without Claude, they stand where its tab would.
+    expect(tabsOf("git", "mistral", "browser").map((t) => t.segment)).toEqual(["browser", "mistral", "git"]);
+  });
+
+  it("changes the default order only: a saved order still comes first", () => {
+    const tabs = tabsOf("git", "mistral", "claude");
+    expect(arrangeTabs(tabs, { order: ["git", "claude"], hidden: [] }).map((t) => t.segment)).toEqual(["git", "claude", "mistral"]);
   });
 
   it("finds the tab an address names; the workspace alone is its first tab", () => {

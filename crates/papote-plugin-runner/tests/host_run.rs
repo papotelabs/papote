@@ -52,6 +52,7 @@ fn rig(host: Value) -> Rig {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: RunLink::new(tables.clone()).with_desk(desk.clone()),

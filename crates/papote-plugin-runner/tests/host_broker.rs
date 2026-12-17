@@ -18,8 +18,12 @@ use papote_core::plugin::claude_status::{
     ClaudeCli, ClaudeStatus, ClaudeStatusSource, ClaudeStatusUnavailable,
 };
 use papote_core::plugin::names::PluginId;
+use papote_core::plugin::provider_status::{
+    ModelsFrom, ProviderKey, ProviderPluginStatus, ProviderStatusSource, ProviderStatusUnavailable,
+};
 use papote_core::plugin::secrets::SecretSource;
-use papote_plugin_host::{ClaudeSource, Sandbox, Secrets};
+use papote_core::provider_list::{KeyFound, ProviderState};
+use papote_plugin_host::{ClaudeSource, ProviderSource, Sandbox, Secrets};
 use papote_proxy::{Proxy, Report};
 use serde_json::json;
 use std::path::PathBuf;
@@ -54,6 +58,37 @@ impl ClaudeStatusSource for SaysRefresh {
         let mut cli = ClaudeCli::from_check(&Default::default(), None);
         cli.problem = Some(format!("refresh={refresh}"));
         Ok(ClaudeStatus { cli, plan: None })
+    }
+}
+
+/// Answers any provider asked, saying the id and whether it was asked to refresh in `detail`.
+struct SaysProvider;
+
+#[async_trait]
+impl ProviderStatusSource for SaysProvider {
+    async fn status(
+        &self,
+        provider: &str,
+        refresh: bool,
+    ) -> Result<ProviderPluginStatus, ProviderStatusUnavailable> {
+        Ok(ProviderPluginStatus {
+            provider: provider.to_owned(),
+            label: provider.to_owned(),
+            state: ProviderState::NotConfigured,
+            detail: format!("refresh={refresh}"),
+            problem: None,
+            is_default: false,
+            key: ProviderKey {
+                found: KeyFound::None,
+                variable: "X_API_KEY".into(),
+                secret: "apiKey".into(),
+            },
+            models: Vec::new(),
+            models_from: ModelsFrom::BuiltIn,
+            list_failed: None,
+            tiers: Vec::new(),
+            detected_at: None,
+        })
     }
 }
 
@@ -128,6 +163,7 @@ async fn the_host_answers_secrets_records_activity_and_issues_the_proxy_credenti
         proxy: Some(proxy.handle()),
         secrets: Secrets(Arc::new(OneSecret)),
         claude: ClaudeSource(Arc::new(SaysRefresh)),
+        providers: ProviderSource(Arc::new(SaysProvider)),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),
@@ -164,6 +200,35 @@ async fn the_host_answers_secrets_records_activity_and_issues_the_proxy_credenti
         .await
         .unwrap();
     assert!(bad.is_error && bad.content.contains("boolean"), "{bad:?}");
+    // `papote:plugin/provider`: relayed as `provider.status`, for the plugin's own id only.
+    let own = host
+        .call_tool(
+            &ws(),
+            &id(),
+            "provider",
+            &claude(json!({ "refresh": true })),
+        )
+        .await
+        .unwrap();
+    assert!(!own.is_error, "{own:?}");
+    assert!(
+        own.content.contains(r#""provider":"sandboxed""#)
+            && own.content.contains(r#""detail":"refresh=true""#),
+        "{own:?}"
+    );
+    let other = host
+        .call_tool(
+            &ws(),
+            &id(),
+            "provider",
+            &claude(json!({ "provider": "mistral" })),
+        )
+        .await
+        .unwrap();
+    assert!(
+        other.is_error && other.content.contains("reads only"),
+        "{other:?}"
+    );
     // `papote:plugin/slots`: relayed as `slot.call`, judged by the core; this plugin offers no
     // slot, and another's is refused before anything is called.
     let ask = |slot: &str| json!({ "params": { "slot": slot, "args": {} } });

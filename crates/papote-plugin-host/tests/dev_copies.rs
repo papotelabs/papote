@@ -59,6 +59,7 @@ async fn a_local_plugin_runs_from_a_copy_and_reload_makes_a_new_one() {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

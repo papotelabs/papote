@@ -39,15 +39,35 @@ export function pluginList(snapshot: PluginsSnapshot | undefined): PluginView[] 
 }
 
 /**
- * The header tabs plugins lend, in plugin then manifest order. A tab is addressed by its bare
- * id (`/w/dev/dice`); when two plugins lend the same id, the first keeps it and the other is
- * left out (see the report: an open question). A tab whose `when` does not hold for `facts`
- * is left out too, keeping its id from a later plugin; `null` lists every tab, `when` aside.
+ * The plugins that go with one of Papote's conversation providers, and the plugin their tabs
+ * follow: the snapshot says nothing of providers (no manifest field names one), so the list is
+ * kept here. Add a provider plugin's id when one ships.
+ */
+const PROVIDER_LEAD = "claude";
+const PROVIDER_PLUGINS: ReadonlySet<string> = new Set(["mammouth", "mistral"]);
+
+/**
+ * The default order of the header tabs' plugins: by id, except that the provider plugins come
+ * together right after Claude's (where it would be when it is not added), among them by id.
+ */
+export function compareTabPlugins(a: string, b: string): number {
+  const lead = (id: string) => (PROVIDER_PLUGINS.has(id) ? PROVIDER_LEAD : id);
+  const rank = (id: string) => (PROVIDER_PLUGINS.has(id) ? 1 : 0);
+  return compareIds(lead(a), lead(b)) || rank(a) - rank(b) || compareIds(a, b);
+}
+
+/**
+ * The header tabs plugins lend, in plugin order (`compareTabPlugins`) then manifest order: the
+ * default order, which the person's saved one (state/tabOrder.ts) rearranges. A tab is addressed
+ * by its bare id (`/w/dev/dice`); when two plugins lend the same id, the first keeps it and the
+ * other is left out (see the report: an open question). A tab whose `when` does not hold for
+ * `facts` is left out too, keeping its id from a later plugin; `null` lists every tab, `when` aside.
  */
 export function pluginTabs(snapshot: PluginsSnapshot | undefined, facts: ShellFacts | null = NO_FACTS): PluginTab[] {
   const taken = new Set<string>();
   const tabs: PluginTab[] = [];
-  for (const plugin of pluginList(snapshot)) {
+  const plugins = snapshot ? pluginViews(snapshot).sort((a, b) => compareTabPlugins(a.id, b.id)) : [];
+  for (const plugin of plugins) {
     for (const tab of plugin.tabs) {
       const segment = tab.id.toLowerCase();
       if (RESERVED.has(segment) || taken.has(segment)) continue;

@@ -177,6 +177,13 @@ pub struct ProviderOption {
     pub default_model: String,
     /// Its models, never empty.
     pub models: Vec<ModelOption>,
+    /// Papote's default model of each tier the provider names itself
+    /// ([`crate::provider::Provider::tier_defaults`]), for one whose ids carry no `haiku`,
+    /// `sonnet` or `opus` (Mistral's). Not sent to the shell: `providers.tiers` says each
+    /// tier's default as `suggested`.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub tier_defaults: std::collections::BTreeMap<crate::agent_file::Tier, String>,
 }
 
 /// An agent that can run a conversation here.

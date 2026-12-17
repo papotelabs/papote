@@ -42,6 +42,7 @@ fn host(scratch: &Path, terminals: &Arc<Terminals>, granted: bool) -> Host {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: TerminalLink::new(terminals.clone()),
         run: Default::default(),

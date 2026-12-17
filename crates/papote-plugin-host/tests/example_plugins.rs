@@ -84,6 +84,7 @@ fn host_with(app: PathBuf, work: PathBuf) -> Host {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

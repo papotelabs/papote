@@ -14,6 +14,7 @@ fn provider(id: &str, models: &[&str]) -> ProviderOption {
             .iter()
             .map(|m| ModelOption::unnamed(*m, true))
             .collect(),
+        tier_defaults: Default::default(),
     }
 }
 
@@ -93,6 +94,47 @@ fn claude_codes_aliases_map_and_ollama_has_no_default() {
     let near = provider("x", &["opusx", "sonnets"]).models;
     assert_eq!(suggested_model(&near, Tier::Best), None);
     assert_eq!(suggested_model(&near, Tier::Balanced), None);
+}
+
+#[test]
+fn a_provider_named_default_wins_while_offered_then_the_family_names_apply() {
+    let mut mistral = provider(
+        "mistral",
+        &["mistral-small-latest", "mistral-medium-latest", "codestral"],
+    );
+    mistral.tier_defaults = [
+        (Tier::Fast, "mistral-small-latest".to_owned()),
+        (Tier::Balanced, "mistral-medium-latest".to_owned()),
+        (Tier::Best, "mistral-large-latest".to_owned()),
+    ]
+    .into();
+    assert_eq!(
+        provider_default(&mistral, Tier::Fast).as_deref(),
+        Some("mistral-small-latest")
+    );
+    // Not offered (the listing lacked it): no default, the nearest mapped tier stands in.
+    assert_eq!(provider_default(&mistral, Tier::Best), None);
+    let map = ProviderTierMap::new(&mistral, &[]);
+    assert_eq!(
+        map.resolve(Tier::Best),
+        Some((Tier::Balanced, "mistral-medium-latest"))
+    );
+    let view = tiers_view(&[mistral], &[]);
+    assert_eq!(
+        view.providers[0].tiers[1].suggested.as_deref(),
+        Some("mistral-medium-latest")
+    );
+    // A provider naming none keeps the family names.
+    let mut named = provider("mammouth", &["claude-haiku-5-5", "claude-opus-5-5"]);
+    assert_eq!(
+        provider_default(&named, Tier::Best).as_deref(),
+        Some("claude-opus-5-5")
+    );
+    named.tier_defaults = [(Tier::Best, "gone".to_owned())].into();
+    assert_eq!(
+        provider_default(&named, Tier::Best).as_deref(),
+        Some("claude-opus-5-5")
+    );
 }
 
 #[test]
