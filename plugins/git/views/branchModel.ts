@@ -203,7 +203,7 @@ export function fetchedWords(w: Words, f: Fetched): string {
 }
 
 /** Which write was refused, and on what. */
-export type Action = { kind: "switch" | "create" | "track"; target: string } | { kind: "fetch"; target: string };
+export type Action = { kind: "switch" | "create" | "track" | "pull" | "push"; target: string } | { kind: "fetch"; target: string };
 
 /** A refusal as the box shows it. */
 export interface RefusalBox {
@@ -230,6 +230,9 @@ export function refusalBox(w: Words, action: Action, r: Refusal): RefusalBox {
   }
   let text = w.maybe(`br.why.${r.reason}`, "");
   if (r.reason === "exists" && r.tracks === true) text = w.t("br.why.existsTracking");
+  if (action.kind === "pull" && r.reason === "conflicts") text = w.t("br.why.pullConflicts");
+  // Fetch's own words for no-remote; a pull or a push says why in the backend's sentence.
+  if (action.kind !== "fetch" && r.reason === "no-remote") text = "";
   if (r.reason === "elsewhere" && r.worktree) text = `${text} (${worktreeWords(w, r.worktree)})`;
   // Plain words say it all for these; the others keep git's sentence under them.
   const plain = ["operation", "elsewhere", "exists", "invalid-name", "credentials", "ssh", "host-not-granted", "no-remote", "locked", "worktree"].includes(r.reason);

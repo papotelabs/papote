@@ -36,6 +36,7 @@ mod end;
 mod end_card;
 mod end_runs;
 mod feedback;
+mod file_attachments;
 mod find_place;
 mod global_settings_tool;
 mod grant_hold;

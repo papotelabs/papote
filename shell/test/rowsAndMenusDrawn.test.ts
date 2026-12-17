@@ -185,6 +185,18 @@ describe("a menu with headings and a submenu", () => {
     expect(events()).toEqual([{ name: "select", payload: null }, { name: "close", payload: { reason: "select" } }]);
     expect(document.querySelector("[role=menu]")).toBeNull();
   });
+
+  it("closes a submenu before its first frame with no late read of it (no stale <Show> value)", async () => {
+    await mount(menu());
+    const move = need(document.querySelector<HTMLElement>('[data-node="move"]'), "submenu item");
+    key(move, "ArrowRight");
+    const sub = need(document.querySelector<HTMLElement>("[data-submenu=move]"), "submenu");
+    key(need(sub.querySelector('[data-node="left"]'), "left"), "ArrowLeft");
+    expect(document.querySelector("[data-submenu=move]")).toBeNull();
+    // Past the frame that would have moved focus in: it read the closed submenu's `focus` and threw.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.activeElement).toBe(move);
+  });
 });
 
 describe("the library's badge", () => {

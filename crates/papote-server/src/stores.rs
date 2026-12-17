@@ -1,6 +1,7 @@
 //! The stores and the ports set by the binary that [`crate::app`] is wired to.
 
 use crate::{experimental, general, installed_methods, sources_methods, workspace_folders};
+use papote_core::attachment::file::{FileStaging, NoFileStaging};
 use papote_core::command::output::OutputStore;
 use papote_core::keymap::KeyBindingStore;
 use papote_core::link::LinkStore;
@@ -72,6 +73,11 @@ pub struct Stores {
     /// store either; [`Stores::sqlite`] gives a new registry on the system clock, the binary
     /// the one its provider factory registers Claude Code's processes in.
     pub owners: Arc<ProcessOwners>,
+    /// Where attached files wait, in the data folder, until placed in a working folder. Not a
+    /// store either: [`Stores::sqlite`] gives none ([`NoFileStaging`]), so every file is
+    /// refused; the binary sets the data folder's `staged-files`
+    /// ([`crate::file_staging::DiskFileStaging`]).
+    pub file_staging: Arc<dyn FileStaging>,
 }
 
 impl Stores {
@@ -104,6 +110,7 @@ impl Stores {
             git: Default::default(),
             screencasts: Arc::new(NoScreencasts),
             owners: ProcessOwners::new(Arc::new(crate::system::SystemClock)),
+            file_staging: Arc::new(NoFileStaging),
         }
     }
 }
