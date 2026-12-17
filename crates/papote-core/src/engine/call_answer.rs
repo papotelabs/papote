@@ -64,6 +64,10 @@ impl Engine {
                 self.apply_security_settings_call(run, card, id, input)
                     .await
             }
+            crate::conversation_level_tool::SET_CONVERSATION_LEVEL => {
+                self.apply_conversation_level_call(run, card, id, input)
+                    .await
+            }
             crate::permission_tools::REQUEST_PERMISSION => {
                 self.apply_permission_call(run, input).await
             }
