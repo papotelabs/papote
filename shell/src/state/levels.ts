@@ -56,24 +56,38 @@ export function loadLevels(workspace: string | null): Promise<void> {
  */
 const [namesByScope, setNamesByScope] = createStore<Record<string, Record<string, string>>>({});
 const nameScopes = new Map<string, string | null>();
+/** The scopes whose last read failed: asked again by the next list and by the next `hello`. */
+const failedNameScopes = new Set<string>();
+/** Per scope, bumped by each change a page made: a read begun before it is older and is dropped. */
+const nameGeneration = new Map<string, number>();
 const scopeKey = (workspace: string | null): string => workspace ?? "";
 
-/** Reads `workspace`'s level names (null: the template's) once, and again on each `hello`. */
+/** Reads `workspace`'s level names (null: the template's) once, and again on each `hello`; again at once when the last read failed. */
 export function loadLevelNames(workspace: string | null): Promise<void> {
   const key = scopeKey(workspace);
-  if (nameScopes.has(key)) return Promise.resolve();
+  if (nameScopes.has(key) && !failedNameScopes.has(key)) return Promise.resolve();
   nameScopes.set(key, workspace);
   return readLevelNames(workspace);
 }
 
 async function readLevelNames(workspace: string | null): Promise<void> {
+  const key = scopeKey(workspace);
+  const generation = nameGeneration.get(key) ?? 0;
   try {
     const { levels } = await connection.request("settings.levels", { scope: levelScope(workspace) });
-    setNamesByScope(scopeKey(workspace), Object.fromEntries(levels.map((l) => [l.id, l.name])));
+    if ((nameGeneration.get(key) ?? 0) !== generation) return;
+    failedNameScopes.delete(key);
+    setNamesByScope(key, Object.fromEntries(levels.map((l) => [l.id, l.name])));
   } catch {
-    // Not read: the built-in names stand, and the next list asks again.
-    nameScopes.delete(scopeKey(workspace));
+    // Not read: the built-in names stand, and the next list or `hello` asks again.
+    if ((nameGeneration.get(key) ?? 0) === generation) failedNameScopes.add(key);
   }
+}
+
+/** A page changed `workspace`'s levels: reads on their way are older and are dropped. */
+function namesChanged(workspace: string | null): void {
+  const key = scopeKey(workspace);
+  nameGeneration.set(key, (nameGeneration.get(key) ?? 0) + 1);
 }
 
 /** A level's name in `workspace` (null: the template): as read there, else Papote's built-in one, else its id. */
@@ -112,7 +126,13 @@ export { lastLevelEdit };
 
 /** Puts a level of `workspace` (null: the template), as a page has just saved it, in the list held when it is that scope's. */
 export function levelSaved(workspace: string | null, level: LevelEntry): void {
-  if (nameScopes.has(scopeKey(workspace))) setNamesByScope(scopeKey(workspace), level.id, level.name);
+  const key = scopeKey(workspace);
+  if (nameScopes.has(key)) {
+    namesChanged(workspace);
+    // The first read may still be on its way (no map yet): it was dropped, so ask again.
+    if (namesByScope[key] === undefined) void readLevelNames(workspace);
+    else setNamesByScope(key, (names) => ({ ...names, [level.id]: level.name }));
+  }
   if (levelsState.workspace === workspace && levelsState.status !== "idle") {
     const at = levelsState.levels.findIndex((l) => l.id === level.id);
     if (at >= 0) setLevelsState("levels", at, level);
@@ -124,7 +144,10 @@ export function levelSaved(workspace: string | null, level: LevelEntry): void {
 
 /** A level of `workspace` (null: the template) taken away (deleted). */
 export function levelGone(workspace: string | null, id: string): void {
-  if (nameScopes.has(scopeKey(workspace))) void readLevelNames(workspace);
+  if (nameScopes.has(scopeKey(workspace))) {
+    namesChanged(workspace);
+    void readLevelNames(workspace);
+  }
   if (levelsState.workspace === workspace && levelsState.status !== "idle") {
     setLevelsState("levels", levelsState.levels.filter((l) => l.id !== id));
     changedByPage();
