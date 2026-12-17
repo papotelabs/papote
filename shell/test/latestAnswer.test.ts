@@ -74,16 +74,27 @@ describe("stores read again on hello", () => {
     expect(callsOf("keys.set")).toHaveLength(before);
   });
 
-  it("levels: read again on hello once read, not before", async () => {
+  it("levels: read again on hello once read, not before, for the workspace last asked", async () => {
     for (const h of fake.ready) h();
     expect(callsOf("settings.levels")).toHaveLength(0);
-    const loading = loadLevels();
-    expect(loadLevels()).toBe(loading);
+    const loading = loadLevels("dev");
+    expect(loadLevels("dev")).toBe(loading);
+    expect(callsOf("settings.levels")[0]?.params).toEqual({ scope: { workspace: "dev" } });
     callsOf("settings.levels")[0]?.resolve({ levels: [] });
     await loading;
     expect(levelsState.status).toBe("ready");
+    expect(levelsState.workspace).toBe("dev");
     for (const h of fake.ready) h();
     expect(callsOf("settings.levels")).toHaveLength(2);
+    expect(callsOf("settings.levels")[1]?.params).toEqual({ scope: { workspace: "dev" } });
+  });
+
+  it("levels: another workspace, or the template, is a read of its own", () => {
+    const before = callsOf("settings.levels").length;
+    void loadLevels("other");
+    void loadLevels(null);
+    const calls = callsOf("settings.levels").slice(before);
+    expect(calls.map((c) => c.params)).toEqual([{ scope: { workspace: "other" } }, { scope: "template" }]);
   });
 
   it("workspace agents: listed again on hello, forgotten when the workspace is gone", async () => {

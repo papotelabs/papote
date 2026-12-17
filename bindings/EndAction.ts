@@ -20,4 +20,14 @@ danger?: boolean,
 /**
  * A Lucide name.
  */
-icon?: string, };
+icon?: string, 
+/**
+ * The words shown instead of `title`, never in the danger tone, when the action's plan
+ * says it loses nothing (`loses: false`): "End and clean up" for a discard of a pushed
+ * branch. One line, 1 to 40 characters. Absent: `title` always.
+ */
+safeTitle?: string, 
+/**
+ * A Lucide name drawn with `safeTitle`; absent: `icon`.
+ */
+safeIcon?: string, };

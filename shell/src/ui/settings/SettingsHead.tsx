@@ -9,8 +9,11 @@ import { BADGE_NON, PAGE_HEAD, PAGE_TITLE } from "./look";
 import { sv } from "./settingsViewStrings";
 import { WorkspaceScope } from "./WorkspaceScope";
 
-/** Whom a Settings page holds for: the workspace `?ws` names, or the whole Papote. */
-export type SettingsScope = "workspace" | "all";
+/**
+ * Whom a Settings page holds for: the workspace `?ws` names, the whole Papote, or the template that
+ * workspaces created later start from (Approval levels' second mode).
+ */
+export type SettingsScope = "workspace" | "all" | "template";
 
 export function ScopeBadge(props: {
   scope: SettingsScope;
@@ -19,10 +22,18 @@ export function ScopeBadge(props: {
   /** The page's own tooltip ("One store for this Papote, every workspace"); the frame's when left out. */
   title?: string;
 }) {
-  const title = () => props.title ?? (props.scope === "all" ? sv("scope.allTitle") : sv("scope.workspaceTitle", { workspace: props.workspace ?? "" }));
+  const title = () => {
+    if (props.title !== undefined) return props.title;
+    if (props.scope === "workspace") return sv("scope.workspaceTitle", { workspace: props.workspace ?? "" });
+    return sv(props.scope === "all" ? "scope.allTitle" : "scope.templateTitle");
+  };
+  const label = () => {
+    if (props.scope === "workspace") return sv("scope.workspace");
+    return sv(props.scope === "all" ? "scope.all" : "scope.template");
+  };
   return (
     <span class={BADGE_NON} title={title()} data-settings-scope={props.scope}>
-      {sv(props.scope === "all" ? "scope.all" : "scope.workspace")}
+      {label()}
     </span>
   );
 }

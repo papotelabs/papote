@@ -49,6 +49,8 @@ let drawn: string | null = null;
 function row(r: PanelRow): ElementNode {
   const lead = [
     el("ui-link", { href: r.href }, [r.script]),
+    // A run in an agent's worktree is told from the workspace's run of the script by its folder.
+    ...(r.worktree === null ? [] : [el("ui-badge", { icon: "git-branch" }, [w.t("worktree.mark", { folder: r.worktree })])]),
     el("ui-status", { state: r.state }, [r.text]),
   ];
   if (narrow(columns, size)) return el("ui-list-item", { key: r.href }, lead);

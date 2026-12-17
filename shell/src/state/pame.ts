@@ -8,6 +8,7 @@ import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { Effort } from "@bindings/Effort";
 import type { ModelOption } from "@bindings/ModelOption";
+import type { OutsideSession } from "@bindings/OutsideSession";
 import type { ProviderOption } from "@bindings/ProviderOption";
 import type { ResolvedChoice } from "@bindings/ResolvedChoice";
 import { pm } from "./pameStrings";
@@ -23,6 +24,8 @@ export interface Pame {
    * open conversation has one; the New-conversation form and Home's prompt leave it out.
    */
   approvalMode?: ApprovalMode;
+  /** An open conversation's outside session: the model that ran a {@link PLAN_MODEL}. */
+  outsideSession?: Pick<OutsideSession, "provider" | "model">;
 }
 
 /** The only agent outside a workspace (wiki: App shell and workspace). */
@@ -83,6 +86,28 @@ export function modelLabel(options: ChoiceOptions | null, provider: string, mode
   return modelOf(options, provider, model)?.label ?? model;
 }
 
+/**
+ * The model id that leaves the choice to the provider: Claude Code's `default` runs without
+ * `--model`, on the plan's model, which only the run names (`OutsideSession.model`).
+ */
+export const PLAN_MODEL = "default";
+
+/**
+ * A model as shown where its value is read (the list's row, the chip): its label, and for
+ * {@link PLAN_MODEL} the model that last ran it on that provider, never the word "Default"
+ * (before any run, "Claude Code's plan model").
+ */
+export function shownModel(
+  options: ChoiceOptions | null,
+  value: { provider: string; model: string; outsideSession?: Pick<OutsideSession, "provider" | "model"> },
+): string {
+  if (value.model !== PLAN_MODEL) return modelLabel(options, value.provider, value.model);
+  const session = value.outsideSession;
+  const ran = session !== undefined && session.provider === value.provider ? session.model : null;
+  if (ran !== null && ran !== "" && ran !== PLAN_MODEL) return modelLabel(options, value.provider, ran);
+  return pm("model.plan", { provider: providerLabel(options, value.provider) });
+}
+
 /** Whether the provider still offers the model; true while the options are not known. */
 export function modelOffered(options: ChoiceOptions | null, value: Pame): boolean {
   return options === null || modelOf(options, value.provider, value.model) !== undefined;
@@ -92,7 +117,7 @@ export function modelOffered(options: ChoiceOptions | null, value: Pame): boolea
  * Whether the model takes an effort: true while the options are not known, so as not to hide one;
  * false for a model its provider no longer offers, since nothing says it does.
  */
-export function takesEffort(options: ChoiceOptions | null, value: Pame): boolean {
+export function takesEffort(options: ChoiceOptions | null, value: { provider: string; model: string }): boolean {
   if (options === null) return true;
   return modelOf(options, value.provider, value.model)?.takesEffort ?? false;
 }
@@ -107,17 +132,38 @@ export function takesImages(options: ChoiceOptions | null, value: { provider: st
   return modelOf(options, value.provider, value.model)?.takesImages ?? false;
 }
 
-/** The chip's effort part, or null when it drops it: no effort set, or a model that takes none. */
-export function chipEffort(options: ChoiceOptions | null, value: Pame): Effort | null {
-  return value.effort !== null && takesEffort(options, value) ? value.effort : null;
+/**
+ * The level a model runs at when no effort is set (`ModelOption.defaultEffort`, as its provider
+ * says); null when it says none, or the model is not offered.
+ */
+export function modelDefaultEffort(options: ChoiceOptions | null, provider: string, model: string): Effort | null {
+  return modelOf(options, provider, model)?.defaultEffort ?? null;
 }
 
-/** The chip's full text, for its tooltip and accessible name. */
+/**
+ * The effort in force, wherever one is shown (the chip, the list's row, Settings › Agents): the one
+ * set, else the level the model runs at when none is ({@link modelDefaultEffort}), as if it had been
+ * set; never the word "default". Null, and left out, for a model that takes none, and when neither
+ * is known.
+ */
+export function chipEffort(options: ChoiceOptions | null, value: { provider: string; model: string; effort: Effort | null }): Effort | null {
+  if (!takesEffort(options, value)) return null;
+  return value.effort ?? modelDefaultEffort(options, value.provider, value.model);
+}
+
+/** The chip's full text, for its tooltip and accessible name; the effort left out when none is known. */
 export function chipTitle(options: ChoiceOptions | null, value: Pame): string {
-  const effort = chipEffort(options, value);
-  const effortText = effort ?? pm(takesEffort(options, value) ? "chip.defaultEffort" : "chip.noEffort");
-  const model = modelLabel(options, value.provider, value.model);
-  return pm("chip.title", { agent: agentLabel(value.agent, options?.agents), provider: providerLabel(options, value.provider), model, effort: effortText });
+  const words = { agent: agentLabel(value.agent, options?.agents), provider: providerLabel(options, value.provider), model: shownModel(options, value) };
+  const effort = chipEffort(options, value) ?? (takesEffort(options, value) ? null : pm("chip.noEffort"));
+  return effort === null ? pm("chip.title", words) : pm("chip.titleEffort", { ...words, effort });
+}
+
+/**
+ * An effort picker's empty option, named by the level it then runs at: "Not set (high)", as the
+ * approval pickers' "Not set (Never ask)"; "Not set" alone when that level is not known.
+ */
+export function effortNotSetLabel(inherited: Effort | null): string {
+  return inherited === null ? pm("effort.notSetUnknown") : pm("effort.notSet", { effort: inherited });
 }
 
 /** The values a new conversation gets when nothing is chosen; null until the options are known. */

@@ -252,6 +252,12 @@ fn message(out: &mut String, i: usize, m: &Message, nested_agent: Option<&str>) 
             Block::Image { width, height, .. } => {
                 let _ = writeln!(out, "[an image, {width}×{height}]");
             }
+            Block::File {
+                name, path, size, ..
+            } => {
+                let line = crate::attachment::file::attached_text(name, *size, path);
+                let _ = writeln!(out, "{line}");
+            }
             Block::ToolCall {
                 id, name, input, ..
             } => {

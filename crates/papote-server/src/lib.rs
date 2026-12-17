@@ -32,6 +32,7 @@ mod error_data;
 pub mod experimental;
 mod experimental_methods;
 mod feedback_methods;
+pub mod file_staging;
 mod folder_probe;
 mod folder_sources;
 mod folder_trash;
@@ -259,7 +260,6 @@ pub fn app(
             &s.app_data,
         )),
         outputs: stores.outputs.clone(),
-        grants: stores.core_grants.clone(),
         limits: CommandLimits::default(),
     });
     let host = Host::with_sandbox(
@@ -356,6 +356,7 @@ pub fn app(
         installed: stores.installed.clone(),
         experimental: stores.experimental.clone(),
     }))
+    .with_file_staging(stores.file_staging.clone())
     .with_workspace_folders(Arc::new(workspace_folders::DiskWorkspaceFolders::new(
         stores.general.clone(),
         stores.git.clone(),

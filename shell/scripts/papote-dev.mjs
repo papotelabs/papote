@@ -22,6 +22,10 @@
 // change the default), --data-dir <dir>, --port <n> (Vite's). Before all this, stale build output
 // in cargo's target folder (../papote-target, beside the repository) is removed and each Cargo target folder there capped at PAPOTE_TARGET_MAX_GB
 // (default 30, 0 for no cap) (scripts/clean-target.mjs); PAPOTE_SKIP_CLEANUP=1 skips that.
+// For a caller that built the server itself (tools/dev/worktree-preview.mjs): --server-exe <path>
+// runs that executable instead of `cargo run -p papote-server` (papote-plugin-runner must sit
+// beside it), --plugins-dir <dir> is passed to the server, and --exit-on-stdin-close stops all of
+// it when this script's stdin closes (its caller died). None of them is used by default.
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -65,7 +69,10 @@ if (process.env.PAPOTE_SKIP_CLEANUP !== "1") {
 }
 
 const provider = option("provider", "demo");
-const dataDir = option("data-dir", join(cargoTargetDir(repoDir), "papote-dev-data"));
+// The default is asked of cargo only when no folder is given.
+const dataDir = option("data-dir", "") || join(cargoTargetDir(repoDir), "papote-dev-data");
+const serverExe = option("server-exe", "");
+const pluginsDir = option("plugins-dir", "");
 mkdirSync(dataDir, { recursive: true });
 const logPath = join(dataDir, "papote.log");
 const logFile = createWriteStream(logPath, { flags: "w" });
@@ -79,15 +86,18 @@ function writeLog(atMs, source, text) {
 
 const boot = new DevBoot(logPath, (line) => { writeLog(line.atMs, line.source, line.text); });
 
-const args = [
-  "run", "-q", "-p", "papote-server", "--",
+const serverArgs = [
   "--data-dir", dataDir,
   "--exit-on-stdin-close",
   // `auto`: no force, so the server chooses (and the person can, on Providers & models).
   ...(provider === "auto" ? [] : ["--provider", provider]),
   "--allow-origin", `http://127.0.0.1:${VITE_PORT}`,
   "--allow-origin", `http://localhost:${VITE_PORT}`,
+  ...(pluginsDir ? ["--plugins-dir", pluginsDir] : []),
 ];
+const [command, args] = serverExe
+  ? [serverExe, serverArgs]
+  : ["cargo", ["run", "-q", "-p", "papote-server", "--", ...serverArgs]];
 
 /** @type {Child | null} */
 let server = null;
@@ -107,7 +117,7 @@ function startServer() {
   delete process.env.PAPOTE_DEV_TOKEN;
   const token = randomBytes(32).toString("hex");
   console.log(`papote dev: starting papote-server (provider ${provider}, data ${dataDir})…`);
-  const child = spawn("cargo", args, { cwd: repoDir, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(command, args, { cwd: repoDir, stdio: ["pipe", "pipe", "pipe"] });
   server = child;
   child.stdin.write(`${token}\n`);
   child.stderr.on("data", (/** @type {Buffer} */ chunk) => {
@@ -234,6 +244,12 @@ async function stop(code = 0) {
 }
 process.on("SIGINT", () => void stop());
 process.on("SIGTERM", () => void stop());
+if (process.argv.includes("--exit-on-stdin-close")) {
+  // The caller holds our stdin open while it lives; its end (or a broken pipe) means it is gone.
+  process.stdin.on("end", () => void stop());
+  process.stdin.on("error", () => void stop());
+  process.stdin.resume();
+}
 
 viteReady.catch((/** @type {unknown} */ error) => {
   console.error(`papote dev: ${error instanceof Error ? error.message : String(error)}`);

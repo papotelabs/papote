@@ -70,9 +70,11 @@ impl Line {
 /// confirmed card then covers later runs in the turn, so it asks less than a plain Ask).
 type Answer = (State, bool);
 
-/// The answer `level` gives `item` of `size`.
+/// The answer `level` gives `item` of `size`, by its own rows: an Always deny list is
+/// compared apart ([`crate::security_settings_plan`]), so a level compared without it reads
+/// as letting through at most what it lets through with it.
 fn answer(level: &ApprovalLevel, item: &Item, size: Size) -> Answer {
-    let verdict = level.decide_item(item, size);
+    let verdict = level.decide_item(item, &[], size);
     (verdict.state, verdict.once_a_turn)
 }
 

@@ -53,7 +53,7 @@ const { RemoteView } = await import("../src/ui/plugins/RemoteView");
 const { setChoices } = await import("../src/state/choices");
 const { tiersChanged } = await import("../src/state/tiers");
 
-const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true });
+const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true, defaultEffort: null });
 const AGENTS = [{ name: "assistant", label: "Assistant" }, { name: "wiki.writer", label: "Wiki writer" }];
 const OPTIONS: ChoiceOptions = {
   agents: AGENTS,

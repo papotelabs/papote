@@ -7,7 +7,7 @@ use crate::choice::Choice;
 use crate::conversation::{Conversation, Turn};
 use crate::conversation_tools::LiveTools;
 use crate::message::Message;
-use crate::permission_items::{ApprovalLevel, RiskSizes};
+use crate::permission_items::{ApprovalLevel, Item, RiskSizes};
 use crate::provider::Provider;
 use std::sync::Arc;
 
@@ -19,9 +19,13 @@ pub(in crate::engine) struct Run {
     pub history: Vec<Message>,
     /// The PAME this drive runs on, taken when it started: a change applies from the next.
     pub choice: Choice,
-    /// The approval level [`Run::choice`] names, read with the workspace's overrides when the
-    /// drive started ([`super::levels`]): what asks, what goes ahead and what is refused.
+    /// The approval level [`Run::choice`] names, as the conversation's workspace has it, read
+    /// when the drive started ([`super::levels`]): what asks, what goes ahead and what is
+    /// refused.
     pub level: ApprovalLevel,
+    /// The workspace's Always deny list, read with [`Run::level`]: refused with no card, below
+    /// the locked rows and above every rule.
+    pub always_deny: Vec<Item>,
     /// The Risk sizes table, read when the drive started: what sizes the acts [`Run::level`]
     /// judges.
     pub sizes: RiskSizes,
@@ -140,7 +144,7 @@ impl Run {
         turn: Turn,
         history: Vec<Message>,
         choice: Choice,
-        level: ApprovalLevel,
+        here: super::levels::LevelHere,
         provider: Option<Arc<dyn Provider>>,
         agent: super::agents::RunAgent,
     ) -> Run {
@@ -149,7 +153,8 @@ impl Run {
             conv: self.conv.clone(),
             history,
             choice,
-            level,
+            level: here.level,
+            always_deny: here.always_deny,
             sizes: self.sizes.clone(),
             provider,
             agent,

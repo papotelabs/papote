@@ -106,6 +106,7 @@ export class RunPane {
             this.chosen = id;
             navigate({ query: id === null ? { script: name } : { script: name, run: id } });
           },
+          stop: (id) => actions.stop(id, name),
         });
         void this.history.load();
         return this.history.node;
@@ -125,6 +126,12 @@ export class RunPane {
   /** Shows the line that starts with `query` in the log. */
   find(query: string): void {
     this.log?.find(query);
+  }
+
+  /** Opens run `id` in History: at once when History is shown, else when it is next drawn. */
+  openRun(id: string): void {
+    this.chosen = id;
+    this.history?.open(id);
   }
 
   /** The backend's `run.log`: lines for the log shown. */

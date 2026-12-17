@@ -88,9 +88,9 @@ function browserContext(): AudioLike | null {
   }
 }
 
-/** Plays tones on `ctx`, `volume` 0 to 100. */
+/** Plays tones on `ctx`, `volume` 0 to 100; one that is not a number plays nothing (Web Audio throws on NaN). */
 function playTones(ctx: AudioLike, tones: readonly Tone[], volume: number): void {
-  const level = Math.max(0, Math.min(1, volume / 100)) ** 2;
+  const level = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume / 100)) ** 2 : 0;
   if (level === 0) return;
   const start = ctx.currentTime + 0.01;
   for (const t of tones) {
