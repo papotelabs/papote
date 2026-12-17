@@ -9,6 +9,8 @@
 # - plugins: @papote/plugin and every plugin built (backends for wasm32-wasip2), then their
 #            typecheck, lint (clippy -D warnings on the backends) and tests (vitest, cargo fmt
 #            --check and cargo test on the backends), as `pnpm check:plugins` runs them.
+# - release: the release scripts' tests (tools/release), on Windows only, where releases are
+#            built. No key, network or GitHub: they play git, GitHub and Pages locally.
 #
 # Cargo builds into `../papote-target`, beside the checkout (`build.target-dir` in
 # .cargo/config.toml); the plugin backends into its `plugins/` (plugins/.cargo/config.toml).
@@ -251,3 +253,26 @@ jobs:
 
       - name: Typecheck, lint and test the plugins
         run: pnpm check:plugins
+
+  release:
+    name: Release tools (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The Tauri CLI (shell/node_modules/@tauri-apps/cli): the update key check's test signs
+      # with a throwaway key through it, and skips itself without it.
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      # git is the runner's: the tests make throwaway repositories (prepare, build, pages).
+      - name: Test the release scripts
+        run: node --test tools/release/*.test.mjs

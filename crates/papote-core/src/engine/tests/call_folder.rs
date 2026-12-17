@@ -25,7 +25,7 @@ use std::path::Path;
 /// The agents of `world_with_helper`, the filler `wt` with its end actions, and a calling
 /// conversation of the Assistant that never asks: with a folder of its own, `.papote/work/a`,
 /// made on its first turn, when `own`.
-fn calling_world(own: bool) -> World {
+pub(super) fn calling_world(own: bool) -> World {
     let mut w = world_with_helper(false);
     add_plugins(&w, &[("wt", true)]);
     w.plugins.set_found(Found {
@@ -64,7 +64,7 @@ fn prepared_for(w: &World, agent: &str) -> Vec<Conversation> {
 
 /// The caller's turn makes the call `input` as `id`: the conversation it prepared for `agent`
 /// and the call's result.
-fn prepare(w: &World, id: &str, agent: &str, input: Value) -> (Conversation, String) {
+pub(super) fn prepare(w: &World, id: &str, agent: &str, input: Value) -> (Conversation, String) {
     let before = prepared_for(w, agent);
     w.provider.push_tool_call(id, "papote__call_agent", input);
     w.provider.push_text("Prepared.");

@@ -20,17 +20,22 @@
 //!   folder has no index); network sources' plugins are left out
 //!   ([`crate::remote_read::read_listing`]).
 //! - `plugin.sourceCheck` without an `id` (Check now over every source) and
-//!   `plugin.updateSettings`: refused. The start/daily schedule waits for the flag, and a
+//!   `plugin.updateSettings`: refused, unless `updates` is on (below). The start/daily
+//!   schedule waits for one of the two flags, and while both are off a
 //!   check job while off reads only the one folder-backed source it is named for
 //!   ([`crate::source_checks::CheckJob::run`]).
-//! - `plugin.updates` stays behind both `remoteMarketplace` and `updates`
-//!   ([`papote_core::experimental::ExperimentalFlags::plugin_updates`]): while off nothing runs
-//!   the unattended checks that keep an index fresh, so offers from a copy would be stale.
+//! - **Plugin updates** need only `updates`
+//!   ([`papote_core::experimental::ExperimentalFlags::plugin_updates`]): while it is on,
+//!   `plugin.sourceCheck` (with or without an `id`), `plugin.updateSettings` and
+//!   `plugin.sourcePlan` of a plugin already installed go through, and the schedule checks
+//!   every enabled source ([`crate::source_checks`]). Browsing, adding a source and
+//!   installing a plugin not installed yet stay behind `remoteMarketplace`.
 //!
 //! A refusal is `-32008` with [`crate::error_data::FeatureDisabledData`], as before.
 
 use crate::experimental_methods::feature_disabled;
 use crate::methods::App;
+use crate::remote_read::installed_now;
 use crate::rpc::RpcError;
 use papote_core::experimental::ExperimentalFlag;
 use papote_core::plugin::sources::SourceKind;
@@ -67,7 +72,11 @@ impl App {
         method: &str,
         params: &Value,
     ) -> Result<(), RpcError> {
-        if self.experimental.now().remote_marketplace {
+        let flags = self.experimental.now();
+        if flags.remote_marketplace {
+            return Ok(());
+        }
+        if flags.plugin_updates() && self.serves_plugin_updates(method, params).await? {
             return Ok(());
         }
         let refused = || Err(feature_disabled(ExperimentalFlag::RemoteMarketplace));
@@ -99,6 +108,24 @@ impl App {
         match remote {
             true => refused(),
             false => Ok(()),
+        }
+    }
+
+    /// Whether the call of `method` is part of plugin updates, which `updates` alone lets
+    /// through: Check now (over every source or one), the update settings, and the plan of a
+    /// plugin already installed (the **Update** button; installing a new plugin from a source
+    /// stays behind `remoteMarketplace`).
+    async fn serves_plugin_updates(&self, method: &str, params: &Value) -> Result<bool, RpcError> {
+        match method {
+            "plugin.sourceCheck" | "plugin.updateSettings" => Ok(true),
+            "plugin.sourcePlan" => {
+                let Some(plugin) = params.get("plugin").and_then(Value::as_str) else {
+                    return Ok(false);
+                };
+                let (index, _) = installed_now(self.installed.as_ref()).await?;
+                Ok(index.get(plugin).is_some())
+            }
+            _ => Ok(false),
         }
     }
 }

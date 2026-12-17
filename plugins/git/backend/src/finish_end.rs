@@ -6,10 +6,11 @@ use serde_json::{Value, json};
 
 use crate::edit::{self, CommitArgs, Targets};
 use crate::finish::{Facts, Inputs, commit_of, ignored, in_folder, lost_commits};
-use crate::git::{Git, open_repo, short};
+use crate::git::{Git, WORKSPACE, open_repo, short};
 use crate::limits::Limits;
 use crate::network;
 use crate::paths::clip;
+use crate::sweep::Stuck;
 use crate::switch::{not_run, refusal};
 use crate::worktree;
 
@@ -47,30 +48,106 @@ pub fn after_commit(mut answer: Value, facts: &Facts, commit: Option<&str>) -> V
 }
 
 /// Removes the worktree's folder (`--force` for discard, which throws its files away), then git's
-/// entries of folders already gone. Refused `remove-failed` when it cannot: a program holds a file.
+/// entries of folders already gone. The links git would walk into go first ([`unlink_first`]).
+///
+/// `git worktree remove` unregisters the worktree even when it cannot delete every file (on
+/// Windows, a `node_modules` of pnpm's junctions stops it with "Directory not empty"), and leaves
+/// the folder. So what git gave up on, what it left behind, and a folder git no longer lists (a
+/// retry: `stray`) are deleted here, without following a link ([`crate::sweep`]), only
+/// `.papote/work/<slug>`. A worktree git still lists after a failure was refused before anything
+/// was deleted (files a removal without `--force` would lose): git's refusal is answered. Refused
+/// `remove-failed`, naming the file a program holds open when that is what stops it.
 pub fn remove_folder(git: &mut Git, facts: &Facts, force: bool) -> Result<(), Value> {
+    let folder = worktree::folder(&facts.slug);
+    let mut git_said = None;
     if facts.folder.is_some() {
-        let folder = worktree::folder(&facts.slug);
         let mut args = vec!["worktree", "remove"];
         if force {
             args.push("--force");
         }
         args.extend(["--end-of-options", folder.as_str()]);
+        unlink_first(git, facts, force)?;
         let output = git.run(&args, None).map_err(|m| not_run(git, m))?;
         if output.exit_code != Some(0) {
-            return Err(refusal(
-                "remove-failed",
-                format!(
-                    "the folder {folder} could not be removed (a program may hold a file in it: a terminal, a dev server): close it and press the action again. {}",
-                    crate::git::failure("worktree remove", &output)
-                ),
-            ));
+            let said = crate::git::failure("worktree remove", &output);
+            let listed = worktree::list(git).map_err(crate::finish::failed)?;
+            if worktree::listed(&listed, &facts.workspace, &facts.slug).is_some_and(|l| !l.prunable) {
+                return Err(refusal("remove-failed", format!("the folder {folder} could not be removed: {said}")));
+            }
+            git_said = Some(said);
         }
+    }
+    let inside = format!("{WORKSPACE}/{folder}");
+    if (facts.folder.is_some() || facts.stray) && worktree::is_slug(&facts.slug) && git.host().exists(&inside) {
+        git.host().remove_tree(&inside).map_err(|stuck| refusal("remove-failed", stuck_message(&folder, &stuck, git_said.as_deref())))?;
     }
     if let Err(message) = git.ok(&["worktree", "prune"]) {
         eprintln!("git: worktree prune after ending {}: {message}", facts.slug);
     }
     Ok(())
+}
+
+/// How many paths one `git check-ignore --stdin` is given.
+const CHECK_BATCH: usize = 500;
+
+/// Removes, before git deletes the worktree's folder, the links git would walk into: git for
+/// Windows walks a junction as a folder and deletes what it points to, outside the worktree too
+/// (seen with git 2.45). With `force` (discard) every link goes; otherwise only the ignored ones
+/// (pnpm's `node_modules`), since git refuses a removal that would lose an untracked file before
+/// deleting anything, and a tracked link is git's own, a real symbolic link it unlinks.
+fn unlink_first(git: &mut Git, facts: &Facts, force: bool) -> Result<(), Value> {
+    let Some(folder) = &facts.folder else { return Ok(()) };
+    let name = worktree::folder(&facts.slug);
+    let failed = |stuck: &Stuck| refusal("remove-failed", stuck_message(&name, stuck, None));
+    let links = git.host().links(&folder.cwd).map_err(|stuck| failed(&stuck))?;
+    if links.is_empty() {
+        return Ok(());
+    }
+    let total = links.len();
+    let doomed = if force { links } else { in_folder(git, &folder.cwd, &folder.host, &facts.workspace, |git| ignored_of(git, &links))? };
+    eprintln!("git: ending {}: {} of its {total} links removed before git deletes the folder", facts.slug, doomed.len());
+    git.host().remove_links(&folder.cwd, &doomed).map_err(|stuck| failed(&stuck))
+}
+
+/// The paths of `paths` git ignores, asked in batches of [`CHECK_BATCH`]; a tracked path is never
+/// one.
+fn ignored_of(git: &mut Git, paths: &[String]) -> Result<Vec<String>, Value> {
+    let mut out = Vec::new();
+    for batch in paths.chunks(CHECK_BATCH) {
+        let mut stdin = Vec::new();
+        for path in batch {
+            stdin.extend_from_slice(path.as_bytes());
+            stdin.push(0);
+        }
+        let output = git.run(&["check-ignore", "-z", "--stdin"], Some(&stdin)).map_err(|m| not_run(git, m))?;
+        match output.exit_code {
+            Some(0) => out.extend(String::from_utf8_lossy(&output.stdout).split('\0').filter(|p| !p.is_empty()).map(str::to_owned)),
+            Some(1) => {}
+            _ => return Err(refusal("remove-failed", crate::git::failure("check-ignore", &output))),
+        }
+    }
+    Ok(out)
+}
+
+/// Why the folder is still there: the file a program holds, or the entry that could not be
+/// deleted and why, then what git said when its own removal failed.
+fn stuck_message(folder: &str, stuck: &Stuck, git_said: Option<&str>) -> String {
+    let at = |name: &str| if name.is_empty() { folder.to_owned() } else { format!("{folder}/{name}") };
+    let mut message = match stuck {
+        Stuck::Held(name) => format!(
+            "the folder {folder} could not be removed: a program holds {} open (a terminal, a dev server): close it and press the action again",
+            at(name)
+        ),
+        Stuck::Denied(name) => format!(
+            "the folder {folder} could not be removed: deleting {} was refused, so a program may hold it open (a terminal, a dev server) or it is read-only: close it and press the action again",
+            at(name)
+        ),
+        Stuck::Failed(name, why) => format!("the folder {folder} could not be removed: {} could not be deleted ({why})", at(name)),
+    };
+    if let Some(said) = git_said {
+        message.push_str(&format!(". {said}"));
+    }
+    clip(&message)
 }
 
 /// Deletes the branch; a warning when it cannot (the folder is gone all the same).
@@ -133,9 +210,6 @@ pub fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<Value, V
     let mut warnings = Vec::new();
     delete_branch(git, facts, &mut warnings);
     update_record(git, facts, Mark::Removed("discarded"), &mut warnings);
-    if facts.stray && facts.folder.is_none() {
-        warnings.push(format!("{} is still there: it is no worktree git lists, so Git left it", worktree::folder(&facts.slug)));
-    }
     let message = match &facts.tip {
         Some(tip) => format!("Discarded {}. To restore it until git collects it: git branch {} {tip}", facts.branch, facts.branch),
         None => format!("Removed what was left of the worktree {}", facts.slug),

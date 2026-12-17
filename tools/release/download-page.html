@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Papote</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+html, body { height: 100%; margin: 0; }
+body { display: flex; align-items: center; justify-content: center; background: #fff8f1; color: #2a2238;
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; text-align: center; padding: 24px; box-sizing: border-box; }
+h1 { font: 800 30px/1.2 ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif; margin: 0 0 12px; }
+p { margin: 8px 0; color: #5e566a; }
+a { color: #2a2238; }
+.btn { display: inline-block; margin-top: 16px; padding: 12px 26px; border-radius: 999px; background: #2a2238; color: #fff8f1; text-decoration: none; font-weight: 700; }
+small { color: #8a8195; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Downloading Papote…</h1>
+  <p id="msg">Looking up the latest stable version.</p>
+  <p id="manual" hidden><a class="btn" id="link" href="https://github.com/papotelabs/papote/releases/latest">Download</a></p>
+  <p><small><a href="/">Back to papotelabs.com</a></small></p>
+  <noscript><p>This page needs JavaScript to find the latest installer: <a href="https://github.com/papotelabs/papote/releases/latest">Papote's latest release on GitHub</a>.</p></noscript>
+</main>
+<script>
+// The installer is an asset of the latest release on GitHub (papotelabs/papote), the latest stable
+// one: GitHub's "latest" skips drafts and pre-releases. When GitHub's API does not answer (its
+// rate limit is 60 requests an hour per address), the stable update feed GitHub Pages serves is
+// read instead: its installer address is that same GitHub asset. Nothing is read from
+// papotelabs.com, which no longer holds releases. When both fail, the button opens the latest
+// release's page on GitHub.
+(async () => {
+  const RELEASES = "https://github.com/papotelabs/papote/releases/latest";
+  const title = document.getElementById("title"), msg = document.getElementById("msg");
+  const link = document.getElementById("link");
+  async function fromGitHub() {
+    const res = await fetch("https://api.github.com/repos/papotelabs/papote/releases/latest", { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" });
+    if (!res.ok) throw new Error("GitHub " + res.status);
+    const rel = await res.json();
+    const asset = (rel.assets || []).find((a) => /_x64-setup\.exe$/.test(a.name));
+    if (!asset) throw new Error("no Windows installer in GitHub's latest release");
+    return { version: String(rel.tag_name).replace(/^v/, ""), url: asset.browser_download_url };
+  }
+  async function fromFeed() {
+    const res = await fetch("https://papotelabs.github.io/releases/updater/stable/latest.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("feed " + res.status);
+    const feed = await res.json();
+    const entry = feed.platforms && feed.platforms["windows-x86_64"];
+    if (!entry || !/^https:\/\/github\.com\/papotelabs\/papote\/releases\/download\//.test(entry.url)) throw new Error("no Windows installer in the feed");
+    return { version: feed.version, url: entry.url };
+  }
+  try {
+    let found;
+    try { found = await fromGitHub(); } catch (e) { console.warn("GitHub's API unavailable, using the update feed:", e.message); found = await fromFeed(); }
+    title.textContent = "Papote " + found.version;
+    link.href = found.url;
+    link.textContent = "Download for Windows";
+    document.getElementById("manual").hidden = false;
+    if (/Windows/i.test(navigator.userAgent)) {
+      msg.textContent = "Your download should start in a moment. If it does not, use the button.";
+      location.href = found.url;
+    } else {
+      msg.textContent = "Papote is available for Windows for now; other platforms are coming.";
+    }
+  } catch (e) {
+    title.textContent = "Papote";
+    msg.textContent = "The latest version could not be looked up right now (" + e.message + "). Its page on GitHub has the installer.";
+    link.href = RELEASES;
+    link.textContent = "Papote's latest release on GitHub";
+    document.getElementById("manual").hidden = false;
+  }
+})();
+</script>
+</body>
+</html>

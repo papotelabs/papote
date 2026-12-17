@@ -58,12 +58,14 @@ export interface HeadActions {
   end: (action: EndAction) => void;
   /** Opens the rename dialog. */
   rename: () => void;
+  /** Opens the tags dialog (TagsDialog.tsx). */
+  editTags: () => void;
   remove: () => void;
 }
 
 /**
- * The header's menu: the ⋯ menu's shared items (Open in full view, Move to a workspace… | the
- * state items | Compact, Compact with…, Learn, Export conversation | Delete…), then Copy link, Copy id.
+ * The header's menu: the ⋯ menu's shared items (Open in full view, Move to a workspace… | Rename…,
+ * Edit tags…, the state items | Compact, Compact with…, Learn, Export conversation | Delete…), then Copy link, Copy id.
  */
 export function headEntries(offers: ConversationOffers, act: HeadActions, link: string, id: string, copy: Copy): MenuEntry[] {
   const entries: MenuEntry[] = [];
@@ -76,6 +78,13 @@ export function headEntries(offers: ConversationOffers, act: HeadActions, link: 
     detail: offers.renameWhy ?? undefined,
     disabled: offers.renameWhy !== null,
     run: act.rename,
+  }, {
+    id: "edit-tags",
+    label: dmt("item.tags"),
+    icon: "tag",
+    detail: offers.tagsWhy ?? undefined,
+    disabled: offers.tagsWhy !== null,
+    run: act.editTags,
   });
   for (const offer of offers.states) {
     entries.push({
@@ -165,9 +174,23 @@ export function nameEntries(name: string, copy: Copy): MenuEntry[] {
   return [{ id: "copy-name", label: dmt("copy.name"), icon: "copy", run: () => { copy(name); } }];
 }
 
-/** Copy tag, as `#tag`. */
-export function tagEntries(tag: string, copy: Copy): MenuEntry[] {
-  return [{ id: "copy-tag", label: dmt("copy.tag"), icon: "copy", run: () => { copy(`#${tag}`); } }];
+/**
+ * Copy tag, as `#tag`; then Remove tag when `remove` is given (a conversation's tag), disabled
+ * with `why` when its tags cannot be edited now (state/conversationTags.ts's `tagsWhy`).
+ */
+export function tagEntries(tag: string, copy: Copy, remove?: { why: string | null; run: () => void }): MenuEntry[] {
+  const entries: MenuEntry[] = [{ id: "copy-tag", label: dmt("copy.tag"), icon: "copy", run: () => { copy(`#${tag}`); } }];
+  if (remove) {
+    entries.push({
+      id: "remove-tag",
+      label: dmt("tag.remove"),
+      icon: "x",
+      detail: remove.why ?? undefined,
+      disabled: remove.why !== null,
+      run: remove.run,
+    });
+  }
+  return entries;
 }
 
 /** The empty list's: New conversation, as its button. */

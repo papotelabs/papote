@@ -89,6 +89,8 @@ const EN = {
   "kind.notice": "a plugin's notice",
   "kind.plugin-updated": "a plugin updated itself",
   "act.undo": "Undo",
+  // The "Conversation prepared" card once the person rejected that conversation
+  "card.rejected": "✕ Rejected",
   // Do not disturb in the status bar
   "dnd.until": "Do not disturb until {time}",
   "dnd.open": "Do not disturb until {time}: open its settings",

@@ -5,7 +5,7 @@
   "description": "Real terminals in the workspace: several shell sessions at once, each of the shells found on your computer (PowerShell, Command Prompt, Git Bash, WSL, zsh…).",
   "category": "Development",
   "icon": "terminal",
-  "version": "0.1.10",
+  "version": "0.1.12",
   "api": 1,
   "experimental": true,
   "publisher": {

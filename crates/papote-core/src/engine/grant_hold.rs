@@ -71,7 +71,7 @@ impl Engine {
                 return None;
             }
         };
-        let verdict = run.level.decide(&grant, &run.sizes);
+        let verdict = run.level.decide(&grant, &run.always_deny, &run.sizes);
         match verdict.state {
             State::Deny => {
                 question.answer(GrantAnswer::Refused(format!(

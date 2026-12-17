@@ -71,6 +71,7 @@ mod plugin_reload_methods;
 mod plugin_reveal;
 mod plugin_rpc;
 mod prepared_methods;
+mod prepared_review_methods;
 mod process_owners;
 pub mod provider_admin;
 pub mod provider_detect;
@@ -258,7 +259,6 @@ pub fn app(
             &s.app_data,
         )),
         outputs: stores.outputs.clone(),
-        grants: stores.core_grants.clone(),
         limits: CommandLimits::default(),
     });
     let host = Host::with_sandbox(

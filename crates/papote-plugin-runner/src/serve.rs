@@ -1,10 +1,12 @@
 //! The runner's loop: hands the component each message from the core, in order, and each due
 //! tick of its timers ([`crate::timers`]) between them, one at a time, and relays what it answers.
 //! A handler call that carries a progress token is opened in [`crate::progress_window`] while it
-//! runs: it holds up every other message meanwhile, as any call does.
+//! runs: it holds up every other message meanwhile, as any call does. A handler call the core
+//! waits on longer than the handler limit carries its own limit ([`call_limit`]).
 
 use std::time::{Duration, Instant};
 
+use papote_core::plugin::handler_limit::{LIMIT_META, take_limit};
 use papote_core::plugin::handler_progress::{HANDLER_PROGRESS_CAP, PROGRESS_TOKEN};
 use papote_core::plugin::sandbox::RunnerLimits;
 use serde_json::Value;
@@ -46,24 +48,19 @@ pub async fn serve(
             () = until(due) => Work::Tick,
         };
         match work {
-            Work::Core(incoming) => {
+            Work::Core(mut incoming) => {
                 if incoming.line.trim().is_empty() {
                     continue;
                 }
                 let (id, method) = (incoming.id().cloned(), incoming.method().to_owned());
-                let limit = if method == "tools/call" {
-                    Duration::from_millis(limits.tool_call_ms)
-                } else {
-                    handler_limit
-                };
+                let limit = call_limit(&mut incoming, &method, limits);
                 // What it reports while serving a tool call belongs to the turn that made the call.
                 live.set_in_tool_call(method == "tools/call");
                 // What it asks of the core's browser acts for this message's caller.
                 live.set_serving(id.as_ref().and_then(Value::as_u64));
-                // A view's call reporting progress runs on a handler limit from each report.
+                // A view's call reporting progress runs on its handler limit from each report.
                 if let Some(token) = progress_token(&incoming, &method) {
-                    live.progress
-                        .open(token, handler_limit, HANDLER_PROGRESS_CAP);
+                    live.progress.open(token, limit, HANDLER_PROGRESS_CAP);
                 }
                 let outcome = plugin.handle(&incoming.line, limit).await;
                 live.progress.close();
@@ -80,6 +77,26 @@ pub async fn serve(
             }
         }
     }
+}
+
+/// The limit `incoming` (of `method`) is served under: a `tools/call`'s is the tool-call limit;
+/// any other request's is the one the core gave in its `params._meta`
+/// ([`papote_core::plugin::handler_limit`]), else the handler limit. The core's key is taken out
+/// of the line the component gets, whatever the method: it is never the plugin's to read.
+fn call_limit(incoming: &mut Incoming, method: &str, limits: RunnerLimits) -> Duration {
+    let given = incoming.parsed.as_mut().and_then(take_limit);
+    if let (Some(given), Some(parsed)) = (given, &incoming.parsed) {
+        incoming.line = parsed.to_string();
+        if given.is_none() {
+            eprintln!("runner: {method}: its {LIMIT_META} is not a number of milliseconds");
+        }
+    }
+    if method == "tools/call" {
+        return Duration::from_millis(limits.tool_call_ms);
+    }
+    given
+        .flatten()
+        .unwrap_or(Duration::from_millis(limits.handler_call_ms))
 }
 
 /// The progress token the core put in a handler call's `params._meta`; never a tool call's,
@@ -131,4 +148,71 @@ fn relay(lines: &Lines, id: Option<Value>, method: &str, outcome: Outcome) -> an
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn incoming(message: &Value) -> Incoming {
+        Incoming {
+            line: message.to_string(),
+            parsed: Some(message.clone()),
+        }
+    }
+
+    fn limits() -> RunnerLimits {
+        RunnerLimits {
+            handler_call_ms: 15_000,
+            tool_call_ms: 120_000,
+            ..RunnerLimits::default()
+        }
+    }
+
+    #[test]
+    fn a_handler_call_runs_under_the_limit_the_core_gave() {
+        let message = json!({ "jsonrpc": "2.0", "id": 4, "method": "worktree.end",
+            "params": { "branch": "b", "_meta": { "papote/limitMs": 120_000 } } });
+        let mut call = incoming(&message);
+        let limit = call_limit(&mut call, "worktree.end", limits());
+        assert_eq!(limit, Duration::from_secs(120));
+        // The component never reads the core's key.
+        let line: Value = serde_json::from_str(&call.line).unwrap_or_default();
+        assert_eq!(line["params"], json!({ "branch": "b" }));
+        assert_eq!(line["id"], 4);
+    }
+
+    #[test]
+    fn without_a_limit_the_handler_limit_applies() {
+        let message = json!({ "jsonrpc": "2.0", "id": 4, "method": "status",
+            "params": { "_meta": { "progressToken": 4 } } });
+        let mut call = incoming(&message);
+        assert_eq!(
+            call_limit(&mut call, "status", limits()),
+            Duration::from_secs(15)
+        );
+        assert_eq!(call.line, message.to_string(), "the line is left as sent");
+        // A value that is no number of milliseconds: taken out, and the default.
+        let bad = json!({ "id": 5, "method": "status",
+            "params": { "_meta": { "papote/limitMs": "long" } } });
+        let mut call = incoming(&bad);
+        assert_eq!(
+            call_limit(&mut call, "status", limits()),
+            Duration::from_secs(15)
+        );
+        assert!(!call.line.contains("papote/limitMs"), "{}", call.line);
+    }
+
+    #[test]
+    fn a_tool_call_keeps_the_tool_limit_and_never_sees_the_key() {
+        let message = json!({ "id": 6, "method": "tools/call",
+            "params": { "name": "x", "_meta": { "papote/limitMs": 1 } } });
+        let mut call = incoming(&message);
+        assert_eq!(
+            call_limit(&mut call, "tools/call", limits()),
+            Duration::from_secs(120)
+        );
+        assert!(!call.line.contains("papote/limitMs"), "{}", call.line);
+    }
 }

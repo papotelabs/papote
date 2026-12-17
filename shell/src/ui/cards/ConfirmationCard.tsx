@@ -13,7 +13,9 @@
 // "<plugin> asks", shows its target and warnings, never offers an Always allow, and with
 // `typeToConfirm` keeps Confirm off until the person typed that text exactly. With `choices` it
 // draws one button per choice in place of Confirm and calls Decline… Cancel… (ConfirmChoices.tsx);
-// once picked it settles to the choice's title.
+// once picked it settles to the choice's title. The gate's card of a command (`source: "gate"`,
+// `papote.run_trimmed`) has choices too: Allow once, Always allow and Never (danger), drawn and
+// answered the same way, its `target` (`program:cargo`) beside who asked.
 
 import type { Card } from "@bindings/Card";
 import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
@@ -113,8 +115,13 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
   const host = () => (plugin() ? undefined : data().host);
   /** A plugin tool's first call in the workspace: Allow once, Always allow <tool>, Decline…. */
   const firstUse = () => data().firstUse === true && !host() && !plugin();
-  /** A plugin's card with `choices`: a button each in place of Confirm (ConfirmChoices.tsx). */
-  const picks = () => plugin() && choicesOf(props.card).length > 0;
+  /**
+   * A card with `choices`, a button each in place of Confirm (ConfirmChoices.tsx): a plugin's, or the
+   * gate's card of a command (Allow once, Always allow, Never), answered with `confirm` and the pick.
+   */
+  const picks = () => (plugin() || data().source === "gate") && choicesOf(props.card).length > 0;
+  /** The gate's card with choices: the item its Always allow and Never write (`program:cargo`). */
+  const gateTarget = () => (!plugin() && picks() ? data().target : undefined);
   const held = () => toolName(data().tool ?? "");
   const asker = useAskerName();
   /** Who reads a decline's reason: the plugin on its card, the agent on any other. */
@@ -188,6 +195,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
       <Show when={plugin()} fallback={
         <p class={cx(LINE_MUTED, "m-0")}>
           {cvt("card.askedBy", { agent: asker() })}
+          <Show when={gateTarget()}>{(target) => <> · <span class="font-mono" data-gate-target="">{target()}</span></>}</Show>
           <Show when={quietLine()}>{(line) => <> · {line()}</>}</Show>
         </p>
       }>
@@ -299,6 +307,9 @@ function WhyAsked(props: { card: ConfirmationRecord; workspaceName: string; agen
         </Show>
         <Show when={gate() && !host()}>
           <p>{cvt("card.declineNote", { agent: props.agent })}</p>
+        </Show>
+        <Show when={gate() && (data().choices ?? []).length > 0 && data().target}>
+          {(target) => <p data-gate-choices="">{cvt("card.gateChoices", { target: target(), workspace: props.workspaceName })}</p>}
         </Show>
         <Show when={plugin()}>
           <p>{cvt("card.pluginDecline", { plugin: pluginNameOf(data()) })}</p>

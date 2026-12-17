@@ -146,7 +146,7 @@ impl Engine {
     }
 
     /// Queues a note for the conversation's next step.
-    fn push_note(&self, conversation: &ConversationId, note: String) {
+    pub(super) fn push_note(&self, conversation: &ConversationId, note: String) {
         self.permits()
             .notes
             .entry(conversation.clone())
@@ -194,6 +194,6 @@ fn quote_of(m: &Message) -> String {
 
 /// `text` with every run of whitespace (line breaks included) as one space, so a note is one
 /// line.
-fn one_line(text: &str) -> String {
+pub(super) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

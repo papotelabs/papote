@@ -57,7 +57,7 @@ export const COMPONENTS = {
   "ui-select": { props: ["value", "options", "label", "placeholder", "disabled", "hint", "error"], events: ["change"], children: false },
   "ui-checkbox": { props: ["checked", "indeterminate", "label", "disabled", "detail", "badge"], events: ["change"], children: false },
   "ui-radio-group": { props: ["value", "options", "label", "disabled"], events: ["change"], children: false },
-  "ui-listbox": { props: ["value", "options", "label", "disabled", "mono", "check", "groups"], events: ["change"], children: false },
+  "ui-listbox": { props: ["value", "options", "label", "disabled", "mono", "check", "groups"], events: ["change", "toggle"], children: false },
   "ui-switch": { props: ["checked", "label", "disabled"], events: ["change"], children: false },
   "ui-tabs": { props: ["label", "reorderable", "collapse", "keys", "scope"], events: ["select", "close", "reorder", "activate", "rename", "renamecancel", ...KEY_EVENTS], children: true, only: ["ui-tab"] },
   "ui-tab": {

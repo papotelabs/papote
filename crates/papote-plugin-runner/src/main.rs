@@ -24,8 +24,8 @@
 //!   component reaches the network, programs and secrets only through the checks of
 //!   [`network`], [`sockets`], [`programs`] and [`broker`].
 //!
-//! A call that runs past its limit (the tool-call limit for `tools/call`, the handler limit for
-//! anything else) or traps is answered with `-32005` (`data.reason` `timeout` or `unavailable`)
+//! A call that runs past its limit (the tool-call limit for `tools/call`, for anything else the
+//! limit the core gave in its `params._meta`, else the handler limit) or traps is answered with `-32005` (`data.reason` `timeout` or `unavailable`)
 //! and the component is instantiated again, its in-memory state lost. An answer off the
 //! protocol (another id, not JSON, a request, none to a request) is answered `-32005`
 //! (`protocol`) instead, the component kept ([`answer::check`]). The runner ends when stdin

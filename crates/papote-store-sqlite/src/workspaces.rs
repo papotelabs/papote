@@ -1,5 +1,6 @@
-//! Creating and deleting a workspace (`workspace.create`, `workspace.delete`). No migration:
-//! every table keyed by workspace already names it in a `workspace` column.
+//! Creating and deleting a workspace (`workspace.create`, `workspace.delete`). Every table keyed
+//! by workspace names it in a `workspace` column. A workspace is given the template's approval
+//! levels and Always deny list in the transaction that inserts it (migration 30).
 
 use super::{SqliteStore, backend, decode, encode};
 use papote_core::conversation::{Conversation, Workspace};
@@ -16,19 +17,21 @@ const ROWS_OF_A_WORKSPACE: [&str; 15] = [
     "automation_schedule",
     "plugin_view_state",
     "plugin_local_settings",
-    "level_overrides",
+    "workspace_levels",
+    "workspace_always_deny",
     "workspace_mcp_links",
     "workspace_plugins",
     "agent_defaults",
     "general_agent_defaults",
     "prepared_presets",
-    "core_grants",
     "setting_approvals",
     "activity",
     "activity_numbers",
 ];
 
 impl SqliteStore {
+    /// Inserts `workspace` unless its slug is taken, and gives it the template's levels and
+    /// Always deny list in the same transaction; whether it was inserted.
     pub(crate) async fn insert_workspace_row(
         &self,
         workspace: &Workspace,
@@ -36,13 +39,18 @@ impl SqliteStore {
         let slug = workspace.slug.to_string();
         let body = encode(workspace)?;
         self.run(move |conn| {
-            let added = conn
+            let tx = conn.transaction().map_err(backend)?;
+            let added = tx
                 .execute(
                     "INSERT INTO workspaces (slug, body) VALUES (?1, ?2) \
                      ON CONFLICT (slug) DO NOTHING",
                     params![slug, body],
                 )
                 .map_err(backend)?;
+            if added == 1 {
+                crate::levels::seed(&tx, &slug)?;
+            }
+            tx.commit().map_err(backend)?;
             Ok(added == 1)
         })
         .await
@@ -133,7 +141,6 @@ mod tests {
     use crate::SqliteStore;
     use crate::tests::records;
     use papote_core::agent_default::AgentDefault;
-    use papote_core::command::grant::{CoreGrant, CoreGrantStore};
     use papote_core::conversation::Workspace;
     use papote_core::ids::WorkspaceSlug;
     use papote_core::plugin::settings::{SettingApproval, SettingApprovalStore};
@@ -273,10 +280,6 @@ mod tests {
             .set_agent_default(&kept.slug, "assistant", Some(AgentDefault::default()))
             .await
             .unwrap();
-        store
-            .set_core_grant(slug, &CoreGrant::default())
-            .await
-            .unwrap();
         let approval = SettingApproval {
             plugin: "demo".into(),
             key: "key".into(),
@@ -301,7 +304,7 @@ mod tests {
                 [],
             )
             .unwrap();
-        assert_eq!(rows_of(&store, "dev"), 5);
+        assert_eq!(rows_of(&store, "dev"), 4);
 
         let moved = store
             .delete_workspace(slug, Timestamp(99))
