@@ -87,6 +87,11 @@ export class Data {
     return this.write("dashboard.delete", { id });
   }
 
+  /** Moves panel `panel` to dashboard `to` in one write, on the first empty slot it fits there. */
+  transfer(panel: string, to: string): Promise<Outcome> {
+    return this.write("panel.transfer", { panel, to });
+  }
+
   order(ids: string[]): Promise<Outcome> {
     return this.write("dashboards.order", { ids });
   }

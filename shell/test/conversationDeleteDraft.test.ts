@@ -7,6 +7,7 @@ const fake = vi.hoisted(() => ({
   undo: [] as (() => void)[],
   restore: (id: string): Promise<void> => (id === "" ? Promise.reject(new Error("no id")) : Promise.resolve()),
   dropped: [] as string[],
+  droppedFiles: [] as string[],
 }));
 
 // The real client, so what `deleteConversation` itself does to the draft is tested too.
@@ -17,7 +18,10 @@ vi.mock("../src/state/client", async (importOriginal) => {
   Object.assign(real.connection, { request });
   return real;
 });
-vi.mock("../src/state/attach", () => ({ draftImages: { drop: (id: string) => { fake.dropped.push(id); } } }));
+vi.mock("../src/state/attach", () => ({
+  draftImages: { drop: (id: string) => { fake.dropped.push(id); } },
+  draftFiles: { drop: (id: string) => { fake.droppedFiles.push(id); } },
+}));
 vi.mock("../src/state/router", () => ({ conversationParam: () => null, navigate: () => undefined, withConversation: () => "/" }));
 vi.mock("../src/state/toasts", () => ({
   toasts: { pushView: (_o: object, _k: string, _f: string, _r: unknown, run: (() => void) | null) => { if (run) fake.undo.push(run); return 0; } },
@@ -30,6 +34,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fake.undo = [];
   fake.dropped = [];
+  fake.droppedFiles = [];
   fake.restore = () => Promise.resolve();
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -45,7 +50,7 @@ describe("a deleted conversation's draft", () => {
     expect(fake.dropped).toEqual([]);
   });
 
-  it("is forgotten, text and images, once the window is over", async () => {
+  it("is forgotten, text, images and files, once the window is over", async () => {
     setDraft("c_2", "gone soon");
     await deleteWithUndo("c_2");
     await vi.advanceTimersByTimeAsync(4999);
@@ -53,6 +58,7 @@ describe("a deleted conversation's draft", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(draftOf("c_2")).toBe("");
     expect(fake.dropped).toEqual(["c_2"]);
+    expect(fake.droppedFiles).toEqual(["c_2"]);
   });
 
   it("is forgotten at once when the restore fails, for those that failed of several", async () => {

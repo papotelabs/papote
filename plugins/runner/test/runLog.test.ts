@@ -225,7 +225,8 @@ describe("the log's model", () => {
   it("reads records, feeds, pages, ends and tails, and skips what it does not know", () => {
     expect(asRecord({ text: "a", stream: "stderr", ts: 3 })).toEqual({ kind: "chunk", text: "a", stream: "stderr", ts: 3 });
     expect(asRecord({ close: true })).toEqual({ kind: "close", stream: undefined });
-    expect(asRecord({ end: { state: "stopped", endedOnRestart: true } })).toEqual({ kind: "end", end: { state: "stopped", exitCode: null, endedAt: null, onRestart: true } });
+    expect(asRecord({ end: { state: "stopped", endedOnRestart: true } })).toEqual({ kind: "end", end: { state: "stopped", exitCode: null, endedAt: null, onRestart: true, stoppedBy: null } });
+    expect(asRecord({ end: { state: "stopped", endedAt: 5, stoppedBy: "worktree-end" } })).toEqual({ kind: "end", end: { state: "stopped", exitCode: null, endedAt: 5, onRestart: false, stoppedBy: "worktree-end" } });
     expect(asRecord({ what: 1 })).toBeNull();
     expect(asFeed({ run: "x_1", at: 5, next: 3, records: [] })).toBeNull();
     expect(asFeed({ run: "x_1", at: 0, next: 3, records: [{ close: true }, 7] })?.records).toHaveLength(1);

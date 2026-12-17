@@ -6,6 +6,14 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- End and discard reads **End and clean up**, not in red, when discarding would lose nothing: every commit of the branch is on another branch, remote branch or tag (for example once pushed), and no file is uncommitted or ignored. The manifest declares it as the action's `safeTitle` and `safeIcon`, and `worktree.endPlan` answers `loses` for a discard; the `git.finish` card follows the same rule.
+
+### Fixed
+
+- Ending a worktree no longer stops with "nothing is staged" when `git status` lists a file whose content `git add` finds unchanged (only its line endings or timestamp differ): there is nothing to commit first, so the end goes on.
+
 ## [0.4.2] - 2026-12-17
 
 ### Changed

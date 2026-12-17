@@ -19,6 +19,8 @@ import {
   DEFAULT_APPROVAL,
   EFFORTS,
   agentsHere,
+  effortNotSetLabel,
+  modelDefaultEffort,
   modelOffered,
   providerDot,
   providerOf,
@@ -202,7 +204,15 @@ function EffortSection(props: { id: string; options: ChoiceOptions; value: Pame;
       />
       <Show
         when={noEffort()}
-        fallback={<p class={L.PP_WHY} data-pp="max-hint">{MAX_HINT}</p>}
+        fallback={
+          <>
+            {/* None pressed: the level it then runs at, "Not set (high)", never "default". */}
+            <Show when={props.value.effort === null ? modelDefaultEffort(props.options, props.value.provider, props.value.model) : null}>
+              {(level) => <p class={L.PP_WHY} data-pp="effort-unset">{effortNotSetLabel(level())}</p>}
+            </Show>
+            <p class={L.PP_WHY} data-pp="max-hint">{MAX_HINT}</p>
+          </>
+        }
       >
         <p class={L.PP_WHY}>
           {modelOffered(props.options, props.value) ? "This model takes no effort." : "Not known for a model the provider no longer offers."}

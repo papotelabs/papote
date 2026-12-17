@@ -1,6 +1,7 @@
 //! The workspace a plugin runs in, told in `_meta` (wiki: Agent protocol › Context on every
 //! tool call; Plugin runtime › Protocol), so a plugin need not guess it from its environment:
-//! - on every `tools/call`, `"papote/workspace": { slug, name }` ([`tool_meta`]);
+//! - on every `tools/call`, `"papote/workspace": { slug, name }` ([`tool_meta`]), its folder
+//!   being `"papote/workspaceFolder"` there ([`crate::calls::WORKSPACE_FOLDER_META`]);
 //! - on `initialize`, beside `papote/settings`, `"papote/workspace": { slug, name, folder? }`
 //!   (`folder` absolute, left out when the workspace has none) and `"papote/folders": { data,
 //!   cache? }` ([`Inner::initialize_meta`]).

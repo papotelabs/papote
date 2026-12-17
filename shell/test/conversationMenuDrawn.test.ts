@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+// The ⋯ menu of an open conversation drawn (ui/dock/ConversationMenu.tsx): its worktree item,
+// "Show its worktree in the tabs", presses showWorktreeInTabs.
+
+import type { Conversation } from "@bindings/Conversation";
+import { createComponent } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+const shown = vi.hoisted(() => vi.fn());
+vi.mock("../src/state/conversationWorktree", () => ({ showWorktreeInTabs: shown }));
+
+const { ConversationMenu } = await import("../src/ui/dock/ConversationMenu");
+
+beforeAll(() => {
+  vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } unobserve(): void { /* none */ } disconnect(): void { /* none */ } });
+});
+
+let dispose: (() => void) | undefined;
+afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; shown.mockReset(); });
+
+const flush = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+const conversation = (over: Record<string, unknown> = {}) => ({
+  id: "c_1", workspace: "dev", state: "your-turn", provider: "demo", model: "default", tags: [],
+  workingFolder: { plugin: "git", path: ".papote/work/fix-x", label: "worktree fix-x" },
+  ...over,
+}) as unknown as Conversation;
+
+async function open(c: Conversation, frame: string | null = "dev") {
+  const host = document.createElement("div");
+  document.body.append(host);
+  dispose = render(() => createComponent(ConversationMenu, { conversation: c, frame, full: false, onBack: () => undefined, onError: () => undefined }), host);
+  host.querySelector<HTMLElement>('[data-action="conversation-menu"]')?.click();
+  await flush();
+}
+const item = (action: string) => document.querySelector<HTMLElement>(`[data-action="${action}"]`);
+
+describe("the conversation menu's worktree item", () => {
+  it("offers to show the worktree and presses showWorktreeInTabs with its slug", async () => {
+    await open(conversation());
+    const wt = item("worktree");
+    expect(wt?.textContent).toMatch(/worktree/i);
+    wt?.click();
+    expect(shown).toHaveBeenCalledWith("dev", "c_1", "fix-x");
+  });
+
+  it("is absent for a conversation without a worktree folder", async () => {
+    await open(conversation({ workingFolder: undefined }));
+    expect(item("worktree")).toBeNull();
+    expect(item("rename")).not.toBeNull();
+  });
+
+  it("is absent for a conversation outside any workspace, which offers Move instead", async () => {
+    await open(conversation({ workspace: null }));
+    expect(item("worktree")).toBeNull();
+    expect(item("move")).not.toBeNull();
+  });
+});

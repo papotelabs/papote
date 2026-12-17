@@ -2,15 +2,24 @@
 //! `plugin.asset`, so a frame stays under the WebSocket's limit and a refusal names its image
 //! (wiki: Conversations and agents › Images in messages).
 //!
-//! Codes: `-32602` for an image refused (type by its first bytes, size, pixels, corrupt or
-//! broken base64); `-32001` (`unknown-conversation`, `unknown-attachment`) for what is not
-//! found; `-32002` for an ended conversation (`add`) and an image already sent (`remove`).
+//! A file of any type (up to 50 MB) goes in parts instead, each under the frame's limit:
+//! `attachment.addFile` announces its name and size and answers its id, then
+//! `attachment.addFilePart` sends its bytes in order, at most 4 MiB each, until `complete`.
+//! `conversation.send` names it among `attachments` like an image; `attachment.remove` removes
+//! either kind while unsent. `attachment.get` reads images only.
+//!
+//! Codes: `-32602` for an image or a file refused (type by its first bytes, size, pixels,
+//! corrupt or broken base64; a file over 50 MB, a part too big, past the size or out of order,
+//! a workspace with no folder); `-32001` (`unknown-conversation`, `unknown-attachment`) for
+//! what is not found; `-32002` for an ended conversation (`add`, `addFile`) and an attachment
+//! already sent (`remove`, `addFilePart`).
 
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use papote_core::attachment::{AttachmentInfo, ImageMime};
+use papote_core::attachment::file::FILE_PART_MAX_BYTES;
+use papote_core::attachment::{AttachmentInfo, FileAttachmentInfo, ImageMime};
 use papote_core::ids::{AttachmentId, ConversationId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -43,12 +52,50 @@ pub struct AttachmentAddResult {
     pub attachment: AttachmentInfo,
 }
 
+/// `attachment.addFile` params: a file of any type for the next message of a conversation,
+/// its bytes sent next by `attachment.addFilePart`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct AttachmentAddFileParams {
+    /// The conversation, not ended, in a workspace with a folder.
+    pub conversation: ConversationId,
+    /// The file's name on the person's system. Made safe and unique in the conversation: the
+    /// result says the name kept.
+    pub name: String,
+    /// Its size in bytes, at most 52428800 (50 MB). Zero is a whole, empty file. Read wide, so
+    /// a larger size is refused by the limit's own message.
+    #[ts(type = "number")]
+    pub size: u64,
+}
+
+/// `attachment.addFile` result: the file, unsent, waiting for its bytes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AttachmentAddFileResult {
+    /// Its id, the name kept, its size and the path it will have in the working folder.
+    pub attachment: FileAttachmentInfo,
+}
+
+/// `attachment.addFilePart` params: the next bytes of a file begun by `attachment.addFile`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct AttachmentAddFilePartParams {
+    /// The file, not yet sent.
+    pub attachment: AttachmentId,
+    /// Where the part starts: the `received` of the last part, 0 for the first.
+    pub offset: u32,
+    /// The part in standard base64, without a `data:` prefix: at most 4 MiB once decoded.
+    pub data: String,
+}
+
 /// `attachment.remove` params; the result is `{}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct AttachmentRemoveParams {
-    /// An image not yet sent.
+    /// An image or a file not yet sent; a file's bytes are deleted with it.
     pub attachment: AttachmentId,
 }
 
@@ -82,6 +129,8 @@ impl App {
     ) -> Option<Result<Value, RpcError>> {
         Some(match method {
             "attachment.add" => self.attachment_add(params).await,
+            "attachment.addFile" => self.attachment_add_file(params).await,
+            "attachment.addFilePart" => self.attachment_add_file_part(params).await,
             "attachment.remove" => self.attachment_remove(params).await,
             "attachment.get" => self.attachment_get(params).await,
             _ => return None,
@@ -90,9 +139,28 @@ impl App {
 
     async fn attachment_add(&self, params: Value) -> Result<Value, RpcError> {
         let p: AttachmentAddParams = parse_params(params)?;
-        let bytes = decode(&p.data, self.engine.image_limits().max_bytes)?;
+        let bytes = decode(&p.data, self.engine.image_limits().max_bytes, "image")?;
         let attachment = self.engine.add_attachment(&p.conversation, bytes).await?;
         to_json(&AttachmentAddResult { attachment })
+    }
+
+    async fn attachment_add_file(&self, params: Value) -> Result<Value, RpcError> {
+        let p: AttachmentAddFileParams = parse_params(params)?;
+        let attachment = self
+            .engine
+            .add_file_attachment(&p.conversation, &p.name, p.size)
+            .await?;
+        to_json(&AttachmentAddFileResult { attachment })
+    }
+
+    async fn attachment_add_file_part(&self, params: Value) -> Result<Value, RpcError> {
+        let p: AttachmentAddFilePartParams = parse_params(params)?;
+        let bytes = decode(&p.data, FILE_PART_MAX_BYTES, "part")?;
+        let upload = self
+            .engine
+            .add_file_part(&p.attachment, u64::from(p.offset), bytes)
+            .await?;
+        to_json(upload)
     }
 
     async fn attachment_remove(&self, params: Value) -> Result<Value, RpcError> {
@@ -113,19 +181,20 @@ impl App {
 }
 
 /// The bytes of `data`, refused before decoding when the text is longer than `max_bytes`
-/// could encode to; the engine checks the decoded size again.
-fn decode(data: &str, max_bytes: usize) -> Result<Vec<u8>, RpcError> {
+/// could encode to; the engine checks the decoded size again. `what` names it in a refusal
+/// (`image`, `part`).
+fn decode(data: &str, max_bytes: usize, what: &str) -> Result<Vec<u8>, RpcError> {
     let longest = max_bytes.div_ceil(3).saturating_mul(4);
     if data.len() > longest {
         return Err(RpcError::new(
             codes::INVALID_PARAMS,
-            format!("invalid: the image is over the limit of {max_bytes} bytes"),
+            format!("invalid: the {what} is over the limit of {max_bytes} bytes"),
         ));
     }
     STANDARD.decode(data).map_err(|_| {
         RpcError::new(
             codes::INVALID_PARAMS,
-            "invalid: the image is corrupt: its base64 is broken",
+            format!("invalid: the {what} is corrupt: its base64 is broken"),
         )
     })
 }
@@ -136,14 +205,15 @@ mod tests {
 
     #[test]
     fn base64_is_bounded_before_it_is_decoded() {
-        assert_eq!(decode("aGk=", 2).unwrap(), b"hi");
-        assert_eq!(decode("aGk=", 3).unwrap(), b"hi");
-        let over = decode("aGVsbG8=", 3).unwrap_err();
+        assert_eq!(decode("aGk=", 2, "image").unwrap(), b"hi");
+        assert_eq!(decode("aGk=", 3, "image").unwrap(), b"hi");
+        let over = decode("aGVsbG8=", 3, "part").unwrap_err();
         assert_eq!(over.code, codes::INVALID_PARAMS);
-        let broken = decode("not base64!", 100).unwrap_err();
+        assert!(over.message.contains("the part is over"));
+        let broken = decode("not base64!", 100, "image").unwrap_err();
         assert_eq!(broken.code, codes::INVALID_PARAMS);
         assert!(broken.message.contains("corrupt"));
-        let data_url = decode("data:image/png;base64,aGk=", 100).unwrap_err();
+        let data_url = decode("data:image/png;base64,aGk=", 100, "image").unwrap_err();
         assert_eq!(data_url.code, codes::INVALID_PARAMS);
     }
 }

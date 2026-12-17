@@ -8,59 +8,18 @@ import { Announcer } from "./announce";
 import { ViewLimits } from "./limits";
 import { resolveNavigate } from "./navigate";
 import { callError, reasonOf } from "./runtimeErrors";
-import { VIEW_API, parseWorkerMessage, type CallProgress, type NavigateMessage, type RefusalCode, type ShellMessage, type ToastMessage } from "./protocol";
+import { VIEW_API, parseWorkerMessage, type CallProgress, type RefusalCode, type ShellMessage } from "./protocol";
 import { ConfigRefusal, NOT_HOSTED, plainCopy, sameTheme } from "./runtimeShared";
-import type { ViewEnvironment, ViewSetup, ViewState } from "./runtimeTypes";
+import type { RuntimeDeps, ViewEnvironment, ViewSetup, ViewState, WorkerLike } from "./runtimeTypes";
 import { SuggestionStore } from "./suggestions";
 import { ViewTree } from "./tree";
-import { ViewActRefusal, ViewActs, type ViewActDeps } from "./viewActs";
-import { ViewAsks, type ViewAskDeps } from "./viewAsks";
-import { answerAutomation, type ViewAutomationDeps } from "./viewAutomation";
-import { answerState, type ViewStateDeps } from "./viewState";
+import { ViewActRefusal, ViewActs } from "./viewActs";
+import { ViewAsks } from "./viewAsks";
+import { answerAutomation } from "./viewAutomation";
+import { answerState } from "./viewState";
 import { PONG_TIMEOUT_MS, Watchdog } from "./watchdog";
 
-/** What the runtime needs of a worker; the browser's `Worker` fits. */
-export interface WorkerLike {
-  postMessage(message: unknown): void;
-  terminate(): void;
-  onmessage: ((event: { data: unknown }) => void) | null;
-  onerror: ((event: { message?: string }) => void) | null;
-}
-
-export interface RuntimeDeps {
-  /** The view's module source (`plugin.view`). */
-  load: () => Promise<string>;
-  /** Starts a worker running `source`. */
-  spawn: (source: string) => WorkerLike;
-  /** Relays a `call` to the plugin's backend (`plugin.call`), answering its `value`; with `onProgress`, asks for its progress reports. */
-  call: (handler: string, args: Record<string, unknown>, onProgress?: (report: CallProgress) => void) => Promise<unknown>;
-  /** A repeating timer (the watchdog). */
-  setTimer?: (fn: () => void, ms: number) => unknown;
-  clearTimer?: (handle: unknown) => void;
-  /** Shows the view's toast; `act` tells the view its action was pressed (none: no toasts). */
-  toast?: (toast: ToastMessage, act: (() => void) | null) => void;
-  /** The view ended: its toasts that wait on it go. */
-  endToasts?: () => void;
-  /** The view asked to change the address (checked, a `papote:` route made one in `workspace`; none: ignored). */
-  navigate?: (message: NavigateMessage) => void;
-  workspace?: string | null;
-  /**
-   * A hosted view asked its host to save its settings (`config`): resolves once saved; rejects
-   * with a {@link ConfigRefusal} (none: refused, `no-host`).
-   */
-  config?: (config: Record<string, unknown>) => Promise<void>;
-  /** What `open-external` and `copy-text` need: the plugin's grant (none: no grant, so no copy). */
-  acts?: ViewActDeps;
-  /** `propose`, `notify` and `watch-turns`, bound to the view's workspace and plugin (none: refused, `no-workspace`). */
-  asks?: ViewAskDeps | null;
-  /** `state-get` and `state-set`, bound to the view's workspace and plugin (none: refused, `no-workspace`). */
-  viewState?: ViewStateDeps | null;
-  /** `automation`: the server's three methods, bound to the view's workspace and plugin (none: refused, `no-workspace`). */
-  automation?: ViewAutomationDeps | null;
-  /** Runs `fn` once after `ms` (the dispose grace). */
-  later?: (fn: () => void, ms: number) => void;
-  now?: () => number;
-}
+export type { RuntimeDeps, WorkerLike } from "./runtimeTypes";
 
 /**
  * A rich widget drawn for a node (`ui-code-editor`, `ui-diff`, `ui-log`, `ui-terminal`): it takes the view's `command` messages.
