@@ -199,14 +199,8 @@ pub fn prices() -> PriceTable {
 pub fn models() -> Vec<ModelOption> {
     std::iter::once((DEFAULT_MODEL, "Default"))
         .chain(MODELS.iter().map(|(id, label, _)| (*id, *label)))
-        .map(|(id, label)| ModelOption {
-            id: id.to_owned(),
-            label: label.to_owned(),
-            takes_effort: false,
-            takes_images: false,
-            // The CLI takes no effort, so it has none to name.
-            default_effort: None,
-        })
+        // The CLI takes no effort (so names none) and no image.
+        .map(|(id, label)| ModelOption::new(id, label))
         .collect()
 }
 
@@ -336,7 +330,7 @@ mod tests {
             session: papote_core::outside::SessionStart::New(p.new_session_id()),
             working_folder: None,
             tools: Vec::new(),
-            budget_micros: 0,
+            budget_micros: None,
             limits: Default::default(),
         };
         let Err(e) = p.start(request).await else {

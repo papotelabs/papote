@@ -20,7 +20,7 @@ fn request(session: SessionStart, model: &str) -> SegmentRequest {
         session,
         working_folder: None,
         tools: Vec::new(),
-        budget_micros: 2_500_000,
+        budget_micros: Some(2_500_000),
         limits: Default::default(),
     }
 }
