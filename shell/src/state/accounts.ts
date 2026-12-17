@@ -4,6 +4,8 @@
 // person types passes through here to the request only: it is read from its field when Save is
 // pressed and kept nowhere.
 
+import type { AccountsRevokeGrantParams } from "@bindings/AccountsRevokeGrantParams";
+import type { AccountsRevokeGrantResult } from "@bindings/AccountsRevokeGrantResult";
 import type { AccountsSignOutResult } from "@bindings/AccountsSignOutResult";
 import type { AccountsSnapshot } from "@bindings/AccountsSnapshot";
 import type { ProviderView } from "@bindings/ProviderView";
@@ -29,6 +31,11 @@ export async function cancelConnect(provider: string): Promise<void> {
 /** Forgets the account, and its grants in every workspace; `revoke` asks the provider too. */
 export function signOutAccount(account: string, revoke: boolean): Promise<AccountsSignOutResult> {
   return connection.request("accounts.signOut", { account, revoke });
+}
+
+/** Takes the account from one plugin in one workspace (Used by's Revoke); the topic follows. */
+export function revokeGrant(params: AccountsRevokeGrantParams): Promise<AccountsRevokeGrantResult> {
+  return connection.request("accounts.revokeGrant", params);
 }
 
 /** Saves the person's own client; `secret` null keeps the one saved. */

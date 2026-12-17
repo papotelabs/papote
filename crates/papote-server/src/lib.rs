@@ -400,6 +400,7 @@ pub fn app(
         ids: account_ids,
     });
     account_host.set_accounts(accounts.service.clone());
+    accounts::follow_grants(&accounts, &gateway);
     let keymap = Keymap::new(stores.keys);
     let engine = Arc::new(engine);
     late_conversations.bind(&engine);

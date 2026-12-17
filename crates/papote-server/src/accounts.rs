@@ -20,6 +20,7 @@ use papote_core::ids::{AccountId, IdGen};
 use papote_core::path;
 use papote_core::plugin::PluginHost;
 use papote_core::plugin::accounts::PluginAccountStatus;
+use papote_core::plugin::gateway::PluginGateway;
 use papote_core::store::Store;
 use papote_core::time::Clock;
 use papote_core::view::{EventSink, PatchOp, Topic};
@@ -57,6 +58,8 @@ pub struct ConnectedAccounts {
     /// The sign-ins through the browser.
     pub desk: ConnectDesk,
     records: Arc<dyn Store>,
+    /// The plugin host: the names of the plugins granted an account.
+    plugins: Arc<dyn PluginHost>,
     sink: Arc<dyn EventSink>,
     /// The number of the last publication asked.
     asked: AtomicU64,
@@ -84,6 +87,7 @@ pub(crate) fn wire_accounts(parts: AccountParts) -> Arc<ConnectedAccounts> {
         service: service.clone(),
         desk,
         records: parts.records,
+        plugins: parts.plugins.clone(),
         sink: parts.sink,
         asked: AtomicU64::new(0),
         publishing: Mutex::new(()),
@@ -98,6 +102,19 @@ pub(crate) fn wire_accounts(parts: AccountParts) -> Arc<ConnectedAccounts> {
         }
     }));
     accounts
+}
+
+/// Publishes `accounts` again after each change of an account grant `gateway` records
+/// (granted on a card or by an agent, removed on the plugin's page or from **Used by**), so
+/// **Used by** follows the grants.
+pub(crate) fn follow_grants(accounts: &Arc<ConnectedAccounts>, gateway: &PluginGateway) {
+    // Weak: the engine's gateway outlives nothing the accounts need.
+    let weak = Arc::downgrade(accounts);
+    gateway.on_account_grants(Arc::new(move || {
+        if let Some(accounts) = weak.upgrade() {
+            accounts.publish_soon();
+        }
+    }));
 }
 
 /// Sends `account.changed` to the processes granted the account `news` is about. A sign-out
@@ -169,9 +186,13 @@ impl ConnectedAccounts {
     async fn uses(&self) -> Result<HashMap<String, Vec<AccountUse>>, AccountError> {
         let store_error = |e: papote_core::store::StoreError| AccountError::Store(e.to_string());
         let mut uses: HashMap<String, Vec<AccountUse>> = HashMap::new();
+        let found = self.plugins.found();
         for workspace in self.records.workspaces().await.map_err(store_error)? {
             let added = self.records.added_plugins(&workspace.slug).await;
             for grant in added.map_err(store_error)? {
+                let plugin_name = found
+                    .get(grant.plugin.as_str())
+                    .map_or_else(|| grant.plugin.to_string(), |m| m.name.clone());
                 for account in grant.account_grants() {
                     let Some((provider, Some(key))) = account.item.account_parts() else {
                         continue;
@@ -180,7 +201,9 @@ impl ConnectedAccounts {
                         .or_default()
                         .push(AccountUse {
                             workspace: workspace.slug.clone(),
+                            workspace_name: workspace.name.clone(),
                             plugin: grant.plugin.clone(),
+                            plugin_name: plugin_name.clone(),
                             scopes: account.scopes,
                         });
                 }

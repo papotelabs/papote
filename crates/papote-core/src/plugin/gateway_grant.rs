@@ -270,6 +270,7 @@ impl PluginGateway {
                 sink.plugin_activity(entry.clone());
             }
         }
+        self.tell_account_grants(entries);
     }
 
     /// `plugin.revoke`: takes `entries` out of the plugin's grant in `workspace`, all of them or

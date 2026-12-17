@@ -107,14 +107,20 @@ pub struct AccountView {
     pub used_by: Vec<AccountUse>,
 }
 
-/// A plugin granted an account in a workspace, with the scopes granted.
+/// A plugin granted an account in a workspace, with the scopes granted. The names are as read
+/// when the snapshot was made; the ids are what `accounts.revokeGrant` takes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AccountUse {
     /// The workspace.
     pub workspace: WorkspaceSlug,
+    /// The workspace's display name.
+    pub workspace_name: String,
     /// The plugin.
     pub plugin: PluginId,
+    /// The plugin's name, from its manifest; its id when the host no longer finds it.
+    pub plugin_name: String,
     /// The scopes it was granted, by short name.
     pub scopes: Vec<String>,
 }

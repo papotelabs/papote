@@ -13,17 +13,23 @@
 //! | `accounts.setClient` | [`AccountsSetClientParams`] | [`ProviderView`] |
 //! | `accounts.clearClient` | [`AccountsProviderParams`] | [`ProviderView`] |
 //! | `accounts.grants` | [`AccountsAccountParams`] | `[`[`AccountUse`]`]` |
+//! | `accounts.revokeGrant` | [`AccountsRevokeGrantParams`] | [`AccountsRevokeGrantResult`] |
+//!
+//! **Revoke a grant** (**Used by**) takes the account from one plugin in one workspace, as the
+//! plugin's page's **Remove** does: the host is told, the removal is an Activity entry, and the
+//! account stays. A grant given or removed anywhere (a card, an agent, the plugin's page)
+//! publishes the topic too, so **Used by** follows.
 //!
 //! **Connect** (and **Reconnect**, with `account`) answers the address the shell opens in the
 //! system browser at once. How the sign-in ends is on the topic: the account's row and status,
 //! and the provider's `lastConnect` (saved, or why not: the browser's error, a time-out after 5
 //! minutes, `accounts.cancelConnect`, another account signed in on a reconnect).
 //!
-//! Errors: a provider not in the catalogue, a scope or client id refused `-32602`; an unknown
-//! account `-32001` `unknown-account`; `-32002` with [`AccountsRefusalData`]: `locked` while
-//! the secret store is locked (the secrets' own words and shape, so the shell offers
-//! **Unlock**), `needsOwnClient` when the provider needs the person's own client first,
-//! `failed` otherwise.
+//! Errors: a provider not in the catalogue, a scope or client id refused, a workspace that does
+//! not exist `-32602`; an unknown account `-32001` `unknown-account`; `-32002` with
+//! [`AccountsRefusalData`]: `locked` while the secret store is locked (the secrets' own words
+//! and shape, so the shell offers **Unlock**), `needsOwnClient` when the provider needs the
+//! person's own client first, `failed` otherwise.
 //!
 //! **Behind `connectedAccounts`** (Settings › Experimental, off by default): while it is off
 //! every method answers `-32008` before its params are read, and no sign-in starts; turning it
@@ -39,15 +45,16 @@ use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use papote_core::accounts::{AccountError, ConnectRequest, ProviderId, SecretChange};
 use papote_core::experimental::ExperimentalFlag;
-use papote_core::ids::AccountId;
+use papote_core::ids::{AccountId, WorkspaceSlug};
 use papote_core::not_found::NotFoundReason;
+use papote_core::plugin::names::PluginId;
 use papote_core::secret_store::{SecretStoreError, SecretText};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
 /// Every `accounts.*` method.
-const METHODS: [&str; 7] = [
+const METHODS: [&str; 8] = [
     "accounts.list",
     "accounts.connect",
     "accounts.cancelConnect",
@@ -55,6 +62,7 @@ const METHODS: [&str; 7] = [
     "accounts.setClient",
     "accounts.clearClient",
     "accounts.grants",
+    "accounts.revokeGrant",
 ];
 
 /// `accounts.list` params: none.
@@ -147,6 +155,29 @@ pub struct AccountsAccountParams {
     pub account: AccountId,
 }
 
+/// `accounts.revokeGrant` params: one plugin's grant of the account in one workspace, as
+/// **Used by** lists it ([`AccountUse`]).
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct AccountsRevokeGrantParams {
+    /// The account.
+    pub account: AccountId,
+    /// The plugin granted it.
+    pub plugin: PluginId,
+    /// The workspace it was granted in.
+    pub workspace: WorkspaceSlug,
+}
+
+/// The result of `accounts.revokeGrant`.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct AccountsRevokeGrantResult {
+    /// Whether a grant was removed: `false` when the plugin held none of the account there
+    /// (already removed, or never granted), which changes nothing.
+    pub removed: bool,
+}
+
 impl From<AccountError> for RpcError {
     fn from(e: AccountError) -> Self {
         let message = e.to_string();
@@ -195,6 +226,7 @@ impl App {
             "accounts.signOut" => self.accounts_sign_out(params).await,
             "accounts.setClient" => self.accounts_set_client(params).await,
             "accounts.clearClient" => self.accounts_clear_client(params).await,
+            "accounts.revokeGrant" => self.accounts_revoke_grant(params).await,
             _ => self.accounts_grants(params).await,
         })
     }
@@ -259,6 +291,18 @@ impl App {
         let p: AccountsAccountParams = parse_params(params)?;
         let grants: Vec<AccountUse> = self.accounts.grants(&p.account).await?;
         to_json(grants)
+    }
+
+    async fn accounts_revoke_grant(&self, params: Value) -> Result<Value, RpcError> {
+        let p: AccountsRevokeGrantParams = parse_params(params)?;
+        let service = &self.accounts.service;
+        let removed = service
+            .revoke_grant(&p.account, &p.workspace, &p.plugin)
+            .await?;
+        // The gateway's hook publishes after a removal too; this one also answers a `false`,
+        // so a page that showed a stale grant reads the truth.
+        self.accounts.publish_soon();
+        to_json(AccountsRevokeGrantResult { removed })
     }
 }
 

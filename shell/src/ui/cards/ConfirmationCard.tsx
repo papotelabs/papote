@@ -26,6 +26,7 @@ import {
   confirmTone,
   detailsInView,
   hostAllowedText,
+  pluginWhoText,
   toolAllowedText,
 } from "../../state/cardOutcomes";
 import { messageOf } from "../../state/client";
@@ -288,7 +289,7 @@ function WhyAsked(props: { card: ConfirmationRecord; workspaceName: string; agen
   const held = () => toolName(data().tool ?? "");
   const plugin = () => data().source === "plugin";
   const reason = () => {
-    if (plugin()) return cvt("card.pluginWho", { plugin: pluginNameOf(data()) });
+    if (plugin()) return pluginWhoText(pluginNameOf(data()), data().accountCard);
     if (host()) return cvt("card.hostWho");
     if (!gate()) return cvt("card.agentAsks", { agent: props.agent });
     return held() === "papote.run_trimmed" ? cvt("card.approvalMode") : cvt("card.gateHolds");

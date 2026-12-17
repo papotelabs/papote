@@ -336,6 +336,7 @@ fn asking(request: &PermissionRequest, size: Size, said: &str) -> ConfirmationDa
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: request.item.kind() == Kind::Account,
     }
 }
 

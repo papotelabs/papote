@@ -3,7 +3,8 @@ import type { PluginId } from "./PluginId";
 import type { WorkspaceSlug } from "./WorkspaceSlug";
 
 /**
- * A plugin granted an account in a workspace, with the scopes granted.
+ * A plugin granted an account in a workspace, with the scopes granted. The names are as read
+ * when the snapshot was made; the ids are what `accounts.revokeGrant` takes.
  */
 export type AccountUse = { 
 /**
@@ -11,9 +12,17 @@ export type AccountUse = {
  */
 workspace: WorkspaceSlug, 
 /**
+ * The workspace's display name.
+ */
+workspaceName: string, 
+/**
  * The plugin.
  */
 plugin: PluginId, 
+/**
+ * The plugin's name, from its manifest; its id when the host no longer finds it.
+ */
+pluginName: string, 
 /**
  * The scopes it was granted, by short name.
  */

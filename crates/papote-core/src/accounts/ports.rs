@@ -7,8 +7,9 @@
 use super::catalogue::Provider;
 use super::id::{AccountKey, AccountSecret, ProviderId};
 use super::record::{Account, AccountStatus, OwnClient};
-use crate::ids::AccountId;
+use crate::ids::{AccountId, WorkspaceSlug};
 use crate::oauth::{ClientRef, OAuthTokens};
+use crate::plugin::names::PluginId;
 use crate::secret_store::{SecretStoreError, SecretText};
 use crate::time::Timestamp;
 use async_trait::async_trait;
@@ -129,6 +130,18 @@ pub trait AccountGrants: Send + Sync {
         provider: &ProviderId,
         key: &AccountKey,
     ) -> Result<usize, AccountError>;
+
+    /// Removes `plugin`'s grant of the account `<provider>/<key>` in `workspace` (Settings ›
+    /// Connected accounts › **Used by**): the host is told and the removal logged, as for
+    /// [`AccountGrants::remove_all`]. `false` when the plugin held no such grant there;
+    /// [`AccountError::Invalid`] for a workspace that does not exist.
+    async fn remove_one(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &PluginId,
+        provider: &ProviderId,
+        key: &AccountKey,
+    ) -> Result<bool, AccountError>;
 }
 
 /// The client a sign-in uses. `Debug` never prints the secret ([`SecretText`]).

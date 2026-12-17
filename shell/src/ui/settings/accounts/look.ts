@@ -22,6 +22,8 @@ export const AC_ACTS = "ac-acts flex flex-wrap items-center justify-end gap-2";
 /** Used by: its lead, then the plugins and workspaces, as a small list under the scopes. */
 export const AC_USED = "mbs-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted";
 export const AC_USES = "m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 [&_b]:font-semibold [&_b]:text-text";
+/** One Used by entry: its plugin and workspace, then Revoke. */
+export const AC_USE = "inline-flex items-center gap-1";
 /** The wait for the browser: a spinner, its words, then Open the page again and Cancel. */
 export const AC_WAIT = "flex flex-wrap items-center gap-3 rounded-sm border border-border bg-surface-2 px-3 py-2 text-sm [&_b]:font-semibold";
 /** The client form's fields, side by side when they fit. */

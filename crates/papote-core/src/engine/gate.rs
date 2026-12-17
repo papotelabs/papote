@@ -172,6 +172,7 @@ impl Engine {
             type_to_confirm: None,
             choices: Vec::new(),
             plans: None,
+            account_card: false,
         };
         let text = fallback(&data);
         Ok(Some(self.new_card(

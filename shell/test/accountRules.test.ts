@@ -1,7 +1,8 @@
 // The rules Settings › Connected accounts draws from (design: Connected accounts › 4.6, 7): the
 // status badge (a locked store over the status, a running sign-in over both), the scopes in the
 // catalogue's words, the groups by provider, how the last sign-in ended, and a failure in words.
-// Also the account card's details, kept in view on a plugin's card that grants reach.
+// Also Used by in names and a failed Revoke, and the account card: its details kept in view on a
+// plugin's card that grants reach, and its words not called the plugin's own.
 
 import type { AccountView } from "@bindings/AccountView";
 import type { ProviderView } from "@bindings/ProviderView";
@@ -16,10 +17,12 @@ import {
   groupByProvider,
   lastConnectNote,
   missingScopes,
+  revokeErrorText,
   scopeSummary,
   scopeWords,
+  useWords,
 } from "../src/state/accountRules";
-import { detailsInView } from "../src/state/cardOutcomes";
+import { detailsInView, pluginWhoText } from "../src/state/cardOutcomes";
 
 const SCOPES: ScopeView[] = [
   { short: "gmail.readonly", value: "https://www.googleapis.com/auth/gmail.readonly", words: "read your email", size: "large" },
@@ -122,11 +125,36 @@ describe("a failure in words", () => {
   });
 });
 
+describe("Used by", () => {
+  const use = { workspace: "dev", workspaceName: "Development", plugin: "mail", pluginName: "Mail", scopes: [] };
+
+  it("names the plugin and the workspace by their names, never their ids", () => {
+    expect(useWords(use)).toBe("Mail in Development");
+  });
+
+  it("says a failed Revoke: a workspace removed since, else as any accounts failure", () => {
+    const text = (e: unknown) => revokeErrorText(e, "Google", messageOf);
+    expect(text(failure(codes.invalidParams, "unknown workspace: dev"))).toBe("That workspace no longer exists.");
+    expect(text(failure(codes.notFound, "x", { reason: "unknown-account" }))).toBe("This account is no longer connected.");
+    expect(text(failure(codes.featureDisabled, "x", { flag: "connectedAccounts" }))).toBe("Connected accounts were turned off in Experimental.");
+    expect(text(new Error("socket closed"))).toBe("socket closed");
+  });
+});
+
 describe("the account card", () => {
   it("keeps the details in view on a plugin's card that grants reach, and on a careful card", () => {
     expect(detailsInView("notable", "plugin", "grants-reach")).toBe(true);
     expect(detailsInView("notable", "gate", "grants-reach")).toBe(false);
     expect(detailsInView("quiet", "plugin", "first-use")).toBe(false);
     expect(detailsInView("careful", "agent", "hard-to-undo")).toBe(true);
+  });
+
+  it("calls the words the plugin's own on its other cards only", () => {
+    expect(pluginWhoText("Mail", undefined)).toContain("the words above are the plugin's own");
+    expect(pluginWhoText("Mail", false)).toContain("the words above are the plugin's own");
+    const account = pluginWhoText("Mail", true);
+    expect(account).not.toContain("the words above are the plugin's own");
+    expect(account).toContain("Papote wrote the words above, except the quoted reason");
+    expect(account.startsWith("Mail asked")).toBe(true);
   });
 });

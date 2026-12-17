@@ -150,6 +150,8 @@ fn the_account_card_grants_the_account_with_the_declared_scopes() {
         data.details
     );
     assert_eq!(data.plugin.as_ref().map(|p| p.name.as_str()), Some("Mail"));
+    // Marked, so the shell does not call the whole card the plugin's words.
+    assert!(data.account_card);
 }
 
 #[test]

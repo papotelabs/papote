@@ -9,8 +9,9 @@ use super::ports::{
     ConnectSession, Connected,
 };
 use super::record::{Account, OwnClient};
-use crate::ids::AccountId;
+use crate::ids::{AccountId, WorkspaceSlug};
 use crate::oauth::OAuthTokens;
+use crate::plugin::names::PluginId;
 use crate::secret_store::SecretText;
 use crate::time::Timestamp;
 use async_trait::async_trait;
@@ -177,6 +178,20 @@ impl AccountGrants for FakeAccountGrants {
         }
         lock(&self.removed).push((provider.clone(), key.clone()));
         Ok(2)
+    }
+
+    async fn remove_one(
+        &self,
+        _workspace: &WorkspaceSlug,
+        _plugin: &PluginId,
+        provider: &ProviderId,
+        key: &AccountKey,
+    ) -> Result<bool, AccountError> {
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(AccountError::Store("the fake grants fail".into()));
+        }
+        lock(&self.removed).push((provider.clone(), key.clone()));
+        Ok(true)
     }
 }
 

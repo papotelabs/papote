@@ -4,6 +4,7 @@
 // accounts.ts, the sign-in's state accountConnect.ts.
 
 import type { AccountStatus } from "@bindings/AccountStatus";
+import type { AccountUse } from "@bindings/AccountUse";
 import type { AccountView } from "@bindings/AccountView";
 import type { AccountsRefusal } from "@bindings/AccountsRefusal";
 import type { AccountsSnapshot } from "@bindings/AccountsSnapshot";
@@ -132,4 +133,17 @@ export function accountsErrorText(error: unknown, providerName: string, messageO
   }
   if (error instanceof RpcFailure && error.code === codes.notFound && readNotFound(error.data) === "unknown-account") return acx("error.unknownAccount");
   return messageOf(error);
+}
+
+/** A failed Revoke in words: `-32602` names a workspace removed since; else as {@link accountsErrorText}. */
+export function revokeErrorText(error: unknown, providerName: string, messageOf: (error: unknown) => string): string {
+  if (error instanceof RpcFailure && error.code === codes.invalidParams) return acx("error.unknownWorkspace");
+  return accountsErrorText(error, providerName, messageOf);
+}
+
+/* ---------- Used by ---------- */
+
+/** A Used by entry in words: the plugin's and the workspace's names, as the snapshot gave them. */
+export function useWords(use: AccountUse): string {
+  return acx("account.use", { plugin: use.pluginName, workspace: use.workspaceName });
 }

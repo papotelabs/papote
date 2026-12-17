@@ -6,18 +6,18 @@
 import type { AccountView } from "@bindings/AccountView";
 import type { ProviderView } from "@bindings/ProviderView";
 import { Show, createSignal } from "solid-js";
+import { useWords } from "../../../state/accountRules";
 import { signOutAccount } from "../../../state/accounts";
 import { acx, acxCount } from "../../../state/accountStrings";
 import { listText } from "../../../state/catalog";
 import { Button, Checkbox, Dialog, Glyph } from "../../lib";
-import { workspaceName } from "./AccountRow";
 import { failureText } from "./connect";
 
 export function SignOutDialog(props: { open: boolean; account: AccountView; provider: ProviderView; onClose: () => void; onSaid: (text: string | null) => void }) {
   const [revoke, setRevoke] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  const uses = () => props.account.usedBy.map((u) => acx("account.use", { plugin: u.plugin, workspace: workspaceName(u.workspace) }));
+  const uses = () => props.account.usedBy.map(useWords);
   const close = () => {
     if (busy()) return;
     setError(null);

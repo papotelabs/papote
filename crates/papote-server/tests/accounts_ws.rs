@@ -353,9 +353,12 @@ async fn an_account_is_connected_listed_and_signed_out_over_the_socket() {
             .plugins
             .allow_account(&ws, "mailer", &item, &scopes, GrantOrigin::Person);
     assert!(granted.await.unwrap());
+    let name = workspace_name(&store, &ws).await;
+    let mailer = json!([{ "workspace": "default", "workspaceName": name, "plugin": "mailer",
+        "pluginName": "Mailer", "scopes": ["gmail.readonly"] }]);
+    // The grant alone publishes the topic: **Used by** follows without a call.
+    accounts_until(&mut c, |_, a| a[0]["usedBy"] == mailer).await;
     let uses = c.call("accounts.grants", json!({ "account": id })).await;
-    let mailer = json!([{ "workspace": "default", "plugin": "mailer",
-        "scopes": ["gmail.readonly"] }]);
     assert_eq!(uses["result"], mailer, "{uses}");
     let list = c.call("accounts.list", json!({})).await;
     no_token(&list);
@@ -403,4 +406,91 @@ async fn an_account_is_connected_listed_and_signed_out_over_the_socket() {
         .await
         .unwrap();
     assert!(added.iter().all(|g| g.account_grants().is_empty()));
+}
+
+/// The display name of the workspace `ws`.
+async fn workspace_name(store: &Arc<SqliteStore>, ws: &WorkspaceSlug) -> String {
+    let workspace = papote_core::store::Store::workspace(store.as_ref(), ws).await;
+    workspace.unwrap().unwrap().name
+}
+
+/// Connects Google's `me@gmail.com` with the person's own client through the fake provider;
+/// answers the account's id once it is ready on the topic.
+async fn connect_me(c: &mut Client, fake: &Provider) -> String {
+    let made = c
+        .call("secrets.setPassword", json!({ "password": PASSWORD }))
+        .await;
+    assert_eq!(made["result"]["locked"], false, "{made}");
+    c.resub("accounts").await;
+    let client = json!({ "provider": "google", "clientId": "client-1",
+        "clientSecret": CLIENT_SECRET });
+    let set = c.call("accounts.setClient", client).await;
+    assert_eq!(set["result"]["needsOwnClient"], false, "{set}");
+    let connect = json!({ "provider": "google", "scopes": ["gmail.readonly"] });
+    let reply = c.call("accounts.connect", connect).await;
+    let address = reply["result"]["address"].as_str().unwrap().to_owned();
+    assert!(address.starts_with(&fake.base), "{address}");
+    come_back(&address, "c-1").await;
+    let (_, accounts) = accounts_until(c, |_, a| a[0]["status"] == "ready").await;
+    accounts[0]["id"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn revoke_grant_takes_the_account_from_one_plugin_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fake = Provider::start(google).await;
+    let secrets = Arc::new(MemorySecretStore::new(false));
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let server = papote(tmp.path(), store.clone(), secrets, &fake.base).await;
+    let mut c = Client::connect(server.port).await;
+    c.hello().await;
+    let id = connect_me(&mut c, &fake).await;
+    let ws = WorkspaceSlug::parse("default").unwrap();
+    let item = Item::parse("account:google/me@gmail.com").unwrap();
+    let scopes = vec!["gmail.readonly".to_owned()];
+    let plugins = &server.app.plugins;
+    let granted = plugins.allow_account(&ws, "mailer", &item, &scopes, GrantOrigin::Person);
+    assert!(granted.await.unwrap());
+    let (_, accounts) = accounts_until(&mut c, |_, a| a[0]["usedBy"] != json!([])).await;
+    let used = &accounts[0]["usedBy"][0];
+    assert_eq!(used["pluginName"], "Mailer", "{used}");
+    assert_eq!(used["workspaceName"], workspace_name(&store, &ws).await);
+
+    // An unknown account: the shell's usual not-found.
+    let ghost = json!({ "account": "ac_01JD3X9A2K0000000000000000", "plugin": "mailer",
+        "workspace": "default" });
+    let unknown = c.call("accounts.revokeGrant", ghost).await;
+    assert_eq!(
+        refused(&unknown, -32001)["data"]["reason"],
+        "unknown-account"
+    );
+    // A workspace that does not exist is a bad parameter.
+    let nowhere = json!({ "account": id, "plugin": "mailer", "workspace": "nowhere" });
+    refused(&c.call("accounts.revokeGrant", nowhere).await, -32602);
+    // A plugin not added there holds no grant: nothing changes.
+    let other = json!({ "account": id, "plugin": "notes", "workspace": "default" });
+    let none = c.call("accounts.revokeGrant", other).await;
+    assert_eq!(none["result"], json!({ "removed": false }), "{none}");
+
+    // **Revoke**: the grant goes, the account stays, the topic follows.
+    let revoke = json!({ "account": id, "plugin": "mailer", "workspace": "default" });
+    let done = c.call("accounts.revokeGrant", revoke.clone()).await;
+    assert_eq!(done["result"], json!({ "removed": true }), "{done}");
+    let (_, accounts) = accounts_until(&mut c, |_, a| a[0]["usedBy"] == json!([])).await;
+    assert_eq!(accounts[0]["id"], id.as_str(), "the account stays");
+    assert_eq!(accounts[0]["status"], "ready");
+    let added = papote_core::store::Store::added_plugins(store.as_ref(), &ws)
+        .await
+        .unwrap();
+    let mailer = added
+        .iter()
+        .find(|g| g.plugin.as_str() == "mailer")
+        .unwrap();
+    assert!(mailer.account_grants().is_empty(), "{mailer:?}");
+    let uses = c.call("accounts.grants", json!({ "account": id })).await;
+    assert_eq!(uses["result"], json!([]), "{uses}");
+
+    // The same plugin again: it no longer holds the grant.
+    let again = c.call("accounts.revokeGrant", revoke).await;
+    assert_eq!(again["result"], json!({ "removed": false }), "{again}");
 }

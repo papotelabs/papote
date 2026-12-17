@@ -1,6 +1,6 @@
 // Connected accounts' wire (design: Connected accounts › 7): `accounts.list`, `accounts.connect`,
 // `accounts.cancelConnect`, `accounts.signOut`, `accounts.setClient`, `accounts.clearClient` and
-// `accounts.grants`, behind the experimental flag `connectedAccounts` (`-32008` while it is off).
+// `accounts.grants`, `accounts.revokeGrant`, behind the experimental flag `connectedAccounts` (`-32008` while it is off).
 // Every shape is a generated binding; the topic `accounts` carries the same snapshot.
 
 import type { AccountUse } from "@bindings/AccountUse";
@@ -9,6 +9,8 @@ import type { AccountsConnectParams } from "@bindings/AccountsConnectParams";
 import type { AccountsConnectResult } from "@bindings/AccountsConnectResult";
 import type { AccountsListParams } from "@bindings/AccountsListParams";
 import type { AccountsProviderParams } from "@bindings/AccountsProviderParams";
+import type { AccountsRevokeGrantParams } from "@bindings/AccountsRevokeGrantParams";
+import type { AccountsRevokeGrantResult } from "@bindings/AccountsRevokeGrantResult";
 import type { AccountsSetClientParams } from "@bindings/AccountsSetClientParams";
 import type { AccountsSignOutParams } from "@bindings/AccountsSignOutParams";
 import type { AccountsSignOutResult } from "@bindings/AccountsSignOutResult";
@@ -30,4 +32,6 @@ export interface AccountsMethods {
   "accounts.clearClient": { params: AccountsProviderParams; result: ProviderView };
   /** Which plugins use the account, in which workspaces. */
   "accounts.grants": { params: AccountsAccountParams; result: AccountUse[] };
+  /** Takes the account from one plugin in one workspace; `removed` false: it held none there. */
+  "accounts.revokeGrant": { params: AccountsRevokeGrantParams; result: AccountsRevokeGrantResult };
 }

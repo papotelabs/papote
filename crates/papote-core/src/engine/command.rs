@@ -366,6 +366,7 @@ impl Engine {
             type_to_confirm: None,
             choices: Vec::new(),
             plans: None,
+            account_card: false,
         };
         let fallback = crate::confirm::fallback(&data);
         self.new_card(

@@ -98,6 +98,15 @@ export function confirmNote(why: unknown, host: boolean, agent: string): { text:
   return null;
 }
 
+/**
+ * Who wrote a plugin's card, for "Why am I asked?": the plugin's own words, except on an account
+ * card (`accountCard`), whose words are Papote's (the scopes come from the catalogue) but for the
+ * quoted reason.
+ */
+export function pluginWhoText(plugin: string, accountCard: boolean | undefined): string {
+  return cvt(accountCard === true ? "card.pluginWhoAccount" : "card.pluginWho", { plugin });
+}
+
 /** A quiet card's one muted line (`first-use`, `changes-workspace`), or null. */
 export function confirmQuietLine(why: unknown, tool: string, workspace: string): string | null {
   if (why === "first-use" && tool !== "") return cvt("card.quietFirstUse", { tool, workspace });

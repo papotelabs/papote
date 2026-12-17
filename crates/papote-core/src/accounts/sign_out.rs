@@ -7,8 +7,9 @@ use super::catalogue::{Provider, Revoke, provider};
 use super::id::AccountSecret;
 use super::ports::{AccountError, AccountNews};
 use super::service::{AccountService, lock};
-use crate::ids::AccountId;
+use crate::ids::{AccountId, WorkspaceSlug};
 use crate::oauth::OAuthTokens;
+use crate::plugin::names::PluginId;
 
 /// How a sign-out went. The account is gone whatever `revoked` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +77,23 @@ impl AccountService {
             words,
             grants_removed,
         })
+    }
+
+    /// Takes the account `id` from `plugin` in `workspace` only (Settings › Connected accounts ›
+    /// **Used by**): the account stays, and so do its other grants. Whether a grant was
+    /// removed; [`AccountError::NotFound`] for an unknown account. Readable while the store is
+    /// locked: grants hold no secret.
+    pub async fn revoke_grant(
+        &self,
+        id: &AccountId,
+        workspace: &WorkspaceSlug,
+        plugin: &PluginId,
+    ) -> Result<bool, AccountError> {
+        let account = self.account(id).await?;
+        self.ports
+            .grants
+            .remove_one(workspace, plugin, &account.provider, &account.key)
+            .await
     }
 
     /// Withdraws `tokens` at `entry`: whether it did, and the words when not.

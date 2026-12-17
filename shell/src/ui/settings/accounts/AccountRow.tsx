@@ -1,25 +1,20 @@
 // One account of Settings › Connected accounts (mockup accounts/Connected accounts): its first
 // letter, its email (or name), what it lets plugins do, the scopes still missing, which plugins use
-// it in which workspaces, its status badge, Reconnect and Sign out (SignOutDialog.tsx). Reconnect
+// it in which workspaces (UsedBy.tsx, each with Revoke), its status badge, Reconnect and Sign out (SignOutDialog.tsx). Reconnect
 // is the main button when the account asks for it (it must sign in again, or lacks a scope).
 
 import type { AccountView } from "@bindings/AccountView";
 import type { ProviderView } from "@bindings/ProviderView";
-import { For, Show, createSignal } from "solid-js";
+import { Show, createSignal } from "solid-js";
 import { accountBadge, asksReconnect, missingScopes, scopeSummary } from "../../../state/accountRules";
 import { acx } from "../../../state/accountStrings";
-import { workspaces } from "../../../state/client";
 import { markOf } from "../../../state/mcpLinkRules";
 import { Button } from "../../lib";
 import { NMAIN, NMETA } from "../../look";
 import { connects } from "./connect";
-import { AC_ACTS, AC_BADGE, AC_MARK, AC_ROW, AC_USED, AC_USES } from "./look";
+import { AC_ACTS, AC_BADGE, AC_MARK, AC_ROW } from "./look";
 import { SignOutDialog } from "./SignOutDialog";
-
-/** A workspace's name by its slug; the slug when it is not listed (removed since). */
-export function workspaceName(slug: string): string {
-  return workspaces.list.find((w) => w.slug === slug)?.name ?? slug;
-}
+import { UsedBy } from "./UsedBy";
 
 export function AccountRow(props: { account: AccountView; provider: ProviderView; locked: boolean; busy: boolean; onSaid: (text: string | null) => void }) {
   const [signingOut, setSigningOut] = createSignal(false);
@@ -41,16 +36,7 @@ export function AccountRow(props: { account: AccountView; provider: ProviderView
         <Show when={props.account.words}>
           {(w) => <span class={NMETA} data-part="status-words">{w()}</span>}
         </Show>
-        <Show when={props.account.usedBy.length > 0} fallback={<span class={NMETA} data-part="used-none">{acx("account.usedNone")}</span>}>
-          <div class={AC_USED}>
-            <span id={`account-${props.account.id}-used`}>{acx("account.usedBy")}</span>
-            <ul class={AC_USES} aria-labelledby={`account-${props.account.id}-used`} data-part="used-by">
-              <For each={props.account.usedBy}>
-                {(use) => <li data-use={`${use.workspace}/${use.plugin}`}><b>{use.plugin}</b> · {workspaceName(use.workspace)}</li>}
-              </For>
-            </ul>
-          </div>
-        </Show>
+        <UsedBy account={props.account} providerName={props.provider.name} />
       </div>
       <div class={AC_ACTS}>
         <span class={AC_BADGE[badge().tone]} data-badge={badge().state}>{badge().text}</span>

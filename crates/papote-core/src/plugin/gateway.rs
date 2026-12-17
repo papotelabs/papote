@@ -27,7 +27,7 @@ use crate::time::Clock;
 use crate::view::EventSink;
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Why a call through the gateway gave no result.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -71,6 +71,8 @@ pub struct PluginGateway {
     /// Where the grant changes go as Activity entries ([`PluginGateway::with_activity`]);
     /// `None`: they are not logged.
     activity: Option<Arc<dyn EventSink>>,
+    /// Told after each change of an account grant ([`PluginGateway::on_account_grants`]).
+    account_grants: Arc<OnceLock<accounts::AccountGrantsHook>>,
 }
 
 impl PluginGateway {
@@ -118,6 +120,7 @@ impl PluginGateway {
             views: Arc::default(),
             sink: None,
             activity: None,
+            account_grants: Arc::default(),
         }
     }
 
