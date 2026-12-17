@@ -27,6 +27,7 @@ status: TurnStatus,
 steps: number, 
 /**
  * Model calls allowed before the next pause: the setting, raised by each **Continue once**.
+ * 0: no cap, as the setting's 0.
  */
 stepAllowance: number, 
 /**
@@ -34,7 +35,8 @@ stepAllowance: number,
  */
 costMicros: number, 
 /**
- * Spend allowed before the next pause, in millionths of a US dollar.
+ * Spend allowed before the next pause, in millionths of a US dollar. 0: no cap, as the
+ * setting's 0.
  */
 costAllowanceMicros: number, 
 /**

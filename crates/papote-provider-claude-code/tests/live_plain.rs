@@ -49,7 +49,7 @@ async fn a_plain_prompt_starts_answers_and_ends_under_the_memory_cap() {
         session: SessionStart::New(provider.new_session_id()),
         working_folder: None,
         tools: Vec::new(),
-        budget_micros: 200_000,
+        budget_micros: Some(200_000),
         limits,
     };
     let began = Instant::now();

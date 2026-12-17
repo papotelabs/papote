@@ -63,7 +63,8 @@ pub struct SegmentRequest {
     /// Papote's tools for this segment, fixed until it ends; wire names (`files__read`).
     pub tools: Vec<ToolSpec>,
     /// What the turn may still spend, in millionths of a US dollar: the agent's own backstop.
-    pub budget_micros: u64,
+    /// `None`: the turn has no cost cap, so the agent gets no backstop.
+    pub budget_micros: Option<u64>,
     /// The start and idle timeouts and the process count, from the conversation's workspace
     /// settings; an adapter with no such limits ignores them.
     pub limits: crate::claude_limits::SegmentLimits,

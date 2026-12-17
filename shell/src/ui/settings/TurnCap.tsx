@@ -5,14 +5,15 @@
 // patch, which the fields and the status bar both read.
 
 import type { Workspace } from "@bindings/Workspace";
-import { formatCost } from "../../state/format";
-import { DEFAULT_MAX_COST, DEFAULT_MAX_STEPS, costText, saveCaps, type CapDrafts, type CapErrors } from "../../state/settingsForm";
+import { Show } from "solid-js";
+import { capIsSet, costText, saveCaps, type CapDrafts, type CapErrors } from "../../state/settingsForm";
 import { Glyph } from "../lib";
 import { LimitRow, LimitsActions, createLimitsForm } from "./LimitsForm";
 import { lim } from "./limitStrings";
 import { CARD, NOTE_LINE, WS_SB } from "./look";
 import { RichText } from "./WithPart";
 import { tw, twCount } from "./thisWorkspaceStrings";
+import { capCostText, capStatusText, capStepsText } from "./turnCapText";
 
 export function TurnCap(props: { workspace: Workspace }) {
   const saved = () => props.workspace.settings;
@@ -24,8 +25,13 @@ export function TurnCap(props: { workspace: Workspace }) {
   });
   const stepsText = () => form.drafts().steps ?? String(saved().maxStepsPerTurn);
   const costField = () => form.drafts().cost ?? costText(saved().maxCostPerTurn);
-  const savedSteps = () => twCount("cap.stepsCount", saved().maxStepsPerTurn);
-  const savedCost = () => formatCost(saved().maxCostPerTurn * 1_000_000);
+  const savedSteps = () => capStepsText(saved().maxStepsPerTurn);
+  const savedCost = () => capCostText(saved().maxCostPerTurn);
+  const stepsSet = () => capIsSet(saved().maxStepsPerTurn);
+  const costSet = () => capIsSet(saved().maxCostPerTurn);
+  /** What Continue once allows when only one limit caps: that limit's amount. */
+  const onlyAmount = () => (stepsSet() ? savedSteps() : savedCost());
+  const parts = { continue: () => <b>{tw("cap.continue")}</b>, stop: () => <b>{tw("cap.stop")}</b> };
   /** The unit after the steps field, in the plural form of what it holds. */
   const stepsUnit = () => twCount("cap.stepsUnit", Number(stepsText()) || 0);
 
@@ -40,9 +46,9 @@ export function TurnCap(props: { workspace: Workspace }) {
           id="steps"
           name="maxStepsPerTurn"
           label={tw("cap.steps")}
-          hint={tw("cap.stepsHint", { default: DEFAULT_MAX_STEPS })}
+          hint={tw("cap.stepsHint")}
           unit={stepsUnit()}
-          min={1}
+          min={0}
           value={stepsText()}
           error={form.errors().steps}
           onInput={(v) => { form.setDrafts({ ...form.drafts(), steps: v }); }}
@@ -52,7 +58,7 @@ export function TurnCap(props: { workspace: Workspace }) {
           name="maxCostPerTurn"
           label={tw("cap.cost")}
           fieldLabel={tw("cap.costLabel")}
-          hint={tw("cap.costHint", { tool: "call_agent", default: formatCost(DEFAULT_MAX_COST * 1_000_000) })}
+          hint={tw("cap.costHint", { tool: "call_agent" })}
           currency={tw("cap.currency")}
           min={0}
           value={costField()}
@@ -60,12 +66,15 @@ export function TurnCap(props: { workspace: Workspace }) {
           onInput={(v) => { form.setDrafts({ ...form.drafts(), cost: v }); }}
         />
       </div>
-      <p class="text-xs text-muted">
-        <RichText
-          text={tw("cap.reached")}
-          values={{ steps: savedSteps(), cost: savedCost() }}
-          parts={{ continue: () => <b>{tw("cap.continue")}</b>, stop: () => <b>{tw("cap.stop")}</b> }}
-        />
+      <p class="text-xs text-muted" data-cap-reached="">
+        <Show when={stepsSet() || costSet()} fallback={tw("cap.reachedNone")}>
+          <Show
+            when={stepsSet() && costSet()}
+            fallback={<RichText text={tw("cap.reachedOne")} values={{ amount: onlyAmount() }} parts={parts} />}
+          >
+            <RichText text={tw("cap.reached")} values={{ steps: savedSteps(), cost: savedCost() }} parts={parts} />
+          </Show>
+        </Show>
       </p>
       <LimitsActions
         action="save-turn-cap"
@@ -77,7 +86,7 @@ export function TurnCap(props: { workspace: Workspace }) {
       />
       <p class="flex flex-wrap items-center gap-2 text-xs text-muted">
         {tw("cap.statusLead")}{" "}
-        <span class={WS_SB} title={tw("cap.statusTitle")}>{tw("cap.status", { steps: savedSteps(), cost: savedCost() })}</span>
+        <span class={WS_SB} title={tw("cap.statusTitle")}>{capStatusText(saved())}</span>
       </p>
       <div class={NOTE_LINE}>
         <Glyph name="lock" />
