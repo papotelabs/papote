@@ -34,6 +34,7 @@ mod end;
 mod error;
 mod export;
 mod feedback;
+mod file_attachments;
 mod find_place;
 mod gate;
 mod global_settings_tool;
@@ -111,6 +112,7 @@ mod tests;
 
 pub use compact::Summariser;
 pub use error::EngineError;
+pub use file_attachments::FileUpload;
 pub use learn::LearnEstimate;
 pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES, MAX_SIZE_ROWS};
 pub use links::{LINK_FIRST_USE_NOTE, LINK_GATE_NOTE, LinkRefreshHook};
@@ -234,6 +236,11 @@ pub struct Engine {
     undo_window_ms: i64,
     /// What an attached image is held to ([`Engine::with_image_limits`]).
     image_limits: ImageLimits,
+    /// Where attached files wait until placed ([`Engine::with_file_staging`]); none by default,
+    /// so every file is refused.
+    file_staging: Arc<dyn crate::attachment::file::FileStaging>,
+    /// The names being given to files whose record is not saved yet ([`file_attachments`]).
+    file_names: file_attachments::NamesInFlight,
     /// The answers still streaming, as published so far ([`Engine::with_streaming`]).
     streaming: streaming::Streaming,
     /// Raised once by [`Engine::begin_shutdown`]: no conversation is held after it, so no
@@ -325,6 +332,8 @@ impl Engine {
             folders: Arc::new(crate::create_workspace::NoWorkspaceFolders),
             undo_window_ms: lifecycle::DEFAULT_UNDO_WINDOW_MS,
             image_limits: ImageLimits::default(),
+            file_staging: Arc::new(crate::attachment::file::NoFileStaging),
+            file_names: Default::default(),
             streaming: Default::default(),
             closing: signal::Flag::default(),
             on_release: None,

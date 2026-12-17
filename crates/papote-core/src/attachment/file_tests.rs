@@ -1,0 +1,67 @@
+use super::*;
+
+#[test]
+fn a_name_is_one_plain_file_name() {
+    assert_eq!(safe_name("report.pdf"), "report.pdf");
+    assert_eq!(safe_name("../../etc/passwd"), "passwd");
+    assert_eq!(safe_name("..\\..\\Windows\\win.ini"), "win.ini");
+    assert_eq!(safe_name("C:\\Users\\x\\notes.txt"), "notes.txt");
+    assert_eq!(safe_name("/abs/path/"), "file");
+    assert_eq!(safe_name(".."), "file");
+    assert_eq!(safe_name("."), "file");
+    assert_eq!(safe_name(""), "file");
+    assert_eq!(safe_name("   "), "file");
+    assert_eq!(safe_name("a:b*c?.txt"), "a_b_c_.txt");
+    assert_eq!(safe_name("bell\u{7}\n.txt"), "bell__.txt");
+    assert_eq!(safe_name("trailing. . "), "trailing");
+    assert_eq!(safe_name(".env"), ".env");
+    assert_eq!(safe_name("CON"), "_CON");
+    assert_eq!(safe_name("con.txt"), "_con.txt");
+    assert_eq!(safe_name("lpt1.log"), "_lpt1.log");
+    assert_eq!(safe_name("console.txt"), "console.txt");
+    assert_eq!(safe_name("rapport été.docx"), "rapport été.docx");
+}
+
+#[test]
+fn a_long_name_is_cut_and_keeps_its_extension() {
+    let long = format!("{}.pdf", "a".repeat(300));
+    let cut = safe_name(&long);
+    assert_eq!(cut.chars().count(), 120);
+    assert!(cut.ends_with(".pdf"));
+    let odd = format!("x.{}", "b".repeat(300));
+    assert_eq!(safe_name(&odd).chars().count(), 120);
+}
+
+#[test]
+fn a_taken_name_gets_a_number() {
+    assert_eq!(unique_name("a.pdf", ["b.pdf"]), "a.pdf");
+    assert_eq!(unique_name("a.pdf", ["A.PDF"]), "a-2.pdf");
+    assert_eq!(unique_name("a.pdf", ["a.pdf", "a-2.pdf"]), "a-3.pdf");
+    assert_eq!(unique_name("Makefile", ["makefile"]), "Makefile-2");
+    assert_eq!(unique_name(".env", [".env"]), ".env-2");
+}
+
+#[test]
+fn what_the_model_reads_names_the_file_its_size_and_its_path() {
+    let conv = ConversationId::parse(&format!("c_{:026}", 1)).unwrap();
+    let path = placed_path(&conv, "report.pdf");
+    assert_eq!(path, format!(".papote/attachments/c_{:026}/report.pdf", 1));
+    assert!(is_plain_relative(&path));
+    assert_eq!(
+        attached_text("report.pdf", 120 * 1024, &path),
+        format!("[file attached: report.pdf (120 KB), saved at {path} in the working folder]")
+    );
+    assert_eq!(human_size(10), "10 B");
+    assert_eq!(human_size(1025), "2 KB");
+    assert_eq!(human_size(3 * 1024 * 1024 / 2), "1.5 MB");
+}
+
+#[test]
+fn only_plain_relative_paths_are_placed() {
+    for bad in [
+        "", "/a", "a//b", "a/../b", "./a", "a\\b", "C:/a", "c:a", "a/",
+    ] {
+        assert!(!is_plain_relative(bad), "{bad:?}");
+    }
+    assert!(is_plain_relative(".papote/attachments/c_1/a b.txt"));
+}

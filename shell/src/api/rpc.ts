@@ -6,6 +6,9 @@ import type { ActivityListResult } from "@bindings/ActivityListResult";
 import type { ActivityUsageParams } from "@bindings/ActivityUsageParams";
 import type { ActivityUsageResult } from "@bindings/ActivityUsageResult";
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
+import type { AttachmentAddFileParams } from "@bindings/AttachmentAddFileParams";
+import type { AttachmentAddFilePartParams } from "@bindings/AttachmentAddFilePartParams";
+import type { AttachmentAddFileResult } from "@bindings/AttachmentAddFileResult";
 import type { AttachmentAddParams } from "@bindings/AttachmentAddParams";
 import type { AttachmentAddResult } from "@bindings/AttachmentAddResult";
 import type { AttachmentGetParams } from "@bindings/AttachmentGetParams";
@@ -55,6 +58,7 @@ import type { ConversationSendQueuedParams } from "@bindings/ConversationSendQue
 import type { ConversationUnqueueParams } from "@bindings/ConversationUnqueueParams";
 import type { ConversationStopParams } from "@bindings/ConversationStopParams";
 import type { ConversationStopResult } from "@bindings/ConversationStopResult";
+import type { FileUpload } from "@bindings/FileUpload";
 import type { FsListParams } from "@bindings/FsListParams";
 import type { FsListResult } from "@bindings/FsListResult";
 import type { FsStatParams } from "@bindings/FsStatParams";
@@ -211,7 +215,11 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.stop": { params: ConversationStopParams; result: ConversationStopResult };
   /** One image for the next message, base64; `-32602` for a refused type, size, pixels or header. */
   "attachment.add": { params: AttachmentAddParams; result: AttachmentAddResult };
-  /** An image not yet sent; answers `{}`, `-32002` once it is sent. */
+  /** A file of any type for the next message: its name made safe and unique (the result's), its bytes sent next; `-32602` over 50 MB or without a folder. */
+  "attachment.addFile": { params: AttachmentAddFileParams; result: AttachmentAddFileResult };
+  /** The next part of a file begun by `addFile`, at offset `received`; at most 4 MiB decoded. */
+  "attachment.addFilePart": { params: AttachmentAddFilePartParams; result: FileUpload };
+  /** An image or a file not yet sent; answers `{}`, `-32002` once it is sent. */
   "attachment.remove": { params: AttachmentRemoveParams; result: unknown };
   /** An image's bytes, base64, shown as a `data:` URL (the page's policy allows no `blob:`). */
   "attachment.get": { params: AttachmentGetParams; result: AttachmentGetResult };

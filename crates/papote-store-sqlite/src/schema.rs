@@ -390,6 +390,13 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          ok INTEGER,
          error TEXT
      );",
+    // 30: files of any type attached to a message, in the `attachments` table beside the
+    // images, so the ties, the removal and the purges serve both. `kind` is `image` or
+    // `file`; a file's row is its record alone: `name` it is placed under, `size`, and no
+    // bytes (`bytes` empty, `mime` empty, `width` and `height` 0). Its bytes wait in the data
+    // folder until placed in the working folder, never here.
+    "ALTER TABLE attachments ADD COLUMN kind TEXT NOT NULL DEFAULT 'image';
+     ALTER TABLE attachments ADD COLUMN name TEXT;",
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].

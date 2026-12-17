@@ -289,6 +289,7 @@ fn clean_block(block: Block) -> Option<Block> {
             images,
         },
         image @ Block::Image { .. } => image,
+        file @ Block::File { .. } => file,
     })
 }
 

@@ -98,4 +98,20 @@ height: number,
 /**
  * Size in bytes.
  */
+size: number, } | { "type": "file", 
+/**
+ * The attachment whose record it is, tied to this message.
+ */
+attachment: AttachmentId, 
+/**
+ * The name it is placed under.
+ */
+name: string, 
+/**
+ * Where it is placed, relative to the working folder, `/`-separated.
+ */
+path: string, 
+/**
+ * Size in bytes.
+ */
 size: number, };

@@ -1,0 +1,182 @@
+//! [`FileStaging`] on the disk: a folder of Papote's data folder (`staged-files`, set by the
+//! binary) holding each attached file's bytes under its attachment id while it is uploaded
+//! and until it is placed in its conversation's working folder. The engine deletes what is
+//! removed or swept; placing moves the file out, so nothing stays here once a turn read it.
+//!
+//! Placing writes only below the working folder: the relative path is made of plain names
+//! ([`is_plain_relative`]), its folder is checked, once made, to resolve inside the working
+//! folder (a link in `.papote` cannot lead elsewhere), and a link at the file's own place is
+//! refused rather than followed.
+
+use async_trait::async_trait;
+use papote_core::attachment::file::{FileStaging, StagingError, is_plain_relative};
+use papote_core::ids::AttachmentId;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// The staging folder on the disk.
+pub struct DiskFileStaging {
+    dir: PathBuf,
+    /// One write at a time: an append checks the length, then writes.
+    writing: tokio::sync::Mutex<()>,
+}
+
+impl DiskFileStaging {
+    /// Staged files in `dir`, made when the first file is staged.
+    pub fn new(dir: PathBuf) -> Self {
+        Self {
+            dir,
+            writing: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    /// Where the bytes of `id` are staged. An id is a prefixed ULID: one plain file name.
+    fn path_of(&self, id: &AttachmentId) -> PathBuf {
+        self.dir.join(id.as_str())
+    }
+}
+
+/// Runs `f` on the blocking pool; the disk never blocks the runtime.
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, StagingError> + Send + 'static,
+) -> Result<T, StagingError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| StagingError::Io(e.to_string()))?
+}
+
+fn io(e: std::io::Error) -> StagingError {
+    StagingError::Io(e.to_string())
+}
+
+#[async_trait]
+impl FileStaging for DiskFileStaging {
+    async fn create(&self, id: &AttachmentId) -> Result<(), StagingError> {
+        let _w = self.writing.lock().await;
+        let (dir, path) = (self.dir.clone(), self.path_of(id));
+        blocking(move || {
+            fs::create_dir_all(&dir).map_err(io)?;
+            fs::File::create(&path).map_err(io)?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn append(
+        &self,
+        id: &AttachmentId,
+        offset: u64,
+        bytes: Vec<u8>,
+    ) -> Result<u64, StagingError> {
+        let _w = self.writing.lock().await;
+        let path = self.path_of(id);
+        blocking(move || {
+            let mut file = fs::OpenOptions::new()
+                .append(true)
+                .open(&path)
+                .map_err(io)?;
+            let received = file.metadata().map_err(io)?.len();
+            if received != offset {
+                return Err(StagingError::WrongOffset { offset, received });
+            }
+            file.write_all(&bytes).map_err(io)?;
+            file.flush().map_err(io)?;
+            Ok(received + bytes.len() as u64)
+        })
+        .await
+    }
+
+    async fn len(&self, id: &AttachmentId) -> Result<Option<u64>, StagingError> {
+        let path = self.path_of(id);
+        blocking(move || match fs::metadata(&path) {
+            Ok(meta) if meta.is_file() => Ok(Some(meta.len())),
+            Ok(_) => Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(io(e)),
+        })
+        .await
+    }
+
+    async fn remove(&self, id: &AttachmentId) -> Result<(), StagingError> {
+        let _w = self.writing.lock().await;
+        let path = self.path_of(id);
+        blocking(move || match fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
+            _ => Ok(()),
+        })
+        .await
+    }
+
+    async fn place(
+        &self,
+        id: &AttachmentId,
+        folder: &Path,
+        relative: &str,
+    ) -> Result<bool, StagingError> {
+        let _w = self.writing.lock().await;
+        let (staged, folder, relative) =
+            (self.path_of(id), folder.to_path_buf(), relative.to_owned());
+        blocking(move || place(&staged, &folder, &relative)).await
+    }
+
+    async fn staged(&self) -> Result<Vec<AttachmentId>, StagingError> {
+        let dir = self.dir.clone();
+        blocking(move || {
+            let entries = match fs::read_dir(&dir) {
+                Ok(entries) => entries,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+                Err(e) => return Err(io(e)),
+            };
+            Ok(entries
+                .filter_map(Result::ok)
+                .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+                .filter_map(|name| AttachmentId::parse(&name).ok())
+                .collect())
+        })
+        .await
+    }
+}
+
+/// Moves `staged` to `relative` inside `folder` (see the module's checks). `Ok(false)` when
+/// nothing is staged.
+fn place(staged: &Path, folder: &Path, relative: &str) -> Result<bool, StagingError> {
+    if !is_plain_relative(relative) {
+        return Err(StagingError::Outside(relative.to_owned()));
+    }
+    match fs::metadata(staged) {
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => return Ok(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(io(e)),
+    }
+    let dest = relative
+        .split('/')
+        .fold(folder.to_path_buf(), |p, part| p.join(part));
+    let parent = dest
+        .parent()
+        .ok_or_else(|| StagingError::Outside(relative.to_owned()))?;
+    fs::create_dir_all(parent).map_err(io)?;
+    let root = fs::canonicalize(folder).map_err(io)?;
+    let real_parent = fs::canonicalize(parent).map_err(io)?;
+    if !real_parent.starts_with(&root) {
+        return Err(StagingError::Outside(relative.to_owned()));
+    }
+    if let Ok(meta) = fs::symlink_metadata(&dest)
+        && (meta.file_type().is_symlink() || meta.is_dir())
+    {
+        return Err(StagingError::Outside(format!(
+            "{relative} is a link or a folder"
+        )));
+    }
+    // Another volume cannot take a rename: copied, then the staged copy deleted.
+    if fs::rename(staged, &dest).is_err() {
+        fs::copy(staged, &dest).map_err(io)?;
+        fs::remove_file(staged).map_err(io)?;
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+#[path = "file_staging_tests.rs"]
+mod tests;

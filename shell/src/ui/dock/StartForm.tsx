@@ -2,12 +2,15 @@
 // protocol, The agent chip), the workspace it lives in (the "In" select, the Home prompt's chip;
 // wiki: App shell and workspace, The panel), and the first message. In a workspace it starts
 // there and shows no "In" select; on Home the select picks a workspace, or none. The chip's
-// choice is sent with `conversation.create`.
+// choice is sent with `conversation.create`. Images and other files come by Ctrl+V, a drop or
+// Attach, held here until Start created the conversation to upload them into.
 
 import { Show, createEffect, createSignal, untrack } from "solid-js";
-import { admitImages, attachmentCache, draftImages } from "../../state/attach";
-import { messageOf, startConversation, useWorkspace, workspaces, type FirstImages } from "../../state/client";
+import { admitFiles, admitImages, attachmentCache, draftFiles, draftImages } from "../../state/attach";
+import { sortAttachments } from "../../state/attachSort";
+import { messageOf, startConversation, useWorkspace, workspaces, type FirstAttachments } from "../../state/client";
 import { prepareImage, type DraftImage } from "../../state/draftImages";
+import { fwt } from "../../state/fileStrings";
 import { browserCodec } from "../../state/imageCodec";
 import { LIMITS, WORDS, dataUrl, sniffMime, toBase64 } from "../../state/images";
 import { startFocus, startPrompt, takeStartPrompt } from "../../state/layout";
@@ -16,9 +19,10 @@ import { usePlugins } from "../../state/plugins";
 import { createOwnFolderChoice, createStartChoice } from "../../state/startChoice";
 import { AgentAvatar } from "../brand/Avatar";
 import { AgentChip } from "./AgentChip";
-import { IMAGE_TYPES } from "./Composer";
+import { DraftFileStrip } from "./DraftFileStrip";
 import { DraftImageStrip } from "./DraftImageStrip";
 import { createImageDrop } from "./imageDrop";
+import { createStagedFiles } from "./stagedFiles";
 import { OwnFolderSwitch } from "./OwnFolderSwitch";
 import { DemoStrip } from "./ProviderNotes";
 import { Button, Chip, IconButton, Select, TextArea, pickFiles } from "../lib";
@@ -58,15 +62,15 @@ let nextStaged = 0;
 function createStagedImages(admit: () => { ok: true } | { ok: false; reason: string }) {
   const [list, setList] = createSignal<Staged[]>([]);
   const [notice, setNotice] = createSignal<string | null>(null);
-  const add = (blobs: readonly Blob[], quiet: boolean) => {
-    if (blobs.length === 0) return;
+  /** `images`: blobs whose first bytes are an image (attachSort.ts); shrink refuses any other. */
+  const add = (images: readonly Blob[]) => {
+    if (images.length === 0) return;
     const a = admit();
     if (!a.ok) {
       setNotice(a.reason);
       return;
     }
-    const images = blobs.filter((b) => b.type.startsWith("image/"));
-    let said: string | null = !quiet && images.length < blobs.length ? WORDS.notImage : null;
+    let said: string | null = null;
     const room = LIMITS.perMessage - list().length;
     if (images.length > room) said = WORDS.tooMany;
     // A `data:` URL, not an object URL: the page's policy (img-src 'self' data: https:) has no `blob:`.
@@ -91,28 +95,36 @@ function createStagedImages(admit: () => { ok: true } | { ok: false; reason: str
   /** As the composer's strip draws them. */
   const shown = (): DraftImage[] =>
     list().map((s) => ({ key: s.key, state: s.src === null ? "uploading" : "ready", src: s.src, mime: null, width: 0, height: 0, attachment: null, error: null }));
-  /** Uploads them into the new conversation, as its composer's draft (a failed one stays there). */
-  const upload = (): FirstImages | undefined => {
-    const blobs = untrack(() => list().map((s) => s.blob));
-    if (blobs.length === 0) return undefined;
-    return {
-      upload: async (conversation) => {
-        await draftImages.attach(conversation, blobs, "pick", { ok: true });
-        return draftImages.ready(conversation).map((i) => i.attachment);
-      },
-      sent: (conversation) => {
-        for (const image of draftImages.ready(conversation)) if (image.src) attachmentCache.put(image.attachment, image.src);
-        draftImages.clear(conversation);
-      },
-    };
-  };
+  /** What Start uploads, read once. */
+  const blobs = (): Blob[] => untrack(() => list().map((s) => s.blob));
   /** Why the images cannot go with the agent chosen now (it may have changed since they were added). */
   const refused = (): string | null => {
     if (list().length === 0) return null;
     const a = admit();
     return a.ok ? null : a.reason;
   };
-  return { list, notice, refused, add, remove, shown, upload };
+  return { list, notice, refused, add, remove, shown, blobs };
+}
+
+const OK = { ok: true } as const;
+
+/**
+ * The form's images and files, uploaded into the new conversation as its composer's draft (one
+ * that fails stays there), images first; none: undefined.
+ */
+function firstAttachments(images: readonly Blob[], files: readonly Blob[]): FirstAttachments | undefined {
+  if (images.length === 0 && files.length === 0) return undefined;
+  return {
+    upload: async (conversation) => {
+      await Promise.all([draftImages.attach(conversation, images, "pick", OK), draftFiles.attach(conversation, files, OK)]);
+      return [...draftImages.ready(conversation).map((i) => i.attachment), ...draftFiles.ready(conversation).map((f) => f.attachment)];
+    },
+    sent: (conversation) => {
+      for (const image of draftImages.ready(conversation)) if (image.src) attachmentCache.put(image.attachment, image.src);
+      draftImages.clear(conversation);
+      draftFiles.clear(conversation);
+    },
+  };
 }
 
 /** The select's value for "No workspace": a slug never starts with `-`. */
@@ -141,7 +153,16 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
     const v = pame.value();
     return v === null ? { ok: true } : admitImages(v);
   });
-  const drop = createImageDrop((files) => { images.add(files, false); }, (pasted) => { images.add(pasted, true); });
+  const files = createStagedFiles(() => admitFiles(where()));
+  /** Images go to the thumbnails (if the agent's model reads them), anything else to the file chips. */
+  const attach = (blobs: readonly Blob[]) => {
+    if (blobs.length === 0) return;
+    void sortAttachments(blobs).then((sorted) => {
+      images.add(sorted.images);
+      files.add(sorted.files);
+    });
+  };
+  const drop = createImageDrop(attach, attach);
   let box: HTMLTextAreaElement | undefined;
   // The message box takes the focus as the form opens, and again when asked while it is open
   // (layout.ts startNewConversation): a browser ignores `autofocus` on an element added after load.
@@ -156,7 +177,11 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
     setText(given.text);
     takeStartPrompt();
   });
-  const canStart = () => !busy() && images.refused() === null && (text().trim() !== "" || images.list().length > 0);
+  const canStart = () =>
+    !busy() &&
+    images.refused() === null &&
+    files.refused() === null &&
+    (text().trim() !== "" || images.list().length > 0 || files.list().length > 0);
   const start = async (e: SubmitEvent) => {
     e.preventDefault();
     const message = text().trim();
@@ -166,7 +191,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
     const workspace = where();
     const choice = pame.patch();
     try {
-      const id = await startConversation(workspace, message, choice, images.upload(), ownFolder.value());
+      const id = await startConversation(workspace, message, choice, firstAttachments(images.blobs(), files.blobs()), ownFolder.value());
       props.onStarted();
       navigate(conversationHref(props.frame, id, workspace));
     } catch (err) {
@@ -216,6 +241,9 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
         <Show when={images.list().length > 0}>
           <DraftImageStrip images={images.shown()} onRemove={(key) => { images.remove(key); }} />
         </Show>
+        <Show when={files.list().length > 0}>
+          <DraftFileStrip files={files.shown()} onRemove={(key) => { files.remove(key); }} />
+        </Show>
         <label class={cx(L.LABEL, drop.dragging() && I.DROPPING)}>
           Message
           <TextArea
@@ -233,8 +261,9 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
             ref={box}
           />
         </label>
-        <Show when={drop.dragging()}><p class={I.DROP_HINT} aria-hidden="true">{WORDS.dropHint}</p></Show>
+        <Show when={drop.dragging()}><p class={I.DROP_HINT} aria-hidden="true">{fwt("drop.hint")}</p></Show>
         <Show when={images.refused() ?? images.notice()}>{(m) => <p class={I.NOTICE} role="alert" data-image-notice>{m()}</p>}</Show>
+        <Show when={files.refused() ?? files.notice()}>{(m) => <p class={I.NOTICE} role="alert" data-file-notice>{m()}</p>}</Show>
         <Show when={where()}>{(ws) => <OwnFolderSwitch choice={ownFolder} workspace={ws()} />}</Show>
         <Show when={pame.value()}>{(v) => <DemoStrip provider={v().provider} />}</Show>
         <Show when={error()}>{(m) => <p class="text-xs text-bad-text" role="alert">{m()}</p>}</Show>
@@ -243,9 +272,9 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
           <Chip
             icon="paperclip"
             aria-label="Attach"
-            title="Attach an image"
+            title={fwt("attach.title")}
             data-action="attach"
-            onPress={() => { void pickFiles({ accept: IMAGE_TYPES, multiple: true }).then((files) => { images.add(files, false); }); }}
+            onPress={() => { void pickFiles({ accept: "", multiple: true }).then(attach); }}
           />
           <span class="flex-1" />
           <Button size="large" emphasis="low" onPress={() => { props.onCancel(); }}>Cancel</Button>
