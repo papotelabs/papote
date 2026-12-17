@@ -173,7 +173,7 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
                         workspace={ws().slug}
                         workspaceName={ws().name}
                         inheritedApproval={general()?.approvalMode ?? DEFAULT_APPROVAL}
-                        generalEffort={general()?.effort ?? null}
+                        generalEffort={general()?.unavailable ? null : (general()?.effort ?? null)}
                         onSaved={replace}
                       />
                     )}

@@ -3,6 +3,7 @@
 // is named. Each field left out falls through to the next step; a model needs its provider.
 
 import type { AgentDefault } from "@bindings/AgentDefault";
+import type { AgentModel } from "@bindings/AgentModel";
 import type { ApprovalMode } from "@bindings/ApprovalMode";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { Effort } from "@bindings/Effort";
@@ -109,6 +110,16 @@ export function resolvedText(options: ChoiceOptions | null, resolved: ResolvedCh
   const effort = chipEffort(options, resolved);
   if (effort !== null) parts.push(effort);
   return parts.join(" · ");
+}
+
+/**
+ * The effort an agent file contributes: its own, unless it names an exact model that is not
+ * offered, which the resolver skips whole, effort included. Null when it sets none.
+ */
+export function fileEffort(options: ChoiceOptions | null, file: { model?: AgentModel; effort?: Effort }): Effort | null {
+  const model = file.model;
+  if (options !== null && model?.kind === "exact" && modelOf(options, model.provider, model.model) === undefined) return null;
+  return file.effort ?? null;
 }
 
 /**

@@ -15,7 +15,7 @@ import type { TierUse as TierUseView } from "@bindings/TierUse";
 import { For, Match, Show, Switch, createSignal, createUniqueId, type JSX } from "solid-js";
 import { fileAction, ignoredCount, modelText, overridePathOf, toolsText } from "../../state/agentEntries";
 import { openAgentFile } from "../../state/agentList";
-import { resolvedText } from "../../state/agentDefaultEdit";
+import { fileEffort, resolvedText } from "../../state/agentDefaultEdit";
 import { at, atCount } from "../../state/agentStrings";
 import { choices } from "../../state/choices";
 import { messageOf } from "../../state/client";
@@ -115,7 +115,7 @@ export function AgentRow(props: {
             workspace={props.workspace}
             workspaceName={props.workspaceName}
             inheritedApproval={props.inheritedApproval}
-            fallbackEffort={props.agent.effort ?? props.generalEffort}
+            fallbackEffort={fileEffort(choices.options, props.agent) ?? props.generalEffort}
             onSaved={props.onSaved}
           />
         )}

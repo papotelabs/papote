@@ -55,8 +55,8 @@ pub const DEFAULT_MODEL: &str = "default";
 
 /// The effort a segment runs at when its conversation sets none. Claude Code's own default
 /// depends on the plan and the model and is reported nowhere (not in `--help`, the stream's
-/// `init` line nor the debug log, 2.1.319), so Papote always passes `--effort`: this one when
-/// none is set. Every model's [`ModelOption::default_effort`] is this, so the shell shows what
+/// `init` line nor the debug log, 2.1.319), so Papote always passes `--effort` for a model it lists:
+/// this one when none is set (a model not listed takes no effort and gets no flag). Every model's [`ModelOption::default_effort`] is this, so the shell shows what
 /// is sent.
 pub const DEFAULT_EFFORT: Effort = Effort::High;
 

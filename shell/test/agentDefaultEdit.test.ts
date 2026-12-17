@@ -1,7 +1,7 @@
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import { describe, expect, it } from "vitest";
 import {
-  generalAsDefault, generalDefaultParams, generalInheritedEffort, inheritedEffort, normalizeDefault, parseApproval, parseEffort, providerOffered, resolvedText, withApproval, withEffort, withModel, withProvider,
+  fileEffort, generalAsDefault, generalDefaultParams, generalInheritedEffort, inheritedEffort, normalizeDefault, parseApproval, parseEffort, providerOffered, resolvedText, withApproval, withEffort, withModel, withProvider,
 } from "../src/state/agentDefaultEdit";
 
 describe("the approval default", () => {
@@ -122,6 +122,12 @@ describe("what an effort picker's \"Not set\" runs at", () => {
     const set = { ...opus, effort: "max" as const };
     expect(inheritedEffort(options, set, { effort: "max" }, "medium")).toBe("medium");
     expect(inheritedEffort(options, set, { effort: "max" }, null)).toBe("high");
+  });
+  it("leaves out the effort of an agent file whose exact model is not offered", () => {
+    expect(fileEffort(options, { effort: "low" })).toBe("low");
+    expect(fileEffort(options, { effort: "low", model: { kind: "exact", provider: "anthropic", model: "claude-opus-5-5" } })).toBe("low");
+    expect(fileEffort(options, { effort: "low", model: { kind: "exact", provider: "anthropic", model: "gone" } })).toBeNull();
+    expect(fileEffort(options, {})).toBeNull();
   });
   it("is unknown for a model that says no level or takes no effort", () => {
     expect(inheritedEffort(options, { ...opus, model: "shared" }, null, null)).toBeNull();

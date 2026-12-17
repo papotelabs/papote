@@ -50,9 +50,45 @@ export function loadLevels(workspace: string | null): Promise<void> {
   return read;
 }
 
+/**
+ * The names of each workspace's levels (the template's under `""`), kept apart from the one scope
+ * above: a list of conversations from several workspaces names each row's level in its own.
+ */
+const [namesByScope, setNamesByScope] = createStore<Record<string, Record<string, string>>>({});
+const nameScopes = new Map<string, string | null>();
+const scopeKey = (workspace: string | null): string => workspace ?? "";
+
+/** Reads `workspace`'s level names (null: the template's) once, and again on each `hello`. */
+export function loadLevelNames(workspace: string | null): Promise<void> {
+  const key = scopeKey(workspace);
+  if (nameScopes.has(key)) return Promise.resolve();
+  nameScopes.set(key, workspace);
+  return readLevelNames(workspace);
+}
+
+async function readLevelNames(workspace: string | null): Promise<void> {
+  try {
+    const { levels } = await connection.request("settings.levels", { scope: levelScope(workspace) });
+    setNamesByScope(scopeKey(workspace), Object.fromEntries(levels.map((l) => [l.id, l.name])));
+  } catch {
+    // Not read: the built-in names stand, and the next list asks again.
+    nameScopes.delete(scopeKey(workspace));
+  }
+}
+
+/** A level's name in `workspace` (null: the template): as read there, else Papote's built-in one, else its id. */
+export function levelNameIn(workspace: string | null, id: string): string {
+  const names = namesByScope[scopeKey(workspace)];
+  if (names !== undefined && Object.hasOwn(names, id)) return names[id] ?? id;
+  return APPROVAL[id]?.label ?? id;
+}
+
 /** Read again on each `hello` once read: a level may have changed in another window meanwhile. */
 connection.onReady(() => {
-  untrack(() => { if (levelsState.status !== "idle") void readLevels(levelsState.workspace); });
+  untrack(() => {
+    if (levelsState.status !== "idle") void readLevels(levelsState.workspace);
+    for (const workspace of nameScopes.values()) void readLevelNames(workspace);
+  });
 });
 
 /** A page changed the list: a read on its way is older, so it is dropped and asked again. */
@@ -76,6 +112,7 @@ export { lastLevelEdit };
 
 /** Puts a level of `workspace` (null: the template), as a page has just saved it, in the list held when it is that scope's. */
 export function levelSaved(workspace: string | null, level: LevelEntry): void {
+  if (nameScopes.has(scopeKey(workspace))) setNamesByScope(scopeKey(workspace), level.id, level.name);
   if (levelsState.workspace === workspace && levelsState.status !== "idle") {
     const at = levelsState.levels.findIndex((l) => l.id === level.id);
     if (at >= 0) setLevelsState("levels", at, level);
@@ -87,6 +124,7 @@ export function levelSaved(workspace: string | null, level: LevelEntry): void {
 
 /** A level of `workspace` (null: the template) taken away (deleted). */
 export function levelGone(workspace: string | null, id: string): void {
+  if (nameScopes.has(scopeKey(workspace))) void readLevelNames(workspace);
   if (levelsState.workspace === workspace && levelsState.status !== "idle") {
     setLevelsState("levels", levelsState.levels.filter((l) => l.id !== id));
     changedByPage();

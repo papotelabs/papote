@@ -165,9 +165,17 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
     if let Some(model) = model_flag(&request.model) {
         spec = spec.arg("--model").arg(model);
     }
-    // Always passed: Claude Code's own default is not reported, so the shell could not say it.
-    let effort = request.effort.unwrap_or(crate::DEFAULT_EFFORT);
-    spec = spec.arg("--effort").arg(effort_flag(effort));
+    // Passed for a model declared to take effort, even when none is set: Claude Code's own
+    // default is not reported, so the shell could not say it. A model not listed takes none.
+    let takes_effort = crate::models()
+        .iter()
+        .any(|m| m.id == request.model && m.takes_effort);
+    if let Some(effort) = request
+        .effort
+        .or(takes_effort.then_some(crate::DEFAULT_EFFORT))
+    {
+        spec = spec.arg("--effort").arg(effort_flag(effort));
+    }
     spec = spec
         .arg("--max-budget-usd")
         .arg(format!("{:.6}", request.budget_micros as f64 / 1_000_000.0));
@@ -325,6 +333,26 @@ mod tests {
                 model.id
             );
         }
+    }
+
+    #[test]
+    fn no_effort_for_an_unlisted_model_sends_none() {
+        let env = Vec::new();
+        let mut unset = request(SessionStart::New("u-1".into()), "claude-haiku-4-5");
+        unset.effort = None;
+        let spec = segment_spec(
+            &unset,
+            &Setup {
+                program: Path::new("claude.exe"),
+                mcp_config: Path::new("cfg.json"),
+                system_file: None,
+                folder: Path::new("."),
+                tmp: Path::new("tmp"),
+                env: &env,
+                credential: "cred",
+            },
+        );
+        assert!(!args(&spec).iter().any(|x| x == "--effort"));
     }
 
     #[test]
