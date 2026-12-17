@@ -179,10 +179,8 @@ async fn token(access: &AccountAccess, params: Value) -> Answer {
     let (ws, plugin) = (&access.ws, &access.plugin);
     match found {
         Ok(answer) => {
-            eprintln!(
-                "papote-server: plugin {plugin} in {ws} was given the token of {}",
-                params.account
-            );
+            // The account is in the Activity row; no log line carries a token or its name.
+            eprintln!("papote-server: plugin {plugin} in {ws} was served an account credential");
             serde_json::to_value(answer).map_err(|e| (REFUSED, e.to_string()))
         }
         Err(e) => {

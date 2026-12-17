@@ -142,12 +142,17 @@ fn the_account_card_grants_the_account_with_the_declared_scopes() {
         unreachable!()
     };
     // The catalogue's words, the plugin's own reason, the only hosts it reaches.
-    assert!(data.details.contains("read your email"), "{}", data.details);
-    assert!(data.details.contains("Reads your mail"), "{}", data.details);
+    assert!(
+        data.details.contains("read your email"),
+        "the scope's words"
+    );
+    assert!(
+        data.details.contains("Reads your mail"),
+        "the plugin's reason"
+    );
     assert!(
         data.details.contains("gmail.googleapis.com"),
-        "{}",
-        data.details
+        "the host it reaches"
     );
     assert_eq!(data.plugin.as_ref().map(|p| p.name.as_str()), Some("Mail"));
     // Marked, so the shell does not call the whole card the plugin's words.

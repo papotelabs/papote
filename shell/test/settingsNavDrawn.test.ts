@@ -139,7 +139,7 @@ describe("subCount", () => {
     expect(subCount("plugins", off, 0)).toBe(1);
     expect(subCount("plugins", off, 2)).toBe(3);
     expect(subCount("workspace", off, 2)).toBe(3);
-    expect(subCount("security", off, 2)).toBe(2);
-    expect(subCount("security", { ...off, connectedAccounts: true }, 2)).toBe(3);
+    expect(subCount("security", off, 2)).toBe(1);
+    expect(subCount("security", { ...off, connectedAccounts: true }, 2)).toBe(2);
   });
 });

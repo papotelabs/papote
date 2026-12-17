@@ -121,11 +121,10 @@ fn the_card_says_what_it_lets_happen_and_the_agents_reason() {
     assert_eq!(data.source, ConfirmSource::Gate);
     assert_eq!(data.tool.as_deref(), Some(REQUEST_PERMISSION));
     assert_eq!(data.why, ConfirmWhy::GrantsReach);
-    assert!(data.details.contains("quay.io"), "{}", data.details);
+    assert!(data.details.contains("quay.io"), "the host is named");
     assert!(
         data.details.contains("> to pull an image"),
-        "{}",
-        data.details
+        "the reason is quoted"
     );
 }
 
@@ -147,14 +146,17 @@ fn an_accounts_card_lists_every_scope_in_plain_words_and_where_it_reaches() {
         "gmail.googleapis.com",
         "> to read the invoices",
     ] {
-        assert!(d.contains(words), "{words}: {d}");
+        assert!(d.contains(words), "the card lacks {words}");
     }
     assert!(
         data.choices.is_empty() && data.host.is_none(),
         "Allow or Deny only"
     );
     let text = granted_text(&r, true, true);
-    assert!(text.contains("gmail.readonly, gmail.send"), "{text}");
+    assert!(
+        text.contains("gmail.readonly, gmail.send"),
+        "the scopes are listed"
+    );
 }
 
 #[test]

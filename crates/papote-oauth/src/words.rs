@@ -100,3 +100,67 @@ fn leading(text: &str, keep: impl Fn(char) -> bool) -> &str {
     let end = text.find(|c| !keep(c)).unwrap_or(text.len());
     &text[..end]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VALUE: &str = "test-token-not-a-secret";
+
+    #[test]
+    fn a_server_text_becomes_one_short_line() {
+        assert_eq!(server_words("a\nb\t c\r\n"), "a b c");
+        assert_eq!(server_words(""), "");
+        let long = "x".repeat(MAX_WORDS + 50);
+        let cut = server_words(&long);
+        assert_eq!(cut.chars().count(), MAX_WORDS + 1);
+        assert!(cut.ends_with('…'));
+        let exact = "y".repeat(MAX_WORDS);
+        assert_eq!(server_words(&exact), exact);
+    }
+
+    #[test]
+    fn an_echoed_authorization_header_loses_its_value_but_keeps_its_scheme() {
+        for text in [
+            format!("Authorization: Bearer {VALUE}"),
+            format!("authorization={VALUE}"),
+            format!("{{\"Authorization\": \"Bearer {VALUE}\"}}"),
+        ] {
+            let shown = hide_authorization(&text);
+            assert!(!shown.contains(VALUE), "the value was left in");
+            assert!(shown.contains(HIDDEN), "nothing marks the hidden value");
+        }
+        assert!(hide_authorization(&format!("Authorization: Bearer {VALUE}")).contains("Bearer "));
+    }
+
+    #[test]
+    fn a_bare_bearer_hides_a_long_word_only() {
+        let shown = hide_authorization(&format!("sent Bearer {VALUE} twice"));
+        assert!(!shown.contains(VALUE) && shown.ends_with(" twice"));
+        assert_eq!(
+            hide_authorization("a bearer token is needed"),
+            "a bearer token is needed"
+        );
+        assert_eq!(hide_authorization("Bearer short"), "Bearer short");
+    }
+
+    #[test]
+    fn a_word_that_only_contains_a_marker_is_left_alone() {
+        let text = "the unauthorization of debearer xbearer 12345678901";
+        assert_eq!(hide_authorization(text), text);
+        // `Authorization` with no `:` or `=` is prose.
+        assert_eq!(
+            hide_authorization("Authorization is required"),
+            "Authorization is required"
+        );
+        assert_eq!(hide_authorization("no marker here"), "no marker here");
+    }
+
+    #[test]
+    fn several_values_in_one_text_are_all_hidden() {
+        let text = format!("Authorization: {VALUE}; again Bearer {VALUE}!");
+        let shown = hide_authorization(&text);
+        assert!(!shown.contains(VALUE), "a value was left in");
+        assert_eq!(shown.matches(HIDDEN).count(), 2);
+    }
+}

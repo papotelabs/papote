@@ -212,7 +212,7 @@ pub async fn accounts_until(
 pub fn no_token(value: &Value) {
     let text = value.to_string();
     for secret in [ACCESS, REFRESH, CLIENT_SECRET, "c-1"] {
-        assert!(!text.contains(secret), "{secret} reached the shell: {text}");
+        assert!(!text.contains(secret), "a secret reached the shell");
     }
 }
 
@@ -222,7 +222,7 @@ pub fn provider<'a>(providers: &'a Value, id: &str) -> &'a Value {
         .unwrap()
         .iter()
         .find(|p| p["id"] == id)
-        .unwrap_or_else(|| panic!("no {id} in {providers}"))
+        .unwrap_or_else(|| panic!("no provider {id} listed"))
 }
 
 fn refused(reply: &Value, code: i64) -> &Value {
@@ -332,7 +332,7 @@ async fn an_account_is_connected_listed_and_signed_out_over_the_socket() {
     assert_eq!(g["lastConnect"]["connected"], true, "{g}");
     assert_eq!(g["lastConnect"]["missingScopes"], json!([]));
     let account = &accounts[0];
-    assert_eq!(account["key"], "me@gmail.com", "{account}");
+    assert_eq!(account["key"], "me@gmail.com", "the account's key");
     assert_eq!(
         account["label"], "Me@Gmail.com",
         "the label follows the email as written"
@@ -453,7 +453,7 @@ async fn revoke_grant_takes_the_account_from_one_plugin_only() {
     assert!(granted.await.unwrap());
     let (_, accounts) = accounts_until(&mut c, |_, a| a[0]["usedBy"] != json!([])).await;
     let used = &accounts[0]["usedBy"][0];
-    assert_eq!(used["pluginName"], "Mailer", "{used}");
+    assert_eq!(used["pluginName"], "Mailer", "the plugin using it");
     assert_eq!(used["workspaceName"], workspace_name(&store, &ws).await);
 
     // An unknown account: the shell's usual not-found.

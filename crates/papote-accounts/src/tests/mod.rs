@@ -210,7 +210,7 @@ async fn a_renewal_keeps_a_rotated_token_and_tells_a_refusal_from_an_outage() {
         .unwrap_err();
     assert!(
         matches!(no_secret, AccountError::NeedsSignIn(_)),
-        "{no_secret}"
+        "no client secret needs a new sign-in"
     );
 }
 

@@ -21,7 +21,7 @@ use papote_core::plugin::grant_items::GrantOrigin;
 use papote_core::time::Timestamp;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const TOKEN: &str = "ya29.s3cret-token";
+const TOKEN: &str = "test-token-not-a-secret";
 const SERVING: u64 = 7;
 
 fn ws() -> WorkspaceSlug {

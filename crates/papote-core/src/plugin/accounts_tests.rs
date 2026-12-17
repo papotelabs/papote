@@ -90,13 +90,13 @@ fn each_refusal_ends_with_its_code() {
 #[test]
 fn a_token_answer_never_prints_its_token() {
     let answer = AccountTokenAnswer {
-        token: "ya29.s3cret".into(),
+        token: "test-token-not-a-secret".into(),
         expires_at: Some(Timestamp(5)),
     };
     let shown = format!("{answer:?}");
     assert!(
-        !shown.contains("s3cret") && shown.contains("hidden"),
-        "{shown}"
+        !shown.contains("not-a-secret") && shown.contains("hidden"),
+        "the debug form hides the token"
     );
     let json = serde_json::to_value(&answer).unwrap();
     assert_eq!(json["expiresAt"], 5);

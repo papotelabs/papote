@@ -19,7 +19,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 const ME: &str = "Bearer account:google/me@gmail.com";
-const TOKEN: &str = "ya29.s3cret-token";
+const TOKEN: &str = "test-token-not-a-secret";
 
 /// A broker whose core answers each of the runner's requests with `answer(method, params)`:
 /// a result, or an error's message. The requests are among the captured lines.
