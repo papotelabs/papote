@@ -2,7 +2,9 @@
 //! Connected accounts › 5.3, 5.4): a request header that refers to it, or `account.ensure`.
 //!
 //! It is judged as `papote.request_permission` judges one, at the size of the scopes the
-//! plugin's manifest declares for the provider (all or nothing): granted already, blocked, added
+//! plugin's manifest declares for the provider (all or nothing), widened by the account's own
+//! for a provider that cannot narrow a token ([`Engine::scopes_to_grant`]): granted already,
+//! blocked, added
 //! at once when the level allows, refused when it denies, else a card. The card is the account
 //! card of § 5.3 with the plugin's own `why`, raised by the plugin (`source: "plugin"`), so it is
 //! answered apart from the turn ([`Engine::answer_account_hold`]) and expires with the call. The
@@ -62,13 +64,14 @@ impl Engine {
                 let request = declared_request(&m.requests, provider)?;
                 Some((request.scopes.clone(), request.why.clone(), m.name.clone()))
             });
-        let Some((scopes, why, name)) = declared else {
+        let Some((declared, why, name)) = declared else {
             question.answer(GrantAnswer::Refused(format!(
                 "{plugin} does not request account:{provider} in its manifest: a plugin is \
                  offered only the accounts of the providers it requests"
             )));
             return None;
         };
+        let scopes = self.scopes_to_grant(&item, declared).await;
         let outcome = match self.lists_of(&workspace, plugin.as_str()).await {
             Ok((granted, blocked)) => {
                 account_outcome(run, plugin.as_str(), &item, &scopes, &granted, &blocked)

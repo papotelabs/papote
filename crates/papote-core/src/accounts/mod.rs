@@ -13,6 +13,8 @@
 //!   renewed one at a time per account, a rotated refresh token saved before use.
 //! - [`ConnectDesk`]: a sign-in through the browser, one per provider, saved through
 //!   [`save`].
+//! - [`narrow`]: the token a plugin gets, never wider than its grant: narrowed to the grant's
+//!   scopes where the provider allows it, else refused while the account holds more.
 //! - [`plugin_source`]: the service as the plugin host reaches it
 //!   ([`crate::plugin::accounts::PluginAccountSource`]), once it has checked the plugin's grant.
 //!
@@ -22,9 +24,11 @@
 //! [`OAuthTokens`]: crate::oauth::OAuthTokens
 
 pub mod access;
+mod cache;
 pub mod catalogue;
 pub mod connect;
 pub mod id;
+pub mod narrow;
 pub mod plugin_source;
 pub mod ports;
 pub mod record;

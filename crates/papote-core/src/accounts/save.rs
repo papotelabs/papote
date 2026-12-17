@@ -4,7 +4,7 @@
 //! the account found again by its subject on a connect, the key chosen once, the blob saved
 //! before the row).
 
-use super::catalogue::Provider;
+use super::catalogue::{EmailCheck, Provider};
 use super::id::{AccountKey, ProviderId};
 use super::ports::{AccountError, ConnectPlan, Connected};
 use super::record::{Account, AccountStatus};
@@ -188,10 +188,13 @@ impl AccountService {
                 account
             }
             None => {
+                // A directory's address (Microsoft) is the key the person reads too, though its
+                // tenant sets it: the account is still its subject, found and checked by it.
+                let claimed = entry.identity.verified == EmailCheck::Claimed;
                 let verified = identity
                     .email
                     .as_deref()
-                    .filter(|_| identity.email_verified);
+                    .filter(|_| identity.email_verified || claimed);
                 let key = AccountKey::choose(verified, &identity.subject, |k| {
                     all.iter().any(|a| a.provider == provider && a.key == *k)
                 })

@@ -1,17 +1,21 @@
 //! An account's access token, read only through [`AccountService::access_token`] (design:
-//! Connected accounts › 4.5, 4.6):
+//! Connected accounts › 4.5, 4.6), or narrowed to a plugin's grant ([`super::narrow`]):
 //!
 //! - Served from memory until it nears its expiry ([`REFRESH_MARGIN`]); **Lock** and sign-out
-//!   empty the cache, so a locked store serves no token.
+//!   empty the cache, so a locked store serves no token. A read begun before a Lock never lands
+//!   in the cache after it, nor is served ([`super::cache`]), and a hit is served only while the
+//!   store is unlocked.
 //! - Renewed first when it nears its expiry, or after the provider rejected it
-//!   ([`AccountService::mark_rejected`], compared by value). One renewal at a time per account:
-//!   a second caller reads the blob again after its turn and uses the token the first got.
+//!   ([`AccountService::mark_rejected`], compared by value, at most once per account every
+//!   [`REJECTION_INTERVAL`]). One renewal at a time per account: a second caller reads the blob
+//!   again after its turn and uses the token the first got.
 //! - A rotated refresh token is saved **before** the new access token is used; a save that
 //!   fails is an error, never a silent loss.
 //! - The provider refusing the renewal, a token expired with nothing to renew it, or the
 //!   client secret gone, turn the account to *needs sign-in*. A provider out of reach lets a
 //!   token not yet expired go out as it is.
 
+use super::cache::Mark;
 use super::catalogue::{Provider, RefreshKind};
 use super::id::AccountSecret;
 use super::ports::AccountError;
@@ -29,6 +33,11 @@ pub const NOT_SIGNED_IN: &str = "this account has no sign-in left: reconnect it"
 /// What a token expired with nothing to renew it says.
 pub const EXPIRED: &str = "the sign-in has expired: reconnect the account";
 
+/// The shortest time between two renewals a provider's `401` forces for one account: reports
+/// in between are dropped, so a plugin that keeps meeting `401`s cannot make Papote renew in a
+/// loop.
+pub const REJECTION_INTERVAL: Duration = Duration::from_secs(30);
+
 /// A token to send, and when it expires. `Debug` never prints it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessToken {
@@ -39,14 +48,14 @@ pub struct AccessToken {
 }
 
 impl AccessToken {
-    fn of(tokens: &OAuthTokens) -> Self {
+    pub(super) fn of(tokens: &OAuthTokens) -> Self {
         Self {
             value: tokens.access_token.clone(),
             expires_at: tokens.expires_at,
         }
     }
 
-    fn fresh_at(&self, now: Timestamp) -> bool {
+    pub(super) fn fresh_at(&self, now: Timestamp) -> bool {
         let margin = i64::try_from(REFRESH_MARGIN.as_millis()).unwrap_or(i64::MAX);
         self.expires_at
             .is_none_or(|at| at.0 > now.0.saturating_add(margin))
@@ -60,8 +69,12 @@ impl AccountService {
     /// reach and the token cannot be used meanwhile.
     pub async fn access_token(&self, id: &AccountId) -> Result<AccessToken, AccountError> {
         let now = self.ports.clock.now();
-        if let Some(token) = lock(&self.cache).get(id).filter(|t| t.fresh_at(now)) {
-            return Ok(token.clone());
+        let (hit, mark) = {
+            let cache = lock(&self.cache);
+            (cache.full_at(id, now), cache.mark(id))
+        };
+        if let Some(token) = hit {
+            return self.unless_locked(token).await;
         }
         let account = self.row(id).await?;
         let entry = find_provider(&account.provider)?;
@@ -75,47 +88,81 @@ impl AccountService {
         let renewable =
             tokens.refresh_token.is_some() && entry.refresh == RefreshKind::RefreshToken;
         if !stale && !tokens.needs_refresh(now) && (!expired || renewable) {
-            return Ok(self.remember(id, &tokens));
+            return self.remember(id, &tokens, mark);
         }
-        match self.renew(&account, entry, &tokens.access_token).await {
+        match self
+            .renew(&account, entry, &tokens.access_token, mark)
+            .await
+        {
             Err(AccountError::Unavailable(_)) if !stale && !expired => {
-                Ok(self.remember(id, &tokens))
+                self.remember(id, &tokens, mark)
             }
             other => other,
         }
     }
 
-    /// The provider answered `401` to a request that carried `sent`: the next read renews the
-    /// token, unless another renewed it meanwhile. No token is ever in the report itself.
-    pub fn mark_rejected(&self, id: &AccountId, sent: &SecretText) {
-        lock(&self.stale).insert(id.clone(), sent.clone());
-        let mut cache = lock(&self.cache);
-        if cache.get(id).is_some_and(|t| t.value == *sent) {
-            cache.remove(id);
+    /// `token`, found in memory, unless the store is locked now: a cache the Lock has not
+    /// emptied yet serves nothing, and is emptied.
+    pub(super) async fn unless_locked(
+        &self,
+        token: AccessToken,
+    ) -> Result<AccessToken, AccountError> {
+        if self.ports.secrets.is_locked().await {
+            self.forget_tokens();
+            return Err(AccountError::Locked);
         }
+        Ok(token)
     }
 
-    /// Forgets every token served: the store was locked.
+    /// The provider answered `401` to a request that carried `sent`: the next read renews the
+    /// token, unless another renewed it meanwhile. At most one such report per account counts
+    /// every [`REJECTION_INTERVAL`]; whether this one did. No token is ever in the report
+    /// itself.
+    pub fn mark_rejected(&self, id: &AccountId, sent: &SecretText) -> bool {
+        let now = self.ports.clock.now();
+        let interval = i64::try_from(REJECTION_INTERVAL.as_millis()).unwrap_or(i64::MAX);
+        {
+            let mut last = lock(&self.rejected_at);
+            if last
+                .get(id)
+                .is_some_and(|at| now.0.saturating_sub(at.0) < interval)
+            {
+                return false;
+            }
+            last.insert(id.clone(), now);
+        }
+        lock(&self.stale).insert(id.clone(), sent.clone());
+        lock(&self.cache).reject(id, sent);
+        true
+    }
+
+    /// Forgets every token served: the store was locked. A read under way when it is called
+    /// neither keeps nor serves what it gets.
     pub fn forget_tokens(&self) {
-        lock(&self.cache).clear();
+        lock(&self.cache).forget_all();
     }
 
-    /// Forgets `id`'s cached token.
+    /// Forgets `id`'s cached tokens, its own and those narrowed.
     pub(super) fn forget(&self, id: &AccountId) {
-        lock(&self.cache).remove(id);
+        lock(&self.cache).forget(id);
     }
 
-    fn remember(&self, id: &AccountId, tokens: &OAuthTokens) -> AccessToken {
+    fn remember(
+        &self,
+        id: &AccountId,
+        tokens: &OAuthTokens,
+        mark: Mark,
+    ) -> Result<AccessToken, AccountError> {
         let token = AccessToken::of(tokens);
-        lock(&self.cache).insert(id.clone(), token.clone());
-        token
+        lock(&self.cache).keep_full(id, mark, &token)?;
+        Ok(token)
     }
 
     fn is_stale(&self, id: &AccountId, current: &SecretText) -> bool {
         lock(&self.stale).get(id).is_some_and(|s| s == current)
     }
 
-    async fn row(&self, id: &AccountId) -> Result<Account, AccountError> {
+    pub(super) async fn row(&self, id: &AccountId) -> Result<Account, AccountError> {
         self.ports
             .store
             .account(id)
@@ -124,7 +171,7 @@ impl AccountService {
     }
 
     /// `account`'s tokens; none left turns it to *needs sign-in*.
-    async fn tokens_of(&self, account: &Account) -> Result<OAuthTokens, AccountError> {
+    pub(super) async fn tokens_of(&self, account: &Account) -> Result<OAuthTokens, AccountError> {
         match self.read_tokens(&account.id).await? {
             Some(tokens) => Ok(tokens),
             None => Err(self.needs_sign_in(account, NOT_SIGNED_IN).await),
@@ -158,7 +205,7 @@ impl AccountService {
         self.ports.secrets.put(&key, Some(&blob)).await
     }
 
-    async fn needs_sign_in(&self, account: &Account, words: &str) -> AccountError {
+    pub(super) async fn needs_sign_in(&self, account: &Account, words: &str) -> AccountError {
         self.set_needs_sign_in(account, words).await;
         AccountError::NeedsSignIn(words.to_owned())
     }
@@ -170,25 +217,15 @@ impl AccountService {
         account: &Account,
         entry: &'static Provider,
         seen: &SecretText,
+        mark: Mark,
     ) -> Result<AccessToken, AccountError> {
         let turn = self.turn(&account.id);
         let _turn = turn.lock().await;
         let tokens = self.tokens_of(account).await?;
         if tokens.access_token != *seen {
-            return Ok(self.remember(&account.id, &tokens));
+            return self.remember(&account.id, &tokens, mark);
         }
-        if tokens.refresh_token.is_none() || entry.refresh != RefreshKind::RefreshToken {
-            return Err(self.needs_sign_in(account, EXPIRED).await);
-        }
-        let secret = self.refresh_secret(entry, &tokens).await?;
-        if tokens.client_auth == ClientAuth::SecretPost && secret.is_none() {
-            let words = format!(
-                "the {} client secret this account was connected with is no longer set: \
-                 reconnect the account",
-                entry.name
-            );
-            return Err(self.needs_sign_in(account, &words).await);
-        }
+        let secret = self.renewal_secret(account, entry, &tokens).await?;
         let now = self.ports.clock.now();
         let renewed = match self
             .ports
@@ -214,7 +251,31 @@ impl AccountService {
         row.refreshed_at = Some(now);
         row.scopes.clone_from(&renewed.scopes);
         self.ports.store.put_account(&row).await?;
-        Ok(self.remember(&account.id, &renewed))
+        self.remember(&account.id, &renewed, mark)
+    }
+
+    /// The client secret a renewal of `tokens` sends, after checking it can be made: a token
+    /// with nothing to renew it, or whose client secret is gone, turns `account` to *needs
+    /// sign-in*.
+    pub(super) async fn renewal_secret(
+        &self,
+        account: &Account,
+        entry: &'static Provider,
+        tokens: &OAuthTokens,
+    ) -> Result<Option<SecretText>, AccountError> {
+        if tokens.refresh_token.is_none() || entry.refresh != RefreshKind::RefreshToken {
+            return Err(self.needs_sign_in(account, EXPIRED).await);
+        }
+        let secret = self.refresh_secret(entry, tokens).await?;
+        if tokens.client_auth == ClientAuth::SecretPost && secret.is_none() {
+            let words = format!(
+                "the {} client secret this account was connected with is no longer set: \
+                 reconnect the account",
+                entry.name
+            );
+            return Err(self.needs_sign_in(account, &words).await);
+        }
+        Ok(secret)
     }
 
     /// The client secret a renewal sends: the person's own when the tokens came through their

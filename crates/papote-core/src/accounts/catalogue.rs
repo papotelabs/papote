@@ -58,6 +58,10 @@ pub struct Provider {
     pub api_hosts: &'static [&'static str],
     /// How an access token is renewed.
     pub refresh: RefreshKind,
+    /// Whether a renewal may ask fewer scopes than the account holds (RFC 6749 § 6), so each
+    /// plugin's grant gets a token of its own scopes only (design § 5.4). A provider that cannot
+    /// gives the account's one token: its grants are sized and asked by the account's scopes.
+    pub narrows: bool,
     /// Where the person removes Papote's access themselves, when the provider has no revoke
     /// Papote can call.
     pub consent_page: Option<&'static str>,
@@ -97,6 +101,10 @@ pub enum EmailCheck {
     Field(&'static str),
     /// The provider only gives an address the person signs in with or has confirmed.
     Provider,
+    /// A directory's record that its administrator sets (Microsoft's `mail`,
+    /// `userPrincipalName`): never proof of who signed in. It is shown, and is the account's
+    /// key when no other account has it, but the account is its subject.
+    Claimed,
 }
 
 /// Papote's own client for a provider.
@@ -368,6 +376,7 @@ static CATALOGUE: [Provider; 3] = [
             "people.googleapis.com",
         ],
         refresh: RefreshKind::RefreshToken,
+        narrows: true,
         consent_page: Some("https://myaccount.google.com/connections"),
     },
     Provider {
@@ -381,7 +390,7 @@ static CATALOGUE: [Provider; 3] = [
             subject: "id",
             emails: &["mail", "userPrincipalName"],
             name: "displayName",
-            verified: EmailCheck::Provider,
+            verified: EmailCheck::Claimed,
         },
         // The issuer of `common` depends on the tenant: not checked.
         issuer: None,
@@ -395,6 +404,9 @@ static CATALOGUE: [Provider; 3] = [
         login_hint: true,
         api_hosts: &["graph.microsoft.com"],
         refresh: RefreshKind::RefreshToken,
+        // Graph tokens may carry every scope the user consented to whatever is asked: until a
+        // real tenant shows otherwise, size and ask by the account's scopes, as for Meta.
+        narrows: false,
         consent_page: Some(
             "https://myapplications.microsoft.com (work or school account) or \
              https://account.live.com/consent/Manage (personal account)",
@@ -425,76 +437,11 @@ static CATALOGUE: [Provider; 3] = [
         login_hint: false,
         api_hosts: &["graph.facebook.com", "graph.instagram.com"],
         refresh: RefreshKind::LongLived,
+        narrows: false,
         consent_page: Some("https://www.facebook.com/settings?tab=business_tools"),
     },
 ];
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_entry_is_https_and_well_formed() {
-        for p in providers() {
-            assert!(ProviderId::parse(p.id).is_ok(), "{}", p.id);
-            let mut addresses = vec![p.authorize, p.token, p.identity.url];
-            match p.revoke {
-                Revoke::Rfc7009(u) | Revoke::MetaPermissions(u) => addresses.push(u),
-                Revoke::None => assert!(p.consent_page.is_some(), "{}", p.id),
-            }
-            for a in addresses {
-                let url = url::Url::parse(a).unwrap();
-                assert_eq!(url.scheme(), "https", "{a}");
-            }
-            for base in p.base_scopes {
-                assert_eq!(p.scope_size(base), Size::Small, "{} {base}", p.id);
-            }
-            assert!(!p.api_hosts.is_empty());
-            assert_eq!(p.shipped_client, None, "no client ships yet");
-            if p.id == "meta" {
-                for a in [p.authorize, p.token, p.identity.url] {
-                    assert!(a.contains(META_GRAPH_VERSION), "{a}");
-                }
-            }
-        }
-        assert!(provider("google").is_some() && provider("github").is_none());
-    }
-
-    #[test]
-    fn scopes_are_named_short_or_full_and_unknown_ones_are_large() {
-        let google = provider("google").unwrap();
-        assert_eq!(
-            google.scope_value("gmail.send"),
-            "https://www.googleapis.com/auth/gmail.send"
-        );
-        assert_eq!(google.scope_size("gmail.readonly"), Size::Large);
-        assert_eq!(google.scope_size("calendar.readonly"), Size::Medium);
-        let full = "https://www.googleapis.com/auth/gmail.send";
-        assert_eq!(google.scope(full).unwrap().short, "gmail.send");
-        assert_eq!(
-            google.scope_value("https://x.example/other"),
-            "https://x.example/other"
-        );
-        assert_eq!(google.scope_size("https://x.example/other"), Size::Large);
-    }
-
-    #[test]
-    fn a_scope_written_back_in_another_form_is_granted() {
-        let granted = vec![
-            "https://graph.microsoft.com/Mail.Read".to_owned(),
-            "user.read".to_owned(),
-        ];
-        assert!(Provider::grants(&granted, "Mail.Read"));
-        assert!(Provider::grants(&granted, "User.Read"));
-        assert!(!Provider::grants(&granted, "Mail.Send"));
-        assert!(!Provider::grants(&["xMail.Read".to_owned()], "Mail.Read"));
-    }
-
-    #[test]
-    fn a_token_goes_only_to_its_api_hosts() {
-        let google = provider("google").unwrap();
-        assert!(google.allows_host("gmail.googleapis.com"));
-        assert!(!google.allows_host("evil.googleapis.com.example"));
-        assert!(!google.allows_host("graph.microsoft.com"));
-    }
-}
+#[path = "catalogue_tests.rs"]
+mod tests;

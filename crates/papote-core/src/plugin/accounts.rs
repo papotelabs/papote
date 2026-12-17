@@ -167,6 +167,19 @@ pub enum AccountRefusal {
     /// The plugin's grant in its workspace does not hold the account, or the person blocked it.
     #[error("the account {0} is not granted to this plugin in this workspace")]
     NotGranted(String),
+    /// The account holds scopes the plugin's grant does not cover, from a provider whose one
+    /// token carries them all (design § 5.4): the person is asked again, on a new card.
+    #[error(
+        "the account {target} now holds scopes this plugin's grant does not cover ({}): the \
+         person is asked again",
+        scopes.join(" ")
+    )]
+    BeyondGrant {
+        /// `<provider>/<key>`.
+        target: String,
+        /// The account's scopes beyond the grant, as the provider writes them.
+        scopes: Vec<String>,
+    },
     /// No such account is connected (signed out, or never connected).
     #[error("no account {0} is connected in Papote")]
     Missing(String),
@@ -206,7 +219,7 @@ impl AccountRefusal {
     /// The code a plugin tests (design § 5.5).
     pub fn code(&self) -> String {
         match self {
-            Self::NotGranted(_) => "account-not-granted".into(),
+            Self::NotGranted(_) | Self::BeyondGrant { .. } => "account-not-granted".into(),
             Self::Malformed(_) | Self::Missing(_) => "account-missing".into(),
             Self::NeedsSignIn { .. } => "needs-sign-in".into(),
             Self::MissingScopes { scopes, .. } => format!("missing-scopes: {}", scopes.join(" ")),
@@ -386,11 +399,20 @@ pub struct AccountChangedParams {
 /// for an account the grant names.
 #[async_trait]
 pub trait PluginAccountSource: Send + Sync {
+    /// Whether plugins may reach accounts at all now: the host answers every `account.*`
+    /// request with this refusal first (the server's: `unavailable` while the experimental
+    /// `connectedAccounts` is off).
+    async fn available(&self) -> Result<(), AccountRefusal> {
+        Ok(())
+    }
+
     /// Every connected account, its status as of now. No token.
     async fn accounts(&self) -> Result<Vec<Account>, AccountRefusal>;
 
-    /// The token of `account` for a plugin granted it with `scopes` (as the grant names them):
-    /// refused when the account lacks one of them, or cannot give a token now.
+    /// The token of `account` for a plugin granted it with `scopes` (as the grant names them),
+    /// never wider than them: refused when the account lacks one of them, holds more from a
+    /// provider that cannot narrow a token ([`AccountRefusal::BeyondGrant`]), or cannot give a
+    /// token now.
     async fn token(
         &self,
         account: &AccountReference,

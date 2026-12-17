@@ -1,5 +1,5 @@
 //! The adapter against a fake provider on `127.0.0.1`: a Google and a Meta sign-in end to end,
-//! a renewal, a revoke, and the errors' words.
+//! a renewal, a narrowing to a grant's scopes, a revoke, and the errors' words.
 
 mod provider;
 
@@ -212,6 +212,39 @@ async fn a_renewal_keeps_a_rotated_token_and_tells_a_refusal_from_an_outage() {
         matches!(no_secret, AccountError::NeedsSignIn(_)),
         "{no_secret}"
     );
+}
+
+#[tokio::test]
+async fn a_narrowing_asks_only_the_grants_scopes() {
+    let server = FakeProvider::start(google_answer).await;
+    let oauth = ProviderOAuth::for_tests(&server.base);
+    let google = entry("google").unwrap();
+    let secret = SecretText::new("cs-123456");
+    let asked = vec!["email".to_owned(), "openid".to_owned()];
+    let narrowed = oauth
+        .narrow(
+            google,
+            &saved(&server, "rt-google-1"),
+            Some(&secret),
+            &asked,
+            NOW,
+        )
+        .await
+        .unwrap();
+    let seen = server.seen();
+    assert_eq!(seen[0].form("grant_type").as_deref(), Some("refresh_token"));
+    assert_eq!(seen[0].form("scope").as_deref(), Some("email openid"));
+    assert_eq!(narrowed.access_token.expose(), "at-google-2");
+    assert_eq!(
+        narrowed.scopes, asked,
+        "a reply naming no scope is for those asked, never the account's"
+    );
+    // A plain renewal asks no scope: the grant's own.
+    oauth
+        .refresh(google, &saved(&server, "rt-google-1"), Some(&secret), NOW)
+        .await
+        .unwrap();
+    assert_eq!(server.seen()[1].form("scope"), None);
 }
 
 #[tokio::test]

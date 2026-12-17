@@ -207,6 +207,8 @@ pub struct FakeAccountOAuth {
     refresh_secrets: Mutex<Vec<Option<SecretText>>>,
     refreshed: AtomicUsize,
     revoked: AtomicUsize,
+    narrowings: Mutex<VecDeque<Result<OAuthTokens, AccountError>>>,
+    narrowed: Mutex<Vec<Vec<String>>>,
 }
 
 impl FakeAccountOAuth {
@@ -249,6 +251,17 @@ impl FakeAccountOAuth {
     pub fn revoked(&self) -> usize {
         self.revoked.load(Ordering::SeqCst)
     }
+
+    /// What the next narrowing answers; each is used once, in order. With none scripted, a
+    /// narrowing answers `narrow-<n>` (the `n`th asked) for the scopes asked, for an hour.
+    pub fn push_narrow(&self, outcome: Result<OAuthTokens, AccountError>) {
+        lock(&self.narrowings).push_back(outcome);
+    }
+
+    /// The scopes each narrowing asked, in order.
+    pub fn narrowed(&self) -> Vec<Vec<String>> {
+        lock(&self.narrowed).clone()
+    }
 }
 
 /// The address a fake sign-in opens.
@@ -288,6 +301,30 @@ impl AccountOAuth for FakeAccountOAuth {
         lock(&self.refreshes)
             .pop_front()
             .unwrap_or_else(|| Err(AccountError::Unavailable("no refresh scripted".into())))
+    }
+
+    async fn narrow(
+        &self,
+        _provider: &'static Provider,
+        tokens: &OAuthTokens,
+        _client_secret: Option<&SecretText>,
+        scopes: &[String],
+        now: Timestamp,
+    ) -> Result<OAuthTokens, AccountError> {
+        let n = {
+            let mut asked = lock(&self.narrowed);
+            asked.push(scopes.to_vec());
+            asked.len()
+        };
+        if let Some(scripted) = lock(&self.narrowings).pop_front() {
+            return scripted;
+        }
+        Ok(OAuthTokens {
+            access_token: SecretText::new(format!("narrow-{n}")),
+            expires_at: Some(Timestamp(now.0 + 3_600_000)),
+            scopes: scopes.to_vec(),
+            ..tokens.clone()
+        })
     }
 
     async fn revoke(

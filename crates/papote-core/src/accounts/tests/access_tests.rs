@@ -28,14 +28,69 @@ fn a_fresh_token_is_served_from_memory_without_renewal() {
     let id = google(&w, HOUR);
     let first = block_on(w.service.access_token(&id)).unwrap();
     assert_eq!(first.value.expose(), "at-old-123");
-    w.secrets.locked.store(true, Ordering::SeqCst);
     let cached = block_on(w.service.access_token(&id)).unwrap();
     assert_eq!(cached, first, "from memory");
-    w.service.forget_tokens();
+    // Locked before the Lock emptied the cache: the cache serves nothing either.
+    w.secrets.locked.store(true, Ordering::SeqCst);
     let locked = block_on(w.service.access_token(&id));
     assert_eq!(locked, Err(AccountError::Locked), "Lock serves no token");
+    w.secrets.locked.store(false, Ordering::SeqCst);
+    let read_again = block_on(w.service.access_token(&id)).unwrap();
+    assert_eq!(
+        read_again, first,
+        "read from the store, the cache was emptied"
+    );
     assert_eq!(w.oauth.refreshed(), 0);
     assert!(!format!("{first:?}").contains("at-old-123"));
+}
+
+#[test]
+fn a_read_under_way_when_the_store_is_locked_keeps_and_serves_nothing() {
+    let w = world();
+    let id = google(&w, 30_000);
+    w.oauth
+        .push_refresh(Ok(tokens(&w, "at-new-456", Some("rt-new-456"), HOUR)));
+    // The renewal yields once, as a request does: the Lock lands while it is under way.
+    let read = w.service.access_token(&id);
+    let lock = async { w.service.forget_tokens() };
+    let (read, ()) = block_on(futures_util::future::join(read, lock));
+    assert_eq!(read, Err(AccountError::Locked), "not served");
+    assert_eq!(w.oauth.refreshed(), 1);
+    // Not kept either: with the store locked now, nothing is served from memory.
+    w.secrets.locked.store(true, Ordering::SeqCst);
+    assert_eq!(
+        block_on(w.service.access_token(&id)),
+        Err(AccountError::Locked)
+    );
+    // Unlocked again, the renewal saved before the Lock is read from the store.
+    w.secrets.locked.store(false, Ordering::SeqCst);
+    let token = block_on(w.service.access_token(&id)).unwrap();
+    assert_eq!(token.value.expose(), "at-new-456");
+}
+
+#[test]
+fn a_401_forces_one_renewal_per_account_per_interval() {
+    let w = world();
+    let id = google(&w, HOUR);
+    let sent = block_on(w.service.access_token(&id)).unwrap().value;
+    assert!(w.service.mark_rejected(&id, &sent));
+    w.oauth
+        .push_refresh(Ok(tokens(&w, "at-new-456", Some("rt-new-456"), HOUR)));
+    let renewed = block_on(w.service.access_token(&id)).unwrap().value;
+    assert_eq!(renewed.expose(), "at-new-456");
+    // Rejected again at once: dropped, nothing renewed.
+    assert!(!w.service.mark_rejected(&id, &renewed));
+    let same = block_on(w.service.access_token(&id)).unwrap();
+    assert_eq!(same.value, renewed);
+    assert_eq!(w.oauth.refreshed(), 1);
+    // Past the interval, a 401 counts again.
+    w.clock.advance(30_000);
+    assert!(w.service.mark_rejected(&id, &renewed));
+    w.oauth
+        .push_refresh(Ok(tokens(&w, "at-third-789", Some("rt-new-456"), HOUR)));
+    let third = block_on(w.service.access_token(&id)).unwrap();
+    assert_eq!(third.value.expose(), "at-third-789");
+    assert_eq!(w.oauth.refreshed(), 2);
 }
 
 #[test]

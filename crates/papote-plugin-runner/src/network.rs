@@ -134,7 +134,8 @@ pub async fn send_checked(
         return Err(refuse(clear_refusal(&host, port, None)));
     }
     // An account grant implies its API host for the requests that carry its reference; the
-    // core refuses the token when the account is not granted.
+    // core refuses the token when the account is not granted, or the person's Blocked list
+    // covers the host (the runner holds the Granted entries only).
     let mut granted = if accounts.is_empty() {
         granting(&broker.network(), Reach::Request(scheme), &host, port).cloned()
     } else {
@@ -213,7 +214,8 @@ pub async fn send_checked(
             fail(format!("{code:?}"), code)
         })?;
     let (parts, body) = response.into_parts();
-    // The provider refused the token: renewed before its next use. The SDK retries a GET.
+    // The provider refused the token: renewed before its next use (one report per account
+    // every 30 s at most). The SDK retries a GET.
     if parts.status == hyper::StatusCode::UNAUTHORIZED {
         for account in &accounts {
             broker.account_rejected(account.target());

@@ -93,6 +93,19 @@ pub async fn refresh_with(
     client_secret: Option<&SecretText>,
     now: Timestamp,
 ) -> Result<OAuthTokens, OAuthError> {
+    refresh_scoped(net, tokens, client_secret, None, now).await
+}
+
+/// [`refresh_with`], asking only `scopes` when given (RFC 6749 § 6: a subset of those the grant
+/// holds), so the access token answered carries those alone. Its `scopes` are the reply's, else
+/// those asked. `None` asks for the grant's own scopes, as a plain refresh does.
+pub async fn refresh_scoped(
+    net: &OAuthNet,
+    tokens: &OAuthTokens,
+    client_secret: Option<&SecretText>,
+    scopes: Option<&[String]>,
+    now: Timestamp,
+) -> Result<OAuthTokens, OAuthError> {
     let Some(refresh_token) = &tokens.refresh_token else {
         return Err(expired());
     };
@@ -110,6 +123,10 @@ pub async fn refresh_with(
     ];
     if let Some(resource) = &tokens.resource {
         form.push(("resource", resource.as_str()));
+    }
+    let asked = scopes.map(|s| s.join(" "));
+    if let Some(asked) = &asked {
+        form.push(("scope", asked.as_str()));
     }
     let mut hidden = vec![refresh_token.clone(), tokens.access_token.clone()];
     if let Some(secret) = client_secret {
@@ -136,7 +153,9 @@ pub async fn refresh_with(
         access_token: read.access_token,
         refresh_token: read.refresh_token.or_else(|| tokens.refresh_token.clone()),
         expires_at: read.expires_at,
-        scopes: read.scopes.unwrap_or_else(|| tokens.scopes.clone()),
+        scopes: read
+            .scopes
+            .unwrap_or_else(|| scopes.map_or_else(|| tokens.scopes.clone(), <[String]>::to_vec)),
         ..tokens.clone()
     })
 }

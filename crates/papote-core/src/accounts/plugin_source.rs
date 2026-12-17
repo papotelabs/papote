@@ -1,10 +1,13 @@
 //! The [`AccountService`] as plugins reach it (design: Connected accounts › 5.4): through the
 //! plugin host, which has checked the plugin's grant already. An account is found by its
 //! provider and key, the scopes the plugin was granted must all be among the account's, and the
-//! token comes from [`AccountService::access_token`], the only way to one.
+//! token comes from [`AccountService::grant_token`]: narrowed to the grant's scopes, or, from a
+//! provider that cannot narrow, the account's own only while the grant covers every scope it
+//! holds ([`super::narrow`]).
 
 use super::access::AccessToken;
 use super::catalogue::Provider;
+use super::narrow::beyond_grant;
 use super::ports::AccountError;
 use super::record::Account;
 use super::service::AccountService;
@@ -63,16 +66,28 @@ impl PluginAccountSource for AccountService {
         scopes: &[String],
     ) -> Result<AccessToken, AccountRefusal> {
         let account = self.find(reference).await?;
-        let missing = missing_scopes(reference.provider(), &account, scopes);
+        let provider = reference.provider();
+        let target = reference.target();
+        let missing = missing_scopes(provider, &account, scopes);
         if !missing.is_empty() {
             return Err(AccountRefusal::MissingScopes {
-                target: reference.target().to_owned(),
+                target: target.to_owned(),
                 scopes: missing,
             });
         }
-        self.access_token(&account.id)
+        if !provider.narrows {
+            // One token per account: given only while the grant covers all it can do.
+            let beyond = beyond_grant(provider, &account.scopes, scopes);
+            if !beyond.is_empty() {
+                return Err(AccountRefusal::BeyondGrant {
+                    target: target.to_owned(),
+                    scopes: beyond,
+                });
+            }
+        }
+        self.grant_token(&account.id, scopes)
             .await
-            .map_err(|e| refusal(reference.target(), e))
+            .map_err(|e| refusal(target, e))
     }
 
     async fn rejected(&self, reference: &AccountReference, sent: &SecretText) {

@@ -4,7 +4,8 @@
 //! [`ConnectDesk`] over a loopback listener, its waits for the browser run on the runtime; and
 //! the topic `accounts`, published again whole after each change the service announces; and the
 //! plugin processes granted an account, told of its changes (`account.changed`). The plugin
-//! host reads the accounts and their tokens through the same service (`Host::set_accounts`).
+//! host reads the accounts and their tokens through the same service (`Host::set_accounts`),
+//! behind the `connectedAccounts` flag ([`PluginAccounts`]).
 //!
 //! **Publishing.** The service tells of a change synchronously, from inside its own work; the
 //! snapshot is read on the runtime after it. Each change asks for one publication, numbered:
@@ -12,15 +13,20 @@
 //! newer one.
 
 use crate::account_views::{AccountUse, AccountView, AccountsSnapshot, ProviderView};
+use crate::experimental::Experimental;
+use async_trait::async_trait;
 use papote_core::accounts::{
-    AccountError, AccountGrants, AccountNews, AccountOAuth, AccountPorts, AccountSecrets,
-    AccountService, AccountStore, ConnectDesk,
+    AccessToken, Account, AccountError, AccountGrants, AccountNews, AccountOAuth, AccountPorts,
+    AccountSecrets, AccountService, AccountStore, ConnectDesk,
 };
 use papote_core::ids::{AccountId, IdGen};
 use papote_core::path;
 use papote_core::plugin::PluginHost;
-use papote_core::plugin::accounts::PluginAccountStatus;
+use papote_core::plugin::accounts::{
+    AccountReference, AccountRefusal, PluginAccountSource, PluginAccountStatus,
+};
 use papote_core::plugin::gateway::PluginGateway;
+use papote_core::secret_store::SecretText;
 use papote_core::store::Store;
 use papote_core::time::Clock;
 use papote_core::view::{EventSink, PatchOp, Topic};
@@ -102,6 +108,64 @@ pub(crate) fn wire_accounts(parts: AccountParts) -> Arc<ConnectedAccounts> {
         }
     }));
     accounts
+}
+
+/// The words a plugin's account request is refused with while `connectedAccounts` is off.
+pub(crate) const ACCOUNTS_OFF: &str = "connected accounts are off in Papote (Settings › \
+     Experimental › Connected accounts): no plugin reaches an account meanwhile";
+
+/// The accounts as the plugin host reaches them: the service, behind the experimental
+/// `connectedAccounts` flag, read at each request. While it is off every plugin's account
+/// request is refused `unavailable`, as the `accounts.*` methods are refused to the shell; the
+/// accounts and grants stay saved.
+pub(crate) struct PluginAccounts {
+    service: Arc<AccountService>,
+    experimental: Arc<Experimental>,
+}
+
+impl PluginAccounts {
+    /// `service` behind `experimental`'s `connectedAccounts`.
+    pub(crate) fn new(service: Arc<AccountService>, experimental: Arc<Experimental>) -> Self {
+        Self {
+            service,
+            experimental,
+        }
+    }
+
+    fn on(&self) -> Result<(), AccountRefusal> {
+        if self.experimental.now().connected_accounts {
+            Ok(())
+        } else {
+            Err(AccountRefusal::Unavailable(ACCOUNTS_OFF.into()))
+        }
+    }
+}
+
+#[async_trait]
+impl PluginAccountSource for PluginAccounts {
+    async fn available(&self) -> Result<(), AccountRefusal> {
+        self.on()
+    }
+
+    async fn accounts(&self) -> Result<Vec<Account>, AccountRefusal> {
+        self.on()?;
+        PluginAccountSource::accounts(self.service.as_ref()).await
+    }
+
+    async fn token(
+        &self,
+        account: &AccountReference,
+        scopes: &[String],
+    ) -> Result<AccessToken, AccountRefusal> {
+        self.on()?;
+        self.service.token(account, scopes).await
+    }
+
+    async fn rejected(&self, account: &AccountReference, sent: &SecretText) {
+        if self.on().is_ok() {
+            self.service.rejected(account, sent).await;
+        }
+    }
 }
 
 /// Publishes `accounts` again after each change of an account grant `gateway` records
@@ -248,5 +312,51 @@ impl ConnectedAccounts {
             self.desk.stop(&provider);
         }
         self.publish_soon();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use papote_core::accounts::fake::{
+        FakeAccountGrants, FakeAccountOAuth, FakeAccountSecrets, FakeAccountStore,
+    };
+    use papote_core::experimental::{ExperimentalFlag, ExperimentalFlags};
+    use papote_core::fakes::{CountingIds, FakeClock};
+
+    fn plugin_accounts(on: bool) -> PluginAccounts {
+        let service = Arc::new(AccountService::new(AccountPorts {
+            store: Arc::new(FakeAccountStore::default()),
+            secrets: Arc::new(FakeAccountSecrets::default()),
+            oauth: Arc::new(FakeAccountOAuth::default()),
+            grants: Arc::new(FakeAccountGrants::default()),
+            clock: Arc::new(FakeClock::default()),
+            ids: Arc::new(CountingIds::default()),
+        }));
+        let flags = ExperimentalFlags::default().with(ExperimentalFlag::ConnectedAccounts, on);
+        PluginAccounts::new(service, Arc::new(Experimental::in_memory(flags)))
+    }
+
+    #[tokio::test]
+    async fn plugins_reach_no_account_while_the_flag_is_off() {
+        let me = AccountReference::parse("account:google/me@gmail.com").unwrap();
+        let off = plugin_accounts(false);
+        let unavailable = Err(AccountRefusal::Unavailable(ACCOUNTS_OFF.into()));
+        assert_eq!(off.available().await, unavailable);
+        assert_eq!(
+            off.accounts().await.map(|a| a.len()),
+            unavailable.clone().map(|()| 0)
+        );
+        let token = off.token(&me, &[]).await.unwrap_err();
+        assert_eq!(token.code(), "unavailable");
+        let on = plugin_accounts(true);
+        assert_eq!(on.available().await, Ok(()));
+        assert_eq!(on.accounts().await.map(|a| a.len()), Ok(0));
+        let missing = on.token(&me, &[]).await.unwrap_err();
+        assert_eq!(
+            missing.code(),
+            "account-missing",
+            "the service answers once on"
+        );
     }
 }

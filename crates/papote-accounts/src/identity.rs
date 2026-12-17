@@ -62,6 +62,8 @@ pub fn read(provider: &Provider, body: &Value) -> Result<AccountIdentity, Accoun
                 || body.get(field).and_then(Value::as_str) == Some("true")
         }
         EmailCheck::Provider => true,
+        // The tenant's administrator writes it: shown, never taken as verified.
+        EmailCheck::Claimed => false,
     } && email.is_some();
     Ok(AccountIdentity {
         subject,
@@ -99,7 +101,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(id.email.as_deref(), Some("me@contoso.com"));
-        assert!(id.email_verified);
+        assert!(
+            !id.email_verified,
+            "a tenant sets the address: never verified"
+        );
 
         let meta = provider("meta").unwrap();
         let id = read(meta, &json!({ "id": 42, "name": "Me" })).unwrap();

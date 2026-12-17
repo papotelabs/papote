@@ -5,7 +5,9 @@
 //!   is used only when the plugin's Granted list in its workspace holds `account:<p>/<key>`,
 //!   with the scopes recorded there. A runner checked nothing of it: this is the check.
 //! - `account.token`: a runner names the host it sends the token to, checked again here against
-//!   the provider's API hosts; a native backend gets the token itself, as it gets a secret, each
+//!   the provider's API hosts and, first of all, the person's Blocked `network:` items (the
+//!   account grant implies the host only where nothing blocks it); a native backend gets the
+//!   token itself, as it gets a secret, each
 //!   read logged in Activity (`interface: "secrets"`, target `account:<p>/<key>`), never the
 //!   value. A runner logs its requests itself, with the account, host and path.
 //! - `account.rejected` (runner): the provider answered `401` to the token last served to this
@@ -14,7 +16,8 @@
 //! - `account.ensure`: [`crate::requests_account_ensure`].
 //!
 //! A refusal is `-32001` whose words end with the code a plugin tests
-//! ([`AccountRefusal::sentence`]).
+//! ([`AccountRefusal::sentence`]). While the source says accounts are off
+//! ([`PluginAccountSource::available`]), every request is refused that way first.
 
 use crate::callers::Callers;
 use crate::host::Inner;
@@ -22,7 +25,7 @@ use crate::requests::{Answer, Requests};
 use crate::requests_secret::LogActivity;
 use crate::rpc_codes::{INVALID_PARAMS, NO_METHOD, REFUSED};
 use papote_core::ids::WorkspaceSlug;
-use papote_core::permission_items::{Act, Decision};
+use papote_core::permission_items::{Act, Decision, Item};
 use papote_core::plugin::accounts::{
     ACCOUNT_ENSURE, ACCOUNT_LIST, ACCOUNT_PREFIX, ACCOUNT_REJECTED, ACCOUNT_TOKEN,
     AccountReference, AccountRefusal, AccountRejectedParams, AccountTokenAnswer,
@@ -68,6 +71,15 @@ pub(crate) fn with_accounts(requests: Requests, access: AccountAccess) -> Reques
 }
 
 async fn answer(access: AccountAccess, method: String, params: Value) -> Answer {
+    // Connected accounts may be off altogether (the server's experimental flag): no account
+    // request of a plugin is answered then.
+    if let Ok(inner) = access.inner() {
+        inner
+            .accounts()
+            .available()
+            .await
+            .map_err(|e| refused(&e))?;
+    }
     match method.as_str() {
         ACCOUNT_TOKEN => token(&access, params).await,
         ACCOUNT_LIST => list(&access).await,
@@ -113,6 +125,29 @@ pub(crate) fn granted_scopes(
     }
 }
 
+/// Refuses `reference`'s token for `host` when `grant`'s Blocked list covers reaching it
+/// (`network:https://<host>`, or a glob over it).
+fn check_not_blocked(
+    grant: &PluginGrant,
+    reference: &AccountReference,
+    host: &str,
+) -> Result<(), AccountRefusal> {
+    let bare = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
+    let blocked = Item::parse(&format!("network:https://{bare}"))
+        .ok()
+        .and_then(|item| Act::new(item).ok())
+        .is_some_and(|act| grant.decide(&act) == Decision::Blocked);
+    if blocked {
+        return Err(AccountRefusal::HostNotAllowed {
+            target: reference.target().to_owned(),
+            why: format!(
+                "the person blocked this plugin from reaching https://{bare}; nothing was sent"
+            ),
+        });
+    }
+    Ok(())
+}
+
 fn parse<T: serde::de::DeserializeOwned>(method: &str, params: Value) -> Result<T, (i64, String)> {
     serde_json::from_value(params).map_err(|e| (INVALID_PARAMS, format!("{method}: {e}")))
 }
@@ -125,7 +160,7 @@ async fn token(access: &AccountAccess, params: Value) -> Answer {
         let target = format!("account:{}", params.account);
         let (outcome, reason) = match &found {
             Ok(_) => (ActivityOutcome::Allowed, None),
-            Err(e @ AccountRefusal::NotGranted(_)) => {
+            Err(e @ (AccountRefusal::NotGranted(_) | AccountRefusal::BeyondGrant { .. })) => {
                 (ActivityOutcome::Refused, Some(e.to_string()))
             }
             Err(e) => (ActivityOutcome::Failed, Some(e.to_string())),
@@ -167,12 +202,15 @@ async fn served_token(
     let grant = inner
         .widened_grant(&access.ws, access.plugin.as_str())
         .ok_or_else(|| AccountRefusal::NotGranted(reference.target().to_owned()))?;
-    let scopes = granted_scopes(&grant, &reference)?;
     if access.native_log.is_none() {
-        // A runner says where the token goes: checked again here, whatever it checked.
+        // A runner says where the token goes: checked again here, whatever it checked. The
+        // person's Blocked `network:` items come first: an account grant implies its API host
+        // for the request, never over a host the person blocked.
         let host = params.host.as_deref().unwrap_or_default();
         reference.check_host(true, host, 443)?;
+        check_not_blocked(&grant, &reference, host)?;
     }
+    let scopes = granted_scopes(&grant, &reference)?;
     let token = inner.accounts().token(&reference, &scopes).await?;
     let mut served = access.served.lock().unwrap_or_else(|p| p.into_inner());
     served.insert(reference.target().to_owned(), token.value.clone());

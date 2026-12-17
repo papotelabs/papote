@@ -221,6 +221,19 @@ pub trait AccountOAuth: Send + Sync {
         now: Timestamp,
     ) -> Result<OAuthTokens, AccountError>;
 
+    /// Renews `tokens` asking only `scopes` (values, a subset of the account's: RFC 6749 § 6),
+    /// so the access token answered carries those alone (design § 5.4); its `scopes` are the
+    /// reply's, else those asked. A rotated refresh token is in the answer, and stands for the
+    /// whole account. Errors as [`AccountOAuth::refresh`].
+    async fn narrow(
+        &self,
+        provider: &'static Provider,
+        tokens: &OAuthTokens,
+        client_secret: Option<&SecretText>,
+        scopes: &[String],
+        now: Timestamp,
+    ) -> Result<OAuthTokens, AccountError>;
+
     /// Withdraws the grant of `tokens` at the provider, as its catalogue entry says. An error
     /// is in words for the person; the caller removes the account all the same.
     async fn revoke(

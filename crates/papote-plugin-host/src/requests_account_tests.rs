@@ -19,6 +19,7 @@ use papote_core::plugin::PluginHost;
 use papote_core::plugin::grant_desk::{GrantAnswer, GrantDesk};
 use papote_core::plugin::grant_items::GrantOrigin;
 use papote_core::time::Timestamp;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const TOKEN: &str = "ya29.s3cret-token";
 const SERVING: u64 = 7;
@@ -50,10 +51,19 @@ fn account(n: u8, key: &str, scopes: &[&str]) -> Account {
 struct Accounts {
     rows: Mutex<Vec<Account>>,
     rejected: Mutex<Vec<(String, String)>>,
+    /// Connected accounts turned off while set.
+    off: AtomicBool,
 }
 
 #[async_trait]
 impl PluginAccountSource for Accounts {
+    async fn available(&self) -> Result<(), AccountRefusal> {
+        if self.off.load(Ordering::SeqCst) {
+            return Err(AccountRefusal::Unavailable("accounts are off".into()));
+        }
+        Ok(())
+    }
+
     async fn accounts(&self) -> Result<Vec<Account>, AccountRefusal> {
         Ok(self.rows.lock().unwrap().clone())
     }
@@ -389,17 +399,72 @@ async fn ensure_asks_through_the_desk_only_during_an_agents_tool_call() {
 }
 
 #[tokio::test]
-async fn no_account_connected_is_missing() {
+async fn none_or_several_connected_are_one_refusal_that_tells_nothing() {
     let s = setup();
-    s.accounts.rows.lock().unwrap().clear();
     // A grant without any account: the provider's connected ones decide.
     let empty = PluginGrant::of(&s.host.found().valid[0], Timestamp(0));
     s.host.set_added(&ws(), vec![empty]);
-    let refused = ask(
-        &s.access(false),
-        ACCOUNT_ENSURE,
-        ensure(json!({ "provider": "google" })),
-    )
-    .await;
-    assert_eq!(code_of(&refused), "account-missing");
+    let runner = s.access(false);
+    let unnamed = || ensure(json!({ "provider": "google" }));
+    let several = ask(&runner, ACCOUNT_ENSURE, unnamed()).await;
+    s.accounts.rows.lock().unwrap().clear();
+    let none = ask(&runner, ACCOUNT_ENSURE, unnamed()).await;
+    assert_eq!(code_of(&none), "account-not-granted");
+    assert_eq!(none, several, "the same words: how many is not told");
+    let Err((_, words)) = none else {
+        unreachable!()
+    };
+    assert!(!words.contains("@"), "no account named: {words}");
+}
+
+#[tokio::test]
+async fn a_host_the_person_blocked_gets_no_token() {
+    let s = setup();
+    let mut grant = PluginGrant::of(&s.host.found().valid[0], Timestamp(0));
+    let me = Item::parse("account:google/me@gmail.com").unwrap();
+    grant
+        .grant_account(me, vec!["gmail.readonly".into()], GrantOrigin::Person)
+        .unwrap();
+    grant.block_item(Item::parse("network:https://gmail.googleapis.com").unwrap());
+    s.host.set_added(&ws(), vec![grant]);
+    let runner = s.access(false);
+    let token = |host: &str| json!({ "account": "google/me@gmail.com", "host": host });
+    let blocked = ask(&runner, ACCOUNT_TOKEN, token("gmail.googleapis.com")).await;
+    assert_eq!(code_of(&blocked), "host-not-allowed");
+    let Err((_, words)) = &blocked else {
+        unreachable!()
+    };
+    assert!(words.contains("blocked"), "{words}");
+    // Another of the provider's hosts, not blocked, still gets it.
+    let other = ask(&runner, ACCOUNT_TOKEN, token("www.googleapis.com"))
+        .await
+        .unwrap();
+    assert_eq!(other["token"], TOKEN);
+}
+
+#[tokio::test]
+async fn accounts_turned_off_answer_every_request_unavailable() {
+    let s = setup();
+    s.accounts.off.store(true, Ordering::SeqCst);
+    let runner = s.access(false);
+    for (method, params) in [
+        (
+            ACCOUNT_TOKEN,
+            json!({ "account": "google/me@gmail.com", "host": "gmail.googleapis.com" }),
+        ),
+        (ACCOUNT_LIST, json!({})),
+        (
+            ACCOUNT_ENSURE,
+            ensure(json!({ "provider": "google", "scopes": ["gmail.readonly"] })),
+        ),
+        (
+            ACCOUNT_REJECTED,
+            json!({ "account": "google/me@gmail.com" }),
+        ),
+    ] {
+        let refused = ask(&runner, method, params).await;
+        assert_eq!(code_of(&refused), "unavailable", "{method}");
+    }
+    s.accounts.off.store(false, Ordering::SeqCst);
+    assert!(ask(&runner, ACCOUNT_LIST, json!({})).await.is_ok());
 }

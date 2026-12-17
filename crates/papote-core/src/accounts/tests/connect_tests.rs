@@ -252,3 +252,50 @@ fn a_second_connect_replaces_the_first() {
     assert!(e.to_string().contains("5 minutes"), "{e}");
     assert!(!d.desk.is_running(&provider("google")));
 }
+
+#[test]
+fn a_microsoft_address_is_the_key_but_the_subject_is_the_account() {
+    let w = world();
+    w.own_client("microsoft");
+    let sign_in = |subject: &str, address: &str, account: Option<AccountId>| {
+        let request = ConnectRequest {
+            provider: provider("microsoft"),
+            scopes: Vec::new(),
+            account,
+        };
+        let callback = "http://127.0.0.1:5000/callback";
+        let (_, pending) = block_on(w.service.prepare_connect(&request, callback)).unwrap();
+        // As Graph's answer is read: the tenant sets the address, so it is never verified.
+        let mut who = identity(subject, address);
+        who.email_verified = false;
+        let tokens = tokens(&w, "at-1234567", Some("rt-1234567"), 3_600_000);
+        let connected = Connected {
+            tokens,
+            identity: who,
+        };
+        block_on(w.service.save_connected(&pending, connected))
+    };
+    let me = sign_in("oid-1", "Me@Contoso.com", None).unwrap().account;
+    assert_eq!(
+        me.key.as_str(),
+        "me@contoso.com",
+        "the address is the key shown"
+    );
+    // Another tenant's user claiming the same address is another account, keyed by its subject.
+    let other = sign_in("oid-2", "me@contoso.com", None).unwrap().account;
+    assert_ne!(other.id, me.id);
+    assert_eq!(other.key.as_str(), "oid-2");
+    // Reconnecting `me` signed in as that user is refused, whatever the address says.
+    let e = sign_in("oid-2", "me@contoso.com", Some(me.id.clone())).unwrap_err();
+    assert!(matches!(e, AccountError::WrongAccount(_)), "{e:?}");
+    assert_eq!(
+        block_on(w.service.account(&me.id)).unwrap().subject,
+        "oid-1"
+    );
+    // The same subject, under a new address, is the same account and keeps its key.
+    let again = sign_in("oid-1", "renamed@contoso.com", None)
+        .unwrap()
+        .account;
+    assert_eq!((again.id, again.key), (me.id, me.key));
+    assert_eq!(again.label, "renamed@contoso.com");
+}

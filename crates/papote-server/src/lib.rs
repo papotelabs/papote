@@ -399,7 +399,10 @@ pub fn app(
         clock: clock.clone(),
         ids: account_ids,
     });
-    account_host.set_accounts(accounts.service.clone());
+    account_host.set_accounts(Arc::new(accounts::PluginAccounts::new(
+        accounts.service.clone(),
+        stores.experimental.clone(),
+    )));
     accounts::follow_grants(&accounts, &gateway);
     let keymap = Keymap::new(stores.keys);
     let engine = Arc::new(engine);

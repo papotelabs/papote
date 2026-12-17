@@ -22,7 +22,7 @@ use papote_core::accounts::{AccountError, AccountOAuth, ConnectPlan, ConnectSess
 use papote_core::oauth::OAuthTokens;
 use papote_core::secret_store::SecretText;
 use papote_core::time::Timestamp;
-use papote_oauth::token::refresh_with;
+use papote_oauth::token::{refresh_scoped, refresh_with};
 use papote_oauth::{AuthorizeParams, AuthorizeRequest, Endpoints, OAuthError, OAuthNet};
 use url::Url;
 
@@ -75,6 +75,14 @@ pub(crate) fn failed(error: OAuthError) -> AccountError {
     AccountError::Failed(error.to_string())
 }
 
+/// A renewal's error: the provider refused (sign in again), or could not be asked (later).
+fn renewal_error(error: OAuthError) -> AccountError {
+    match error {
+        OAuthError::SignIn(words) => AccountError::NeedsSignIn(words),
+        other => AccountError::Unavailable(other.to_string()),
+    }
+}
+
 #[async_trait]
 impl AccountOAuth for ProviderOAuth {
     fn begin(&self, plan: ConnectPlan) -> Result<Box<dyn ConnectSession>, AccountError> {
@@ -113,10 +121,20 @@ impl AccountOAuth for ProviderOAuth {
     ) -> Result<OAuthTokens, AccountError> {
         refresh_with(&self.net, tokens, client_secret, now)
             .await
-            .map_err(|e| match e {
-                OAuthError::SignIn(words) => AccountError::NeedsSignIn(words),
-                other => AccountError::Unavailable(other.to_string()),
-            })
+            .map_err(renewal_error)
+    }
+
+    async fn narrow(
+        &self,
+        _provider: &'static Provider,
+        tokens: &OAuthTokens,
+        client_secret: Option<&SecretText>,
+        scopes: &[String],
+        now: Timestamp,
+    ) -> Result<OAuthTokens, AccountError> {
+        refresh_scoped(&self.net, tokens, client_secret, Some(scopes), now)
+            .await
+            .map_err(renewal_error)
     }
 
     async fn revoke(

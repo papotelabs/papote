@@ -188,6 +188,41 @@ fn a_small_account_goes_through_a_level_that_allows_and_more_scopes_ask_again() 
 }
 
 #[test]
+fn a_meta_account_is_asked_and_sized_by_the_scopes_its_one_token_holds() {
+    let mut meta = account(1, "meta", "me@example.com");
+    meta.scopes = ["public_profile", "email", "pages_manage_posts"]
+        .map(String::from)
+        .to_vec();
+    let w = world_on(ApprovalMode::Never, Some(&[meta]));
+    w.provider.push_tool_call(
+        "toolu_1",
+        "papote__request_permission",
+        ask("account:meta", &["email"]),
+    );
+    w.provider.push_text("Asked.");
+    let run = w.send("Who am I on Facebook?");
+    // Asked for `email` (small), but Meta's token can post: large, so the person is asked.
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
+    let card = w.pending_card();
+    let CardBody::Confirmation(data) = &card.body else {
+        panic!("not a confirmation: {card:?}")
+    };
+    assert!(
+        data.details
+            .contains("**publish and delete posts on your Pages** (large)"),
+        "{}",
+        data.details
+    );
+    confirm(&w);
+    let item = Item::parse("account:meta/me@example.com").unwrap();
+    assert_eq!(
+        stored(&w).account_scopes(&item),
+        ["email", "public_profile", "pages_manage_posts"],
+        "recorded as the token can do"
+    );
+}
+
+#[test]
 fn an_account_that_cannot_be_resolved_is_refused_with_the_next_step() {
     let cases: [(Option<&[Account]>, &str, &str); 4] = [
         (None, "account:google", "name the Google account"),

@@ -5,10 +5,11 @@
 //!    and the scopes asked must be among those it declares: the grant takes all the declared ones
 //!    (all or nothing, design § 10 Q3), never more.
 //! 2. **Granted already.** An account of the provider granted with the declared scopes (the one
-//!    named, when the plugin names one) is answered at once.
+//!    named, when the plugin names one) is answered at once; from a provider that cannot narrow
+//!    a token, the grant must cover the account's own scopes too.
 //! 3. **Which account.** The one the plugin names, else the provider's one connected account.
-//!    None connected is `account-missing`: only the person connects one, in Settings; several,
-//!    and none named, are refused, naming no account (the plugin sees only what it is granted).
+//!    None connected and several are one refusal, `account-not-granted`, in the same words: the
+//!    plugin learns nothing of the accounts it was not granted, not even how many there are.
 //! 4. **The card.** Asked as a runner's held access is ([`crate::requests_grant`]): the person's
 //!    Blocked list refuses at once; only an agent's tool call can be asked; the agent's approval
 //!    level and the person answer through the engine, with the account card. The call's clock
@@ -19,6 +20,7 @@ use crate::requests::Answer;
 use crate::requests_account::{AccountAccess, granted_scopes};
 use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
 use papote_core::accounts::catalogue::provider;
+use papote_core::accounts::narrow::grant_scopes;
 use papote_core::permission_items::account::{check_scopes, scopes_cover};
 use papote_core::permission_items::{Act, Decision};
 use papote_core::plugin::accounts::{
@@ -77,10 +79,24 @@ pub(crate) async fn ensure(access: &AccountAccess, params: Value) -> Answer {
         }
         None => None,
     };
-    // Granted already with the declared scopes: nothing to ask.
+    // Granted already with the declared scopes (and, from a provider that cannot narrow a
+    // token, every scope the account holds): nothing to ask.
     let grant = access.grant(&inner)?;
+    let held = if entry.narrows {
+        Vec::new()
+    } else {
+        inner.accounts().accounts().await.unwrap_or_default()
+    };
+    let wanted = |r: &AccountReference| {
+        let account_scopes = held
+            .iter()
+            .find(|a| a.provider.as_str() == entry.id && a.key.as_str() == r.key())
+            .map(|a| a.scopes.clone())
+            .unwrap_or_default();
+        grant_scopes(entry, &declared, &account_scopes)
+    };
     let covered = |r: &AccountReference| {
-        granted_scopes(&grant, r).is_ok_and(|scopes| scopes_cover(&scopes, &declared))
+        granted_scopes(&grant, r).is_ok_and(|scopes| scopes_cover(&scopes, &wanted(r)))
     };
     let granted = grant
         .account_grants()
@@ -135,7 +151,9 @@ pub(crate) async fn ensure(access: &AccountAccess, params: Value) -> Answer {
     }
 }
 
-/// The one account of `entry` connected, as the plugin may be offered it.
+/// The one account of `entry` connected, as the plugin may be offered it. None connected and
+/// several are refused in the same words: a plugin learns nothing of the accounts it was not
+/// granted, not even how many there are.
 async fn one_connected(
     access: &AccountAccess,
     entry: &'static papote_core::accounts::Provider,
@@ -147,22 +165,18 @@ async fn one_connected(
         .filter(|a| a.provider.as_str() == entry.id)
         .map(|a| format!("{}/{}", entry.id, a.key))
         .collect();
-    let name = entry.name;
-    match keys.as_slice() {
-        [one] => AccountReference::parse(one).map_err(|e| refused(&e)),
-        [] => Err((
-            REFUSED,
-            format!(
-                "no {name} account is connected in Papote: only the person connects one, in \
-                 {CONNECT_PLACE}; account-missing"
-            ),
-        )),
-        _ => Err((
-            REFUSED,
-            format!(
-                "several {name} accounts are connected: name the one to use (`account`), or \
-                 the person grants one in the plugin's settings; account-not-granted"
-            ),
-        )),
+    if let [one] = keys.as_slice() {
+        return AccountReference::parse(one).map_err(|e| refused(&e));
     }
+    Err((REFUSED, no_account_offered(entry.name)))
+}
+
+/// The one refusal of an `account.ensure` that names no account when none, or several, of the
+/// provider are connected.
+fn no_account_offered(name: &str) -> String {
+    format!(
+        "no {name} account can be offered to this plugin now: name the account to use \
+         (`account`), or the person connects or grants one in {CONNECT_PLACE}; \
+         account-not-granted"
+    )
 }

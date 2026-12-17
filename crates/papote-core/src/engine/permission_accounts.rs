@@ -7,6 +7,7 @@
 
 use super::Engine;
 use super::drive::Run;
+use crate::accounts::narrow::grant_scopes;
 use crate::accounts::{AccountStore, provider};
 use crate::ids::WorkspaceSlug;
 use crate::permission_items::account::standing_with_scopes;
@@ -29,13 +30,46 @@ impl Engine {
     }
 
     /// `request` with its account resolved: the request `account:<provider>` becomes the
-    /// provider's one connected account, and a named one must be connected. Any other item is
-    /// left as it is.
+    /// provider's one connected account, and a named one must be connected. Its scopes are those
+    /// a grant takes ([`Engine::scopes_to_grant`]). Any other item is left as it is.
     ///
     /// # Errors
     /// The sentence for the agent: no account of the provider (the person connects one),
     /// several (name one), or the one named is not connected.
     pub(super) async fn resolve_account(
+        &self,
+        request: PermissionRequest,
+    ) -> Result<PermissionRequest, String> {
+        let mut request = self.resolve_account_item(request).await?;
+        if request.item.kind() == Kind::Account {
+            request.scopes = self.scopes_to_grant(&request.item, request.scopes).await;
+        }
+        Ok(request)
+    }
+
+    /// The scopes a grant of the account `item` takes when `asked` is asked: `asked`, and for
+    /// a provider that cannot narrow a token (Meta), every scope the account holds beyond them,
+    /// so the card is sized and the grant recorded by what its one token can do (design § 5.4).
+    pub(super) async fn scopes_to_grant(&self, item: &Item, asked: Vec<String>) -> Vec<String> {
+        let (Some((id, Some(key))), Some(store)) = (item.account_parts(), &self.accounts) else {
+            return asked;
+        };
+        let Some(entry) = provider(id).filter(|p| !p.narrows) else {
+            return asked;
+        };
+        let Ok(all) = store.accounts().await else {
+            return asked;
+        };
+        match all
+            .iter()
+            .find(|a| a.provider.as_str() == id && a.key.as_str() == key)
+        {
+            Some(account) => grant_scopes(entry, &asked, &account.scopes),
+            None => asked,
+        }
+    }
+
+    async fn resolve_account_item(
         &self,
         mut request: PermissionRequest,
     ) -> Result<PermissionRequest, String> {

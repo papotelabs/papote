@@ -144,7 +144,10 @@ outcome is `missingScopes`, which names them, and nothing breaks.
 
 ### 4.4 Multiple accounts
 One row per `(provider, subject)`. The **account key** shown in items and the shell is the
-lowercased email when the provider says it is verified, else `<provider user id>`. It is
+lowercased email when the provider says it is verified (for Microsoft, the directory's
+`mail`/`userPrincipalName`, which its tenant sets: used as the key, never as proof of who
+signed in), else `<provider user id>`; an address another account already has as its key gives
+`<provider user id>` too. Identity is the subject alone. It is
 chosen at the first connect and never changes, even if the email does: the label follows the
 email, the key does not. Google and Microsoft get `prompt=select_account`, so the browser
 offers a choice of account.
@@ -221,7 +224,8 @@ A plugin asks for a provider and scopes. It cannot know the person's accounts:
   person proposed. A manifest that later asks more scopes asks again, the way a widened
   manifest does today.
 - **Size**: a size row that covers the item gives it (the person's choice). Otherwise it is
-  the largest size among the grant's scopes, from the catalogue:
+  the largest size among the grant's scopes, from the catalogue. For a provider that cannot
+  narrow a token (Meta, § 5.4), the grant's scopes include every scope the account holds:
 
 | Scope class (examples) | Size |
 |---|---|
@@ -280,10 +284,29 @@ when all of these hold:
    marks the token stale. The SDK retries a `Get` once. A `Post` is retried by the plugin: its
    body was consumed.
 
-Scopes are enforced by the provider, which issued the token with the account's scopes. The
-plugin's granted scopes decide whether it may use the account at all: an account whose
-granted scopes do not cover the plugin's grant is `missing-scopes`. A finer check (an API path
-mapped to its scope) is not attempted.
+**A token is never wider than the plugin's grant.** The account's own access token carries
+every scope the account was given, by any plugin, so it is never handed to a plugin:
+- **A provider that narrows** (`narrows` in the catalogue: Google; Microsoft is off until a real
+  tenant shows that a Graph token carries only the scopes asked, so it is handled as Meta) is asked for a
+  token of the grant's scopes only, by a refresh with `scope=<the grant's scopes>` (RFC 6749
+  § 6: a subset of those granted). The narrowed token is cached in memory per (account, scope
+  set), apart from the account's own. A rotated refresh token in the answer stands for the
+  whole account and is saved before the token is used. An answer whose `scope` holds a scope
+  above small that was not asked is not used (`unavailable`): the provider did not narrow.
+- **A provider that cannot** (Meta: no refresh, one long-lived token) gives the account's one
+  token. Its grants are therefore sized and recorded by the account's **actual** scopes, not
+  only the declared ones (the card shows them all), and the token is refused
+  (`account-not-granted`) while the account holds a scope the grant does not cover: when the
+  account gains scopes, the runner asks again and the person sees a new card.
+
+An account whose scopes do not cover the plugin's grant is `missing-scopes`. A finer check (an
+API path mapped to its scope) is not attempted.
+
+The person's Blocked `network:` items are checked first: an account grant never implies a host
+the person blocked for that plugin (the core refuses the token, `host-not-allowed`). A `401`
+forces at most one renewal per account every 30 s, and the runner reports at most one per
+account in that time. While the experimental `connectedAccounts` flag is off, every `account.*`
+request of a plugin is refused `unavailable`.
 
 **Native (power) backends** run with no sandbox, so injection cannot be enforced for them.
 They send `account.token { account }`, answered under the same rules as `secret.read`
@@ -375,9 +398,13 @@ your own app" until one is set.
 
 | Threat | Mitigation |
 |---|---|
-| Malicious or compromised plugin steals tokens | No refresh token ever leaves the core. An access token is never in a component (§5.4) and is sent only to catalogue API hosts over TLS, re-checked at each hop. Native backends are trusted by design (power), yet are logged per read |
-| Plugin uses an account it was not given | The grant is checked twice, in the runner and again in the core from the record. It is per workspace and per account. Blocked lists accept `account:*` |
+| Malicious or compromised plugin steals tokens | No refresh token ever leaves the core. An access token is never in a component (§5.4) and is sent only to catalogue API hosts over TLS, re-checked at each hop, never to a host the plugin's Blocked list covers. Native backends are trusted by design (power), yet are logged per read |
+| Plugin uses an account it was not given | The grant is checked twice, in the runner and again in the core from the record. It is per workspace and per account. Blocked lists accept `account:*`. With `connectedAccounts` off, no plugin reaches any account. `account.ensure` tells a plugin nothing of accounts it was not granted, not even whether none or several are connected |
+| Plugin uses scopes another plugin was granted | The token a plugin gets carries only its grant's scopes: narrowed by a scoped refresh where the provider allows it (Google); where it cannot or is unverified (Meta, Microsoft), the grant is sized by the account's actual scopes and asked again when the account gains some (§5.4) |
 | Scope creep | Scopes are recorded on the grant. More scopes mean a new card, and at the provider a new consent the person sees. Sizes come from the catalogue; an unlisted scope is large |
+| A directory claims someone's address (a Microsoft tenant sets `mail` / `userPrincipalName`) | The address is shown and used as the key, never taken as verified. An account is its provider's subject: a connect finds an account by subject only (another subject with the same address gets a key of its own), and a reconnect whose subject differs saves nothing |
+| Token kept or served after Lock | A read under way when the store is locked neither caches nor serves what it got (a generation counter bumped by Lock); a token in memory is served only while the store is unlocked |
+| A plugin makes Papote refresh in a loop | A `401` forces at most one renewal per account every 30 s; the runner sends at most one report per account in that time |
 | Data exfiltration through granted API (read mail, then send it elsewhere) | Read-mail and write scopes are large, so they always need the person's card. Sending elsewhere needs a separate `network:` item. Every request is in Activity |
 | Redirect / code interception | Loopback on `127.0.0.1` with an OS-chosen port, bound before the address is built; exact `Host` check; one callback; 5-minute limit. PKCE `S256` makes an intercepted code useless. `state` is compared byte for byte. No custom URI scheme |
 | Consent phishing (an agent or plugin tricks the person into granting) | Only the person's press starts a sign-in. Card words come from the catalogue. The provider's own consent screen shows the scopes. The subject check stops a sign-in from silently swapping accounts |

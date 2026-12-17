@@ -74,10 +74,14 @@ pub struct AccountService {
     news: Mutex<Option<NewsHook>>,
     /// One renewal (or save, or sign-out) at a time per account.
     turns: Mutex<HashMap<AccountId, Arc<futures_util::lock::Mutex<()>>>>,
-    /// Access tokens served, until they near their expiry. Emptied by Lock.
-    pub(super) cache: Mutex<HashMap<AccountId, super::access::AccessToken>>,
+    /// Access tokens served, the account's own and those narrowed to a grant, until they near
+    /// their expiry. Emptied by Lock.
+    pub(super) cache: Mutex<super::cache::TokenCache>,
     /// Access tokens a provider rejected (`401`): the next read renews.
     pub(super) stale: Mutex<HashMap<AccountId, SecretText>>,
+    /// When a `401` last counted for each account
+    /// ([`super::access::REJECTION_INTERVAL`]).
+    pub(super) rejected_at: Mutex<HashMap<AccountId, Timestamp>>,
 }
 
 /// The words of a provider that needs the person's own client: Papote ships none yet.
@@ -122,6 +126,7 @@ impl AccountService {
             turns: Mutex::default(),
             cache: Mutex::default(),
             stale: Mutex::default(),
+            rejected_at: Mutex::default(),
         }
     }
 
