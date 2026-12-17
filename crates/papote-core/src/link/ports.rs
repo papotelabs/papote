@@ -1,7 +1,8 @@
 //! The ports of the links: [`LinkStore`], the records and where they are on (SQLite in
 //! `papote-store-sqlite`), [`McpClient`], the one way to an outside server, and [`OAuthSignIn`],
 //! a sign-in through the browser (both `papote-mcp-client`). All are faked in tests
-//! ([`super::fake`]).
+//! ([`super::fake`]). The sign-in's listener and what it hands over are shared by every OAuth
+//! sign-in ([`crate::oauth::ports`]), re-exported here.
 
 use super::field::LinkField;
 use super::id::LinkId;
@@ -204,23 +205,21 @@ pub trait McpClient: Send + Sync {
     }
 }
 
-/// A future the sign-in's ports hand over, boxed so the ports stay object-safe.
-pub type BoxedFuture<T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send>>;
+pub use crate::oauth::ports::{
+    BoxedFuture, LoopbackListener, SignInCallback, SignInEnd, SignInRedirect,
+};
 
 /// Runs a sign-in's wait for the browser in the background: the server hands it to its runtime.
 /// The core spawns nothing itself (as with [`crate::engine::LinkRefreshHook`]).
 pub type SignInSpawn = std::sync::Arc<dyn Fn(BoxedFuture<()>) + Send + Sync>;
 
 /// OAuth sign-in of a link (wiki: External MCP servers › OAuth 2.1): the one-shot loopback
-/// listener the browser comes back to, and the flow before and after it. The adapter is
-/// `papote-mcp-client`'s; the orchestration (one sign-in per link, cancel, the status words)
-/// is [`super::sign_in::SignInDesk`].
+/// listener the browser comes back to ([`LoopbackListener::listen`], shared with every OAuth
+/// sign-in), and the flow before and after it. The adapter is `papote-mcp-client`'s; the
+/// orchestration (one sign-in per link, cancel, the status words) is
+/// [`super::sign_in::SignInDesk`].
 #[async_trait]
-pub trait OAuthSignIn: Send + Sync {
-    /// Opens a listener on `127.0.0.1` for one sign-in: it takes one callback, then closes;
-    /// it also closes after its time is up or when cancelled.
-    async fn listen(&self) -> Result<SignInRedirect, LinkError>;
-
+pub trait OAuthSignIn: LoopbackListener {
     /// Asks `link`'s server, with no token, whether it wants a sign-in, and if it does finds
     /// its authorization server and makes the address the browser opens, back to
     /// `redirect_uri`. The words of an error are for the person ("this server needs a client
@@ -247,35 +246,4 @@ pub trait SignInSession: Send + Sync {
     /// exchanges its code and keeps the tokens in the link's secret. Words for the person,
     /// never quoting the code, the state or a token.
     async fn finish(&self, query: &str) -> Result<(), LinkError>;
-}
-
-/// A listener open for one sign-in.
-pub struct SignInRedirect {
-    /// `http://127.0.0.1:<port>/callback`.
-    pub uri: String,
-    /// Resolves with the one callback, or why none came. Dropping it closes the listener.
-    pub callback: BoxedFuture<Result<SignInCallback, SignInEnd>>,
-    /// Closes the listener: `callback` then resolves with [`SignInEnd::Cancelled`].
-    pub cancel: std::sync::Arc<dyn Fn() + Send + Sync>,
-}
-
-/// The browser's callback, its connection held open until [`SignInCallback::answer`] tells it
-/// how the sign-in ended.
-pub struct SignInCallback {
-    /// The query string of `GET /callback?…`, as sent.
-    pub query: String,
-    /// Shows the browser the outcome: `Ok`, or the failure's words. Dropping it shows a
-    /// failure without words.
-    pub answer: Box<dyn FnOnce(Result<(), String>) + Send>,
-}
-
-/// Why a listener closed without a callback.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SignInEnd {
-    /// No callback within the listener's time (5 minutes).
-    TimedOut,
-    /// The sign-in was cancelled ([`SignInRedirect::cancel`]).
-    Cancelled,
-    /// The listener failed, in words for the person.
-    Failed(String),
 }

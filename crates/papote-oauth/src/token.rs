@@ -3,12 +3,12 @@
 //! never hold the code, the verifier or a token: the server's error is quoted only after they
 //! are hidden from it.
 
-use super::authorize::AuthorizeRequest;
-use super::net::{OAuthNet, oauth_error};
-use crate::fault::Fault;
-use papote_core::link::OAuthTokens;
+use crate::OAuthError;
+use crate::authorize::AuthorizeRequest;
+use crate::net::{OAuthNet, oauth_error};
 use papote_core::link::check::check_header_value;
 use papote_core::link::secrets::hide_secrets;
+use papote_core::oauth::OAuthTokens;
 use papote_core::secret_store::SecretText;
 use papote_core::time::Timestamp;
 use serde_json::Value;
@@ -19,12 +19,12 @@ use url::Url;
 const MAX_EXPIRES_IN: u64 = 365 * 24 * 3600;
 
 /// Exchanges `code` from the callback of `request` for tokens, at `now`.
-pub(crate) async fn exchange(
+pub async fn exchange(
     net: &OAuthNet,
     request: &AuthorizeRequest,
     code: &SecretText,
     now: Timestamp,
-) -> Result<OAuthTokens, Fault> {
+) -> Result<OAuthTokens, OAuthError> {
     let form = [
         ("grant_type", "authorization_code"),
         ("code", code.expose()),
@@ -36,7 +36,7 @@ pub(crate) async fn exchange(
     let hidden = [code.clone(), request.verifier.clone()];
     let body = post(net, &request.token_endpoint, &form, &hidden)
         .await?
-        .map_err(Fault::Words)?;
+        .map_err(OAuthError::Words)?;
     let read = read_reply(&body, now)?;
     Ok(OAuthTokens {
         access_token: read.access_token,
@@ -52,18 +52,18 @@ pub(crate) async fn exchange(
 }
 
 /// Renews `tokens` with their refresh token, at `now`. A rotated refresh token replaces the
-/// old one; a reply without one keeps it. [`Fault::SignIn`] when the endpoint refused (the
-/// grant is spent: sign in again), any other fault when it could not be asked.
-pub(crate) async fn refresh(
+/// old one; a reply without one keeps it. [`OAuthError::SignIn`] when the endpoint refused (the
+/// grant is spent: sign in again), any other error when it could not be asked.
+pub async fn refresh(
     net: &OAuthNet,
     tokens: &OAuthTokens,
     now: Timestamp,
-) -> Result<OAuthTokens, Fault> {
+) -> Result<OAuthTokens, OAuthError> {
     let Some(refresh_token) = &tokens.refresh_token else {
         return Err(expired());
     };
     let endpoint = Url::parse(&tokens.token_endpoint)
-        .map_err(|_| Fault::Words("the saved sign-in has no usable token endpoint".into()))?;
+        .map_err(|_| OAuthError::Words("the saved sign-in has no usable token endpoint".into()))?;
     let form = [
         ("grant_type", "refresh_token"),
         ("refresh_token", refresh_token.expose()),
@@ -72,10 +72,9 @@ pub(crate) async fn refresh(
     ];
     let hidden = [refresh_token.clone(), tokens.access_token.clone()];
     let body = post(net, &endpoint, &form, &hidden).await?.map_err(|why| {
-        Fault::SignIn(
-            format!("the sign-in could not be renewed ({why}): sign in again"),
-            None,
-        )
+        OAuthError::SignIn(format!(
+            "the sign-in could not be renewed ({why}): sign in again"
+        ))
     })?;
     let read = read_reply(&body, now)?;
     Ok(OAuthTokens {
@@ -87,9 +86,9 @@ pub(crate) async fn refresh(
     })
 }
 
-/// The fault of a link whose token lapsed with nothing to renew it.
-pub(crate) fn expired() -> Fault {
-    Fault::SignIn("the sign-in has expired: sign in again".into(), None)
+/// The error of tokens that lapsed with nothing to renew them.
+pub fn expired() -> OAuthError {
+    OAuthError::SignIn("the sign-in has expired: sign in again".into())
 }
 
 /// Posts `form` to the token endpoint: the body of a `2xx`, else the endpoint's refusal in
@@ -100,7 +99,7 @@ async fn post(
     endpoint: &Url,
     form: &[(&str, &str)],
     hidden: &[SecretText],
-) -> Result<Result<Value, String>, Fault> {
+) -> Result<Result<Value, String>, OAuthError> {
     let reply = net.post_form(endpoint, form).await?;
     if (200..300).contains(&reply.status) {
         return Ok(Ok(reply.body));
@@ -120,8 +119,9 @@ struct Read {
     scopes: Option<Vec<String>>,
 }
 
-fn read_reply(body: &Value, now: Timestamp) -> Result<Read, Fault> {
-    let bad = |why: &str| Fault::Words(format!("the token endpoint's answer is unusable: {why}"));
+fn read_reply(body: &Value, now: Timestamp) -> Result<Read, OAuthError> {
+    let bad =
+        |why: &str| OAuthError::Words(format!("the token endpoint's answer is unusable: {why}"));
     let text = |key: &str| body.get(key).and_then(Value::as_str);
     let access = text("access_token")
         .filter(|t| check_header_value(t).is_ok() && !t.contains(' '))

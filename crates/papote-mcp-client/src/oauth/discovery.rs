@@ -4,8 +4,9 @@
 //! is read by RFC 8414 and by OpenID Connect discovery, both tried. Every address is fetched
 //! through [`OAuthNet`]: `https`, public, no redirect.
 
-use super::net::{FlowReply, OAuthNet};
 use crate::fault::{Fault, server_words};
+use papote_oauth::Endpoints;
+use papote_oauth::net::{FlowReply, OAuthNet};
 use serde_json::Value;
 use url::Url;
 
@@ -34,6 +35,18 @@ pub struct AuthServerMetadata {
     /// `authorization_response_iss_parameter_supported` (RFC 9207): a callback without `iss`
     /// is then refused.
     pub iss_in_response: bool,
+}
+
+impl AuthServerMetadata {
+    /// The endpoints a sign-in at this server uses.
+    pub fn endpoints(&self) -> Endpoints {
+        Endpoints {
+            authorize: self.authorization_endpoint.clone(),
+            token: self.token_endpoint.clone(),
+            issuer: self.issuer.clone(),
+            iss_in_response: self.iss_in_response,
+        }
+    }
 }
 
 /// Both documents of one server.

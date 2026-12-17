@@ -4,12 +4,26 @@
 //! query: `state` byte-equal, the `iss` of RFC 9207 byte-equal with the issuer recorded, then an
 //! `error` in words for the person, else the code. A mismatch shows nothing the response says.
 
-use super::discovery::Discovered;
-use super::pkce::{code_challenge, new_state, new_verifier};
-use crate::fault::{Fault, server_words};
+use crate::OAuthError;
+use crate::pkce::{code_challenge, new_state, new_verifier};
+use crate::words::server_words;
 use papote_core::link::LinkError;
 use papote_core::secret_store::SecretText;
 use url::Url;
+
+/// The authorization server's endpoints a sign-in uses, however they were found (an MCP
+/// server's discovery, a provider's catalogue).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Endpoints {
+    /// The authorization endpoint, which the browser opens.
+    pub authorize: Url,
+    /// Where the code is exchanged and the tokens refreshed.
+    pub token: Url,
+    /// The authorization server's issuer.
+    pub issuer: String,
+    /// Whether the issuer said it puts `iss` in its responses (RFC 9207).
+    pub iss_in_response: bool,
+}
 
 /// What the browser opens, and what the callback and the token request are checked against.
 /// Kept by the server for the one sign-in, in memory; the verifier is never shown.
@@ -31,25 +45,25 @@ pub struct AuthorizeRequest {
     pub client_id: String,
     /// The `redirect_uri` sent, sent again with the code.
     pub redirect_uri: String,
-    /// The `resource` sent: the link's URL without a trailing slash.
+    /// The `resource` sent: an MCP link's URL without a trailing slash.
     pub resource: String,
     /// The scopes asked for; empty when none was.
     pub scopes: Vec<String>,
 }
 
 impl AuthorizeRequest {
-    /// The request of a sign-in with `found`'s metadata, for `client_id`, back to
-    /// `redirect_uri`, for `resource`, asking for `scopes`. A new verifier and state each time.
-    pub(crate) fn new(
-        found: &Discovered,
+    /// The request of a sign-in at `endpoints`, for `client_id`, back to `redirect_uri`, for
+    /// `resource`, asking for `scopes`. A new verifier and state each time.
+    pub fn new(
+        endpoints: &Endpoints,
         client_id: String,
         redirect_uri: String,
         resource: String,
         scopes: Vec<String>,
-    ) -> Result<Self, Fault> {
+    ) -> Result<Self, OAuthError> {
         let verifier = new_verifier()?;
         let state = new_state()?;
-        let mut url = found.server.authorization_endpoint.clone();
+        let mut url = endpoints.authorize.clone();
         {
             let mut query = url.query_pairs_mut();
             query
@@ -68,9 +82,9 @@ impl AuthorizeRequest {
             url,
             state,
             verifier,
-            issuer: found.server.issuer.clone(),
-            iss_in_response: found.server.iss_in_response,
-            token_endpoint: found.server.token_endpoint.clone(),
+            issuer: endpoints.issuer.clone(),
+            iss_in_response: endpoints.iss_in_response,
+            token_endpoint: endpoints.token.clone(),
             client_id,
             redirect_uri,
             resource,
@@ -135,23 +149,14 @@ pub fn check_callback(request: &AuthorizeRequest, query: &str) -> Result<SecretT
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oauth::discovery::{AuthServerMetadata, ResourceMetadata};
 
-    fn found(iss_in_response: bool) -> Discovered {
+    fn found(iss_in_response: bool) -> Endpoints {
         let url = |t: &str| Url::parse(t).unwrap();
-        Discovered {
-            resource: ResourceMetadata {
-                authorization_server: url("https://auth.example"),
-                scopes_supported: Vec::new(),
-            },
-            server: AuthServerMetadata {
-                issuer: "https://auth.example".into(),
-                authorization_endpoint: url("https://auth.example/authorize?tenant=a"),
-                token_endpoint: url("https://auth.example/token"),
-                registration_endpoint: None,
-                scopes_supported: Vec::new(),
-                iss_in_response,
-            },
+        Endpoints {
+            authorize: url("https://auth.example/authorize?tenant=a"),
+            token: url("https://auth.example/token"),
+            issuer: "https://auth.example".into(),
+            iss_in_response,
         }
     }
 

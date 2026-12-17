@@ -54,6 +54,7 @@ pub mod message;
 pub mod not_found;
 pub mod notification;
 pub mod notify;
+pub mod oauth;
 pub mod outside;
 pub mod permission_items;
 pub mod permission_outcome;
