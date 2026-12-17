@@ -7,6 +7,7 @@
 import type { Workspace } from "@bindings/Workspace";
 import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
 import { Show, createEffect, createSignal, on } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { deleteWorkspace, messageOf, renameWorkspace, useTopic } from "../../state/client";
 import { HOST_OS } from "../../state/unusable";
 import { conversationName, deleteFailure, deleteParams, submitRename, trashName, trashOffer } from "../../state/workspaceMenu";
@@ -49,7 +50,7 @@ export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspa
           onInput={(value) => { setText(value); setError(null); }}
         />
         <p class={DIALOG_NOTE} id="ws-rename-note">{wt("rename.note", { slug: props.workspace.slug })}</p>
-        <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p><InvestigateError surface="workspace" area="Workspace dialog" message={m()} /></>}</Show>
         <div class={DIALOG_ACTIONS}>
           <Button size="large" disabled={saving()} data-action="cancel-rename" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
           <Button size="large" type="submit" tone="primary" disabled={saving()} data-action="confirm-rename">
@@ -122,7 +123,7 @@ export function DeleteWorkspaceDialog(props: { open: boolean; workspace: Workspa
           />
         )}
       </Show>
-      <Show when={failure()}>{(m) => <p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p>}</Show>
+      <Show when={failure()}>{(m) => <><p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p><InvestigateError surface="workspace" area="Workspace dialog" message={m()} /></>}</Show>
       <div class={DIALOG_ACTIONS}>
         <Button size="large" autofocus disabled={deleting()} data-action="cancel-delete" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
         <Button size="large" tone="danger" disabled={deleting()} data-action="confirm-delete" onPress={() => void confirm()}>

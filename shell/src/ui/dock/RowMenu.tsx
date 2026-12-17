@@ -8,6 +8,7 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import { Show, createMemo, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { messageOf, moveConversation, setConversationState } from "../../state/client";
 import { bt, type BulkStringKey } from "../../state/bulkStrings";
 import {
@@ -186,7 +187,7 @@ export function createRowMenu(props: {
   );
   const failure = (
     <Show when={error()}>
-      {(m) => <p class={cx(FORM_ERROR, "px-4 py-1")} role="alert" data-menu-error="">{m()}</p>}
+      {(m) => <><p class={cx(FORM_ERROR, "px-4 py-1")} role="alert" data-menu-error="">{m()}</p><InvestigateError class="inline-flex flex-wrap items-center gap-2 px-4 py-1" surface="conversation-panel" area="Conversation row menu" message={m()} /></>}
     </Show>
   );
   return { show, view: [single, several], error: failure };

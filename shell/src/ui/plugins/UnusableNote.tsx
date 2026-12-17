@@ -14,6 +14,7 @@ import { blockingRoots, unusableText, type RootNote } from "../../state/unusable
 import { TOOL_LINK } from "../dock/look";
 import { PWARN, PWARN_LINE } from "./grantLook";
 import { Glyph } from "../lib";
+import { InvestigateButton } from "../InvestigateButton";
 
 /** Where the Folder setting is: Settings › This workspace, scrolled to its card. */
 export function folderSettingHref(workspace: string): string {
@@ -73,6 +74,21 @@ export function CantStartLine(props: {
           </For>
           <Show when={blocking().length > 0}>{cantStartText(props.name, blocking().length)}</Show>
         </span>
+        <InvestigateButton
+          context={() => {
+            const roots = [...props.extra, ...blocking()];
+            return {
+              surface: "cant-start",
+              message: [
+                ...props.extra.map((r) => `${r.root}: ${unusableText(r.reason)}.`),
+                ...(blocking().length > 0 ? [cantStartText(props.name, blocking().length)] : []),
+              ].join("\n"),
+              plugin: props.plugin,
+              details: Object.fromEntries(roots.map((r) => [r.root, r.reason])),
+              at: new Date(),
+            };
+          }}
+        />
       </p>
     </Show>
   );

@@ -33,6 +33,8 @@ import { copyText } from "../lib/textMenu";
 import { cardCopyEntries, refusedEntries, refusedLabel } from "./cardMenus";
 import { useAskerName } from "./askerContext";
 import { cw } from "./cardWords";
+import { InvestigateButton } from "../InvestigateButton";
+import { conversationRef } from "../../state/investigate";
 
 type RefusedRecord = Extract<Card, { kind: "permission-refused" }>;
 
@@ -233,6 +235,25 @@ function Pending(props: Props & { name: string }) {
             {refusedLabel("never", held())}
           </Button>
         </Show>
+        <InvestigateButton
+          context={() => {
+            const d = data();
+            const details: Record<string, string> = { "Card kind": props.card.kind, Workspace: props.workspaceName, Target: d.target };
+            if (d.access !== undefined) details["Access"] = d.access;
+            if (d.size !== undefined) details["Size"] = d.size;
+            details["Call"] = d.waiting === true ? "waiting for the answer" : "already failed";
+            return {
+              surface: "permission-refused",
+              message: `${props.name} was refused ${res().noun}: ${d.target}`,
+              conversation: conversationRef(props.card.conversationId),
+              plugin: d.plugin,
+              ...(d.tool === undefined ? {} : { tool: { name: d.tool } }),
+              code: d.resource,
+              details,
+              at: props.card.createdAt,
+            };
+          }}
+        />
       </div>
       <Show
         when={core()}

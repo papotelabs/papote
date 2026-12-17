@@ -14,6 +14,7 @@ import type { CoreGrantChange } from "@bindings/CoreGrantChange";
 import type { PermissionsView } from "@bindings/PermissionsView";
 import type { Workspace } from "@bindings/Workspace";
 import { Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { coreChangeOf, grantErrorText, networkEntry, programEntry, unavailable, COMMANDS_UNAVAILABLE, type Entry } from "../../state/coreGrant";
 import { PAPOTE_ANYTHING_ELSE } from "../../state/permissionWords";
@@ -113,6 +114,7 @@ export function CoreGrant(props: { workspace: Workspace }) {
           {(m) => (
             <div class="flex flex-wrap items-center gap-2">
               <p class="m-0 text-xs text-bad-text" role="alert">{ps("core.readFailed", { message: m() })}</p>
+              <InvestigateError surface="settings" area="Papote's own permissions" message={ps("core.readFailed", { message: m() })} />
               <Button data-action="core-grant-retry" onPress={() => { read(); }}>{ps("core.retry")}</Button>
             </div>
           )}
@@ -153,7 +155,7 @@ export function CoreGrant(props: { workspace: Workspace }) {
           )}
         </Match>
       </Switch>
-      <Show when={error()}>{(m) => <p class="text-xs text-bad-text" role="alert" data-core-grant-error="">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="text-xs text-bad-text" role="alert" data-core-grant-error="">{m()}</p><InvestigateError surface="settings" area="Papote's own permissions" message={m()} /></>}</Show>
       <div class={NOTE_LINE}>
         <Glyph name="lock" />
         <span>{ps("core.kept", { workspace: props.workspace.name })}</span>

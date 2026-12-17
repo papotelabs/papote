@@ -9,7 +9,8 @@
 // first, then asks the dev loop (the pre-flight); outside the loop it is greyed with where to
 // restart, and a refused restart shows its message under it. A notice the core raised about an MCP
 // link (`data.mcpLink`, mockup mcp-links/notice.html) offers what the link's status needs instead:
-// Sign in, Set token… or Review (LinkMcpSignIn.tsx).
+// Sign in, Set token… or Review (LinkMcpSignIn.tsx). An error under its button (the press not
+// recorded, the restart refused) offers Investigate.
 
 import type { Card } from "@bindings/Card";
 import { cx } from "../lib/native";
@@ -25,6 +26,10 @@ import { KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
 import { AnswerError, Settled, createAnswer } from "./parts";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE } from "../look";
+import { InvestigateButton } from "../InvestigateButton";
+import { restartNoteOf } from "../../state/devLoop";
+import { devLoop } from "../../state/devLoopStart";
+import { conversationRef } from "../../state/investigate";
 
 type NotificationRecord = Extract<Card, { kind: "notification" }>;
 
@@ -70,6 +75,8 @@ function ActionButton(props: { card: NotificationRecord; target: NotifyTarget; w
   const why = action.why;
   const whyId = createUniqueId();
   // The press is recorded once; a second press runs the action again and records nothing new.
+  /** An error the card shows: its press could not be recorded, or the restart it asked for was refused. */
+  const failure = () => answer.error() ?? (props.target.kind === "app" ? restartNoteOf(devLoop.state, props.card.id).error : null);
   const record = async () => {
     if (!notifyPressed(props.card.outcome)) await answer.send({ kind: "notification" });
   };
@@ -100,6 +107,26 @@ function ActionButton(props: { card: NotificationRecord; target: NotifyTarget; w
       <Show when={why()}>{(w) => <span class={LINE_MUTED} id={whyId} data-notify-why="">{w()}</span>}</Show>
       <Show when={props.target.kind === "app"}><DevRestartNote origin={props.card.id} error={true} /></Show>
       <AnswerError error={answer.error()} />
+      <Show when={failure()}>
+        {(message) => (
+          <InvestigateButton
+            context={() => ({
+              surface: "notification",
+              message: message(),
+              conversation: conversationRef(props.card.conversationId),
+              ...(props.card.owner === "papote" ? {} : { plugin: props.card.owner }),
+              code: props.target.kind,
+              details: {
+                "Card kind": props.card.kind,
+                Title: props.card.data.title,
+                Button: props.target.label,
+                ...(props.target.kind === "command" ? { Command: props.target.command } : {}),
+              },
+              at: new Date(),
+            })}
+          />
+        )}
+      </Show>
     </>
   );
 }

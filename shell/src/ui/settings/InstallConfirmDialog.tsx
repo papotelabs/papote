@@ -19,6 +19,7 @@ import type { PlanSource } from "@bindings/PlanSource";
 import type { PluginInstallResult } from "@bindings/PluginInstallResult";
 import type { PluginPermissions } from "@bindings/PluginPermissions";
 import { For, Match, Show, Switch, createSignal, untrack } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { installRefusalOf } from "../../api/installErrorData";
 import { messageOf, workspaces } from "../../state/client";
 import { addAfterInstall, type AddOutcome } from "../../state/installAdd";
@@ -185,7 +186,7 @@ export function InstallConfirmDialog(props: {
       <Show when={isNew && !forCard}>
         <p class="m-0 text-xs text-muted" data-part="add-note">{six("confirm.addNote", { workspace: c.workspace.name })}</p>
       </Show>
-      <Show when={error()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert" data-install-error="true">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-install-error="true">{m()}</p><InvestigateError surface="install" area="Install confirmation" message={m()} plugin={c.plan.plugin} details={{ Version: c.plan.version, From: c.from.kind, Workspace: c.workspace.name }} /></>}</Show>
       <div class="flex flex-wrap items-center gap-2">
         <span class="flex-1" />
         <Button size="large" emphasis="low" disabled={busy() !== null} onPress={() => { props.onClose(); }}>{six("confirm.cancel")}</Button>

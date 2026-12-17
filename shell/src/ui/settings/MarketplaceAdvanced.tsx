@@ -14,6 +14,7 @@
 
 import type { SourceView } from "@bindings/SourceView";
 import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { dismissRemoved, loadSources, sourcesState, watchSources } from "../../state/pluginSources";
 import { pluginUpdatesOn, remoteOn } from "../../state/experimental";
 import { xp } from "../../state/experimentalStrings";
@@ -119,6 +120,7 @@ export function MarketplaceAdvanced(props: {
               <p class={MK_STATUS} role="alert" data-part="sources-error">
                 <span class={MK_ROW_ERR}>{sx("src.failed", { message: failed().message })}</span>
                 <Button data-action="sources-retry" onPress={() => void loadSources()}>{sx("src.retry")}</Button>
+                <InvestigateError surface="settings" area="Marketplace sources" message={sx("src.failed", { message: failed().message })} />
               </p>
             )}
           </Match>

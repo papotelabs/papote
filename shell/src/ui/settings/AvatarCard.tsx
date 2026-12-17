@@ -9,6 +9,7 @@
 import type { Workspace } from "@bindings/Workspace";
 import type { WorkspaceAvatar as AvatarChoice } from "@bindings/WorkspaceAvatar";
 import { Show, createEffect, createSignal, on } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { messageOf, setSettings } from "../../state/client";
 import { WorkspaceAvatar } from "../brand/Avatar";
 import { avatarShown, differentFigure } from "../brand/avatarChoice";
@@ -123,7 +124,7 @@ export function AvatarCard(props: { workspace: Workspace }) {
         </div>
       </div>
       <Show when={error()}>
-        {(m) => <p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p>}
+        {(m) => <><p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Avatar" message={m()} /></>}
       </Show>
       <output class="block text-xs text-muted">{pending() ? TEXT.saving : ""}</output>
       <AvatarMaker open={making()} slug={props.workspace.slug} avatar={stored()} onClose={() => { setMaking(false); }} />

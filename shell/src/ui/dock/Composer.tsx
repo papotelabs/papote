@@ -36,6 +36,7 @@ import * as I from "./imageLook";
 import * as L from "./look";
 import { DemoStrip } from "./ProviderNotes";
 import { FORM_ERROR } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 
 /** Why an ended conversation takes no message: its foot says so. */
 const ENDED = "This conversation has ended. Reopen it to go on.";
@@ -84,7 +85,7 @@ function EndedFoot(props: { conversation: Conversation }) {
           {busy() ? "Reopening…" : "Reopen"}
         </Button>
       </div>
-      <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert">{m()}</p><InvestigateError surface="conversation-panel" area="Composer: reopen" message={m()} details={{ Conversation: props.conversation.id }} /></>}</Show>
     </div>
   );
 }
@@ -308,7 +309,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
       </div>
       <Show when={drop.dragging()}><p class={I.DROP_HINT} aria-hidden="true">{WORDS.dropHint}</p></Show>
       <Show when={refused() ?? draftImages.noticeOf(id())}>{(m) => <p class={I.NOTICE} role="alert" data-image-notice>{m()}</p>}</Show>
-      <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert">{m()}</p><InvestigateError surface="conversation-panel" area="Composer: send" message={m()} details={{ Conversation: props.conversation.id }} /></>}</Show>
       <Show when={hint()}>{(h) => <output class={cx(L.HINT, "block")}>{h()}</output>}</Show>
     </form>
   );

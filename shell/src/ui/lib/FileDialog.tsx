@@ -45,6 +45,7 @@ import {
 } from "./fileBrowse";
 import { fcount, ft } from "./fileStrings";
 import { cx } from "./native";
+import { InvestigateError } from "../InvestigateButton";
 
 const BODY = "ui-file-dialog flex flex-col gap-3";
 const PATH_ROW = "flex items-center gap-2 [&_.ui-text-field]:flex-1 [&_.ui-text-field]:min-inline-0 [&_.ui-text-field]:font-mono [&_.ui-text-field[aria-invalid=true]]:border-bad-text";
@@ -403,7 +404,12 @@ export function FileDialog(props: FileDialogProps) {
               </output>
             </Match>
             <Match when={(() => { const l = listing(); return l.status === "error" ? l : null; })()}>
-              {(l) => <p class={PLACE_ERROR} role="alert" data-part="file-dialog-error">{l().message}</p>}
+              {(l) => (
+                <div class="m-auto flex flex-col items-center gap-2 p-4">
+                  <p class={cx(PLACE_ERROR, "m-0 p-0")} role="alert" data-part="file-dialog-error">{l().message}</p>
+                  <InvestigateError surface="workspace" area="File dialog" message={l().message} details={{ Path: l().path }} />
+                </div>
+              )}
             </Match>
             <Match when={entries().length === 0}>
               <p class={PLACE_NOTE}>{result()?.path === "" ? ft("dialog.emptyTop") : ft("dialog.empty")}</p>

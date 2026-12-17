@@ -7,6 +7,7 @@
 
 import type { ProgramCheck } from "@bindings/ProgramCheck";
 import { For, Show, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { messageOf } from "../../state/client";
 import { pl } from "../../state/pluginLifeStrings";
 import { detectPrograms, lastDetected, programLook } from "../../state/programs";
@@ -78,7 +79,7 @@ export function StorePrograms(props: { plugin: string; workspace: string; worksp
           {(t) => <Badge tone="success">{pl("prog.detected", { time: t() })}</Badge>}
         </Show>
       </div>
-      <Show when={error()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert">{pl("prog.detectFailed", { message: m() })}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert">{pl("prog.detectFailed", { message: m() })}</p><InvestigateError surface="install" area="Plugin page: programs" message={pl("prog.detectFailed", { message: m() })} /></>}</Show>
     </div>
   );
 }

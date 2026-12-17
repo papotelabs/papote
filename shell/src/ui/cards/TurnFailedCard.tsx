@@ -20,6 +20,8 @@ import { followLink, settingsHref } from "../../state/router";
 import { createTicker } from "./ticker";
 import { useAskerName } from "./askerContext";
 import { cw } from "./cardWords";
+import { InvestigateButton } from "../InvestigateButton";
+import { conversationRef, type ErrorContext } from "../../state/investigate";
 
 type TurnFailedRecord = Extract<Card, { kind: "turn-failed" }>;
 
@@ -46,6 +48,21 @@ const REASON: Record<TurnFailedReason, string> = {
   "no-tier-mapped": "no model for this tier",
   other: "an error",
 };
+
+/** What Investigate tells of a failed turn: the provider's message, its reason, provider and model. */
+function turnFailedContext(card: TurnFailedRecord): ErrorContext {
+  const d = card.data;
+  const details: Record<string, string> = { Provider: d.provider, Model: d.model, "Card kind": card.kind };
+  if (d.retryAfterSeconds !== undefined) details["Retry after (s)"] = String(d.retryAfterSeconds);
+  return {
+    surface: "turn-failed",
+    message: d.message === "" ? `The turn stopped: ${REASON[d.reason]}` : d.message,
+    conversation: conversationRef(card.conversationId),
+    code: d.reason,
+    details,
+    at: card.createdAt,
+  };
+}
 
 export function TurnFailedCard(props: { card: TurnFailedRecord }) {
   const line = () => settledLine(props.card, choices.options);
@@ -93,6 +110,7 @@ function Pending(props: { card: TurnFailedRecord }) {
               Resume
             </Button>
             <Stop answer={answer} />
+            <InvestigateButton context={() => turnFailedContext(props.card)} />
           </div>
         </Match>
         <Match when={true}>
@@ -142,6 +160,7 @@ function Pending(props: { card: TurnFailedRecord }) {
               </Button>
             </Show>
             <Stop answer={answer} />
+            <InvestigateButton context={() => turnFailedContext(props.card)} />
           </div>
           <Show when={picking()}>
             <ModelPicker

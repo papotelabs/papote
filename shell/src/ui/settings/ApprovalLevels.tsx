@@ -8,6 +8,7 @@
 
 import { levelToSave, type LevelEntry, type LevelUses, type LevelView } from "../../api/levelWire";
 import { For, Show, createSignal, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { levelGone, levelSaved, levelsRead, levelsState } from "../../state/levels";
 import { DEFAULT_APPROVAL } from "../../state/pame";
@@ -118,7 +119,7 @@ export function ApprovalLevels() {
         <h2 id="levels-h">{lv("title")}</h2>
         <p class="text-xs text-muted">{lv("intro")}</p>
       </div>
-      <Show when={error()}>{(m) => <div class={NOTICE_BAD} role="alert" data-view-error="levels">{m()}</div>}</Show>
+      <Show when={error()}>{(m) => <><div class={NOTICE_BAD} role="alert" data-view-error="levels">{m()}</div><InvestigateError surface="settings" area="Approval levels" message={m()} /></>}</Show>
       <Show when={!loading()} fallback={<output class={LOADING_LINE}>{lv("loading")}</output>}>
         <div class={LV_LAYOUT}>
           <nav aria-label={lv("title")}>

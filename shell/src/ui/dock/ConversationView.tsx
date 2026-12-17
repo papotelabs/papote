@@ -10,6 +10,7 @@ import type { Message } from "@bindings/Message";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { codes } from "../../api/rpc";
 import { chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
@@ -311,7 +312,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
       <Show when={run()}>{(r) => <RunBanner conversation={conv()} run={r()} />}</Show>
       <RunLines conversation={conv()} />
       <Show when={actionError()}>
-        {(m) => <p class={cx(FORM_ERROR, L.STOP_ERROR)} role="alert" data-stop-error>{m()}</p>}
+        {(m) => <><p class={cx(FORM_ERROR, L.STOP_ERROR)} role="alert" data-stop-error>{m()}</p><InvestigateError surface="conversation-panel" area="Stop button" message={m()} /></>}
       </Show>
       <AskerContext.Provider value={asker}>
       {/* The messages and the composer, under the veil while the conversation is compacted; the head above stays out of it. */}

@@ -9,6 +9,7 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import { Match, Show, Switch, createSignal, createUniqueId, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { agentsOf, chooseFor } from "../../state/choices";
 import { knownConversation, messageOf, sendMessage } from "../../state/client";
 import { cvt, cvtAround } from "../../state/conversationStrings";
@@ -161,7 +162,7 @@ export function ReviewPanel(props: {
           onInput={(v) => { setEdited((all) => ({ ...all, [id()]: v })); }}
           onSubmit={() => { void send(); }}
         />
-        <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-review-error="">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-review-error="">{m()}</p><InvestigateError surface="conversation-panel" area="Review panel" message={m()} /></>}</Show>
         <div class={L.REVIEW_TOOLS}>
           <span class={L.HINT}>{cvt("review.hint")}</span>
           <Button tone="primary" type="submit" disabled={!canSend()} data-action="send-review">

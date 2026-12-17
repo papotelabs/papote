@@ -7,6 +7,7 @@
 import type { Conversation } from "@bindings/Conversation";
 import type { Message } from "@bindings/Message";
 import { For, Show, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { attachmentCache, draftImages } from "../../state/attach";
 import { messageOf, sendQueuedMessages, unqueueMessage } from "../../state/client";
 import { cvt } from "../../state/conversationStrings";
@@ -114,7 +115,7 @@ export function QueuedMessages(props: { conversation: Conversation; queued: read
             {cvt("queued.send")}
           </Button>
         </Show>
-        <Show when={error()}>{(text) => <p class={FORM_ERROR} role="alert" data-queued-error>{text()}</p>}</Show>
+        <Show when={error()}>{(text) => <><p class={FORM_ERROR} role="alert" data-queued-error>{text()}</p><InvestigateError surface="conversation-panel" area="Queued messages" message={text()} /></>}</Show>
       </section>
     </Show>
   );

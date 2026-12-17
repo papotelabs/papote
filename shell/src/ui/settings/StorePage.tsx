@@ -19,6 +19,7 @@ import type { PluginOrigin } from "@bindings/PluginOrigin";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Match, Show, Switch, createMemo, onCleanup, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { formatDay } from "../../state/format";
 import { currentLocale } from "../../state/locale";
 import { marketItems } from "../../state/marketplace";
@@ -109,12 +110,14 @@ export function StorePage(props: { plugin: string; snapshot: WorkspaceSnapshot }
                 <div class={NOTICE_BAD} role="alert" data-view-error="plugin-refused">
                   <b>{mp("refused.lead")}</b> {err().message}{" "}
                   <a href={marketHref()} onClick={(e) => { followLink(e, marketHref()); }}>{backText()}</a>
+                  {" "}<InvestigateError surface="install" area="Plugin page" message={`${mp("refused.lead")} ${err().message}`} plugin={props.plugin} details={{ Failure: "refused" }} />
                 </div>
               </Match>
               <Match when={true}>
                 <div class={NOTICE_BAD} role="alert" data-view-error="plugin-details">
                   {mp("failed", { message: err().message })}{" "}
                   <Button emphasis="low" onPress={() => { details.retry(); }}>{mp("retry")}</Button>
+                  <InvestigateError surface="install" area="Plugin page" message={mp("failed", { message: err().message })} plugin={props.plugin} />
                 </div>
               </Match>
             </Switch>

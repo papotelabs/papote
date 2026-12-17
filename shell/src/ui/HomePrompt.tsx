@@ -17,6 +17,7 @@ import { cx } from "./lib/native";
 import { POP_LABEL } from "./dock/look";
 import { WS_ICO_NONE } from "./look";
 import { WandButton } from "./plugins/WandButton";
+import { InvestigateError } from "./InvestigateButton";
 
 /** The place `start` has no facts of its own: `{workspace}` and `{plugin}` only. */
 const NO_FACTS: Readonly<Record<string, unknown>> = {};
@@ -140,7 +141,7 @@ export function HomePrompt() {
           }}
         />
       </Popover>
-      <Show when={error()}>{(m) => <p class="text-xs text-bad-text" role="alert" data-error="ask">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="text-xs text-bad-text" role="alert" data-error="ask">{m()}</p><InvestigateError surface="workspace" area="Home prompt: send" message={m()} /></>}</Show>
     </form>
   );
 }

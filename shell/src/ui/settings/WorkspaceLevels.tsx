@@ -16,6 +16,7 @@
 import type { Workspace } from "@bindings/Workspace";
 import type { LevelOverride, LevelRule, LevelState } from "../../api/levelWire";
 import { For, Show, createEffect, createSignal, on, onMount, type JSX } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { RULE_KINDS, STATES, conditionOf, itemWords, overrideIsEmpty, stateHere, stateWord, withStateHere } from "../../state/levelRules";
 import { DEFAULT_APPROVAL } from "../../state/pame";
@@ -84,6 +85,7 @@ export function WorkspaceLevels(props: { workspace: Workspace }) {
         {(m) => (
           <div class={NOTICE_BAD} role="alert" data-view-error="workspace-levels">
             {m()}
+            {" "}<InvestigateError surface="settings" area="Workspace: approval levels" message={m()} />
             {/* A read that failed leaves the rows locked (or unread): it can be asked again. */}
             <Show when={s.stale || s.global === null}>
               {" "}

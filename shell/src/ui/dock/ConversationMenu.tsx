@@ -25,6 +25,7 @@ import { avatarOfWorkspace } from "../../state/workspaceAvatars";
 import { Button, IconButton, Listbox, Menu, MenuDivider, MenuItem, Popover } from "../lib";
 import * as L from "./look";
 import { FORM_ERROR } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 import { contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { STATE_ITEM, conversationLink, endItem, headEntries } from "./dockMenus";
@@ -351,7 +352,7 @@ function MovePicker(props: { conversation: Conversation; onClose: () => void }) 
       >
         <p class={L.MOVE_NOTE}>Its messages, cost and model stay. From the next step it gets the workspace's plugins. It cannot be moved back.</p>
       </Show>
-      <Show when={error()}>{(m) => <p class="text-xs text-bad-text" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="conversation-panel" area="Conversation menu: move" message={m()} details={{ Conversation: props.conversation.id }} /></>}</Show>
       <div class="flex items-center gap-2">
         <span class="flex-1" />
         <Button emphasis="low" onPress={() => { props.onClose(); }}>Cancel</Button>
@@ -372,6 +373,7 @@ export function WorkspaceChoices(props: { labelledBy: string; busy: string | nul
         fallback={<output class="block text-xs text-muted">Loading your workspaces…</output>}
       >
         <p class={FORM_ERROR} role="alert">{`Your workspaces could not be listed: ${workspaces.error ?? ""}`}</p>
+        <InvestigateError surface="conversation-panel" area="Conversation menu: move" message={`Your workspaces could not be listed: ${workspaces.error ?? ""}`} />
       </Show>
     }>
       <Show when={workspaces.list.length > 0} fallback={<p class={L.MOVE_NOTE}>No workspace yet: start one from Home first.</p>}>

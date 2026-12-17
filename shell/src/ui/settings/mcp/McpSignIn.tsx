@@ -7,6 +7,7 @@
 import type { McpLinkView } from "@bindings/McpLinkView";
 import type { McpLinksSnapshot } from "@bindings/McpLinksSnapshot";
 import { Show, createEffect, createRoot } from "solid-js";
+import { InvestigateError } from "../../InvestigateButton";
 import { messageOf, useTopic } from "../../../state/client";
 import { openExternal } from "../../../state/external";
 import { cancelSignIn, signInLink } from "../../../state/mcpLinks";
@@ -83,7 +84,7 @@ export function SignInWaiting(props: { link: McpLinkView; text: string; class?: 
 export function SignInError(props: { link: string; class?: string }) {
   return (
     <Show when={signIns.entry(props.link).error}>
-      {(m) => <p class={`m-0 text-xs text-bad-text ${props.class ?? ""}`} role="alert" data-sign-in-error=""><Glyph name="circle-alert" /> {m()}</p>}
+      {(m) => <><p class={`m-0 text-xs text-bad-text ${props.class ?? ""}`} role="alert" data-sign-in-error=""><Glyph name="circle-alert" /> {m()}</p><InvestigateError class={`inline-flex flex-wrap items-center gap-2 ${props.class ?? ""}`} surface="settings" area="MCP servers: sign in" message={m()} details={{ Link: props.link }} /></>}
     </Show>
   );
 }

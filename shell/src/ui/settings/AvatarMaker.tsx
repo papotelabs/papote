@@ -11,6 +11,7 @@
 import type { AvatarPlace } from "@bindings/AvatarPlace";
 import type { WorkspaceAvatar as AvatarChoice } from "@bindings/WorkspaceAvatar";
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { createStore, reconcile } from "solid-js/store";
 import { messageOf, setSettings } from "../../state/client";
 import { CustomFigureAvatar, FigureAvatar } from "../brand/Avatar";
@@ -178,7 +179,7 @@ export function AvatarMaker(props: AvatarMakerProps) {
         </div>
       </div>
       <Show when={error()}>
-        {(m) => <p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p>}
+        {(m) => <><p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Avatar maker" message={m()} /></>}
       </Show>
       <div class={MAKER_FOOT}>
         <Button size="large" disabled={saving()} data-action="cancel-avatar-maker" onPress={close}>{MAKER_TEXT.cancel}</Button>

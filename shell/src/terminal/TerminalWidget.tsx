@@ -13,6 +13,7 @@
 import type { TerminalMatchOptions } from "@papote/plugin";
 import type { ITerminalOptions, Terminal } from "@xterm/xterm";
 import { Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
+import { InvestigateError } from "../ui/InvestigateButton";
 import { themeMode } from "../state/theme";
 import { Button } from "../ui/lib/Button";
 import { viewMayFocus } from "../ui/lib/focusGate";
@@ -432,6 +433,7 @@ export function TerminalWidget(props: TerminalWidgetProps) {
               <p>{t("term.loadFailed")}</p>
               <p>{why()}</p>
               <Button emphasis="low" icon="refresh-cw" onPress={ensureOpen}>{t("term.retry")}</Button>
+              <InvestigateError surface="terminal" area="Terminal: load" message={`${t("term.loadFailed")}\n${why()}`} />
             </div>
           )}
         </Match>
@@ -446,6 +448,9 @@ export function TerminalWidget(props: TerminalWidgetProps) {
             <p>{phase() === "refused" ? t("term.refused") : t("term.detached")}</p>
             <Show when={phase() === "refused" ? session.state.message : null}>{(m) => <p>{m()}</p>}</Show>
             <Button emphasis="low" icon="refresh-cw" onPress={retry}>{t("term.retry")}</Button>
+            <Show when={phase() === "refused"}>
+              <InvestigateError surface="terminal" area="Terminal" message={[t("term.refused"), session.state.message ?? ""].filter((s) => s !== "").join("\n")} />
+            </Show>
           </div>
         </Match>
       </Switch>

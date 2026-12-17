@@ -8,6 +8,7 @@ import type { AgentDefault } from "@bindings/AgentDefault";
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import { Show, createSignal, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import {
   generalAsDefault, parseApproval, parseEffort, providerOffered, resolvedTakesEffort, withApproval, withEffort, withModel,
   withProvider,
@@ -198,7 +199,7 @@ function DefaultFields(props: {
           <Glyph name="triangle-alert" /> {props.scope === "general" ? at("general.unavailable") : at("defaultUnavailable")}
         </output>
       </Show>
-      <Show when={error()}>{(m) => <p class={AG_ERR} role="alert" data-save-error="">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={AG_ERR} role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Agents: defaults" message={m()} /></>}</Show>
     </div>
   );
 }

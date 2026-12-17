@@ -5,6 +5,7 @@
 
 import type { UpdateStatus } from "@bindings/UpdateStatus";
 import { Match, Show, Switch, createMemo, createSignal, type Accessor } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { connection } from "../../state/client";
 import { NOT_DESKTOP_TEXT, updates } from "../../state/updateClient";
 import { preflightWatch } from "../../state/preflightWatch";
@@ -49,6 +50,7 @@ export function PapoteCard() {
           {(err) => (
             <div class={GU_STATE}>
               <div class={NOTICE_BAD} role="alert">{gs("card.readFailed", { message: err() })}</div>
+              <InvestigateError surface="settings" area="General: Papote updates" message={gs("card.readFailed", { message: err() })} />
             </div>
           )}
         </Match>
@@ -58,7 +60,7 @@ export function PapoteCard() {
         <Match when={updates.state.status}>{(s) => <UpdateStatusPanel status={s()} />}</Match>
       </Switch>
       <Show when={updates.state.actionError}>
-        {(err) => <div class={NOTICE_BAD} role="alert" data-part="update-refused">{err()}</div>}
+        {(err) => <><div class={NOTICE_BAD} role="alert" data-part="update-refused">{err()}</div><InvestigateError surface="settings" area="General: Papote updates" message={err()} /></>}
       </Show>
       <div class={NOTE_LINE}>
         <Glyph name="lock" />
