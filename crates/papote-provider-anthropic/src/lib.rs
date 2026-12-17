@@ -14,7 +14,7 @@ pub use network::{ANTHROPIC_VERSION, AnthropicNetwork, NetworkConfig};
 pub use parsing::{AnthropicParser, AnthropicParsing};
 pub use presentation::AnthropicPresentation;
 
-use papote_core::choice::ModelOption;
+use papote_core::choice::{Effort, ModelOption};
 use papote_core::provider::{LayeredProvider, ModelPrice, PriceTable, ProviderError};
 use std::time::Duration;
 
@@ -61,6 +61,11 @@ pub fn prices() -> PriceTable {
     }
 }
 
+/// The effort the Messages API runs a model at when a request has no `output_config.effort`,
+/// which is what Papote sends when a conversation sets none: `high` for every model listed
+/// (platform.claude.com, effort documentation).
+pub const DEFAULT_EFFORT: Effort = Effort::High;
+
 /// The models offered, with their display names, each taking an effort
 /// (`output_config.effort`; every one listed supports `low` to `max`, platform.claude.com,
 /// checked 2026-11).
@@ -73,6 +78,7 @@ pub fn models() -> Vec<ModelOption> {
             takes_effort: true,
             // Every model listed reads images (vision documentation, read 2026-11-19).
             takes_images: true,
+            default_effort: Some(DEFAULT_EFFORT),
         })
         .collect()
 }
@@ -125,6 +131,12 @@ mod tests {
             prices().fallback,
             price(8.0, 40.0, 0.025),
             "the dearest prices the unknown"
+        );
+        assert!(
+            models()
+                .iter()
+                .all(|m| m.default_effort == Some(Effort::High)),
+            "no effort sent: the API's own, high"
         );
         let p = provider(None, DEFAULT_BASE_URL)?;
         assert_eq!(p.label(), "Anthropic");

@@ -97,6 +97,8 @@ impl Provider for DemoProvider {
             label: "Demo".to_owned(),
             takes_effort: false,
             takes_images: false,
+            // It takes no effort.
+            default_effort: None,
         }]
     }
 

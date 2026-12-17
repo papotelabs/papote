@@ -25,6 +25,7 @@ import { tiersVersion } from "../../state/tiers";
 import { usePlugins } from "../../state/plugins";
 import { pluginList } from "../../plugins/slots";
 import { GeneralDefault } from "./AgentDefaults";
+import { DEFAULT_APPROVAL } from "../../state/pame";
 import { AgentRow } from "./AgentRow";
 import { SettingsHead } from "./SettingsHead";
 import { pageLabel } from "./settingsViewStrings";
@@ -171,6 +172,8 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
                         pluginName={group.plugin === null ? null : pluginName(group.plugin)}
                         workspace={ws().slug}
                         workspaceName={ws().name}
+                        inheritedApproval={general()?.approvalMode ?? DEFAULT_APPROVAL}
+                        generalEffort={general()?.effort ?? null}
                         onSaved={replace}
                       />
                     )}

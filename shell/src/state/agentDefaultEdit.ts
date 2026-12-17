@@ -9,7 +9,7 @@ import type { Effort } from "@bindings/Effort";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import type { ResolvedChoice } from "@bindings/ResolvedChoice";
 import type { SettingsSetGeneralAgentDefaultParams } from "@bindings/SettingsSetGeneralAgentDefaultParams";
-import { EFFORTS, modelLabel, modelOf, providerLabel, providerOf } from "./pame";
+import { EFFORTS, chipEffort, modelOf, providerLabel, providerOf, shownModel } from "./pame";
 
 /** The default without its absent fields; null when nothing is left, which clears it. */
 export function normalizeDefault(value: AgentDefault): AgentDefault | null {
@@ -99,9 +99,39 @@ export function resolvedTakesEffort(options: ChoiceOptions | null, resolved: Res
   return modelOf(options, resolved.provider, resolved.model)?.takesEffort ?? false;
 }
 
-/** "Anthropic · Opus 5.5 · high", as what a new conversation runs on. */
+/**
+ * "Anthropic · Opus 5.5 · high", as what a new conversation runs on: values, never "default" (a
+ * model left to the provider by shownModel's words; an effort not set as the level the model then
+ * runs at, left out when that is not known either).
+ */
 export function resolvedText(options: ChoiceOptions | null, resolved: ResolvedChoice): string {
-  const parts = [providerLabel(options, resolved.provider), modelLabel(options, resolved.provider, resolved.model)];
-  if (resolvedTakesEffort(options, resolved)) parts.push(resolved.effort ?? "the provider's default effort");
+  const parts = [providerLabel(options, resolved.provider), shownModel(options, resolved)];
+  const effort = chipEffort(options, resolved);
+  if (effort !== null) parts.push(effort);
   return parts.join(" · ");
+}
+
+/**
+ * The level an agent's effort picker's "Not set" runs at, for its "Not set (high)": what the next
+ * steps give (`fallback`: the agent file's effort, else the general default's), else the level the
+ * model resolved runs at when none is set. While the agent's own default sets none, `resolved`
+ * already is that. Null for a model that takes no effort, and when no level is known.
+ */
+export function inheritedEffort(
+  options: ChoiceOptions | null,
+  resolved: ResolvedChoice,
+  own: AgentDefault | null,
+  fallback: Effort | null,
+): Effort | null {
+  if (own?.effort === undefined) return chipEffort(options, resolved);
+  return chipEffort(options, { ...resolved, effort: fallback });
+}
+
+/**
+ * The level the general default's "Not set" runs at: the model it names runs at when none is set;
+ * null when it names no model (each agent then resolves its own) or that model says none.
+ */
+export function generalInheritedEffort(options: ChoiceOptions | null, value: AgentDefault | null): Effort | null {
+  if (value?.provider === undefined || value.model === undefined) return null;
+  return chipEffort(options, { provider: value.provider, model: value.model, effort: null });
 }

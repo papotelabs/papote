@@ -165,9 +165,9 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
     if let Some(model) = model_flag(&request.model) {
         spec = spec.arg("--model").arg(model);
     }
-    if let Some(effort) = request.effort {
-        spec = spec.arg("--effort").arg(effort_flag(effort));
-    }
+    // Always passed: Claude Code's own default is not reported, so the shell could not say it.
+    let effort = request.effort.unwrap_or(crate::DEFAULT_EFFORT);
+    spec = spec.arg("--effort").arg(effort_flag(effort));
     spec = spec
         .arg("--max-budget-usd")
         .arg(format!("{:.6}", request.budget_micros as f64 / 1_000_000.0));
@@ -292,6 +292,39 @@ mod tests {
             "nor is a call that stays silent for five minutes"
         );
         assert_eq!(spec.memory_limit_bytes(), Some(4096 * 1024 * 1024));
+    }
+
+    #[test]
+    fn no_effort_sends_the_default_effort_each_model_announces() {
+        let env = Vec::new();
+        for model in crate::models() {
+            let mut unset = request(SessionStart::New("u-1".into()), &model.id);
+            unset.effort = None;
+            let spec = segment_spec(
+                &unset,
+                &Setup {
+                    program: Path::new("claude.exe"),
+                    mcp_config: Path::new("cfg.json"),
+                    system_file: None,
+                    folder: Path::new("."),
+                    tmp: Path::new("tmp"),
+                    env: &env,
+                    credential: "cred",
+                },
+            );
+            let a = args(&spec);
+            let sent = a
+                .iter()
+                .position(|x| x == "--effort")
+                .and_then(|i| a.get(i + 1))
+                .cloned();
+            assert_eq!(
+                sent.as_deref(),
+                model.default_effort.map(Effort::as_str),
+                "{}: the shell shows the effort that is sent",
+                model.id
+            );
+        }
     }
 
     #[test]

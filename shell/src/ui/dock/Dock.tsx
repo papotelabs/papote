@@ -5,7 +5,7 @@
 import { cx } from "../lib/native";
 import type { Conversation } from "@bindings/Conversation";
 import type { Workspace } from "@bindings/Workspace";
-import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { OUTSIDE_LABEL, type ConversationGroup } from "../../state/conversationGroups";
 import { clearListFilters, filterCounts, filterGroups, listAppliedQuery, listFilter, listFiltered, searchGroups } from "../../state/conversationFilter";
 import { clt, listFootText, needsYouText, resultText } from "../../state/conversationListStrings";
@@ -15,6 +15,8 @@ import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
 import { compacting } from "../../state/conversationCompact";
 import { cvt, titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
+import { rowMeta } from "../../state/conversationRowMeta";
+import { levelName, levelsState, loadLevels } from "../../state/levels";
 import { setPhoneConvo, setStartingNew, startingNew } from "../../state/layout";
 import { conversationHref, conversationParam, conversationsHref, followLink, navigate } from "../../state/router";
 import { AgentAvatar, WorkspaceAvatar } from "../brand/Avatar";
@@ -139,6 +141,8 @@ export function ConversationList(props: {
   createEffect(on([listAppliedQuery, listFilter], () => { setSelected([]); }, { defer: true }));
   let section: HTMLElement | undefined;
   const focusList = () => { section?.querySelector<HTMLElement>('#cv-rows [role="option"][tabindex="0"]')?.focus(); };
+  // The rows name each conversation's approval level: the person's own levels need their names.
+  onMount(() => { if (levelsState.status === "idle") void loadLevels(); });
   const menu = createRowMenu({ conversations: all, frame: () => props.frame, full: () => props.full === true, selected, setSelected });
   return (
     <section ref={section} class={L.CV} id={props.full ? "conversations-full" : "cv-list"} aria-label="Conversations list">
@@ -247,6 +251,7 @@ export function ConversationList(props: {
 /** A row's content, inside the list's row (SelectList): its face, title, time, meta, state and cost. */
 function RowContent(props: { conversation: Conversation }) {
   const c = () => props.conversation;
+  const meta = () => rowMeta(c(), choices.options, levelName);
   return (
     <span class={L.CROW} data-conversation={c().id} data-state={c().state}>
       <AgentAvatar name={c().agent} workspace={c().workspace} size={24} class="mbs-[2px]" />
@@ -255,7 +260,7 @@ function RowContent(props: { conversation: Conversation }) {
           <span class={c().state === "ended" ? L.CROW_TITLE_ENDED : L.CROW_TITLE}>{titleOrUntitled(c().title)}</span>
           <span class={L.CROW_WHEN}>{formatWhen(c().updatedAt)}</span>
         </span>
-        <span class={L.CROW_META}>{agentLabel(c().agent, choices.options?.agents)}<span> · {c().model}</span><TagList conversation={c()} /></span>
+        <span class={L.CROW_META} title={meta()} data-part="row-meta">{meta()}<TagList conversation={c()} /></span>
       </span>
       <span class={L.CROW_SIDE}>
         <StateChip state={c().state} compacting={compacting(c().id)} />

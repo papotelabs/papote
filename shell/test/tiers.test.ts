@@ -13,7 +13,7 @@ const provider = (tiers: TierRow[], over: Partial<ProviderTiers> = {}): Provider
   provider: "anthropic", label: "Anthropic API", tiers, noneMapped: false, ...over,
 });
 const options = (ids: [string, string][]): ChoiceOptions => ({
-  providers: [{ id: "anthropic", label: "Anthropic API", models: ids.map(([id, label]) => ({ id, label, takesEffort: true, takesImages: true })) }],
+  providers: [{ id: "anthropic", label: "Anthropic API", models: ids.map(([id, label]) => ({ id, label, takesEffort: true, takesImages: true, defaultEffort: null })) }],
 } as unknown as ChoiceOptions);
 const OPTIONS = options([["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-opus-5", "Opus 5"]]);
 

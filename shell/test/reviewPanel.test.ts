@@ -61,8 +61,11 @@ afterEach(() => {
 const options = {
   agents: [{ name: "assistant", label: "Assistant" }, { name: "rust.reviewer", label: "rust.reviewer" }, { name: "rust.writer", label: "rust.writer" }],
   providers: [
-    { id: "demo", label: "Demo", kind: "demo", reason: null, defaultModel: "demo", models: [{ id: "demo", label: "demo", takesEffort: false, takesImages: false }] },
-    { id: "anthropic", label: "Anthropic", kind: "api", reason: null, defaultModel: "opus", models: [{ id: "opus", label: "Opus", takesEffort: true, takesImages: true }] },
+    { id: "demo", label: "Demo", kind: "demo", reason: null, defaultModel: "demo", models: [{ id: "demo", label: "demo", takesEffort: false, takesImages: false, defaultEffort: null }] },
+    {
+      id: "anthropic", label: "Anthropic", kind: "api", reason: null, defaultModel: "opus",
+      models: [{ id: "opus", label: "Opus", takesEffort: true, takesImages: true, defaultEffort: "high" }],
+    },
   ],
 } as unknown as ChoiceOptions;
 
@@ -262,7 +265,16 @@ describe("the review's setup, saved at once", () => {
     expect(fakes.rename).toHaveBeenCalledWith("c_t", "Review the fix in crate x");
   });
 
-  it("saves each picker with conversation.choose, the provider's default effort as null", async () => {
+  it("names the effort not set by the level the model then runs at, never \"default\"", () => {
+    setChoices({ status: "ready", error: null, options });
+    const host = mount({ ...prepared, id: "c_e", provider: "anthropic", model: "opus", effort: null });
+    const select = host.querySelector<HTMLSelectElement>('select[data-review-pick="effort"]');
+    expect(select?.value).toBe("");
+    expect(select?.options[0]?.textContent).toBe("Not set (high)");
+    expect(select?.textContent).not.toMatch(/default/i);
+  });
+
+  it("saves each picker with conversation.choose, an effort not set as null", async () => {
     setChoices({ status: "ready", error: null, options });
     const host = mount({ ...prepared, id: "c_p", provider: "anthropic", model: "opus", effort: "high" });
     pick(host, "agent", "rust.writer");

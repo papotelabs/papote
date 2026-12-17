@@ -14,7 +14,7 @@ import { agentsOf, choices, chooseFor, loadChoices, loadWorkspaceAgents } from "
 import { knownConversation, messageOf, renameConversation, setConversationTags, setWorkPlace, useWorkspace } from "../../state/client";
 import { cvt, type ConversationStringKey } from "../../state/conversationStrings";
 import { levelChoices, levelLine, loadLevels } from "../../state/levels";
-import { EFFORTS, agentsHere, modelOffered, providerOf, takesEffort } from "../../state/pame";
+import { EFFORTS, agentsHere, effortNotSetLabel, modelDefaultEffort, modelOffered, providerOf, takesEffort } from "../../state/pame";
 import { usePlugins } from "../../state/plugins";
 import { TAGS_MAX, TAG_MAX_LENGTH, normalTags, placesOffered, wirePlace } from "../../state/review";
 import { sharedFolderNote, workPlace } from "../../state/sharedFolder";
@@ -133,7 +133,12 @@ export function ReviewSetup(props: {
   // A function, not a ternary in the prop: a change reads `value` outside any owner, where the
   // compiled ternary's memo would never be disposed.
   const effort = () => (noEffort() ? "" : (props.conversation.effort ?? ""));
-  const effortOptions = (): Choice[] => [{ value: "", label: cvt("review.effortDefault") }, ...EFFORTS.map((e) => ({ value: e, label: e }))];
+  // "Not set (high)": the level the model then runs at, never "default".
+  const effortOptions = (): Choice[] => {
+    const c = props.conversation;
+    const unset = effortNotSetLabel(modelDefaultEffort(choices.options, c.provider, c.model));
+    return [{ value: "", label: unset }, ...EFFORTS.map((e) => ({ value: e, label: e }))];
+  };
   const approvalOptions = (): Choice[] =>
     withCurrent(levelChoices().map((l) => ({ value: l.id, label: l.name, detail: l.description })), props.conversation.approvalMode);
 
