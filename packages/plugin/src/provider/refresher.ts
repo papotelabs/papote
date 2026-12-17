@@ -16,7 +16,7 @@ export function startRefresher(name: string, tick: () => unknown, minutes: (m: n
   const poll = poller<undefined>({
     read: async () => { await tick(); return undefined; },
     onAnswer: () => undefined,
-    onError: (e) => { console.error(`${name}: the refresh failed`, e); },
+    onError: (e) => { console.error("%s: the refresh failed", name, e); },
     everyMs: () => every * 60_000,
     readOnStart: false,
   });

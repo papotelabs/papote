@@ -70,8 +70,8 @@ export function isStatusRead(v: unknown, checks: StatusReadChecks = {}): boolean
   if (!isObject(v) || typeof v.readAt !== "number" || !isObject(v.status)) return false;
   const s = v.status;
   return isText(s.indicator) && isText(s.url) && (checks.status?.(s) ?? true)
-    && Array.isArray(s.components) && s.components.every(isService)
-    && Array.isArray(s.incidents) && s.incidents.every(checks.incident ?? ((i) => isIncident(i)));
+    && Array.isArray(s.components) && s.components.every((c) => isService(c))
+    && Array.isArray(s.incidents) && s.incidents.every((i) => (checks.incident ? checks.incident(i) : isIncident(i)));
 }
 
 /** How often the views read again, in minutes, until the setting says otherwise. */
