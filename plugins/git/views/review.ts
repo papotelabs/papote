@@ -3,10 +3,10 @@
 // through its changed files, ticking each one Reviewed. A file's row opens its diff in the tab
 // (`?view=review`, reviewDiff.ts). The marks live in the backend (`review.mark`): a file changed
 // after it was ticked shows Modified. The review is read again on Refresh, when a notice says the
-// repository moved, and when the work area comes back from elsewhere to the review. The last
+// repository moved, when the work area comes back from elsewhere to the review, and when the pane is in front again (`onFocus`, debounced). The last
 // source picked is kept in the view's store (`viewState`), as the branch picks are.
 
-import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onInit, remove, send, viewState, virtualRows, type ElementNode, type MutationRecord, type SelectPayload } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onFocus, onInit, remove, send, viewState, virtualRows, type ElementNode, type MutationRecord, type SelectPayload } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
 import type { PullsOk, Review, ReviewOk, ReviewRefused, ReviewRow } from "../shared/review.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
@@ -17,6 +17,9 @@ import { letterTone } from "./model.ts";
 import { letterBadge, readOnNotices } from "./parts.ts";
 import { SOURCE_KEY, branchOptions, defaultBase, folderChoices, progress, readKept, readTarget, recount, reviewHref, reviewRows, sameTarget, type ReviewMode, type ReviewTarget } from "./reviewModel.ts";
 import { words, type Words } from "./strings.ts";
+
+/** Focus events closer than this refresh the review once. */
+const FOCUS_DEBOUNCE_MS = 300;
 
 const MODES: readonly ReviewMode[] = ["pr", "branches", "folder"];
 
@@ -44,6 +47,7 @@ class ReviewPane {
   private readonly collapsed = new Set<string>();
   private root: ElementNode<"ui-stack"> | null = null;
   private asked = 0;
+  private focusTimer: ReturnType<typeof setTimeout> | null = null;
   reading = 0;
 
   constructor(locale: string) {
@@ -137,6 +141,15 @@ class ReviewPane {
     if (seq !== this.asked) return;
     this.review = read;
     this.render();
+  }
+
+  /** The pane came back in front: the review is opened again, once for focuses closer than FOCUS_DEBOUNCE_MS. */
+  refocus(): void {
+    if (this.focusTimer !== null) clearTimeout(this.focusTimer);
+    this.focusTimer = setTimeout(() => {
+      this.focusTimer = null;
+      if (this.opened !== null) void this.load();
+    }, FOCUS_DEBOUNCE_MS);
   }
 
   /** The person picked something: keeps the source, then reads its review. */
@@ -386,5 +399,7 @@ onEnvironmentChange((env, changed) => {
   if (changed.includes("locale")) pane?.setLocale(env.locale);
   if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void pane?.load();
 });
+
+onFocus(() => { pane?.refocus(); });
 
 readOnNotices(() => pane);

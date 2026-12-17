@@ -210,6 +210,16 @@ export class ViewRuntime {
     if (this.state().kind !== "running") return;
     this.watchdog.setShown(visible);
     this.post({ t: visible ? "visible" : "hidden" });
+    if (visible) this.post({ t: "focus" });
+  }
+
+  /**
+   * The slot is in front again (the window regained the focus while it shows): `focus` to a
+   * running view that is shown. Shown again after being hidden tells `focus` too (`setVisible`).
+   */
+  focus(): void {
+    if (!this.shown || this.state().kind !== "running") return;
+    this.post({ t: "focus" });
   }
 
   /** The person acted on an element; sent only if the view listens to that event. */

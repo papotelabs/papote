@@ -8,6 +8,8 @@ import { FakeShell, type Node } from "./fakeShell.ts";
 
 let shell: FakeShell;
 
+/** views/review.ts debounces focus by this much (not imported: importing it would run the view). */
+const FOCUS_DEBOUNCE_MS = 300;
 const PR_12 = { kind: "pr", number: 12 };
 const BRANCHES = { kind: "branches", base: "main", head: "feature/x" };
 
@@ -130,6 +132,33 @@ describe("the Review panel's source", () => {
     await startPane(b, { source: BRANCHES, folder: null });
     expect(texts()).toContain("A branch is not in this repository: fetch it first.");
     expect(shell.all("ui-tree")).toEqual([]);
+  });
+});
+
+/** Waits past the focus debounce, then for the answers still out. */
+async function afterDebounce(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, FOCUS_DEBOUNCE_MS + 100));
+  await shell.settle();
+}
+
+describe("the Review panel's focus", () => {
+  it("opens the current review again once for a quick double focus", async () => {
+    const b = backend();
+    await startPane(b, { source: PR_12, folder: null });
+    expect(opens(b)).toHaveLength(1);
+    shell.focus();
+    shell.focus();
+    expect(opens(b)).toHaveLength(1);
+    await afterDebounce();
+    expect(opens(b)).toEqual([{ handler: "review.open", source: PR_12 }, { handler: "review.open", source: PR_12 }]);
+  });
+
+  it("reads nothing on focus while no review is picked", async () => {
+    const b = backend();
+    await startPane(b);
+    shell.focus();
+    await afterDebounce();
+    expect(opens(b)).toEqual([]);
   });
 });
 
