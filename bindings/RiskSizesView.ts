@@ -3,7 +3,7 @@ import type { DeclaredSize } from "./DeclaredSize";
 import type { SizeRow } from "./SizeRow";
 
 /**
- * The Risk sizes table as Settings › Agents › Risk sizes shows it.
+ * The Risk sizes table as Settings › Agents & models › Risk sizes shows it.
  */
 export type RiskSizesView = { 
 /**

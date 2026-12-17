@@ -105,6 +105,28 @@ pub fn resolve_program(
         .ok_or_else(|| RunError::NotOnPath(program.to_owned()))
 }
 
+/// Whether `path` is `folder` or lies below it, compared component by component (so
+/// `.papote/work/ab` does not hold `.papote/work/abc`), without case on Windows, whose file
+/// names are compared so. Both should be canonical, as [`resolve_cwd`] gives them: nothing is
+/// read from the disk here.
+pub fn is_within(path: &Path, folder: &Path) -> bool {
+    within(path, folder, cfg!(windows))
+}
+
+fn within(path: &Path, folder: &Path, windows: bool) -> bool {
+    let mut parts = path.components();
+    folder.components().all(|f| {
+        parts.next().is_some_and(|p| {
+            let (p, f) = (p.as_os_str(), f.as_os_str());
+            if windows {
+                p.to_string_lossy().to_lowercase() == f.to_string_lossy().to_lowercase()
+            } else {
+                p == f
+            }
+        })
+    })
+}
+
 /// The command line as the log's first line shows it: each part quoted when it has a space.
 pub(crate) fn shown_command(program: &Path, args: &[String]) -> String {
     let quote = |s: &str| {
@@ -257,6 +279,27 @@ mod tests {
             resolve_program(" ", tmp.path(), &vars),
             Err(RunError::EmptyCommand)
         ));
+    }
+
+    #[test]
+    fn a_path_is_within_its_folder_by_whole_names_and_without_case_on_windows() {
+        let work = Path::new("/ws/.papote/work/ab");
+        for inside in ["/ws/.papote/work/ab", "/ws/.papote/work/ab/web/src"] {
+            assert!(within(Path::new(inside), work, false), "{inside}");
+        }
+        for outside in [
+            "/ws",
+            "/ws/.papote/work",
+            "/ws/.papote/work/abc",
+            "/ws/.papote/work/abc/web",
+            "/ws/.papote/work/a",
+            "/other/.papote/work/ab",
+        ] {
+            assert!(!within(Path::new(outside), work, false), "{outside}");
+        }
+        assert!(!within(Path::new("/WS/.papote/work/AB"), work, false));
+        assert!(within(Path::new("/WS/.papote/work/AB/x"), work, true));
+        assert!(!within(Path::new("/WS/.papote/work/ABC"), work, true));
     }
 
     #[test]

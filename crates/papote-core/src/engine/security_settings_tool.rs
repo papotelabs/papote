@@ -4,21 +4,22 @@
 //! `settings.change:<area>`, always large: a Deny refuses the call at once, and anything else,
 //! Allow included, holds it on the gate's card, at every level.
 //!
+//! The approval levels read and changed are the conversation's workspace's own, or with
+//! `target: "template"` the template new workspaces are given.
+//!
 //! A confirmed change is applied over the code Settings uses: [`Engine::save_level`],
-//! [`Engine::reset_level`], [`Engine::save_level_override`],
-//! [`Engine::delete_level_override`], [`Engine::save_risk_sizes`],
-//! [`Engine::reset_risk_sizes`], [`Engine::change_core_grant`] and the secret store's
-//! `secrets.clear` ([`SecretNames::remove`]). So it is saved where Settings saves it and told
-//! as Settings tells it: a secret removed is published on the topic `secrets` and sent to the
-//! plugin's processes; the levels, the sizes and Papote's own permissions have no
-//! notification, for an agent as for Settings, and are read again when their page opens and
+//! [`Engine::reset_level`], [`Engine::save_always_deny`], [`Engine::save_risk_sizes`],
+//! [`Engine::reset_risk_sizes`] and the secret store's `secrets.clear`
+//! ([`SecretNames::remove`]). So it is saved where Settings saves it and told as Settings tells
+//! it: a secret removed is published on the topic `secrets` and sent to the plugin's
+//! processes; the levels, the Always deny lists and the sizes have no notification, for an agent as for Settings, and are read again when their page opens and
 //! when a turn starts.
 
 use super::Engine;
 use super::core_tools::{done, failed};
 use super::drive::Run;
 use super::tools::ToolStep;
-use crate::approval_levels::all;
+use crate::approval_levels::{LevelScope, all};
 use crate::card::Card;
 use crate::choice::ApprovalMode;
 use crate::ids::{ToolCallId, WorkspaceSlug};
@@ -27,9 +28,17 @@ use crate::security_settings::{NO_SECRET_STORE, SecretNames, SecretsNow, Securit
 use crate::security_settings_card as card;
 use crate::security_settings_plan::{self as planning, Op, Plan};
 use crate::security_settings_read as read;
-use crate::security_settings_tool::{self as tool, Area, SET_SECURITY_SETTINGS};
+use crate::security_settings_tool::{self as tool, Area, LevelsTarget, SET_SECURITY_SETTINGS};
 use serde_json::Value;
 use std::sync::Arc;
+
+/// The levels' scope `target` names for a conversation in `ws`.
+fn scope_of(ws: &WorkspaceSlug, target: LevelsTarget) -> LevelScope {
+    match target {
+        LevelsTarget::Workspace => LevelScope::Workspace(ws.clone()),
+        LevelsTarget::Template => LevelScope::Template,
+    }
+}
 
 impl Engine {
     /// Sets where the secrets' names are read and a value is removed: the server's secret
@@ -48,11 +57,11 @@ impl Engine {
         ws: &WorkspaceSlug,
         input: &Value,
     ) -> ToolStep {
-        let sections = match tool::parse_get(input) {
-            Ok(sections) => sections,
+        let (sections, target) = match tool::parse_get(input) {
+            Ok(read) => read,
             Err(e) => return failed(e),
         };
-        match self.security_now(ws).await {
+        match self.security_now(ws, target).await {
             Ok(now) => {
                 let level = run.choice.approval_mode.as_str();
                 done(read::listed(&now, level, &sections))
@@ -72,7 +81,7 @@ impl Engine {
         id: &ToolCallId,
         input: &Value,
     ) -> ToolStep {
-        let plan = match self.plan_security_settings(ws, input).await {
+        let (plan, _) = match self.plan_security_settings(ws, input).await {
             Ok(plan) => plan,
             Err(e) => return failed(e),
         };
@@ -104,7 +113,7 @@ impl Engine {
         // From the read to the last write: the plan saves whole records built over the one
         // read, so a change saved in between would be written over ([`super::security_hold`]).
         let _edit = self.edit_security().await;
-        let plan = match self.plan_security_settings(ws, input).await {
+        let (plan, target) = match self.plan_security_settings(ws, input).await {
             Ok(plan) => plan,
             Err(e) => return failed(e),
         };
@@ -118,7 +127,8 @@ impl Engine {
         if let Some(again) = self.reconfirm(run, id, card, fresh, card::plan_lines(&plan)) {
             return again;
         }
-        self.apply_security_settings(ws, &plan).await
+        self.apply_security_settings(&scope_of(ws, target), &plan)
+            .await
     }
 
     /// The refusal of a plan one of whose areas `run`'s level denies.
@@ -131,24 +141,34 @@ impl Engine {
         (!denied.is_empty()).then(|| failed(card::denied_text(&denied)))
     }
 
-    /// The call `input` checked against the settings as they are now; the error is the call's.
+    /// The call `input` checked against the settings as they are now, with the target of its
+    /// levels; the error is the call's.
     async fn plan_security_settings(
         &self,
         ws: &WorkspaceSlug,
         input: &Value,
-    ) -> Result<Plan, String> {
+    ) -> Result<(Plan, LevelsTarget), String> {
         let change = tool::parse_set(input)?;
-        let now = self.security_now(ws).await?;
-        planning::plan(&now, &change)
+        let now = self.security_now(ws, change.target).await?;
+        Ok((planning::plan(&now, &change)?, change.target))
     }
 
-    /// The security settings as they stand for `ws`. A store that cannot be read fails the
-    /// call rather than reading as Papote's: a plan built over Papote's rows would save them
-    /// over the person's.
-    async fn security_now(&self, ws: &WorkspaceSlug) -> Result<SecurityNow, String> {
-        let stored = self.levels.levels().await.map_err(|e| e.to_string())?;
+    /// The security settings as they stand for `ws`, its levels or the template's as `target`
+    /// says. A store that cannot be read fails the call rather than reading as Papote's: a plan
+    /// built over Papote's rows would save them over the person's.
+    async fn security_now(
+        &self,
+        ws: &WorkspaceSlug,
+        target: LevelsTarget,
+    ) -> Result<SecurityNow, String> {
+        let scope = scope_of(ws, target);
+        let stored = self
+            .levels
+            .levels(&scope)
+            .await
+            .map_err(|e| e.to_string())?;
+        let always_deny = self.levels.always_deny(&scope).await;
         let sizes = self.levels.risk_sizes().await.map_err(|e| e.to_string())?;
-        let overrides = self.levels.overrides(ws).await;
         let found = self.ports.plugins.found();
         let mut declared = std::collections::BTreeMap::new();
         for manifest in &found.valid {
@@ -156,32 +176,25 @@ impl Engine {
                 declared.insert(format!("{}.{name}", manifest.id.as_str()), *size);
             }
         }
-        let grant = match &self.commands {
-            Some(ports) => {
-                let grant = ports.grants.core_grant(ws).await;
-                Some(grant.map_err(|e| e.to_string())?)
-            }
-            None => None,
-        };
         let secrets = match &self.secret_names {
             Some(names) => Some(SecretsNow::of(&names.kept().await, &found.valid)),
             None => None,
         };
         Ok(SecurityNow {
+            target,
             levels: all(&stored),
-            overrides: overrides.map_err(|e| e.to_string())?,
+            always_deny: always_deny.map_err(|e| e.to_string())?,
             sizes: sizes.unwrap_or_else(RiskSizes::shipped),
             declared,
-            grant,
             secrets,
         })
     }
 
-    /// Applies the plan's steps in order. A step that is refused ends the call with an error
-    /// that says what was changed before it: that stays changed.
-    async fn apply_security_settings(&self, ws: &WorkspaceSlug, plan: &Plan) -> ToolStep {
+    /// Applies the plan's steps in order, a level's to `scope`. A step that is refused ends the
+    /// call with an error that says what was changed before it: that stays changed.
+    async fn apply_security_settings(&self, scope: &LevelScope, plan: &Plan) -> ToolStep {
         for (at, step) in plan.steps.iter().enumerate() {
-            if let Err(e) = self.apply_security_step(ws, &step.op).await {
+            if let Err(e) = self.apply_security_step(scope, &step.op).await {
                 return failed(card::failed_text(plan, at, &e));
             }
         }
@@ -189,35 +202,27 @@ impl Engine {
     }
 
     /// One step, the security settings held by the caller ([`super::security_hold`]).
-    async fn apply_security_step(&self, ws: &WorkspaceSlug, op: &Op) -> Result<(), String> {
+    async fn apply_security_step(&self, scope: &LevelScope, op: &Op) -> Result<(), String> {
         let mode = |id: &str| ApprovalMode::new(id).map_err(|e| e.to_string());
         let said = |e: super::EngineError| e.to_string();
         match op {
             Op::SaveLevel(level) => {
-                let saved = self.save_level_held(level.clone()).await;
+                let saved = self.save_level_held(scope, level.clone()).await;
                 saved.map(drop).map_err(said)
             }
             Op::ResetLevel(id) => {
-                let reset = self.reset_level_held(&mode(id)?).await;
+                let reset = self.reset_level_held(scope, &mode(id)?).await;
                 reset.map(drop).map_err(said)
             }
-            Op::SaveOverride(change) => {
-                let saved = self.save_level_override_held(ws, change.clone()).await;
+            Op::SaveAlwaysDeny(items) => {
+                let saved = self.save_always_deny_held(scope, items.clone()).await;
                 saved.map(drop).map_err(said)
-            }
-            Op::RevertOverride(id) => {
-                let reverted = self.delete_level_override_held(ws, &mode(id)?).await;
-                reverted.map(drop).map_err(said)
             }
             Op::SaveSizes(rows) => {
                 let saved = self.save_risk_sizes_held(rows.clone()).await;
                 saved.map(drop).map_err(said)
             }
             Op::ResetSizes => self.reset_risk_sizes_held().await.map(drop).map_err(said),
-            Op::CoreGrant(change) => {
-                let changed = self.change_core_grant(ws, change).await;
-                changed.map(drop).map_err(said)
-            }
             Op::RemoveSecret { plugin, id } => match &self.secret_names {
                 Some(names) => names.remove(plugin, id).await,
                 None => Err(NO_SECRET_STORE.to_owned()),

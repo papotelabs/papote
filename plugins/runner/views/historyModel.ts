@@ -43,10 +43,11 @@ export function openedRun(runs: readonly PastRun[], chosen: string | null): Past
 }
 
 /** How a past run's end reads in its row. */
-export type EndShown = { kind: "live" } | { kind: "restart" } | { kind: "state"; state: Run["state"]; code: number | null };
+export type EndShown = { kind: "live" } | { kind: "restart" } | { kind: "worktree-end" } | { kind: "state"; state: Run["state"]; code: number | null };
 
 export function endShown(r: PastRun): EndShown {
   if (isLive(r)) return { kind: "live" };
   if (r.endedOnRestart) return { kind: "restart" };
+  if (r.stoppedBy === "worktree-end") return { kind: "worktree-end" };
   return { kind: "state", state: r.state, code: r.exitCode };
 }

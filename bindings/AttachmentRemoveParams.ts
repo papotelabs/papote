@@ -6,6 +6,6 @@ import type { AttachmentId } from "./AttachmentId";
  */
 export type AttachmentRemoveParams = { 
 /**
- * An image not yet sent.
+ * An image or a file not yet sent; a file's bytes are deleted with it.
  */
 attachment: AttachmentId, };

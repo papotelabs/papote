@@ -52,7 +52,7 @@ pub(super) fn world_of(agent: &str, mode: &str, levels: &[ApprovalLevel]) -> (Wo
     ]);
     let store = Arc::new(MemoryLevels::default());
     for level in levels {
-        block_on(store.save_level(level)).unwrap();
+        block_on(store.save_level(&super::dev_scope(), level)).unwrap();
     }
     w.engine = w
         .restarted()
@@ -435,14 +435,17 @@ fn papote_ships_sizes_for_core_tools_and_its_levels_ask_before_adding_one() {
         Preset::OnlyMostImportant,
     ] {
         let state = ApprovalLevel::preset(preset)
-            .decide_item(&add, Size::Medium)
+            .decide_item(&add, &[], Size::Medium)
             .state;
         assert_eq!(state, State::Ask, "{preset:?}");
     }
     let never = ApprovalLevel::preset(Preset::NeverAsk);
-    assert_eq!(never.decide_item(&add, Size::Medium).state, State::Allow);
     assert_eq!(
-        never.decide_item(&add, Size::Large).state,
+        never.decide_item(&add, &[], Size::Medium).state,
+        State::Allow
+    );
+    assert_eq!(
+        never.decide_item(&add, &[], Size::Large).state,
         State::Ask,
         "locked"
     );

@@ -35,19 +35,33 @@ use tokio::net::TcpListener;
 /// Where the proxy's activity goes: the server logs it and hands it to the core.
 pub type Report = Arc<dyn Fn(Activity) + Send + Sync>;
 
+/// Says whether one run may reach a host, written as the network entry that names it
+/// (`https://host`, `http://host:8080`, `tcp://host:5432`). The core's command tool gives one
+/// per run ([`Credentials::issue_for_run`]): the conversation's approval level, with its
+/// workspace's Always deny list and what **Allow once** lent the turn, so a level that lets
+/// every host through needs no list. Called on the proxy's tasks, once per connection: it must
+/// answer at once, never block.
+pub trait HostJudge: Send + Sync + std::fmt::Debug {
+    /// Whether `entry` may be reached now.
+    fn allows(&self, entry: &str) -> bool;
+}
+
 /// What one credential grants.
 #[derive(Debug, Clone)]
 struct Grant {
     workspace: WorkspaceSlug,
     plugin: GrantOwner,
     network: Vec<NetworkEntry>,
-    /// Where the hosts refused under a run's credential are written, as the grant entry
-    /// that would allow each ([`Credentials::issue_for_run`]); `None` for a plugin start's.
+    /// A run's judge of the hosts its `network` list does not grant; `None` for a plugin
+    /// start's, which reaches its list only.
+    judge: Option<Arc<dyn HostJudge>>,
+    /// Where the hosts refused under a run's credential are written, as the network entry
+    /// that names each ([`Credentials::issue_for_run`]); `None` for a plugin start's.
     watch: Option<RefusedHosts>,
 }
 
-/// The hosts the proxy refused one command's credential because its grant lacked them, each
-/// written once as the entry that would allow it (`https://host`, `http://host`,
+/// The hosts the proxy refused one command's credential because its judge did not let them
+/// through, each written once as the entry that names it (`https://host`, `http://host`,
 /// `https://host:8443`, `tcp://host:5432`). Shared with the caller that ran the command. At
 /// most [`MAX_REFUSED`] are kept: a command trying host after host cannot grow it without end.
 #[derive(Debug, Clone, Default)]
@@ -106,22 +120,23 @@ impl Credentials {
                 workspace: workspace.clone(),
                 plugin: plugin.into(),
                 network,
+                judge: None,
                 watch: None,
             },
         ));
         Ok(credential)
     }
 
-    /// A credential for one run of a program by `owner` (the core's command tool, `papote`),
-    /// with the `network` it may reach. Unlike [`Credentials::issue`] it replaces none: two
-    /// commands may run at once in one workspace. The hosts refused under it are written to
+    /// A credential for one run of a program by `owner` (the core's command tool, `papote`):
+    /// `judge` says which hosts it may reach. Unlike [`Credentials::issue`] it replaces none:
+    /// two commands may run at once in one workspace. The hosts refused under it are written to
     /// the returned [`RefusedHosts`]. Withdraw it with [`Credentials::withdraw`] when the run
     /// ends.
     pub fn issue_for_run(
         &self,
         workspace: &WorkspaceSlug,
         owner: GrantOwner,
-        network: Vec<NetworkEntry>,
+        judge: Arc<dyn HostJudge>,
     ) -> Result<(String, RefusedHosts), getrandom::Error> {
         let credential = random_credential()?;
         let watch = RefusedHosts::default();
@@ -130,7 +145,8 @@ impl Credentials {
             Grant {
                 workspace: workspace.clone(),
                 plugin: owner,
-                network,
+                network: Vec::new(),
+                judge: Some(judge),
                 watch: Some(watch.clone()),
             },
         ));

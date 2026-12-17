@@ -83,7 +83,7 @@ impl Engine {
         text: &str,
         attachments: &[AttachmentId],
     ) -> Result<MessageId, EngineError> {
-        let mut blocks = self.image_blocks(&conv.id, attachments).await?;
+        let mut blocks = self.attachment_blocks(&conv.id, attachments).await?;
         if !text.is_empty() {
             blocks.push(Block::Text {
                 text: text.to_owned(),
@@ -195,6 +195,8 @@ impl Engine {
             self.publish_message(m);
         }
         self.publish_conversation(&run.conv);
+        // Before the model reads it: its files in the working folder.
+        self.place_files(&run.conv, &read).await;
         run.history.extend(read);
         Ok(())
     }
@@ -297,11 +299,13 @@ pub(super) fn read_changes(queued: &[Message], read: &[Message]) -> ChangeSet {
         .iter()
         .flat_map(|m| {
             m.blocks.iter().filter_map(move |b| match b {
-                Block::Image { attachment, .. } => Some(AttachmentTie {
-                    attachment: attachment.clone(),
-                    conversation: m.conversation_id.clone(),
-                    message: m.id.clone(),
-                }),
+                Block::Image { attachment, .. } | Block::File { attachment, .. } => {
+                    Some(AttachmentTie {
+                        attachment: attachment.clone(),
+                        conversation: m.conversation_id.clone(),
+                        message: m.id.clone(),
+                    })
+                }
                 _ => None,
             })
         })

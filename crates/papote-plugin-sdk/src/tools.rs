@@ -9,6 +9,17 @@ pub const MCP_PROTOCOL_VERSION: &str = "2025-06-18";
 /// The key of a card in a tool result's `_meta`.
 pub const CARD_META: &str = "papote/card";
 
+/// The key, in a `tools/call`'s `_meta`, of the folder the call works in, absolute: the calling
+/// conversation's own folder (a worktree) when it has one, else the workspace folder. Left out
+/// when there is neither. Set by the host only.
+pub const WORKING_FOLDER_META: &str = "papote/workingFolder";
+
+/// The key, in a `tools/call`'s `_meta`, of the folder of the workspace the call runs in,
+/// absolute, displayed as [`WORKING_FOLDER_META`] is, so the two compare as strings: whether the
+/// working folder is inside the workspace, and where relative to it. Left out when the workspace
+/// has no folder. Set by the host only.
+pub const WORKSPACE_FOLDER_META: &str = "papote/workspaceFolder";
+
 /// One `tools/call`, read: the tool's bare name, its arguments and the call's `_meta`.
 #[derive(Debug, Clone, Copy)]
 pub struct ToolCall<'a> {
@@ -18,7 +29,8 @@ pub struct ToolCall<'a> {
     /// [`Args`](crate::Args), which takes `Null` as no argument). The
     /// core does not check them against the input schema; the tool does.
     pub arguments: &'a Value,
-    /// The call's `_meta` (`papote/workingFolder`, …), `Null` when it had none.
+    /// The call's `_meta` ([`WORKING_FOLDER_META`], [`WORKSPACE_FOLDER_META`],
+    /// `papote/workspace`, `papote/conversation`), `Null` when it had none.
     pub meta: &'a Value,
 }
 
@@ -166,15 +178,22 @@ mod tests {
 
     #[test]
     fn reads_a_call_whose_arguments_are_an_object_or_null() {
-        let params = json!({ "name": "roll", "arguments": { "n": 2 }, "_meta": { "papote/workingFolder": "/w" } });
+        let params = json!({ "name": "roll", "arguments": { "n": 2 },
+            "_meta": { "papote/workingFolder": "/w/.papote/work/a", "papote/workspaceFolder": "/w" } });
         let call = ToolCall::parse(&params);
         assert_eq!(
             (
                 call.name,
                 call.arguments,
-                &call.meta["papote/workingFolder"]
+                &call.meta[WORKING_FOLDER_META],
+                &call.meta[WORKSPACE_FOLDER_META]
             ),
-            ("roll", &json!({ "n": 2 }), &json!("/w"))
+            (
+                "roll",
+                &json!({ "n": 2 }),
+                &json!("/w/.papote/work/a"),
+                &json!("/w")
+            )
         );
         for params in [
             json!({ "name": "x" }),

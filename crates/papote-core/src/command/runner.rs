@@ -1,36 +1,37 @@
-//! The ports `papote.run_trimmed` runs through: one starts a granted program under the clean
+//! The ports `papote.run_trimmed` runs through: one starts a program under the clean
 //! environment and the core proxy ([`CommandRunner`]), one hands output to the bundled `rtk`
 //! ([`Compactor`]). Implemented over `papote-process` and `papote-proxy` in `papote-server`,
 //! faked in tests. The core decides what may run; these only do it.
 
+use super::reach::NetworkJudge;
 use crate::ids::WorkspaceSlug;
 use crate::plugin::activity::Activity;
 use async_trait::async_trait;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
-/// One program to start. Everything here was checked by the core: the program is granted (or
-/// lent for the turn), `path` is where the grant recorded it, `cwd` lies in the working folder.
+/// One program to start. Everything here was checked by the core: the conversation's approval
+/// level lets the program run, `path` is where it was found on `PATH` for this call, `cwd` lies
+/// in the working folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandRequest {
     /// The workspace, for the proxy credential and Activity.
     pub workspace: WorkspaceSlug,
-    /// The granted name (`cargo`).
+    /// The program's name (`cargo`).
     pub program: String,
-    /// Where it runs from.
+    /// Where it was found on `PATH` for this call, and runs from.
     pub path: PathBuf,
     /// The arguments, passed verbatim (never through a shell).
     pub args: Vec<String>,
     /// The working folder, absolute.
     pub cwd: PathBuf,
-    /// `PATH` of the clean environment: the folders of every program granted or lent.
+    /// `PATH` of the clean environment: the folder of this program, then those of the programs
+    /// already run in the conversation.
     pub program_dirs: Vec<PathBuf>,
-    /// The hosts the command's proxy credential allows (grant entries).
-    pub network: Vec<String>,
-    /// The core grant's Blocked items: a `*.` entry of `network` refuses the hosts they name
-    /// ([`crate::plugin::sandbox::guarded_entry`]), as [`super::grant::CoreGrant::decide`]
-    /// answers, since the proxy reads the entries only.
-    pub blocked: Vec<crate::permission_items::Item>,
+    /// What the command's proxy credential lets through: the conversation's level, with the
+    /// workspace's Always deny list and what **Allow once** lent the turn.
+    pub hosts: Arc<NetworkJudge>,
     /// After this the process tree is killed.
     pub timeout: Duration,
     /// Bytes kept of standard output, and apart of standard error; the rest is dropped.
@@ -50,20 +51,21 @@ pub struct CommandFinished {
     pub stderr: String,
     /// Bytes of standard output and of standard error dropped past `max_output`.
     pub dropped: (u64, u64),
-    /// Hosts the proxy refused this command's credential, written as the grant entry that
-    /// would allow each (`https://host`, `http://host:8080`, `tcp://host:5432`), each once.
+    /// Hosts the proxy refused this command's credential (the judge did not let them
+    /// through), written as the network entry that names each (`https://host`,
+    /// `http://host:8080`, `tcp://host:5432`), each once.
     pub refused_hosts: Vec<String>,
 }
 
 /// Why a run could not start or finish. The text goes to the model as the call's error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CommandError {
-    /// The recorded path holds no program any more.
+    /// The program found on `PATH` for this call was gone when it was started.
     #[error("program-missing: {name} is no longer at {path}")]
     ProgramMissing {
-        /// The granted name.
+        /// The program's name.
         name: String,
-        /// The recorded path.
+        /// Where it was found.
         path: String,
     },
     /// The working folder does not exist or is not a folder.
@@ -121,7 +123,7 @@ pub trait Compactor: Send + Sync {
 /// The variables by which the person's real home folders reach a command, passed from the
 /// server's own environment (decided 2026-11-18, wiki: Core tools and cards ›
 /// `papote.run_trimmed`): rustup's `cargo`, git's config and npm/pnpm look there. Everything
-/// else stays clean: `PATH` of the granted programs, a temporary folder per run, the proxy.
+/// else stays clean: `PATH` of the programs run, a temporary folder per run, the proxy.
 pub const HOME_VARIABLES: [&str; 4] = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
 
 /// [`HOME_VARIABLES`] as `lookup` (the server's environment) gives them, in that order; one

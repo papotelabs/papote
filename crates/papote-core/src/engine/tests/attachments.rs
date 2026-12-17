@@ -255,10 +255,16 @@ fn unsent_images_older_than_a_day_go_at_start_and_sent_ones_stay() {
     .into_turn()
     .unwrap();
     block_on(w.engine.drive(&run)).unwrap();
-    assert_eq!(block_on(w.engine.purge_unsent_attachments()).unwrap(), 0);
+    assert_eq!(
+        block_on(w.engine.purge_unsent_attachments()).unwrap(),
+        (0, 0)
+    );
     w.clock.advance(UNSENT_KEPT_MS);
     let fresh = add(&w, png(1, 1)).unwrap();
-    assert_eq!(block_on(w.engine.purge_unsent_attachments()).unwrap(), 1);
+    assert_eq!(
+        block_on(w.engine.purge_unsent_attachments()).unwrap(),
+        (1, 0)
+    );
     assert_eq!(block_on(w.store.attachment(&unsent.id)).unwrap(), None);
     assert!(block_on(w.store.attachment(&sent.id)).unwrap().is_some());
     assert!(block_on(w.store.attachment(&fresh.id)).unwrap().is_some());

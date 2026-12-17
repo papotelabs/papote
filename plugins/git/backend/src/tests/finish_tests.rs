@@ -122,6 +122,7 @@ fn discard_counts_what_is_lost_asks_to_understand_and_says_how_to_restore() {
         &json!({ "id": "understand", "title": "I understand this work is lost", "kind": "check", "value": false, "required": true })
     );
     assert!(blockers(&plan).is_empty());
+    assert_eq!(plan["loses"], true, "{plan}");
 
     refused(&end(&mut p, "discard", json!({})), "not-confirmed");
     assert!(folder.exists());
@@ -142,9 +143,34 @@ fn discard_of_a_fresh_worktree_loses_nothing_and_needs_no_tick() {
     let plan = plan(&mut p, "discard", json!({}));
     assert!(plan["summary"].as_str().unwrap().contains("Nothing is lost"), "{plan}");
     assert_eq!(plan["options"], json!([]));
+    assert_eq!(plan["loses"], false, "{plan}");
+    // Only a discard says whether it loses work.
+    assert!(self::plan(&mut p, "push", json!({})).get("loses").is_none());
     ended(&end(&mut p, "discard", json!({})));
     assert!(!folder.exists());
     assert_eq!(branches(&lab.ws()), "");
+}
+
+#[test]
+fn discard_of_a_pushed_branch_loses_nothing_until_a_commit_or_a_file_is_added() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    assert_eq!(plan(&mut p, "discard", json!({}))["loses"], true);
+    // Pushed: the remote branch holds its commit.
+    let tip = sh(&folder, &["rev-parse", "HEAD"]);
+    sh(&lab.ws(), &["update-ref", "refs/remotes/origin/papote/fix", tip.trim()]);
+    let pushed = plan(&mut p, "discard", json!({}));
+    assert_eq!(pushed["loses"], false, "{pushed}");
+    assert_eq!(pushed["options"], json!([]));
+    // A commit not pushed yet, or an uncommitted file, is lost again.
+    commit(&folder, "c.txt", "c\n", "Add c");
+    assert_eq!(plan(&mut p, "discard", json!({}))["loses"], true);
+    sh(&lab.ws(), &["update-ref", "refs/remotes/origin/papote/fix", sh(&folder, &["rev-parse", "HEAD"]).trim()]);
+    assert_eq!(plan(&mut p, "discard", json!({}))["loses"], false);
+    write(&folder, "d.txt", "new\n");
+    assert_eq!(plan(&mut p, "discard", json!({}))["loses"], true);
 }
 
 #[test]
@@ -339,6 +365,29 @@ fn merge_and_push_plans_say_the_ignored_files_go_with_the_folder() {
             "{action}: {summary}"
         );
     }
+}
+
+#[test]
+fn an_unregistered_leftover_folder_counts_as_a_loss() {
+    use crate::finish::Facts;
+    let lab = lab();
+    let mut host = super::NativeHost::new(&lab);
+    let mut git = crate::git::Git::new(&mut host, "/workspace", Vec::new(), 10_000);
+    let mut facts = Facts {
+        workspace: String::new(),
+        slug: "fix".to_owned(),
+        branch: "papote/fix".to_owned(),
+        tip: None,
+        folder: None,
+        stray: true,
+        target: None,
+        target_tip: None,
+        main_operation: None,
+        entry: json!({ "conversation": "c_1" }),
+    };
+    assert!(crate::finish_end::discard_loses(&mut git, &facts).unwrap());
+    facts.stray = false;
+    assert!(!crate::finish_end::discard_loses(&mut git, &facts).unwrap());
 }
 
 #[test]

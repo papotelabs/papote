@@ -3,4 +3,4 @@
 /**
  * Which row of a level answered.
  */
-export type Matched = { "row": "locked", "index": number } | { "row": "rule", "index": number } | { "row": "everything-else" };
+export type Matched = { "row": "locked", "index": number } | { "row": "always-deny", "index": number } | { "row": "rule", "index": number } | { "row": "everything-else" };

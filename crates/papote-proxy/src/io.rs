@@ -78,6 +78,21 @@ pub(crate) enum Opened {
     Failed(String),
 }
 
+/// The host a connection to `host:port` reached by `reach` may go to under `grant`, as the
+/// grant names it (what [`dial`] checks a resolved address against): an entry of its network
+/// list, or for a run judged by a level ([`crate::HostJudge`]), the host itself when the judge
+/// lets its entry through. A name the judge allows is still refused an internal address it
+/// resolves to, unless the name is that address or `localhost`, as for a granted entry.
+fn granted_host(grant: &Grant, reach: Reach, host: &str, port: u16) -> Option<String> {
+    if let Some(entry) = granting(&grant.network, reach, host, port) {
+        return Some(entry.host.clone());
+    }
+    let judge = grant.judge.as_ref()?;
+    judge
+        .allows(&entry_for(reach, host, port))
+        .then(|| host.trim_end_matches('.').to_ascii_lowercase())
+}
+
 /// Checks `host:port` reached by `reach` against `grant`, then connects to the address
 /// checked. A refusal and a failure are reported here; a connection is reported by
 /// [`finish`] when it ends, with its bytes.
@@ -89,8 +104,15 @@ pub(crate) async fn open(
     report: &Report,
 ) -> Opened {
     let target = format!("{host}:{port}");
-    let Some(entry) = granting(&grant.network, reach, host, port) else {
-        let why = format!("{target} is not in the network grant of {}", grant.plugin);
+    let Some(granted) = granted_host(grant, reach, host, port) else {
+        let why = if grant.judge.is_some() {
+            format!(
+                "{target} is not allowed for {} by the conversation's approval level",
+                grant.plugin
+            )
+        } else {
+            format!("{target} is not in the network grant of {}", grant.plugin)
+        };
         if let Some(watch) = &grant.watch {
             watch.add(entry_for(reach, host, port));
         }
@@ -103,7 +125,7 @@ pub(crate) async fn open(
         ));
         return Opened::Refused(why);
     };
-    match dial(&entry.host, host, port).await {
+    match dial(&granted, host, port).await {
         Ok((stream, _)) => Opened::Stream(stream),
         Err(e) => {
             let (outcome, why) = (

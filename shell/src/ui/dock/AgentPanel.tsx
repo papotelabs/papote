@@ -10,7 +10,7 @@ import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { Conversation } from "@bindings/Conversation";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { PlanUsage } from "@bindings/PlanUsage";
-import { Show, createSignal, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on } from "solid-js";
 import { agentsOf, choices, loadChoices } from "../../state/choices";
 import { messageOf } from "../../state/client";
 import { levelChoices, levelLine, loadLevels } from "../../state/levels";
@@ -19,6 +19,8 @@ import {
   DEFAULT_APPROVAL,
   EFFORTS,
   agentsHere,
+  effortNotSetLabel,
+  modelDefaultEffort,
   modelOffered,
   providerDot,
   providerOf,
@@ -118,6 +120,7 @@ export function AgentPanel(props: {
                   <ApprovalSection
                     id={props.id}
                     mode={mode()}
+                    workspace={props.workspace}
                     outside={outside()}
                     busy={busy()}
                     onChoose={(approvalMode) => void choose({ approvalMode })}
@@ -201,7 +204,15 @@ function EffortSection(props: { id: string; options: ChoiceOptions; value: Pame;
       />
       <Show
         when={noEffort()}
-        fallback={<p class={L.PP_WHY} data-pp="max-hint">{MAX_HINT}</p>}
+        fallback={
+          <>
+            {/* None pressed: the level it then runs at, "Not set (high)", never "default". */}
+            <Show when={props.value.effort === null ? modelDefaultEffort(props.options, props.value.provider, props.value.model) : null}>
+              {(level) => <p class={L.PP_WHY} data-pp="effort-unset">{effortNotSetLabel(level())}</p>}
+            </Show>
+            <p class={L.PP_WHY} data-pp="max-hint">{MAX_HINT}</p>
+          </>
+        }
       >
         <p class={L.PP_WHY}>
           {modelOffered(props.options, props.value) ? "This model takes no effort." : "Not known for a model the provider no longer offers."}
@@ -220,8 +231,9 @@ const approvalChoices = (): FullChoice[] =>
   }));
 
 /** When Papote asks for a go-ahead: its approval level's rows decide (wiki: Permissions and approval levels). */
-function ApprovalSection(props: { id: string; mode: ApprovalMode; outside: boolean; busy: boolean; onChoose: (mode: ApprovalMode) => void }) {
-  onMount(() => { void loadLevels(); });
+function ApprovalSection(props: { id: string; mode: ApprovalMode; workspace: string | null; outside: boolean; busy: boolean; onChoose: (mode: ApprovalMode) => void }) {
+  // The workspace's own levels (the template's outside any workspace).
+  createEffect(on(() => props.workspace, (ws) => { void loadLevels(ws); }));
   return (
     <div class={L.PP_SEC_NEXT} data-pp="approval">
       <span class={L.POP_LABEL} id={`${props.id}-approval`}>Approval</span>

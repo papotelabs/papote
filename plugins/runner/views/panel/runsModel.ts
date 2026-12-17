@@ -5,7 +5,7 @@
 // each row's words and the address it opens in the Runner tab. Pure, so it is tested without a shell.
 
 import { workspaceLink, type StatusState } from "@papote/plugin/view";
-import { isLive, type Run } from "../model.ts";
+import { isLive, worktreeLabel, type Run } from "../model.ts";
 import type { Strings } from "../strings.ts";
 
 /** The ended runs shown at most, after every live one: the panel is a glance, History has the rest. */
@@ -31,6 +31,8 @@ export interface PanelRow {
   /** The run's id: the row's key. */
   id: string;
   script: string;
+  /** A run in an agent's worktree: its folder's last name, which the row shows beside the script's. */
+  worktree: string | null;
   /** Its state on the shared vocabulary: the badge's tone and icon. */
   state: StatusState;
   /** `running · started by you`, `failed 09:50 · exit code 2`. */
@@ -75,6 +77,7 @@ export function rowText(r: PanelRun, w: Strings, now: number, brief = false): st
   const when = w.when(r.endedAt ?? r.startedAt, now);
   if (brief) return w.t("row.ended", { state, when });
   if (r.endedOnRestart === true) return w.t("panel.endedOnRestart", { when });
+  if (r.stoppedBy === "worktree-end") return w.t("panel.stoppedByWorktreeEnd", { when });
   if (r.exitCode !== null && r.state === "failed") return w.t("panel.endedCode", { state, when, code: r.exitCode });
   return w.t("row.ended", { state, when });
 }
@@ -94,6 +97,7 @@ export function panelRows(runs: readonly PanelRun[], w: Strings, now: number, br
   return panelRuns(runs).map((r) => ({
     id: r.id,
     script: r.script,
+    worktree: r.worktree === null ? null : worktreeLabel(r.worktree),
     state: r.state,
     text: rowText(r, w, now, brief),
     startedAt: isLive(r) ? r.startedAt : null,
