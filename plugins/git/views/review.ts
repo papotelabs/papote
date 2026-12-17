@@ -318,15 +318,17 @@ class ReviewPane {
     return el("ui-list-item", props, file === undefined ? [] : this.fileParts(file));
   }
 
-  /** A file's trailing parts: its letter, its state's badge, and the Reviewed checkbox. */
+  /** A file's trailing parts: its letter, its state's badge, and the Reviewed toggle. A row takes
+   *  no checkbox (componentSpecs: `ui-list-item` children), so the toggle is an icon button. */
   private fileParts(f: ReviewRow): ElementNode[] {
     const w = this.w;
+    const reviewed = f.review === "reviewed";
     const parts: ElementNode[] = [letterBadge(f.letter, letterTone(f.letter, "staged"))];
-    if (f.review === "reviewed") parts.push(el("ui-badge", { tone: "success", icon: "check" }, []));
+    if (reviewed) parts.push(el("ui-badge", { tone: "success", icon: "check" }, []));
     if (f.review === "modified") parts.push(el("ui-badge", { tone: "warning" }, [w.t("rv.badge.modified")]));
     parts.push(
-      el("ui-checkbox", { label: w.t("rv.reviewed"), checked: f.review === "reviewed", detail: f.review === "modified" ? w.t("rv.badge.modifiedHint") : undefined }, [], {
-        change: ({ checked }) => void this.mark(f.path, checked),
+      el("ui-icon-button", { icon: reviewed ? "circle-check" : "circle", label: w.t("rv.reviewed"), size: "small", tone: reviewed ? "success" : undefined }, [], {
+        press: () => void this.mark(f.path, !reviewed),
       }),
     );
     return parts;

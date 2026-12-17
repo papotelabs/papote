@@ -184,7 +184,9 @@ describe("the Review panel's files", () => {
     expect(reviewed).toContain("check");
     const modified = within(rowOf("file:unstaged:src/b.rs"), "ui-badge").map((n) => shell.textOf(n));
     expect(modified).toContain("Modified");
-    expect(within(rowOf("file:unstaged:src/b.rs"), "ui-checkbox")[0]?.props.checked).toBe(false);
+    expect(within(rowOf("file:unstaged:src/b.rs"), "ui-icon-button")[0]?.props.icon).toBe("circle");
+    expect(within(rowOf("file:unstaged:src/a.rs"), "ui-icon-button")[0]?.props.icon).toBe("circle-check");
+    expect(within(rowOf("file:unstaged:src/a.rs"), "ui-checkbox")).toEqual([]);
     expect(within(rowOf("file:unstaged:docs/guide/readme.md"), "ui-badge").map((n) => shell.textOf(n))).not.toContain("Modified");
   });
 
@@ -192,12 +194,12 @@ describe("the Review panel's files", () => {
     const b = backend();
     await startPane(b, { source: PR_12, folder: null });
     await showRows();
-    await act(within(rowOf("file:unstaged:docs/guide/readme.md"), "ui-checkbox")[0] as Node, "change", { checked: true });
+    await act(within(rowOf("file:unstaged:docs/guide/readme.md"), "ui-icon-button")[0] as Node, "press");
     expect(b.reviewCalls.filter((c) => c.handler === "review.mark")).toEqual([{ handler: "review.mark", source: PR_12, path: "docs/guide/readme.md", reviewed: true, id: "i3" }]);
     expect(texts()).toContain("2 of 3 reviewed");
     await showRows();
     expect(within(rowOf("file:unstaged:docs/guide/readme.md"), "ui-badge").map((n) => n.props.icon)).toContain("check");
-    await act(within(rowOf("file:unstaged:src/a.rs"), "ui-checkbox")[0] as Node, "change", { checked: false });
+    await act(within(rowOf("file:unstaged:src/a.rs"), "ui-icon-button")[0] as Node, "press");
     expect(texts()).toContain("1 of 3 reviewed");
   });
 
