@@ -9,6 +9,7 @@
 // for it, and open on one it says whose the folder is, its button off. Mounted
 // once (App.tsx), with EndKey, which opens it from the shell key `end=<action>`.
 
+import type { EndAction } from "@bindings/EndAction";
 import type { EndOption } from "@bindings/EndOption";
 import type { EndPlan } from "@bindings/EndPlan";
 import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js";
@@ -35,6 +36,7 @@ import {
 } from "../../state/conversationEnd";
 import { messageOf, useConversation } from "../../state/client";
 import { et } from "../../state/endStrings";
+import { endLoses, presentEnd } from "../../state/endSafety";
 import { usePlugins } from "../../state/plugins";
 import { sharedFolderNote } from "../../state/sharedFolder";
 import { endsNow } from "../../state/conversationMenu";
@@ -60,16 +62,17 @@ export function EndDialog() {
     const r = endRequest();
     return r !== null && r.inline === undefined ? r : null;
   };
+  const [shown, setShown] = createSignal<EndAction | null>(null);
   return (
     <Dialog
       open={modal() !== null}
-      title={modal()?.action.title ?? ""}
+      title={shown()?.title ?? modal()?.action.title ?? ""}
       data-dialog="end"
       data-action={modal()?.action.id}
       data-card={modal()?.card ?? undefined}
       onClose={() => { const r = modal(); if (r !== null && !endBusy()) void cancelEnd(r).finally(() => { if (endRequest() === r) closeEnd(); }); }}
     >
-      <Show when={modal()} keyed>{(r) => <EndForm request={r} />}</Show>
+      <Show when={modal()} keyed>{(r) => <EndForm request={r} onShown={setShown} />}</Show>
     </Dialog>
   );
 }
@@ -83,17 +86,18 @@ export function InlineEnd(props: { card: string }) {
     const r = endRequest();
     return r !== null && r.inline === props.card ? r : null;
   };
+  const [shown, setShown] = createSignal<EndAction | null>(null);
   return (
     <Show when={here()} keyed>
       {(r) => (
         <section
           class="flex flex-col gap-2 rounded-md border border-border bg-bg px-3 py-2"
-          aria-label={r.action.title}
+          aria-label={shown()?.title ?? r.action.title}
           data-end-inline=""
           data-action={r.action.id}
         >
-          <h3 class="m-0 text-sm font-semibold">{r.action.title}</h3>
-          <EndForm request={r} />
+          <h3 class="m-0 text-sm font-semibold">{shown()?.title ?? r.action.title}</h3>
+          <EndForm request={r} onShown={setShown} />
         </section>
       )}
     </Show>
@@ -101,7 +105,7 @@ export function InlineEnd(props: { card: string }) {
 }
 
 /** The plan of one request, its fields and its buttons; mounted anew for each request. */
-function EndForm(props: { request: EndRequest }) {
+function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => void }) {
   const r = props.request;
   const [plan, setPlan] = createSignal<EndPlan | null>(null);
   const [planError, setPlanError] = createSignal<string | null>(null);
@@ -173,6 +177,18 @@ function EndForm(props: { request: EndRequest }) {
     );
   };
 
+  /**
+   * The action as shown: its safe title, not red, when its plan says it loses nothing; before the
+   * plan comes, as the menu last knew it (state/endSafety.ts).
+   */
+  const action = (): EndAction => {
+    // A failed request leaves no answer to trust: the declared title and danger until one succeeds.
+    if (planError() !== null) return r.action;
+    const p = plan();
+    return presentEnd(r.action, p === null ? endLoses(r.conversation, r.action.id, r.card) : p.loses);
+  };
+  // The title above the form (dialog or inline heading) follows the shown action.
+  createEffect(() => { props.onShown?.(action()); });
   return (
     <>
       <Switch>
@@ -221,14 +237,14 @@ function EndForm(props: { request: EndRequest }) {
       <div class="flex items-center justify-end gap-2">
         <Button emphasis="low" disabled={busy()} data-action="cancel" onPress={cancel}>{et("cancel")}</Button>
         <Button
-          tone={r.action.danger === true ? "danger" : "primary"}
-          icon={r.action.icon}
+          tone={action().danger === true ? "danger" : "primary"}
+          icon={action().icon}
           disabled={!ready()}
           title={shared() ?? blocked() ?? undefined}
           data-action="end"
           onPress={confirm}
         >
-          {busy() ? et("working") : r.action.title}
+          {busy() ? et("working") : action().title}
         </Button>
       </div>
     </>

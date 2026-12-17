@@ -56,6 +56,11 @@ pub struct EndPlan {
     pub blockers: Vec<EndBlocker>,
     /// At most 6 fields the dialog draws, in order.
     pub options: Vec<EndOption>,
+    /// Whether the action loses work (a commit no other ref holds, an uncommitted file). `false`
+    /// shows the action's `safeTitle` without the danger tone; absent: unknown, its own title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loses: Option<bool>,
 }
 
 /// Why an end action cannot run now.
@@ -324,6 +329,11 @@ pub fn plan_of(answer: &Value) -> Result<EndPlan, String> {
         warnings: warnings(answer)?,
         blockers,
         options,
+        loses: match answer.get("loses") {
+            None | Some(Value::Null) => None,
+            Some(Value::Bool(b)) => Some(*b),
+            Some(_) => return Err("`loses` must be a boolean".into()),
+        },
     })
 }
 

@@ -116,6 +116,8 @@ mod added_tests;
 #[cfg(test)]
 mod contribute_tests;
 #[cfg(test)]
+mod contribute_tests_widgets;
+#[cfg(test)]
 mod details_tests;
 #[cfg(test)]
 mod granted_roots_tests;
