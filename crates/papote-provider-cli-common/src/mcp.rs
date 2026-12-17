@@ -357,3 +357,7 @@ pub fn reply(body: &Value) -> Response<Answer> {
 pub fn result_reply(id: &Value, result: Value) -> Response<Answer> {
     reply(&json!({"jsonrpc": "2.0", "id": id, "result": result}))
 }
+
+#[cfg(test)]
+#[path = "mcp_tests.rs"]
+mod tests;

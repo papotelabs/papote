@@ -128,3 +128,7 @@ impl Drop for Tree {
         lock(&self.running.segments).remove(&self.key);
     }
 }
+
+#[cfg(test)]
+#[path = "running_tests.rs"]
+mod tests;
