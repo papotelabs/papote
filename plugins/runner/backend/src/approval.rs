@@ -60,9 +60,18 @@ pub enum State {
 }
 
 /// The SHA-256 of what `script` runs, as 64 lowercase hex digits: the JSON array
-/// `[tag, name, argv, cwd, env]`, `cwd` `""` for the workspace, `env` sorted by name.
+/// `[tag, name, argv, cwd, env]`, `cwd` `""` for the workspace, `env` sorted by name; a script
+/// marked `worktree` adds `{ "worktree": true }` at the end, since it widens where the script
+/// runs (any agent's own folder). A script without the mark keeps the digest it always had, so
+/// what the person allowed before this field existed stays allowed; adding or removing the mark
+/// needs their OK again.
 pub fn digest(script: &Script) -> String {
-    let canonical = json!([DOMAIN, script.name, script.argv, script.cwd.as_deref().unwrap_or(""), script.env]);
+    let mut canonical = json!([DOMAIN, script.name, script.argv, script.cwd.as_deref().unwrap_or(""), script.env]);
+    if script.worktree
+        && let Some(parts) = canonical.as_array_mut()
+    {
+        parts.push(json!({ "worktree": true }));
+    }
     let bytes = Sha256::digest(canonical.to_string().as_bytes());
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
