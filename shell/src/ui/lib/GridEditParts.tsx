@@ -8,7 +8,8 @@ import { Show, createContext, onCleanup, useContext, type JSX } from "solid-js";
 import type { Spot } from "./gridGeometry";
 import type { GestureHandlers } from "./gridEdit";
 import { gridSay, spotWords } from "./gridEditText";
-import { GRID_GRIP, GRID_GRIP_PICKED, GRID_HANDLE, GRID_HANDLE_PICKED, GRID_HANDLE_TEXT, GRID_KEYS, GRID_OUTLINE, GRID_OUTLINE_FOLD, GRID_OUTLINE_LOOK, GRID_OUTLINE_WORD } from "./gridEditLook";
+import { GRID_GRIP, GRID_GRIP_PICKED, GRID_HANDLE, GRID_HANDLE_GRIP, GRID_HANDLE_LABEL, GRID_HANDLE_PICKED, GRID_HANDLE_TEXT, GRID_KEYS, GRID_OUTLINE, GRID_OUTLINE_FOLD, GRID_OUTLINE_LOOK, GRID_OUTLINE_WORD } from "./gridEditLook";
+import { Glyph } from "./Icon";
 import { cx } from "./native";
 
 /** What a cell of an editable grid gives the handle inside it. */
@@ -55,7 +56,8 @@ export function GridHandle(props: { children?: JSX.Element; "data-node"?: string
         data-node={props["data-node"]}
         data-grid-handle=""
       >
-        {props.children}
+        <Glyph name="grip-vertical" class={GRID_HANDLE_GRIP} />
+        <span class={GRID_HANDLE_LABEL}>{props.children}</span>
       </button>
     </Show>
   );

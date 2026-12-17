@@ -290,6 +290,46 @@ pub fn add_panel(book: &mut Book, dashboard: &str, new: NewPanel, limits: &Limit
     Ok(d.panels.iter().find(|q| q.id == p.id).cloned().unwrap_or(p))
 }
 
+/// Moves panel `id` to dashboard `to` in one write, with its id and config (a Note's text, a Todos
+/// list, a lent panel's settings), on the first empty slot it fits there; the dashboard it leaves
+/// keeps its other panels where they stand. Answers the panel as placed.
+pub fn transfer_panel(book: &mut Book, id: &str, to: &str, limits: &Limits) -> Result<Panel, String> {
+    let (di, pi) = book.locate(id)?;
+    let ti = book
+        .dashboards
+        .iter()
+        .position(|d| d.id == to)
+        .ok_or_else(|| format!("No dashboard {to}: list them with list_dashboards."))?;
+    if ti == di {
+        return Err("The panel is on that dashboard already.".into());
+    }
+    let target = &book.dashboards[ti];
+    if target.panels.len() >= limits.max_panels {
+        return Err(format!(
+            "{} has {} panels, the most it may hold (setting “Most panels on a dashboard”).",
+            target.name,
+            target.panels.len()
+        ));
+    }
+    let mut p = book.dashboards[di].panels[pi].clone();
+    let cells = cells_of(target);
+    let slot = layout::first_slot_for(&cells, p.width);
+    let cell = Cell {
+        id: p.id.clone(),
+        width: p.width,
+        height: p.height,
+        column: slot.column,
+        row: slot.row,
+    };
+    let placed = layout::place(&cells, &cell, slot.row, slot.column, None)?;
+    book.dashboards[di].panels.remove(pi);
+    (p.column, p.row) = (slot.column, slot.row);
+    let t = &mut book.dashboards[ti];
+    t.panels.push(p.clone());
+    apply_cells(t, placed);
+    Ok(t.panels.iter().find(|q| q.id == p.id).cloned().unwrap_or(p))
+}
+
 /// Moves panel `id` to (`column`, `row`); the panels in its way go down. Answers who moved.
 pub fn move_panel(book: &mut Book, id: &str, column: u32, row: u32) -> Result<Vec<Value>, String> {
     if !(1..=model::COLUMNS).contains(&column) || !(1..=model::MAX_ROW).contains(&row) {

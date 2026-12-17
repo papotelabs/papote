@@ -191,6 +191,17 @@ const ICONS: Record<string, () => JSX.Element> = {
       <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
     </>
   ),
+  "arrow-right-left": () => (
+    <>
+      <path d="m16 3 4 4-4 4" /><path d="M20 7H4" /><path d="m8 21-4-4 4-4" /><path d="M4 17h16" />
+    </>
+  ),
+  "grip-vertical": () => (
+    <>
+      <circle cx="9" cy="12" r="1" /><circle cx="9" cy="5" r="1" /><circle cx="9" cy="19" r="1" />
+      <circle cx="15" cy="12" r="1" /><circle cx="15" cy="5" r="1" /><circle cx="15" cy="19" r="1" />
+    </>
+  ),
   "arrow-right-to-line": () => (
     <>
       <path d="M17 12H3" /><path d="m11 18 6-6-6-6" /><path d="M21 5v14" />
