@@ -16,6 +16,9 @@ use crate::agents_tool::{LIST_AGENTS, LIST_AGENTS_DESCRIPTION, list_agents_schem
 use crate::ask::{ASK, ASK_DESCRIPTION, ask_schema};
 use crate::call_agent::{CALL_AGENT, CALL_AGENT_DESCRIPTION, call_agent_schema};
 use crate::confirm::{CONFIRM, CONFIRM_DESCRIPTION, confirm_schema};
+use crate::conversation_level_tool::{
+    SET_CONVERSATION_LEVEL, SET_CONVERSATION_LEVEL_DESCRIPTION, set_conversation_level_schema,
+};
 use crate::create_workspace::{
     CREATE_WORKSPACE, CREATE_WORKSPACE_DESCRIPTION, create_workspace_schema,
 };
@@ -167,6 +170,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
             set_security_settings_schema(),
         ),
         tool(
+            SET_CONVERSATION_LEVEL,
+            SET_CONVERSATION_LEVEL_DESCRIPTION,
+            set_conversation_level_schema(),
+        ),
+        tool(
             LIST_PERMISSIONS,
             LIST_PERMISSIONS_DESCRIPTION,
             list_permissions_schema(),
@@ -310,6 +318,7 @@ mod tests {
                 "papote__close",
                 "papote__get_global_settings",
                 "papote__set_global_settings",
+                "papote__set_conversation_level",
                 "papote__create_workspace",
                 "papote__delete_workspace"
             ]
@@ -317,8 +326,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            31,
-            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            32,
+            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);
@@ -333,6 +342,6 @@ mod tests {
             assert!(!inside.contains(&wire_name(name)), "{name}");
         }
         // Every core tool is offered on one side or the other.
-        assert_eq!(inside.len() + outside.len(), core_tools().len() + 11);
+        assert_eq!(inside.len() + outside.len(), core_tools().len() + 12);
     }
 }

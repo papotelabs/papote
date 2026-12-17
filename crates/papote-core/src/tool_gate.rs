@@ -11,6 +11,7 @@ use crate::agent_defaults_tool::SET_AGENT_DEFAULTS;
 use crate::call_agent::CALL_AGENT;
 use crate::card::CORE_OWNER;
 use crate::command::input::RUN_TRIMMED;
+use crate::conversation_level_tool::SET_CONVERSATION_LEVEL;
 use crate::delete_workspace::DELETE_WORKSPACE;
 use crate::global_settings_tool::SET_GLOBAL_SETTINGS;
 use crate::link_mcp::LINK_MCP;
@@ -65,6 +66,9 @@ pub fn call_gate(name: &str) -> CallGate {
         SET_SETTINGS | SET_AGENT_DEFAULTS | SET_GLOBAL_SETTINGS => {
             CallGate::Act("settings.change:*")
         }
+        // Which level the conversation runs on (`settings.change:approvalLevels`, always
+        // large); a move to a level that lets more through asks whatever the answer.
+        SET_CONVERSATION_LEVEL => CallGate::Act("settings.change:*"),
         // The security settings, by area (`settings.change:riskSizes`): always large, and
         // always the person's to confirm.
         SET_SECURITY_SETTINGS => CallGate::AskAct("settings.change:*"),
@@ -111,6 +115,10 @@ mod tests {
         );
         assert_eq!(call_gate("papote.get_security_settings"), CallGate::None);
         assert_eq!(
+            call_gate(SET_CONVERSATION_LEVEL),
+            CallGate::Act("settings.change:*")
+        );
+        assert_eq!(
             call_gate(SET_SECURITY_SETTINGS).act_family().as_deref(),
             Some("settings.change:…")
         );
@@ -127,6 +135,7 @@ mod tests {
             SET_AGENT_DEFAULTS,
             SET_GLOBAL_SETTINGS,
             SET_SECURITY_SETTINGS,
+            SET_CONVERSATION_LEVEL,
             CALL_AGENT,
             RUN_TRIMMED,
             REQUEST_PERMISSION,

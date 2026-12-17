@@ -293,7 +293,19 @@ fn never_ask_applies_at_once_reads_it_back_and_keeps_the_approval_mode() {
     assert_eq!(read["providers"][0]["id"], "fake");
     assert_eq!(read["providers"][0]["models"][1]["id"], "fake-small");
     assert_eq!(read["efforts"], json!(["low", "medium", "high", "max"]));
-    assert_eq!(read["general"], json!({}));
+    assert_eq!(
+        read["general"],
+        json!({
+            "approvalLevel": {
+                "value": "important-only", "name": "Only most important", "from": "inherited"
+            }
+        })
+    );
+    assert_eq!(
+        assistant["approvalLevel"],
+        json!({ "value": "ask-every", "name": "Ask every", "from": "own" }),
+        "the person's own, shown"
+    );
 
     // Back to inherited: what is left of the default is the person's approval mode.
     assert!(!result_of(&w, "t4").1);
