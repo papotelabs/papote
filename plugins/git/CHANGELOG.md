@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- End and discard reads **End and clean up**, not in red, when discarding would lose nothing: every commit of the branch is on another branch, remote branch or tag (for example once pushed), and no file is uncommitted or ignored. The manifest declares it as the action's `safeTitle` and `safeIcon`, and `worktree.endPlan` answers `loses` for a discard; the `git.finish` card follows the same rule.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

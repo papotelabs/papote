@@ -9,9 +9,11 @@
 import type { Card } from "@bindings/Card";
 import type { CardAnswer } from "@bindings/CardAnswer";
 import type { PluginChoice } from "@bindings/PluginChoice";
-import { For, Show } from "solid-js";
+import type { EndAction } from "@bindings/EndAction";
+import { For, Show, createEffect } from "solid-js";
 import { useConversation } from "../../state/client";
 import { endActionOfChoice, openEnd, useEndActionState } from "../../state/conversationEnd";
+import { endLoses, probeEndSafety } from "../../state/endSafety";
 import { et } from "../../state/endStrings";
 import { sharedFolderNote } from "../../state/sharedFolder";
 import { Button } from "../lib";
@@ -43,6 +45,20 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
     const c = header();
     return c !== undefined && choicesOf(props.card).some(refused) ? sharedFolderNote(c) : null;
   };
+  const endOf = (choice: PluginChoice) => endActionOfChoice(props.card, choice.id, header()?.workingFolder?.plugin, ends.actions());
+  // A choice that is an end action with a safe title reads as it, not red, once its plan says it
+  // loses nothing, as in the menus (state/endSafety.ts); the card's own words until then.
+  createEffect(() => {
+    const safe = choicesOf(props.card).map(endOf).filter((a) => a?.safeTitle !== undefined);
+    if (props.card.status === "pending" && safe.length > 0) probeEndSafety(props.card.conversationId, safe as EndAction[], props.card.id);
+  });
+  const shown = (choice: PluginChoice): { title: string; icon: string | undefined; danger: boolean } => {
+    const action = endOf(choice);
+    if (action?.safeTitle !== undefined && endLoses(props.card.conversationId, action.id) === false) {
+      return { title: action.safeTitle, icon: action.safeIcon ?? choice.icon, danger: false };
+    }
+    return { title: choice.title, icon: choice.icon, danger: choice.danger === true };
+  };
   const press = (choice: PluginChoice) => {
     const action = endActionOfChoice(props.card, choice.id, header()?.workingFolder?.plugin, ends.actions());
     if (action !== undefined) openEnd({ conversation: props.card.conversationId, action, card: props.card.id });
@@ -64,15 +80,15 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
       <For each={choicesOf(props.card)}>
       {(choice, i) => (
         <Button
-          tone={choice.danger === true ? "danger" : i() === 0 ? "primary" : undefined}
-          emphasis={choice.danger === true ? "low" : undefined}
-          icon={choice.icon}
+          tone={shown(choice).danger ? "danger" : i() === 0 ? "primary" : undefined}
+          emphasis={shown(choice).danger ? "low" : undefined}
+          icon={shown(choice).icon}
           disabled={props.busy || undecided() || refused(choice)}
           data-action="choice"
           data-choice={choice.id}
           onPress={() => { press(choice); }}
         >
-          {choice.title}
+          {shown(choice).title}
         </Button>
       )}
       </For>

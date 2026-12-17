@@ -85,22 +85,32 @@ fn text_field(id: &str, title: &str, kind: &str, value: &str) -> Value {
 /// The plan of `call`, whose checks found `blockers`.
 pub fn plan(git: &mut Git, facts: &Facts, call: &Call, inputs: &Inputs, blockers: &[Value]) -> Result<Value, Value> {
     let mut warnings: Vec<String> = Vec::new();
-    let (summary, options) = match call.action {
+    // `loses` is said for a discard only: the shell then shows its safe title when it is false.
+    let (summary, options, loses) = match call.action {
         Action::Discard => discard(git, facts, inputs)?,
-        Action::Merge => merge(git, facts, inputs)?,
-        Action::Push => push(git, facts, inputs)?,
+        Action::Merge => without_loses(merge(git, facts, inputs)?),
+        Action::Push => without_loses(push(git, facts, inputs)?),
     };
     if facts.stray && facts.folder.is_none() {
         warnings.push(format!("{} is there but is no worktree git lists: Git leaves it", worktree::folder(&facts.slug)));
     }
-    Ok(json!({ "summary": summary, "warnings": warnings, "blockers": blockers.iter().map(blocker).collect::<Vec<_>>(), "options": options }))
+    let mut answer = json!({ "summary": summary, "warnings": warnings, "blockers": blockers.iter().map(blocker).collect::<Vec<_>>(), "options": options });
+    if let Some(loses) = loses {
+        answer["loses"] = json!(loses);
+    }
+    Ok(answer)
 }
 
-fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>), Value> {
+fn without_loses((summary, options): (String, Vec<Value>)) -> (String, Vec<Value>, Option<bool>) {
+    (summary, options, None)
+}
+
+/// The discard's summary, its fields, and whether it loses work.
+fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>, Option<bool>), Value> {
     let folder = worktree::folder(&facts.slug);
     if facts.folder.is_none() && facts.tip.is_none() {
         let summary = format!("The worktree {} and its branch {} are already gone: ending removes what is left of them.\n", code(&folder), code(&facts.branch));
-        return Ok((summary, Vec::new()));
+        return Ok((summary, Vec::new(), Some(false)));
     }
     let mut out = format!("Removes the worktree {} and its branch {}.\n", code(&folder), code(&facts.branch));
     let (commits, lost) = lost_commits(git, facts)?;
@@ -130,7 +140,7 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
     } else {
         Vec::new()
     };
-    Ok((out, options))
+    Ok((out, options, Some(loses)))
 }
 
 /// Says which ignored files and folders of the worktree (build output, dependencies, local

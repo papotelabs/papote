@@ -333,6 +333,29 @@ fn working_folder_end_actions_are_read_strictly() {
     assert!(icon.contains("end:"), "{icon}");
     let unknown = with(json!([{ "id": "a", "title": "End", "colour": "red" }]));
     assert!(unknown.contains("colour"), "{unknown}");
+    for title in ["", "two\nlines", &"x".repeat(41)] {
+        let e = with(json!([{ "id": "a", "title": "End", "safeTitle": title }]));
+        assert!(
+            e.contains("safeTitle") && e.contains("one line"),
+            "{title:?}: {e}"
+        );
+    }
+    let lone = with(json!([{ "id": "a", "title": "End", "safeIcon": "brush" }]));
+    assert!(lone.contains("no safeTitle"), "{lone}");
+    let safe_icon = with(json!([
+        { "id": "a", "title": "End", "safeTitle": "Clean", "safeIcon": "Not An Icon!" }
+    ]));
+    assert!(safe_icon.contains("end:"), "{safe_icon}");
+    // A safe title and icon are read and served back as given.
+    let mut v = files_like();
+    let safe = json!({ "id": "discard", "title": "End and discard", "danger": true,
+        "safeTitle": "End and clean up", "safeIcon": "brush" });
+    v["conversation.workingFolder"] = json!([{ "handler": "wt", "end": [safe.clone()] }]);
+    let (c, _) = read(v).unwrap();
+    let end = &c.working_folder[0].end[0];
+    assert_eq!(end.safe_title.as_deref(), Some("End and clean up"));
+    assert_eq!(end.safe_icon.as_deref(), Some("brush"));
+    assert_eq!(serde_json::to_value(end).unwrap(), safe);
     // The longest id and title pass.
     let mut v = files_like();
     let id = format!("a{}", "-".repeat(31));

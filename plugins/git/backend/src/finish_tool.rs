@@ -39,6 +39,8 @@ const CHOICES: [(&str, &str, &str, bool); 3] = [
     ("push", "End and push to a branch", "upload", false),
     ("discard", "End and discard", "trash-2", true),
 ];
+/// The discard's title and icon when it loses nothing (the manifest's `safeTitle`, `safeIcon`).
+const SAFE_DISCARD: (&str, &str) = ("End and clean up", "brush");
 /// What the agent reads.
 const ASKED: &str = "The person chooses on the card how this conversation's worktree ends (merge, push or discard); each \
                      choice opens a dialog that says what it does, and the conversation ends once they confirm it. Stop \
@@ -75,7 +77,15 @@ pub fn call(host: &mut dyn Host, workspace: &str, limits: &Limits, arguments: &V
     let mut git = Git::new(host, WORKSPACE, vec![workspace.to_owned()], limits.timeout_read_ms);
     let (path, conversation) = own_worktree(&git, workspace, meta)?;
     let facts = finish::gather(&mut git, workspace, &path, &conversation).map_err(|r| said(&r))?;
-    let mut actions: Vec<Value> = CHOICES.iter().map(|(id, title, icon, danger)| json!({ "id": id, "title": title, "icon": icon, "danger": danger })).collect();
+    // A discard that loses nothing reads as the manifest's safe title, as the menus show it.
+    let safe = !crate::finish_end::discard_loses(&mut git, &facts).map_err(|r| said(&r))?;
+    let mut actions: Vec<Value> = CHOICES
+        .iter()
+        .map(|&(id, title, icon, danger)| match id {
+            "discard" if safe => json!({ "id": id, "title": SAFE_DISCARD.0, "icon": SAFE_DISCARD.1, "danger": false }),
+            _ => json!({ "id": id, "title": title, "icon": icon, "danger": danger }),
+        })
+        .collect();
     if let Some(index) = first.and_then(|id| actions.iter().position(|a| a["id"] == id)) {
         let picked = actions.remove(index);
         actions.insert(0, picked);

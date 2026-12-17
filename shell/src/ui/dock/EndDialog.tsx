@@ -34,6 +34,7 @@ import {
 } from "../../state/conversationEnd";
 import { messageOf, useConversation } from "../../state/client";
 import { et } from "../../state/endStrings";
+import { endLoses, presentEnd } from "../../state/endSafety";
 import { usePlugins } from "../../state/plugins";
 import { sharedFolderNote } from "../../state/sharedFolder";
 import { endsNow } from "../../state/conversationMenu";
@@ -133,7 +134,16 @@ export function EndDialog() {
     );
   };
 
-  const action = () => endRequest()?.action;
+  /**
+   * The action as shown: its safe title, not red, when its plan says it loses nothing; before the
+   * plan comes, as the menu last knew it (state/endSafety.ts).
+   */
+  const action = () => {
+    const r = endRequest();
+    if (r === null) return undefined;
+    const p = plan();
+    return presentEnd(r.action, p === null ? endLoses(r.conversation, r.action.id) : p.loses);
+  };
   return (
     <Dialog
       open={endRequest() !== null}
