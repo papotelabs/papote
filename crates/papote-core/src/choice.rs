@@ -140,6 +140,12 @@ pub struct ModelOption {
     /// Whether it reads images: when not, the composer refuses to attach one, and an image
     /// already in the history reaches it as a line of text saying it was not sent.
     pub takes_images: bool,
+    /// The effort the model runs at when a conversation or agent sets none (`effort: null`),
+    /// so the shell shows that level rather than "default". `null` only when the model takes
+    /// no effort or its provider does not say what it uses. The provider's adapter is its one
+    /// source: one that always sends an effort sends this one.
+    #[serde(default)]
+    pub default_effort: Option<Effort>,
 }
 
 /// What kind of provider runs a conversation, so the shell can say it (wiki: Claude Code
@@ -308,7 +314,8 @@ pub enum ChoiceError {
 }
 
 impl ModelOption {
-    /// A model with no display name of its own: its label is its id. It reads no image.
+    /// A model with no display name of its own: its label is its id. It reads no image, and
+    /// its default effort is unknown.
     pub fn unnamed(id: impl Into<String>, takes_effort: bool) -> Self {
         let id = id.into();
         Self {
@@ -316,6 +323,7 @@ impl ModelOption {
             id,
             takes_effort,
             takes_images: false,
+            default_effort: None,
         }
     }
 }

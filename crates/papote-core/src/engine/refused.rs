@@ -8,7 +8,10 @@
 //! - **Answered** apart from the loop, which may still be running: the card alone is saved.
 //!   **Allow once** lends the target for the rest of the card's turn, to that turn's calls only
 //!   ([`super::lending`]); **Always allow** writes the grant through the gateway;
-//!   **Keep refused** changes nothing; a file card's **Reload** restarts the plugin.
+//!   **Keep refused** changes nothing; a file card's **Reload** restarts the plugin. A host
+//!   refused to Papote's command tool (owner `papote`, which keeps no grant) is answered on the
+//!   workspace's levels instead: **Always allow** adds an allow row to the conversation's level,
+//!   **Never** adds the item to Always deny ([`super::level_answer`]).
 //! - The model's **next step gets a note** of each answer ([`Engine::add_notes`]).
 //!
 //! What is lent and the notes waiting live in memory: a restart of Papote ends every turn, and
@@ -21,6 +24,7 @@ use crate::card::{Card, CardAnswer, CardBody, CardOutcome, CardStatus};
 use crate::conversation::TurnStatus;
 use crate::ids::{CardId, ConversationId, ToolCallId, WorkspaceSlug};
 use crate::message::{Block, Message, Role};
+use crate::permission_items::Item;
 use crate::plugin::PluginError;
 use crate::plugin::gateway::GatewayError;
 use crate::plugin::grant_desk::GrantAnswer;
@@ -224,8 +228,10 @@ impl Engine {
                 self.allow_once(&card, &data, &workspace, addition).await?;
                 (RefusedChoice::AllowedOnce, None)
             }
+            // Papote keeps no grant: its host card writes the conversation's level instead.
             PermissionChoice::AlwaysAllow if refusal.plugin.is_core() => {
-                self.allow_core_always(&workspace, &addition).await?;
+                self.allow_in_level(&conv, core_item(refusal, &addition)?)
+                    .await?;
                 let owner = GrantOwner::core();
                 let entry = crate::plugin::grant_log::allowed(&workspace, &owner, &addition);
                 self.gateway.log_grant(&[entry]);
@@ -250,7 +256,7 @@ impl Engine {
                     ))
                 })?;
                 if refusal.plugin.is_core() {
-                    self.block_core(&workspace, &item).await?;
+                    self.deny_always(&workspace, item.clone()).await?;
                     let entry = crate::plugin::grant_log::item_blocked(
                         &workspace,
                         &GrantOwner::core(),
@@ -388,6 +394,20 @@ impl Engine {
             card: id.clone(),
         })
     }
+}
+
+/// The item **Always allow** puts in the level for a refusal of Papote's command tool: what the
+/// card adds (`https://127.0.0.1:*` for a local port, which changes at every run), else the
+/// refusal's own item.
+fn core_item(refusal: &Refusal, addition: &Addition) -> Result<Item, EngineError> {
+    let added = match addition {
+        Addition::Network(entry) => Item::parse(&format!("network:{entry}")).ok(),
+        Addition::Program(name) => Item::parse(&format!("program:{name}")).ok(),
+        _ => None,
+    };
+    added.or_else(|| refusal.item()).ok_or_else(|| {
+        EngineError::Invalid(format!("{} cannot be allowed from a card", refusal.target))
+    })
 }
 
 /// A gateway refusal as the engine says it: the plugin's own message as a conflict.

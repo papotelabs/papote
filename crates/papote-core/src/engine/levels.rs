@@ -1,17 +1,20 @@
-//! The engine's reading of approval levels (wiki: Permissions and approval levels › 4 and 5):
-//! the level a turn runs on is read when the drive starts, and each gate asks it about the act
-//! at hand (`tool:git.push`, `program:bash`, `agent.call:nested:rust.writer`…), whose size comes
-//! from the Risk sizes table, or for a plugin's tool from its manifest.
+//! The engine's reading of approval levels (wiki: Permissions and approval levels › 4 and 5;
+//! spec: Approval levels per workspace): the level a turn runs on, and its workspace's Always
+//! deny list, are read when the drive starts, and each gate asks them about the act at hand
+//! (`tool:git.push`, `program:bash`, `agent.call:nested:rust.writer`…), whose size comes from
+//! the Risk sizes table, or for a plugin's tool from its manifest.
+//!
+//! The order a decision is answered in: the locked rows, the workspace's Always deny, the
+//! level's rules, then its Everything else ([`ApprovalLevel::decide_item`]).
 
 use super::drive::Run;
 use super::{Engine, EngineError};
-use crate::approval_levels::{LevelStore, all, resolve};
+use crate::approval_levels::{LevelScope, LevelStore, all, resolve};
 use crate::choice::ApprovalMode;
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
 use crate::permission_items::{
-    Act, ApprovalLevel, Kind, LevelOverride, Matched, NeverUsed, Preset, RiskSizes, Rule, Size,
-    SizeRow, State, Verdict, locked_rules,
+    Act, ApprovalLevel, Item, Matched, NeverUsed, Preset, Rule, Size, State, Verdict, locked_rules,
 };
 use crate::plugin::manifest::ConfirmReason;
 use crate::plugin::names::PluginId;
@@ -25,38 +28,45 @@ const ASK: Verdict = Verdict {
     matched: Matched::EverythingElse,
 };
 
+/// The level a conversation runs on and its workspace's Always deny list, read together: what
+/// every gate of a turn judges by.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct LevelHere {
+    /// The level, as its workspace (or the template) has it.
+    pub level: ApprovalLevel,
+    /// The workspace's Always deny list (the template's outside any workspace).
+    pub always_deny: Vec<Item>,
+}
+
 impl Engine {
-    /// Uses `store` for the person's own approval levels and each workspace's overrides. Without
-    /// it only Papote's four levels exist.
+    /// Uses `store` for the levels, the Always deny lists and the Risk sizes table. Without it
+    /// only Papote's four levels exist, and nothing is always denied.
     pub fn with_levels(mut self, store: Arc<dyn LevelStore>) -> Self {
         self.levels = store;
         self
     }
 
-    /// The level `mode` names in `workspace`, with that workspace's changes. A level that is
-    /// gone, or a store that cannot be read, is the default level: the safe answer asks.
+    /// The level `mode` names in `workspace` (the template outside any workspace), with that
+    /// scope's Always deny list. A level that is gone, or a store that cannot be read, is the
+    /// default level: the safe answer asks.
     pub(super) async fn level_for(
         &self,
         workspace: Option<&WorkspaceSlug>,
         mode: &ApprovalMode,
-    ) -> ApprovalLevel {
-        let stored = self.levels.levels().await.unwrap_or_default();
-        let changes = match workspace {
-            Some(ws) => self.levels.overrides(ws).await.unwrap_or_default(),
-            None => Vec::new(),
-        };
-        resolve(
-            mode,
-            &stored,
-            changes.iter().find(|c| c.level == mode.as_str()),
-        )
+    ) -> LevelHere {
+        let scope = LevelScope::of(workspace);
+        let stored = self.levels.levels(&scope).await.unwrap_or_default();
+        LevelHere {
+            level: resolve(mode, &stored),
+            always_deny: self.levels.always_deny(&scope).await.unwrap_or_default(),
+        }
     }
 
     /// What `run`'s level says about the act `text` (`program:bash`). An act that is not one
     /// (a name with a character an item refuses) asks.
     pub(super) fn judge(&self, run: &Run, text: &str) -> Verdict {
         match Act::parse(text) {
-            Ok(act) => run.level.decide(&act, &run.sizes),
+            Ok(act) => run.level.decide(&act, &run.always_deny, &run.sizes),
             Err(_) => ASK,
         }
     }
@@ -88,7 +98,9 @@ impl Engine {
             )
         };
         let verdict = match Act::parse(&format!("tool:{plugin}.{tool}")) {
-            Ok(act) => run.level.decide_declared(&act, &run.sizes, size),
+            Ok(act) => run
+                .level
+                .decide_declared(&act, &run.always_deny, &run.sizes, size),
             Err(_) => ASK,
         };
         (verdict, marked)
@@ -100,24 +112,37 @@ impl Engine {
         run.level.asks_nothing(&run.sizes)
     }
 
-    // ---- The levels the person keeps (Settings › Agents › Approval levels) ----
+    // ---- The levels of a workspace or of the template (Settings › Agents & models › Approval levels) ----
 
-    /// Every level the person has: Papote's four (as edited), then their own.
-    pub async fn levels(&self) -> Result<Vec<LevelEntry>, EngineError> {
-        let all = all(&self.levels.levels().await?);
+    /// `Ok` when `scope` is the template or a workspace that exists.
+    ///
+    /// # Errors
+    /// [`EngineError::NotFound`] for a workspace that is none.
+    pub(super) async fn check_scope(&self, scope: &LevelScope) -> Result<(), EngineError> {
+        if let Some(ws) = scope.workspace() {
+            self.workspace(ws).await?;
+        }
+        Ok(())
+    }
+
+    /// Every level of `scope`: Papote's four (as edited there), then the person's own.
+    pub async fn levels(&self, scope: &LevelScope) -> Result<Vec<LevelEntry>, EngineError> {
+        self.check_scope(scope).await?;
+        let all = all(&self.levels.levels(scope).await?);
         Ok(all.into_iter().map(LevelEntry::from).collect())
     }
 
-    /// The level `id`, as it stands in `workspace` (its overrides applied; none: the global
-    /// one), and the rules that can never match in it.
+    /// The level `id` of `scope`, and the rules that can never match in it, the scope's Always
+    /// deny list counted.
     pub async fn level_in(
         &self,
-        workspace: Option<&WorkspaceSlug>,
+        scope: &LevelScope,
         id: &ApprovalMode,
     ) -> Result<LevelView, EngineError> {
-        self.ensure_level(id).await?;
-        let level = self.level_for(workspace, id).await;
-        let never_used = level.never_used(&self.risk_sizes().await);
+        self.ensure_level(scope, id).await?;
+        let level = resolve(id, &self.levels.levels(scope).await?);
+        let always_deny = self.levels.always_deny(scope).await?;
+        let never_used = level.never_used(&always_deny, &self.risk_sizes().await);
         Ok(LevelView {
             level: level.into(),
             never_used,
@@ -127,43 +152,52 @@ impl Engine {
     /// [`Engine::save_level`], the security settings held by the caller.
     pub(super) async fn save_level_held(
         &self,
+        scope: &LevelScope,
         level: ApprovalLevel,
     ) -> Result<LevelEntry, EngineError> {
+        self.check_scope(scope).await?;
         let level = checked(level)?;
-        self.levels.save_level(&level).await?;
+        self.levels.save_level(scope, &level).await?;
         Ok(level.into())
     }
 
-    /// A new level of the person's own, a copy of the level `copy` with the name `name`, its id
-    /// made from the name and unique.
+    /// A new level of the person's own in `scope`, a copy of the level `copy` there with the
+    /// name `name`, its id made from the name and unique in the scope.
     ///
     /// # Errors
     /// [`EngineError::Invalid`] for an empty name; [`EngineError::NotFound`] when `copy` is no
-    /// level.
+    /// level of the scope.
     pub async fn new_level(
         &self,
+        scope: &LevelScope,
         copy: &ApprovalMode,
         name: &str,
     ) -> Result<LevelEntry, EngineError> {
-        let base = self.level_in(None, copy).await?.level.level;
+        let base = self.level_in(scope, copy).await?.level.level;
         let taken: Vec<String> = self
-            .levels()
+            .levels(scope)
             .await?
             .into_iter()
             .map(|l| l.level.id)
             .collect();
         let id = unique_id(name, &taken);
-        self.save_level(ApprovalLevel {
-            id,
-            name: name.trim().to_owned(),
-            ..base
-        })
+        self.save_level(
+            scope,
+            ApprovalLevel {
+                id,
+                name: name.trim().to_owned(),
+                ..base
+            },
+        )
         .await
     }
 
-    /// [`Engine::reset_level`], the security settings held by the caller.
+    /// [`Engine::reset_level`], the security settings held by the caller. The level gets
+    /// Papote's own rows, from code, never the template's: a workspace keeps them as its own,
+    /// the template forgets its edit (it keeps only what differs from Papote's).
     pub(super) async fn reset_level_held(
         &self,
+        scope: &LevelScope,
         id: &ApprovalMode,
     ) -> Result<LevelEntry, EngineError> {
         let Some(preset) = Preset::from_id(id.as_str()) else {
@@ -171,179 +205,93 @@ impl Engine {
                 "{id} is not one of Papote's levels: nothing to go back to"
             )));
         };
-        self.levels.delete_level(id.as_str()).await?;
-        Ok(ApprovalLevel::preset(preset).into())
+        self.check_scope(scope).await?;
+        let papotes = ApprovalLevel::preset(preset);
+        match scope {
+            LevelScope::Template => {
+                self.levels.delete_level(scope, id.as_str()).await?;
+            }
+            LevelScope::Workspace(_) => self.levels.save_level(scope, &papotes).await?,
+        }
+        Ok(papotes.into())
     }
 
-    /// [`Engine::save_level_override`], the security settings held by the caller.
-    pub(super) async fn save_level_override_held(
+    /// The Always deny list of `scope`, in order.
+    pub async fn always_deny(&self, scope: &LevelScope) -> Result<Vec<Item>, EngineError> {
+        self.check_scope(scope).await?;
+        Ok(self.levels.always_deny(scope).await?)
+    }
+
+    /// [`Engine::save_always_deny`], the security settings held by the caller. An item given
+    /// twice is kept once, where first given.
+    pub(super) async fn save_always_deny_held(
         &self,
-        workspace: &WorkspaceSlug,
-        mut change: LevelOverride,
-    ) -> Result<LevelOverride, EngineError> {
-        self.workspace(workspace).await?;
-        let id =
-            ApprovalMode::new(&change.level).map_err(|e| EngineError::Invalid(e.to_string()))?;
-        self.ensure_level(&id).await?;
-        if change.added.len() > MAX_RULES || change.states.len() > MAX_RULES {
+        scope: &LevelScope,
+        items: Vec<Item>,
+    ) -> Result<Vec<Item>, EngineError> {
+        self.check_scope(scope).await?;
+        let mut kept: Vec<Item> = Vec::with_capacity(items.len());
+        for item in items {
+            if !kept.contains(&item) {
+                kept.push(item);
+            }
+        }
+        if kept.len() > MAX_RULES {
             return Err(EngineError::Invalid(format!(
-                "a workspace changes at most {MAX_RULES} rows of a level"
+                "the Always deny list has at most {MAX_RULES} items"
             )));
         }
-        for rule in &mut change.added {
-            rule.once_a_turn &= rule.state == State::Ask;
-        }
-        self.levels.save_override(workspace, &change).await?;
-        Ok(change)
+        self.levels.save_always_deny(scope, &kept).await?;
+        Ok(kept)
     }
 
-    /// [`Engine::delete_level_override`], the security settings held by the caller.
-    pub(super) async fn delete_level_override_held(
-        &self,
-        workspace: &WorkspaceSlug,
-        id: &ApprovalMode,
-    ) -> Result<bool, EngineError> {
-        self.workspace(workspace).await?;
-        Ok(self.levels.delete_override(workspace, id.as_str()).await?)
-    }
-
-    /// **Try it**: what the level `id` answers the act `act` in `workspace`, and which row
-    /// answers.
+    /// **Try it**: what the level `id` of `scope` answers the act `act`, its Always deny list
+    /// counted, and which row answers.
     ///
     /// # Errors
     /// [`EngineError::Invalid`] when `act` is not an act (`program:bash`, a value);
     /// [`EngineError::NotFound`] when `id` is no level.
     pub async fn try_level(
         &self,
-        workspace: Option<&WorkspaceSlug>,
+        scope: &LevelScope,
         id: &ApprovalMode,
         act: &str,
     ) -> Result<Verdict, EngineError> {
-        self.ensure_level(id).await?;
+        self.ensure_level(scope, id).await?;
         let act = Act::parse(act).map_err(|e| EngineError::Invalid(e.to_string()))?;
         let sizes = self.risk_sizes().await;
-        Ok(self.level_for(workspace, id).await.decide(&act, &sizes))
+        let level = resolve(id, &self.levels.levels(scope).await?);
+        let always_deny = self.levels.always_deny(scope).await?;
+        Ok(level.decide(&act, &always_deny, &sizes))
     }
 
-    // ---- The Risk sizes table (Settings › Agents › Risk sizes) ----
-
-    /// The Risk sizes table the person has: the one they edited, else Papote's. A store that
-    /// cannot be read gives Papote's rows.
-    pub async fn risk_sizes(&self) -> RiskSizes {
-        match self.levels.risk_sizes().await {
-            Ok(Some(edited)) => edited,
-            _ => RiskSizes::shipped(),
-        }
-    }
-
-    /// The table as Settings shows it: the person's rows, Papote's rows to compare them with,
-    /// and the sizes the added plugins declare for their own tools.
-    pub async fn risk_sizes_view(&self) -> RiskSizesView {
-        let sizes = self.risk_sizes().await;
-        let mut declared = Vec::new();
-        for manifest in &self.ports.plugins.found().valid {
-            for (tool, size) in &manifest.tool_sizes {
-                declared.push(DeclaredSize {
-                    plugin: manifest.id.as_str().to_owned(),
-                    tool: tool.clone(),
-                    size: *size,
-                });
-            }
-        }
-        declared.sort_by(|a, b| (&a.plugin, &a.tool).cmp(&(&b.plugin, &b.tool)));
-        RiskSizesView {
-            rows: sizes.rows().to_vec(),
-            shipped: RiskSizes::shipped().rows().to_vec(),
-            declared,
-        }
-    }
-
-    /// [`Engine::save_risk_sizes`], the security settings held by the caller.
-    pub(super) async fn save_risk_sizes_held(
-        &self,
-        rows: Vec<SizeRow>,
-    ) -> Result<RiskSizesView, EngineError> {
-        if rows.len() > MAX_SIZE_ROWS {
-            return Err(EngineError::Invalid(format!(
-                "the Risk sizes table has at most {MAX_SIZE_ROWS} rows"
-            )));
-        }
-        let mut table = RiskSizes::empty();
-        for row in rows {
-            if row.item.kind() == Kind::PluginGrant {
-                return Err(EngineError::Invalid(format!(
-                    "{} has no row of its own: a grant takes the size of what it wraps",
-                    row.item
-                )));
-            }
-            if table.rows().iter().any(|r| r.item == row.item) {
-                return Err(EngineError::Invalid(format!(
-                    "{} is in the table twice",
-                    row.item
-                )));
-            }
-            table.set(row.item, row.size);
-        }
-        self.levels.save_risk_sizes(Some(&table)).await?;
-        Ok(self.risk_sizes_view().await)
-    }
-
-    /// [`Engine::reset_risk_sizes`], the security settings held by the caller.
-    pub(super) async fn reset_risk_sizes_held(&self) -> Result<RiskSizesView, EngineError> {
-        self.levels.save_risk_sizes(None).await?;
-        Ok(self.risk_sizes_view().await)
-    }
-
-    /// `Ok` when `mode` names a level the person has: one of Papote's four or one of their own.
+    /// `Ok` when `mode` names a level of `scope`: one of Papote's four or one of the person's
+    /// own kept there.
     ///
     /// # Errors
-    /// [`EngineError::NotFound`] when it names none.
-    pub async fn ensure_level(&self, mode: &ApprovalMode) -> Result<(), EngineError> {
+    /// [`EngineError::NotFound`] when it names none, or `scope` is a workspace that is none.
+    pub async fn ensure_level(
+        &self,
+        scope: &LevelScope,
+        mode: &ApprovalMode,
+    ) -> Result<(), EngineError> {
+        self.check_scope(scope).await?;
         if Preset::from_id(mode.as_str()).is_some() {
             return Ok(());
         }
-        let stored = self.levels.levels().await?;
+        let stored = self.levels.levels(scope).await?;
         if stored.iter().any(|l| l.id == mode.as_str()) {
             return Ok(());
         }
         Err(EngineError::not_found(
             NotFoundReason::UnknownLevel,
-            format!("approval level {mode}"),
+            format!("approval level {mode} in {scope}"),
         ))
     }
 }
 
-/// The most rows a level, or a workspace's change of one, may have.
+/// The most rows a level may have, and the most items an Always deny list may have.
 pub const MAX_RULES: usize = 200;
-
-/// The most rows the Risk sizes table may have.
-pub const MAX_SIZE_ROWS: usize = 500;
-
-/// The Risk sizes table as Settings › Agents › Risk sizes shows it.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct RiskSizesView {
-    /// The person's rows (Papote's, as edited), in order.
-    pub rows: Vec<SizeRow>,
-    /// Papote's own rows, so the shell shows which were changed and offers **Reset**.
-    pub shipped: Vec<SizeRow>,
-    /// The sizes the plugins declare for their own tools, read only.
-    pub declared: Vec<DeclaredSize>,
-}
-
-/// A size a plugin's manifest declares for one of its tools.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct DeclaredSize {
-    /// The plugin's id.
-    pub plugin: String,
-    /// The bare tool name.
-    pub tool: String,
-    /// The size its manifest declares.
-    pub size: Size,
-}
 
 /// A level as Settings and the agent chip show it: the level itself, whether it is one of
 /// Papote's four (edited and reset, never deleted), and the locked rows that come before its
@@ -352,7 +300,7 @@ pub struct DeclaredSize {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LevelEntry {
-    /// The level, as saved (or, in a [`LevelView`], with a workspace's changes).
+    /// The level, as its workspace (or the template) keeps it.
     #[serde(flatten)]
     pub level: ApprovalLevel,
     /// One of Papote's four levels.
@@ -371,14 +319,15 @@ impl From<ApprovalLevel> for LevelEntry {
     }
 }
 
-/// A level as a workspace sees it, with the rules that can never match.
+/// A level of a workspace (or of the template), with the rules that can never match.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LevelView {
-    /// The level, a workspace's changes applied.
+    /// The level.
     pub level: LevelEntry,
-    /// Rules a rule above covers, for the editor's "Never used" warning.
+    /// Rules a row above covers (a locked row, an Always deny item, a rule), for the editor's
+    /// "Never used" warning.
     pub never_used: Vec<NeverUsed>,
 }
 

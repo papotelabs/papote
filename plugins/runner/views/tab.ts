@@ -236,6 +236,12 @@ const actions: DetailActions = {
     render();
   },
   find: (query) => pane.find(query),
+  openRun: (id) => {
+    scriptView = "history";
+    pane.openRun(id);
+    if (selected !== null) navigate({ query: { script: selected, run: id } });
+    render();
+  },
 };
 
 /** Under the head: the run's log, or what Run or History holds instead. */

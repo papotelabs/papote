@@ -23,12 +23,12 @@ use std::future::poll_fn;
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 
-type Answers = Arc<Mutex<Vec<ConfirmAskAnswer>>>;
+pub(super) type Answers = Arc<Mutex<Vec<ConfirmAskAnswer>>>;
 
 /// [`with_folder`], whose filler `wt` also offers `finish`: it asks the person with the
 /// choices `merge` and `keep`, then returns a result that is an error when `fails`. The agent
 /// calls it on the next turn, then says "Ended.".
-fn finishing(fails: bool) -> (World, Answers) {
+pub(super) fn finishing(fails: bool) -> (World, Answers) {
     finishing_asking(fails, json!({}))
 }
 
@@ -92,7 +92,7 @@ async fn until<T>(w: &World, found: impl Fn(&World) -> Option<T>) -> T {
     .await
 }
 
-fn pending_plugin_card(w: &World) -> Option<Card> {
+pub(super) fn pending_plugin_card(w: &World) -> Option<Card> {
     w.cards().into_iter().find(|c| {
         c.status == Some(CardStatus::Pending)
             && matches!(&c.body, CardBody::Confirmation(d) if d.source == ConfirmSource::Plugin)
@@ -101,7 +101,10 @@ fn pending_plugin_card(w: &World) -> Option<Card> {
 
 /// Runs a turn; once the plugin's card shows, runs `act` with its id while the turn waits on
 /// it (the conversation's state then seen too), then lets the turn end.
-fn while_card_waits<T>(w: &World, act: impl FnOnce(&CardId) -> T) -> (RunId, T, ConversationState) {
+pub(super) fn while_card_waits<T>(
+    w: &World,
+    act: impl FnOnce(&CardId) -> T,
+) -> (RunId, T, ConversationState) {
     let run = block_on(w.engine.send(&w.conv, "Finish it.")).unwrap();
     let acting = async {
         let card = until(w, pending_plugin_card).await;
@@ -118,7 +121,7 @@ fn end_with(w: &World, card: &CardId, action: &str, options: Value) -> Result<()
         w.engine
             .end_through_card(&w.conv, action, Some(&options), card),
     )
-    .map(|conv| assert_ne!(conv.state, ConversationState::Ended, "not yet"))
+    .map(|(conv, _)| assert_ne!(conv.state, ConversationState::Ended, "not yet"))
 }
 
 #[test]

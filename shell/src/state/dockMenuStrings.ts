@@ -20,6 +20,8 @@ const EN = {
   "state.reopen": "Reopen",
   "state.ended": "End conversation",
   "item.fullView": "Open in full view",
+  "item.worktreeShow": "Show its worktree in the tabs",
+  "item.worktreeMain": "Show the main checkout in the tabs",
   "item.move": "Move to a workspace…",
   "item.rename": "Rename…",
   "item.tags": "Edit tags…",

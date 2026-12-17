@@ -12,6 +12,7 @@ pub(crate) fn options() -> ChoiceOptions {
         label: label.into(),
         takes_effort: true,
         takes_images: false,
+        default_effort: None,
     };
     let provider = |id: &str, label: &str, models: Vec<ModelOption>| ProviderOption {
         id: id.into(),

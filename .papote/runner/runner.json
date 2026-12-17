@@ -74,7 +74,7 @@
     },
     {
       "name": "tools-test",
-      "command": "node --test tools/release-plugins/build.test.mjs tools/release-plugins/bundle.test.mjs tools/release/build.test.mjs tools/release/release.test.mjs tools/release/metadata.test.mjs tools/release/pages.test.mjs tools/release/verify.test.mjs"
+      "command": "node --test tools/release-plugins/build.test.mjs tools/release-plugins/bundle.test.mjs tools/release/build.test.mjs tools/release/release.test.mjs tools/release/metadata.test.mjs tools/release/pages.test.mjs tools/release/verify.test.mjs tools/dev/worktree-preview.test.mjs"
     },
     {
       "name": "plugins-export-dev",
@@ -87,6 +87,11 @@
       "env": {
         "CARGO_TARGET_DIR": "../target/agent"
       }
+    },
+    {
+      "name": "worktree-preview",
+      "command": "node tools/dev/worktree-preview.mjs",
+      "worktree": true
     },
     {
       "name": "rebuild-restart-all",

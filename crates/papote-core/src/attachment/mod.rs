@@ -1,4 +1,5 @@
-//! Images attached to a person's message (wiki: Conversations and agents › Images in messages).
+//! Images and files attached to a person's message (wiki: Conversations and agents › Images in
+//! messages).
 //!
 //! An image is uploaded alone (`attachment.add`) and kept apart from the messages, its bytes
 //! in the store's `attachments` table: the engine rereads every message at every step and a
@@ -8,7 +9,14 @@
 //! once older than [`UNSENT_KEPT_MS`]. The send ties it to its message in the same commit as
 //! the message ([`crate::store::ChangeSet::attachments`]); from then on it stays as long as
 //! its conversation.
+//!
+//! A file of any other type ([`file`]) is uploaded in parts (`attachment.addFile`, then
+//! `attachment.addFilePart`) and follows the same life (unsent, tied by the send, removed or
+//! dropped while unsent), but the store keeps only its record: its bytes wait in Papote's data
+//! folder ([`file::FileStaging`]) until they are placed in the conversation's working folder,
+//! and the model is told the path ([`crate::message::Block::File`]), never given the bytes.
 
+pub mod file;
 mod sniff;
 
 #[cfg(any(test, feature = "fakes"))]
@@ -16,6 +24,7 @@ pub mod fixtures;
 #[cfg(test)]
 mod tests;
 
+pub use file::{FileAttachment, FileAttachmentInfo};
 pub use sniff::{ImageFacts, sniff};
 
 use crate::ids::{AttachmentId, ConversationId, MessageId};
@@ -239,22 +248,36 @@ pub struct AttachmentTie {
 
 /// Where attachments are kept: SQLite in `papote-store-sqlite`, in memory in the fakes. Part
 /// of [`crate::store::Store`], whose commit ties them and whose purge of a conversation
-/// removes them.
+/// removes them. Images and files share one id space, the ties, the removal and the purge;
+/// an image reader never answers a file, nor a file reader an image.
 #[async_trait]
 pub trait AttachmentStore: Send + Sync {
-    /// Saves a new, unsent attachment with its bytes.
+    /// Saves a new, unsent image with its bytes.
     async fn add_attachment(
         &self,
         attachment: Attachment,
         bytes: Vec<u8>,
     ) -> Result<(), StoreError>;
-    /// An attachment by id, without its bytes.
+    /// An image by id, without its bytes; `None` for a file.
     async fn attachment(&self, id: &AttachmentId) -> Result<Option<Attachment>, StoreError>;
-    /// An attachment's bytes.
+    /// An image's bytes; `None` for a file.
     async fn attachment_bytes(&self, id: &AttachmentId) -> Result<Option<Vec<u8>>, StoreError>;
-    /// Removes an attachment if it is unsent. Returns whether one was removed: `false` for an
-    /// unknown id or one already sent, which stays.
+    /// Saves the record of a new, unsent file; its bytes are never kept here.
+    async fn add_file_attachment(&self, attachment: FileAttachment) -> Result<(), StoreError>;
+    /// A file's record by id; `None` for an image.
+    async fn file_attachment(
+        &self,
+        id: &AttachmentId,
+    ) -> Result<Option<FileAttachment>, StoreError>;
+    /// Every file of a conversation, sent or not: the names a new one must not take.
+    async fn file_attachments(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Vec<FileAttachment>, StoreError>;
+    /// Removes an attachment, image or file, if it is unsent. Returns whether one was
+    /// removed: `false` for an unknown id or one already sent, which stays.
     async fn remove_unsent_attachment(&self, id: &AttachmentId) -> Result<bool, StoreError>;
-    /// Removes every unsent attachment uploaded before `before`. Returns how many.
+    /// Removes every unsent attachment, image or file, uploaded before `before`. Returns how
+    /// many.
     async fn purge_unsent_attachments(&self, before: Timestamp) -> Result<usize, StoreError>;
 }

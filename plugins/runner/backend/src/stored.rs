@@ -216,10 +216,11 @@ fn parse(bytes: &[u8]) -> Vec<Value> {
         .collect()
 }
 
-/// The end record of a run whose final record is `run`.
+/// The end record of a run whose final record is `run`: its `state`, and its `exitCode`,
+/// `endedAt` and `stoppedBy` (Papote stopped it: `worktree-end`) when it has them.
 pub fn end_record(cursor: u64, run: &Value) -> Value {
     let mut end = json!({ "state": run["state"] });
-    for key in ["exitCode", "endedAt"] {
+    for key in ["exitCode", "endedAt", "stoppedBy"] {
         if !run[key].is_null() {
             end[key] = run[key].clone();
         }

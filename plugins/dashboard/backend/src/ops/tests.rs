@@ -72,6 +72,36 @@ fn the_order_must_name_every_dashboard_once() {
 }
 
 #[test]
+fn a_panel_moves_to_another_dashboard_whole_and_once() {
+    let mut b = book();
+    let p = transfer_panel(&mut b, "p_todo", "d_two", &Limits::default()).unwrap();
+    assert_eq!((p.id.as_str(), p.column, p.row, p.width), ("p_todo", 1, 1, 1));
+    assert_eq!(b.dashboards[0].panels.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["p_runs"]);
+    assert_eq!(
+        b.dashboards[1].panels[0].config["items"].as_array().unwrap().len(),
+        2,
+        "its todo list goes with it"
+    );
+    // Next to what is there already, on the first slot it fits.
+    let p = transfer_panel(&mut b, "p_runs", "d_two", &Limits::default()).unwrap();
+    assert_eq!((p.column, p.row), (2, 1));
+    assert!(b.dashboards[0].panels.is_empty());
+    assert!(transfer_panel(&mut b, "p_runs", "d_two", &Limits::default()).unwrap_err().contains("already"));
+    assert!(
+        transfer_panel(&mut b, "p_runs", "d_none", &Limits::default())
+            .unwrap_err()
+            .contains("No dashboard")
+    );
+    assert!(transfer_panel(&mut b, "p_none", "d_one", &Limits::default()).unwrap_err().contains("No panel"));
+    let full = Limits {
+        max_panels: 0,
+        ..Limits::default()
+    };
+    assert!(transfer_panel(&mut b, "p_runs", "d_one", &full).unwrap_err().contains("the most"));
+    assert_eq!(b.dashboards[1].panels.len(), 2, "a refused move changes nothing");
+}
+
+#[test]
 fn adding_a_panel_puts_it_on_the_first_slot_it_fits() {
     let mut b = book();
     let new = NewPanel {

@@ -13,6 +13,8 @@ export type WorkingFolderEntry = {
 handler: string, 
 /**
  * The ways a conversation with this plugin's folder may end (at most 5, ids unique), in
- * the menu's order. Static, so the menu needs no call; empty: the plain **End**.
+ * the menu's order. Static, so the menu draws them at once; an action with a `safeTitle`
+ * is then shown with it once `<handler>.endPlan` answers `loses: false`. Empty: the plain
+ * **End**.
  */
 end?: Array<EndAction>, };

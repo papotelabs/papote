@@ -83,7 +83,7 @@ const EN = {
   "effort.aria": "Default effort for {agent} in {workspace}",
   "approval": "Approval",
   "approval.aria": "Default approval for new {agent} conversations in {workspace}",
-  "approval.notSet": "Not set (the workspace's default)",
+  "approval.notSet": "Not set ({level})",
   "approval.title": "When a new conversation asks before running a command; each conversation can change it in the agent chip",
   "model.noProvider": "Choose a provider first",
   "model.notSet": "Not set: the provider's default model",
@@ -98,7 +98,7 @@ const EN = {
   "general.model.aria": "General default model in {workspace}",
   "general.effort.aria": "General default effort in {workspace}",
   "general.approval.aria": "General default approval for new conversations in {workspace}",
-  "general.approval.notSet": "Not set (Important only)",
+  "general.approval.notSet": "Not set ({level})",
   "general.reset.aria": "Reset the general default in {workspace}",
   "general.unavailable": "This default names a provider or model that is no longer available, so new conversations skip it (its approval mode still applies)",
 } as const;
