@@ -1,6 +1,6 @@
 //! The order that picks the default provider: a force › the saved default, if available now ›
-//! `ANTHROPIC_API_KEY` › a usable `claude` › the demo. Made at the sidecar's start, after
-//! each Detect and after each change of the saved default.
+//! `ANTHROPIC_API_KEY` › a usable `claude` › a usable `codex` › the demo. Made at the sidecar's
+//! start, after each Detect and after each change of the saved default.
 
 use super::{Detection, Force, ForcedBy};
 use crate::provider_pick::Picked;
@@ -15,7 +15,7 @@ pub struct Decision {
     pub default: Picked,
     /// Why, in the words of the log line; no secret in it.
     pub reason: String,
-    /// The providers to offer, the default first, then Anthropic, Claude Code, the demo.
+    /// The providers to offer, the default first, then Anthropic, Claude Code, Codex, the demo.
     pub offered: Vec<Picked>,
 }
 
@@ -25,6 +25,7 @@ pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool)
     match provider {
         Picked::Anthropic => detection.anthropic_key,
         Picked::ClaudeCode => detection.claude.usable(),
+        Picked::Codex => detection.codex.usable(),
         Picked::Demo => debug_demo,
     }
 }
@@ -50,17 +51,20 @@ pub fn decide(
         (Picked::Anthropic, "ANTHROPIC_API_KEY is set".to_owned())
     } else if detection.claude.usable() {
         (Picked::ClaudeCode, detection.claude.line())
+    } else if detection.codex.usable() {
+        (Picked::Codex, detection.codex.line())
     } else {
         (
             Picked::Demo,
             format!(
-                "no ANTHROPIC_API_KEY and no usable claude ({})",
-                detection.claude.line()
+                "no ANTHROPIC_API_KEY, no usable claude ({}) and no usable codex ({})",
+                detection.claude.line(),
+                detection.codex.line()
             ),
         )
     };
     let mut offered = vec![default];
-    for other in [Picked::Anthropic, Picked::ClaudeCode, Picked::Demo] {
+    for other in Picked::ALL {
         if other != default && can_be_default(other, detection, debug_demo) {
             offered.push(other);
         }

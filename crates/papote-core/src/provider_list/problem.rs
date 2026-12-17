@@ -6,19 +6,19 @@ use std::fmt;
 use ts_rs::TS;
 
 /// Why a row is not configured: `ProviderStatus.problem`. Kebab-case on the wire.
-/// Only for Anthropic and Claude Code: the demo and the unsupported rows never have one.
+/// Only for Anthropic, Claude Code and Codex: the demo and the unsupported rows never have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
 pub enum ProviderProblem {
-    /// No `claude` was found.
+    /// No `claude` (or `codex`) was found.
     NotFound,
     /// `claude` is older than the oldest version Papote accepts.
     TooOld,
-    /// `claude auth status` does not say it is signed in.
+    /// `claude auth status` (or `codex login status`) does not say it is signed in.
     NotSignedIn,
-    /// `claude --version` or `claude auth status` could not be started, failed, timed out,
-    /// or printed no version.
+    /// `claude --version` or `claude auth status` (or `codex --version` or `codex login
+    /// status`) could not be started, failed, timed out, or printed no version.
     CheckFailed,
     /// `ANTHROPIC_API_KEY` is not set, or blank.
     NoKey,

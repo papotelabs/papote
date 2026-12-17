@@ -18,7 +18,16 @@ fn nothing() -> Detection {
         anthropic_key: false,
         openai_key: false,
         ollama: None,
-        codex: None,
+        codex: CodexCheck::default(),
+    }
+}
+
+fn codex_ok() -> CodexCheck {
+    CodexCheck {
+        path: Some(PathBuf::from("C:\\x\\codex.exe")),
+        version: Some("0.98.0".into()),
+        sign_in: Some("ChatGPT".into()),
+        failure: None,
     }
 }
 
@@ -136,13 +145,49 @@ fn then_the_key_then_claude_then_the_demo() {
     assert_eq!(d.default, Picked::Demo);
     assert_eq!(
         d.reason,
-        "no ANTHROPIC_API_KEY and no usable claude (not found)"
+        "no ANTHROPIC_API_KEY, no usable claude (not found) and no usable codex (not found)"
     );
     assert_eq!(
         decide(None, None, &with_claude(), true).offered,
         vec![Picked::ClaudeCode, Picked::Demo],
         "a debug build offers the demo too"
     );
+}
+
+#[test]
+fn a_usable_codex_comes_after_claude_and_before_the_demo() {
+    let codex = Detection {
+        codex: codex_ok(),
+        ..nothing()
+    };
+    let d = decide(None, None, &codex, false);
+    assert_eq!(d.default, Picked::Codex);
+    assert_eq!(
+        d.reason,
+        "codex 0.98.0 at C:\\x\\codex.exe, signed in (ChatGPT)"
+    );
+    assert_eq!(d.offered, vec![Picked::Codex]);
+    let both = Detection {
+        codex: codex_ok(),
+        ..with_claude()
+    };
+    let d = decide(None, None, &both, false);
+    assert_eq!(d.default, Picked::ClaudeCode);
+    assert_eq!(d.offered, vec![Picked::ClaudeCode, Picked::Codex]);
+    assert_eq!(
+        decide(None, Some(Picked::Codex), &both, false).default,
+        Picked::Codex,
+        "the saved default wins when usable"
+    );
+    let signed_out = Detection {
+        codex: CodexCheck {
+            sign_in: None,
+            ..codex_ok()
+        },
+        ..nothing()
+    };
+    assert!(!can_be_default(Picked::Codex, &signed_out, false));
+    assert_eq!(decide(None, None, &signed_out, false).default, Picked::Demo);
 }
 
 #[test]
@@ -181,7 +226,10 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let found = Detection {
         openai_key: true,
         ollama: Some(vec!["llama3.3:70b".into()]),
-        codex: Some(PathBuf::from("C:\\x\\codex.exe")),
+        codex: CodexCheck {
+            sign_in: None,
+            ..codex_ok()
+        },
         ..with_claude()
     };
     let decision = decide(None, None, &found, false);
@@ -196,7 +244,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["claude-code", "anthropic", "openai", "ollama", "codex"]
+        ["claude-code", "anthropic", "codex", "openai", "ollama"]
     );
     let states: Vec<_> = listed.providers.iter().map(|p| p.state).collect();
     assert_eq!(
@@ -204,7 +252,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
         [
             ProviderState::Available,
             ProviderState::NotConfigured,
-            ProviderState::NotSupportedYet,
+            ProviderState::NotConfigured,
             ProviderState::NotSupportedYet,
             ProviderState::NotSupportedYet,
         ]
@@ -222,16 +270,22 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     assert_eq!(anthropic.detail, "ANTHROPIC_API_KEY is not set");
     assert!(anthropic.models.is_empty() && !anthropic.is_default);
     assert_eq!(anthropic.default_reason, None);
+    let codex = &listed.providers[2];
     assert_eq!(
-        listed.providers[2].detail,
+        codex.detail,
+        "codex 0.98.0 at C:\\x\\codex.exe: not signed in"
+    );
+    assert_eq!(
+        (codex.label.as_str(), codex.kind),
+        ("Codex CLI", ProviderKind::OutsideAgent)
+    );
+    assert_eq!(codex.problem, Some(ProviderProblem::NotSignedIn));
+    assert_eq!(
+        listed.providers[3].detail,
         "OPENAI_API_KEY is set (not checked)"
     );
-    assert_eq!(listed.providers[3].detected_models, ["llama3.3:70b"]);
-    assert_eq!(listed.providers[3].detail, "127.0.0.1:11434 answered");
-    assert_eq!(
-        listed.providers[4].detail,
-        "codex at C:\\x\\codex.exe (not run)"
-    );
+    assert_eq!(listed.providers[4].detected_models, ["llama3.3:70b"]);
+    assert_eq!(listed.providers[4].detail, "127.0.0.1:11434 answered");
     assert_eq!(listed.detected_at, Some(Timestamp(7)));
     assert_eq!(listed.saved_default.as_deref(), Some("anthropic"));
     assert_eq!(listed.forced_by, None);
@@ -246,9 +300,10 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["demo", "anthropic", "claude-code"],
+        ["demo", "anthropic", "claude-code", "codex"],
         "the demo is listed when offered"
     );
+    assert_eq!(listed.providers[3].problem, Some(ProviderProblem::NotFound));
     assert_eq!(listed.providers[2].detail, "not found");
     assert_eq!(listed.forced_by, Some(ForcedBy::ProviderFlag));
 }
@@ -298,7 +353,10 @@ fn with_claude_check(claude: ClaudeCheck) -> Detection {
 
 #[test]
 fn an_available_row_has_no_problem() {
-    let d = with_key_and_claude();
+    let d = Detection {
+        codex: codex_ok(),
+        ..with_key_and_claude()
+    };
     let listed = view_of(&d, &decide(None, None, &d, true), None);
     assert!(listed.providers.iter().all(|p| p.problem.is_none()));
     assert_eq!(listed.providers.last().map(|p| p.id.as_str()), Some("demo"));
@@ -370,7 +428,6 @@ fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     let d = Detection {
         openai_key: true,
         ollama: Some(Vec::new()),
-        codex: Some(PathBuf::from("C:\\x\\codex.exe")),
         ..nothing()
     };
     let listed = view_of(&d, &decide(None, None, &d, false), None);

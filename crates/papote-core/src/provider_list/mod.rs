@@ -3,10 +3,12 @@
 //! models). Pure: the server runs the checks and keeps the saved default; this orders the
 //! answers and words them. No key is ever held here: only whether one is set.
 
+mod codex;
 mod decide;
 mod problem;
 mod view;
 
+pub use codex::CodexCheck;
 pub use decide::{Decision, SAVED_REASON, can_be_default, decide};
 pub use problem::{ClaudeProblem, ProviderProblem};
 pub use view::{Listing, view};
@@ -102,8 +104,8 @@ pub struct Detection {
     pub openai_key: bool,
     /// The model names Ollama reported at `127.0.0.1:11434`; `None` when nothing answered.
     pub ollama: Option<Vec<String>>,
-    /// The `codex` found (not run); no adapter yet.
-    pub codex: Option<PathBuf>,
+    /// The check of `codex`.
+    pub codex: CodexCheck,
 }
 
 /// What forces the default provider, so the page can say why it cannot choose.

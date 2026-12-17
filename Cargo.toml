@@ -17,6 +17,7 @@ papote-process = { path = "crates/papote-process" }
 papote-plugin-host = { path = "crates/papote-plugin-host" }
 papote-proxy = { path = "crates/papote-proxy" }
 papote-provider-claude-code = { path = "crates/papote-provider-claude-code" }
+papote-provider-codex = { path = "crates/papote-provider-codex" }
 papote-secret-store = { path = "crates/papote-secret-store" }
 papote-artifacts = { path = "crates/papote-artifacts" }
 papote-browser = { path = "crates/papote-browser" }
