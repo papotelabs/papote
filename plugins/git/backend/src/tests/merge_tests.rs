@@ -66,6 +66,21 @@ fn a_squash_takes_the_uncommitted_files_into_its_one_commit() {
 }
 
 #[test]
+fn a_file_listed_but_unchanged_to_git_add_does_not_stop_the_end() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, ".gitattributes", "* text=auto eol=lf\n", "Normalise endings");
+    commit(&folder, "x.txt", "x\n", "Add x");
+    // Rewritten with CRLF endings: listed, yet git add stages nothing.
+    write(&folder, "x.txt", "x\r\n");
+    ended(&end(&mut p, "merge", json!({ "message": "Add x" })));
+    assert_eq!(std::fs::read_to_string(ws.join("x.txt")).unwrap().replace("\r\n", "\n"), "x\n");
+    assert!(!folder.exists());
+}
+
+#[test]
 fn a_clean_squash_keeps_the_persons_unrelated_changes_in_the_main_checkout() {
     let lab = lab();
     let ws = lab.ws();

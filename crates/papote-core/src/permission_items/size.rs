@@ -136,18 +136,13 @@ const CORE_TOOL_SIZES: [(&str, Size); 15] = [
 ];
 
 /// The settings whose change is large whatever the table says: the security settings an agent
-/// changes with `papote.set_security_settings` (the approval levels, this table, Papote's own
-/// permissions, the secrets), each the target of a `settings.change` act. No row makes one
-/// smaller, so a level's rule on large acts always reaches them, and an agent cannot shrink
-/// the size of the act that changes the sizes. `approvalLevels` is also the act of moving a
-/// conversation, an agent's default or the workspace's general default to another level
+/// changes with `papote.set_security_settings` (the approval levels with Always deny, this
+/// table, the secrets), each the target of a `settings.change` act. No row makes one smaller,
+/// so a level's rule on large acts always reaches them, and an agent cannot shrink the size of
+/// the act that changes the sizes. `approvalLevels` is also the act of moving a conversation,
+/// an agent's default or the workspace's general default to another level
 /// ([`crate::level_change::LEVEL_ACT`]).
-pub const ALWAYS_LARGE_SETTINGS: [&str; 4] = [
-    "approvalLevels",
-    "riskSizes",
-    "papotePermissions",
-    "secrets",
-];
+pub const ALWAYS_LARGE_SETTINGS: [&str; 3] = ["approvalLevels", "riskSizes", "secrets"];
 
 impl RiskSizes {
     /// The table Papote ships, read for this build's OS.

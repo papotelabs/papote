@@ -5,6 +5,8 @@
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
 import type { EndAction } from "@bindings/EndAction";
+import type { WorkingFolder } from "@bindings/WorkingFolder";
+import { checkWorktree } from "./pluginAddress";
 import { renameWhy } from "./conversationRename";
 import { tagsWhy } from "./conversationTags";
 import { learnWhy } from "./learnOffers";
@@ -14,6 +16,28 @@ import { sharedFolderEndDetail } from "./sharedFolder";
 export interface MenuPlace {
   frame: string | null;
   full: boolean;
+  /** The worktree the tabs show now (the address's `?wt`); null or absent: the main checkout. */
+  worktree?: string | null;
+}
+
+/**
+ * The worktree slug of a working folder: the whole workspace-relative path must be
+ * `.papote/work/<slug>` (either slash; Files resolves `?wt` from the workspace root), the slug
+ * checked as `?wt` is. Null for any other folder.
+ */
+export function worktreeSlugOf(folder: Pick<WorkingFolder, "path"> | undefined): string | null {
+  if (folder === undefined) return null;
+  const parts = folder.path.split(/[\\/]+/).filter((p) => p !== "" && p !== ".");
+  const [first, second, slug] = parts;
+  if (parts.length !== 3 || first !== ".papote" || second !== "work" || slug === undefined) return null;
+  return checkWorktree(slug) ?? null;
+}
+
+/** "Show its worktree in the tabs", or "Show the main checkout" when the tabs already show it. */
+export interface WorktreeOffer {
+  slug: string;
+  /** The tabs already show this worktree: the item goes back to the main checkout. */
+  shown: boolean;
 }
 
 /** A state the person sets from a menu, by the item's name. */
@@ -35,6 +59,8 @@ export interface StateOffer {
 export interface ConversationOffers {
   /** "Open in full view": on Home, outside the full view. */
   fullView: boolean;
+  /** Points the tabs at its worktree (or back): only a conversation of a workspace with a worktree; null otherwise. */
+  worktree: WorktreeOffer | null;
   /** "Move to a workspace…": only a conversation outside any workspace moves. */
   move: boolean;
   /** Mark done, Reopen, End conversation: those allowed from its state, in the menu's order. */
@@ -114,6 +140,7 @@ export function conversationOffers(
   const states = stateOffers(conversation.state).map((s) => (kept !== null && s.action === "ended" && s.why === null ? { ...s, detail: kept } : s));
   return {
     fullView: place.frame === null && !place.full,
+    worktree: worktreeOffer(conversation, place),
     move: conversation.workspace === null,
     states: replaced ? states.filter((s) => s.action !== "ended") : states,
     ends: replaced ? [...ends] : [],
@@ -124,6 +151,13 @@ export function conversationOffers(
     compactWhy: compactWhy(conversation.state, conversation.messageCount),
     learnWhy: learnWhy(conversation),
   };
+}
+
+/** The worktree item of a conversation: none outside a workspace or without a worktree folder. */
+function worktreeOffer(conversation: Pick<Conversation, "workspace"> & Partial<Pick<Conversation, "workingFolder">>, place: MenuPlace): WorktreeOffer | null {
+  const slug = conversation.workspace === null ? null : worktreeSlugOf(conversation.workingFolder);
+  // Shown only on the conversation's own workspace: elsewhere the tabs are another workspace's.
+  return slug === null ? null : { slug, shown: place.frame === conversation.workspace && place.worktree === slug };
 }
 
 /** Whether a conversation outside any workspace can be moved now: on the person's turn, or done. */

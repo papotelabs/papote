@@ -118,6 +118,17 @@ fn leniency(state: State) -> u8 {
 impl LevelMove {
     /// The move from `before` to `after`, the acts sized by `sizes`.
     pub fn of(before: &ApprovalLevel, after: &ApprovalLevel, sizes: &RiskSizes) -> Self {
+        Self::with_always_deny(before, after, &[], sizes)
+    }
+
+    /// [`LevelMove::of`] in a workspace whose Always deny list is `always_deny`: it refuses
+    /// the same acts before and after, whatever either level says.
+    pub fn with_always_deny(
+        before: &ApprovalLevel,
+        after: &ApprovalLevel,
+        always_deny: &[Item],
+        sizes: &RiskSizes,
+    ) -> Self {
         let mut out = Self {
             before: Named::of(before),
             after: Named::of(after),
@@ -135,8 +146,8 @@ impl LevelMove {
                 continue;
             };
             let size = size.unwrap_or_else(|| sizes.size_of(&item));
-            let was = before.decide_item(&item, size).state;
-            let now = after.decide_item(&item, size).state;
+            let was = before.decide_item(&item, always_deny, size).state;
+            let now = after.decide_item(&item, always_deny, size).state;
             let words = words.to_owned();
             if now == State::Ask {
                 out.level_asks.push(words.clone());

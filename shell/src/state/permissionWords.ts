@@ -13,11 +13,5 @@ export function originWords(origin: GrantOrigin | undefined, levelName: (id: str
   return pw(origin.conversation === undefined ? "origin.level" : "origin.levelInConversation", { level });
 }
 
-/** Papote's own items have no origin to tell: they are the person's, or a card's. */
-export const PAPOTE_ORIGIN = pw("origin.papote");
-
 /** The line under the two lists of a plugin: what happens to anything they do not cover. */
 export const ANYTHING_ELSE = pw("lists.anythingElse");
-
-/** The line under the lists of Papote's own permissions. */
-export const PAPOTE_ANYTHING_ELSE = pw("lists.papoteAnythingElse");

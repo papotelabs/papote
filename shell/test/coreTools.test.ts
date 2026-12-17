@@ -1,6 +1,6 @@
 // The shell's side of the core's tools and the command tool: the confirmation and notification
 // outcomes and words, a command result's first line and paging, the approval mode on the chip,
-// the core grant's entries, and the core's own refusals named Papote.
+// and the core's own refusals named Papote.
 
 import type { Block } from "@bindings/Block";
 import { describe, expect, it } from "vitest";
@@ -10,7 +10,6 @@ import { cardAnswerErrorText, confirmOutcomeOf, notifyPressed, notifyTarget, why
 import {
   OUTPUT_PAGE_LINES, commandLine, compactionOf, exitOf, neighbours, pageWords, resultsByCall,
 } from "../src/state/command";
-import { COMMANDS_UNAVAILABLE, grantErrorText, networkEntry, programEntry, unavailable } from "../src/state/coreGrant";
 import { APPROVAL, APPROVAL_MODES, DEFAULT_APPROVAL, chipApproval, type Pame } from "../src/state/pame";
 import { isCoreRefusal, ownerName } from "../src/state/refused";
 import { STATE_LABEL } from "../src/state/format";
@@ -132,36 +131,6 @@ describe("approval mode", () => {
   it("offers four modes, each with its line", () => {
     expect(APPROVAL_MODES).toEqual(["ask-every", "ask-large", "important-only", "never"]);
     for (const m of APPROVAL_MODES) expect(APPROVAL[m]?.line ?? "").not.toBe("");
-  });
-});
-
-describe("core grant entries", () => {
-  it("takes a bare program name, never a path or a command line", () => {
-    expect(programEntry(" cargo ", [])).toEqual({ ok: true, value: "cargo" });
-    expect(programEntry("", []).ok).toBe(false);
-    expect(programEntry("/usr/bin/cargo", []).ok).toBe(false);
-    expect(programEntry("C:\\tools\\rg.exe", []).ok).toBe(false);
-    expect(programEntry("cargo test", []).ok).toBe(false);
-    expect(programEntry("cargo", ["cargo"]).ok).toBe(false);
-  });
-
-  it("takes the network entries a grant holds", () => {
-    expect(networkEntry("https://crates.io", [])).toEqual({ ok: true, value: "https://crates.io" });
-    expect(networkEntry("https://crates.io/", [])).toEqual({ ok: true, value: "https://crates.io" });
-    expect(networkEntry("http://localhost:8080", []).ok).toBe(true);
-    expect(networkEntry("tcp://db.local:5432", []).ok).toBe(true);
-    expect(networkEntry("tcp://db.local", []).ok).toBe(false);
-    expect(networkEntry("crates.io", []).ok).toBe(false);
-    expect(networkEntry("https://crates.io/api", []).ok).toBe(false);
-    expect(networkEntry("https://crates.io", ["https://crates.io"]).ok).toBe(false);
-  });
-
-  it("says commands are not available on -32002, and the server's words on -32602", () => {
-    expect(unavailable(failure(codes.conflict))).toBe(true);
-    expect(unavailable(failure(codes.notFound))).toBe(false);
-    expect(grantErrorText(failure(codes.conflict), usual)).toBe(COMMANDS_UNAVAILABLE);
-    expect(grantErrorText(failure(codes.invalidParams, "bad host"), usual)).toBe("Papote refused it: bad host");
-    expect(grantErrorText(failure(codes.internal), usual)).toBe("usual: server words");
   });
 });
 

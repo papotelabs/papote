@@ -8,6 +8,7 @@ use super::drive::Run;
 use super::settings_reconfirm::details_lines;
 use super::tools::ToolStep;
 use super::{Engine, EngineError};
+use crate::approval_levels::LevelScope;
 use crate::card::Card;
 use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::conversation_level_tool::{self as tool, LEVEL_ACT};
@@ -99,15 +100,26 @@ impl Engine {
     ) -> LevelMove {
         let before = self.level_for(ws, from).await;
         let after = self.level_for(ws, to).await;
-        LevelMove::of(&before, &after, &self.risk_sizes().await)
+        LevelMove::with_always_deny(
+            &before.level,
+            &after.level,
+            &before.always_deny,
+            &self.risk_sizes().await,
+        )
     }
 
-    /// `Ok` when `level` names a level; else the call's error, with the valid ids.
-    pub(super) async fn known_level(&self, level: &ApprovalMode) -> Result<(), String> {
-        match self.ensure_level(level).await {
+    /// `Ok` when `level` names a level of `ws` (the template outside any workspace); else the
+    /// call's error, with the valid ids.
+    pub(super) async fn known_level(
+        &self,
+        ws: Option<&WorkspaceSlug>,
+        level: &ApprovalMode,
+    ) -> Result<(), String> {
+        let scope = LevelScope::of(ws);
+        match self.ensure_level(&scope, level).await {
             Ok(()) => Ok(()),
             Err(EngineError::NotFound { .. }) => {
-                let levels = self.levels().await.map_err(|e| e.to_string())?;
+                let levels = self.levels(&scope).await.map_err(|e| e.to_string())?;
                 let named: Vec<(String, String)> = levels
                     .into_iter()
                     .map(|l| (l.level.id, l.level.name))
@@ -123,7 +135,7 @@ impl Engine {
     /// during this turn included.
     async fn plan_conversation_level(&self, run: &Run, input: &Value) -> Result<Planned, String> {
         let to = tool::parse_set(input)?;
-        self.known_level(&to).await?;
+        self.known_level(run.conv.workspace.as_ref(), &to).await?;
         let from = run
             .signals
             .latest_choice()

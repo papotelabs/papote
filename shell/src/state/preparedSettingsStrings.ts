@@ -36,7 +36,6 @@ const EN = {
   "row.reset.title": "Back to {plugin}'s default",
   "row.from": "{plugin}",
   "row.defaults": "the workspace's defaults",
-  "row.agent.default": "the default agent",
   "row.gone": "{plugin} is not in this workspace now",
   "row.gone.delete": "Forget your changes of {id}",
   "missing.agent": "Agent {value} is not in this workspace: it opens with the default agent.",

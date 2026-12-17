@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-spell-add"
+description = "Enables the spell_add command without any pre-configured scope."
+commands.allow = ["spell_add"]
+
+[[permission]]
+identifier = "deny-spell-add"
+description = "Denies the spell_add command without any pre-configured scope."
+commands.deny = ["spell_add"]

@@ -15,6 +15,7 @@ use super::tools::ToolStep;
 use crate::agent_default::AgentDefaultView;
 use crate::agent_defaults_plan::{self as planning, Plan};
 use crate::agent_defaults_tool::{self as tool, SET_AGENT_DEFAULTS};
+use crate::approval_levels::LevelScope;
 use crate::card::Card;
 use crate::choice::{AgentOption, ApprovalMode, ChoiceOptions};
 use crate::ids::{ToolCallId, WorkspaceSlug};
@@ -55,13 +56,14 @@ impl Engine {
             Ok(read) => read,
             Err(e) => return failed(e),
         };
-        let levels: Vec<(String, String)> = match self.levels().await {
-            Ok(levels) => levels
-                .into_iter()
-                .map(|l| (l.level.id, l.level.name))
-                .collect(),
-            Err(e) => return failed(e.to_string()),
-        };
+        let levels: Vec<(String, String)> =
+            match self.levels(&LevelScope::Workspace(ws.clone())).await {
+                Ok(levels) => levels
+                    .into_iter()
+                    .map(|l| (l.level.id, l.level.name))
+                    .collect(),
+                Err(e) => return failed(e.to_string()),
+            };
         match self.ports.store.general_agent_default(ws).await {
             Ok(general) => done(tool::listed(&rows, general.as_ref(), &options, &levels)),
             Err(e) => failed(e.to_string()),
@@ -166,7 +168,7 @@ impl Engine {
     ) -> Result<Planned, String> {
         let change = tool::parse_set(input)?;
         if let Some(Some(level)) = &change.approval_level {
-            self.known_level(level).await?;
+            self.known_level(Some(ws), level).await?;
         }
         let general = self.ports.store.general_agent_default(ws).await;
         let general = general.map_err(|e| e.to_string())?;

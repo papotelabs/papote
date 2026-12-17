@@ -84,7 +84,7 @@ pub(super) fn levels_with_custom(state: State) -> Arc<MemoryLevels> {
         state,
         once_a_turn: false,
     }];
-    block_on(store.save_level(&level)).unwrap();
+    block_on(store.save_level(&super::dev_scope(), &level)).unwrap();
     store
 }
 

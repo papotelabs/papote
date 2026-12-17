@@ -255,13 +255,8 @@ export const GU_RUN = "flex items-center gap-3 border-bs border-border py-2 text
 /** ../look.ts's CHOICE, its button column 13rem wide from 26rem (its CHOICES is the container). */
 export const GU_CHOICE = cx(CHOICE, "@min-[26rem]/choices:grid-cols-[13rem_minmax(0,1fr)]");
 
-/* ---------- This workspace › Commands: the core's grant (CoreGrant) ---------- */
+/* ---------- A list setting's add field (SettingLists.tsx) ---------- */
 
-/** The granted programs or hosts, one row each. */
-export const GRANT_LIST = "m-0 flex list-none flex-col p-0";
-/** A row: the entry, its labels and where it runs from, then its remove button. */
-export const GRANT_ROW = "flex items-center gap-2 border-bs border-border py-[0.4rem] first:border-bs-0";
-export const GRANT_ROW_MAIN = "flex min-inline-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-[0.2rem] text-xs";
 /** The field to add one, and its button; the error drops under them. */
 export const GRANT_ADD = cx(
   "flex flex-wrap items-center gap-2",
