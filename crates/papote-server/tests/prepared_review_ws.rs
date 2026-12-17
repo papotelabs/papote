@@ -27,6 +27,8 @@ async fn run_turn(c: &mut Client, conv: &str, text: &str) {
     assert!(sent["result"]["turn"].is_string(), "{sent}");
     c.patches_until(&topic, &mut seq, |op| sets_state(op, "your-turn"))
         .await;
+    // `your-turn` is published before the turn's loop lets go of the conversation.
+    c.wait_until_let_go(conv).await;
 }
 
 /// The conversations of `default` an agent prepared, by id.
