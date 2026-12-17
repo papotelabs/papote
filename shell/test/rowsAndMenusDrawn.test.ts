@@ -187,15 +187,29 @@ describe("a menu with headings and a submenu", () => {
   });
 
   it("closes a submenu before its first frame with no late read of it (no stale <Show> value)", async () => {
-    await mount(menu());
-    const move = need(document.querySelector<HTMLElement>('[data-node="move"]'), "submenu item");
-    key(move, "ArrowRight");
-    const sub = need(document.querySelector<HTMLElement>("[data-submenu=move]"), "submenu");
-    key(need(sub.querySelector('[data-node="left"]'), "left"), "ArrowLeft");
-    expect(document.querySelector("[data-submenu=move]")).toBeNull();
-    // Past the frame that would have moved focus in: it read the closed submenu's `focus` and threw.
-    await new Promise((r) => setTimeout(r, 50));
-    expect(document.activeElement).toBe(move);
+    // The test runs the frames itself: jsdom's own come at a pace set by the machine, so the
+    // menu's first frame could land after the submenu closed and take the focus back to "Start".
+    const frames = new Map<number, FrameRequestCallback>();
+    let last = 0;
+    const raf = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => { frames.set(++last, cb); return last; });
+    const caf = vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((id) => { frames.delete(id); });
+    const runFrames = () => { const due = [...frames.values()]; frames.clear(); for (const cb of due) cb(0); };
+    try {
+      await mount(menu());
+      runFrames();
+      const move = need(document.querySelector<HTMLElement>('[data-node="move"]'), "submenu item");
+      key(move, "ArrowRight");
+      const sub = need(document.querySelector<HTMLElement>("[data-submenu=move]"), "submenu");
+      key(need(sub.querySelector('[data-node="left"]'), "left"), "ArrowLeft");
+      expect(document.querySelector("[data-submenu=move]")).toBeNull();
+      // The frame that would have moved focus in: it read the closed submenu's `focus` and threw.
+      runFrames();
+      await flush();
+      expect(document.activeElement).toBe(move);
+    } finally {
+      raf.mockRestore();
+      caf.mockRestore();
+    }
   });
 });
 
