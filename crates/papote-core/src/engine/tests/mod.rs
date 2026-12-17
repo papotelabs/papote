@@ -66,6 +66,7 @@ mod outside_folder;
 mod outside_hostile;
 mod outside_purge;
 mod outside_steps;
+mod permission_accounts;
 mod permission_steps;
 mod permission_tools;
 mod plugin_asks;

@@ -63,6 +63,7 @@ mod outside_events;
 mod outside_prompt;
 mod outside_queue;
 mod pause;
+mod permission_accounts;
 mod permission_tools;
 mod plugin_asks;
 mod plugin_call;
@@ -287,6 +288,9 @@ pub struct Engine {
     /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
     /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
     turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
+    /// The person's connected accounts, which an account request resolves against
+    /// ([`Engine::with_accounts`]); `None`: a request must name its account.
+    accounts: Option<Arc<dyn crate::accounts::AccountStore>>,
 }
 
 impl Engine {
@@ -345,6 +349,7 @@ impl Engine {
             secret_names: None,
             shown_plans: Default::default(),
             turn_starter: None,
+            accounts: None,
         }
     }
 

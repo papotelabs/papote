@@ -39,6 +39,7 @@ impl Size {
         match kind {
             Kind::Program
             | Kind::Secret
+            | Kind::Account
             | Kind::AgentCall
             | Kind::SettingsChange
             | Kind::PluginAdd => Size::Medium,
@@ -254,6 +255,22 @@ impl RiskSizes {
     /// stands when no row does (wiki: Permissions and approval levels › 3, Manifest).
     pub fn size_of_declared(&self, item: &Item, declared: Size) -> Size {
         self.row_size(item).unwrap_or(declared)
+    }
+
+    /// The size of the `account` item `item` granted with `scopes` (design: Connected
+    /// accounts › 5.2): a row of this table that covers it gives it (the person's choice);
+    /// otherwise the largest size among the scopes, as the catalogue sizes them (a scope it
+    /// does not list, or a provider it does not have, is large), and the kind's size (medium)
+    /// when there are none. Any other item: [`RiskSizes::size_of`].
+    pub fn size_of_account(&self, item: &Item, scopes: &[String]) -> Size {
+        if item.kind() != Kind::Account {
+            return self.size_of(item);
+        }
+        if let Some(size) = self.row_size(item) {
+            return size;
+        }
+        let provider = item.account_parts().map(|(p, _)| p).unwrap_or_default();
+        super::account::scopes_size(provider, scopes).unwrap_or(Size::of_kind(Kind::Account))
     }
 
     /// The size of the most specific row that covers `item`, if any. A kind's bare `*` row

@@ -203,7 +203,10 @@ impl PluginGateway {
             for text in declined {
                 let item = crate::permission_items::Item::parse(text)
                     .map_err(|e| PluginError::Invalid(format!("declined {text}: {e}")))?;
-                if !grant.remove_granted(&item) {
+                // An account request is never granted at add: declining it changes nothing.
+                let account =
+                    item.is_account_request() && m.requests.iter().any(|r| r.item == item);
+                if !account && !grant.remove_granted(&item) {
                     return Err(PluginError::Invalid(format!(
                         "{} does not request {text}: it cannot be left unticked",
                         m.id
@@ -464,6 +467,13 @@ mod reload_tests;
 
 #[path = "gateway_grant.rs"]
 mod grant;
+
+#[path = "gateway_accounts.rs"]
+mod accounts;
+
+#[cfg(test)]
+#[path = "gateway_accounts_tests.rs"]
+mod accounts_tests;
 
 #[cfg(test)]
 #[path = "gateway_grant_tests.rs"]

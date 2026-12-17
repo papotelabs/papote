@@ -10,6 +10,7 @@
 //! blocked.
 
 use crate::confirm::{ACTION_MAX, ConfirmSource, ConfirmWhy, ConfirmationData};
+use crate::permission_items::account;
 use crate::permission_items::{
     Act, ApprovalLevel, Decision, Item, Kind, Permissions as ItemLists, RiskSizes, Size,
     locked_rules,
@@ -48,7 +49,9 @@ when the plugin is not added here, when the item is already granted, and, with n
 the person blocked it: only then, or when your level refuses, is it for the person to add in \
 the plugin's settings. One item per call. A file item applies once the plugin restarts \
 (papote__restart_plugin). What a tool reaches while it runs is asked for by Papote itself: do \
-not ask ahead for what already works.";
+not ask ahead for what already works. An account of the person (`account:google`, or one \
+account `account:google/me@gmail.com`) is asked with the plugin's `scopes`, as its manifest \
+declares them: granted all or none, never a token to you.";
 
 /// The `inputSchema` of `papote.list_permissions`.
 pub fn list_permissions_schema() -> Value {
@@ -72,7 +75,12 @@ pub fn request_permission_schema() -> Value {
             "plugin": { "type": "string", "description": "The plugin's id, or `papote`." },
             "item": {
                 "type": "string",
-                "description": "`kind:target`, a value or a glob: program, files.read, files.write, files.cache, network, page, embed, secret or capability."
+                "description": "`kind:target`, a value or a glob: program, files.read, files.write, files.cache, network, page, embed, secret, capability, or account (`account:<provider>` or `account:<provider>/<account>`, never a glob)."
+            },
+            "scopes": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "For an account only: the scopes the plugin needs, as its manifest names them (`gmail.readonly`)."
             },
             "reason": { "type": "string", "description": "Why the plugin needs it: shown to the person." }
         },
@@ -108,8 +116,13 @@ pub fn parse_list(input: &Value) -> Result<Option<String>, String> {
 pub struct PermissionRequest {
     /// The plugin's id, or [`CORE_ID`] (`papote`).
     pub plugin: String,
-    /// What is asked: a value or a glob of a kind a plugin may be granted.
+    /// What is asked: a value or a glob of a kind a plugin may be granted. An account is one
+    /// account or the request `account:<provider>`, which the engine resolves to one before
+    /// the card.
     pub item: Item,
+    /// For an account: the scopes asked, as the catalogue names them, granted all or none.
+    /// Empty for any other kind.
+    pub scopes: Vec<String>,
     /// Why, as the agent wrote it, cut to [`REASON_MAX`] characters.
     pub reason: String,
 }
@@ -119,6 +132,8 @@ pub struct PermissionRequest {
 struct RequestInput {
     plugin: String,
     item: String,
+    #[serde(default)]
+    scopes: Option<Vec<String>>,
     reason: String,
 }
 
@@ -141,6 +156,7 @@ pub(crate) fn grantable(kind: Kind) -> bool {
             | Kind::Page
             | Kind::Embed
             | Kind::Secret
+            | Kind::Account
             | Kind::Capability
     )
 }
@@ -179,6 +195,16 @@ pub fn parse_request(input: &Value) -> Result<PermissionRequest, String> {
         // What a manifest may ask for, and so what the runner and the proxy enforce.
         check_network(item.target()).map_err(|e| format!("invalid params: item: {item}: {e}"))?;
     }
+    let scopes = match (item.kind(), i.scopes) {
+        (Kind::Account, scopes) => account_scopes(&item, &scopes.unwrap_or_default())
+            .map_err(|e| format!("invalid params: item: {e}"))?,
+        (_, None) => Vec::new(),
+        (_, Some(_)) => {
+            return Err(format!(
+                "invalid params: scopes: `scopes` is for an account, not {item}"
+            ));
+        }
+    };
     let reason = i.reason.trim();
     if reason.is_empty() {
         return Err("invalid params: reason: say why the plugin needs it".into());
@@ -186,8 +212,22 @@ pub fn parse_request(input: &Value) -> Result<PermissionRequest, String> {
     Ok(PermissionRequest {
         plugin: i.plugin,
         item,
+        scopes,
         reason: reason.chars().take(REASON_MAX).collect(),
     })
+}
+
+/// An account request names one account or a provider, never a glob: a grant is one account.
+/// The provider is the catalogue's and the scopes read as a manifest's do.
+fn account_scopes(item: &Item, scopes: &[String]) -> Result<Vec<String>, String> {
+    if item.is_glob() {
+        return Err(format!(
+            "{item}: a plugin is granted one account (`account:google/me@gmail.com`), or ask \
+             for `account:<provider>`"
+        ));
+    }
+    let provider = account::provider_of(item)?;
+    account::check_scopes(provider, scopes).map_err(|e| format!("{item}: {e}"))
 }
 
 /// Where an item stands against an owner's lists.
@@ -243,15 +283,21 @@ pub fn confirmation(request: &PermissionRequest, size: Size) -> ConfirmationData
         .chars()
         .take(ACTION_MAX)
         .collect();
+    let what = format!(
+        "{who} would be able to: **{}** ({} permission, `{}`)",
+        request.item.words(),
+        size,
+        request.item,
+    );
+    let what = match account_lines(request, &who) {
+        Some(lines) => format!("{what}{lines}\n\n"),
+        None => format!("{what}. "),
+    };
     ConfirmationData {
         source: ConfirmSource::Gate,
         action,
         details: format!(
-            "{who} would be able to: **{}** ({} permission, `{}`). The agent gave this reason, \
-             in its own words:\n\n{reason}{applies}",
-            request.item.words(),
-            size,
-            request.item,
+            "{what}The agent gave this reason, in its own words:\n\n{reason}{applies}"
         ),
         why: ConfirmWhy::GrantsReach,
         tool: Some(REQUEST_PERMISSION.to_owned()),
@@ -266,12 +312,39 @@ pub fn confirmation(request: &PermissionRequest, size: Size) -> ConfirmationData
     }
 }
 
+/// What an account's card says beyond the item (design: Connected accounts › 5.3): each scope
+/// in the catalogue's words with its size, that the grant takes them all or none, that Papote
+/// keeps the sign-in, and the only hosts the plugin's requests with the account reach. `None`
+/// for another kind.
+fn account_lines(request: &PermissionRequest, who: &str) -> Option<String> {
+    let provider = account::provider_of(&request.item).ok()?;
+    let scopes: String = if request.scopes.is_empty() {
+        " to know who you are, nothing more".to_owned()
+    } else {
+        let sized = request
+            .scopes
+            .iter()
+            .zip(account::scope_words(provider, &request.scopes));
+        let lines: String = sized
+            .map(|(scope, words)| format!("\n- **{words}** ({})", provider.scope_size(scope)))
+            .collect();
+        format!(" to:{lines}\n\nIt gets all of these or none")
+    };
+    Some(format!(
+        "{scopes}. Papote keeps the sign-in: {who} never sees your password or tokens. Its \
+         requests that use this account reach only {}.",
+        provider.api_hosts.join(", ")
+    ))
+}
+
 /// One item of a list, with its size and, for Granted, where it came from.
 pub struct Listed {
     /// The item as written.
     pub item: Item,
     /// Who or what added it; `None` for Blocked and for Papote's own.
     pub origin: Option<GrantOrigin>,
+    /// For an account: the scopes granted with it. Empty otherwise.
+    pub scopes: Vec<String>,
 }
 
 /// What one owner's lists hold, for [`listing`].
@@ -305,11 +378,14 @@ pub fn listing(
                 .map(|g| {
                     let mut v = json!({
                         "item": g.item.to_string(),
-                        "says": g.item.words(),
-                        "size": sizes.size_of(&g.item).to_string(),
+                        "says": account::words_with_scopes(&g.item, &g.scopes),
+                        "size": sizes.size_of_account(&g.item, &g.scopes).to_string(),
                     });
                     if let (Some(origin), Some(map)) = (&g.origin, v.as_object_mut()) {
                         map.insert("origin".into(), serde_json::to_value(origin)?);
+                    }
+                    if let (Kind::Account, Some(map)) = (g.item.kind(), v.as_object_mut()) {
+                        map.insert("scopes".into(), json!(g.scopes));
                     }
                     Ok(v)
                 })
@@ -333,10 +409,18 @@ pub fn listing(
 
 /// The text of a request that was applied.
 pub fn granted_text(request: &PermissionRequest, changed: bool, asked: bool) -> String {
-    let mut text = if changed {
-        format!("Granted: {} for {}.", request.item, request.plugin)
+    let with = if request.item.kind() == Kind::Account && !request.scopes.is_empty() {
+        format!(", with the scopes {}", request.scopes.join(", "))
     } else {
-        format!("Already granted: {} for {}.", request.item, request.plugin)
+        String::new()
+    };
+    let mut text = if changed {
+        format!("Granted: {} for {}{with}.", request.item, request.plugin)
+    } else {
+        format!(
+            "Already granted: {} for {}{with}.",
+            request.item, request.plugin
+        )
     };
     if request.item.kind().is_files() {
         text.push_str(
@@ -350,123 +434,5 @@ pub fn granted_text(request: &PermissionRequest, changed: bool, asked: bool) -> 
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)] // a broken test setup panics: that is a failing test
-mod tests {
-    use super::*;
-
-    fn req(plugin: &str, item: &str) -> Result<PermissionRequest, String> {
-        parse_request(&json!({ "plugin": plugin, "item": item, "reason": "to pull an image" }))
-    }
-
-    #[test]
-    fn a_request_names_a_plugin_an_item_and_a_reason() {
-        let r = req("docker", "network:https://quay.io").unwrap();
-        assert_eq!(r.plugin, "docker");
-        assert_eq!(r.item.to_string(), "network:https://quay.io");
-        assert!(
-            req("docker", "network:https://*.docker.io")
-                .unwrap()
-                .item
-                .is_glob()
-        );
-        assert!(parse_request(&json!({ "plugin": "docker", "item": "program:git" })).is_err());
-        let blank = json!({ "plugin": "docker", "item": "program:git", "reason": "  " });
-        assert!(parse_request(&blank).unwrap_err().contains("reason"));
-        let extra = json!({ "plugin": "docker", "item": "program:git", "reason": "x", "y": 1 });
-        assert!(parse_request(&extra).is_err());
-    }
-
-    #[test]
-    fn an_item_that_is_not_a_permission_is_refused() {
-        assert!(req("docker", "nonsense").is_err());
-        assert!(
-            req("docker", "tool:git.push")
-                .unwrap_err()
-                .contains("not something")
-        );
-        assert!(
-            req("docker", "plugin.grant:docker:program:git")
-                .unwrap_err()
-                .contains("not something")
-        );
-        assert!(req("Bad Id", "program:git").is_err());
-    }
-
-    #[test]
-    fn a_network_glob_for_a_plugin_is_a_leading_wildcard_label_as_in_a_manifest() {
-        assert!(req("gh", "network:https://*.githubusercontent.com").is_ok());
-        assert!(req("gh", "network:https://*.blob.core.windows.net").is_ok());
-        for (bad, says) in [
-            ("network:*", "a wildcard entry is"),
-            ("network:https://*", "whole first label"),
-            ("network:https://*.com", "two labels"),
-            ("network:https://*.co.uk", "public suffix"),
-            ("network:tcp://*.example.com:22", "tcp:// takes no wildcard"),
-        ] {
-            let fault = req("gh", bad).unwrap_err();
-            assert!(fault.contains(says), "{bad}: {fault}");
-        }
-        // An exact host is read as before.
-        assert!(req("gh", "network:https://api.github.com").is_ok());
-    }
-
-    #[test]
-    fn papotes_own_permissions_are_named_programs_and_hosts() {
-        assert!(req("papote", "program:cargo").is_ok());
-        assert!(req("papote", "network:https://crates.io").is_ok());
-        assert!(req("papote", "program:*").is_err());
-        assert!(req("papote", "files.write:${workspace}/out").is_err());
-    }
-
-    #[test]
-    fn a_secret_is_the_plugins_own() {
-        assert!(req("git", "secret:git/token").is_ok());
-        assert!(req("git", "secret:docker/token").is_err());
-    }
-
-    #[test]
-    fn the_card_says_what_it_lets_happen_and_the_agents_reason() {
-        let r = req("docker", "network:https://quay.io").unwrap();
-        let data = confirmation(&r, Size::Small);
-        assert_eq!(data.source, ConfirmSource::Gate);
-        assert_eq!(data.tool.as_deref(), Some(REQUEST_PERMISSION));
-        assert_eq!(data.why, ConfirmWhy::GrantsReach);
-        assert!(data.details.contains("quay.io"), "{}", data.details);
-        assert!(
-            data.details.contains("> to pull an image"),
-            "{}",
-            data.details
-        );
-    }
-
-    #[test]
-    fn an_item_stands_against_the_lists_as_an_access_does() {
-        let item = |t: &str| Item::parse(t).unwrap();
-        let granted = [item("network:https://*.docker.io"), item("program:git")];
-        let blocked = [item("network:https://evil.docker.io")];
-        let at = |t: &str| standing(&item(t), &granted, &blocked);
-        assert_eq!(at("program:git"), Standing::Granted);
-        assert_eq!(at("program:cargo"), Standing::Open);
-        assert_eq!(at("network:https://hub.docker.io"), Standing::Granted);
-        assert_eq!(at("network:https://evil.docker.io"), Standing::Blocked);
-        assert_eq!(at("network:https://*.docker.io"), Standing::Granted);
-        assert_eq!(at("network:https://*.example.org"), Standing::Open);
-        assert_eq!(
-            standing(&item("program:*"), &granted, &[item("program:*")]),
-            Standing::Blocked
-        );
-    }
-
-    #[test]
-    fn the_list_takes_no_other_key() {
-        assert_eq!(parse_list(&json!({})).unwrap(), None);
-        assert_eq!(parse_list(&Value::Null).unwrap(), None);
-        assert_eq!(
-            parse_list(&json!({ "plugin": "papote" }))
-                .unwrap()
-                .as_deref(),
-            Some("papote")
-        );
-        assert!(parse_list(&json!({ "x": 1 })).is_err());
-    }
-}
+#[path = "permission_tools_tests.rs"]
+mod tests;

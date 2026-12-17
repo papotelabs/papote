@@ -9,6 +9,7 @@
 
 use super::Engine;
 use super::drive::Run;
+use super::permission_accounts::account_outcome;
 use super::tools::ToolStep;
 use crate::card::CardBody;
 use crate::confirm;
@@ -47,8 +48,9 @@ fn refusal_of(outcome: Outcome, request: &PermissionRequest) -> Option<String> {
 }
 
 impl Engine {
-    /// The Granted and Blocked items of `owner` (a plugin added to `ws`, or `papote`).
-    async fn lists_of(
+    /// The Granted and Blocked items of `owner` (a plugin added to `ws`, or `papote`), each
+    /// granted account with its scopes.
+    pub(super) async fn lists_of(
         &self,
         ws: &WorkspaceSlug,
         owner: &str,
@@ -63,7 +65,11 @@ impl Engine {
             let granted = grant
                 .granted_items()
                 .into_iter()
-                .map(|item| Listed { item, origin: None })
+                .map(|item| Listed {
+                    item,
+                    origin: None,
+                    scopes: Vec::new(),
+                })
                 .collect();
             return Ok((granted, grant.blocked));
         }
@@ -82,7 +88,12 @@ impl Engine {
             .into_iter()
             .map(|item| {
                 let origin = Some(grant.origin_of(&item));
-                Listed { item, origin }
+                let scopes = grant.account_scopes(&item);
+                Listed {
+                    item,
+                    origin,
+                    scopes,
+                }
             })
             .collect();
         Ok((granted, grant.blocked_items().to_vec()))
@@ -154,6 +165,26 @@ impl Engine {
         input: &Value,
     ) -> Result<(PermissionRequest, Outcome), ToolStep> {
         let request = tools::parse_request(input).map_err(ToolStep::error)?;
+        if request.item.kind() == Kind::Account {
+            let request = self
+                .resolve_account(request)
+                .await
+                .map_err(ToolStep::error)?;
+            let (granted, blocked) = self
+                .lists_of(ws, &request.plugin)
+                .await
+                .map_err(ToolStep::error)?;
+            let outcome = account_outcome(
+                run,
+                &request.plugin,
+                &request.item,
+                &request.scopes,
+                &granted,
+                &blocked,
+            )
+            .map_err(|e| ToolStep::error(format!("invalid params: {e}")))?;
+            return Ok((request, outcome));
+        }
         let (granted, blocked) = self
             .item_lists(ws, &request.plugin)
             .await
@@ -192,7 +223,8 @@ impl Engine {
             };
             return self.apply_permission(ws, &request, origin, false).await;
         }
-        let data = tools::confirmation(&request, run.sizes.size_of(&request.item));
+        let size = run.sizes.size_of_account(&request.item, &request.scopes);
+        let data = tools::confirmation(&request, size);
         let text = confirm::fallback(&data);
         let card = self.new_card(
             &run.turn,
@@ -246,11 +278,16 @@ impl Engine {
                 }
             };
         }
-        match self
-            .gateway
-            .allow_item(ws, &request.plugin, &request.item, origin)
-            .await
-        {
+        let allowed = if request.item.kind() == Kind::Account {
+            self.gateway
+                .allow_account(ws, &request.plugin, &request.item, &request.scopes, origin)
+                .await
+        } else {
+            self.gateway
+                .allow_item(ws, &request.plugin, &request.item, origin)
+                .await
+        };
+        match allowed {
             Ok(changed) => ToolStep::ok(tools::granted_text(request, changed, asked)),
             Err(e) => ToolStep::error(format!(
                 "cannot add {} to {}: {e}",
@@ -287,24 +324,26 @@ impl Engine {
     /// is left out: the add card offered it and the person may have left it unticked, which is
     /// not something to ask them again. Empty when the plugin is not found or not added there.
     pub(super) async fn grant_gaps(&self, run: &Run, ws: &WorkspaceSlug, plugin: &str) -> Vec<Gap> {
-        let requested: Vec<Item> = match self.ports.plugins.found().get(plugin) {
+        let (accounts, requested): (Vec<_>, Vec<_>) = match self.ports.plugins.found().get(plugin) {
             Some(manifest) => manifest
                 .requests
                 .iter()
                 .filter(|r| !r.optional)
-                .map(|r| r.item.clone())
-                .collect(),
+                .map(|r| (r.item.clone(), r.scopes.clone()))
+                .partition(|(item, _)| item.kind() == Kind::Account),
             None => return Vec::new(),
         };
-        if requested.is_empty() {
-            return Vec::new();
+        let requested: Vec<Item> = requested.into_iter().map(|(item, _)| item).collect();
+        let mut out = Vec::new();
+        if !requested.is_empty()
+            && let Ok((granted, blocked)) = self.item_lists(ws, plugin).await
+        {
+            out = gaps(
+                plugin, &requested, &granted, &blocked, &run.level, &run.sizes,
+            );
         }
-        let Ok((granted, blocked)) = self.item_lists(ws, plugin).await else {
-            return Vec::new();
-        };
-        gaps(
-            plugin, &requested, &granted, &blocked, &run.level, &run.sizes,
-        )
+        out.extend(self.account_gaps(run, ws, plugin, &accounts).await);
+        out
     }
 
     /// [`Engine::grant_gaps`] as the lines a result ends with; `None` when the grant covers

@@ -17,4 +17,11 @@ blocked: string[],
  * Where each granted item came from, by the item as written. An item with no entry was
  * requested by the manifest.
  */
-origins?: Record<string, import("./GrantOrigin").GrantOrigin>, };
+origins?: Record<string, import("./GrantOrigin").GrantOrigin>, 
+/**
+ * The scopes granted with each account Granted holds (`account:<provider>/<key>`), by the
+ * item as written (design: Connected accounts › 5.2): exactly what the plugin declared
+ * when the person allowed it, all or none. Set and read through
+ * [`PluginGrant::grant_account`] and [`PluginGrant::account_scopes`].
+ */
+accountScopes?: Record<string, string[]>, };

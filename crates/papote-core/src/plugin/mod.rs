@@ -22,6 +22,7 @@ pub mod details;
 pub mod event;
 pub mod folder_sources;
 pub mod gateway;
+pub mod grant_accounts;
 pub mod grant_desk;
 pub mod grant_items;
 pub mod grant_log;

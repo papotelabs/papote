@@ -408,6 +408,7 @@ mod tests {
             Kind::Page,
             Kind::Embed,
             Kind::Secret,
+            Kind::Account,
             Kind::Capability,
             Kind::Tool,
         ] {

@@ -5,6 +5,7 @@ A plugin's code reaches only what its Granted list holds in this workspace; what
 - `files.write`: writes in a folder. Medium in the workspace and the plugin's data and cache folders; large elsewhere.
 - `network`, `page`, `embed`: connects to an origin; opens its pages; shows it in a frame of a view. Small for one origin; large for a glob.
 - `secret`: uses one of the plugin's own secrets. Medium.
+- `account`: uses one of the person's connected accounts (`account:google/me@gmail.com`) with the scopes the plugin declares, all or none; its requests that carry the account reach that provider's API hosts, and only those. Sized by its scopes: small to know who the person is, medium to read calendars or contacts, large to read mail or to write, send, delete or post. A manifest asks `account:<provider>`; papote__request_permission takes the item with its `scopes`, and an account must be named when several are connected. No token ever reaches you or the plugin, and only the person connects an account, in Settings › Connected accounts.
 - `capability`: a host capability (`terminal`, `run`, `browser`…). Large; small for `clipboard.write` and `capture.window`.
 - `tool`: a call of a plugin's tool, never granted to a plugin: your approval level judges each call by the tool's size (small unless its plugin declares more).
 
