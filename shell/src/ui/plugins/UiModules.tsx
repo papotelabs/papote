@@ -31,7 +31,7 @@ function UiModule(props: { workspace: string; module: ActiveFile }) {
   const m = untrack(() => props.module);
   const owner = {};
   const failed = (what: string, error: unknown): void => {
-    console.error(`${m.pluginName}'s interface module ${what}:`, error);
+    console.error("%s's interface module %s:", m.pluginName, what, error);
     toasts.pushView(owner, "ui-module", m.pluginName, { text: `${m.pluginName}'s interface module ${what}: ${reasonOf(error)}`, tone: "danger" }, null);
   };
   const papote = createMemo(() => pluginHost(props.workspace, m.plugin));
