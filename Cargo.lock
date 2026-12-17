@@ -4034,6 +4034,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-provider-gemini-cli"
+version = "0.1.15"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "getrandom 0.3.4",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "papote-core",
+ "papote-process",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "papote-proxy"
 version = "0.1.15"
 dependencies = [
@@ -4095,6 +4113,7 @@ dependencies = [
  "papote-process",
  "papote-provider-anthropic",
  "papote-provider-claude-code",
+ "papote-provider-gemini-cli",
  "papote-proxy",
  "papote-secret-store",
  "papote-store-sqlite",

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "gemini",
+  "name": "Gemini",
+  "description": "The Gemini CLI on this computer: whether it is found, its version, how it is signed in, and the status of Google's Gemini services, on a page and as a Dashboard panel.",
+  "category": "Tools",
+  "icon": "brain",
+  "version": "0.1.0",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "releaseNotes": "First version: the Gemini CLI's version, its sign-in read from ~/.gemini, and the open incidents of Gemini Code Assist and the Vertex Gemini API from Google Cloud's status feed, on a tab and as a Dashboard panel.",
+  "keywords": [
+    "gemini",
+    "google",
+    "status",
+    "sign-in"
+  ],
+  "about": "The Gemini plugin shows what the Google Gemini CLI (`gemini`) is doing on this computer, for when a turn on Gemini was slow or refused.\n\n- **Gemini CLI**: whether Papote found `gemini` for this plugin, and its version, read by running `gemini --version`. The path is the one Papote recorded in this plugin's permissions, where **Detect again** finds it anew. **Look again** runs the version again.\n- **Sign-in**: the method the CLI uses (Google account, Gemini API key or Vertex AI), read from `~/.gemini/settings.json`; whether a Google sign-in is cached (`oauth_creds.json` is only checked for, never read); the Google account from `google_accounts.json`; and which variables `~/.gemini/.env` sets, by name only. No key's value is ever shown. Environment variables and a project's `.env` are not visible to the plugin, so a key set there shows as not checked.\n- **Quota**: the Gemini CLI reports none, in its files or its answers, so none is shown.\n- **Service status**: the open incidents of Gemini Code Assist (behind a Google-account sign-in) and the Vertex Gemini API, from Google Cloud's public status feed. The Gemini API used with an AI Studio key has no public status feed.\n\nWith the Dashboard plugin, a **Gemini** panel shows the same in small, without the account.\n\nIt runs `gemini --version` and nothing else, reads the folder `~/.gemini` and nothing else (when it is missing, the tab says nothing is signed in), and reads status.cloud.google.com and nothing else on the network.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/gemini.wasm"
+  },
+  "permissions": [
+    { "item": "program:gemini", "optional": true },
+    "files.read:${home}/.gemini",
+    "network:https://status.cloud.google.com"
+  ],
+  "settings": {
+    "statusRefreshMinutes": {
+      "type": "integer",
+      "title": "Refresh (minutes)",
+      "description": "How often the tab and the panel read the sign-in and Google's status again.",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 5
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "gemini",
+        "title": "Gemini",
+        "icon": "brain",
+        "view": "dist/views/gemini.js"
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "status",
+        "title": "Gemini",
+        "icon": "brain",
+        "description": "The status of Google's Gemini services and how the Gemini CLI is signed in.",
+        "view": "dist/views/panel.js",
+        "width": 2,
+        "height": "fit"
+      }
+    ]
+  }
+}

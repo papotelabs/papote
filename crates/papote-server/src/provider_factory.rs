@@ -1,6 +1,7 @@
 //! The real providers for a decision: Anthropic with the key of the environment, Claude Code on
-//! the `claude` Detect found, the demo. A provider made before is reused while it would be
-//! made the same: Claude Code keeps its process slots and its tool endpoint across Detects.
+//! the `claude` Detect found, Gemini CLI on the `gemini` it found, the demo. A provider made
+//! before is reused while it would be made the same: Claude Code and Gemini CLI keep their
+//! tool endpoints across Detects.
 
 use crate::config::default_model;
 use crate::demo::DemoProvider;
@@ -32,6 +33,7 @@ pub struct RealFactory {
 struct Made {
     anthropic: Option<Arc<dyn Provider>>,
     claude: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
+    gemini: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
 }
 
 impl RealFactory {
@@ -93,6 +95,24 @@ impl RealFactory {
         made.claude = Some((program, provider.clone()));
         provider
     }
+
+    fn gemini(&self, made: &mut Made, program: Option<PathBuf>) -> Arc<dyn Provider> {
+        if let Some((path, provider)) = &made.gemini
+            && *path == program
+        {
+            return provider.clone();
+        }
+        if program.is_none() {
+            eprintln!("papote-server: gemini was not found; Gemini CLI turns will fail");
+        }
+        let config =
+            papote_provider_gemini_cli::Config::new(program.clone(), self.data_dir.clone())
+                .with_owners(self.owners.clone());
+        let provider: Arc<dyn Provider> =
+            Arc::new(papote_provider_gemini_cli::GeminiCliProvider::new(config));
+        made.gemini = Some((program, provider.clone()));
+        provider
+    }
 }
 
 impl ProviderFactory for RealFactory {
@@ -102,6 +122,7 @@ impl ProviderFactory for RealFactory {
             Ok(match p {
                 Picked::Anthropic => self.anthropic(&mut made)?,
                 Picked::ClaudeCode => self.claude(&mut made, detection.claude.path.clone()),
+                Picked::GeminiCli => self.gemini(&mut made, detection.gemini.path.clone()),
                 Picked::Demo => Arc::new(DemoProvider),
             })
         };
