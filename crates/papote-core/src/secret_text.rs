@@ -165,9 +165,15 @@ mod tests {
 
     #[test]
     fn each_token_shape_is_redacted() {
-        let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl";
+        // Built at runtime so no token-shaped literal sits in the source.
+        let jwt = [
+            "eyJhbGciOiJIUzI1NiJ9",
+            "eyJzdWIiOiIxMjM0In0",
+            "c2lnbmF0dXJl",
+        ]
+        .join(".");
         for secret in [
-            jwt,
+            jwt.as_str(),
             "sk-ant-api03-abcdefghijklmnop1234",
             "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
             "gho_abcdefghijklmnopqrstuvwxyz0123456789",

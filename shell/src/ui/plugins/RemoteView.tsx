@@ -207,7 +207,7 @@ function WorkerView(props: RemoteViewProps) {
   // view stops and shows why, with Reload, as a crash of its worker does (wiki: Plugin runtime).
   const drawFailed = (error: unknown) => {
     const rt = untrack(runtime);
-    console.error(`${props.pluginName}'s view could not be drawn:`, error);
+    console.error("%s's view could not be drawn:", props.pluginName, error);
     queueMicrotask(() => { rt.fail(`The view could not be drawn: ${reasonOf(error)}`); });
     return null;
   };

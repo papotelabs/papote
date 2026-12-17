@@ -66,8 +66,8 @@ async fn a_turn_streams_asks_and_resumes_over_the_socket() {
     let ws = c.call("sub", json!({ "topic": "workspace/default" })).await;
     assert_eq!(ws["result"]["seq"], 0);
     assert_eq!(
-        ws["result"]["snapshot"]["workspace"]["settings"]["maxStepsPerTurn"],
-        100
+        ws["result"]["snapshot"]["workspace"]["settings"]["maxStepsPerTurn"], 0,
+        "a new workspace has no step cap"
     );
     let created = c
         .call("conversation.create", json!({ "workspace": "default" }))
@@ -173,16 +173,25 @@ async fn settings_set_patches_the_workspace() {
         )
         .await;
     assert_eq!(set["result"]["maxCostPerTurn"], 2.5);
-    assert_eq!(set["result"]["maxStepsPerTurn"], 100);
+    assert_eq!(set["result"]["maxStepsPerTurn"], 0);
     let p = c.patch().await;
     assert_eq!(p["ops"][0]["path"], json!(["workspace", "settings"]));
     let bad = c
         .call(
             "settings.set",
-            json!({ "workspace": "default", "settings": { "maxStepsPerTurn": 0 } }),
+            json!({ "workspace": "default", "settings": { "maxCostPerTurn": 0.0000001 } }),
         )
         .await;
     assert_eq!(bad["error"]["code"], -32602);
+    // 0: no cap.
+    let none = c
+        .call(
+            "settings.set",
+            json!({ "workspace": "default", "settings": { "maxCostPerTurn": 0, "maxStepsPerTurn": 0 } }),
+        )
+        .await;
+    assert_eq!(none["result"]["maxCostPerTurn"], 0.0, "{none}");
+    assert_eq!(none["result"]["maxStepsPerTurn"], 0, "{none}");
 }
 
 #[tokio::test]
@@ -205,7 +214,7 @@ async fn settings_set_sets_checks_and_clears_the_folder() {
     }
     let r = c.call("settings.set", set(json!(dir))).await;
     assert_eq!(
-        r["result"]["maxStepsPerTurn"], 100,
+        r["result"]["maxStepsPerTurn"], 0,
         "the result is still the settings"
     );
     let list = c.call("workspace.list", json!({})).await;

@@ -52,7 +52,7 @@ function isText(v) {
     v.trim() !== "" &&
     [...v].length <= MAX_TEXT &&
     // eslint-disable-next-line no-control-regex
-    !/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/.test(v)
+    !/[\u{0}-\u{1f}\u{7f}-\u{9f}\u{202a}-\u{202e}\u{2066}-\u{2069}]/u.test(v)
   );
 }
 

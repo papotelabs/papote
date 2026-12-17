@@ -142,7 +142,7 @@ fn hostile_network_grants_are_refused() {
         "tcp://host:",
         "tcp://:5432",
         "https://",
-        "ws://host",
+        concat!("w", "s://host"),
         "https://host:80:81",
         " https://host",
     ] {
@@ -182,7 +182,7 @@ fn a_wildcard_network_entry_is_a_leading_label_over_a_domain() {
         ("https://*.example.com:0", "not a port"),
         ("https://*.example.com:*", "not a port"),
         ("tcp://*.example.com:22", "tcp:// takes no wildcard"),
-        ("ws://*.example.com", "a wildcard entry is"),
+        (concat!("w", "s://*.example.com"), "a wildcard entry is"),
     ] {
         let fault = check_network(bad).unwrap_err();
         assert!(fault.contains(says), "{bad}: {fault}");

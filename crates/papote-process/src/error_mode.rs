@@ -40,10 +40,21 @@ const QUIET: windows::Win32::System::Diagnostics::Debug::THREAD_ERROR_MODE = {
 #[cfg(all(test, windows))]
 mod tests {
     use super::{QUIET, quiet_error_boxes};
+    use std::sync::{Mutex, MutexGuard};
     use windows::Win32::System::Diagnostics::Debug::GetErrorMode;
+
+    /// The error mode is one word for the whole process, and both `quiet_error_boxes` and the
+    /// test below read it then write it back: two tests run alongside could each write a value
+    /// read before the other's write, and so clear the other's bit. Each test holds this.
+    static MODE: Mutex<()> = Mutex::new(());
+
+    fn hold_mode() -> MutexGuard<'static, ()> {
+        MODE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 
     #[test]
     fn the_three_bits_are_set_afterwards() {
+        let _mode = hold_mode();
         quiet_error_boxes();
         // SAFETY: reads the process's error mode, a plain flag word.
         let mode = unsafe { GetErrorMode() };
@@ -55,8 +66,9 @@ mod tests {
         use windows::Win32::System::Diagnostics::Debug::{
             SEM_NOALIGNMENTFAULTEXCEPT, SetErrorMode, THREAD_ERROR_MODE,
         };
+        let _mode = hold_mode();
         // SAFETY: as above. The alignment bit is harmless on x64 and ARM64; OR-ed in, so the
-        // other test, which may run alongside, never sees its bits cleared.
+        // other bits stay as they were.
         unsafe {
             SetErrorMode(THREAD_ERROR_MODE(
                 GetErrorMode() | SEM_NOALIGNMENTFAULTEXCEPT.0,

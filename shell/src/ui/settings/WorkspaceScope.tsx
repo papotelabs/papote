@@ -12,6 +12,7 @@ import { workspaces } from "../../state/client";
 import { formatCost } from "../../state/format";
 import { navigate, route, searchParam, settingsScopeHref, showAddedParam } from "../../state/router";
 import { DEFAULT_PAGE } from "../../state/settingsCategories";
+import { capIsSet } from "../../state/settingsForm";
 import { wt, wtCount } from "../../state/workspaceStrings";
 import { WorkspaceAvatar } from "../brand/Avatar";
 import { Loader } from "../brand/Loader";
@@ -28,6 +29,16 @@ const REFOCUS_MS = 3000;
  */
 let refocus: { slug: string; until: number } | null = null;
 
+/** A row's per-turn cap ("40 steps · $5.00 per turn"), naming only the limits that cap: 0 is no cap. */
+export function capsDetail(s: Pick<Workspace["settings"], "maxStepsPerTurn" | "maxCostPerTurn">): string {
+  const steps = capIsSet(s.maxStepsPerTurn);
+  const cost = formatCost(s.maxCostPerTurn * 1_000_000);
+  if (steps && capIsSet(s.maxCostPerTurn)) return wtCount("scope.caps", s.maxStepsPerTurn, { cost });
+  if (steps) return wtCount("scope.capsSteps", s.maxStepsPerTurn);
+  if (capIsSet(s.maxCostPerTurn)) return wt("scope.capsCost", { cost });
+  return wt("scope.capsNone");
+}
+
 /** Which page it heads: its words ("in" and "Settings of", or "Plugins of"). */
 export type ScopeKind = "settings" | "plugins";
 
@@ -43,9 +54,7 @@ export function WorkspaceScope(props: { workspace: Workspace; kind?: ScopeKind }
       value: w.slug,
       label: w.name,
       // Each row says the workspace's per-turn cap, as the mockup's "Settings of" list; "Plugins of" names only.
-      detail: kind() === "settings"
-        ? wtCount("scope.caps", w.settings.maxStepsPerTurn, { cost: formatCost(w.settings.maxCostPerTurn * 1_000_000) })
-        : undefined,
+      detail: kind() === "settings" ? capsDetail(w.settings) : undefined,
     })),
   );
   const avatarOf = (slug: string) => workspaces.list.find((w) => w.slug === slug)?.avatar ?? null;
