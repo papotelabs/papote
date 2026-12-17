@@ -80,6 +80,15 @@ export function confirmTone(why: unknown, host: boolean): ConfirmTone {
   return "quiet";
 }
 
+/**
+ * Whether a card's details show in it rather than folded at its foot: a careful card's, since they
+ * say what will happen, and a plugin's that grants reach (the account card, whose details list the
+ * scopes the plugin gets: what the person decides on).
+ */
+export function detailsInView(tone: ConfirmTone, source: unknown, why: unknown): boolean {
+  return tone === "careful" || (source === "plugin" && why === "grants-reach");
+}
+
 /** A careful or notable card's note: the risk in one plain sentence, with its icon; null on a quiet card. */
 export function confirmNote(why: unknown, host: boolean, agent: string): { text: string; icon: string } | null {
   if (why === "hard-to-undo") return { text: cvt("card.noteHardToUndo"), icon: "triangle-alert" };

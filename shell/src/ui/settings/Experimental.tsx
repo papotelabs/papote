@@ -9,9 +9,10 @@
 import type { ExperimentalFlag } from "@bindings/ExperimentalFlag";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Match, Show, Switch, type JSX } from "solid-js";
-import { experimental, loadFlags, mcpServersOn, setFlag } from "../../state/experimental";
+import { connectedAccountsOn, experimental, loadFlags, mcpServersOn, setFlag } from "../../state/experimental";
 import { aroundLink, xp } from "../../state/experimentalStrings";
-import { followLink, marketplaceHref, mcpHref } from "../../state/router";
+import { followLink, marketplaceHref, mcpHref, settingsHref } from "../../state/router";
+import { ACCOUNTS_PAGE } from "../../state/settingsCategories";
 import { TOOL_LINK } from "../dock/look";
 import { Button, Glyph, SwitchControl } from "../lib";
 import { LOADING_LINE, NMAIN, NMETA, NOTICE_BAD } from "../look";
@@ -43,6 +44,20 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
         {parts.before}
         <a class={TOOL_LINK} href={mcpListHref()} data-action="open-mcp-servers" onClick={(e) => { followLink(e, mcpListHref()); }}>
           {xp("mcpServers.link")}
+        </a>
+        {parts.after}
+      </>
+    );
+  };
+  const accountsHref = () => settingsHref(ACCOUNTS_PAGE, props.snapshot.workspace.slug);
+  /** "Now in the list: Security › Connected accounts", while the flag is on. */
+  const accountsNow = () => {
+    const parts = aroundLink(xp("connectedAccounts.now"));
+    return (
+      <>
+        {parts.before}
+        <a class={TOOL_LINK} href={accountsHref()} data-action="open-connected-accounts" onClick={(e) => { followLink(e, accountsHref()); }}>
+          {xp("connectedAccounts.link")}
         </a>
         {parts.after}
       </>
@@ -92,6 +107,13 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
                 label={xp("mcpServers.label")}
                 hint={xp("mcpServers.hint")}
                 more={mcpServersOn() ? mcpNow() : undefined}
+              />
+              <FlagRow
+                flag="connectedAccounts"
+                id="xp-accounts"
+                label={xp("connectedAccounts.label")}
+                hint={xp("connectedAccounts.hint")}
+                more={connectedAccountsOn() ? accountsNow() : undefined}
               />
             </div>
           </Match>

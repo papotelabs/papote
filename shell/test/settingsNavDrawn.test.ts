@@ -133,10 +133,13 @@ describe("Settings' side list", () => {
 
 describe("subCount", () => {
   it("counts what a category's sub-list would hold", () => {
-    expect(subCount("experimental", false, 3)).toBe(1);
-    expect(subCount("experimental", true, 3)).toBe(2);
-    expect(subCount("plugins", false, 0)).toBe(1);
-    expect(subCount("plugins", false, 2)).toBe(3);
-    expect(subCount("workspace", false, 2)).toBe(3);
+    const off = { mcpServers: false, connectedAccounts: false };
+    expect(subCount("experimental", off, 3)).toBe(1);
+    expect(subCount("experimental", { ...off, mcpServers: true }, 3)).toBe(2);
+    expect(subCount("plugins", off, 0)).toBe(1);
+    expect(subCount("plugins", off, 2)).toBe(3);
+    expect(subCount("workspace", off, 2)).toBe(3);
+    expect(subCount("security", off, 2)).toBe(2);
+    expect(subCount("security", { ...off, connectedAccounts: true }, 2)).toBe(3);
   });
 });

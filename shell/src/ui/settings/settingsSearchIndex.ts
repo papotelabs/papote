@@ -6,7 +6,7 @@
 
 import placesText from "../../../../crates/papote-core/src/places.json?raw";
 import { at } from "../../state/agentStrings";
-import { SETTINGS_PAGE_IDS, type SettingsPageId } from "../../state/settingsCategories";
+import { SETTINGS_PAGE_IDS, type PageGates, type SettingsPageId } from "../../state/settingsCategories";
 import { placeCards, searchEntries, type SearchCard, type SearchEntry } from "../../state/settingsSearch";
 import { gs } from "./generalStrings";
 import { categoryLabel, pageLabel, pageLead } from "./settingsViewStrings";
@@ -42,6 +42,6 @@ function cards(): Map<SettingsPageId, SearchCard[]> {
 }
 
 /** The entries the search reads now: the pages the side list shows, and the plugins added to the workspace. */
-export function settingsSearchEntries(mcpServers: boolean, plugins: readonly { id: string; name: string }[]): SearchEntry[] {
-  return searchEntries({ mcpServers }, { category: categoryLabel, page: pageLabel }, cards(), plugins);
+export function settingsSearchEntries(gates: PageGates, plugins: readonly { id: string; name: string }[]): SearchEntry[] {
+  return searchEntries(gates, { category: categoryLabel, page: pageLabel }, cards(), plugins);
 }

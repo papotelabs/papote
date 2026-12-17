@@ -32,6 +32,7 @@ const PAGES: Record<`page.${SettingsPageId}`, string> = {
   "page.agents/risk-sizes": "Risk sizes",
   "page.security/permissions": "Permissions",
   "page.security/secrets": "Secrets",
+  "page.security/connected-accounts": "Connected accounts",
   "page.plugins/marketplace": "Marketplace",
   "page.experimental/features": "Features",
   "page.experimental/mcp-servers": "MCP servers",

@@ -136,6 +136,13 @@
     "anchor": "secrets-kept"
   },
   {
+    "id": "shell.settings-accounts",
+    "title": "Connected accounts",
+    "description": "The Google, Microsoft and Meta accounts plugins may use: connect, reconnect, sign out, own OAuth client; there only while Connected accounts is on in Experimental › Features.",
+    "where": "Settings › Security › Connected accounts",
+    "route": "/settings/security/connected-accounts"
+  },
+  {
     "id": "shell.settings-notifications.notifications-kinds",
     "title": "Notification kinds",
     "description": "Which kinds of notification reach the person, and how.",
