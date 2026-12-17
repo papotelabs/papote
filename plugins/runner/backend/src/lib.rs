@@ -6,7 +6,8 @@
 //! ([`plugin`]), and pumps each run's log from the core's ring into a stored log ([`pump`],
 //! [`stored`]) and the history ([`history`]), which the tab reads, with a failed run's last
 //! error lines from [`tail`]), and lends agents seven tools ([`tools`]; `plugin_tools.rs`,
-//! `plugin_read.rs`), none of which approves a script, their log text fenced by [`logtext`]. Its
+//! `plugin_read.rs`), none of which approves a script, their log text fenced by [`logtext`]. An
+//! agent's start of a script marked `worktree` runs in the agent's own folder ([`worktree`]). Its
 //! grant, as `plugin.json`'s `permissions` items: `capability:run`, `capability:run.person` and
 //! `files.write:${workspace}/.papote/runner`; no program, network or secret of its own.
 //!
@@ -26,6 +27,7 @@ pub mod split;
 pub mod stored;
 pub mod tail;
 pub mod tools;
+pub mod worktree;
 
 #[cfg(test)]
 mod testing;

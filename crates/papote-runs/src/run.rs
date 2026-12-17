@@ -4,7 +4,7 @@
 use crate::RunError;
 use crate::decode::Utf8Pieces;
 use crate::ring::{Chunk, LogRead, LogRing, Stream};
-use crate::state::{Owner, RunInfo, RunState};
+use crate::state::{Owner, RunInfo, RunState, StoppedBy};
 use papote_core::ids::ScriptRunId;
 use papote_core::time::Clock;
 use papote_process::{Io, Spec, Supervised};
@@ -35,6 +35,8 @@ pub struct Run {
 }
 
 struct Shared {
+    /// The folder it started in, canonical as [`crate::resolve_cwd`] gave it.
+    cwd: PathBuf,
     ring: Mutex<LogRing>,
     info: watch::Sender<RunInfo>,
     stop: watch::Sender<bool>,
@@ -80,8 +82,10 @@ pub(crate) fn start(p: Prepared, clock: Arc<dyn Clock>) -> Result<Run, RunError>
         exit_code: None,
         log_bytes: 0,
         dropped: 0,
+        stopped_by: None,
     };
     let shared = Arc::new(Shared {
+        cwd: p.cwd.clone(),
         ring: Mutex::new(LogRing::new(p.ring_bytes)),
         info: watch::channel(info).0,
         stop: watch::channel(false).0,
@@ -241,16 +245,30 @@ impl Run {
     /// `SIGTERM` then a kill after [`STOP_GRACE`] on Unix), and `stopped`. Returns the final
     /// record; a run already ended is returned as it is.
     pub async fn stop(&self) -> RunInfo {
+        self.ask_stop(None);
+        self.ended().await
+    }
+
+    /// The folder it started in: canonical, as [`crate::resolve_cwd`] gave it.
+    pub fn cwd(&self) -> &std::path::Path {
+        &self.shared.cwd
+    }
+
+    /// Asks the stop of [`Run::stop`] without waiting for the end; a running run's record then
+    /// carries `by`. A run already stopping or ended is left as it is, its record unchanged.
+    pub(crate) fn ask_stop(&self, by: Option<StoppedBy>) {
         let mut asked = false;
         self.shared.info.send_if_modified(|i| {
             let next = i.state.on_stop();
             asked = next != i.state;
-            i.state = next;
+            if asked {
+                i.state = next;
+                i.stopped_by = by;
+            }
             asked
         });
         if asked {
             self.shared.stop.send_replace(true);
         }
-        self.ended().await
     }
 }

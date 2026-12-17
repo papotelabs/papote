@@ -100,6 +100,7 @@ pub mod view_state;
 pub mod when;
 pub mod working_folder;
 pub mod working_folder_end;
+pub mod working_folder_runs;
 
 #[cfg(any(test, feature = "fakes"))]
 pub mod activity_fake;

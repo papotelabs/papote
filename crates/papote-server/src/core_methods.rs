@@ -189,14 +189,14 @@ impl App {
     async fn end(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationEndParams = parse_params(params)?;
         if let Some(card) = &p.card {
-            let conversation = self
+            let (conversation, warnings) = self
                 .engine
                 .end_through_card(&p.conversation, &p.action, p.options.as_ref(), card)
                 .await?;
             return to_json(ConversationEndResult {
                 conversation,
                 message: None,
-                warnings: Vec::new(),
+                warnings,
             });
         }
         let (conversation, done) = self

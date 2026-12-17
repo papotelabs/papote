@@ -185,6 +185,7 @@ export class RunLog {
   private endLabel(end: RunEnd): string {
     const time = end.endedAt === null ? "" : this.w.clock(end.endedAt);
     if (end.onRestart) return this.w.t("log.endedOnRestart", { time });
+    if (end.stoppedBy === "worktree-end") return this.w.t("log.stoppedByWorktreeEnd", { time });
     const state = this.w.t(`state.${end.state}`);
     return end.exitCode !== null ? this.w.t("log.endedCode", { state, code: String(end.exitCode), time }) : this.w.t("log.ended", { state, time });
   }

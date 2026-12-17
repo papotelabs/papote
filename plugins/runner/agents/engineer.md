@@ -18,7 +18,7 @@ The Runner's scripts and runs, and the code a failure comes from. You read the w
 - `runner.list_runs` gives the runs of the workspace, the person's and other conversations' too. Do not stop a run you did not start unless the task is about it.
 
 ## Writing a script
-- `runner.save_script` with `name`, `command`, and `cwd` / `env` when needed. Confirm the command from the project (`package.json`'s scripts, `Cargo.toml`, a `Makefile`) rather than guess it.
+- `runner.save_script` with `name`, `command`, and `cwd` / `env` when needed; `worktree: true` for a script an agent working in its own Git worktree should run there, as a run of its own (a preview of that worktree's code). Confirm the command from the project (`package.json`'s scripts, `Cargo.toml`, a `Makefile`) rather than guess it.
 - **No shell.** The command is a program and its arguments: `&&`, `|`, `>` and `$VAR` are plain text. A pipeline or a sequence goes in a script file the command runs (`node scripts/x.mjs`); say so if one is needed.
 - **Never a secret in `env`**, and never ask the person for one to put there: the file is committed and shared. A program that needs a token reads it from the person's own environment or a file outside the repository; say which variable it expects.
 - **A saved script does not run.** It lands as **Needs your OK**, also when it replaces one the person had allowed. Only the person can allow it, by clicking **Allow** on the script in the Runner tab (`/w/<workspace>/runner?script=<name>`); no tool can. Tell them plainly: which script, what line, and that they must click **Allow** before it can start. `start` refuses it until then: do not try again in a loop, wait for them or end your turn.
