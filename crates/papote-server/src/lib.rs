@@ -2,6 +2,9 @@
 //! store and a provider to the core. The binary (`main.rs`) only reads its arguments and token.
 
 mod accept_pause;
+mod account_methods;
+pub mod account_views;
+pub mod accounts;
 mod activity_rpc;
 mod activity_writer;
 mod agent_files;
@@ -312,6 +315,9 @@ pub fn app(
         sink: hub.clone(),
         clock: clock.clone(),
     });
+    let account_store = stores.accounts.clone();
+    let account_ids = ids.clone();
+    let account_records = stores.store.clone();
     let late = late_app::LateApp::default();
     // The workspaces' agent files, and the agent files of the plugins the host reads from a
     // folder of a workspace: a lesson may edit those at their source.
@@ -349,6 +355,8 @@ pub fn app(
     // The `link-mcp` card makes links as `mcp.add` does, over the same ports.
     .with_link_ports(links.methods.admin.ports().clone())
     .with_flag_source(stores.experimental.clone())
+    // `papote.request_permission` resolves `account:<provider>` against the accounts.
+    .with_accounts(account_store.clone())
     // The auto title reads Settings › General at each first message.
     .with_general_source(stores.general.clone())
     .with_plugin_offers(Arc::new(plugin_offers::SourceOffers {
@@ -376,6 +384,17 @@ pub fn app(
         None => engine,
     };
     let gateway = engine.plugin_gateway();
+    // Sign-out removes an account's grants through the gateway, as the person's revoke does.
+    let accounts = accounts::wire_accounts(accounts::AccountParts {
+        store: account_store,
+        secrets: secrets.clone(),
+        oauth: stores.account_oauth,
+        grants: Arc::new(gateway.clone()),
+        records: account_records,
+        sink: hub.clone(),
+        clock: clock.clone(),
+        ids: account_ids,
+    });
     let keymap = Keymap::new(stores.keys);
     let engine = Arc::new(engine);
     late_conversations.bind(&engine);
@@ -397,6 +416,7 @@ pub fn app(
         notifications: bell,
         secrets,
         links: links.methods,
+        accounts,
         installed: stores.installed,
         sources: stores.sources,
         installs,

@@ -6,6 +6,7 @@ use crate::ids::AccountId;
 use crate::secret_store::SecretKey;
 use serde::{Deserialize, Serialize};
 use std::fmt;
+use ts_rs::TS;
 
 /// The owner of every account's secrets (`secret:account/<id>.oauth`,
 /// `secret:account/<provider>.client-secret`). Reserved as a plugin id
@@ -19,7 +20,8 @@ pub const MAX_PROVIDER_ID: usize = 32;
 pub const MAX_ACCOUNT_KEY: usize = 128;
 
 /// A provider's id: `[a-z0-9-]{1,32}`, as the catalogue names it (`google`).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, TS)]
+#[ts(export)]
 pub struct ProviderId(String);
 
 impl ProviderId {
@@ -68,7 +70,8 @@ impl<'de> Deserialize<'de> for ProviderId {
 /// § 10 Q5), else the provider's user id. `[a-z0-9._+@-]{1,128}`. Chosen at the first connect
 /// and never changed, even when the email changes: the label follows the email, the key does
 /// not, so a grant (`account:<provider>/<key>`) keeps naming the same account.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, TS)]
+#[ts(export)]
 pub struct AccountKey(String);
 
 fn key_char(c: char) -> bool {

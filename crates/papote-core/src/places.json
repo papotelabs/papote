@@ -178,7 +178,7 @@
   {
     "id": "shell.settings-experimental.experimental-flags",
     "title": "Experimental features",
-    "description": "Features not finished, each off until turned on: remote marketplace, updates, experimental plugins, MCP servers.",
+    "description": "Features not finished, each off until turned on: remote marketplace, updates, experimental plugins, MCP servers, connected accounts.",
     "where": "Settings › Experimental › Features",
     "route": "/settings/experimental/features",
     "anchor": "experimental-flags"

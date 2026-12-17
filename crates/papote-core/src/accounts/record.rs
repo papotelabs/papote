@@ -7,6 +7,7 @@ use crate::ids::AccountId;
 use crate::oauth::ClientRef;
 use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// A connected account. One per `(provider, subject)`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,8 +49,9 @@ impl Account {
 }
 
 /// An account's status, as Settings shows it and a plugin is told.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub enum AccountStatus {
     /// Its token can be got.
     Ready,

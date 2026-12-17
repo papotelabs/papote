@@ -4,4 +4,4 @@
  * Why a record or a plugin was not found. One closed list for every method, so the shell's
  * `switch` over it is exhaustive.
  */
-export type NotFoundReason = "unknown-workspace" | "unknown-conversation" | "unknown-turn" | "unknown-card" | "unknown-plugin" | "not-added" | "undeclared" | "unknown-output" | "output-removed" | "unknown-attachment" | "unknown-level" | "unknown-mcp-link";
+export type NotFoundReason = "unknown-workspace" | "unknown-conversation" | "unknown-turn" | "unknown-card" | "unknown-plugin" | "not-added" | "undeclared" | "unknown-output" | "output-removed" | "unknown-attachment" | "unknown-level" | "unknown-mcp-link" | "unknown-account";

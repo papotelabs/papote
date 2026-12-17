@@ -1,6 +1,7 @@
 //! The stores and the ports set by the binary that [`crate::app`] is wired to.
 
 use crate::{experimental, general, installed_methods, sources_methods, workspace_folders};
+use papote_core::accounts::{AccountOAuth, AccountStore};
 use papote_core::command::grant::CoreGrantStore;
 use papote_core::command::output::OutputStore;
 use papote_core::keymap::KeyBindingStore;
@@ -42,6 +43,12 @@ pub struct Stores {
     pub notifications: Arc<dyn NotificationStore>,
     /// The MCP links, app-wide, and the workspaces each is on in.
     pub links: Arc<dyn LinkStore>,
+    /// The connected accounts' rows and the person's own clients, app-wide; never a token.
+    pub accounts: Arc<dyn AccountStore>,
+    /// The providers' endpoints of the connected accounts. Not a store, but a port set like
+    /// one: [`Stores::sqlite`] gives the catalogue's real addresses (https, public only); the
+    /// tests send them to a fake provider on loopback.
+    pub account_oauth: Arc<dyn AccountOAuth>,
     /// The secret store (wiki: Secrets): one encrypted file, not in SQLite. [`Stores::sqlite`]
     /// gives none ([`papote_core::secret_store::NoStore`]); the binary sets the file's.
     pub secrets: Arc<dyn SecretStore>,
@@ -91,6 +98,8 @@ impl Stores {
             core_grants: store.clone(),
             levels: store.clone(),
             links: store.clone(),
+            accounts: store.clone(),
+            account_oauth: Arc::new(papote_accounts::ProviderOAuth::new()),
             notifications: store,
             secrets: Arc::new(papote_core::secret_store::NoStore),
             installed: None,
