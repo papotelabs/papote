@@ -9,15 +9,13 @@
 // screen while sharing. `config` is not read. The services and the CLI are `Region`s, each drawn
 // again alone when its answer comes. Bundled into dist/views/panel.js.
 
-import {
-  ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, workspaceLink, type ElementNode, type MutationRecord,
-} from "@papote/plugin/view";
+import { startPanel, servicesPart } from "@papote/plugin/provider";
+import { ROOT_ID, el, insert, remove, send, workspaceLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { GeminiAuth, GeminiCli, StatusRead } from "../shared/types.ts";
 import {
-  Region, STATUS_PAGE, failure, loading, overall, pluginSettingsLink, reader, service, signInAdvice, signInBadge, small, type Source,
+  Region, STATUS_PAGE, failure, loading, overall, pluginSettingsLink, reader, signInAdvice, signInBadge, small, type Source,
 } from "./draw.ts";
-import { cliState, columnsOf, httpsOnly, signIn, troubled } from "./model.ts";
-import { startRefresher } from "./refresher.ts";
+import { cliState, serviceLook, signIn } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -29,21 +27,7 @@ let page: { root: ElementNode; servicesBox: Region; cliBox: Region } | null = nu
 
 const narrow = () => columns <= 1;
 
-function services(): ElementNode {
-  if (status.state === "loading") return loading(s);
-  if (status.state === "failed") return failure(s.t("svcFailed", { reason: status.reason }));
-  const st = status.value.status;
-  if (narrow()) return overall(st, s);
-  const parts: ElementNode[] = [el("ui-heading", { level: 3 }, [s.t("servicesHeading")]), overall(st, s)];
-  const bad = troubled(st.components);
-  if (bad.length > 0) parts.push(el("ui-stack", { gap: 1 }, bad.map((x) => service(x, s))));
-  for (const i of st.incidents) {
-    const url = httpsOnly(i.url);
-    parts.push(url ? el("ui-link", { href: url }, [i.name]) : el("ui-text", { size: "small" }, [i.name]));
-  }
-  parts.push(el("ui-link", { href: httpsOnly(st.url) ?? STATUS_PAGE }, [s.t("svcLink")]));
-  return el("ui-stack", { gap: 2 }, parts);
-}
+const services = (): ElementNode => servicesPart(status, s, { narrow: narrow(), overall: (st) => overall(st, s), look: serviceLook, statusPage: STATUS_PAGE });
 
 function signInPart(): ElementNode[] {
   if (auth.state === "loading") return [loading(s)];
@@ -103,23 +87,12 @@ const reads = reader({
 });
 const readAll = (): Promise<void> => reads.all(false);
 
-onContext((context) => {
-  const next = columnsOf(context);
-  if (next === columns) return;
-  columns = next;
-  redraw();
-});
-
-onEnvironmentChange(({ locale }, changed) => {
-  if (!changed.includes("locale")) return;
-  s = strings(locale);
-  redraw();
-});
-
-onInit(async (context, init) => {
-  s = strings(init.locale);
-  columns = columnsOf(context);
-  redraw();
-  startRefresher(readAll, () => undefined);
-  await readAll();
+startPanel({
+  name: "gemini",
+  strings,
+  setStrings: (next) => { s = next; },
+  columns: () => columns,
+  setColumns: (next) => { columns = next; },
+  redraw,
+  readAll,
 });

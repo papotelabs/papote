@@ -5,7 +5,7 @@
 // plugin's. A sentence that holds an element (a link, a command) is one string, its element a
 // placeholder that `rich` fills.
 
-import { fillerFor, formats, richText, supported, type Child, type RichPart } from "@papote/plugin/view";
+import { createStrings, type CoreStrings } from "@papote/plugin/provider";
 
 const EN = {
   title: "Gemini",
@@ -96,55 +96,17 @@ const EN = {
 } as const;
 
 export type Key = keyof typeof EN;
-type Plural = Key extends infer K ? (K extends `${infer B}.other` ? B : never) : never;
 
 const CATALOGUES: Record<string, Partial<Record<Key, string>>> = { en: EN };
 
 /** The words and formats of one locale. */
-export interface Strings {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  /** The sentence `key` as `el` children: each `{name}` of `parts` an element, each of `vars` its text. */
-  rich(key: Key, parts: Readonly<Record<string, RichPart>>, vars?: Record<string, string | number>): Child[];
-  /** A word of a family by its value, or the value itself when the family has none. */
-  word(family: "svc" | "method" | "overall" | "state", value: string): string;
-  plural(key: Plural, count: number, vars?: Record<string, string | number>): string;
-  /** A time of day (`16:40`). */
-  time(ms: number): string;
-  /** How long ago, in words (`3 minutes ago`, `just now`). */
-  ago(ms: number, now: number): string;
+export interface Strings extends CoreStrings<Key, "svc" | "method" | "overall" | "state"> {
   /** A list in words (`A and B`). */
   list(items: readonly string[]): string;
 }
 
 export function strings(locale: string): Strings {
-  const loc = supported(locale);
-  const words: Record<Key, string> = { ...EN, ...CATALOGUES[loc.split("-")[0] ?? "en"] };
-  const number = new Intl.NumberFormat(loc);
-  const rules = new Intl.PluralRules(loc);
-  const time = new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit" });
-  const lists = new Intl.ListFormat(loc, { type: "conjunction" });
-  const format = (v: string | number) => (typeof v === "number" ? number.format(v) : v);
-  const fill = fillerFor(loc);
-  const ages = formats(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(words[key], vars),
-    rich: (key, parts, vars = {}) => {
-      const texts = Object.fromEntries(Object.entries(vars).map(([name, v]) => [name, format(v)]));
-      return richText(words[key], { ...texts, ...parts });
-    },
-    word: (family, value) => {
-      const key = `${family}.${value}`;
-      return Object.hasOwn(words, key) ? words[key as Key] : value.replaceAll("_", " ").replaceAll("-", " ");
-    },
-    plural: (key, count, vars) => {
-      const form = `${key}.${rules.select(count)}`;
-      const text = form in words ? words[form as Key] : words[`${key}.other`];
-      return fill(text, { count, ...vars });
-    },
-    time: (ms) => time.format(ms),
-    ago: (ms, now) => ages.ago(ms, now, words.justNow),
-    list: (items) => lists.format(items),
-  };
+  const core = createStrings<Key, "svc" | "method" | "overall" | "state">(locale, EN, CATALOGUES, { separators: ["_", "-"] });
+  const lists = new Intl.ListFormat(core.locale, { type: "conjunction" });
+  return { ...core, list: (items) => lists.format(items) };
 }

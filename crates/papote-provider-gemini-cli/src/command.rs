@@ -14,9 +14,7 @@ use papote_process::{Io, Spec};
 use std::ffi::OsString;
 use std::path::Path;
 
-/// The variable the settings' `Authorization` header is expanded from: the credential never
-/// appears in an argument nor in the file.
-pub(crate) const CREDENTIAL_VAR: &str = "PAPOTE_MCP_CREDENTIAL";
+pub(crate) use papote_provider_cli_common::command::CREDENTIAL_VAR;
 
 /// The variable naming the file whose text replaces the CLI's system prompt.
 pub(crate) const SYSTEM_MD_VAR: &str = "GEMINI_SYSTEM_MD";
@@ -53,34 +51,12 @@ const BUILT_IN: &[&str] = &[
     "write_todos",
 ];
 
-/// Variables copied from the sidecar's environment when set; every other one is left out. The
+/// Variables copied from the sidecar's environment when set, besides the common ones
+/// ([`papote_provider_cli_common::command::allowed_env`]); every other one is left out. The
 /// CLI signs in with what is here: its key, Vertex AI's setup, or the cached Google sign-in
 /// in the home folder.
 const ALLOWED: &[&str] = &[
-    "PATH",
-    "SystemRoot",
-    "windir",
-    "ComSpec",
-    "PATHEXT",
-    "TEMP",
-    "TMP",
-    "HOME",
-    "HOMEDRIVE",
-    "HOMEPATH",
-    "USERPROFILE",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "ProgramData",
     "ProgramFiles",
-    "HTTPS_PROXY",
-    "HTTP_PROXY",
-    "NO_PROXY",
-    "https_proxy",
-    "http_proxy",
-    "no_proxy",
-    "SSL_CERT_FILE",
-    "NODE_EXTRA_CA_CERTS",
-    "LANG",
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
     "GOOGLE_GENAI_USE_VERTEXAI",
@@ -91,29 +67,17 @@ const ALLOWED: &[&str] = &[
     "CLOUDSDK_CONFIG",
 ];
 
-/// The allowlisted variables of `vars` (the sidecar's environment): those of [`ALLOWED`] and
-/// `LC_*`. Names compare without case on Windows, where the environment ignores it.
+/// The allowlisted variables of `vars` (the sidecar's environment): the common ones, those of
+/// [`ALLOWED`] and `LC_*`.
 pub(crate) fn allowed_env(
     vars: impl IntoIterator<Item = (OsString, OsString)>,
 ) -> Vec<(OsString, OsString)> {
-    vars.into_iter()
-        .filter(|(k, _)| {
-            let Some(k) = k.to_str() else { return false };
-            k.starts_with("LC_")
-                || ALLOWED.iter().any(|a| {
-                    if cfg!(windows) {
-                        a.eq_ignore_ascii_case(k)
-                    } else {
-                        *a == k
-                    }
-                })
-        })
-        .collect()
+    papote_provider_cli_common::command::allowed_env(vars, ALLOWED)
 }
 
 /// The `--model` for a Papote model id: none for `default` (the CLI's own choice).
 pub(crate) fn model_flag(model: &str) -> Option<&str> {
-    (model != crate::DEFAULT_MODEL && !model.is_empty()).then_some(model)
+    papote_provider_cli_common::command::model_flag(model, crate::DEFAULT_MODEL)
 }
 
 /// The session to resume: none for a new one, nor for the stand-in id of a session whose

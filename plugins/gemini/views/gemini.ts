@@ -5,13 +5,13 @@
 // others. Refresh reads all three again; Look again runs `gemini --version` again. Bundled into
 // dist/views/gemini.js.
 
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { drawSource, refreshItems, startTab, statusAside, tabActions } from "@papote/plugin/provider";
+import { ROOT_ID, el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { DEFAULT_REFRESH_MINUTES, type GeminiAuth, type GeminiCli, type StatusRead } from "../shared/types.ts";
 import {
-  Region, STATUS_PAGE, failure, loading, overall, pluginSettingsLink, providersLink, reader, service, signInAdvice, signInBadge, small, type Source,
+  Region, STATUS_PAGE, overall, pluginSettingsLink, providersLink, reader, service, signInAdvice, signInBadge, small, type Source,
 } from "./draw.ts";
 import { cliState, httpsOnly, isoMs, signIn } from "./model.ts";
-import { startRefresher } from "./refresher.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -19,8 +19,6 @@ let cli: Source<GeminiCli> = { state: "loading" };
 let auth: Source<GeminiAuth> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
 let every = DEFAULT_REFRESH_MINUTES;
-let looking = false;
-let refreshing = false;
 let page: ReturnType<typeof build> | null = null;
 
 const now = () => Date.now();
@@ -35,8 +33,6 @@ function section(label: string, beside: ElementNode[], body: ElementNode) {
   ]);
 }
 
-const refreshItems = (busy: boolean): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
-
 function quota(): ElementNode {
   return el("ui-stack", { gap: 2 }, [el("ui-status", { state: "idle" }, [s.t("noQuota")]), small(s.t("noQuotaText"))]);
 }
@@ -46,7 +42,7 @@ function build() {
   const authBody = new Region({ gap: 2 });
   const statusBody = new Region({ gap: 3 });
   const readLine = new Region({});
-  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(false) }, [], { press: () => void refreshNow() });
+  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(s, false) }, [], { press: () => void refreshNow() });
   const statusLink = el("ui-link", { href: STATUS_PAGE }, [s.t("svcLink")]);
   const lookAgain = el("ui-button", { icon: "refresh-cw", size: "small", emphasis: "low" }, [s.t("lookAgain")], { press: () => void detect() });
   const root = el("ui-stack", { gap: 0 }, [
@@ -79,7 +75,7 @@ function drawCli(c: GeminiCli): ElementNode {
     if (typeof c.detectedAt === "number") facts.push(fact(s.t("factDetected"), s.ago(c.detectedAt, now())));
     parts.push(el("ui-kv", { label: s.t("cliHeading") }, facts));
   }
-  if (looking) parts.push(el("ui-spinner", { label: s.t("lookingAgain") }));
+  if (looking()) parts.push(el("ui-spinner", { label: s.t("lookingAgain") }));
   if (state === "missing") {
     const command = () => el("ui-code", {}, [s.t("installCommand")]);
     parts.push(el("ui-text", { size: "small" }, s.rich("missing", { command, settings: pluginSettingsLink(s) })));
@@ -132,25 +128,11 @@ function drawStatus(read: StatusRead): ElementNode {
   return el("ui-stack", { gap: 3 }, parts);
 }
 
-function draw<T>(region: Region, source: Source<T>, ok: (v: T) => ElementNode, failed: (reason: string) => string): MutationRecord[] {
-  if (source.state === "loading") return region.fill(loading(s));
-  if (source.state === "failed") return region.fill(failure(failed(source.reason)));
-  return region.fill(ok(source.value));
-}
-
-const drawCliRegion = () => (page ? draw(page.cliBody, cli, drawCli, (r) => s.t("cliFailed", { reason: r })) : []);
-const drawAuthRegion = () => (page ? draw(page.authBody, auth, drawAuth, (r) => s.t("authFailed", { reason: r })) : []);
-function drawStatusRegion(): MutationRecord[] {
-  if (!page) return [];
-  const out = draw(page.statusBody, status, drawStatus, (r) => s.t("svcFailed", { reason: r }));
-  if (status.state === "ok") {
-    out.push(
-      ...page.readLine.fill(small(s.t("readAt", { time: s.time(status.value.readAt) }))),
-      setProp(page.statusLink, "href", httpsOnly(status.value.status.url) ?? STATUS_PAGE),
-    );
-  }
-  return out;
-}
+const drawCliRegion = () => (page ? drawSource(page.cliBody, cli, s, drawCli, (r) => s.t("cliFailed", { reason: r })) : []);
+const drawAuthRegion = () => (page ? drawSource(page.authBody, auth, s, drawAuth, (r) => s.t("authFailed", { reason: r })) : []);
+const drawStatusRegion = (): MutationRecord[] => (page
+  ? [...drawSource(page.statusBody, status, s, drawStatus, (r) => s.t("svcFailed", { reason: r })), ...statusAside(page, status, s, STATUS_PAGE)]
+  : []);
 
 function drawPage(): MutationRecord[] {
   const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
@@ -165,45 +147,17 @@ const reads = reader({
   status: (v) => { status = v; send(...drawStatusRegion()); },
 });
 
-/** Reads the three sources; the CLI is left to a Look again that runs. */
-const readAll = (fresh: boolean): Promise<void> => reads.all(fresh, !looking);
+/** Refresh reads the three sources again; Look again runs `gemini --version` again, then reads the sign-in again. */
+const { looking, readAll, refreshNow, detect } = tabActions({ page: () => page, strings: () => s, reads, readExtra: reads.auth, drawCli: () => drawCliRegion() });
 
-/** Refresh: reads the three sources again, the button disabled until they answer. */
-async function refreshNow(): Promise<void> {
-  if (refreshing || !page) return;
-  refreshing = true;
-  send(setProp(page.toolbar, "items", refreshItems(true)));
-  try {
-    await readAll(true);
-  } finally {
-    refreshing = false;
-    if (page) send(setProp(page.toolbar, "items", refreshItems(false)));
-  }
-}
-
-/** Look again: runs `gemini --version` again, then reads the sign-in again. */
-async function detect(): Promise<void> {
-  if (looking || !page) return;
-  looking = true;
-  send(setProp(page.lookAgain, "disabled", true), ...drawCliRegion());
-  await reads.cli(true);
-  looking = false;
-  if (page) send(setProp(page.lookAgain, "disabled", null), ...drawCliRegion());
-  await reads.auth();
-}
-
-onEnvironmentChange(({ locale }, changed) => {
-  if (!changed.includes("locale")) return;
-  s = strings(locale);
-  send(...drawPage());
-});
-
-onInit(async (_context, init) => {
-  s = strings(init.locale);
-  send(...drawPage());
-  startRefresher(() => readAll(false), (m) => {
+startTab({
+  name: "gemini",
+  strings,
+  setStrings: (next) => { s = next; },
+  drawPage,
+  readAll,
+  setEvery: (m) => {
     every = m;
     send(...drawStatusRegion());
-  });
-  await readAll(false);
+  },
 });

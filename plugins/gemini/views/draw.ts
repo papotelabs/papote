@@ -1,12 +1,18 @@
 // What the tab and the panel draw alike: the reads of the three sources (each on its own, so one
 // failing never hides the others), the overall line, a service, the sign-in's badge and advice,
-// and the links. Only `ui-*` components; the words come from strings.ts.
+// and the links. Only `ui-*` components; the words come from strings.ts. What every provider
+// plugin shares is in `@papote/plugin/provider`.
 
 import type { StatusState } from "@papote/plugin";
-import { ask, call, el, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import {
+  createReader, field, overallRow, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
+} from "@papote/plugin/provider";
+import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import { isAuth, isCli, isStatusRead, type GeminiAuth, type GeminiCli, type Service, type StatusRead } from "../shared/types.ts";
 import { overallLook, serviceLook, type SignIn } from "./model.ts";
 import type { Strings } from "./strings.ts";
+
+export { Region, failure, loading, readRefreshMinutes, small, type Source } from "@papote/plugin/provider";
 
 /** Settings › Providers & models, where Papote's Gemini provider is set. */
 export const PROVIDERS = workspaceLink(["settings", "providers"]);
@@ -15,45 +21,16 @@ export const PLUGIN_SETTINGS = workspaceLink(["settings", "plugins", "gemini"]);
 /** The status page's address, until a read says its own. */
 export const STATUS_PAGE = "https://status.cloud.google.com";
 
-/** A source as last read: reading, read, or failed with the reason. */
-export type Source<T> = { state: "loading" } | { state: "ok"; value: T } | { state: "failed"; reason: string };
-
-const OTHER = "the plugin's backend answered something else";
-
-async function read<T>(handler: string, args: Record<string, unknown>, pick: (v: unknown) => T | undefined): Promise<Source<T>> {
-  const got = await ask(handler, args, (v) => { const value = pick(v); return value === undefined ? null : { value }; }, OTHER);
-  return got.ok ? { state: "ok", value: got.value.value } : { state: "failed", reason: got.reason };
-}
-
-const field = (v: unknown, key: string): unknown => (typeof v === "object" && v !== null ? (v as Record<string, unknown>)[key] : undefined);
-
 /** The Gemini CLI's state; `refresh` runs `gemini --version` again. */
 export const readCli = (refresh = false): Promise<Source<GeminiCli>> =>
-  read("cli.inspect", refresh ? { refresh: true } : {}, (v) => { const c = field(v, "cli"); return isCli(c) ? c : undefined; });
+  readSource("cli.inspect", refresh ? { refresh: true } : {}, (v) => { const c = field(v, "cli"); return isCli(c) ? c : undefined; });
 
 /** The sign-in, from `~/.gemini`. */
 export const readAuth = (): Promise<Source<GeminiAuth>> =>
-  read("auth.read", {}, (v) => { const a = field(v, "auth"); return isAuth(a) ? a : undefined; });
+  readSource("auth.read", {}, (v) => { const a = field(v, "auth"); return isAuth(a) ? a : undefined; });
 
 /** The status feed; `fresh` skips the answer the backend shares for a minute. */
-export const readStatus = (fresh = false): Promise<Source<StatusRead>> =>
-  read("status.read", fresh ? { fresh: true } : {}, (v) => (isStatusRead(v) ? v : undefined));
-
-/**
- * Hands on each read's answer in the order the reads started: an answer that comes after the
- * answer of a read started later is dropped, so an older read never replaces a fresher one.
- */
-export function inOrder<T>(take: (value: T) => void): (read: Promise<T>) => Promise<void> {
-  let started = 0;
-  let shown = 0;
-  return async (read) => {
-    const mine = ++started;
-    const value = await read;
-    if (mine < shown) return;
-    shown = mine;
-    take(value);
-  };
-}
+export const readStatus = (fresh = false): Promise<Source<StatusRead>> => readStatusAs(isStatusRead, fresh);
 
 /** What a view does with each source's answer. */
 export interface Sinks {
@@ -62,59 +39,23 @@ export interface Sinks {
   status(value: Source<StatusRead>): void;
 }
 
-export interface Reader {
-  /** Reads the sources; `fresh` skips the status's shared answer; `withCli` false leaves out a CLI a Look again is reading. */
-  all(fresh: boolean, withCli?: boolean): Promise<void>;
-  /** Reads the CLI's state; `refresh` runs `gemini --version` again. */
-  cli(refresh: boolean): Promise<void>;
+export interface Reader extends Omit<ProviderReader, "extra"> {
   auth(): Promise<void>;
 }
 
 export function reader(sinks: Sinks): Reader {
-  const cli = inOrder(sinks.cli);
-  const auth = inOrder(sinks.auth);
-  const status = inOrder(sinks.status);
-  return {
-    all: async (fresh, withCli = true) => {
-      await Promise.all([...(withCli ? [cli(readCli())] : []), auth(readAuth()), status(readStatus(fresh))]);
-    },
-    cli: (refresh) => cli(readCli(refresh)),
-    auth: () => auth(readAuth()),
-  };
+  const reads = createReader(
+    { cli: readCli, extra: readAuth, status: readStatus },
+    { cli: sinks.cli, extra: sinks.auth, status: sinks.status },
+  );
+  return { all: reads.all, cli: reads.cli, auth: reads.extra };
 }
-
-/** `statusRefreshMinutes`, or null when it could not be read. */
-export async function readRefreshMinutes(): Promise<unknown> {
-  try {
-    return await call<unknown>("settings.read", {});
-  } catch {
-    return null;
-  }
-}
-
-export { Region } from "@papote/plugin/view";
-
-/** A line of small, quiet text. */
-export const small = (line: string) => el("ui-text", { size: "small", emphasis: "low" }, [line]);
-
-/** "Reading…" with a spinner. */
-export const loading = (s: Strings) => el("ui-spinner", { label: s.t("reading") });
-
-/** A failure in words (the refresher reads again by itself: no Try again). */
-export const failure = (line: string) => el("ui-error-state", { title: line });
 
 /** The overall line: a mark and words. */
-export function overall(status: StatusRead["status"], s: Strings) {
-  return el("ui-row", { gap: 2 }, [el("ui-status", overallLook(status.indicator), [s.word("overall", status.indicator)])]);
-}
+export const overall = (status: StatusRead["status"], s: Strings) => overallRow(overallLook(status.indicator), s.word("overall", status.indicator));
 
 /** One service and its state, in a mark and words. */
-export function service(x: Service, s: Strings) {
-  return el("ui-row", { gap: 2, justify: "between", wrap: true }, [
-    el("ui-text", {}, [x.name]),
-    el("ui-status", serviceLook(x.status), [s.word("svc", x.status)]),
-  ]);
-}
+export const service = (x: Service, s: Strings) => serviceRow(x, s, serviceLook);
 
 /** The sign-in's badge. */
 export function signInBadge(sign: SignIn, s: Strings): ElementNode {

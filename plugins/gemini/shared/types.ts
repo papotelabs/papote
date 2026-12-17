@@ -1,6 +1,10 @@
 // What the backend's handlers answer (backend/src/plugin.rs) and how the views check it: the answer
 // may come from another version of the backend, so nothing is drawn before it is checked.
 
+import {
+  DEFAULT_REFRESH_MINUTES, MAX_REFRESH_MINUTES, MIN_REFRESH_MINUTES, SETTINGS_EVENT, isIncident, isStatusRead as isStatusReadOf, isTextOrNull, isTexts,
+  refreshMinutesOf, type Incident as CommonIncident, type Service, type StatusLike, type StatusReadOf,
+} from "@papote/plugin/provider";
 import { isObject } from "@papote/plugin/view";
 
 /** `cli.inspect`'s `cli`: `gemini --version` as run through Papote. */
@@ -30,46 +34,26 @@ export interface GeminiAuth {
   envFile: string[] | null;
 }
 
-/** One of the Gemini services the Google Cloud status feed lists. */
-export interface Service {
-  name: string;
-  /** `operational`, `information`, `disruption` or `outage`. */
-  status: string;
-}
+/** One of the Gemini services the Google Cloud status feed lists: its status is `operational`, `information`, `disruption` or `outage`. */
+export type { Service };
 
 /** An incident still open on a watched service. */
-export interface Incident {
-  name: string;
-  status: string;
-  /** The feed's severity: `low`, `medium`, `high`, or empty. */
-  impact: string;
-  url: string | null;
-  updatedAt: string | null;
-  latestUpdate: string | null;
+export interface Incident extends CommonIncident {
+  /** The Gemini services it affects. */
   services: string[];
 }
 
 /** The status, as `status.read` answers it. */
-export interface ServiceStatus {
+export interface ServiceStatus extends StatusLike {
   /** `none`, `notice`, `minor` or `major`. */
   indicator: string;
-  url: string;
-  components: Service[];
   incidents: Incident[];
 }
 
 /** `status.read`: the status and when the backend read it (ms). */
-export interface StatusRead {
-  status: ServiceStatus;
-  readAt: number;
-}
+export type StatusRead = StatusReadOf<ServiceStatus>;
 
-/** The event the backend sends when `statusRefreshMinutes` changes, and `settings.read`'s answer. */
-export const SETTINGS_EVENT = "settings";
-
-const isText = (v: unknown): v is string => typeof v === "string";
-const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
-const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every(isText);
+export { DEFAULT_REFRESH_MINUTES, MAX_REFRESH_MINUTES, MIN_REFRESH_MINUTES, SETTINGS_EVENT, refreshMinutesOf };
 
 export function isCli(v: unknown): v is GeminiCli {
   return isObject(v) && typeof v.found === "boolean" && isTextOrNull(v.version) && isTextOrNull(v.problem)
@@ -81,31 +65,8 @@ export function isAuth(v: unknown): v is GeminiAuth {
     && typeof v.googleSignIn === "boolean" && isTextOrNull(v.account) && (v.envFile === null || isTexts(v.envFile));
 }
 
-function isService(v: unknown): v is Service {
-  return isObject(v) && isText(v.name) && isText(v.status);
-}
-
-function isIncident(v: unknown): v is Incident {
-  return isObject(v) && isText(v.name) && isText(v.status) && isText(v.impact)
-    && isTextOrNull(v.url) && isTextOrNull(v.updatedAt) && isTextOrNull(v.latestUpdate) && isTexts(v.services);
-}
+const isIncidentRead = (v: unknown): boolean => isIncident(v) && isTexts((v as { services?: unknown }).services);
 
 export function isStatusRead(v: unknown): v is StatusRead {
-  if (!isObject(v) || typeof v.readAt !== "number" || !isObject(v.status)) return false;
-  const s = v.status;
-  return isText(s.indicator) && isText(s.url)
-    && Array.isArray(s.components) && s.components.every(isService)
-    && Array.isArray(s.incidents) && s.incidents.every(isIncident);
-}
-
-/** How often the views read again, in minutes, until the setting says otherwise. */
-export const DEFAULT_REFRESH_MINUTES = 5;
-export const MIN_REFRESH_MINUTES = 1;
-export const MAX_REFRESH_MINUTES = 60;
-
-/** `refreshMinutes` of `settings.read` or the `settings` event, when it is one. */
-export function refreshMinutesOf(v: unknown): number | null {
-  if (!isObject(v)) return null;
-  const m = v.refreshMinutes;
-  return typeof m === "number" && Number.isInteger(m) && m >= MIN_REFRESH_MINUTES && m <= MAX_REFRESH_MINUTES ? m : null;
+  return isStatusReadOf(v, { incident: isIncidentRead });
 }

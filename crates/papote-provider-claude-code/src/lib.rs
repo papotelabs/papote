@@ -113,7 +113,7 @@ impl Shared {
     /// The MCP endpoint, started on the first segment.
     pub async fn endpoint(&self) -> Result<Arc<mcp::Endpoint>, ProviderError> {
         self.endpoint
-            .get_or_try_init(mcp::Endpoint::start)
+            .get_or_try_init(<mcp::Endpoint as mcp::Start>::start)
             .await
             .cloned()
             .map_err(|e| {
