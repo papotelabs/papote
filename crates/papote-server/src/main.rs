@@ -45,6 +45,9 @@ use start_services::{plugin_sources, providers, sandbox, secret_store, sweep_cla
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Before any child starts: they inherit it, and a child failing to start then exits with
+    // a code rather than raising a modal box on the person's screen.
+    papote_process::quiet_error_boxes();
     let raw: Vec<String> = std::env::args().skip(1).collect();
     if raw.iter().any(|a| a == "--help" || a == "-h") {
         println!("{USAGE}");

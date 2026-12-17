@@ -94,6 +94,9 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
                             --autoplay-policy=no-user-gesture-required";
 
 fn main() -> anyhow::Result<()> {
+    // Before the sidecar or any other child starts: they inherit it, and a child failing to
+    // start then exits with a code rather than raising a modal box on the person's screen.
+    papote_process::quiet_error_boxes();
     let mut context = tauri::generate_context!();
     flavour::prepare(context.config_mut());
     let app = match builder().build(context).context("building the Tauri app") {
