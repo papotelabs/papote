@@ -66,7 +66,8 @@ describe("useAccounts", () => {
     useTopic.mockReturnValue(() => ({}));
     useAccounts();
     useAccounts(() => false);
-    expect((useTopic.mock.calls[0][0] as () => string | null)()).toBe("accounts");
-    expect((useTopic.mock.calls[1][0] as () => string | null)()).toBeNull();
+    const [active, inactive] = useTopic.mock.calls.map((call) => call[0] as () => string | null);
+    expect(active?.()).toBe("accounts");
+    expect(inactive?.()).toBeNull();
   });
 });
