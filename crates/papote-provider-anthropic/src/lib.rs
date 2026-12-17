@@ -78,13 +78,12 @@ pub fn default_effort(model: &str) -> Effort {
 pub fn models() -> Vec<ModelOption> {
     MODELS
         .iter()
-        .map(|(id, label, _)| ModelOption {
-            id: (*id).to_owned(),
-            label: (*label).to_owned(),
-            takes_effort: true,
-            // Every model listed reads images (vision documentation, read 2026-11-19).
-            takes_images: true,
-            default_effort: Some(default_effort(id)),
+        .map(|(id, label, _)| {
+            ModelOption::new(*id, *label)
+                .with_takes_effort(true)
+                // Every model listed reads images (vision documentation, read 2026-11-19).
+                .with_takes_images(true)
+                .with_default_effort(Some(default_effort(id)))
         })
         .collect()
 }
