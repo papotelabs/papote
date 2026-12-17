@@ -140,7 +140,7 @@ export function Palette() {
   const rowView = (row: () => Row, index: () => number): JSX.Element => {
     const isSel = () => selected() === row().key;
     const secondary = () => { const r = row(); return r.kind === "result" && r.result.secondary; };
-    const dataRow = () => { const r = row(); return r.kind === "command" ? `${r.match.item.def.owner}.${r.match.item.def.id}` : r.result.key.replace("\n", ":"); };
+    const dataRow = () => { const r = row(); return r.kind === "command" ? `${r.match.item.def.owner}.${r.match.item.def.id}` : r.result.key.replace(/\n/g, ":"); };
     const match = () => { const r = row(); return r.kind === "command" ? r.match : null; };
     const result = () => { const r = row(); return r.kind === "result" ? r.result : null; };
     return (

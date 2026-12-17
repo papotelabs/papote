@@ -14,6 +14,7 @@
     "coverage": "node scripts/coverage.mjs",
     "coverage:ts": "node scripts/coverage.mjs ts",
     "coverage:rust": "node scripts/coverage.mjs rust clippy",
+    "prepush": "node scripts/prepush.mjs",
     "notices": "node tools/notices/build.mjs app"
   }
 }

@@ -129,6 +129,7 @@ impl<'de> Deserialize<'de> for ApprovalMode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+#[non_exhaustive]
 pub struct ModelOption {
     /// Its id at the provider (`claude-sonnet-5-5`).
     pub id: String,
@@ -314,6 +315,40 @@ pub enum ChoiceError {
 }
 
 impl ModelOption {
+    /// A model with its id and display name. It takes no effort, reads no image and has no
+    /// default effort; the `with_*` setters change that. Build every `ModelOption` through this
+    /// (the struct is `non_exhaustive`), so a new field never breaks a provider crate.
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            takes_effort: false,
+            takes_images: false,
+            default_effort: None,
+        }
+    }
+
+    /// Sets whether the model takes an effort.
+    #[must_use]
+    pub fn with_takes_effort(mut self, takes_effort: bool) -> Self {
+        self.takes_effort = takes_effort;
+        self
+    }
+
+    /// Sets whether the model reads images.
+    #[must_use]
+    pub fn with_takes_images(mut self, takes_images: bool) -> Self {
+        self.takes_images = takes_images;
+        self
+    }
+
+    /// Sets the effort the model runs at when none is set.
+    #[must_use]
+    pub fn with_default_effort(mut self, default_effort: Option<Effort>) -> Self {
+        self.default_effort = default_effort;
+        self
+    }
+
     /// A model with no display name of its own: its label is its id. It reads no image, and
     /// its default effort is unknown.
     pub fn unnamed(id: impl Into<String>, takes_effort: bool) -> Self {
