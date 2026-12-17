@@ -37,6 +37,7 @@ fn the_settings_agents_file_names_its_name_tier_effort_and_tools() {
         crate::settings_tool::SET_SETTINGS,
         crate::agent_defaults_tool::GET_AGENT_DEFAULTS,
         crate::agent_defaults_tool::SET_AGENT_DEFAULTS,
+        crate::conversation_level_tool::SET_CONVERSATION_LEVEL,
         crate::global_settings_tool::GET_GLOBAL_SETTINGS,
         crate::global_settings_tool::SET_GLOBAL_SETTINGS,
         crate::security_settings_tool::GET_SECURITY_SETTINGS,
@@ -88,6 +89,15 @@ fn the_settings_agents_body_names_its_tools_and_its_rules() {
         "When the person declines the card, stop and say so.",
         "before → after",
         "Appearance, Notifications",
+        // "Stop asking me": the most permissive level, one card, no scope question.
+        "the person accepts the risk",
+        "papote__set_conversation_level with `never`",
+        "no question about scope",
+        "only when the person says so",
+        "overrides the rule below on risky changes, for this case only",
+        "the running turn keeps its old level",
+        "say first that you cannot change it",
+        "`approvalLevel`",
     ] {
         assert!(s.body.contains(said), "{said}");
     }
