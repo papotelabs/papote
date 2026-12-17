@@ -103,6 +103,7 @@ mod sources_rpc;
 mod stores;
 mod stream_lanes;
 pub mod system;
+mod tokio_timer;
 mod tools_methods;
 mod updates_methods;
 mod view_state_methods;
@@ -365,7 +366,9 @@ pub fn app(
     // starts is spawned, over the app, bound below once it exists.
     .with_folder_sources(late.folders.clone())
     .with_global_settings(late.settings.clone())
-    .with_turn_starter(late.turns.clone());
+    .with_turn_starter(late.turns.clone())
+    // A `papote.send_message` that waits for its answer waits on Tokio's clock.
+    .with_timer(Arc::new(tokio_timer::TokioTimer));
     let engine = match commands {
         Some(ports) => engine.with_commands(ports),
         None => engine,

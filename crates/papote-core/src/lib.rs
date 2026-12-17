@@ -85,6 +85,7 @@ mod security_settings_reach;
 pub mod security_settings_read;
 pub mod security_settings_tool;
 pub mod send_message;
+pub mod send_message_wait;
 pub mod settings_tool;
 pub mod show_link;
 pub mod show_secret;

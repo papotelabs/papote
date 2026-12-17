@@ -83,6 +83,7 @@ mod security_hold;
 mod security_settings_tool;
 mod send;
 mod send_message;
+mod send_message_wait;
 mod settings;
 mod settings_claude;
 mod settings_command;
@@ -287,6 +288,11 @@ pub struct Engine {
     /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
     /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
     turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
+    /// What bounds a `papote.send_message` wait; `None`: `wait` is refused
+    /// ([`Engine::with_timer`]).
+    timer: Option<Arc<dyn crate::time::Timer>>,
+    /// The `papote.send_message` waits in progress ([`send_message_wait`]). In memory.
+    waits: send_message_wait::Waits,
 }
 
 impl Engine {
@@ -345,6 +351,8 @@ impl Engine {
             secret_names: None,
             shown_plans: Default::default(),
             turn_starter: None,
+            timer: None,
+            waits: Default::default(),
         }
     }
 

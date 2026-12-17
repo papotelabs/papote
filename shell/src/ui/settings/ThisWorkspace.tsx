@@ -1,7 +1,7 @@
 // Settings › Workspace's two pages made of the workspace's own cards. Folder
 // (`/settings/workspace/folder`): the folder, the avatar (AvatarCard, applied at once) and whether
 // new conversations get their own working folder. Limits (`/settings/workspace/limits`): the
-// per-turn cap (TurnCap), the idle stop, the command and Claude Code limits, the Activity
+// per-turn cap (TurnCap), the wait for another conversation's answer (MessageSettings), the idle stop, the command and Claude Code limits, the Activity
 // retention, and the command tool's long-tail limits under Advanced (wiki: Providers › Per-turn
 // cap; MVP rows 93, 96, 169, 176). Each card saves on its own; the new values come back as the
 // workspace snapshot's patch. The commands the core's tool may run are Security's
@@ -16,6 +16,7 @@ import { Advanced, AdvancedSection } from "./Advanced";
 import { COMMAND_ADVANCED_COUNT, CommandAdvanced, CommandSettings } from "./CommandSettings";
 import { cs } from "./commandSettingsStrings";
 import { ClaudeSettings } from "./ClaudeSettings";
+import { MessageSettings } from "./MessageSettings";
 import { TurnCap } from "./TurnCap";
 import { WorkspaceFolder } from "./WorkspaceFolder";
 import { tw } from "./thisWorkspaceStrings";
@@ -49,6 +50,8 @@ export function LimitsPage(props: { snapshot: WorkspaceSnapshot }) {
       <SettingsHead title={pageLabel("workspace/limits")} scope="workspace" workspace={ws()} lead={sv("lead.workspace/limits", { workspace: ws().name })} />
 
       <TurnCap workspace={ws()} />
+
+      <MessageSettings workspace={ws()} />
 
       <IdleStop workspace={ws()} />
 

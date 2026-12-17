@@ -112,7 +112,7 @@ fn apply_workspace_fields(
         }
         settings.max_cost_per_turn = cost;
     }
-    let ranged: [Ranged<'_>; 5] = [
+    let ranged: [Ranged<'_>; 6] = [
         (
             "activityKeepDays",
             patch.activity_keep_days,
@@ -147,6 +147,13 @@ fn apply_workspace_fields(
             READ_PAGE_MAX_BYTES_RANGE,
             "",
             &mut settings.read_page_max_bytes,
+        ),
+        (
+            "messageWaitMinutes",
+            patch.message_wait_minutes,
+            crate::send_message_wait::MESSAGE_WAIT_MINUTES_RANGE,
+            "",
+            &mut settings.message_wait_minutes,
         ),
     ];
     apply_ranged(ranged)?;

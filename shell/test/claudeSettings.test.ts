@@ -29,6 +29,7 @@ const saved: WorkspaceSettings = {
   claudeIdleMinutes: 10,
   claudeMaxProcesses: 4,
   claudeMaxMemoryMb: 4096,
+  messageWaitMinutes: 10,
 };
 
 function recorder() {

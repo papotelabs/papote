@@ -117,7 +117,10 @@ impl Engine {
     }
 
     /// The read copy of the queued message `m`, in `turn`: `complete`, under a new id, now.
+    /// Every reading of a queued message makes one: a `papote.send_message` wait learns here
+    /// which turn read its message ([`super::send_message_wait`]).
     pub(super) fn read_copy(&self, m: &Message, turn: &RunId) -> Message {
+        self.waits.note_read(&m.conversation_id, &m.id, turn);
         Message {
             id: MessageId::generate(self.ports.ids.as_ref()),
             conversation_id: m.conversation_id.clone(),
