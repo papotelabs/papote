@@ -265,6 +265,83 @@ fn a_question_still_held_when_its_call_ends_is_dropped_with_it() {
 }
 
 #[test]
+fn a_held_card_needs_the_person_until_it_is_answered() {
+    use crate::conversation::ConversationState;
+    let (w, _answers) = asking_world("network:https://quay.io", ApprovalMode::ImportantOnly);
+    script(&w);
+    let run = block_on(w.engine.send(&w.conv, "Pull it.")).unwrap();
+    let mut pending = None;
+    let mut after_answer = None;
+    {
+        let mut turn = pin!(w.engine.drive(&run));
+        block_on(poll_fn(|cx| {
+            if let Poll::Ready(done) = turn.as_mut().poll(cx) {
+                return Poll::Ready(done);
+            }
+            if pending.is_none()
+                && let Some(card) = refusal_cards(&w).into_iter().next()
+            {
+                pending = Some(w.conversation().state);
+                let answer = CardAnswer::PermissionRefused {
+                    choice: PermissionChoice::KeepRefused,
+                };
+                block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
+                after_answer = Some(w.conversation().state);
+            }
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }))
+        .unwrap();
+    }
+    assert_eq!(pending, Some(ConversationState::NeedsYou));
+    assert_eq!(after_answer, Some(ConversationState::Working));
+}
+
+#[test]
+fn the_conversation_needs_the_person_until_the_last_pending_card_is_settled() {
+    use crate::card::CardStatus;
+    use crate::conversation::ConversationState;
+    use crate::ids::CardId;
+    let (w, _answers) = asking_world("network:https://quay.io", ApprovalMode::ImportantOnly);
+    script(&w);
+    let run = block_on(w.engine.send(&w.conv, "Pull it.")).unwrap();
+    let mut second = None;
+    let mut after_first = None;
+    let mut after_second = None;
+    {
+        let mut turn = pin!(w.engine.drive(&run));
+        block_on(poll_fn(|cx| {
+            if let Poll::Ready(done) = turn.as_mut().poll(cx) {
+                return Poll::Ready(done);
+            }
+            if second.is_none()
+                && let Some(card) = refusal_cards(&w).into_iter().next()
+            {
+                // A second card the person must answer, pending beside the held one.
+                let mut other = card.clone();
+                other.id = CardId::generate(w.engine.ports.ids.as_ref());
+                block_on(w.engine.save_card(&other)).unwrap();
+                second = Some(other);
+                let answer = CardAnswer::PermissionRefused {
+                    choice: PermissionChoice::KeepRefused,
+                };
+                block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
+                after_first = Some(w.conversation().state);
+                let mut other = second.clone().expect("just saved");
+                other.status = Some(CardStatus::Answered);
+                block_on(w.engine.settle_plugin_cards(&w.conv, vec![other])).unwrap();
+                after_second = Some(w.conversation().state);
+            }
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }))
+        .unwrap();
+    }
+    assert_eq!(after_first, Some(ConversationState::NeedsYou));
+    assert_eq!(after_second, Some(ConversationState::Working));
+}
+
+#[test]
 fn nobody_is_asked_without_a_call_under_way() {
     let w = world();
     let ask = crate::plugin::grant_desk::GrantAsk {

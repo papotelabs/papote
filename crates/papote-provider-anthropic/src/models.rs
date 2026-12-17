@@ -75,13 +75,10 @@ fn builtin(id: &str) -> Option<&'static Builtin> {
 
 fn builtin_info(b: &Builtin) -> ModelInfo {
     ModelInfo {
-        option: ModelOption {
-            id: b.id.to_owned(),
-            label: b.label.to_owned(),
-            takes_effort: true,
-            takes_images: true,
-            default_effort: Some(crate::default_effort(b.id)),
-        },
+        option: ModelOption::new(b.id, b.label)
+            .with_takes_effort(true)
+            .with_takes_images(true)
+            .with_default_effort(Some(crate::default_effort(b.id))),
         adaptive_thinking: b.adaptive_thinking,
     }
 }
@@ -130,13 +127,10 @@ fn model_of(entry: &Value) -> Option<ModelInfo> {
     let supported = |path: &str| caps.and_then(|c| c.pointer(path)).and_then(Value::as_bool);
     let takes_effort = supported("/effort/supported").unwrap_or(known.is_some());
     Some(ModelInfo {
-        option: ModelOption {
-            id: id.to_owned(),
-            label,
-            takes_effort,
-            takes_images: supported("/image_input/supported").unwrap_or(true),
-            default_effort: takes_effort.then(|| crate::default_effort(id)),
-        },
+        option: ModelOption::new(id, label)
+            .with_takes_effort(takes_effort)
+            .with_takes_images(supported("/image_input/supported").unwrap_or(true))
+            .with_default_effort(takes_effort.then(|| crate::default_effort(id))),
         adaptive_thinking: supported("/thinking/types/adaptive/supported")
             .unwrap_or_else(|| known.is_some_and(|b| b.adaptive_thinking)),
     })

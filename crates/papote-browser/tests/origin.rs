@@ -62,8 +62,10 @@ fn names() -> Lookup {
 }
 
 /// The browser of the tests, resolving [`names`].
-async fn engine(data: &tempfile::TempDir) -> Option<Browser> {
-    browser(data).await.map(|b| b.with_lookup(names()))
+async fn engine(data: &tempfile::TempDir) -> Option<common::Held> {
+    browser(data)
+        .await
+        .map(|held| held.map(|b| b.with_lookup(names())))
 }
 
 async fn logs(browser: &Browser, owner: PageOwner) -> Logs {

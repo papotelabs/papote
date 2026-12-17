@@ -10,15 +10,24 @@ impl Engine {
     /// Pauses the turn on a `budget-paused` card with `scope: "turn"`.
     pub(super) async fn pause(&self, run: &mut Run, cap: TurnCap) -> Result<(), EngineError> {
         let settings = self.settings_of(&run.conv).await?;
+        // A cap reached is never 0 (no cap) on the turn; when the setting was set to 0 since the
+        // turn began, the card shows the turn's own allowance rather than "of 0".
         let (spent, limit, currency) = match cap {
             TurnCap::Steps => (
                 f64::from(run.turn.steps),
-                f64::from(settings.max_steps_per_turn),
+                f64::from(match settings.max_steps_per_turn {
+                    0 => run.turn.step_allowance,
+                    cap => cap,
+                }),
                 None,
             ),
             TurnCap::Cost => (
                 micros_to_usd(run.turn.cost_micros),
-                settings.max_cost_per_turn,
+                if settings.max_cost_per_turn == 0.0 {
+                    micros_to_usd(run.turn.cost_allowance_micros)
+                } else {
+                    settings.max_cost_per_turn
+                },
                 Some("USD".to_owned()),
             ),
         };

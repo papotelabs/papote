@@ -10,14 +10,16 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launch } from "../release-common/launch.mjs";
 
 const repoDir = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
 
 /** Runs a step with inherited output; resolves its exit code. */
-function run(command, args, { shell = false, cwd = repoDir } = {}) {
+function run(command, args, { viaCmd = false, cwd = repoDir } = {}) {
   console.log(`[rebuild] ${[command, ...args].join(" ")}`);
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, stdio: "inherit", shell, windowsHide: true });
+    const l = launch(command, args, viaCmd);
+    const child = spawn(l.file, l.args, { cwd, stdio: "inherit", windowsHide: true, windowsVerbatimArguments: l.windowsVerbatimArguments });
     child.on("error", (error) => {
       console.error(`[rebuild] could not start ${command}: ${error.message}`);
       resolve(1);
@@ -27,7 +29,7 @@ function run(command, args, { shell = false, cwd = repoDir } = {}) {
 }
 
 const steps = [
-  ["pnpm build:plugins", [], { shell: true }],
+  ["pnpm", ["build:plugins"], { viaCmd: true }],
   ["cargo", ["build", "-p", "papote-server", "-p", "papote-plugin-runner", "-p", "papote-app"]],
   [process.execPath, [join(repoDir, "tools", "rtk", "fetch.mjs"), "debug", "--optional"]],
 ];

@@ -7,9 +7,9 @@
 
 use super::{Engine, EngineError};
 use crate::conversation::{
-    ACTIVITY_KEEP_DAYS_RANGE, ACTIVITY_MAX_ENTRIES_RANGE, INSTRUCTIONS_MAX_BYTES_RANGE,
-    PLUGIN_IDLE_MINUTES_RANGE, READ_PAGE_MAX_BYTES_RANGE, SettingsPatch, Workspace,
-    WorkspaceSettings, usd_to_micros,
+    ACTIVITY_KEEP_DAYS_RANGE, ACTIVITY_MAX_ENTRIES_RANGE, COST_CAP_INVALID,
+    INSTRUCTIONS_MAX_BYTES_RANGE, PLUGIN_IDLE_MINUTES_RANGE, READ_PAGE_MAX_BYTES_RANGE,
+    SettingsPatch, Workspace, WorkspaceSettings, is_valid_cost_cap,
 };
 use crate::ids::WorkspaceSlug;
 use crate::path;
@@ -96,21 +96,16 @@ fn apply_workspace_fields(
     settings: &mut WorkspaceSettings,
     patch: &SettingsPatch,
 ) -> Result<(), EngineError> {
+    // 0 steps or 0 USD: no cap.
     if let Some(steps) = patch.max_steps_per_turn {
-        if steps == 0 {
-            return Err(EngineError::Invalid(
-                "maxStepsPerTurn must be at least 1".into(),
-            ));
-        }
         settings.max_steps_per_turn = steps;
     }
     if let Some(cost) = patch.max_cost_per_turn {
-        if usd_to_micros(cost) == 0 {
-            return Err(EngineError::Invalid(
-                "maxCostPerTurn must be above 0".into(),
-            ));
+        if !is_valid_cost_cap(cost) {
+            return Err(EngineError::Invalid(COST_CAP_INVALID.into()));
         }
-        settings.max_cost_per_turn = cost;
+        // `-0.0` is stored as `0.0`.
+        settings.max_cost_per_turn = if cost == 0.0 { 0.0 } else { cost };
     }
     let ranged: [Ranged<'_>; 5] = [
         (
