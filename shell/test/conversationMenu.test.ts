@@ -1,8 +1,10 @@
 // What the conversation menus offer (the ⋯ menu and the list rows' right-click menu).
 
 import type { ConversationState } from "@bindings/ConversationState";
+import type { WorkingFolder } from "@bindings/WorkingFolder";
 import { describe, expect, it } from "vitest";
 import { canMove, conversationOffers } from "../src/state/conversationMenu";
+import { worktreeTarget } from "../src/state/pluginAddress";
 
 const turn = "your-turn" as const;
 
@@ -26,6 +28,41 @@ describe("conversationOffers", () => {
     expect(conversationOffers({ workspace: null, state: turn }, { frame: null, full: true }).move).toBe(true);
     expect(conversationOffers({ workspace: "dev", state: turn }, { frame: null, full: false }).move).toBe(false);
     expect(conversationOffers({ workspace: "dev", state: turn }, { frame: "dev", full: false }).move).toBe(false);
+  });
+});
+
+describe("conversationOffers: the worktree item", () => {
+  const folder = (path: string) => ({ path, label: "worktree x", plugin: "git" }) as WorkingFolder;
+  const offer = (workingFolder: WorkingFolder | undefined, worktree?: string | null, workspace: string | null = "dev") =>
+    conversationOffers({ workspace, state: turn, workingFolder }, { frame: workspace, full: false, worktree }).worktree;
+
+  it("offers none without a working folder, or outside .papote/work", () => {
+    expect(offer(undefined)).toBeNull();
+    expect(offer(folder("C:\\code\\dev"))).toBeNull();
+    expect(offer(folder("/home/me/dev/.papote/other/feature"))).toBeNull();
+    expect(offer(folder("/home/me/dev/.papote/work/feature/sub"))).toBeNull();
+    expect(offer(folder("/home/me/dev/.papote/work/Bad_Slug"))).toBeNull();
+  });
+  it("offers none outside a workspace", () => {
+    expect(offer(folder("/d/.papote/work/feature"), null, null)).toBeNull();
+  });
+  it("offers to show a worktree under .papote/work, with either slash", () => {
+    expect(offer(folder("/home/me/dev/.papote/work/feature-x"))).toEqual({ slug: "feature-x", shown: false });
+    expect(offer(folder("C:\\code\\dev\\.papote\\work\\feature-x\\"), "other")).toEqual({ slug: "feature-x", shown: false });
+  });
+  it("offers the main checkout when the tabs already show it", () => {
+    expect(offer(folder("/d/.papote/work/feature-x"), "feature-x")).toEqual({ slug: "feature-x", shown: true });
+  });
+});
+
+describe("worktreeTarget", () => {
+  it("sets or removes ?wt on the current address, keeping the rest", () => {
+    expect(worktreeTarget("/w/dev/files/a/b?c=c_1&x=1", "dev", "dev", "c_1", "wt-1")).toBe("/w/dev/files/a/b?c=c_1&x=1&wt=wt-1");
+    expect(worktreeTarget("/w/dev/git?wt=wt-1&c=c_1", "dev", "dev", "c_1", null)).toBe("/w/dev/git?c=c_1");
+  });
+  it("goes to the workspace's address elsewhere", () => {
+    expect(worktreeTarget("/", null, "dev", "c_1", "wt-1")).toBe("/w/dev?c=c_1&wt=wt-1");
+    expect(worktreeTarget("/w/other/files", "other", "dev", "c_1", "wt-1")).toBe("/w/dev?c=c_1&wt=wt-1");
   });
 });
 

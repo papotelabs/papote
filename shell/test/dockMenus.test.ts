@@ -2,6 +2,7 @@
 // which items each place offers, in which groups, which are disabled and what they copy.
 
 import type { Card } from "@bindings/Card";
+import type { WorkingFolder } from "@bindings/WorkingFolder";
 import { describe, expect, it, vi } from "vitest";
 import { SEPARATOR, isSubmenu, tidy, type MenuAction, type MenuEntry } from "../src/ui/lib/contextMenu";
 import {
@@ -46,7 +47,7 @@ describe("copyConversationEntries", () => {
 });
 
 describe("headEntries", () => {
-  const act = { fullView: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, editTags: noop, remove: noop };
+  const act = { fullView: noop, worktree: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, editTags: noop, remove: noop };
   it("holds the shared items, then Copy link and Copy id", () => {
     const offers = conversationOffers({ workspace: null, state: "your-turn" }, { frame: null, full: false });
     expect(ids(headEntries(offers, act, "l", "c", noop))).toEqual([
@@ -59,6 +60,26 @@ describe("headEntries", () => {
     const entries = headEntries(offers, act, "l", "c", noop);
     expect(ids(entries)).toEqual(["rename", "edit-tags", "state-ended", "|", "compact", "compact-with", "learn", "export", "|", "delete", "|", "copy-link", "copy-id"]);
     expect(disabled(entries)).toEqual(["rename", "edit-tags", "state-ended", "compact", "compact-with", "learn", "delete"]);
+  });
+  it("offers the worktree next to Open in full view, and its main checkout once shown", () => {
+    const worktree = vi.fn();
+    const workingFolder = { path: "/d/.papote/work/feature-x", label: "worktree feature-x", plugin: "git" } as WorkingFolder;
+    const make = (shown: string | null) =>
+      headEntries(conversationOffers({ workspace: "dev", state: "your-turn", workingFolder }, { frame: null, full: false, worktree: shown }), { ...act, worktree }, "l", "c", noop);
+    const show = make(null);
+    expect(ids(show).slice(0, 2)).toEqual(["open-full-view", "worktree"]);
+    expect(action(show, "worktree").label).toBe("Show its worktree in the tabs");
+    expect(action(show, "worktree").icon).toBe("folder-git-2");
+    action(show, "worktree").run();
+    expect(worktree).toHaveBeenLastCalledWith("feature-x");
+    const main = make("feature-x");
+    expect(action(main, "worktree").label).toBe("Show the main checkout in the tabs");
+    action(main, "worktree").run();
+    expect(worktree).toHaveBeenLastCalledWith(null);
+  });
+  it("leaves the worktree item out without a worktree folder", () => {
+    const offers = conversationOffers({ workspace: "dev", state: "your-turn" }, { frame: "dev", full: false });
+    expect(ids(headEntries(offers, act, "l", "c", noop))).not.toContain("worktree");
   });
   it("hands the chosen state offer on", () => {
     const setState = vi.fn();
