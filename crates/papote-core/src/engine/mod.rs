@@ -25,6 +25,7 @@ mod command_run;
 mod command_words;
 mod compact;
 mod compact_title;
+mod conversation_level_tool;
 mod conversation_tools;
 mod core_tools;
 mod create_workspace;
