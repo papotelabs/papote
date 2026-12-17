@@ -47,6 +47,12 @@ pub(super) fn is_plugin_confirm(card: &Card) -> bool {
     matches!(&card.body, CardBody::Confirmation(d) if d.source == ConfirmSource::Plugin)
 }
 
+/// Whether `card` is a plugin's card that lives only as long as its call: a plugin's
+/// `confirm.ask`, or the permission card a runner's question was held on.
+pub(super) fn ends_with_call(card: &Card) -> bool {
+    is_plugin_confirm(card) || matches!(&card.body, CardBody::PermissionRefused(d) if d.waiting)
+}
+
 impl Engine {
     /// Uses `desk` for the plugins' own `confirm.ask`: the plugin host
     /// (`papote_plugin_host::Host::set_confirm_desk`) asks it, this engine's turns raise the
@@ -114,7 +120,7 @@ impl Engine {
 
     /// Saves `card` with its conversation needing the person, publishes both and rings the
     /// bell, as a turn suspended on a card does.
-    async fn show_needing_you(
+    pub(super) async fn show_needing_you(
         &self,
         conv: &ConversationId,
         card: &Card,
@@ -236,7 +242,7 @@ impl Engine {
         let open: Vec<Card> = cards
             .into_iter()
             .filter(|k| k.turn_id == run.turn.id && k.tool_call_id.as_ref() == Some(call))
-            .filter(|k| k.status == Some(CardStatus::Pending) && is_plugin_confirm(k))
+            .filter(|k| k.status == Some(CardStatus::Pending) && ends_with_call(k))
             .collect();
         if open.is_empty() {
             return;
@@ -270,7 +276,12 @@ impl Engine {
             }
         }
         let mut conv = self.conversation(conv).await?;
-        let back = conv.state == ConversationState::NeedsYou;
+        // Another card still pending keeps the conversation waiting on the person.
+        let another_pending =
+            self.ports.store.cards(&conv.id).await?.iter().any(|k| {
+                k.status == Some(CardStatus::Pending) && !cards.iter().any(|c| c.id == k.id)
+            });
+        let back = conv.state == ConversationState::NeedsYou && !another_pending;
         if back {
             conv.state = ConversationState::Working;
             conv.updated_at = now;
@@ -308,7 +319,7 @@ impl Engine {
             .await?
             .into_iter()
             .filter(|k| turns.contains(&k.turn_id) && k.status == Some(CardStatus::Pending))
-            .filter(is_plugin_confirm)
+            .filter(ends_with_call)
             .map(|mut k| {
                 k.status = Some(CardStatus::Expired);
                 k.settled_at = Some(now);
