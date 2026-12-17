@@ -102,12 +102,17 @@ export function advice(read: ApiRead, s: Strings): ElementNode {
       return el("ui-text", { tone: "danger" }, s.rich("rejectedText", { settings }, { problem }));
     case "locked":
       return el("ui-text", { tone: "warning" }, s.rich("lockedText", { secrets: link(SECRETS, s.t("secretsPage")) }));
+    case "environment":
+      return el("ui-text", { size: "small" }, s.rich("environmentText", { settings }));
     case "notConfigured":
-      return el("ui-text", { size: "small" }, s.rich("missingText", { settings, providers: link(PROVIDERS, s.t("providers")) }));
+      return el("ui-text", { size: "small" }, s.rich(read.apiKey === "unknown" ? "unknownKeyText" : "missingText", { settings, providers: link(PROVIDERS, s.t("providers")) }));
     default:
       return el("ui-text", { tone: "warning" }, [s.t("unknownText", { problem })]);
   }
 }
+
+/** Why the limits and the models are not shown: the key comes from the environment, or none is accepted. */
+export const needKey = (read: ApiRead, s: Strings) => small(s.t(read.state === "environment" ? "limitsNeedStored" : "limitsNeedKey"));
 
 /** One kind of rate limit: the meter when its share is known, else its figures in words. */
 export function limitMeter(m: LimitMeter, s: Strings): ElementNode {

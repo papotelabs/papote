@@ -1,7 +1,7 @@
 //! The protocol against a stand-in network: the rate-limit headers, the status page's API part,
 //! where the key stands without ever holding it, the shared reads and the `secret.changed` event.
 
-use crate::api::{self, KEY_REFERENCE, MODELS_URL, Secret, refused_key};
+use crate::api::{self, Found, KEY_REFERENCE, MODELS_URL, refused_key};
 use crate::plugin::{Anthropic, GET_TOTAL, Host, KEY_EVENT, Reply, SHARE_MS, key_changed};
 use crate::rate_limits;
 use crate::service_status::{PAGE_URL, SUMMARY_URL, is_api, parse};
@@ -53,8 +53,13 @@ fn limit_headers() -> Vec<(String, String)> {
     .collect()
 }
 
-/// The runner as the plugin sees it: what it answers for the API and the status page.
+/// The runner as the plugin sees it: what the core says of the key, and what it answers for the
+/// API and the status page.
 struct Fake {
+    /// The core's `anthropic.status` answer.
+    found: Result<String, String>,
+    /// The params of each `anthropic.status`.
+    asked: Vec<String>,
     api: Result<Reply, String>,
     page: Result<Reply, String>,
     now: u64,
@@ -66,6 +71,8 @@ struct Fake {
 impl Default for Fake {
     fn default() -> Self {
         Fake {
+            found: Ok(r#"{"apiKey":"stored"}"#.into()),
+            asked: Vec::new(),
             api: Ok(Reply {
                 status: 200,
                 headers: limit_headers(),
@@ -87,6 +94,11 @@ impl Default for Fake {
 struct Shared(Rc<RefCell<Fake>>);
 
 impl Host for Shared {
+    fn key_status(&mut self, params: &str) -> Result<String, String> {
+        let mut fake = self.0.borrow_mut();
+        fake.asked.push(params.to_owned());
+        fake.found.clone()
+    }
     fn get(&mut self, url: &str, headers: &[(&str, &str)], _max: usize) -> Result<Reply, String> {
         let mut fake = self.0.borrow_mut();
         fake.fetched += 1;
@@ -209,10 +221,8 @@ fn a_saved_and_accepted_key_gives_the_models_and_the_limits() {
     let (answer, host) = read_api(Fake::default());
     let r = &answer["result"];
     assert_eq!(r["state"], "configured");
-    assert_eq!(
-        r["key"],
-        json!({ "secret": "stored", "environment": "unknown" })
-    );
+    assert_eq!(r["apiKey"], "stored");
+    assert_eq!(host.0.borrow().asked, vec!["{}".to_owned()]);
     assert_eq!(r["httpStatus"], 200);
     assert_eq!(
         r["models"],
@@ -229,23 +239,93 @@ fn a_saved_and_accepted_key_gives_the_models_and_the_limits() {
     assert_eq!(api::headers()[0], ("x-api-key", "secret:anthropic/apiKey"));
 }
 
+const NONE: &str =
+    r#"refused by the Papote sandbox: the secret "apiKey" has no value: the person has not set it"#;
+const LOCKED: &str = r#"the secret "apiKey" cannot be read: the secret store is locked; ask the person to unlock it"#;
+
+fn core_says(found: &str) -> Fake {
+    Fake {
+        found: Ok(json!({ "apiKey": found }).to_string()),
+        ..Fake::default()
+    }
+}
+
+#[test]
+fn each_place_of_the_key_gives_its_state_and_only_a_saved_key_is_sent() {
+    // The core says where the key is; the reference is sent only for a key in the store.
+    for (found, state) in [
+        ("env", "environment"),
+        ("locked", "locked"),
+        ("missing", "notConfigured"),
+    ] {
+        let (answer, host) = read_api(core_says(found));
+        let r = &answer["result"];
+        assert_eq!(r["apiKey"], found);
+        assert_eq!(r["state"], state, "{found}");
+        assert_eq!(r["models"], Value::Null);
+        assert_eq!(r["limits"], json!([]));
+        assert_eq!(r["httpStatus"], Value::Null);
+        assert!(host.0.borrow().sent.is_empty(), "{found}: no request");
+    }
+    let (stored, host) = read_api(core_says("stored"));
+    assert_eq!(stored["result"]["apiKey"], "stored");
+    assert_eq!(stored["result"]["state"], "configured");
+    assert_eq!(host.0.borrow().sent.len(), 1);
+}
+
+#[test]
+fn a_key_cleared_or_locked_since_the_core_said_reads_as_the_refusal_says() {
+    let (missing, _) = read_api(Fake {
+        api: Err(NONE.into()),
+        ..Fake::default()
+    });
+    assert_eq!(missing["result"]["apiKey"], "missing");
+    assert_eq!(missing["result"]["state"], "notConfigured");
+    let (shut, _) = read_api(Fake {
+        api: Err(LOCKED.into()),
+        ..Fake::default()
+    });
+    assert_eq!(shut["result"]["apiKey"], "locked");
+    assert_eq!(shut["result"]["state"], "locked");
+    assert_eq!(refused_key("connection refused"), None);
+    assert_eq!(refused_key(NONE), Some(Found::Missing));
+}
+
+#[test]
+fn when_the_core_cannot_say_the_reference_is_sent_and_the_place_stays_unknown() {
+    for core in [
+        Err("the core is stopping".to_owned()),
+        Ok(r#"{"apiKey":"somewhere"}"#.to_owned()),
+        Ok("not json".to_owned()),
+    ] {
+        assert_eq!(api::found(core.clone()), Found::Unknown, "{core:?}");
+        let (answer, _) = read_api(Fake {
+            found: core.clone(),
+            api: Err(NONE.into()),
+            ..Fake::default()
+        });
+        assert_eq!(answer["result"]["apiKey"], "unknown");
+        assert_eq!(answer["result"]["state"], "notConfigured");
+    }
+    let (accepted, _) = read_api(Fake {
+        found: Err("the core is stopping".into()),
+        ..Fake::default()
+    });
+    assert_eq!(
+        accepted["result"]["apiKey"], "stored",
+        "the API took a saved key"
+    );
+    assert_eq!(accepted["result"]["state"], "configured");
+}
+
 #[test]
 fn says_where_the_key_is_without_ever_answering_its_value() {
-    let refused = |why: &str| Fake {
-        api: Err(why.into()),
+    let (env, _) = read_api(core_says("env"));
+    let (missing, _) = read_api(Fake {
+        api: Err(NONE.into()),
         ..Fake::default()
-    };
-    let none = r#"refused by the Papote sandbox: the secret "apiKey" has no value: the person has not set it"#;
-    let locked = r#"the secret "apiKey" cannot be read: the secret store is locked; ask the person to unlock it"#;
-    let (missing, _) = read_api(refused(none));
-    assert_eq!(missing["result"]["state"], "notConfigured");
-    assert_eq!(missing["result"]["key"]["secret"], "missing");
-    assert_eq!(missing["result"]["models"], Value::Null);
-    let (shut, _) = read_api(refused(locked));
-    assert_eq!(shut["result"]["state"], "locked");
-    assert_eq!(shut["result"]["key"]["secret"], "locked");
-    assert_eq!(refused_key("connection refused"), None);
-    assert_eq!(refused_key(none), Some(Secret::Missing));
+    });
+    let (shut, _) = read_api(core_says("locked"));
 
     let unauthorized = Reply {
         status: 401,
@@ -257,10 +337,10 @@ fn says_where_the_key_is_without_ever_answering_its_value() {
         ..Fake::default()
     });
     assert_eq!(rejected["result"]["state"], "rejected");
-    assert_eq!(rejected["result"]["key"]["secret"], "stored");
+    assert_eq!(rejected["result"]["apiKey"], "stored");
     assert_eq!(rejected["result"]["problem"], "invalid x-api-key");
 
-    for answer in [missing, shut, rejected, read_api(Fake::default()).0] {
+    for answer in [env, missing, shut, rejected, read_api(Fake::default()).0] {
         let text = answer.to_string();
         assert!(
             !text.contains(VALUE) && !text.contains("sk-ant") && !text.contains("secret:"),

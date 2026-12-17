@@ -1,14 +1,15 @@
 //! The handlers, each called by the views on its own so a failure of one never hides the other
 //! (the protocol and MCP's handshake are `papote-plugin-sdk`'s). The plugin lends no tool.
-//! - `api.read { fresh? }`: the models list with the key by reference, answering where the key
-//!   stands, the models and the rate limits (`api::answer`).
+//! - `api.read { fresh? }`: where the provider finds the key (the core's `anthropic.status`),
+//!   then, for a key saved in Papote, the models list with the key by reference: whether the API
+//!   accepts it, the models and the rate limits (`api::answer`, `api::unsent`).
 //! - `status.read { fresh? }`: the API's part of the status page, answering `{ status, readAt }`.
 //!
 //! Each answer read less than a minute ago is shared between the views, unless `fresh`. The
 //! notification `secret.changed` for `apiKey` drops the shared API answer and sends the views the
 //! event `key`, so they read again at once.
 
-use crate::api::{self, MODELS_URL, Secret};
+use crate::api::{self, Found, MODELS_URL};
 use crate::service_status::{self, SUMMARY_URL};
 use papote_plugin_sdk::{Args, Outbox, RpcError};
 use serde_json::{Value, json};
@@ -30,8 +31,11 @@ pub struct Reply {
     pub body: Vec<u8>,
 }
 
-/// What the plugin asks of the network: the component's `wasi:http`, or a test's stand-in.
+/// What the plugin asks of the core and the network: the component's imports, or a test's
+/// stand-in.
 pub trait Host {
+    /// The core's `anthropic.status` with `params`: `{ "apiKey": … }` as text, or why not.
+    fn key_status(&mut self, params: &str) -> Result<String, String>;
     /// A GET with `headers` (a value may be a `secret:` reference the runner resolves), at most
     /// `max` bytes of the body. `Err`: the runner's or the network's refusal, as text.
     fn get(&mut self, url: &str, headers: &[(&str, &str)], max: usize) -> Result<Reply, String>;
@@ -75,12 +79,19 @@ impl Anthropic {
         if !fresh && let Some(v) = Self::shared(&self.api, now) {
             return Ok(v);
         }
-        let answer = match self.host.get(MODELS_URL, &api::headers(), api::MAX_BODY) {
-            Ok(reply) => api::answer(Ok(&reply), now),
-            Err(why) => match api::refused_key(&why) {
-                Some(secret) => api::answer(Err(secret), now),
-                None => return Err(why.into()),
-            },
+        let found = api::found(self.host.key_status("{}"));
+        let answer = if !found.sendable() {
+            api::unsent(found, found, now)
+        } else {
+            match self.host.get(MODELS_URL, &api::headers(), api::MAX_BODY) {
+                Ok(reply) => api::answer(&reply, now),
+                // Cleared or locked since the core said, or the core could not say.
+                Err(why) => match api::refused_key(&why) {
+                    Some(refused) if found == Found::Unknown => api::unsent(found, refused, now),
+                    Some(refused) => api::unsent(refused, refused, now),
+                    None => return Err(why.into()),
+                },
+            }
         };
         self.api = Some((now, answer.clone()));
         Ok(answer)
@@ -105,16 +116,12 @@ impl Anthropic {
     }
 }
 
-/// The secret's state a `secret.changed` notification gives, when it is about the API key.
-pub fn key_changed(method: &str, params: &Value) -> Option<Secret> {
+/// Whether the key is now saved, when a notification is `secret.changed` for the API key.
+pub fn key_changed(method: &str, params: &Value) -> Option<bool> {
     if method != "secret.changed" || params["id"] != SECRET_ID {
         return None;
     }
-    Some(if params["set"] == true {
-        Secret::Stored
-    } else {
-        Secret::Missing
-    })
+    Some(params["set"] == true)
 }
 
 impl papote_plugin_sdk::Plugin for Anthropic {
@@ -135,9 +142,9 @@ impl papote_plugin_sdk::Plugin for Anthropic {
     }
 
     fn notification(&mut self, method: &str, params: &Value, out: &mut Outbox) {
-        if let Some(secret) = key_changed(method, params) {
+        if let Some(set) = key_changed(method, params) {
             self.api = None;
-            out.event(KEY_EVENT, json!({ "set": secret == Secret::Stored }));
+            out.event(KEY_EVENT, json!({ "set": set }));
         }
     }
 }

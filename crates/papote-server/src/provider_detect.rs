@@ -5,7 +5,7 @@
 //! kept, logged or returned.
 
 use crate::provider_admin::Detector;
-use papote_core::provider_list::Detection;
+use papote_core::provider_list::{ApiKeyFound, Detection};
 use papote_core::secret_store::SecretStore;
 use papote_provider_anthropic::{KeySource, key};
 use papote_provider_claude_code::detect;
@@ -49,6 +49,15 @@ impl Detector for EnvDetector {
             ollama,
             codex: codex.ok().flatten(),
         }
+    }
+
+    /// The store's names and `ANTHROPIC_API_KEY`, as [`EnvDetector::detect`] reads them.
+    async fn anthropic_key(&self) -> Option<ApiKeyFound> {
+        Some(
+            KeySource::new(self.secrets.clone(), key::env_key())
+                .found()
+                .await,
+        )
     }
 }
 

@@ -20,7 +20,7 @@
     "models",
     "status"
   ],
-  "about": "The Anthropic API plugin is for Papote's **Anthropic API** provider (Settings › Providers & models): Papote calls the API directly with an API key from the Claude Console, **billed per token** to that key's organization. It is not the Claude plugin, which shows **Claude Code**, the CLI signed in to a Claude subscription, and that plan's quota.\n\n- **API key**: save it in this plugin's settings (**Anthropic API key**). It goes into Papote's secret store, never into a file; the provider uses it first, then `ANTHROPIC_API_KEY` from Papote's environment. The plugin never sees the key: Papote's runner puts it in the request's header.\n- **Provider**: whether the key saved in Papote is there and accepted by the API (configured, key refused, not configured, store locked). A plugin cannot see Papote's environment, so a key that only comes from `ANTHROPIC_API_KEY` shows as not configured here: Settings › Providers & models says whether the provider found it.\n- **Rate limits**: requests, tokens, input and output tokens per minute, what is left and when each resets, as the API reports them in its headers on the models list.\n- **Models**: the models the API lists for the key.\n- **API status**: the API's service on status.claude.com and its open incidents (the Claude plugin shows every service).\n\nThe tab is hidden until **Show the tab** is on in the plugin's settings; the Dashboard's **Anthropic API** panel shows the state, the key, the API's status and what is left of each limit.\n\nIt reads api.anthropic.com (the models list, with your key) and status.claude.com, and nothing else on the network. It reads no file and runs no program.",
+  "about": "The Anthropic API plugin is for Papote's **Anthropic API** provider (Settings › Providers & models): Papote calls the API directly with an API key from the Claude Console, **billed per token** to that key's organization. It is not the Claude plugin, which shows **Claude Code**, the CLI signed in to a Claude subscription, and that plan's quota.\n\n- **API key**: save it in this plugin's settings (**Anthropic API key**). It goes into Papote's secret store, never into a file; the provider uses it first, then `ANTHROPIC_API_KEY` from Papote's environment. The plugin never sees the key: Papote's runner puts it in the request's header.\n- **Provider**: where the provider finds its key (saved in Papote, `ANTHROPIC_API_KEY`, store locked, none) and whether the API accepts a saved key (configured, key refused).\n- **Rate limits**: requests, tokens, input and output tokens per minute, what is left and when each resets, as the API reports them in its headers on the models list. They need the key saved in Papote: the plugin cannot send a key from `ANTHROPIC_API_KEY`.\n- **Models**: the models the API lists for the saved key.\n- **API status**: the API's service on status.claude.com and its open incidents (the Claude plugin shows every service).\n\nThe tab is hidden until **Show the tab** is on in the plugin's settings; the Dashboard's **Anthropic API** panel shows the state, the key, the API's status and what is left of each limit.\n\nIt reads api.anthropic.com (the models list, with your key) and status.claude.com, and nothing else on the network. It reads no file and runs no program.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/anthropic.wasm"
@@ -53,6 +53,7 @@
         "id": "anthropic",
         "title": "Anthropic API",
         "icon": "key-round",
+        "after": "claude",
         "view": "dist/views/anthropic.js",
         "when": { "setting": { "showTab": true } }
       }
@@ -62,7 +63,7 @@
         "id": "api",
         "title": "Anthropic API",
         "icon": "key-round",
-        "description": "The Anthropic API provider's state, whether a key is saved, the API's status and what is left of each rate limit.",
+        "description": "The Anthropic API provider's state, where its key is, the API's status and what is left of each rate limit.",
         "view": "dist/views/panel.js",
         "width": 1,
         "height": "fit"

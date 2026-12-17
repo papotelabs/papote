@@ -37,8 +37,8 @@ pub struct Builtin {
 }
 
 /// Papote's list (platform.claude.com, checked 2026-11): every one takes an effort (`low` to
-/// `max`), reads images and thinks adaptively. The most expensive comes first: it prices the
-/// models not listed, so the per-turn cost cap never undercounts.
+/// `max`), reads images and thinks adaptively. The other models' prices are in
+/// [`crate::prices::OTHERS`].
 pub const BUILTIN: &[Builtin] = &[
     Builtin {
         id: "claude-fable-5-2",

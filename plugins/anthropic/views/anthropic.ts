@@ -6,8 +6,8 @@
 
 import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import type { ApiRead, StatusRead } from "../shared/types.ts";
-import { Region, STATUS_PAGE, advice, apiLine, failure, limitMeter, loading, reader, small, startRefresh, stateBadge, type Source } from "./draw.ts";
-import { httpsOnly, isoMs, keyAccepted, limitMeters, secretLook, serviceLook } from "./model.ts";
+import { Region, STATUS_PAGE, advice, apiLine, failure, limitMeter, loading, needKey, reader, small, startRefresh, stateBadge, type Source } from "./draw.ts";
+import { httpsOnly, isoMs, keyAccepted, keyLook, limitMeters, serviceLook } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -54,14 +54,13 @@ function build() {
 
 function drawProvider(read: ApiRead): ElementNode {
   const facts = el("ui-kv", { label: s.t("providerHeading") }, [
-    el("ui-kv-item", { label: s.t("factSecret") }, [el("ui-status", secretLook(read.key.secret), [s.word("secret", read.key.secret)])]),
-    el("ui-kv-item", { label: s.t("factEnvironment") }, [s.t("environmentUnknown")]),
+    el("ui-kv-item", { label: s.t("factKey") }, [el("ui-status", keyLook(read.apiKey), [s.word("found", read.apiKey)])]),
   ]);
   return el("ui-stack", { gap: 3 }, [stateBadge(read, s), facts, advice(read, s), small(s.t("keyUsed"))]);
 }
 
 function drawLimits(read: ApiRead): ElementNode {
-  if (!keyAccepted(read) && read.limits.length === 0) return small(s.t("limitsNeedKey"));
+  if (!keyAccepted(read) && read.limits.length === 0) return needKey(read, s);
   if (read.limits.length === 0) return small(s.t("limitsNone"));
   const parts = limitMeters(read.limits).map((m) => limitMeter(m, s));
   if (read.httpStatus === 429 && read.problem) parts.push(small(s.t("limitsFoot", { problem: read.problem })));
@@ -69,7 +68,7 @@ function drawLimits(read: ApiRead): ElementNode {
 }
 
 function drawModels(read: ApiRead): ElementNode {
-  if (read.models === null) return small(s.t("limitsNeedKey"));
+  if (read.models === null) return needKey(read, s);
   if (read.models.length === 0) return el("ui-empty", { title: s.t("modelsNone"), icon: "boxes" });
   const items = read.models.map((m) => el("ui-kv-item", { label: m.name, mono: true }, [m.id]));
   const parts: ElementNode[] = [el("ui-kv", { label: s.t("modelsHeading") }, items)];

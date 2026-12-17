@@ -1,9 +1,12 @@
-//! One read of the Anthropic API: `GET /v1/models` with the key as a secret reference. Its
-//! outcome says where the key stands (saved in Papote or not, the store locked, accepted or
-//! refused by the API), and its answer gives the models and, in its headers, the rate limits.
+//! One read of the Anthropic API. Where the provider finds its key comes from the core's
+//! `anthropic.status` ([`Found`]); only a key saved in Papote's secret store can be sent, so the
+//! request (`GET /v1/models` with the key as a secret reference) is made only then. Its outcome
+//! says whether the API accepted the key, its answer gives the models and, in its headers, the
+//! rate limits.
 //!
-//! What the plugin cannot see: `ANTHROPIC_API_KEY`. The provider reads it from Papote's own
-//! environment, which a component never gets, so `environment` is always `"unknown"` here.
+//! A key that comes only from `ANTHROPIC_API_KEY` is the provider's to use: the runner resolves
+//! `secret:anthropic/apiKey` from the secret store alone, so the plugin says the key is there and
+//! where, and that the models and limits need it saved in Papote.
 
 use crate::plugin::Reply;
 use crate::rate_limits;
@@ -31,23 +34,68 @@ pub fn headers() -> [(&'static str, &'static str); 3] {
     ]
 }
 
-/// Where the key saved in Papote stands, as the runner's answer to the reference says it.
+/// Where the provider finds its key, as the core's `anthropic.status` says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Secret {
-    /// A value was sent.
+pub enum Found {
+    /// Saved in Papote's secret store (which wins over the environment).
     Stored,
-    /// The person has not saved one.
-    Missing,
-    /// The secret store is locked.
+    /// `ANTHROPIC_API_KEY` in Papote's environment, none saved.
+    Env,
+    /// The secret store is locked and the variable unset.
     Locked,
+    /// Neither.
+    Missing,
+    /// The core could not say (it is stopping, or answered something else).
+    Unknown,
 }
 
-impl Secret {
-    fn word(self) -> &'static str {
+impl Found {
+    /// The word of `apiKey` in `api.read`'s answer.
+    pub fn word(self) -> &'static str {
         match self {
-            Secret::Stored => "stored",
-            Secret::Missing => "missing",
-            Secret::Locked => "locked",
+            Found::Stored => "stored",
+            Found::Env => "env",
+            Found::Locked => "locked",
+            Found::Missing => "missing",
+            Found::Unknown => "unknown",
+        }
+    }
+
+    /// Whether the reference is worth sending: a key is saved, or the core could not say.
+    pub fn sendable(self) -> bool {
+        matches!(self, Found::Stored | Found::Unknown)
+    }
+
+    /// The provider's state when no request was answered.
+    fn state(self) -> &'static str {
+        match self {
+            Found::Env => "environment",
+            Found::Locked => "locked",
+            Found::Stored => "unknown",
+            Found::Missing | Found::Unknown => "notConfigured",
+        }
+    }
+}
+
+/// The core's `anthropic.status` answer, `{ "apiKey": … }`, as a [`Found`]: `Unknown` for a
+/// refusal or another shape, logged.
+pub fn found(status: Result<String, String>) -> Found {
+    let text = match status {
+        Ok(text) => text,
+        Err(why) => {
+            eprintln!("anthropic: anthropic.status refused: {why}");
+            return Found::Unknown;
+        }
+    };
+    let said = serde_json::from_str::<Value>(&text).ok();
+    match said.as_ref().and_then(|v| v["apiKey"].as_str()) {
+        Some("stored") => Found::Stored,
+        Some("env") => Found::Env,
+        Some("locked") => Found::Locked,
+        Some("missing") => Found::Missing,
+        _ => {
+            eprintln!("anthropic: anthropic.status answered another shape");
+            Found::Unknown
         }
     }
 }
@@ -55,38 +103,33 @@ impl Secret {
 /// What a refused request says of the key, when it is the reference that was refused: the
 /// runner's words for a secret with no value, or a locked store (`SecretRefusal` in the core).
 /// `None`: another failure (the network, the sandbox), which is the caller's error.
-pub fn refused_key(why: &str) -> Option<Secret> {
+pub fn refused_key(why: &str) -> Option<Found> {
     if why.contains("has no value") {
-        Some(Secret::Missing)
+        Some(Found::Missing)
     } else if why.contains("secret store is locked") {
-        Some(Secret::Locked)
+        Some(Found::Locked)
     } else {
         None
     }
 }
 
-/// The answer of `api.read`, from the request's outcome (`Err` only for a refused key).
-pub fn answer(outcome: Result<&Reply, Secret>, now: u64) -> Value {
-    let reply = match outcome {
-        Err(secret) => {
-            let state = if secret == Secret::Locked {
-                "locked"
-            } else {
-                "notConfigured"
-            };
-            return json!({
-                "key": key(secret),
-                "state": state,
-                "httpStatus": null,
-                "problem": null,
-                "models": null,
-                "modelsMore": false,
-                "limits": [],
-                "readAt": now,
-            });
-        }
-        Ok(reply) => reply,
-    };
+/// The answer of `api.read` when no request was answered: the key's place `found`, and the state
+/// that `why` gives (`found` itself, or the reference's refusal).
+pub fn unsent(found: Found, why: Found, now: u64) -> Value {
+    json!({
+        "apiKey": found.word(),
+        "state": why.state(),
+        "httpStatus": null,
+        "problem": null,
+        "models": null,
+        "modelsMore": false,
+        "limits": [],
+        "readAt": now,
+    })
+}
+
+/// The answer of `api.read` from the API's reply to the key saved in Papote.
+pub fn answer(reply: &Reply, now: u64) -> Value {
     let (state, models, more) = match reply.status {
         200 => {
             let (models, more) = models(&reply.body);
@@ -99,7 +142,7 @@ pub fn answer(outcome: Result<&Reply, Secret>, now: u64) -> Value {
     };
     let problem = (reply.status != 200).then(|| problem(reply));
     json!({
-        "key": key(Secret::Stored),
+        "apiKey": Found::Stored.word(),
         "state": state,
         "httpStatus": reply.status,
         "problem": problem,
@@ -108,10 +151,6 @@ pub fn answer(outcome: Result<&Reply, Secret>, now: u64) -> Value {
         "limits": rate_limits::parse(&reply.headers),
         "readAt": now,
     })
-}
-
-fn key(secret: Secret) -> Value {
-    json!({ "secret": secret.word(), "environment": "unknown" })
 }
 
 /// `[{ id, name, createdAt }]` and whether the API has more, from the models list's body.

@@ -103,8 +103,26 @@ fn check_tab(t: &TabEntry) -> Result<(), String> {
     check_runtime(t.runtime, t.shadow)?;
     check_title(&t.title)?;
     check_opt_icon(t.icon.as_ref())?;
+    if let Some(after) = &t.after {
+        PluginId::parse(after).map_err(|e| format!("`after`: {e}"))?;
+    }
     check_places(&t.places)?;
     check_when(t.when.as_ref(), false)
+}
+
+/// Refuses a tab placed after its own plugin's tabs: `after` names another plugin. Run once
+/// the manifest's id is known, which [`parse`] does not take.
+pub fn check_tabs_after(own: &PluginId, tabs: &[TabEntry]) -> Result<(), String> {
+    match tabs
+        .iter()
+        .find(|t| t.after.as_deref() == Some(own.as_str()))
+    {
+        Some(t) => Err(format!(
+            "shell.tab {:?}: `after` names the plugin itself ({own}); name another plugin",
+            t.id
+        )),
+        None => Ok(()),
+    }
 }
 
 fn check_status(st: &StatusEntry) -> Result<(), String> {

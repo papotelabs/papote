@@ -93,8 +93,12 @@ impl ClaudeCheck {
 
 /// Where Detect found the Anthropic API key, in the order the provider uses it: the secret
 /// `secret:anthropic/apiKey` first, then `ANTHROPIC_API_KEY`. Never the key itself, and the
-/// stored one is not decrypted to say so (only the store's names are read).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// stored one is not decrypted to say so (only the store's names are read). Serialized
+/// lowercase (`"stored"`, `"env"`, `"locked"`, `"missing"`): a plugin reads it in
+/// `anthropic.status` ([`crate::plugin::anthropic_status`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
 pub enum ApiKeyFound {
     /// Neither the secret nor the variable holds one.
     #[default]

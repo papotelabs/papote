@@ -1,5 +1,6 @@
-//! The Anthropic plugin's backend: the Anthropic API as a key in Papote's secret store reaches it
-//! (the models list, whose answer also says whether the key is saved and accepted, and the rate
+//! The Anthropic plugin's backend: where the core's provider finds the API key (the core's
+//! `anthropic.status`, `papote:plugin/anthropic`), the Anthropic API as a key in Papote's secret
+//! store reaches it (the models list, whose answer says whether the key is accepted, and the rate
 //! limits its headers report), and the API's part of `https://status.claude.com`, both over
 //! `wasi:http`. A WebAssembly component of the `papote:plugin@0.1.0` world
 //! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`.
@@ -22,12 +23,17 @@ mod tests;
 #[cfg(target_arch = "wasm32")]
 mod component {
     use crate::plugin::{Anthropic, Host, Reply};
+    use papote_plugin_sdk::component::anthropic;
     use papote_plugin_sdk::http::Get;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     struct Imports;
 
     impl Host for Imports {
+        fn key_status(&mut self, params: &str) -> Result<String, String> {
+            anthropic::status(params)
+        }
+
         fn get(
             &mut self,
             url: &str,

@@ -5,11 +5,11 @@ For Papote's **Anthropic API** provider: Papote calls `api.anthropic.com` itself
 ## What it does
 
 - Declares the secret `apiKey` (`secret:anthropic/apiKey`) and its `"type": "secret"` setting, so the person saves the key on the plugin's settings page. The provider (`crates/papote-provider-anthropic`) reads it first, then `ANTHROPIC_API_KEY`.
-- `api.read`: `GET https://api.anthropic.com/v1/models?limit=100` with `x-api-key: secret:anthropic/apiKey`. The runner resolves the reference in the header; the component never holds the key. The outcome says where the key stands (`stored`, `missing`, `locked`; accepted or refused), the body gives the models, the headers the rate limits (`anthropic-ratelimit-{requests,tokens,input-tokens,output-tokens}-{limit,remaining,reset}`).
+- `api.read`: first the core's `anthropic.status` (`papote_plugin_sdk::component::anthropic::status("{}")`, no permission), which says where the provider finds the key: `stored` (Papote's secret store, which wins), `env` (`ANTHROPIC_API_KEY`), `locked` (store locked, variable unset) or `missing`; never the key. The answer's `apiKey` is that word, or `unknown` when the core could not say. Then, only for a key in the store (or an unknown place), `GET https://api.anthropic.com/v1/models?limit=100` with `x-api-key: secret:anthropic/apiKey`. The runner resolves the reference in the header from the secret store alone; the component never holds the key. The reply says whether the API accepts the key, the body gives the models, the headers the rate limits (`anthropic-ratelimit-{requests,tokens,input-tokens,output-tokens}-{limit,remaining,reset}`).
 - `status.read`: `https://status.claude.com/api/v2/summary.json`, keeping the overall indicator, the services named as the API, and the open incidents that touch them.
 - `secret.changed` for `apiKey` drops the shared answer and sends the views the event `key`.
 
-A wasm component cannot see Papote's environment, so a key that comes only from `ANTHROPIC_API_KEY` shows as "not configured in Papote", and the tab says so and links to Settings › Providers & models.
+A key that comes only from `ANTHROPIC_API_KEY` shows as **Key from ANTHROPIC_API_KEY** (state `environment`). The reference resolves only from the secret store, so the plugin sends no request then: the tab and the panel say plainly that the models and the rate limits need the key saved in Papote's secret store, with no error.
 
 ## Layout
 

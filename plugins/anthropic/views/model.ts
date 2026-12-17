@@ -3,7 +3,7 @@
 // Plain functions, tested in test/model.test.ts.
 
 import type { StatusState, Tone } from "@papote/plugin";
-import type { ApiRead, ApiState, RateLimit, SecretState, Service } from "../shared/types.ts";
+import type { ApiRead, ApiState, KeyFound, RateLimit, Service } from "../shared/types.ts";
 
 /** At or below this share left a limit is drawn in danger. */
 export const LOW = 0.1;
@@ -15,18 +15,21 @@ export function stateLook(state: ApiState): { state: StatusState; icon?: string 
   switch (state) {
     case "configured": return { state: "succeeded" };
     case "rejected": return { state: "failed" };
+    case "environment": return { state: "succeeded", icon: "terminal" };
     case "locked": return { state: "warning", icon: "lock" };
     case "notConfigured": return { state: "idle" };
     default: return { state: "warning" };
   }
 }
 
-/** The key saved in Papote, on the shared vocabulary. */
-export function secretLook(secret: SecretState): { state: StatusState; icon?: string } {
-  switch (secret) {
+/** Where the provider finds the key, on the shared vocabulary. */
+export function keyLook(found: KeyFound): { state: StatusState; icon?: string } {
+  switch (found) {
     case "stored": return { state: "succeeded", icon: "key-round" };
+    case "env": return { state: "succeeded", icon: "terminal" };
     case "locked": return { state: "warning", icon: "lock" };
-    default: return { state: "idle" };
+    case "missing": return { state: "idle" };
+    default: return { state: "warning" };
   }
 }
 

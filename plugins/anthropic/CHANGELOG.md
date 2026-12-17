@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- Where the key is comes from Papote's `anthropic.status`: saved in Papote, `ANTHROPIC_API_KEY` in Papote's environment, the store locked, or none. A key from the environment now shows as **Key from ANTHROPIC_API_KEY** on the tab and the Dashboard panel, instead of "not configured in Papote"; the tab says the models and rate limits need the key saved in Papote's secret store.
+- The tab's two key facts are one, **Key used**. `api.read` answers `apiKey` instead of `key: { secret, environment }`, and sends the models request only for a key saved in Papote.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

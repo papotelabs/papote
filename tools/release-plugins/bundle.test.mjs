@@ -31,7 +31,7 @@ function problemsOf(make) {
   }
 }
 
-test("an export of exactly the sixteen has no problem", () => {
+test("an export of exactly the listed plugins has no problem", () => {
   assert.deepEqual(problemsOf((d) => exportOf(d, loadList())), []);
 });
 

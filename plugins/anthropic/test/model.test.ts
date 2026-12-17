@@ -3,11 +3,11 @@
 
 import { describe, expect, it } from "vitest";
 import { isApiRead, isStatusRead } from "../shared/types.ts";
-import { apiStatus, columnsOf, limitMeters, overallLook, secretLook, serviceLook, stateLook } from "../views/model.ts";
+import { apiStatus, columnsOf, keyLook, limitMeters, overallLook, serviceLook, stateLook } from "../views/model.ts";
 import { strings } from "../views/strings.ts";
 
 const READ = {
-  key: { secret: "stored", environment: "unknown" }, state: "configured", httpStatus: 200, problem: null,
+  apiKey: "stored", state: "configured", httpStatus: 200, problem: null,
   models: [{ id: "claude-opus-5-5", name: "Claude Opus 5.5", createdAt: null }], modelsMore: false,
   limits: [{ kind: "requests", limit: 4000, remaining: 3999, reset: "2026-12-17T10:00:12Z" }], readAt: 1,
 };
@@ -54,8 +54,12 @@ describe("the status mapping", () => {
     expect(stateLook("rejected").state).toBe("failed");
     expect(stateLook("notConfigured").state).toBe("idle");
     expect(stateLook("locked")).toEqual({ state: "warning", icon: "lock" });
-    expect(secretLook("stored").state).toBe("succeeded");
-    expect(secretLook("missing").state).toBe("idle");
+    expect(stateLook("environment")).toEqual({ state: "succeeded", icon: "terminal" });
+    expect(keyLook("stored")).toEqual({ state: "succeeded", icon: "key-round" });
+    expect(keyLook("env")).toEqual({ state: "succeeded", icon: "terminal" });
+    expect(keyLook("locked")).toEqual({ state: "warning", icon: "lock" });
+    expect(keyLook("missing").state).toBe("idle");
+    expect(keyLook("unknown").state).toBe("warning");
   });
 
   it("reads the Dashboard's columns", () => {
@@ -68,10 +72,14 @@ describe("the status mapping", () => {
 describe("the checks of the answers", () => {
   it("accept an API read and refuse one from another shape", () => {
     expect(isApiRead(READ)).toBe(true);
-    expect(isApiRead({ ...READ, key: { secret: "sk-ant-x", environment: "unknown" } })).toBe(false);
+    expect(isApiRead({ ...READ, apiKey: "sk-ant-x" })).toBe(false);
     expect(isApiRead({ ...READ, state: "great" })).toBe(false);
     expect(isApiRead({ ...READ, limits: [{ kind: "requests", limit: -1, remaining: 0, reset: null }] })).toBe(false);
-    expect(isApiRead({ ...READ, models: null, state: "notConfigured", key: { secret: "missing", environment: "unknown" } })).toBe(true);
+    for (const [apiKey, state] of [["missing", "notConfigured"], ["env", "environment"], ["locked", "locked"], ["unknown", "notConfigured"]]) {
+      expect(isApiRead({ ...READ, models: null, limits: [], apiKey, state })).toBe(true);
+    }
+    // An older backend's answer (`key: { secret, environment }`, no `apiKey`) is another shape.
+    expect(isApiRead({ ...READ, apiKey: undefined, key: { secret: "stored", environment: "unknown" } })).toBe(false);
   });
 
   it("accept a status read with the API's part only", () => {
@@ -82,8 +90,8 @@ describe("the checks of the answers", () => {
 
   it("have a word for every state and key place", () => {
     const s = strings("en");
-    for (const state of ["configured", "rejected", "notConfigured", "locked", "unknown"]) expect(s.word("state", state)).not.toBe(state);
-    for (const where of ["stored", "missing", "locked"]) expect(s.word("secret", where)).not.toBe(where);
+    for (const state of ["configured", "rejected", "environment", "notConfigured", "locked", "unknown"]) expect(s.word("state", state)).not.toBe(state);
+    for (const where of ["stored", "env", "missing", "locked", "unknown"]) expect(s.word("found", where)).not.toBe(where);
     for (const kind of ["requests", "tokens", "input-tokens", "output-tokens"]) expect(s.word("kind", kind)).toMatch(/per minute/);
   });
 });

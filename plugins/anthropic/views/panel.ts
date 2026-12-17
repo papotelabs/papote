@@ -1,5 +1,5 @@
 // The Anthropic plugin's panel for the Dashboard (`dashboard.panel` `api`, titled Anthropic API):
-// the essentials in small. The provider's state, whether a key is saved in Papote, the API's
+// the essentials in small. The provider's state, where its key is (Papote, the environment), the API's
 // status line, and what is left of each rate limit. It draws only its content (the Dashboard
 // draws the frame and the title). One column stacks everything; two or more put the state and
 // status beside the limits. `config` is not read: the panel has no setting. Bundled into
@@ -7,7 +7,7 @@
 
 import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ApiRead, StatusRead } from "../shared/types.ts";
-import { Region, TAB, apiLine, failure, limitMeter, loading, reader, small, startRefresh, stateBadge, type Source } from "./draw.ts";
+import { Region, TAB, apiLine, failure, limitMeter, loading, needKey, reader, small, startRefresh, stateBadge, type Source } from "./draw.ts";
 import { columnsOf, limitMeters } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -21,7 +21,7 @@ function head(): ElementNode {
   if (api.state === "loading") return loading(s);
   if (api.state === "failed") return failure(s.t("apiFailed", { reason: api.reason }));
   const read = api.value;
-  return el("ui-stack", { gap: 1 }, [stateBadge(read, s), small(s.t("keyLine", { where: s.word("secret", read.key.secret) }))]);
+  return el("ui-stack", { gap: 1 }, [stateBadge(read, s), small(s.t("keyLine", { where: s.word("found", read.apiKey) }))]);
 }
 
 function service(): ElementNode {
@@ -33,7 +33,7 @@ function service(): ElementNode {
 function limits(): ElementNode {
   if (api.state !== "ok") return el("ui-stack", { gap: 0 }, []);
   const list = limitMeters(api.value.limits);
-  if (list.length === 0) return small(s.t(api.value.state === "configured" ? "limitsNone" : "limitsNeedKey"));
+  if (list.length === 0) return api.value.state === "configured" ? small(s.t("limitsNone")) : needKey(api.value, s);
   return el("ui-stack", { gap: 2 }, list.map((m) => limitMeter(m, s)));
 }
 

@@ -12,6 +12,7 @@ pub mod models;
 mod network;
 mod parsing;
 mod presentation;
+pub mod prices;
 mod provider;
 mod retry;
 mod sse;
@@ -23,7 +24,7 @@ pub use presentation::AnthropicPresentation;
 pub use provider::AnthropicProvider;
 
 use papote_core::choice::ModelOption;
-use papote_core::provider::{PriceTable, ProviderError};
+use papote_core::provider::{ModelPrice, PriceTable, ProviderError};
 use std::time::Duration;
 
 /// The provider id, as in `anthropic/<model>`.
@@ -35,15 +36,19 @@ pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
 /// The provider's display name.
 pub const LABEL: &str = "Anthropic";
 
-/// Prices of Papote's own list ([`models::BUILTIN`]). Models not listed are priced as the most
-/// expensive one, so the per-turn cost cap never undercounts.
+/// Prices of Papote's own list ([`models::BUILTIN`]) and of the other models the API may list
+/// ([`prices::OTHERS`]: the Haiku, Sonnet and Opus families). A model in neither is priced at
+/// the highest of every rate known ([`prices::dearest`]), so the per-turn cost cap never
+/// undercounts it.
 pub fn prices() -> PriceTable {
-    let builtin = models::BUILTIN;
-    PriceTable {
-        models: builtin.iter().map(|b| (b.id.to_owned(), b.price)).collect(),
-        // The dearest comes first in the list.
-        fallback: builtin[0].price,
-    }
+    let models: Vec<(String, ModelPrice)> = models::BUILTIN
+        .iter()
+        .map(|b| (b.id, b.price))
+        .chain(prices::OTHERS.iter().copied())
+        .map(|(id, price)| (id.to_owned(), price))
+        .collect();
+    let fallback = prices::dearest(models.iter().map(|(_, p)| *p));
+    PriceTable { models, fallback }
 }
 
 /// Papote's own list, before the API answered.
@@ -84,17 +89,20 @@ mod tests {
             ]
             .map(|(a, b)| (a.to_owned(), b.to_owned()))
         );
-        let priced: Vec<String> = prices().models.into_iter().map(|(id, _)| id).collect();
-        assert_eq!(
-            priced,
-            labels.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>()
-        );
-        assert_eq!(
-            prices().fallback,
-            models::BUILTIN[0].price,
-            "the dearest prices the unknown"
-        );
-        assert_eq!(prices().fallback.output, 40.0);
+        let table = prices();
+        for (id, _) in &labels {
+            assert!(table.models.iter().any(|(m, _)| m == id), "{id} unpriced");
+        }
+        // Each family at its own rate, not the fallback's.
+        assert_eq!(table.price("claude-haiku-5-5").output, 0.5);
+        assert_eq!(table.price("claude-haiku-4-5-20251001").input, 1.0);
+        assert_eq!(table.price("claude-haiku-4-5").cache_read, 0.1);
+        assert_eq!(table.price("claude-sonnet-4-5").output, 15.0);
+        assert_eq!(table.price("claude-opus-4-6").input, 5.0);
+        assert_eq!(table.price("claude-fable-5-2").output, 40.0);
+        // Only a model known nowhere gets the dearest rates.
+        assert_eq!(table.price("claude-mystery-9"), table.fallback);
+        assert_eq!((table.fallback.input, table.fallback.output), (15.0, 75.0));
         let p = provider(KeySource::env_only(None), DEFAULT_BASE_URL)?;
         assert_eq!(p.label(), "Anthropic");
         assert_eq!(p.name(), "anthropic");

@@ -247,7 +247,7 @@ async fn the_models_are_those_the_api_lists_every_page_and_map_the_tiers() {
     let second = models_page(
         json!([
             { "type": "model", "id": "claude-sonnet-5-5", "display_name": "Claude Sonnet 5.5" },
-            { "type": "model", "id": "claude-haiku-5-0", "display_name": "Claude Haiku 5",
+            { "type": "model", "id": "claude-haiku-5-5", "display_name": "Claude Haiku 5.5",
               "capabilities": { "effort": { "supported": false } } },
         ]),
         None,
@@ -267,14 +267,14 @@ async fn the_models_are_those_the_api_lists_every_page_and_map_the_tiers() {
             "claude-fable-5-2",
             "claude-opus-5-5",
             "claude-sonnet-5-5",
-            "claude-haiku-5-0"
+            "claude-haiku-5-5"
         ]
     );
-    assert_eq!(models[3].label, "Claude Haiku 5");
+    assert_eq!(models[3].label, "Claude Haiku 5.5");
     assert!(!models[3].takes_effort);
     assert_eq!(
         suggested_model(&models, Tier::Fast).as_deref(),
-        Some("claude-haiku-5-0")
+        Some("claude-haiku-5-5")
     );
     assert_eq!(
         suggested_model(&models, Tier::Balanced).as_deref(),
@@ -284,8 +284,12 @@ async fn the_models_are_those_the_api_lists_every_page_and_map_the_tiers() {
         suggested_model(&models, Tier::Best).as_deref(),
         Some("claude-opus-5-5")
     );
-    // An unlisted model is priced as the dearest: a cap never undercounts.
-    assert_eq!(p.price("claude-haiku-5-0"), p.price("claude-fable-5-2"));
+    // A listed haiku is charged its own rate; only a model known nowhere gets the dearest
+    // rates, so a cap never undercounts it.
+    assert_eq!(p.price("claude-haiku-5-5").output, 0.5);
+    let unknown = p.price("claude-haiku-5-0");
+    assert_eq!(unknown, papote_provider_anthropic::prices().fallback);
+    assert!(unknown.output > p.price("claude-fable-5-2").output);
 
     let seen = seen.lock().unwrap();
     let line = |i: usize| seen[i].lines().next().unwrap_or_default().to_owned();

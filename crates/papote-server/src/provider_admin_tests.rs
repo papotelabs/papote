@@ -1,6 +1,6 @@
 use super::*;
 use papote_core::fakes::{FakeClock, ScriptedProvider};
-use papote_core::provider_list::{ApiKeyFound, ClaudeCheck};
+use papote_core::provider_list::{ApiKeyFound, ClaudeCheck, ProviderState};
 use papote_store_sqlite::SqliteStore;
 use std::path::PathBuf;
 use std::sync::Mutex as StdMutex;
@@ -30,6 +30,64 @@ impl Detector for FakeDetector {
         }
         self.found.lock().unwrap().clone()
     }
+
+    /// The key of what it is told; not counted as a run.
+    async fn anthropic_key(&self) -> Option<ApiKeyFound> {
+        Some(self.found.lock().unwrap().anthropic_key)
+    }
+}
+
+#[tokio::test]
+async fn a_key_saved_or_removed_is_offered_without_a_detect() {
+    let detector = Arc::new(FakeDetector::default());
+    detector.finds(claude());
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let admin = admin(detector.clone(), None, store).await;
+    let engine_set = admin.set();
+    assert_eq!(ids(&engine_set), ["claude-code"]);
+
+    // Nothing moved: nothing replaced.
+    assert_eq!(
+        admin.refresh_anthropic_key().await.unwrap(),
+        (ApiKeyFound::Missing, false)
+    );
+
+    // A key saved: Anthropic is offered, and the default again (it comes first).
+    detector.finds(Detection {
+        anthropic_key: ApiKeyFound::Stored,
+        ..claude()
+    });
+    assert_eq!(
+        admin.refresh_anthropic_key().await.unwrap(),
+        (ApiKeyFound::Stored, true)
+    );
+    assert_eq!(ids(&engine_set), ["anthropic", "claude-code"]);
+    let listed = admin.list().await;
+    assert_eq!(listed.providers[0].id, "anthropic");
+    assert_eq!(listed.providers[0].state, ProviderState::Available);
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 1, "no Detect ran");
+
+    // Removed: gone again, `claude` as the last Detect found it.
+    detector.finds(claude());
+    assert_eq!(
+        admin.refresh_anthropic_key().await.unwrap(),
+        (ApiKeyFound::Missing, true)
+    );
+    assert_eq!(ids(&engine_set), ["claude-code"]);
+}
+
+#[tokio::test]
+async fn a_detector_that_cannot_check_the_key_apart_keeps_the_detection() {
+    let fixed = ProviderAdmin::fixed(
+        Providers::new(Arc::new(ScriptedProvider::named("demo")), "m"),
+        Arc::new(FakeClock::default()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        fixed.refresh_anthropic_key().await.unwrap(),
+        (ApiKeyFound::Missing, false)
+    );
 }
 
 /// One scripted provider per offered id.

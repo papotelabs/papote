@@ -4,11 +4,18 @@
 
 import { isObject } from "@papote/plugin/view";
 
-/** Where the key saved in Papote stands: sent, not saved, or the secret store locked. */
-export type SecretState = "stored" | "missing" | "locked";
+/**
+ * Where Papote's provider finds the key, as the core's `anthropic.status` says it: the secret
+ * store (which wins), `ANTHROPIC_API_KEY` in Papote's environment, the store locked with the
+ * variable unset, or nowhere; `unknown` when the core could not say.
+ */
+export type KeyFound = "stored" | "env" | "locked" | "missing" | "unknown";
 
-/** The provider's state as the plugin can tell it. */
-export type ApiState = "configured" | "rejected" | "notConfigured" | "locked" | "unknown";
+/**
+ * The provider's state as the plugin can tell it. `environment`: the key comes from
+ * `ANTHROPIC_API_KEY`, which the plugin cannot send, so the API was not asked.
+ */
+export type ApiState = "configured" | "rejected" | "environment" | "notConfigured" | "locked" | "unknown";
 
 /** One model of the API's list. */
 export interface Model {
@@ -29,8 +36,7 @@ export interface RateLimit {
 
 /** `api.read`. */
 export interface ApiRead {
-  /** `environment` is always `unknown`: a plugin cannot see Papote's environment. */
-  key: { secret: SecretState; environment: string };
+  apiKey: KeyFound;
   state: ApiState;
   httpStatus: number | null;
   problem: string | null;
@@ -74,8 +80,8 @@ export interface StatusRead {
 /** The event the backend sends when the key is saved or cleared. */
 export const KEY_EVENT = "key";
 
-const SECRETS: readonly string[] = ["stored", "missing", "locked"];
-const STATES: readonly string[] = ["configured", "rejected", "notConfigured", "locked", "unknown"];
+const FOUND: readonly string[] = ["stored", "env", "locked", "missing", "unknown"];
+const STATES: readonly string[] = ["configured", "rejected", "environment", "notConfigured", "locked", "unknown"];
 
 const isText = (v: unknown): v is string => typeof v === "string";
 const isTextOrNull = (v: unknown): v is string | null => v === null || v === undefined || typeof v === "string";
@@ -90,8 +96,8 @@ function isLimit(v: unknown): v is RateLimit {
 }
 
 export function isApiRead(v: unknown): v is ApiRead {
-  if (!isObject(v) || !isObject(v.key)) return false;
-  return isText(v.key.secret) && SECRETS.includes(v.key.secret) && isText(v.state) && STATES.includes(v.state)
+  if (!isObject(v)) return false;
+  return isText(v.apiKey) && FOUND.includes(v.apiKey) && isText(v.state) && STATES.includes(v.state)
     && (v.httpStatus === null || typeof v.httpStatus === "number") && isTextOrNull(v.problem)
     && (v.models === null || (Array.isArray(v.models) && v.models.every(isModel)))
     && typeof v.modelsMore === "boolean" && Array.isArray(v.limits) && v.limits.every(isLimit)
