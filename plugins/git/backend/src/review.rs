@@ -412,20 +412,25 @@ pub fn file(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, Str
 
 // ---- marking ----
 
-/// `review.mark { source, path, reviewed }`: marks the file Reviewed at its current identity
-/// (`reviewed: true`) or drops the mark. `{ state: "ok", key, path, review, id, reviewedAt? }`;
-/// `refused` when the marks cannot be written.
+/// `review.mark { source, path, reviewed, id? }`: marks the file Reviewed at its current identity
+/// (`reviewed: true`) or drops the mark. `id` is the identity the person was shown: when the file's
+/// identity is another now, the mark is refused (`changed`). `{ state: "ok", key, path, review, id,
+/// reviewedAt? }`; `refused` when the marks cannot be written.
 pub fn mark(git: &mut Git, params: &Value) -> Result<Value, String> {
     let args = Args::new(params);
-    args.only(&["source", "path", "reviewed"])?;
+    args.only(&["source", "path", "reviewed", "id"])?;
     let source = parse_source(&params["source"])?;
     let path = repo_path(args.string("path")?)?;
     let reviewed = params["reviewed"].as_bool().ok_or("reviewed must be true or false")?;
+    let shown = args.opt_string("id")?;
     let t = match target(git, &source)? {
         Ok(t) => t,
         Err(answer) => return Ok(answer),
     };
     let id = identities(git, &t, &[path.as_str()])?.remove(&path).unwrap_or_default();
+    if reviewed && shown.is_some_and(|shown| shown != id) {
+        return Ok(say("changed", format!("{path} changed since it was shown: refresh the review before marking it")));
+    }
     let key = key_of(git, &source);
     let mut record = read_record(git);
     let at = now();

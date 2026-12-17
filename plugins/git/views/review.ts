@@ -363,7 +363,8 @@ class ReviewPane {
     const review = this.review;
     if (target === null || review === null || review === "loading" || !review.ok || review.value.state !== "ok") return;
     const seq = this.asked;
-    const done = await this.backend.reviewMark(target.source, target.folder, path, reviewed);
+    const shown = review.value.files.find((f) => f.path === path)?.id ?? "";
+    const done = await this.backend.reviewMark(target.source, target.folder, path, reviewed, shown);
     // Another source opened meanwhile: the answer is about the old one.
     if (seq !== this.asked || this.review !== review) return;
     const state = review.value;

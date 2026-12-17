@@ -193,7 +193,7 @@ describe("the Review panel's files", () => {
     await startPane(b, { source: PR_12, folder: null });
     await showRows();
     await act(within(rowOf("file:unstaged:docs/guide/readme.md"), "ui-checkbox")[0] as Node, "change", { checked: true });
-    expect(b.reviewCalls.filter((c) => c.handler === "review.mark")).toEqual([{ handler: "review.mark", source: PR_12, path: "docs/guide/readme.md", reviewed: true }]);
+    expect(b.reviewCalls.filter((c) => c.handler === "review.mark")).toEqual([{ handler: "review.mark", source: PR_12, path: "docs/guide/readme.md", reviewed: true, id: "i3" }]);
     expect(texts()).toContain("2 of 3 reviewed");
     await showRows();
     expect(within(rowOf("file:unstaged:docs/guide/readme.md"), "ui-badge").map((n) => n.props.icon)).toContain("check");
@@ -258,6 +258,19 @@ describe("a reviewed file's diff in the Git tab", () => {
     const diff = shell.one("ui-diff");
     expect(diff.props.b).toEqual(expect.objectContaining({ source: "side", args: { path: "src/a.rs", ref: "commit", commit: "b".repeat(40) } }));
     expect(shell.all("ui-page-header")[0]?.props.badge).toEqual({ label: "Modified", tone: "warning" });
+  });
+
+  it("does not write to a review diff that another page replaced when the view is resized", async () => {
+    const b = backend();
+    b.reviewFiles.set("src/a.rs", sides);
+    await startTab(b, { view: "review", kind: "branches", base: "main", head: "feature/x" });
+    expect(shell.all("ui-diff")).toHaveLength(1);
+    shell.context([], {});
+    await shell.settle();
+    expect(shell.all("ui-diff")).toHaveLength(0);
+    shell.init([], "compact", {});
+    await shell.settle();
+    expect(shell.refused).toEqual([]);
   });
 
   it("reads a working folder's file from the worktree the source names", async () => {

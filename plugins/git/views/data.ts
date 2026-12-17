@@ -140,9 +140,11 @@ export class Backend {
     return askBackend("review.file", reviewFolder(args, folder), asReviewFile, this.unreadable);
   }
 
-  /** `review.mark`: marks a file Reviewed, or takes the mark off. */
-  reviewMark(source: ReviewSource, folder: string | null, path: string, reviewed: boolean): Promise<Outcome<Marked>> {
-    return askBackend("review.mark", reviewFolder({ source, path, reviewed }, folder), asMarked, this.unreadable);
+  /** `review.mark`: marks a file Reviewed, or takes the mark off. `id` is the identity shown: the backend refuses a mark when the file is another now. */
+  reviewMark(source: ReviewSource, folder: string | null, path: string, reviewed: boolean, id: string): Promise<Outcome<Marked>> {
+    const args: Record<string, unknown> & { source: ReviewSource } = { source, path, reviewed };
+    if (id !== "") args.id = id;
+    return askBackend("review.mark", reviewFolder(args, folder), asMarked, this.unreadable);
   }
 
   file(path: string, side: DiffSideName, from: string | undefined, whitespace: string | null): Promise<Outcome<FileDiff>> {

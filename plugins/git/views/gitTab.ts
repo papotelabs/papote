@@ -75,8 +75,9 @@ export class GitTab {
   setSize(size: ViewSize): void {
     this.size = size;
     if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(size)));
-    this.compare.resized();
-    this.review.resized();
+    const mode = this.mode();
+    if (mode === "compare") this.compare.resized();
+    if (mode === "review") this.review.resized();
   }
 
   setPlace(place: Place): boolean {
@@ -174,6 +175,8 @@ export class GitTab {
     const out: MutationRecord[] = [];
     if (this.root) out.push(remove(ROOT_ID, 0));
     this.diff = null;
+    this.compare.forget();
+    this.review.forget();
     const page = this.draw();
     this.root = el("ui-stack", { gap: 0 }, [page.head, el("ui-stack", { gap: 3, pad: 3 }, page.body)]);
     out.push(insert(ROOT_ID, 0, this.root));

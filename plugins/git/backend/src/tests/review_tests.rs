@@ -135,6 +135,44 @@ fn the_working_folder_is_reviewed_against_a_branch_with_untracked_files_and_cont
 }
 
 #[test]
+fn a_mark_is_refused_when_the_file_changed_since_it_was_shown() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let shown = open(&mut p, branches())["files"][0]["id"].as_str().unwrap().to_owned();
+    let stale =
+        handler(&mut p, "review.mark", json!({ "source": branches(), "path": "a.txt", "reviewed": true, "id": "0000000000000000000000000000000000000000" }))
+            .unwrap();
+    assert_eq!((stale["state"].clone(), stale["reason"].clone()), (json!("refused"), json!("changed")), "{stale}");
+    assert_eq!(states(&open(&mut p, branches())), ["a.txt:unreviewed", "b.txt:unreviewed"]);
+    let fresh = handler(&mut p, "review.mark", json!({ "source": branches(), "path": "a.txt", "reviewed": true, "id": shown })).unwrap();
+    assert_eq!(fresh["state"], "ok", "{fresh}");
+    // Unmarking needs no identity, and a request without one still marks.
+    assert_eq!(mark(&mut p, branches(), "b.txt", true)["state"], "ok");
+    assert_eq!(states(&open(&mut p, branches())), ["a.txt:reviewed", "b.txt:reviewed"]);
+}
+
+#[test]
+fn paths_with_quotes_or_backslashes_are_quoted_for_hash_object() {
+    use crate::review_marks::stdin_path;
+    assert_eq!(stdin_path("plain.txt"), "plain.txt");
+    assert_eq!(stdin_path("\"quoted.txt"), "\"\\\"quoted.txt\"");
+    assert_eq!(stdin_path("a\\b.txt"), "\"a\\\\b.txt\"");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_review_lists_a_file_whose_name_starts_with_a_quote() {
+    let lab = lab();
+    let ws = lab.ws();
+    write(&ws, "\"quoted.txt", "q\n");
+    sh(&ws, &["add", "-A"]);
+    let mut p = plugin(&lab);
+    let a = open(&mut p, json!({ "kind": "folder", "base": "main" }));
+    assert_eq!(a["state"], "ok", "{a}");
+    assert!(states(&a).contains(&"\"quoted.txt:unreviewed".to_owned()), "{a}");
+}
+
+#[test]
 fn a_worktree_is_reviewed_on_its_own_marks() {
     let lab = lab();
     let ws = lab.ws();

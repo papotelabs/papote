@@ -11,6 +11,12 @@ use crate::review::{RECORD, Target};
 
 // ---- content identities ----
 
+/// A path as `git hash-object --stdin-paths` reads it: C-style quoted when it holds a quote or a
+/// backslash (a leading quote would otherwise be read as quoting syntax).
+pub(crate) fn stdin_path(path: &str) -> String {
+    if path.contains('"') || path.contains('\\') { format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\"")) } else { path.to_owned() }
+}
+
 /// The identity of each of `paths` on the head side: the blob id of `<head>:<path>`, or of the
 /// working file's content; `deleted` when the side lacks the file, `other` for a folder or
 /// submodule, `unreadable` for a path git cannot be asked about.
@@ -36,7 +42,7 @@ pub(crate) fn identities(git: &mut Git, target: &Target, paths: &[&str]) -> Resu
                     ids.insert((*path).to_owned(), "other".to_owned());
                     continue;
                 }
-                stdin.push_str(&format!("{path}\n"));
+                stdin.push_str(&format!("{}\n", stdin_path(path)));
             }
         }
         asked.push(path);
