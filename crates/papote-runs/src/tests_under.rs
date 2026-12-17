@@ -2,7 +2,7 @@
 //! stop, those beside it go on, and a stop that outlasts its bound is reported live.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
 
-use crate::{Limits, NewRun, Owner, RunInfo, RunState, Runs, StoppedBy, resolve_cwd};
+use crate::{Limits, NewRun, Owner, RunInfo, RunState, Runs, StoppedBy, Stream, resolve_cwd};
 use papote_core::fakes::{CountingIds, FakeClock};
 use std::path::Path;
 use std::sync::Arc;
@@ -109,13 +109,14 @@ async fn a_stop_past_its_bound_is_reported_live_and_goes_on() {
         .await
         .unwrap();
     if !cfg!(windows) {
-        // A stop asked before the trap is set would end the shell at once.
+        // A stop asked before the trap is set would end the shell at once. Its stdout only:
+        // the log's first line, the command line, already says `echo trapped`.
         let trapped = async {
             while !run
                 .read(0, usize::MAX)
                 .chunks
                 .iter()
-                .any(|c| c.text.contains("trapped"))
+                .any(|c| c.stream == Stream::Stdout && c.text.contains("trapped"))
             {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
