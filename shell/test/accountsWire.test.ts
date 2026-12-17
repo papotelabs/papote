@@ -39,7 +39,7 @@ describe("the accounts calls", () => {
 
   it("revokes a grant with the params it is given", async () => {
     const params = { account: "acc_1", workspace: "dev", plugin: "mail" };
-    await revokeGrant(params as never);
+    await revokeGrant(params);
     expect(request).toHaveBeenCalledWith("accounts.revokeGrant", params);
   });
 
