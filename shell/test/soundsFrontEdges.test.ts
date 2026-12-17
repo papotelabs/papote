@@ -182,12 +182,11 @@ describe("keepSoundsReady", () => {
 
   it("in the app, makes the context at once, and again on focus when it could not", async () => {
     let attempts = 0;
-    class Broken {
-      constructor() {
-        attempts += 1;
-        throw new Error("no audio device");
-      }
-    }
+    // A constructor that always throws, as an AudioContext with no device does.
+    const Broken = function (): never {
+      attempts += 1;
+      throw new Error("no audio device");
+    };
     const { win, doc } = stubPage({ audio: Broken, tauri: true, visibility: "hidden" });
     const { keepSoundsReady } = await import("../src/state/sounds");
     expect(() => { keepSoundsReady(); }).not.toThrow();
