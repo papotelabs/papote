@@ -53,7 +53,10 @@ mod tests {
             issuer: "https://auth.example".into(),
             token_endpoint: "https://auth.example/token".into(),
             client_id: "papote-1".into(),
-            resource: "https://mcp.example/mcp".into(),
+            resource: Some("https://mcp.example/mcp".into()),
+            subject: None,
+            client: None,
+            client_auth: Default::default(),
         }
     }
 

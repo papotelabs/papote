@@ -45,11 +45,41 @@ pub struct AuthorizeRequest {
     pub client_id: String,
     /// The `redirect_uri` sent, sent again with the code.
     pub redirect_uri: String,
-    /// The `resource` sent: an MCP link's URL without a trailing slash.
-    pub resource: String,
+    /// The `resource` sent: an MCP link's URL without a trailing slash; `None` when the
+    /// authorization server takes none (a connected account's provider).
+    pub resource: Option<String>,
     /// The scopes asked for; empty when none was.
     pub scopes: Vec<String>,
 }
+
+/// What a sign-in asks, beyond the endpoints: the parts of [`AuthorizeRequest::with`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AuthorizeParams {
+    /// The client id sent.
+    pub client_id: String,
+    /// Where the browser comes back: the loopback listener's address.
+    pub redirect_uri: String,
+    /// The `resource` sent, when the server takes one.
+    pub resource: Option<String>,
+    /// The scopes asked for.
+    pub scopes: Vec<String>,
+    /// More parameters of the provider (`access_type=offline`, `prompt=…`, `login_hint=…`),
+    /// added after the standard ones. A name the flow sets itself is never repeated here.
+    pub extra: Vec<(String, String)>,
+}
+
+/// The parameters the flow sets itself: an extra one of these names is dropped, so a catalogue
+/// entry cannot change the PKCE, the state or where the browser comes back.
+const OWN_PARAMS: [&str; 8] = [
+    "response_type",
+    "client_id",
+    "redirect_uri",
+    "code_challenge",
+    "code_challenge_method",
+    "state",
+    "resource",
+    "scope",
+];
 
 impl AuthorizeRequest {
     /// The request of a sign-in at `endpoints`, for `client_id`, back to `redirect_uri`, for
@@ -61,6 +91,21 @@ impl AuthorizeRequest {
         resource: String,
         scopes: Vec<String>,
     ) -> Result<Self, OAuthError> {
+        Self::with(
+            endpoints,
+            AuthorizeParams {
+                client_id,
+                redirect_uri,
+                resource: Some(resource),
+                scopes,
+                extra: Vec::new(),
+            },
+        )
+    }
+
+    /// The request of a sign-in at `endpoints` with `params`. A new verifier and state each
+    /// time.
+    pub fn with(endpoints: &Endpoints, params: AuthorizeParams) -> Result<Self, OAuthError> {
         let verifier = new_verifier()?;
         let state = new_state()?;
         let mut url = endpoints.authorize.clone();
@@ -68,14 +113,21 @@ impl AuthorizeRequest {
             let mut query = url.query_pairs_mut();
             query
                 .append_pair("response_type", "code")
-                .append_pair("client_id", &client_id)
-                .append_pair("redirect_uri", &redirect_uri)
+                .append_pair("client_id", &params.client_id)
+                .append_pair("redirect_uri", &params.redirect_uri)
                 .append_pair("code_challenge", &code_challenge(verifier.expose()))
                 .append_pair("code_challenge_method", "S256")
-                .append_pair("state", &state)
-                .append_pair("resource", &resource);
-            if !scopes.is_empty() {
-                query.append_pair("scope", &scopes.join(" "));
+                .append_pair("state", &state);
+            if let Some(resource) = &params.resource {
+                query.append_pair("resource", resource);
+            }
+            if !params.scopes.is_empty() {
+                query.append_pair("scope", &params.scopes.join(" "));
+            }
+            for (name, value) in &params.extra {
+                if !OWN_PARAMS.contains(&name.as_str()) {
+                    query.append_pair(name, value);
+                }
             }
         }
         Ok(Self {
@@ -85,10 +137,10 @@ impl AuthorizeRequest {
             issuer: endpoints.issuer.clone(),
             iss_in_response: endpoints.iss_in_response,
             token_endpoint: endpoints.token.clone(),
-            client_id,
-            redirect_uri,
-            resource,
-            scopes,
+            client_id: params.client_id,
+            redirect_uri: params.redirect_uri,
+            resource: params.resource,
+            scopes: params.scopes,
         })
     }
 }
@@ -201,6 +253,36 @@ mod tests {
         let none = AuthorizeRequest::new(&found(false), "c".into(), "r".into(), "s".into(), vec![])
             .unwrap();
         assert!(!none.url.query_pairs().any(|(k, _)| k == "scope"));
+    }
+
+    #[test]
+    fn a_provider_adds_its_parameters_and_may_take_no_resource() {
+        let r = AuthorizeRequest::with(
+            &found(false),
+            AuthorizeParams {
+                client_id: "papote-1".into(),
+                redirect_uri: "http://127.0.0.1:5123/callback".into(),
+                resource: None,
+                scopes: vec!["openid".into()],
+                extra: vec![
+                    ("access_type".into(), "offline".into()),
+                    ("state".into(), "forged".into()),
+                    ("redirect_uri".into(), "https://evil.example".into()),
+                ],
+            },
+        )
+        .unwrap();
+        let pairs: Vec<(String, String)> = r.url.query_pairs().into_owned().collect();
+        let all = |n: &str| pairs.iter().filter(|(k, _)| k == n).count();
+        assert_eq!(all("resource"), 0);
+        assert_eq!(all("access_type"), 1);
+        assert_eq!(
+            (all("state"), all("redirect_uri")),
+            (1, 1),
+            "never overridden"
+        );
+        assert!(pairs.contains(&("state".into(), r.state.clone())));
+        assert_eq!(r.resource, None);
     }
 
     #[test]

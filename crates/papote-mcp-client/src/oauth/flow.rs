@@ -55,7 +55,7 @@ impl HttpMcpClient {
         let resource = resource_of(&link.url);
         let previous = read_tokens(self.secrets.as_ref(), &link.id)
             .await?
-            .filter(|t| t.resource == resource);
+            .filter(|t| t.resource.as_deref() == Some(resource.as_str()));
         let begun = async {
             let found =
                 discover(&self.oauth, &link.url, challenge.resource_metadata.as_ref()).await?;

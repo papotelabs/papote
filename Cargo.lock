@@ -3798,6 +3798,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-accounts"
+version = "0.1.15"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "papote-core",
+ "papote-oauth",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "papote-app"
 version = "0.1.15"
 dependencies = [

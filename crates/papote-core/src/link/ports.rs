@@ -206,12 +206,8 @@ pub trait McpClient: Send + Sync {
 }
 
 pub use crate::oauth::ports::{
-    BoxedFuture, LoopbackListener, SignInCallback, SignInEnd, SignInRedirect,
+    BoxedFuture, LoopbackListener, SignInCallback, SignInEnd, SignInRedirect, SignInSpawn,
 };
-
-/// Runs a sign-in's wait for the browser in the background: the server hands it to its runtime.
-/// The core spawns nothing itself (as with [`crate::engine::LinkRefreshHook`]).
-pub type SignInSpawn = std::sync::Arc<dyn Fn(BoxedFuture<()>) + Send + Sync>;
 
 /// OAuth sign-in of a link (wiki: External MCP servers › OAuth 2.1): the one-shot loopback
 /// listener the browser comes back to ([`LoopbackListener::listen`], shared with every OAuth

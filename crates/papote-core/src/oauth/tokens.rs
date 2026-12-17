@@ -5,7 +5,9 @@
 //! hidden from a server's words ([`hidden_parts`]).
 //!
 //! Where the blob is kept is the feature's: an MCP link's is `secret:mcp/<id>.oauth`
-//! ([`crate::link::oauth`]). Papote is a public client with PKCE: no client secret.
+//! ([`crate::link::oauth`]), a connected account's `secret:account/<id>.oauth`
+//! ([`crate::accounts`]). An MCP link is a public client with PKCE; an account's provider may
+//! also want a client secret ([`ClientAuth::SecretPost`]), which is never in the blob.
 
 use crate::secret_store::SecretText;
 use crate::time::Timestamp;
@@ -43,8 +45,52 @@ pub struct OAuthTokens {
     pub token_endpoint: String,
     /// The client id the tokens were issued to: typed, or got by dynamic registration.
     pub client_id: String,
-    /// The `resource` the tokens are for: an MCP link's URL without a trailing slash.
-    pub resource: String,
+    /// The `resource` the tokens are for: an MCP link's URL without a trailing slash; `None`
+    /// for a provider that takes no `resource` (a connected account). An older blob's string
+    /// still reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    /// Who signed in, as the provider's identity endpoint named them: a connected account's
+    /// subject, checked again on every reconnect. `None` for an MCP link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    /// Whose client the tokens were issued to: Papote's shipped one or the person's own. `None`
+    /// for an MCP link, whose client is typed or registered on the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<ClientRef>,
+    /// How the client authenticates at the token endpoint, so a refresh sends what the sign-in
+    /// sent.
+    #[serde(default, skip_serializing_if = "ClientAuth::is_none")]
+    pub client_auth: ClientAuth,
+}
+
+/// Whose OAuth client a sign-in used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClientRef {
+    /// The client Papote ships for the provider.
+    Shipped,
+    /// The client id the person entered for the provider (Settings › Connected accounts ›
+    /// Advanced).
+    Own,
+}
+
+/// How a client authenticates at the token endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClientAuth {
+    /// A public client: PKCE only, no secret.
+    #[default]
+    None,
+    /// The client secret is sent in the form (`client_secret_post`).
+    SecretPost,
+}
+
+impl ClientAuth {
+    /// Whether no secret is sent: the default, left out of the blob.
+    pub fn is_none(&self) -> bool {
+        *self == Self::None
+    }
 }
 
 impl OAuthTokens {
@@ -133,8 +179,30 @@ mod tests {
             issuer: "https://auth.example".into(),
             token_endpoint: "https://auth.example/token".into(),
             client_id: "papote-1".into(),
-            resource: "https://mcp.example/mcp".into(),
+            resource: Some("https://mcp.example/mcp".into()),
+            subject: None,
+            client: None,
+            client_auth: ClientAuth::None,
         }
+    }
+
+    #[test]
+    fn an_mcp_blob_keeps_its_shape_and_an_account_blob_reads_back() {
+        let mcp = tokens().to_secret().unwrap();
+        for absent in ["subject", "client\"", "clientAuth"] {
+            assert!(!mcp.expose().contains(absent), "{absent}");
+        }
+        let account = OAuthTokens {
+            resource: None,
+            subject: Some("sub-1".into()),
+            client: Some(ClientRef::Own),
+            client_auth: ClientAuth::SecretPost,
+            ..tokens()
+        };
+        let blob = account.to_secret().unwrap();
+        assert!(!blob.expose().contains("resource"));
+        assert!(blob.expose().contains("\"clientAuth\":\"secretPost\""));
+        assert_eq!(OAuthTokens::from_secret(&blob), Some(account));
     }
 
     #[test]

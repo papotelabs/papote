@@ -390,6 +390,35 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          ok INTEGER,
          error TEXT
      );",
+    // 30: connected accounts (design: Connected accounts › 6), app-wide like the MCP links.
+    // `accounts`: one row per account, never a token (those are in the secret store under
+    // `secret:account/<id>.oauth`); `scopes` and `scopes_wanted` JSON lists of text,
+    // `status` the `AccountStatus` text, times ms since the epoch, `client` `shipped` or `own`.
+    // One account per provider and subject, and per provider and key. `account_clients`: the
+    // person's own client id per provider (not secret; its secret, when set, is in the secret
+    // store), `has_secret` 0 or 1. The person's own, never in a workspace folder.
+    "CREATE TABLE accounts (
+         id TEXT PRIMARY KEY,
+         provider TEXT NOT NULL,
+         key TEXT NOT NULL,
+         label TEXT NOT NULL,
+         subject TEXT NOT NULL,
+         scopes TEXT NOT NULL,
+         scopes_wanted TEXT NOT NULL,
+         status TEXT NOT NULL,
+         status_words TEXT,
+         expires_at INTEGER,
+         connected_at INTEGER NOT NULL,
+         refreshed_at INTEGER,
+         client TEXT NOT NULL
+     ) WITHOUT ROWID;
+     CREATE UNIQUE INDEX accounts_by_key ON accounts (provider, key);
+     CREATE UNIQUE INDEX accounts_by_subject ON accounts (provider, subject);
+     CREATE TABLE account_clients (
+         provider TEXT PRIMARY KEY,
+         client_id TEXT NOT NULL,
+         has_secret INTEGER NOT NULL
+     ) WITHOUT ROWID;",
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].

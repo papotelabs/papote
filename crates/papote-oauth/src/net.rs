@@ -10,6 +10,7 @@ use crate::OAuthError;
 use crate::pinned::{http_client, read_capped, send_fault};
 use crate::words::server_words;
 use papote_core::link::check::check_address;
+use papote_core::secret_store::SecretText;
 use reqwest::header;
 use serde_json::Value;
 use std::net::IpAddr;
@@ -100,6 +101,34 @@ impl OAuthNet {
         self.send(request).await
     }
 
+    /// `GET url` with `Authorization: Bearer <token>`, the header marked sensitive: a
+    /// provider's identity endpoint, called with the token just received.
+    pub async fn get_bearer(&self, url: &Url, token: &SecretText) -> Result<FlowReply, OAuthError> {
+        self.check(url)?;
+        let request = self
+            .client()?
+            .get(url.as_str())
+            .header(header::ACCEPT, "application/json")
+            .header(header::AUTHORIZATION, bearer(token)?);
+        self.send(request).await
+    }
+
+    /// `DELETE url` with `Authorization: Bearer <token>`, the header marked sensitive: a
+    /// provider's revoke that is not RFC 7009 (Meta's `DELETE /me/permissions`).
+    pub async fn delete_bearer(
+        &self,
+        url: &Url,
+        token: &SecretText,
+    ) -> Result<FlowReply, OAuthError> {
+        self.check(url)?;
+        let request = self
+            .client()?
+            .delete(url.as_str())
+            .header(header::ACCEPT, "application/json")
+            .header(header::AUTHORIZATION, bearer(token)?);
+        self.send(request).await
+    }
+
     fn client(&self) -> Result<reqwest::Client, OAuthError> {
         http_client(self.loopback, FLOW_TIMEOUT)
     }
@@ -124,6 +153,15 @@ impl OAuthNet {
             .await
             .unwrap_or(Err(OAuthError::Timeout(FLOW_TIMEOUT)))
     }
+}
+
+/// The `Authorization` value of `token`, marked sensitive so it is never shown by a `Debug` of
+/// the request. Its words never quote the token.
+fn bearer(token: &SecretText) -> Result<header::HeaderValue, OAuthError> {
+    let mut value = header::HeaderValue::from_str(&format!("Bearer {}", token.expose()))
+        .map_err(|_| OAuthError::Words("the access token cannot be sent as a header".into()))?;
+    value.set_sensitive(true);
+    Ok(value)
 }
 
 /// A failed send, the address rules' refusal included, never offered for confirming: the

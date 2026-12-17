@@ -20,7 +20,9 @@ pub mod pkce;
 pub mod token;
 pub mod words;
 
-pub use authorize::{AuthorizeRequest, CALLBACK_MISMATCH, Endpoints, check_callback};
+pub use authorize::{
+    AuthorizeParams, AuthorizeRequest, CALLBACK_MISMATCH, Endpoints, check_callback,
+};
 pub use listener::Loopback;
 pub use net::OAuthNet;
 

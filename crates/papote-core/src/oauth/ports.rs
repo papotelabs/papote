@@ -8,6 +8,10 @@ use async_trait::async_trait;
 /// A future the sign-in's ports hand over, boxed so the ports stay object-safe.
 pub type BoxedFuture<T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send>>;
 
+/// Runs a sign-in's wait for the browser in the background: the server hands it to its runtime.
+/// The core spawns nothing itself (as with [`crate::engine::LinkRefreshHook`]).
+pub type SignInSpawn = std::sync::Arc<dyn Fn(BoxedFuture<()>) + Send + Sync>;
+
 /// Opens the loopback listener a sign-in's browser comes back to.
 #[async_trait]
 pub trait LoopbackListener: Send + Sync {

@@ -11,5 +11,9 @@
 pub mod ports;
 pub mod tokens;
 
-pub use ports::{BoxedFuture, LoopbackListener, SignInCallback, SignInEnd, SignInRedirect};
-pub use tokens::{OAuthTokens, REFRESH_MARGIN, hidden_parts, with_hidden_parts};
+pub use ports::{
+    BoxedFuture, LoopbackListener, SignInCallback, SignInEnd, SignInRedirect, SignInSpawn,
+};
+pub use tokens::{
+    ClientAuth, ClientRef, OAuthTokens, REFRESH_MARGIN, hidden_parts, with_hidden_parts,
+};
