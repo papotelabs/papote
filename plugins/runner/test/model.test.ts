@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { draftOf, saveArgs } from "../views/form.ts";
 import { isNoFolder, layoutOf } from "../views/layout.ts";
-import { asListing, changes, commandText, pickOf, pollDelay, shownOf, visible, type Listing } from "../views/model.ts";
+import { asListing, changes, commandText, pickOf, pollDelay, shownOf, visible, worktreeLabel, type Listing } from "../views/model.ts";
 import { strings } from "../views/strings.ts";
 
 const w = strings("en");
@@ -86,8 +86,8 @@ describe("a text shown before it is allowed", () => {
 
 describe("the old and new lines of a changed script", () => {
   it("shows each changed field as its old line then its new one, the rest once", () => {
-    const before = { line: "pnpm lint", words: null, cwd: "web", env: [] as [string, string][] };
-    const after = { line: "node scripts/lint-all.mjs --fix", words: null, cwd: "web", env: [["NODE_OPTIONS", "--max-old-space-size=4096"]] as [string, string][] };
+    const before = { line: "pnpm lint", words: null, cwd: "web", env: [] as [string, string][], worktree: false };
+    const after = { line: "node scripts/lint-all.mjs --fix", words: null, cwd: "web", env: [["NODE_OPTIONS", "--max-old-space-size=4096"]] as [string, string][], worktree: false };
     expect(changes(before, after)).toEqual([
       { kind: "removed", field: "command", value: "pnpm lint" },
       { kind: "added", field: "command", value: "node scripts/lint-all.mjs --fix" },
@@ -98,22 +98,68 @@ describe("the old and new lines of a changed script", () => {
 
   it("orders the variable names the way localeCompare does", () => {
     const env = (names: string[]) => names.map((n): [string, string] => [n, "1"]);
-    const after = { line: "x", words: null, cwd: null, env: env(["b", "Z", "é", "a", "e"]) };
-    const values = changes({ line: "x", words: null, cwd: null, env: [] }, after).filter((c) => c.field === "env").map((c) => c.value.split("=")[0]);
+    const after = { line: "x", words: null, cwd: null, env: env(["b", "Z", "é", "a", "e"]), worktree: false };
+    const values = changes({ line: "x", words: null, cwd: null, env: [], worktree: false }, after).filter((c) => c.field === "env").map((c) => c.value.split("=")[0]);
     expect(values).toEqual(["a", "b", "e", "é", "Z"]);
   });
 
   it("reads the approved script's command from either spelling", () => {
     const l = listing(answer([{ ...dev, approval: "needs-ok", allowed: { name: "dev", command: { program: "pnpm", args: ["start"] }, cwd: "web" } }]));
     const e = l.scripts[0];
-    expect(e?.valid && e.allowed).toEqual({ line: "pnpm start", words: ["pnpm", "start"], cwd: "web", env: [] });
+    expect(e?.valid && e.allowed).toEqual({ line: "pnpm start", words: ["pnpm", "start"], cwd: "web", env: [], worktree: false });
   });
 
   it("compares commands by their words, each change with its words", () => {
-    const same = changes({ line: "pnpm dev", words: ["pnpm", "dev"], cwd: null, env: [] }, { line: "pnpm  dev", words: ["pnpm", "dev"], cwd: null, env: [] });
+    const plain = { cwd: null, env: [], worktree: false };
+    const same = changes({ line: "pnpm dev", words: ["pnpm", "dev"], ...plain }, { line: "pnpm  dev", words: ["pnpm", "dev"], ...plain });
     expect(same).toEqual([{ kind: "same", field: "command", value: "pnpm  dev", words: ["pnpm", "dev"] }]);
-    const quoted = changes({ line: 'node "a b"', words: ["node", "a b"], cwd: null, env: [] }, { line: 'node "a\\" \\"b"', words: ["node", 'a" "b'], cwd: null, env: [] });
+    const quoted = changes({ line: 'node "a b"', words: ["node", "a b"], ...plain }, { line: 'node "a\\" \\"b"', words: ["node", 'a" "b'], ...plain });
     expect(quoted.map((c) => [c.kind, c.words])).toEqual([["removed", ["node", "a b"]], ["added", ["node", 'a" "b']]]);
+  });
+
+  it("shows the worktree mark added or taken away, and nothing when neither has it", () => {
+    const base = { line: "node x.mjs", words: ["node", "x.mjs"], cwd: null, env: [] as [string, string][] };
+    const added = changes({ ...base, worktree: false }, { ...base, worktree: true });
+    expect(added.filter((c) => c.field === "worktree")).toEqual([{ kind: "added", field: "worktree", value: "on" }]);
+    const removed = changes({ ...base, worktree: true }, { ...base, worktree: false });
+    expect(removed.filter((c) => c.field === "worktree")).toEqual([{ kind: "removed", field: "worktree", value: "on" }]);
+    expect(changes({ ...base, worktree: true }, { ...base, worktree: true }).filter((c) => c.field === "worktree")).toEqual([{ kind: "same", field: "worktree", value: "on" }]);
+    expect(changes({ ...base, worktree: false }, { ...base, worktree: false }).some((c) => c.field === "worktree")).toBe(false);
+    // The script as last approved says whether it had the mark.
+    const l = listing(answer([{ ...dev, worktree: true, approval: "needs-ok", allowed: { name: "dev", command: "pnpm dev", cwd: "web" } }]));
+    const e = l.scripts[0];
+    expect(e?.valid && [e.worktree, e.allowed?.worktree]).toEqual([true, false]);
+  });
+});
+
+describe("runs in agents' worktrees", () => {
+  const wt = (id: string, folder: string, state = "running") => ({ ...run("preview", state), id, worktree: folder });
+
+  it("reads a run's worktree and a script's live worktree runs apart from its run", () => {
+    const l = listing(answer(
+      [{ ...dev, name: "preview", worktree: true, run: run("preview", "succeeded", { endedAt: 2_000 }), worktreeRuns: [wt("x_2", ".papote/work/fix-login"), { id: 9 }] }],
+      [wt("x_2", ".papote/work/fix-login"), run("preview", "succeeded")],
+    ));
+    const e = l.scripts[0];
+    expect(e?.valid && e.worktree).toBe(true);
+    expect(e?.run?.worktree).toBeNull();
+    expect(e?.worktreeRuns.map((r) => [r.id, r.worktree])).toEqual([["x_2", ".papote/work/fix-login"]]);
+    expect(e && shownOf(e)).toBe("succeeded");
+    expect(l.runs.map((r) => r.worktree)).toEqual([".papote/work/fix-login", null]);
+    // A script with no worktree runs, as an older backend answers it, has none.
+    expect(listing(answer([dev])).scripts[0]?.worktreeRuns).toEqual([]);
+  });
+
+  it("reads again soon while a worktree run is live, and an address names its script", () => {
+    const l = listing(answer([{ ...dev, name: "preview", worktreeRuns: [wt("x_2", ".papote/work/a")] }], [wt("x_2", ".papote/work/a")]));
+    expect(pollDelay(l)).toBe(2000);
+    expect(pickOf({ run: "x_2" }, l)).toEqual({ kind: "script", name: "preview" });
+  });
+
+  it("names a worktree by its folder's last name", () => {
+    expect(worktreeLabel(".papote/work/fix-login")).toBe("fix-login");
+    expect(worktreeLabel("trees\\b\\x\\")).toBe("x");
+    expect(worktreeLabel("solo")).toBe("solo");
   });
 });
 
@@ -134,21 +180,31 @@ describe("the address", () => {
 
 describe("the form's arguments", () => {
   it("sends the trimmed fields, the folder and variables only when given, and the name it replaces", () => {
-    const got = saveArgs({ name: " docs ", line: " mkdocs serve ", cwd: "", env: [["", ""], ["A", "1"]] }, "old", w);
+    const got = saveArgs({ name: " docs ", line: " mkdocs serve ", cwd: "", env: [["", ""], ["A", "1"]], worktree: false }, "old", w);
     expect(got).toEqual({ ok: true, args: { name: "docs", command: "mkdocs serve", env: { A: "1" }, previous: "old" } });
-    expect(saveArgs({ name: "a", line: "b", cwd: " web ", env: [] }, null, w)).toEqual({ ok: true, args: { name: "a", command: "b", cwd: "web" } });
+    expect(saveArgs({ name: "a", line: "b", cwd: " web ", env: [], worktree: false }, null, w)).toEqual({ ok: true, args: { name: "a", command: "b", cwd: "web" } });
+  });
+
+  it("sends the worktree mark only when it is on", () => {
+    const got = saveArgs({ name: "preview", line: "node tools/dev/worktree-preview.mjs", cwd: "", env: [], worktree: true }, null, w);
+    expect(got).toEqual({ ok: true, args: { name: "preview", command: "node tools/dev/worktree-preview.mjs", worktree: true } });
   });
 
   it("refuses a value without a name and a name written twice", () => {
-    expect(saveArgs({ name: "a", line: "b", cwd: "", env: [["", "x"]] }, null, w)).toEqual({ ok: false, error: "A variable has a value but no name." });
-    expect(saveArgs({ name: "a", line: "b", cwd: "", env: [["A", "1"], ["A", "2"]] }, null, w)).toEqual({ ok: false, error: "The variable A is written twice." });
+    expect(saveArgs({ name: "a", line: "b", cwd: "", env: [["", "x"]], worktree: false }, null, w)).toEqual({ ok: false, error: "A variable has a value but no name." });
+    expect(saveArgs({ name: "a", line: "b", cwd: "", env: [["A", "1"], ["A", "2"]], worktree: false }, null, w)).toEqual({ ok: false, error: "The variable A is written twice." });
   });
 
   it("starts from the script edited, or from what could be read of an invalid one", () => {
-    const l = listing(answer([dev, { name: "bad", raw: { name: "bad", command: "x", cwd: 3 }, approval: "invalid", problem: "p", run: null }]));
-    expect(draftOf(l.scripts[0] ?? null)).toEqual({ name: "dev", line: "pnpm dev", cwd: "web", env: [["VITE_API", "http://localhost:8080"]] });
-    expect(draftOf(l.scripts[1] ?? null)).toEqual({ name: "bad", line: "x", cwd: "", env: [] });
-    expect(draftOf(null)).toEqual({ name: "", line: "", cwd: "", env: [] });
+    const l = listing(answer([
+      dev,
+      { name: "bad", raw: { name: "bad", command: "x", cwd: 3, worktree: true }, approval: "invalid", problem: "p", run: null },
+      { ...dev, name: "preview", worktree: true },
+    ]));
+    expect(draftOf(l.scripts[0] ?? null)).toEqual({ name: "dev", line: "pnpm dev", cwd: "web", env: [["VITE_API", "http://localhost:8080"]], worktree: false });
+    expect(draftOf(l.scripts[1] ?? null)).toEqual({ name: "bad", line: "x", cwd: "", env: [], worktree: true });
+    expect(draftOf(l.scripts[2] ?? null)).toMatchObject({ name: "preview", worktree: true });
+    expect(draftOf(null)).toEqual({ name: "", line: "", cwd: "", env: [], worktree: false });
   });
 });
 

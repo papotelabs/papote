@@ -118,6 +118,29 @@ describe("the frame's menu", () => {
     expect(shell.all("ui-grid-cell", { key: "p_t" })).toHaveLength(0);
   });
 
+  it("moves a panel to another dashboard in one write, and marks a full one", async () => {
+    const todos = panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [{ id: "t_1", text: "a", done: false }] });
+    const b = new FakeBackend([dash("d_1", "Today", [todos]), dash("d_2", "Later"), dash("d_3", "Full", [panel("p_x", "dashboard", "note", [1, 1, 1, "fit"])])]);
+    b.limits.maxPanels = 1;
+    await start(b);
+    await press(shell.one("ui-icon-button", { label: "Edit Todos: size, place, removal" }));
+    const sub = shell.one("ui-menu-item", { label: "Move to dashboard" });
+    expect(sub.children.map((c) => shell.nodes.get(c)?.props)).toMatchObject([{ label: "Later" }, { label: "Full (full)", disabled: true }]);
+    await press(shell.one("ui-menu-item", { label: "Later" }), "select");
+    expect(shell.calls.filter((c) => c.handler === "panel.transfer").map((c) => c.args)).toEqual([{ version: "v1", panel: "p_t", to: "d_2" }]);
+    expect(shell.calls.some((c) => c.handler === "dashboard.save")).toBe(false);
+    expect(backend.dashboards.map((d) => d.panels.map((p) => p.id))).toEqual([[], ["p_t"], ["p_x"]]);
+    expect(backend.dashboards[1]?.panels[0]?.config).toEqual({ items: [{ id: "t_1", text: "a", done: false }] });
+    expect(shell.all("ui-grid-cell", { key: "p_t" })).toHaveLength(0);
+    expect(shell.all("ui-menu", { open: true })).toHaveLength(0);
+  });
+
+  it("offers no move with a single dashboard", async () => {
+    await start(new FakeBackend([dash("d_1", "Today", [panel("p_n", "dashboard", "note", [1, 1, 1, "fit"])])]));
+    await press(shell.one("ui-icon-button", { label: "Edit note: size, place, removal" }));
+    expect(shell.all("ui-menu-item", { label: "Move to dashboard" })).toHaveLength(0);
+  });
+
   it("edits a Note's text and refuses one over the limit, naming it", async () => {
     const b = new FakeBackend([dash("d_1", "Today", [panel("p_n", "dashboard", "note", [1, 1, 2, "fit"])])]);
     b.limits.maxConfigKB = 1;

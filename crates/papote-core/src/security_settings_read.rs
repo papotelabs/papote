@@ -1,6 +1,7 @@
 //! What `papote.get_security_settings` answers ([`crate::security_settings_tool`]): the
-//! sections asked for, as the Settings pages show them. Papote's own permissions are not
-//! repeated: `papote.list_permissions` reads them, and the section says so.
+//! sections asked for, as the Settings pages show them. Papote keeps no permissions of its own:
+//! the levels and Always deny answer its tools, `papote.run_trimmed`'s programs and hosts
+//! included.
 
 use crate::permission_items::{
     ALWAYS_LARGE_SETTINGS, Item, Kind, Preset, RiskSizes, Size, locked_rules,
@@ -9,10 +10,6 @@ use crate::security_settings::{NO_SECRET_STORE, SecurityNow};
 use crate::security_settings_tool::Area;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-
-/// What the `papotePermissions` section answers: where they are read.
-pub const PERMISSIONS_NOTE: &str = "Read with papote__list_permissions, plugin \"papote\": its \
-Granted programs and hosts, with their sizes, and its Blocked items.";
 
 fn value(of: &impl Serialize) -> Value {
     serde_json::to_value(of).unwrap_or_default()
@@ -26,7 +23,6 @@ pub fn listed(now: &SecurityNow, conversation_level: &str, sections: &[Area]) ->
         let answer = match section {
             Area::ApprovalLevels => levels(now, conversation_level),
             Area::RiskSizes => sizes(now),
-            Area::PapotePermissions => PERMISSIONS_NOTE.into(),
             Area::Secrets => secrets(now),
         };
         out.insert(section.as_str().to_owned(), answer);
@@ -34,7 +30,7 @@ pub fn listed(now: &SecurityNow, conversation_level: &str, sections: &[Area]) ->
     serde_json::to_string_pretty(&Value::Object(out)).unwrap_or_default()
 }
 
-/// The levels as the person has them, and what the workspace changes in them.
+/// The target's levels and Always deny list (the workspace's, or the template's).
 fn levels(now: &SecurityNow, conversation_level: &str) -> Value {
     let levels: Vec<Value> = now
         .levels
@@ -48,11 +44,13 @@ fn levels(now: &SecurityNow, conversation_level: &str) -> Value {
             level_value
         })
         .collect();
+    let denied: Vec<String> = now.always_deny.iter().map(Item::to_string).collect();
     json!({
+        "target": now.target.as_str(),
         "conversationLevel": conversation_level,
         "lockedRulesFirst": value(&locked_rules()),
+        "alwaysDeny": denied,
         "levels": levels,
-        "workspaceChanges": value(&now.overrides),
     })
 }
 

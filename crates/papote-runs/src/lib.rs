@@ -22,13 +22,15 @@ mod table;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_under;
 
 pub use env::{MAX_ENV_VALUE_BYTES, check_env_entry, run_env};
 pub use papote_core::ids::ScriptRunId;
-pub use place::{resolve_cwd, resolve_program};
+pub use place::{is_within, resolve_cwd, resolve_program};
 pub use ring::{Chunk, LogRead, Stream};
 pub use run::{Run, STOP_GRACE};
-pub use state::{Owner, RunInfo, RunState};
+pub use state::{Owner, RunInfo, RunState, StoppedBy};
 pub use table::{NewRun, Runs};
 
 use std::ops::RangeInclusive;

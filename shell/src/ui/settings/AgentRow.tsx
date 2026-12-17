@@ -8,12 +8,14 @@
 
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { AgentEntry } from "@bindings/AgentEntry";
+import type { ApprovalMode } from "@bindings/ApprovalMode";
+import type { Effort } from "@bindings/Effort";
 import type { ResolvedChoice } from "@bindings/ResolvedChoice";
 import type { TierUse as TierUseView } from "@bindings/TierUse";
 import { For, Match, Show, Switch, createSignal, createUniqueId, type JSX } from "solid-js";
 import { fileAction, ignoredCount, modelText, overridePathOf, toolsText } from "../../state/agentEntries";
 import { openAgentFile } from "../../state/agentList";
-import { resolvedText } from "../../state/agentDefaultEdit";
+import { fileEffort, resolvedText } from "../../state/agentDefaultEdit";
 import { at, atCount } from "../../state/agentStrings";
 import { choices } from "../../state/choices";
 import { messageOf } from "../../state/client";
@@ -40,6 +42,10 @@ export function AgentRow(props: {
   pluginName: string | null;
   workspace: string;
   workspaceName: string;
+  /** The general default's approval level, which an agent setting none follows. */
+  inheritedApproval: ApprovalMode;
+  /** The general default's effort, which an agent whose default and file set none follows; null: none. */
+  generalEffort: Effort | null;
   onSaved: (view: AgentDefaultView) => void;
 }) {
   const label = () => props.defaults?.label ?? props.agent.name;
@@ -103,7 +109,16 @@ export function AgentRow(props: {
         <WarningsList agent={props.agent} open={warnsOpen()} id={warnsId} />
       </div>
       <Show when={props.defaults}>
-        {(d) => <AgentDefaults row={d()} workspace={props.workspace} workspaceName={props.workspaceName} onSaved={props.onSaved} />}
+        {(d) => (
+          <AgentDefaults
+            row={d()}
+            workspace={props.workspace}
+            workspaceName={props.workspaceName}
+            inheritedApproval={props.inheritedApproval}
+            fallbackEffort={fileEffort(choices.options, props.agent) ?? props.generalEffort}
+            onSaved={props.onSaved}
+          />
+        )}
       </Show>
     </div>
   );

@@ -280,7 +280,7 @@ impl Engine {
     ) -> Result<ConversationTools, EngineError> {
         let slug = conv.workspace.as_ref();
         let agent = self.run_agent(slug, &conv.agent).await?;
-        let level = self.level_for(slug, &conv.approval_mode).await;
+        let here = self.level_for(slug, &conv.approval_mode).await;
         let sizes = self.risk_sizes().await;
         let links = match slug {
             Some(ws) => Some(self.links_now(ws).await),
@@ -296,7 +296,12 @@ impl Engine {
         tools.dedup_by(|a, b| a.name == b.name);
         for spec in tools {
             let name = dotted_name(&spec.name);
-            let standing = self.tool_standing(&level, &sizes, links.as_ref(), &name);
+            let standing = self.tool_standing(
+                (&here.level, &here.always_deny),
+                &sizes,
+                links.as_ref(),
+                &name,
+            );
             let in_file = offered_to(&agent.own, &name);
             // The conversation's own: a called agent's add for its turn says nothing of why
             // the conversation has the tool.

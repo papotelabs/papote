@@ -1,5 +1,6 @@
 // The bridge for the components that draw a set of choices or panes: `ui-radio-group` and
-// `ui-listbox` (a choice is shown at once, then sent as `change`), `ui-rail` with its
+// `ui-listbox` (a choice is shown at once, then sent as `change`; an option's toggle sends
+// `toggle`, the view sets `pressed` back), `ui-rail` with its
 // `ui-rail-item`s (a press is sent as `select`; the view sets `pressed`), and `ui-splitter` (its
 // first two children are the regions; the share is shown at once and sent as `change` when a drag
 // ends or a key moves it).
@@ -43,6 +44,7 @@ export const Listbox: Part = (props) => (
     groups={listboxGroupsOf(props.node.props.groups)}
     data-node={props.node.id}
     onChange={(value) => { choose(props, value); }}
+    onOptionToggle={(value, pressed) => { props.ctx.rt.event(props.node.id, "toggle", { value, pressed }); }}
   />
 );
 

@@ -3,11 +3,11 @@
 // `ui-text-field`'s `search` and `keyHint` with Escape emptying a filter before its popover closes.
 
 import { describe, expect, it } from "vitest";
-import { MAX_KEY_HINT, MAX_LISTBOX_GROUPS, choiceOptionsOf, keyHintOf, listboxGroupsOf } from "../src/plugins/components";
+import { MAX_KEY_HINT, MAX_LISTBOX_GROUPS, choiceOptionsOf, choiceToggleOf, keyHintOf, listboxGroupsOf } from "../src/plugins/components";
 import { ViewTree } from "../src/plugins/tree";
 import { panelLook } from "../src/ui/lib/displayLook";
 import { FIELD_BARE, FIELD_BOX, FIELD_KEY_HINT } from "../src/ui/lib/fieldLook";
-import { LEAD_COLUMN, ITEM_LABEL_MONO, ITEM_TRAILING, GROUP_TRAILING, listboxRuns } from "../src/ui/lib/listboxLook";
+import { LEAD_COLUMN, ITEM_LABEL_MONO, ITEM_TOGGLE, ITEM_TRAILING, GROUP_TRAILING, listboxRuns } from "../src/ui/lib/listboxLook";
 import { fieldTakesEscape } from "../src/ui/lib/suggestionKeys";
 
 const classes = (s: string) => s.split(/\s+/);
@@ -45,7 +45,25 @@ describe("ui-listbox's options and groups", () => {
       { value: "x", trailing: "", group: 3 },
     ]);
     expect(a).toMatchObject({ trailing: "↑3 ↓1", group: "local" });
-    expect(b).toMatchObject({ trailing: undefined, group: undefined });
+    expect(b).toMatchObject({ trailing: undefined, group: undefined, toggle: undefined });
+  });
+
+  it("reads an option's toggle, a star by default, and none without a label", () => {
+    const [a, b, c] = choiceOptionsOf([
+      { value: "main", toggle: { label: "Star main", pressed: true } },
+      { value: "x", toggle: { label: "Pin x", icon: "pin" } },
+      { value: "y", toggle: { pressed: true } },
+    ]);
+    expect(a?.toggle).toEqual({ label: "Star main", pressed: true, icon: "star" });
+    expect(b?.toggle).toEqual({ label: "Pin x", pressed: false, icon: "pin" });
+    expect(c?.toggle).toBeUndefined();
+    expect(choiceToggleOf("star")).toBeUndefined();
+  });
+
+  it("hides the toggle until hover or focus, and keeps a pressed one shown and filled", () => {
+    expect(classes(ITEM_TOGGLE)).toEqual(expect.arrayContaining([
+      "opacity-0", "group-hover:opacity-100", "group-focus-within:opacity-100", "pointer-coarse:opacity-100", "aria-pressed:opacity-100", "aria-pressed:[&_svg]:fill-current",
+    ]));
   });
 
   it("reads the groups, leaving out malformed and repeated ones, up to the cap", () => {

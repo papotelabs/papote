@@ -2,18 +2,24 @@
 // papote/dev#dev-branch): the chip in the top bar and its dropdown, a `ui-popover` the shell
 // portals above the bar. The filter and the new branch's name are fields the shell owns, so they
 // are made once and kept; the parts around them are drawn again when what they show changes.
-// With worktrees (wiki: Git plugin › Worktrees › The worktree selector; mockups git-worktrees 2
-// and 3), a Worktrees section above the branches picks the folder looked at (`navigate` with
-// `worktree`); while a worktree is looked at the chip is accent with its branch and conversation,
-// the dropdown starts with Back to the main checkout, and Switch, Create and Track are off.
+// The dropdown lists little at first: the starred branches and the five last used, then sections
+// the person unfolds (branchLists.ts, branchSections.ts); a filter searches them all. With
+// worktrees (wiki: Git plugin › Worktrees › The worktree selector; mockups git-worktrees 2 and 3),
+// the Worktrees section picks the folder looked at (`navigate` with `worktree`); while a worktree
+// is looked at the chip is accent with its branch and conversation, the dropdown starts with Back
+// to the main checkout, and Switch, Create and Track are off.
 
-import { ROOT_ID, call, el, insert, refill, send, setProp, setText, text, type ElementNode, type ViewSize, type WireText } from "@papote/plugin/view";
-import { asBranches, asFetched, asSwitched, type Branches, type BranchesOk, type Fetched, type Refusal } from "../shared/branches.ts";
-import { BRANCH_ICON, CHIP_REM, CHIP_REM_COMPACT, LOCAL_GROUP, REMOTE_GROUP, chipFace, fetchNote, fetchRemote, fetchedWords, localOption, localValue, matches, operationTitle, parseValue, refusalBox, remoteOption, type Action } from "./branchModel.ts";
+import { ROOT_ID, call, el, insert, refill, remove, send, setProp, setText, text, toast, type ElementNode, type ViewSize, type WireText } from "@papote/plugin/view";
+import { asBranches, asFetched, asPulled, asSwitched, type Branches, type BranchesOk, type Fetched, type Pulled, type Refusal } from "../shared/branches.ts";
+import { asPushed, type Pushed } from "../shared/types.ts";
+import { BRANCH_ICON, CHIP_REM, CHIP_REM_COMPACT, chipFace, fetchNote, fetchRemote, fetchedWords, localValue, operationTitle, parseValue, refusalBox, type Action } from "./branchModel.ts";
+import { ListsDrawer } from "./branchLists.ts";
+import { Picks } from "./branchPicks.ts";
+import { lists } from "./branchSections.ts";
 import { words, type Words } from "./strings.ts";
 import { asWorktrees, type WorktreesOk } from "../shared/worktrees.ts";
 import { fallBack, goneFolder, lookAt, viewedFolder, withFolder } from "./folder.ts";
-import { MAIN_VALUE, WORKTREE_GROUP, parseWorktreeValue, rowOf, worktreeFace, worktreeOptions, worktreeTrailing, worktreeValue } from "./worktreeModel.ts";
+import { MAIN_VALUE, parseWorktreeValue, rowOf, worktreeFace, worktreeValue } from "./worktreeModel.ts";
 
 /** The worktrees, or null when the backend cannot list them (an older one, a refusal): the section is left out. */
 async function readWorktrees(): Promise<WorktreesOk | null> {
@@ -35,6 +41,29 @@ const small = (s: string, low = true): ElementNode => el("ui-text", low ? { size
 /** The dropdown's width in rem, the mockup's; the window's width at phone size. */
 const POPOVER_REM = 23;
 
+/** How Pull joins the upstream's commits: the person picks it in the chip's menu. */
+export const PULL_MODES = ["ff-only", "merge", "rebase"] as const;
+export type PullMode = (typeof PULL_MODES)[number];
+
+/** A push's answer with the branch list the backend adds to it, as `write` takes it. */
+function asPushedList(v: unknown): (Pushed & { list: Branches | null }) | Refusal | null {
+  const pushed = asPushed(v);
+  if (pushed === null || !pushed.ok) return pushed as Refusal | null;
+  return { ...pushed, list: asBranches((v as { list?: unknown }).list) };
+}
+
+/** What a pull that worked says in its toast. */
+export function pulledWords(w: Words, p: Pulled): string {
+  if (p.pulled === 0) return w.t("br.pulledNothing", { branch: p.branch, upstream: p.upstream });
+  return w.plural("br.pulled", p.pulled, { upstream: p.upstream, how: w.t(`br.how.${p.made ?? "fast-forward"}`) });
+}
+
+/** What a push that worked says in its toast. */
+export function pushedWords(w: Words, p: Pushed): string {
+  if (p.upToDate) return w.t("br.pushedNothing", { branch: p.branch, remote: p.remote });
+  return w.t(p.upstreamSet ? "br.published" : "br.pushed", { branch: p.branch, remote: p.remote });
+}
+
 export class BranchSwitcher {
   private w: Words;
   /** The top bar's size class: at `compact` (a phone) the counts are hidden and the chip narrower. */
@@ -54,15 +83,19 @@ export class BranchSwitcher {
   private readonly sizes = new Map<string, number>();
 
   private readonly chip: ElementNode<"ui-chip">;
+  /** Holds the chip: a `ui-chip` sends no `contextmenu`, the row around it does. */
+  private readonly holder: ElementNode<"ui-row">;
+  /** The right-click menu is drawn, as the root's fourth node. */
+  private menuShown = false;
   private readonly tooltip: ElementNode<"ui-tooltip">;
   private readonly popover: ElementNode<"ui-popover">;
   private readonly filterField: ElementNode<"ui-text-field">;
   private readonly notices: Box = el("ui-stack", { gap: 2 });
-  private readonly lists: Box = el("ui-stack", { gap: 1 });
+  /** The favourites and recent rows, then the sections (Local branches, Worktrees, Remote branches). */
+  private readonly drawer = new ListsDrawer({ choose: (value) => this.choose(value), star: (value, on) => this.star(value, on) });
+  private readonly picks = new Picks();
   /** Back to the main checkout, first in the dropdown while a worktree is looked at. */
   private readonly back: Box = el("ui-stack", { gap: 1 });
-  /** The Worktrees section, above the branches, when the repository has a worktree. */
-  private readonly trees: Box = el("ui-stack", { gap: 2 });
   /** The worktrees, read while the dropdown is open or a worktree is looked at. */
   private worktrees: WorktreesOk | null = null;
   private readonly createBox: Box = el("ui-stack", { gap: 2 });
@@ -74,6 +107,7 @@ export class BranchSwitcher {
     this.w = words(locale);
     this.size = size;
     this.chip = el("ui-chip", { caret: true, size: "small", icon: BRANCH_ICON, label: "", mono: true }, [], { press: () => this.toggle() });
+    this.holder = el("ui-row", { align: "center" }, [this.chip], { contextmenu: ({ x, y }) => this.openMenu({ x, y }) });
     this.tooltip = el("ui-tooltip", { for: this.chip.id, text: "" });
     // Escape with text in it sends an empty `input`: the filter resets the same way.
     this.filterField = el("ui-text-field", { label: this.w.t("filterBranches"), labelHidden: true, placeholder: this.w.t("filterBranches"), search: true, keyHint: this.w.t("br.escKey") }, [], {
@@ -83,14 +117,15 @@ export class BranchSwitcher {
       },
     });
     this.popover = el("ui-popover", { open: false, anchor: this.chip.id, placement: "bottom-start", label: this.w.t("br.switch"), width: POPOVER_REM, compactWidth: "fill" }, [
-      el("ui-stack", { gap: 2 }, [this.back, this.filterField, this.notices, this.trees, this.lists, el("ui-divider"), this.createBox, this.fetchBox]),
+      el("ui-stack", { gap: 2 }, [this.back, this.filterField, this.notices, this.drawer.box, el("ui-divider"), this.createBox, this.fetchBox]),
     ], { close: () => this.close() });
   }
 
   /** Draws the chip and its closed popover; call once. */
   mount(): void {
-    send(insert(ROOT_ID, 0, this.chip), insert(ROOT_ID, 1, this.tooltip), insert(ROOT_ID, 2, this.popover));
+    send(insert(ROOT_ID, 0, this.holder), insert(ROOT_ID, 1, this.tooltip), insert(ROOT_ID, 2, this.popover));
     this.drawChip();
+    void this.picks.load().then(() => { this.drawLists(); });
   }
 
   setLocale(locale: string): void {
@@ -180,7 +215,6 @@ export class BranchSwitcher {
     this.drawChip();
     this.drawBack();
     this.drawNotices();
-    this.drawTrees();
     this.drawLists();
     this.drawCreate();
     this.drawFetch();
@@ -198,28 +232,19 @@ export class BranchSwitcher {
     ]);
   }
 
-  private drawTrees(): void {
-    const list = this.worktrees;
-    const slug = viewedFolder();
-    if (!this.open || list === null || (list.total === 0 && slug === null)) return this.fill(this.trees, []);
-    this.fill(this.trees, [
-      el("ui-listbox", {
-        label: this.w.t("wt.listLabel"),
-        value: slug === null ? MAIN_VALUE : worktreeValue(slug),
-        check: "start",
-        groups: [{ key: WORKTREE_GROUP, label: this.w.t("wt.section"), trailing: worktreeTrailing(this.w, list) }],
-        options: worktreeOptions(this.w, list, this.filter),
-      }, [], { change: ({ value }) => this.lookAt(value) }),
-      el("ui-divider"),
-    ]);
-  }
-
-  /** A row of the Worktrees section chosen: the shell looks at that folder, and every view is told. */
+  /** A worktree's row chosen: the shell looks at that folder, and every view is told. */
   private lookAt(value: string): void {
     const slug = parseWorktreeValue(value);
-    if (slug === undefined) return this.drawTrees();
+    if (slug === undefined) return this.drawLists();
+    if (slug !== null) this.picks.use(worktreeValue(slug));
     this.close();
     if (slug !== viewedFolder()) lookAt(slug);
+  }
+
+  /** A row's star pressed: the favourites change, and the lists with them. */
+  private star(value: string, on: boolean): void {
+    this.picks.star(value, on);
+    this.drawLists();
   }
 
   private fill(box: ElementNode, nodes: ElementNode[]): void {
@@ -302,41 +327,34 @@ export class BranchSwitcher {
     });
   }
 
+  /** The lists, drawn while the dropdown is open: the top list and the sections, or the filter's matches. */
   private drawLists(): void {
     const b = this.ok();
-    if (!b || !this.open) return this.fill(this.lists, []);
-    const off = this.off(b);
-    const now = Date.now();
-    const locals = b.local.filter((l) => matches(this.filter, l.name));
-    const remotes = b.remote.filter((r) => matches(this.filter, r.ref));
-    const filtering = this.filter.trim() !== "";
-    const nodes: ElementNode[] = [];
-    if (locals.length + remotes.length === 0) {
-      nodes.push(small(filtering ? this.w.t("br.noMatch", { filter: this.filter }) : this.w.t("br.none")));
-    } else {
-      const count = locals.length < b.localTotal ? this.w.t("br.shown", { shown: locals.length, total: b.localTotal }) : this.w.t("br.count", { count: b.localTotal });
-      // A group without a row draws no heading: Local is said empty in words, under the filter.
-      if (locals.length === 0) nodes.push(small(filtering ? this.w.t("br.noMatch", { filter: this.filter }) : this.w.t("br.none")));
-      nodes.push(el("ui-listbox", {
-        label: this.w.t("br.listLabel"),
-        value: b.branch !== null && !b.detached ? localValue(b.branch) : "",
-        mono: true,
-        check: "start",
-        groups: [
-          { key: LOCAL_GROUP, label: this.w.t("br.local"), trailing: count },
-          { key: REMOTE_GROUP, label: this.w.t("br.remote"), trailing: this.w.t("br.remoteNote") },
-        ],
-        options: [...locals.map((l) => localOption(this.w, l, off)), ...remotes.map((r) => remoteOption(this.w, r, off, now))],
-      }, [], { change: ({ value }) => this.choose(value) }));
-    }
-    this.fill(this.lists, nodes);
+    if (!b || !this.open) return this.drawer.draw(this.w, null);
+    this.drawer.draw(this.w, lists({
+      w: this.w,
+      b,
+      trees: this.worktrees,
+      favorites: this.picks.favorites,
+      history: this.picks.history,
+      off: this.off(b),
+      now: Date.now(),
+      viewed: viewedFolder(),
+      filter: this.filter,
+    }));
   }
 
-  /** A row chosen: a local branch is switched to, a remote one checked out as a new local one. */
+  /**
+   * A row chosen: a local branch is switched to, a remote one checked out as a new local one, a
+   * worktree looked at.
+   */
   private choose(value: string): void {
     const picked = parseValue(value);
-    if (!picked) return this.drawLists();
-    void (picked.kind === "local" ? this.switchTo(picked.name) : this.track(picked.name));
+    if (picked) {
+      void (picked.kind === "local" ? this.switchTo(picked.name) : this.track(picked.name));
+      return;
+    }
+    this.lookAt(value);
   }
 
   private drawCreate(): void {
@@ -455,13 +473,14 @@ export class BranchSwitcher {
     this.finish(done);
   }
 
-  /** A switch that worked closes the dropdown, unless git warned of something. */
+  /** A switch that worked is a use (Recent), and closes the dropdown unless git warned of something. */
   private finish(done: { branch: string; warning?: string } | null): void {
     if (!done) {
       // The listbox showed the choice at once: put the current branch back.
       this.drawLists();
       return;
     }
+    this.picks.use(localValue(done.branch));
     if (done.warning) {
       this.warning = this.w.t("br.warning", { branch: done.branch, warning: done.warning });
       this.creating = false;
@@ -471,15 +490,98 @@ export class BranchSwitcher {
     this.close();
   }
 
-  private async fetch(): Promise<void> {
+  /** `fromMenu`: the dropdown is closed, so what came of it is a toast, or the dropdown opens on its refusal. */
+  private async fetch(fromMenu = false): Promise<void> {
     const b = this.ok();
     const remote = b ? fetchRemote(b) : null;
     if (this.working || !remote) return;
     const done: Fetched | null = await this.write("fetch", { kind: "fetch", target: remote.name }, "fetch", {}, asFetched);
+    if (fromMenu) return this.report(done ? fetchedWords(this.w, done) : null);
     if (done) {
       this.fetched = fetchedWords(this.w, done);
       this.drawNotices();
     }
+  }
+
+  /** The chip's right-click menu (one at a time), at `at` in the view. */
+  private openMenu(at: { x: number; y: number }): void {
+    if (this.open) this.close();
+    this.closeMenu();
+    this.menuShown = true;
+    send(insert(ROOT_ID, 3, this.menu(at)));
+  }
+
+  private closeMenu(): void {
+    if (!this.menuShown) return;
+    this.menuShown = false;
+    send(remove(ROOT_ID, 3));
+  }
+
+  /**
+   * Fetch, Pull (the person picks how: fast-forward only, merge or rebase), Push (Publish for a
+   * branch with no upstream), New branch… and Refresh. An entry that cannot run now is greyed:
+   * a write under way, an operation in progress, a detached HEAD, no upstream to pull from.
+   */
+  private menu(at: { x: number; y: number }): ElementNode {
+    const b = this.ok();
+    const idle = this.working === null;
+    const onBranch = b !== null && b.operation === null && !b.detached && !b.unborn && b.branch !== null;
+    const remote = b ? fetchRemote(b) : null;
+    const item = (label: string, icon: string, act: (() => void) | null, children: ElementNode[] = []): ElementNode =>
+      el("ui-menu-item", { label, icon, disabled: act === null && children.length === 0 }, children, {
+        select: () => {
+          this.closeMenu();
+          act?.();
+        },
+      });
+    const canPull = idle && onBranch && b.upstream !== null;
+    const pulls = PULL_MODES.map((mode) => item(this.w.t(`br.pull.${mode}`), mode === "rebase" ? "git-branch" : "arrow-down", () => void this.pull(mode)));
+    const pull = canPull
+      ? item(b.behind ? this.w.t("br.pullBehind", { count: b.behind }) : this.w.t("br.pull"), "arrow-down", null, pulls)
+      : item(this.w.t("br.pull"), "arrow-down", null);
+    const publish = b?.upstream === null;
+    const pushLabel = publish ? this.w.t("br.publish") : b?.ahead ? this.w.t("br.pushAhead", { count: b.ahead }) : this.w.t("br.push");
+    const canPush = idle && onBranch && (b.upstream !== null || remote !== null);
+    return el("ui-menu", { open: true, at, label: this.w.t("br.menu") }, [
+      item(this.w.t("fetch"), "refresh-cw", idle && remote !== null ? () => void this.fetch(true) : null),
+      pull,
+      item(pushLabel, "arrow-up", canPush ? () => void this.push(publish) : null),
+      el("ui-divider", {}),
+      item(this.w.t("br.newBranch"), "plus", b !== null && !this.off(b) ? () => this.openCreate() : null),
+      item(this.w.t("refresh"), "rotate-cw", () => void this.load()),
+    ], { close: () => this.closeMenu() });
+  }
+
+  private async pull(mode: PullMode): Promise<void> {
+    const b = this.ok();
+    if (!b || this.working) return;
+    const done = await this.write("write", { kind: "pull", target: b.branch ?? "HEAD" }, "pull", { mode }, asPulled);
+    this.report(done ? pulledWords(this.w, done) : null);
+  }
+
+  private async push(publish: boolean): Promise<void> {
+    const b = this.ok();
+    if (!b || this.working) return;
+    const done = await this.write("write", { kind: "push", target: b.branch ?? "HEAD" }, "push", publish ? { setUpstream: true } : {}, asPushedList);
+    this.report(done ? pushedWords(this.w, done) : null);
+  }
+
+  /** What a menu action came to: a toast when it worked; else the dropdown opens on its refusal. */
+  private report(done: string | null): void {
+    if (done !== null) {
+      toast(done);
+      return;
+    }
+    if (this.open) return;
+    this.open = true;
+    send(setProp(this.popover, "open", true));
+    this.drawAll();
+  }
+
+  /** New branch… of the menu: the dropdown, open on its name field. */
+  private openCreate(): void {
+    if (!this.open) this.toggle();
+    this.startCreate();
   }
 }
 

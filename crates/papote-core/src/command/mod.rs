@@ -1,17 +1,19 @@
 //! The core's command tool `papote.run_trimmed` and its two output tools, `papote.trim_log` and
 //! `papote.read_output` (wiki: Core tools and cards › `papote.run_trimmed`: the command tool;
 //! Token savings › 1–3). They sit beside the other core tools and are offered only in a
-//! workspace, whose folder is where commands run and whose core grant says what may run.
+//! workspace, whose folder is where commands run. Papote keeps no grant of its own: the
+//! conversation's approval level, with its workspace's Always deny list, answers each program
+//! and host (spec: Approval levels per workspace).
 //!
-//! The pieces, all pure: [`grant`] (the core's own workspace grant, owner `papote`), [`output`]
-//! (saved output and reading it back), [`compact`] (`rtk`'s filters, its markers, head and tail),
-//! [`input`] (schemas and checks). The ports that act are in [`runner`]; the engine drives them
+//! The pieces, all pure: [`reach`] (the judge of a run's hosts), [`output`] (saved output and
+//! reading it back), [`compact`] (`rtk`'s filters, its markers, head and tail), [`input`]
+//! (schemas and checks). The ports that act are in [`runner`]; the engine drives them
 //! (`engine::command`).
 
 pub mod compact;
-pub mod grant;
 pub mod input;
 pub mod output;
+pub mod reach;
 pub mod runner;
 pub mod settings;
 
@@ -22,7 +24,6 @@ use crate::plugin::permissions::HostOs;
 use crate::plugin::root_paths::within;
 use crate::provider::ToolSpec;
 use crate::tools::wire_name;
-use grant::CoreGrantStore;
 use output::OutputStore;
 use runner::{CommandRunner, Compactor};
 use std::path::{Component, Path, PathBuf};
@@ -75,8 +76,6 @@ pub struct CommandPorts {
     pub compactor: Arc<dyn Compactor>,
     /// Saved outputs.
     pub outputs: Arc<dyn OutputStore>,
-    /// The core's workspace grants.
-    pub grants: Arc<dyn CoreGrantStore>,
     /// The bounds.
     pub limits: CommandLimits,
 }

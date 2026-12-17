@@ -37,7 +37,7 @@ const DEFAULTS: GeneralSettingsView = {
   automationConcurrency: 2,
   automationRunsKept: 5,
 };
-const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true });
+const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true, defaultEffort: null });
 const OPTIONS: ChoiceOptions = {
   agents: [],
   providers: [{ id: "anthropic", label: "Anthropic", kind: "api", reason: null, defaultModel: "claude-sonnet-5-5", models: [model("claude-sonnet-5-5", "Sonnet 5.5"), model("claude-haiku-4-5", "Haiku 4.5")] }],

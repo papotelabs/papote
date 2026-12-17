@@ -62,15 +62,26 @@ export interface MenuActions {
   width(width: number): void;
   height(height: Height): void;
   step(step: -1 | 1): void;
+  /** Moves the panel to another dashboard, by its id. */
+  transfer(to: string): void;
   remove(): void;
   /** Turn off on this computer, for an automated note approved here; `null`: not offered. */
   turnOff?: (() => void) | null;
   close(): void;
 }
 
+/** A dashboard a panel can be moved to: `full` when it holds the most panels it may. */
+export interface MoveTarget {
+  id: string;
+  name: string;
+  icon: string;
+  full: boolean;
+}
+
 /**
- * The frame's pencil menu (wiki: › Layout): Width, Height, Move earlier, Move later, Remove; only
- * Remove for a panel not offered. `place`: the panel's place in the reading order, from 1, of `count`.
+ * The frame's pencil menu, and its right click (wiki: › Layout): Width, Height, Move earlier, Move
+ * later, Move to dashboard › (the others, when there are), Remove; Move to dashboard and Remove for
+ * a panel not offered. `place`: the panel's place in the reading order, from 1, of `count`.
  */
 export function panelMenu(
   w: Words,
@@ -79,6 +90,7 @@ export function panelMenu(
   place: { at: number; count: number },
   removeOnly: boolean,
   act: MenuActions,
+  targets: readonly MoveTarget[] = [],
 ): ElementNode {
   const items: ElementNode[] = [];
   if (!removeOnly) {
@@ -95,6 +107,12 @@ export function panelMenu(
       el("ui-menu-item", { label: w.t("moveLater"), icon: "arrow-right", disabled: place.at >= place.count }, [], { select: () => act.step(1) }),
       el("ui-divider"),
     );
+  }
+  if (targets.length > 0) {
+    const others = targets.map((t) =>
+      el("ui-menu-item", { label: t.full ? w.t("moveToFull", { name: t.name }) : t.name, icon: t.icon, disabled: t.full }, [], { select: () => act.transfer(t.id) }),
+    );
+    items.push(el("ui-menu-item", { label: w.t("moveTo"), icon: "arrow-right-left" }, others), el("ui-divider"));
   }
   const turnOff = act.turnOff;
   if (turnOff) {
