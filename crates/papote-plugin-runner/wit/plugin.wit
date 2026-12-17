@@ -131,6 +131,32 @@ interface secrets {
   read: func(id: string) -> result<string, string>;
 }
 
+/// The person's connected accounts (design: Connected accounts › 5.4, 5.5). A component never
+/// holds an account's token: it writes the reference `account:<provider>/<account>` in a
+/// request's header (`Authorization: Bearer account:google/me@gmail.com`) and the runner puts
+/// the token in, only over https to one of the provider's API hosts (each redirect checked
+/// again), only for an account granted to the plugin in its workspace (asked for, during an
+/// agent's tool call, when it is not). Such a request needs no `network:` item. A `401` answer
+/// makes Papote renew the token before its next use: retry once.
+interface accounts {
+  /// Sends the core request `method` with `params`, a JSON object as text; a method not
+  /// starting with `account.` is refused here.
+  /// - `account.list` `{}`: answers `{ "accounts": [{ "account", "provider", "label",
+  ///   "scopes", "status" }] }`, the accounts granted to the plugin in its workspace only.
+  /// - `account.ensure` `{ "provider", "scopes"?: [scope], "account"? }`: while serving an
+  ///   agent's tool call, an account of a provider the manifest requests, among the scopes it
+  ///   declares; answers `{ "account": "<provider>/<key>" }`, granted already or once the
+  ///   person allowed it on a card (the call's clock stops meanwhile). Without `account`, the
+  ///   provider's one connected account.
+  /// - `account.token`: refused, always: use the reference.
+  /// Answers the core's answer as JSON text, or why not: a refusal ends with one code after
+  /// `; `: `account-not-granted`, `account-missing`, `needs-sign-in`, `missing-scopes: <names>`,
+  /// `store-locked`, `host-not-allowed`, `unavailable`. The core sends the notification
+  /// `account.changed` `{ "account", "status" }` through `rpc.handle` when a granted account
+  /// changes (`missing` once signed out).
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
 /// The plugin's settings in its workspace (wiki: Plugin manifest, Stored values): the same
 /// object `initialize` carried in `_meta["papote/settings"]`, for a component that lost it (a
 /// restart after a trap). Changes arrive as the `papote/settings.changed` notification.
@@ -338,7 +364,8 @@ interface trash {
   restore: func(token: string) -> result<_, trash-error>;
 }
 
-/// A plugin backend: the runner gives the host interface, timers, programs, secrets, settings, slot
+/// A plugin backend: the runner gives the host interface, timers, programs, secrets, the person's
+/// connected accounts, settings, slot
 /// calls, the Claude Code status, the core's browser, terminals, runs and automations, the system trash and WASI 0.2 (with
 /// `wasi:http` and `wasi:sockets` checked against the grant), and calls `rpc`. An import added
 /// here keeps the package's version: a component built before it does not import it and still
@@ -358,5 +385,6 @@ world plugin {
   import conversation;
   import confirm;
   import automation;
+  import accounts;
   export rpc;
 }

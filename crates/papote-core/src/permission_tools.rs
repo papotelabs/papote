@@ -268,6 +268,35 @@ pub fn standing(item: &Item, granted: &[Item], blocked: &[Item]) -> Standing {
 
 /// The gate card's data for a request the level asks about.
 pub fn confirmation(request: &PermissionRequest, size: Size) -> ConfirmationData {
+    let mut data = asking(
+        request,
+        size,
+        "The agent gave this reason, in its own words",
+    );
+    data.tool = Some(REQUEST_PERMISSION.to_owned());
+    data
+}
+
+/// The card a plugin's own request for an account raises while it serves an agent's tool call
+/// (a reference it sent without a grant, or `account.ensure`; design: Connected accounts › 5.3):
+/// the account card's words, the plugin's `why` quoted as its own, `source: "plugin"` with the
+/// plugin named, so it is answered apart from the turn and closes with the call.
+pub fn plugin_account_confirmation(
+    request: &PermissionRequest,
+    size: Size,
+    plugin_name: &str,
+) -> ConfirmationData {
+    let mut data = asking(request, size, "The plugin says why, in its own words");
+    data.source = ConfirmSource::Plugin;
+    data.plugin = Some(crate::confirm::ConfirmPlugin {
+        id: request.plugin.clone(),
+        name: plugin_name.to_owned(),
+    });
+    data
+}
+
+/// The card's data for `request` at `size`, its reason introduced by `said`.
+fn asking(request: &PermissionRequest, size: Size, said: &str) -> ConfirmationData {
     let who = if request.plugin == CORE_ID {
         "Papote's commands".to_owned()
     } else {
@@ -296,11 +325,9 @@ pub fn confirmation(request: &PermissionRequest, size: Size) -> ConfirmationData
     ConfirmationData {
         source: ConfirmSource::Gate,
         action,
-        details: format!(
-            "{what}The agent gave this reason, in its own words:\n\n{reason}{applies}"
-        ),
+        details: format!("{what}{said}:\n\n{reason}{applies}"),
         why: ConfirmWhy::GrantsReach,
-        tool: Some(REQUEST_PERMISSION.to_owned()),
+        tool: None,
         host: None,
         first_use: false,
         plugin: None,

@@ -225,8 +225,19 @@ pub enum AccountNews {
     Changed {
         /// The account.
         account: AccountId,
+        /// What a grant names it, `<provider>/<key>`.
+        target: String,
         /// Its status now.
         status: Option<AccountStatus>,
+    },
+    /// A sign-out is removing the account: sent before its grants go, so the processes granted
+    /// it can still be found and told (`account.changed`, `missing`). [`AccountNews::Changed`]
+    /// follows once the row is gone; a sign-out that fails meanwhile leaves the account.
+    SigningOut {
+        /// The account.
+        account: AccountId,
+        /// What a grant names it, `<provider>/<key>`.
+        target: String,
     },
     /// A sign-in of `provider` ended, however it ended ([`super::ConnectDesk::last_outcome`]).
     ConnectEnded {

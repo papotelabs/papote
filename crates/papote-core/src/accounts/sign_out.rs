@@ -5,7 +5,7 @@
 
 use super::catalogue::{Provider, Revoke, provider};
 use super::id::AccountSecret;
-use super::ports::AccountError;
+use super::ports::{AccountError, AccountNews};
 use super::service::{AccountService, lock};
 use crate::ids::AccountId;
 use crate::oauth::OAuthTokens;
@@ -53,6 +53,12 @@ impl AccountService {
             }
             _ => (false, None),
         };
+        // The processes granted the account are told while their grants still say so: once
+        // the grants are gone, nothing names who held it.
+        self.announce(AccountNews::SigningOut {
+            account: id.clone(),
+            target: account.target(),
+        });
         // The grants go before the row: were the row gone and the grants left, reconnecting
         // the same account would bring them back without a card.
         let grants_removed = self
@@ -64,7 +70,7 @@ impl AccountService {
         self.forget(id);
         self.ports.store.remove_account(id).await?;
         lock(&self.stale).remove(id);
-        self.changed(id, None);
+        self.changed(&account, None);
         Ok(SignOutOutcome {
             revoked,
             words,

@@ -289,6 +289,8 @@ pub fn app(
     host.set_conversations(late_conversations.clone());
     // A plugin's `automation.*`, the person's approvals and what the core tells the plugin.
     let automations = automation_methods::wire(&host, stores.automations.clone());
+    // A plugin's `account.*` reads the accounts' service, bound below once it exists.
+    let account_host = host.clone();
     let host: Arc<dyn PluginHost> = Arc::new(host);
     let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals)
         .with_folders(stores.local_settings, Arc::new(folder_probe::DiskFolders));
@@ -318,6 +320,7 @@ pub fn app(
     let account_store = stores.accounts.clone();
     let account_ids = ids.clone();
     let account_records = stores.store.clone();
+    let account_plugins = host.clone();
     let late = late_app::LateApp::default();
     // The workspaces' agent files, and the agent files of the plugins the host reads from a
     // folder of a workspace: a lesson may edit those at their source.
@@ -391,10 +394,12 @@ pub fn app(
         oauth: stores.account_oauth,
         grants: Arc::new(gateway.clone()),
         records: account_records,
+        plugins: account_plugins,
         sink: hub.clone(),
         clock: clock.clone(),
         ids: account_ids,
     });
+    account_host.set_accounts(accounts.service.clone());
     let keymap = Keymap::new(stores.keys);
     let engine = Arc::new(engine);
     late_conversations.bind(&engine);

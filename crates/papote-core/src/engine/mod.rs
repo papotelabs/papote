@@ -38,6 +38,7 @@ mod find_place;
 mod gate;
 mod global_settings_tool;
 mod grant_hold;
+mod grant_hold_account;
 mod hold;
 mod home;
 mod images;

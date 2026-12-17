@@ -85,7 +85,11 @@ pub(crate) fn with_confirms(requests: Requests, access: ConfirmAccess, relayed: 
 /// The key of a native backend's params naming the message it serves.
 const SERVING: &str = "serving";
 
-fn native_params(method: &str, mut params: Value) -> Result<(Option<u64>, Value), (i64, String)> {
+/// A native backend's params: the id of the message it serves (`serving`), taken out.
+pub(crate) fn native_params(
+    method: &str,
+    mut params: Value,
+) -> Result<(Option<u64>, Value), (i64, String)> {
     let serving = match params.as_object_mut().and_then(|p| p.remove(SERVING)) {
         None | Some(Value::Null) => None,
         Some(id) => Some(id.as_u64().ok_or_else(|| {
@@ -98,7 +102,11 @@ fn native_params(method: &str, mut params: Value) -> Result<(Option<u64>, Value)
     Ok((serving, params))
 }
 
-fn relayed_params(method: &str, params: Value) -> Result<(Option<u64>, Value), (i64, String)> {
+/// A runner's params ([`RelayedRequest`]): the id of the message it serves, and the plugin's.
+pub(crate) fn relayed_params(
+    method: &str,
+    params: Value,
+) -> Result<(Option<u64>, Value), (i64, String)> {
     let relayed: RelayedRequest = serde_json::from_value(params).map_err(|e| {
         (
             INVALID_PARAMS,

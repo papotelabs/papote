@@ -81,10 +81,11 @@ fn a_refused_renewal_needs_sign_in_and_is_not_asked_again() {
     assert_eq!(e.plugin_code(), Some("needs-sign-in"));
     let row = block_on(w.service.account(&id)).unwrap();
     assert_eq!(row.status, AccountStatus::NeedsSignIn);
-    assert!(w.news().contains(&AccountNews::Changed {
-        account: id.clone(),
-        status: Some(AccountStatus::NeedsSignIn)
-    }));
+    assert!(w.news().iter().any(|n| matches!(n, AccountNews::Changed {
+        account,
+        status: Some(AccountStatus::NeedsSignIn),
+        ..
+    } if *account == id)));
     assert!(block_on(w.service.access_token(&id)).is_err());
     assert_eq!(w.oauth.refreshed(), 1, "nothing retries in a loop");
 }

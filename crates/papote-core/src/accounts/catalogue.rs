@@ -160,10 +160,15 @@ impl Provider {
     /// `Mail.Read`, any case): the same value, or one ending in `/<asked>`, ignoring case.
     pub fn grants(granted: &[String], asked: &str) -> bool {
         granted.iter().any(|g| {
-            g.eq_ignore_ascii_case(asked)
-                || g.len() > asked.len()
-                    && g[g.len() - asked.len()..].eq_ignore_ascii_case(asked)
-                    && g.as_bytes()[g.len() - asked.len() - 1] == b'/'
+            if g.eq_ignore_ascii_case(asked) {
+                return true;
+            }
+            // Bytes, never `str` slices: a scope a provider returns may hold non-ASCII text,
+            // and slicing it off a character boundary would panic.
+            let (g, a) = (g.as_bytes(), asked.as_bytes());
+            g.len() > a.len()
+                && g[g.len() - a.len()..].eq_ignore_ascii_case(a)
+                && g[g.len() - a.len() - 1] == b'/'
         })
     }
 

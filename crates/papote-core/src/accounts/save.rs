@@ -241,7 +241,7 @@ impl AccountService {
         }
         self.forget(&account.id);
         lock(&self.stale).remove(&account.id);
-        self.changed(&account.id, Some(account.status));
+        self.changed(&account, Some(account.status));
         Ok(ConnectOutcome { account, missing })
     }
 }

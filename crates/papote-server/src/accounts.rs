@@ -2,7 +2,9 @@
 //! core's [`AccountService`] over the SQLite rows, the secret store (owner `account`), the
 //! providers' endpoints (`papote-accounts`) and the plugin gateway's grants; its
 //! [`ConnectDesk`] over a loopback listener, its waits for the browser run on the runtime; and
-//! the topic `accounts`, published again whole after each change the service announces.
+//! the topic `accounts`, published again whole after each change the service announces; and the
+//! plugin processes granted an account, told of its changes (`account.changed`). The plugin
+//! host reads the accounts and their tokens through the same service (`Host::set_accounts`).
 //!
 //! **Publishing.** The service tells of a change synchronously, from inside its own work; the
 //! snapshot is read on the runtime after it. Each change asks for one publication, numbered:
@@ -11,11 +13,13 @@
 
 use crate::account_views::{AccountUse, AccountView, AccountsSnapshot, ProviderView};
 use papote_core::accounts::{
-    AccountError, AccountGrants, AccountOAuth, AccountPorts, AccountSecrets, AccountService,
-    AccountStore, ConnectDesk,
+    AccountError, AccountGrants, AccountNews, AccountOAuth, AccountPorts, AccountSecrets,
+    AccountService, AccountStore, ConnectDesk,
 };
 use papote_core::ids::{AccountId, IdGen};
 use papote_core::path;
+use papote_core::plugin::PluginHost;
+use papote_core::plugin::accounts::PluginAccountStatus;
 use papote_core::store::Store;
 use papote_core::time::Clock;
 use papote_core::view::{EventSink, PatchOp, Topic};
@@ -35,6 +39,9 @@ pub(crate) struct AccountParts {
     pub grants: Arc<dyn AccountGrants>,
     /// The person's store: which plugins are granted each account.
     pub records: Arc<dyn Store>,
+    /// The plugin host, told of each account's change (`account.changed` to the processes
+    /// granted it).
+    pub plugins: Arc<dyn PluginHost>,
     /// Where `accounts` is published.
     pub sink: Arc<dyn EventSink>,
     /// The engine's clock.
@@ -83,12 +90,29 @@ pub(crate) fn wire_accounts(parts: AccountParts) -> Arc<ConnectedAccounts> {
     });
     // Weak: the service holds the hook, and the accounts hold the service.
     let weak = Arc::downgrade(&accounts);
-    service.set_news(Arc::new(move |_| {
+    let plugins = parts.plugins;
+    service.set_news(Arc::new(move |news| {
+        tell_plugins(plugins.as_ref(), &news);
         if let Some(accounts) = weak.upgrade() {
             accounts.publish_soon();
         }
     }));
     accounts
+}
+
+/// Sends `account.changed` to the processes granted the account `news` is about. A sign-out
+/// tells them before their grants go ([`AccountNews::SigningOut`]); its later
+/// [`AccountNews::Changed`] finds no grant left, so each process is told once.
+fn tell_plugins(plugins: &dyn PluginHost, news: &AccountNews) {
+    match news {
+        AccountNews::Changed { target, status, .. } => {
+            plugins.account_changed(target, PluginAccountStatus::from(*status));
+        }
+        AccountNews::SigningOut { target, .. } => {
+            plugins.account_changed(target, PluginAccountStatus::Missing);
+        }
+        AccountNews::ConnectEnded { .. } | AccountNews::ClientChanged { .. } => {}
+    }
 }
 
 impl ConnectedAccounts {

@@ -465,5 +465,7 @@ pub fn flush_files_every(broker: &Arc<Broker>, window: Duration) {
     });
 }
 
+mod accounts;
+
 #[cfg(test)]
 pub(crate) mod tests;

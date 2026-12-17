@@ -38,6 +38,7 @@ mod feedback;
 mod find_place;
 mod global_settings_tool;
 mod grant_hold;
+mod grant_hold_account;
 mod handoff_bound;
 mod holds;
 mod home;

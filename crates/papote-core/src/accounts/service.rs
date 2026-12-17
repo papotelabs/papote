@@ -137,9 +137,10 @@ impl AccountService {
         }
     }
 
-    pub(super) fn changed(&self, account: &AccountId, status: Option<AccountStatus>) {
+    pub(super) fn changed(&self, account: &Account, status: Option<AccountStatus>) {
         self.announce(AccountNews::Changed {
-            account: account.clone(),
+            account: account.id.clone(),
+            target: account.target(),
             status,
         });
     }
@@ -346,7 +347,7 @@ impl AccountService {
         row.status = AccountStatus::NeedsSignIn;
         row.status_words = Some(words.to_owned());
         if self.ports.store.put_account(&row).await.is_ok() {
-            self.changed(&row.id, Some(row.status));
+            self.changed(&row, Some(row.status));
         }
     }
 }

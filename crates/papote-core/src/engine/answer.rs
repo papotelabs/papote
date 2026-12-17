@@ -44,6 +44,11 @@ impl Engine {
             self.press_notification(first, answer).await?;
             return Ok(None);
         }
+        // A runner's question for an account, on the plugin's card: its call is still open.
+        if self.is_account_hold(id) {
+            self.answer_account_hold(id, answer).await?;
+            return Ok(None);
+        }
         // A plugin's own question: its call is still open in a running turn.
         if super::plugin_confirm::is_plugin_confirm(&first) {
             self.answer_plugin_confirm(id, answer).await?;

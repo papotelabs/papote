@@ -114,7 +114,7 @@ impl Engine {
 
     /// Saves `card` with its conversation needing the person, publishes both and rings the
     /// bell, as a turn suspended on a card does.
-    async fn show_needing_you(
+    pub(super) async fn show_needing_you(
         &self,
         conv: &ConversationId,
         card: &Card,

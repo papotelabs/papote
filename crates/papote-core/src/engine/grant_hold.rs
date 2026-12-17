@@ -62,6 +62,9 @@ impl Engine {
         tool: &str,
         question: Question,
     ) -> Option<CardId> {
+        if question.ask.act.item().kind() == crate::permission_items::Kind::Account {
+            return self.judge_account(run, call, plugin, tool, question).await;
+        }
         let workspace = question.ask.workspace.clone();
         let act = question.ask.act.clone();
         let grant = match crate::permission_items::Act::grant(plugin.as_str(), &act) {

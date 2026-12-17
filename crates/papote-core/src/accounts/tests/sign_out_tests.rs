@@ -33,10 +33,22 @@ fn a_sign_out_revokes_removes_the_grants_the_tokens_and_the_row() {
         Some("account-missing"),
         "the cache went too"
     );
-    assert!(w.news().contains(&AccountNews::Changed {
-        account: account.id,
-        status: None
-    }));
+    // The processes granted it are told before its grants go, then the topic once it is gone.
+    let news = w.news();
+    let leaving = AccountNews::SigningOut {
+        account: account.id.clone(),
+        target: account.target(),
+    };
+    let gone = AccountNews::Changed {
+        account: account.id.clone(),
+        target: account.target(),
+        status: None,
+    };
+    let at = |n: &AccountNews| news.iter().position(|x| x == n);
+    match (at(&leaving), at(&gone)) {
+        (Some(first), Some(then)) => assert!(first < then, "{news:?}"),
+        _ => panic!("both told: {news:?}"),
+    }
 }
 
 #[test]

@@ -13,6 +13,8 @@
 //!   renewed one at a time per account, a rotated refresh token saved before use.
 //! - [`ConnectDesk`]: a sign-in through the browser, one per provider, saved through
 //!   [`save`].
+//! - [`plugin_source`]: the service as the plugin host reaches it
+//!   ([`crate::plugin::accounts::PluginAccountSource`]), once it has checked the plugin's grant.
 //!
 //! Tokens live only in the secret store (`secret:account/<id>.oauth`, the [`OAuthTokens`] JSON)
 //! and the service's memory; a row never holds one, and no word of an error quotes one.
@@ -23,6 +25,7 @@ pub mod access;
 pub mod catalogue;
 pub mod connect;
 pub mod id;
+pub mod plugin_source;
 pub mod ports;
 pub mod record;
 pub mod save;
