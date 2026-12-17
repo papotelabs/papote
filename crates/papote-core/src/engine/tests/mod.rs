@@ -29,12 +29,15 @@ mod compact;
 mod compact_outside;
 mod compact_title;
 mod confirm_notify;
+mod conversation_level;
 mod conversation_tools;
 mod create_workspace;
 mod delete_workspace_tool;
 mod end;
 mod end_card;
+mod end_runs;
 mod feedback;
+mod file_attachments;
 mod find_place;
 mod global_settings_tool;
 mod grant_hold;
@@ -51,6 +54,7 @@ mod learn_sources;
 mod lending;
 mod lent_slots_tool;
 mod levels;
+mod levels_scope;
 mod lifecycle;
 mod link_mcp;
 mod links;
@@ -154,6 +158,18 @@ pub(super) struct World {
     pub plugins: Arc<FakePlugins>,
     pub slug: WorkspaceSlug,
     pub conv: ConversationId,
+}
+
+impl World {
+    /// The levels' scope of the world's workspace: what its conversations run on.
+    pub fn scope(&self) -> crate::approval_levels::LevelScope {
+        crate::approval_levels::LevelScope::Workspace(self.slug.clone())
+    }
+}
+
+/// The levels' scope of the workspace `dev`, which most worlds seed.
+pub(super) fn dev_scope() -> crate::approval_levels::LevelScope {
+    crate::approval_levels::LevelScope::Workspace(WorkspaceSlug::parse("dev").unwrap())
 }
 
 pub(super) fn config() -> EngineConfig {

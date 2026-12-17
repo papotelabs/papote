@@ -21,7 +21,7 @@ allowOnce: boolean,
 /**
  * For a program, its class on the large list (`any-code` for `bash`, `node`…), so the
  * card can say what **Always allow** gives; absent for an ordinary program and for every
- * other resource. Computed from the program's name, as `CoreGrantView` does.
+ * other resource. Computed from the program's name.
  */
 large?: LargePermission, 
 /**
@@ -37,8 +37,9 @@ waiting?: boolean,
  */
 size?: Size, 
 /**
- * The plugin refused, or `papote` for the core's command tool (`papote.run_trimmed`),
- * whose **Always allow** writes the core's own workspace grant.
+ * The plugin refused, or `papote` for a host refused to the core's command tool
+ * (`papote.run_trimmed`), whose **Always allow** and **Never** write the workspace's
+ * approval level and Always deny list: Papote keeps no grant of its own.
  */
 plugin: GrantOwner, 
 /**

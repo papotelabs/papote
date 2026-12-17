@@ -34,6 +34,24 @@ fn a_plan_is_read_with_its_fields() {
     // Only `summary` is needed.
     let bare = plan_of(&json!({ "summary": "Removes the folder." })).unwrap();
     assert!(bare.warnings.is_empty() && bare.blockers.is_empty() && bare.options.is_empty());
+    assert_eq!(bare.loses, None);
+    assert!(serde_json::to_value(&bare).unwrap().get("loses").is_none());
+}
+
+#[test]
+fn a_plan_says_whether_it_loses_work() {
+    for (given, read) in [
+        (json!(false), Some(false)),
+        (json!(true), Some(true)),
+        (Value::Null, None),
+    ] {
+        let p = plan_of(&json!({ "summary": "s", "loses": given })).unwrap();
+        assert_eq!(p.loses, read, "{given}");
+    }
+    let wire = serde_json::to_value(plan_of(&json!({ "summary": "s", "loses": false })).unwrap());
+    assert_eq!(wire.unwrap()["loses"], json!(false));
+    let e = plan_of(&json!({ "summary": "s", "loses": "no" })).unwrap_err();
+    assert!(e.contains("loses"), "{e}");
 }
 
 #[test]

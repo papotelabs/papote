@@ -12,6 +12,7 @@ pub(crate) fn options() -> ChoiceOptions {
         label: label.into(),
         takes_effort: true,
         takes_images: false,
+        default_effort: None,
     };
     let provider = |id: &str, label: &str, models: Vec<ModelOption>| ProviderOption {
         id: id.into(),
@@ -110,7 +111,10 @@ fn the_schemas_name_what_the_parser_reads() {
     let properties = schema["properties"].as_object().unwrap();
     let mut names: Vec<&str> = properties.keys().map(String::as_str).collect();
     names.sort_unstable();
-    assert_eq!(names, ["agent", "effort", "model", "provider"]);
+    assert_eq!(
+        names,
+        ["agent", "approvalLevel", "effort", "model", "provider"]
+    );
     for effort in EFFORTS {
         assert!(
             schema["properties"]["effort"]["enum"]
@@ -132,9 +136,19 @@ fn the_schemas_name_what_the_parser_reads() {
     assert!(crate::permission_items::Act::parse(CHANGE_ACT).is_ok());
 }
 
+/// Papote's four levels, as the engine lists them.
+fn levels() -> Vec<(String, String)> {
+    crate::permission_items::Preset::ALL
+        .iter()
+        .map(|p| (p.id().to_owned(), p.name().to_owned()))
+        .collect()
+}
+
 #[test]
 fn the_list_says_what_is_own_and_what_is_inherited_and_what_can_be_chosen() {
-    let own = default(json!({ "provider": "claude", "model": "claude-fable-5-2" }));
+    let own = default(json!({
+        "provider": "claude", "model": "claude-fable-5-2", "approvalMode": "ask-every"
+    }));
     let rows = [
         row("assistant", None, ("claude", "claude-sonnet-5-5", None)),
         row(
@@ -144,7 +158,8 @@ fn the_list_says_what_is_own_and_what_is_inherited_and_what_can_be_chosen() {
         ),
     ];
     let general = default(json!({ "effort": "high", "approvalMode": "never" }));
-    let out: Value = serde_json::from_str(&listed(&rows, Some(&general), &options())).unwrap();
+    let out: Value =
+        serde_json::from_str(&listed(&rows, Some(&general), &options(), &levels())).unwrap();
 
     let assistant = &out["agents"][0];
     assert_eq!(assistant["name"], "assistant");
@@ -157,6 +172,11 @@ fn the_list_says_what_is_own_and_what_is_inherited_and_what_can_be_chosen() {
         assistant["effort"],
         json!({ "value": null, "from": "inherited" })
     );
+    assert_eq!(
+        assistant["approvalLevel"],
+        json!({ "value": "never", "name": "Never ask", "from": "inherited" }),
+        "the general default's"
+    );
     let writer = &out["agents"][1];
     assert_eq!(
         writer["model"],
@@ -166,14 +186,24 @@ fn the_list_says_what_is_own_and_what_is_inherited_and_what_can_be_chosen() {
         writer["effort"],
         json!({ "value": "high", "from": "inherited" })
     );
+    assert_eq!(
+        writer["approvalLevel"],
+        json!({ "value": "ask-every", "name": "Ask every", "from": "own" })
+    );
     assert!(writer.get("skippedOwn").is_none());
 
     assert_eq!(
         out["general"],
-        json!({ "effort": "high" }),
-        "no approval mode"
+        json!({
+            "effort": "high",
+            "approvalLevel": { "value": "never", "name": "Never ask", "from": "own" }
+        })
     );
     assert_eq!(out["efforts"], json!(["low", "medium", "high", "max"]));
+    assert_eq!(
+        out["levels"][3],
+        json!({ "id": "never", "name": "Never ask" })
+    );
     assert_eq!(out["providers"][0]["id"], "claude");
     assert_eq!(out["providers"][0]["defaultModel"], "claude-sonnet-5-5");
     assert_eq!(
@@ -193,7 +223,8 @@ fn a_default_gone_stale_is_listed_as_skipped_and_its_values_as_inherited() {
         ("claude", "claude-sonnet-5-5", None),
     );
     stale.default_unavailable = true;
-    let out: Value = serde_json::from_str(&listed(&[stale], Some(&gone), &options())).unwrap();
+    let out: Value =
+        serde_json::from_str(&listed(&[stale], Some(&gone), &options(), &levels())).unwrap();
     let assistant = &out["agents"][0];
     for field in ["provider", "model", "effort"] {
         assert_eq!(assistant[field]["from"], "inherited", "{field}");
@@ -202,7 +233,38 @@ fn a_default_gone_stale_is_listed_as_skipped_and_its_values_as_inherited() {
     assert_eq!(assistant["skippedOwn"]["model"], "gpt-9");
     assert_eq!(out["general"]["skipped"], true);
 
-    let none: Value = serde_json::from_str(&listed(&[], None, &options())).unwrap();
-    assert_eq!(none["general"], json!({}));
+    let none: Value = serde_json::from_str(&listed(&[], None, &options(), &levels())).unwrap();
+    assert_eq!(
+        none["general"],
+        json!({
+            "approvalLevel": {
+                "value": "important-only", "name": "Only most important", "from": "inherited"
+            }
+        })
+    );
     assert_eq!(none["agents"], json!([]));
+}
+
+#[test]
+fn set_takes_an_approval_level_alone_and_the_general_default_takes_only_that() {
+    let c = parse_set(&json!({ "agent": "assistant", "approvalLevel": "never" })).unwrap();
+    assert_eq!(c.approval_level, Some(Some(ApprovalMode::Never)));
+    assert!(!c.is_general());
+    let c = parse_set(&json!({ "agent": "*", "approvalLevel": null })).unwrap();
+    assert!(c.is_general());
+    assert_eq!(c.approval_level, Some(None), "null: back to inherited");
+
+    for bad in [
+        json!({ "agent": "*", "effort": "low" }),
+        json!({ "agent": "*", "approvalLevel": "never", "provider": "claude" }),
+        json!({ "agent": "assistant", "approvalLevel": "Never ask" }),
+        json!({ "agent": "*" }),
+    ] {
+        let err = parse_set(&bad).unwrap_err();
+        assert!(err.starts_with("invalid params: "), "{bad}: {err}");
+    }
+    let schema = set_agent_defaults_schema();
+    assert!(schema["properties"]["approvalLevel"].is_object());
+    assert!(SET_AGENT_DEFAULTS_DESCRIPTION.contains("`agent: \"*\"`"));
+    assert!(GET_AGENT_DEFAULTS_DESCRIPTION.contains("approvalLevel"));
 }

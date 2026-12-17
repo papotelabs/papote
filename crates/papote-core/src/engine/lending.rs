@@ -50,7 +50,13 @@ pub(super) struct Permits {
     /// The conversations to end when a turn completes, marked by `conversation.end` with a
     /// plugin's card ([`super::end`]).
     pub(super) ends: HashMap<ConversationId, super::end::EndMark>,
+    /// The programs the command tool found on `PATH` for each conversation, in the order first
+    /// run: their folders make the clean environment's `PATH` of its later commands.
+    core_found: HashMap<ConversationId, Vec<(String, PathBuf)>>,
 }
+
+/// Most programs kept per conversation in [`Permits::core_programs`]; the oldest go first.
+const CORE_FOUND_MAX: usize = 64;
 
 /// One target lent to `plugin` in `workspace`, with where a program was found.
 pub(super) struct Lent {
@@ -130,26 +136,33 @@ impl Permits {
         Some(now)
     }
 
-    /// The programs never-ask lent the core's command tool to `conversation`, with where each
-    /// was found.
-    pub(super) fn core_conversation_programs(
-        &self,
-        conversation: &ConversationId,
-    ) -> Vec<(String, Option<PathBuf>)> {
-        self.conversation_lent
+    /// The programs the command tool found for `conversation`, with where each was found, in
+    /// the order first run.
+    pub(super) fn core_programs(&self, conversation: &ConversationId) -> Vec<(String, PathBuf)> {
+        self.core_found
             .get(conversation)
-            .into_iter()
-            .flatten()
-            .filter(|l| l.plugin.is_core())
-            .filter_map(|l| match &l.addition {
-                Addition::Program(name) => Some((name.clone(), l.path.clone())),
-                _ => None,
-            })
-            .collect()
+            .cloned()
+            .unwrap_or_default()
     }
 
-    /// What **Allow once** lent the core's command tool in `turn`, with where each program
-    /// was found when lent. Only that turn's: a lend never reaches another conversation.
+    /// The command tool found `program` at `path` for `conversation`: kept (the place found
+    /// last wins), the oldest let go past [`CORE_FOUND_MAX`].
+    pub(super) fn core_program_found(
+        &mut self,
+        conversation: &ConversationId,
+        program: &str,
+        path: PathBuf,
+    ) {
+        let kept = self.core_found.entry(conversation.clone()).or_default();
+        kept.retain(|(name, _)| name != program);
+        kept.push((program.to_owned(), path));
+        if kept.len() > CORE_FOUND_MAX {
+            kept.remove(0);
+        }
+    }
+
+    /// What **Allow once** lent the core's command tool in `turn` (hosts). Only that turn's: a
+    /// lend never reaches another conversation.
     pub(super) fn core_lent(&self, turn: &RunId) -> Vec<(Addition, Option<PathBuf>)> {
         self.lent
             .get(turn)

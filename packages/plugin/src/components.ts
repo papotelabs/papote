@@ -34,7 +34,7 @@ import type { SlotProps } from "./slot.js";
 import type { TerminalProps } from "./terminal.js";
 import type { Align, Gap, Emphasis, Inset, Justify, Keyed, Look, MenuProps, Placement, Scoped, SharedProps, Size } from "./componentShared.js";
 
-export type { ChoiceOption, ListboxGroup, ListboxProps, PathMode, PathPicking, SelectOption } from "./choices.js";
+export type { ChoiceOption, ChoiceToggle, ListboxGroup, ListboxProps, PathMode, PathPicking, SelectOption } from "./choices.js";
 export type * from "./componentShared.js";
 export type { ComponentEvents } from "./componentEvents.js";
 export type { ComponentSpec } from "./componentSpecs.js";

@@ -14,6 +14,7 @@ pub(crate) fn options() -> Vec<ProviderOption> {
         label: label.into(),
         takes_effort: true,
         takes_images: false,
+        default_effort: None,
     };
     let provider = |id: &str, label: &str, models: Vec<ModelOption>| ProviderOption {
         id: id.into(),
@@ -309,6 +310,7 @@ fn a_provider_the_engine_offers_without_a_row_of_the_page_is_listed_after_the_ro
             label: "Lab One".into(),
             takes_effort: false,
             takes_images: false,
+            default_effort: None,
         }],
         tier_defaults: Default::default(),
     });

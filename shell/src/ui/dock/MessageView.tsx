@@ -1,4 +1,4 @@
-// One message. A user message draws its images first (MessageImages), then its text. Each text block reads its own store path, so an `append` redraws that text node
+// One message. A user message draws its images first (MessageImages), then its files (MessageFiles), then its text. Each text block reads its own store path, so an `append` redraws that text node
 // and nothing else. A settled reply text is drawn as Markdown (MessageMarkdown.tsx), the links of
 // plugin schemes as chips, all the message's links asked in one go; the block text streams into
 // is Markdown too, parsed again at a bounded rate. A user's text stays plain, its links as chips.
@@ -14,6 +14,7 @@ import type { ToolResult } from "../../state/command";
 import { linksOf } from "../../state/linkText";
 import { LinkedText, useLinkResolution } from "../links/LinkedText";
 import { BlockView } from "./Blocks";
+import { MessageFiles } from "./MessageFiles";
 import { MessageImages } from "./MessageImages";
 import { ToolGroup, type ToolsView } from "./ToolGroup";
 import { DoneTail, TurnHead, WaitLine, type TurnView } from "./TurnLines";
@@ -84,6 +85,9 @@ export function MessageView(props: {
           <Show when={props.task}>{(caller) => <p class={L.TURN_WHO}>{tt("nested.task", { caller: caller() })}</p>}</Show>
           <Show when={props.message.blocks.some((b) => b.type === "image")}>
             <MessageImages conversation={props.message.conversationId} blocks={props.message.blocks} />
+          </Show>
+          <Show when={props.message.blocks.some((b) => b.type === "file")}>
+            <MessageFiles blocks={props.message.blocks} />
           </Show>
           <For each={props.message.blocks}>
             {(block) => <Show when={block.type === "text" && block.text !== "" && block}>{(b) => <p class={L.MSG_TEXT} data-message-text=""><LinkedText text={b().text} resolve={false} /></p>}</Show>}

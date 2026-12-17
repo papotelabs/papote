@@ -38,6 +38,7 @@ pub mod merge;
 pub mod network;
 pub mod paths;
 pub mod plugin;
+pub mod pull;
 pub mod pull_request;
 pub mod record;
 pub mod sides;

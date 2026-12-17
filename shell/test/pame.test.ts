@@ -1,8 +1,8 @@
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import { describe, expect, it } from "vitest";
 import {
-  EFFORTS, agentLabel, agentsHere, applyPatch, chipEffort, chipTitle, defaults, diffPatch, fromResolved, modelLabel, modelOffered,
-  providerDot, providerLabel, providerName, takesEffort, type Pame,
+  EFFORTS, agentLabel, agentsHere, applyPatch, chipEffort, chipTitle, defaults, diffPatch, effortNotSetLabel, fromResolved, modelDefaultEffort,
+  modelLabel, modelOffered, providerDot, providerLabel, providerName, takesEffort, type Pame,
 } from "../src/state/pame";
 
 const options: ChoiceOptions = {
@@ -10,11 +10,17 @@ const options: ChoiceOptions = {
   providers: [
     {
       id: "anthropic", label: "Anthropic", kind: "api", reason: "ANTHROPIC_API_KEY is set", defaultModel: "claude-sonnet-5-5",
-      models: [{ id: "claude-sonnet-5-5", label: "Sonnet 5.5", takesEffort: true, takesImages: true }, { id: "shared", label: "shared", takesEffort: true, takesImages: true }],
+      models: [
+        { id: "claude-sonnet-5-5", label: "Sonnet 5.5", takesEffort: true, takesImages: true, defaultEffort: "high" },
+        { id: "shared", label: "shared", takesEffort: true, takesImages: true, defaultEffort: null },
+      ],
     },
     {
       id: "demo", label: "Demo", kind: "demo", reason: null, defaultModel: "demo",
-      models: [{ id: "demo", label: "Demo", takesEffort: false, takesImages: false }, { id: "shared", label: "shared", takesEffort: false, takesImages: false }],
+      models: [
+        { id: "demo", label: "Demo", takesEffort: false, takesImages: false, defaultEffort: null },
+        { id: "shared", label: "shared", takesEffort: false, takesImages: false, defaultEffort: null },
+      ],
     },
   ],
 };
@@ -56,16 +62,28 @@ describe("agentsHere", () => {
 });
 
 describe("effort", () => {
-  it("drops the chip's effort when none is set or the model takes none", () => {
-    expect(chipEffort(options, { ...base, effort: "high" })).toBe("high");
-    expect(chipEffort(options, base)).toBeNull();
+  it("shows the effort set, and drops it for a model that takes none", () => {
+    expect(chipEffort(options, { ...base, effort: "low" })).toBe("low");
     expect(chipEffort(options, { ...base, provider: "demo", model: "demo", effort: "high" })).toBeNull();
+  });
+  it("shows an effort not set as the level the model then runs at, as if it were set", () => {
+    expect(modelDefaultEffort(options, "anthropic", "claude-sonnet-5-5")).toBe("high");
+    expect(chipEffort(options, base)).toBe("high");
+    expect(chipEffort(options, { ...base, model: "shared" })).toBeNull();
+    expect(chipEffort(options, { ...base, provider: "demo", model: "demo" })).toBeNull();
+    // While the options are not known, nothing says which level runs.
+    expect(chipEffort(null, base)).toBeNull();
+    expect(chipEffort(null, { ...base, effort: "medium" })).toBe("medium");
+  });
+  it("names what an effort picker's \"Not set\" runs at, never \"default\"", () => {
+    expect(effortNotSetLabel("high")).toBe("Not set (high)");
+    expect(effortNotSetLabel(null)).toBe("Not set");
   });
   it("shows an effort the chip does not offer as is", () => {
     expect(chipEffort(options, { ...base, effort: "max" })).toBe("max");
   });
   it("takes an effort while the options are unknown, so as not to hide one", () => {
-    expect(takesEffort(null, { ...base, effort: "low" })).toBe(true);
+    expect(takesEffort(null, base)).toBe(true);
     expect(takesEffort(options, { ...base, provider: "demo", model: "demo" })).toBe(false);
   });
   it("offers max, last", () => {
@@ -83,6 +101,11 @@ describe("effort", () => {
   it("says it all in the title, by labels", () => {
     expect(chipTitle(options, { ...base, effort: "low" })).toBe("Assistant · Anthropic Sonnet 5.5 · low");
     expect(chipTitle(options, { ...base, provider: "demo", model: "demo" })).toBe("Assistant · Demo Demo · no effort");
+  });
+  it("titles an effort not set by the model's level, else leaves it out", () => {
+    expect(chipTitle(options, base)).toBe("Assistant · Anthropic Sonnet 5.5 · high");
+    expect(chipTitle(options, { ...base, model: "shared" })).toBe("Assistant · Anthropic shared");
+    expect(chipTitle(options, { ...base, model: "shared" })).not.toMatch(/default/i);
   });
 });
 

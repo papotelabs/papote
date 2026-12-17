@@ -66,7 +66,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 # `signal`: the graceful stop on SIGTERM and Ctrl-C (src/os_signals.rs).
-tokio = { workspace = true, features = ["signal"] }
+tokio = { workspace = true, features = ["signal", "fs"] }
 tokio-tungstenite.workspace = true
 # `workspace.delete` with `deleteFolder`: the folder to the system trash (src/folder_trash.rs).
 trash.workspace = true

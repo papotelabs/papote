@@ -19,8 +19,10 @@ import { exportWithToast } from "../../state/conversationExportToast";
 import { choices } from "../../state/choices";
 import { canMove, conversationOffers } from "../../state/conversationMenu";
 import { openEnd, useEndActions } from "../../state/conversationEnd";
+import { probeEndSafety, shownEnd } from "../../state/endSafety";
 import { openLearn } from "../../state/learn";
-import { conversationsHref, navigate } from "../../state/router";
+import { conversationsHref, navigate, worktreeParam } from "../../state/router";
+import { showWorktreeInTabs } from "../../state/conversationWorktree";
 import { WorkspaceAvatar } from "../brand/Avatar";
 import { avatarOfWorkspace } from "../../state/workspaceAvatars";
 import { Button, IconButton, Listbox, Menu, MenuDivider, MenuItem, Popover } from "../lib";
@@ -53,22 +55,30 @@ export function ConversationMenu(props: {
     setView("closed");
     button()?.focus();
   };
+  // The header's menu is drawn from data at once: whether an end action loses work is asked
+  // ahead, while the conversation shows, so a right-click finds the answer (state/endSafety.ts).
+  const headOffers = () => conversationOffers(props.conversation, { frame: props.frame, full: props.full, worktree: worktreeParam() }, ends());
+  createEffect(() => { if (props.head) probeEndSafety(props.conversation.id, headOffers().ends); });
   createEffect(() => {
     const head = props.head;
     if (!head) return;
     contextMenu(head, () => {
       const c = props.conversation;
+      const offers = headOffers();
+      probeEndSafety(c.id, offers.ends);
       return headEntries(
-        conversationOffers(c, { frame: props.frame, full: props.full }, ends()),
+        { ...offers, ends: offers.ends.map((a) => shownEnd(c.id, a)) },
         {
           fullView: () => { navigate(conversationsHref(c.id)); },
+          worktree: (slug) => { if (c.workspace !== null) showWorktreeInTabs(c.workspace, c.id, slug); },
           move: () => { setView("move"); },
           compact: () => { void runCompaction(c.id); },
           compactWith: () => { setView("compact"); },
           learn: () => { openLearn([c]); },
           exportFile: () => { void exportWithToast(c.id); },
           setState: (offer) => { runAction(props.onError, setConversationState(c.id, offer.to)); },
-          end: (action) => { openEnd({ conversation: c.id, action, card: null }); },
+          // The item's action is the shown one: the dialog gets the declared one.
+          end: (action) => { openEnd({ conversation: c.id, action: offers.ends.find((a) => a.id === action.id) ?? action, card: null }); },
           rename: () => { setView("rename"); },
           editTags: () => { setView("tags"); },
           remove: () => { runAction(props.onError, deleteWithUndo(c.id)); },
@@ -144,13 +154,28 @@ export function SharedItems(props: {
   onError: (message: string | null) => void;
 }) {
   const ends = useEndActions(() => props.conversation);
-  const offers = () => conversationOffers(props.conversation, { frame: props.frame, full: props.full }, ends());
+  const offers = () => conversationOffers(props.conversation, { frame: props.frame, full: props.full, worktree: worktreeParam() }, ends());
   const id = () => props.conversation.id;
   const run = (action: Promise<void>) => { runAction(props.onError, action); };
+  // Mounted as its menu opens: an end action with a safe title asks whether it loses work.
+  createEffect(() => { probeEndSafety(id(), offers().ends); });
   return (
     <>
       <Show when={offers().fullView}>
         <MenuItem icon="maximize-2" label={dmt("item.fullView")} data-action="open-full-view" onSelect={() => { navigate(conversationsHref(props.conversation.id)); }} />
+      </Show>
+      <Show when={offers().worktree}>
+        {(wt) => (
+          <MenuItem
+            icon="folder-git-2"
+            label={dmt(wt().shown ? "item.worktreeMain" : "item.worktreeShow")}
+            data-action="worktree"
+            onSelect={() => {
+              const workspace = props.conversation.workspace;
+              if (workspace !== null) showWorktreeInTabs(workspace, id(), wt().shown ? null : wt().slug);
+            }}
+          />
+        )}
       </Show>
       <Show when={offers().move}>
         <MenuItem icon="arrow-right" label={dmt("item.move")} data-action="move" aria-haspopup="dialog" onSelect={() => { props.onMove(); }} />
@@ -187,16 +212,20 @@ export function SharedItems(props: {
         )}
       </For>
       <For each={offers().ends}>
-        {(action) => (
-          <MenuItem
-            icon={endItem(action).icon}
-            label={endItem(action).label}
-            danger={endItem(action).danger}
-            data-action={`end-${action.id}`}
-            aria-haspopup="dialog"
-            onSelect={() => { openEnd({ conversation: id(), action, card: null }); }}
-          />
-        )}
+        {(declared) => {
+          const action = () => shownEnd(id(), declared);
+          return (
+            <MenuItem
+              icon={endItem(action()).icon}
+              label={endItem(action()).label}
+              danger={endItem(action()).danger}
+              data-action={`end-${declared.id}`}
+              aria-haspopup="dialog"
+              // The dialog gets the declared action and shows it by its own plan.
+              onSelect={() => { openEnd({ conversation: id(), action: declared, card: null }); }}
+            />
+          );
+        }}
       </For>
       <MenuDivider />
       <MenuItem

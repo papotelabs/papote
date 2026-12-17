@@ -269,11 +269,29 @@ export class Page {
         width: (width) => this.change(at, p.id, (now) => resizePanel(now, p.id, { width }), () => this.w.t("announceWidth", { title: p.title, size: widthWord(this.w, width) })),
         height: (height: Height) => this.change(at, p.id, (now) => resizePanel(now, p.id, { height }), () => this.w.t("announceHeight", { title: p.title, size: heightWord(this.w, height) })),
         step: (step) => this.change(at, p.id, (now) => movePanel(now, p.id, step), (next) => this.w.t("announceMoved", { title: p.title, place: placeOf(placed(next), p.id) }), true),
+        transfer: (to) => void this.transfer(at, p, to),
         remove: () => this.askRemove(at, p),
         turnOff: this.local.known(p.id).state?.approved ? () => void this.local.revoke(p.id).then((why) => why !== null && toast(this.w.t("actFailed", { reason: why }), { tone: "danger" })) : null,
         close: () => this.closeOverlay(),
-      }),
+      }, this.data.dashboards.filter((o) => o.id !== at).map((o) => ({ id: o.id, name: o.name, icon: o.icon, full: o.panels.length >= this.data.limits.maxPanels }))),
     );
+  }
+
+  /**
+   * Moves panel `p` from dashboard `at` to dashboard `to` in one write (the backend places it on
+   * the first empty slot it fits there); nothing is sent when `at` is no longer shown or the panel
+   * left it since the menu opened. The page stays on `at`: the person moves on with their work.
+   */
+  private async transfer(at: string, p: PanelData, to: string): Promise<void> {
+    this.closeOverlay();
+    const d = this.current();
+    if (d?.id !== at || !d.panels.some((q) => q.id === p.id)) return;
+    const r = await this.data.transfer(p.id, to);
+    this.settle(r);
+    const name = this.data.dashboards.find((o) => o.id === to)?.name ?? "";
+    // Said by its toast once saved (with the way to the dashboard it went to); a failure by the page.
+    if (!r.ok) this.say(r, () => "");
+    else toast(this.w.t("announceTransferred", { title: p.title, name }), { action: { label: this.w.t("openDashboard"), run: () => this.go(to) } });
   }
 
   /**

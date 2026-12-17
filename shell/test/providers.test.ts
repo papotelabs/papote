@@ -10,7 +10,7 @@ import {
 } from "../src/state/providers";
 import { pt } from "../src/state/providerStrings";
 
-const model = (label: string) => ({ id: label.toLowerCase(), label, takesEffort: true, takesImages: true });
+const model = (label: string) => ({ id: label.toLowerCase(), label, takesEffort: true, takesImages: true, defaultEffort: null });
 const claude: ProviderStatus = {
   id: "claude-code", label: "Claude Code", kind: "outside-agent", state: "available",
   detail: "claude 2.1.319 at C:\\Users\\me\\.local\\bin\\claude.exe, signed in (claude.ai)",

@@ -67,4 +67,18 @@ fn a_run_shows_as_the_cores_record_with_its_log() {
         (r["logBytes"].clone(), r["log"].clone(), r["owner"]["title"].clone(), r["pid"].clone()),
         (json!(3), json!("removed"), json!("Fix"), Value::Null)
     );
+    assert!(r.get("stoppedBy").is_none());
+}
+
+#[test]
+fn a_run_papote_stopped_keeps_who_stopped_it() {
+    let core = json!({ "id": "x_1", "script": "dev", "state": "running", "startedAt": 5 });
+    let mut r = record_of(&core);
+    assert!(r.get("stoppedBy").is_none());
+    end_with(&mut r, &json!({ "state": "stopped", "endedAt": 9, "stoppedBy": "worktree-end" }));
+    assert_eq!((r["state"].as_str(), r["endedAt"].as_u64(), r["stoppedBy"].as_str()), (Some("stopped"), Some(9), Some("worktree-end")));
+    assert_eq!(as_run(&r)["stoppedBy"], "worktree-end");
+    // A record started from a core record that already says it keeps it too; a wrong value is left.
+    assert_eq!(record_of(&json!({ "id": "x_2", "script": "dev", "stoppedBy": "worktree-end" }))["stoppedBy"], "worktree-end");
+    assert!(record_of(&json!({ "id": "x_3", "script": "dev", "stoppedBy": 3 })).get("stoppedBy").is_none());
 }

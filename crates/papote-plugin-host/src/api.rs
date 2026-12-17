@@ -65,6 +65,15 @@ impl PluginHost for Host {
         self.inner.shutdown().await;
     }
 
+    async fn stop_runs_under(
+        &self,
+        ws: &WorkspaceSlug,
+        folder: &str,
+        within: Duration,
+    ) -> papote_core::plugin::working_folder_runs::FolderRunsStopped {
+        self.inner.stop_runs_under(ws, folder, within).await
+    }
+
     fn secret_changed(&self, plugin: &PluginId, id: &str, set: bool) {
         self.inner.secret_changed(plugin, id, set);
     }

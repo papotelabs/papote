@@ -30,6 +30,8 @@ export interface FullChoice {
   trailing?: string;
   /** A list box's: the key of the group heading it is listed under. */
   group?: string;
+  /** A list box's: a toggle button at the row's end (a star), drawn when the list box has `onOptionToggle`. */
+  toggle?: { label: string; pressed: boolean; icon: string } | undefined;
 }
 
 export interface RadioGroupProps extends Native<HTMLDivElement> {
