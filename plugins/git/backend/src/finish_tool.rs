@@ -41,7 +41,7 @@ const CHOICES: [(&str, &str, &str, bool); 3] = [
 ];
 /// What the agent reads.
 const ASKED: &str = "The person chooses on the card how this conversation's worktree ends (merge, push or discard); each \
-                     choice opens a dialog that says what it does, and the conversation ends once they confirm it. Stop \
+                     choice opens a form under the card that says what it does, and the conversation ends once they confirm it. Stop \
                      here: do not change the worktree any more, and do not call git.finish again unless the person asks.";
 
 /// The schema of `git.finish`.
@@ -134,6 +134,6 @@ fn details(git: &mut Git, facts: &Facts) -> Result<String, Value> {
         let (shown, total) = finish::listed(dirty);
         bullets(&mut out, &shown, total, true);
     }
-    out.push_str("\nEach choice opens a dialog that says what it does before anything changes.");
+    out.push_str("\nEach choice opens a form under this card that says what it does before anything changes.");
     Ok(out)
 }

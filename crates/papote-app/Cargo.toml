@@ -55,13 +55,9 @@ reqwest-updater = { package = "reqwest", version = "0.13.5", default-features = 
 # does not, copying the screen under the mouse for the Screenshot plugin (`screen_capture`), and
 # noting how the main window's close arrived (`close_source`).
 [target.'cfg(windows)'.dependencies]
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-# The WebView2's own right-click menu, read for its spelling items (`native_menu`): the same
-# versions tauri's wry uses (already in the lock), so its controller is the type these take.
-webview2-com = "0.39.1"
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # Registering a dev build's AppUserModelID for its notifications (`flavour`).
 windows-registry = { workspace = true }
-windows-core = "0.62.2"
 # A toast that reports its click (`notify_click`): the wrapper tauri-plugin-notification's
 # notify-rust already sends its toasts through (already in the lock), so both look the same.
 tauri-winrt-notification = "0.7.3"

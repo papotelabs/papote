@@ -122,6 +122,8 @@ impl Engine {
             if !self.prepare_working_folder(&mut run, stop).await? {
                 return Ok(());
             }
+            // The files the person attached, placed in it before the model reads them.
+            self.place_files(&run.conv, &run.history).await;
             // The agent file's model that did not come true: a notice line, or the
             // `no-tier-mapped` card (the turn then waits).
             if !self.check_agent_model(&mut run).await? {

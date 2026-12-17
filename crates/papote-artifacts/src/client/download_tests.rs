@@ -15,11 +15,21 @@ fn client() -> SourceClient {
     SourceClient::new(HttpsTransport::new("Papote/test").unwrap())
 }
 
+/// The package of `notes` 1.0.0 at `zip`.
+fn write_package(zip: &Path) {
+    let mut w = zip::ZipWriter::new(std::fs::File::create(zip).unwrap());
+    w.start_file("plugin.json", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    let manifest = r#"{ "id": "notes", "name": "Notes", "version": "1.0.0", "api": 1 }"#;
+    w.write_all(manifest.as_bytes()).unwrap();
+    w.finish().unwrap();
+}
+
 /// A folder repository at `<dir>/repo` holding `notes` 1.0.0; its root.
 async fn repository(dir: &Path) -> Vec<u8> {
     let doc = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let key = dir.join("key.der");
-    std::fs::write(&key, doc.as_ref()).unwrap();
+    tokio::fs::write(&key, doc.as_ref()).await.unwrap();
     let repo = Repo::at(&dir.join("repo")).unwrap();
     let all = InitKeys {
         root: key.clone(),
@@ -30,17 +40,15 @@ async fn repository(dir: &Path) -> Vec<u8> {
     ops::init(&repo, &all).await.unwrap();
     let keys = Keys::read(&repo, std::slice::from_ref(&key)).await.unwrap();
     let zip = dir.join("notes.zip");
-    let mut w = zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
-    w.start_file("plugin.json", zip::write::SimpleFileOptions::default())
+    let package = zip.clone();
+    tokio::task::spawn_blocking(move || write_package(&package))
+        .await
         .unwrap();
-    let manifest = r#"{ "id": "notes", "name": "Notes", "version": "1.0.0", "api": 1 }"#;
-    w.write_all(manifest.as_bytes()).unwrap();
-    w.finish().unwrap();
     let checks = PluginChecks::default();
     add_plugin(&repo, &keys, &zip, Channel::Stable, &checks, false)
         .await
         .unwrap();
-    std::fs::read(repo.root_path()).unwrap()
+    tokio::fs::read(repo.root_path()).await.unwrap()
 }
 
 async fn open(dir: &Path, root: &[u8]) -> Opened {
