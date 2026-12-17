@@ -231,6 +231,24 @@ export function asSwitched(v: unknown): Switched | Refusal | null {
   return done;
 }
 
+/** A pull that worked: how many commits came from the upstream, and how they were joined. */
+export interface Pulled {
+  ok: true;
+  branch: string;
+  upstream: string;
+  pulled: number;
+  made: "fast-forward" | "merge" | "rebase" | null;
+  list: Branches | null;
+}
+
+export function asPulled(v: unknown): Pulled | Refusal | null {
+  if (!isRec(v)) return null;
+  if (v.ok === false) return asRefusal(v);
+  if (v.ok !== true || !isStr(v.branch) || !isStr(v.upstream) || !isNum(v.pulled)) return null;
+  const made = v.made === "fast-forward" || v.made === "merge" || v.made === "rebase" ? v.made : null;
+  return { ok: true, branch: v.branch, upstream: v.upstream, pulled: v.pulled, made, list: asBranches(v.list) };
+}
+
 export function asFetched(v: unknown): Fetched | Refusal | null {
   if (!isRec(v)) return null;
   if (v.ok === false) return asRefusal(v);

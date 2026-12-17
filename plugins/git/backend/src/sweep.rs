@@ -162,22 +162,35 @@ impl Walk {
         std::fs::remove_file(path).or_else(gone).or_else(|_| std::fs::remove_dir(path).or_else(gone))
     }
 
-    /// Removes a file; a read-only one is made writable first, where the runtime can.
+    /// Removes a file; on Windows, a read-only one is made writable first.
     fn file(&self, path: &Path) -> Result<(), Stuck> {
         let Err(first) = std::fs::remove_file(path).or_else(gone) else { return Ok(()) };
-        if first.kind() == ErrorKind::PermissionDenied
-            && let Ok(meta) = std::fs::symlink_metadata(path)
-            && meta.permissions().readonly()
-        {
-            let mut permissions = meta.permissions();
-            #[allow(clippy::permissions_set_readonly_false, reason = "a file about to be deleted")]
-            permissions.set_readonly(false);
-            if std::fs::set_permissions(path, permissions).is_ok() {
-                return std::fs::remove_file(path).or_else(gone).map_err(|e| self.stuck(path, &e));
-            }
+        if first.kind() == ErrorKind::PermissionDenied && clear_read_only(path) {
+            return std::fs::remove_file(path).or_else(gone).map_err(|e| self.stuck(path, &e));
         }
         Err(self.stuck(path, &first))
     }
+}
+
+/// Clears Windows' read-only attribute of a file about to be deleted; true when it was set and is
+/// now cleared. Windows only: there it is an attribute that stops a delete, and clearing it grants
+/// no one anything. A Unix system deletes a read-only file as it is (its folder's mode decides),
+/// and `wasi:filesystem` has no way to change a mode, so nothing is widened there.
+#[cfg(windows)]
+fn clear_read_only(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else { return false };
+    let mut permissions = meta.permissions();
+    if !permissions.readonly() {
+        return false;
+    }
+    #[allow(clippy::permissions_set_readonly_false, reason = "Windows' read-only attribute of a file about to be deleted")]
+    permissions.set_readonly(false); // NOSONAR: Windows only, on a file deleted next; no mode bits are widened
+    std::fs::set_permissions(path, permissions).is_ok()
+}
+
+#[cfg(not(windows))]
+fn clear_read_only(_path: &Path) -> bool {
+    false
 }
 
 /// An entry already gone is removed.

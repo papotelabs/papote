@@ -238,6 +238,9 @@ async fn chrome_starts_through_the_setting() {
     let data = tempfile::tempdir().expect("temp folder");
     let mut config = EngineConfig::new(data.path());
     config.browser = Some(chrome);
+    // Chrome's first start on a fresh runner, beside this file's Edge starts, can take longer
+    // than the default bound: the start still ends on the channel's answer, only later.
+    config.start_timeout = Duration::from_secs(120);
     let service = BrowserService::new(config);
     let info = service.start().await.expect("Chrome starts");
     println!("chosen: {} ({})", info.browser, info.product);

@@ -2,6 +2,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use papote_core::attachment::file::attached_text;
 use papote_core::attachment::{ImageMime, not_sent};
 use papote_core::ids::AttachmentId;
 use papote_core::message::{Block, Message, Role, ToolImage};
@@ -105,6 +106,10 @@ fn blocks(msg: &Message, images: &BTreeMap<AttachmentId, Vec<u8>>) -> (&'static 
                 // No bytes: the engine loads none for a model that reads no image.
                 || json!({ "type": "text", "text": not_sent(*mime, *width, *height) }),
             )),
+            // Never inlined: the model is told where it is placed, and reads it with a tool.
+            Block::File {
+                name, path, size, ..
+            } => Some(json!({ "type": "text", "text": attached_text(name, *size, path) })),
         })
         .collect();
     (role, content)
@@ -300,6 +305,39 @@ mod tests {
             effort: None,
             attachments,
         }
+    }
+
+    #[test]
+    fn a_file_goes_as_the_text_of_its_path_never_its_bytes() {
+        let id = AttachmentId::parse(&format!("a_{:026}", 8)).unwrap();
+        let path = format!(".papote/attachments/c_{:026}/report.pdf", 1);
+        let request = ModelRequest {
+            messages: vec![msg(
+                1,
+                Role::User,
+                vec![
+                    Block::File {
+                        attachment: id,
+                        name: "report.pdf".into(),
+                        path: path.clone(),
+                        size: 120 * 1024,
+                    },
+                    Block::Text {
+                        text: "Summarise it.".into(),
+                    },
+                ],
+            )],
+            ..image_request(false)
+        };
+        let body = AnthropicPresentation.present(&request).unwrap();
+        let content = &body["messages"][0]["content"];
+        assert_eq!(
+            content[0],
+            json!({ "type": "text", "text": format!(
+                "[file attached: report.pdf (120 KB), saved at {path} in the working folder]"
+            ) })
+        );
+        assert_eq!(content[1]["text"], "Summarise it.");
     }
 
     #[test]

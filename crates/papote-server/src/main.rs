@@ -91,15 +91,17 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
         .context("reading the token from stdin")?;
     let token = Token::parse(&line).context("the first line of stdin must be the token")?;
 
-    std::fs::create_dir_all(&args.data_dir).with_context(|| {
-        StartFailure::new(
-            FailureKind::DataFolder,
-            format!(
-                "the data folder {} cannot be created.",
-                args.data_dir.display()
-            ),
-        )
-    })?;
+    tokio::fs::create_dir_all(&args.data_dir)
+        .await
+        .with_context(|| {
+            StartFailure::new(
+                FailureKind::DataFolder,
+                format!(
+                    "the data folder {} cannot be created.",
+                    args.data_dir.display()
+                ),
+            )
+        })?;
     // One server per data folder, held until the process ends (wiki: Hosted server updates):
     // a second one would write the same database, and a failed migration's restore would
     // replace the file under it.
@@ -204,6 +206,10 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     }
     stores.general = Arc::new(general);
     stores.dev_loop = args.dev_loop;
+    // Attached files wait here until a turn places them in their working folder.
+    stores.file_staging = Arc::new(papote_server::file_staging::DiskFileStaging::new(
+        args.data_dir.join("staged-files"),
+    ));
     let app = papote_server::app(
         stores,
         Arc::new(providers),
@@ -243,11 +249,17 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
         boot.log(format_args!("{purged} deleted conversation(s) purged"));
     }
     sweep_claude_tmp(&args.data_dir, &sweep_store, boot).await?;
-    // Images uploaded for a message never sent: their draft lived in the shell's memory.
-    let dropped = app.engine.purge_unsent_attachments().await?;
+    // Images and files uploaded for a message never sent: their draft lived in the shell's
+    // memory. Then the staged files no record names any more.
+    let (dropped, swept) = app.engine.purge_unsent_attachments().await?;
     if dropped > 0 {
         boot.log(format_args!(
-            "{dropped} unsent image(s) older than a day removed"
+            "{dropped} unsent attachment(s) older than a day removed"
+        ));
+    }
+    if swept > 0 {
+        boot.log(format_args!(
+            "{swept} staged file(s) no longer needed deleted"
         ));
     }
     boot.waiting("turns interrupted by the last stop");

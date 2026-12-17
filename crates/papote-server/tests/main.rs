@@ -15,6 +15,7 @@ mod activity_ws;
 mod added_plugins_ws;
 mod agent_defaults_ws;
 mod agents_ws;
+mod attachment_files_ws;
 mod attachments_ws;
 mod auto_title_ws;
 mod auto_update_ws;
