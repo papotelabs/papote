@@ -223,4 +223,31 @@ describe("removing and sending", () => {
     draft.restore("c1", [{ attachment: "a_9", name: "notes.txt", path: ".papote/attachments/c1/notes.txt", size: 3 }]);
     expect(draft.ready("c1").map((f) => [f.attachment, f.name])).toEqual([["a_9", "notes.txt"]]);
   });
+
+  it("takes at most the room left under the message's file limit, across picks, and says so", async () => {
+    const { draft, added } = harness();
+    const many = (n: number) => Array.from({ length: n }, (_, i) => file(1, `f${String(i)}.txt`));
+    await draft.attach("c1", many(15), OK);
+    expect(draft.noticeOf("c1")).toBeNull();
+    await draft.attach("c1", many(10), OK);
+    expect(added).toHaveLength(FILE_LIMITS.count);
+    expect(draft.filesOf("c1")).toHaveLength(FILE_LIMITS.count);
+    expect(draft.noticeOf("c1")).toBe(fwt("tooMany", { count: FILE_LIMITS.count }));
+  });
+
+  it("does not count a failed file against the limit", async () => {
+    const { draft } = harness({ failPart: (p) => (p.attachment === "a_1" ? new Error("down") : null) });
+    await draft.attach("c1", [file(1, "bad.txt")], OK);
+    await draft.attach("c1", Array.from({ length: FILE_LIMITS.count }, (_, i) => file(1, `g${String(i)}.txt`)), OK);
+    expect(draft.ready("c1")).toHaveLength(FILE_LIMITS.count);
+    expect(draft.noticeOf("c1")).toBeNull();
+  });
+
+  it("keeps every restored file when they pass the limit, and says so", () => {
+    const { draft } = harness();
+    const back = Array.from({ length: FILE_LIMITS.count + 1 }, (_, i) => ({ attachment: `a_${String(i)}`, name: `r${String(i)}.txt`, path: `p/r${String(i)}.txt`, size: 1 }));
+    draft.restore("c1", back);
+    expect(draft.filesOf("c1")).toHaveLength(FILE_LIMITS.count + 1);
+    expect(draft.noticeOf("c1")).toBe(fwt("tooMany", { count: FILE_LIMITS.count }));
+  });
 });

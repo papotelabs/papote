@@ -18,6 +18,8 @@ const EN = {
   /** Refused before uploading: over the server's limit of 52428800 bytes. */
   "tooBig": "{name} is over 50 MB, the most a file can be",
   "tooBigMany": "{count} files are over 50 MB, the most a file can be",
+  /** Refused: a message takes at most 20 files. */
+  "tooMany": "A message takes at most {count} files; the others were not attached",
   /** Refused outside any workspace: the file is placed in the conversation's working folder. */
   "noWorkspace": "Files can be attached only in a workspace, where the agent reads them",
   /** A file's upload stopped short: the server took no more of its bytes. */

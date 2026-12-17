@@ -33,6 +33,28 @@ fn a_long_name_is_cut_and_keeps_its_extension() {
 }
 
 #[test]
+fn a_cut_name_ends_in_no_dot_or_space() {
+    let raw = format!("{} .{}", "x".repeat(118), "b".repeat(25));
+    let name = safe_name(&raw);
+    assert!(!name.ends_with(['.', ' ']), "{name:?}");
+    assert_eq!(name, "x".repeat(118));
+}
+
+#[test]
+fn a_name_stays_within_the_bytes_of_a_disk_name() {
+    let wide = format!("{}.x", "界".repeat(84));
+    let name = safe_name(&wide);
+    assert!(
+        name.len() <= NAME_MAX_BYTES && name.ends_with(".x"),
+        "{name:?}"
+    );
+    let again = unique_name(&wide, [wide.as_str()]);
+    assert!(again.len() <= 255 && again.ends_with("-2.x"), "{again:?}");
+    let huge = "界".repeat(120);
+    assert!(safe_name(&huge).len() <= NAME_MAX_BYTES);
+}
+
+#[test]
 fn a_taken_name_gets_a_number() {
     assert_eq!(unique_name("a.pdf", ["b.pdf"]), "a.pdf");
     assert_eq!(unique_name("a.pdf", ["A.PDF"]), "a-2.pdf");

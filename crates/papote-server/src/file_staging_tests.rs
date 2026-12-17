@@ -72,6 +72,26 @@ async fn a_place_outside_the_working_folder_is_refused() {
     assert_eq!(staging.len(&id(2)).await.unwrap(), None);
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_out_of_the_working_folder_makes_nothing_outside() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), work.path().join(".papote")).unwrap();
+    let staging = DiskFileStaging::new(data.path().to_path_buf());
+    staging.create(&id(4)).await.unwrap();
+    let placed = staging
+        .place(&id(4), work.path(), ".papote/attachments/c_1/a.txt")
+        .await;
+    assert!(
+        matches!(placed, Err(StagingError::Outside(_))),
+        "{placed:?}"
+    );
+    assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+    assert_eq!(staging.len(&id(4)).await.unwrap(), Some(0));
+}
+
 #[tokio::test]
 async fn only_attachment_ids_are_listed() {
     let data = tempfile::tempdir().unwrap();

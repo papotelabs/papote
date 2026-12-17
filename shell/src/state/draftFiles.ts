@@ -20,6 +20,8 @@ export const FILE_LIMITS = {
   bytes: 52_428_800,
   /** Bytes of one part, decoded: 4 MiB, as `attachment.addFilePart` takes. */
   part: 4 * 1024 * 1024,
+  /** Files of one message: 20, as the server takes (a failed one is not sent, so it does not count). */
+  count: 20,
 } as const;
 
 /** One file of a draft, as its chip draws it. */
@@ -82,6 +84,17 @@ export function tooBigNotice(blobs: readonly Blob[]): string | null {
   const [first] = big;
   if (first === undefined) return null;
   return big.length === 1 ? fwt("tooBig", { name: fileName(first) }) : fwt("tooBigMany", { count: big.length });
+}
+
+/**
+ * What of `blobs` a draft already holding `have` files takes: those within the size limit, up to the
+ * room left under the count limit, in order; and the refusal of the rest, or null when none is.
+ */
+export function fitFiles(blobs: readonly Blob[], have: number): { taken: Blob[]; notice: string | null } {
+  const fitting = blobs.filter((b) => b.size <= FILE_LIMITS.bytes);
+  const taken = fitting.slice(0, Math.max(0, FILE_LIMITS.count - have));
+  const notice = tooBigNotice(blobs) ?? (taken.length < fitting.length ? fwt("tooMany", { count: FILE_LIMITS.count }) : null);
+  return { taken, notice };
 }
 
 export function createDraftFiles(ports: DraftFilePorts) {
@@ -157,8 +170,9 @@ export function createDraftFiles(ports: DraftFilePorts) {
       setNotice(conversation, admit.reason);
       return;
     }
-    setNotice(conversation, tooBigNotice(blobs));
-    const taken = blobs.filter((b) => b.size <= FILE_LIMITS.bytes).map((blob) => ({ blob, key: `file-${++next}` }));
+    const fit = fitFiles(blobs, filesOf(conversation).filter((f) => f.state !== "failed").length);
+    setNotice(conversation, fit.notice);
+    const taken = fit.taken.map((blob) => ({ blob, key: `file-${++next}` }));
     setDrafts(conversation, "files", produce((list) => {
       for (const t of taken) {
         list.push({ key: t.key, state: "uploading", name: fileName(t.blob), size: t.blob.size, received: 0, attachment: null, path: null, error: null });
@@ -177,6 +191,10 @@ export function createDraftFiles(ports: DraftFilePorts) {
         list.push({ key: `file-${++next}`, state: "ready", name: f.name, size: f.size, received: f.size, attachment: f.attachment, path: f.path, error: null });
       }
     }));
+    // Taken back whole, never cut: over the limit, the notice says so and the person removes some.
+    if (filesOf(conversation).filter((f) => f.state !== "failed").length > FILE_LIMITS.count) {
+      setNotice(conversation, fwt("tooMany", { count: FILE_LIMITS.count }));
+    }
   }
 
   /** The ✕: takes the file out of the draft, and off the server once it is there. */

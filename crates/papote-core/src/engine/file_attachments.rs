@@ -66,18 +66,35 @@ impl Engine {
                     .into(),
             ));
         }
-        let taken: Vec<String> = self
+        let wanted = safe_name(name);
+        let name = loop {
+            let taken = self.names_taken(conv).await?;
+            let name = self.reserve_name(conv, &wanted, &taken);
+            // An upload that saved its record and released its name between the read above and
+            // the reservation is seen by this second read: the name is then taken, so try again.
+            let lowered = name.to_lowercase();
+            let again = self.names_taken(conv).await;
+            if matches!(&again, Ok(n) if !n.iter().any(|n| n.to_lowercase() == lowered)) {
+                break name;
+            }
+            self.release_name(conv, &name);
+            again?;
+        };
+        let saved = self.save_new_file(conv, &name, size).await;
+        self.release_name(conv, &name);
+        saved
+    }
+
+    /// The names of the files `conv` holds, sent or not.
+    async fn names_taken(&self, conv: &ConversationId) -> Result<Vec<String>, EngineError> {
+        Ok(self
             .ports
             .store
             .file_attachments(conv)
             .await?
             .into_iter()
             .map(|f| f.info.name)
-            .collect();
-        let name = self.reserve_name(conv, &safe_name(name), &taken);
-        let saved = self.save_new_file(conv, &name, size).await;
-        self.release_name(conv, &name);
-        saved
+            .collect())
     }
 
     /// The record and the empty staged file of a new upload: the staged file first, so a

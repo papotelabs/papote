@@ -4,7 +4,7 @@
 // refused as it comes, with the words that say why.
 
 import { createSignal, untrack } from "solid-js";
-import { fileName, tooBigNotice, FILE_LIMITS, type DraftFile, type FileAdmit } from "../../state/draftFiles";
+import { fileName, fitFiles, type DraftFile, type FileAdmit } from "../../state/draftFiles";
 
 interface Staged {
   key: string;
@@ -23,8 +23,9 @@ export function createStagedFiles(admit: () => FileAdmit) {
       setNotice(a.reason);
       return;
     }
-    setNotice(tooBigNotice(blobs));
-    const taken = blobs.filter((b) => b.size <= FILE_LIMITS.bytes).map((blob) => ({ key: `new-file-${String(++nextStaged)}`, blob }));
+    const fit = fitFiles(blobs, list().length);
+    setNotice(fit.notice);
+    const taken = fit.taken.map((blob) => ({ key: `new-file-${String(++nextStaged)}`, blob }));
     setList((l) => [...l, ...taken]);
   };
   const remove = (key: string) => {

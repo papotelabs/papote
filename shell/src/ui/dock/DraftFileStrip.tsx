@@ -11,14 +11,22 @@ import { Glyph, IconButton } from "../lib";
 import { cx } from "../lib/native";
 import * as F from "./fileLook";
 
-export function DraftFileStrip(props: { files: readonly DraftFile[]; onRemove: (key: string) => void }) {
+export function DraftFileStrip(props: {
+  files: readonly DraftFile[];
+  onRemove: (key: string) => void;
+  /** Puts the focus in the message box, once the last file is gone; default: the composer's. */
+  focusBox?: () => void;
+}) {
   let list: HTMLUListElement | undefined;
   // Focus goes on to the ✕ now in its place, or the one before, else back to the message box.
   const remove = (key: string, index: number) => {
     props.onRemove(key);
     requestAnimationFrame(() => {
       const buttons = list?.isConnected ? Array.from(list.querySelectorAll<HTMLElement>("[data-action=remove-file]")) : [];
-      (buttons[Math.min(index, buttons.length - 1)] ?? document.getElementById("composer-input"))?.focus();
+      const next = buttons[Math.min(index, buttons.length - 1)];
+      if (next) next.focus();
+      else if (props.focusBox) props.focusBox();
+      else document.getElementById("composer-input")?.focus();
     });
   };
   return (

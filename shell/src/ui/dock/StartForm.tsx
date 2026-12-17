@@ -114,15 +114,19 @@ const OK = { ok: true } as const;
  */
 function firstAttachments(images: readonly Blob[], files: readonly Blob[]): FirstAttachments | undefined {
   if (images.length === 0 && files.length === 0) return undefined;
+  // The files the message takes: a failed upload stays in the draft as a chip, to retry.
+  let submitted = new Set<string>();
   return {
     upload: async (conversation) => {
       await Promise.all([draftImages.attach(conversation, images, "pick", OK), draftFiles.attach(conversation, files, OK)]);
-      return [...draftImages.ready(conversation).map((i) => i.attachment), ...draftFiles.ready(conversation).map((f) => f.attachment)];
+      const ready = draftFiles.ready(conversation);
+      submitted = new Set(ready.map((f) => f.key));
+      return [...draftImages.ready(conversation).map((i) => i.attachment), ...ready.map((f) => f.attachment)];
     },
     sent: (conversation) => {
       for (const image of draftImages.ready(conversation)) if (image.src) attachmentCache.put(image.attachment, image.src);
       draftImages.clear(conversation);
-      draftFiles.clear(conversation);
+      draftFiles.sent(conversation, submitted);
     },
   };
 }
@@ -154,13 +158,16 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
     return v === null ? { ok: true } : admitImages(v);
   });
   const files = createStagedFiles(() => admitFiles(where()));
+  /** Attachments whose first bytes are still being read to tell images from files: Start waits for them. */
+  const [sorting, setSorting] = createSignal(0);
   /** Images go to the thumbnails (if the agent's model reads them), anything else to the file chips. */
   const attach = (blobs: readonly Blob[]) => {
     if (blobs.length === 0) return;
+    setSorting((n) => n + 1);
     void sortAttachments(blobs).then((sorted) => {
       images.add(sorted.images);
       files.add(sorted.files);
-    });
+    }).finally(() => { setSorting((n) => n - 1); });
   };
   const drop = createImageDrop(attach, attach);
   let box: HTMLTextAreaElement | undefined;
@@ -179,6 +186,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
   });
   const canStart = () =>
     !busy() &&
+    sorting() === 0 &&
     images.refused() === null &&
     files.refused() === null &&
     (text().trim() !== "" || images.list().length > 0 || files.list().length > 0);
@@ -242,7 +250,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
           <DraftImageStrip images={images.shown()} onRemove={(key) => { images.remove(key); }} />
         </Show>
         <Show when={files.list().length > 0}>
-          <DraftFileStrip files={files.shown()} onRemove={(key) => { files.remove(key); }} />
+          <DraftFileStrip files={files.shown()} onRemove={(key) => { files.remove(key); }} focusBox={() => { box?.focus(); }} />
         </Show>
         <label class={cx(L.LABEL, drop.dragging() && I.DROPPING)}>
           Message

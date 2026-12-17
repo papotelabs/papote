@@ -125,7 +125,9 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     return mode() === "queue" ? cvt("composer.queueTitle", { agent: asker() }) : undefined;
   };
   /** An image or a file still uploading: Send waits for it. */
-  const uploading = () => draftImages.uploading(id()) || draftFiles.uploading(id());
+  const uploading = () => sorting() > 0 || draftImages.uploading(id()) || draftFiles.uploading(id());
+  /** Attachments whose first bytes are still being read to tell images from files: they have no chip yet. */
+  const [sorting, setSorting] = createSignal(0);
   // Text or at least one ready image or file; never while one is still uploading or an image is refused.
   const canSend = () =>
     mode() !== null &&
@@ -141,10 +143,11 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     const conversation = id();
     const images = admitImages(props.conversation);
     const files = admitFiles(props.conversation.workspace);
+    setSorting((n) => n + 1);
     void sortAttachments(blobs).then((sorted) => {
       void draftImages.attach(conversation, sorted.images, source, images);
       void draftFiles.attach(conversation, sorted.files, files);
-    });
+    }).finally(() => { setSorting((n) => n - 1); });
   };
   const pick = async () => {
     attach(await pickFiles({ accept: "", multiple: true }), "pick");

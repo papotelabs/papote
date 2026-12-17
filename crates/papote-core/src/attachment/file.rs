@@ -39,6 +39,13 @@ pub const FILES_PER_MESSAGE: usize = 20;
 /// Most characters in a placed file's name.
 const NAME_MAX_CHARS: usize = 120;
 
+/// Most UTF-8 bytes in a placed file's name: well under the 255 bytes of a file name on most
+/// disks, so a collision suffix still fits.
+const NAME_MAX_BYTES: usize = 200;
+
+/// Most UTF-8 bytes of a file name on disk ([`unique_name`] never goes over).
+const NAME_DISK_MAX_BYTES: usize = 255;
+
 /// What the shell is told of an attached file (`attachment.addFile`'s result).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -123,18 +130,41 @@ pub fn safe_name(raw: &str) -> String {
     name
 }
 
-/// `name` cut to [`NAME_MAX_CHARS`], its extension kept when it is short.
+/// The start of `text`, at most `chars` characters and `bytes` UTF-8 bytes.
+fn cut(text: &str, chars: usize, bytes: usize) -> &str {
+    let end = text
+        .char_indices()
+        .take(chars)
+        .map(|(i, c)| i + c.len_utf8())
+        .take_while(|end| *end <= bytes)
+        .last()
+        .unwrap_or(0);
+    &text[..end]
+}
+
+/// `name` cut to [`NAME_MAX_CHARS`] characters and [`NAME_MAX_BYTES`] bytes, its extension kept
+/// when it is short, with no trailing dot or space left by the cut; `file` when nothing is left.
 fn shorten(name: &str) -> String {
-    if name.chars().count() <= NAME_MAX_CHARS {
+    if name.chars().count() <= NAME_MAX_CHARS && name.len() <= NAME_MAX_BYTES {
         return name.to_owned();
     }
     let (stem, ext) = split_extension(name);
-    let ext_len = ext.chars().count();
-    if ext_len > 20 {
-        return name.chars().take(NAME_MAX_CHARS).collect();
+    let short = if ext.chars().count() > 20 || ext.len() > 60 {
+        cut(name, NAME_MAX_CHARS, NAME_MAX_BYTES).to_owned()
+    } else {
+        let stem = cut(
+            stem,
+            NAME_MAX_CHARS - ext.chars().count(),
+            NAME_MAX_BYTES - ext.len(),
+        );
+        format!("{stem}{ext}")
+    };
+    let short = short.trim_end_matches(['.', ' ']);
+    if short.is_empty() {
+        "file".to_owned()
+    } else {
+        short.to_owned()
     }
-    let stem: String = stem.chars().take(NAME_MAX_CHARS - ext_len).collect();
-    format!("{}{ext}", stem.trim_end_matches(['.', ' ']))
 }
 
 /// Whether Windows reads `stem` as a device rather than a file, whatever its extension.
@@ -166,7 +196,11 @@ pub fn unique_name<'a>(name: &str, taken: impl IntoIterator<Item = &'a str>) -> 
     }
     let (stem, ext) = split_extension(name);
     (2u32..)
-        .map(|n| format!("{stem}-{n}{ext}"))
+        .map(|n| {
+            let suffix = format!("-{n}{ext}");
+            let room = NAME_DISK_MAX_BYTES.saturating_sub(suffix.len());
+            format!("{}{suffix}", cut(stem, usize::MAX, room))
+        })
         .find(|candidate| !taken.contains(&candidate.to_lowercase()))
         .unwrap_or_else(|| name.to_owned())
 }

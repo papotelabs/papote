@@ -150,18 +150,35 @@ fn place(staged: &Path, folder: &Path, relative: &str) -> Result<bool, StagingEr
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(io(e)),
     }
-    let dest = relative
-        .split('/')
-        .fold(folder.to_path_buf(), |p, part| p.join(part));
-    let parent = dest
-        .parent()
-        .ok_or_else(|| StagingError::Outside(relative.to_owned()))?;
-    fs::create_dir_all(parent).map_err(io)?;
+    let outside = || StagingError::Outside(relative.to_owned());
+    let (parents, file_name) = relative.rsplit_once('/').unwrap_or(("", relative));
     let root = fs::canonicalize(folder).map_err(io)?;
-    let real_parent = fs::canonicalize(parent).map_err(io)?;
-    if !real_parent.starts_with(&root) {
-        return Err(StagingError::Outside(relative.to_owned()));
+    // Walked one folder at a time from the working folder: a link met on the way must lead
+    // back inside it before anything is made below it, so nothing is created outside.
+    let mut real_parent = root.clone();
+    for part in parents.split('/').filter(|p| !p.is_empty()) {
+        let next = real_parent.join(part);
+        match fs::symlink_metadata(&next) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let target = fs::canonicalize(&next).map_err(io)?;
+                if !target.starts_with(&root) {
+                    return Err(outside());
+                }
+                real_parent = target;
+            }
+            Ok(_) => real_parent = next,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir(&next).map_err(io)?;
+                real_parent = next;
+            }
+            Err(e) => return Err(io(e)),
+        }
     }
+    let real_parent = fs::canonicalize(&real_parent).map_err(io)?;
+    if !real_parent.starts_with(&root) {
+        return Err(outside());
+    }
+    let dest = real_parent.join(file_name);
     if let Ok(meta) = fs::symlink_metadata(&dest)
         && (meta.file_type().is_symlink() || meta.is_dir())
     {
