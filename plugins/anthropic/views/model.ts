@@ -49,7 +49,7 @@ export interface LimitMeter {
 export function limitMeters(limits: readonly RateLimit[]): LimitMeter[] {
   return limits.map((l) => {
     const left = l.limit !== null && l.limit > 0 && l.remaining !== null ? Math.min(1, Math.max(0, l.remaining / l.limit)) : null;
-    const at = l.reset === null ? NaN : Date.parse(l.reset);
+    const at = l.reset === null ? Number.NaN : Date.parse(l.reset);
     return { kind: l.kind, left, remaining: l.remaining, limit: l.limit, resetAt: Number.isFinite(at) ? at : null, tone: toneOf(left) };
   });
 }
@@ -87,7 +87,7 @@ export function overallLook(indicator: string): { state: StatusState; icon?: str
 export function apiStatus(api: readonly Service[], indicator: string): string {
   const order = ["operational", "under_maintenance", "degraded_performance", "partial_outage", "major_outage"];
   const rank = (s: string) => { const i = order.indexOf(s); return i < 0 ? order.length : i; };
-  if (api.length > 0) return api.map((s) => s.status).reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  if (api.length > 0) return api.map((s) => s.status).reduce((a, b) => (rank(b) > rank(a) ? b : a), "operational");
   switch (indicator) {
     case "none": return "operational";
     case "minor": return "degraded_performance";

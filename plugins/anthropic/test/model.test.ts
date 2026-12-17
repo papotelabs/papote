@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { isApiRead, isStatusRead } from "../shared/types.ts";
-import { apiStatus, columnsOf, keyLook, limitMeters, overallLook, serviceLook, stateLook } from "../views/model.ts";
+import { apiStatus, columnsOf, httpsOnly, isoMs, keyAccepted, keyLook, limitMeters, overallLook, serviceLook, stateLook } from "../views/model.ts";
 import { strings } from "../views/strings.ts";
 
 const READ = {
@@ -62,7 +62,34 @@ describe("the status mapping", () => {
     expect(keyLook("unknown").state).toBe("warning");
   });
 
+  it("falls back to warning for an unknown state, and rates the worst of unknown services", () => {
+    expect(stateLook("somethingNew" as never)).toEqual({ state: "warning" });
+    expect(apiStatus([{ name: "a", status: "operational" }], "critical")).toBe("operational");
+    expect(apiStatus([{ name: "a", status: "major_outage" }, { name: "b", status: "weird" }], "none")).toBe("weird");
+  });
+
+  it("keeps only https addresses and valid ISO times", () => {
+    expect(httpsOnly("https://status.claude.com")).toBe("https://status.claude.com");
+    expect(httpsOnly("http://x")).toBeNull();
+    expect(httpsOnly("javascript:alert(1)")).toBeNull();
+    expect(httpsOnly(null)).toBeNull();
+    expect(httpsOnly(undefined)).toBeNull();
+    expect(isoMs("2026-12-17T10:00:12Z")).toBe(Date.parse("2026-12-17T10:00:12Z"));
+    expect(isoMs("nope")).toBeNull();
+    expect(isoMs(null)).toBeNull();
+    expect(isoMs("")).toBeNull();
+  });
+
+  it("accepts a key only when the state is configured", () => {
+    expect(keyAccepted({ ...READ, state: "configured" } as never)).toBe(true);
+    expect(keyAccepted({ ...READ, state: "rejected" } as never)).toBe(false);
+  });
+
   it("reads the Dashboard's columns", () => {
+    expect(columnsOf({ columns: 1.5 })).toBe(1);
+    expect(columnsOf({ columns: 0 })).toBe(1);
+    expect(columnsOf({ columns: "2" })).toBe(1);
+    expect(columnsOf(undefined)).toBe(1);
     expect(columnsOf({ columns: 3 })).toBe(3);
     expect(columnsOf({ columns: 9 })).toBe(1);
     expect(columnsOf(null)).toBe(1);
