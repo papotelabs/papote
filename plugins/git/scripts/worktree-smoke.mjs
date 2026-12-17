@@ -18,6 +18,11 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { cargoTargetDir } from "../../../tools/cargo-target-dir.mjs";
 
+if (process.argv.length > 2) {
+  console.error(`worktree-smoke takes no arguments (got: ${process.argv.slice(2).join(" ")}): the runner and component are always the built ones, so nothing else would be tested.`);
+  process.exit(2);
+}
+
 const here = fileURLToPath(new URL("..", import.meta.url));
 const windows = process.platform === "win32";
 const runner = join(cargoTargetDir(join(here, "..", "..")), "debug", `papote-plugin-runner${windows ? ".exe" : ""}`);
