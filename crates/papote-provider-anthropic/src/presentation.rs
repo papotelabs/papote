@@ -1,5 +1,16 @@
 //! Presentation: the neutral request as a Messages API body.
+//!
+//! Beyond the history and the tools it asks for two things Claude Code does by itself:
+//! - **Thinking**, `thinking: {type: "adaptive", display: "summarized"}`, for a model the
+//!   catalog says thinks adaptively, so its reasoning streams as `thinking_delta`s (a model
+//!   that is not asked does not think, and a recent one omits its reasoning unless
+//!   `summarized` is asked).
+//! - **Prompt caching**: `cache_control` marks on the system prompt and on the last block of
+//!   the last two user turns. The next call reads everything up to a mark from the cache at a
+//!   tenth of the input price; the earlier turn's mark keeps a hit when one turn adds more
+//!   than the API's twenty-block look-back. Three marks; the API allows four.
 
+use crate::models::Catalog;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use papote_core::attachment::{ImageMime, not_sent};
@@ -9,10 +20,27 @@ use papote_core::provider::{ModelRequest, Presentation, ProviderError};
 use papote_core::tools::wire_name;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-/// Builds `POST /v1/messages` bodies, streaming.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct AnthropicPresentation;
+/// Builds `POST /v1/messages` bodies, streaming. Reads the catalog it shares with the
+/// provider to know which model thinks; no IO.
+#[derive(Clone, Default)]
+pub struct AnthropicPresentation {
+    catalog: Arc<Catalog>,
+}
+
+impl AnthropicPresentation {
+    /// Reads `catalog` for each model's capabilities.
+    pub fn new(catalog: Arc<Catalog>) -> Self {
+        Self { catalog }
+    }
+}
+
+impl std::fmt::Debug for AnthropicPresentation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AnthropicPresentation")
+    }
+}
 
 impl Presentation for AnthropicPresentation {
     fn present(&self, request: &ModelRequest) -> Result<Value, ProviderError> {
@@ -23,12 +51,14 @@ impl Presentation for AnthropicPresentation {
                 continue;
             }
             // The API merges consecutive turns of one role; doing it here keeps tool results
-            // and a following user text in one user turn, results first.
+            // (several, for calls made in parallel) and a following user text in one user
+            // turn, results first.
             match messages.last_mut() {
                 Some((last, items)) if *last == role => items.extend(content),
                 _ => messages.push((role, content)),
             }
         }
+        mark_user_turns(&mut messages);
         let tools: Vec<Value> = request
             .tools
             .iter()
@@ -38,14 +68,22 @@ impl Presentation for AnthropicPresentation {
             "model": request.model,
             "max_tokens": request.max_tokens,
             "stream": true,
-            "system": request.system,
             "messages": messages
                 .into_iter()
                 .map(|(role, content)| json!({ "role": role, "content": content }))
                 .collect::<Vec<_>>(),
         });
+        // The API refuses an empty text block: no system then.
+        if !request.system.is_empty() {
+            body["system"] = json!([{
+                "type": "text", "text": request.system, "cache_control": cache_mark(),
+            }]);
+        }
         if !tools.is_empty() {
             body["tools"] = Value::Array(tools);
+        }
+        if self.catalog.adaptive_thinking(&request.model) {
+            body["thinking"] = json!({ "type": "adaptive", "display": "summarized" });
         }
         // Messages API: `output_config.effort` (low, medium, high, xhigh, max); absent, the
         // model's default. Papote's four levels map to the same names.
@@ -53,6 +91,31 @@ impl Presentation for AnthropicPresentation {
             body["output_config"] = json!({ "effort": effort.as_str() });
         }
         Ok(body)
+    }
+}
+
+/// A prompt-cache breakpoint, kept five minutes (cache writes are priced at 1.25× input).
+fn cache_mark() -> Value {
+    json!({ "type": "ephemeral" })
+}
+
+/// Marks the last block that can carry a mark (not reasoning) of the last two user turns.
+fn mark_user_turns(messages: &mut [(&'static str, Vec<Value>)]) {
+    let users = messages
+        .iter_mut()
+        .rev()
+        .filter(|(role, _)| *role == "user")
+        .take(2);
+    for (_, content) in users {
+        let markable = content.iter_mut().rev().find(|b| {
+            matches!(
+                b.get("type").and_then(Value::as_str),
+                Some("text" | "image" | "tool_use" | "tool_result")
+            )
+        });
+        if let Some(Value::Object(block)) = markable {
+            block.insert("cache_control".into(), cache_mark());
+        }
     }
 }
 
@@ -154,269 +217,5 @@ fn image(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use papote_core::choice::Effort;
-    use papote_core::ids::{ConversationId, MessageId, RunId, ToolCallId};
-    use papote_core::message::MessageStatus;
-    use papote_core::provider::ToolSpec;
-    use papote_core::time::Timestamp;
-
-    fn msg(n: u8, role: Role, blocks: Vec<Block>) -> Message {
-        Message {
-            id: MessageId::parse(&format!("m_{n:026}")).unwrap(),
-            conversation_id: ConversationId::parse(&format!("c_{:026}", 0)).unwrap(),
-            turn_id: RunId::parse(&format!("r_{:026}", 0)).unwrap(),
-            role,
-            status: MessageStatus::Complete,
-            created_at: Timestamp(0),
-            blocks,
-        }
-    }
-
-    #[test]
-    fn maps_roles_tools_and_results() {
-        let call = ToolCallId("toolu_1".into());
-        let request = ModelRequest {
-            model: "claude-sonnet-5-5".into(),
-            system: "Be brief.".into(),
-            messages: vec![
-                msg(
-                    1,
-                    Role::User,
-                    vec![Block::Text {
-                        text: "Pick.".into(),
-                    }],
-                ),
-                msg(
-                    2,
-                    Role::Assistant,
-                    vec![
-                        Block::Thinking {
-                            text: "hmm".into(),
-                            signature: Some("sig".into()),
-                        },
-                        Block::Thinking {
-                            text: "unsigned".into(),
-                            signature: None,
-                        },
-                        Block::ToolCall {
-                            id: call.clone(),
-                            name: "papote.ask".into(),
-                            input: json!({ "q": 1 }),
-                            started_at: None,
-                        },
-                    ],
-                ),
-                msg(
-                    3,
-                    Role::Tool,
-                    vec![Block::ToolResult {
-                        tool_call_id: call,
-                        content: "Database: SQLite".into(),
-                        is_error: false,
-                        command: None,
-                        failure: None,
-                        images: Vec::new(),
-                    }],
-                ),
-                msg(
-                    4,
-                    Role::User,
-                    vec![Block::Text {
-                        text: "Go on.".into(),
-                    }],
-                ),
-            ],
-            tools: vec![ToolSpec {
-                name: "papote__ask".into(),
-                description: "Ask.".into(),
-                input_schema: json!({ "type": "object" }),
-            }],
-            max_tokens: 1024,
-            effort: None,
-            attachments: BTreeMap::new(),
-        };
-        let body = AnthropicPresentation.present(&request).unwrap();
-        assert!(
-            body.get("output_config").is_none(),
-            "no effort: the model's default"
-        );
-        assert_eq!(body["stream"], true);
-        assert_eq!(body["system"], "Be brief.");
-        assert_eq!(body["tools"][0]["name"], "papote__ask");
-        assert_eq!(body["tools"][0]["input_schema"]["type"], "object");
-        let msgs = body["messages"].as_array().unwrap();
-        assert_eq!(
-            msgs.len(),
-            3,
-            "the tool result and the next text share a user turn"
-        );
-        assert_eq!(
-            msgs[1]["content"].as_array().unwrap().len(),
-            2,
-            "unsigned reasoning dropped"
-        );
-        assert_eq!(msgs[1]["content"][1]["name"], "papote__ask");
-        assert_eq!(msgs[2]["content"][0]["type"], "tool_result");
-        assert_eq!(msgs[2]["content"][0]["tool_use_id"], "toolu_1");
-        assert_eq!(msgs[2]["content"][1]["text"], "Go on.");
-
-        let with_effort = ModelRequest {
-            effort: Some(Effort::Max),
-            ..request
-        };
-        let body = AnthropicPresentation.present(&with_effort).unwrap();
-        assert_eq!(body["output_config"], json!({ "effort": "max" }));
-    }
-
-    fn image_request(with_bytes: bool) -> ModelRequest {
-        let id = AttachmentId::parse(&format!("a_{:026}", 7)).unwrap();
-        let attachments = with_bytes
-            .then(|| (id.clone(), b"\x89PNG-bytes".to_vec()))
-            .into_iter()
-            .collect();
-        ModelRequest {
-            model: "claude-sonnet-5-5".into(),
-            system: String::new(),
-            messages: vec![msg(
-                1,
-                Role::User,
-                vec![
-                    Block::Image {
-                        attachment: id,
-                        mime: papote_core::attachment::ImageMime::Png,
-                        width: 1280,
-                        height: 720,
-                        size: 10,
-                    },
-                    Block::Text {
-                        text: "What is this?".into(),
-                    },
-                ],
-            )],
-            tools: Vec::new(),
-            max_tokens: 1024,
-            effort: None,
-            attachments,
-        }
-    }
-
-    #[test]
-    fn an_image_goes_as_a_base64_block_before_its_text() {
-        let body = AnthropicPresentation.present(&image_request(true)).unwrap();
-        let content = &body["messages"][0]["content"];
-        assert_eq!(
-            content[0],
-            json!({
-                "type": "image",
-                "source": {
-                    "type": "base64",
-                    "media_type": "image/png",
-                    "data": STANDARD.encode(b"\x89PNG-bytes"),
-                },
-            })
-        );
-        assert_eq!(
-            content[1],
-            json!({ "type": "text", "text": "What is this?" })
-        );
-    }
-
-    #[test]
-    fn an_image_without_bytes_is_named_for_a_model_that_reads_none() {
-        let body = AnthropicPresentation
-            .present(&image_request(false))
-            .unwrap();
-        let content = &body["messages"][0]["content"];
-        assert_eq!(
-            content[0],
-            json!({
-                "type": "text",
-                "text": "[image 1280×720 PNG: not sent, this model cannot read images]",
-            })
-        );
-        assert!(!body.to_string().contains("\"image\""));
-    }
-
-    /// A result of the screenshot tool, with one image, after its call.
-    fn shot_request(with_bytes: bool) -> ModelRequest {
-        let id = AttachmentId::parse(&format!("a_{:026}", 8)).unwrap();
-        let call = ToolCallId("toolu_9".into());
-        let attachments = with_bytes
-            .then(|| (id.clone(), b"PNG-shot".to_vec()))
-            .into_iter()
-            .collect();
-        ModelRequest {
-            model: "claude-sonnet-5-5".into(),
-            system: String::new(),
-            messages: vec![
-                msg(
-                    1,
-                    Role::Assistant,
-                    vec![Block::ToolCall {
-                        id: call.clone(),
-                        name: "browser.screenshot".into(),
-                        input: json!({}),
-                        started_at: None,
-                    }],
-                ),
-                msg(
-                    2,
-                    Role::Tool,
-                    vec![Block::ToolResult {
-                        tool_call_id: call,
-                        content: "The page.".into(),
-                        is_error: false,
-                        command: None,
-                        failure: None,
-                        images: vec![ToolImage {
-                            attachment: id,
-                            mime: ImageMime::Png,
-                            width: 1280,
-                            height: 720,
-                            size: 10,
-                            path: Some("C:/shots/page.png".into()),
-                        }],
-                    }],
-                ),
-            ],
-            tools: Vec::new(),
-            max_tokens: 1024,
-            effort: None,
-            attachments,
-        }
-    }
-
-    #[test]
-    fn a_tools_image_goes_as_an_image_block_inside_its_result() {
-        let body = AnthropicPresentation.present(&shot_request(true)).unwrap();
-        assert_eq!(
-            body["messages"][1]["content"][0],
-            json!({
-                "type": "tool_result", "tool_use_id": "toolu_9", "is_error": false,
-                "content": [
-                    { "type": "text", "text": "The page." },
-                    { "type": "image", "source": {
-                        "type": "base64", "media_type": "image/png",
-                        "data": STANDARD.encode(b"PNG-shot"),
-                    } },
-                ],
-            })
-        );
-    }
-
-    #[test]
-    fn a_tools_image_without_bytes_is_named_without_its_unlabelled_saved_file() {
-        // The path is a plugin's words, named only between its markers by the engine, which
-        // knows the plugin; this fallback does not, so it leaves the path out.
-        let body = AnthropicPresentation.present(&shot_request(false)).unwrap();
-        assert_eq!(
-            body["messages"][1]["content"][0]["content"][1],
-            json!({
-                "type": "text",
-                "text": "[image 1280×720 PNG: not sent, this model cannot read images]",
-            })
-        );
-    }
-}
+#[path = "presentation_tests.rs"]
+mod tests;

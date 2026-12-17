@@ -5,6 +5,7 @@
 use anyhow::Context;
 use papote_core::ids::ConversationId;
 use papote_core::process_owners::ProcessOwners;
+use papote_core::secret_store::SecretStore;
 use papote_core::store::Store;
 use papote_plugin_host::{Sandbox, SourcesStore, runner_beside};
 use papote_server::boot_out::BootOut;
@@ -21,12 +22,14 @@ use std::sync::Arc;
 
 /// The first detection and the provider set made of it, said on the boot screen and the log:
 /// `--provider` or `PAPOTE_PROVIDER` forces the default, else the saved default if available,
-/// else `ANTHROPIC_API_KEY`, a usable `claude`, the demo.
+/// else an Anthropic key (saved in `secrets`, or `ANTHROPIC_API_KEY`), a usable `claude`, the
+/// demo.
 pub(crate) async fn providers(
     args: &config::Args,
     store: Arc<SqliteStore>,
     boot: &BootOut,
     owners: Arc<ProcessOwners>,
+    secrets: Arc<dyn SecretStore>,
 ) -> anyhow::Result<ProviderAdmin> {
     let force = provider_admin::force_of(
         args.provider,
@@ -42,6 +45,7 @@ pub(crate) async fn providers(
         },
         Arc::new(EnvDetector {
             claude_path: args.claude_path.clone(),
+            secrets: Some(secrets.clone()),
         }),
         Arc::new(
             RealFactory::new(
@@ -49,7 +53,8 @@ pub(crate) async fn providers(
                 args.anthropic_base_url.clone(),
                 data_dir,
             )
-            .with_owners(owners),
+            .with_owners(owners)
+            .with_secrets(secrets),
         ),
         store,
         Arc::new(SystemClock),
@@ -100,8 +105,8 @@ pub(crate) async fn plugin_sources(
 pub(crate) async fn secret_store(
     data_dir: &Path,
     boot: &BootOut,
-) -> anyhow::Result<Arc<dyn papote_core::secret_store::SecretStore>> {
-    use papote_core::secret_store::{KeyMode, SecretStore};
+) -> anyhow::Result<Arc<dyn SecretStore>> {
+    use papote_core::secret_store::KeyMode;
     use papote_secret_store::{FILE_NAME, FileSecretStore, envelope::KdfParams, vault::OsVault};
     let path = std::path::absolute(data_dir.join(FILE_NAME))
         .with_context(|| format!("resolving {}", data_dir.display()))?;

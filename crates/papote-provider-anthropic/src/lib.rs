@@ -1,21 +1,29 @@
 //! Anthropic's Messages API as a Papote provider, built from the three agent-run layers:
-//! [`AnthropicPresentation`], [`AnthropicNetwork`] and [`AnthropicParsing`].
+//! [`AnthropicPresentation`], [`AnthropicNetwork`] and [`AnthropicParsing`], with the models
+//! the API lists ([`AnthropicProvider`]).
 //!
-//! The key comes from the caller (`papote-server` reads `ANTHROPIC_API_KEY` from its environment
-//! when it starts). It is sent in a header, removed from any error text, never logged.
+//! The key is read at each call ([`key::KeySource`]): the secret `secret:anthropic/apiKey`
+//! first (declared by the `anthropic` plugin), then `ANTHROPIC_API_KEY`. It is sent in a
+//! header, removed from any error text, never logged.
 
 mod errors;
+pub mod key;
+pub mod models;
 mod network;
 mod parsing;
 mod presentation;
+mod provider;
+mod retry;
 mod sse;
 
+pub use key::KeySource;
 pub use network::{ANTHROPIC_VERSION, AnthropicNetwork, NetworkConfig};
 pub use parsing::{AnthropicParser, AnthropicParsing};
 pub use presentation::AnthropicPresentation;
+pub use provider::AnthropicProvider;
 
 use papote_core::choice::ModelOption;
-use papote_core::provider::{LayeredProvider, ModelPrice, PriceTable, ProviderError};
+use papote_core::provider::{PriceTable, ProviderError};
 use std::time::Duration;
 
 /// The provider id, as in `anthropic/<model>`.
@@ -24,79 +32,39 @@ pub const PROVIDER: &str = "anthropic";
 /// The API's address.
 pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
 
-/// The Anthropic provider type.
-pub type AnthropicProvider =
-    LayeredProvider<AnthropicPresentation, AnthropicNetwork, AnthropicParsing>;
-
-const fn price(input: f64, output: f64, cache_read_share: f64) -> ModelPrice {
-    ModelPrice {
-        input,
-        output,
-        cache_read: input * cache_read_share,
-        cache_write: input * 1.25,
-    }
-}
-
 /// The provider's display name.
 pub const LABEL: &str = "Anthropic";
 
-/// The models offered, the one list: id, display name and price in US dollars per million
-/// tokens (platform.claude.com, checked 2026-11). The most expensive comes first: it prices the
-/// models not listed.
-const MODELS: &[(&str, &str, ModelPrice)] = &[
-    ("claude-fable-5-2", "Fable 5.2", price(8.0, 40.0, 0.025)),
-    ("claude-opus-5-5", "Opus 5.5", price(4.0, 20.0, 0.05)),
-    ("claude-sonnet-5-5", "Sonnet 5.5", price(2.0, 10.0, 0.05)),
-];
-
-/// Prices of [`MODELS`]. Models not listed are priced as the most expensive one, so the
-/// per-turn cost cap never undercounts.
+/// Prices of Papote's own list ([`models::BUILTIN`]). Models not listed are priced as the most
+/// expensive one, so the per-turn cost cap never undercounts.
 pub fn prices() -> PriceTable {
+    let builtin = models::BUILTIN;
     PriceTable {
-        models: MODELS
-            .iter()
-            .map(|(id, _, p)| ((*id).to_owned(), *p))
-            .collect(),
-        fallback: MODELS[0].2,
+        models: builtin.iter().map(|b| (b.id.to_owned(), b.price)).collect(),
+        // The dearest comes first in the list.
+        fallback: builtin[0].price,
     }
 }
 
-/// The models offered, with their display names, each taking an effort
-/// (`output_config.effort`; every one listed supports `low` to `max`, platform.claude.com,
-/// checked 2026-11).
+/// Papote's own list, before the API answered.
 pub fn models() -> Vec<ModelOption> {
-    MODELS
-        .iter()
-        .map(|(id, label, _)| ModelOption {
-            id: (*id).to_owned(),
-            label: (*label).to_owned(),
-            takes_effort: true,
-            // Every model listed reads images (vision documentation, read 2026-11-19).
-            takes_images: true,
-        })
+    models::Catalog::default()
+        .models()
+        .into_iter()
+        .map(|m| m.option)
         .collect()
 }
 
-/// The Anthropic provider over HTTP.
-pub fn provider(
-    api_key: Option<String>,
-    base_url: &str,
-) -> Result<AnthropicProvider, ProviderError> {
+/// The Anthropic provider over HTTP, its key read from `key` at each call. Two tries more on
+/// a rate limit, overload or server error before the answer streams.
+pub fn provider(key: KeySource, base_url: &str) -> Result<AnthropicProvider, ProviderError> {
     let network = AnthropicNetwork::new(NetworkConfig {
         base_url: base_url.to_owned(),
-        api_key,
+        key,
         max_retries: 2,
         first_backoff: Duration::from_secs(1),
     })?;
-    Ok(LayeredProvider::new(
-        PROVIDER,
-        prices(),
-        AnthropicPresentation,
-        network,
-        AnthropicParsing,
-    )
-    .with_label(LABEL)
-    .with_models(models()))
+    Ok(AnthropicProvider::new(network))
 }
 
 #[cfg(test)]
@@ -123,11 +91,13 @@ mod tests {
         );
         assert_eq!(
             prices().fallback,
-            price(8.0, 40.0, 0.025),
+            models::BUILTIN[0].price,
             "the dearest prices the unknown"
         );
-        let p = provider(None, DEFAULT_BASE_URL)?;
+        assert_eq!(prices().fallback.output, 40.0);
+        let p = provider(KeySource::env_only(None), DEFAULT_BASE_URL)?;
         assert_eq!(p.label(), "Anthropic");
+        assert_eq!(p.name(), "anthropic");
         Ok(())
     }
 }

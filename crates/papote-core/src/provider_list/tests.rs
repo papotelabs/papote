@@ -15,7 +15,7 @@ fn claude_ok() -> ClaudeCheck {
 fn nothing() -> Detection {
     Detection {
         claude: ClaudeCheck::not_found(),
-        anthropic_key: false,
+        anthropic_key: ApiKeyFound::Missing,
         openai_key: false,
         ollama: None,
         codex: None,
@@ -31,7 +31,7 @@ fn with_claude() -> Detection {
 
 fn with_key_and_claude() -> Detection {
     Detection {
-        anthropic_key: true,
+        anthropic_key: ApiKeyFound::Env,
         ..with_claude()
     }
 }
@@ -136,13 +136,52 @@ fn then_the_key_then_claude_then_the_demo() {
     assert_eq!(d.default, Picked::Demo);
     assert_eq!(
         d.reason,
-        "no ANTHROPIC_API_KEY and no usable claude (not found)"
+        "no Anthropic API key and no usable claude (not found)"
     );
     assert_eq!(
         decide(None, None, &with_claude(), true).offered,
         vec![Picked::ClaudeCode, Picked::Demo],
         "a debug build offers the demo too"
     );
+}
+
+#[test]
+fn a_stored_key_counts_as_the_variable_does_and_a_locked_store_does_not() {
+    let stored = Detection {
+        anthropic_key: ApiKeyFound::Stored,
+        ..with_claude()
+    };
+    let d = decide(None, None, &stored, false);
+    assert_eq!(
+        (d.default, d.reason.as_str()),
+        (Picked::Anthropic, "an Anthropic API key is saved in Papote")
+    );
+    let row = |found: ApiKeyFound| {
+        let det = Detection {
+            anthropic_key: found,
+            ..nothing()
+        };
+        let listed = view_of(&det, &decide(None, None, &det, false), None);
+        let row = listed.providers.into_iter().find(|p| p.id == "anthropic");
+        row.map(|r| (r.state, r.detail, r.problem))
+    };
+    assert_eq!(
+        row(ApiKeyFound::Stored),
+        Some((
+            ProviderState::Available,
+            "an API key is saved in Papote's secret store (not checked)".into(),
+            None
+        ))
+    );
+    assert_eq!(
+        row(ApiKeyFound::Locked),
+        Some((
+            ProviderState::NotConfigured,
+            "the secret store is locked and ANTHROPIC_API_KEY is not set".into(),
+            Some(ProviderProblem::NoKey)
+        ))
+    );
+    assert!(!ApiKeyFound::Locked.is_set() && !ApiKeyFound::Missing.is_set());
 }
 
 #[test]
@@ -219,7 +258,10 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             .is_some_and(|r| r.starts_with("claude 2.1.319"))
     );
     let anthropic = &listed.providers[1];
-    assert_eq!(anthropic.detail, "ANTHROPIC_API_KEY is not set");
+    assert_eq!(
+        anthropic.detail,
+        "no API key saved in Papote and ANTHROPIC_API_KEY is not set"
+    );
     assert!(anthropic.models.is_empty() && !anthropic.is_default);
     assert_eq!(anthropic.default_reason, None);
     assert_eq!(
@@ -256,7 +298,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
 #[test]
 fn the_view_speaks_the_shells_words_and_never_a_key() {
     let d = Detection {
-        anthropic_key: true,
+        anthropic_key: ApiKeyFound::Env,
         ..nothing()
     };
     let decision = decide(None, None, &d, false);

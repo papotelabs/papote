@@ -91,13 +91,37 @@ impl ClaudeCheck {
     }
 }
 
+/// Where Detect found the Anthropic API key, in the order the provider uses it: the secret
+/// `secret:anthropic/apiKey` first, then `ANTHROPIC_API_KEY`. Never the key itself, and the
+/// stored one is not decrypted to say so (only the store's names are read).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ApiKeyFound {
+    /// Neither the secret nor the variable holds one.
+    #[default]
+    Missing,
+    /// Saved in Papote's secret store.
+    Stored,
+    /// `ANTHROPIC_API_KEY` is set and not blank (and no secret is saved, or the store is
+    /// locked: the variable is what a turn uses then).
+    Env,
+    /// The secret store is locked and the variable is not set: unknown until it is unlocked.
+    Locked,
+}
+
+impl ApiKeyFound {
+    /// A turn has a key to send (not checked with the provider).
+    pub fn is_set(self) -> bool {
+        matches!(self, Self::Stored | Self::Env)
+    }
+}
+
 /// What one Detect found. Never a key: only whether each variable is set and not blank.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Detection {
     /// The check of `claude`.
     pub claude: ClaudeCheck,
-    /// `ANTHROPIC_API_KEY` is set and not blank (not checked with the provider).
-    pub anthropic_key: bool,
+    /// Where the Anthropic API key is (not checked with the provider).
+    pub anthropic_key: ApiKeyFound,
     /// `OPENAI_API_KEY` is set and not blank; no adapter yet.
     pub openai_key: bool,
     /// The model names Ollama reported at `127.0.0.1:11434`; `None` when nothing answered.

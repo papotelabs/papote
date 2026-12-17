@@ -1,6 +1,6 @@
 use super::*;
 use papote_core::fakes::{FakeClock, ScriptedProvider};
-use papote_core::provider_list::ClaudeCheck;
+use papote_core::provider_list::{ApiKeyFound, ClaudeCheck};
 use papote_store_sqlite::SqliteStore;
 use std::path::PathBuf;
 use std::sync::Mutex as StdMutex;
@@ -61,7 +61,7 @@ fn claude() -> Detection {
 
 fn claude_and_key() -> Detection {
     Detection {
-        anthropic_key: true,
+        anthropic_key: ApiKeyFound::Env,
         ..claude()
     }
 }
@@ -125,7 +125,7 @@ async fn the_saved_default_applies_when_available_and_survives_its_absence() {
     assert_eq!(ids(&admin.set()), ["claude-code", "anthropic"]);
 
     detector.finds(Detection {
-        anthropic_key: true,
+        anthropic_key: ApiKeyFound::Stored,
         ..Detection::default()
     });
     let view = admin.detect().await.unwrap();

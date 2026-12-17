@@ -1,0 +1,72 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "anthropic",
+  "name": "Anthropic API",
+  "description": "The Anthropic API reached with your own key, billed per token: where the key stands, the models, the rate limits and the API's status, on a page and as a Dashboard panel.",
+  "category": "Tools",
+  "icon": "key-round",
+  "version": "0.1.0",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "releaseNotes": "First version: the Anthropic API key saved in Papote, the provider's state, the models, the rate limits the API reports and the API's status, on a tab (hidden until **Show the tab** is on) and as a Dashboard panel.",
+  "keywords": [
+    "anthropic",
+    "api",
+    "rate limits",
+    "models",
+    "status"
+  ],
+  "about": "The Anthropic API plugin is for Papote's **Anthropic API** provider (Settings › Providers & models): Papote calls the API directly with an API key from the Claude Console, **billed per token** to that key's organization. It is not the Claude plugin, which shows **Claude Code**, the CLI signed in to a Claude subscription, and that plan's quota.\n\n- **API key**: save it in this plugin's settings (**Anthropic API key**). It goes into Papote's secret store, never into a file; the provider uses it first, then `ANTHROPIC_API_KEY` from Papote's environment. The plugin never sees the key: Papote's runner puts it in the request's header.\n- **Provider**: whether the key saved in Papote is there and accepted by the API (configured, key refused, not configured, store locked). A plugin cannot see Papote's environment, so a key that only comes from `ANTHROPIC_API_KEY` shows as not configured here: Settings › Providers & models says whether the provider found it.\n- **Rate limits**: requests, tokens, input and output tokens per minute, what is left and when each resets, as the API reports them in its headers on the models list.\n- **Models**: the models the API lists for the key.\n- **API status**: the API's service on status.claude.com and its open incidents (the Claude plugin shows every service).\n\nThe tab is hidden until **Show the tab** is on in the plugin's settings; the Dashboard's **Anthropic API** panel shows the state, the key, the API's status and what is left of each limit.\n\nIt reads api.anthropic.com (the models list, with your key) and status.claude.com, and nothing else on the network. It reads no file and runs no program.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/anthropic.wasm"
+  },
+  "permissions": [
+    "network:https://api.anthropic.com",
+    "network:https://status.claude.com",
+    {
+      "item": "secret:apiKey",
+      "label": "Anthropic API key",
+      "why": "An Anthropic API key from the Claude Console. Papote's Anthropic API provider sends it with each turn; this plugin sends it by reference to api.anthropic.com only, to list the models and read the rate limits, and never sees it."
+    }
+  ],
+  "settings": {
+    "apiKey": {
+      "type": "secret",
+      "title": "Anthropic API key",
+      "description": "An API key from the Claude Console (console.anthropic.com), billed per token. Kept in Papote's secret store, never in the settings file. Papote's Anthropic API provider uses it first, then ANTHROPIC_API_KEY from its environment."
+    },
+    "showTab": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show the tab",
+      "description": "Shows the Anthropic API tab in the header. Off by default: most people use Claude Code, and the Dashboard panel shows the essentials."
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "anthropic",
+        "title": "Anthropic API",
+        "icon": "key-round",
+        "view": "dist/views/anthropic.js",
+        "when": { "setting": { "showTab": true } }
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "api",
+        "title": "Anthropic API",
+        "icon": "key-round",
+        "description": "The Anthropic API provider's state, whether a key is saved, the API's status and what is left of each rate limit.",
+        "view": "dist/views/panel.js",
+        "width": 1,
+        "height": "fit"
+      }
+    ]
+  }
+}
