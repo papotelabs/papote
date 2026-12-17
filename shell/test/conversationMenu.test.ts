@@ -38,20 +38,33 @@ describe("conversationOffers: the worktree item", () => {
 
   it("offers none without a working folder, or outside .papote/work", () => {
     expect(offer(undefined)).toBeNull();
-    expect(offer(folder("C:\\code\\dev"))).toBeNull();
-    expect(offer(folder("/home/me/dev/.papote/other/feature"))).toBeNull();
-    expect(offer(folder("/home/me/dev/.papote/work/feature/sub"))).toBeNull();
-    expect(offer(folder("/home/me/dev/.papote/work/Bad_Slug"))).toBeNull();
+    expect(offer(folder("code/dev"))).toBeNull();
+    expect(offer(folder(".papote/other/feature"))).toBeNull();
+    expect(offer(folder(".papote/work/feature/sub"))).toBeNull();
+    expect(offer(folder(".papote/work/Bad_Slug"))).toBeNull();
+    expect(offer(folder(".papote/work"))).toBeNull();
+  });
+  it("offers none for a folder below another folder: Files resolves the slug from the workspace root", () => {
+    expect(offer(folder("subproject/.papote/work/feature"))).toBeNull();
+    expect(offer(folder("/home/me/dev/.papote/work/feature"))).toBeNull();
   });
   it("offers none outside a workspace", () => {
-    expect(offer(folder("/d/.papote/work/feature"), null, null)).toBeNull();
+    expect(offer(folder(".papote/work/feature"), null, null)).toBeNull();
   });
   it("offers to show a worktree under .papote/work, with either slash", () => {
-    expect(offer(folder("/home/me/dev/.papote/work/feature-x"))).toEqual({ slug: "feature-x", shown: false });
-    expect(offer(folder("C:\\code\\dev\\.papote\\work\\feature-x\\"), "other")).toEqual({ slug: "feature-x", shown: false });
+    expect(offer(folder(".papote/work/feature-x"))).toEqual({ slug: "feature-x", shown: false });
+    expect(offer(folder(".papote\\work\\feature-x\\"), "other")).toEqual({ slug: "feature-x", shown: false });
+    expect(offer(folder("./.papote/work/feature-x"))).toEqual({ slug: "feature-x", shown: false });
   });
   it("offers the main checkout when the tabs already show it", () => {
-    expect(offer(folder("/d/.papote/work/feature-x"), "feature-x")).toEqual({ slug: "feature-x", shown: true });
+    expect(offer(folder(".papote/work/feature-x"), "feature-x")).toEqual({ slug: "feature-x", shown: true });
+  });
+  it("counts the worktree as shown only in the conversation's own workspace", () => {
+    const shownAt = (frame: string | null) =>
+      conversationOffers({ workspace: "dev", state: turn, workingFolder: folder(".papote/work/feature-x") }, { frame, full: frame === null, worktree: "feature-x" }).worktree;
+    expect(shownAt("dev")).toEqual({ slug: "feature-x", shown: true });
+    expect(shownAt(null)).toEqual({ slug: "feature-x", shown: false });
+    expect(shownAt("other")).toEqual({ slug: "feature-x", shown: false });
   });
 });
 

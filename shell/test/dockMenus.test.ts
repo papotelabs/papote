@@ -63,10 +63,10 @@ describe("headEntries", () => {
   });
   it("offers the worktree next to Open in full view, and its main checkout once shown", () => {
     const worktree = vi.fn();
-    const workingFolder = { path: "/d/.papote/work/feature-x", label: "worktree feature-x", plugin: "git" } as WorkingFolder;
-    const make = (shown: string | null) =>
-      headEntries(conversationOffers({ workspace: "dev", state: "your-turn", workingFolder }, { frame: null, full: false, worktree: shown }), { ...act, worktree }, "l", "c", noop);
-    const show = make(null);
+    const workingFolder = { path: ".papote/work/feature-x", label: "worktree feature-x", plugin: "git" } as WorkingFolder;
+    const make = (shown: string | null, frame: string | null = "dev") =>
+      headEntries(conversationOffers({ workspace: "dev", state: "your-turn", workingFolder }, { frame, full: false, worktree: shown }), { ...act, worktree }, "l", "c", noop);
+    const show = make(null, null);
     expect(ids(show).slice(0, 2)).toEqual(["open-full-view", "worktree"]);
     expect(action(show, "worktree").label).toBe("Show its worktree in the tabs");
     expect(action(show, "worktree").icon).toBe("folder-git-2");
@@ -76,6 +76,8 @@ describe("headEntries", () => {
     expect(action(main, "worktree").label).toBe("Show the main checkout in the tabs");
     action(main, "worktree").run();
     expect(worktree).toHaveBeenLastCalledWith(null);
+    // On Home the tabs are no workspace's: the worktree is not shown there, whatever `wt` says.
+    expect(action(make("feature-x", null), "worktree").label).toBe("Show its worktree in the tabs");
   });
   it("leaves the worktree item out without a worktree folder", () => {
     const offers = conversationOffers({ workspace: "dev", state: "your-turn" }, { frame: "dev", full: false });

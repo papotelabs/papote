@@ -21,14 +21,15 @@ export interface MenuPlace {
 }
 
 /**
- * The worktree slug of a working folder: its last path segment when the folder sits directly under
- * `.papote/work/` (either slash), checked as `?wt` is. Null for any other folder.
+ * The worktree slug of a working folder: the whole workspace-relative path must be
+ * `.papote/work/<slug>` (either slash; Files resolves `?wt` from the workspace root), the slug
+ * checked as `?wt` is. Null for any other folder.
  */
 export function worktreeSlugOf(folder: Pick<WorkingFolder, "path"> | undefined): string | null {
   if (folder === undefined) return null;
-  const parts = folder.path.split(/[\\/]+/).filter((p) => p !== "");
-  const slug = parts.at(-1);
-  if (slug === undefined || parts.at(-2) !== "work" || parts.at(-3) !== ".papote") return null;
+  const parts = folder.path.split(/[\\/]+/).filter((p) => p !== "" && p !== ".");
+  const [first, second, slug] = parts;
+  if (parts.length !== 3 || first !== ".papote" || second !== "work" || slug === undefined) return null;
   return checkWorktree(slug) ?? null;
 }
 
@@ -155,7 +156,8 @@ export function conversationOffers(
 /** The worktree item of a conversation: none outside a workspace or without a worktree folder. */
 function worktreeOffer(conversation: Pick<Conversation, "workspace"> & Partial<Pick<Conversation, "workingFolder">>, place: MenuPlace): WorktreeOffer | null {
   const slug = conversation.workspace === null ? null : worktreeSlugOf(conversation.workingFolder);
-  return slug === null ? null : { slug, shown: place.worktree === slug };
+  // Shown only on the conversation's own workspace: elsewhere the tabs are another workspace's.
+  return slug === null ? null : { slug, shown: place.frame === conversation.workspace && place.worktree === slug };
 }
 
 /** Whether a conversation outside any workspace can be moved now: on the person's turn, or done. */
