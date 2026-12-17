@@ -1,5 +1,6 @@
-//! One script of `runner.json` (wiki: Runner plugin, Scripts): `name`, `command`, `cwd`, `env`,
-//! checked strictly. The checks are the core's (`papote-runs` and `run.start`'s sizes) done
+//! One script of `runner.json` (wiki: Runner plugin, Scripts): `name`, `command`, `cwd`, `env`
+//! and `worktree` (an agent working in a folder of its own inside the workspace, a Git worktree,
+//! runs it there: [`crate::worktree`]), checked strictly. The checks are the core's (`papote-runs` and `run.start`'s sizes) done
 //! early, so a bad entry says why in the tab rather than at its start; the core checks them
 //! again. An unknown field refuses the entry: a field this version does not read could change
 //! what runs.
@@ -38,6 +39,9 @@ pub struct Script {
     /// Relative to the workspace folder; `None` for the folder itself (an empty `cwd` too).
     pub cwd: Option<String>,
     pub env: BTreeMap<String, String>,
+    /// An agent's start runs it in the agent's own working folder (`cwd` taken inside it), as a
+    /// run of its own; the tab's and a start from the workspace folder run it as any script.
+    pub worktree: bool,
     /// The program, then its arguments, as the core gets them.
     pub argv: Vec<String>,
 }
@@ -45,9 +49,9 @@ pub struct Script {
 impl Script {
     /// Reads and checks one entry of the file, or a script the tab sends.
     pub fn from_value(v: &Value) -> Result<Script, String> {
-        let Some(o) = v.as_object() else { return Err("a script is an object { name, command, cwd?, env? }".into()) };
-        if let Some(k) = o.keys().find(|k| !["name", "command", "cwd", "env"].contains(&k.as_str())) {
-            return Err(format!("unknown field {k:?}: a script has name, command, cwd and env"));
+        let Some(o) = v.as_object() else { return Err("a script is an object { name, command, cwd?, env?, worktree? }".into()) };
+        if let Some(k) = o.keys().find(|k| !["name", "command", "cwd", "env", "worktree"].contains(&k.as_str())) {
+            return Err(format!("unknown field {k:?}: a script has name, command, cwd, env and worktree"));
         }
         let name = match o.get("name") {
             Some(Value::String(s)) => check_name(s)?,
@@ -75,10 +79,15 @@ impl Script {
             Some(Value::Object(m)) => check_env(m)?,
             Some(_) => return Err("env must be an object of NAME: value".into()),
         };
-        Ok(Script { name, command, cwd, env, argv })
+        let worktree = match o.get("worktree") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return Err("worktree must be true or false".into()),
+        };
+        Ok(Script { name, command, cwd, env, worktree, argv })
     }
 
-    /// The entry as the file writes it: `cwd` and `env` only when set.
+    /// The entry as the file writes it: `cwd` and `env` only when set, `worktree` only when true.
     pub fn to_value(&self) -> Value {
         let mut o = Map::new();
         o.insert("name".into(), json!(self.name));
@@ -94,6 +103,9 @@ impl Script {
         }
         if !self.env.is_empty() {
             o.insert("env".into(), json!(self.env));
+        }
+        if self.worktree {
+            o.insert("worktree".into(), json!(true));
         }
         Value::Object(o)
     }

@@ -82,7 +82,6 @@ const EN = {
   /** A model its provider no longer offers, kept until another is picked. */
   "review.modelGone": "{model} (not offered)",
   "review.effort": "Effort",
-  "review.effortDefault": "Provider's default",
   "review.noEffort": "This model takes no effort.",
   "review.choicesLoading": "Loading the choices…",
   "review.choicesFailed": "The choices could not be listed: {message}",

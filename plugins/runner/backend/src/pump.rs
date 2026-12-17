@@ -391,9 +391,7 @@ impl Pump {
         }
         let size = self.logs.size(id);
         if let Some(r) = runs.iter_mut().find(|r| r["id"] == id) {
-            for key in ["state", "endedAt", "exitCode"] {
-                r[key] = record[key].clone();
-            }
+            history::end_with(r, record);
             if r["endedAt"].is_null() {
                 r["endedAt"] = json!(now_ms());
             }

@@ -34,6 +34,7 @@ mod create_workspace;
 mod delete_workspace_tool;
 mod end;
 mod end_card;
+mod end_runs;
 mod feedback;
 mod file_attachments;
 mod find_place;

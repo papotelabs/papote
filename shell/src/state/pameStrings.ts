@@ -21,9 +21,14 @@ const EN = {
   "approval.never.chip": "never asks",
   "approval.own.line": "A level of your own: its rows are in Settings › Agents & models › Approval levels.",
   // The chip's tooltip and accessible name
-  "chip.title": "{agent} · {provider} {model} · {effort}",
-  "chip.defaultEffort": "the provider's default effort",
+  "chip.title": "{agent} · {provider} {model}",
+  "chip.titleEffort": "{agent} · {provider} {model} · {effort}",
   "chip.noEffort": "no effort",
+  // An effort picker's empty option, naming the level it then runs at
+  "effort.notSet": "Not set ({effort})",
+  "effort.notSetUnknown": "Not set",
+  // A model left to the provider (Claude Code's plan model) before any run named it
+  "model.plan": "{provider}'s plan model",
 } as const;
 
 export type PameKey = keyof typeof EN;

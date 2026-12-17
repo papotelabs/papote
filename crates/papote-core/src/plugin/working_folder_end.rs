@@ -25,9 +25,9 @@ pub const END_TIMEOUT: Duration = Duration::from_secs(120);
 /// Longest `summary` of a plan, in characters; longer is cut.
 const MAX_SUMMARY: usize = 4_000;
 /// Most warnings of a plan or of an end.
-const MAX_WARNINGS: usize = 5;
+pub(super) const MAX_WARNINGS: usize = 5;
 /// Longest warning, in characters; longer is cut.
-const MAX_WARNING: usize = 300;
+pub(super) const MAX_WARNING: usize = 300;
 /// Most blockers of a plan.
 const MAX_BLOCKERS: usize = 20;
 /// Most option fields of a plan, and most values the person sends.
