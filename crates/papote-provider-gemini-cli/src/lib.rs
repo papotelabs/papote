@@ -204,6 +204,8 @@ pub fn models() -> Vec<ModelOption> {
             label: label.to_owned(),
             takes_effort: false,
             takes_images: false,
+            // The CLI takes no effort, so it has none to name.
+            default_effort: None,
         })
         .collect()
 }
