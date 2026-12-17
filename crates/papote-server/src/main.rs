@@ -91,15 +91,17 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
         .context("reading the token from stdin")?;
     let token = Token::parse(&line).context("the first line of stdin must be the token")?;
 
-    std::fs::create_dir_all(&args.data_dir).with_context(|| {
-        StartFailure::new(
-            FailureKind::DataFolder,
-            format!(
-                "the data folder {} cannot be created.",
-                args.data_dir.display()
-            ),
-        )
-    })?;
+    tokio::fs::create_dir_all(&args.data_dir)
+        .await
+        .with_context(|| {
+            StartFailure::new(
+                FailureKind::DataFolder,
+                format!(
+                    "the data folder {} cannot be created.",
+                    args.data_dir.display()
+                ),
+            )
+        })?;
     // One server per data folder, held until the process ends (wiki: Hosted server updates):
     // a second one would write the same database, and a failed migration's restore would
     // replace the file under it.
