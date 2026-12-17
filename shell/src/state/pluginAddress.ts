@@ -39,6 +39,16 @@ export function hrefWithWorktree(href: string, worktree: string | null): string 
   else url.searchParams.set("wt", worktree);
   return `${url.pathname}${queryString(url.searchParams)}${url.hash}`;
 }
+
+/**
+ * The address that shows `slug` (null: the main checkout) in the tabs of `workspace`: `here` with
+ * `?wt` set or removed, the rest kept, when `here` holds that workspace's panel (`framed`);
+ * otherwise the workspace's address (its default tab, with `conversation` open) with `?wt`.
+ */
+export function worktreeTarget(here: string, framed: string | null, workspace: string, conversation: string, slug: string | null): string {
+  return hrefWithWorktree(framed === workspace ? here : workspaceHref(workspace, conversation), slug);
+}
+
 /** At most this many plugin parameters; the rest are dropped. */
 export const MAX_QUERY_KEYS = 20;
 /** A longer value (in characters) drops its parameter. */

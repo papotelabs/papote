@@ -1,10 +1,7 @@
-//! Tests of the permission items' sizes and approval levels: the Risk sizes table, a declared
-//! size and the rows that override it, the rules, the locked rows and the presets.
+//! Tests of the permission items' sizes (Risk sizes, declared, overridden) and approval levels.
 
 use super::tests::{UNIX, it};
 use super::*;
-
-// ---- sizes ----
 
 fn size(sizes: &RiskSizes, text: &str) -> Size {
     sizes.size_of(&it(text))
@@ -13,7 +10,10 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 13);
+    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 14);
+    assert_eq!(size(&s, "tool:papote.list_conversations"), Size::Small);
+    assert_eq!(size(&s, "tool.add:papote.list_conversations"), Size::Small);
+    assert_eq!(size(&s, "tool:papote.tag"), Size::Small);
     for p in [
         "bash",
         "sh",
@@ -168,15 +168,15 @@ fn a_row_of_the_table_overrides_the_size_a_manifest_declares() {
     let push = Act::parse_for("tool:git.push", UNIX).unwrap();
     let ps = Act::parse_for("tool:docker.ps", UNIX).unwrap();
     assert_eq!(
-        important.decide_declared(&push, &s, Size::Small).state,
+        important.decide_declared(&push, &[], &s, Size::Small).state,
         State::Ask
     );
     assert_eq!(
-        important.decide_declared(&ps, &s, Size::Small).state,
+        important.decide_declared(&ps, &[], &s, Size::Small).state,
         State::Allow
     );
     assert_eq!(
-        important.decide_declared(&ps, &s, Size::Large).state,
+        important.decide_declared(&ps, &[], &s, Size::Large).state,
         State::Ask
     );
 }
@@ -187,7 +187,7 @@ fn verdict(level: &ApprovalLevel, text: &str) -> Verdict {
     let mut sizes = RiskSizes::shipped();
     sizes.set(Item::parse("tool:git.push").unwrap(), Size::Large);
     sizes.set(Item::parse("tool:git.commit").unwrap(), Size::Medium);
-    level.decide(&Act::parse(text).unwrap(), &sizes)
+    level.decide(&Act::parse(text).unwrap(), &[], &sizes)
 }
 
 fn state(level: &ApprovalLevel, text: &str) -> State {
@@ -338,7 +338,7 @@ fn never_used_finds_rules_a_rule_above_covers() {
         State::Allow,
     );
     let found: Vec<(usize, Matched)> = l
-        .never_used(&sizes)
+        .never_used(&[], &sizes)
         .into_iter()
         .map(|n| (n.rule, n.covered_by))
         .collect();
@@ -366,7 +366,7 @@ fn a_rule_on_a_value_below_a_sized_rule_is_reached_by_its_own_size() {
         ],
         State::Deny,
     );
-    assert!(l.never_used(&sizes).is_empty());
+    assert!(l.never_used(&[], &sizes).is_empty());
     // bash is large: the rule above answers first.
     let l = level(
         vec![
@@ -375,7 +375,7 @@ fn a_rule_on_a_value_below_a_sized_rule_is_reached_by_its_own_size() {
         ],
         State::Deny,
     );
-    assert_eq!(l.never_used(&sizes).len(), 1);
+    assert_eq!(l.never_used(&[], &sizes).len(), 1);
 }
 
 #[test]
@@ -397,7 +397,8 @@ fn the_four_presets_are_the_pages_table() {
             "settings.change:*",
             "plugin.add:*",
             "tool.add:*",
-            "plugin.grant:*"
+            "plugin.grant:*",
+            "network:*"
         ]
     );
     assert_eq!(shells.rules[0].size, SizeCondition::Large);
@@ -425,7 +426,8 @@ fn the_four_presets_are_the_pages_table() {
             "plugin.add:*",
             "tool.add:*",
             "plugin.grant:*",
-            "page:*"
+            "page:*",
+            "network:*"
         ]
     );
     assert_eq!(ask(&important, "program:bash"), State::Allow);
@@ -444,7 +446,9 @@ fn the_four_presets_are_the_pages_table() {
     assert_eq!(Preset::default(), Preset::OnlyMostImportant);
 
     let never = ApprovalLevel::preset(Preset::NeverAsk);
-    assert!(never.rules.is_empty());
+    let items: Vec<String> = never.rules.iter().map(|r| r.item.to_string()).collect();
+    assert_eq!(items, ["network:*"]);
+    assert_eq!(ask(&never, "network:https://crates.io"), State::Ask);
     assert_eq!(ask(&never, "tool:git.push"), State::Allow);
     assert_eq!(
         ask(&never, "plugin.grant:docker:network:https://ghcr.io"),
@@ -459,7 +463,7 @@ fn the_four_presets_are_the_pages_table() {
         assert_eq!(level.id, p.id());
         assert_eq!(Preset::from_id(p.id()), Some(p));
         assert!(
-            level.never_used(&RiskSizes::shipped()).is_empty(),
+            level.never_used(&[], &RiskSizes::shipped()).is_empty(),
             "{}",
             p.name()
         );

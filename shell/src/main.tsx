@@ -22,8 +22,8 @@ import { newsReady, openUpdateAll, pluginNews, securityText, withdrawnText } fro
 import { startPluginUpdates } from "./state/pluginUpdates";
 import { App } from "./ui/App";
 import { BootPanel } from "./ui/boot/BootPanel";
-import { setNativeMenus, startContextMenus } from "./ui/lib/contextMenuListener";
-import { createNativeMenus } from "./ui/lib/nativeMenu";
+import { setSpelling, startContextMenus } from "./ui/lib/contextMenuListener";
+import { createSpelling } from "./ui/lib/spelling";
 import { isTauri } from "./state/external";
 import { tauriBridge } from "./state/tauriBridge";
 // base.css, theme.css and boot.css are linked by index.html, for the boot screen's first paint.
@@ -39,13 +39,10 @@ const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root");
 // The WebView's own right-click menu never shows, from the boot screen on (ui/lib/contextMenu.ts).
 startContextMenus();
-// In the desktop app, the WebView's spelling suggestions join the menu of a field (ui/lib/nativeMenu.ts).
-async function installNativeMenus(): Promise<void> {
-  const nativeMenus = createNativeMenus({ bridge: tauriBridge });
-  await nativeMenus.start();
-  setNativeMenus(nativeMenus);
+// In the desktop app, the spelling suggestions of a field's word join its menu (ui/lib/spelling.ts).
+if (isTauri()) {
+  setSpelling(createSpelling({ invoke: async (command, args) => (await tauriBridge()).invoke(command, args) }));
 }
-if (isTauri()) void installNativeMenus();
 // The saved theme (theme-boot.js drew it already), and the OS's for System, live.
 startTheme();
 // Whether panels animate as they collapse and open (Settings › Appearance).

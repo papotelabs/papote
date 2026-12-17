@@ -14,7 +14,9 @@ use papote_core::history::STOPPED;
 use papote_core::ids::ConversationId;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
+use papote_core::plugin::handler_limit::with_limit;
 use papote_core::plugin::handler_progress::ProgressSink;
+use papote_core::plugin::manifest::BackendKind;
 use papote_core::plugin::mcp::{ToolOutcome, tool_outcome};
 use papote_core::plugin::names::{PluginId, check_handler, tool_wire_name};
 use papote_core::plugin::view_ref::ViewRef;
@@ -22,10 +24,17 @@ use papote_core::plugin::{ConversationRef, PluginError};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 /// Key of the conversation's working folder in a `tools/call`'s `_meta` (wiki: Agent protocol,
 /// Context on every tool call).
 pub const WORKING_FOLDER_META: &str = "papote/workingFolder";
+
+/// Key of the workspace's folder, absolute, in a `tools/call`'s `_meta`, left out when the
+/// workspace has none (wiki: Agent protocol, Context on every tool call). Set by the host from
+/// the folder it knows, so a plugin can tell whether [`WORKING_FOLDER_META`] is inside the
+/// workspace (a worktree under it) and make it relative, without keeping what `initialize` said.
+pub const WORKSPACE_FOLDER_META: &str = "papote/workspaceFolder";
 
 /// Key of the calling conversation (`{ id, title }`) in a `tools/call`'s `_meta`.
 pub const CONVERSATION_META: &str = "papote/conversation";
@@ -43,12 +52,13 @@ const HOST_META_PREFIX: &str = "papote/";
 const TITLE_MAX_CHARS: usize = 200;
 
 /// The params of MCP `tools/call`: the bare tool name and its arguments, and `_meta` with the
-/// workspace (`workspace`: its slug and name; [`crate::workspace_meta`]), and the working folder
-/// and the calling conversation when there are any.
+/// workspace (`workspace`: its slug and name; [`crate::workspace_meta`]), and the working folder,
+/// the workspace's folder (`workspace_folder`) and the calling conversation when there are any.
 fn tool_params(
     tool: &str,
     input: &Value,
     folder: Option<&Path>,
+    workspace_folder: Option<&Path>,
     conversation: Option<ConversationRef<'_>>,
     workspace: Option<(&WorkspaceSlug, &str)>,
 ) -> Value {
@@ -61,6 +71,12 @@ fn tool_params(
         meta.insert(
             WORKING_FOLDER_META.into(),
             folder.display().to_string().into(),
+        );
+    }
+    if let Some(root) = workspace_folder {
+        meta.insert(
+            WORKSPACE_FOLDER_META.into(),
+            root.display().to_string().into(),
         );
     }
     if let Some(conv) = conversation {
@@ -78,8 +94,10 @@ fn tool_params(
 
 /// A handler call's params: `args` (an object) with every `papote/…` key of its `_meta` taken
 /// out, since a view writes its `args` and none of them is the host's word, then
-/// [`ACTS_FOR_PERSON_META`] set when `caller` is the person. An emptied `_meta` is dropped.
-fn handler_params(mut args: Value, caller: Option<&Caller>) -> Value {
+/// [`ACTS_FOR_PERSON_META`] set when `caller` is the person, and the call's `limit` when it
+/// has one ([`papote_core::plugin::handler_limit`]: a runner's, which takes it out before its
+/// component reads the params). An emptied `_meta` is dropped.
+fn handler_params(mut args: Value, caller: Option<&Caller>, limit: Option<Duration>) -> Value {
     if let Some(meta) = args.get_mut("_meta").and_then(Value::as_object_mut) {
         meta.retain(|key, _| !key.starts_with(HOST_META_PREFIX));
         if meta.is_empty()
@@ -100,7 +118,10 @@ fn handler_params(mut args: Value, caller: Option<&Caller>) -> Value {
             None => *meta = json!({ ACTS_FOR_PERSON_META: true }),
         }
     }
-    args
+    match limit {
+        Some(limit) => with_limit(args, limit),
+        None => args,
+    }
 }
 
 /// A `plugin.call` from a view, naming the view the shell says made it (`None`: it named none),
@@ -111,7 +132,8 @@ pub(crate) struct ViewCall<'a>(pub Option<&'a ViewRef>, pub Option<ProgressSink>
 impl Host {
     /// MCP `tools/call` of the bare `tool` of `plugin`, for `caller`. `folder` is the
     /// conversation's working folder; `None` (a call no conversation made): the workspace's
-    /// folder, when it has one. It is set as `params._meta["papote/workingFolder"]`.
+    /// folder, when it has one. It is set as `params._meta["papote/workingFolder"]`, and the
+    /// workspace's folder, when it has one, as `params._meta["papote/workspaceFolder"]`.
     pub(crate) async fn tool_call(
         &self,
         conversation: Option<ConversationRef<'_>>,
@@ -138,13 +160,21 @@ impl Host {
         // The caller keeps the folder the conversation gave, not the workspace fallback below.
         let caller =
             conversation.map(|conv| Caller::Tool(conv.id.clone(), folder.map(Path::to_path_buf)));
+        let root = lock(&self.inner.folders).get(ws).cloned();
         let folder = match folder {
             Some(folder) => Some(folder.to_path_buf()),
-            None => lock(&self.inner.folders).get(ws).cloned(),
+            None => root.clone(),
         };
         let name = self.inner.workspace_name(ws).await;
         let workspace = Some((ws, name.as_str()));
-        let params = tool_params(tool, input, folder.as_deref(), conversation, workspace);
+        let params = tool_params(
+            tool,
+            input,
+            folder.as_deref(),
+            root.as_deref(),
+            conversation,
+            workspace,
+        );
         let locked_before = slot.locked_reads.load(Ordering::SeqCst);
         let timeout = self.inner.timeouts.tool;
         // Dropped by the engine only when the person stops the turn.
@@ -197,7 +227,7 @@ impl Host {
         plugin: &str,
         handler: &str,
         args: Value,
-        timeout: std::time::Duration,
+        timeout: Duration,
     ) -> Result<Value, PluginError> {
         check_handler(handler).map_err(PluginError::Invalid)?;
         let args = match args {
@@ -214,7 +244,10 @@ impl Host {
             }
             None => (None, None),
         };
-        let args = handler_params(args, caller.as_ref());
+        // A runner bounds the call by its own handler limit unless told the one waited under
+        // here; a native backend has no such bound, and its params stay as they were.
+        let wasm = slot.manifest.backend.as_ref().map(|b| b.kind()) == Some(BackendKind::Wasm);
+        let args = handler_params(args, caller.as_ref(), wasm.then_some(timeout));
         let _in_use = InUse::of(&slot);
         let client = self.inner.ensure_running(&slot).await?;
         // Only a view's call that asked for progress carries a token: a plugin that reads its
@@ -244,24 +277,46 @@ mod tests {
     #[test]
     fn a_tool_call_carries_the_working_folder_in_meta() {
         let folder = PathBuf::from("ws").join(".papote").join("work");
-        let params = tool_params("roll", &json!({ "n": 2 }), Some(&folder), None, None);
+        let params = tool_params("roll", &json!({ "n": 2 }), Some(&folder), None, None, None);
         assert_eq!(params["name"], "roll");
         assert_eq!(params["arguments"], json!({ "n": 2 }));
+        // A workspace without a folder: no `papote/workspaceFolder`.
         assert_eq!(
             params["_meta"],
             json!({ "papote/workingFolder": folder.display().to_string() })
         );
         // Without a folder, a conversation or a workspace, no `_meta` at all.
         assert_eq!(
-            tool_params("roll", &json!({}), None, None, None),
+            tool_params("roll", &json!({}), None, None, None, None),
             json!({ "name": "roll", "arguments": {} })
+        );
+    }
+
+    #[test]
+    fn a_tool_call_carries_the_workspace_folder_beside_the_working_folder() {
+        let root = PathBuf::from("ws");
+        let folder = root.join(".papote").join("work").join("a");
+        let params = tool_params("roll", &json!({}), Some(&folder), Some(&root), None, None);
+        assert_eq!(
+            params["_meta"],
+            json!({
+                "papote/workingFolder": folder.display().to_string(),
+                "papote/workspaceFolder": root.display().to_string(),
+            })
         );
     }
 
     #[test]
     fn a_tool_call_carries_its_workspace_in_meta() {
         let ws = WorkspaceSlug::parse("dev").unwrap_or_else(|e| panic!("{e}"));
-        let params = tool_params("roll", &json!({}), None, None, Some((&ws, "Dev work")));
+        let params = tool_params(
+            "roll",
+            &json!({}),
+            None,
+            None,
+            None,
+            Some((&ws, "Dev work")),
+        );
         assert_eq!(
             params["_meta"],
             json!({ "papote/workspace": { "slug": "dev", "name": "Dev work" } })
@@ -275,26 +330,48 @@ mod tests {
         // A view that does not act for the person: the forged keys are gone, its own stay.
         let view = Caller::View(None);
         assert_eq!(
-            handler_params(forged.clone(), Some(&view)),
+            handler_params(forged.clone(), Some(&view), None),
             json!({ "script": "dev", "_meta": { "trace": 7 } })
         );
         // The core's own call: none either.
         assert_eq!(
-            handler_params(json!({ "_meta": { "papote/actsForPerson": true } }), None),
+            handler_params(
+                json!({ "_meta": { "papote/actsForPerson": true } }),
+                None,
+                None
+            ),
             json!({})
         );
         // The person's view: set by the host.
         assert_eq!(
-            handler_params(json!({ "script": "dev" }), Some(&Caller::Person)),
+            handler_params(json!({ "script": "dev" }), Some(&Caller::Person), None),
             json!({ "script": "dev", "_meta": { "papote/actsForPerson": true } })
         );
         assert_eq!(
-            handler_params(json!({ "_meta": "x" }), Some(&Caller::Person)),
+            handler_params(json!({ "_meta": "x" }), Some(&Caller::Person), None),
             json!({ "_meta": { "papote/actsForPerson": true } })
         );
         assert_eq!(
-            handler_params(forged, Some(&Caller::Person))["_meta"],
+            handler_params(forged, Some(&Caller::Person), None)["_meta"],
             json!({ "papote/actsForPerson": true, "trace": 7 })
+        );
+    }
+
+    #[test]
+    fn a_runners_handler_call_carries_the_limit_the_host_waits_under() {
+        let long = Duration::from_secs(120);
+        // The core's own call (a worktree's end): its limit, beside the args.
+        assert_eq!(
+            handler_params(json!({ "branch": "b" }), None, Some(long)),
+            json!({ "branch": "b", "_meta": { "papote/limitMs": 120_000 } })
+        );
+        // A view cannot set it: its own is dropped, the host's written.
+        let forged = json!({ "_meta": { "papote/limitMs": 600_000 } });
+        let view = Caller::View(None);
+        assert_eq!(handler_params(forged.clone(), Some(&view), None), json!({}));
+        assert_eq!(
+            handler_params(forged, Some(&view), Some(Duration::from_secs(15))),
+            json!({ "_meta": { "papote/limitMs": 15_000 } })
         );
     }
 
@@ -308,7 +385,7 @@ mod tests {
             (&long, "é".repeat(200)),
         ] {
             let conv = ConversationRef { id: &id, title };
-            let params = tool_params("roll", &json!({}), None, Some(conv), None);
+            let params = tool_params("roll", &json!({}), None, None, Some(conv), None);
             assert_eq!(
                 params["_meta"]["papote/conversation"],
                 json!({ "id": id.as_str(), "title": want })

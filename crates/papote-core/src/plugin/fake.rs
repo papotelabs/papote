@@ -12,6 +12,7 @@ use super::mcp::ToolOutcome;
 use super::names::PluginId;
 use super::unusable::HostPlace;
 use super::view::{PluginsSnapshot, StatusValue};
+use super::working_folder_runs::FolderRunsStopped;
 use super::{Asset, ConversationRef, PluginError, PluginHost};
 
 type R<T> = Result<T, PluginError>;
@@ -68,12 +69,26 @@ pub struct FakePlugins {
     agent_files: Mutex<BTreeMap<String, Vec<crate::agent_file::AgentText>>>,
     source_folders: Mutex<BTreeMap<String, PathBuf>>,
     secrets_changed: Mutex<Vec<(PluginId, String, bool)>>,
+    folder_runs: Mutex<FolderRunsStopped>,
+    runs_stopped_under: Mutex<Vec<(WorkspaceSlug, String, std::time::Duration)>>,
+    on_stop_runs: Mutex<Option<StopRunsHook>>,
     pub(crate) settings: super::fake_settings::FakeSettings,
     pub(crate) callers: super::fake_callers::FakeCallers,
 }
 
 #[path = "fake_script.rs"]
 mod script;
+
+/// What the fake runs inside [`PluginHost::stop_runs_under`], before it answers: a test reads
+/// the engine's state at that moment (whether the filler was called, the card answered).
+#[derive(Clone)]
+pub struct StopRunsHook(pub std::sync::Arc<dyn Fn() + Send + Sync>);
+
+impl std::fmt::Debug for StopRunsHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("StopRunsHook")
+    }
+}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -272,6 +287,22 @@ impl PluginHost for FakePlugins {
     async fn shutdown(&self) {
         self.shutdowns
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Recorded ([`FakePlugins::runs_stopped_under`]); runs the hook set, then answers what
+    /// [`FakePlugins::set_folder_runs`] set (no run by default).
+    async fn stop_runs_under(
+        &self,
+        workspace: &WorkspaceSlug,
+        folder: &str,
+        within: std::time::Duration,
+    ) -> FolderRunsStopped {
+        lock(&self.runs_stopped_under).push((workspace.clone(), folder.to_owned(), within));
+        let hook = lock(&self.on_stop_runs).clone();
+        if let Some(StopRunsHook(hook)) = hook {
+            hook();
+        }
+        lock(&self.folder_runs).clone()
     }
 
     fn found(&self) -> Found {

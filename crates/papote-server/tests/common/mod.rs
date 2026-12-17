@@ -156,6 +156,18 @@ pub fn experimental_on() -> Arc<papote_server::experimental::Experimental> {
     ))
 }
 
+/// Every experimental flag off, `updates` too (on by default): for the tests of what stays
+/// shut while the features are off, since `updates` alone reads the sources for plugin
+/// updates.
+#[allow(dead_code)] // each test binary uses its own part of `common`
+pub fn experimental_off() -> Arc<papote_server::experimental::Experimental> {
+    let off = papote_core::experimental::ExperimentalFlags {
+        updates: false,
+        ..papote_core::experimental::ExperimentalFlags::default()
+    };
+    Arc::new(papote_server::experimental::Experimental::in_memory(off))
+}
+
 /// A server over `stores` (the installed plugins among them) with `plugins` found and nothing
 /// added.
 pub async fn start_stores_bare(stores: papote_server::Stores, plugins: Catalog) -> Server {
@@ -440,6 +452,29 @@ impl Client {
             if stop {
                 return seen;
             }
+        }
+    }
+
+    /// Waits until no action holds conversation `conv`, with nothing queued in it. A turn's
+    /// end (`your-turn`) is published under a hold, the loop's or a stop's: until it is let
+    /// go a send is busy or queued in that turn, and an action that holds it (reject,
+    /// setWorkPlace…) is busy. `conversation.sendQueued` answers busy (`-32003`) while an action holds it and,
+    /// nothing being queued, refuses at once otherwise.
+    pub async fn wait_until_let_go(&mut self, conv: &str) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let probe = self
+                .call("conversation.sendQueued", json!({ "conversation": conv }))
+                .await;
+            if probe["error"]["code"] != -32003 {
+                assert!(probe.get("error").is_some(), "nothing was queued: {probe}");
+                return;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "conversation {conv} was never let go"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     }
 }

@@ -37,6 +37,14 @@ pub(super) fn gate_answer(card: &Card) -> Option<Result<(), String>> {
     }
     Some(match o.decision {
         ConfirmDecision::Confirmed | ConfirmDecision::AlwaysAllowed => Ok(()),
+        ConfirmDecision::Declined if o.pick.as_deref() == Some(super::command::PICK_NEVER) => {
+            let item = data.target.as_deref().unwrap_or("it");
+            Err(format!(
+                "The person said Never to {item}: it is on this workspace's Always deny list \
+                 now, refused with no card. Only the person can change it, in {}.",
+                super::command::LEVELS_PLACE
+            ))
+        }
         ConfirmDecision::Declined => {
             let reason = o.reason.as_deref().unwrap_or("no reason given");
             let reason = reason.trim_end_matches('.');

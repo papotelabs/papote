@@ -7,7 +7,7 @@
 // run's end (backend/src/stored.rs). A place in it is a byte offset the backend gives.
 
 import { fileLink, toneOfState, type LogLine, type LogLinkEvent, type LogStream, type Tone } from "@papote/plugin/view";
-import { asRun, type Run, type RunState } from "./model.ts";
+import { asRun, asStoppedBy, type Run, type RunState, type StoppedBy } from "./model.ts";
 
 /** The view event carrying a run's new records (`backend/src/pump.rs`'s `FEED`). */
 export const FEED = "run.log";
@@ -32,6 +32,8 @@ export interface RunEnd {
   endedAt: number | null;
   /** The run was lost when Papote restarted. */
   onRestart: boolean;
+  /** Papote stopped it itself (`worktree-end`: its folder's conversation ended). */
+  stoppedBy: StoppedBy | null;
 }
 
 /** One record of a stored log. */
@@ -99,7 +101,7 @@ export function asRecord(v: unknown): LogRecord | null {
   const end = obj(o.end);
   if (end) {
     const state = typeof end.state === "string" && END_STATES.has(end.state) ? (end.state as RunState) : "stopped";
-    return { kind: "end", end: { state, exitCode: num(end.exitCode), endedAt: num(end.endedAt), onRestart: end.endedOnRestart === true } };
+    return { kind: "end", end: { state, exitCode: num(end.exitCode), endedAt: num(end.endedAt), onRestart: end.endedOnRestart === true, stoppedBy: asStoppedBy(end.stoppedBy) } };
   }
   return null;
 }

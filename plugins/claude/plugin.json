@@ -14,14 +14,14 @@
       { "tone": "accent", "points": [[16, 8], [12, 5], [12, 11]] }
     ]
   },
-  "version": "0.1.11",
+  "version": "0.1.13",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "The Claude Code section shows the account signed in: its email, and its organization when Claude Code names one. It is shown only in the Claude tab, never in the Dashboard panel, and never logged or sent. No new permission. Rebuilt for Papote 0.1.10.",
+  "releaseNotes": "The Dashboard's Status panel, at two columns, puts **Open the Claude tab** right under the services instead of below the plan quota. No new permission. Rebuilt for Papote 0.1.15.",
   "keywords": [
     "claude",
     "quota",

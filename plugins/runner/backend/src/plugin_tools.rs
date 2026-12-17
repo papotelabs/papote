@@ -19,7 +19,7 @@ use papote_plugin_sdk::{Args, Outbox, ToolCall, ToolResult};
 use serde_json::{Map, Value, json};
 
 /// The `_meta` key a tool call names its conversation by, `{ id, title }`, beside
-/// `papote/workingFolder`; for display only. A call without it is noted with no conversation.
+/// `papote/workingFolder` and `papote/workspaceFolder`; for display only. A call without it is noted with no conversation.
 pub const CONVERSATION_META: &str = "papote/conversation";
 
 impl Runner {
@@ -38,7 +38,7 @@ impl Runner {
         let done = match call.name {
             "list_scripts" => self.list_scripts(),
             "save_script" => self.save_script(call.arguments, call.meta, out),
-            "start" | "restart" => self.start_tool(&args, call.name == "restart", out),
+            "start" | "restart" => self.start_tool(&args, call.name == "restart", call.meta, out),
             "stop" => self.stop_tool(&args),
             "delete_script" => self.delete_script(&args, out),
             "list_runs" => self.list_runs(&args),
@@ -102,6 +102,11 @@ impl Runner {
             script.cwd.as_deref().unwrap_or("the workspace folder"),
             script.name
         );
+        if script.worktree {
+            said.push_str(
+                " It is marked worktree: an agent working in a folder of its own inside the workspace that starts it runs it there, as a run of its own.",
+            );
+        }
         if running {
             said.push_str(" Its live run keeps the line it started with until it is restarted.");
         }
@@ -125,8 +130,9 @@ impl Runner {
         Ok(ToolResult::text(format!("Deleted {name} from {SHOWN}, with its approval record.")))
     }
 
-    /// `start` or `restart`, then the wait when asked.
-    fn start_tool(&mut self, args: &Args<'_>, restart: bool, out: &mut Outbox) -> Result<ToolResult, String> {
+    /// `start` or `restart`, then the wait when asked. A `worktree` script runs in the working
+    /// folder the call's `meta` names when it is inside the workspace ([`Runner::placed`]).
+    fn start_tool(&mut self, args: &Args<'_>, restart: bool, meta: &Value, out: &mut Outbox) -> Result<ToolResult, String> {
         let name = args.string("name")?;
         let timeout = args.opt_int("timeoutS", 1..=WAIT_MAX_S)?;
         let until = args.opt_string("until")?.map(Pattern::parse).transpose()?;
@@ -138,7 +144,7 @@ impl Runner {
                 script.name, script.name
             ));
         }
-        let run = self.start(name, restart).map_err(|e| e.message)?;
+        let run = self.start(name, restart, Some(meta)).map_err(|e| e.message)?;
         self.pump.track(self.core.as_mut(), &run, out);
         let mut answer = json!({ "run": brief(&run) });
         if wait {
@@ -198,11 +204,13 @@ impl Runner {
     }
 }
 
-/// A run as an agent reads it: `{ id, script, state, pid?, startedAt, endedAt?, exitCode?,
-/// owner }`, `owner` `person` or `{ agent: title }`.
+/// A run as an agent reads it: `{ id, script, worktree?, state, pid?, startedAt, endedAt?,
+/// exitCode?, stoppedBy?, owner }`, `owner` `person` or `{ agent: title }`, `worktree` the agent's
+/// folder a worktree run ran in, relative to the workspace, `stoppedBy` set when Papote stopped
+/// the run itself (`worktree-end`: its folder's conversation ended).
 pub fn brief(run: &Value) -> Value {
     let mut b = Map::new();
-    for key in ["id", "script", "state", "pid", "startedAt", "endedAt", "exitCode"] {
+    for key in ["id", "script", "worktree", "state", "pid", "startedAt", "endedAt", "exitCode", "stoppedBy"] {
         if !run[key].is_null() {
             b.insert(key.into(), run[key].clone());
         }
@@ -219,9 +227,16 @@ pub fn brief(run: &Value) -> Value {
     Value::Object(b)
 }
 
-/// A script of the tab's list as an agent reads it.
+/// A script of the tab's list as an agent reads it: `worktree: true` when an agent's start runs it
+/// in its own folder, and `worktreeRuns`, its live runs in agents' folders, when it has any.
 fn for_agent(s: &Value) -> Value {
     let mut v = json!({ "name": s["name"], "approval": s["approval"], "run": s["run"].as_object().map(|_| brief(&s["run"])) });
+    if let Some(runs) = s["worktreeRuns"].as_array().filter(|r| !r.is_empty()) {
+        v["worktreeRuns"] = json!(runs.iter().map(brief).collect::<Vec<_>>());
+    }
+    if s["worktree"] == true {
+        v["worktree"] = json!(true);
+    }
     if s["approval"] == "invalid" {
         v["problem"] = s["problem"].clone();
         return v;

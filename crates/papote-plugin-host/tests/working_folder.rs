@@ -58,6 +58,8 @@ async fn every_tool_call_carries_the_working_folder_in_meta() {
     let own = std::env::temp_dir().join("ws").join("work").join("a");
     let seen = meta_seen(&host, Some(&own)).await;
     assert_eq!(seen["papote/workingFolder"], own.display().to_string());
+    // The host knows no folder of the workspace yet: none is told.
+    assert_eq!(seen.get("papote/workspaceFolder"), None);
 
     // A call no conversation made gets the workspace's folder, as the host knows it.
     let root = std::env::temp_dir().join("ws");
@@ -69,6 +71,12 @@ async fn every_tool_call_carries_the_working_folder_in_meta() {
         .unwrap();
     let seen: Value = serde_json::from_str(&out.content).unwrap();
     assert_eq!(seen["papote/workingFolder"], root.display().to_string());
+    assert_eq!(seen["papote/workspaceFolder"], root.display().to_string());
+
+    // A conversation's own folder, and beside it the workspace's, both set by the host.
+    let seen = meta_seen(&host, Some(&own)).await;
+    assert_eq!(seen["papote/workingFolder"], own.display().to_string());
+    assert_eq!(seen["papote/workspaceFolder"], root.display().to_string());
 }
 
 #[tokio::test]

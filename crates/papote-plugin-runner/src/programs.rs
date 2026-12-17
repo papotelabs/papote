@@ -125,11 +125,15 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
         return Err(refuse(RunError::Failed(why.clone()), why));
     }
     let mut programs = broker.programs();
+    let mut granted_when_asked = false;
     if !programs.iter().any(|p| p.name == name) {
         // Not listed: the run waits while the agent's approval level and the person answer
         // (wiki: Permissions and approval levels › 5, step ③).
         match broker.ask_grant(&format!("program:{name}")).await {
-            GrantAskAnswer::Granted => programs = broker.programs(),
+            GrantAskAnswer::Granted => {
+                programs = broker.programs();
+                granted_when_asked = true;
+            }
             GrantAskAnswer::Refused { message } => {
                 // The answer was given: no card of the sandbox's own follows.
                 let error = refuse(RunError::NotGranted(message.clone()), message);
@@ -139,6 +143,16 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
         }
     }
     let Some(granted) = programs.iter().find(|p| p.name == name) else {
+        if granted_when_asked {
+            // Granted, yet still not listed: an optional (`detect`) program the last detection
+            // did not find, so with no recorded path (papote-core's `sandbox::programs`). It is
+            // missing, not refused: a refusal would raise a card no grant can cure, at every run.
+            return Err(missing(
+                broker,
+                &name,
+                format!("{name} has no usable recorded path: detect the programs again"),
+            ));
+        }
         let why = format!("{name} is not a program the plugin was granted");
         broker.report_not_granted(ActivityInterface::Process, name.clone(), why.clone());
         return Err(RunError::NotGranted(why));
@@ -153,14 +167,7 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
             // were last detected (papote-core's `program_check`).
             None => format!("{name} has no usable recorded path: detect the programs again"),
         };
-        broker.report(
-            ActivityInterface::Process,
-            name.clone(),
-            ActivityOutcome::Failed,
-            0,
-            Some(format!("{PROGRAM_MISSING}{why}")),
-        );
-        return Err(RunError::ProgramMissing(why));
+        return Err(missing(broker, &name, why));
     };
     let cwd = match &request.cwd {
         Some(guest) => match broker
@@ -362,6 +369,19 @@ async fn read_capped<R: AsyncRead + Unpin>(pipe: Option<R>) -> (Vec<u8>, u64) {
         kept.extend_from_slice(&buf[..room]);
         dropped += (n - room) as u64;
     }
+}
+
+/// `program-missing`, reported as a failure the person cures by installing the program and
+/// detecting again (the notice with **Detect again**), never as a refusal.
+fn missing(broker: &Broker, name: &str, why: String) -> RunError {
+    broker.report(
+        ActivityInterface::Process,
+        name,
+        ActivityOutcome::Failed,
+        0,
+        Some(format!("{PROGRAM_MISSING}{why}")),
+    );
+    RunError::ProgramMissing(why)
 }
 
 fn failed(broker: &Broker, name: &str, why: String) -> RunError {

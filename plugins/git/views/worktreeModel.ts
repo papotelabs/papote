@@ -46,7 +46,8 @@ function mainOption(w: Words, list: WorktreesOk): ChoiceOption {
   return option;
 }
 
-function rowOption(w: Words, row: WorktreeRow): ChoiceOption {
+/** A worktree's row: its conversation's title, its branch, and whether it changed. */
+export function worktreeOption(w: Words, row: WorktreeRow): ChoiceOption {
   const value = row.slug === null ? `path:${row.path}` : worktreeValue(row.slug);
   const option: ChoiceOption = { value, label: worktreeName(row), group: WORKTREE_GROUP, icon: WORKTREE_ICON };
   const ahead = row.ahead ? ` ${w.t("br.ahead", { count: row.ahead })}` : "";
@@ -69,8 +70,12 @@ function rowOption(w: Words, row: WorktreeRow): ChoiceOption {
 
 /** The Worktrees section's rows: the main checkout, then each worktree whose words match the filter. */
 export function worktreeOptions(w: Words, list: WorktreesOk, filter: string): ChoiceOption[] {
-  const rows = list.worktrees.filter((r) => matches(filter, [worktreeName(r), r.branch ?? "", r.path].join(" ")));
-  return [mainOption(w, list), ...rows.map((r) => rowOption(w, r))];
+  return [mainOption(w, list), ...matchingWorktrees(list, filter).map((r) => worktreeOption(w, r))];
+}
+
+/** The worktrees whose title, branch or folder match the filter. */
+export function matchingWorktrees(list: WorktreesOk, filter: string): WorktreeRow[] {
+  return list.worktrees.filter((r) => matches(filter, [worktreeName(r), r.branch ?? "", r.path].join(" ")));
 }
 
 /** The section's heading: its note, or how many of how many are listed. */

@@ -246,8 +246,11 @@ pub enum CardAnswer {
         #[serde(default)]
         #[ts(optional)]
         typed: Option<String>,
-        /// On **Confirm** of a plugin's card with `choices`, required: the `id` of the choice
-        /// pressed. An id the card does not list, or a pick on a card without choices, is
+        /// On **Confirm** of a card with `choices`, required: the `id` of the choice pressed: a
+        /// plugin's card, or the gate's card of `papote.run_trimmed`, whose choices are
+        /// `allow-once`, `always-allow` (an allow row at the top of the conversation's level in
+        /// its workspace) and `never` (the item joins the workspace's Always deny list; the call
+        /// is refused). An id the card does not list, or a pick on a card without choices, is
         /// refused (`-32602`). Ignored on **Decline** (the card's **Cancel**).
         #[serde(default)]
         #[ts(optional)]

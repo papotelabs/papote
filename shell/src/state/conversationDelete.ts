@@ -1,4 +1,4 @@
-// Delete… of the conversation menus: no dialog. The conversation leaves the lists at once (its
+// Delete… of the conversation menus, and Reject of a prepared conversation's review: no dialog. The conversation leaves the lists at once (its
 // header patched to `null`), the open one closes, and a toast "Conversation deleted" offers Undo
 // for the backend's `undoMs` (wiki: App shell and workspace, The panel; Conversations and agents,
 // Deleting). Undo calls `conversation.restore`; its failure is said in a toast. Several selected
@@ -7,8 +7,8 @@
 // restored one comes back as it was left; it is forgotten then, or at once when a restore fails.
 
 import { RpcFailure, codes } from "../api/rpc";
-import { draftImages } from "./attach";
-import { deleteConversation, messageOf, restoreConversation } from "./client";
+import { draftFiles, draftImages } from "./attach";
+import { deleteConversation, messageOf, rejectConversation, restoreConversation } from "./client";
 import { dropDraft } from "./drafts";
 import { conversationParam, navigate, withConversation } from "./router";
 import { toasts } from "./toasts";
@@ -36,6 +36,7 @@ function forgetDraft(id: string): void {
   forgetting.delete(id);
   dropDraft(id);
   draftImages.drop(id);
+  draftFiles.drop(id);
 }
 
 /** Forgets the drafts of `ids` once `undoMs` have passed, unless an Undo keeps them first. */
@@ -58,14 +59,28 @@ function keepDrafts(ids: readonly string[]): void {
 
 /** Deletes it; throws the backend's refusal (a running turn) for the menu to show. */
 export async function deleteWithUndo(id: string): Promise<void> {
-  const undoMs = await deleteConversation(id);
+  await removeWithUndo(id, deleteConversation, cvt("delete.done"));
+}
+
+/**
+ * Rejects a conversation an agent prepared (its review's Reject): it leaves as a deleted one does,
+ * with the same Undo; its preparer was told, and an Undo does not take that back. Throws the
+ * backend's refusal (the task was sent meanwhile) for the review to show.
+ */
+export async function rejectWithUndo(id: string, reason: string): Promise<void> {
+  await removeWithUndo(id, (c) => rejectConversation(c, reason), cvt("review.rejected"));
+}
+
+/** `remove` deletes it and answers its undo window: the conversation closes, and a toast offers Undo. */
+async function removeWithUndo(id: string, remove: (id: string) => Promise<number>, text: string): Promise<void> {
+  const undoMs = await remove(id);
   forgetLater([id], undoMs);
   if (conversationParam() === id) navigate(withConversation(null));
   toasts.pushView(
     owner,
     `delete:${id}`,
     FROM,
-    { text: cvt("delete.done"), action: { label: cvt("delete.undo") }, timeoutMs: undoMs },
+    { text, action: { label: cvt("delete.undo") }, timeoutMs: undoMs },
     () => {
       keepDrafts([id]);
       restoreConversation(id).catch((error: unknown) => {

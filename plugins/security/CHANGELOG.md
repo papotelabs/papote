@@ -6,6 +6,19 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.0.14] - 2026-12-17
+
+### Changed
+
+- Rebuilt for Papote 0.1.15.
+
+## [0.0.13] - 2026-12-16
+
+### Changed
+
+- The scanners image downloads its tools over HTTPS only, redirects included, and installs pnpm without running npm install scripts. Its tag changes, so the next Docker scan rebuilds it.
+- Rebuilt for Papote 0.1.14.
+
 ## [0.0.12] - 2026-12-13
 
 ### Changed

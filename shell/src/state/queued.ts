@@ -13,6 +13,7 @@ import type { Message } from "@bindings/Message";
 import { RpcFailure, codes } from "../api/rpc";
 import { compareText } from "./compare";
 import { cvt } from "./conversationStrings";
+import type { RestoredFile } from "./draftFiles";
 import type { RestoredImage } from "./draftImages";
 import { ulidOf } from "./format";
 
@@ -24,6 +25,9 @@ export type MessageSlot = Message | null | undefined;
 
 /** An image block of a message. */
 export type ImageBlock = Extract<Block, { type: "image" }>;
+
+/** A file block of a message (any type but an image). */
+export type FileBlock = Extract<Block, { type: "file" }>;
 
 /** Whether `m` is in the conversation's record: present and not waiting in the queue. */
 export function isRecorded(m: MessageSlot): m is Message {
@@ -82,6 +86,11 @@ export function imagesOf(m: Message): ImageBlock[] {
   return m.blocks.filter((b): b is ImageBlock => b.type === "image");
 }
 
+/** A message's files that are not images, in order. */
+export function filesOf(m: Message): FileBlock[] {
+  return m.blocks.filter((b): b is FileBlock => b.type === "file");
+}
+
 /**
  * The composer's text once a cancelled message comes back into it: the message's text before
  * what the person has typed since, so nothing is lost.
@@ -99,6 +108,8 @@ export interface TakeBackPorts {
   setDraft(conversation: string, text: string): void;
   /** Puts the images back into the draft; answers the keys of those kept, in order. */
   restoreImages(conversation: string, images: readonly RestoredImage[]): string[];
+  /** Puts the files back into the draft, ready, in order. */
+  restoreFiles(conversation: string, files: readonly RestoredFile[]): void;
   /** An image's `data:` URL, or null when it cannot be read now. */
   imageSrc(conversation: string, attachment: string): Promise<string | null>;
   showImage(conversation: string, key: string, src: string): void;
@@ -106,7 +117,7 @@ export interface TakeBackPorts {
 
 /**
  * Cancels queued message `m` and brings it back into the composer: its text before what was typed
- * since, its images as ready thumbnails (drawn once their bytes are read). Rejects with the
+ * since, its images as ready thumbnails (drawn once their bytes are read), its files as ready chips. Rejects with the
  * request's failure, the composer untouched, when it can no longer be taken back.
  */
 export async function takeBack(m: Message, ports: TakeBackPorts): Promise<void> {
@@ -118,6 +129,7 @@ export async function takeBack(m: Message, ports: TakeBackPorts): Promise<void> 
     conversation,
     images.map((b) => ({ attachment: b.attachment, mime: b.mime, width: b.width, height: b.height, src: null })),
   );
+  ports.restoreFiles(conversation, filesOf(m).map((b) => ({ attachment: b.attachment, name: b.name, path: b.path, size: b.size })));
   await Promise.all(keys.map(async (key, i) => {
     const image = images[i];
     if (image === undefined) return;

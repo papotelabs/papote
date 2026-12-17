@@ -1,7 +1,8 @@
 // Settings › General's Papote card: the version and channel, then the update's state with its
 // buttons (wiki: Updates and distribution › Where it shows; mockup settings-general). The states
 // are the app's: available (download it), downloading, ready (install it); the mockup draws only
-// "ready", "up to date" and "downloading".
+// "ready", "up to date" and "downloading". Check now (CheckNowButton.tsx) may check the plugins
+// too, then offer what it found in Update all's confirmation, drawn here as on the Marketplace.
 
 import type { UpdateStatus } from "@bindings/UpdateStatus";
 import { Match, Show, Switch, createMemo, createSignal, type Accessor } from "solid-js";
@@ -14,6 +15,9 @@ import { Logo } from "../brand/Logo";
 import { MarkdownView, hasMarkdown } from "./MarkdownView";
 import { createNow } from "./now";
 import { UpdatePreflight } from "./UpdatePreflight";
+import { CheckNowButton } from "./CheckNowButton";
+import { UpdateAllDialog } from "./UpdateAllDialog";
+import { updateBatch } from "../../state/updateRun";
 import { Button, Glyph } from "../lib";
 import { copyShownCode } from "../lib/MarkdownTree";
 import { gs } from "./generalStrings";
@@ -66,6 +70,10 @@ export function PapoteCard() {
         <Glyph name="lock" />
         <span>{gs("card.signed")}</span>
       </div>
+      {/* Check now over Papote and the plugins offers what it found here, in Update all's confirmation. */}
+      <Show when={updateBatch.phase === "confirm" || updateBatch.phase === "installing"}>
+        <UpdateAllDialog />
+      </Show>
     </section>
   );
 }
@@ -153,14 +161,6 @@ function liveWords(view: UpdateView): string {
     default:
       return gs(`update.live.${view.kind}`);
   }
-}
-
-function CheckNowButton() {
-  return (
-    <Button data-action="update-check" disabled={busy()} onPress={() => void updates.check()}>
-      {updates.state.command === "check" ? gs("card.checkingShort") : gs("card.checkNow")}
-    </Button>
-  );
 }
 
 function AvailableState(props: { view: ViewOf<"available"> }) {

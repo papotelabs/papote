@@ -12,6 +12,7 @@ import type { ConversationSendResult } from "@bindings/ConversationSendResult";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
 import type { SettingsPatch } from "@bindings/SettingsPatch";
+import type { WorkPlace } from "@bindings/WorkPlace";
 import type { Workspace } from "@bindings/Workspace";
 import type { WorkspaceDeleteParams } from "@bindings/WorkspaceDeleteParams";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
@@ -156,26 +157,27 @@ export async function startConversation(
   workspace: string | null,
   text: string,
   choice?: ChoicePatch,
-  images?: FirstImages,
+  attached?: FirstAttachments,
   ownWorkingFolder?: boolean,
 ): Promise<string> {
   const id = await createConversation(workspace, choice, ownWorkingFolder);
   try {
-    // The images go up once the conversation exists (`attachment.add` names it); one that fails
-    // stays on its thumbnail in the composer, and the message goes with those that are up.
-    const attachments = images ? await images.upload(id) : [];
+    // The images and files go up once the conversation exists (`attachment.add` and `addFile`
+    // name it); one that fails stays on its thumbnail or chip in the composer, and the message
+    // goes with those that are up.
+    const attachments = attached ? await attached.upload(id) : [];
     // Sent before opening it: its first patches land in the snapshot the view loads.
     await sendMessage(id, text, attachments);
-    images?.sent(id);
+    attached?.sent(id);
   } catch {
     setDraft(id, text);
   }
   return id;
 }
 
-/** The images of a first message, uploaded into the conversation just created. */
-export interface FirstImages {
-  /** Uploads them into `conversation`; answers the ids of those that went up, in order. */
+/** The images and files of a first message, uploaded into the conversation just created. */
+export interface FirstAttachments {
+  /** Uploads them into `conversation`; answers the ids of those that went up, images first, in order. */
   upload: (conversation: string) => Promise<readonly string[]>;
   /** The message went with them. */
   sent: (conversation: string) => void;
@@ -214,6 +216,30 @@ export async function deleteConversation(conversation: string): Promise<number> 
   return result.undoMs;
 }
 
+/**
+ * Rejects a conversation an agent prepared, its task unsent: deleted as `deleteConversation` does
+ * (answers the same undo window) and its preparer told, with `reason` when not blank.
+ */
+export async function rejectConversation(conversation: string, reason: string): Promise<number> {
+  const r = reason.trim();
+  const result = await connection.request("conversation.reject", r === "" ? { conversation } : { conversation, reason: r });
+  return result.undoMs;
+}
+
+/**
+ * Replaces a conversation's tags (`[]` clears; the server normalises them); answers them as kept.
+ * Its patch comes first. Rejects with `-32602` for a refused list, `-32002` while a turn runs.
+ */
+export async function setConversationTags(conversation: string, tags: readonly string[]): Promise<string[]> {
+  const result = await connection.request("conversation.setTags", { conversation, tags: [...tags] });
+  return result.conversation.tags;
+}
+
+/** Where a conversation an agent prepared is to work, before its task is sent; its patch comes first. */
+export async function setWorkPlace(conversation: string, place: WorkPlace): Promise<void> {
+  await connection.request("conversation.setWorkPlace", { conversation, place });
+}
+
 /** Brings a deleted conversation back, within the undo window. */
 export async function restoreConversation(conversation: string): Promise<void> {
   await connection.request("conversation.restore", { conversation });
@@ -225,7 +251,7 @@ export async function exportConversation(conversation: string): Promise<Conversa
 }
 
 /**
- * The message, with the images uploaded for it (`attachment.add`), in their order. On the person's
+ * The message, with the images and files uploaded for it (`attachment.add`, `addFile`), in their order. On the person's
  * turn it starts a turn (`{ turn }`); while a turn runs or waits on a card it is queued in it
  * (`{ queued }`: its id, already patched into the conversation). Rejects as `conversation.send`.
  */

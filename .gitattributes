@@ -14,3 +14,6 @@ shell/src/api/launch.ts text eol=lf
 # Written by cargo test (ts-rs) with LF on every system, and checked by CI to be unchanged after
 # it: LF on every checkout too, a Windows one with core.autocrlf included.
 bindings/** text eol=lf
+
+# Shell scripts run by bash (Git Bash on Windows too), which fails on a CR: LF on every checkout.
+*.sh text eol=lf

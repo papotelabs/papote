@@ -99,7 +99,7 @@ describe("the wire", () => {
 });
 
 describe("the flags' store", () => {
-  it("knows which flags changed, and that plugin updates need both", () => {
+  it("knows which flags changed, and that plugin updates need only Updates", () => {
     expect(changedFlags(OFF, ON)).toEqual(["remoteMarketplace", "updates"]);
     expect(changedFlags(ON, { ...ON, mcpServers: true })).toEqual(["mcpServers"]);
     // Absent and off are the same: an older server's answer changes nothing.
@@ -108,7 +108,8 @@ describe("the flags' store", () => {
     expect(changedFlags(ON, ON)).toEqual([]);
     expect(pluginUpdatesAllowed(ON)).toBe(true);
     expect(pluginUpdatesAllowed({ remoteMarketplace: true, updates: false })).toBe(false);
-    expect(pluginUpdatesAllowed({ remoteMarketplace: false, updates: true })).toBe(false);
+    // Updates alone: plugin updates do not need the remote marketplace.
+    expect(pluginUpdatesAllowed({ remoteMarketplace: false, updates: true })).toBe(true);
   });
 
   it("tells its handlers of a change only, with which flags changed", () => {
@@ -171,8 +172,8 @@ describe("the flags' store", () => {
 });
 
 describe("the gated stores", () => {
-  it("asks only for the sources and the listing while Remote marketplace is off, and keeps the sources on this computer", async () => {
-    takeFlags({ remoteMarketplace: false, updates: true });
+  it("keeps the sources on this computer while Remote marketplace is off, and asks for nothing more with Updates off too", async () => {
+    takeFlags({ remoteMarketplace: false, updates: false });
     fake.handlers.set("plugin.sources", () => Promise.resolve({
       sources: [{ id: "l1", kind: "local-folder" }, { id: "r1", kind: "offline-export" }, { id: "n1", kind: "company-copy" }],
       updates: { policy: "notify" },
@@ -188,7 +189,21 @@ describe("the gated stores", () => {
     expect(pluginUpdates.load.status).toBe("ready");
   });
 
-  it("asks for plugin updates only when Updates is on too", async () => {
+  it("asks for plugin updates and keeps their settings with Updates on, Remote marketplace off", async () => {
+    takeFlags({ remoteMarketplace: false, updates: true });
+    fake.handlers.set("plugin.sources", () => Promise.resolve({
+      sources: [{ id: "l1", kind: "local-folder" }, { id: "n1", kind: "company-copy" }],
+      updates: { policy: "notify" },
+    }));
+    fake.handlers.set("plugin.updates", () => Promise.resolve({ offers: [], withdrawn: [], checkedAt: null }));
+    await Promise.all([loadSources(), loadUpdates()]);
+    expect(fake.calls.map((c) => c.method).sort()).toEqual(["plugin.sources", "plugin.updates"]);
+    // The listing stays behind Remote marketplace: only the sources on this computer are listed.
+    expect(sourcesState.sources.map((s) => s.id)).toEqual(["l1"]);
+    expect(sourcesState.updates).toEqual({ policy: "notify" });
+  });
+
+  it("asks for plugin updates only when Updates is on", async () => {
     takeFlags({ remoteMarketplace: true, updates: false });
     await loadUpdates();
     expect(fake.calls).toEqual([]);

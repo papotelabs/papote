@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-security",
   "private": true,
-  "version": "0.0.12",
+  "version": "0.0.14",
   "description": "Papote's Security plugin: the built-in leak checks, the history, seven opt-in scanners in the background, the allowlists, the agent's eight tools, the investigator and operator agents and the Security tab (wiki: Security plugin); its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

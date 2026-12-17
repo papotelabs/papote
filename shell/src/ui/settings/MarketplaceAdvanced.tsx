@@ -167,7 +167,7 @@ export function MarketplaceAdvanced(props: {
           </div>
         </Show>
       </section>
-      {/* Plugin updates need both flags: they come from sources. */}
+      {/* Plugin updates need only the Updates flag: their sources are checked whatever Remote marketplace says. */}
       <Show when={pluginUpdatesOn()}>
         <PluginUpdatesSection now={now()} />
       </Show>

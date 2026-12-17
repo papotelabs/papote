@@ -66,6 +66,17 @@ fn action_puts_its_choice_first() {
 }
 
 #[test]
+fn a_discard_that_loses_nothing_reads_as_clean_up_on_the_card() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    let discard = |p: &mut Rig| finish(p, &folder, json!({})).unwrap()["_meta"]["papote/card"]["data"]["actions"][2].clone();
+    assert_eq!(discard(&mut p), json!({ "id": "discard", "title": "End and clean up", "icon": "brush", "danger": false }));
+    commit(&folder, "b.txt", "b\n", "Add b");
+    assert_eq!(discard(&mut p)["title"], "End and discard");
+}
+
+#[test]
 fn the_card_leaves_the_end_to_worktree_end_which_ends_it_as_the_menu_does() {
     let lab = lab();
     let ws = lab.ws();

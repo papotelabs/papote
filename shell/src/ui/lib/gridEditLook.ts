@@ -3,11 +3,15 @@
 
 import { cx } from "./native";
 
-/** The move handle: the title's text as a quiet button, a grab cursor. */
+/** The move handle: a grip, then the title's text, as a quiet button with a grab cursor. */
 export const GRID_HANDLE = cx(
-  "ui-grid-handle min-inline-0 max-inline-full cursor-grab truncate rounded-sm border-0 bg-transparent px-[0.3rem] py-[0.1rem]",
+  "ui-grid-handle inline-flex min-inline-0 max-inline-full cursor-grab items-center gap-1 rounded-sm border-0 bg-transparent ps-[0.1rem] pe-[0.3rem] py-[0.1rem]",
   "text-start font-[inherit] text-[inherit] hover:bg-surface-2 active:cursor-grabbing",
 );
+/** The handle's grip: six dots in the muted text colour, darker on hover. */
+export const GRID_HANDLE_GRIP = "shrink-0 text-muted opacity-70 [.ui-grid-handle:hover_&]:opacity-100";
+/** The handle's text, cut with an ellipsis where the handle ends. */
+export const GRID_HANDLE_LABEL = "min-inline-0 truncate";
 /** The handle outside an editable grid: its text alone. */
 export const GRID_HANDLE_TEXT = "ui-grid-handle min-inline-0 truncate";
 /** The handle while its cell is picked up by the keyboard. */

@@ -38,10 +38,12 @@ pub mod merge;
 pub mod network;
 pub mod paths;
 pub mod plugin;
+pub mod pull;
 pub mod pull_request;
 pub mod record;
 pub mod sides;
 pub mod status;
+pub mod sweep;
 pub mod switch;
 pub mod tools;
 pub mod viewed;
@@ -99,6 +101,18 @@ mod component {
 
         fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
             crate::host::put_file(std::path::Path::new(path), bytes)
+        }
+
+        fn remove_tree(&self, path: &str) -> Result<(), crate::sweep::Stuck> {
+            crate::sweep::remove_tree(std::path::Path::new(path))
+        }
+
+        fn links(&self, path: &str) -> Result<Vec<String>, crate::sweep::Stuck> {
+            crate::sweep::links(std::path::Path::new(path))
+        }
+
+        fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
+            crate::sweep::remove_links(std::path::Path::new(path), names)
         }
 
         /// The runner checks the host against the grant and puts the Git token in place of its
