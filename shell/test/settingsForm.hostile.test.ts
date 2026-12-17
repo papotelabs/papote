@@ -18,10 +18,11 @@ const HOSTILE_STEPS = [
   "<img src=x onerror=alert(1)>", "${1}", "__proto__", "constructor",
 ];
 
+// "0" and "0.0" are no longer here: 0 is no cap.
 const HOSTILE_COSTS = [
-  "-1", "-0.01", "+5", "1e3", "5e-1", "0x10", "1_000", "1,50", "1.000,50", "1 000", "５", "Infinity",
+  "-1", "-0", "-0.01", "+5", "1e3", "5e-1", "0x10", "1_000", "1,50", "1.000,50", "1 000", "５", "Infinity",
   "-Infinity", "NaN", "null", "true", "[]", "{}", "..5", "5..", "5.5.5", "$$5", "5$", "€5", "US$5",
-  "0", "0.0", "0.0000004", "\u0000", "5\u0000", "\u202E5", "9".repeat(400), "1" + "0".repeat(309),
+  "0.0000004", "\u0000", "5\u0000", "‮5", "9".repeat(400), "1" + "0".repeat(309),
   "<script>", "__proto__",
 ];
 
@@ -34,11 +35,11 @@ describe("parseSteps: hostile input", () => {
   });
 
   it("only ever answers a whole number the backend's u32 holds", () => {
-    for (const text of [...HOSTILE_STEPS, "1", "007", String(MAX_STEPS_LIMIT)]) {
+    for (const text of [...HOSTILE_STEPS, "0", "1", "007", String(MAX_STEPS_LIMIT)]) {
       const r = parseSteps(text);
       if (r.ok) {
         expect(Number.isInteger(r.value)).toBe(true);
-        expect(r.value).toBeGreaterThanOrEqual(1);
+        expect(r.value).toBeGreaterThanOrEqual(0);
         expect(r.value).toBeLessThanOrEqual(MAX_STEPS_LIMIT);
       }
     }
@@ -52,12 +53,12 @@ describe("parseCost: hostile input", () => {
     }
   });
 
-  it("only ever answers a finite amount that is at least a millionth of a dollar", () => {
-    for (const text of [...HOSTILE_COSTS, "0.0000005", "0.000001", "5", "1" + "0".repeat(300)]) {
+  it("only ever answers 0 (no cap) or a finite amount that is at least a millionth of a dollar", () => {
+    for (const text of [...HOSTILE_COSTS, "0", "0.0", "0.0000005", "0.000001", "5", "1" + "0".repeat(300)]) {
       const r = parseCost(text);
       if (r.ok) {
         expect(Number.isFinite(r.value)).toBe(true);
-        expect(Math.round(r.value * 1_000_000)).toBeGreaterThanOrEqual(1);
+        if (r.value !== 0) expect(Math.round(r.value * 1_000_000)).toBeGreaterThanOrEqual(1);
       }
     }
   });

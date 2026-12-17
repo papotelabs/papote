@@ -477,10 +477,11 @@ impl Engine {
     }
 }
 
+/// The cap the turn reached, if any; an allowance of 0 is no cap and is never reached.
 pub(super) fn cap_reached(turn: &Turn) -> Option<TurnCap> {
-    if turn.steps >= turn.step_allowance {
+    if turn.step_allowance != 0 && turn.steps >= turn.step_allowance {
         Some(TurnCap::Steps)
-    } else if turn.cost_micros >= turn.cost_allowance_micros {
+    } else if turn.cost_allowance_micros != 0 && turn.cost_micros >= turn.cost_allowance_micros {
         Some(TurnCap::Cost)
     } else {
         None

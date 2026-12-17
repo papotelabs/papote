@@ -80,17 +80,14 @@ fn each_ranged_field_takes_its_bounds_and_refuses_past_them() {
 }
 
 #[test]
-fn a_cost_that_is_not_a_positive_amount_is_refused() {
+fn a_cost_that_is_neither_zero_nor_a_positive_amount_is_refused() {
     let w = world();
-    for cost in [
-        0.0,
-        -0.0,
-        -1.0,
-        1e-7,
-        f64::NAN,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-    ] {
+    let capped = SettingsPatch {
+        max_cost_per_turn: Some(5.0),
+        ..Default::default()
+    };
+    block_on(w.engine.set_settings(&w.slug, &capped)).unwrap();
+    for cost in [-1.0, 1e-7, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let patch = SettingsPatch {
             max_cost_per_turn: Some(cost),
             ..Default::default()
@@ -100,16 +97,16 @@ fn a_cost_that_is_not_a_positive_amount_is_refused() {
             "maxCostPerTurn",
         );
     }
-    let zero_steps = SettingsPatch {
-        max_steps_per_turn: Some(0),
+    let ws = block_on(w.store.workspace(&w.slug)).unwrap().unwrap();
+    assert_eq!(ws.settings.max_cost_per_turn, 5.0);
+    // 0, and -0 with it, is no cap; -0 is kept as 0.
+    let minus_zero = SettingsPatch {
+        max_cost_per_turn: Some(-0.0),
         ..Default::default()
     };
-    invalid(
-        block_on(w.engine.set_settings(&w.slug, &zero_steps)).unwrap_err(),
-        "maxStepsPerTurn",
-    );
+    block_on(w.engine.set_settings(&w.slug, &minus_zero)).unwrap();
     let ws = block_on(w.store.workspace(&w.slug)).unwrap().unwrap();
-    assert!(ws.settings.max_cost_per_turn > 0.0 && ws.settings.max_steps_per_turn > 0);
+    assert!(ws.settings.max_cost_per_turn.to_bits() == 0.0f64.to_bits());
 }
 
 #[test]
