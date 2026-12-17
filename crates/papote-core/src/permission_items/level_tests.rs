@@ -1,10 +1,7 @@
-//! Tests of the permission items' sizes and approval levels: the Risk sizes table, a declared
-//! size and the rows that override it, the rules, the locked rows and the presets.
+//! Tests of the permission items' sizes (Risk sizes, declared, overridden) and approval levels.
 
 use super::tests::{UNIX, it};
 use super::*;
-
-// ---- sizes ----
 
 fn size(sizes: &RiskSizes, text: &str) -> Size {
     sizes.size_of(&it(text))
@@ -14,7 +11,6 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
     assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 14);
-    // Listing the conversations reads titles and tags only; tagging one has no row.
     assert_eq!(size(&s, "tool:papote.list_conversations"), Size::Small);
     assert_eq!(size(&s, "tool.add:papote.list_conversations"), Size::Small);
     assert_eq!(size(&s, "tool:papote.tag"), Size::Small);
