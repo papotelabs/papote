@@ -204,10 +204,12 @@ impl Engine {
             session,
             working_folder: self.folder_of(run).await?,
             tools,
-            budget_micros: run
-                .turn
-                .cost_allowance_micros
-                .saturating_sub(run.turn.cost_micros),
+            // An allowance of 0 is no cap.
+            budget_micros: (run.turn.cost_allowance_micros != 0).then(|| {
+                run.turn
+                    .cost_allowance_micros
+                    .saturating_sub(run.turn.cost_micros)
+            }),
             limits: self.segment_limits(&run.conv).await?,
         };
         let stream = match race(stop, agent.start(request)).await {

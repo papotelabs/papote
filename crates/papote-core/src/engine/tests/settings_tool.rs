@@ -33,6 +33,15 @@ fn answer(w: &World, choice: ConfirmChoice, reason: Option<&str>) {
     block_on(w.engine.drive(&run)).unwrap();
 }
 
+/// A conversation set to never ask, so `papote.set_settings` applies at once.
+fn never_ask(w: &World) {
+    let patch = ChoicePatch {
+        approval_mode: Some(ApprovalMode::Never),
+        ..Default::default()
+    };
+    block_on(w.engine.choose(&w.conv, &patch)).unwrap();
+}
+
 #[test]
 fn a_change_waits_for_the_card_and_applies_once_confirmed() {
     let w = world();
@@ -42,12 +51,12 @@ fn a_change_waits_for_the_card_and_applies_once_confirmed() {
         json!({ "maxCostPerTurn": 20 }),
     );
     w.provider.push_text("Raised.");
-    let run = w.send("Raise the cost cap to $20.");
+    let run = w.send("Set the cost cap to $20.");
 
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     assert_eq!(
         settings(&w).max_cost_per_turn,
-        5.0,
+        0.0,
         "nothing before the answer"
     );
     let card = w.pending_card();
@@ -58,7 +67,8 @@ fn a_change_waits_for_the_card_and_applies_once_confirmed() {
     assert_eq!(data.why, ConfirmWhy::ChangesWorkspace);
     assert_eq!(data.tool.as_deref(), Some("papote.set_settings"));
     assert!(
-        data.details.contains("| maxCostPerTurn | $5 | $20 |"),
+        data.details
+            .contains("| maxCostPerTurn | 0 (no cap) | $20 |"),
         "{}",
         data.details
     );
@@ -68,7 +78,7 @@ fn a_change_waits_for_the_card_and_applies_once_confirmed() {
     assert_eq!(
         result_of(&w, "toolu_1"),
         (
-            "Settings changed: maxCostPerTurn $5 → $20. \
+            "Settings changed: maxCostPerTurn 0 (no cap) → $20. \
              The per-turn caps apply from the next turn."
                 .into(),
             false
@@ -86,9 +96,9 @@ fn a_decline_changes_nothing() {
         json!({ "maxStepsPerTurn": 1000 }),
     );
     w.provider.push_text("Left it.");
-    w.send("Raise the step cap.");
+    w.send("Set a step cap.");
     answer(&w, ConfirmChoice::Decline, Some("Too many."));
-    assert_eq!(settings(&w).max_steps_per_turn, 100);
+    assert_eq!(settings(&w).max_steps_per_turn, 0);
     assert_eq!(
         result_of(&w, "toolu_1"),
         (
@@ -101,15 +111,11 @@ fn a_decline_changes_nothing() {
 #[test]
 fn never_ask_applies_at_once_and_a_bad_value_shows_no_card() {
     let w = world();
-    let patch = ChoicePatch {
-        approval_mode: Some(ApprovalMode::Never),
-        ..Default::default()
-    };
-    block_on(w.engine.choose(&w.conv, &patch)).unwrap();
+    never_ask(&w);
     w.provider.push_tool_call(
         "toolu_1",
         "papote__set_settings",
-        json!({ "maxStepsPerTurn": 0 }),
+        json!({ "maxStepsPerTurn": -1 }),
     );
     w.provider.push_tool_call(
         "toolu_2",
@@ -119,17 +125,57 @@ fn never_ask_applies_at_once_and_a_bad_value_shows_no_card() {
     w.provider
         .push_tool_call("toolu_3", "papote__get_settings", json!({}));
     w.provider.push_text("Done.");
-    let run = w.send("Raise the step cap.");
+    let run = w.send("Set the step cap.");
 
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
-    assert!(result_of(&w, "toolu_1").1, "0 steps is refused");
+    assert!(result_of(&w, "toolu_1").1, "-1 steps is refused");
     assert_eq!(
         result_of(&w, "toolu_2").0,
-        "Settings changed: maxStepsPerTurn 100 → 300. The per-turn caps apply from the next \
-         turn. (Not asked: your approval level lets this through.)"
+        "Settings changed: maxStepsPerTurn 0 (no cap) → 300. The per-turn caps apply from the \
+         next turn. (Not asked: your approval level lets this through.)"
     );
     assert_eq!(settings(&w).max_steps_per_turn, 300);
     let (read, is_error) = result_of(&w, "toolu_3");
     assert!(!is_error);
     assert!(read.contains("\"maxStepsPerTurn\": 300"), "{read}");
+    assert!(read.ends_with("\n\nmaxCostPerTurn 0: no cap."), "{read}");
+}
+
+#[test]
+fn zero_is_accepted_as_no_cap() {
+    let w = world();
+    let capped = crate::conversation::SettingsPatch {
+        max_steps_per_turn: Some(100),
+        max_cost_per_turn: Some(5.0),
+        ..Default::default()
+    };
+    block_on(w.engine.set_settings(&w.slug, &capped)).unwrap();
+    never_ask(&w);
+    w.provider.push_tool_call(
+        "toolu_1",
+        "papote__set_settings",
+        json!({ "maxStepsPerTurn": 0, "maxCostPerTurn": 0 }),
+    );
+    w.provider
+        .push_tool_call("toolu_2", "papote__get_settings", json!({}));
+    w.provider.push_text("Done.");
+    w.send("Lift the caps.");
+
+    assert_eq!(
+        result_of(&w, "toolu_1"),
+        (
+            "Settings changed: maxStepsPerTurn 100 → 0 (no cap), maxCostPerTurn $5 → 0 (no cap). \
+             The per-turn caps apply from the next turn. (Not asked: your approval level lets \
+             this through.)"
+                .into(),
+            false
+        )
+    );
+    assert_eq!(settings(&w).max_steps_per_turn, 0);
+    assert_eq!(settings(&w).max_cost_per_turn, 0.0);
+    let (read, _) = result_of(&w, "toolu_2");
+    assert!(
+        read.ends_with("\n\nmaxStepsPerTurn and maxCostPerTurn 0: no cap."),
+        "{read}"
+    );
 }

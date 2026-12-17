@@ -45,7 +45,7 @@ fn request(conversation: &str, run: &str, max_processes: u32) -> SegmentRequest 
         session: SessionStart::New("u-1".into()),
         working_folder: None,
         tools: Vec::new(),
-        budget_micros: 1_000_000,
+        budget_micros: Some(1_000_000),
         limits: SegmentLimits::new(60, 10, max_processes, 4096),
     }
 }
