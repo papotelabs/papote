@@ -14,6 +14,7 @@ import { EditorView, keymap, lineNumbers, type KeyBinding } from "@codemirror/vi
 import type { EditorDocument } from "./document";
 import type { DiffWhitespace } from "@papote/plugin";
 import { diffTheme } from "./diffLook";
+import { diffMarks, hunkLines, type DiffMark } from "./diffMap";
 import { DIFF_CONFIG, whitespaceOverride } from "./diffWhitespace";
 import { editorTheme } from "./theme";
 import { editorMenu } from "./editMenu";
@@ -59,6 +60,8 @@ export interface DiffEditors {
    * holds it (the person's keys and buttons focus it, a view's command only as the focus rule allows).
    */
   show(index: number, focus: (side: EditorView) => void): void;
+  /** The change map's marks: one per hunk, by their place in b's text. */
+  marks(): DiffMark[];
   /** Settles hunk `index`: false when there is none. */
   use(index: number, side: DiffSideName): boolean;
   /** Settles every hunk with one side's lines. */
@@ -202,6 +205,7 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
 
   return {
     chunks,
+    marks: () => diffMarks(hunkLines(chunks(), aText(), b.state.doc), b.state.doc.lines),
     show(index, focus) {
       const c = chunks()[index];
       if (!c) return;

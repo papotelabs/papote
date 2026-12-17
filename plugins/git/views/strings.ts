@@ -313,6 +313,9 @@ const EN = {
   "br.why.git-missing": "git was not found: install git 2.38 or newer.",
   "br.why.failed": "git refused:",
   "br.warning": "Switched to {branch}. git says: {warning}",
+  // The Changes tree's options (views/changeList.ts).
+  "tree.options": "Tree options",
+  "tree.compact": "Compact folders",
 } as const;
 
 export type Key = keyof typeof EN;

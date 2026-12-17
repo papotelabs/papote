@@ -8,7 +8,7 @@
 import type { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { DIFF_COMMANDS, DIFF_WHITESPACE, type DiffWhitespace } from "@papote/plugin";
-import { batch, createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, Index, Match, on, onCleanup, onMount, Show, Switch, untrack } from "solid-js";
 import { textOf } from "../plugins/components";
 import { observeSizeClass } from "../ui/plugins/viewSize";
 import type { Part } from "../ui/plugins/remoteCtx";
@@ -16,7 +16,9 @@ import { Button, IconButton } from "../ui/lib";
 import { cx } from "../ui/lib/native";
 import type { EditorDocument } from "./document";
 import { createDiffEditors, type DiffEditors, type DiffSideName } from "./diffEditors";
-import { DIFF, DIFF_BAR, DIFF_COUNT, DIFF_HEAD, DIFF_HEADS, DIFF_HEADS_INLINE, DIFF_HOST, DIFF_LEGEND_A, DIFF_LEGEND_B, DIFF_STATE } from "./diffLook";
+import { DIFF, DIFF_BAR, DIFF_BODY, DIFF_COUNT, DIFF_HEAD, DIFF_HEADS, DIFF_HEADS_INLINE, DIFF_HOST, DIFF_LEGEND_A, DIFF_LEGEND_B, DIFF_MAP, DIFF_MARK_ADDED, DIFF_MARK_MODIFIED, DIFF_MARK_REMOVED, DIFF_STATE } from "./diffLook";
+import { sameMarks, type DiffMark } from "./diffMap";
+import { markStyle } from "./ChangeStrip";
 import { checkSides, DiffError, overLimit, readSide, sideOf, tooLarge, type SideSpec } from "./diffSides";
 import { languageOf, loadLanguage } from "./languages";
 import { focusForEditorView } from "./reveal";
@@ -33,6 +35,8 @@ type SideState =
   | { kind: "ready"; doc: EditorDocument | null; text?: Text };
 
 type Phase = { kind: "loading" } | { kind: "failed"; code: string; message: string } | { kind: "ready" };
+
+const MARK = { added: DIFF_MARK_ADDED, removed: DIFF_MARK_REMOVED, modified: DIFF_MARK_MODIFIED };
 
 const failed = (e: unknown): SideState => ({ kind: "failed", ...errorOf(e) });
 
@@ -124,6 +128,7 @@ export const DiffView: Part = (props) => {
   const [editors, setEditors] = createSignal<DiffEditors | null>(null);
   const [count, setCount] = createSignal(0);
   const [current, setCurrent] = createSignal(-1);
+  const [marks, setMarks] = createSignal<readonly DiffMark[]>([]);
   const [generation, setGeneration] = createSignal(0);
   const [drawFailure, setDrawFailure] = createSignal<DiffError | null>(null);
   let sentCount = -1;
@@ -133,8 +138,10 @@ export const DiffView: Part = (props) => {
     if (!ed) return;
     const n = ed.chunks().length;
     const at = ed.cursorHunk();
+    const next = ed.marks();
     batch(() => {
       setCount(n);
+      if (!sameMarks(marks(), next)) setMarks(next);
       if (at >= 0) setCurrent(at);
       else if (current() >= n) setCurrent(n - 1);
     });
@@ -188,6 +195,7 @@ export const DiffView: Part = (props) => {
       live = false;
       built?.destroy();
       setEditors(null);
+      setMarks([]);
       sentCount = -1;
     });
     const isResolve = untrack(resolve);
@@ -228,6 +236,13 @@ export const DiffView: Part = (props) => {
     const next = at < 0 ? edgeHunk(by, n) : (at + by + n) % n;
     setCurrent(next);
     ed.show(next, fromView ? focusFromView : (side) => { side.focus(); });
+  };
+  /** A click on a mark of the change map: that hunk becomes the current one and is shown. */
+  const go = (index: number) => {
+    const ed = editors();
+    if (!ed) return;
+    setCurrent(index);
+    ed.show(index, (side) => { side.focus(); });
   };
   /** A view's command focuses a side only as the focus rule allows (the view's root, read when it runs). */
   const focusFromView = (side: EditorView) => { focusForEditorView(side, props.ctx.root()); };
@@ -324,7 +339,16 @@ export const DiffView: Part = (props) => {
               <Button size="small" disabled={current() < 0} onPress={() => { use("b"); }} data-diff-action="use-b">{t("diff.use", { label: label("b") })}</Button>
             </Show>
           </div>
-          <div ref={setHost} class={DIFF_HOST} />
+          <div class={DIFF_BODY}>
+            <div ref={setHost} class={DIFF_HOST} />
+            <Show when={marks().length > 0}>
+              <div class={DIFF_MAP} aria-hidden="true" data-diff-map>
+                <Index each={marks()}>
+                  {(m) => <button type="button" tabindex="-1" class={MARK[m().kind]} style={markStyle(m())} data-change={m().kind} onClick={() => { go(m().index); }} />}
+                </Index>
+              </div>
+            </Show>
+          </div>
         </Match>
       </Switch>
     </section>
