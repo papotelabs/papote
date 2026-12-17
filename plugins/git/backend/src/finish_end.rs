@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::edit::{self, CommitArgs, Targets};
-use crate::finish::{Facts, Inputs, commit_of, ignored, in_folder, lost_commits};
+use crate::finish::{Facts, Inputs, commit_of, hidden_edits, ignored, in_folder, lost_commits};
 use crate::git::{Git, WORKSPACE, open_repo, short};
 use crate::limits::Limits;
 use crate::network;
@@ -26,8 +26,15 @@ pub fn commit_first(git: &mut Git, limits: &Limits, facts: &Facts, message: &str
             Err(refusal) => refusal,
         };
         // A file git status lists whose content git add finds unchanged (only its line endings
-        // or stat differ): nothing to commit, and nothing lost.
+        // or stat differ): nothing to commit, and nothing lost, as long as the branch is still at
+        // the tip the end request recorded: another git process may have committed the files.
         if answer["reason"] == "nothing-staged" {
+            if commit_of(git, "HEAD")? != facts.tip {
+                return Err(refusal(
+                    "tip-changed",
+                    "the branch moved while the end was prepared (the uncommitted files were committed elsewhere), so nothing was done: press the action again",
+                ));
+            }
             return Ok(None);
         }
         if answer["ok"] != json!(true) {
@@ -204,7 +211,7 @@ pub fn done(message: String, warnings: Vec<String>) -> Value {
 /// Whether discarding loses anything: a commit no other ref holds, an uncommitted file, or an
 /// ignored file the folder takes with it.
 pub fn discard_loses(git: &mut Git, facts: &Facts) -> Result<bool, Value> {
-    Ok(lost_commits(git, facts)?.1 > 0 || !facts.dirty().is_empty() || ignored(git, facts)?.1 > 0)
+    Ok(lost_commits(git, facts)?.1 > 0 || !facts.dirty().is_empty() || ignored(git, facts)?.1 > 0 || hidden_edits(git, facts)?)
 }
 
 pub fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {

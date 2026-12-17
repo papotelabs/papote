@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::edit::TRAILER;
-use crate::finish::{Action, Call, FILES_SHOWN, Facts, Inputs, TARGET, ignored, lost_commits, subjects};
+use crate::finish::{Action, Call, FILES_SHOWN, Facts, Inputs, TARGET, hidden_edits, ignored, lost_commits, subjects};
 use crate::git::{Git, short};
 use crate::limits::MergeHow;
 use crate::worktree;
@@ -131,7 +131,13 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
             code(&format!("git branch {} {tip}", facts.branch))
         ));
     }
-    let loses = lost > 0 || !facts.dirty().is_empty() || ignored_total > 0;
+    let hidden = hidden_edits(git, facts)?;
+    if hidden {
+        out.push_str(
+            "\nSome tracked files are marked assume-unchanged or skip-worktree: git status cannot tell whether they hold edits, so they count as lost.\n",
+        );
+    }
+    let loses = lost > 0 || !facts.dirty().is_empty() || ignored_total > 0 || hidden;
     if !loses {
         out.push_str("\nNothing is lost: every commit is on another branch, and there is no uncommitted or ignored file.\n");
     }

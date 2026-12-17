@@ -32,8 +32,7 @@ pub(in crate::plugin) fn check_end_actions(actions: &[EndAction]) -> Result<(), 
         let titles = std::iter::once(("title", a.title.as_str()))
             .chain(a.safe_title.as_deref().map(|t| ("safeTitle", t)));
         for (field, title) in titles {
-            let title = title.trim();
-            if title.is_empty()
+            if title.trim().is_empty()
                 || title.chars().count() > MAX_END_TITLE
                 || title.contains(['\n', '\r'])
             {

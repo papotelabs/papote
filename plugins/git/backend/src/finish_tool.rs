@@ -78,7 +78,8 @@ pub fn call(host: &mut dyn Host, workspace: &str, limits: &Limits, arguments: &V
     let (path, conversation) = own_worktree(&git, workspace, meta)?;
     let facts = finish::gather(&mut git, workspace, &path, &conversation).map_err(|r| said(&r))?;
     // A discard that loses nothing reads as the manifest's safe title, as the menus show it.
-    let safe = !crate::finish_end::discard_loses(&mut git, &facts).map_err(|r| said(&r))?;
+    // A failed query is unknown, not safe: the discard keeps its danger title.
+    let safe = crate::finish_end::discard_loses(&mut git, &facts).is_ok_and(|loses| !loses);
     let mut actions: Vec<Value> = CHOICES
         .iter()
         .map(|&(id, title, icon, danger)| match id {

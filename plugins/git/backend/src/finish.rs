@@ -334,6 +334,22 @@ pub fn ignored(git: &mut Git, facts: &Facts) -> Result<(Vec<String>, usize), Val
     })
 }
 
+/// Whether the worktree has a tracked file marked `assume-unchanged` or `skip-worktree`: `git
+/// status` does not list an edit of it, so a discard cannot know it loses nothing.
+pub fn hidden_edits(git: &mut Git, facts: &Facts) -> Result<bool, Value> {
+    let Some(folder) = &facts.folder else { return Ok(false) };
+    in_folder(git, &folder.cwd, &folder.host, &facts.workspace, |git| {
+        let out = git.ok(&["ls-files", "-v", "-z"]).map_err(|m| not_run(git, m))?;
+        Ok(hidden_flagged(&out))
+    })
+}
+
+/// Whether `git ls-files -v -z` output has an entry tagged `assume-unchanged` (a lowercase
+/// letter) or `skip-worktree` (`S`).
+fn hidden_flagged(output: &[u8]) -> bool {
+    output.split(|b| *b == 0).any(|entry| entry.first().is_some_and(|tag| tag.is_ascii_lowercase() || *tag == b'S'))
+}
+
 /// The commits of the branch the target lacks.
 pub fn ahead(git: &mut Git, facts: &Facts) -> Result<usize, Value> {
     let (Some(target), Some(tip)) = (&facts.target_tip, &facts.tip) else { return Ok(0) };
@@ -462,4 +478,17 @@ fn run(git: &mut Git, workspace: &str, limits: &Limits, call: &Call) -> Value {
         }
     })();
     answer.unwrap_or_else(|refusal| refusal)
+}
+
+#[cfg(test)]
+mod hidden_tests {
+    use super::hidden_flagged;
+
+    #[test]
+    fn flags_assume_unchanged_and_skip_worktree_entries() {
+        assert!(!hidden_flagged(b"H a.txt\0H dir/b.txt\0"));
+        assert!(hidden_flagged(b"H a.txt\0h tracked.txt\0"));
+        assert!(hidden_flagged(b"S skipped.txt\0"));
+        assert!(!hidden_flagged(b""));
+    }
 }

@@ -325,7 +325,15 @@ fn working_folder_end_actions_are_read_strictly() {
         assert!(e.contains("action id"), "{bad:?}: {e}");
     }
     assert!(with(json!([a("a"), a("a")])).contains("twice"));
-    for title in ["", "  ", "two\nlines", &"x".repeat(41)] {
+    let padded = format!("{}x", " ".repeat(100));
+    for title in [
+        "",
+        "  ",
+        "two\nlines",
+        "\nClean\r\n",
+        &padded,
+        &"x".repeat(41),
+    ] {
         let e = with(json!([{ "id": "a", "title": title }]));
         assert!(e.contains("one line"), "{title:?}: {e}");
     }
@@ -333,7 +341,7 @@ fn working_folder_end_actions_are_read_strictly() {
     assert!(icon.contains("end:"), "{icon}");
     let unknown = with(json!([{ "id": "a", "title": "End", "colour": "red" }]));
     assert!(unknown.contains("colour"), "{unknown}");
-    for title in ["", "two\nlines", &"x".repeat(41)] {
+    for title in ["", "two\nlines", "\nClean\r\n", &padded, &"x".repeat(41)] {
         let e = with(json!([{ "id": "a", "title": "End", "safeTitle": title }]));
         assert!(
             e.contains("safeTitle") && e.contains("one line"),

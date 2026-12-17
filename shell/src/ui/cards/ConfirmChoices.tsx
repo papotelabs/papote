@@ -54,7 +54,7 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
   });
   const shown = (choice: PluginChoice): { title: string; icon: string | undefined; danger: boolean } => {
     const action = endOf(choice);
-    if (action?.safeTitle !== undefined && endLoses(props.card.conversationId, action.id) === false) {
+    if (action?.safeTitle !== undefined && endLoses(props.card.conversationId, action.id, props.card.id) === false) {
       return { title: action.safeTitle, icon: action.safeIcon ?? choice.icon, danger: false };
     }
     return { title: choice.title, icon: choice.icon, danger: choice.danger === true };

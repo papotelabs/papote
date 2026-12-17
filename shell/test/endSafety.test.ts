@@ -43,8 +43,24 @@ describe("probeEndSafety", () => {
     expect(endLoses("c", "discard")).toBeUndefined();
     expect(shownEnd("c", discard)).toBe(discard);
     await settled();
-    expect(shownEnd("c", discard).title).toBe("End and clean up");
-    expect(shownEnd("other", discard)).toBe(discard);
+    expect(shownEnd("c", discard, 1_000).title).toBe("End and clean up");
+    expect(shownEnd("other", discard, 1_000)).toBe(discard);
+  });
+
+  it("keeps the answers of a card and of a menu apart", async () => {
+    probeEndSafety("c", [discard], null, 1_000, () => Promise.resolve(planOf(false)));
+    probeEndSafety("c", [discard], "k1", 1_000, () => Promise.resolve(planOf(true)));
+    await settled();
+    expect(endLoses("c", "discard", null, 1_000)).toBe(false);
+    expect(endLoses("c", "discard", "k1", 1_000)).toBe(true);
+    expect(endLoses("c", "discard", "k2", 1_000)).toBeUndefined();
+  });
+
+  it("does not read an expired answer", async () => {
+    probeEndSafety("c", [discard], null, 1_000, () => Promise.resolve(planOf(false)));
+    await settled();
+    expect(endLoses("c", "discard", null, 1_000 + SAFETY_TTL_MS - 1)).toBe(false);
+    expect(endLoses("c", "discard", null, 1_000 + SAFETY_TTL_MS)).toBeUndefined();
   });
 
   it("keeps an answer briefly, then asks again", async () => {
@@ -54,7 +70,7 @@ describe("probeEndSafety", () => {
     await settled();
     probeEndSafety("c", [discard], null, 1_000 + SAFETY_TTL_MS - 1, plan);
     expect(plan).toHaveBeenCalledTimes(1);
-    expect(shownEnd("c", discard)).toBe(discard);
+    expect(shownEnd("c", discard, 1_000)).toBe(discard);
     probeEndSafety("c", [discard], null, 1_000 + SAFETY_TTL_MS, plan);
     expect(plan).toHaveBeenCalledTimes(2);
   });

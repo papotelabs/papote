@@ -141,8 +141,10 @@ export function EndDialog() {
   const action = () => {
     const r = endRequest();
     if (r === null) return undefined;
+    // A failed request leaves no answer to trust: the declared title and danger until one succeeds.
+    if (planError() !== null) return r.action;
     const p = plan();
-    return presentEnd(r.action, p === null ? endLoses(r.conversation, r.action.id) : p.loses);
+    return presentEnd(r.action, p === null ? endLoses(r.conversation, r.action.id, r.card) : p.loses);
   };
   return (
     <Dialog
