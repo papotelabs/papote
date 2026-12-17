@@ -141,7 +141,8 @@ impl Engine {
         );
         let id = card.id.clone();
         self.permits().waiting.insert(id.clone(), question);
-        if let Err(e) = self.save_card(&card).await {
+        // Like a plugin's own question: the conversation needs the person while it is held.
+        if let Err(e) = self.show_needing_you(&run.conv.id, &card).await {
             let held = self.permits().waiting.remove(&id);
             if let Some(question) = held {
                 question.answer(GrantAnswer::Refused(format!(

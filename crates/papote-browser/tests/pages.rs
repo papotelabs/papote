@@ -342,7 +342,7 @@ async fn a_new_engine_lets_go_of_the_dead_pages_and_close_ends_a_conversations_p
     };
     let pages = ask(&browser, "browser.pages", json!({ "owner": "person" })).await;
     assert_eq!(pages.map(listed), Ok(1));
-    BrowserSource::close(&browser, &owner).await;
+    BrowserSource::close(&*browser, &owner).await;
     let pages = ask(&browser, "browser.pages", json!({ "owner": "person" })).await;
     assert_eq!(pages.map(listed), Ok(0));
     browser.service().stop().await.expect("stopped");

@@ -86,7 +86,7 @@ impl Engine {
             session: SessionStart::New(agent.new_session_id()),
             working_folder: None,
             tools: Vec::new(),
-            budget_micros: call.budget_micros,
+            budget_micros: Some(call.budget_micros),
             limits: self.segment_limits(conv).await?,
         };
         let mut stream = agent.start(request).await?;

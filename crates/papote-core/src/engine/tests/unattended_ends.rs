@@ -46,6 +46,36 @@ fn the_step_cap_ends_the_run_failed_with_no_continue() {
 }
 
 #[test]
+fn with_no_cap_a_run_goes_past_100_steps_and_is_not_failed() {
+    let mut w = world();
+    let usage = crate::provider::Usage {
+        input_tokens: 1_000_000,
+        ..Default::default()
+    };
+    // 110 steps at $1 each: past the old 100 steps and $5.
+    for n in 1..=110 {
+        w.provider.push(Script::Stream(vec![
+            Ok(ProviderEvent::ToolCall {
+                id: format!("toolu_{n}"),
+                name: "nope__x".into(),
+                input: json!({}),
+            }),
+            Ok(ProviderEvent::Usage(usage)),
+            Ok(ProviderEvent::Finished("tool_use".into())),
+        ]));
+    }
+    w.provider.push_text("The note.");
+    let opened = open(&mut w);
+    let outcome = run(&w, &opened);
+
+    let done = crate::automation::RunOutcome::Done {
+        text: "The note.".into(),
+    };
+    assert_eq!(outcome, done);
+    assert_eq!(w.turn(&opened.run).steps, 111);
+}
+
+#[test]
 fn the_cost_cap_ends_the_run_failed_too() {
     let mut w = world();
     // 100 input tokens at $1/MTok = 100 micros; the cap is 50 micros.

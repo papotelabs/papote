@@ -9,13 +9,7 @@ use crate::tiers::{SavedTier, tiers_view};
 
 /// `claude` (Haiku 4.5, Sonnet 5.5, Opus 4.6) and `other` (other-big).
 pub(crate) fn options() -> Vec<ProviderOption> {
-    let model = |id: &str, label: &str| ModelOption {
-        id: id.into(),
-        label: label.into(),
-        takes_effort: true,
-        takes_images: false,
-        default_effort: None,
-    };
+    let model = |id: &str, label: &str| ModelOption::new(id, label).with_takes_effort(true);
     let provider = |id: &str, label: &str, models: Vec<ModelOption>| ProviderOption {
         id: id.into(),
         label: label.into(),
@@ -304,13 +298,7 @@ fn a_provider_the_engine_offers_without_a_row_of_the_page_is_listed_after_the_ro
         kind: ProviderKind::Api,
         reason: None,
         default_model: "lab-1".into(),
-        models: vec![ModelOption {
-            id: "lab-1".into(),
-            label: "Lab One".into(),
-            takes_effort: false,
-            takes_images: false,
-            default_effort: None,
-        }],
+        models: vec![ModelOption::new("lab-1", "Lab One")],
     });
     let mut now = now();
     now.tiers = tiers_view(&offered, &[]);
