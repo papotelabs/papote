@@ -269,3 +269,44 @@ describe("the branch switcher", () => {
     expect(shell.calls.filter((c) => c.handler === "branches")).toHaveLength(3);
   });
 });
+
+describe("the chip's right-click menu", () => {
+  const entries = (): string[] => shell.all("ui-menu-item").map((n) => `${String(n.props.label)}${n.props.disabled === true ? " (off)" : ""}`);
+  const item = (label: string): Node => shell.one("ui-menu-item", { label });
+  const rightClick = (): Promise<void> => act(shell.one("ui-row"), "contextmenu", { x: 10, y: 20, via: "mouse" });
+
+  it("offers Fetch, Pull with its three ways, Push, New branch and Refresh", async () => {
+    await start({ branches: () => list() });
+    await rightClick();
+    expect(shell.one("ui-menu").props).toMatchObject({ open: true, at: { x: 10, y: 20 } });
+    expect(entries()).toEqual(["Fetch", "Pull ↓1", "Fast-forward only", "Merge", "Rebase", "Push ↑3", "New branch…", "Refresh"]);
+  });
+
+  it("pulls the way chosen, closes, and opens the dropdown on a refusal", async () => {
+    let refuse = false;
+    await start({
+      branches: () => list(),
+      pull: () => (refuse ? { ok: false, reason: "diverged", message: "main and origin/main both have commits of their own" } : { ok: true, branch: "main", upstream: "origin/main", pulled: 1, made: "merge", list: list({ behind: 0 }) }),
+    });
+    await rightClick();
+    await act(item("Merge"), "select");
+    expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "merge" } });
+    expect(shell.all("ui-menu")).toHaveLength(0);
+    expect(shell.one("ui-popover").props.open).toBe(false);
+    refuse = true;
+    await rightClick();
+    await act(item("Rebase"), "select");
+    expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "rebase" } });
+    expect(shell.one("ui-popover").props.open).toBe(true);
+    expect(shell.one("ui-callout").props.title).toBe("Can't pull into main");
+    expect(shell.text()).toContain("both have commits of their own");
+  });
+
+  it("publishes a branch with no upstream, and greys Pull", async () => {
+    await start({ branches: () => list({ upstream: null, ahead: null, behind: null }), push: () => ({ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: true, upstream: "origin/main", upstreamSet: true }) });
+    await rightClick();
+    expect(entries()).toEqual(["Fetch", "Pull (off)", "Publish branch", "New branch…", "Refresh"]);
+    await act(item("Publish branch"), "select");
+    expect(shell.calls.at(-1)).toEqual({ handler: "push", args: { setUpstream: true } });
+  });
+});

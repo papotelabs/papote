@@ -23,6 +23,7 @@ mod parse_tests;
 mod paths_tests;
 mod pull_request_remote_tests;
 mod pull_request_tests;
+mod pull_tests;
 mod push_tests;
 mod repo_tests;
 mod repo_tests_more;
