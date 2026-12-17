@@ -127,8 +127,9 @@ describe("the branch chip's worktrees", () => {
     expect(calls("branches").at(-1)).toEqual({});
     const box = worktreesBox();
     expect(box.props).toMatchObject({ value: "main", check: "start" });
-    expect(box.props.groups).toEqual([{ key: "worktrees", label: "Worktrees", trailing: "the folder the chip, Git and Files show" }]);
-    expect(shell.all("ui-listbox")).toHaveLength(2);
+    // A folded section of its own, with the count of worktrees, under the favourites and recent rows.
+    expect(shell.all("ui-disclosure").map((d) => [d.props.label, d.props.detail])).toEqual([["Local branches", "2"], ["Worktrees", "4"]]);
+    expect((box.props.options as { value: string }[]).map((o) => o.value)).toEqual(["main", "wt:fix-runner", "wt:blame", "wt:old", "path:hand"]);
     await act(box, "change", { value: "wt:fix-runner" });
     expect(navigations()).toEqual([{ worktree: "fix-runner" }]);
     expect(shell.one("ui-popover").props.open).toBe(false);
@@ -174,12 +175,13 @@ describe("the branch chip's worktrees", () => {
   });
 
   it("leaves the section out when the repository has no worktree, or the backend cannot list them", async () => {
+    const sections = (): unknown[] => shell.all("ui-disclosure").map((d) => d.props.label);
     await startChip({ branches: () => branches(), worktrees: () => trees({ worktrees: [], total: 0 }) });
     await act(chip(), "press");
-    expect(shell.all("ui-listbox")).toHaveLength(1);
+    expect(sections()).toEqual(["Local branches"]);
     await startChip({ branches: () => branches() });
     await act(chip(), "press");
-    expect(shell.all("ui-listbox")).toHaveLength(1);
+    expect(sections()).toEqual(["Local branches"]);
   });
 
   it("reads again for its own folder's changes only", async () => {

@@ -3,13 +3,14 @@
 // under group headings. One item takes focus at a time (the chosen one first): ↑ ↓ Home End and
 // typed letters move it across the groups, Enter, Space or a click choose it. Disabled items stay
 // reachable, so they are read, but cannot be chosen. The caller owns the value: a choice calls back
-// and the caller sets `value` back (and closes its popover). Its looks: listboxLook.ts.
+// and the caller sets `value` back (and closes its popover). An option may carry a toggle (a star)
+// at its row's end, a button apart from the choice (`onOptionToggle`). Its looks: listboxLook.ts.
 
 import { Index, Show, createMemo, createSignal, createUniqueId, splitProps, type JSX } from "solid-js";
 import { Icon } from "./Icon";
 import { Badge } from "./layout";
 import {
-  CHECK_END, GROUP_HEADING, GROUP_TRAILING, ITEM, ITEM_DETAIL_BELOW, ITEM_LABEL, ITEM_LABEL_MONO, ITEM_TEXT, ITEM_TEXT_LABEL, ITEM_TOP, ITEM_TRAILING, LEAD_COLUMN,
+  CHECK_END, GROUP_HEADING, GROUP_TRAILING, ITEM, ITEM_DETAIL_BELOW, ITEM_LABEL, ITEM_LABEL_MONO, ITEM_TEXT, ITEM_TEXT_LABEL, ITEM_TOGGLE, ITEM_TOP, ITEM_TRAILING, LEAD_COLUMN,
   listboxRuns, type ListboxHeading, type ListboxRun,
 } from "./listboxLook";
 import { classes, cx, type Native } from "./native";
@@ -36,10 +37,12 @@ export interface ListboxProps extends Native<HTMLDivElement> {
   check?: "start" | "end";
   /** The headings of the options' `group`s; see listboxRuns. */
   groups?: readonly ListboxHeading[];
+  /** An option's toggle pressed, with the state asked for: without it no toggle is drawn. */
+  onOptionToggle?: (value: string, pressed: boolean) => void;
 }
 
 export function Listbox(props: ListboxProps) {
-  const [own, rest] = splitProps(props, ["value", "options", "label", "disabled", "onChange", "lead", "detailBelow", "mono", "check", "groups", "class", "onKeyDown"]);
+  const [own, rest] = splitProps(props, ["value", "options", "label", "disabled", "onChange", "lead", "detailBelow", "mono", "check", "groups", "onOptionToggle", "class", "onKeyDown"]);
   let root: HTMLDivElement | undefined;
   const headingId = createUniqueId();
   const chosenIndex = createMemo(() => own.options.findIndex((o) => o.value === own.value));
@@ -120,6 +123,32 @@ export function Listbox(props: ListboxProps) {
       </span>
     </Show>
   );
+  /**
+   * An option's toggle: a button of its own in the row, reached by Tab from the focused row. Its
+   * press and its Enter or Space are not the row's choice; the arrows still move along the list.
+   */
+  const toggle = (o: Opt, index: number) => (
+    <Show when={own.onOptionToggle !== undefined && o().toggle}>
+      {(t) => (
+        <button
+          type="button"
+          class={ITEM_TOGGLE}
+          tabindex={index === active() ? 0 : -1}
+          aria-label={t().label}
+          aria-pressed={t().pressed}
+          disabled={own.disabled === true}
+          onClick={(e) => {
+            e.stopPropagation();
+            own.onOptionToggle?.(o().value, !t().pressed);
+          }}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); }}
+          onFocus={() => { setMoved(index); }}
+        >
+          <Icon name={t().icon} />
+        </button>
+      )}
+    </Show>
+  );
   const Item = (p: { index: number }) => {
     const o = () => own.options[p.index] ?? { value: "", label: "" };
     return (
@@ -136,6 +165,7 @@ export function Listbox(props: ListboxProps) {
         {leading(o)}
         {text(o)}
         <Show when={o().trailing}>{(t) => <span class={ITEM_TRAILING}>{t()}</span>}</Show>
+        {toggle(o, p.index)}
         <Show when={!atStart()}>
           <span class={CHECK_END} aria-hidden="true">{o().value === own.value ? "✓" : ""}</span>
         </Show>

@@ -89,6 +89,23 @@ export interface DrawnChoice {
   /** A list box's: muted text at the row's end, and the key of the group it is listed under. */
   trailing: string | undefined;
   group: string | undefined;
+  /** A list box's: the toggle button at the row's end (a star), when it has a label. */
+  toggle: DrawnToggle | undefined;
+}
+
+/** A list box option's toggle as the shell draws it. */
+export interface DrawnToggle {
+  label: string;
+  pressed: boolean;
+  icon: string;
+}
+
+/** An option's `toggle`: none without a non-empty `label`; `star` when no icon is named. */
+export function choiceToggleOf(value: unknown): DrawnToggle | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const r = value as Record<string, unknown>;
+  if (typeof r.label !== "string" || r.label === "") return undefined;
+  return { label: r.label, pressed: r.pressed === true, icon: typeof r.icon === "string" && r.icon !== "" ? r.icon : "star" };
 }
 
 const optionalText = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
@@ -111,6 +128,7 @@ export function choiceOptionsOf(value: unknown): DrawnChoice[] {
       disabled: r.disabled === true,
       trailing: optionalText(r.trailing),
       group: optionalText(r.group),
+      toggle: choiceToggleOf(r.toggle),
     });
   }
   return out;
