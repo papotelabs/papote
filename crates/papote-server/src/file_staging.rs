@@ -50,17 +50,58 @@ fn io(e: std::io::Error) -> StagingError {
     StagingError::Io(e.to_string())
 }
 
+fn create_sync(dir: &Path, path: &Path) -> Result<(), StagingError> {
+    fs::create_dir_all(dir).map_err(io)?;
+    fs::File::create(path).map_err(io)?;
+    Ok(())
+}
+
+fn append_sync(path: &Path, offset: u64, bytes: &[u8]) -> Result<u64, StagingError> {
+    let mut file = fs::OpenOptions::new().append(true).open(path).map_err(io)?;
+    let received = file.metadata().map_err(io)?.len();
+    if received != offset {
+        return Err(StagingError::WrongOffset { offset, received });
+    }
+    file.write_all(bytes).map_err(io)?;
+    file.flush().map_err(io)?;
+    Ok(received + bytes.len() as u64)
+}
+
+fn len_sync(path: &Path) -> Result<Option<u64>, StagingError> {
+    match fs::metadata(path) {
+        Ok(meta) if meta.is_file() => Ok(Some(meta.len())),
+        Ok(_) => Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(io(e)),
+    }
+}
+
+fn remove_sync(path: &Path) -> Result<(), StagingError> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
+        _ => Ok(()),
+    }
+}
+
+fn staged_sync(dir: &Path) -> Result<Vec<AttachmentId>, StagingError> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(io(e)),
+    };
+    Ok(entries
+        .filter_map(Result::ok)
+        .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+        .filter_map(|name| AttachmentId::parse(&name).ok())
+        .collect())
+}
+
 #[async_trait]
 impl FileStaging for DiskFileStaging {
     async fn create(&self, id: &AttachmentId) -> Result<(), StagingError> {
         let _w = self.writing.lock().await;
         let (dir, path) = (self.dir.clone(), self.path_of(id));
-        blocking(move || {
-            fs::create_dir_all(&dir).map_err(io)?;
-            fs::File::create(&path).map_err(io)?;
-            Ok(())
-        })
-        .await
+        blocking(move || create_sync(&dir, &path)).await
     }
 
     async fn append(
@@ -71,41 +112,18 @@ impl FileStaging for DiskFileStaging {
     ) -> Result<u64, StagingError> {
         let _w = self.writing.lock().await;
         let path = self.path_of(id);
-        blocking(move || {
-            let mut file = fs::OpenOptions::new()
-                .append(true)
-                .open(&path)
-                .map_err(io)?;
-            let received = file.metadata().map_err(io)?.len();
-            if received != offset {
-                return Err(StagingError::WrongOffset { offset, received });
-            }
-            file.write_all(&bytes).map_err(io)?;
-            file.flush().map_err(io)?;
-            Ok(received + bytes.len() as u64)
-        })
-        .await
+        blocking(move || append_sync(&path, offset, &bytes)).await
     }
 
     async fn len(&self, id: &AttachmentId) -> Result<Option<u64>, StagingError> {
         let path = self.path_of(id);
-        blocking(move || match fs::metadata(&path) {
-            Ok(meta) if meta.is_file() => Ok(Some(meta.len())),
-            Ok(_) => Ok(None),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(io(e)),
-        })
-        .await
+        blocking(move || len_sync(&path)).await
     }
 
     async fn remove(&self, id: &AttachmentId) -> Result<(), StagingError> {
         let _w = self.writing.lock().await;
         let path = self.path_of(id);
-        blocking(move || match fs::remove_file(&path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
-            _ => Ok(()),
-        })
-        .await
+        blocking(move || remove_sync(&path)).await
     }
 
     async fn place(
@@ -122,19 +140,7 @@ impl FileStaging for DiskFileStaging {
 
     async fn staged(&self) -> Result<Vec<AttachmentId>, StagingError> {
         let dir = self.dir.clone();
-        blocking(move || {
-            let entries = match fs::read_dir(&dir) {
-                Ok(entries) => entries,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-                Err(e) => return Err(io(e)),
-            };
-            Ok(entries
-                .filter_map(Result::ok)
-                .filter_map(|e| e.file_name().to_str().map(str::to_owned))
-                .filter_map(|name| AttachmentId::parse(&name).ok())
-                .collect())
-        })
-        .await
+        blocking(move || staged_sync(&dir)).await
     }
 }
 

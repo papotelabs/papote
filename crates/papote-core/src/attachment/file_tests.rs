@@ -87,3 +87,44 @@ fn only_plain_relative_paths_are_placed() {
     }
     assert!(is_plain_relative(".papote/attachments/c_1/a b.txt"));
 }
+
+#[test]
+fn no_staging_refuses_new_files_and_holds_nothing() {
+    crate::fakes::block_on(no_staging());
+}
+
+async fn no_staging() {
+    let id = AttachmentId::parse(&format!("a_{:026}", 1)).unwrap();
+    let staging = NoFileStaging;
+    assert_eq!(staging.create(&id).await, Err(StagingError::Unavailable));
+    assert_eq!(
+        staging.append(&id, 0, vec![1]).await,
+        Err(StagingError::Unavailable)
+    );
+    assert_eq!(staging.len(&id).await, Ok(None));
+    assert_eq!(staging.remove(&id).await, Ok(()));
+    assert_eq!(staging.place(&id, Path::new("."), "a.txt").await, Ok(false));
+    assert_eq!(staging.staged().await, Ok(Vec::new()));
+}
+
+#[test]
+fn staging_errors_say_what_failed() {
+    assert_eq!(
+        StagingError::WrongOffset {
+            offset: 2,
+            received: 6
+        }
+        .to_string(),
+        "the part starts at byte 2, but 6 bytes were received"
+    );
+    assert!(StagingError::Outside("x".into()).to_string().contains('x'));
+    assert_eq!(StagingError::Io("disk".into()).to_string(), "disk");
+    assert!(!StagingError::Unavailable.to_string().is_empty());
+}
+
+#[test]
+fn a_long_name_with_a_long_extension_is_cut_as_a_whole() {
+    let raw = format!("{}.{}", "a".repeat(50), "e".repeat(70));
+    assert!(safe_name(&raw).chars().count() <= 120);
+    assert_eq!(unique_name("a", ["a", "a-2", "a-3"]), "a-4");
+}

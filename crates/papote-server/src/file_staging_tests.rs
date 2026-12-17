@@ -93,6 +93,63 @@ async fn a_link_out_of_the_working_folder_makes_nothing_outside() {
 }
 
 #[tokio::test]
+async fn an_append_to_nothing_staged_fails_with_the_disk_error() {
+    let data = tempfile::tempdir().unwrap();
+    let staging = DiskFileStaging::new(data.path().to_path_buf());
+    assert!(matches!(
+        staging.append(&id(5), 0, vec![1]).await,
+        Err(StagingError::Io(_))
+    ));
+}
+
+#[tokio::test]
+async fn a_folder_is_not_a_staged_file() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let staging = DiskFileStaging::new(data.path().to_path_buf());
+    fs::create_dir(data.path().join(id(6).as_str())).unwrap();
+    assert_eq!(staging.len(&id(6)).await.unwrap(), None);
+    assert!(!staging.place(&id(6), work.path(), "a.txt").await.unwrap());
+    // Removing a folder is a disk error, not silence.
+    assert!(matches!(
+        staging.remove(&id(6)).await,
+        Err(StagingError::Io(_))
+    ));
+}
+
+#[tokio::test]
+async fn a_file_replaces_the_one_at_its_place_and_a_folder_there_is_refused() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let staging = DiskFileStaging::new(data.path().to_path_buf());
+    fs::write(work.path().join("a.txt"), b"old").unwrap();
+    staging.create(&id(7)).await.unwrap();
+    staging.append(&id(7), 0, b"new".to_vec()).await.unwrap();
+    assert!(staging.place(&id(7), work.path(), "a.txt").await.unwrap());
+    assert_eq!(fs::read(work.path().join("a.txt")).unwrap(), b"new");
+
+    fs::create_dir(work.path().join("dir")).unwrap();
+    staging.create(&id(8)).await.unwrap();
+    assert!(matches!(
+        staging.place(&id(8), work.path(), "dir").await,
+        Err(StagingError::Outside(_))
+    ));
+    assert_eq!(staging.len(&id(8)).await.unwrap(), Some(0));
+}
+
+#[tokio::test]
+async fn a_missing_working_folder_is_a_disk_error() {
+    let data = tempfile::tempdir().unwrap();
+    let staging = DiskFileStaging::new(data.path().to_path_buf());
+    staging.create(&id(9)).await.unwrap();
+    let gone = data.path().join("nowhere");
+    assert!(matches!(
+        staging.place(&id(9), &gone, "a/b.txt").await,
+        Err(StagingError::Io(_))
+    ));
+}
+
+#[tokio::test]
 async fn only_attachment_ids_are_listed() {
     let data = tempfile::tempdir().unwrap();
     fs::write(data.path().join("notes.txt"), b"x").unwrap();
