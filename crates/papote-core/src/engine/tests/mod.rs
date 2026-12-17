@@ -29,6 +29,7 @@ mod compact;
 mod compact_outside;
 mod compact_title;
 mod confirm_notify;
+mod conversation_level;
 mod conversation_tools;
 mod create_workspace;
 mod delete_workspace_tool;

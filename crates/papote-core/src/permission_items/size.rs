@@ -117,12 +117,13 @@ const LARGE_PROGRAMS: [&str; 24] = [
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 14] = [
+const CORE_TOOL_SIZES: [(&str, Size); 15] = [
     ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
     ("send_message", Size::Large),
     ("set_settings", Size::Large),
     ("set_agent_defaults", Size::Large),
+    ("set_conversation_level", Size::Large),
     ("set_global_settings", Size::Large),
     ("set_security_settings", Size::Large),
     ("propose_plugin", Size::Large),
@@ -138,7 +139,9 @@ const CORE_TOOL_SIZES: [(&str, Size); 14] = [
 /// changes with `papote.set_security_settings` (the approval levels, this table, Papote's own
 /// permissions, the secrets), each the target of a `settings.change` act. No row makes one
 /// smaller, so a level's rule on large acts always reaches them, and an agent cannot shrink
-/// the size of the act that changes the sizes.
+/// the size of the act that changes the sizes. `approvalLevels` is also the act of moving a
+/// conversation, an agent's default or the workspace's general default to another level
+/// ([`crate::level_change::LEVEL_ACT`]).
 pub const ALWAYS_LARGE_SETTINGS: [&str; 4] = [
     "approvalLevels",
     "riskSizes",
