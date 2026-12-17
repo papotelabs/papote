@@ -14,6 +14,7 @@ tools:
   - papote.close
   - papote.get_global_settings
   - papote.set_global_settings
+  - papote.set_conversation_level
   - papote.create_workspace
   - papote.delete_workspace
 ---
