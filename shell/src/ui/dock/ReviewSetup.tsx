@@ -9,7 +9,7 @@
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { Conversation } from "@bindings/Conversation";
 import type { WorkPlace as WirePlace } from "@bindings/WorkPlace";
-import { Match, Show, Switch, createSignal, onMount } from "solid-js";
+import { Match, Show, Switch, createEffect, createSignal, on, onMount } from "solid-js";
 import { agentsOf, choices, chooseFor, loadChoices, loadWorkspaceAgents } from "../../state/choices";
 import { knownConversation, messageOf, renameConversation, setConversationTags, setWorkPlace, useWorkspace } from "../../state/client";
 import { cvt, type ConversationStringKey } from "../../state/conversationStrings";
@@ -75,8 +75,9 @@ export function ReviewSetup(props: {
   const where = () => props.conversation.workspace;
   const outside = () => where() === null;
   const [busy, setBusy] = createSignal(0);
+  // The approval level's name, when it is one of the conversation's workspace's own levels.
+  createEffect(on(where, (ws) => { void loadLevels(ws); }));
   onMount(() => {
-    void loadLevels();
     const w = where();
     if (w !== null) loadWorkspaceAgents(w);
   });

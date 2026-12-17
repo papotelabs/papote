@@ -104,7 +104,8 @@ impl Engine {
     ) -> Result<(Conversation, Option<crate::conversation::Workspace>), EngineError> {
         let agent = choice.agent.as_deref().unwrap_or(ASSISTANT);
         if let Some(mode) = &choice.approval_mode {
-            self.ensure_level(mode).await?;
+            let scope = crate::approval_levels::LevelScope::of(slug);
+            self.ensure_level(&scope, mode).await?;
         }
         let (ws, agent_default, general) = match slug {
             Some(slug) => (
@@ -186,7 +187,8 @@ impl Engine {
         self.refuse_hidden(id).await?;
         let mut conv = self.conversation(id).await?;
         if let Some(mode) = &patch.approval_mode {
-            self.ensure_level(mode).await?;
+            let scope = crate::approval_levels::LevelScope::of(conv.workspace.as_ref());
+            self.ensure_level(&scope, mode).await?;
         }
         let mode_before = conv.approval_mode.clone();
         // The workspace's agents are read only when the agent changes.

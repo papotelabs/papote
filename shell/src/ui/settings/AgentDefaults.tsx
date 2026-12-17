@@ -9,7 +9,7 @@ import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { ApprovalMode } from "@bindings/ApprovalMode";
 import type { Effort } from "@bindings/Effort";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
-import { Show, createSignal, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on } from "solid-js";
 import {
   generalAsDefault, generalInheritedEffort, inheritedEffort, parseApproval, parseEffort, providerOffered, resolvedTakesEffort,
   withApproval, withEffort, withModel, withProvider,
@@ -52,6 +52,7 @@ export function AgentDefaults(props: {
   return (
     <DefaultFields
       scope="agent"
+      workspace={props.workspace}
       inheritedApproval={props.inheritedApproval}
       inheritedEffort={inheritedEffort(choices.options, props.row.resolved, props.row.default, props.fallbackEffort)}
       value={props.row.default}
@@ -83,6 +84,7 @@ export function GeneralDefault(props: {
   return (
     <DefaultFields
       scope="general"
+      workspace={props.workspace}
       inheritedApproval={DEFAULT_APPROVAL}
       inheritedEffort={generalInheritedEffort(choices.options, value())}
       value={value()}
@@ -96,6 +98,8 @@ export function GeneralDefault(props: {
 
 function DefaultFields(props: {
   scope: "agent" | "general";
+  /** Whose levels the approval select lists. */
+  workspace: string;
   inheritedApproval: ApprovalMode;
   /** The level "Not set" then runs at, named in its label; null: not known. */
   inheritedEffort: Effort | null;
@@ -107,8 +111,8 @@ function DefaultFields(props: {
 }) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  // The approval select lists the person's own levels beside Papote's four.
-  onMount(() => { void loadLevels(); });
+  // The approval select lists the workspace's levels: Papote's four, then the person's own.
+  createEffect(on(() => props.workspace, (ws) => { void loadLevels(ws); }));
   /** Where focus goes once Reset, which then hides, has done its work. */
   let providerSelect: HTMLSelectElement | undefined;
   const options = () => choices.options;

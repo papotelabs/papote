@@ -142,7 +142,7 @@ export function ConversationList(props: {
   let section: HTMLElement | undefined;
   const focusList = () => { section?.querySelector<HTMLElement>('#cv-rows [role="option"][tabindex="0"]')?.focus(); };
   // The rows name each conversation's approval level: the person's own levels need their names.
-  onMount(() => { if (levelsState.status === "idle") void loadLevels(); });
+  onMount(() => { if (levelsState.status === "idle") void loadLevels(props.frame); });
   const menu = createRowMenu({ conversations: all, frame: () => props.frame, full: () => props.full === true, selected, setSelected });
   return (
     <section ref={section} class={L.CV} id={props.full ? "conversations-full" : "cv-list"} aria-label="Conversations list">

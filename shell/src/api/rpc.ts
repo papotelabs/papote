@@ -39,7 +39,6 @@ import type { ConversationCompactResult } from "@bindings/ConversationCompactRes
 import type { ConversationSetToolsParams } from "@bindings/ConversationSetToolsParams";
 import type { ConversationTools } from "@bindings/ConversationTools";
 import type { ConversationToolsParams } from "@bindings/ConversationToolsParams";
-import type { CoreGrantView } from "@bindings/CoreGrantView";
 import type { OutputPage } from "@bindings/OutputPage";
 import type { PluginSourcePlanParams } from "@bindings/PluginSourcePlanParams";
 import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
@@ -47,8 +46,6 @@ import type { ProvidersSetDefaultParams } from "@bindings/ProvidersSetDefaultPar
 import type { ProvidersSetTierParams } from "@bindings/ProvidersSetTierParams";
 import type { TiersView } from "@bindings/TiersView";
 import type { ProvidersView } from "@bindings/ProvidersView";
-import type { SettingsChangeCoreGrantParams } from "@bindings/SettingsChangeCoreGrantParams";
-import type { SettingsCoreGrantParams } from "@bindings/SettingsCoreGrantParams";
 import type { ConversationSendParams } from "@bindings/ConversationSendParams";
 import type { ConversationSendResult } from "@bindings/ConversationSendResult";
 import type { ConversationSendQueuedParams } from "@bindings/ConversationSendQueuedParams";
@@ -318,10 +315,6 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "link.resolve": { params: LinkResolveParams; result: LinkResolveResult };
   /** Lines of a command's saved output (`out_<n>`), at most 5,000 a page. */
   "conversation.output": { params: ConversationOutputParams; result: OutputPage };
-  /** The core's own grant in a workspace (the command tool's programs and hosts); `-32002` without commands. */
-  "settings.coreGrant": { params: SettingsCoreGrantParams; result: CoreGrantView };
-  /** Changes it, removals then additions, all or nothing; answers the grant as it now is. */
-  "settings.changeCoreGrant": { params: SettingsChangeCoreGrantParams; result: CoreGrantView };
   /**
    * One folder's entries (folders first, at most 2,000; `more` counts the rest); no `path`: the
    * top. With `workspace` and `plugin`, only within that plugin's granted folders; `-32007` refused.

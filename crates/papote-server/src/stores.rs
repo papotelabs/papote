@@ -1,7 +1,6 @@
 //! The stores and the ports set by the binary that [`crate::app`] is wired to.
 
 use crate::{experimental, general, installed_methods, sources_methods, workspace_folders};
-use papote_core::command::grant::CoreGrantStore;
 use papote_core::command::output::OutputStore;
 use papote_core::keymap::KeyBindingStore;
 use papote_core::link::LinkStore;
@@ -34,9 +33,8 @@ pub struct Stores {
     pub automations: Arc<dyn papote_core::automation::AutomationStore>,
     /// The saved output of the core's command tool (`out_<n>`).
     pub outputs: Arc<dyn OutputStore>,
-    /// The core's own grant per workspace, owner `papote`.
-    pub core_grants: Arc<dyn CoreGrantStore>,
-    /// The person's approval levels and each workspace's changes of them.
+    /// The approval levels and Always deny lists, the template's and each workspace's, and the
+    /// Risk sizes table.
     pub levels: Arc<dyn papote_core::approval_levels::LevelStore>,
     /// The person's notifications, the bell.
     pub notifications: Arc<dyn NotificationStore>,
@@ -88,7 +86,6 @@ impl Stores {
             view_states: store.clone(),
             automations: store.clone(),
             outputs: store.clone(),
-            core_grants: store.clone(),
             levels: store.clone(),
             links: store.clone(),
             notifications: store,

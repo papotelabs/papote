@@ -13,6 +13,7 @@ mod deletions;
 mod file_mode;
 mod key_bindings;
 mod levels;
+mod levels_migration;
 mod links;
 mod notifications;
 mod plugin_rows;
