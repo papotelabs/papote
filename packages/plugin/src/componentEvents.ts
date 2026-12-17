@@ -50,7 +50,8 @@ export interface ComponentEvents {
   "ui-select": { change: { value: string } };
   "ui-checkbox": { change: { checked: boolean } };
   "ui-radio-group": { change: { value: string } };
-  "ui-listbox": { change: { value: string } };
+  /** `toggle`: an option's toggle button was pressed; `pressed` is the state asked for. */
+  "ui-listbox": { change: { value: string }; toggle: { value: string; pressed: boolean } };
   "ui-switch": { change: { checked: boolean } };
   /**
    * `to`: the tab's new index in the strip. `activate`: a double-click on the tab. `rename`: the

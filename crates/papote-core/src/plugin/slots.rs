@@ -385,7 +385,9 @@ pub struct WorkingFolderEntry {
     /// The prefix of the methods the core calls: `<handler>.create`, `<handler>.resolve`, ...
     pub handler: String,
     /// The ways a conversation with this plugin's folder may end (at most 5, ids unique), in
-    /// the menu's order. Static, so the menu needs no call; empty: the plain **End**.
+    /// the menu's order. Static, so the menu draws them at once; an action with a `safeTitle`
+    /// is then shown with it once `<handler>.endPlan` answers `loses: false`. Empty: the plain
+    /// **End**.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<EndAction>>")]
     pub end: Vec<EndAction>,
@@ -409,6 +411,16 @@ pub struct EndAction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub icon: Option<String>,
+    /// The words shown instead of `title`, never in the danger tone, when the action's plan
+    /// says it loses nothing (`loses: false`): "End and clean up" for a discard of a pushed
+    /// branch. One line, 1 to 40 characters. Absent: `title` always.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub safe_title: Option<String>,
+    /// A Lucide name drawn with `safeTitle`; absent: `icon`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub safe_icon: Option<String>,
 }
 
 /// `keys` of a command: one binding or a list in the manifest, always a list when served.

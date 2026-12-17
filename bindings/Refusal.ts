@@ -8,8 +8,9 @@ import type { RefusedResource } from "./RefusedResource";
  */
 export type Refusal = { 
 /**
- * The plugin refused, or `papote` for the core's command tool (`papote.run_trimmed`),
- * whose **Always allow** writes the core's own workspace grant.
+ * The plugin refused, or `papote` for a host refused to the core's command tool
+ * (`papote.run_trimmed`), whose **Always allow** and **Never** write the workspace's
+ * approval level and Always deny list: Papote keeps no grant of its own.
  */
 plugin: GrantOwner, 
 /**

@@ -1,7 +1,10 @@
 //! The attachments of [`super::MemoryStore`].
 
 use super::{MemoryStore, lock};
-use crate::attachment::{Attachment, AttachmentStore, AttachmentTie};
+use crate::attachment::file::{FileStaging, StagingError, is_plain_relative};
+use crate::attachment::{
+    Attachment, AttachmentStore, AttachmentTie, FileAttachment, FileAttachmentInfo,
+};
 use crate::ids::{AttachmentId, ConversationId, MessageId};
 use crate::store::StoreError;
 use crate::time::Timestamp;
@@ -9,11 +12,26 @@ use async_trait::async_trait;
 use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 
-/// The attachments kept, with their bytes.
+/// The attachments kept: images with their bytes, files by their record alone.
 #[derive(Debug, Default)]
-pub(super) struct Attachments(BTreeMap<AttachmentId, (Attachment, Vec<u8>)>);
+pub(super) struct Attachments {
+    images: BTreeMap<AttachmentId, (Attachment, Vec<u8>)>,
+    files: BTreeMap<AttachmentId, FileAttachment>,
+}
 
 impl Attachments {
+    /// The conversation and message of attachment `id`, image or file.
+    fn owner(&self, id: &AttachmentId) -> Option<(&ConversationId, Option<&MessageId>)> {
+        self.images
+            .get(id)
+            .map(|(a, _)| (&a.conversation, a.message.as_ref()))
+            .or_else(|| {
+                self.files
+                    .get(id)
+                    .map(|f| (&f.conversation, f.message.as_ref()))
+            })
+    }
+
     /// Unties every attachment of the messages `removed`, then ties every one of `ties`; or
     /// does neither: refused when a tie names no unsent attachment of its conversation (one
     /// of a message removed counts as unsent), as the SQLite store does.
@@ -22,12 +40,11 @@ impl Attachments {
         removed: &[MessageId],
         ties: &[AttachmentTie],
     ) -> Result<(), StoreError> {
-        let free_after = |a: &Attachment| a.message.as_ref().is_none_or(|m| removed.contains(m));
+        let free_after = |m: Option<&MessageId>| m.is_none_or(|m| removed.contains(m));
         for tie in ties {
             let free = self
-                .0
-                .get(&tie.attachment)
-                .is_some_and(|(a, _)| a.conversation == tie.conversation && free_after(a));
+                .owner(&tie.attachment)
+                .is_some_and(|(c, m)| c == &tie.conversation && free_after(m));
             if !free {
                 return Err(StoreError::Backend(format!(
                     "attachment {} is not an unsent attachment of {}",
@@ -35,14 +52,21 @@ impl Attachments {
                 )));
             }
         }
-        for (a, _) in self.0.values_mut() {
-            if a.message.as_ref().is_some_and(|m| removed.contains(m)) {
-                a.message = None;
+        let untie = |m: &mut Option<MessageId>| {
+            if m.as_ref().is_some_and(|m| removed.contains(m)) {
+                *m = None;
             }
-        }
+        };
+        self.images
+            .values_mut()
+            .for_each(|(a, _)| untie(&mut a.message));
+        self.files.values_mut().for_each(|f| untie(&mut f.message));
         for tie in ties {
-            if let Some((a, _)) = self.0.get_mut(&tie.attachment) {
-                a.message = Some(tie.message.clone());
+            let message = Some(tie.message.clone());
+            if let Some((a, _)) = self.images.get_mut(&tie.attachment) {
+                a.message = message;
+            } else if let Some(f) = self.files.get_mut(&tie.attachment) {
+                f.message = message;
             }
         }
         Ok(())
@@ -50,7 +74,8 @@ impl Attachments {
 
     /// Drops a conversation's attachments.
     pub(super) fn purge_conversation(&mut self, id: &ConversationId) {
-        self.0.retain(|_, (a, _)| &a.conversation != id);
+        self.images.retain(|_, (a, _)| &a.conversation != id);
+        self.files.retain(|_, f| &f.conversation != id);
     }
 }
 
@@ -58,7 +83,88 @@ impl MemoryStore {
     /// Loses an attachment and its bytes behind the engine's back, as a damaged database
     /// would: for the tests of what a model gets for an image gone.
     pub fn lose_attachment(&self, id: &AttachmentId) {
-        lock(&self.tables).attachments.0.remove(id);
+        let mut t = lock(&self.tables);
+        t.attachments.images.remove(id);
+        t.attachments.files.remove(id);
+    }
+}
+
+/// A staging folder in memory, and what it placed: for the tests of attached files.
+#[derive(Debug, Default)]
+pub struct MemoryFileStaging {
+    staged: std::sync::Mutex<BTreeMap<AttachmentId, Vec<u8>>>,
+    placed: std::sync::Mutex<Vec<(std::path::PathBuf, String, Vec<u8>)>>,
+}
+
+impl MemoryFileStaging {
+    /// The bytes staged for `id`.
+    pub fn staged_bytes(&self, id: &AttachmentId) -> Option<Vec<u8>> {
+        lock(&self.staged).get(id).cloned()
+    }
+
+    /// Stages `bytes` for `id` behind the engine's back, as a file a crash left behind.
+    pub fn leave(&self, id: AttachmentId, bytes: Vec<u8>) {
+        lock(&self.staged).insert(id, bytes);
+    }
+
+    /// Every placement: the folder, the relative path and the bytes, in order.
+    pub fn placed(&self) -> Vec<(std::path::PathBuf, String, Vec<u8>)> {
+        lock(&self.placed).clone()
+    }
+}
+
+#[async_trait]
+impl FileStaging for MemoryFileStaging {
+    async fn create(&self, id: &AttachmentId) -> Result<(), StagingError> {
+        lock(&self.staged).insert(id.clone(), Vec::new());
+        Ok(())
+    }
+
+    async fn append(
+        &self,
+        id: &AttachmentId,
+        offset: u64,
+        bytes: Vec<u8>,
+    ) -> Result<u64, StagingError> {
+        let mut staged = lock(&self.staged);
+        let Some(have) = staged.get_mut(id) else {
+            return Err(StagingError::Io(format!("nothing staged for {id}")));
+        };
+        let received = have.len() as u64;
+        if offset != received {
+            return Err(StagingError::WrongOffset { offset, received });
+        }
+        have.extend(bytes);
+        Ok(have.len() as u64)
+    }
+
+    async fn len(&self, id: &AttachmentId) -> Result<Option<u64>, StagingError> {
+        Ok(lock(&self.staged).get(id).map(|b| b.len() as u64))
+    }
+
+    async fn remove(&self, id: &AttachmentId) -> Result<(), StagingError> {
+        lock(&self.staged).remove(id);
+        Ok(())
+    }
+
+    async fn place(
+        &self,
+        id: &AttachmentId,
+        folder: &std::path::Path,
+        relative: &str,
+    ) -> Result<bool, StagingError> {
+        if !is_plain_relative(relative) {
+            return Err(StagingError::Outside(relative.to_owned()));
+        }
+        let Some(bytes) = lock(&self.staged).remove(id) else {
+            return Ok(false);
+        };
+        lock(&self.placed).push((folder.to_path_buf(), relative.to_owned(), bytes));
+        Ok(true)
+    }
+
+    async fn staged(&self) -> Result<Vec<AttachmentId>, StagingError> {
+        Ok(lock(&self.staged).keys().cloned().collect())
     }
 }
 
@@ -71,7 +177,7 @@ impl AttachmentStore for MemoryStore {
     ) -> Result<(), StoreError> {
         let mut t = lock(&self.tables);
         t.attachments
-            .0
+            .images
             .insert(attachment.info.id.clone(), (attachment, bytes));
         self.commits.fetch_add(1, Ordering::SeqCst);
         Ok(())
@@ -80,7 +186,7 @@ impl AttachmentStore for MemoryStore {
     async fn attachment(&self, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
         Ok(lock(&self.tables)
             .attachments
-            .0
+            .images
             .get(id)
             .map(|(a, _)| a.clone()))
     }
@@ -88,30 +194,63 @@ impl AttachmentStore for MemoryStore {
     async fn attachment_bytes(&self, id: &AttachmentId) -> Result<Option<Vec<u8>>, StoreError> {
         Ok(lock(&self.tables)
             .attachments
-            .0
+            .images
             .get(id)
             .map(|(_, b)| b.clone()))
+    }
+
+    async fn add_file_attachment(&self, attachment: FileAttachment) -> Result<(), StoreError> {
+        let mut t = lock(&self.tables);
+        let FileAttachmentInfo { id, .. } = &attachment.info;
+        if t.attachments.images.contains_key(id) || t.attachments.files.contains_key(id) {
+            return Err(StoreError::Backend(format!("attachment {id} exists")));
+        }
+        t.attachments.files.insert(id.clone(), attachment);
+        self.commits.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    async fn file_attachment(
+        &self,
+        id: &AttachmentId,
+    ) -> Result<Option<FileAttachment>, StoreError> {
+        Ok(lock(&self.tables).attachments.files.get(id).cloned())
+    }
+
+    async fn file_attachments(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Vec<FileAttachment>, StoreError> {
+        Ok(lock(&self.tables)
+            .attachments
+            .files
+            .values()
+            .filter(|f| &f.conversation == conversation)
+            .cloned()
+            .collect())
     }
 
     async fn remove_unsent_attachment(&self, id: &AttachmentId) -> Result<bool, StoreError> {
         let mut t = lock(&self.tables);
         let unsent = t
             .attachments
-            .0
-            .get(id)
-            .is_some_and(|(a, _)| a.message.is_none());
+            .owner(id)
+            .is_some_and(|(_, message)| message.is_none());
         if unsent {
-            t.attachments.0.remove(id);
+            t.attachments.images.remove(id);
+            t.attachments.files.remove(id);
         }
         Ok(unsent)
     }
 
     async fn purge_unsent_attachments(&self, before: Timestamp) -> Result<usize, StoreError> {
         let mut t = lock(&self.tables);
-        let len = t.attachments.0.len();
-        t.attachments
-            .0
-            .retain(|_, (a, _)| a.message.is_some() || a.created_at >= before);
-        Ok(len - t.attachments.0.len())
+        let a = &mut t.attachments;
+        let len = a.images.len() + a.files.len();
+        a.images
+            .retain(|_, (i, _)| i.message.is_some() || i.created_at >= before);
+        a.files
+            .retain(|_, f| f.message.is_some() || f.created_at >= before);
+        Ok(len - a.images.len() - a.files.len())
     }
 }

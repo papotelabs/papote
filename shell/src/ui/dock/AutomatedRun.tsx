@@ -9,7 +9,7 @@ import type { Conversation } from "@bindings/Conversation";
 import { runBanner } from "../../state/automatedRun";
 import { choices } from "../../state/choices";
 import { cvt } from "../../state/conversationStrings";
-import { agentLabel, modelLabel } from "../../state/pame";
+import { agentLabel, shownModel } from "../../state/pame";
 import { nameIn } from "../../state/pluginAdmin";
 import { usePlugins } from "../../state/plugins";
 import * as L from "./look";
@@ -28,7 +28,7 @@ export function RunBanner(props: { conversation: Conversation; run: AutomationTa
 export function RunAgent(props: { conversation: Conversation }) {
   return (
     <span class="min-inline-0 truncate" data-run-agent={props.conversation.agent}>
-      {agentLabel(props.conversation.agent, choices.options?.agents)} · {modelLabel(choices.options, props.conversation.provider, props.conversation.model)}
+      {agentLabel(props.conversation.agent, choices.options?.agents)} · {shownModel(choices.options, props.conversation)}
     </span>
   );
 }

@@ -13,6 +13,7 @@
 use crate::models::Catalog;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use papote_core::attachment::file::attached_text;
 use papote_core::attachment::{ImageMime, not_sent};
 use papote_core::ids::AttachmentId;
 use papote_core::message::{Block, Message, Role, ToolImage};
@@ -168,6 +169,10 @@ fn blocks(msg: &Message, images: &BTreeMap<AttachmentId, Vec<u8>>) -> (&'static 
                 // No bytes: the engine loads none for a model that reads no image.
                 || json!({ "type": "text", "text": not_sent(*mime, *width, *height) }),
             )),
+            // Never inlined: the model is told where it is placed, and reads it with a tool.
+            Block::File {
+                name, path, size, ..
+            } => Some(json!({ "type": "text", "text": attached_text(name, *size, path) })),
         })
         .collect();
     (role, content)

@@ -212,6 +212,39 @@ fn image_request(with_bytes: bool) -> ModelRequest {
 }
 
 #[test]
+fn a_file_goes_as_the_text_of_its_path_never_its_bytes() {
+    let id = AttachmentId::parse(&format!("a_{:026}", 8)).unwrap();
+    let path = format!(".papote/attachments/c_{:026}/report.pdf", 1);
+    let request = ModelRequest {
+        messages: vec![msg(
+            1,
+            Role::User,
+            vec![
+                Block::File {
+                    attachment: id,
+                    name: "report.pdf".into(),
+                    path: path.clone(),
+                    size: 120 * 1024,
+                },
+                Block::Text {
+                    text: "Summarise it.".into(),
+                },
+            ],
+        )],
+        ..image_request(false)
+    };
+    let body = unmarked(present(&request));
+    let content = &body["messages"][0]["content"];
+    assert_eq!(
+        content[0],
+        json!({ "type": "text", "text": format!(
+            "[file attached: report.pdf (120 KB), saved at {path} in the working folder]"
+        ) })
+    );
+    assert_eq!(content[1]["text"], "Summarise it.");
+}
+
+#[test]
 fn an_image_goes_as_a_base64_block_before_its_text() {
     let body = unmarked(present(&image_request(true)));
     let content = &body["messages"][0]["content"];

@@ -2,9 +2,9 @@
 //! `papote.run_trimmed` › Input; Token savings › 2. Trimmed runs and logs). A call that does not
 //! fit is the call's error, `invalid params: …`, before anything runs.
 
-use super::grant::check_program_name;
 use super::output::OutputId;
 use super::settings::COMMAND_TRIM_LINES_RANGE;
+use crate::plugin::permissions::parse_program;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -21,11 +21,12 @@ pub const MAX_TIMEOUT_SECONDS: u64 = 86_400;
 /// `papote.run_trimmed`'s description for the model.
 pub const RUN_TRIMMED_DESCRIPTION: &str = "Run a program and get its output, compacted for \
 reading. `argv` is the program and its arguments, passed verbatim, never a shell line: argv[0] \
-is a program name the person granted in this workspace (`cargo`), never a path. The first line \
-of the result says whether it was compacted, the real exit code and the output id; \
-papote__read_output reads the full output. A non-zero exit is not an error: judge it by the \
-exit code. A program not granted fails at once and the person is asked; retry only when told it \
-is allowed.";
+is a program name found on PATH (`cargo`), never a path. The first line of the result says \
+whether it was compacted, the real exit code and the output id; papote__read_output reads the \
+full output. A non-zero exit is not an error: judge it by the exit code. The workspace's approval \
+level decides each program and host: it runs, the person is asked first, or it is refused with \
+the reason. A host refused during a run is named in the result and the person is asked; retry \
+only when told it is allowed.";
 
 /// `papote.trim_log`'s description.
 pub const TRIM_LOG_DESCRIPTION: &str = "The error lines of a large log, with their line numbers \
@@ -45,7 +46,7 @@ pub fn run_trimmed_schema() -> Value {
         "required": ["argv"],
         "properties": {
             "argv": { "type": "array", "minItems": 1, "items": { "type": "string" },
-                "description": "The program (a granted name) and its arguments, verbatim." },
+                "description": "The program (a name found on PATH) and its arguments, verbatim." },
             "cwd": { "type": "string",
                 "description": "The folder to run in; default the working folder. Inside it." },
             "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": MAX_TIMEOUT_SECONDS,
@@ -96,6 +97,16 @@ pub struct RunInput {
     pub raw: bool,
 }
 
+/// A program name as `argv[0]` must give it: a bare name (`cargo`), never a path or a version
+/// constraint. It is found on `PATH` when the command runs.
+pub fn check_program_name(name: &str) -> Result<(), String> {
+    let parsed = parse_program(name)?;
+    if parsed.constraint.is_some() || parsed.name != name {
+        return Err(format!("{name:?} is not a bare program name"));
+    }
+    Ok(())
+}
+
 fn invalid(e: impl std::fmt::Display) -> String {
     format!("invalid params: {e}")
 }
@@ -119,8 +130,7 @@ pub fn parse_run(input: &Value) -> Result<RunInput, String> {
     };
     check_program_name(program).map_err(|_| {
         invalid(format!(
-            "argv[0] must be a granted program name (cargo), not a path or a shell line: \
-             {program:?}"
+            "argv[0] must be a program name (cargo), not a path or a shell line: {program:?}"
         ))
     })?;
     if w.argv.iter().any(|a| a.contains('\0')) {

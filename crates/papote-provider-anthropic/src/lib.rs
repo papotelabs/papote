@@ -23,7 +23,7 @@ pub use parsing::{AnthropicParser, AnthropicParsing};
 pub use presentation::AnthropicPresentation;
 pub use provider::AnthropicProvider;
 
-use papote_core::choice::ModelOption;
+use papote_core::choice::{Effort, ModelOption};
 use papote_core::provider::{ModelPrice, PriceTable, ProviderError};
 use std::time::Duration;
 
@@ -49,6 +49,17 @@ pub fn prices() -> PriceTable {
         .collect();
     let fallback = prices::dearest(models.iter().map(|(_, p)| *p));
     PriceTable { models, fallback }
+}
+
+/// The effort the Messages API runs a model at when a request has no `output_config.effort`,
+/// which is what Papote sends when a conversation sets none: `high`, except `medium` for
+/// `claude-opus-5-5` (platform.claude.com, effort documentation).
+pub fn default_effort(model: &str) -> Effort {
+    if model == "claude-opus-5-5" {
+        Effort::Medium
+    } else {
+        Effort::High
+    }
 }
 
 /// Papote's own list, before the API answered.
@@ -103,6 +114,17 @@ mod tests {
         // Only a model known nowhere gets the dearest rates.
         assert_eq!(table.price("claude-mystery-9"), table.fallback);
         assert_eq!((table.fallback.input, table.fallback.output), (15.0, 75.0));
+        assert!(
+            models().iter().all(|m| {
+                let want = if m.id == "claude-opus-5-5" {
+                    Effort::Medium
+                } else {
+                    Effort::High
+                };
+                m.default_effort == Some(want)
+            }),
+            "no effort sent: the API's own, medium for Opus 5.5, high for the others"
+        );
         let p = provider(KeySource::env_only(None), DEFAULT_BASE_URL)?;
         assert_eq!(p.label(), "Anthropic");
         assert_eq!(p.name(), "anthropic");

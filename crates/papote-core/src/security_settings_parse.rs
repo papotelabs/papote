@@ -4,11 +4,10 @@
 //! refusal listing the valid ones. Whether a level, a row, a program or a secret exists
 //! depends on the settings as they stand: that is [`crate::security_settings_plan::plan`]'s.
 
-use crate::command::grant::CoreGrantChange;
-use crate::permission_items::{Item, Kind, Rule, SizeCondition, State, StateOverride};
+use crate::permission_items::{Item, Kind, Rule, SizeCondition, State};
 use crate::security_settings_tool::{
-    Area, CONDITIONS, LevelChange, LevelEdit, OverrideEdit, SIZES, STATES, SecretRef,
-    SecurityChange, SizeChange, WorkspaceLevelChange, condition_word, names, size_word, state_word,
+    Area, CONDITIONS, LevelChange, LevelEdit, LevelsTarget, SIZES, STATES, SecretRef,
+    SecurityChange, SizeChange, condition_word, names, size_word, state_word,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,6 +17,8 @@ use serde_json::{Value, json};
 struct GetInput {
     #[serde(default)]
     sections: Option<Vec<String>>,
+    #[serde(default)]
+    target: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -25,7 +26,6 @@ struct GetInput {
 struct SetInput {
     approval_levels: Option<LevelsInput>,
     risk_sizes: Option<SizesInput>,
-    papote_permissions: Option<PermissionsInput>,
     secrets: Option<SecretsInput>,
 }
 
@@ -33,9 +33,11 @@ struct SetInput {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct LevelsInput {
     #[serde(default)]
+    target: Option<String>,
+    #[serde(default)]
     levels: Vec<LevelInput>,
     #[serde(default)]
-    workspace_changes: Vec<WorkspaceInput>,
+    always_deny: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -50,32 +52,12 @@ struct LevelInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct WorkspaceInput {
-    level: String,
-    added: Option<Vec<RuleInput>>,
-    states: Option<Vec<StateInput>>,
-    #[serde(default, deserialize_with = "crate::present::deserialize")]
-    everything_else: Option<Option<String>>,
-    #[serde(default)]
-    revert: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RuleInput {
     item: String,
     size: Option<String>,
     state: String,
     #[serde(default)]
     once_a_turn: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StateInput {
-    item: String,
-    size: Option<String>,
-    state: String,
 }
 
 #[derive(Deserialize)]
@@ -97,23 +79,6 @@ struct SizeInput {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct PermissionsInput {
-    #[serde(default)]
-    add_programs: Vec<String>,
-    #[serde(default)]
-    remove_programs: Vec<String>,
-    #[serde(default)]
-    add_hosts: Vec<String>,
-    #[serde(default)]
-    remove_hosts: Vec<String>,
-    #[serde(default)]
-    block: Vec<String>,
-    #[serde(default)]
-    unblock: Vec<String>,
-}
-
-#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SecretsInput {
     #[serde(default)]
@@ -127,13 +92,23 @@ struct SecretInput {
     id: String,
 }
 
+/// The target `text` names (absent: the workspace's), or the refusal that lists them.
+fn target(text: Option<&str>) -> Result<LevelsTarget, String> {
+    match text {
+        Some(text) => known(text, "target", &LevelsTarget::ALL, LevelsTarget::as_str),
+        None => Ok(LevelsTarget::Workspace),
+    }
+}
+
 /// Checks a `papote.get_security_settings` call: the sections to read, in the tools' order
-/// (all when none is named). An unknown one is refused with the valid ones.
-pub fn parse_get(input: &Value) -> Result<Vec<Area>, String> {
+/// (all when none is named), and whose approval levels. An unknown one is refused with the
+/// valid ones.
+pub fn parse_get(input: &Value) -> Result<(Vec<Area>, LevelsTarget), String> {
     let empty = json!({});
     let input = if input.is_null() { &empty } else { input };
     let input: GetInput =
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
+    let target = target(input.target.as_deref())?;
     let mut sections = Vec::new();
     for name in input.sections.unwrap_or_default() {
         let area = Area::parse(name.trim()).ok_or_else(|| {
@@ -145,11 +120,11 @@ pub fn parse_get(input: &Value) -> Result<Vec<Area>, String> {
         sections.push(area);
     }
     if sections.is_empty() {
-        return Ok(Area::ALL.to_vec());
+        return Ok((Area::ALL.to_vec(), target));
     }
     sections.sort_unstable();
     sections.dedup();
-    Ok(sections)
+    Ok((sections, target))
 }
 
 /// The value of `all` written `text`, or the refusal that lists them.
@@ -199,14 +174,6 @@ fn rules(input: Vec<RuleInput>) -> Result<Vec<Rule>, String> {
     input.into_iter().map(rule).collect()
 }
 
-fn state_override(input: StateInput) -> Result<StateOverride, String> {
-    Ok(StateOverride {
-        item: item(&input.item)?,
-        size: condition(input.size.as_deref())?,
-        state: state(&input.state)?,
-    })
-}
-
 /// A level id as given, trimmed; refused when empty or named twice in `list`.
 fn level_id(text: &str, seen: &mut Vec<String>, list: &str) -> Result<String, String> {
     let id = text.trim().to_owned();
@@ -246,50 +213,6 @@ fn level_change(input: LevelInput, seen: &mut Vec<String>) -> Result<LevelChange
     Ok(LevelChange { id, what })
 }
 
-fn workspace_change(
-    input: WorkspaceInput,
-    seen: &mut Vec<String>,
-) -> Result<WorkspaceLevelChange, String> {
-    let level = level_id(&input.level, seen, "approvalLevels.workspaceChanges")?;
-    let edits = input.added.is_some() || input.states.is_some() || input.everything_else.is_some();
-    let what = match (input.revert, edits) {
-        (true, true) => {
-            return Err(format!(
-                "invalid params: this workspace's changes of the level {level:?} are reverted \
-                 or given, not both"
-            ));
-        }
-        (false, false) => {
-            return Err(format!(
-                "invalid params: say what this workspace changes in the level {level:?}: added, \
-                 states, everythingElse or revert"
-            ));
-        }
-        (true, false) => OverrideEdit::Revert,
-        (false, true) => {
-            let states = match input.states {
-                Some(rows) => Some(
-                    rows.into_iter()
-                        .map(state_override)
-                        .collect::<Result<Vec<_>, _>>()?,
-                ),
-                None => None,
-            };
-            let everything_else = match input.everything_else {
-                Some(Some(text)) => Some(Some(state(&text)?)),
-                Some(None) => Some(None),
-                None => None,
-            };
-            OverrideEdit::Change {
-                added: input.added.map(rules).transpose()?,
-                states,
-                everything_else,
-            }
-        }
-    };
-    Ok(WorkspaceLevelChange { level, what })
-}
-
 fn size_changes(input: SizesInput, change: &mut SecurityChange) -> Result<(), String> {
     if input.reset && !input.rows.is_empty() {
         return Err("invalid params: riskSizes is reset or given rows, not both".into());
@@ -314,18 +237,13 @@ fn size_changes(input: SizesInput, change: &mut SecurityChange) -> Result<(), St
     Ok(())
 }
 
-/// The entries of one list of `papotePermissions`, trimmed, each once.
-fn entries(input: Vec<String>, list: &str) -> Result<Vec<String>, String> {
-    let mut out: Vec<String> = Vec::new();
+/// The whole Always deny list as given: items, each once, in order.
+fn always_deny(input: Vec<String>) -> Result<Vec<Item>, String> {
+    let mut out: Vec<Item> = Vec::new();
     for text in input {
-        let text = text.trim().to_owned();
-        if text.is_empty() {
-            return Err(format!(
-                "invalid params: papotePermissions.{list} has an empty entry"
-            ));
-        }
-        if !out.contains(&text) {
-            out.push(text);
+        let item = item(&text)?;
+        if !out.contains(&item) {
+            out.push(item);
         }
     }
     Ok(out)
@@ -334,32 +252,26 @@ fn entries(input: Vec<String>, list: &str) -> Result<Vec<String>, String> {
 /// Checks the shape of a `papote.set_security_settings` call: at least one setting, states,
 /// sizes and item kinds that exist (an unknown one is refused with the valid ones).
 pub fn parse_set(input: &Value) -> Result<SecurityChange, String> {
+    // The section Papote's own grant had: said plainly rather than as an unknown field.
+    if input.get("papotePermissions").is_some() {
+        return Err(format!(
+            "invalid params: there is no papotePermissions section any more. {}",
+            crate::permission_tools::CORE_JUDGED
+        ));
+    }
     let input: SetInput =
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     let mut change = SecurityChange::default();
     if let Some(levels) = input.approval_levels {
+        change.target = target(levels.target.as_deref())?;
         let mut seen = Vec::new();
         for level in levels.levels {
             change.levels.push(level_change(level, &mut seen)?);
         }
-        let mut seen = Vec::new();
-        for workspace in levels.workspace_changes {
-            let planned = workspace_change(workspace, &mut seen)?;
-            change.workspace_levels.push(planned);
-        }
+        change.always_deny = levels.always_deny.map(always_deny).transpose()?;
     }
     if let Some(sizes) = input.risk_sizes {
         size_changes(sizes, &mut change)?;
-    }
-    if let Some(p) = input.papote_permissions {
-        change.permissions = CoreGrantChange {
-            add_programs: entries(p.add_programs, "addPrograms")?,
-            remove_programs: entries(p.remove_programs, "removePrograms")?,
-            add_network: entries(p.add_hosts, "addHosts")?,
-            remove_network: entries(p.remove_hosts, "removeHosts")?,
-            unblock: entries(p.unblock, "unblock")?,
-            block: entries(p.block, "block")?,
-        };
     }
     for secret in input.secrets.map(|s| s.remove).unwrap_or_default() {
         let wanted = SecretRef {
@@ -375,7 +287,12 @@ pub fn parse_set(input: &Value) -> Result<SecurityChange, String> {
             change.remove_secrets.push(wanted);
         }
     }
-    if change == SecurityChange::default() {
+    // A target alone changes nothing.
+    let nothing = SecurityChange {
+        target: change.target,
+        ..SecurityChange::default()
+    };
+    if change == nothing {
         return Err("invalid params: name at least one setting to change".into());
     }
     Ok(change)

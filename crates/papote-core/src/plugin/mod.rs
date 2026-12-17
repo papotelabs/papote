@@ -101,6 +101,7 @@ pub mod view_state;
 pub mod when;
 pub mod working_folder;
 pub mod working_folder_end;
+pub mod working_folder_runs;
 
 #[cfg(any(test, feature = "fakes"))]
 pub mod activity_fake;
@@ -115,6 +116,8 @@ pub mod fake_settings;
 mod added_tests;
 #[cfg(test)]
 mod contribute_tests;
+#[cfg(test)]
+mod contribute_tests_widgets;
 #[cfg(test)]
 mod details_tests;
 #[cfg(test)]

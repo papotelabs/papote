@@ -50,6 +50,15 @@ impl<T> PerPlugin<T> {
             .is_some_and(|now| Arc::ptr_eq(now, held))
     }
 
+    /// The values of every plugin in `ws`, with their plugin. Never makes one.
+    pub(crate) fn of_workspace(&self, ws: &WorkspaceSlug) -> Vec<(PluginId, Arc<T>)> {
+        self.lock()
+            .iter()
+            .filter(|((w, _), _)| w == ws)
+            .map(|((_, plugin), value)| (plugin.clone(), value.clone()))
+            .collect()
+    }
+
     /// Takes the value of `plugin` in `ws` out, for its caller to end.
     pub(crate) fn take(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Option<Arc<T>> {
         self.lock().remove(&(ws.clone(), plugin.clone()))
@@ -106,6 +115,12 @@ mod tests {
         assert!(!all.is_current(&ws, &plugin, &first));
         let made = all.get_or(&ws, &plugin, || 3);
         assert_eq!(*made, 3);
+        let other = WorkspaceSlug::parse("other").unwrap();
+        all.get_or(&other, &plugin, || 4);
+        let mine = all.of_workspace(&ws);
+        assert_eq!(mine.len(), 1);
+        assert_eq!((&mine[0].0, *mine[0].1), (&plugin, 3));
+        all.take(&other, &plugin);
         assert_eq!(all.take_all().len(), 1);
         assert!(all.existing(&ws, &plugin).is_none());
     }

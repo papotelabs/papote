@@ -10,13 +10,20 @@
 //! **Ended** with the plugin's removal from the workspace ([`RunTables::end`], called by the
 //! host when the plugin leaves the workspace's list) and with the server
 //! ([`RunTables::end_all`], from the host's shutdown).
+//!
+//! **Stopped under a folder** ([`RunTables::stop_under`]) before a conversation's working
+//! folder is ended: whichever plugin started them, the runs inside it would keep it from being
+//! removed on Windows.
 
 use papote_core::ids::{IdGen, WorkspaceSlug};
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::run::RunDesk;
+use papote_core::plugin::working_folder_runs::{FolderRun, FolderRunsStopped};
 use papote_core::time::Clock;
-use papote_runs::Runs;
+use papote_runs::{Runs, StoppedBy};
+use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::per_plugin::{PerPlugin, end_each};
 use crate::terminal_titles::{ConversationTitles, NoTitles};
@@ -76,6 +83,51 @@ impl RunTables {
         crate::per_plugin::end_soon(async move { me.end(&ws, &plugin).await });
     }
 
+    /// Stops every live run of `ws`, in every plugin's table, whose folder is `folder`
+    /// (canonical, as [`papote_runs::resolve_cwd`] gives it) or lies inside it, all at once,
+    /// each record saying the working folder's end stopped it; waits at most `within`. The
+    /// runs stay in their tables, readable, for the plugin to store.
+    pub async fn stop_under(
+        &self,
+        ws: &WorkspaceSlug,
+        folder: &Path,
+        within: Duration,
+    ) -> FolderRunsStopped {
+        let mut stops = tokio::task::JoinSet::new();
+        for (plugin, runs) in self.tables.of_workspace(ws) {
+            let folder = folder.to_owned();
+            stops.spawn(async move {
+                let infos = runs
+                    .stop_under(&folder, StoppedBy::WorktreeEnd, within)
+                    .await;
+                (plugin, infos)
+            });
+        }
+        let mut done = FolderRunsStopped::default();
+        while let Some(joined) = stops.join_next().await {
+            let Ok((plugin, infos)) = joined else {
+                continue;
+            };
+            for info in infos {
+                let live = info.state.is_live();
+                let run = FolderRun {
+                    plugin: plugin.clone(),
+                    script: info.script,
+                    run: info.id,
+                };
+                if live {
+                    done.still_live.push(run);
+                } else {
+                    done.stopped.push(run);
+                }
+            }
+        }
+        let order = |r: &FolderRun| (r.plugin.clone(), r.run.clone());
+        done.stopped.sort_by_key(order);
+        done.still_live.sort_by_key(order);
+        done
+    }
+
     /// Stops every run of every workspace at once (the server stops; its children would die
     /// with it anyway).
     pub async fn end_all(&self) {
@@ -83,6 +135,32 @@ impl RunTables {
             runs.stop_all().await
         })
         .await;
+    }
+}
+
+impl crate::host::Inner {
+    /// [`papote_core::plugin::PluginHost::stop_runs_under`]: `folder` resolved in the
+    /// workspace's folder as a run's folder is ([`papote_runs::resolve_cwd`], off the async
+    /// threads), so both are compared in the same canonical form. A host without runs, a
+    /// workspace without a folder, or a folder that is not there (or leads out) holds no run.
+    pub(crate) async fn stop_runs_under(
+        &self,
+        ws: &WorkspaceSlug,
+        folder: &str,
+        within: Duration,
+    ) -> FolderRunsStopped {
+        let tables = self.sandbox.as_ref().and_then(|s| s.run.tables.clone());
+        let root = crate::host::lock(&self.folders).get(ws).cloned();
+        let (Some(tables), Some(root)) = (tables, root) else {
+            return FolderRunsStopped::default();
+        };
+        let rel = folder.to_owned();
+        let resolved =
+            tokio::task::spawn_blocking(move || papote_runs::resolve_cwd(&root, Some(&rel))).await;
+        match resolved {
+            Ok(Ok(target)) => tables.stop_under(ws, &target, within).await,
+            _ => FolderRunsStopped::default(),
+        }
     }
 }
 
@@ -151,3 +229,7 @@ impl PartialEq for RunLink {
 }
 
 impl Eq for RunLink {}
+
+#[cfg(test)]
+#[path = "run_link_tests.rs"]
+mod tests;

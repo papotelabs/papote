@@ -71,6 +71,7 @@ vi.mock("../src/ui/settings/PreparedRow", async () => {
 });
 
 import { AgentDefaults } from "../src/ui/settings/AgentDefaults";
+import { setChoices } from "../src/state/choices";
 import { Agents } from "../src/ui/settings/Agents";
 import { PreparedConversations } from "../src/ui/settings/PreparedConversations";
 
@@ -118,13 +119,47 @@ describe("Settings › Agents on another workspace", () => {
     expect(reset()).toBeNull();
   });
 
-  it("says an agent's unset approval follows the workspace's default", () => {
+  it("names the level an agent's unset approval follows: the general default's", () => {
     const host = document.createElement("div");
     document.body.append(host);
-    const row = { name: "papote", label: "Papote", default: null, defaultUnavailable: false, resolved: null };
-    dispose = render(() => createComponent(AgentDefaults, { row: row as never, workspace: "a", workspaceName: "A", onSaved: () => undefined }), host);
+    const row = { name: "papote", label: "Papote", default: null, defaultUnavailable: false, resolved: { provider: "anthropic", model: "opus", effort: null } };
+    dispose = render(() => createComponent(AgentDefaults, {
+      row: row as never, workspace: "a", workspaceName: "A", inheritedApproval: "never", fallbackEffort: null, onSaved: () => undefined,
+    }), host);
     const first = host.querySelector<HTMLSelectElement>('select[data-default-field="approval"]')?.options[0]?.textContent;
-    expect(first).toBe("Not set (the workspace's default)");
+    expect(first).toBe("Not set (Never ask)");
+  });
+
+  it("names the level an agent's unset effort runs at: its file's, else the model's", () => {
+    setChoices({
+      status: "ready", error: null,
+      options: {
+        agents: [],
+        providers: [{
+          id: "anthropic", label: "Anthropic", kind: "api", reason: null, defaultModel: "opus",
+          models: [{ id: "opus", label: "Opus", takesEffort: true, takesImages: true, defaultEffort: "high" }],
+        }],
+      },
+    });
+    const draw = (effort: "low" | null, fallbackEffort: "medium" | null) => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const row = { name: "papote", label: "Papote", default: effort === null ? null : { effort }, defaultUnavailable: false, resolved: { provider: "anthropic", model: "opus", effort } };
+      const stop = render(() => createComponent(AgentDefaults, {
+        row: row as never, workspace: "a", workspaceName: "A", inheritedApproval: "never", fallbackEffort, onSaved: () => undefined,
+      }), host);
+      const text = host.querySelector<HTMLSelectElement>('select[data-default-field="effort"]')?.options[0]?.textContent;
+      stop();
+      host.remove();
+      return text;
+    };
+    try {
+      expect(draw(null, null)).toBe("Not set (high)");
+      expect(draw("low", "medium")).toBe("Not set (medium)");
+      expect(draw("low", null)).toBe("Not set (high)");
+    } finally {
+      setChoices({ status: "loading", error: null, options: null });
+    }
   });
 });
 

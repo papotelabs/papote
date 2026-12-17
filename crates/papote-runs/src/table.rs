@@ -1,15 +1,16 @@
 //! The table of runs of one workspace (wiki: Runner plugin, Runs).
 
 use crate::env::run_env;
-use crate::place::{resolve_cwd, resolve_program};
+use crate::place::{is_within, resolve_cwd, resolve_program};
 use crate::run::{self, Prepared, Run};
-use crate::state::{Owner, RunInfo};
+use crate::state::{Owner, RunInfo, StoppedBy};
 use crate::{Limits, MAX_SCRIPT_NAME_CHARS, RunError};
 use papote_core::ids::{IdGen, ScriptRunId};
 use papote_core::time::Clock;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 /// What a new run starts: a script as the plugin read it from `runner.json`, already allowed
 /// by the person (the plugin's business, step 4), and who asks.
@@ -161,6 +162,32 @@ impl Runs {
         }
         held.runs.remove(id);
         Ok(())
+    }
+
+    /// Stops every live run whose folder is `folder` or lies inside it ([`is_within`];
+    /// `folder` canonical, as [`resolve_cwd`] gives it), all at once, each record carrying
+    /// `by`, and waits at most `within` for their trees to end. Returns their records as they
+    /// are then: one still live did not end in time (its stop goes on). The runs stay in the
+    /// table, readable, as after a Stop.
+    pub async fn stop_under(&self, folder: &Path, by: StoppedBy, within: Duration) -> Vec<RunInfo> {
+        let under: Vec<Arc<Run>> = self
+            .lock()
+            .runs
+            .values()
+            .filter(|r| r.info().state.is_live() && is_within(r.cwd(), folder))
+            .cloned()
+            .collect();
+        for run in &under {
+            run.ask_stop(Some(by));
+        }
+        let all = async {
+            for run in &under {
+                run.ended().await;
+            }
+        };
+        // Past the bound, the stops go on in each run's own task.
+        let _ = tokio::time::timeout(within, all).await;
+        under.iter().map(|r| r.info()).collect()
     }
 
     /// Stops every live run at once and forgets them all (the plugin was removed from the

@@ -1,15 +1,15 @@
 // The two lists of an owner's permissions (wiki: Permissions and approval levels › 8): **Granted**,
 // each item with the sentence that says what it lets happen, its size, where it came from and, for a
 // program, where it runs from, with **Block** and **Remove**; and **Blocked**, each with **Unblock**.
-// A plugin's page ("What it may touch") and Papote's own (Settings › This workspace › Permissions)
-// draw the same lists; what each does with a change is its own (`onChange`).
+// A plugin's page ("What it may touch") draws them; what it does with a change is its own
+// (`onChange`). Papote keeps no lists of its own: its approval levels answer for it.
 
 import type { ItemsChange } from "@bindings/ItemsChange";
 import type { PermissionRow } from "@bindings/PermissionRow";
 import type { PermissionsView } from "@bindings/PermissionsView";
 import { For, Show } from "solid-js";
 import { levelName } from "../../state/levels";
-import { PAPOTE_ORIGIN, originWords } from "../../state/permissionWords";
+import { originWords } from "../../state/permissionWords";
 import { grantProgramAnchor } from "../../state/settingsAnchor";
 import { Button } from "../lib";
 import { PCHIP } from "../plugins/grantLook";
@@ -20,8 +20,6 @@ import { ps } from "./permissionStrings";
 export function PermissionLists(props: {
   view: PermissionsView;
   busy: boolean;
-  /** Papote's own: its items have no origin to tell. */
-  core?: boolean;
   /** What the Granted list says when it is empty. */
   none: string;
   onChange: (change: ItemsChange) => void;
@@ -33,7 +31,7 @@ export function PermissionLists(props: {
         <Show when={props.view.granted.length > 0} fallback={<p class="m-0 text-xs text-muted" data-empty="granted">{props.none}</p>}>
           <ul class={PL_LIST} aria-labelledby="perm-granted-h">
             <For each={props.view.granted}>
-              {(row) => <GrantedRow row={row} busy={props.busy} core={props.core === true} onChange={props.onChange} />}
+              {(row) => <GrantedRow row={row} busy={props.busy} onChange={props.onChange} />}
             </For>
           </ul>
         </Show>
@@ -76,7 +74,7 @@ export function PermissionLists(props: {
   );
 }
 
-function GrantedRow(props: { row: PermissionRow; busy: boolean; core: boolean; onChange: (change: ItemsChange) => void }) {
+function GrantedRow(props: { row: PermissionRow; busy: boolean; onChange: (change: ItemsChange) => void }) {
   const program = () => (props.row.item.startsWith("program:") ? props.row.item.slice("program:".length) : null);
   return (
     <li class={PL_ROW} data-granted={props.row.item} data-anchor={program() === null ? undefined : grantProgramAnchor(program() ?? "")}>
@@ -86,7 +84,7 @@ function GrantedRow(props: { row: PermissionRow; busy: boolean; core: boolean; o
           <SizeChip size={props.row.size} />
         </span>
         <span class={PL_META}>
-          {ps("lists.grantedSays", { says: props.row.says, origin: props.core ? PAPOTE_ORIGIN : originWords(props.row.origin, levelName) })}
+          {ps("lists.grantedSays", { says: props.row.says, origin: originWords(props.row.origin, levelName) })}
         </span>
         <Show when={program() !== null}>
           <span class={PL_META} data-part="program-path">

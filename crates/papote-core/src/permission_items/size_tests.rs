@@ -24,7 +24,7 @@ fn changing_a_security_setting_is_large_whatever_the_rows_say() {
         once_a_turn: false,
     }];
     let act = Act::parse("settings.change:riskSizes").unwrap();
-    assert_eq!(level.decide(&act, &s).state, State::Deny);
+    assert_eq!(level.decide(&act, &[], &s).state, State::Deny);
     let other = Act::new(other).unwrap();
-    assert_eq!(level.decide(&other, &s).state, State::Allow);
+    assert_eq!(level.decide(&other, &[], &s).state, State::Allow);
 }

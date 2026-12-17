@@ -1,33 +1,34 @@
 //! The core's command ports over real processes (wiki: Core tools and cards ›
 //! `papote.run_trimmed`; Token savings › The core bundles the `rtk` binary).
 //!
-//! - [`ProcessCommands`] runs a program the core checked through `papote-process`: from its
-//!   recorded path, arguments verbatim, from an **empty environment** built by the core's
-//!   `clean_environment` (`PATH` of the granted programs' folders, a temporary folder made
-//!   for the run under the app data and removed after, `SystemRoot` on Windows), the
-//!   person's **real home folders** (`HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` from
-//!   the server's own environment, when set: [`host_homes`]),
-//!   and the **core proxy's variables** with a credential of its own, owner `papote`, scoped
-//!   to the workspace's core allowlist and withdrawn when the run ends. The hosts the proxy
-//!   refused that credential come back with the result. Dropping a run (Stop) kills its tree.
+//! - [`ProcessCommands`] runs a program the core checked through `papote-process`: from where
+//!   the core found it on `PATH` for this call, arguments verbatim, from an **empty
+//!   environment** built by the core's `clean_environment` (`PATH` of the folders of this
+//!   program and of those the conversation already ran, a temporary folder made for the run
+//!   under the app data and removed after, `SystemRoot` on Windows), the person's **real home
+//!   folders** (`HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` from the server's own
+//!   environment, when set: [`host_homes`]), and the **core proxy's variables** with a
+//!   credential of its own, owner `papote`, whose hosts the conversation's approval level
+//!   judges ([`LevelHosts`]), withdrawn when the run ends. The hosts the proxy refused that
+//!   credential come back with the result. Dropping a run (Stop) kills its tree.
 //! - [`RtkCompactor`] pipes output through the bundled `rtk` (`rtk pipe -f <filter>`), run
 //!   from **beside the server's executable**, never from `PATH`, the way the plugin runner is
 //!   found, once its pinned version checked out (`crate::rtk`). A missing or wrong `rtk` is
 //!   [`CompactError::Unavailable`]; the core then shows the output raw and says so.
 
 use async_trait::async_trait;
+use papote_core::command::reach::NetworkJudge;
 use papote_core::command::runner::{
     CommandError, CommandFinished, CommandRequest, CommandRunner, host_homes,
 };
-use papote_core::permission_items::Item;
 use papote_core::plugin::activity::Activity;
 use papote_core::plugin::activity_log::ActivityLog;
 use papote_core::plugin::names::GrantOwner;
 use papote_core::plugin::permissions::HostOs;
 use papote_core::plugin::program_env::{ProgramEnv, clean_environment};
-use papote_core::plugin::sandbox::{NetworkEntry, ProxyAccess, guarded_entry};
+use papote_core::plugin::sandbox::ProxyAccess;
 use papote_process::{Limits, ProcessError, Spec, run_folders};
-use papote_proxy::ProxyHandle;
+use papote_proxy::{HostJudge, ProxyHandle};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -121,21 +122,16 @@ impl Drop for RunGuard {
     }
 }
 
-/// The run's network grant as the proxy reads it, each `*.` entry refusing the hosts `blocked`
-/// names under it. Settings checks each entry when it is added, so one that does not read is a
-/// store edited by hand: it is left out (the run gets less, never more) and said on stderr,
-/// rather than dropped without a word.
-fn granted_network(entries: &[String], blocked: &[Item]) -> Vec<NetworkEntry> {
-    entries
-        .iter()
-        .filter_map(|e| match guarded_entry(e, blocked) {
-            Ok(entry) => Some(entry),
-            Err(err) => {
-                eprintln!("papote-server: the core's network grant entry {e:?} is left out: {err}");
-                None
-            }
-        })
-        .collect()
+/// The core's judge of a run's hosts as the proxy asks it: the conversation's approval level,
+/// its workspace's Always deny list and what **Allow once** lent the turn
+/// ([`NetworkJudge::allows`]). Papote keeps no host list of its own.
+#[derive(Debug)]
+pub struct LevelHosts(pub Arc<NetworkJudge>);
+
+impl HostJudge for LevelHosts {
+    fn allows(&self, entry: &str) -> bool {
+        self.0.allows(entry)
+    }
 }
 
 fn failed(e: impl std::fmt::Display) -> CommandError {
@@ -173,10 +169,10 @@ impl CommandRunner for ProcessCommands {
         let mut access = None;
         let mut refused = None;
         if let Some(proxy) = &self.proxy {
-            let network = granted_network(&request.network, &request.blocked);
+            let judge = Arc::new(LevelHosts(request.hosts.clone()));
             let (credential, watch) = proxy
                 .credentials()
-                .issue_for_run(&request.workspace, GrantOwner::core(), network)
+                .issue_for_run(&request.workspace, GrantOwner::core(), judge)
                 .map_err(failed)?;
             access = Some(ProxyAccess {
                 address: proxy.address().to_string(),
@@ -339,26 +335,29 @@ mod tests {
     }
 
     #[test]
-    fn an_unreadable_network_entry_is_left_out_and_the_others_kept() {
-        let entries = ["https://crates.io".to_owned(), "ftp://nope".to_owned()];
-        let kept = granted_network(&entries, &[]);
-        assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].host, "crates.io");
-    }
-
-    #[test]
-    fn a_host_blocked_under_a_granted_wildcard_is_refused_by_the_proxy() {
-        use papote_core::plugin::network::{Reach, granting};
-        let entries = ["https://*.example.com".to_owned()];
-        let blocked = [Item::parse("network:https://evil.example.com").unwrap()];
-        let network = granted_network(&entries, &blocked);
-        assert_eq!(network[0].except, ["evil.example.com"]);
-        // As the proxy checks a `CONNECT`.
-        let reach = Reach::HttpProxy;
-        assert!(granting(&network, reach, "evil.example.com", 443).is_none());
-        assert!(granting(&network, reach, "ok.example.com", 443).is_some());
-        // Without the Blocked list the wildcard alone would let it through.
-        let open = granted_network(&entries, &[]);
-        assert!(granting(&open, reach, "evil.example.com", 443).is_some());
+    fn the_proxy_asks_the_level_and_always_deny_wins_over_a_wildcard_row() {
+        use papote_core::permission_items::{
+            ApprovalLevel, Item, Preset, RiskSizes, Rule, SizeCondition, State,
+        };
+        let mut level = ApprovalLevel::preset(Preset::AskEvery);
+        level.rules.push(Rule {
+            item: Item::parse("network:https://*.example.com").unwrap(),
+            size: SizeCondition::Any,
+            state: State::Allow,
+            once_a_turn: false,
+        });
+        let judge = LevelHosts(Arc::new(NetworkJudge {
+            level,
+            always_deny: vec![Item::parse("network:https://evil.example.com").unwrap()],
+            sizes: RiskSizes::shipped(),
+            lent: vec!["https://crates.io".into()],
+        }));
+        assert!(judge.allows("https://ok.example.com"));
+        assert!(!judge.allows("https://evil.example.com"), "Always deny");
+        assert!(judge.allows("https://crates.io"), "lent by Allow once");
+        assert!(
+            !judge.allows("https://docs.rs"),
+            "the level asks: refused this run"
+        );
     }
 }
