@@ -59,28 +59,13 @@
               },
               {
                 "done": false,
-                "id": "t_01M9TJB25QQS5Y9JEQWJ0GQHVR",
-                "text": "oauth plugin"
-              },
-              {
-                "done": false,
                 "id": "t_01M9TRWBT9SK731TX9SYQNZYXK",
                 "text": "mcp rename / tag convo"
               },
               {
                 "done": false,
-                "id": "t_01M9TS20K40XZQ54PRRXJXVXR7",
-                "text": "\"Send message to other chats\" should wait for responces"
-              },
-              {
-                "done": false,
                 "id": "t_01M9TSJ9CV3H4QSCSWCB5MSV9E",
                 "text": "a permission card un awnshered should yeld a need you status"
-              },
-              {
-                "done": false,
-                "id": "t_01M9V0H6YV9GXVJD05J19ZPQA0",
-                "text": "allow to stop agent mid turn"
               }
             ]
           },
