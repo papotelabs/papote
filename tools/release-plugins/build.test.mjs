@@ -118,9 +118,9 @@ test("a link is never packed: not a named file, not one under dist/, not a folde
   }
 });
 
-test("the list is the sixteen, without the test plugins", () => {
+test("the list is the seventeen, without the test plugins", () => {
   const ids = loadList();
-  assert.equal(ids.length, 16);
+  assert.equal(ids.length, 17);
   for (const never of NEVER) assert.ok(!ids.includes(never), never);
   assert.deepEqual(NEVER, ["demo", "dice-faces"]);
 });

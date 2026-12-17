@@ -1,13 +1,15 @@
 //! A `papote.set_agent_defaults` call ([`crate::agent_defaults_tool`]) checked against the
 //! workspace: the [`Plan`] of the change, the gate card that shows it and the texts that
-//! answer the call. Pure: the engine reads the agents and the providers, and applies the plan
-//! with [`crate::engine::Engine::set_agent_default`].
+//! answer the call. Pure: the engine reads the agents, the providers and the levels, and
+//! applies the plan with [`crate::engine::Engine::set_agent_default`] (or, for the general
+//! default, [`crate::engine::Engine::set_general_agent_default`]).
 
 use crate::agent_default::{AgentDefault, AgentDefaultView, ResolvedChoice};
-use crate::agent_defaults_tool::{DefaultsChange, SET_AGENT_DEFAULTS};
+use crate::agent_defaults_tool::{DefaultsChange, GENERAL, SET_AGENT_DEFAULTS};
 use crate::card_text::cut;
-use crate::choice::{ChoiceOptions, Effort, ProviderOption};
+use crate::choice::{ApprovalMode, ChoiceOptions, Effort, ProviderOption};
 use crate::confirm::{ACTION_MAX, ConfirmSource, ConfirmWhy, ConfirmationData};
+use crate::level_change::LevelMove;
 
 /// One value a change sets, as the card and the result word it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,18 +22,29 @@ pub struct Changed {
     pub after: String,
 }
 
-/// A checked change of one agent's default: every name in it exists.
+/// A change of the default's own approval level: each `None` is inherited.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LevelChange {
+    /// The level the default sets now.
+    pub before: Option<ApprovalMode>,
+    /// The level it sets after.
+    pub after: Option<ApprovalMode>,
+}
+
+/// A checked change of one agent's default, or of the workspace's general default
+/// ([`GENERAL`]): every name in it exists, but for the level's, which the engine checks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
-    /// The agent's name.
+    /// The agent's name; [`GENERAL`] for the general default.
     pub agent: String,
     /// Its display name.
     pub label: String,
-    /// Its default once applied; one that sets nothing clears it. The approval mode is the
-    /// one it had.
+    /// Its default once applied; one that sets nothing clears it.
     pub after: AgentDefault,
-    /// The values that differ, in the schema's order; none: the call changes nothing.
+    /// The provider, model and effort that differ, in the schema's order.
     pub changes: Vec<Changed>,
+    /// The approval level, when it differs.
+    pub level: Option<LevelChange>,
     /// What the change did besides what the call named (a model dropped with its provider).
     pub notes: Vec<String>,
 }
@@ -39,8 +52,44 @@ pub struct Plan {
 impl Plan {
     /// Whether the agent already has these defaults.
     pub fn unchanged(&self) -> bool {
-        self.changes.is_empty()
+        self.changes.is_empty() && self.level.is_none()
     }
+
+    /// Whether it changes the workspace's general default.
+    pub fn is_general(&self) -> bool {
+        self.agent == GENERAL
+    }
+
+    /// Whether it changes the provider, the model or the effort.
+    pub fn changes_values(&self) -> bool {
+        !self.changes.is_empty()
+    }
+}
+
+/// Plans a change of the workspace's general default (`general`, as saved): its approval level
+/// only ([`crate::agent_defaults_tool::parse_set`] refuses the rest).
+pub fn plan_general(general: Option<&AgentDefault>, change: &DefaultsChange) -> Plan {
+    let before = general.cloned().unwrap_or_default();
+    let mut after = before.clone();
+    if let Some(level) = &change.approval_level {
+        after.approval_mode = level.clone();
+    }
+    Plan {
+        agent: GENERAL.to_owned(),
+        label: "the workspace's general default".to_owned(),
+        level: level_change(&before, &after),
+        after,
+        changes: Vec::new(),
+        notes: Vec::new(),
+    }
+}
+
+/// The change of the approval level between two defaults, when there is one.
+fn level_change(before: &AgentDefault, after: &AgentDefault) -> Option<LevelChange> {
+    (before.approval_mode != after.approval_mode).then(|| LevelChange {
+        before: before.approval_mode.clone(),
+        after: after.approval_mode.clone(),
+    })
 }
 
 /// Plans `change` over `rows` (the workspace's agents with their defaults) against what
@@ -122,6 +171,9 @@ pub fn plan(
     if let Some(effort) = change.effort {
         after.effort = effort;
     }
+    if let Some(level) = &change.approval_level {
+        after.approval_mode = level.clone();
+    }
     // What the call left of a saved default may name something gone since.
     if !after.is_empty()
         && let Err(e) = options.check_default(&row.name, &after)
@@ -144,6 +196,7 @@ pub fn plan(
     Ok(Plan {
         agent: row.name.clone(),
         label: row.label.clone(),
+        level: level_change(&before, &after),
         after,
         changes,
         notes,
@@ -273,63 +326,132 @@ fn changes(
         .collect()
 }
 
-/// The gate card's data for a change: the values, now and after, in a table.
-pub fn confirmation(plan: &Plan) -> ConfirmationData {
-    let mut details = format!("Agent `{}`", plan.agent);
-    if plan.label != plan.agent {
-        details.push_str(&format!(" ({})", plan.label));
-    }
-    details.push_str(", in this workspace.\n\n| Default | Now | After |\n|---|---|---|\n");
+/// The level row's two words: the default's own level, or `inherited (<the level it gets>)`.
+/// `moved` is the move of the level new conversations get, as the engine read it.
+fn level_words(change: &LevelChange, moved: &LevelMove) -> (String, String) {
+    let word = |own: &Option<ApprovalMode>, name: &str| match own {
+        Some(_) => name.to_owned(),
+        None => format!("inherited ({name})"),
+    };
+    (
+        word(&change.before, &moved.before.name),
+        word(&change.after, &moved.after.name),
+    )
+}
+
+/// The gate card's data for a change: the values, now and after, in a table; for a change of
+/// the approval level, also what stops asking and what still asks (`moved`: the move of the
+/// level new conversations get, which the engine reads).
+pub fn confirmation(plan: &Plan, moved: Option<&LevelMove>) -> ConfirmationData {
+    let mut details = if plan.is_general() {
+        "The workspace's general default: the approval level of every agent without its own, \
+         in this workspace.\n\n"
+            .to_owned()
+    } else {
+        let mut lead = format!("Agent `{}`", plan.agent);
+        if plan.label != plan.agent {
+            lead.push_str(&format!(" ({})", plan.label));
+        }
+        lead.push_str(", in this workspace.\n\n");
+        lead
+    };
+    details.push_str("| Default | Now | After |\n|---|---|---|\n");
     for c in &plan.changes {
         details.push_str(&format!("| {} | {} | {} |\n", c.name, c.now, c.after));
+    }
+    let level = plan.level.as_ref().zip(moved);
+    if let Some((change, moved)) = level {
+        let (now, after) = level_words(change, moved);
+        details.push_str(&format!("| approval level | {now} | {after} |\n"));
     }
     for note in &plan.notes {
         details.push_str(&format!("\n{note}\n"));
     }
-    details.push_str(
+    if let Some((_, moved)) = level {
+        details.push_str(&moved.card_sections());
+    }
+    details.push_str(if plan.is_general() {
+        "\nNew conversations of every agent without its own level start on it; those already \
+         started keep their level."
+    } else {
         "\nNew conversations of this agent start with it; those already started keep what they \
-         run on.",
-    );
-    let action = format!("Change the defaults of the agent {}", plan.agent);
-    let mut data = ConfirmationData::of(
-        ConfirmSource::Gate,
-        cut(&action, ACTION_MAX),
-        details,
-        ConfirmWhy::ChangesWorkspace,
-    );
+         run on."
+    });
+    let action = if plan.is_general() {
+        "Change the workspace's default approval level".to_owned()
+    } else {
+        format!("Change the defaults of the agent {}", plan.agent)
+    };
+    let widens = level.is_some_and(|(_, moved)| moved.widens);
+    let why = if widens {
+        ConfirmWhy::GrantsReach
+    } else {
+        ConfirmWhy::ChangesWorkspace
+    };
+    let mut data =
+        ConfirmationData::of(ConfirmSource::Gate, cut(&action, ACTION_MAX), details, why);
     data.tool = Some(SET_AGENT_DEFAULTS.into());
     data
 }
 
 /// The result of a call that changes nothing.
 pub fn unchanged_text(plan: &Plan) -> String {
+    if plan.is_general() {
+        return "Nothing to change: the workspace's default approval level is already this one."
+            .to_owned();
+    }
     format!(
         "Nothing to change: the defaults of {} are already these.",
         plan.agent
     )
 }
 
-/// The result of an applied change: what changed, and what a new conversation of the agent
-/// runs on from now (`runs_on`).
-pub fn changed_text(plan: &Plan, runs_on: &ResolvedChoice, asked: bool) -> String {
-    let list: Vec<String> = plan
+/// The result of an applied change: what changed, what a new conversation of the agent runs
+/// on from now (`runs_on`; none for the general default), and for a level, what still asks.
+pub fn changed_text(
+    plan: &Plan,
+    runs_on: Option<&ResolvedChoice>,
+    moved: Option<&LevelMove>,
+    asked: bool,
+) -> String {
+    let mut list: Vec<String> = plan
         .changes
         .iter()
         .map(|c| format!("{} {} → {}", c.name, c.now, c.after))
         .collect();
-    let mut text = format!("Defaults of {} changed: {}.", plan.agent, list.join(", "));
+    let level = plan.level.as_ref().zip(moved);
+    if let Some((change, moved)) = level {
+        let (now, after) = level_words(change, moved);
+        list.push(format!("approval level {now} → {after}"));
+    }
+    let whose = if plan.is_general() {
+        "the workspace's general default".to_owned()
+    } else {
+        plan.agent.clone()
+    };
+    let mut text = format!("Defaults of {whose} changed: {}.", list.join(", "));
     for note in &plan.notes {
         text.push(' ');
         text.push_str(note);
     }
-    let effort = match runs_on.effort {
-        Some(effort) => format!("effort {}", effort.as_str()),
-        None => "the provider's default effort".to_owned(),
-    };
-    text.push_str(&format!(
-        " A new conversation of it now runs on {}/{}, {effort}.",
-        runs_on.provider, runs_on.model
-    ));
+    if let Some(runs_on) = runs_on.filter(|_| plan.changes_values()) {
+        let effort = match runs_on.effort {
+            Some(effort) => format!("effort {}", effort.as_str()),
+            None => "the provider's default effort".to_owned(),
+        };
+        text.push_str(&format!(
+            " A new conversation of it now runs on {}/{}, {effort}.",
+            runs_on.provider, runs_on.model
+        ));
+    }
+    if let Some((_, moved)) = level {
+        text.push_str(&format!(
+            " New conversations start on {}; those already started, this one included, keep \
+             their level. Still asks: {}.",
+            moved.after.name,
+            moved.still_asks().join("; ")
+        ));
+    }
     if !asked {
         text.push_str(" (Not asked: your approval level lets this through.)");
     }

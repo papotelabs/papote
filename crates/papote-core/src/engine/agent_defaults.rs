@@ -1,5 +1,5 @@
-//! Settings › Agents: reading and setting each agent's default provider, model and effort in a
-//! workspace. Applied by [`Engine::create_conversation`]; a conversation already created keeps
+//! Settings › Agents: reading and setting each agent's default provider, model, effort and
+//! approval level in a workspace, and the workspace's general default. Applied by [`Engine::create_conversation`]; a conversation already created keeps
 //! its own choice whatever the defaults become.
 
 use super::agents::file_choice_in;
@@ -64,6 +64,15 @@ impl Engine {
         default: Option<AgentDefault>,
     ) -> Result<GeneralAgentDefaultView, EngineError> {
         let _edit = self.edit_workspace(slug).await;
+        self.write_general_agent_default(slug, default).await
+    }
+
+    /// [`Engine::set_general_agent_default`] for a caller that already holds the workspace.
+    pub(super) async fn write_general_agent_default(
+        &self,
+        slug: &WorkspaceSlug,
+        default: Option<AgentDefault>,
+    ) -> Result<GeneralAgentDefaultView, EngineError> {
         self.workspace(slug).await?;
         let options = self.choice_options_in(Some(slug)).await?;
         let default = default.filter(|d| !d.is_empty());
