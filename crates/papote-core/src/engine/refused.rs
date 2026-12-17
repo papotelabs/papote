@@ -281,7 +281,15 @@ impl Engine {
             reload,
         }));
         card.settled_at = Some(self.ports.clock.now());
-        self.save_card(&card).await?;
+        // A card a runner is held on put the conversation to "needs you": settling it puts
+        // the conversation back to working and settles its bell entry.
+        let held = self.permits().waiting.contains_key(&card.id);
+        if held {
+            self.settle_plugin_cards(&card.conversation_id, vec![card.clone()])
+                .await?;
+        } else {
+            self.save_card(&card).await?;
+        }
         self.permits()
             .notes
             .entry(card.conversation_id.clone())
