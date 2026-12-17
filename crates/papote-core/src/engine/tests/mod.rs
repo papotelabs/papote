@@ -34,6 +34,7 @@ mod create_workspace;
 mod delete_workspace_tool;
 mod end;
 mod end_card;
+mod explain;
 mod feedback;
 mod find_place;
 mod global_settings_tool;

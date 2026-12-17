@@ -32,6 +32,7 @@ mod delete_workspace;
 mod drive;
 mod end;
 mod error;
+mod explain;
 mod export;
 mod feedback;
 mod find_place;

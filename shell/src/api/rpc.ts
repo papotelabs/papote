@@ -225,6 +225,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   /** A new title (trimmed, 1 to 60 characters, one line): `-32602` for a refused one, `-32002` while `working` or `needs-you`. */
   "conversation.rename": { params: ConversationRenameParams; result: ConversationRenameResult };
   "conversation.compact": { params: ConversationCompactParams; result: ConversationCompactResult };
+  /** A card in plain words, by a hidden model call (`card` is its Markdown, at most 16000 characters); `-32602` for bad params. No generated binding yet. */
+  "card.explain": { params: { conversation: string; card: string }; result: { text: string } };
   /** The tools a conversation has and those of its workspace it lacks (wiki: Conversations and agents › Tools of a conversation). */
   "conversation.tools": { params: ConversationToolsParams; result: ConversationTools };
   /** The person adds or removes tools, for the conversation or also in its agent's file (`file`); `-32602` refused, `-32001` unknown, `-32002` ended. */

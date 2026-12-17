@@ -26,7 +26,8 @@ export type ErrorSurface =
   | "conversation-panel"
   | "editor"
   | "terminal"
-  | "card";
+  | "card"
+  | "explain";
 
 /** The detail naming which page, section or dialog of a surface showed the error. */
 export const AREA_DETAIL = "Page or section";
@@ -79,19 +80,19 @@ export const ARG_VALUE_MAX = 500;
 const DETAIL_MAX = 500;
 
 /** `text` cut to `max` characters, saying how many were cut. */
-function cut(text: string, max: number): string {
+export function cut(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}${ivs("msg.cut", { count: text.length - max })}`;
 }
 
 /** `text` in a fenced block that no backtick run inside it can close. */
-function fenced(text: string, lang: string): string {
+export function fenced(text: string, lang: string): string {
   const longest = Math.max(0, ...Array.from(text.matchAll(/`+/g), (m) => m[0].length));
   const fence = "`".repeat(Math.max(3, longest + 1));
   return `${fence}${lang}\n${text}\n${fence}`;
 }
 
 /** `text` as inline code, safe whatever backticks it holds. */
-function code(text: string): string {
+export function code(text: string): string {
   const longest = Math.max(0, ...Array.from(text.matchAll(/`+/g), (m) => m[0].length));
   const ticks = "`".repeat(longest + 1);
   return longest > 0 ? `${ticks} ${text} ${ticks}` : `${ticks}${text}${ticks}`;

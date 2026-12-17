@@ -232,6 +232,22 @@ impl Engine {
         }
     }
 
+    /// Counts `cost_micros` of a model call made beside the turns (an explanation) in
+    /// conversation `id`, as [`Engine::auto_title`] counts its own: saved here when no loop
+    /// drives it, else handed to the loop. Nothing when the cost is zero.
+    pub(super) async fn count_side_cost(
+        &self,
+        id: &ConversationId,
+        cost_micros: u64,
+    ) -> Result<(), EngineError> {
+        let job = TitleJob {
+            conversation: id.clone(),
+            placeholder: String::new(),
+            text: String::new(),
+        };
+        self.give_title(&job, None, cost_micros).await.map(|_| ())
+    }
+
     /// Called by the loop, still holding the conversation, once it is done saving: closes the
     /// slot and saves a title or a cost its saves did not carry.
     pub(super) async fn settle_title(
