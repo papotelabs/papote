@@ -50,11 +50,26 @@ const ONE_ROW = cx(
   "[&_.ui-segmented]:flex-nowrap [&_.ui-segmented>button]:py-0",
 );
 
+/**
+ * A tab strip in a page toolbar (Tabs.tsx): drawn as fields.tsx's segmented control, not as the
+ * editor's strip. One bordered 32 px row, rounded, no strip background or line under it; the tabs
+ * split by a line, the current one filled with the accent rather than lit on its top edge (and kept bold, a mark
+ * that does not rest on colour alone), each
+ * tab's button the whole row's height (its inset focus ring with it). Elsewhere the strip keeps its
+ * editor look: these rules hold only under a page toolbar.
+ */
+const TABS_ROW = cx(
+  "[&_.ui-tabs]:block-[2rem] [&_.ui-tabs]:max-inline-full [&_.ui-tabs]:rounded-sm [&_.ui-tabs]:border [&_.ui-tabs]:border-border-strong [&_.ui-tabs]:bg-transparent",
+  "[&_.ui-tab:last-child]:border-e-0 [&_.ui-tab-btn]:self-stretch [&_.ui-tab-btn]:px-[0.7rem] [&_.ui-tab-btn]:py-0",
+  "[&_.ui-tab[data-current]]:bg-accent [&_.ui-tab[data-current]]:text-on-accent [&_.ui-tab[data-current]]:shadow-none",
+  "[&_.ui-tab[data-current]_:is(.ui-tab-x,.ui-tab-more)]:text-on-accent",
+);
+
 export const PAGE_TOOLBAR = {
   /** In a header: its parts are the header row's items. */
-  inHeader: cx("ui-page-toolbar contents", ONE_ROW),
+  inHeader: cx("ui-page-toolbar contents", ONE_ROW, TABS_ROW),
   /** Alone: a row of its own, controls at the start, actions at the end. */
-  alone: cx("ui-page-toolbar flex min-inline-0 flex-wrap items-center gap-x-3 gap-y-2", ONE_ROW),
+  alone: cx("ui-page-toolbar flex min-inline-0 flex-wrap items-center gap-x-3 gap-y-2", ONE_ROW, TABS_ROW),
   /** The controls: at their own width, wrapping only when wider than the row. */
   controls: "ui-page-toolbar-controls flex min-inline-0 max-inline-full flex-none inline-[max-content] flex-wrap items-center gap-2",
   controlsFlat: "order-1",
