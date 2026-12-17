@@ -315,16 +315,28 @@ fn a_javascript_regex_that_does_not_translate_is_refused_with_a_message() {
 
 #[test]
 fn a_translated_regex_of_extreme_size_is_refused_by_the_engine_not_run_forever() {
-    let started = Instant::now();
+    // Asserted by outcome, not by the clock: a wall-clock bound measured the runner's load as
+    // much as this work (other tests run alongside), and failed on a busy CI machine.
+    let build = |js: &str| {
+        let rust = translate(js).unwrap_or_else(|e| panic!("{:.40} translates: {e}", js));
+        regex::RegexBuilder::new(&rust).size_limit(1 << 20).build()
+    };
+    // Too big to compile: the engine refuses it before it runs.
     let big = "x".repeat(1_000_000);
-    for js in ["(a{1000}){1000}", "(((a{100}){100}){100}){100}", "a{100000}", "(a*)*b", "(a|a)*b", big.as_str()] {
-        if let Ok(rust) = translate(js)
-            && let Ok(re) = regex::RegexBuilder::new(&rust).size_limit(1 << 20).build()
-        {
-            let _ = re.is_match(&"a".repeat(10_000));
+    for js in ["(a{1000}){1000}", "(((a{100}){100}){100}){100}", "a{100000}", big.as_str()] {
+        match build(js) {
+            Err(regex::Error::CompiledTooBig(limit)) => assert_eq!(limit, 1 << 20),
+            other => panic!("{:.40} should be refused as too big: {other:?}", js),
         }
     }
-    within(Duration::from_secs(5), started);
+    // Catastrophic for a backtracking engine; this one has none and runs in time linear in the
+    // haystack, so these compile and answer.
+    let haystack = "a".repeat(10_000);
+    for js in ["(a*)*b", "(a|a)*b"] {
+        let re = build(js).unwrap_or_else(|e| panic!("{js} compiles: {e}"));
+        assert!(!re.is_match(&haystack), "{js}");
+        assert!(re.is_match(&format!("{haystack}b")), "{js}");
+    }
 }
 
 #[test]
