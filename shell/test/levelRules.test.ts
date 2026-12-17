@@ -1,11 +1,10 @@
 // The approval level editor's pure part: where a new rule goes, moving and changing rows, the
-// words of an item, and what a workspace changes in a level.
+// words of an item, and the words of the row that answers or hides another.
 
 import { describe, expect, it } from "vitest";
 import type { ApprovalLevel, LevelRule } from "../src/api/levelWire";
 import {
-  changeRule, covers, insertionIndex, itemWords, moveRule, neverUsedNote, overrideIsEmpty, overrideOf, ruleItem, ruleLine,
-  stateHere, withRule, withStateHere, withoutRule,
+  changeRule, covers, insertionIndex, itemWords, matchedName, moveRule, neverUsedNote, ruleItem, ruleLine, withRule, withoutRule,
 } from "../src/state/levelRules";
 
 const rule = (item: string, state: LevelRule["state"] = "ask", extra: Partial<LevelRule> = {}): LevelRule => ({ item, state, ...extra });
@@ -89,32 +88,19 @@ describe("never used", () => {
     const locked = [{ rule: 0, covered_by: { row: "locked" as const, index: 1 } }];
     expect(neverUsedNote(l, locked, 0)).toContain("deleting a workspace");
   });
+
+  it("names the Always deny item that covers it, or Always deny when the list is not known", () => {
+    const l = level([rule("program:docker", "allow")]);
+    const denied = [{ rule: 0, covered_by: { row: "always-deny" as const, index: 1 } }];
+    expect(neverUsedNote(l, denied, 0, ["network:*", "program:docker"])).toBe("Never used: Always deny (program:docker) covers it first.");
+    expect(neverUsedNote(l, denied, 0)).toBe("Never used: Always deny covers it first.");
+  });
 });
 
-describe("what a workspace changes", () => {
-  const global = level([rule("program:*", "ask", { size: "large" }), rule("tool:*", "ask", { size: "medium-or-large" })], "allow");
-
-  it("is the rows added at the start and the states that differ", () => {
-    const merged = level(
-      [rule("program:docker", "ask"), rule("program:*", "deny", { size: "large" }), rule("tool:*", "ask", { size: "medium-or-large" })],
-      "ask",
-    );
-    expect(overrideOf(global, merged)).toEqual({
-      level: "mine",
-      added: [{ item: "program:docker", state: "ask" }],
-      states: [{ item: "program:*", size: "large", state: "deny" }],
-      everythingElse: "ask",
-    });
-    expect(overrideIsEmpty(overrideOf(global, global))).toBe(true);
-  });
-
-  it("reads and sets a state here, dropping the entry when it goes back to the level's own", () => {
-    const base = { level: "mine", added: [], states: [] };
-    const inherited = global.rules[0] as LevelRule;
-    expect(stateHere(base, inherited)).toBe("ask");
-    const denied = withStateHere(base, inherited, "deny");
-    expect(denied.states).toEqual([{ item: "program:*", size: "large", state: "deny" }]);
-    expect(stateHere(denied, inherited)).toBe("deny");
-    expect(withStateHere(denied, inherited, "ask").states).toEqual([]);
+describe("the row that answered", () => {
+  it("names an Always deny item, a rule and Everything else", () => {
+    expect(matchedName({ row: "always-deny", index: 0 }, ["program:docker"])).toBe("Always deny (program:docker)");
+    expect(matchedName({ row: "rule", index: 2 })).toBe("rule 3");
+    expect(matchedName({ row: "everything-else" })).toBe("Everything else");
   });
 });

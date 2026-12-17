@@ -6,6 +6,7 @@
 import { call, el, type ElementNode } from "@papote/plugin/view";
 import { deleteLogDialog, historyTable, pastHead, type HistoryActions } from "./history.ts";
 import { asHistory, openedRun, type PastRun } from "./historyModel.ts";
+import { isLive } from "./model.ts";
 import { Place } from "./place.ts";
 import { RunLog } from "./runLog.ts";
 import type { Strings } from "./strings.ts";
@@ -15,6 +16,8 @@ export interface HistoryHost {
   toRun(): void;
   /** The run whose log is open changed (the address follows it). */
   opened(run: string | null): void;
+  /** Stops a live run in an agent's worktree. */
+  stop(run: string): void;
 }
 
 export class HistoryPane {
@@ -61,6 +64,7 @@ export class HistoryPane {
         this.render();
       },
       confirmDeleteLog: (run) => void this.deleteLog(run),
+      stop: (run) => host.stop(run.id),
     };
   }
 
@@ -92,7 +96,8 @@ export class HistoryPane {
     this.runLog = null;
   }
 
-  private open(run: string): void {
+  /** Opens `run`'s log below the table, when it is listed. */
+  open(run: string): void {
     this.chosen = run;
     this.host.opened(run);
     this.render();
@@ -118,7 +123,8 @@ export class HistoryPane {
     const now = Date.now();
     const runs = this.runs ?? [];
     const opened = this.runs === null ? null : openedRun(runs, this.chosen);
-    const shown = opened?.log === "kept" && opened.state !== "running" && opened.state !== "stopping" ? opened : null;
+    // A live run's log is Run's, but for a run in an agent's worktree, which Run does not show.
+    const shown = opened?.log === "kept" && (!isLive(opened) || opened.worktree !== null) ? opened : null;
     const s = { name: this.name, runs: this.runs, error: this.error, opened: shown?.id ?? null };
     this.table.set(JSON.stringify([new Date(now).toDateString(), s]), () => historyTable(s, this.w, now, this.actions));
     this.head.set(JSON.stringify([shown, this.busy, this.logProblem]), () => {
@@ -130,7 +136,7 @@ export class HistoryPane {
       this.runLog?.dispose();
       this.runLog = null;
       if (!shown) return null;
-      this.runLog = new RunLog({ run: shown.id, name: this.name, cwd: this.cwd, compact: this.compact, past: true }, this.w, {
+      this.runLog = new RunLog({ run: shown.id, name: this.name, cwd: this.cwd, compact: this.compact, past: !isLive(shown) }, this.w, {
         problem: (p) => {
           if (p === this.logProblem) return;
           this.logProblem = p;

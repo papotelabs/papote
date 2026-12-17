@@ -69,7 +69,7 @@ describe("submitConversationRename", () => {
 
 describe("the Rename… item", () => {
   const noop = () => undefined;
-  const act = { fullView: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, remove: noop };
+  const act = { fullView: noop, worktree: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, editTags: noop, remove: noop };
   const find = (entries: readonly MenuEntry[], id: string): MenuAction | undefined =>
     entries.find((e): e is MenuAction => e !== SEPARATOR && !isSubmenu(e) && e.id === id);
   it("is enabled on the person's turn and opens the dialog", () => {

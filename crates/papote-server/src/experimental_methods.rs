@@ -6,11 +6,13 @@
 //! `-32603`, and nothing changed.
 //!
 //! **What a change starts or stops** ([`App::experimental_changed`]):
-//! - `remoteMarketplace` on: the source checks run as at the server's start (a first check when
-//!   `checkAtStart`, then daily); off: the schedule stops ([`crate::source_checks`]).
-//! - Plugin updates (`updates` and `remoteMarketplace` both on) changing either way: the offers
-//!   are worked out again, so every window hears `plugin.updatesChanged` (none while off).
-//!   `updates` turned on with the marketplace already on also checks the sources, as at start.
+//! - `remoteMarketplace` or `updates` on, from both off: the source checks run as at the
+//!   server's start (a first check when `checkAtStart`, then daily); both off: the schedule
+//!   stops ([`crate::source_checks`]).
+//! - Plugin updates (`updates`, whatever `remoteMarketplace` says) changing either way: the
+//!   offers are worked out again, so every window hears `plugin.updatesChanged` (none while
+//!   off). `updates` turned on with the marketplace already on also checks the sources, as at
+//!   start.
 //! - `mcpServers` off: every saved MCP link is disconnected (its session and sign-in end); the
 //!   links stay saved, on where they were. While it is off no turn is lent a link's tool,
 //!   `papote.link_mcp` is refused (the engine reads the flag at each use) and every `mcp.*`
@@ -148,9 +150,10 @@ impl App {
         if before.plugin_updates() == after.plugin_updates() {
             return;
         }
-        // Turning the marketplace on runs the start check in its schedule; only `updates`
-        // turned on under a marketplace already on checks here.
-        let check = after.plugin_updates() && before.remote_marketplace;
+        // Sources not read before: the schedule runs the start check as they start being read
+        // ([`crate::source_checks`]); only `updates` turned on under a marketplace already on
+        // checks here.
+        let check = after.plugin_updates() && before.reads_sources();
         let job = self.check_job(&sources);
         let installed = self.installed.clone();
         let hub = self.hub.clone();

@@ -68,7 +68,7 @@ export function PluginGrants(props: {
   const key = () => JSON.stringify([props.grant.items, props.grant.permissions]);
   createEffect(on([() => props.workspace, () => props.plugin, key, () => props.refresh], () => { read(); }));
   // The origin line names the level that added an item.
-  createEffect(on(() => props.plugin, () => { void loadLevels(); }));
+  createEffect(on(() => props.workspace, (ws) => { void loadLevels(ws); }));
   onCleanup(() => { asked += 1; });
 
   const change = (c: ItemsChange) => {

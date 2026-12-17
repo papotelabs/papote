@@ -33,6 +33,7 @@ use crate::gutter;
 use crate::limits::{Limits, Whitespace};
 use crate::linechanges::{self, HeadCache};
 use crate::paths::{repo_path, revision};
+use crate::pull;
 use crate::sides::{self, FileArgs, Ref, Side, SideText};
 use crate::switch;
 use crate::viewed;
@@ -41,7 +42,7 @@ use crate::worktree;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 24] = [
+pub const NAMES: [&str; 25] = [
     "changes",
     "badge",
     "file",
@@ -55,6 +56,7 @@ pub const NAMES: [&str; 24] = [
     "branch.create",
     "branch.track",
     "fetch",
+    "pull",
     "stage",
     "unstage",
     "commit",
@@ -68,7 +70,7 @@ pub const NAMES: [&str; 24] = [
     viewed::WORKTREES,
 ];
 /// The handlers that write: each answers `{ ok, … }`, and on success the branch list as `list`.
-pub const WRITES: [&str; 4] = ["branch.switch", "branch.create", "branch.track", "fetch"];
+pub const WRITES: [&str; 5] = ["branch.switch", "branch.create", "branch.track", "fetch", "pull"];
 /// The handlers of slice G2 (`edit.rs`) that write too: each answers `{ ok, … }`; `commit` and
 /// `push`, which move HEAD or the remote branches, add the branch list as `list` on success. After
 /// any success the views are told, as `changes` tells them.
@@ -287,10 +289,10 @@ pub fn changed(git: &mut Git, workspace: &str, limits: &Limits, state: &mut Stat
 }
 
 /// Runs a write of the branch switcher; on success adds the branch list as it is now. In a
-/// worktree (`in_worktree`) only `fetch` runs: its branch is its conversation's, which the end
-/// actions rely on.
+/// worktree (`in_worktree`) only `fetch` and `pull` run: its branch is its conversation's, which
+/// the end actions rely on, so it is never switched there.
 fn write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &str, params: &Value, in_worktree: bool) -> Result<Value, String> {
-    if in_worktree && method != "fetch" {
+    if in_worktree && method != "fetch" && method != "pull" {
         return Ok(switch::refusal(
             "worktree",
             "this folder belongs to a conversation: its branch is its own. Go back to the main checkout to switch, create or track a branch",
@@ -309,6 +311,10 @@ fn write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &
         "branch.track" => {
             args.only(&["ref", "name"])?;
             switch::track(git, repo, args.string("ref")?, args.opt_string("name")?)
+        }
+        "pull" => {
+            args.only(&pull::PULL_KEYS)?;
+            pull::pull(git, repo, limits, pull::Mode::parse(args.opt_string("mode")?)?)
         }
         _ => {
             args.only(&["remote"])?;

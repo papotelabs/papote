@@ -5,16 +5,14 @@
 
 use super::confirm_notify::result_of;
 use super::{World, world};
-use crate::approval_levels::{LevelStore, MemoryLevels};
+use crate::approval_levels::{LevelScope, LevelStore, MemoryLevels};
 use crate::card::CardAnswer;
 use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::confirm::ConfirmChoice;
 use crate::conversation::TurnStatus;
 use crate::fakes::block_on;
 use crate::ids::WorkspaceSlug;
-use crate::permission_items::{
-    ApprovalLevel, Item, LevelOverride, RiskSizes, Size, SizeRow, State,
-};
+use crate::permission_items::{ApprovalLevel, Item, RiskSizes, Size, SizeRow, State};
 use crate::store::StoreError;
 use async_trait::async_trait;
 use futures_util::FutureExt;
@@ -33,30 +31,30 @@ struct Unreadable {
 
 #[async_trait]
 impl LevelStore for Unreadable {
-    async fn levels(&self) -> Result<Vec<ApprovalLevel>, StoreError> {
-        self.inner.levels().await
+    async fn levels(&self, scope: &LevelScope) -> Result<Vec<ApprovalLevel>, StoreError> {
+        self.inner.levels(scope).await
     }
-    async fn save_level(&self, level: &ApprovalLevel) -> Result<(), StoreError> {
-        self.inner.save_level(level).await
-    }
-    async fn delete_level(&self, id: &str) -> Result<bool, StoreError> {
-        self.inner.delete_level(id).await
-    }
-    async fn delete_overrides_of(&self, level: &str) -> Result<(), StoreError> {
-        self.inner.delete_overrides_of(level).await
-    }
-    async fn overrides(&self, ws: &WorkspaceSlug) -> Result<Vec<LevelOverride>, StoreError> {
-        self.inner.overrides(ws).await
-    }
-    async fn save_override(
+    async fn save_level(
         &self,
-        ws: &WorkspaceSlug,
-        change: &LevelOverride,
+        scope: &LevelScope,
+        level: &ApprovalLevel,
     ) -> Result<(), StoreError> {
-        self.inner.save_override(ws, change).await
+        self.inner.save_level(scope, level).await
     }
-    async fn delete_override(&self, ws: &WorkspaceSlug, level: &str) -> Result<bool, StoreError> {
-        self.inner.delete_override(ws, level).await
+    async fn delete_level(&self, scope: &LevelScope, id: &str) -> Result<bool, StoreError> {
+        self.inner.delete_level(scope, id).await
+    }
+    async fn always_deny(&self, scope: &LevelScope) -> Result<Vec<Item>, StoreError> {
+        self.inner.always_deny(scope).await
+    }
+    async fn save_always_deny(&self, scope: &LevelScope, items: &[Item]) -> Result<(), StoreError> {
+        self.inner.save_always_deny(scope, items).await
+    }
+    async fn seed_workspace(&self, ws: &WorkspaceSlug) -> Result<(), StoreError> {
+        self.inner.seed_workspace(ws).await
+    }
+    async fn delete_workspace(&self, ws: &WorkspaceSlug) -> Result<(), StoreError> {
+        self.inner.delete_workspace(ws).await
     }
     async fn risk_sizes(&self) -> Result<Option<RiskSizes>, StoreError> {
         if self.broken.load(Ordering::SeqCst) {
@@ -188,7 +186,7 @@ fn a_table_saved_before_the_settings_tools_still_sizes_them_large() {
     block_on(levels.save_risk_sizes(Some(&old))).unwrap();
     let w = on_never(levels.clone());
     let judged = |act: &str| {
-        let verdict = block_on(w.engine.try_level(Some(&w.slug), &ApprovalMode::Never, act));
+        let verdict = block_on(w.engine.try_level(&w.scope(), &ApprovalMode::Never, act));
         verdict.unwrap().state
     };
     for tool in setters {

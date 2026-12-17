@@ -1,30 +1,28 @@
 // The review of a conversation an agent prepared (`papote.call_agent`, mode `new`): while its task
 // is unsent (suggestion.ts's `preparedReview`), it stands in the place of the messages and the
 // composer, under the conversation's head. It says who prepared it, with a link to that
-// conversation; what it runs with (the agent chip, whose panel changes the agent, provider, model,
-// effort and approval level, as in the head) and its approval level by name; where it works (the
-// folder it shares with the conversation that prepared it, its own, or the workspace's); and the
-// task in a large box, to edit. Nothing is sent by itself: Send (or Ctrl+Enter) sends the box's
-// text with `conversation.send`, as the composer does, and the conversation then shows as any other.
+// conversation; its setup, each part saved at once (ReviewSetup.tsx: title, agent, provider, model,
+// effort, approval level, working folder, tags); and the task in a large box, to edit. Nothing is
+// sent by itself: Send (or Ctrl+Enter) sends the box's text with `conversation.send`, as the
+// composer does, and the conversation then shows as any other. Reject asks for an optional reason
+// in place, then `conversation.reject` deletes it as Delete does (the same Undo toast; the panel
+// closes) and tells the conversation that prepared it.
 
 import type { Conversation } from "@bindings/Conversation";
-import { Match, Show, Switch, createSignal, createUniqueId, onMount } from "solid-js";
+import { Show, createSignal, createUniqueId } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { agentsOf, chooseFor } from "../../state/choices";
+import { agentsOf } from "../../state/choices";
 import { knownConversation, messageOf, sendMessage } from "../../state/client";
+import { rejectWithUndo } from "../../state/conversationDelete";
 import { cvt, cvtAround } from "../../state/conversationStrings";
-import { levelLine, levelName, loadLevels } from "../../state/levels";
 import { agentLabel } from "../../state/pame";
 import { requestComposerFocus } from "../../state/preparedNotes";
 import { conversationHref, followLink } from "../../state/router";
-import { sharedFolderNote, workPlace } from "../../state/sharedFolder";
-import { Button, Code, TextArea } from "../lib";
-import { cx } from "../lib/native";
+import { Button, TextArea, TextField } from "../lib";
 import { FORM_ERROR } from "../look";
-import { AgentChip } from "./AgentChip";
 import * as L from "./look";
+import { ReviewSetup } from "./ReviewSetup";
 import type { PreparedReview } from "./suggestion";
-import { WorkingFolderChip } from "./WorkingFolderChip";
 
 /** The task as the person edited it, per conversation, this session; unset, the box holds it as prepared. */
 const [edited, setEdited] = createSignal<Record<string, string>>({});
@@ -52,6 +50,10 @@ export function ReviewPanel(props: {
   // never sends the prepared task again. Per conversation, should the panel be reused for another.
   const [sent, setSent] = createSignal<{ conversation: string; text: string } | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  // Reject's question, open for one conversation, and its reason as typed.
+  const [rejecting, setRejecting] = createSignal<string | null>(null);
+  const [reason, setReason] = createSignal("");
+  const [rejectBusy, setRejectBusy] = createSignal(false);
   const titleId = createUniqueId();
   const id = () => props.conversation.id;
   const sentText = () => {
@@ -59,11 +61,10 @@ export function ReviewPanel(props: {
     return s !== null && s.conversation === id() ? s.text : undefined;
   };
   const text = () => sentText() ?? editedOf(id()) ?? props.review.task;
-  // While Send runs, and once it is done, the box takes no typing: what it would take is lost.
-  const locked = () => busy() || sentText() !== undefined;
+  // While Send or Reject runs, and once sent, the box takes no typing: what it would take is lost.
+  const locked = () => busy() || rejectBusy() || sentText() !== undefined;
   const canSend = () => !locked() && text().trim() !== "";
-  // The approval level's name, when it is one of the person's own.
-  onMount(() => { void loadLevels(); });
+  const asking = () => rejecting() === id();
 
   const send = async () => {
     if (!canSend()) return;
@@ -75,6 +76,7 @@ export function ReviewPanel(props: {
       await sendMessage(conversation, body);
       setSent({ conversation, text: body });
       forgetEdit(conversation);
+      setRejecting(null);
       // The composer takes this panel's place: the focus goes to it.
       requestComposerFocus(conversation);
     } catch (err) {
@@ -84,18 +86,43 @@ export function ReviewPanel(props: {
     }
   };
 
+  const askReject = () => {
+    setReason("");
+    setError(null);
+    setRejecting(id());
+  };
+  let rejectButton: HTMLButtonElement | undefined;
+  const cancelReject = () => {
+    setRejecting(null);
+    setReason("");
+    // The question is gone: the focus goes back to the button that opened it.
+    queueMicrotask(() => rejectButton?.focus());
+  };
+  const reject = async () => {
+    if (!asking() || locked()) return;
+    const conversation = id();
+    setRejectBusy(true);
+    setError(null);
+    try {
+      // The conversation leaves as a deleted one does: the panel goes with it.
+      await rejectWithUndo(conversation, reason());
+      forgetEdit(conversation);
+      setRejecting(null);
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setRejectBusy(false);
+    }
+  };
+
   const preparer = () => props.review.by.conversation;
   const preparerHref = () => conversationHref(props.frame, preparer(), props.conversation.workspace);
   const preparerTitle = () => {
     const title = knownConversation(preparer())?.title.trim() ?? "";
     return title === "" ? cvt("review.openPreparer") : cvt("review.openPreparerTitled", { title });
   };
+  const preparerName = () => agentLabel(props.review.by.agent, agentsOf(props.conversation.workspace));
   const lead = () => cvtAround("review.preparedBy", "agent");
-  const place = () => workPlace(props.conversation);
-  const folder = () => {
-    const p = place();
-    return p.kind === "shared" || p.kind === "own" ? p.folder : undefined;
-  };
 
   return (
     <section class={L.REVIEW} aria-labelledby={titleId} data-review={id()}>
@@ -109,47 +136,17 @@ export function ReviewPanel(props: {
           data-action="open-preparer"
           onClick={(e) => { followLink(e, preparerHref()); }}
         >
-          {agentLabel(props.review.by.agent, agentsOf(props.conversation.workspace))}
+          {preparerName()}
         </a>
         {lead()[1]}
       </p>
-      <dl class={L.REVIEW_FACTS}>
-        <dt>{cvt("review.runsWith")}</dt>
-        <dd data-review-fact="runs-with">
-          <AgentChip
-            value={props.conversation}
-            workspace={props.conversation.workspace}
-            panelId={`review-pame-${id()}`}
-            conversation={props.conversation}
-            onChoose={(choice) => chooseFor(id(), choice)}
-          />
-        </dd>
-        <dt>{cvt("review.approval")}</dt>
-        <dd data-review-fact="approval" data-approval={props.conversation.approvalMode}>
-          <span>{levelName(props.conversation.approvalMode)}</span>
-          <span class={L.HINT}>{levelLine(props.conversation.approvalMode)}</span>
-        </dd>
-        <dt>{cvt("review.worksIn")}</dt>
-        <dd data-review-fact="works-in" data-work-place={place().kind}>
-          <Switch>
-            <Match when={folder()}>
-              {(f) => (
-                <>
-                  <WorkingFolderChip folder={f()} panelId={`review-wf-${id()}`} workspace={props.conversation.workspace} note={sharedFolderNote(props.conversation)} />
-                  <Code>{f().path}</Code>
-                  <span class={L.HINT}>{cvt(place().kind === "shared" ? "review.folder.shared" : "review.folder.own")}</span>
-                </>
-              )}
-            </Match>
-            <Match when={place().kind === "own-pending"}>{cvt("review.folder.ownPending")}</Match>
-            <Match when={true}>
-              <span>{cvt("review.folder.workspace")}</span>
-              <Show when={props.workspaceFolder}>{(path) => <Code>{path()}</Code>}</Show>
-            </Match>
-          </Switch>
-        </dd>
-      </dl>
-      <p class={cx(L.HINT, "m-0")}>{cvt("review.change")}</p>
+      <ReviewSetup
+        conversation={props.conversation}
+        preparer={preparer()}
+        workspaceFolder={props.workspaceFolder}
+        locked={locked()}
+        onError={setError}
+      />
       <form class={L.REVIEW_FORM} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <TextArea
           label={cvt("review.task")}
@@ -165,11 +162,43 @@ export function ReviewPanel(props: {
         <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-review-error="">{m()}</p><InvestigateError surface="conversation-panel" area="Review panel" message={m()} /></>}</Show>
         <div class={L.REVIEW_TOOLS}>
           <span class={L.HINT}>{cvt("review.hint")}</span>
-          <Button tone="primary" type="submit" disabled={!canSend()} data-action="send-review">
-            {busy() ? cvt("review.sending") : cvt("review.send")}
-          </Button>
+          <span class={L.REVIEW_ACTIONS}>
+            <Button ref={(el: HTMLButtonElement) => { rejectButton = el; }} tone="danger" emphasis="low" disabled={locked() || asking()} aria-expanded={asking()} data-action="reject-review" onPress={askReject}>
+              {cvt("review.reject")}
+            </Button>
+            <Button tone="primary" type="submit" disabled={!canSend()} data-action="send-review">
+              {busy() ? cvt("review.sending") : cvt("review.send")}
+            </Button>
+          </span>
         </div>
       </form>
+      <Show when={asking()}>
+        <div
+          class={L.REVIEW_REJECT}
+          role="group"
+          aria-label={cvt("review.reject")}
+          data-review-reject=""
+          onKeyDown={(e) => { if (e.key === "Escape" && !rejectBusy()) { e.stopPropagation(); cancelReject(); } }}
+        >
+          <TextField
+            label={cvt("review.rejectReason", { agent: preparerName() })}
+            value={reason()}
+            maxLength={2000}
+            autoFocus
+            disabled={rejectBusy()}
+            data-review-reason=""
+            onInput={setReason}
+            onSubmit={() => { void reject(); }}
+          />
+          <p class={L.REVIEW_NOTE}>{cvt("review.rejectNote", { agent: preparerName() })}</p>
+          <div class={L.REVIEW_REJECT_BUTTONS}>
+            <Button disabled={rejectBusy()} data-action="cancel-reject" onPress={cancelReject}>{cvt("review.rejectCancel")}</Button>
+            <Button tone="danger" disabled={rejectBusy()} data-action="confirm-reject" onPress={() => { void reject(); }}>
+              {rejectBusy() ? cvt("review.rejecting") : cvt("review.rejectConfirm")}
+            </Button>
+          </div>
+        </div>
+      </Show>
     </section>
   );
 }

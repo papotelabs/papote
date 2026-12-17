@@ -117,6 +117,19 @@ export interface EndRequest {
   action: EndAction;
   /** The pending card the dialog answers; null when opened from a menu or the address. */
   card: CardId | null;
+  /**
+   * The plugin card (Git's finish card) whose button opened it: the form then shows inside the
+   * conversation, under that card, rather than in a modal dialog. Absent: the dialog.
+   */
+  inline?: CardId;
+}
+
+/** The latest card the folder's filler left to end its worktree (kind `finish`); null when none. */
+export function finishCardOf(cards: Readonly<Record<string, Card>>, maker: string | undefined): CardId | null {
+  if (maker === undefined) return null;
+  let found: CardId | null = null;
+  for (const card of Object.values(cards)) if (card.owner === maker && card.kind === "finish") found = card.id;
+  return found;
 }
 
 const [request, setRequest] = createSignal<EndRequest | null>(null);

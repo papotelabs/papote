@@ -303,7 +303,7 @@ pub struct SettingsSetAgentDefaultParams {
     /// field is an error rather than a silent clear.
     #[serde(with = "required")]
     #[ts(as = "Option<AgentDefault>")]
-    pub default: Option<AgentDefault>,
+    pub default: Option<AgentDefault>, // NOSONAR: absent is an error on purpose, never a silent clear
 }
 
 /// `settings.generalAgentDefault` params; the result is a
@@ -356,5 +356,63 @@ mod required {
         d: D,
     ) -> Result<Option<T>, D::Error> {
         Option::<T>::deserialize(d)
+    }
+}
+
+#[cfg(test)]
+mod required_tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn parse(value: serde_json::Value) -> Result<SettingsSetAgentDefaultParams, serde_json::Error> {
+        serde_json::from_value(value)
+    }
+
+    /// The point of `required`: a call that forgot `default` is refused, never read as a clear.
+    #[test]
+    fn a_missing_default_is_an_error_not_a_clear() {
+        let error = parse(json!({ "workspace": "dev", "agent": "assistant" })).unwrap_err();
+        assert!(error.to_string().contains("default"), "{error}");
+    }
+
+    #[test]
+    fn a_null_default_clears() {
+        let p =
+            parse(json!({ "workspace": "dev", "agent": "assistant", "default": null })).unwrap();
+        assert_eq!(p.default, None);
+    }
+
+    /// An empty object is a default that sets nothing, kept as such (the caller clears it).
+    #[test]
+    fn an_empty_default_is_some_and_empty() {
+        let p = parse(json!({ "workspace": "dev", "agent": "assistant", "default": {} })).unwrap();
+        assert!(p.default.is_some_and(|d| d.is_empty()));
+    }
+
+    #[test]
+    fn a_default_of_the_wrong_shape_or_with_unknown_fields_is_refused() {
+        // (An array is read by serde as the struct's fields in order, so `[]` is not here.)
+        for default in [
+            json!("claude"),
+            json!(true),
+            json!(1),
+            json!({ "provider": "claude", "colour": "red" }),
+        ] {
+            let value = json!({ "workspace": "dev", "agent": "assistant", "default": default });
+            assert!(parse(value.clone()).is_err(), "{value}");
+        }
+        let extra = json!({ "workspace": "dev", "agent": "assistant", "default": null, "also": 1 });
+        assert!(parse(extra).is_err());
+    }
+
+    /// `null` written back reads as `null` again: the field is never skipped when `None`.
+    #[test]
+    fn a_none_default_serializes_as_null_and_round_trips() {
+        let p =
+            parse(json!({ "workspace": "dev", "agent": "assistant", "default": null })).unwrap();
+        let written = serde_json::to_value(&p).unwrap();
+        assert_eq!(written["default"], serde_json::Value::Null);
+        assert_eq!(parse(written).unwrap(), p);
     }
 }

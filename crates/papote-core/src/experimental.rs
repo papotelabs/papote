@@ -30,11 +30,12 @@ pub const EXPERIMENTAL_CHANGED: &str = "experimental.changed";
 #[ts(export)]
 pub enum ExperimentalFlag {
     /// Plugin sources and their remote listings: the remote Marketplace, installing from a
-    /// source, and the source checks that fetch their indexes. Installed plugins and local
-    /// folders do not depend on it.
+    /// source, adding one, and the source checks that fetch their indexes. Installed plugins,
+    /// local folders and plugin updates ([`Self::Updates`]) do not depend on it.
     RemoteMarketplace,
-    /// Updates: Papote's own (the app's), and plugin updates when [`Self::RemoteMarketplace`]
-    /// is on too (they are offered by the sources).
+    /// Updates: Papote's own (the app's), and the installed plugins' updates, which their
+    /// sources offer: while it is on the enabled sources are checked whatever
+    /// [`Self::RemoteMarketplace`] says ([`ExperimentalFlags::reads_sources`]).
     Updates,
     /// Plugins whose manifest says `"experimental": true`: the Marketplace lists them, marked,
     /// only while this is on. A plugin already added to a workspace stays added and runs.
@@ -132,10 +133,16 @@ impl ExperimentalFlags {
         self
     }
 
-    /// Whether plugin updates are checked and offered: both flags on, for the updates come from
-    /// the sources. `updates` alone is Papote's own updates only.
+    /// Whether plugin updates are checked and offered: `updates` on, whatever
+    /// `remoteMarketplace` says (browsing and installing other plugins stays behind it).
     pub fn plugin_updates(self) -> bool {
-        self.updates && self.remote_marketplace
+        self.updates
+    }
+
+    /// Whether the enabled sources are checked over the network (at start, daily, Check now):
+    /// for the remote Marketplace's listings, or for plugin updates.
+    pub fn reads_sources(self) -> bool {
+        self.remote_marketplace || self.plugin_updates()
     }
 }
 
@@ -227,18 +234,13 @@ mod tests {
     }
 
     #[test]
-    fn plugin_updates_need_both_flags() {
+    fn plugin_updates_need_only_the_updates_flag() {
         let updates = ExperimentalFlags::default().with(ExperimentalFlag::Updates, true);
-        assert!(!updates.plugin_updates());
-        assert!(
-            updates
-                .with(ExperimentalFlag::RemoteMarketplace, true)
-                .plugin_updates()
-        );
-        assert!(
-            !ExperimentalFlags::ALL_ON
-                .with(ExperimentalFlag::Updates, false)
-                .plugin_updates()
-        );
+        assert!(!updates.remote_marketplace);
+        assert!(updates.plugin_updates() && updates.reads_sources());
+        let remote_only = ExperimentalFlags::ALL_ON.with(ExperimentalFlag::Updates, false);
+        assert!(!remote_only.plugin_updates() && remote_only.reads_sources());
+        let none = updates.with(ExperimentalFlag::Updates, false);
+        assert!(!none.plugin_updates() && !none.reads_sources());
     }
 }

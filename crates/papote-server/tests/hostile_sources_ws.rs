@@ -38,9 +38,11 @@ pub(crate) async fn server(data: &Path, sources: Value, on: bool) -> common::Ser
         local: Default::default(),
         incoming: Arc::new(Incoming::new(data)),
     });
-    if on {
-        stores.experimental = common::experimental_on();
-    }
+    stores.experimental = match on {
+        true => common::experimental_on(),
+        // Every flag off, `updates` too: it alone reads the sources for plugin updates.
+        false => common::experimental_off(),
+    };
     stores.sources = Some(PluginSources::new(
         Arc::new(SourcesStore::new(data)),
         CatalogueConfig::default(),

@@ -38,7 +38,7 @@ macro_rules! untrusted {
 /// Said by the tools that start.
 macro_rules! starts {
     () => {
-        " An agent starts a script by its name only, never a command line; one that needs the person's OK is refused until they click Allow in the Runner tab (no tool can allow it). Depending on the conversation's approval mode the person may be asked first, and when they turned off \"Agents may start runs\" it is refused. The run keeps going after your turn: stop it when it is no longer needed. wait: true returns when the run ends, when a line matches until, or after timeoutS seconds (default 10, at most 10), with its last 40 lines; waiting holds the Runner tab still meanwhile. To wait longer (a slow build, a server that takes a minute to come up), call read_run with until and timeoutS (and the cursor it gave back) again rather than starting again; waited.until timeout means the run is still going. "
+        " An agent starts a script by its name only, never a command line; one that needs the person's OK is refused until they click Allow in the Runner tab (no tool can allow it). A script marked worktree, started from a conversation working in a folder of its own inside the workspace (a Git worktree), runs in that folder as a run of its own, run.worktree naming the folder: the workspace's run and other folders' runs of the script are left alone, and restart restarts only yours; from the workspace folder it runs as any script. When that folder's conversation ends, Papote stops the runs in it, which then read stoppedBy: worktree-end. Depending on the conversation's approval mode the person may be asked first, and when they turned off \"Agents may start runs\" it is refused. The run keeps going after your turn: stop it when it is no longer needed. wait: true returns when the run ends, when a line matches until, or after timeoutS seconds (default 10, at most 10), with its last 40 lines; waiting holds the Runner tab still meanwhile. To wait longer (a slow build, a server that takes a minute to come up), call read_run with until and timeoutS (and the cursor it gave back) again rather than starting again; waited.until timeout means the run is still going. "
     };
 }
 
@@ -67,8 +67,8 @@ pub fn listed() -> Value {
         {
             "name": "list_scripts",
             "description": concat!(
-                "The workspace's scripts in .papote/runner/runner.json: { file: { state: missing | read | unreadable, path, problem? }, scripts: [ { name, command, cwd, env, approval: allowed | needs-ok | invalid, problem?, savedByAgent?, run } ] }. ",
-                "approval needs-ok means the person must click Allow in the Runner tab before it can start; run is the live run, else the last, else null. ",
+                "The workspace's scripts in .papote/runner/runner.json: { file: { state: missing | read | unreadable, path, problem? }, scripts: [ { name, command, cwd, env, worktree?, approval: allowed | needs-ok | invalid, problem?, savedByAgent?, run, worktreeRuns? } ] }. ",
+                "approval needs-ok means the person must click Allow in the Runner tab before it can start; run is the live run in the workspace folder, else the last, else null; worktreeRuns the live runs in agents' own folders, each with its worktree. ",
                 "Reuse a script that exists, and a run that is live, before saving or starting another."
             ),
             "inputSchema": object(json!({}), &[]),
@@ -78,7 +78,8 @@ pub fn listed() -> Value {
             "description": concat!(
                 "Writes a script into .papote/runner/runner.json, adding it or replacing the one of the same name (ignoring case). Nothing runs: it lands as Needs your OK, even when it replaces a script the person had allowed, ",
                 "and only the person's Allow in the Runner tab lets it start; tell them so. command is a program line split at spaces, \"…\" grouping a word, with no shell: &&, |, > and $VAR are plain text, so a pipeline goes in a script file the command runs (node scripts/x.mjs). ",
-                "cwd: a folder relative to the workspace (default the workspace). env: variables added to the person's environment; never a secret, the file is committed. A running script keeps its old line until restarted."
+                "cwd: a folder relative to the workspace (default the workspace). env: variables added to the person's environment; never a secret, the file is committed. A running script keeps its old line until restarted. ",
+                "worktree: true makes an agent working in a folder of its own inside the workspace (a Git worktree) run it there, its cwd taken inside that folder, as a run of its own; the person's Allow covers every such folder."
             ),
             "inputSchema": object(json!({
                 "name": { "type": "string", "maxLength": 60, "description": "The script's name, unique ignoring case." },
@@ -86,6 +87,7 @@ pub fn listed() -> Value {
                     "oneOf": [ { "type": "string" }, { "type": "object", "properties": { "program": { "type": "string" }, "args": { "type": "array", "items": { "type": "string" } } }, "required": ["program"], "additionalProperties": false } ] },
                 "cwd": { "type": "string", "description": "A folder relative to the workspace's; default the workspace." },
                 "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Variables added to the person's environment; names [A-Za-z_][A-Za-z0-9_]*, never PAPOTE_…, never a secret." },
+                "worktree": { "type": "boolean", "description": "Run it in the starting agent's own folder (a Git worktree inside the workspace) when it has one; default false." },
             }), &["name", "command"]),
         },
         {
@@ -95,7 +97,7 @@ pub fn listed() -> Value {
         },
         {
             "name": "start",
-            "description": concat!("Starts a script the person allowed, by name: { run: { id, script, state, pid, startedAt, owner }, waited?, text? }. A script already running is refused with its run id: use restart.", starts!(), untrusted!()),
+            "description": concat!("Starts a script the person allowed, by name: { run: { id, script, worktree?, state, pid, startedAt, owner }, waited?, text? }. A script already running is refused with its run id: use restart.", starts!(), untrusted!()),
             "inputSchema": object(wait_properties(name.clone()), &["name"]),
         },
         {
@@ -110,9 +112,9 @@ pub fn listed() -> Value {
         },
         {
             "name": "list_runs",
-            "description": "The workspace's runs, live and past, running first then newest: { runs: [ { id, script, state, startedAt, endedAt?, exitCode?, owner } ] }. state is running, stopping, succeeded, failed or stopped; owner is the person or an agent with its conversation's title.",
+            "description": "The workspace's runs, live and past, running first then newest: { runs: [ { id, script, worktree?, state, startedAt, endedAt?, exitCode?, owner } ] }. state is running, stopping, succeeded, failed or stopped; owner is the person or an agent with its conversation's title; worktree is the agent's own folder a run of a worktree script ran in, relative to the workspace.",
             "inputSchema": object(json!({
-                "script": { "type": "string", "maxLength": 60, "description": "Only this script's runs, ignoring case." },
+                "script": { "type": "string", "maxLength": 60, "description": "Only this script's runs, ignoring case: in the workspace folder and in agents' folders." },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "How many runs at most; default 30." },
             }), &[]),
         },

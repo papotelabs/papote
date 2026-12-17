@@ -61,6 +61,9 @@ impl App {
             "conversation.tools" | "conversation.setTools" => {
                 return self.call_tools_method(method, params).await;
             }
+            "conversation.reject" | "conversation.setTags" | "conversation.setWorkPlace" => {
+                return self.call_review_method(method, params).await;
+            }
             _ => return self.call_learn_method(method, params).await,
         })
     }
@@ -78,9 +81,6 @@ impl App {
             "settings.generalAgentDefault" => self.general_agent_default(params).await,
             "settings.setGeneralAgentDefault" => self.set_general_agent_default(params).await,
             "settings.agentFile" => self.agent_file(params).await,
-            "settings.coreGrant" => self.core_grant(params).await,
-            "settings.changeCoreGrant" => self.change_core_grant(params).await,
-            "settings.corePermissions" => self.core_permissions(params).await,
             _ => return self.call_levels_method(method, params).await,
         })
     }
@@ -187,14 +187,14 @@ impl App {
     async fn end(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationEndParams = parse_params(params)?;
         if let Some(card) = &p.card {
-            let conversation = self
+            let (conversation, warnings) = self
                 .engine
                 .end_through_card(&p.conversation, &p.action, p.options.as_ref(), card)
                 .await?;
             return to_json(ConversationEndResult {
                 conversation,
                 message: None,
-                warnings: Vec::new(),
+                warnings,
             });
         }
         let (conversation, done) = self
@@ -342,7 +342,7 @@ impl App {
     /// Purges, once `undo_ms` have passed, every deletion whose undo window is over. A
     /// deletion still pending when the server stops is purged at the next start
     /// ([`papote_core::engine::Engine::finish_deletions`]).
-    fn schedule_purge(&self, undo_ms: i64) {
+    pub(crate) fn schedule_purge(&self, undo_ms: i64) {
         let engine = self.engine.clone();
         // A few milliseconds more, so the window has passed by the engine's clock too.
         let wait = Duration::from_millis(u64::try_from(undo_ms).unwrap_or(0) + 50);

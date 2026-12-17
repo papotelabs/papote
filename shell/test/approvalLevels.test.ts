@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings › Agents › Approval levels, drawn: another level starts with no Try it answer and no
+// Settings › Security › Approval levels, drawn for a workspace: another level starts with no Try it answer and no
 // marked row; Move up keeps the focus on the moved rule's button once the save is over (rows are
 // drawn by place, not redrawn); a cleared name shows the saved one again; and a level asked for
 // earlier, answering late, never replaces the one asked for last.
@@ -54,9 +54,11 @@ async function settle(): Promise<void> {
 
 async function mount(): Promise<HTMLElement> {
   stored = [level("important-only", "Only most important", ["program:bash", "tool:git.*", "network:*"]), level("mine", "Mine", ["program:cargo", "program:npm"])];
-  handlers.set("settings.levels", () => ({ levels: stored }));
+  handlers.set("settings.levels", (p) => { expect(p.scope).toEqual({ workspace: "w1" }); return { levels: stored }; });
   handlers.set("settings.level", (p) => viewOf(String(p.level)));
+  handlers.set("settings.alwaysDeny", () => ({ items: [] }));
   handlers.set("settings.saveLevel", (p) => {
+    expect(p.scope).toEqual({ workspace: "w1" });
     const sent = structuredClone(p.level as ApprovalLevel);
     expect(Object.keys(sent).sort()).toEqual(["description", "everythingElse", "id", "name", "rules"]);
     const saved: LevelEntry = { ...sent, builtIn: sent.id === "important-only", locked: LOCKED };
@@ -65,7 +67,7 @@ async function mount(): Promise<HTMLElement> {
   });
   const host = document.createElement("div");
   document.body.append(host);
-  dispose = render(() => createComponent(ApprovalLevels, {}), host);
+  dispose = render(() => createComponent(ApprovalLevels, { workspace: "w1" }), host);
   await settle();
   return host;
 }

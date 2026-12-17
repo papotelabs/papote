@@ -18,8 +18,7 @@ const EN = {
     "Browse and install plugins from remote sources: plugin sources, their listings, and Add a source. Off, {link} lists only the plugins installed and those on this computer.",
   "remoteMarketplace.link": "Marketplace",
   "updates.label": "Updates",
-  "updates.hint": "Check for updates to Papote and to the plugins installed from sources. Off, Papote never checks and raises no update notice.",
-  "updates.needs": "Plugin updates also need Remote marketplace on; Papote's own updates do not.",
+  "updates.hint": "Check for updates to Papote and to the plugins installed from sources, with or without Remote marketplace. Off, Papote never checks and raises no update notice.",
   "experimentalPlugins.label": "Experimental plugins",
   "experimentalPlugins.hint":
     "Show the plugins their authors mark as experimental in the {link}, with an Experimental badge. Off, they are hidden there; a plugin already added to a workspace stays added.",

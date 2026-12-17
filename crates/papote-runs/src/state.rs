@@ -82,6 +82,16 @@ impl RunState {
     }
 }
 
+/// Who stopped a run when it was not a Stop or a Restart of the plugin: the core, for a reason
+/// the plugin can show. A run stopped by the plugin's own Stop carries none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StoppedBy {
+    /// The conversation's working folder the run's folder lay in was being ended (a worktree
+    /// merged or discarded): a live process inside it would keep it from being removed.
+    WorktreeEnd,
+}
+
 /// A run as the table shows it: the record the plugin lists, shows and keeps in its history.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,6 +118,9 @@ pub struct RunInfo {
     pub log_bytes: u64,
     /// Bytes the ring dropped before anyone could have read them all.
     pub dropped: u64,
+    /// Set when the core, not the plugin, stopped the run ([`StoppedBy`]); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped_by: Option<StoppedBy>,
 }
 
 #[cfg(test)]
@@ -149,6 +162,7 @@ mod tests {
             exit_code: None,
             log_bytes: 48211,
             dropped: 0,
+            stopped_by: None,
         };
         let json = serde_json::to_value(&info).unwrap_or_default();
         assert_eq!(
@@ -157,5 +171,11 @@ mod tests {
                 "owner": { "kind": "person" }, "state": "running", "pid": 18244,
                 "startedAt": 1_764_860_000_000_i64, "logBytes": 48211, "dropped": 0 })
         );
+        let stopped = RunInfo {
+            stopped_by: Some(StoppedBy::WorktreeEnd),
+            ..info
+        };
+        let json = serde_json::to_value(&stopped).unwrap_or_default();
+        assert_eq!(json["stoppedBy"], "worktree-end");
     }
 }

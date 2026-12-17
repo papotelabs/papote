@@ -6,6 +6,32 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- End and discard reads **End and clean up**, not in red, when discarding would lose nothing: every commit of the branch is on another branch, remote branch or tag (for example once pushed), and no file is uncommitted or ignored. The manifest declares it as the action's `safeTitle` and `safeIcon`, and `worktree.endPlan` answers `loses` for a discard; the `git.finish` card follows the same rule.
+
+### Fixed
+
+- Ending a worktree no longer stops with "nothing is staged" when `git status` lists a file whose content `git add` finds unchanged (only its line endings or timestamp differ): there is nothing to commit first, so the end goes on.
+
+## [0.4.2] - 2026-12-17
+
+### Changed
+
+- When ending a conversation's worktree fails, the message names the file a program holds open (a terminal, a dev server) rather than always blaming "a program".
+- Rebuilt for Papote 0.1.15.
+
+### Fixed
+
+- Ending a worktree on Windows after `pnpm install` no longer fails with "Directory not empty" and leaves its folder behind. Pressing the action again now deletes a folder Git no longer lists rather than skipping it.
+- Ending a worktree never deletes files outside it: the links inside it (pnpm's junctions) are removed as links before Git deletes the folder, since Git for Windows walks a junction as a folder and deletes what it points to.
+
+## [0.4.1] - 2026-12-16
+
+### Changed
+
+- Rebuilt for Papote 0.1.14.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

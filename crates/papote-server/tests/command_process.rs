@@ -1,15 +1,20 @@
 //! The core's command ports against real processes: a program run from its path with a clean
-//! environment and the proxy's variables, the tree killed on a timeout, a host the proxy
-//! refused coming back as a grant entry, and `rtk` missing, of another version or the pinned one. Windows-safe: the
-//! programs are the OS's own shell (and `curl` when there is one).
+//! environment and the proxy's variables, the tree killed on a timeout, a host the level does
+//! not let through coming back as its network entry, and `rtk` missing, of another version or
+//! the pinned one. Windows-safe: the programs are the OS's own shell (and `curl` when there is
+//! one).
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use papote_core::command::reach::NetworkJudge;
 use papote_core::command::runner::{
     CommandError, CommandRequest, CommandRunner, CompactError, Compactor,
 };
 use papote_core::ids::WorkspaceSlug;
+use papote_core::permission_items::{
+    ApprovalLevel, Item, Preset, RiskSizes, Rule, SizeCondition, State,
+};
 use papote_core::plugin::activity::Activity;
 use papote_server::commands::{ProcessCommands, RtkCompactor};
 use std::path::{Path, PathBuf};
@@ -27,6 +32,27 @@ fn shell(line: &str) -> (PathBuf, Vec<String>) {
     }
 }
 
+/// The hosts of a run on *Ask every* with `allowed` as allow rows: any other host asks, so the
+/// proxy refuses it for the run.
+fn hosts(allowed: &[&str]) -> Arc<NetworkJudge> {
+    let mut level = ApprovalLevel::preset(Preset::AskEvery);
+    level.rules = allowed
+        .iter()
+        .map(|entry| Rule {
+            item: Item::parse(&format!("network:{entry}")).unwrap(),
+            size: SizeCondition::Any,
+            state: State::Allow,
+            once_a_turn: false,
+        })
+        .collect();
+    Arc::new(NetworkJudge {
+        level,
+        always_deny: Vec::new(),
+        sizes: RiskSizes::shipped(),
+        lent: Vec::new(),
+    })
+}
+
 fn request(path: PathBuf, args: Vec<String>, cwd: &Path) -> CommandRequest {
     CommandRequest {
         workspace: WorkspaceSlug::parse("dev").unwrap(),
@@ -35,8 +61,7 @@ fn request(path: PathBuf, args: Vec<String>, cwd: &Path) -> CommandRequest {
         path,
         args,
         cwd: cwd.to_owned(),
-        network: Vec::new(),
-        blocked: Vec::new(),
+        hosts: hosts(&[]),
         timeout: Duration::from_secs(30),
         max_output: 1024 * 1024,
     }
@@ -175,7 +200,7 @@ fn curl() -> Option<PathBuf> {
 }
 
 #[tokio::test]
-async fn a_host_outside_the_allowlist_comes_back_as_its_grant_entry() {
+async fn a_host_the_level_does_not_let_through_comes_back_as_its_entry() {
     let Some(curl) = curl() else {
         eprintln!("no curl on this machine: skipped");
         return;
@@ -194,7 +219,7 @@ async fn a_host_outside_the_allowlist_comes_back_as_its_grant_entry() {
         "https://refused.example/".into(),
     ];
     let mut req = request(curl, args, cwd.path());
-    req.network = vec!["https://crates.io".into()];
+    req.hosts = hosts(&["https://crates.io"]);
     let done = ports.run(req).await.unwrap();
     assert_ne!(done.exit_code, Some(0), "{done:?}");
     assert_eq!(done.refused_hosts, ["https://refused.example"], "{done:?}");

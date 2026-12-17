@@ -6,9 +6,18 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-17
+
+### Changed
+
+- Rebuilt for Papote 0.1.15.
+
+## [0.15.1] - 2026-12-16
+
 ### Changed
 
 - The agent's `search` tool says when a query that looks like a regular expression (`a|b`, `.*`, `\b`, `\d`, `^` first, `$` last…) found nothing because it was searched as plain text: its `note` adds that `regex: true` searches it as a pattern. What is searched does not change, and the Files tab's search is unchanged. The descriptions of `query` and `regex` say that `|` and the other operators are literal without `regex: true`.
+- Rebuilt for Papote 0.1.14.
 
 ## [0.15.0] - 2026-12-14
 

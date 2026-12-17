@@ -81,7 +81,6 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
                 id="xp-updates"
                 label={xp("updates.label")}
                 hint={xp("updates.hint")}
-                needs={xp("updates.needs")}
               />
               <FlagRow
                 flag="experimentalPlugins"

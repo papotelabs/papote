@@ -208,6 +208,13 @@ impl Dashboard {
                     .collect::<Result<_, _>>()?;
                 Self::answer(self.change(out, Some(expect), |b, _| ops::order_dashboards(b, &ids).map(|()| json!({}))))
             })(),
+            "panel.transfer" => (|| {
+                args.only(&["version", "panel", "to"])?;
+                let (expect, panel, to) = (args.string("version")?, args.string("panel")?, args.string("to")?);
+                Self::answer(self.change(out, Some(expect), |b, l| {
+                    ops::transfer_panel(b, panel, to, l).map(|p| json!({ "id": p.id, "dashboard": to, "column": p.column, "row": p.row }))
+                }))
+            })(),
             "todo.add" | "todo.set" | "todo.remove" | "todo.clear-done" => self.todo(method, args, out),
             "search" => self.search(args),
             _ => return None,

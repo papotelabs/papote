@@ -289,6 +289,17 @@ fn clean_block(block: Block) -> Option<Block> {
             images,
         },
         image @ Block::Image { .. } => image,
+        Block::File {
+            attachment,
+            name,
+            path,
+            size,
+        } => Block::File {
+            attachment,
+            name: scrub_text(&name),
+            path: scrub_text(&path),
+            size,
+        },
     })
 }
 

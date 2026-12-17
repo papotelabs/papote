@@ -24,8 +24,8 @@
 //!    `plugin.installedChanged` (and `plugin.reloaded`), then one bell entry `plugin-updated`
 //!    with what Undo needs.
 //!
-//! **Off** while plugin updates are (`updates` or `remoteMarketplace` off, Settings ›
-//! Experimental): a pass then does nothing.
+//! **Off** while plugin updates are (`updates` off, Settings › Experimental): a pass then does
+//! nothing.
 
 use crate::install_pending::Pending;
 use crate::methods::App;

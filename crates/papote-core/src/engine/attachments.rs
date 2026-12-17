@@ -1,7 +1,8 @@
 //! The images a person uploads for a message (`attachment.add`, `attachment.remove`,
-//! `attachment.get`) and the removal of those never sent. None of them holds the
-//! conversation: an image may be attached or removed while a turn runs, and the send ties
-//! only those still unsent, in its own commit ([`crate::attachment::AttachmentTie`]).
+//! `attachment.get`) and the removal of those never sent; the files are in
+//! [`super::file_attachments`]. None of them holds the conversation: an image may be attached
+//! or removed while a turn runs, and the send ties only those still unsent, in its own commit
+//! ([`crate::attachment::AttachmentTie`]).
 
 use super::{Engine, EngineError};
 use crate::attachment::{
@@ -57,9 +58,13 @@ impl Engine {
         Ok(info)
     }
 
-    /// Removes an image not yet sent. `NotFound` for an unknown one (or one of a
-    /// conversation that is not shown); `Conflict` once a message holds it.
+    /// Removes an image or a file not yet sent (a file's staged bytes too). `NotFound` for an
+    /// unknown one (or one of a conversation that is not shown); `Conflict` once a message
+    /// holds it.
     pub async fn remove_attachment(&self, id: &AttachmentId) -> Result<(), EngineError> {
+        if self.remove_file(id).await? {
+            return Ok(());
+        }
         let attachment = self.shown_attachment(id).await?;
         if attachment.message.is_some() || !self.ports.store.remove_unsent_attachment(id).await? {
             return Err(EngineError::Conflict(
@@ -93,15 +98,19 @@ impl Engine {
         Ok((attachment.info.mime, bytes))
     }
 
-    /// Removes the images uploaded more than a day ago and never sent: call once at start,
-    /// when no draft of the last run can send them any more. Returns how many.
-    pub async fn purge_unsent_attachments(&self) -> Result<usize, EngineError> {
+    /// Removes the images and files uploaded more than a day ago and never sent, then every
+    /// staged file whose record is gone (those, the files of conversations purged, those a
+    /// failure left): call once at start, when no draft of the last run can send them any
+    /// more. Returns how many attachments were removed and how many staged files deleted.
+    pub async fn purge_unsent_attachments(&self) -> Result<(usize, usize), EngineError> {
         let before = self.ports.clock.now().0 - UNSENT_KEPT_MS;
-        Ok(self
+        let removed = self
             .ports
             .store
             .purge_unsent_attachments(crate::time::Timestamp(before))
-            .await?)
+            .await?;
+        let swept = self.sweep_staged_files().await?;
+        Ok((removed, swept))
     }
 
     /// An attachment whose conversation is shown (not pending deletion).

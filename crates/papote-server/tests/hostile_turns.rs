@@ -212,6 +212,9 @@ async fn stop_racing_the_end_of_a_turn_leaves_the_conversation_consistent() {
     let mut seq = c.resub(&topic).await["seq"].as_u64().unwrap();
     let (mut stopped, mut finished) = (0, 0);
     for round in 0..30 {
+        // The last round's `your-turn` is published under a hold (the loop's, or the stop's
+        // when it ended a turn no loop drove yet): a send before its release is busy or queued.
+        c.wait_until_let_go(&conv).await;
         provider.push_text("Done quickly.");
         let send = c
             .send(
@@ -222,7 +225,17 @@ async fn stop_racing_the_end_of_a_turn_leaves_the_conversation_consistent() {
         let stop = c
             .send("conversation.stop", json!({ "conversation": conv }))
             .await;
-        let sent = c.reply(send).await;
+        let mut sent = c.reply(send).await;
+        while sent["error"]["code"] == -32003 {
+            // Busy: the server runs both requests at once and the stop got in first, holding
+            // the conversation while it found nothing to stop. Retry, as the shell does.
+            sent = c
+                .call(
+                    "conversation.send",
+                    json!({ "conversation": conv, "text": format!("Round {round}") }),
+                )
+                .await;
+        }
         let turn = sent["result"]["turn"].clone();
         assert!(turn.is_string(), "round {round}: {sent}");
         let mut answer = c.reply(stop).await;

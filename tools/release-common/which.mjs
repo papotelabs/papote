@@ -5,6 +5,7 @@
 // the one running this script (process.execPath).
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fail } from "./common.mjs";
 
@@ -36,6 +37,52 @@ export function which(name, env = process.env, platform = process.platform) {
     }
   }
   return undefined;
+}
+
+/**
+ * cargo's absolute path: on PATH, else in rustup's own folder, `$CARGO_HOME/bin`, else
+ * `<home>/.cargo/bin`: rustup installs it there and adds that folder to the PATH of a new login
+ * only, so a shell or a sandbox started without it still has cargo there. An absolute folder only,
+ * never one relative to the working folder; undefined when neither has it.
+ * @param {NodeJS.ProcessEnv} [env] @param {NodeJS.Platform} [platform] @param {string} [home]
+ * @returns {string | undefined}
+ */
+export function findCargo(env = process.env, platform = process.platform, home = os.homedir()) {
+  const onPath = which("cargo", env, platform);
+  if (onPath) return onPath;
+  const p = platform === "win32" ? path.win32 : path.posix;
+  const cargoHome = env.CARGO_HOME?.trim() || (home ? p.join(home, ".cargo") : "");
+  if (cargoHome === "" || !p.isAbsolute(cargoHome)) return undefined;
+  return which("cargo", { PATH: p.join(cargoHome, "bin"), PATHEXT: env.PATHEXT }, platform);
+}
+
+/**
+ * `env` with `dir` first on its PATH (the key as `env` spells it on Windows, `Path` often).
+ * @param {NodeJS.ProcessEnv} env @param {string} dir @param {NodeJS.Platform} [platform]
+ */
+export function withFirstOnPath(env, dir, platform = process.platform) {
+  const win = platform === "win32";
+  const key = (win ? Object.keys(env).find((k) => k.toUpperCase() === "PATH") : undefined) ?? "PATH";
+  const rest = env[key];
+  return { ...env, [key]: rest ? `${dir}${win ? ";" : ":"}${rest}` : dir };
+}
+
+/**
+ * When `env`'s PATH has no cargo but rustup's folder does ([`findCargo`]), puts that folder first
+ * on `env`'s PATH, in place, so every step started with it finds cargo, and the programs those
+ * start too (the Tauri CLI, the plugins' builds). Returns the folder added; undefined when PATH
+ * had cargo already, or nowhere has it (the step that needs it then says so).
+ * @param {NodeJS.ProcessEnv} [env] @param {NodeJS.Platform} [platform] @param {string} [home]
+ * @returns {string | undefined}
+ */
+export function putCargoOnPath(env = process.env, platform = process.platform, home = os.homedir()) {
+  if (which("cargo", env, platform)) return undefined;
+  const found = findCargo(env, platform, home);
+  if (!found) return undefined;
+  const dir = (platform === "win32" ? path.win32 : path.posix).dirname(found);
+  const next = withFirstOnPath(env, dir, platform);
+  for (const [k, v] of Object.entries(next)) if (env[k] !== v) env[k] = v;
+  return dir;
 }
 
 /**

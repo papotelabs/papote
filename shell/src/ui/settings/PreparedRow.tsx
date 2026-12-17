@@ -9,7 +9,7 @@ import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { GonePreset } from "@bindings/GonePreset";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { For, Show } from "solid-js";
-import { agentLabel, modelLabel, providerLabel } from "../../state/pame";
+import { ASSISTANT, agentLabel, providerLabel, shownModel } from "../../state/pame";
 import { OWN, WAND, placeOfPreset } from "../../state/preparedMenu";
 import { missingText, placeLabel } from "../../state/preparedSettings";
 import { pst } from "../../state/preparedSettingsStrings";
@@ -20,10 +20,11 @@ import {
 
 /** "Agent", then "Provider · Model · effort" as set; the workspace's defaults when nothing is. */
 export function setupParts(choice: ChoicePatch | undefined, options: ChoiceOptions | null): { agent: string; run: string } {
-  const agent = choice?.agent === undefined ? pst("row.agent.default") : agentLabel(choice.agent, options?.agents);
+  // No agent named: the conversation opens with the Assistant (pame.ts `defaults`), named as such.
+  const agent = agentLabel(choice?.agent ?? ASSISTANT, options?.agents);
   const run: string[] = [];
   if (choice?.provider !== undefined) run.push(providerLabel(options, choice.provider));
-  if (choice?.provider !== undefined && choice.model !== undefined) run.push(modelLabel(options, choice.provider, choice.model));
+  if (choice?.provider !== undefined && choice.model !== undefined) run.push(shownModel(options, { provider: choice.provider, model: choice.model }));
   else if (choice?.model !== undefined) run.push(choice.model);
   if (choice?.effort !== undefined && choice.effort !== null) run.push(choice.effort);
   return { agent, run: run.length === 0 ? pst("row.defaults") : run.join(" · ") };

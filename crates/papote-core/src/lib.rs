@@ -49,6 +49,7 @@ pub mod keymap;
 pub mod learn;
 pub mod link;
 pub mod link_mcp;
+pub mod list_conversations;
 pub mod message;
 pub mod not_found;
 pub mod notification;

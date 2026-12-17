@@ -1,9 +1,10 @@
 //! Over the WebSocket: an agent's `papote.set_security_settings` changes the security
 //! settings as Settings does. The card waits even where the level would let a setting change
-//! through; once the person confirms it, the level is the one `settings.levels` answers, the
-//! workspace's change the one `settings.level` applies, the size the one `settings.riskSizes`
-//! lists, and the secret's value is gone, every window told on the topic `secrets` as after
-//! `secrets.clear`. `papote.get_security_settings` then reads them back, without any value.
+//! through; once the person confirms it, the workspace's level is the one `settings.levels`
+//! answers, its Always deny list the one `settings.alwaysDeny` answers, the size the one
+//! `settings.riskSizes` lists, and the secret's value is gone, every window told on the topic
+//! `secrets` as after `secrets.clear`. `papote.get_security_settings` then reads them back,
+//! without any value.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -72,9 +73,9 @@ async fn a_confirmed_change_is_saved_where_settings_saves_it_and_told_as_setting
     c.call("sub", json!({ "topic": topic })).await;
     let change = json!({
         "approvalLevels": {
-            "levels": [ { "id": "never", "everythingElse": "ask" } ],
-            "workspaceChanges": [ { "level": "never",
-                "added": [ { "item": "program:cargo", "state": "allow" } ] } ] },
+            "levels": [ { "id": "never", "everythingElse": "ask",
+                "rules": [ { "item": "program:cargo", "state": "allow" } ] } ],
+            "alwaysDeny": ["program:docker"] },
         "riskSizes": { "rows": [ { "item": "program:bash", "size": "small" } ] },
         "secrets": { "remove": [ { "plugin": "vaulty", "id": "token" } ] }
     });
@@ -100,15 +101,17 @@ async fn a_confirmed_change_is_saved_where_settings_saves_it_and_told_as_setting
     assert_eq!(card["data"]["why"], "grants-reach");
     let details = card["data"]["details"].as_str().unwrap();
     for line in [
+        "**Approval level Never ask (`never`), in this workspace only**",
         "- **Narrows**: Everything else: allow → ask",
-        "- **Widens**: `program:cargo` (medium): ask → allow",
+        "- **Narrows**: `program:docker`: always denied, with no card, whatever the level says",
         "- **Widens**: `program:bash`: large → small",
         "**Secret `secret:vaulty/token` (Token) of Vaulty**",
     ] {
         assert!(details.contains(line), "{line}: {details}");
     }
     // Nothing before the answer.
-    let levels = c.call("settings.levels", json!({})).await;
+    let here = json!({ "scope": { "workspace": "default" } });
+    let levels = c.call("settings.levels", here.clone()).await;
     assert_eq!(
         levels["result"]["levels"][3]["everythingElse"], "allow",
         "{levels}"
@@ -123,17 +126,28 @@ async fn a_confirmed_change_is_saved_where_settings_saves_it_and_told_as_setting
     c.patches_until(&topic, &mut seq, |op| sets_state(op, "your-turn"))
         .await;
 
-    // Read by the methods the Settings pages read.
-    let levels = c.call("settings.levels", json!({})).await;
+    // Read by the methods the Settings pages read: the workspace's, not the template's.
+    let levels = c.call("settings.levels", here.clone()).await;
     let never = &levels["result"]["levels"][3];
     assert_eq!(never["id"], "never", "{levels}");
     assert_eq!(never["everythingElse"], "ask", "{levels}");
-    let here = json!({ "level": "never", "workspace": "default" });
-    let here = c.call("settings.level", here).await;
     assert_eq!(
-        here["result"]["level"]["rules"][0],
+        never["rules"][0],
         json!({ "item": "program:cargo", "state": "allow" }),
-        "{here}"
+        "{levels}"
+    );
+    let template = c
+        .call("settings.levels", json!({ "scope": "template" }))
+        .await;
+    assert_eq!(
+        template["result"]["levels"][3]["everythingElse"], "allow",
+        "{template}"
+    );
+    let denied = c.call("settings.alwaysDeny", here).await;
+    assert_eq!(
+        denied["result"]["items"],
+        json!(["program:docker"]),
+        "{denied}"
     );
     let sizes = c.call("settings.riskSizes", json!({})).await;
     let rows = sizes["result"]["rows"].as_array().unwrap();
@@ -178,8 +192,8 @@ async fn a_confirmed_change_is_saved_where_settings_saves_it_and_told_as_setting
         "{read}"
     );
     assert_eq!(
-        read["approvalLevels"]["workspaceChanges"][0]["level"],
-        "never"
+        read["approvalLevels"]["alwaysDeny"],
+        json!(["program:docker"])
     );
     assert_eq!(
         read["secrets"]["plugins"],

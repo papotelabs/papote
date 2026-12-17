@@ -123,7 +123,7 @@ fn bad_limits_change_nothing() {
 #[test]
 fn a_run_honours_the_workspace_limits() {
     let c = cmd_world();
-    c.grant(&["cargo"], &[]);
+    c.on_path(&["cargo"]);
     set(
         &c,
         SettingsPatch {
@@ -157,7 +157,7 @@ fn a_run_honours_the_workspace_limits() {
 #[test]
 fn a_read_honours_the_workspace_read_lines() {
     let c = cmd_world();
-    c.grant(&["cargo"], &[]);
+    c.on_path(&["cargo"]);
     set(
         &c,
         SettingsPatch {
@@ -186,7 +186,7 @@ fn a_read_honours_the_workspace_read_lines() {
 #[test]
 fn a_removed_output_says_retention_removed_it() {
     let c = cmd_world();
-    c.grant(&["cargo"], &[]);
+    c.on_path(&["cargo"]);
     c.fake.push_exit(0, "a\nb\n");
     c.call("t1", json!({ "argv": ["cargo", "build"] }));
     c.w.provider.push_text("Built.");

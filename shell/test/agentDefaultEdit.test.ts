@@ -1,7 +1,7 @@
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import { describe, expect, it } from "vitest";
 import {
-  generalAsDefault, generalDefaultParams, normalizeDefault, parseApproval, parseEffort, providerOffered, resolvedText, withApproval, withEffort, withModel, withProvider,
+  fileEffort, generalAsDefault, generalDefaultParams, generalInheritedEffort, inheritedEffort, normalizeDefault, parseApproval, parseEffort, providerOffered, resolvedText, withApproval, withEffort, withModel, withProvider,
 } from "../src/state/agentDefaultEdit";
 
 describe("the approval default", () => {
@@ -23,11 +23,17 @@ const options: ChoiceOptions = {
   providers: [
     {
       id: "anthropic", label: "Anthropic", kind: "api", reason: "ANTHROPIC_API_KEY is set", defaultModel: "claude-opus-5-5",
-      models: [{ id: "claude-opus-5-5", label: "Opus 5.5", takesEffort: true, takesImages: true }, { id: "shared", label: "Shared", takesEffort: true, takesImages: true }],
+      models: [
+        { id: "claude-opus-5-5", label: "Opus 5.5", takesEffort: true, takesImages: true, defaultEffort: "high" },
+        { id: "shared", label: "Shared", takesEffort: true, takesImages: true, defaultEffort: null },
+      ],
     },
     {
       id: "demo", label: "Demo", kind: "demo", reason: null, defaultModel: "demo",
-      models: [{ id: "demo", label: "Demo", takesEffort: false, takesImages: false }, { id: "shared", label: "Shared", takesEffort: false, takesImages: false }],
+      models: [
+        { id: "demo", label: "Demo", takesEffort: false, takesImages: false, defaultEffort: null },
+        { id: "shared", label: "Shared", takesEffort: false, takesImages: false, defaultEffort: null },
+      ],
     },
   ],
 };
@@ -97,8 +103,39 @@ describe("names", () => {
   });
   it("says what a default resolves to, by labels, without an effort where none applies", () => {
     expect(resolvedText(options, { provider: "anthropic", model: "claude-opus-5-5", effort: "max" })).toBe("Anthropic · Opus 5.5 · max");
+    // An effort not set is the level the model then runs at, shown as if set; never "default".
     expect(resolvedText(options, { provider: "anthropic", model: "claude-opus-5-5", effort: null }))
-      .toBe("Anthropic · Opus 5.5 · the provider's default effort");
+      .toBe("Anthropic · Opus 5.5 · high");
+    // No level known either: left out.
+    expect(resolvedText(options, { provider: "anthropic", model: "shared", effort: null })).toBe("Anthropic · Shared");
     expect(resolvedText(options, { provider: "demo", model: "demo", effort: "high" })).toBe("Demo · Demo");
+  });
+});
+
+describe("what an effort picker's \"Not set\" runs at", () => {
+  const opus = { provider: "anthropic", model: "claude-opus-5-5", effort: null };
+  it("is what the agent resolves to while its own default sets no effort", () => {
+    expect(inheritedEffort(options, opus, null, null)).toBe("high");
+    expect(inheritedEffort(options, { ...opus, effort: "low" }, { provider: "anthropic" }, null)).toBe("low");
+  });
+  it("is the file's or general default's effort once its own sets one, else the model's level", () => {
+    const set = { ...opus, effort: "max" as const };
+    expect(inheritedEffort(options, set, { effort: "max" }, "medium")).toBe("medium");
+    expect(inheritedEffort(options, set, { effort: "max" }, null)).toBe("high");
+  });
+  it("leaves out the effort of an agent file whose exact model is not offered", () => {
+    expect(fileEffort(options, { effort: "low" })).toBe("low");
+    expect(fileEffort(options, { effort: "low", model: { kind: "exact", provider: "anthropic", model: "claude-opus-5-5" } })).toBe("low");
+    expect(fileEffort(options, { effort: "low", model: { kind: "exact", provider: "anthropic", model: "gone" } })).toBeNull();
+    expect(fileEffort(options, {})).toBeNull();
+  });
+  it("is unknown for a model that says no level or takes no effort", () => {
+    expect(inheritedEffort(options, { ...opus, model: "shared" }, null, null)).toBeNull();
+    expect(inheritedEffort(options, { provider: "demo", model: "demo", effort: null }, { effort: "low" }, "low")).toBeNull();
+  });
+  it("is, for the general default, the level of the model it names", () => {
+    expect(generalInheritedEffort(options, { provider: "anthropic", model: "claude-opus-5-5" })).toBe("high");
+    expect(generalInheritedEffort(options, { provider: "anthropic" })).toBeNull();
+    expect(generalInheritedEffort(options, null)).toBeNull();
   });
 });

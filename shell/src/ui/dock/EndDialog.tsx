@@ -9,9 +9,10 @@
 // for it, and open on one it says whose the folder is, its button off. Mounted
 // once (App.tsx), with EndKey, which opens it from the shell key `end=<action>`.
 
+import type { EndAction } from "@bindings/EndAction";
 import type { EndOption } from "@bindings/EndOption";
 import type { EndPlan } from "@bindings/EndPlan";
-import { For, Match, Show, Switch, createEffect, createSignal, on } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import {
   cancelEnd,
@@ -26,6 +27,7 @@ import {
   endValues,
   endedToast,
   fetchEndPlan,
+  finishCardOf,
   openEnd,
   pendingEndCard,
   runEnd,
@@ -35,6 +37,7 @@ import {
 } from "../../state/conversationEnd";
 import { messageOf, useConversation } from "../../state/client";
 import { et } from "../../state/endStrings";
+import { endLoses, presentEnd } from "../../state/endSafety";
 import { usePlugins } from "../../state/plugins";
 import { sharedFolderNote } from "../../state/sharedFolder";
 import { endsNow } from "../../state/conversationMenu";
@@ -54,19 +57,69 @@ const BLOCKERS = cx(
 /** At most this many choices draw as a segmented row; more as a select. */
 const SEGMENTS_MAX = 4;
 
+/** The end dialog, for a request opened from a menu, a pending card or an address: not one shown inline. */
 export function EndDialog() {
+  const modal = () => {
+    const r = endRequest();
+    return r !== null && r.inline === undefined ? r : null;
+  };
+  const [shown, setShown] = createSignal<EndAction | null>(null);
+  return (
+    <Dialog
+      open={modal() !== null}
+      title={shown()?.title ?? modal()?.action.title ?? ""}
+      data-dialog="end"
+      data-action={modal()?.action.id}
+      data-card={modal()?.card ?? undefined}
+      onClose={() => { const r = modal(); if (r !== null && !endBusy()) void cancelEnd(r).finally(() => { if (endRequest() === r) closeEnd(); }); }}
+    >
+      <Show when={modal()} keyed>{(r) => <EndForm request={r} onShown={setShown} />}</Show>
+    </Dialog>
+  );
+}
+
+/**
+ * The end form inside the conversation, under the plugin card whose button opened it (Git's
+ * finish card): the same plan, fields and buttons as the dialog, with no modal.
+ */
+export function InlineEnd(props: { card: string }) {
+  const here = () => {
+    const r = endRequest();
+    return r !== null && r.inline === props.card ? r : null;
+  };
+  const [shown, setShown] = createSignal<EndAction | null>(null);
+  return (
+    <Show when={here()} keyed>
+      {(r) => (
+        <section
+          class="flex flex-col gap-2 rounded-md border border-border bg-bg px-3 py-2"
+          aria-label={shown()?.title ?? r.action.title}
+          data-end-inline=""
+          data-action={r.action.id}
+        >
+          <h3 class="m-0 text-sm font-semibold">{shown()?.title ?? r.action.title}</h3>
+          <EndForm request={r} onShown={setShown} />
+        </section>
+      )}
+    </Show>
+  );
+}
+
+/** The plan of one request, its fields and its buttons; mounted anew for each request. */
+function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => void }) {
+  const r = props.request;
   const [plan, setPlan] = createSignal<EndPlan | null>(null);
   const [planError, setPlanError] = createSignal<string | null>(null);
   const [asking, setAsking] = createSignal(false);
   const [edits, setEdits] = createSignal<EndValues>({});
   const busy = endBusy;
   const setBusy = setEndBusy;
-  const snapshot = useConversation(() => endRequest()?.conversation ?? null);
+  const snapshot = useConversation(() => r.conversation);
   const [error, setError] = createSignal<string | null>(null);
   /** The latest ask: an answer to an earlier one, landing after it, is dropped. */
   let asked = 0;
 
-  const ask = (r: EndRequest, values?: EndValues) => {
+  const ask = (values?: EndValues) => {
     const n = ++asked;
     setAsking(true);
     setPlanError(null);
@@ -75,19 +128,13 @@ export function EndDialog() {
       (err: unknown) => { if (n === asked && endRequest() === r) setPlanError(messageOf(err)); },
     ).finally(() => { if (n === asked) setAsking(false); });
   };
-  createEffect(on(endRequest, (r) => {
-    setPlan(null);
-    setEdits({});
-    setError(null);
-    setBusy(false);
-    if (r !== null) ask(r);
-  }));
+  setBusy(false);
+  ask();
 
   // The conversation moved on (Stop, another client answered the card): nothing is left to ask.
   createEffect(() => {
-    const r = endRequest();
     const data = snapshot().data;
-    if (r !== null && data !== undefined && !busy() && !endStillOpen(r, data)) closeEnd();
+    if (endRequest() === r && data !== undefined && !busy() && !endStillOpen(r, data)) closeEnd();
   });
 
   const values = () => endValues(plan()?.options ?? [], edits());
@@ -97,8 +144,8 @@ export function EndDialog() {
   };
   /**
    * Whose the folder is, when it is not the conversation's own (state/sharedFolder.ts): the server
-   * refuses the plan and the end, so the dialog says so in the plan's place and its button stays off.
-   * No menu, key or card opens the dialog for such a conversation: this guards any other way in.
+   * refuses the plan and the end, so the form says so in the plan's place and its button stays off.
+   * No menu, key or card opens the form for such a conversation: this guards any other way in.
    */
   const shared = () => {
     const c = snapshot().data?.conversation;
@@ -109,14 +156,12 @@ export function EndDialog() {
   /** A changed field; a choice or a tick may change the plan, so it is asked again. */
   const edit = (option: EndOption, value: string | boolean) => {
     setEdits((e) => ({ ...e, [option.id]: value }));
-    const r = endRequest();
-    // A card's plan is static: only a dialog opened from a menu or the address asks again.
-    if (r !== null && r.card === null && (option.kind === "choice" || option.kind === "check")) ask(r, values());
+    // A card's plan is static: only a form opened from a menu, the address or a plugin card asks again.
+    if (r.card === null && (option.kind === "choice" || option.kind === "check")) ask(values());
   };
 
   const confirm = () => {
-    const r = endRequest();
-    if (r === null || !ready()) return;
+    if (endRequest() !== r || !ready()) return;
     setBusy(true);
     setError(null);
     runEnd(r, values()).then(
@@ -125,8 +170,7 @@ export function EndDialog() {
     );
   };
   const cancel = () => {
-    const r = endRequest();
-    if (r === null || busy()) return;
+    if (endRequest() !== r || busy()) return;
     setBusy(true);
     cancelEnd(r).then(
       () => { if (endRequest() === r) closeEnd(); },
@@ -134,16 +178,20 @@ export function EndDialog() {
     );
   };
 
-  const action = () => endRequest()?.action;
+  /**
+   * The action as shown: its safe title, not red, when its plan says it loses nothing; before the
+   * plan comes, as the menu last knew it (state/endSafety.ts).
+   */
+  const action = (): EndAction => {
+    // A failed request leaves no answer to trust: the declared title and danger until one succeeds.
+    if (planError() !== null) return r.action;
+    const p = plan();
+    return presentEnd(r.action, p === null ? endLoses(r.conversation, r.action.id, r.card) : p.loses);
+  };
+  // The title above the form (dialog or inline heading) follows the shown action.
+  createEffect(() => { props.onShown?.(action()); });
   return (
-    <Dialog
-      open={endRequest() !== null}
-      title={action()?.title ?? ""}
-      data-dialog="end"
-      data-action={action()?.id}
-      data-card={endRequest()?.card ?? undefined}
-      onClose={cancel}
-    >
+    <>
       <Switch>
         <Match when={shared()}>
           {(note) => <p class="m-0 text-sm" role="note" data-end-shared="">{note()}</p>}
@@ -175,7 +223,7 @@ export function EndDialog() {
           {(m) => (
             <div class="flex flex-col items-start gap-2">
               <p class={FORM_ERROR} role="alert">{et("planFailed", { message: m() })}</p>
-              <Button emphasis="low" data-action="retry" onPress={() => { const r = endRequest(); if (r !== null) ask(r); }}>{et("retry")}</Button>
+              <Button emphasis="low" data-action="retry" onPress={() => { ask(); }}>{et("retry")}</Button>
             </div>
           )}
         </Match>
@@ -183,24 +231,24 @@ export function EndDialog() {
           <output class="block text-sm text-muted" data-end-loading="">{et("loading")}</output>
         </Match>
       </Switch>
-      <Show when={endRequest()?.card}>
+      <Show when={r.card}>
         <p class="m-0 text-xs text-muted" data-end-card="">{et("fromCard")}</p>
       </Show>
       <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-end-error="">{m()}</p><InvestigateError surface="conversation-panel" area="End conversation dialog" message={m()} /></>}</Show>
       <div class="flex items-center justify-end gap-2">
         <Button emphasis="low" disabled={busy()} data-action="cancel" onPress={cancel}>{et("cancel")}</Button>
         <Button
-          tone={action()?.danger === true ? "danger" : "primary"}
-          icon={action()?.icon}
+          tone={action().danger === true ? "danger" : "primary"}
+          icon={action().icon}
           disabled={!ready()}
           title={shared() ?? blocked() ?? undefined}
           data-action="end"
           onPress={confirm}
         >
-          {busy() ? et("working") : action()?.title}
+          {busy() ? et("working") : action().title}
         </Button>
       </div>
-    </Dialog>
+    </>
   );
 }
 
@@ -264,7 +312,11 @@ export function EndKey() {
     // A turn is running: the person's click waits for it to end, then opens the dialog.
     if (found !== undefined && card === null && c.state === "working") return;
     // Waiting on a card of another kind: nothing here ends it.
-    if (found !== undefined && (card !== null || endsNow(c.state))) openEnd({ conversation: c.id, action: found, card });
+    // Opened from the worktree's finish card: the form shows under that card, not in a dialog.
+    const inline = card === null ? finishCardOf(snapshot.cards, c.workingFolder?.plugin) : null;
+    if (found !== undefined && (card !== null || endsNow(c.state))) {
+      openEnd({ conversation: c.id, action: found, card, ...(inline === null ? {} : { inline }) });
+    }
     dropKey();
   });
   return null;

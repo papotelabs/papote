@@ -4,7 +4,7 @@
 // and warnings, and its default here (wiki: Agent protocol, The agent file and Settings › Agents;
 // mockups generic/settings-agents.html and settings/redo "Settings frame (Agent defaults)"). Only
 // the defaults are editable; the files are edited in the Files tab. The approval levels and the
-// risk sizes are Security's pages (SecurityPages.tsx).
+// risk sizes are the pages after it (AgentsPages.tsx).
 //
 // The list is the topic `workspace/<slug>/agents` (set again whole on any change of a file). The
 // defaults come from `settings.agents`, listed again when the workspace topic's `agentDefaults`
@@ -26,6 +26,7 @@ import { tiersVersion } from "../../state/tiers";
 import { usePlugins } from "../../state/plugins";
 import { pluginList } from "../../plugins/slots";
 import { GeneralDefault } from "./AgentDefaults";
+import { DEFAULT_APPROVAL } from "../../state/pame";
 import { AgentRow } from "./AgentRow";
 import { SettingsHead } from "./SettingsHead";
 import { pageLabel } from "./settingsViewStrings";
@@ -175,6 +176,8 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
                         pluginName={group.plugin === null ? null : pluginName(group.plugin)}
                         workspace={ws().slug}
                         workspaceName={ws().name}
+                        inheritedApproval={general()?.approvalMode ?? DEFAULT_APPROVAL}
+                        generalEffort={general()?.unavailable ? null : (general()?.effort ?? null)}
                         onSaved={replace}
                       />
                     )}

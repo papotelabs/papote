@@ -3,8 +3,10 @@
 // it, then Allow once (not for a file), Always allow, Keep refused. The turn does not wait: the
 // call has already failed, so the card stays answerable while the conversation is working.
 //
-// The core's own refusals (owner `papote`, its command tool `papote.run_trimmed`) name Papote, not a
-// plugin, and point at the core's grant on Settings › This workspace, which Always allow writes.
+// The core's own refusals (owner `papote`: a host refused to its command tool `papote.run_trimmed`)
+// name Papote, not a plugin. Papote keeps no grant of its own: Always allow adds an allow row at the
+// top of the conversation's approval level in the workspace, and Never adds the item to its Always
+// deny list, both on Settings › Agents & models › Approval levels, where the card links.
 //
 // Once answered it collapses to one line. Always allow on a file card says the grant applies
 // when the plugin next starts and offers Reload (`choice: "reload"`), after which it says so. A
@@ -65,7 +67,7 @@ export function PermissionRefusedCard(props: Props) {
       <Match when={outcome()?.choice === "allowed-always"}>
         <Settled tone="ok">
           <span>
-            ✓ Always allowed for {isCoreRefusal(data().plugin) ? "commands" : name()} in {props.workspaceName}: <b>{data().target}</b>
+            ✓ Always allowed {isCoreRefusal(data().plugin) ? "by the approval level" : `for ${name()}`} in {props.workspaceName}: <b>{data().target}</b>
             <Show when={outcome()?.reload === "done"}> · {name()} reloaded, so it applies now</Show>
           </span>
         </Settled>
@@ -79,7 +81,7 @@ export function PermissionRefusedCard(props: Props) {
       <Match when={outcome()?.choice === "blocked"}>
         <Settled tone="no">
           <span>
-            <Glyph name="x" /> Blocked for {isCoreRefusal(data().plugin) ? "commands" : name()} in {props.workspaceName}: <b>{data().target}</b>
+            <Glyph name="x" /> {isCoreRefusal(data().plugin) ? "Always denied" : `Blocked for ${name()}`} in {props.workspaceName}: <b>{data().target}</b>
           </span>
         </Settled>
       </Match>
@@ -133,7 +135,7 @@ function Pending(props: Props & { name: string }) {
   };
   const grants = () => pluginGrantsHref(data().plugin, props.workspace);
   const core = () => isCoreRefusal(data().plugin);
-  const grantHref = () => `${settingsHref("security/permissions", props.workspace)}#core-grant`;
+  const levelsHref = () => `${settingsHref("agents/approval-levels", props.workspace)}#always-deny`;
   return (
     <fieldset
       ref={(el) => {
@@ -183,7 +185,7 @@ function Pending(props: Props & { name: string }) {
       </dl>
       <p class={LINE}>
         <Show when={core()} fallback={<>{props.name}'s permissions in {props.workspaceName} don't list this.</>}>
-          The commands Papote may run in {props.workspaceName} don't include this{data().resource === "network" ? " host" : ""}.
+          The approval level of this conversation in {props.workspaceName} asks before its commands reach this{data().resource === "network" ? " host" : ""}.
         </Show>{" "}
         <Show
           when={data().waiting}
@@ -269,12 +271,14 @@ function Pending(props: Props & { name: string }) {
           </p>
         }
       >
-        <p class={LINE_MUTED} data-core-grant="">
+        <p class={LINE_MUTED} data-core-levels="">
           <Show when={data().allowOnce}><b>Allow once</b>: for the rest of this turn. </Show>
-          <b>Always allow</b>: added to what Papote's commands may use in {props.workspaceName}, listed in{" "}
-          <a class={TOOL_LINK} href={grantHref()} data-link="core-grant" onClick={(e) => { followLink(e, grantHref()); }}>
-            Settings › This workspace
-          </a>, where you can remove it.
+          <b>Always allow</b>: a row at the top of this conversation's approval level in {props.workspaceName}.{" "}
+          <Show when={data().resource !== "file"}><b>Never</b>: added to {props.workspaceName}'s Always deny list, refused with no card. </Show>
+          Both are changed in{" "}
+          <a class={TOOL_LINK} href={levelsHref()} data-link="approval-levels" onClick={(e) => { followLink(e, levelsHref()); }}>
+            Settings › Agents & models › Approval levels
+          </a>.
         </p>
       </Show>
       <AnswerError error={answer.error()} />

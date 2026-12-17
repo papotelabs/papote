@@ -13,8 +13,9 @@
 //! **Not checked:** a source turned off, the Papote catalogue of a build with no address or
 //! root (`not-configured`), and a saved local folder (not a TUF repository; step 14).
 //!
-//! **Nothing over the network while `remoteMarketplace` is off** (Settings › Experimental): no
-//! check over every source runs, the start and daily schedule waits for it
+//! **Nothing over the network while `remoteMarketplace` and `updates` are both off** (Settings ›
+//! Experimental; `updates` alone reads the sources for plugin updates): no check over every
+//! source runs, the start and daily schedule waits for one of them
 //! ([`CheckJob::schedule`]), and a check named for one source runs only when that source is
 //! read from a folder (offline-export: `Address::Folder`, the filesystem transport, no
 //! network; see [`crate::source_gate`]).
@@ -157,8 +158,9 @@ impl CheckJob {
     /// Checks every enabled source, or only `only`, each in its own task; returns once all
     /// ended.
     pub async fn run(self, only: Option<SourceId>) {
-        let remote_on = self.sources.experimental.now().remote_marketplace;
-        // Off: no check over every source, only the one named, and only if it reads a folder.
+        let remote_on = self.sources.experimental.now().reads_sources();
+        // Neither the marketplace nor plugin updates on: no check over every source, only the
+        // one named, and only if it reads a folder.
         if !remote_on && only.is_none() {
             return;
         }
@@ -179,13 +181,16 @@ impl CheckJob {
     }
 
     /// Starts the start check (when the settings say so) and the daily one, in the background,
-    /// while `remoteMarketplace` is on: turned off, the schedule stops; turned on again, it
-    /// starts as at the server's start.
+    /// while the sources are read ([`ExperimentalFlags::reads_sources`]: `remoteMarketplace`
+    /// or `updates` on): both turned off, the schedule stops; one turned on again, it starts
+    /// as at the server's start.
+    ///
+    /// [`ExperimentalFlags::reads_sources`]: papote_core::experimental::ExperimentalFlags::reads_sources
     pub fn schedule(self) {
         let mut flags = self.sources.experimental.watch();
         tokio::spawn(async move {
             loop {
-                if !until_marketplace(&mut flags, true).await {
+                if !until_sources_read(&mut flags, true).await {
                     return;
                 }
                 if self.settings().await.is_some_and(|s| s.check_at_start) {
@@ -202,7 +207,7 @@ impl CheckJob {
                                 self.clone().run(None).await;
                             }
                         }
-                        live = until_marketplace(&mut flags, false) => {
+                        live = until_sources_read(&mut flags, false) => {
                             if !live {
                                 return;
                             }
@@ -318,13 +323,14 @@ impl Drop for Running<'_> {
     }
 }
 
-/// Waits until `remoteMarketplace` is `on` (at once when it is); `false` when the flags are
-/// gone (the server is stopping).
-async fn until_marketplace(
+/// Waits until the sources are read (`remoteMarketplace` or `updates` on) or not, as `on`
+/// says (at once when they already are); `false` when the flags are gone (the server is
+/// stopping).
+async fn until_sources_read(
     flags: &mut tokio::sync::watch::Receiver<papote_core::experimental::ExperimentalFlags>,
     on: bool,
 ) -> bool {
-    flags.wait_for(|f| f.remote_marketplace == on).await.is_ok()
+    flags.wait_for(|f| f.reads_sources() == on).await.is_ok()
 }
 
 /// The root the person confirmed for `source`, refused when missing or not the one whose
