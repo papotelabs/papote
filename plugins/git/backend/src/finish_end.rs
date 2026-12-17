@@ -211,7 +211,7 @@ pub fn done(message: String, warnings: Vec<String>) -> Value {
 /// Whether discarding loses anything: a commit no other ref holds, an uncommitted file, or an
 /// ignored file the folder takes with it.
 pub fn discard_loses(git: &mut Git, facts: &Facts) -> Result<bool, Value> {
-    Ok(lost_commits(git, facts)?.1 > 0 || !facts.dirty().is_empty() || ignored(git, facts)?.1 > 0 || hidden_edits(git, facts)?)
+    Ok(facts.stray || lost_commits(git, facts)?.1 > 0 || !facts.dirty().is_empty() || ignored(git, facts)?.1 > 0 || hidden_edits(git, facts)?)
 }
 
 pub fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {

@@ -108,7 +108,7 @@ fn without_loses((summary, options): (String, Vec<Value>)) -> (String, Vec<Value
 /// The discard's summary, its fields, and whether it loses work.
 fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>, Option<bool>), Value> {
     let folder = worktree::folder(&facts.slug);
-    if facts.folder.is_none() && facts.tip.is_none() {
+    if facts.folder.is_none() && facts.tip.is_none() && !facts.stray {
         let summary = format!("The worktree {} and its branch {} are already gone: ending removes what is left of them.\n", code(&folder), code(&facts.branch));
         return Ok((summary, Vec::new(), Some(false)));
     }
@@ -137,7 +137,10 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
             "\nSome tracked files are marked assume-unchanged or skip-worktree: git status cannot tell whether they hold edits, so they count as lost.\n",
         );
     }
-    let loses = lost > 0 || !facts.dirty().is_empty() || ignored_total > 0 || hidden;
+    if facts.stray {
+        out.push_str("\nThe folder is no worktree git lists any more: git cannot say what it holds, so its files count as lost.\n");
+    }
+    let loses = lost > 0 || !facts.dirty().is_empty() || ignored_total > 0 || hidden || facts.stray;
     if !loses {
         out.push_str("\nNothing is lost: every commit is on another branch, and there is no uncommitted or ignored file.\n");
     }

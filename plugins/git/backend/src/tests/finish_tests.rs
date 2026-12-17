@@ -368,6 +368,29 @@ fn merge_and_push_plans_say_the_ignored_files_go_with_the_folder() {
 }
 
 #[test]
+fn an_unregistered_leftover_folder_counts_as_a_loss() {
+    use crate::finish::Facts;
+    let lab = lab();
+    let mut host = super::NativeHost::new(&lab);
+    let mut git = crate::git::Git::new(&mut host, "/workspace", Vec::new(), 10_000);
+    let mut facts = Facts {
+        workspace: String::new(),
+        slug: "fix".to_owned(),
+        branch: "papote/fix".to_owned(),
+        tip: None,
+        folder: None,
+        stray: true,
+        target: None,
+        target_tip: None,
+        main_operation: None,
+        entry: json!({ "conversation": "c_1" }),
+    };
+    assert!(crate::finish_end::discard_loses(&mut git, &facts).unwrap());
+    facts.stray = false;
+    assert!(!crate::finish_end::discard_loses(&mut git, &facts).unwrap());
+}
+
+#[test]
 fn a_record_unreadable_at_the_end_is_left_as_it_was_with_a_warning() {
     use crate::finish::Facts;
     use crate::finish_end::{Mark, update_record};

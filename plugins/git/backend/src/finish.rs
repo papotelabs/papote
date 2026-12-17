@@ -339,8 +339,12 @@ pub fn ignored(git: &mut Git, facts: &Facts) -> Result<(Vec<String>, usize), Val
 pub fn hidden_edits(git: &mut Git, facts: &Facts) -> Result<bool, Value> {
     let Some(folder) = &facts.folder else { return Ok(false) };
     in_folder(git, &folder.cwd, &folder.host, &facts.workspace, |git| {
-        let out = git.ok(&["ls-files", "-v", "-z"]).map_err(|m| not_run(git, m))?;
-        Ok(hidden_flagged(&out))
+        let out = git.run(&["ls-files", "-v", "-z"], None).map_err(|m| not_run(git, m))?;
+        if out.exit_code != Some(0) {
+            return Err(not_run(git, crate::git::failure("ls-files", &out)));
+        }
+        // A listing cut short may hold a flagged entry in the part that was dropped.
+        Ok(out.dropped > 0 || hidden_flagged(&out.stdout))
     })
 }
 
