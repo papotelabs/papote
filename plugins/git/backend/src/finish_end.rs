@@ -24,6 +24,11 @@ pub fn commit_first(git: &mut Git, limits: &Limits, facts: &Facts, message: &str
             Ok(_) => edit::commit(git, &repo, limits, &CommitArgs { message, amend: false, conversation: None }).unwrap_or_else(|refusal| refusal),
             Err(refusal) => refusal,
         };
+        // A file git status lists whose content git add finds unchanged (only its line endings
+        // or stat differ): nothing to commit, and nothing lost.
+        if answer["reason"] == "nothing-staged" {
+            return Ok(None);
+        }
         if answer["ok"] != json!(true) {
             let reason = answer["reason"].as_str().unwrap_or("failed");
             let said = answer["message"].as_str().unwrap_or_default();
