@@ -210,9 +210,10 @@ async fn wsl_shows_nothing_in_front_its_helpers_are_not_programs() {
         return;
     }
     // GitHub's Windows runners have wsl.exe but no distribution: it exits at once, closing the pipe.
-    let has_distribution = std::process::Command::new(&wsl)
+    let has_distribution = tokio::process::Command::new(&wsl)
         .args(["--list", "--quiet"])
         .output()
+        .await
         .is_ok_and(|out| {
             out.status.success() && out.stdout.iter().any(|b| b.is_ascii_alphanumeric())
         });

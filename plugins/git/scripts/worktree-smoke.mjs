@@ -5,7 +5,10 @@
 // file a program holds is named. The runner's stderr (the plugin's log) is printed at the end.
 // Run `pnpm build` first, and build the runner (`cargo build -p papote-plugin-runner`).
 //
-//   node scripts/worktree-smoke.mjs [path to papote-plugin-runner] [path to git.wasm]
+//   node scripts/worktree-smoke.mjs
+//
+// The runner is the one in Cargo's target folder and the component the one `pnpm build` writes,
+// never paths from the command line, and git is run by the path found on PATH, so what runs is known.
 
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
@@ -17,8 +20,8 @@ import { cargoTargetDir } from "../../../tools/cargo-target-dir.mjs";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const windows = process.platform === "win32";
-const runner = process.argv[2] ?? join(cargoTargetDir(join(here, "..", "..")), "debug", `papote-plugin-runner${windows ? ".exe" : ""}`);
-const component = process.argv[3] ?? join(here, "dist", "backend", "git.wasm");
+const runner = join(cargoTargetDir(join(here, "..", "..")), "debug", `papote-plugin-runner${windows ? ".exe" : ""}`);
+const component = join(here, "dist", "backend", "git.wasm");
 // Windows' own programs by their full path: a PATH without System32 still finds them.
 const system = (name) => (windows ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", name) : name);
 const gitPath = (process.env.PATH ?? "")
@@ -35,7 +38,7 @@ const lab = mkdtempSync(join(tmpdir(), "papote-git-wt-smoke-"));
 const p = (...s) => join(lab, ...s);
 for (const d of ["ws", "app/data", "app/cache", "app/compiled"]) mkdirSync(p(d), { recursive: true });
 const git = (cwd, ...args) => {
-  const r = spawnSync("git", ["-c", "init.defaultBranch=main", ...args], { cwd, encoding: "utf8" });
+  const r = spawnSync(gitPath, ["-c", "init.defaultBranch=main", ...args], { cwd, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
   return r.stdout.trim();
 };
