@@ -146,9 +146,12 @@ describe("a hostile document", () => {
     expect(JSON.stringify(tree)).not.toContain("TAIL");
   });
 
-  it("parses pipes, markers and stars in linear time: four times the text takes about four times as long", () => {
-    // 128 KiB to 512 KiB (MAX_DOCUMENT): the text is cut there, so the large run is the cap itself.
-    const k = 4;
+  it("parses pipes, markers and stars in linear time: eight times the text takes about eight times as long", () => {
+    // 8 KiB to 64 KiB: a quadratic parse takes about 64 times as long, three times the limit, and a
+    // linear one passes slowed down 2.5 times. Far past every cap of tame() (12 markers, runs of 24),
+    // and small enough to stay well within the budget under coverage on a loaded runner: the
+    // 128 KiB to 512 KiB this used to time took more than a minute there.
+    const k = 8;
     const sizes: Record<string, (n: number) => string> = {
       pipes: (n) => "|".repeat(n),
       markers: (n) => "> - ".repeat(n / 4),
@@ -156,7 +159,7 @@ describe("a hostile document", () => {
       stars: (n) => "*".repeat(n),
     };
     for (const [name, text] of Object.entries(sizes)) {
-      const ratio = growthRatio((n) => { const md = text(n); return () => { documentMarkdown(md); }; }, MAX_DOCUMENT / k, k);
+      const ratio = growthRatio((n) => { const md = text(n); return () => { documentMarkdown(md); }; }, 8 * 1024, k);
       expect(ratio, name).toBeLessThan(linearLimit(k));
     }
   }, 60_000);

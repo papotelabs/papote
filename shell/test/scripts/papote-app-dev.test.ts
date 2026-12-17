@@ -81,7 +81,7 @@ describe("papote-app-dev loop", () => {
     const l = loop({ tauri: [askRestart, close], plugins: [ok], rtk: [ok], cargo: [ok] });
     expect(await l.done).toBe(0);
     expect(started.map((s) => s.role)).toEqual(["tauri", "plugins", "cargo", "rtk", "tauri"]);
-    expect(started[1]?.command).toContain("build:plugins");
+    expect(started[1]?.args).toEqual(["build:plugins"]);
     expect(started[2]?.args).toEqual(["build", "-p", "papote-server", "-p", "papote-plugin-runner", "-p", "papote-app"]);
     expect(existsSync(request())).toBe(false);
     expect(said).toContain("[build] cargo ok");

@@ -16,7 +16,7 @@ startTheme();
 startContextMenus();
 
 const common = { cursorStyle: "block", cursorBlink: true, scrollback: 10_000, placeholder: "", locale: "en" } as const;
-const log = (name: string, payload: unknown) => { console.info(`[ui-terminal] ${name}`, JSON.stringify(payload)); };
+const log = (name: string, payload: unknown) => { console.info("[ui-terminal] %s", name, JSON.stringify(payload)); };
 
 function Harness() {
   return (
