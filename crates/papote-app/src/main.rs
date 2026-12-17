@@ -42,8 +42,6 @@ mod log_file;
 mod main_window;
 #[cfg(test)]
 mod mock_ipc;
-mod native_menu;
-mod native_menu_items;
 mod notify_click;
 mod options;
 mod policy;
@@ -54,6 +52,7 @@ mod safe_mode;
 mod screen_capture;
 mod screenshot_commands;
 mod sidecar;
+mod spelling;
 mod start_failure;
 mod supervisor;
 mod token;
@@ -150,7 +149,6 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         })
         .manage(capture_store::Captures::default())
         .manage(global_keys::GlobalKeys::default())
-        .manage(native_menu::Ready::default())
         // The notification click whose focus waits for the shell's `notification_click_ack`.
         .manage(notify_click::PendingFocus::default())
         // Behind `shell_only`: a request from another origin than the main page's (a plugin's
@@ -173,8 +171,8 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             dev_loop::dev_loop_status,
             dev_loop::dev_restart,
             dev_loop::dev_open_build_log,
-            native_menu::native_menu_ready,
-            native_menu::native_menu_pick,
+            spelling::spell_check,
+            spelling::spell_add,
             flavour::app_flavour,
             notify_click::notify_clickable,
             notify_click::notification_click_ack,
@@ -326,10 +324,6 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
         })
         .build()
         .context("opening the window")?;
-    // The spelling suggestions of the shell's right-click menu; without them its menu still opens.
-    if let Err(e) = native_menu::install(&window) {
-        eprintln!("papote-app: the spelling suggestions' hook could not be put in place: {e:#}");
-    }
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
         quiet_open::give_back(in_front, windows::Win32::Foundation::HWND(hwnd.0));
