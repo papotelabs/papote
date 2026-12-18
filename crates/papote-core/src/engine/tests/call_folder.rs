@@ -106,6 +106,7 @@ fn new_in_the_callers_folder_shares_it_without_owning_it() {
             conversation: w.conv.clone(),
             agent: "assistant".into(),
             shared_folder: true,
+            started: false,
         })
     );
     assert_eq!(
@@ -204,6 +205,7 @@ fn a_called_agent_prepares_in_the_folder_of_its_conversation() {
             conversation: w.conv.clone(),
             agent: "helper".into(),
             shared_folder: true,
+            started: false,
         })
     );
 }

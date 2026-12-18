@@ -87,6 +87,7 @@ fn base(title: &str) -> ChangeSet {
             parent: None,
             handed_from: Vec::new(),
             unattended: false,
+            pool: None,
         }],
         ..Default::default()
     }
