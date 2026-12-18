@@ -28,8 +28,24 @@ const KIND_TYPE: Record<CompletionKind, string> = {
 /** The kind of each proposal made, for the name a screen reader says. */
 const kinds = new WeakMap<Completion, CompletionKind>();
 
-/** The identifier characters before the cursor. */
-const WORD = /[\p{L}\p{N}_$]+$/u;
+const IDENTIFIER_CHAR = /^[\p{L}\p{N}_$]$/u;
+
+/** The identifier characters before the cursor, on its line (null when none); no backtracking. */
+export function wordBefore(context: Pick<CompletionContext, "state" | "pos">): { from: number; to: number; text: string } | null {
+  const { pos } = context;
+  const line = context.state.doc.lineAt(pos);
+  const text = line.text.slice(0, pos - line.from);
+  let start = text.length;
+  while (start > 0) {
+    const low = text.charCodeAt(start - 1);
+    const pair = start > 1 && low >= 0xdc00 && low <= 0xdfff && (text.charCodeAt(start - 2) & 0xfc00) === 0xd800;
+    const size = pair ? 2 : 1;
+    if (!IDENTIFIER_CHAR.test(text.slice(start - size, start))) break;
+    start -= size;
+  }
+  return start === text.length ? null : { from: line.from + start, to: pos, text: text.slice(start) };
+}
+
 /** What keeps a list valid while the word grows. */
 const VALID = /^[\p{L}\p{N}_$]*$/u;
 
@@ -84,7 +100,7 @@ export function completionSource(client: PlaceClient): (context: CompletionConte
   return async (context) => {
     const { state, pos, explicit } = context;
     if (state.readOnly || !client.slotId("completion")) return null;
-    const word = context.matchBefore(WORD);
+    const word = wordBefore(context);
     const before = pos > 0 ? state.sliceDoc(pos - 1, pos) : "";
     // A character typed that opens a list by itself; Ctrl+Space and a word being typed carry none.
     const trigger = !explicit && !word && isCompletionTrigger(before) ? before : undefined;

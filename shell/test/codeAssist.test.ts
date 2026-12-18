@@ -7,7 +7,7 @@ import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { completionOf, completionSource } from "../src/editor/codeAssist";
+import { completionOf, completionSource, wordBefore } from "../src/editor/codeAssist";
 import { EditorDocument, type Call } from "../src/editor/document";
 import { extensionClientOf, type PlaceClient } from "../src/editor/extensionClient";
 import { callOpen, completionsOf, isCompletionTrigger, placeOf, signatureParts, signaturesOf, snippetTemplate, type CompletionList } from "../src/editor/assistItems";
@@ -15,6 +15,27 @@ import { loadDocument } from "../src/editor/session";
 
 const frame = (text: string) => ({ doc: Text.of(text.split("\n")), toBuffer: null });
 const result = (extra: Record<string, unknown>) => ({ slot: "files.editor.completion", plugin: "ra", priority: 1, ...extra });
+
+describe("wordBefore", () => {
+  const at = (doc: string, pos: number) => wordBefore({ state: EditorState.create({ doc }), pos });
+
+  it("returns the identifier before the cursor, on its line", () => {
+    expect(at("let a\nfoo.bar_1$", 16)).toEqual({ from: 10, to: 16, text: "bar_1$" });
+    expect(at("foo bar", 2)).toEqual({ from: 0, to: 2, text: "fo" });
+  });
+
+  it("returns null without a word", () => {
+    expect(at("foo ", 4)).toBeNull();
+    expect(at("a\n", 2)).toBeNull();
+    expect(at("", 0)).toBeNull();
+  });
+
+  it("takes non-ASCII letters and surrogate pairs", () => {
+    expect(at("x é", 3)).toEqual({ from: 2, to: 3, text: "é" });
+    expect(at("a 𝒳y", 5)).toEqual({ from: 2, to: 5, text: "𝒳y" });
+    expect(at("a 😀", 4)).toBeNull();
+  });
+});
 
 describe("completion items", () => {
   it("reads kind, detail, documentation, filter and sort text, and defaults the rest", () => {
