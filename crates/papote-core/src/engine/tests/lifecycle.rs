@@ -276,6 +276,7 @@ fn a_conversation_waiting_on_a_card_may_be_deleted_with_its_turn() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     let r = block_on(w.engine.answer_card(&card.id, &answer));

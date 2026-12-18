@@ -100,7 +100,10 @@ impl Engine {
     ) -> Result<(CardStatus, Option<CardOutcome>), EngineError> {
         match (&card.body, answer) {
             (CardBody::Question(data), CardAnswer::Question { answers }) => {
-                question_outcome(data, answers)
+                let outcome = question_outcome(data, answers)?;
+                self.check_answer_images(&card.conversation_id, answers)
+                    .await?;
+                Ok(outcome)
             }
             (
                 CardBody::Confirmation(data),
@@ -268,7 +271,7 @@ impl Engine {
         let resumes = card.status != Some(CardStatus::Expired);
         // A nested run's card: its callers waited with it and go on either way, the top one
         // driven (its pending call takes the nested run up again, or reads that it stopped).
-        let callers: Vec<_> = self
+        let mut callers: Vec<_> = self
             .callers_of(&turn)
             .await?
             .into_iter()
@@ -277,6 +280,11 @@ impl Engine {
                 t
             })
             .collect();
+        if resumes {
+            // Paused by the pool its top turn shares: Continue once raises that turn's ceiling.
+            self.raise_pool_ceiling(&card, &turn, &conv, &mut callers)
+                .await?;
+        }
         // A top-level turn ends here (a failed turn dismissed, a budget stop): a folder the
         // call `conversation.end` answered removed is cleared, as in `end_stopped`.
         let ends_top = !resumes && !turn.is_nested();

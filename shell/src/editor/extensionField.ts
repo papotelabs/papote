@@ -6,7 +6,7 @@
 
 import { StateEffect, StateField, type ChangeDesc, type EditorState, type Text } from "@codemirror/state";
 import type { DiagnosticSeverity } from "@papote/plugin";
-import type { ContributionMarks, DiagnosticMark } from "./extensionItems";
+import type { ContributionMarks, DiagnosticMark, SymbolMark } from "./extensionItems";
 
 export interface ExtensionState {
   byKey: ReadonlyMap<string, ContributionMarks>;
@@ -30,7 +30,32 @@ function mapMarks(m: ContributionMarks, ch: ChangeDesc): ContributionMarks {
       const from = ch.mapPos(c.from, -1);
       return { ...c, from, to: Math.max(from, ch.mapPos(c.to, -1)) };
     }),
+    symbols: m.symbols.map((s) => mapSymbol(s, ch)),
+    hints: m.hints.map((h) => ({ ...h, pos: ch.mapPos(h.pos, h.kind === "parameter" ? -1 : 1) })),
+    folds: m.folds.map((f) => {
+      const from = ch.mapPos(f.from, -1);
+      return { ...f, from, to: Math.max(from, ch.mapPos(f.to, -1)) };
+    }),
   };
+}
+
+function mapSymbol(s: SymbolMark, ch: ChangeDesc): SymbolMark {
+  const from = ch.mapPos(s.from, 1);
+  const selFrom = Math.max(from, ch.mapPos(s.selFrom, 1));
+  return {
+    ...s,
+    from,
+    to: Math.max(from, ch.mapPos(s.to, -1)),
+    selFrom,
+    selTo: Math.max(selFrom, ch.mapPos(s.selTo, -1)),
+    children: s.children.map((c) => mapSymbol(c, ch)),
+  };
+}
+
+/** The file's symbols: the best contributor's that has any, in the order it gave them. */
+export function symbolsOf(state: EditorState): readonly SymbolMark[] {
+  for (const m of contributionsOf(state)) if (m.symbols.length) return m.symbols;
+  return [];
 }
 
 export const extensionField = StateField.define<ExtensionState>({

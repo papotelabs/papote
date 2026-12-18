@@ -113,6 +113,9 @@ fn check_answer(i: usize, q: &Question, a: &QuestionAnswer) -> Result<(), String
         return Err(format!("answer {i} has index {}", a.index));
     }
     if a.dismissed {
+        if !a.attachments.is_empty() {
+            return Err(format!("question {i} is dismissed: it takes no attachment"));
+        }
         return Ok(());
     }
     if !q.multi_select && a.selected.len() > 1 {
@@ -134,7 +137,8 @@ fn check_answer(i: usize, q: &Question, a: &QuestionAnswer) -> Result<(), String
         return Err(format!("question {i} chooses {twice:?} twice (at {j})"));
     }
     check_typed_lengths(i, a)?;
-    let typed = a.other.as_deref().is_some_and(|t| !t.trim().is_empty());
+    let typed =
+        a.other.as_deref().is_some_and(|t| !t.trim().is_empty()) || !a.attachments.is_empty();
     if a.selected.is_empty() && !typed {
         return Err(format!(
             "question {i} has no choice: choose, type or dismiss"
@@ -223,7 +227,25 @@ mod tests {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }
+    }
+
+    #[test]
+    fn an_attachment_alone_answers_and_a_dismissed_answer_takes_none() {
+        let data = parse_ask(&input()).unwrap();
+        let id = crate::ids::AttachmentId::parse(&format!("a_{:026}", 1)).unwrap();
+        let mut answers = vec![answer(0), answer(1), answer(2)];
+        for a in &mut answers {
+            a.attachments = vec![id.clone()];
+        }
+        assert!(check_answers(&data, &answers).is_ok());
+        answers[1].dismissed = true;
+        assert!(
+            check_answers(&data, &answers)
+                .unwrap_err()
+                .contains("no attachment")
+        );
     }
 
     #[test]

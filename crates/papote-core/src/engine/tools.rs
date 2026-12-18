@@ -11,16 +11,16 @@ use super::core_tools::NEEDS_ADDED;
 use super::drive::{Flow, Run};
 use super::signal::{Flag, race};
 use super::tool_images::tool_image_ties;
+pub(super) use super::tool_step::{ToolStep, plugin_tool, unknown};
 use super::{Engine, EngineError};
 use crate::ask::{ASK, fallback, parse_ask};
-use crate::card::{CORE_OWNER, Card, CardBody};
-use crate::conversation::{Conversation, ConversationState, TurnStatus};
+use crate::card::{Card, CardBody};
+use crate::conversation::{ConversationState, TurnStatus};
 use crate::history::CUT_OFF;
 use crate::ids::{MessageId, ToolCallId};
 use crate::link_mcp::LINK_MCP;
 use crate::message::{Block, CommandMeta, Message, MessageStatus, Role, ToolFailure, ToolImage};
 use crate::plugin::added::PluginGrant;
-use crate::plugin::names::PluginId;
 use crate::propose::PROPOSE_PLUGIN;
 use crate::store::ChangeSet;
 use serde_json::Value;
@@ -76,36 +76,6 @@ impl CallResult {
             handed_off: false,
         }
     }
-}
-
-pub(super) enum ToolStep {
-    /// The call's result.
-    Done { content: String, is_error: bool },
-    /// The call's error result, of a kind the shell acts on (the secret store locked).
-    FailedWith {
-        content: String,
-        failure: ToolFailure,
-    },
-    /// A plugin's tool: call it through the host.
-    Plugin { plugin: PluginId, tool: String },
-    /// An MCP link's tool: call its server ([`Engine::call_link`]).
-    Link(Box<super::links::LinkCall>),
-    /// A command the core checked: run it ([`Engine::run_command`]), raced against Stop.
-    Command(Box<super::command::CommandPlan>),
-    /// A `papote.call_agent` checked (and confirmed where asked): a nested run or a handoff
-    /// ([`Engine::run_agent_call`]).
-    Agent(Box<crate::call_agent::CallPlan>),
-    /// The call's result and a card that waits for nobody, saved with it.
-    Shown { content: String, card: Box<Card> },
-    /// The call's result and the conversation's header it changed, saved with it.
-    Header {
-        content: String,
-        conv: Box<Conversation>,
-    },
-    /// Show this card and wait.
-    Show(Box<Card>),
-    /// A card is already pending for this call: keep waiting.
-    StillWaiting,
 }
 
 impl Engine {
@@ -187,7 +157,7 @@ impl Engine {
         self.mark_call_started(run, call.id).await?;
         let step = self.call_tool(run, cards, added, call).await;
         let step = self.unattended_step(run, call, step);
-        let r = match self.settle_step(run, stop, call, step).await? {
+        let mut r = match self.settle_step(run, stop, call, step).await? {
             Ok(result) => self.attended_result(run, result),
             Err(ended) => return Ok(ended),
         };
@@ -200,23 +170,49 @@ impl Engine {
             images: r.images.clone(),
         };
         let i = self.results_message(run, results_at);
-        let ties = tool_image_ties(&r.images, &run.conv.id, &run.history[i].id);
         run.history[i].blocks.push(block);
         if r.header_changed {
             run.sync_choice();
         }
-        self.commit(ChangeSet {
-            messages: vec![run.history[i].clone()],
-            cards: r.cards.clone(),
-            conversations: r
-                .header_changed
-                .then(|| run.conv.clone())
-                .into_iter()
-                .collect(),
-            attachments: ties,
-            ..Default::default()
-        })
-        .await?;
+        let mut retried = false;
+        loop {
+            let ties = tool_image_ties(&r.images, &run.conv.id, &run.history[i].id);
+            let saved = self
+                .commit(ChangeSet {
+                    messages: vec![run.history[i].clone()],
+                    cards: r.cards.clone(),
+                    conversations: r
+                        .header_changed
+                        .then(|| run.conv.clone())
+                        .into_iter()
+                        .collect(),
+                    attachments: ties,
+                    ..Default::default()
+                })
+                .await;
+            match saved {
+                Ok(()) => break,
+                // An image removed since the result was built fails the tie: save the
+                // result once more without it, naming it, rather than lose the result.
+                Err(e) if !retried && !r.images.is_empty() => {
+                    retried = true;
+                    let gone = self
+                        .drop_vanished_images(&run.conv.id, &mut r.content, &mut r.images)
+                        .await;
+                    if !gone.unwrap_or(false) {
+                        return Err(e);
+                    }
+                    if let Some(Block::ToolResult {
+                        content, images, ..
+                    }) = run.history[i].blocks.last_mut()
+                    {
+                        content.clone_from(&r.content);
+                        images.clone_from(&r.images);
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
         self.publish_message(&run.history[i]);
         if r.header_changed {
             self.publish_header(run).await?;
@@ -251,6 +247,10 @@ impl Engine {
         let PendingCall { id, input, .. } = call;
         Ok(Ok(match step {
             ToolStep::Done { content, is_error } => CallResult::new(content, is_error, Vec::new()),
+            ToolStep::Pictured { content, images } => CallResult {
+                images,
+                ..CallResult::new(content, false, Vec::new())
+            },
             ToolStep::FailedWith { content, failure } => CallResult {
                 failure: Some(failure),
                 ..CallResult::new(content, true, Vec::new())
@@ -462,37 +462,5 @@ impl Engine {
             .await?;
         }
         Ok(Flow::Continue)
-    }
-}
-
-/// The plugin and bare tool of a dotted plugin tool name (`demo.roll_dice`); `None` for the
-/// core's own (`papote.*`) and for a name that is not a plugin's.
-pub(super) fn plugin_tool(name: &str) -> Option<(PluginId, String)> {
-    let (plugin, tool) = name.split_once('.')?;
-    if plugin == CORE_OWNER {
-        return None;
-    }
-    Some((PluginId::parse(plugin).ok()?, tool.to_owned()))
-}
-
-pub(super) fn unknown(name: &str) -> ToolStep {
-    ToolStep::error(format!("unknown tool: {name}"))
-}
-
-impl ToolStep {
-    /// The call's error result.
-    pub(super) fn error(content: impl Into<String>) -> Self {
-        ToolStep::Done {
-            content: content.into(),
-            is_error: true,
-        }
-    }
-
-    /// The call's result, not an error.
-    pub(super) fn ok(content: impl Into<String>) -> Self {
-        ToolStep::Done {
-            content: content.into(),
-            is_error: false,
-        }
     }
 }
