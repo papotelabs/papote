@@ -198,7 +198,7 @@ fn editor_handlers_ask_only_about_the_servers_files() {
     let (mut backend, spawns) = backend();
     let mut out = Outbox::default();
     let error = backend
-        .handle("rename", &json!({}), &mut out)
+        .handle("nothing", &json!({}), &mut out)
         .expect_err("no such handler");
     assert_eq!(error.code, papote_plugin_sdk::RpcError::no_method("x").code);
 

@@ -91,10 +91,10 @@ export const COMPONENTS = {
   "ui-slot": { props: ["slot", "contribution", "context", "layout", "fallback"], events: ["config"], children: false },
   "ui-code-editor": {
     props: ["doc", "path", "source", "language", "readOnly", "mode", "options", "ring", "extensions", "menu"],
-    events: ["ready", "dirty", "change", "selection", "save", "saved", "scroll", "find", "conflict", "merged", "resolved", "proposal", "error", "navigate", "action", "references"],
+    events: ["ready", "dirty", "change", "selection", "save", "saved", "scroll", "find", "conflict", "merged", "resolved", "proposal", "error", "navigate", "action", "references", "edits", "symbols", "history"],
     children: false,
   },
-  "ui-diff": { props: ["path", "language", "layout", "a", "b", "mode", "whitespace"], events: ["hunks", "hunk", "error"], children: false },
+  "ui-diff": { props: ["path", "language", "layout", "a", "b", "mode", "whitespace"], events: ["hunks", "hunk", "error", "navigate", "references", "action", "edits"], children: false },
   "ui-log": {
     props: ["log", "label", "feed", "timestamps", "wrap", "lineNumbers", "follow", "ansi", "detectLevel", "maxLines", "density", "toolbar", "cwd", "placeholder", "announce"],
     events: ["ready", "follow", "scroll", "dropped", "cleared", "error", "link", "find", "filter", "options", "selection"],

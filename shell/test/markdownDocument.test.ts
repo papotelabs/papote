@@ -141,10 +141,11 @@ describe("a hostile document", () => {
     expect(text).toContain("<img src=x onerror=alert(1)>");
   });
 
+  // Parsing the whole 512 KiB takes about 2 s alone and past vitest's 5 s default under coverage.
   it("cuts a document past 512 KiB", () => {
     const tree = documentMarkdown(`${"a".repeat(MAX_DOCUMENT)}TAIL`);
     expect(JSON.stringify(tree)).not.toContain("TAIL");
-  });
+  }, 60_000);
 
   it("parses pipes, markers and stars in linear time: eight times the text takes about eight times as long", () => {
     // 8 KiB to 64 KiB: a quadratic parse takes about 64 times as long, three times the limit, and a

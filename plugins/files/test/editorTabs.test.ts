@@ -295,7 +295,7 @@ describe("the tab menu and keys", () => {
   });
 
   it("Ctrl W closes the current tab; Ctrl Tab and Ctrl Shift Tab go round the tabs", async () => {
-    const side = () => shell.find("ui-stack", (n) => Array.isArray(n.props.keys));
+    const side = () => shell.find("ui-stack", (n) => Array.isArray(n.props.keys) && n.props.keys.includes("Mod+W"));
     expect(side().props.keys).toEqual(["Mod+W", "Ctrl+Tab", "Ctrl+Shift+Tab"]);
     await on(side(), "key", { name: "Ctrl+Tab", mods: { ctrl: true, shift: false, alt: false, meta: false } });
     expect(current()).toBe("c.txt");
