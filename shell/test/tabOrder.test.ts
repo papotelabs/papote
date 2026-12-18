@@ -50,6 +50,37 @@ describe("arranging the tabs", () => {
   });
 });
 
+describe("a new tab's after", () => {
+  /** A tab of plugin `plugin`, following `after`. */
+  const tab = (segment: string, plugin: string, after?: string) =>
+    ({ segment, plugin: { id: plugin }, tab: after === undefined ? {} : { after } });
+
+  it("goes right after the stored tabs of the plugin it follows", () => {
+    const list = [tab("api", "anthropic", "claude"), tab("claude", "claude"), tab("usage", "claude"), tab("files", "files")];
+    expect(segs(arrangeTabs(list, prefs(["files", "claude", "usage"])))).toEqual(["files", "claude", "usage", "api"]);
+  });
+
+  it("goes after the ones placed there before it, in pluginTabs' order", () => {
+    const list = [tab("a1", "a", "claude"), tab("b1", "b", "claude"), tab("claude", "claude"), tab("files", "files")];
+    expect(segs(arrangeTabs(list, prefs(["claude", "files"])))).toEqual(["claude", "a1", "b1", "files"]);
+  });
+
+  it("goes at the end when the plugin it follows is absent, has no stored tab, or is its own", () => {
+    const list = [tab("a1", "a", "gone"), tab("b1", "b", "new"), tab("c1", "c", "c"), tab("new", "new"), tab("files", "files")];
+    expect(segs(arrangeTabs(list, prefs(["files", "c0"])))).toEqual(["files", "a1", "b1", "c1", "new"]);
+  });
+
+  it("keeps a stored tab in its stored place, after or not", () => {
+    const list = [tab("api", "anthropic", "claude"), tab("claude", "claude"), tab("files", "files")];
+    expect(segs(arrangeTabs(list, prefs(["api", "files", "claude"])))).toEqual(["api", "files", "claude"]);
+  });
+
+  it("keeps pluginTabs' order when nothing is stored", () => {
+    const list = [tab("claude", "claude"), tab("api", "anthropic", "claude"), tab("files", "files")];
+    expect(segs(arrangeTabs(list, NO_PREFS))).toEqual(["claude", "api", "files"]);
+  });
+});
+
 describe("moving a tab", () => {
   const all = ["a", "b", "c", "d"];
 

@@ -11,7 +11,9 @@ import { chipFace } from "../views/branchModel.ts";
 import { parseWorktreeValue, worktreeFace, worktreeOptions, worktreeTrailing } from "../views/worktreeModel.ts";
 import { words } from "../views/strings.ts";
 import { ok } from "./fakeBackend.ts";
-import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { FakeShell, preload, type Handler, type Node } from "./fakeShell.ts";
+
+await preload(() => Promise.all([import("../views/branch.ts"), import("../views/tab.ts"), import("../views/pane.ts")]));
 
 const w = words("en");
 

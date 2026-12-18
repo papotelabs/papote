@@ -225,6 +225,13 @@
         "badge": {
           "handler": "badge"
         }
+      },
+      {
+        "id": "review",
+        "title": "Review",
+        "icon": "file-check",
+        "bar": "tab:git",
+        "view": "dist/views/review.js"
       }
     ],
     "files.editor.gutter": [

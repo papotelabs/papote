@@ -5,6 +5,8 @@
     "git",
     "wiki",
     "claude",
+    "anthropic",
+    "gemini",
     "ollama",
     "diagrams",
     "mockups",
