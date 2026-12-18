@@ -3,11 +3,15 @@
 // anchor or at a point. The caller owns `open`; Escape, a press outside, Tab out of a menu and a
 // chosen item call `onClose` with the reason. Their way out is overlay.ts's.
 
-import { Show, createContext, createEffect, createSignal, onCleanup, splitProps, useContext, type JSX } from "solid-js";
+import { Show, createComputed, createContext, createEffect, createSignal, onCleanup, splitProps, useContext, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { ClosePayload, Placement } from "@papote/plugin";
 import type { Box } from "../../plugins/placement";
+import { keyLabel, onMac } from "../../plugins/keys";
 import { Icon } from "./Icon";
+import { mt } from "./menuStrings";
+import { selectedText } from "./menuResolve";
+import { copyText } from "./textMenu";
 import { DISABLED, FOCUS_INSET, OVERLAY, PANEL, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 import { MENU_ITEMS, boxOf, focusFirst, layerFor, menuKeys, useOverlay, usePosition } from "./overlay";
@@ -69,11 +73,19 @@ const MenuChosen = createContext<() => void>(() => undefined);
 export interface MenuProps extends OverlayPlace, Native<HTMLDivElement> {
   /** A point of the window to open at (a right-click), instead of below the anchor. */
   at?: { x: number; y: number } | null;
+  /**
+   * A menu at a point (a right-click) starts with Copy for the text selected in the window when it
+   * opened, as every right-click menu does (menuResolve.ts); `false` for the one that adds it itself.
+   */
+  selectionCopy?: boolean;
 }
 
 export function Menu(props: MenuProps) {
-  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "at", "class"]);
+  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "at", "class", "selectionCopy"]);
   const [panel, setPanel] = createSignal<HTMLElement>();
+  const [selected, setSelected] = createSignal("");
+  // Read as it opens, before the click or a focus move changes the selection.
+  createComputed(() => { setSelected(own.open && own.at && own.selectionCopy !== false ? selectedText() : ""); });
   const open = () => own.open;
   const anchor = () => own.anchor;
   useAnchorState(anchor, open, "menu");
@@ -100,7 +112,17 @@ export function Menu(props: MenuProps) {
           style={{ left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
           onKeyDown={(e) => { menuKeys(e, () => { own.onClose("outside"); }); }}
         >
-          <MenuChosen.Provider value={chosen}>{own.children}</MenuChosen.Provider>
+          <MenuChosen.Provider value={chosen}>
+            <Show when={selected()}>
+              {(text) => (
+                <>
+                  <MenuItem label={mt("edit.copy")} keys={keyLabel("Mod+C", onMac())} data-menu-item="text.copy" onSelect={() => { void copyText(text()); }} />
+                  <MenuDivider />
+                </>
+              )}
+            </Show>
+            {own.children}
+          </MenuChosen.Provider>
         </div>
       </Portal>
     </Show>
