@@ -19,7 +19,7 @@ use super::slots::{
 };
 pub use super::tab_places::TabPlace;
 pub use super::when::{ContextFact, When};
-pub use parse_map::{CORE_SLOTS, parse};
+pub use parse_map::{CORE_SLOTS, check_tabs_after, parse};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,6 +38,11 @@ pub struct TabEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub icon: Option<String>,
+    /// The plugin whose tabs this tab follows; ignored when that plugin is absent. A valid
+    /// plugin id other than the plugin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub after: Option<String>,
     /// The view module drawing the page, relative to the plugin folder.
     pub view: String,
     /// The view acts for the person: what the plugin asks of the core while serving its

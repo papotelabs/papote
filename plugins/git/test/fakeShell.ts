@@ -6,6 +6,22 @@ import { FakeShell as CommonFakeShell, type Message } from "@papote/plugin-commo
 
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
+/**
+ * Loads the views once while the test file is read, so that no test pays for it. A test starts a view
+ * with `vi.resetModules()` and `import()`: after the first time this only runs the modules again, but
+ * the first `import` also reads and compiles every module the view imports. Under load (vitest's
+ * workers all compiling at once, other packages' builds alongside) that alone took 1-2 s, and it made
+ * the first test of a file time out on Windows CI. Loading here happens before any test's time limit
+ * starts. `load` holds the `import()`s, written in the test file so their paths resolve from there.
+ */
+export async function preload(load: () => Promise<unknown>): Promise<void> {
+  // A view starts when its module is imported: a shell must be in place first.
+  const shell = new FakeShell();
+  shell.install();
+  await load();
+  await shell.settle();
+}
+
 export class FakeShell extends CommonFakeShell {
   /** The views' own store (`viewState`), as Papote keeps it for the plugin in the workspace. */
   readonly state = new Map<string, unknown>();

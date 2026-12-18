@@ -22,7 +22,8 @@ pub enum ProviderProblem {
     /// `claude --version` or `claude auth status` could not be started, failed, timed out,
     /// or printed no version.
     CheckFailed,
-    /// `ANTHROPIC_API_KEY` is not set, or blank.
+    /// No Anthropic API key: none saved in the secret store (or the store is locked) and
+    /// `ANTHROPIC_API_KEY` not set, or blank.
     NoKey,
 }
 

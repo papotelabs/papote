@@ -157,7 +157,7 @@ Permissions to declare: `program:node` (or your program; the reader requires it)
 
 | Slot | Required | Optional | What it is |
 |---|---|---|---|
-| `shell.tab` | `id`, `title`, `view` | `icon`, `when`, `actsForPerson`, `places` | A page with a tab in the header. Its address is `/w/<workspace>/<id>`. |
+| `shell.tab` | `id`, `title`, `view` | `icon`, `after`, `when`, `actsForPerson`, `places` | A page with a tab in the header. Its address is `/w/<workspace>/<id>`. `after` is another plugin's id: the tab follows that plugin's tabs, and the field is ignored when that plugin is absent. |
 | `shell.status` | `id`, and `handler` **or** `view` | `title`, `icon`, `side` (`left`, `right`), `area` (`status`, `header`, `workspace`), `when`, `actsForPerson` (view only) | A small item in the status bar or top bar. A `handler` gets `{ workspace, id }` and answers `{ text, icon?, tone?, tooltip?, link? }` (`tone`: `neutral`, `primary`, `success`, `warning`, `danger`); the backend may push a new value with `status.changed`. |
 | `conversation.card` | `kind`, `view` | | Draws a tool result as a card in the conversation. The tool's result adds `_meta: { "papote/card": { "kind", "data", "fallback" } }`; the card's view draws it from `data`; `fallback` is the plain text shown when the plugin is gone. |
 | `shell.pane` | `id`, `title`, `bar`, `view` | `icon`, `order`, `badge` (`{ "handler" }`), `when`, `actsForPerson` | A side pane: `bar` is `tab:<tab id>` (the left column of that tab) or `right`. Its context is `{ pane, tab, route }`. |

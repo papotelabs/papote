@@ -11,6 +11,7 @@ pub mod activity;
 pub mod activity_log;
 pub mod activity_store;
 pub mod added;
+pub mod anthropic_status;
 pub mod auto_update;
 pub mod browser;
 pub mod call_desk;
