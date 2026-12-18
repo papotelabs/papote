@@ -1,7 +1,7 @@
 //! The order that picks the default provider: a force › the saved default, if available now ›
 //! an Anthropic API key (saved in Papote, or `ANTHROPIC_API_KEY`) › a usable `claude` › a
-//! signed-in `gemini` › the demo. Made at the sidecar's start, after each Detect and after each
-//! change of the saved default.
+//! usable `codex` › a signed-in `gemini` › the demo. Made at the sidecar's start, after each
+//! Detect and after each change of the saved default.
 
 use super::{ApiKeyFound, Detection, Force, ForcedBy};
 use crate::provider_pick::Picked;
@@ -16,8 +16,8 @@ pub struct Decision {
     pub default: Picked,
     /// Why, in the words of the log line; no secret in it.
     pub reason: String,
-    /// The providers to offer, the default first, then Anthropic, Claude Code, Gemini CLI, the
-    /// demo.
+    /// The providers to offer, the default first, then Anthropic, Claude Code, Codex, Gemini
+    /// CLI, the demo.
     pub offered: Vec<Picked>,
 }
 
@@ -27,6 +27,7 @@ pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool)
     match provider {
         Picked::Anthropic => detection.anthropic_key.is_set(),
         Picked::ClaudeCode => detection.claude.usable(),
+        Picked::Codex => detection.codex.usable(),
         Picked::GeminiCli => detection.gemini.usable(),
         Picked::Demo => debug_demo,
     }
@@ -58,14 +59,17 @@ pub fn decide(
         (Picked::Anthropic, "ANTHROPIC_API_KEY is set".to_owned())
     } else if detection.claude.usable() {
         (Picked::ClaudeCode, detection.claude.line())
+    } else if detection.codex.usable() {
+        (Picked::Codex, detection.codex.line())
     } else if detection.gemini.usable() {
         (Picked::GeminiCli, detection.gemini.line())
     } else {
         (
             Picked::Demo,
             format!(
-                "no Anthropic API key, no usable claude ({}) and no usable gemini ({})",
+                "no Anthropic API key, no usable claude ({}), no usable codex ({}) and no usable gemini ({})",
                 detection.claude.line(),
+                detection.codex.line(),
                 detection.gemini.line()
             ),
         )

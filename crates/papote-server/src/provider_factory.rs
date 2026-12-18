@@ -1,7 +1,8 @@
 //! The real providers for a decision: Anthropic with the key saved in Papote or the
-//! environment's, Claude Code on the `claude` Detect found, Gemini CLI on the `gemini` it
-//! found, the demo. A provider made before is reused while it would be made the same: Claude
-//! Code and Gemini CLI keep their tool endpoints across Detects.
+//! environment's, Claude Code on the `claude` Detect found, Codex CLI on the `codex` it found,
+//! Gemini CLI on the `gemini` it found, the demo. A provider made before is reused while it
+//! would be made the same: Claude Code, Codex CLI and Gemini CLI keep their tool endpoints
+//! across Detects.
 
 use crate::config::default_model;
 use crate::demo::DemoProvider;
@@ -37,6 +38,7 @@ pub struct RealFactory {
 struct Made {
     anthropic: Option<Arc<dyn Provider>>,
     claude: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
+    codex: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
     gemini: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
 }
 
@@ -107,6 +109,23 @@ impl RealFactory {
         provider
     }
 
+    fn codex(&self, made: &mut Made, program: Option<PathBuf>) -> Arc<dyn Provider> {
+        if let Some((path, provider)) = &made.codex
+            && *path == program
+        {
+            return provider.clone();
+        }
+        if program.is_none() {
+            eprintln!("papote-server: codex was not found; Codex CLI turns will fail");
+        }
+        let config = papote_provider_codex::Config::new(program.clone(), self.data_dir.clone())
+            .with_owners(self.owners.clone());
+        let provider: Arc<dyn Provider> =
+            Arc::new(papote_provider_codex::CodexProvider::new(config));
+        made.codex = Some((program, provider.clone()));
+        provider
+    }
+
     fn gemini(&self, made: &mut Made, program: Option<PathBuf>) -> Arc<dyn Provider> {
         if let Some((path, provider)) = &made.gemini
             && *path == program
@@ -133,6 +152,7 @@ impl ProviderFactory for RealFactory {
             Ok(match p {
                 Picked::Anthropic => self.anthropic(&mut made)?,
                 Picked::ClaudeCode => self.claude(&mut made, detection.claude.path.clone()),
+                Picked::Codex => self.codex(&mut made, detection.codex.path.clone()),
                 Picked::GeminiCli => self.gemini(&mut made, detection.gemini.path.clone()),
                 Picked::Demo => Arc::new(DemoProvider),
             })

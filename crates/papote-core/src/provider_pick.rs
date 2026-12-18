@@ -10,6 +10,8 @@ pub enum Picked {
     Anthropic,
     /// Claude Code on the person's own login.
     ClaudeCode,
+    /// OpenAI's Codex CLI on the person's own sign-in (ChatGPT or an API key).
+    Codex,
     /// Google's Gemini CLI on the person's own sign-in (Google account, key or Vertex AI).
     GeminiCli,
     /// The local stand-in: echoes, no key, no cost.
@@ -18,9 +20,10 @@ pub enum Picked {
 
 impl Picked {
     /// Every provider, in the order of the page and of the providers offered.
-    pub const ALL: [Picked; 4] = [
+    pub const ALL: [Picked; 5] = [
         Picked::Anthropic,
         Picked::ClaudeCode,
+        Picked::Codex,
         Picked::GeminiCli,
         Picked::Demo,
     ];
@@ -30,6 +33,7 @@ impl Picked {
         match self {
             Picked::Anthropic => "anthropic",
             Picked::ClaudeCode => "claude-code",
+            Picked::Codex => "codex",
             Picked::GeminiCli => "gemini-cli",
             Picked::Demo => "demo",
         }
@@ -49,7 +53,9 @@ impl fmt::Display for Picked {
 
 /// `PAPOTE_PROVIDER` holds something other than a provider Papote runs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `gemini-cli` or `demo`, not {0:?}")]
+#[error(
+    "PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `codex`, `gemini-cli` or `demo`, not {0:?}"
+)]
 pub struct BadProvider(pub String);
 
 /// The provider `PAPOTE_PROVIDER` forces, if it names one; blank counts as unset.
@@ -69,12 +75,14 @@ mod tests {
     #[test]
     fn the_variable_names_a_provider_or_nothing() {
         assert_eq!(forced(Some(" claude-code ")), Ok(Some(Picked::ClaudeCode)));
+        assert_eq!(forced(Some("codex")), Ok(Some(Picked::Codex)));
         assert_eq!(forced(Some("gemini-cli")), Ok(Some(Picked::GeminiCli)));
         assert_eq!(forced(Some(" ")), Ok(None));
         assert_eq!(forced(None), Ok(None));
         let err = forced(Some("openai")).unwrap_err();
         assert_eq!(err, BadProvider("openai".into()));
         assert!(err.to_string().contains("`claude-code`"));
+        assert!(err.to_string().contains("`codex`"));
         assert!(err.to_string().contains("`gemini-cli`"));
         for p in Picked::ALL {
             assert_eq!(Picked::parse(p.id()), Some(p));

@@ -19,7 +19,16 @@ fn nothing() -> Detection {
         anthropic_key: ApiKeyFound::Missing,
         openai_key: false,
         ollama: None,
-        codex: None,
+        codex: CodexCheck::default(),
+    }
+}
+
+fn codex_ok() -> CodexCheck {
+    CodexCheck {
+        path: Some(PathBuf::from("C:\\x\\codex.exe")),
+        version: Some("0.98.0".into()),
+        sign_in: Some("ChatGPT".into()),
+        failure: None,
     }
 }
 
@@ -137,7 +146,7 @@ fn then_the_key_then_claude_then_the_demo() {
     assert_eq!(d.default, Picked::Demo);
     assert_eq!(
         d.reason,
-        "no Anthropic API key, no usable claude (not found) and no usable gemini (not found)"
+        "no Anthropic API key, no usable claude (not found), no usable codex (not found) and no usable gemini (not found)"
     );
     assert_eq!(
         decide(None, None, &with_claude(), true).offered,
@@ -221,7 +230,10 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let found = Detection {
         openai_key: true,
         ollama: Some(vec!["llama3.3:70b".into()]),
-        codex: Some(PathBuf::from("C:\\x\\codex.exe")),
+        codex: CodexCheck {
+            sign_in: None,
+            ..codex_ok()
+        },
         ..with_claude()
     };
     let decision = decide(None, None, &found, false);
@@ -239,10 +251,10 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
         [
             "claude-code",
             "anthropic",
+            "codex",
             "gemini-cli",
             "openai",
-            "ollama",
-            "codex"
+            "ollama"
         ]
     );
     let states: Vec<_> = listed.providers.iter().map(|p| p.state).collect();
@@ -252,7 +264,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             ProviderState::Available,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
-            ProviderState::NotSupportedYet,
+            ProviderState::NotConfigured,
             ProviderState::NotSupportedYet,
             ProviderState::NotSupportedYet,
         ]
@@ -273,21 +285,27 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     );
     assert!(anthropic.models.is_empty() && !anthropic.is_default);
     assert_eq!(anthropic.default_reason, None);
-    let gemini = &listed.providers[2];
+    let codex = &listed.providers[2];
+    assert_eq!(
+        codex.detail,
+        "codex 0.98.0 at C:\\x\\codex.exe: not signed in"
+    );
+    assert_eq!(
+        (codex.label.as_str(), codex.kind),
+        ("Codex CLI", ProviderKind::OutsideAgent)
+    );
+    assert_eq!(codex.problem, Some(ProviderProblem::NotSignedIn));
+    let gemini = &listed.providers[3];
     assert_eq!(gemini.detail, "not found");
     assert_eq!(gemini.kind, ProviderKind::OutsideAgent);
     assert_eq!(gemini.label, "Gemini CLI");
     assert_eq!(gemini.problem, Some(ProviderProblem::NotFound));
     assert_eq!(
-        listed.providers[3].detail,
+        listed.providers[4].detail,
         "OPENAI_API_KEY is set (not checked)"
     );
-    assert_eq!(listed.providers[4].detected_models, ["llama3.3:70b"]);
-    assert_eq!(listed.providers[4].detail, "127.0.0.1:11434 answered");
-    assert_eq!(
-        listed.providers[5].detail,
-        "codex at C:\\x\\codex.exe (not run)"
-    );
+    assert_eq!(listed.providers[5].detected_models, ["llama3.3:70b"]);
+    assert_eq!(listed.providers[5].detail, "127.0.0.1:11434 answered");
     assert_eq!(listed.detected_at, Some(Timestamp(7)));
     assert_eq!(listed.saved_default.as_deref(), Some("anthropic"));
     assert_eq!(listed.forced_by, None);
@@ -302,9 +320,11 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["demo", "anthropic", "claude-code", "gemini-cli"],
+        ["demo", "anthropic", "claude-code", "codex", "gemini-cli"],
         "the demo is listed when offered"
     );
+    assert_eq!(listed.providers[3].problem, Some(ProviderProblem::NotFound));
+    assert_eq!(listed.providers[4].problem, Some(ProviderProblem::NotFound));
     assert_eq!(listed.providers[2].detail, "not found");
     assert_eq!(listed.forced_by, Some(ForcedBy::ProviderFlag));
 }
@@ -355,6 +375,7 @@ fn with_claude_check(claude: ClaudeCheck) -> Detection {
 #[test]
 fn an_available_row_has_no_problem() {
     let d = Detection {
+        codex: codex_ok(),
         gemini: gemini_ok(),
         ..with_key_and_claude()
     };
@@ -429,7 +450,6 @@ fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     let d = Detection {
         openai_key: true,
         ollama: Some(Vec::new()),
-        codex: Some(PathBuf::from("C:\\x\\codex.exe")),
         ..nothing()
     };
     let listed = view_of(&d, &decide(None, None, &d, false), None);
@@ -456,4 +476,5 @@ fn gemini_ok() -> GeminiCheck {
     }
 }
 
+mod codex;
 mod gemini;

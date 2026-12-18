@@ -47,6 +47,27 @@ fn with_tier_replaces_or_removes_one_choice_and_keeps_the_others() {
 }
 
 #[test]
+fn openai_ids_map_mini_to_fast_max_to_best_and_plain_codex_to_balanced() {
+    let codex = provider(
+        "codex",
+        &[
+            "default",
+            "gpt-5.3-codex",
+            "gpt-5.2-codex",
+            "gpt-5.1-codex-max",
+            "gpt-5.2",
+            "gpt-5.1-codex-mini",
+        ],
+    );
+    let tier = |t| suggested_model(&codex.models, t);
+    assert_eq!(tier(Tier::Fast).as_deref(), Some("gpt-5.1-codex-mini"));
+    assert_eq!(tier(Tier::Balanced).as_deref(), Some("gpt-5.3-codex"));
+    assert_eq!(tier(Tier::Best).as_deref(), Some("gpt-5.1-codex-max"));
+    assert_eq!(tier_of("gpt-5.2"), None);
+    assert_eq!(tier_of("claude-opus-5-5"), Some(Tier::Best));
+}
+
+#[test]
 fn the_defaults_pick_each_family_by_name_newest_first() {
     let models = provider(
         "anthropic",
