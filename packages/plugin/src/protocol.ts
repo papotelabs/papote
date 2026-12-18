@@ -311,6 +311,13 @@ export type ShellMessage =
    */
   | { t: "hidden" }
   | { t: "visible" }
+  /**
+   * The view's pane or tab came back in front (the person switched back to it, or the window
+   * regained the focus while it shows): a moment to read again what may have changed on disk or
+   * elsewhere. Sent only to a running view that is shown; never before `init`. It may come with
+   * `visible`, or alone; a view should debounce its work.
+   */
+  | { t: "focus" }
   /** The person pressed the action of the view's toast `id`; the toast is gone. */
   | { t: "toast-action"; id: string }
   /** A turn of the view's workspace ended; only while the view watches (`watch-turns`). */

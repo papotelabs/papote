@@ -14,11 +14,13 @@ use base64::Engine as _;
 use host_lab::{Lab, built_runner, id, slow_timeouts, ws};
 use papote_core::plugin::PluginHost;
 use papote_core::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
+use papote_core::plugin::anthropic_status::AnthropicStatus;
 use papote_core::plugin::claude_status::{
     ClaudeCli, ClaudeStatus, ClaudeStatusSource, ClaudeStatusUnavailable,
 };
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::secrets::SecretSource;
+use papote_core::provider_list::ApiKeyFound;
 use papote_plugin_host::{ClaudeSource, Sandbox, Secrets};
 use papote_proxy::{Proxy, Report};
 use serde_json::json;
@@ -54,6 +56,12 @@ impl ClaudeStatusSource for SaysRefresh {
         let mut cli = ClaudeCli::from_check(&Default::default(), None);
         cli.problem = Some(format!("refresh={refresh}"));
         Ok(ClaudeStatus { cli, plan: None })
+    }
+
+    async fn anthropic_status(&self) -> Result<AnthropicStatus, ClaudeStatusUnavailable> {
+        Ok(AnthropicStatus {
+            api_key: ApiKeyFound::Stored,
+        })
     }
 }
 
@@ -164,6 +172,13 @@ async fn the_host_answers_secrets_records_activity_and_issues_the_proxy_credenti
         .await
         .unwrap();
     assert!(bad.is_error && bad.content.contains("boolean"), "{bad:?}");
+    // `papote:plugin/anthropic`: relayed as `anthropic.status`, answered by the same source.
+    let anthropic = host
+        .call_tool(&ws(), &id(), "anthropic", &claude(json!({})))
+        .await
+        .unwrap();
+    assert!(!anthropic.is_error, "{anthropic:?}");
+    assert_eq!(anthropic.content, r#"{"apiKey":"stored"}"#, "{anthropic:?}");
     // `papote:plugin/slots`: relayed as `slot.call`, judged by the core; this plugin offers no
     // slot, and another's is refused before anything is called.
     let ask = |slot: &str| json!({ "params": { "slot": slot, "args": {} } });

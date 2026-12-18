@@ -20,6 +20,11 @@ title: string,
  */
 icon?: string, 
 /**
+ * The plugin whose tabs this tab follows; ignored when that plugin is absent. A valid
+ * plugin id other than the plugin's own.
+ */
+after?: string, 
+/**
  * The view module drawing the page, relative to the plugin folder.
  */
 view: string, 

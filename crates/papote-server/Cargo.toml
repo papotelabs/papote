@@ -40,6 +40,7 @@ papote-mcp-client.workspace = true
 papote-provider-anthropic.workspace = true
 papote-provider-claude-code.workspace = true
 papote-provider-codex.workspace = true
+papote-provider-gemini-cli.workspace = true
 papote-plugin-host.workspace = true
 papote-proxy.workspace = true
 papote-process.workspace = true

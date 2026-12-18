@@ -15,6 +15,8 @@
 //! - [`CLAUDE_STATUS`], from a wasm plugin's runner only, ungated: the Claude Code provider's
 //!   detection and the plan's latest usage report (wiki: Claude plugin › The core request),
 //!   read from [`crate::Sandbox::claude`];
+//! - [`ANTHROPIC_STATUS`], from a wasm plugin's runner only, ungated: where the Anthropic API
+//!   key is (secret store, environment, locked, none; never the key), from the same source;
 //! - the `terminal.*` family ([`TERMINAL_PREFIX`]), from a wasm plugin's runner only: the
 //!   core's terminals (wiki: Terminal plugin, Decision 1), answered by
 //!   [`crate::requests_terminal`] from [`crate::Sandbox::terminal`], for a plugin granted
@@ -37,6 +39,7 @@
 //! Anything else is answered `-32601`.
 
 use papote_core::ids::WorkspaceSlug;
+use papote_core::plugin::anthropic_status::{ANTHROPIC_STATUS, check_params};
 use papote_core::plugin::browser::BROWSER_PREFIX;
 use papote_core::plugin::claude_status::{CLAUDE_STATUS, refresh_param};
 use papote_core::plugin::names::PluginId;
@@ -307,6 +310,9 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
         if method == CLAUDE_STATUS {
             return plain(claude_status(claude.clone(), params));
         }
+        if method == ANTHROPIC_STATUS {
+            return plain(anthropic_status(claude.clone(), params));
+        }
         if method.starts_with(BROWSER_PREFIX) {
             let (access, plugin) = (browser.clone(), plugin.clone());
             return plain(crate::requests_browser::answer(
@@ -355,6 +361,18 @@ async fn read_secret(
 async fn claude_status(claude: ClaudeSource, params: Value) -> Answer {
     let refresh = refresh_param(&params).map_err(|e| (INVALID_PARAMS, e))?;
     let status = claude.0.status(refresh).await.map_err(|e| (REFUSED, e.0))?;
+    serde_json::to_value(status).map_err(|e| (REFUSED, e.to_string()))
+}
+
+/// `anthropic.status`: ungated as `claude.status`; the answer names the key's place, never
+/// the key.
+async fn anthropic_status(claude: ClaudeSource, params: Value) -> Answer {
+    check_params(&params).map_err(|e| (INVALID_PARAMS, e))?;
+    let status = claude
+        .0
+        .anthropic_status()
+        .await
+        .map_err(|e| (REFUSED, e.0))?;
     serde_json::to_value(status).map_err(|e| (REFUSED, e.to_string()))
 }
 

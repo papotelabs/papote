@@ -30,7 +30,7 @@ async fn the_list_detect_and_refused_defaults() {
     // Nothing found: the demo is the default the page names (the engine's set stays fixed).
     assert_eq!(
         ids(view),
-        ["demo", "anthropic", "claude-code", "codex"],
+        ["demo", "anthropic", "claude-code", "codex", "gemini-cli"],
         "{listed}"
     );
     assert_eq!(view["providers"][1]["state"], "not-configured");

@@ -15,14 +15,14 @@
       { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
     ]
   },
-  "version": "0.4.2",
+  "version": "0.4.3",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "Ending a conversation's worktree on Windows works after `pnpm install`: it no longer fails with \"Directory not empty\" and leaves the folder behind, and pressing the action again deletes a folder Git no longer lists. It never deletes anything outside the worktree: pnpm's junctions inside it are removed as links first, since Git for Windows would follow them. When a program still holds a file open, the message names that file. No new permission. Rebuilt for Papote 0.1.15.",
+  "releaseNotes": "The branch chip's dropdown has Favorites (star a branch), the 5 most recent branches and folded sections. A right-click on the chip offers Fetch, Pull (fast-forward, merge or rebase), Push or Publish branch, New branch… and Refresh. End and discard reads **End and clean up** when it would lose nothing, and ending a worktree no longer stops on a file whose only change is its line endings. No new permission. Rebuilt for Papote 0.1.16.",
   "keywords": [
     "git",
     "diff",
@@ -225,6 +225,13 @@
         "badge": {
           "handler": "badge"
         }
+      },
+      {
+        "id": "review",
+        "title": "Review",
+        "icon": "file-check",
+        "bar": "tab:git",
+        "view": "dist/views/review.js"
       }
     ],
     "files.editor.gutter": [

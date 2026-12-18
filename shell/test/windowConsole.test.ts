@@ -73,7 +73,7 @@ describe("redact", () => {
     ["github_pat_11ABC_def123456", "[redacted]"],
     ["xoxb-123-456-abcdef", "[redacted]"],
     ["AKIAIOSFODNN7EXAMPLE", "[redacted]"],
-    ["eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.sig_nature-1", "[redacted]"],
+    [["eyJ" + "hbGciOiJIUzI1NiJ9", "eyJ" + "zdWIiOiIxMjMifQ", "sig_nature-1"].join("."), "[redacted]"],
   ])("hides %s", (secret, expected) => {
     expect(redact(`before ${secret} after`)).toBe(`before ${expected} after`);
   });

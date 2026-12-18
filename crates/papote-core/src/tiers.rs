@@ -4,8 +4,9 @@
 //!
 //! The mapping is the person's own choices ([`SavedTier`], kept per computer beside the default
 //! provider) over **Papote's defaults**, worked out from the provider's model list by family
-//! name ([`suggested_model`]): `haiku` (OpenAI's `mini`) for [`Tier::Fast`], `sonnet`
-//! (`codex`) for [`Tier::Balanced`], `opus` (`max`) for [`Tier::Best`], the newest of each. A
+//! name ([`suggested_model`]): `haiku` (OpenAI's `mini`, Gemini's `lite`) for [`Tier::Fast`],
+//! `sonnet` (`codex`, `flash`) for [`Tier::Balanced`], `opus` (`max`, `pro`) for [`Tier::Best`],
+//! the newest of each. A
 //! provider whose models carry none of those
 //! names (Ollama, an OpenAI-compatible URL, the demo) has no default: its tiers are unmapped
 //! until the person maps them.
@@ -50,19 +51,20 @@ impl Tier {
         }
     }
 
-    /// The model families Papote maps it to by default: Claude's, then OpenAI's.
+    /// The model families Papote maps it to by default: Claude's, OpenAI's, then Gemini's.
     fn families(self) -> &'static [&'static str] {
         match self {
-            Tier::Fast => &["haiku", "mini"],
-            Tier::Balanced => &["sonnet", "codex"],
-            Tier::Best => &["opus", "max"],
+            Tier::Fast => &["haiku", "mini", "lite"],
+            Tier::Balanced => &["sonnet", "codex", "flash"],
+            Tier::Best => &["opus", "max", "pro"],
         }
     }
 }
 
 /// The tier a model's id names by family. Fast and best are tried before balanced, so
-/// `gpt-5.1-codex-mini` (both `codex` and `mini`) is [`Tier::Fast`] and `gpt-5.1-codex-max`
-/// is [`Tier::Best`]; `None` when no family is named.
+/// `gpt-5.1-codex-mini` (both `codex` and `mini`) is [`Tier::Fast`], `gpt-5.1-codex-max` is
+/// [`Tier::Best`] and `gemini-2.5-flash-lite` (both `flash` and `lite`) is [`Tier::Fast`];
+/// `None` when no family is named.
 fn tier_of(id: &str) -> Option<Tier> {
     [Tier::Fast, Tier::Best, Tier::Balanced]
         .into_iter()
@@ -108,7 +110,7 @@ pub fn with_tier(
 }
 
 /// Papote's default model for `tier` among `models`: the models whose id names the tier's
-/// family (`haiku` or `mini`, `sonnet` or `codex`, `opus` or `max`) as one of its
+/// family (`haiku`, `mini` or `lite`; `sonnet`, `codex` or `flash`; `opus`, `max` or `pro`) as one of its
 /// `-`/`.`-separated words ([`tier_of`]), the newest of them. Newest is the highest version
 /// read from the id's numbers (`claude-opus-4-6` is 4.6), an eight-digit date (`20250514`)
 /// only breaking ties; the first listed wins a full tie. `None` when no model has the

@@ -54,7 +54,7 @@ pub struct Sandbox {
     pub proxy: Option<ProxyHandle>,
     /// Where a runner's `secret.read` is answered from.
     pub secrets: Secrets,
-    /// Where a runner's `claude.status` is answered from.
+    /// Where a runner's `claude.status` and `anthropic.status` are answered from.
     pub claude: ClaudeSource,
     /// Where a runner's `browser.*` requests are answered from (the Browser plugin's core
     /// requests), for a plugin granted `permissions.host: ["browser"]` only.

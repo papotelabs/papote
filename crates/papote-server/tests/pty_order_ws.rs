@@ -102,10 +102,13 @@ async fn ctrl_c_through_the_wire_interrupts_the_program() {
         .call("pty.input", typed(&stream, b"ping -n 60 127.0.0.1\r"))
         .await;
     assert!(r.get("error").is_none(), "{r}");
-    log_holds(&session, "Pinging 127.0.0.1").await;
-    // ping says so as it leaves, well before its 60 s. Its console handler may not be
-    // installed yet when "Pinging" shows (an instrumented build under load), and cmd then
-    // eats the Ctrl C itself: type it again until the program reports it, within LIMIT.
+    // Not on "Pinging": ping prints it before its console handler is installed, and a Ctrl C
+    // then meets the default handler, which ends ping silently (no "Control-C" ever comes, the
+    // retries below reach only cmd at its prompt). A reply comes from ping's sending loop, its
+    // handler in place. Ping says "Control-C" as it leaves, well before its 60 s; a Ctrl C typed
+    // while cmd still holds the console's input is eaten by cmd: type it again until ping
+    // reports it, within LIMIT.
+    log_holds(&session, "Reply from 127.0.0.1").await;
     let interrupted = tokio::time::timeout(LIMIT, async {
         loop {
             let r = c.call("pty.input", typed(&stream, b"\x03")).await;

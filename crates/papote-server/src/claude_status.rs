@@ -4,11 +4,13 @@
 //! [`USAGE_EVERY`] (and on `refresh`, at most every [`REFRESH_EVERY`]), with the windows it
 //! lacks filled from the latest plan
 //! reports among the store's conversations; when `/usage` gives nothing, those reports alone.
-//! The host asks it for a wasm plugin's runner ([`papote_plugin_host::ClaudeSource`]).
+//! The host asks it for a wasm plugin's runner ([`papote_plugin_host::ClaudeSource`]), and
+//! for `anthropic.status` too: where the Anthropic API key is, from the same provider admin.
 
 use crate::provider_admin::{AdminError, ProviderAdmin};
 use async_trait::async_trait;
 use papote_core::outside::PlanUsage;
+use papote_core::plugin::anthropic_status::AnthropicStatus;
 use papote_core::plugin::claude_status::{
     ClaudeCli, ClaudeStatus, ClaudeStatusSource, ClaudeStatusUnavailable, latest_plan,
 };
@@ -175,6 +177,17 @@ impl ClaudeStatusSource for ServerClaudeStatus {
             cli: ClaudeCli::from_check(&check, detected_at),
             plan,
         })
+    }
+
+    /// Checks the key's place now (cheap: the store's names and the environment), applying a
+    /// move as a secret change does.
+    async fn anthropic_status(&self) -> Result<AnthropicStatus, ClaudeStatusUnavailable> {
+        let (api_key, _) = self
+            .providers
+            .refresh_anthropic_key()
+            .await
+            .map_err(detect_failed)?;
+        Ok(AnthropicStatus { api_key })
     }
 }
 

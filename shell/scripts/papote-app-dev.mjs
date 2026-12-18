@@ -40,6 +40,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { cargoTargetDir } from "../../tools/cargo-target-dir.mjs";
+import { launch } from "../../tools/release-common/launch.mjs";
 
 /** The variable naming the request file (crates/papote-app/src/dev_loop.rs). */
 export const REQUEST_VAR = "PAPOTE_DEV_LOOP_REQUEST";
@@ -58,7 +59,7 @@ const PORT_FREE_WAIT_MS = 10_000;
  * @property {string[]} args
  * @property {string} cwd
  * @property {NodeJS.ProcessEnv} env
- * @property {boolean} [shell] Through the system shell (`pnpm`, a .cmd on Windows).
+ * @property {boolean} [viaCmd] A Windows .cmd shim (`pnpm`), started through cmd.exe /d /s /c.
  * @property {(text: string) => void} [onOutput] Its stdout and stderr, piped here; else inherited.
  * @typedef {object} Proc A started process.
  * @property {Promise<number>} exited Its exit code (1 when killed by a signal or not started).
@@ -201,7 +202,7 @@ export function runDevLoop(o) {
     };
     /** @type {ProcSpec[]} */
     const steps = [
-      { role: "plugins", command: "pnpm build:plugins", args: [], cwd: o.repoDir, env: o.env, shell: true, onOutput },
+      { role: "plugins", command: "pnpm", args: ["build:plugins"], cwd: o.repoDir, env: o.env, viaCmd: true, onOutput },
       { role: "cargo", command: "cargo", args: ["build", "-p", "papote-server", "-p", "papote-plugin-runner", "-p", "papote-app"], cwd: o.repoDir, env: o.env, onOutput },
       // The pinned rtk beside papote-server; a failure only warns. CARGO_TARGET_DIR passes through o.env.
       { role: "rtk", command: process.execPath, args: [join(o.repoDir, "tools", "rtk", "fetch.mjs"), "debug", "--optional"], cwd: o.repoDir, env: o.env, onOutput },
@@ -277,10 +278,12 @@ export function killTree(pid) {
 /** Starts a real process. @param {ProcSpec} spec @returns {Proc} */
 export function startProcess(spec) {
   const { onOutput } = spec;
-  const child = spawn(spec.command, spec.args, {
+  // `viaCmd`: a Windows .cmd shim (pnpm), started through cmd.exe /d /s /c, with no shell option.
+  const l = launch(spec.command, spec.args, spec.viaCmd ?? false);
+  const child = spawn(l.file, l.args, {
     cwd: spec.cwd,
     env: spec.env,
-    shell: spec.shell ?? false,
+    windowsVerbatimArguments: l.windowsVerbatimArguments,
     stdio: onOutput ? ["ignore", "pipe", "pipe"] : "inherit",
     // Its own group off Windows, so the whole tree can be signalled.
     detached: process.platform !== "win32",

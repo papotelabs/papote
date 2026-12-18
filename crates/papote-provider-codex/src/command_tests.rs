@@ -19,7 +19,7 @@ fn request(model: &str, effort: Option<Effort>, session: SessionStart) -> Segmen
         session,
         working_folder: None,
         tools: Vec::new(),
-        budget_micros: 0,
+        budget_micros: None,
         limits: Default::default(),
     }
 }

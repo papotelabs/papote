@@ -375,7 +375,7 @@ fn after_the_agents_own_compaction_the_title_is_written_from_the_record() {
     let request = w.agent.requests()[1].clone();
     assert_eq!(request.system, RETITLE_SYSTEM);
     assert!(request.tools.is_empty());
-    assert_eq!(request.budget_micros, TITLE_BUDGET_MICROS);
+    assert_eq!(request.budget_micros, Some(TITLE_BUDGET_MICROS));
     assert_eq!(request.effort, Some(Effort::Low));
     assert_eq!(request.session, SessionStart::New("s-1".into()));
     assert_eq!(request.working_folder, None);

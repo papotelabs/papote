@@ -1,13 +1,18 @@
-//! The real Detect: the sidecar's own environment (the app's at launch), `claude` and `codex`
-//! checked, Ollama asked on loopback. In parallel, each bounded; nothing goes to the Internet
-//! and no program but `claude` and `codex` runs (their version and sign-in checks). A key's
-//! value is read only to see that it is set: it is never kept, logged or returned.
+//! The real Detect: the sidecar's own environment (the app's at launch), the Anthropic key
+//! saved in the secret store (its name only, never decrypted), `claude` and `codex` checked,
+//! Ollama asked on loopback, `gemini` located (with its sign-in read from the environment and
+//! the presence of its cached sign-in). In parallel, each bounded; nothing goes to the
+//! Internet and no program but `claude` and `codex` runs (their version and sign-in checks). A
+//! key's value is read only to see that it is set: it is never kept, logged or returned.
 
 use crate::provider_admin::Detector;
-use papote_core::provider_list::Detection;
+use papote_core::provider_list::{ApiKeyFound, Detection};
+use papote_core::secret_store::SecretStore;
+use papote_provider_anthropic::{KeySource, key};
 use papote_provider_claude_code::detect;
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Ollama's model list, on its default address only (`OLLAMA_HOST` is not read).
@@ -19,10 +24,13 @@ pub const OLLAMA_TIMEOUT: Duration = Duration::from_millis(1500);
 /// The most of Ollama's answer read; a longer one counts as no answer.
 const OLLAMA_MAX_BODY: usize = 1024 * 1024;
 
-/// Detect over the process environment.
+/// Detect over the process environment and the secret store.
 pub struct EnvDetector {
     /// The `claude` to check instead of looking for one (`--claude-path`).
     pub claude_path: Option<PathBuf>,
+    /// Where an Anthropic key may be saved (`secret:anthropic/apiKey`); only its names are
+    /// read. `None`: the environment's key only.
+    pub secrets: Option<Arc<dyn SecretStore>>,
 }
 
 #[async_trait::async_trait]
@@ -31,14 +39,34 @@ impl Detector for EnvDetector {
         let claude = detect::detect(self.claude_path.as_deref(), detect::CHECK_TIMEOUT);
         let codex =
             papote_provider_codex::detect::detect(papote_provider_codex::detect::CHECK_TIMEOUT);
-        let (claude, ollama, codex) = tokio::join!(claude, ollama_models(OLLAMA_TAGS), codex);
+        let gemini = tokio::task::spawn_blocking(|| {
+            papote_provider_gemini_cli::detect::detect(|k| std::env::var_os(k))
+        });
+        let anthropic = KeySource::new(self.secrets.clone(), key::env_key());
+        let (claude, ollama, codex, gemini, anthropic_key) = tokio::join!(
+            claude,
+            ollama_models(OLLAMA_TAGS),
+            codex,
+            gemini,
+            anthropic.found()
+        );
         Detection {
             claude,
-            anthropic_key: is_set(std::env::var_os("ANTHROPIC_API_KEY")),
+            gemini: gemini.unwrap_or_default(),
+            anthropic_key,
             openai_key: is_set(std::env::var_os("OPENAI_API_KEY")),
             ollama,
             codex,
         }
+    }
+
+    /// The store's names and `ANTHROPIC_API_KEY`, as [`EnvDetector::detect`] reads them.
+    async fn anthropic_key(&self) -> Option<ApiKeyFound> {
+        Some(
+            KeySource::new(self.secrets.clone(), key::env_key())
+                .found()
+                .await,
+        )
     }
 }
 
@@ -149,11 +177,17 @@ mod tests {
     #[tokio::test]
     #[ignore = "reads this machine's environment and runs the real claude and codex"]
     async fn what_detect_finds_here() {
-        let found = EnvDetector { claude_path: None }.detect().await;
+        let found = EnvDetector {
+            claude_path: None,
+            secrets: None,
+        }
+        .detect()
+        .await;
         println!(
-            "{found:#?}\nclaude: {}\ncodex: {}",
+            "{found:#?}\nclaude: {}\ncodex: {}\ngemini: {}",
             found.claude.line(),
-            found.codex.line()
+            found.codex.line(),
+            found.gemini.line()
         );
     }
 }

@@ -349,6 +349,60 @@ pub fn failure(response: &HttpResponse, repository: &Repository) -> Value {
     answer
 }
 
+/// The most open pull requests one listing asks for (one page).
+pub const PULLS_PAGE: usize = 100;
+
+/// `GET /repos/{owner}/{repo}/pulls?state=open`: the open pull requests, newest first.
+pub fn pulls_request(repository: &Repository) -> HttpRequest {
+    request(format!("{API}/repos/{}/{}/pulls?state=open&sort=created&direction=desc&per_page={PULLS_PAGE}", repository.owner, repository.name), None, READ_MS)
+}
+
+/// `GET /repos/{owner}/{repo}/pulls/{number}`: one pull request.
+pub fn pull_request(repository: &Repository, number: u64) -> HttpRequest {
+    request(format!("{API}/repos/{}/{}/pulls/{number}", repository.owner, repository.name), None, READ_MS)
+}
+
+/// A pull request as the Review panel lists it: GitHub's words are cut, its page is github.com's.
+fn pull_row(item: &Value, repository: &Repository) -> Option<Value> {
+    let number = item["number"].as_u64()?;
+    let head = item["head"]["ref"].as_str().filter(|name| is_branch(name))?;
+    let base = item["base"]["ref"].as_str().filter(|name| is_branch(name))?;
+    Some(json!({
+        "number": number,
+        "title": said(item["title"].as_str().unwrap_or_default()),
+        "author": said(item["user"]["login"].as_str().unwrap_or_default()),
+        "head": head,
+        "base": base,
+        "draft": item["draft"].as_bool().unwrap_or(false),
+        "url": page(&item["html_url"], repository, number),
+    }))
+}
+
+/// The open pull requests of the answer to [`pulls_request`], each `{ number, title, author, head,
+/// base, draft, url }`; Err is the refusal of an answer that is not a list.
+pub fn pulls(response: &HttpResponse, repository: &Repository) -> Result<Vec<Value>, Value> {
+    if response.status != 200 {
+        return Err(failure(response, repository));
+    }
+    let body = parsed(response);
+    let Some(list) = body.as_array() else {
+        return Err(refusal("unexpected-answer", format!("GitHub's answer is not a list of the pull requests of {}", repository.slug())));
+    };
+    Ok(list.iter().filter_map(|item| pull_row(item, repository)).collect())
+}
+
+/// One pull request, from the answer to [`pull_request`]: the row of [`pulls`] for it.
+pub fn pull(response: &HttpResponse, repository: &Repository, number: u64) -> Result<Value, Value> {
+    if response.status == 404 {
+        return Err(refusal("not-found", format!("{} has no pull request {number}, or the Git token has no access to it", repository.slug())));
+    }
+    if response.status != 200 {
+        return Err(failure(response, repository));
+    }
+    pull_row(&parsed(response), repository)
+        .ok_or_else(|| refusal("unexpected-answer", format!("GitHub's answer for pull request {number} of {} names no branches", repository.slug())))
+}
+
 /// A 422: what GitHub found wrong with the pull request.
 fn invalid(body: &Value, slug: &str, words: &str) -> Value {
     let lower = words.to_ascii_lowercase();

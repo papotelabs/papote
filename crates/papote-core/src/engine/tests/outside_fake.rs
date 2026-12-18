@@ -305,10 +305,7 @@ impl Provider for FakeAgent {
     }
     fn models(&self) -> Vec<ModelOption> {
         vec![
-            ModelOption {
-                takes_images: true,
-                ..ModelOption::unnamed("default", true)
-            },
+            ModelOption::unnamed("default", true).with_takes_images(true),
             ModelOption::unnamed("blind", false),
         ]
     }

@@ -254,7 +254,7 @@ impl Engine {
             return failed(e);
         }
         match self.workspace(ws).await {
-            Ok(w) => done(serde_json::to_string_pretty(&w.settings).unwrap_or_default()),
+            Ok(w) => done(settings_tool::get_text(&w.settings)),
             Err(e) => failed(e.to_string()),
         }
     }
