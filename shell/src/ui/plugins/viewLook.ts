@@ -12,6 +12,22 @@ export const VIEW_FAILED = cx(FAILED, FRAMED, "items-center");
 /** A tab's whole page: stacked, at most 40rem wide. */
 export const VIEW_FAILED_PAGE = cx(FAILED, FRAMED, "max-inline-[40rem] flex-col items-start");
 /**
+ * In a plugin tab or pane that fills, the box that scrolls reaches the pane's edges, so its scroll
+ * bar sits on the pane's border with no strip beside it: a Markdown document, a `ui-scroll`, a list
+ * or tree run out through the inline padding of the stacks around them (`--pad-inline`, set by each
+ * stack in ui/lib/layout.tsx, stopped by any other box) and pad their content inside by as much, so
+ * the text stays where it was. A Markdown document's own padding is the page's or the pane's to add
+ * (`px-[var(--pad-inline)]` at least). A `ui-scroll` does so only in a page that fills: elsewhere it
+ * is a capped box among the content. A list's rows sit in its padding (VirtualList's sizer).
+ */
+export const SCROLL_AT_EDGE = cx(
+  "[&_.ui-markdown]:[--pad-inline:inherit] [&_.ui-markdown]:-mx-[var(--pad-inline)]",
+  "fills:[&_.ui-scroll]:[--pad-inline:inherit] fills:[&_.ui-scroll]:-mx-[var(--pad-inline)] fills:[&_.ui-scroll]:px-[var(--pad-inline)]",
+  "[&_.ui-list]:[--pad-inline:inherit] [&_.ui-list]:-mx-[var(--pad-inline)]",
+  "[&_.ui-list>.ui-virtual-list]:[--pad-inline:inherit] [&_.ui-list>.ui-virtual-list]:px-[var(--pad-inline)]",
+);
+
+/**
  * A plugin's tab page (`shell.tab`): a column that scrolls. A view sized by its content (text,
  * forms) takes the page's whole width, inside its padding, and the page scrolls. A view that holds a widget
  * sized by its container (`fills`: a splitter, the code editor, a list or tree, a Markdown
@@ -19,8 +35,9 @@ export const VIEW_FAILED_PAGE = cx(FAILED, FRAMED, "max-inline-[40rem] flex-col 
  * widget grows and may shrink, and the widget takes the room left (the editor down to its 12rem,
  * a list to 4.5rem, `--list-min`; a Markdown document scrolls alone), so it follows the window as
  * it resizes. A splitter's regions are columns for the same reason (Splitter.tsx). Such a view
- * runs edge to edge, as an IDE's editor area: the page has no padding around it, and a Markdown
- * document pads its text inside the box that scrolls, so its scrollbar is at the pane's edge. A
+ * runs edge to edge, as an IDE's editor area: the page has no padding around it, and the box that
+ * scrolls reaches the pane's edges through the stacks' padding (SCROLL_AT_EDGE), a Markdown
+ * document padding its text inside it by that and `px-5`, so its scrollbar is at the pane's edge. A
  * content-only view keeps the page's padding, unless it opens with its `ui-page-header`
  * (`headed`, tailwind.css: Dice, the Wiki's listing, Claude): that header is then edge to edge
  * as on every tab, and the body under it pads itself. A `ui-scroll` does not make a page fill (a
@@ -32,7 +49,9 @@ export const TAB_PAGE = cx(
   "[&>.remote-view>.remote-root]:fills:flex [&>.remote-view>.remote-root]:fills:min-block-0 [&>.remote-view>.remote-root]:fills:flex-[1_1_0] [&>.remote-view>.remote-root]:fills:flex-col",
   "[&_.ui-stack]:fills:min-block-0 [&_.ui-stack]:fills:flex-[1_1_auto]",
   "[&_.ui-scroll]:fills:flex-[1_1_auto] [&_.ui-scroll]:fills:[--scroll-max:none]",
-  "[&_.ui-splitter]:flex-[1_1_auto] [&_.ui-code-editor]:flex-[1_1_auto] [&_.ui-diff]:flex-[1_1_auto] [&_.ui-log]:flex-[1_1_auto] [&_.ui-terminal]:flex-[1_1_auto] [&_.ui-markdown]:flex-[1_1_auto] [&_.ui-markdown]:px-5 [&_.ui-markdown]:pbs-4 [&_.ui-virtual-list]:[--list-min:4.5rem]",
+  "[&_.ui-splitter]:flex-[1_1_auto] [&_.ui-code-editor]:flex-[1_1_auto] [&_.ui-diff]:flex-[1_1_auto] [&_.ui-log]:flex-[1_1_auto] [&_.ui-terminal]:flex-[1_1_auto] [&_.ui-markdown]:flex-[1_1_auto] [&_.ui-markdown]:pbs-4 [&_.ui-virtual-list]:[--list-min:4.5rem]",
+  "[&_.ui-markdown]:px-[calc(var(--pad-inline)_+_var(--space-5))]",
+  SCROLL_AT_EDGE,
 );
 
 /** In a status item or a header tab: no frame, the parent's text size, a small Reload. */
