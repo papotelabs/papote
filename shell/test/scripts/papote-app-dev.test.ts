@@ -78,14 +78,15 @@ describe("papote-app-dev loop", () => {
   });
 
   it("rebuilds and relaunches tauri dev on a request", async () => {
-    const l = loop({ tauri: [askRestart, close], plugins: [ok], rtk: [ok], cargo: [ok] });
+    const l = loop({ tauri: [askRestart, close], install: [ok], plugins: [ok], rtk: [ok], cargo: [ok] });
     expect(await l.done).toBe(0);
-    expect(started.map((s) => s.role)).toEqual(["tauri", "plugins", "cargo", "rtk", "tauri"]);
-    expect(started[1]?.args).toEqual(["build:plugins"]);
-    expect(started[2]?.args).toEqual(["build", "-p", "papote-server", "-p", "papote-plugin-runner", "-p", "papote-app"]);
+    expect(started.map((s) => s.role)).toEqual(["tauri", "install", "plugins", "cargo", "rtk", "tauri"]);
+    expect(started[1]?.args).toEqual(["install", "--frozen-lockfile", "--prefer-offline"]);
+    expect(started[2]?.args).toEqual(["build:plugins"]);
+    expect(started[3]?.args).toEqual(["build", "-p", "papote-server", "-p", "papote-plugin-runner", "-p", "papote-app"]);
     expect(existsSync(request())).toBe(false);
     expect(said).toContain("[build] cargo ok");
-    expect(started[4]?.env[BUILD_FAILED_VAR]).toBeUndefined();
+    expect(started[5]?.env[BUILD_FAILED_VAR]).toBeUndefined();
     expect(l.live()).toBe(0);
   });
 
@@ -94,24 +95,24 @@ describe("papote-app-dev loop", () => {
     writeFileSync(appExe, "");
     const l = loop({
       tauri: [askRestart, close],
-      plugins: [ok, ok],
+      install: [ok, ok], plugins: [ok, ok],
       rtk: [ok], cargo: [failBuild, ok],
       vite: [viteUp],
       app: [askRestart],
     });
     expect(await l.done).toBe(0);
-    expect(started.map((s) => s.role)).toEqual(["tauri", "plugins", "cargo", "vite", "app", "plugins", "cargo", "rtk", "tauri"]);
+    expect(started.map((s) => s.role)).toEqual(["tauri", "install", "plugins", "cargo", "vite", "app", "install", "plugins", "cargo", "rtk", "tauri"]);
     const { failedLog } = loopPaths(target);
-    const app = started[4];
+    const app = started[5];
     expect(app?.command).toBe(appExe);
     expect(app?.env[BUILD_FAILED_VAR]).toBe(failedLog);
     expect(app?.env[REQUEST_VAR]).toBe(request());
-    expect(started[3]?.env[BUILD_FAILED_VAR]).toBe(failedLog);
+    expect(started[4]?.env[BUILD_FAILED_VAR]).toBe(failedLog);
     // The build's output was shown and kept; the log is gone once a build succeeds.
     expect(said).toContain("[build] error[E0308]: mismatched types");
     expect(said).toContain("[build]   --> src/x.rs:1:1");
     expect(existsSync(failedLog)).toBe(false);
-    expect(started[8]?.env[BUILD_FAILED_VAR]).toBeUndefined();
+    expect(started[10]?.env[BUILD_FAILED_VAR]).toBeUndefined();
     expect(l.live()).toBe(0);
   });
 
@@ -121,7 +122,7 @@ describe("papote-app-dev loop", () => {
     let log = "";
     const l = loop({
       tauri: [askRestart],
-      plugins: [ok],
+      install: [ok], plugins: [ok],
       cargo: [failBuild],
       vite: [viteUp],
       app: [() => { log = readFileSync(loopPaths(target).failedLog, "utf8"); return 0; }],
@@ -141,26 +142,32 @@ describe("papote-app-dev loop", () => {
     // The restart request marks the old set as consistent; the failed build then wrote a newer server.
     const later = new Date(Date.now() + 60_000);
     utimesSync(server, later, later);
-    const l = loop({ tauri: [askRestart], plugins: [ok], cargo: [failBuild] });
+    const l = loop({ tauri: [askRestart], install: [ok], plugins: [ok], cargo: [failBuild] });
     expect(await l.done).toBe(1);
-    expect(started.map((s) => s.role)).toEqual(["tauri", "plugins", "cargo"]);
+    expect(started.map((s) => s.role)).toEqual(["tauri", "install", "plugins", "cargo"]);
     expect(said.some((line) => line.includes("not one set") && line.includes(server))).toBe(true);
   });
 
   it("reuses a dev server that still answers instead of starting another", async () => {
     mkdirSync(join(target, "debug"), { recursive: true });
     writeFileSync(appExe, "");
-    const l = loop({ tauri: [askRestart], plugins: [ok], cargo: [failBuild], app: [() => 0] });
+    const l = loop({ tauri: [askRestart], install: [ok], plugins: [ok], cargo: [failBuild], app: [() => 0] });
     devUrlUp = true;
     expect(await l.done).toBe(0);
-    expect(started.map((s) => s.role)).toEqual(["tauri", "plugins", "cargo", "app"]);
+    expect(started.map((s) => s.role)).toEqual(["tauri", "install", "plugins", "cargo", "app"]);
     expect(said.some((line) => line.includes("reusing that dev server"))).toBe(true);
   });
 
   it("ends when no app ever built and the rebuild fails", async () => {
-    const l = loop({ tauri: [askRestart], plugins: [ok], cargo: [failBuild] });
+    const l = loop({ tauri: [askRestart], install: [ok], plugins: [ok], cargo: [failBuild] });
     expect(await l.done).toBe(1);
-    expect(started.map((s) => s.role)).toEqual(["tauri", "plugins", "cargo"]);
+    expect(started.map((s) => s.role)).toEqual(["tauri", "install", "plugins", "cargo"]);
+  });
+
+  it("stops before building when the install fails", async () => {
+    const l = loop({ tauri: [askRestart], install: [failBuild] });
+    expect(await l.done).toBe(1);
+    expect(started.map((s) => s.role)).toEqual(["tauri", "install"]);
   });
 
   it("stops its children when stopped", async () => {
