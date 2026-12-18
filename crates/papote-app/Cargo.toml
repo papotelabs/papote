@@ -60,13 +60,13 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalizati
 windows-registry = { workspace = true }
 # A toast that reports its click (`notify_click`): the wrapper tauri-plugin-notification's
 # notify-rust already sends its toasts through (already in the lock), so both look the same.
-tauri-winrt-notification = "0.7.3"
+tauri-winrt-notification = "0.8.1"
 
 [dev-dependencies]
 tempfile.workspace = true
 # The errors the global-shortcut plugin flattens to text, made for real in a test (already in the
 # lock through the plugin).
-global-hotkey = "0.8.0"
+global-hotkey = "0.11.0"
 tokio = { workspace = true, features = ["test-util", "rt", "rt-multi-thread", "macros"] }
 # `test`: `tauri::test::mock_app`, so the updater's commands run in tests without a window or network.
 tauri = { workspace = true, features = ["test"] }
