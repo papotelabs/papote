@@ -387,7 +387,8 @@ export function VirtualList(props: VirtualListProps) {
       onContextMenu={onListMenu}
       {...reorder.drag.handlers}
     >
-      <div style={{ "block-size": `${String(props.count * rowHeight())}px` }} aria-hidden={props.count === 0 ? "true" : undefined}>
+      {/* `relative`: the rows are placed in it, so a padding of the list (a plugin pane's, SCROLL_AT_EDGE) insets them. */}
+      <div class="relative" style={{ "block-size": `${String(props.count * rowHeight())}px` }} aria-hidden={props.count === 0 ? "true" : undefined}>
         <For each={drawn()}>
           {(index) => (
             <Show

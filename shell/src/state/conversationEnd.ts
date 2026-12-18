@@ -12,6 +12,7 @@ import type { Conversation } from "@bindings/Conversation";
 import type { ConversationEndPlanParams } from "@bindings/ConversationEndPlanParams";
 import type { ConversationEndResult } from "@bindings/ConversationEndResult";
 import type { EndAction } from "@bindings/EndAction";
+import type { EndLink } from "@bindings/EndLink";
 import type { EndOption } from "@bindings/EndOption";
 import type { EndPlan } from "@bindings/EndPlan";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
@@ -21,6 +22,7 @@ import { answerCard, connection, messageOf, topics } from "./client";
 import { cvt } from "./conversationStrings";
 import { et } from "./endStrings";
 import { endsNow } from "./conversationMenu";
+import { openExternal } from "./external";
 import { usePlugins } from "./plugins";
 import { sharesFolder } from "./sharedFolder";
 import { toasts } from "./toasts";
@@ -146,6 +148,7 @@ export const setEndBusy = setBusy;
 /** Opens the dialog on `r`; refused while the open one is still at its call. */
 export function openEnd(r: EndRequest): void {
   if (busy()) return;
+  unsettle(r.inline);
   setRequest({ ...r });
 }
 
@@ -246,10 +249,62 @@ export function endBlocked(plan: EndPlan, values: Readonly<EndValues>): string |
 const FROM = cvt("toast.from");
 const owner = {};
 
-/** The plugin's words once it ended, in a toast: its message and warnings, if any. */
+/**
+ * The plugin's message, without the link's address it ends with ("Pull request #12 opened:
+ * https://…" is "Pull request #12 opened"): the link is shown as a link beside it.
+ */
+export function endOutcome(result: Pick<ConversationEndResult, "message" | "link">): string {
+  const message = (result.message ?? "").trim();
+  const url = result.link?.url;
+  if (url === undefined || !message.endsWith(url)) return message;
+  return message.slice(0, -url.length).replace(/[\s:—-]+$/u, "");
+}
+
+/**
+ * The plugin's words once it ended, in a toast: its message and warnings, if any; with a `link`
+ * (the pull request it opened), the toast's action is that link, opened in the system browser.
+ */
 export function endedToast(result: ConversationEndResult): void {
-  const lines = [result.message ?? "", ...(result.warnings ?? [])].filter((l) => l.trim() !== "");
-  if (lines.length === 0) return;
+  const link = result.link;
+  const lines = [endOutcome(result), ...(result.warnings ?? [])].filter((l) => l.trim() !== "");
+  if (lines.length === 0 && link === undefined) return;
   const tone = (result.warnings ?? []).length > 0 ? "warning" : "success";
-  toasts.pushView(owner, `end:${result.conversation.id}`, FROM, { text: lines.join("\n"), tone }, null);
+  const text = lines.length > 0 ? lines.join("\n") : et("ended");
+  if (link === undefined) {
+    toasts.pushView(owner, `end:${result.conversation.id}`, FROM, { text, tone }, null);
+    return;
+  }
+  const open = () => { void openExternal(link.url); };
+  toasts.pushView(owner, `end:${result.conversation.id}`, FROM, { text, tone, action: { label: link.title, open: link.url } }, open);
+}
+
+/** What the inline form under a finish card shows once its end returned a link (mockup git-worktrees 14). */
+export interface EndSettled {
+  action: EndAction;
+  /** The plugin's words without the address (`endOutcome`); empty: none. */
+  outcome: string;
+  link: EndLink;
+  warnings: string[];
+}
+
+const [settledByCard, setSettledByCard] = createSignal<Readonly<Record<string, EndSettled>>>({});
+
+/** The settled result shown under `card`, or null. */
+export function endSettledOf(card: string): EndSettled | null {
+  return settledByCard()[card] ?? null;
+}
+
+/** Keeps the result of `r`, an inline form's end that returned a link, to show under its card. */
+export function settleEnd(r: EndRequest, result: ConversationEndResult): void {
+  const card = r.inline;
+  const link = result.link;
+  if (card === undefined || link === undefined) return;
+  const settled: EndSettled = { action: r.action, outcome: endOutcome(result), link: { ...link }, warnings: [...(result.warnings ?? [])] };
+  setSettledByCard((all) => ({ ...all, [card]: settled }));
+}
+
+/** Forgets the settled result under `card`: a new end opens there. */
+function unsettle(card: string | undefined): void {
+  if (card === undefined || !(card in settledByCard())) return;
+  setSettledByCard((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== card)));
 }

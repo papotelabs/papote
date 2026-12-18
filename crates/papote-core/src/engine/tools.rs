@@ -348,7 +348,11 @@ impl Engine {
             return ToolStep::error(CUT_OFF);
         }
         // Not offered (file and conversation's changes, read now): named, or unknown.
-        if !crate::tools::offered_to(&run.tool_filter(), name) {
+        // Except `papote.send_message` and `papote.read_conversation` on a conversation the
+        // caller started.
+        if !crate::tools::offered_to(&run.tool_filter(), name)
+            && !self.started_only_call(run, name, input).await
+        {
             return self.missing_tool(run, name).await;
         }
         if let Some(step) = self.teacher_tool(run, id, name, input).await {

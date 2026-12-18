@@ -14,14 +14,14 @@
       { "tone": "accent", "points": [[16, 8], [12, 5], [12, 11]] }
     ]
   },
-  "version": "0.1.14",
+  "version": "0.1.15",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "The Dashboard's Status panel, at two columns, puts **Open the Claude tab** right under the services instead of below the plan quota. No new permission. Rebuilt for Papote 0.1.15.",
+  "releaseNotes": "For the Claude Code provider (the CLI on a Claude plan); the Anthropic API provider (an API key billed per token) has its own plugin, Anthropic API. The tab and Dashboard panel are drawn by the plugin SDK's shared provider views. No new permission. Rebuilt for Papote 0.1.17.",
   "keywords": [
     "claude",
     "quota",

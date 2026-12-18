@@ -1,5 +1,6 @@
 //! Tests of the permission items: parsing, normalising, matching, lists, items in serde. Sizes
-//! and levels are in `level_tests`, words in `words_tests`.
+//! and levels are in `level_tests` and `preset_tests`, a plugin's permissions in
+//! `permissions_tests`, words in `words_tests`.
 
 use super::*;
 use crate::plugin::permissions::HostOs;
@@ -11,7 +12,7 @@ pub(super) fn it(text: &str) -> Item {
     Item::parse_for(text, UNIX).unwrap_or_else(|e| panic!("{text}: {e}"))
 }
 
-fn act(text: &str) -> Act {
+pub(super) fn act(text: &str) -> Act {
     Act::parse_for(text, UNIX).unwrap_or_else(|e| panic!("{text}: {e}"))
 }
 
@@ -51,6 +52,7 @@ fn every_row_of_the_table_parses_and_writes_back() {
         "tool:*",
         "agent.call:handoff:rust.writer",
         "agent.call:nested:*",
+        "agent.call:start:rust.writer",
         "settings.change:maxCostPerTurn",
         "settings.change:*",
         "plugin.add:docker",
@@ -232,6 +234,9 @@ fn a_glob_covers_values_and_narrower_globs() {
         "agent.call:handoff:rust.writer"
     ));
     assert!(covers("agent.call:*", "agent.call:handoff:x"));
+    assert!(covers("agent.call:*", "agent.call:start:x"));
+    assert!(covers("agent.call:start:*", "agent.call:start:rust.writer"));
+    assert!(!covers("agent.call:nested:*", "agent.call:start:x"));
     assert!(covers(
         "settings.change:*",
         "settings.change:maxCostPerTurn"
@@ -387,89 +392,6 @@ fn precision_orders_value_then_depth_then_literals() {
     assert!(p(&format!("{w}/a/**")) > p(&format!("{w}/**")));
     assert!(p(&format!("{w}/a/**")) < p(&format!("{w}/a")));
     assert!(p("plugin.grant:docker:network:https://x") > p("plugin.grant:docker:network:*"));
-}
-
-// ---- a plugin's permissions ----
-
-fn perms(granted: &[&str], blocked: &[&str]) -> Permissions {
-    Permissions {
-        granted: granted.iter().map(|t| it(t)).collect(),
-        blocked: blocked.iter().map(|t| it(t)).collect(),
-    }
-}
-
-#[test]
-fn blocked_everything_with_one_granted_host_reaches_that_host_only() {
-    let p = perms(&["network:https://quay.io"], &["network:*"]);
-    assert_eq!(p.decide(&act("network:https://quay.io")), Decision::Granted);
-    assert_eq!(p.decide(&act("network:https://ghcr.io")), Decision::Blocked);
-    assert_eq!(p.decide(&act("program:git")), Decision::NotListed);
-}
-
-#[test]
-fn a_tie_goes_to_blocked() {
-    let p = perms(
-        &["program:cargo", "tool:git.*"],
-        &["program:cargo", "tool:git.*"],
-    );
-    assert_eq!(p.decide(&act("program:cargo")), Decision::Blocked);
-    assert_eq!(p.decide(&act("tool:git.push")), Decision::Blocked);
-}
-
-#[test]
-fn globs_are_judged_by_literal_characters() {
-    let p = perms(&["tool:git.*"], &["tool:*"]);
-    assert_eq!(p.decide(&act("tool:git.push")), Decision::Granted);
-    assert_eq!(p.decide(&act("tool:svn.push")), Decision::Blocked);
-    let p = perms(&["tool:*"], &["tool:git.p*"]);
-    assert_eq!(p.decide(&act("tool:git.push")), Decision::Blocked);
-    assert_eq!(p.decide(&act("tool:git.pull")), Decision::Blocked);
-    assert_eq!(p.decide(&act("tool:git.status")), Decision::Granted);
-}
-
-#[test]
-fn the_deepest_folder_wins() {
-    let p = perms(
-        &[
-            "files.write:${workspace}/**",
-            "files.write:${workspace}/.papote/runner",
-        ],
-        &[
-            "files.write:${workspace}/.papote/**",
-            "files.write:${workspace}/.papote/runner/secret",
-        ],
-    );
-    assert_eq!(
-        p.decide(&act("files.write:${workspace}/src/a")),
-        Decision::Granted
-    );
-    assert_eq!(
-        p.decide(&act("files.write:${workspace}/.papote/x")),
-        Decision::Blocked
-    );
-    assert_eq!(
-        p.decide(&act("files.write:${workspace}/.papote/runner/logs")),
-        Decision::Granted
-    );
-    assert_eq!(
-        p.decide(&act("files.write:${workspace}/.papote/runner/secret/k")),
-        Decision::Blocked
-    );
-}
-
-#[test]
-fn permissions_round_trip_as_two_lists_of_strings() {
-    let p = perms(&["program:git", "network:*"], &["tool:git.push"]);
-    let json = serde_json::to_value(&p).unwrap();
-    assert_eq!(
-        json,
-        serde_json::json!({"granted": ["program:git", "network:*"], "blocked": ["tool:git.push"]})
-    );
-    let back: Permissions = serde_json::from_value(json).unwrap();
-    assert_eq!(back, p);
-    let empty: Permissions = serde_json::from_str("{}").unwrap();
-    assert_eq!(empty, Permissions::default());
-    assert!(serde_json::from_str::<Permissions>(r#"{"granted":["bogus"]}"#).is_err());
 }
 
 // ---- items in serde ----

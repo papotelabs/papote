@@ -1,0 +1,58 @@
+{
+  "width": 420,
+  "root": { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+    { "tag": "ui-row", "props": { "gap": 2, "padInline": 3, "padBlock": 2, "justify": "between", "align": "start" }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2, "align": "start" }, "children": [
+        { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+        { "tag": "ui-stack", "props": { "gap": 1 }, "children": [
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Add a fourth way to end a conversation"] },
+            { "tag": "ui-badge", "props": { "tone": "neutral" }, "children": ["Ended"] }
+          ] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Claude Opus · high"] }
+        ] }
+      ] },
+      { "tag": "ui-icon-button", "props": { "icon": "ellipsis", "label": "More", "size": "small" } }
+    ] },
+    { "tag": "ui-divider" },
+    { "tag": "ui-stack", "props": { "gap": 3, "pad": 3 }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2, "align": "start" }, "children": [
+        { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+        { "tag": "ui-text", "props": { "emphasis": "low" }, "children": ["Done: git.finish now offers a fourth ending that commits, pushes and opens a GitHub pull request. Everything is committed and the tests pass. Here is how this branch can end."] }
+      ] },
+      { "tag": "ui-panel", "props": { "label": "Pull request opened", "tone": "success" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 1, "pad": 3 }, "children": [
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-badge", "props": { "tone": "success", "icon": "git-pull-request" }, "children": ["Opened"] },
+            { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Pull request #123 opened"] }
+          ] },
+          { "tag": "ui-link", "children": ["https://github.com/papotelabs/papote/pull/123"] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": [
+            { "tag": "ui-code", "children": ["papote/add-a-fourth-way-to-end-a-conversation-t"] },
+            " → ",
+            { "tag": "ui-code", "children": ["main"] },
+            " · pushed to origin · worktree removed"
+          ] }
+        ] }
+      ] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Variant: a pull request from this branch was open already. The push still happened, nothing new is opened, and the conversation ended all the same."] },
+      { "tag": "ui-panel", "props": { "label": "Pull request already open", "tone": "warning" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 1, "pad": 3 }, "children": [
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-badge", "props": { "tone": "warning", "icon": "git-pull-request" }, "children": ["Already open"] },
+            { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["A pull request was open already: #98"] }
+          ] },
+          { "tag": "ui-link", "children": ["https://github.com/papotelabs/papote/pull/98"] },
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The new commits were pushed to it. Title and description are unchanged."] }
+        ] }
+      ] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Unlike the other endings, whose card is left unchanged (“11 Finish card, settled”), this one replaces its choices by the result, so the link stays one click away. If the pull request could not be opened, the dialog shows the error (“13 Pull request failed after push”) and no card changes."] }
+    ] },
+    { "tag": "ui-stack", "props": { "gap": 2, "padInline": 3, "padBlock": 2 }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2, "justify": "between" }, "children": [
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["This conversation has ended."] },
+        { "tag": "ui-button", "props": { "size": "small" }, "children": ["Reopen"] }
+      ] }
+    ] }
+  ] }
+}

@@ -1,0 +1,37 @@
+# The Email plugin's backend: a WebAssembly component of the `papote:plugin@0.1.0` world
+# (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
+# (scripts/build-backend.mjs) into dist/backend/email.wasm, which plugin.json names. Its own
+# workspace, not part of Papote's; built on papote-plugin-sdk. `cargo test` runs its logic natively.
+[package]
+name = "papote-plugin-email"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry, the bindings (`accounts`, `secrets`); `http`: the Gmail and
+# Graph requests, sent with the person's connected account (the runner adds the token).
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["http"] }
+serde_json = "1.0"
+# IMAP over implicit TLS, inside the component (src/tls.rs): rustls with a pure-Rust crypto
+# provider (ring and aws-lc need a C compiler for wasm32) and Mozilla's root certificates compiled
+# in. The provider is pinned: its 0.1 pre-release is the first on rsa 0.10 (RUSTSEC-2023-0071
+# fixed), crypto-bigint 0.7 and curve25519-dalek 5, and without rustls-webpki 0.102; 0.0.2-alpha
+# had all four advisories. Check `cargo audit --file Cargo.lock` before moving it.
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"] }
+rustls-rustcrypto = "=0.1.0-pre.0"
+webpki-roots = "1.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

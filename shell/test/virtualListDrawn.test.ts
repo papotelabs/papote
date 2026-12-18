@@ -92,6 +92,15 @@ describe("a selection waiting for a row", () => {
   });
 });
 
+describe("its rows", () => {
+  it("are placed in the list's content box, so a padding of the list (SCROLL_AT_EDGE) insets them", () => {
+    const { host, list } = mount();
+    const sizer = host.querySelector<HTMLElement>('[data-index="0"]')?.parentElement;
+    expect(sizer?.parentElement).toBe(list);
+    expect(sizer?.classList.contains("relative")).toBe(true);
+  });
+});
+
 describe("the caller's callbacks", () => {
   it("are not followed: a signal onRange reads does not ask for the range again", () => {
     const [mood, setMood] = createSignal(0);

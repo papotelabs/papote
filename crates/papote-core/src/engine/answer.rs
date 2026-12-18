@@ -230,14 +230,17 @@ impl Engine {
             return Ok((CardStatus::Expired, None));
         }
         let settings = self.settings_of(conv).await?;
-        // A cap set to 0 (no cap) since the pause lifts the turn's allowance: 0 is no cap too.
+        // One more cap's worth on top of what has been spent: by the pool the turn leads or
+        // draws on ([`Engine::pool_spend_of`]), else by the turn alone. A cap set to 0 (no cap)
+        // since the pause lifts the turn's allowance: 0 is no cap too.
+        let spent = self.pool_spend_of(turn).await?;
         match data.cap {
             Some(TurnCap::Cost) => {
                 let cap = usd_to_micros(settings.max_cost_per_turn);
                 turn.cost_allowance_micros = if cap == 0 {
                     0
                 } else {
-                    turn.cost_micros.saturating_add(cap)
+                    spent.cost_micros.saturating_add(cap)
                 };
             }
             _ => {
@@ -245,7 +248,7 @@ impl Engine {
                 turn.step_allowance = if cap == 0 {
                     0
                 } else {
-                    turn.steps.saturating_add(cap)
+                    spent.steps.saturating_add(cap)
                 };
             }
         }

@@ -34,15 +34,18 @@ pub const KEYS: [&str; 1] = ["action"];
 /// The kind of its card, which the manifest's `conversation.card` draws.
 pub const CARD: &str = "finish";
 /// The card's actions, in the menu's titles, in their default order: the red discard last.
-const CHOICES: [(&str, &str, &str, bool); 3] = [
+const CHOICES: [(&str, &str, &str, bool); 4] = [
     ("merge", "End and merge into the current branch", "git-merge", false),
     ("push", "End and push to a branch", "upload", false),
+    (PULL_REQUEST, "End, push and open a pull request", "git-pull-request", false),
     ("discard", "End and discard", "trash-2", true),
 ];
+/// The action the card lists only when a remote is on github.com over https.
+const PULL_REQUEST: &str = "pull-request";
 /// The discard's title and icon when it loses nothing (the manifest's `safeTitle`, `safeIcon`).
 const SAFE_DISCARD: (&str, &str) = ("End and clean up", "brush");
 /// What the agent reads.
-const ASKED: &str = "The person chooses on the card how this conversation's worktree ends (merge, push or discard); each \
+const ASKED: &str = "The person chooses on the card how this conversation's worktree ends (merge, push, open a pull request or discard); each \
                      choice opens a form under the card that says what it does, and the conversation ends once they confirm it. Stop \
                      here: do not change the worktree any more, and do not call git.finish again unless the person asks.";
 
@@ -52,14 +55,15 @@ pub fn schema() -> Value {
         "name": NAME,
         "description": "Offers the person to end this conversation's Git worktree: call it when the work is done, committed or \
                         ready to be (the dialog commits what is left). Leaves a card with End and merge into the current branch, \
-                        End and push to a branch, and End and discard, and returns at once with { outcome: \"asked\", details }: \
+                        End and push to a branch, End, push and open a pull request (only when a remote is on github.com over \
+                        https), and End and discard, and returns at once with { outcome: \"asked\", details }: \
                         the person chooses on the card and the conversation ends once they confirm; stop working then. Refused \
                         in a conversation that has no worktree of its own. Use it instead of closing the conversation when it \
                         has a worktree.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": { "type": "string", "enum": ["push", "merge", "discard"], "description": "The choice to show first; it decides nothing." },
+                "action": { "type": "string", "enum": ["merge", "push", "pull-request", "discard"], "description": "The choice to show first; it decides nothing." },
             },
             "additionalProperties": false,
         },
@@ -72,7 +76,7 @@ pub fn call(host: &mut dyn Host, workspace: &str, limits: &Limits, arguments: &V
     let first = match arguments.get("action") {
         None | Some(Value::Null) => None,
         Some(Value::String(id)) if Action::parse(id).is_some() => Some(id.clone()),
-        Some(_) => return Err("action must be push, merge or discard".to_owned()),
+        Some(_) => return Err("action must be merge, push, pull-request or discard".to_owned()),
     };
     let mut git = Git::new(host, WORKSPACE, vec![workspace.to_owned()], limits.timeout_read_ms);
     let (path, conversation) = own_worktree(&git, workspace, meta)?;
@@ -80,8 +84,11 @@ pub fn call(host: &mut dyn Host, workspace: &str, limits: &Limits, arguments: &V
     // A discard that loses nothing reads as the manifest's safe title, as the menus show it.
     // A failed query is unknown, not safe: the discard keeps its danger title.
     let safe = crate::finish_end::discard_loses(&mut git, &facts).is_ok_and(|loses| !loses);
+    // The pull request only with a remote on GitHub; a failed query leaves it out.
+    let github = crate::finish_pr::github_remotes(&mut git).is_ok_and(|remotes| !remotes.is_empty());
     let mut actions: Vec<Value> = CHOICES
         .iter()
+        .filter(|&&(id, ..)| id != PULL_REQUEST || github)
         .map(|&(id, title, icon, danger)| match id {
             "discard" if safe => json!({ "id": id, "title": SAFE_DISCARD.0, "icon": SAFE_DISCARD.1, "danger": false }),
             _ => json!({ "id": id, "title": title, "icon": icon, "danger": danger }),

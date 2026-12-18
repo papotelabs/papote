@@ -93,6 +93,44 @@ fn filters_by_tag_and_title_then_pages() {
     assert_eq!(past["total"], 4);
 }
 
+fn started_by(mut c: Conversation, parent: u8, started: bool) -> Conversation {
+    c.prepared_by = Some(crate::conversation::PreparedBy {
+        conversation: id(parent),
+        agent: "assistant".into(),
+        shared_folder: false,
+        started,
+    });
+    c
+}
+
+#[test]
+fn startedbythis_keeps_the_descendants_and_each_row_names_its_parent() {
+    let all = || {
+        vec![
+            conv(1, "Me", &[], 50),
+            started_by(conv(2, "Child", &[], 40), 1, true),
+            started_by(conv(3, "Grandchild", &[], 30), 2, true),
+            // Only prepared (mode `new`): not controlled, so not listed as started.
+            started_by(conv(4, "Prepared", &[], 20), 1, false),
+            // Started by another conversation.
+            started_by(conv(5, "Other", &[], 10), 9, true),
+        ]
+    };
+    let v = list(all(), json!({ "startedByThis": true }));
+    assert_eq!(ids(&v), [id(2), id(3)].map(|i| i.to_string()));
+    assert_eq!(v["conversations"][0]["startedBy"], id(1).to_string());
+    assert_eq!(v["conversations"][1]["startedBy"], id(2).to_string());
+    let v = list(all(), Value::Null);
+    assert_eq!(v["total"], 5);
+    let prepared = v["conversations"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|r| r["id"] == id(4).to_string()));
+    assert_eq!(
+        prepared.map(|r| r["preparedBy"].clone()),
+        Some(json!(id(1).to_string()))
+    );
+}
+
 #[test]
 fn bad_params_are_refused() {
     for bad in [
