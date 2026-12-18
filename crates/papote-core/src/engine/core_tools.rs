@@ -16,6 +16,7 @@ use crate::agents_tool::{self, LIST_AGENTS};
 use crate::call_agent::CALL_AGENT;
 use crate::card::CardBody;
 use crate::confirm::{self, CONFIRM, parse_confirm};
+use crate::conversation_level_tool::SET_CONVERSATION_LEVEL;
 use crate::create_workspace::CREATE_WORKSPACE;
 use crate::delete_workspace::DELETE_WORKSPACE;
 use crate::find_place::FIND_PLACE;
@@ -152,6 +153,9 @@ impl Engine {
             GET_GLOBAL_SETTINGS => self.get_global_settings_tool(input).await,
             // Held on the gate's card when the turn's level asks; else applied at once.
             SET_GLOBAL_SETTINGS => self.set_global_settings_tool(run, id, input).await,
+            // The conversation's own level, in a workspace or outside any: held on the gate's
+            // card unless the turn's level lets it through.
+            SET_CONVERSATION_LEVEL => self.set_conversation_level_tool(run, id, input).await,
             CREATE_WORKSPACE => self.create_workspace_tool(run, input).await,
             DELETE_WORKSPACE => self.delete_workspace_tool(run, id, input).await,
             // Takes effect when the turn completes ([`close_requested`]); refused above to a
@@ -258,7 +262,7 @@ impl Engine {
             return failed(e);
         }
         match self.workspace(ws).await {
-            Ok(w) => done(serde_json::to_string_pretty(&w.settings).unwrap_or_default()),
+            Ok(w) => done(settings_tool::get_text(&w.settings)),
             Err(e) => failed(e.to_string()),
         }
     }

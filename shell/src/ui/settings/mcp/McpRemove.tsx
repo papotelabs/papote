@@ -4,6 +4,7 @@
 
 import type { McpLinkView } from "@bindings/McpLinkView";
 import { Show, createSignal } from "solid-js";
+import { InvestigateError } from "../../InvestigateButton";
 import { listText } from "../../../state/catalog";
 import { messageOf, workspaces } from "../../../state/client";
 import { removeLink } from "../../../state/mcpLinks";
@@ -54,7 +55,7 @@ export function McpRemove(props: { open: boolean; link: McpLinkView; onClose: ()
       </ul>
       <p class="m-0 text-xs text-muted">{mcx("remove.past")}</p>
       <Show when={error()}>
-        {(m) => <p class="m-0 text-xs text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p>}
+        {(m) => <><p class="m-0 text-xs text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p><InvestigateError surface="settings" area="MCP servers: remove a link" message={m()} details={{ Link: props.link.id }} /></>}
       </Show>
       <div class="flex justify-end gap-2">
         <Button emphasis="low" disabled={busy()} data-action="mcp-remove-cancel" onPress={close}>{mcx("remove.cancel")}</Button>

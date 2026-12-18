@@ -13,6 +13,10 @@ import { CommandStep } from "./CommandStep";
 import { MessageMarkdown } from "./MessageMarkdown";
 import { RunningStep, type TurnView } from "./TurnLines";
 import * as L from "./look";
+import { InvestigateButton } from "../InvestigateButton";
+import { Explain } from "../ExplainBlock";
+import { buildToolCallText, toolCallKey } from "../../state/explain";
+import { toolCallContext } from "../../state/investigate";
 
 /** A command result with what ran, or null for any other result (or none yet). */
 function commandRun(result: ToolResult | undefined): { result: ToolResult; command: CommandMeta } | null {
@@ -37,10 +41,20 @@ export function BlockView(props: { block: Block; last: boolean; conversation: st
             return l.kind === "tool" && l.call === b().id;
           };
           return (
-            <Switch fallback={<FinishedStep tool={b().name} result={props.resultOf(b().id)} />}>
+            <Switch fallback={<FinishedStep callId={b().id} tool={b().name} input={b().input} result={props.resultOf(b().id)} conversation={props.conversation} />}>
               <Match when={running()}><RunningStep tool={b().name} name={toolName(b().name)} since={b().startedAt ?? null} /></Match>
               <Match when={ran()}>
-                {(r) => <CommandStep conversation={props.conversation} name={toolName(b().name)} result={r().result} command={r().command} />}
+                {(r) => (
+                  <>
+                    <CommandStep conversation={props.conversation} name={toolName(b().name)} tool={b().name} input={b().input} result={r().result} command={r().command} />
+                    <Explain
+                      conversation={props.conversation}
+                      id={toolCallKey(b().id)}
+                      area="Explain: command"
+                      text={() => buildToolCallText(b().name, b().input, r().result)}
+                    />
+                  </>
+                )}
               </Match>
             </Switch>
           );
@@ -68,19 +82,29 @@ export const STEP_GLYPH = { done: "✓", failed: "✕", waiting: "·" } as const
 export const STEP_WORDS = { done: "tool.done", failed: "tool.failed", waiting: "tool.waiting" } as const;
 
 /** A tool call that is not running: ✓ once answered, ✕ when its result is a failure, a dot when never answered. */
-function FinishedStep(props: { tool: string; result: ToolResult | undefined }) {
+function FinishedStep(props: { callId: string; tool: string; input: unknown; result: ToolResult | undefined; conversation: string }) {
   const state = () => stepState(props.result);
   // A call refused because the secret store was locked gets the locked line, with Unlock….
   const locked = () => props.result?.isError === true && props.result.failure === "secretStoreLocked";
+  const failed = () => (props.result?.isError === true ? props.result : null);
   return (
     <>
       <div class={L.STEP} data-tool={props.tool} data-step={state()}>
         <span class={L.STEP_MARK[state()]} aria-hidden="true">{STEP_GLYPH[state()]}</span>
         <span class="sr-only">{tt(STEP_WORDS[state()])}</span> {toolName(props.tool)}
+        <Show when={failed()}>
+          {(r) => <InvestigateButton context={() => toolCallContext("tool-call", props.conversation, props.tool, props.input, r())} />}
+        </Show>
       </div>
       <Show when={locked()}>
         <LockedLine tool={props.tool} />
       </Show>
+      <Explain
+        conversation={props.conversation}
+        id={toolCallKey(props.callId)}
+        area="Explain: tool call"
+        text={() => buildToolCallText(props.tool, props.input, props.result)}
+      />
     </>
   );
 }

@@ -8,6 +8,9 @@
 //!     "bytes": 48211, "dropped": 0, "log": "kept", "logSize": 52110, "endedOnRestart": false } ] }
 //! ```
 //!
+//! A run the core stopped itself keeps its `stoppedBy` (`worktree-end`: its folder's
+//! conversation ended); a worktree run keeps `worktree` and `runName` ([`crate::worktree`]).
+//!
 //! A run is added when the pump first sees it, with no `endedAt`; it is ended when its log is
 //! stored to its end. One with no end that the core no longer holds, found when the plugin
 //! starts, **ended when Papote restarted** (`endedOnRestart`, `state` `stopped`, `endedAt` its
@@ -62,7 +65,9 @@ pub fn log_kept(r: &Value) -> bool {
     r["log"] != "removed"
 }
 
-/// A new record for a run record of the core.
+/// A new record for a run record of the core. A worktree run's record keeps its label
+/// ([`crate::worktree`]: `script` its script's name, `worktree` and `runName`), so its row stays
+/// its script's whatever becomes of the folder.
 pub fn record_of(run: &Value) -> Value {
     let mut r = json!({
         "id": run["id"], "script": run["script"], "owner": run["owner"], "startedAt": run["startedAt"],
@@ -72,18 +77,44 @@ pub fn record_of(run: &Value) -> Value {
     if r["owner"].is_null() {
         r["owner"] = json!({ "kind": "person" });
     }
+    for key in LABELS {
+        if let Some(v) = run.get(key).filter(|v| v.is_string()) {
+            r[key] = v.clone();
+        }
+    }
     r
 }
 
+/// What a record keeps of a run record of the core when it has them: a worktree run's label, and
+/// `stoppedBy`, set when Papote stopped the run itself (`worktree-end`).
+const LABELS: [&str; 3] = ["worktree", "runName", "stoppedBy"];
+
+/// `record`'s end, from the core's ended run record `run`: `state`, `endedAt`, `exitCode` and
+/// `stoppedBy` when it has one.
+pub fn end_with(record: &mut Value, run: &Value) {
+    for key in ["state", "endedAt", "exitCode"] {
+        record[key] = run[key].clone();
+    }
+    if let Some(by) = run.get("stoppedBy").filter(|v| v.is_string()) {
+        record["stoppedBy"] = by.clone();
+    }
+}
+
 /// The history as the tab shows a run: a run record of the core's shape, plus `log`, `logSize`
-/// and `endedOnRestart`.
+/// and `endedOnRestart`, and a worktree run's `worktree` and `runName`, and `stoppedBy`.
 pub fn as_run(r: &Value) -> Value {
-    json!({
+    let mut run = json!({
         "id": r["id"], "script": r["script"], "owner": r["owner"], "state": r["state"], "pid": null,
         "startedAt": r["startedAt"], "endedAt": r["endedAt"], "exitCode": r["exitCode"],
         "logBytes": r["bytes"], "dropped": r["dropped"], "log": r["log"], "logSize": r["logSize"],
         "endedOnRestart": r["endedOnRestart"] == true,
-    })
+    });
+    for key in LABELS {
+        if let Some(v) = r.get(key).filter(|v| v.is_string()) {
+            run[key] = v.clone();
+        }
+    }
+    run
 }
 
 /// What [`rotate`] did: the runs dropped from the history, and those whose log file went.

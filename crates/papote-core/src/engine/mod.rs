@@ -26,6 +26,7 @@ mod command_run;
 mod command_words;
 mod compact;
 mod compact_title;
+mod conversation_level_tool;
 mod conversation_tools;
 mod core_tools;
 mod create_workspace;
@@ -33,12 +34,15 @@ mod delete_workspace;
 mod drive;
 mod end;
 mod error;
+mod explain;
 mod export;
 mod feedback;
+mod file_attachments;
 mod find_place;
 mod gate;
 mod global_settings_tool;
 mod grant_hold;
+mod grant_hold_account;
 mod hold;
 mod home;
 mod images;
@@ -65,6 +69,7 @@ mod outside_events;
 mod outside_prompt;
 mod outside_queue;
 mod pause;
+mod permission_accounts;
 mod permission_tools;
 mod plugin_asks;
 mod plugin_call;
@@ -116,6 +121,7 @@ mod tests;
 
 pub use compact::Summariser;
 pub use error::EngineError;
+pub use file_attachments::FileUpload;
 pub use learn::LearnEstimate;
 pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES};
 pub use links::{LINK_FIRST_USE_NOTE, LINK_GATE_NOTE, LinkRefreshHook};
@@ -128,18 +134,13 @@ use crate::attachment::ImageLimits;
 use crate::card::{CORE_OWNER, Card, CardBody, CardStatus};
 use crate::conversation::{Conversation, Turn, Workspace};
 use crate::ids::{CardId, ConversationId, IdGen, RunId, ToolCallId, WorkspaceSlug};
-use crate::not_found::NotFoundReason;
-use crate::path;
-use crate::plugin::PluginHost;
-use crate::plugin::gateway::PluginGateway;
-use crate::plugin::refused_desk::RefusalDesk;
 use crate::plugin::secrets::{NoSecretStore, SecretSource};
-use crate::providers::ProviderSet;
+use crate::plugin::{PluginHost, gateway::PluginGateway, refused_desk::RefusalDesk};
 use crate::store::{ChangeSet, Store};
 use crate::time::{Clock, Timestamp};
 use crate::view::{EventSink, PatchOp, Topic};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use crate::{not_found::NotFoundReason, path, providers::ProviderSet};
+use std::{collections::HashMap, sync::Arc, sync::Mutex};
 
 /// Papote's rules for every agent: layer 1 of the instructions
 /// ([`crate::instructions::Layers`]), the text of the shipped file `rules.md`
@@ -240,6 +241,11 @@ pub struct Engine {
     undo_window_ms: i64,
     /// What an attached image is held to ([`Engine::with_image_limits`]).
     image_limits: ImageLimits,
+    /// Where attached files wait until placed ([`Engine::with_file_staging`]); none by default,
+    /// so every file is refused.
+    file_staging: Arc<dyn crate::attachment::file::FileStaging>,
+    /// The names being given to files whose record is not saved yet ([`file_attachments`]).
+    file_names: file_attachments::NamesInFlight,
     /// The answers still streaming, as published so far ([`Engine::with_streaming`]).
     streaming: streaming::Streaming,
     /// Raised once by [`Engine::begin_shutdown`]: no conversation is held after it, so no
@@ -295,6 +301,7 @@ pub struct Engine {
     turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
     /// Which conversations started another ([`start`]). In memory.
     started: start::StartedCache,
+    accounts: Option<Arc<dyn crate::accounts::AccountStore>>, // [`Engine::with_accounts`]
 }
 
 impl Engine {
@@ -333,6 +340,8 @@ impl Engine {
             folders: Arc::new(crate::create_workspace::NoWorkspaceFolders),
             undo_window_ms: lifecycle::DEFAULT_UNDO_WINDOW_MS,
             image_limits: ImageLimits::default(),
+            file_staging: Arc::new(crate::attachment::file::NoFileStaging),
+            file_names: Default::default(),
             streaming: Default::default(),
             closing: signal::Flag::default(),
             on_release: None,
@@ -354,6 +363,7 @@ impl Engine {
             shown_plans: Default::default(),
             turn_starter: None,
             started: Default::default(),
+            accounts: None,
         }
     }
 

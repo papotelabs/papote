@@ -35,6 +35,7 @@ pub mod jsregex;
 pub mod kind;
 pub mod limits;
 pub mod links;
+pub mod owners;
 pub mod pattern;
 pub mod plugin;
 pub mod proposals;

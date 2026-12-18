@@ -7,6 +7,7 @@
 import type { LocalAddress } from "@bindings/LocalAddress";
 import type { McpLinkView } from "@bindings/McpLinkView";
 import { Show, createSignal, untrack } from "solid-js";
+import { InvestigateError } from "../../InvestigateButton";
 import { createStore } from "solid-js/store";
 import { messageOf } from "../../../state/client";
 import { draftOf, editNeedsSecret, fieldOfInvalid, fieldsOf, mcpRefusalOf, takesSecret, type DraftField, type DraftFields } from "../../../state/mcpLinkRules";
@@ -84,7 +85,7 @@ export function McpEdit(props: { link: McpLinkView; workspaceName: string; onDon
         disabled={busy()}
       />
       <Show when={errors.form}>
-        {(m) => <p class="m-0 text-sm text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p>}
+        {(m) => <><p class="m-0 text-sm text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p><InvestigateError surface="settings" area="MCP servers: edit a link" message={m()} details={{ Link: props.link.id }} /></>}
       </Show>
       <div class={FOOT}>
         <Button emphasis="low" disabled={busy()} data-action="mcp-edit-cancel" onPress={() => { props.onDone(); }}>{mcx("add.cancel")}</Button>

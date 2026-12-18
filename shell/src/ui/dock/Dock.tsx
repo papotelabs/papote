@@ -17,6 +17,8 @@ import { MAX_INDENT, ancestorsOf, foldedConversations, nestConversations, pruneC
 import type { ReorderTarget } from "../lib/listOrder";
 import { cvt, titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
+import { rowMeta } from "../../state/conversationRowMeta";
+import { levelNameIn, loadLevelNames } from "../../state/levels";
 import { setPhoneConvo, setStartingNew, startingNew } from "../../state/layout";
 import { conversationHref, conversationParam, conversationsHref, followLink, navigate } from "../../state/router";
 import { AgentAvatar, WorkspaceAvatar } from "../brand/Avatar";
@@ -201,6 +203,9 @@ export function ConversationList(props: {
   };
   let section: HTMLElement | undefined;
   const focusList = () => { section?.querySelector<HTMLElement>('#cv-rows [role="option"][tabindex="0"]')?.focus(); };
+  // The rows name each conversation's approval level: the person's own levels need their names.
+  // Each in its own workspace: a list on Home mixes them.
+  createEffect(() => { for (const ws of new Set(all().map((c) => c.workspace))) void loadLevelNames(ws); });
   const menu = createRowMenu({ conversations: all, frame: () => props.frame, full: () => props.full === true, selected, setSelected });
   return (
     <section ref={section} class={L.CV} id={props.full ? "conversations-full" : "cv-list"} aria-label="Conversations list">
@@ -323,6 +328,10 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
     return `${by.started === true ? "Started" : "Prepared"} by ${who}`;
   };
   const nested = () => (props.place?.parent === undefined || props.parent === undefined ? undefined : `nested under ${titleOrUntitled(props.parent.title)}`);
+  const meta = () => {
+    const workspace = c().workspace;
+    return rowMeta(c(), choices.options, (id) => levelNameIn(workspace, id));
+  };
   return (
     <span
       class={L.CROW}
@@ -351,7 +360,7 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
           <span class={c().state === "ended" ? L.CROW_TITLE_ENDED : L.CROW_TITLE}>{titleOrUntitled(c().title)}</span>
           <span class={L.CROW_WHEN}>{formatWhen(c().updatedAt)}</span>
         </span>
-        <span class={L.CROW_META}>{agentLabel(c().agent, choices.options?.agents)}<span> · {c().model}</span><TagList conversation={c()} /></span>
+        <span class={L.CROW_META} title={meta()} data-part="row-meta">{meta()}<TagList conversation={c()} /></span>
       </span>
       <span class={L.CROW_SIDE}>
         <StateChip state={c().state} compacting={compacting(c().id)} />

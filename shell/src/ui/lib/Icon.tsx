@@ -43,6 +43,7 @@ const ICONS: Record<string, () => JSX.Element> = {
     </>
   ),
   check: () => <path d="M20 6 9 17l-5-5" />,
+  brush: () => <path d="m11 10 3 3M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21zM9.969 17.6 21.37 6.238a1 1 0 0 0-1.607-1.577L8.4 14.03" />,
   // Prepared conversations: two-tone, its orange from the theme (wandIcon.tsx).
   wand: WandGlyph,
   // The composer's Attach.
@@ -189,6 +190,17 @@ const ICONS: Record<string, () => JSX.Element> = {
   "arrow-right": () => (
     <>
       <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
+    </>
+  ),
+  "arrow-right-left": () => (
+    <>
+      <path d="m16 3 4 4-4 4" /><path d="M20 7H4" /><path d="m8 21-4-4 4-4" /><path d="M4 17h16" />
+    </>
+  ),
+  "grip-vertical": () => (
+    <>
+      <circle cx="9" cy="12" r="1" /><circle cx="9" cy="5" r="1" /><circle cx="9" cy="19" r="1" />
+      <circle cx="15" cy="12" r="1" /><circle cx="15" cy="5" r="1" /><circle cx="15" cy="19" r="1" />
     </>
   ),
   "arrow-right-to-line": () => (

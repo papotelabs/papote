@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, fileTier, shownPame, tierModel, valueTier, type AgentRows, type FileTier } from "../src/state/agentChipValue";
 import type { Pame } from "../src/state/pame";
 
-const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true });
+const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true, defaultEffort: null });
 const OPTIONS: ChoiceOptions = {
   agents: [{ name: "assistant", label: "Assistant" }],
   providers: [

@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-wiki",
   "private": true,
-  "version": "0.3.13",
+  "version": "0.3.14",
   "description": "Papote's Wiki plugin: the workspace's wiki (an index and Markdown pages in .papote/wiki), its tab, Pages pane, wiki: links, Ctrl K provider and the agent's four tools; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

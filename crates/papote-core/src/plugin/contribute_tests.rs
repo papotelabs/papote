@@ -4,7 +4,7 @@ use super::contribute::{ContextFact, Contributions, parse};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-fn files_like() -> Value {
+pub(super) fn files_like() -> Value {
     json!({
         "shell.tab": [{ "id": "files", "title": "Files", "view": "views/tab.js" }],
         "shell.pane": [
@@ -44,15 +44,15 @@ fn files_like() -> Value {
 }
 
 /// An edit of the contributions that must be refused.
-type Edit = Box<dyn FnOnce(&mut Value)>;
+pub(super) type Edit = Box<dyn FnOnce(&mut Value)>;
 
-fn read(v: Value) -> Result<(Contributions, Vec<String>), String> {
+pub(super) fn read(v: Value) -> Result<(Contributions, Vec<String>), String> {
     let map: BTreeMap<String, Vec<Value>> = serde_json::from_value(v).unwrap();
     let mut warnings = Vec::new();
     parse(map, &mut warnings).map(|c| (c, warnings))
 }
 
-fn refused(edit: impl FnOnce(&mut Value)) -> String {
+pub(super) fn refused(edit: impl FnOnce(&mut Value)) -> String {
     let mut v = files_like();
     edit(&mut v);
     match read(v) {
@@ -325,7 +325,15 @@ fn working_folder_end_actions_are_read_strictly() {
         assert!(e.contains("action id"), "{bad:?}: {e}");
     }
     assert!(with(json!([a("a"), a("a")])).contains("twice"));
-    for title in ["", "  ", "two\nlines", &"x".repeat(41)] {
+    let padded = format!("{}x", " ".repeat(100));
+    for title in [
+        "",
+        "  ",
+        "two\nlines",
+        "\nClean\r\n",
+        &padded,
+        &"x".repeat(41),
+    ] {
         let e = with(json!([{ "id": "a", "title": title }]));
         assert!(e.contains("one line"), "{title:?}: {e}");
     }
@@ -333,145 +341,33 @@ fn working_folder_end_actions_are_read_strictly() {
     assert!(icon.contains("end:"), "{icon}");
     let unknown = with(json!([{ "id": "a", "title": "End", "colour": "red" }]));
     assert!(unknown.contains("colour"), "{unknown}");
+    for title in ["", "two\nlines", "\nClean\r\n", &padded, &"x".repeat(41)] {
+        let e = with(json!([{ "id": "a", "title": "End", "safeTitle": title }]));
+        assert!(
+            e.contains("safeTitle") && e.contains("one line"),
+            "{title:?}: {e}"
+        );
+    }
+    let lone = with(json!([{ "id": "a", "title": "End", "safeIcon": "brush" }]));
+    assert!(lone.contains("no safeTitle"), "{lone}");
+    let safe_icon = with(json!([
+        { "id": "a", "title": "End", "safeTitle": "Clean", "safeIcon": "Not An Icon!" }
+    ]));
+    assert!(safe_icon.contains("end:"), "{safe_icon}");
+    // A safe title and icon are read and served back as given.
+    let mut v = files_like();
+    let safe = json!({ "id": "discard", "title": "End and discard", "danger": true,
+        "safeTitle": "End and clean up", "safeIcon": "brush" });
+    v["conversation.workingFolder"] = json!([{ "handler": "wt", "end": [safe.clone()] }]);
+    let (c, _) = read(v).unwrap();
+    let end = &c.working_folder[0].end[0];
+    assert_eq!(end.safe_title.as_deref(), Some("End and clean up"));
+    assert_eq!(end.safe_icon.as_deref(), Some("brush"));
+    assert_eq!(serde_json::to_value(end).unwrap(), safe);
     // The longest id and title pass.
     let mut v = files_like();
     let id = format!("a{}", "-".repeat(31));
     v["conversation.workingFolder"] =
         json!([{ "handler": "wt", "end": [{ "id": id, "title": "x".repeat(40) }] }]);
     assert!(read(v).is_ok());
-}
-
-fn clock() -> Value {
-    json!({ "id": "clock", "title": "Clock", "icon": "clock", "view": "widgets/clock.js",
-        "props": { "zone": "string", "size": "integer", "ratio": "number", "on": "boolean",
-                   "style": "object", "marks": "array" },
-        "when": { "workspaceHas": [".git/"] } })
-}
-
-fn widgets(list: Value) -> Result<Contributions, String> {
-    read(json!({ "shell.widget": list })).map(|(c, _)| c)
-}
-
-#[test]
-fn widgets_are_typed_and_their_views_declared() {
-    let c = widgets(json!([clock(), { "id": "bare", "view": "widgets/bare.js", "props": {} }]))
-        .unwrap();
-    assert_eq!(c.widgets.len(), 2);
-    assert_eq!(c.widgets[0].props.len(), 6);
-    assert!(c.widgets[1].props.is_empty());
-    let views = c.views();
-    assert!(views.contains("widgets/clock.js") && views.contains("widgets/bare.js"));
-    assert_eq!(c.whens().count(), 1);
-    assert!(
-        c.named()
-            .iter()
-            .any(|(slot, ids)| *slot == "shell.widget" && ids == &["clock", "bare"])
-    );
-    let wire = serde_json::to_value(&c.widgets[0]).unwrap();
-    assert_eq!(wire["props"]["size"], json!("integer"));
-}
-
-#[test]
-fn bad_widgets_are_refused() {
-    let many: Value = (0..33)
-        .map(|i| (format!("p{i}"), json!("string")))
-        .collect::<serde_json::Map<_, _>>()
-        .into();
-    let long = format!("a{}", "b".repeat(64));
-    let with = |k: &str, v: Value| {
-        let mut w = clock();
-        w[k] = v;
-        w
-    };
-    let cases = [
-        (json!({ "id": "w", "props": {} }), "view"),
-        (json!({ "id": "w", "view": "w.js" }), "props"),
-        (with("view", json!("../w.js")), ".."),
-        (with("view", json!("w.ts")), ".js"),
-        (with("id", json!("a.b")), "id"),
-        (with("title", json!(" ")), "title"),
-        (with("colour", json!("teal")), "colour"),
-        (with("props", json!({ "x": "text" })), "text"),
-        (with("props", json!({ "1x": "string" })), "not a prop name"),
-        (with("props", json!({ "a-b": "string" })), "not a prop name"),
-        (with("props", json!({ long: "string" })), "not a prop name"),
-        (with("props", many), "at most 32"),
-        (with("when", json!({})), "empty"),
-    ];
-    for (w, needle) in cases {
-        let e = widgets(json!([w.clone()])).err().unwrap_or_default();
-        assert!(e.contains(needle), "{w}: {e}");
-    }
-    let twice = widgets(json!([clock(), clock()])).err().unwrap_or_default();
-    assert!(twice.contains("appears twice"), "{twice}");
-    let ok_max = (0..32)
-        .map(|i| (format!("p{i}"), json!("string")))
-        .collect::<serde_json::Map<_, _>>();
-    assert!(widgets(json!([with("props", ok_max.into())])).is_ok());
-}
-
-#[test]
-fn fences_are_typed_and_their_frames_listed_apart_from_views() {
-    let mut v = files_like();
-    v["shell.fence"] = json!([
-        { "id": "mermaid", "langs": ["mermaid"], "frame": "dist/frames/draw.js" },
-        { "id": "salt", "title": "Salt", "langs": ["salt"], "frame": "dist/frames/draw.js", "priority": 1 }
-    ]);
-    let (c, _) = read(v).unwrap();
-    assert_eq!(c.fences.len(), 2);
-    assert_eq!(c.fences[1].langs, ["salt"]);
-    assert_eq!(c.fences[1].priority, 1);
-    assert_eq!(
-        c.frames().into_iter().collect::<Vec<_>>(),
-        ["dist/frames/draw.js"]
-    );
-    assert!(!c.views().contains("dist/frames/draw.js"));
-    assert!(
-        c.named()
-            .iter()
-            .any(|(slot, ids)| *slot == "shell.fence" && ids.len() == 2)
-    );
-}
-
-#[test]
-fn bad_fences_are_refused() {
-    let fence = |f: Value| -> Edit { Box::new(move |v: &mut Value| v["shell.fence"] = json!([f])) };
-    let cases: Vec<(Edit, &str)> = vec![
-        (
-            fence(json!({ "id": "m", "langs": [], "frame": "f.js" })),
-            "at least one",
-        ),
-        (
-            fence(json!({ "id": "m", "langs": ["Mermaid"], "frame": "f.js" })),
-            "not a fence language",
-        ),
-        (
-            fence(json!({ "id": "m", "langs": ["a b"], "frame": "f.js" })),
-            "not a fence language",
-        ),
-        (
-            fence(json!({ "id": "m", "langs": ["x", "x"], "frame": "f.js" })),
-            "named twice",
-        ),
-        (
-            fence(json!({ "id": "m", "langs": ["x"], "frame": "../f.js" })),
-            "",
-        ),
-        (fence(json!({ "id": "m", "langs": ["x"] })), "frame"),
-        (
-            fence(json!({ "id": "m", "langs": ["x"], "frame": "f.js", "view": "v.js" })),
-            "unknown field",
-        ),
-    ];
-    for (edit, needle) in cases {
-        let e = refused(edit);
-        assert!(e.contains("shell.fence") && e.contains(needle), "{e}");
-    }
-    let twice = refused(|v| {
-        v["shell.fence"] = json!([
-            { "id": "a", "langs": ["mermaid"], "frame": "f.js" },
-            { "id": "b", "langs": ["mermaid"], "frame": "g.js" }
-        ]);
-    });
-    assert!(twice.contains("mermaid"), "{twice}");
 }

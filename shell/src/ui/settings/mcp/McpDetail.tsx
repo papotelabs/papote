@@ -8,6 +8,7 @@
 import type { McpLinkView } from "@bindings/McpLinkView";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Show, createEffect, createSignal, on } from "solid-js";
+import { InvestigateError } from "../../InvestigateButton";
 import { messageOf, workspaces } from "../../../state/client";
 import { statusReason } from "../../../state/mcpLinkRules";
 import { checkLink, enableLink } from "../../../state/mcpLinks";
@@ -143,7 +144,7 @@ function LinkPage(props: { link: McpLinkView; snapshot: WorkspaceSnapshot; onRem
       </Show>
       <SignInError link={props.link.id} />
       <Show when={error()}>
-        {(m) => <p class="m-0 text-sm text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p>}
+        {(m) => <><p class="m-0 text-sm text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p><InvestigateError surface="settings" area="MCP servers: link page" message={m()} details={{ Link: props.link.id }} /></>}
       </Show>
 
       <section class={CARD} aria-labelledby="mcp-conn-h" data-mcp-section="connection">

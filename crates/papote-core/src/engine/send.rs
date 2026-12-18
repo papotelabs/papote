@@ -5,6 +5,7 @@
 
 use super::queue::Sent;
 use super::{Engine, EngineError};
+use crate::attachment::file::FILES_PER_MESSAGE;
 use crate::attachment::{AttachmentTie, describe};
 use crate::conversation::{Conversation, ConversationState, Turn, TurnStatus, usd_to_micros};
 use crate::ids::{AttachmentId, ConversationId, MessageId, RunId};
@@ -29,10 +30,11 @@ impl Engine {
         }
     }
 
-    /// The person's message, with images: each an unsent attachment of this conversation
-    /// (`Invalid` otherwise, as for more than [`crate::attachment::ImageLimits::per_message`]
-    /// or one named twice). The text may then be empty. The message holds the images first,
-    /// in the order given, then the text.
+    /// The person's message, with images and files: each an unsent attachment of this
+    /// conversation, a file wholly uploaded (`Invalid` otherwise, as for more than
+    /// [`crate::attachment::ImageLimits::per_message`] images or
+    /// [`FILES_PER_MESSAGE`] files, or one named twice). The text may then be empty. The
+    /// message holds the images first, then the files, each in the order given, then the text.
     ///
     /// On `your-turn` or `done` it starts a turn ([`Sent::Turn`], to pass to
     /// [`Engine::drive`]), whose first messages are those still queued, in order, then this
@@ -152,7 +154,7 @@ impl Engine {
         pool: Option<&super::start::PoolDraw>,
     ) -> Result<RunId, EngineError> {
         let id = conv.id.clone();
-        let mut blocks = self.image_blocks(&id, attachments).await?;
+        let mut blocks = self.attachment_blocks(&id, attachments).await?;
         if !text.is_empty() {
             blocks.push(Block::Text {
                 text: text.to_owned(),
@@ -241,7 +243,12 @@ impl Engine {
         if conv.title.is_empty() {
             // From what another conversation's agent wrote, never from its marker line.
             let text = first_text(&changes.messages).map(crate::send_message::title_source);
-            conv.title = text.map_or_else(|| IMAGE_TITLE.to_owned(), title_from);
+            conv.title = match text {
+                Some(text) => title_from(text),
+                None => {
+                    first_file(&changes.messages).map_or_else(|| IMAGE_TITLE.to_owned(), title_from)
+                }
+            };
             titled_from = text.map(str::to_owned);
         }
         changes.conversations = vec![conv.clone()];
@@ -260,12 +267,14 @@ impl Engine {
         Ok(turn.id)
     }
 
-    /// The count and the repeats of a send's images, before anything is read.
+    /// The count and the repeats of a send's attachments, before anything is read: at most the
+    /// images and the files a message may hold together; each kind is counted once read
+    /// ([`Engine::attachment_blocks`]).
     fn check_image_list(&self, attachments: &[AttachmentId]) -> Result<(), EngineError> {
-        let max = self.image_limits.per_message;
+        let max = self.image_limits.per_message + FILES_PER_MESSAGE;
         if attachments.len() > max {
             return Err(EngineError::Invalid(format!(
-                "{} images in one message, over the limit of {max}",
+                "{} attachments in one message, over the limit of {max}",
                 attachments.len()
             )));
         }
@@ -278,8 +287,41 @@ impl Engine {
         Ok(())
     }
 
+    /// The block of each attachment, each checked to be an unsent one of `conv` (a file also
+    /// whole): the `Image` blocks first, then the `File` blocks, each in the order given.
+    pub(super) async fn attachment_blocks(
+        &self,
+        conv: &ConversationId,
+        attachments: &[AttachmentId],
+    ) -> Result<Vec<Block>, EngineError> {
+        let mut images = Vec::with_capacity(attachments.len());
+        let mut files = Vec::new();
+        for id in attachments {
+            match self.file_block(conv, id).await? {
+                Some(file) => files.push(file),
+                None => images.push(id.clone()),
+            }
+        }
+        let max = self.image_limits.per_message;
+        if images.len() > max {
+            return Err(EngineError::Invalid(format!(
+                "{} images in one message, over the limit of {max}",
+                images.len()
+            )));
+        }
+        if files.len() > FILES_PER_MESSAGE {
+            return Err(EngineError::Invalid(format!(
+                "{} files in one message, over the limit of {FILES_PER_MESSAGE}",
+                files.len()
+            )));
+        }
+        let mut blocks = self.image_blocks(conv, &images).await?;
+        blocks.extend(files);
+        Ok(blocks)
+    }
+
     /// The `Image` block of each attachment, each checked to be an unsent one of `conv`.
-    pub(super) async fn image_blocks(
+    async fn image_blocks(
         &self,
         conv: &ConversationId,
         attachments: &[AttachmentId],
@@ -316,6 +358,18 @@ pub(super) fn title_from(text: &str) -> String {
         title.pop();
     }
     title
+}
+
+/// The name of the first file among a turn's first messages: the title of a conversation
+/// begun with files and no text.
+fn first_file(messages: &[Message]) -> Option<&str> {
+    messages
+        .iter()
+        .flat_map(|m| &m.blocks)
+        .find_map(|b| match b {
+            Block::File { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
 }
 
 /// The text a turn's first messages give an untitled conversation its title from

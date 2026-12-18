@@ -373,11 +373,13 @@ pub struct Turn {
     /// Model calls made so far.
     pub steps: u32,
     /// Model calls allowed before the next pause: the setting, raised by each **Continue once**.
+    /// 0: no cap, as the setting's 0.
     pub step_allowance: u32,
     /// Spent so far, in millionths of a US dollar.
     #[ts(type = "number")]
     pub cost_micros: u64,
-    /// Spend allowed before the next pause, in millionths of a US dollar.
+    /// Spend allowed before the next pause, in millionths of a US dollar. 0: no cap, as the
+    /// setting's 0.
     #[ts(type = "number")]
     pub cost_allowance_micros: u64,
     /// Set when Papote restarted mid-step: on resume, tool calls without a result are reported

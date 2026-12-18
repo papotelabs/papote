@@ -9,39 +9,13 @@ use papote_process::{Io, Spec};
 use std::ffi::OsString;
 use std::path::Path;
 
-/// The variable the MCP config's `Authorization` header is expanded from: the credential
-/// never appears in an argument nor in the file.
-pub(crate) const CREDENTIAL_VAR: &str = "PAPOTE_MCP_CREDENTIAL";
+pub(crate) use papote_provider_cli_common::command::CREDENTIAL_VAR;
 
-/// Variables copied from the sidecar's environment when set; every other one is left out,
+/// Variables copied from the sidecar's environment when set, besides the common ones
+/// ([`papote_provider_cli_common::command::allowed_env`]); every other one is left out,
 /// `ANTHROPIC_API_KEY` first (in `-p` mode a set key replaces the subscription), and the
 /// `CLAUDECODE`/`CLAUDE_CODE_*` variables of a session that started Papote.
-const ALLOWED: &[&str] = &[
-    "PATH",
-    "SystemRoot",
-    "windir",
-    "ComSpec",
-    "PATHEXT",
-    "TEMP",
-    "TMP",
-    "HOME",
-    "HOMEDRIVE",
-    "HOMEPATH",
-    "USERPROFILE",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "ProgramData",
-    "CLAUDE_CONFIG_DIR",
-    "HTTPS_PROXY",
-    "HTTP_PROXY",
-    "NO_PROXY",
-    "https_proxy",
-    "http_proxy",
-    "no_proxy",
-    "SSL_CERT_FILE",
-    "NODE_EXTRA_CA_CERTS",
-    "LANG",
-];
+const ALLOWED: &[&str] = &["CLAUDE_CONFIG_DIR"];
 
 /// How long Claude Code waits for one Papote tool call, in milliseconds: a day, the longest a
 /// command may run (`papote.run_trimmed`'s `timeoutSeconds`). Left unset, Claude Code gives up
@@ -67,24 +41,12 @@ pub(crate) const SET: &[(&str, &str)] = &[
     ("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", MCP_TOOL_TIMEOUT_MS),
 ];
 
-/// The allowlisted variables of `vars` (the sidecar's environment): those of [`ALLOWED`] and
-/// `LC_*`. Names compare without case on Windows, where the environment ignores it.
+/// The allowlisted variables of `vars` (the sidecar's environment): the common ones, those of
+/// [`ALLOWED`] and `LC_*`.
 pub(crate) fn allowed_env(
     vars: impl IntoIterator<Item = (OsString, OsString)>,
 ) -> Vec<(OsString, OsString)> {
-    vars.into_iter()
-        .filter(|(k, _)| {
-            let Some(k) = k.to_str() else { return false };
-            k.starts_with("LC_")
-                || ALLOWED.iter().any(|a| {
-                    if cfg!(windows) {
-                        a.eq_ignore_ascii_case(k)
-                    } else {
-                        *a == k
-                    }
-                })
-        })
-        .collect()
+    papote_provider_cli_common::command::allowed_env(vars, ALLOWED)
 }
 
 /// Instructions longer than this go in a file (`--system-prompt-file`, a flag `--help` does
@@ -93,7 +55,7 @@ pub(crate) const INLINE_SYSTEM_MAX: usize = 24_000;
 
 /// The `--model` for a Papote model id: none for `default` (the plan's default model).
 pub(crate) fn model_flag(model: &str) -> Option<&str> {
-    (model != "default" && !model.is_empty()).then_some(model)
+    papote_provider_cli_common::command::model_flag(model, "default")
 }
 
 /// Where a segment's files are and what it runs with.
@@ -165,12 +127,23 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
     if let Some(model) = model_flag(&request.model) {
         spec = spec.arg("--model").arg(model);
     }
-    if let Some(effort) = request.effort {
+    // Passed for a model declared to take effort, even when none is set: Claude Code's own
+    // default is not reported, so the shell could not say it. A model not listed takes none.
+    let takes_effort = crate::models()
+        .iter()
+        .any(|m| m.id == request.model && m.takes_effort);
+    if let Some(effort) = request
+        .effort
+        .or(takes_effort.then_some(crate::DEFAULT_EFFORT))
+    {
         spec = spec.arg("--effort").arg(effort_flag(effort));
     }
-    spec = spec
-        .arg("--max-budget-usd")
-        .arg(format!("{:.6}", request.budget_micros as f64 / 1_000_000.0));
+    // No budget: the turn has no cost cap, so Claude Code gets no backstop either.
+    if let Some(budget) = request.budget_micros {
+        spec = spec
+            .arg("--max-budget-usd")
+            .arg(format!("{:.6}", budget as f64 / 1_000_000.0));
+    }
     spec = match &request.session {
         SessionStart::New(id) => spec.arg("--session-id").arg(id),
         SessionStart::Resume(id) => spec.arg("--resume").arg(id),
@@ -233,7 +206,7 @@ mod tests {
             session,
             working_folder: None,
             tools: Vec::new(),
-            budget_micros: 2_500_000,
+            budget_micros: Some(2_500_000),
             limits: Default::default(),
         }
     }
@@ -292,6 +265,78 @@ mod tests {
             "nor is a call that stays silent for five minutes"
         );
         assert_eq!(spec.memory_limit_bytes(), Some(4096 * 1024 * 1024));
+    }
+
+    #[test]
+    fn a_turn_with_no_cost_cap_passes_no_budget() {
+        let mut uncapped = request(SessionStart::New("u-1".into()), "default");
+        uncapped.budget_micros = None;
+        let spec = segment_spec(
+            &uncapped,
+            &Setup {
+                program: Path::new("claude.exe"),
+                mcp_config: Path::new("cfg.json"),
+                system_file: None,
+                folder: Path::new("."),
+                tmp: Path::new("tmp"),
+                env: &[],
+                credential: "cred",
+            },
+        );
+        assert!(!args(&spec).iter().any(|x| x == "--max-budget-usd"));
+    }
+
+    #[test]
+    fn no_effort_sends_the_default_effort_each_model_announces() {
+        let env = Vec::new();
+        for model in crate::models() {
+            let mut unset = request(SessionStart::New("u-1".into()), &model.id);
+            unset.effort = None;
+            let spec = segment_spec(
+                &unset,
+                &Setup {
+                    program: Path::new("claude.exe"),
+                    mcp_config: Path::new("cfg.json"),
+                    system_file: None,
+                    folder: Path::new("."),
+                    tmp: Path::new("tmp"),
+                    env: &env,
+                    credential: "cred",
+                },
+            );
+            let a = args(&spec);
+            let sent = a
+                .iter()
+                .position(|x| x == "--effort")
+                .and_then(|i| a.get(i + 1))
+                .cloned();
+            assert_eq!(
+                sent.as_deref(),
+                model.default_effort.map(Effort::as_str),
+                "{}: the shell shows the effort that is sent",
+                model.id
+            );
+        }
+    }
+
+    #[test]
+    fn no_effort_for_an_unlisted_model_sends_none() {
+        let env = Vec::new();
+        let mut unset = request(SessionStart::New("u-1".into()), "claude-haiku-4-5");
+        unset.effort = None;
+        let spec = segment_spec(
+            &unset,
+            &Setup {
+                program: Path::new("claude.exe"),
+                mcp_config: Path::new("cfg.json"),
+                system_file: None,
+                folder: Path::new("."),
+                tmp: Path::new("tmp"),
+                env: &env,
+                credential: "cred",
+            },
+        );
+        assert!(!args(&spec).iter().any(|x| x == "--effort"));
     }
 
     #[test]

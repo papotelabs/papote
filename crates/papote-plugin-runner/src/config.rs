@@ -1,14 +1,19 @@
 //! The start configuration, read once from the first line of stdin and made ready to use.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use papote_core::plugin::sandbox::{Overlap, Preopen, ProgramHome, StartConfig, overlap};
 
-use crate::preopen::{Opened, open};
+use crate::preopen::{Opened, open, stand_in};
 
 /// Guest names of the plugin's own folders, which the runner creates when missing.
 const OWN_FOLDERS: [&str; 2] = ["/data", "/cache"];
+
+/// The empty folder, under the app data, shown read-only in place of a missing granted folder.
+/// Nothing writes there; a start finding it a link or not empty fails.
+pub const STAND_IN: &str = "empty-grant";
 
 /// The start configuration with its folders opened and checked.
 #[derive(Debug)]
@@ -27,8 +32,12 @@ pub struct Prepared {
 ///   cache.
 /// - Creates a missing read-write folder under `/workspace` when the workspace folder exists,
 ///   level by level and never through a link ([`crate::workspace_folders`]).
-/// - Refuses to start when any other granted folder is missing or not a folder: a pre-open must
-///   be an existing folder, and starting with less than the grant would hide it.
+/// - Shows a missing granted folder outside `/workspace`, `/data` and `/cache` (a tool's own
+///   folder, `${home}/.gemini` before the tool ever ran) as an empty read-only folder of the
+///   runner's ([`crate::preopen::stand_in`], under the app data's [`STAND_IN`]): the plugin
+///   starts and finds no file there; the folder made later is seen at its next start.
+/// - Refuses to start when any other granted folder is missing, and when any granted folder is
+///   not a folder.
 /// - Refuses to start when a granted folder is reached through a link inside a read-write
 ///   granted folder, which the plugin may have made in an earlier run
 ///   ([`crate::nested_links`]).
@@ -39,10 +48,19 @@ pub struct Prepared {
 ///   resolved path of the folder as opened ([`open`]), and the WASI context is later checked
 ///   to hold those very folders ([`crate::preopen::verify`]).
 pub fn prepare(config: StartConfig) -> anyhow::Result<Prepared> {
-    for p in &config.preopens {
-        ready_folder(p)?;
-    }
-    crate::nested_links::refuse_links_in_writable(&config.preopens)?;
+    let ready = config
+        .preopens
+        .iter()
+        .map(ready_folder)
+        .collect::<anyhow::Result<Vec<bool>>>()?;
+    let present: Vec<Preopen> = config
+        .preopens
+        .iter()
+        .zip(&ready)
+        .filter(|(_, there)| **there)
+        .map(|(p, _)| p.clone())
+        .collect();
+    crate::nested_links::refuse_links_in_writable(&present)?;
     std::fs::create_dir_all(&config.compiled_cache)
         .with_context(|| format!("creating {}", config.compiled_cache.display()))?;
     let root = canonical(&config.compiled_root)?;
@@ -50,7 +68,7 @@ pub fn prepare(config: StartConfig) -> anyhow::Result<Prepared> {
         anyhow::bail!("the compiled-code cache lies outside the compiled-code root");
     }
     let app_data = canonical(&config.app_data)?;
-    // An own folder that does not exist holds no pre-open (every pre-open exists by now).
+    // An own folder that does not exist holds no pre-open (every granted folder opened exists by now).
     let own: Vec<PathBuf> = [&config.own_data, &config.own_cache]
         .into_iter()
         .filter(|p| p.exists())
@@ -61,10 +79,23 @@ pub fn prepare(config: StartConfig) -> anyhow::Result<Prepared> {
         app_data,
         own: own.iter().map(PathBuf::as_path).collect(),
     };
+    let empty = config.app_data.join(STAND_IN);
     let opened = config
         .preopens
         .iter()
-        .map(|p| open_guarded(p, &guarded))
+        .zip(&ready)
+        .map(|(p, &there)| {
+            if there {
+                return open_guarded(p, &guarded);
+            }
+            eprintln!(
+                "runner: the folder granted as {} does not exist ({}): the plugin sees it \
+                 empty until it starts again",
+                p.guest,
+                p.host.display()
+            );
+            stand_in(&empty, &p.guest)
+        })
         .collect::<anyhow::Result<Vec<_>>>()?;
     for home in &config.homes {
         check_home(home, &guarded)?;
@@ -83,11 +114,11 @@ struct Guarded<'a> {
 }
 
 /// Creates a pre-open when it is the plugin's own folder or a missing read-write folder of the
-/// workspace, then checks it is an existing folder.
-fn ready_folder(p: &Preopen) -> anyhow::Result<()> {
-    let own = OWN_FOLDERS
-        .iter()
-        .any(|prefix| p.guest == *prefix || p.guest.starts_with(&format!("{prefix}/")));
+/// workspace, then checks it is an existing folder: `false` when it is missing and may be shown
+/// by a stand-in (outside `/workspace`, `/data` and `/cache`).
+fn ready_folder(p: &Preopen) -> anyhow::Result<bool> {
+    let under = |prefix: &str| p.guest == prefix || p.guest.starts_with(&format!("{prefix}/"));
+    let own = OWN_FOLDERS.iter().any(|prefix| under(prefix));
     if own {
         std::fs::create_dir_all(&p.host).with_context(|| {
             format!(
@@ -98,14 +129,18 @@ fn ready_folder(p: &Preopen) -> anyhow::Result<()> {
         })?;
     }
     crate::workspace_folders::ensure(p)?;
-    if !p.host.is_dir() {
-        anyhow::bail!(
-            "the folder granted as {} does not exist or is not a folder: {}",
-            p.guest,
-            p.host.display()
-        );
+    match std::fs::metadata(&p.host) {
+        Ok(meta) if meta.is_dir() => return Ok(true),
+        Err(e) if e.kind() == ErrorKind::NotFound && !own && !under("/workspace") => {
+            return Ok(false);
+        }
+        _ => {}
     }
-    Ok(())
+    anyhow::bail!(
+        "the folder granted as {} does not exist or is not a folder: {}",
+        p.guest,
+        p.host.display()
+    )
 }
 
 /// Opens pre-open `p`, refused when its resolved folder overlaps Papote's own.
@@ -238,9 +273,9 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_granted_folder_fails_the_start_saying_which() {
+    fn a_missing_workspace_folder_fails_the_start_saying_which() {
         let dir = tempfile::tempdir().unwrap();
-        for guest in ["/workspace", "/workspace/out", "/roots/home"] {
+        for guest in ["/workspace", "/workspace/out"] {
             let c = config(dir.path(), &[("nowhere", guest, Access::Read)]);
             let err = prepare(c).unwrap_err().to_string();
             assert!(
@@ -249,6 +284,27 @@ mod tests {
             );
             assert!(!dir.path().join("nowhere").exists(), "not created: {guest}");
         }
+    }
+
+    /// `${home}/.gemini` before `gemini` ever ran: the start goes on with an empty read-only
+    /// stand-in, whatever the grant's access; the folder is not created, nor pinned.
+    #[test]
+    fn a_missing_folder_outside_the_workspace_is_shown_empty_and_read_only() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("home")).unwrap();
+        for access in [Access::Read, Access::ReadWrite] {
+            let c = config(dir.path(), &[("home/.gemini", "/roots/.gemini", access)]);
+            let ready = prepare(c).unwrap();
+            let shown = &ready.opened[0];
+            assert!(shown.stand_in && shown.access == Access::Read, "{access:?}");
+            assert_eq!(shown.guest, "/roots/.gemini");
+            assert!(std::fs::read_dir(&shown.real).unwrap().next().is_none());
+            assert!(!dir.path().join("home/.gemini").exists(), "{access:?}");
+        }
+        // A granted path that is a file is still refused.
+        std::fs::write(dir.path().join("home/f"), "x").unwrap();
+        let c = config(dir.path(), &[("home/f", "/roots/f", Access::Read)]);
+        assert!(prepare(c).unwrap_err().to_string().contains("/roots/f"));
     }
 
     #[test]

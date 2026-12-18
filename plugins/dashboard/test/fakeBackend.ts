@@ -231,6 +231,19 @@ export class FakeBackend {
         this.dashboards = this.dashboards.filter((d) => d.id !== a.id);
         return this.written({});
       },
+      "panel.transfer": (a) => {
+        const c = this.check(a);
+        if (c) return c;
+        const from = this.dashboards.find((d) => d.panels.some((p) => p.id === a.panel));
+        const to = this.dashboards.find((d) => d.id === a.to);
+        const moved = from?.panels.find((p) => p.id === a.panel);
+        if (!from || !to || !moved || from === to) throw new Error("No such panel or dashboard.");
+        from.panels = from.panels.filter((p) => p !== moved);
+        // Under what is there: the backend's first-slot placing is tested in Rust.
+        const row = to.panels.reduce((most, p) => Math.max(most, p.row + (p.height === "fit" ? 1 : p.height)), 1);
+        to.panels.push({ ...moved, column: 1, row });
+        return this.written({ id: moved.id, dashboard: to.id, column: 1, row });
+      },
       "dashboards.order": (a) => {
         const c = this.check(a);
         if (c) return c;

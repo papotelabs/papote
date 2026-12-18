@@ -6,6 +6,7 @@
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Match, Show, Switch, createMemo, createSignal, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { keyLabel, onMac } from "../../plugins/keys";
 import { shortcutList, type ShortcutFilter } from "../../keys/shortcutRows";
 import { connection, messageOf } from "../../state/client";
@@ -99,6 +100,7 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
         <Match when={keys.status === "error"}>
           <div class="notice bad" role="alert" data-view-error="keys">
             {T.failed(keys.error ?? "")} <Button onPress={loadKeys}>{T.retry}</Button>
+            <InvestigateError surface="settings" area="Keyboard shortcuts" message={T.failed(keys.error ?? "")} />
           </div>
         </Match>
         <Match when={connection.status().kind !== "ready"}>
@@ -137,7 +139,7 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
           <Button tone="primary" data-action="reset-all-confirm" onPress={() => { void resetAll(); }}>{T.resetAllDo}</Button>
         </div>
       </Show>
-      <Show when={error()}>{(m) => <p class="form-error" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="form-error" role="alert">{m()}</p><InvestigateError surface="settings" area="Keyboard shortcuts" message={m()} /></>}</Show>
 
       <div class="ks-legend" aria-hidden="true">
         <span><i class="ico ico-lock" /> {T.legendLocked}</span>

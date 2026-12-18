@@ -44,6 +44,11 @@ impl Engine {
             self.press_notification(first, answer).await?;
             return Ok(None);
         }
+        // A runner's question for an account, on the plugin's card: its call is still open.
+        if self.is_account_hold(id) {
+            self.answer_account_hold(id, answer).await?;
+            return Ok(None);
+        }
         // A plugin's own question: its call is still open in a running turn.
         if super::plugin_confirm::is_plugin_confirm(&first) {
             self.answer_plugin_confirm(id, answer).await?;
@@ -223,16 +228,25 @@ impl Engine {
         }
         let settings = self.settings_of(conv).await?;
         // One more cap's worth on top of what has been spent: by the pool the turn leads or
-        // draws on ([`Engine::pool_spend_of`]), else by the turn alone.
+        // draws on ([`Engine::pool_spend_of`]), else by the turn alone. A cap set to 0 (no cap)
+        // since the pause lifts the turn's allowance: 0 is no cap too.
         let spent = self.pool_spend_of(turn).await?;
         match data.cap {
             Some(TurnCap::Cost) => {
-                turn.cost_allowance_micros = spent
-                    .cost_micros
-                    .saturating_add(usd_to_micros(settings.max_cost_per_turn));
+                let cap = usd_to_micros(settings.max_cost_per_turn);
+                turn.cost_allowance_micros = if cap == 0 {
+                    0
+                } else {
+                    spent.cost_micros.saturating_add(cap)
+                };
             }
             _ => {
-                turn.step_allowance = spent.steps.saturating_add(settings.max_steps_per_turn);
+                let cap = settings.max_steps_per_turn;
+                turn.step_allowance = if cap == 0 {
+                    0
+                } else {
+                    spent.steps.saturating_add(cap)
+                };
             }
         }
         Ok((

@@ -7,9 +7,12 @@
 use papote_browser::{Browser, BrowserError, BrowserService, EngineConfig};
 use papote_core::plugin::browser::{OriginRules, PageAccess, PageOwner};
 use std::collections::HashMap;
+use std::ops::Deref;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::{Semaphore, SemaphorePermit};
 
 /// One answer of the site: the status line's end (`200 OK`), extra header lines (each ended by
 /// `\r\n`) and the body.
@@ -95,14 +98,58 @@ fn serve_from(listener: TcpListener, routes: HashMap<&'static str, Route>) {
     });
 }
 
+/// How long a test lets the browser take to answer on its debugging channel, the same for
+/// every test. A start ends on that answer, the readiness signal, so this only bounds a start
+/// that never answers: the first start of Edge or Chrome on a fresh CI runner (first-run setup
+/// of a new profile, a cold disk) can take longer than the product's 30 s.
+pub const START_BUDGET: Duration = Duration::from_secs(120);
+
+/// One browser at a time in a test binary. The tests of a binary run in parallel and each
+/// starts its own browser, a tree of processes: on a small runner several starting and
+/// loading at once starve each other until a start, an open or a call runs past its bound,
+/// failing tests at random. Each test that runs a browser holds this from before its start
+/// until it is done with it.
+static TURN: Semaphore = Semaphore::const_new(1);
+
+/// Waits for this test's turn to run a browser; it ends when the answer is dropped.
+pub async fn turn() -> SemaphorePermit<'static> {
+    TURN.acquire().await.expect("the gate is never closed")
+}
+
+/// A started browser with its test's turn ([`turn`]): the browser is let go before the turn.
+pub struct Held {
+    browser: Browser,
+    _turn: SemaphorePermit<'static>,
+}
+
+impl Held {
+    /// The same browser through `change` (`with_lookup`…), the turn kept.
+    pub fn map(self, change: impl FnOnce(Browser) -> Browser) -> Self {
+        Self {
+            browser: change(self.browser),
+            _turn: self._turn,
+        }
+    }
+}
+
+impl Deref for Held {
+    type Target = Browser;
+
+    fn deref(&self) -> &Browser {
+        &self.browser
+    }
+}
+
 /// The browser on a fresh profile in `data`, or `None` when this machine has no browser and is
 /// not Windows.
-pub async fn browser(data: &tempfile::TempDir) -> Option<Browser> {
+pub async fn browser(data: &tempfile::TempDir) -> Option<Held> {
     browser_of(EngineConfig::new(data.path())).await
 }
 
-/// The browser on `config`, as [`browser`].
-pub async fn browser_of(config: EngineConfig) -> Option<Browser> {
+/// The browser on `config`, as [`browser`], once it is this test's [`turn`].
+pub async fn browser_of(mut config: EngineConfig) -> Option<Held> {
+    let turn = turn().await;
+    config.start_timeout = START_BUDGET;
     let service = BrowserService::new(config);
     match service.start().await {
         Ok(info) => println!("engine: {} ({})", info.browser, info.product),
@@ -112,7 +159,10 @@ pub async fn browser_of(config: EngineConfig) -> Option<Browser> {
         }
         Err(e) => panic!("the engine did not start: {e}"),
     }
-    Some(Browser::new(service))
+    Some(Held {
+        browser: Browser::new(service),
+        _turn: turn,
+    })
 }
 
 /// The page's own text of a `read` from an agent's page: the untrusted markers taken off.

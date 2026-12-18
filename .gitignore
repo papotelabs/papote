@@ -29,9 +29,15 @@ crates/papote-app/gen/
 # pnpm workspace (shell, packages/*, plugins/*): installed packages, at the root and in each package
 node_modules/
 
-# Local settings: Claude Code's own, and this workspace's Papote plugin settings
+# Local settings: Claude Code's own
 .claude/settings.local.json
-.papote/settings/
+
+# This workspace's Papote data stays local (agents, settings, mockups, dashboards, runner,
+# security allowlist, worktrees), except the wiki and the agents' instructions
+/.papote/*
+!/.papote/wiki/
+!/.papote/wiki.json
+!/.papote/instructions.md
 
 # Local SonarQube: DB password, analysis token, scanner work dir
 /.sonar/
@@ -57,4 +63,3 @@ coverage/
 
 # Agent instructions for working on Papote: kept local
 /CLAUDE.md
-/.papote/agents/

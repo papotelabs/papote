@@ -86,6 +86,14 @@ pub enum SecretsError {
     Store(#[from] SecretStoreError),
 }
 
+/// Told after every change the service makes to the store (a value set or removed, the store
+/// locked, unlocked, its key moved), once it is saved and published: the server re-checks
+/// where the Anthropic API key is. Must not block: called from the change's own task.
+pub trait SecretsWatcher: Send + Sync {
+    /// The store changed; read it again for what matters to the watcher.
+    fn secrets_changed(&self);
+}
+
 /// The secret store as the core serves it. Also the [`SecretSource`] of runners and of
 /// `papote.show_secret`.
 pub struct SecretService {
@@ -95,6 +103,8 @@ pub struct SecretService {
     clock: Arc<dyn Clock>,
     /// When each workspace was last told the store is locked.
     noticed: Mutex<HashMap<WorkspaceSlug, Timestamp>>,
+    /// Told after each change.
+    watchers: Vec<Arc<dyn SecretsWatcher>>,
 }
 
 impl SecretService {
@@ -112,7 +122,14 @@ impl SecretService {
             sink,
             clock,
             noticed: Mutex::default(),
+            watchers: Vec::new(),
         }
+    }
+
+    /// The same, `watcher` told after each change.
+    pub fn with_watcher(mut self, watcher: Arc<dyn SecretsWatcher>) -> Self {
+        self.watchers.push(watcher);
+        self
     }
 
     /// The store's state.
@@ -319,6 +336,9 @@ impl SecretService {
                 PatchOp::set(path!["set"], &set),
             ],
         );
+        for watcher in &self.watchers {
+            watcher.secrets_changed();
+        }
         status
     }
 

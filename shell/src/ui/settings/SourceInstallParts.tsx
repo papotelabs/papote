@@ -7,6 +7,7 @@ import type { InstallRefusalData } from "@bindings/InstallRefusalData";
 import type { PlanSource } from "@bindings/PlanSource";
 import type { PluginMark } from "@bindings/PluginMark";
 import { For, Show, type JSX } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { PAPOTE_BADGE, sourceName } from "../../state/marketRemote";
 import { sourcesState } from "../../state/pluginSources";
 import { remoteOf } from "../../state/remotePlugins";
@@ -138,6 +139,12 @@ export function SourceRefused(props: Refused & {
       </p>
       <Show when={words().detail}>{(d) => <p class="text-xs text-muted [overflow-wrap:anywhere]" data-part="detail">{d()}</p>}</Show>
       {props.children}
+      <InvestigateError
+        surface="install"
+        area="Install from a marketplace source"
+        message={[words().title, words().detail].filter((t) => typeof t === "string" && t !== "").join("\n")}
+        {...(props.refusal ? { details: { Refusal: props.refusal.reason } } : {})}
+      />
     </section>
   );
 }

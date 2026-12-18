@@ -44,15 +44,20 @@ pub enum ExperimentalFlag {
     /// `papote.link_mcp`, the tools lent as `<id>__<tool>`). While off the links stay saved,
     /// but none is connected to, none lends a tool, and none can be made or changed.
     McpServers,
+    /// Connected accounts: signing in to outside services (Google, Microsoft, Meta) for plugins
+    /// to use (Settings › Connected accounts, `accounts.*`). While off the accounts stay saved,
+    /// but every `accounts.*` method is refused and no sign-in starts.
+    ConnectedAccounts,
 }
 
 impl ExperimentalFlag {
     /// Every flag, in the order Settings › Experimental lists them.
-    pub const ALL: [ExperimentalFlag; 4] = [
+    pub const ALL: [ExperimentalFlag; 5] = [
         ExperimentalFlag::RemoteMarketplace,
         ExperimentalFlag::Updates,
         ExperimentalFlag::ExperimentalPlugins,
         ExperimentalFlag::McpServers,
+        ExperimentalFlag::ConnectedAccounts,
     ];
 
     /// Its wire name (`mcpServers`), also its field in [`ExperimentalFlags`].
@@ -62,6 +67,7 @@ impl ExperimentalFlag {
             ExperimentalFlag::Updates => "updates",
             ExperimentalFlag::ExperimentalPlugins => "experimentalPlugins",
             ExperimentalFlag::McpServers => "mcpServers",
+            ExperimentalFlag::ConnectedAccounts => "connectedAccounts",
         }
     }
 
@@ -89,6 +95,9 @@ pub struct ExperimentalFlags {
     /// [`ExperimentalFlag::McpServers`]. Optional in TypeScript, absent reading as off.
     #[ts(as = "Option<bool>", optional)]
     pub mcp_servers: bool,
+    /// [`ExperimentalFlag::ConnectedAccounts`]. Optional in TypeScript, absent reading as off.
+    #[ts(as = "Option<bool>", optional)]
+    pub connected_accounts: bool,
 }
 
 impl Default for ExperimentalFlags {
@@ -99,6 +108,7 @@ impl Default for ExperimentalFlags {
             updates: true,
             experimental_plugins: false,
             mcp_servers: false,
+            connected_accounts: false,
         }
     }
 }
@@ -110,6 +120,7 @@ impl ExperimentalFlags {
         updates: true,
         experimental_plugins: true,
         mcp_servers: true,
+        connected_accounts: true,
     };
 
     /// Whether `flag` is on.
@@ -119,6 +130,7 @@ impl ExperimentalFlags {
             ExperimentalFlag::Updates => self.updates,
             ExperimentalFlag::ExperimentalPlugins => self.experimental_plugins,
             ExperimentalFlag::McpServers => self.mcp_servers,
+            ExperimentalFlag::ConnectedAccounts => self.connected_accounts,
         }
     }
 
@@ -129,6 +141,7 @@ impl ExperimentalFlags {
             ExperimentalFlag::Updates => self.updates = enabled,
             ExperimentalFlag::ExperimentalPlugins => self.experimental_plugins = enabled,
             ExperimentalFlag::McpServers => self.mcp_servers = enabled,
+            ExperimentalFlag::ConnectedAccounts => self.connected_accounts = enabled,
         }
         self
     }
@@ -214,7 +227,7 @@ mod tests {
         let text = serde_json::to_string(&ExperimentalFlags::ALL_ON).unwrap();
         assert_eq!(
             text,
-            r#"{"remoteMarketplace":true,"updates":true,"experimentalPlugins":true,"mcpServers":true}"#
+            r#"{"remoteMarketplace":true,"updates":true,"experimentalPlugins":true,"mcpServers":true,"connectedAccounts":true}"#
         );
         let flag: ExperimentalFlag = serde_json::from_str("\"mcpServers\"").unwrap();
         assert_eq!(flag, ExperimentalFlag::McpServers);

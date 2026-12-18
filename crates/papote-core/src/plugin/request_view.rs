@@ -4,6 +4,7 @@
 //! person's Risk sizes table may override. Computed by the core, never read from a card.
 
 use super::manifest::Manifest;
+use crate::permission_items::account::words_with_scopes;
 use crate::permission_items::{RiskSizes, Size};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -33,6 +34,13 @@ pub struct RequestView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub optional: bool,
+    /// For an account (`account:google`): the scopes the plugin asks, as the catalogue names
+    /// them; `words` says each in plain words and `size` is the largest of theirs. Adding the
+    /// plugin does not grant an account: the person picks one on the account's own card
+    /// (design: Connected accounts › 5.3). Absent for any other item.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub scopes: Vec<String>,
 }
 
 impl RequestView {
@@ -40,7 +48,7 @@ impl RequestView {
     /// the core worked it out with.
     pub fn sized(mut self, sizes: &RiskSizes) -> Self {
         if let Ok(item) = crate::permission_items::Item::parse(&self.item) {
-            self.size = sizes.size_of(&item);
+            self.size = sizes.size_of_account(&item, &self.scopes);
         }
         self
     }
@@ -68,12 +76,13 @@ pub fn requests_of(m: &Manifest, sizes: &RiskSizes) -> Vec<RequestView> {
         .iter()
         .map(|r| RequestView {
             item: r.item.to_string(),
-            words: r.item.words(),
-            size: sizes.size_of(&r.item),
+            words: words_with_scopes(&r.item, &r.scopes),
+            size: sizes.size_of_account(&r.item, &r.scopes),
             glob: r.item.is_glob(),
             version: r.version.clone(),
             why: r.why.clone(),
             optional: r.optional,
+            scopes: r.scopes.clone(),
         })
         .collect()
 }

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import placesText from "../../crates/papote-core/src/places.json?raw";
-import { MCP_PAGE, SETTINGS_PAGE_IDS, type SettingsCategoryId, type SettingsPageId } from "../src/state/settingsCategories";
+import { ACCOUNTS_PAGE, MCP_PAGE, SETTINGS_PAGE_IDS, type SettingsCategoryId, type SettingsPageId } from "../src/state/settingsCategories";
 import { hitsByCategory, placeCards, searchEntries, searchSettings, searchWords, type SearchCard, type SearchHit } from "../src/state/settingsSearch";
 import { settingsSearchEntries } from "../src/ui/settings/settingsSearchIndex";
 
@@ -15,7 +15,8 @@ const CARDS = new Map<SettingsPageId, SearchCard[]>([
   ["papote/appearance", [card("Theme", "Papote's colour theme.", "appearance-theme"), card("Panel motion", "How panels move.", "appearance-motion")]],
   [MCP_PAGE, [card("MCP servers", "The links to outside MCP servers.")]],
 ]);
-const entries = (mcpServers = false, plugins: { id: string; name: string }[] = []) => searchEntries({ mcpServers }, labels, CARDS, plugins);
+const entries = (mcpServers = false, plugins: { id: string; name: string }[] = [], connectedAccounts = false) =>
+  searchEntries({ mcpServers, connectedAccounts }, labels, CARDS, plugins);
 const found = (hits: SearchHit[] | null) => (hits ?? []).map((h) => h.entry.page ?? `plugin:${h.entry.plugin ?? ""}`);
 
 describe("searchWords", () => {
@@ -57,7 +58,7 @@ describe("placeCards", () => {
 describe("searchEntries", () => {
   it("lists the sub-pages the side list shows, in its order, each with its labels and cards", () => {
     const all = entries();
-    expect(all.map((e) => e.page)).toEqual(SETTINGS_PAGE_IDS.filter((p) => p !== MCP_PAGE));
+    expect(all.map((e) => e.page)).toEqual(SETTINGS_PAGE_IDS.filter((p) => p !== MCP_PAGE && p !== ACCOUNTS_PAGE));
     const limits = all.find((e) => e.page === "workspace/limits");
     expect(limits).toMatchObject({ category: "workspace", categoryLabel: "C-workspace", label: "P-limits", plugin: null });
     expect(limits?.cards).toHaveLength(2);
@@ -66,7 +67,12 @@ describe("searchEntries", () => {
 
   it("leaves MCP servers out while its flag is off", () => {
     expect(entries(false).some((e) => e.page === MCP_PAGE)).toBe(false);
-    expect(entries(true).map((e) => e.page)).toEqual(SETTINGS_PAGE_IDS);
+    expect(entries(true, [], true).map((e) => e.page)).toEqual(SETTINGS_PAGE_IDS);
+  });
+
+  it("leaves Connected accounts out while its flag is off", () => {
+    expect(entries(true).some((e) => e.page === ACCOUNTS_PAGE)).toBe(false);
+    expect(entries(false, [], true).map((e) => e.page)).toContain(ACCOUNTS_PAGE);
   });
 
   it("lists the plugins added to the workspace under Plugins, after the Marketplace", () => {
@@ -137,7 +143,7 @@ describe("hitsByCategory", () => {
 
 describe("the shell's own index", () => {
   it("finds the pages by the shell's labels, the core's places and the pages' leads", () => {
-    const real = (query: string, mcp = false) => found(searchSettings(query, settingsSearchEntries(mcp, [])));
+    const real = (query: string, mcp = false) => found(searchSettings(query, settingsSearchEntries({ mcpServers: mcp, connectedAccounts: false }, [])));
     expect(real("agent defaults")).toEqual(["agents/agent-defaults"]);
     expect(real("agents & models")).toEqual(["agents/providers", "agents/model-tiers", "agents/agent-defaults", "agents/approval-levels", "agents/risk-sizes"]);
     // Approval levels and Risk sizes moved from Security to Agents: their names still find them there.
@@ -152,8 +158,15 @@ describe("the shell's own index", () => {
 
   it("never finds MCP servers while its flag is off", () => {
     for (const query of ["mcp", "mcp servers", "outside", "servers"]) {
-      expect(found(searchSettings(query, settingsSearchEntries(false, [])))).not.toContain(MCP_PAGE);
+      expect(found(searchSettings(query, settingsSearchEntries({ mcpServers: false, connectedAccounts: false }, [])))).not.toContain(MCP_PAGE);
     }
-    expect(found(searchSettings("mcp servers", settingsSearchEntries(true, [])))).toContain(MCP_PAGE);
+    expect(found(searchSettings("mcp servers", settingsSearchEntries({ mcpServers: true, connectedAccounts: false }, [])))).toContain(MCP_PAGE);
+  });
+
+  it("finds Connected accounts by its name and its place only while its flag is on", () => {
+    const real = (query: string, on: boolean) => found(searchSettings(query, settingsSearchEntries({ mcpServers: false, connectedAccounts: on }, [])));
+    expect(real("connected accounts", false)).not.toContain(ACCOUNTS_PAGE);
+    expect(real("connected accounts", true)).toContain(ACCOUNTS_PAGE);
+    expect(real("oauth client", true)).toContain(ACCOUNTS_PAGE);
   });
 });

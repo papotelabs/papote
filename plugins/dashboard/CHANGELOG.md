@@ -6,6 +6,17 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-18
+
+### Added
+
+- **Move to dashboard** in a panel's menu moves it to another dashboard, with its note or todo list; a full dashboard is marked so. A toast offers to open the dashboard it went to.
+
+### Changed
+
+- A panel's move handle shows a grip.
+- Rebuilt for Papote 0.1.16.
+
 ## [0.1.16] - 2026-12-17
 
 ### Changed

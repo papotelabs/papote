@@ -5,11 +5,12 @@
 // History holds: **Needs your OK** (the exact command, folder and environment, or the old and new
 // lines, with **Allow** and **Edit first**), a script that cannot run, one never run, or the run's
 // log, which the tab places itself (runLog.ts) so a redraw of the head never draws it again. Each
-// builder takes what it shows and its actions.
+// builder takes what it shows and its actions. A `worktree` script's live runs in agents' own
+// folders are listed under the head, each marked with its folder, with its log and Stop.
 
 import { el, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import { findQuery, type TailLine } from "./logModel.ts";
-import { changes, isLive, shownOf, visible, type Approved, type Change, type Entry, type EnvVar, type Run, type SavedBy, type ValidScript } from "./model.ts";
+import { changes, isLive, shownOf, visible, worktreeLabel, type Approved, type Change, type Entry, type EnvVar, type Run, type SavedBy, type ValidScript } from "./model.ts";
 import { stateBadge } from "./rows.ts";
 import type { Strings } from "./strings.ts";
 
@@ -47,6 +48,8 @@ export interface DetailActions {
   dismissNote(): void;
   /** Shows the line that starts with `query` in the log. */
   find(query: string): void;
+  /** Opens a run's log in History (a run in an agent's worktree, which Run does not show). */
+  openRun(runId: string): void;
 }
 
 /** Start, or Restart and Stop while a run is live: the head's first actions. */
@@ -93,6 +96,7 @@ function meta(s: DetailState, w: Strings, now: number): Child[] {
   if (e.valid) {
     const folder = e.cwd === null ? w.t("meta.workspace") : visible(e.cwd);
     facts.push(el("ui-code", {}, [visible(e.line)]), el("ui-text", { size: "small" }, [w.t("meta.folder", { folder })]));
+    if (e.worktree) facts.push(el("ui-text", { size: "small" }, [w.t("meta.worktree")]));
   }
   if (e.valid && e.needsOk) facts.push(el("ui-text", { size: "small", emphasis: "low" }, [approvalText(s, e, w, now)]));
   else if (e.run) facts.push(...runFacts(e.run, w, now));
@@ -163,11 +167,19 @@ function exactLines(e: ValidScript, w: Strings): ElementNode {
   return el("ui-kv", { label: w.t("ok.diff") }, [
     row(w.t("ok.command"), wordsView(e.words, w), w.t("ok.commandNote")),
     row(w.t("ok.folder"), el("ui-code", {}, [e.cwd === null ? w.t("meta.workspace") : visible(e.cwd)])),
+    ...(e.worktree ? [row(w.t("ok.worktree"), el("ui-text", {}, [w.t("ok.worktreeOn")]), w.t("ok.worktreeNote"))] : []),
     row(w.t("ok.env"), envView(e.env, w), e.env.length > 0 ? w.t("ok.envNote") : undefined),
   ]);
 }
 
-const FIELD = { command: "ok.command", folder: "ok.folder", env: "ok.env" } as const;
+const FIELD = { command: "ok.command", folder: "ok.folder", env: "ok.env", worktree: "ok.worktree" } as const;
+
+/** A changed line's value: the words of a command, the mark in words, or the text. */
+function changeValue(c: Change, w: Strings): ElementNode {
+  if (c.words) return wordsView(c.words, w);
+  if (c.field === "worktree") return el("ui-text", {}, [w.t("ok.worktreeOn")]);
+  return el("ui-code", {}, [visible(c.value)]);
+}
 
 /** The old and new lines of a script changed since the person approved it. */
 function changedLines(before: Approved, e: ValidScript, w: Strings): ElementNode {
@@ -176,9 +188,7 @@ function changedLines(before: Approved, e: ValidScript, w: Strings): ElementNode
     const removed = c.kind === "removed";
     return el("ui-text", { tone: removed ? "danger" : "success", emphasis: "high" }, [w.t(removed ? "ok.removed" : "ok.added")]);
   };
-  const rows = changes(before, e).map((c) =>
-    el("ui-table-row", {}, [mark(c), w.t(FIELD[c.field]), c.words ? wordsView(c.words, w) : el("ui-code", {}, [visible(c.value)])]),
-  );
+  const rows = changes(before, e).map((c) => el("ui-table-row", {}, [mark(c), w.t(FIELD[c.field]), changeValue(c, w)]));
   return el("ui-table", { label: w.t("ok.diff"), columns: [{ label: w.t("ok.change") }, { label: w.t("ok.field") }, { label: w.t("ok.value") }] }, rows);
 }
 
@@ -262,6 +272,27 @@ function failure(s: DetailState, run: Run, a: DetailActions, w: Strings): Elemen
   ]);
 }
 
+/**
+ * The script's live runs in agents' worktrees: each its folder's last name, its state and who
+ * started it, its log (opened in History) and Stop. The head's Stop and Restart act on the
+ * workspace's run only.
+ */
+function worktreeRunsView(e: Entry, s: DetailState, a: DetailActions, w: Strings): ElementNode | null {
+  if (e.worktreeRuns.length === 0 || e.name === null) return null;
+  const name = e.name;
+  const one = (r: Run) => {
+    const folder = r.worktree ?? "";
+    const by = r.owner !== "agent" ? w.t("hist.byYou") : r.title ? w.t("hist.byAgentTitled", { title: r.title }) : w.t("hist.byAgent");
+    return el("ui-row", { gap: 2, align: "center", wrap: true }, [
+      el("ui-badge", { icon: "git-branch" }, [w.t("worktree.mark", { folder: worktreeLabel(folder) })]),
+      el("ui-status", { state: r.state }, [w.t("worktree.started", { state: w.t(`state.${r.state}`), by })]),
+      el("ui-button", { size: "small", emphasis: "low", icon: "file-text", label: w.t("worktree.logOf", { folder }) }, [w.t("worktree.log")], { press: () => a.openRun(r.id) }),
+      el("ui-button", { size: "small", emphasis: "low", icon: "square", label: w.t("worktree.stopOf", { folder }), disabled: s.busy || r.state === "stopping" }, [w.t("worktree.stop")], { press: () => a.stop(r.id, name) }),
+    ]);
+  };
+  return el("ui-stack", { gap: 2 }, [el("ui-text", { size: "small", emphasis: "high" }, [w.t("worktree.title")]), ...e.worktreeRuns.map(one)]);
+}
+
 /** The note of Delete's confirmation for one script, `running` being 1 when it runs. */
 function oneNote(running: number, w: Strings): string {
   return running > 0 ? w.t("delete.running") : w.t("delete.idle");
@@ -275,7 +306,8 @@ function manyNote(running: number, w: Strings): string {
 /** Delete's confirmation, for one script or several: what goes, and that a running script is stopped first. */
 export function deleteDialog(entries: readonly Entry[], path: string, a: Pick<DetailActions, "cancelDelete" | "confirmDelete">, w: Strings): ElementNode {
   const names = entries.map((e) => e.name ?? "");
-  const running = entries.filter((e) => isLive(e.run)).length;
+  // Delete stops the script's runs in agents' worktrees too.
+  const running = entries.filter((e) => isLive(e.run) || e.worktreeRuns.length > 0).length;
   const name = names[0] ?? "";
   const one = entries.length === 1;
   const note = one ? oneNote(running, w) : manyNote(running, w);
@@ -302,8 +334,10 @@ export function detail(s: DetailState, a: DetailActions, w: Strings, now: number
   const shown = shownOf(s.entry);
   const run = loggedRun(s);
   const warn = (text: string) => el("ui-text", { size: "small", tone: "warning" }, [text]);
+  const elsewhere = worktreeRunsView(s.entry, s, a, w);
   const body: Child[] = [
     ...noteView(s, a, w),
+    ...(elsewhere ? [elsewhere] : []),
     ...(s.runsProblem ? [warn(w.t("runsProblem", { reason: s.runsProblem }))] : []),
     ...(shown === "invalid" ? [] : [viewTabs(s, a, w)]),
     ...(run?.state === "failed" ? [failure(s, run, a, w)] : []),

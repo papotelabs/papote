@@ -23,6 +23,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { launch } from "../release-common/launch.mjs";
 
 /** The notices file's name, in the app's install folder and at a plugin package's root. */
 export const NOTICES_FILE = "THIRD-PARTY-NOTICES.txt";
@@ -311,7 +312,8 @@ export function renderNotices(n, { product, intro }) {
 /** The default Run: the program's stdout, or an error with its stderr. @type {Run} */
 export function runProgram(command, args, cwd) {
   const shell = process.platform === "win32" && /\.(cmd|bat)"?$/i.test(command);
-  const r = spawnSync(command, args, { cwd, encoding: "utf8", shell, windowsHide: true, maxBuffer: 512 * 1024 * 1024 });
+  const l = launch(command, args, shell);
+  const r = spawnSync(l.file, l.args, { cwd, encoding: "utf8", windowsHide: true, windowsVerbatimArguments: l.windowsVerbatimArguments, maxBuffer: 512 * 1024 * 1024 });
   if (r.error) throw new Error(`could not start ${command}: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`${path.basename(command)} ${args.slice(0, 2).join(" ")} failed (exit ${r.status}):\n${(r.stderr ?? "").replace(/\x1b\[[0-9;]*m/g, "").trim()}`);
   return r.stdout;

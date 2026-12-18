@@ -14,7 +14,7 @@
       { "tone": "accent", "points": [[10, 0], [16, 0], [16, 6]] }
     ]
   },
-  "version": "0.1.13",
+  "version": "0.1.14",
   "api": 1,
   "publisher": {
     "name": "Papote",

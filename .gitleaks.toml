@@ -4,9 +4,33 @@
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Build output and installed packages, ignored by git"
 paths = [
   '''(^|/)target/''',
   '''(^|/)node_modules/''',
+]
+
+# generic-api-key fires on lines that name a key without holding one: an environment variable's
+# name (ANTHROPIC_API_KEY), a key type or field (ProviderKey, ApiKeyFound, anthropic_key). Only
+# that rule is relaxed, and only on such lines: a provider's own rule (anthropic-api-key…) still
+# finds a real key written beside the name.
+[[allowlists]]
+description = "Names of keys, not keys (generic-api-key only)"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = [
+  '''\b[A-Z][A-Z0-9]*_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|TOKEN|SECRET|KEY)\b''',
+  '''\b(ProviderKey|ApiKeyFound|KeyWatch|KeyStatus)\b''',
+  # A secret's name in Papote's store (`secret:anthropic/apiKey`), not its value.
+  '''\bsecret:[a-z0-9-]+/[A-Za-z]+\b''',
+]
+
+# Generated bindings (ts-rs) and recorded provider transcripts used as test fixtures.
+[[allowlists]]
+description = "Generated bindings and recorded test fixtures (generic-api-key only)"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^bindings/''',
+  '''^crates/papote-provider-[a-z-]+/tests/fixtures/.*\.jsonl$''',
 ]

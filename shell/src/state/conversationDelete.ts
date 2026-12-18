@@ -7,7 +7,7 @@
 // restored one comes back as it was left; it is forgotten then, or at once when a restore fails.
 
 import { RpcFailure, codes } from "../api/rpc";
-import { draftImages } from "./attach";
+import { draftFiles, draftImages } from "./attach";
 import { deleteConversation, messageOf, rejectConversation, restoreConversation } from "./client";
 import { dropDraft } from "./drafts";
 import { conversationParam, navigate, withConversation } from "./router";
@@ -36,6 +36,7 @@ function forgetDraft(id: string): void {
   forgetting.delete(id);
   dropDraft(id);
   draftImages.drop(id);
+  draftFiles.drop(id);
 }
 
 /** Forgets the drafts of `ids` once `undoMs` have passed, unless an Undo keeps them first. */

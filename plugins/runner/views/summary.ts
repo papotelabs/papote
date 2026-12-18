@@ -14,9 +14,13 @@ import type { Strings } from "./strings.ts";
 export function summary(entries: readonly Entry[], busy: (name: string) => boolean, a: BulkActions, w: Strings, now: number, notes: ElementNode[] = []): ElementNode {
   const plan = planOf(entries, busy);
   const words = bulkLabels(plan, true, w);
-  const rows = entries.map((e) =>
-    el("ui-row", { gap: 2, align: "center", justify: "between" }, [el("ui-text", {}, [e.name ?? w.t("invalid.unnamed")]), stateBadge(e, w, now)]),
-  );
+  // A script an agent runs in its worktree says so beside its name.
+  const named = (e: Entry) => {
+    const name = el("ui-text", {}, [e.name ?? w.t("invalid.unnamed")]);
+    if (!e.valid || !e.worktree) return name;
+    return el("ui-row", { gap: 1, align: "center" }, [name, el("ui-badge", { icon: "git-branch" }, [w.t("worktree.flag")])]);
+  };
+  const rows = entries.map((e) => el("ui-row", { gap: 2, align: "center", justify: "between" }, [named(e), stateBadge(e, w, now)]));
   const items: ToolbarItem[] = [
     { key: "start", label: words.start, icon: "play", disabled: plan.start.length === 0 },
     { key: "restart", label: words.restart, icon: "rotate-cw", disabled: plan.live.length === 0, show: "auto" },

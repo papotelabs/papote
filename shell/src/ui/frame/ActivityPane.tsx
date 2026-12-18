@@ -29,6 +29,7 @@ import { EmptyState } from "../brand/EmptyState";
 import { et } from "../../state/emptyStrings";
 import { DOCK, DOCK_HEAD, TOOL_LINK } from "../dock/look";
 import { BADGE, BADGE_BAD, LOADING_LINE, NMAIN, NMETA, NOTICE_BAD } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 
 /**
  * A row, like the panes' `.srow`; a refusal on the error colour. Off-screen rows are not laid out
@@ -159,6 +160,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
             <div class={NOTICE_BAD} role="alert" data-view-error="activity">
               The activity could not be loaded: {topic().error ?? "unknown error"}.
             </div>
+            <InvestigateError surface="workspace" area="Activity pane" message={`The activity could not be loaded: ${topic().error ?? "unknown error"}.`} />
           </Match>
           <Match when={topic().status === "loading"}>
             <output class={cx(LOADING_LINE, "block")}>Loading the activity…</output>
@@ -223,7 +225,7 @@ function LoadOlder(props: {
   return (
     <div class="flex flex-col items-center gap-2 px-1 py-3 empty:hidden [&_p]:m-0 [&_p]:text-center" data-activity-older="">
       <Show when={props.error}>
-        {(m) => <p class="text-xs text-bad-text" role="alert">Older entries could not be loaded: {m()}</p>}
+        {(m) => <><p class="text-xs text-bad-text" role="alert">Older entries could not be loaded: {m()}</p><InvestigateError surface="workspace" area="Activity pane: older entries" message={`Older entries could not be loaded: ${m()}`} /></>}
       </Show>
       <Show when={props.canLoad}>
         <Button

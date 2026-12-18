@@ -421,6 +421,15 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // of `papote.run_trimmed`. Step 30 already moved each grant's Blocked items to Always deny,
     // and its Granted programs and hosts never decided anything a level did not: the table goes.
     "DROP TABLE core_grants;",
+    // 32: files of any type attached to a message, in the `attachments` table beside the
+    // images, so the ties, the removal and the purges serve both. `kind` is `image` or
+    // `file`; a file's row is its record alone: `name` it is placed under, `size`, and no
+    // bytes (`bytes` empty, `mime` empty, `width` and `height` 0). Its bytes wait in the data
+    // folder until placed in the working folder, never here.
+    "ALTER TABLE attachments ADD COLUMN kind TEXT NOT NULL DEFAULT 'image';
+     ALTER TABLE attachments ADD COLUMN name TEXT;",
+    // 33: connected accounts (design: Connected accounts › 6), app-wide like the MCP links.
+    crate::accounts::MIGRATION,
 ];
 
 /// What a step does that its script cannot: run right after it, in its transaction.

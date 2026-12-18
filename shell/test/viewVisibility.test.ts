@@ -30,7 +30,26 @@ describe("hidden and visible", () => {
     t.rt.setVisible(false);
     t.rt.setVisible(false);
     t.rt.setVisible(true);
-    expect(t.worker.posted).toEqual([{ t: "hidden" }, { t: "visible" }]);
+    expect(t.worker.posted).toEqual([{ t: "hidden" }, { t: "visible" }, { t: "focus" }]);
+  });
+
+  it("tells focus to a running, shown view when the window is back in front", async () => {
+    const t = setup();
+    await t.rt.start();
+    t.worker.posted = [];
+    t.rt.focus();
+    expect(t.worker.posted).toEqual([{ t: "focus" }]);
+  });
+
+  it("tells focus to no hidden view, and none before it runs", async () => {
+    const t = setup();
+    t.rt.focus();
+    await t.rt.start();
+    t.worker.posted = [];
+    t.rt.setVisible(false);
+    t.worker.posted = [];
+    t.rt.focus();
+    expect(t.worker.posted).toEqual([]);
   });
 
   it("tells a view hidden before it started right after its init", async () => {

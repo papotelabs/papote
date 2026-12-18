@@ -73,6 +73,12 @@ fn resume_gives_the_last_cursor_and_cuts_a_line_cut_short() {
 }
 
 #[test]
+fn an_end_record_says_who_stopped_the_run_when_papote_did() {
+    let run = json!({ "state": "stopped", "endedAt": 5, "exitCode": null, "stoppedBy": "worktree-end", "pid": 7 });
+    assert_eq!(end_record(3, &run), json!({ "c": 3, "end": { "state": "stopped", "endedAt": 5, "stoppedBy": "worktree-end" } }));
+}
+
+#[test]
 fn only_run_ids_name_files() {
     assert!(is_run_id("x_01JD3X9A2K0000000000000000"));
     for bad in ["", "x_", "../x_1", "x_1/..", "y_1", "x_1.log", "x_a-b"] {

@@ -55,6 +55,7 @@ impl Item {
                 }),
             ),
             Kind::Secret => phrase("Uses", "use", secret_object(t)),
+            Kind::Account => phrase("Uses", "use", account_object(self)),
             Kind::Capability => capability(t),
             Kind::Tool => phrase("Uses", "use", tool_object(t, glob)),
             Kind::ToolAdd => phrase(
@@ -113,6 +114,27 @@ fn secret_object(t: &str) -> String {
         "your Git token".to_owned()
     } else {
         format!("the secret `{t}`")
+    }
+}
+
+/// "your Google account `me@gmail.com`", "one of your Google accounts", "any of your Google
+/// accounts": the provider's name from the catalogue, its id when the catalogue lacks it.
+fn account_object(item: &Item) -> String {
+    let Some((id, key)) = item.account_parts() else {
+        return format!("`{}`", item.target());
+    };
+    if id == "*" {
+        return match key {
+            None | Some("*") => "any of your connected accounts".to_owned(),
+            Some(k) => format!("any connected account matching `{k}`"),
+        };
+    }
+    let name = crate::accounts::provider(id).map_or(id, |p| p.name);
+    match key {
+        None => format!("one of your {name} accounts"),
+        Some("*") => format!("any of your {name} accounts"),
+        Some(k) if k.contains('*') => format!("any {name} account matching `{k}`"),
+        Some(k) => format!("your {name} account `{k}`"),
     }
 }
 

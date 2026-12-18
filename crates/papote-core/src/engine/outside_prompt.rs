@@ -5,6 +5,7 @@
 //! beside the prompt ([`crate::outside::SegmentRequest::images`]); a transcript names earlier
 //! ones in text.
 
+use crate::attachment::file::attached_text;
 use crate::attachment::{SAVED_BELOW, describe};
 use crate::ids::{MessageId, RunId, ToolCallId};
 use crate::link::{LinkId, text::mark_result};
@@ -225,6 +226,12 @@ fn transcript_line(
                 ..
             },
         ) => format!("Person: [{}]", describe(*mime, *width, *height)),
+        (
+            Role::User,
+            Block::File {
+                name, path, size, ..
+            },
+        ) => format!("Person: {}", attached_text(name, *size, path)),
         (_, Block::ToolCall { name, input, .. }) => format!("Assistant called {name} {input}"),
         (
             _,
@@ -294,13 +301,17 @@ fn newest_within(lines: Vec<String>, max: usize) -> Vec<String> {
     kept
 }
 
-/// The text blocks of `message`; its images go beside the prompt.
+/// The text blocks of `message`, after a line naming each of its files where it is placed;
+/// its images go beside the prompt.
 pub(super) fn text_of(message: &Message) -> String {
     message
         .blocks
         .iter()
         .filter_map(|b| match b {
-            Block::Text { text } => Some(text.as_str()),
+            Block::Text { text } => Some(text.clone()),
+            Block::File {
+                name, path, size, ..
+            } => Some(attached_text(name, *size, path)),
             _ => None,
         })
         .collect::<Vec<_>>()

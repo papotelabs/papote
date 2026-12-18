@@ -160,9 +160,16 @@ impl AddPlan {
                     planned.tools.clear();
                     planned.declined.clear();
                     planned.ui = None;
+                    // An account's scopes are part of what it asks.
                     std::mem::take(&mut planned.requests)
                         .into_iter()
-                        .map(|r| r.item)
+                        .map(|r| {
+                            if r.scopes.is_empty() {
+                                r.item
+                            } else {
+                                format!("{} {}", r.item, r.scopes.join(" "))
+                            }
+                        })
                         .collect()
                 })
                 .collect();

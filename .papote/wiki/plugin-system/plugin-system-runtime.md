@@ -1,0 +1,60 @@
+# Plugin system › Runtime
+
+A plugin's backend is one process per plugin per workspace, started when something needs it and stopped when nothing does. This page follows it from the folder on disk to a call and back, for a developer who writes a backend or debugs a start. Part of [[Plugin system]]; the host is [lib.rs](file:crates/papote-plugin-host/src/lib.rs).
+
+## Lifecycle
+
+| Step | What happens |
+|---|---|
+| Found | The catalogue reads `<dir>/<plugin>/plugin.json` of each plugin folder (in development the repository's `plugins/`) and the installed plugins of `<app data>/plugins/<id>/<version>/`; a local plugin shadows an installed one of the same id. A refused manifest stays in the list as failed, with its reason |
+| Installed | A package is unpacked into the app data folder, recorded in `installed.json`; the update policy below can replace it |
+| Added | A plugin does nothing in a workspace until it is added there. The grant (version, permissions, backend kind) is kept in the person's store, never in the workspace folder, so a cloned repository cannot add or grant anything. Adding also adds the plugins it `requires` ([added.rs](file:crates/papote-core/src/plugin/added.rs)) |
+| Started | On the first tool call, handler call or status item on screen. The host spawns it from a copy of its files, with an empty environment but an allow-list plus `PAPOTE_WORKSPACE` and `PAPOTE_PLUGIN`; a wasm plugin runs as `papote-plugin-runner`, a native one as its own argv ([start.rs](file:crates/papote-plugin-host/src/start.rs)) |
+| Idle stop | See below |
+| Failed | A plugin that cannot start, or exits on its own, is marked failed with its exit and the end of its stderr; the others run on. It stays failed until `plugin.restart` tries again |
+
+A step's tool list starts every idle plugin in parallel under one start timeout and waits only for those whose tool list is unknown; each list is kept across restarts.
+
+States ([view.rs](file:crates/papote-core/src/plugin/view.rs), `PluginState`): `idle` (not started), `starting`, `running`, `failed`, `stopped-idle` and `no-backend`.
+
+## The idle stop
+
+A process is idle while none of these is under way: a call to it (tool, handler, status refresh, `slot.call`), an open view of it in the shell, a program its runner started that has not ended. After the workspace's delay (`pluginIdleMinutes`, 10 minutes by default, never when 0) it is stopped and shown as `stopped-idle`: not a failure, its tool list is still offered and its status values kept, and the next call starts it again. A step's tool list alone does not. `backend.keepAlive: true` exempts it. What a plugin pushes itself (`status.changed`, `view.event`) is not use, so a backend keeps its state in files, not in memory ([lifecycle.rs](file:crates/papote-plugin-host/src/lifecycle.rs)).
+
+## Protocol
+
+JSON-RPC 2.0, one message per line on stdio, with MCP's `initialize`, `tools/list` and `tools/call`; a wasm backend sees the same messages through `rpc.handle` ([plugin.wit](file:crates/papote-plugin-runner/wit/plugin.wit)). Nothing but messages may go to stdout.
+
+```mermaid
+sequenceDiagram
+  participant C as Core (plugin host)
+  participant P as Plugin process
+  C->>P: initialize (workspace, folders, settings)
+  P-->>C: protocolVersion, serverInfo
+  C->>P: notifications/initialized
+  C->>P: tools/list
+  P-->>C: tools
+  C->>P: tools/call (an agent) or a handler (a view, command, search)
+  P-->>C: result
+  P->>C: status.changed, view.event, notify
+```
+
+| From | Message | Meaning |
+|---|---|---|
+| Core | `initialize` | `_meta` carries `papote/workspace` (slug, name, folder), `papote/folders` (the plugin's own `data` and `cache`) and `papote/settings` |
+| Core | `tools/call` | An agent's call; `_meta` carries the workspace, `papote/workingFolder`, `papote/workspaceFolder` and, for a conversation, `papote/conversation` (to show, never to trust). A tool's own failure is a result with `isError` |
+| Core | any other method | A handler: a view's `call`, a command, a menu item, a search, a link, a status refresh. Unknown: answer `-32601` |
+| Core | `notifications/cancelled` | The tool call was dropped because the person stopped the turn |
+| Core | `papote/settings.changed`, `secret.changed`, `slot.changed` | Something the plugin holds changed |
+| Plugin | `status.changed` `{ id, value }` | A status item's new value |
+| Plugin | `view.event` `{ name, data }` | Tells every open view; relayed as the server's `plugin.event`; data up to 64 KiB, nothing stored |
+| Plugin | `notify` `{ title, body? }` | A bell entry for the person |
+| Plugin | `slot.call`, `slot.list`, `secret.read`, `settings.get` | Requests to the core; a slot only by its owner ([[Calls between agents and plugins]]) |
+
+Pushes beyond 60 a second are dropped ([push_rate.rs](file:crates/papote-plugin-host/src/push_rate.rs)). Time limits ([host.rs](file:crates/papote-plugin-host/src/host.rs)): `initialize` plus `tools/list` 20 s; a tool call 120 s; a handler call 15 s, which a view's progress reports restart, up to 10 minutes. How a call crosses the parts is in [[Backend › Calls between the parts]]; how a value reaches a plugin without an agent seeing it, in [[Secrets]].
+
+## Reload and updates
+
+- **Reload** (`plugin.reload`) reads a local-folder plugin's `plugin.json` again in every workspace that has it: the process is killed and, if it was running, started again from a fresh copy; every window reloads its open views (`plugin.reloaded`). It never widens a grant: what the new manifest asks beyond the grant is listed, and the plugin runs under the recorded grant until the person confirms ([reload.rs](file:crates/papote-core/src/plugin/reload.rs), [[Plugin grants]]).
+- **Updates** are offered per installed plugin from its own source: the highest version above the active one whose `papote` range accepts this Papote, never a yanked or lower one (`plugin.updates`, [updates.rs](file:crates/papote-core/src/plugin/updates.rs)).
+- **The update policy** (**Patch and security only**, **All compatible**, **Ask**, **Never**) applies an offer by itself only when its plan has no problem, no conflict, no added permission and no added power, and no turn is running in a workspace that has the plugin. Anything else stays an offer; an applied one can be undone with `plugin.undoInstall` ([auto_update.rs](file:crates/papote-core/src/plugin/auto_update.rs)).

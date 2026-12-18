@@ -101,6 +101,25 @@ impl PoolSpend {
     }
 }
 
+/// Whether `spent` has reached `ceiling`; a ceiling of 0 is no cap and is never reached.
+fn spent_cap<T: PartialOrd + Default>(spent: T, ceiling: T) -> bool {
+    ceiling != T::default() && spent >= ceiling
+}
+
+/// What a nested run may have in one dimension: `want` (0: no cap of its own) held to what is
+/// left under `ceiling` after `spent`; a ceiling of 0 is no cap. `None` when nothing is left.
+fn left_of(want: u64, ceiling: u64, spent: u64) -> Option<u64> {
+    if ceiling == 0 {
+        return Some(want);
+    }
+    let left = ceiling.saturating_sub(spent);
+    match (left, want) {
+        (0, _) => None,
+        (left, 0) => Some(left),
+        (left, want) => Some(left.min(want)),
+    }
+}
+
 pub(super) fn refused(content: impl Into<String>) -> AgentEnd {
     AgentEnd::Result {
         content: content.into(),
@@ -131,7 +150,9 @@ impl Engine {
             // A nested run's spend reaches its caller's turn only when it ends.
             spent.add(&run.turn);
         }
-        if spent.cost_micros >= pool.cost_ceiling || spent.steps >= pool.step_ceiling {
+        if spent_cap(spent.cost_micros, pool.cost_ceiling)
+            || spent_cap(u64::from(spent.steps), u64::from(pool.step_ceiling))
+        {
             return Ok(refused(POOL_SPENT));
         }
         // One step a start, charged now: parallel calls of one step cannot all pass the check
@@ -297,9 +318,16 @@ impl Engine {
             return Ok(Some((steps, cost)));
         }
         let spent = self.pool_spend_of(&top).await?;
-        let steps = steps.min(top.step_allowance.saturating_sub(spent.steps));
-        let cost = cost.min(top.cost_allowance_micros.saturating_sub(spent.cost_micros));
-        Ok((steps > 0 && cost > 0).then_some((steps, cost)))
+        let steps = left_of(
+            u64::from(steps),
+            u64::from(top.step_allowance),
+            u64::from(spent.steps),
+        );
+        let cost = left_of(cost, top.cost_allowance_micros, spent.cost_micros);
+        Ok(match (steps, cost) {
+            (Some(steps), Some(cost)) => Some((u32::try_from(steps).unwrap_or(u32::MAX), cost)),
+            _ => None,
+        })
     }
 
     /// The cap `run`'s turn has reached, if any: its own (a person's turn against its
@@ -315,9 +343,9 @@ impl Engine {
             return Ok(None);
         }
         let spent = self.pool_spend_of(&run.turn).await?;
-        Ok(if spent.steps >= run.turn.step_allowance {
+        Ok(if spent_cap(spent.steps, run.turn.step_allowance) {
             Some(TurnCap::Steps)
-        } else if spent.cost_micros >= run.turn.cost_allowance_micros {
+        } else if spent_cap(spent.cost_micros, run.turn.cost_allowance_micros) {
             Some(TurnCap::Cost)
         } else {
             None

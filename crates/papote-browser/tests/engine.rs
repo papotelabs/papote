@@ -4,14 +4,18 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
 
+mod common;
+
 use papote_browser::{BrowserError, BrowserService, CdpPipe, EngineConfig, EngineInfo};
 use papote_process::{Limits, Spec, run};
 use std::time::Duration;
 
-/// A service on a fresh data folder, with `idle` as its idle time.
+/// A service on a fresh data folder, with `idle` as its idle time and the tests' start budget.
+/// A test that starts it holds its [`common::turn`] first.
 fn service(data: &tempfile::TempDir, idle: Duration) -> BrowserService {
     let mut config = EngineConfig::new(data.path());
     config.idle = idle;
+    config.start_timeout = common::START_BUDGET;
     BrowserService::new(config)
 }
 
@@ -128,6 +132,7 @@ async fn left_running(pids: &[u32]) -> Vec<u32> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_engine_answers_over_the_pipe_listens_nowhere_and_stops() {
+    let _turn = common::turn().await;
     let data = tempfile::tempdir().expect("temp folder");
     let service = service(&data, Duration::from_secs(600));
     let Some(info) = start(&service).await else {
@@ -183,6 +188,7 @@ async fn the_engine_answers_over_the_pipe_listens_nowhere_and_stops() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_engine_stops_when_idle() {
+    let _turn = common::turn().await;
     let data = tempfile::tempdir().expect("temp folder");
     let service = service(&data, Duration::from_secs(2));
     let Some(info) = start(&service).await else {
@@ -235,9 +241,11 @@ async fn chrome_starts_through_the_setting() {
         println!("skipped: Chrome is not installed");
         return;
     };
+    let _turn = common::turn().await;
     let data = tempfile::tempdir().expect("temp folder");
     let mut config = EngineConfig::new(data.path());
     config.browser = Some(chrome);
+    config.start_timeout = common::START_BUDGET;
     let service = BrowserService::new(config);
     let info = service.start().await.expect("Chrome starts");
     println!("chosen: {} ({})", info.browser, info.product);
@@ -259,9 +267,11 @@ impl papote_core::time::Clock for Epoch {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_running_engine_is_registered_as_the_browser() {
     use papote_core::process_owners::{ProcessOwner, ProcessOwners};
+    let _turn = common::turn().await;
     let data = tempfile::tempdir().expect("temp folder");
     let owners = ProcessOwners::new(std::sync::Arc::new(Epoch));
-    let config = EngineConfig::new(data.path());
+    let mut config = EngineConfig::new(data.path());
+    config.start_timeout = common::START_BUDGET;
     let service = BrowserService::with_owners(config, owners.clone());
     let Some(info) = start(&service).await else {
         return;

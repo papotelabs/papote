@@ -232,11 +232,116 @@ fn a_default_gone_stale_must_be_fixed_in_the_same_call() {
     );
 }
 
+fn moved(from: crate::permission_items::Preset, to: crate::permission_items::Preset) -> LevelMove {
+    use crate::permission_items::{ApprovalLevel, RiskSizes};
+    LevelMove::of(
+        &ApprovalLevel::preset(from),
+        &ApprovalLevel::preset(to),
+        &RiskSizes::shipped(),
+    )
+}
+
+#[test]
+fn an_approval_level_alone_is_a_change_and_null_goes_back_to_inherited() {
+    let p = planned(
+        &rows(),
+        json!({ "agent": "assistant", "approvalLevel": "never" }),
+    )
+    .unwrap();
+    assert!(!p.unchanged() && !p.changes_values());
+    assert_eq!(
+        p.level,
+        Some(LevelChange {
+            before: None,
+            after: Some(ApprovalMode::Never)
+        })
+    );
+    assert_eq!(p.after, default(json!({ "approvalMode": "never" })));
+
+    let p = planned(
+        &rows(),
+        json!({ "agent": "rust.writer", "approvalLevel": null }),
+    )
+    .unwrap();
+    assert_eq!(p.after.approval_mode, None);
+    assert_eq!(p.after.effort, Some(Effort::High), "the rest is kept");
+
+    let same = json!({ "agent": "rust.writer", "approvalLevel": "ask-every" });
+    assert!(planned(&rows(), same).unwrap().unchanged());
+}
+
+#[test]
+fn the_general_default_changes_its_level_and_keeps_the_rest() {
+    let general = default(json!({ "effort": "high" }));
+    let change = parse_set(&json!({ "agent": "*", "approvalLevel": "never" })).unwrap();
+    let p = plan_general(Some(&general), &change);
+    assert!(p.is_general());
+    assert_eq!(
+        p.after,
+        default(json!({ "effort": "high", "approvalMode": "never" }))
+    );
+    let back = parse_set(&json!({ "agent": "*", "approvalLevel": null })).unwrap();
+    assert!(plan_general(Some(&general), &back).unchanged());
+    assert_eq!(
+        unchanged_text(&plan_general(None, &back)),
+        "Nothing to change: the workspace's default approval level is already this one."
+    );
+}
+
+#[test]
+fn a_level_change_shows_its_row_what_stops_asking_and_what_still_asks() {
+    use crate::permission_items::Preset;
+    let p = planned(
+        &rows(),
+        json!({ "agent": "assistant", "approvalLevel": "never" }),
+    )
+    .unwrap();
+    let m = moved(Preset::OnlyMostImportant, Preset::NeverAsk);
+    let data = confirmation(&p, Some(&m));
+    assert_eq!(data.why, ConfirmWhy::GrantsReach);
+    let d = &data.details;
+    assert!(
+        d.contains("| approval level | inherited (Only most important) | Never ask |\n"),
+        "{d}"
+    );
+    assert!(d.contains("**Stops asking: runs without a card**"), "{d}");
+    assert!(d.contains("**Still asks, at every level**"), "{d}");
+    assert!(
+        d.ends_with("those already started keep what they run on."),
+        "{d}"
+    );
+
+    let text = changed_text(&p, None, Some(&m), true);
+    assert!(
+        text.starts_with(
+            "Defaults of assistant changed: approval level inherited (Only most important) → \
+             Never ask. New conversations start on Never ask; those already started, this one \
+             included, keep their level. Still asks: giving a plugin a large permission; "
+        ),
+        "{text}"
+    );
+
+    let general = parse_set(&json!({ "agent": "*", "approvalLevel": "never" })).unwrap();
+    let p = plan_general(None, &general);
+    let data = confirmation(&p, Some(&m));
+    assert_eq!(data.action, "Change the workspace's default approval level");
+    assert!(
+        data.details
+            .starts_with("The workspace's general default: the approval level of every agent"),
+        "{}",
+        data.details
+    );
+    assert!(
+        changed_text(&p, None, Some(&m), false)
+            .starts_with("Defaults of the workspace's general default changed: approval level")
+    );
+}
+
 #[test]
 fn the_card_and_the_result_show_now_and_after() {
     let input = json!({ "agent": "assistant", "model": "claude-fable-5-2" });
     let p = planned(&rows(), input).unwrap();
-    let data = confirmation(&p);
+    let data = confirmation(&p, None);
     assert_eq!(data.source, ConfirmSource::Gate);
     assert_eq!(data.why, ConfirmWhy::ChangesWorkspace);
     assert_eq!(data.tool.as_deref(), Some("papote.set_agent_defaults"));
@@ -258,7 +363,7 @@ fn the_card_and_the_result_show_now_and_after() {
         effort: None,
     };
     assert_eq!(
-        changed_text(&p, &runs_on, true),
+        changed_text(&p, Some(&runs_on), None, true),
         "Defaults of assistant changed: provider inherited (claude) → claude, model inherited \
          (claude-sonnet-5-5) → claude-fable-5-2 (Fable 5.2). A model needs its provider: the \
          provider is set to claude. A new conversation of it now runs on \
@@ -270,7 +375,7 @@ fn the_card_and_the_result_show_now_and_after() {
         ..runs_on
     };
     assert_eq!(
-        changed_text(&p, &runs_on, false),
+        changed_text(&p, Some(&runs_on), None, false),
         "Defaults of rust.writer changed: effort high → low. A new conversation of it now runs \
          on claude/claude-fable-5-2, effort low. (Not asked: your approval level lets this \
          through.)"

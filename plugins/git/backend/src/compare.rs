@@ -127,7 +127,7 @@ pub fn parse_name_status(output: &[u8]) -> Vec<(String, String)> {
     out
 }
 
-fn diff_base(whitespace: Whitespace) -> Vec<&'static str> {
+pub fn diff_base(whitespace: Whitespace) -> Vec<&'static str> {
     let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M"];
     if let Some(flag) = whitespace.diff_flag() {
         args.push(flag);
@@ -136,7 +136,7 @@ fn diff_base(whitespace: Whitespace) -> Vec<&'static str> {
 }
 
 /// Both sides of a comparison resolved, or the state answer for the one that is not.
-fn resolve_sides(git: &mut Git, base: &str, head: &str) -> Result<Result<Vec<(String, Resolved)>, Value>, String> {
+pub fn resolve_sides(git: &mut Git, base: &str, head: &str) -> Result<Result<Vec<(String, Resolved)>, Value>, String> {
     let mut sides = Vec::new();
     for (which, given) in [("base", base), ("head", head)] {
         let name = match ref_name(given) {
@@ -217,7 +217,7 @@ pub fn compare(git: &mut Git, limits: &Limits, base: &str, head: &str) -> Result
 }
 
 /// The rows of the list: each file of `--name-status` with its counts from `--numstat`, by path.
-fn rows(letters: &[(String, String)], counted: &[FileStat]) -> Vec<Value> {
+pub fn rows(letters: &[(String, String)], counted: &[FileStat]) -> Vec<Value> {
     let by_path: std::collections::HashMap<&str, &FileStat> = counted.iter().map(|f| (f.path.as_str(), f)).collect();
     letters
         .iter()

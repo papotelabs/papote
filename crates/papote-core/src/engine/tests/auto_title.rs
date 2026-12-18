@@ -392,7 +392,7 @@ fn an_outside_agent_writes_the_title_in_a_segment_of_its_own() {
     let request = w.agent.requests()[0].clone();
     assert_eq!(request.system, TITLE_SYSTEM);
     assert!(request.tools.is_empty());
-    assert_eq!(request.budget_micros, TITLE_BUDGET_MICROS);
+    assert_eq!(request.budget_micros, Some(TITLE_BUDGET_MICROS));
     assert_eq!(request.effort, Some(Effort::Low));
     assert_eq!(request.session, SessionStart::New("s-1".into()));
     assert_eq!(request.working_folder, None);

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "ollama",
+  "name": "Ollama",
+  "description": "Ollama on this computer: whether it runs, its version, the local models and the models loaded now, on a page and as a Dashboard panel.",
+  "category": "Tools",
+  "icon": "cpu",
+  "version": "0.1.1",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "releaseNotes": "First version: an Ollama tab (whether Ollama runs, its version, the local models with their size, and the models loaded now) and an Ollama panel for the Dashboard. It reads http://127.0.0.1:11434 and nothing else.",
+  "keywords": [
+    "ollama",
+    "local models",
+    "llm",
+    "status"
+  ],
+  "about": "The Ollama plugin shows what the Ollama server on this computer is doing.\n\n- **Server**: whether Ollama answers at http://127.0.0.1:11434, and its version. When it does not, the tab says Ollama is not running and how to start it.\n- **Local models**: each model pulled, with its size, its parameter count and quantization, and when it last changed.\n- **Loaded now**: the models in memory, their size, how much of each sits on the GPU, and when Ollama unloads it.\n\nWith the Dashboard plugin, an **Ollama** panel shows the same in small: up or down, the version, how many models, and those loaded now.\n\nIt reads Ollama's local API at http://127.0.0.1:11434, and nothing else on the network. It reads no file and runs no program. Papote does not run conversations on Ollama yet: this plugin only shows its state.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/ollama.wasm"
+  },
+  "permissions": [
+    "network:http://127.0.0.1:11434"
+  ],
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "ollama",
+        "title": "Ollama",
+        "icon": "cpu",
+        "view": "dist/views/ollama.js"
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "status",
+        "title": "Ollama",
+        "icon": "cpu",
+        "description": "Whether Ollama runs on this computer, its version, how many models it has and those loaded now.",
+        "view": "dist/views/panel.js",
+        "width": 1,
+        "height": "fit"
+      }
+    ]
+  }
+}

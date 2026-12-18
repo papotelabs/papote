@@ -55,14 +55,22 @@ impl HttpMcpClient {
         let resource = resource_of(&link.url);
         let previous = read_tokens(self.secrets.as_ref(), &link.id)
             .await?
-            .filter(|t| t.resource == resource);
+            .filter(|t| t.resource.as_deref() == Some(resource.as_str()));
         let begun = async {
             let found =
                 discover(&self.oauth, &link.url, challenge.resource_metadata.as_ref()).await?;
             self.oauth.check(&found.server.authorization_endpoint)?;
             let client = client_id(&self.oauth, link, &found.server, redirect_uri).await?;
             let scopes = scopes_to_ask(challenge, previous.as_ref(), &found);
-            AuthorizeRequest::new(&found, client, redirect_uri.to_owned(), resource, scopes)
+            let endpoints = found.server.endpoints();
+            let request = AuthorizeRequest::new(
+                &endpoints,
+                client,
+                redirect_uri.to_owned(),
+                resource,
+                scopes,
+            )?;
+            Ok::<_, Fault>(request)
         };
         match begun.await {
             Ok(request) => Ok(request),
@@ -83,7 +91,7 @@ impl HttpMcpClient {
         let code = check_callback(request, query)?;
         let tokens = match token::exchange(&self.oauth, request, &code, now()).await {
             Ok(tokens) => tokens,
-            Err(fault) => return Err(self.error(fault).await),
+            Err(error) => return Err(self.error(error.into()).await),
         };
         save_tokens(self.secrets.as_ref(), &link.id, &tokens).await
     }

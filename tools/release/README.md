@@ -26,7 +26,7 @@ password: the password reaches the Tauri CLI only through its environment. The o
 
 ```text
 node tools/release/release.mjs init                    the repository, with the four role keys
-node tools/release/release.mjs build                   the signed installer and the 16 plugins
+node tools/release/release.mjs build                   the signed installer and the listed plugins
 node tools/release/release.mjs publish [--notes-file F] [--version V] [--channel stable|beta] [--offline]
 node tools/release/release.mjs github [--version V] [--channel stable|beta] [--draft] [--repo owner/name]
                                                        the release and its installer on GitHub's Releases page (below)
@@ -254,7 +254,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    | `cargo build --release --locked -p papote-server -p papote-plugin-runner`, then `-p papote-artifacts --bin papote-publish` | no key; `PAPOTE_CATALOGUE_ROOT=<repo>\metadata\1.root.json` (embedded in `papote-server` as the Papote catalogue's trust anchor) |
    | `node tools/rtk/fetch.mjs release` | no key |
    | `node tools/notices/build.mjs app`: `THIRD-PARTY-NOTICES.txt` in `..papote-targetelease`, which the installer puts beside the app | no key |
-   | `node tools/release-plugins/build.mjs --build-only`: the 16 plugins, each backend `cargo build --locked` against its own `Cargo.lock` (`PAPOTE_CARGO_LOCKED=1`) | no key |
+   | `node tools/release-plugins/build.mjs --build-only`: the listed plugins, each backend `cargo build --locked` against its own `Cargo.lock` (`PAPOTE_CARGO_LOCKED=1`) | no key |
    | `pnpm --dir shell build` | no key |
    | `node tools/release-plugins/build.mjs --skip-build --require-keys --publish <the papote-publish just built>`: packs and signs the export; compiles nothing | the four `PAPOTE_TUF_<ROLE>_KEY` paths only |
    | `tauri build --no-bundle --config {"build":{"beforeBuildCommand":null}} -- --locked`: compiles papote-app | no key |
@@ -263,7 +263,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    With the TUF keys, the built-in plugins are signed with the production keys, never the dev key.
    Before the bundling it checks again that the checkout is clean and still at the same commit.
    After it, it checks the following:
-   - `..\papote-target\release\builtin-plugins` holds exactly the 16 plugins of
+   - `..\papote-target\release\builtin-plugins` holds exactly the plugins of
      `tools/release-plugins/plugins.json`, with no `demo` or `dice-faces` (`bundle.mjs`).
    - That export's root names the repository's keys, which is what gives its plugins the Papote badge.
    - `papote-server.exe` embeds the root, and neither exe names the release test's `https://localhost:8443`.
@@ -506,7 +506,7 @@ after the rotation's `pages`; until then the workflow's runs fail and write noth
 | File | Does |
 |---|---|
 | `RELEASING.md` | The release, end to end: what to run, in which order, and how to resume |
-| `prepare.mjs`, `changelog.mjs` | `prepare.mjs`: the version, the 16 plugins' patch bumps and lockfiles, the changelog sections, the two commits |
+| `prepare.mjs`, `changelog.mjs` | `prepare.mjs`: the version, the listed plugins' patch bumps and lockfiles, the changelog sections, the two commits |
 | `release.sh` | A whole release in one command: build, publish, github, pages, status, verify |
 | `release.mjs` | The commands; `init`, `publish`, `refresh`, `timestamp-key` |
 | `build.mjs` | `build`: the clean-checkout check, the steps and the environment each gets, the checks before and after, the build record |
