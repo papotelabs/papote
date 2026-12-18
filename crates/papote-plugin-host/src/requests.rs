@@ -6,7 +6,6 @@
 //!   declared secret's value, read from the core's secret source and logged (wiki: Plugin
 //!   sandbox › `papote:secrets`; Secrets: "a native backend gets its declared secrets at call
 //!   time"), by one set of rules ([`crate::requests_secret`]);
-//!
 //! - [`SLOT_CALL`], from any plugin: the contributors of a slot it offers, called through the
 //!   core (wiki: Plugin runtime, Calling the contributors of a slot; decision 26), answered by
 //!   [`crate::slot_calls`];
@@ -15,9 +14,8 @@
 //! - [`CLAUDE_STATUS`], from a wasm plugin's runner only, ungated: the Claude Code provider's
 //!   detection and the plan's latest usage report (wiki: Claude plugin › The core request),
 //!   read from [`crate::Sandbox::claude`];
-//! - [`PROVIDER_STATUS`], from a wasm plugin's runner only, ungated but for its own provider:
-//!   the key-based provider whose id is the plugin's, read from [`crate::Sandbox::providers`]
-//!   ([`crate::requests_provider`]);
+//! - [`PROVIDER_STATUS`], from a wasm plugin's runner only, for its own provider: the key-based
+//!   provider whose id is the plugin's, from [`crate::Sandbox::providers`] ([`crate::requests_provider`]);
 //! - [`ANTHROPIC_STATUS`], from a wasm plugin's runner only, ungated: where the Anthropic API
 //!   key is (secret store, environment, locked, none; never the key), from the same source;
 //! - the `terminal.*` family ([`TERMINAL_PREFIX`]), from a wasm plugin's runner only: the
@@ -35,7 +33,6 @@
 //!   code (`error.data.reason`, [`Refusal`]);
 //! - `grant.ask`, from a wasm plugin's runner only: an access its grant does not list, asked of
 //!   the agent's approval level ([`crate::requests_grant::with_grants`]).
-//!
 //! - [`PROCESSES_OWNERS`], from a native plugin only: who owns each process Papote started
 //!   (wiki: Monitor plugin), answered by [`crate::process_owners`] from the server's registry.
 //!
@@ -206,6 +203,10 @@ impl Inner {
         let conversation = self.conversation_access(&slot.ws, &slot.manifest.id, callers);
         let (ws, m) = (&slot.ws, &slot.manifest);
         let confirm = self.confirm_access(ws, &m.id, &m.name, callers);
+        let sink = self.sink.clone();
+        let log: crate::requests_secret::LogActivity =
+            Arc::new(move |activity| sink.plugin_activity(activity));
+        let accounts = self.account_access(ws, &m.id, callers, Some(log));
         let requests = native(
             self.settings_now(slot),
             self.slot_calls(slot),
@@ -213,6 +214,7 @@ impl Inner {
             secrets,
             conversation,
         );
+        let requests = crate::requests_account::with_accounts(requests, accounts);
         crate::requests_confirm::with_confirms(requests, confirm, false)
     }
 }

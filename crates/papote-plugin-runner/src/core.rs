@@ -464,6 +464,9 @@ fn grant_update(message: &Value) -> Option<Result<LiveGrant, String>> {
     Some(serde_json::from_value(params).map_err(|e| e.to_string()))
 }
 
+#[path = "core_accounts.rs"]
+mod accounts;
+
 #[cfg(test)]
 #[path = "core_tests.rs"]
 mod tests;

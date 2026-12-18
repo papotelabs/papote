@@ -48,22 +48,40 @@ pub fn outcome(
     (level, always_deny): (&ApprovalLevel, &[Item]),
     sizes: &RiskSizes,
 ) -> Result<Outcome, ItemError> {
-    match standing(item, granted, blocked) {
+    outcome_at(
+        owner,
+        item,
+        standing(item, granted, blocked),
+        sizes.size_of(item),
+        (level, always_deny),
+    )
+}
+
+/// [`outcome`] once the item's `standing` and `size` are known: what an account request comes
+/// to, whose standing and size depend on its scopes
+/// ([`crate::permission_items::account::standing_with_scopes`],
+/// [`RiskSizes::size_of_account`]).
+///
+/// # Errors
+/// As [`outcome`].
+pub fn outcome_at(
+    owner: &str,
+    item: &Item,
+    standing: Standing,
+    size: Size,
+    (level, always_deny): (&ApprovalLevel, &[Item]),
+) -> Result<Outcome, ItemError> {
+    match standing {
         Standing::Granted => return Ok(Outcome::Granted),
         Standing::Blocked => return Ok(Outcome::Blocked),
         Standing::Open => {}
     }
     let wrapped = Item::grant(owner, item)?;
-    Ok(
-        match level
-            .decide_item(&wrapped, always_deny, sizes.size_of(item))
-            .state
-        {
-            State::Allow => Outcome::AtOnce,
-            State::Ask => Outcome::Card,
-            State::Deny => Outcome::Refused,
-        },
-    )
+    Ok(match level.decide_item(&wrapped, always_deny, size).state {
+        State::Allow => Outcome::AtOnce,
+        State::Ask => Outcome::Card,
+        State::Deny => Outcome::Refused,
+    })
 }
 
 /// Where the person changes what answers for `owner`: a plugin's page, or for Papote's own tools
@@ -202,6 +220,9 @@ pub struct Gap {
     pub size: Size,
     /// What asking for it would come to: never [`Outcome::Granted`].
     pub outcome: Outcome,
+    /// For an account: the scopes the manifest declares, which the request names. Empty
+    /// otherwise.
+    pub scopes: Vec<String>,
 }
 
 /// The items of `requested` (what a manifest asks for) that `owner`'s lists do not grant, in
@@ -225,6 +246,7 @@ pub fn gaps(
                     item: item.clone(),
                     size: sizes.size_of(item),
                     outcome,
+                    scopes: Vec::new(),
                 }),
             },
         )
@@ -243,8 +265,13 @@ pub fn gaps_text(plugin: &str, gaps: &[Gap]) -> Option<String> {
          until then:"
     );
     for gap in gaps.iter().take(MAX_GAPS) {
+        let scopes = if gap.scopes.is_empty() {
+            String::new()
+        } else {
+            format!(" with the scopes {}", gap.scopes.join(", "))
+        };
         text.push_str(&format!(
-            "\n- {} ({}): {}.",
+            "\n- {}{scopes} ({}): {}.",
             gap.item,
             gap.size,
             gap.outcome.next_step(plugin)

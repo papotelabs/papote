@@ -176,6 +176,7 @@ pub fn confirmation(request: &ToolRequest, about: &ToolAbout) -> ConfirmationDat
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 

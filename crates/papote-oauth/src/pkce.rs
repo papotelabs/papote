@@ -1,7 +1,7 @@
 //! PKCE (RFC 7636) with `S256`, and the `state` of an authorize request: random values from
 //! the operating system, written in base64url without padding.
 
-use crate::fault::Fault;
+use crate::OAuthError;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use papote_core::secret_store::SecretText;
@@ -13,12 +13,12 @@ const VERIFIER_BYTES: usize = 48;
 const STATE_BYTES: usize = 32;
 
 /// A new code verifier. Secret until the token request: it is what proves the code is ours.
-pub(crate) fn new_verifier() -> Result<SecretText, Fault> {
+pub fn new_verifier() -> Result<SecretText, OAuthError> {
     random(VERIFIER_BYTES).map(SecretText::new)
 }
 
 /// A new `state`, compared byte for byte with the callback's.
-pub(crate) fn new_state() -> Result<String, Fault> {
+pub fn new_state() -> Result<String, OAuthError> {
     random(STATE_BYTES)
 }
 
@@ -27,10 +27,11 @@ pub fn code_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-fn random(bytes: usize) -> Result<String, Fault> {
+fn random(bytes: usize) -> Result<String, OAuthError> {
     let mut buf = vec![0u8; bytes];
-    getrandom::fill(&mut buf)
-        .map_err(|_| Fault::Words("the system gave no random numbers for the sign-in".into()))?;
+    getrandom::fill(&mut buf).map_err(|_| {
+        OAuthError::Words("the system gave no random numbers for the sign-in".into())
+    })?;
     Ok(URL_SAFE_NO_PAD.encode(buf))
 }
 

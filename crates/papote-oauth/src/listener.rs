@@ -1,5 +1,6 @@
 //! The loopback listener a sign-in's browser comes back to (wiki: External MCP servers › OAuth
 //! 2.1, Redirect): `http://127.0.0.1:<port>/callback`, on a port the OS picks, for one sign-in.
+//! [`Loopback`] serves it to the core's [`LoopbackListener`] port.
 //!
 //! It answers `GET /callback` only, and only with the `Host` it was given
 //! (`127.0.0.1:<port>`), so a page in the browser cannot reach it under another name; any
@@ -12,9 +13,10 @@
 //! saying how; its words never hold the callback's code or state. HTTP/1 by hand: a request
 //! line and headers, no body.
 
+use async_trait::async_trait;
 use papote_core::link::LinkError;
-use papote_core::link::ports::{SignInCallback, SignInEnd, SignInRedirect};
 use papote_core::link::secrets::hide_secrets;
+use papote_core::oauth::ports::{LoopbackListener, SignInCallback, SignInEnd, SignInRedirect};
 use papote_core::secret_store::SecretText;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
@@ -35,6 +37,37 @@ const MAX_HEAD: usize = 16 * 1024;
 
 /// What the browser is told when Papote stopped waiting for the sign-in's end.
 const STOPPED: &str = "Papote stopped the sign-in";
+
+/// The core's [`LoopbackListener`] port: each listener waits `wait` for the browser.
+#[derive(Debug, Clone, Copy)]
+pub struct Loopback {
+    wait: Duration,
+}
+
+impl Loopback {
+    /// Listeners that wait [`SIGN_IN_WAIT`] for the browser.
+    pub fn new() -> Self {
+        Self::waiting(SIGN_IN_WAIT)
+    }
+
+    /// Listeners that wait `wait` for the browser (tests shorten it).
+    pub fn waiting(wait: Duration) -> Self {
+        Self { wait }
+    }
+}
+
+impl Default for Loopback {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
+impl LoopbackListener for Loopback {
+    async fn listen(&self) -> Result<SignInRedirect, LinkError> {
+        listen(self.wait).await
+    }
+}
 
 /// Opens a listener on `127.0.0.1` for one sign-in, closed after `wait` without a callback.
 /// Must be called within a tokio runtime: the listener runs on it.

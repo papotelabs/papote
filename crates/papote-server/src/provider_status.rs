@@ -6,7 +6,7 @@
 //! never the key. The host asks it for a wasm plugin's runner
 //! ([`papote_plugin_host::ProviderSource`]).
 
-use crate::claude_status::REFRESH_EVERY;
+use crate::claude_status::{REFRESH_EVERY, ServerClaudeStatus};
 use crate::provider_admin::ProviderAdmin;
 use crate::provider_keyed::KeyedApi;
 use async_trait::async_trait;
@@ -15,9 +15,18 @@ use papote_core::plugin::provider_status::{
     ProviderPluginStatus, ProviderStatusSource, ProviderStatusUnavailable, StatusParts,
     provider_status,
 };
+use papote_core::store::Store;
+use papote_plugin_host::{ClaudeSource, ProviderSource, Sandbox};
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::Mutex;
+
+/// Points a runner's `claude.status` (the admin's detection, `store`'s plan reports) and its
+/// own `provider.status` at the server.
+pub(crate) fn link(sandbox: &mut Sandbox, store: Arc<dyn Store>, providers: &Arc<ProviderAdmin>) {
+    sandbox.claude = ClaudeSource(Arc::new(ServerClaudeStatus::new(store, providers.clone())));
+    sandbox.providers = ProviderSource(Arc::new(ServerProviderStatus::new(providers.clone())));
+}
 
 /// Reads `provider.status` from the provider admin.
 pub struct ServerProviderStatus {

@@ -10,6 +10,8 @@ pub enum Picked {
     Anthropic,
     /// Claude Code on the person's own login.
     ClaudeCode,
+    /// OpenAI's Codex CLI on the person's own sign-in (ChatGPT or an API key).
+    Codex,
     /// Google's Gemini CLI on the person's own sign-in (Google account, key or Vertex AI).
     GeminiCli,
     /// Mistral's API; the key comes from `MISTRAL_API_KEY`, else the Mistral plugin's secret.
@@ -23,9 +25,10 @@ pub enum Picked {
 
 impl Picked {
     /// Every provider, in the order of the page and of the providers offered.
-    pub const ALL: [Picked; 6] = [
+    pub const ALL: [Picked; 7] = [
         Picked::Anthropic,
         Picked::ClaudeCode,
+        Picked::Codex,
         Picked::GeminiCli,
         Picked::Mistral,
         Picked::Mammouth,
@@ -37,6 +40,7 @@ impl Picked {
         match self {
             Picked::Anthropic => "anthropic",
             Picked::ClaudeCode => "claude-code",
+            Picked::Codex => "codex",
             Picked::GeminiCli => "gemini-cli",
             Picked::Mistral => "mistral",
             Picked::Mammouth => "mammouth",
@@ -59,7 +63,7 @@ impl fmt::Display for Picked {
 /// `PAPOTE_PROVIDER` holds something other than a provider Papote runs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `gemini-cli`, `mistral`, `mammouth` or `demo`, not {0:?}"
+    "PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `codex`, `gemini-cli`, `mistral`, `mammouth` or `demo`, not {0:?}"
 )]
 pub struct BadProvider(pub String);
 
@@ -80,6 +84,7 @@ mod tests {
     #[test]
     fn the_variable_names_a_provider_or_nothing() {
         assert_eq!(forced(Some(" claude-code ")), Ok(Some(Picked::ClaudeCode)));
+        assert_eq!(forced(Some("codex")), Ok(Some(Picked::Codex)));
         assert_eq!(forced(Some("gemini-cli")), Ok(Some(Picked::GeminiCli)));
         assert_eq!(forced(Some("mistral")), Ok(Some(Picked::Mistral)));
         assert_eq!(forced(Some("mammouth")), Ok(Some(Picked::Mammouth)));
@@ -89,6 +94,7 @@ mod tests {
         assert_eq!(err, BadProvider("openai".into()));
         assert!(err.to_string().contains("`mammouth`"));
         assert!(err.to_string().contains("`claude-code`"));
+        assert!(err.to_string().contains("`codex`"));
         assert!(err.to_string().contains("`gemini-cli`"));
         for p in Picked::ALL {
             assert_eq!(Picked::parse(p.id()), Some(p));

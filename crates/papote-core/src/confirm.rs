@@ -149,6 +149,12 @@ pub struct ConfirmationData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub plans: Option<BTreeMap<String, EndPlan>>,
+    /// The card asks to grant an account (`account:<provider>[/<key>]`, design: Connected
+    /// accounts › 5.3): most of its words are Papote's (the scopes come from the catalogue),
+    /// only the quoted reason is the asker's. Absent (false) on every other card.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub account_card: bool,
 }
 
 /// One choice of a plugin's `confirm.ask` (`choices`): a button of its card.
@@ -189,6 +195,7 @@ impl ConfirmationData {
             type_to_confirm: None,
             choices: Vec::new(),
             plans: None,
+            account_card: false,
         }
     }
 }

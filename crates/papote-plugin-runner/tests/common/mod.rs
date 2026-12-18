@@ -103,6 +103,11 @@ pub struct Runner {
     pub grant_asks: Vec<String>,
     /// How long the core takes to answer a `grant.ask`: the person reading the card.
     pub grant_delay: Duration,
+    /// The answers to the runner's `account.*` requests, by method, as the core would give
+    /// them: `{ "result": … }` or `{ "error": … }`. A method absent is left unanswered.
+    pub account_answers: Vec<(String, Value)>,
+    /// The runner's `account.*` requests the core answered, in order.
+    pub account_asks: Vec<Value>,
     next_id: u64,
 }
 
@@ -146,6 +151,8 @@ impl Runner {
             grant_answer: json!({ "answer": "unavailable" }),
             grant_asks: Vec::new(),
             grant_delay: Duration::ZERO,
+            account_answers: Vec::new(),
+            account_asks: Vec::new(),
             next_id: 1,
         }
     }
@@ -201,6 +208,16 @@ impl Runner {
                     )
                     .await
                     .unwrap();
+                continue;
+            }
+            let method = value["method"].as_str().unwrap_or_default().to_owned();
+            let answer = self.account_answers.iter().find(|(m, _)| *m == method);
+            if let Some((_, answer)) = answer {
+                let mut line = answer.clone();
+                line["jsonrpc"] = json!("2.0");
+                line["id"] = value["id"].clone();
+                self.account_asks.push(value);
+                self.send_raw(&line.to_string()).await;
                 continue;
             }
             if value.get("method").is_some() {

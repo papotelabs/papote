@@ -1,5 +1,5 @@
-//! The page's rows: the default first, then Anthropic, Claude Code, Gemini CLI, Mistral, Mammouth, the
-//! unsupported ones Detect found (OpenAI, Ollama, Codex), the demo last, and only when it is
+//! The page's rows: the default first, then Anthropic, Claude Code, Codex, Gemini CLI, Mistral,
+//! Mammouth, the unsupported ones Detect found (OpenAI, Ollama), the demo last, and only when it is
 //! offered.
 
 use super::decide::key_names;
@@ -31,8 +31,8 @@ pub struct Listing<'a> {
 pub fn view(listing: &Listing<'_>) -> ProvidersView {
     let d = listing.detection;
     let offered = |p: Picked| listing.decision.offered.contains(&p);
-    // Anthropic and Claude Code (the demo's row is made apart, below). A forced default that
-    // cannot run is offered too, and its row says it is not configured.
+    // Anthropic, Claude Code, Codex and Gemini CLI (the demo's row is made apart, below). A forced
+    // default that cannot run is offered too, and its row says it is not configured.
     let state_of = |p: Picked| {
         if can_be_default(p, d, false) {
             ProviderState::Available
@@ -52,6 +52,12 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
             Picked::ClaudeCode,
             state_of(Picked::ClaudeCode),
             d.claude.line(),
+        ),
+        row(
+            listing,
+            Picked::Codex,
+            state_of(Picked::Codex),
+            d.codex.line(),
         ),
         row(
             listing,
@@ -80,14 +86,6 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
         );
         ollama.detected_models = models.clone();
         rows.push(ollama);
-    }
-    if let Some(codex) = &d.codex {
-        rows.push(unsupported(
-            "codex",
-            "Codex",
-            ProviderKind::OutsideAgent,
-            format!("codex at {} (not run)", codex.display()),
-        ));
     }
     if offered(Picked::Demo) {
         let detail = "the local stand-in: it echoes, with no key and no cost".to_owned();
@@ -149,6 +147,7 @@ fn problem(p: Picked, state: ProviderState, d: &Detection) -> Option<ProviderPro
     match p {
         Picked::Anthropic => (!d.anthropic_key.is_set()).then_some(ProviderProblem::NoKey),
         Picked::ClaudeCode => d.claude.problem_kind(),
+        Picked::Codex => d.codex.problem_kind(),
         Picked::GeminiCli => d.gemini.problem_kind(),
         Picked::Mistral | Picked::Mammouth => d.keyed(p).and_then(|c| {
             if !c.key.is_set() {
@@ -167,6 +166,7 @@ fn row(listing: &Listing<'_>, p: Picked, state: ProviderState, detail: String) -
     let (label, kind) = match p {
         Picked::Anthropic => ("Anthropic API", ProviderKind::Api),
         Picked::ClaudeCode => ("Claude Code", ProviderKind::OutsideAgent),
+        Picked::Codex => ("Codex CLI", ProviderKind::OutsideAgent),
         Picked::GeminiCli => ("Gemini CLI", ProviderKind::OutsideAgent),
         Picked::Mistral => ("Mistral", ProviderKind::Api),
         Picked::Mammouth => ("Mammouth", ProviderKind::Api),

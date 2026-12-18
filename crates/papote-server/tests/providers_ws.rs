@@ -34,6 +34,7 @@ async fn the_list_detect_and_refused_defaults() {
             "demo",
             "anthropic",
             "claude-code",
+            "codex",
             "gemini-cli",
             "mistral",
             "mammouth"
@@ -44,7 +45,7 @@ async fn the_list_detect_and_refused_defaults() {
     assert_eq!(view["providers"][2]["detail"], "not found");
     assert_eq!(view["providers"][3]["state"], "not-configured");
     assert_eq!(view["providers"][3]["problem"], "not-found");
-    for keyed in [4, 5] {
+    for keyed in [5, 6] {
         assert_eq!(view["providers"][keyed]["state"], "not-configured");
         assert_eq!(view["providers"][keyed]["problem"], "no-key");
     }

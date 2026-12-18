@@ -8,7 +8,10 @@
 //! - [`RiskSizes`]: the table of sizes, and [`Size`].
 //! - [`ApprovalLevel`]: rules, the locked rows, the [`Preset`]s.
 //! - [`Item::words`]: the sentence for the person.
+//! - [`account`]: the `account` kind's scopes, their sizes and words, and where a request with
+//!   scopes stands.
 
+pub mod account;
 mod cover;
 mod item;
 pub mod legacy;

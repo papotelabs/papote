@@ -13,6 +13,7 @@ import {
   type SettingsCategoryId,
   type SettingsPageId,
 } from "../../state/settingsCategories";
+import { ConnectedAccounts } from "./accounts/ConnectedAccounts";
 import { Agents } from "./Agents";
 import { Appearance } from "./Appearance";
 import { Experimental } from "./Experimental";
@@ -79,6 +80,9 @@ const PAGES: Record<SettingsPageId, Pick<SettingsPage, "icon" | "page">> = {
   "agents/risk-sizes": { icon: "scale", page: RiskSizesPage },
   // The secret store.
   "security/secrets": { icon: "key", page: Secrets },
+  // The accounts at Google, Microsoft and Meta, for every workspace; listed only while the
+  // experimental flag `connectedAccounts` is on.
+  "security/connected-accounts": { icon: "circle-user-round", page: ConnectedAccounts },
   // For the whole Papote: the snapshot names the workspace whose plugins topic lists the
   // catalogue. Its store and install pages are drawn by SettingsView from the route.
   "plugins/marketplace": { icon: "package", page: Marketplace },

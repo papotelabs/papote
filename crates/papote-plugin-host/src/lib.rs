@@ -51,6 +51,7 @@
 //!   **Detect again** ([`papote_core::plugin::PluginHost::locate_programs`]), their
 //!   `--version` read ([`versions`]); the grant records the paths and the checks.
 
+mod account_changed;
 mod added;
 mod api;
 mod assets;
@@ -79,6 +80,8 @@ pub mod process_owners;
 mod push_rate;
 mod reload;
 mod requests;
+mod requests_account;
+mod requests_account_ensure;
 mod requests_automation;
 mod requests_browser;
 mod requests_confirm;

@@ -6,21 +6,21 @@ use std::fmt;
 use ts_rs::TS;
 
 /// Why a row is not configured: `ProviderStatus.problem`. Kebab-case on the wire.
-/// Only for Anthropic, Claude Code, Gemini CLI, Mistral and Mammouth: the demo and the unsupported
-/// rows never have one.
+/// Only for Anthropic, Claude Code, Codex, Gemini CLI, Mistral and Mammouth: the demo and the
+/// unsupported rows never have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
 pub enum ProviderProblem {
-    /// No `claude` (or `gemini`) was found.
+    /// No `claude` (or `codex`, `gemini`) was found.
     NotFound,
     /// `claude` is older than the oldest version Papote accepts.
     TooOld,
-    /// `claude auth status` does not say it is signed in; for `gemini`, no key, no Vertex AI
-    /// setup and no cached Google sign-in.
+    /// `claude auth status` (or `codex login status`) does not say it is signed in; for
+    /// `gemini`, no key, no Vertex AI setup and no cached Google sign-in.
     NotSignedIn,
-    /// `claude --version` or `claude auth status` could not be started, failed, timed out,
-    /// or printed no version.
+    /// `claude --version` or `claude auth status` (or `codex --version` or `codex login
+    /// status`) could not be started, failed, timed out, or printed no version.
     CheckFailed,
     /// The provider's key is not set, or blank: for Anthropic, none saved in the secret store (or
     /// the store is locked) and `ANTHROPIC_API_KEY` not set; for Mistral and Mammouth, neither

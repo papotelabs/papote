@@ -3,10 +3,12 @@
 //! models). Pure: the server runs the checks and keeps the saved default; this orders the
 //! answers and words them. No key is ever held here: only whether one is set.
 
+mod codex;
 mod decide;
 mod problem;
 mod view;
 
+pub use codex::CodexCheck;
 pub use decide::{Decision, SAVED_REASON, can_be_default, decide};
 pub use problem::{ClaudeProblem, ProviderProblem};
 pub use view::{Listing, view};
@@ -172,8 +174,8 @@ pub struct Detection {
     pub openai_key: bool,
     /// The model names Ollama reported at `127.0.0.1:11434`; `None` when nothing answered.
     pub ollama: Option<Vec<String>>,
-    /// The `codex` found (not run); no adapter yet.
-    pub codex: Option<PathBuf>,
+    /// The check of `codex`.
+    pub codex: CodexCheck,
     /// Mistral's key and model list.
     pub mistral: KeyedCheck,
     /// Mammouth's key and model list.
@@ -186,7 +188,11 @@ impl Detection {
         match provider {
             Picked::Mistral => Some(&self.mistral),
             Picked::Mammouth => Some(&self.mammouth),
-            Picked::Anthropic | Picked::ClaudeCode | Picked::GeminiCli | Picked::Demo => None,
+            Picked::Anthropic
+            | Picked::ClaudeCode
+            | Picked::Codex
+            | Picked::GeminiCli
+            | Picked::Demo => None,
         }
     }
 }

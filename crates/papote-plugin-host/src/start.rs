@@ -144,6 +144,8 @@ impl Inner {
         let base = crate::requests_confirm::with_confirms(base, confirm, true);
         let automation = self.automation_access(ws, plugin);
         let base = crate::requests_automation::with_automations(base, automation);
+        let accounts = self.account_access(ws, plugin, callers, None);
+        let base = crate::requests_account::with_accounts(base, accounts);
         crate::requests_grant::with_grants(
             base,
             crate::requests_grant::GrantAccess {

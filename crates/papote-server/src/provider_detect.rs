@@ -1,11 +1,11 @@
 //! The real Detect: the sidecar's own environment (the app's at launch), the Anthropic key
-//! saved in the secret store (its name only, never decrypted), `claude` checked, Ollama asked
-//! on loopback, `gemini` and `codex` located (with `gemini`'s sign-in read from the environment
-//! and the presence of its cached sign-in), Mistral's and Mammouth's keys looked for (their
+//! saved in the secret store (its name only, never decrypted), `claude` and `codex` checked,
+//! Ollama asked on loopback, `gemini` located (with its sign-in read from the environment and
+//! the presence of its cached sign-in), Mistral's and Mammouth's keys looked for (their
 //! variable, else their plugin's secret). In parallel, each bounded. Only a Mistral or Mammouth
 //! key found goes to the Internet, to that provider alone, to list its models; no program but
-//! `claude` runs. Any other key's value is read only to see that it is set: none is kept,
-//! logged or returned.
+//! `claude` and `codex` runs (their version and sign-in checks). Any other key's value is read
+//! only to see that it is set: none is kept, logged or returned.
 
 use crate::provider_admin::Detector;
 use crate::provider_keyed::{self, KeyedApi};
@@ -57,9 +57,8 @@ impl EnvDetector {
 impl Detector for EnvDetector {
     async fn detect(&self) -> Detection {
         let claude = detect::detect(self.claude_path.as_deref(), detect::CHECK_TIMEOUT);
-        let codex = tokio::task::spawn_blocking(|| {
-            detect::locate_program("codex", None, |k| std::env::var_os(k))
-        });
+        let codex =
+            papote_provider_codex::detect::detect(papote_provider_codex::detect::CHECK_TIMEOUT);
         let gemini = tokio::task::spawn_blocking(|| {
             papote_provider_gemini_cli::detect::detect(|k| std::env::var_os(k))
         });
@@ -84,7 +83,7 @@ impl Detector for EnvDetector {
             anthropic_key,
             openai_key: is_set(std::env::var_os("OPENAI_API_KEY")),
             ollama,
-            codex: codex.ok().flatten(),
+            codex,
             mistral,
             mammouth,
         }
@@ -202,14 +201,16 @@ mod tests {
     }
 
     /// What Detect finds on this machine, printed (`--ignored --nocapture`). Runs only
-    /// `claude --version` and `claude auth status`, which cost nothing; prints no key.
+    /// `claude --version`, `claude auth status`, `codex --version` and `codex login status`,
+    /// which cost nothing; prints no key.
     #[tokio::test]
-    #[ignore = "reads this machine's environment and runs the real claude"]
+    #[ignore = "reads this machine's environment and runs the real claude and codex"]
     async fn what_detect_finds_here() {
         let found = EnvDetector::new(None, None).detect().await;
         println!(
-            "{found:#?}\nclaude: {}\ngemini: {}",
+            "{found:#?}\nclaude: {}\ncodex: {}\ngemini: {}",
             found.claude.line(),
+            found.codex.line(),
             found.gemini.line()
         );
     }

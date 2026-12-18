@@ -6,6 +6,7 @@
 //! The host itself (finding plugins, starting processes, stdio) does IO and lives in the
 //! `papote-plugin-host` crate.
 
+pub mod accounts;
 pub mod activity;
 pub mod activity_log;
 pub mod activity_store;
@@ -23,6 +24,7 @@ pub mod details;
 pub mod event;
 pub mod folder_sources;
 pub mod gateway;
+pub mod grant_accounts;
 pub mod grant_desk;
 pub mod grant_items;
 pub mod grant_log;

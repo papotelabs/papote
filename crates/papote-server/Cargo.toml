@@ -37,11 +37,16 @@ papote-artifacts.workspace = true
 papote-store-sqlite.workspace = true
 # The MCP client of the links (wiki: External MCP servers): the engine's McpClient port.
 papote-mcp-client.workspace = true
+# The connected accounts (design: Connected accounts): the providers' endpoints, and the
+# loopback listener their sign-ins come back to.
+papote-accounts.workspace = true
+papote-oauth.workspace = true
 papote-provider-anthropic.workspace = true
 papote-provider-claude-code.workspace = true
 papote-provider-openai-compat.workspace = true
 papote-provider-mistral.workspace = true
 papote-provider-mammouth.workspace = true
+papote-provider-codex.workspace = true
 papote-provider-gemini-cli.workspace = true
 papote-plugin-host.workspace = true
 papote-proxy.workspace = true
@@ -82,6 +87,8 @@ aws-lc-rs.workspace = true
 zip.workspace = true
 tempfile.workspace = true
 papote-core = { workspace = true, features = ["fakes"] }
+# `ProviderOAuth::for_tests`: the catalogue's addresses sent to a fake provider on loopback.
+papote-accounts = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

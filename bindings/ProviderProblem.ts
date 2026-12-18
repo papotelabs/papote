@@ -2,7 +2,7 @@
 
 /**
  * Why a row is not configured: `ProviderStatus.problem`. Kebab-case on the wire.
- * Only for Anthropic, Claude Code, Gemini CLI, Mistral and Mammouth: the demo and the unsupported
- * rows never have one.
+ * Only for Anthropic, Claude Code, Codex, Gemini CLI, Mistral and Mammouth: the demo and the
+ * unsupported rows never have one.
  */
 export type ProviderProblem = "not-found" | "too-old" | "not-signed-in" | "check-failed" | "no-key" | "bad-key";

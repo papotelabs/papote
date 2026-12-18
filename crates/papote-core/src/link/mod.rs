@@ -51,8 +51,8 @@ pub use id::{LINK_OWNER, LinkId};
 pub use notice::{LinkNotice, LinkNoticeKind};
 pub use oauth::OAuthTokens;
 pub use ports::{
-    LinkError, LinkStore, McpClient, OAuthSignIn, ServerNews, SignInBegun, SignInCallback,
-    SignInEnd, SignInRedirect, SignInSession, SignInSpawn,
+    LinkError, LinkStore, LoopbackListener, McpClient, OAuthSignIn, ServerNews, SignInBegun,
+    SignInCallback, SignInEnd, SignInRedirect, SignInSession, SignInSpawn,
 };
 pub use record::Link;
 pub use registry::LinkRegistry;

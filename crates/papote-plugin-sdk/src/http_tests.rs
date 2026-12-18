@@ -69,6 +69,35 @@ fn a_hop_to_another_origin_drops_credentials_and_https_never_goes_to_http() {
 }
 
 #[test]
+fn an_account_reference_is_a_credential_kept_to_its_origin() {
+    let get = Get::new("https://gmail.googleapis.com/gmail/v1/users/me/messages")
+        .account("google/me@gmail.com")
+        .header("x-on-behalf", "account:google/me@gmail.com");
+    let headers = get.parts.headers.clone();
+    assert_eq!(
+        headers[0],
+        (
+            "authorization".to_owned(),
+            b"Bearer account:google/me@gmail.com".to_vec()
+        )
+    );
+    assert!(uses_account(&headers));
+    assert!(!uses_account(&[("accept".to_owned(), b"*/*".to_vec())]));
+    // Same origin: kept. Another one (a redirect to a host the account must never reach):
+    // dropped, the other header with a reference too.
+    let (_, kept) = next_hop(get.url(), "/next", &headers).unwrap();
+    assert_eq!(kept.len(), 2);
+    let (_, kept) = next_hop(get.url(), "https://attacker.example/x", &headers).unwrap();
+    assert!(kept.is_empty(), "{kept:?}");
+    let post =
+        Post::new("https://graph.microsoft.com/v1.0/me/sendMail").account("microsoft/me@x.com");
+    assert_eq!(
+        post.parts.headers[0].1,
+        b"Bearer account:microsoft/me@x.com".to_vec()
+    );
+}
+
+#[test]
 fn a_total_budget_cuts_each_phase_to_what_is_left_and_ends_when_spent() {
     let s = Duration::from_secs;
     // Without a total, the phase keeps its own timeout, however long the request has run.

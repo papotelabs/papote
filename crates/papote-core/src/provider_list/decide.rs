@@ -1,7 +1,7 @@
 //! The order that picks the default provider: a force › the saved default, if available now ›
 //! an Anthropic API key (saved in Papote, or `ANTHROPIC_API_KEY`) › a usable `claude` › a
-//! signed-in `gemini` › a Mistral key › a Mammouth key › the demo. Made at the sidecar's start,
-//! after each Detect and after each change of the saved default.
+//! usable `codex` › a signed-in `gemini` › a Mistral key › a Mammouth key › the demo. Made at the
+//! sidecar's start, after each Detect and after each change of the saved default.
 
 use super::{ApiKeyFound, Detection, Force, ForcedBy, KeyFound};
 use crate::provider_pick::Picked;
@@ -26,6 +26,7 @@ pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool)
     match provider {
         Picked::Anthropic => detection.anthropic_key.is_set(),
         Picked::ClaudeCode => detection.claude.usable(),
+        Picked::Codex => detection.codex.usable(),
         Picked::GeminiCli => detection.gemini.usable(),
         Picked::Mistral => detection.mistral.usable(),
         Picked::Mammouth => detection.mammouth.usable(),
@@ -39,7 +40,11 @@ pub(super) fn key_names(provider: Picked) -> Option<(&'static str, &'static str)
     match provider {
         Picked::Mistral => Some(("MISTRAL_API_KEY", "Mistral")),
         Picked::Mammouth => Some(("MAMMOUTH_API_KEY", "Mammouth")),
-        Picked::Anthropic | Picked::ClaudeCode | Picked::GeminiCli | Picked::Demo => None,
+        Picked::Anthropic
+        | Picked::ClaudeCode
+        | Picked::Codex
+        | Picked::GeminiCli
+        | Picked::Demo => None,
     }
 }
 
@@ -85,6 +90,8 @@ pub fn decide(
         (Picked::Anthropic, "ANTHROPIC_API_KEY is set".to_owned())
     } else if detection.claude.usable() {
         (Picked::ClaudeCode, detection.claude.line())
+    } else if detection.codex.usable() {
+        (Picked::Codex, detection.codex.line())
     } else if detection.gemini.usable() {
         (Picked::GeminiCli, detection.gemini.line())
     } else if let Some(found) = keyed(Picked::Mistral).or_else(|| keyed(Picked::Mammouth)) {
@@ -93,8 +100,9 @@ pub fn decide(
         (
             Picked::Demo,
             format!(
-                "no Anthropic API key, no usable claude ({}) and no usable gemini ({})",
+                "no Anthropic API key, no usable claude ({}), no usable codex ({}) and no usable gemini ({})",
                 detection.claude.line(),
+                detection.codex.line(),
                 detection.gemini.line()
             ),
         )
