@@ -8,7 +8,8 @@
 //    `tauri dev --no-watch` from crates/papote-app with `PAPOTE_DEV_LOOP_REQUEST` set to that
 //    file's absolute path. The app writes the file, then exits, to ask for a rebuild.
 // 2. When tauri dev exits: without the file, the person closed Papote, and the script ends
-//    with tauri's exit code. With it, the file is deleted and `pnpm build:plugins` then
+//    with tauri's exit code. With it, the file is deleted and `pnpm install --frozen-lockfile
+//    --prefer-offline` (a pull may bring a new plugin), `pnpm build:plugins`, then
 //    `cargo build -p papote-server -p papote-plugin-runner -p papote-app` and
 //    `node tools/rtk/fetch.mjs debug --optional` (the pinned rtk beside the server) run, their output
 //    shown with a `[build]` prefix; on success tauri dev starts again.
@@ -40,6 +41,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { cargoTargetDir } from "../../tools/cargo-target-dir.mjs";
+import { launch } from "../../tools/release-common/launch.mjs";
 
 /** The variable naming the request file (crates/papote-app/src/dev_loop.rs). */
 export const REQUEST_VAR = "PAPOTE_DEV_LOOP_REQUEST";
@@ -51,14 +53,14 @@ const VITE_WAIT_MS = 120_000;
 const PORT_FREE_WAIT_MS = 10_000;
 
 /**
- * @typedef {"tauri" | "plugins" | "cargo" | "rtk" | "vite" | "app"} Role
+ * @typedef {"tauri" | "install" | "plugins" | "cargo" | "rtk" | "vite" | "app"} Role
  * @typedef {object} ProcSpec A process the loop starts.
  * @property {Role} role
  * @property {string} command
  * @property {string[]} args
  * @property {string} cwd
  * @property {NodeJS.ProcessEnv} env
- * @property {boolean} [shell] Through the system shell (`pnpm`, a .cmd on Windows).
+ * @property {boolean} [viaCmd] A Windows .cmd shim (`pnpm`), started through cmd.exe /d /s /c.
  * @property {(text: string) => void} [onOutput] Its stdout and stderr, piped here; else inherited.
  * @typedef {object} Proc A started process.
  * @property {Promise<number>} exited Its exit code (1 when killed by a signal or not started).
@@ -184,7 +186,7 @@ export function runDevLoop(o) {
     return code;
   }
 
-  /** `pnpm build:plugins`, then the cargo build; the output of both, prefixed, and kept. */
+  /** `pnpm install`, `pnpm build:plugins`, then the cargo build; the output of both, prefixed, and kept. */
   async function rebuild() {
     let output = "";
     let pending = "";
@@ -201,7 +203,10 @@ export function runDevLoop(o) {
     };
     /** @type {ProcSpec[]} */
     const steps = [
-      { role: "plugins", command: "pnpm build:plugins", args: [], cwd: o.repoDir, env: o.env, shell: true, onOutput },
+      // A pull can bring a new workspace package (a plugin) with no node_modules yet; Papote and
+      // Vite have exited by now, so nothing holds node_modules. A no-op when nothing changed.
+      { role: "install", command: "pnpm", args: ["install", "--frozen-lockfile", "--prefer-offline"], cwd: o.repoDir, env: o.env, viaCmd: true, onOutput },
+      { role: "plugins", command: "pnpm", args: ["build:plugins"], cwd: o.repoDir, env: o.env, viaCmd: true, onOutput },
       { role: "cargo", command: "cargo", args: ["build", "-p", "papote-server", "-p", "papote-plugin-runner", "-p", "papote-app"], cwd: o.repoDir, env: o.env, onOutput },
       // The pinned rtk beside papote-server; a failure only warns. CARGO_TARGET_DIR passes through o.env.
       { role: "rtk", command: process.execPath, args: [join(o.repoDir, "tools", "rtk", "fetch.mjs"), "debug", "--optional"], cwd: o.repoDir, env: o.env, onOutput },
@@ -277,10 +282,12 @@ export function killTree(pid) {
 /** Starts a real process. @param {ProcSpec} spec @returns {Proc} */
 export function startProcess(spec) {
   const { onOutput } = spec;
-  const child = spawn(spec.command, spec.args, {
+  // `viaCmd`: a Windows .cmd shim (pnpm), started through cmd.exe /d /s /c, with no shell option.
+  const l = launch(spec.command, spec.args, spec.viaCmd ?? false);
+  const child = spawn(l.file, l.args, {
     cwd: spec.cwd,
     env: spec.env,
-    shell: spec.shell ?? false,
+    windowsVerbatimArguments: l.windowsVerbatimArguments,
     stdio: onOutput ? ["ignore", "pipe", "pipe"] : "inherit",
     // Its own group off Windows, so the whole tree can be signalled.
     detached: process.platform !== "win32",

@@ -47,6 +47,27 @@ fn the_digest_follows_what_runs_and_nothing_else() {
 }
 
 #[test]
+fn the_worktree_mark_changes_the_digest_and_its_absence_keeps_the_old_one() {
+    // The digest of a script without the mark is the one this plugin gave before the field: a
+    // script the person allowed then is still allowed.
+    let canonical = json!([DOMAIN, "dev", ["pnpm", "dev"], "web", { "A": "1", "B": "2" }]);
+    let before: String = Sha256::digest(canonical.to_string().as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(digest(&dev()), before);
+    let off = script(json!({ "name": "dev", "command": "pnpm dev", "cwd": "web", "env": { "A": "1", "B": "2" }, "worktree": false }));
+    assert_eq!(digest(&off), before);
+    let on = script(json!({ "name": "dev", "command": "pnpm dev", "cwd": "web", "env": { "A": "1", "B": "2" }, "worktree": true }));
+    assert_ne!(digest(&on), before);
+    // Allowed without the mark, the script with it needs the person's OK, and the reverse.
+    let dir = temp_dir("approval-worktree");
+    let approvals = Approvals::new(&dir);
+    approvals.record(&dev(), By::Allowed, 5).unwrap();
+    assert!(matches!(approvals.state(&on), State::NeedsOk { allowed: Some(_) }));
+    approvals.record(&on, By::Allowed, 6).unwrap();
+    assert_eq!(approvals.state(&on), State::Allowed);
+    assert!(matches!(approvals.state(&dev()), State::NeedsOk { allowed: Some(ref a) } if a["worktree"] == true));
+}
+
+#[test]
 fn a_script_needs_your_ok_until_recorded() {
     let dir = temp_dir("approval");
     let approvals = Approvals::new(&dir);

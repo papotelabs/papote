@@ -9,7 +9,7 @@ import type { Conversation } from "@bindings/Conversation";
 import type { PlanUsage } from "@bindings/PlanUsage";
 import { Show, createEffect, createSignal, on } from "solid-js";
 import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
-import { agentLabel, chipApproval, chipEffort, chipTitle, modelLabel, providerDot, providerLabel, type Pame } from "../../state/pame";
+import { agentLabel, chipApproval, chipEffort, chipTitle, providerDot, providerLabel, shownModel, type Pame } from "../../state/pame";
 import { AgentAvatar } from "../brand/Avatar";
 import { Chip, Popover } from "../lib";
 import { AgentPanel } from "./AgentPanel";
@@ -50,7 +50,7 @@ export function AgentChip(props: {
   const effort = () => chipEffort(options(), props.value);
   const demo = () => demoNotice(options(), props.value.provider) !== null;
   const provider = () => providerLabel(options(), props.value.provider);
-  const model = () => modelLabel(options(), props.value.provider, props.value.model);
+  const model = () => shownModel(options(), props.value);
   // The approval mode, only when it is not the default (wiki: The agent chip, Approval).
   const approval = () => chipApproval(props.value);
   const approvalSuffix = () => {

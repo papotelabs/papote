@@ -1,0 +1,58 @@
+# Plugin grants
+
+A grant is what the person agreed that one plugin may reach in one workspace. The runner is started from it, never from the manifest on disk ([[Plugin isolation]]).
+
+**Checked against the code on 2026-12-18.**
+
+## What is stored
+
+`PluginGrant` is a row of `workspace_plugins` in SQLite, per workspace and plugin ([schema.rs](file:crates/papote-store-sqlite/src/schema.rs)). It is the person's own and never in the workspace folder, so a cloned repository cannot add a plugin or grant it anything. It holds:
+
+- **Granted** and **Blocked**: lists of items ([grant_items.rs](file:crates/papote-core/src/plugin/grant_items.rs)), with where each granted item came from (`origins`).
+- The older `permissions` block, kept in step as the view the runner's start configuration and cards read.
+- The backend kind, the component's SHA-256, `power`, and the recorded path and version check of each granted program.
+
+## Items
+
+An item is `kind:target`: a value (`network:https://ghcr.io`) or a glob (`network:https://*.example.com`). Two spellings of one thing are the same item. `secret` and `capability` take no glob ([item.rs](file:crates/papote-core/src/permission_items/item.rs)).
+
+| Kind | Reaches | Size |
+|---|---|---|
+| `program` | A program run as the person | Medium; large for shells, interpreters, `docker`, `kubectl`, `ssh`, `sudo` and similar, and for `program:*` |
+| `files.read`, `files.cache` | A folder to read; a folder for cache files | Small |
+| `files.write` | A folder to write | Medium in the workspace, `${data}` and `${cache}`; large elsewhere |
+| `network`, `page`, `embed` | Connecting to an origin; opening its pages; showing it in a frame | Small for one origin; large for a glob |
+| `secret` | One of the plugin's own secrets ([[Secrets]]) | Medium |
+| `capability` | A host capability (`terminal`, `run`, `browser`…) | Large; small for `clipboard.write` and `capture.window` |
+| `tool` | A call of a plugin's tool | Small unless the plugin declares more; judged by the agent's approval level, never granted to a plugin |
+
+Sizes come from the Risk sizes table, which Papote ships and the person may edit ([size.rs](file:crates/papote-core/src/permission_items/size.rs)).
+
+## Where an item comes from
+
+| Origin | How |
+|---|---|
+| Manifest | `permissions` lists items the plugin asks for (`program`, `files.*`, `network`, `embed`, `secret`, `capability`; `page` and `tool` cannot be requested). They are granted when the person adds the plugin ([request.rs](file:crates/papote-core/src/permission_items/request.rs)) |
+| Person | **Always allow** on a `permission-refused` card, or a confirmed request |
+| Approval level | `papote__request_permission` from an agent, or a plugin's `grant.ask` during an agent's tool call: the level decides, with no card or on a card. A large item always needs the person's card, at every level (the locked row `plugin.grant:*` · large → Ask, [level.rs](file:crates/papote-core/src/permission_items/level.rs)) |
+
+`GrantOrigin` records which of the three added an item (`requested`, `person`, `level`).
+
+## Blocked
+
+An item in Blocked is refused at once, with no card, whatever a level says. The most precise item that covers an act decides (a value beats a glob, the deepest folder wins); on a tie Blocked wins, so a value granted under a blocked glob stays granted ([list.rs](file:crates/papote-core/src/permission_items/list.rs)). An update's request is not offered again for what is Blocked.
+
+## When a change applies
+
+- Network, program and secret items reach a running runner at once, as a `grant.update` notification ([live_grant.rs](file:crates/papote-core/src/plugin/live_grant.rs)).
+- File items apply when the plugin next starts, because its folders are opened at start (`papote__restart_plugin`).
+- **Allow once** lends a host, program or secret for the rest of one turn and is never stored.
+- A different backend kind or a changed component hash is not a grant change: a different kind does not start (remove and add again); a new hash is an update.
+
+## An item missing at run time
+
+The runner refuses the access and raises a `permission-refused` card. When the access comes from an agent's tool call, the runner first asks the core with `grant.ask` and waits ([requests_grant.rs](file:crates/papote-plugin-host/src/requests_grant.rs)):
+
+1. The plugin's lists: Granted goes on, Blocked is refused (`blocked by the person`).
+2. A timer, a view or a slot call cannot be asked: the answer is `unavailable` and the refusal stands.
+3. Otherwise the agent's approval level decides; while the person answers, the call's timeout is paused.

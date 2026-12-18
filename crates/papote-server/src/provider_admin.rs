@@ -5,8 +5,8 @@
 
 use papote_core::agent_file::Tier;
 use papote_core::provider_list::{
-    ClaudeCheck, Decision, Detection, Force, ForcedBy, Listing, ProviderDefaultStore,
-    ProvidersView, can_be_default, decide, view,
+    ApiKeyFound, ClaudeCheck, Decision, Detection, Force, ForcedBy, KeyedCheck, Listing,
+    ProviderDefaultStore, ProviderStatus, ProvidersView, can_be_default, decide, view,
 };
 use papote_core::provider_pick::{BadProvider, Picked};
 use papote_core::providers::{ProviderSet, Providers};
@@ -23,6 +23,13 @@ use tokio::sync::Mutex;
 pub trait Detector: Send + Sync {
     /// What is found now.
     async fn detect(&self) -> Detection;
+
+    /// Where the Anthropic API key is now, alone: the store's names and the environment, no
+    /// program run, nothing decrypted. `None`: this detector cannot check it apart (the
+    /// detection held stands).
+    async fn anthropic_key(&self) -> Option<ApiKeyFound> {
+        None
+    }
 }
 
 /// Makes the engine's providers for a decision: the default first, on its model, then the
@@ -86,6 +93,20 @@ pub struct AdminConfig {
     pub force: Option<Force>,
     /// The demo is offered whatever the default (a debug build).
     pub debug_demo: bool,
+}
+
+/// One key-based provider as the last detection left it ([`ProviderAdmin::keyed`]). Holds no
+/// key: a [`KeyedCheck`] never does.
+#[derive(Debug, Clone)]
+pub struct KeyedState {
+    /// What the last Detect found of it.
+    pub check: KeyedCheck,
+    /// Its row of `providers.list`.
+    pub row: ProviderStatus,
+    /// Every tier choice saved, every provider's.
+    pub saved: Vec<SavedTier>,
+    /// When the last detection finished.
+    pub detected_at: Option<Timestamp>,
 }
 
 struct State {
@@ -196,6 +217,25 @@ impl ProviderAdmin {
         (state.detection.claude.clone(), state.detected_at)
     }
 
+    /// What `provider.status` reads of the key-based `provider`, under one lock: the last
+    /// detection's check of it, its row of `providers.list`, the tier choices saved and when the
+    /// detection finished. Runs nothing. `None` for a provider that is not key-based.
+    pub async fn keyed(&self, provider: Picked) -> Option<KeyedState> {
+        let state = self.state.lock().await;
+        let check = state.detection.keyed(provider)?.clone();
+        let row = self
+            .view(&state)
+            .providers
+            .into_iter()
+            .find(|r| r.id == provider.id())?;
+        Some(KeyedState {
+            check,
+            row,
+            saved: self.saved_tiers(),
+            detected_at: state.detected_at,
+        })
+    }
+
     /// `providers.detect`: runs the checks, then chooses again and replaces the engine's set.
     /// A Detect already running is joined: this one waits for it and answers its result.
     pub async fn detect(&self) -> Result<ProvidersView, AdminError> {
@@ -212,6 +252,30 @@ impl ProviderAdmin {
         self.finished.fetch_add(1, Ordering::AcqRel);
         applied?;
         Ok(self.view(&state))
+    }
+
+    /// Checks where the Anthropic API key is again, alone, and when its place changed (a key
+    /// saved or removed in the secret store, the store locked or unlocked), chooses again and
+    /// replaces the engine's set as a Detect does, the rest of the last detection kept. Waits
+    /// for a Detect under way, so its older reading never lands after this one. Answers the
+    /// place now and whether it changed; a detector that cannot check it apart answers the
+    /// place held, unchanged.
+    pub async fn refresh_anthropic_key(&self) -> Result<(ApiKeyFound, bool), AdminError> {
+        let _running = self.detecting.lock().await;
+        let found = self.detector.anthropic_key().await;
+        let mut state = self.state.lock().await;
+        let held = state.detection.anthropic_key;
+        let Some(found) = found.filter(|f| *f != held) else {
+            return Ok((held, false));
+        };
+        let detection = Detection {
+            anthropic_key: found,
+            ..state.detection.clone()
+        };
+        let saved = self.store.provider_default().await?;
+        let detected_at = state.detected_at;
+        self.apply(&mut state, detection, detected_at, saved)?;
+        Ok((found, true))
     }
 
     /// `providers.setDefault`: saves `provider` as the person's default (`None`: automatic)

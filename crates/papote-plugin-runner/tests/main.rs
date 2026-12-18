@@ -10,6 +10,7 @@
 mod common;
 mod host_lab;
 
+mod accounts;
 mod broker;
 mod checks;
 mod failures;

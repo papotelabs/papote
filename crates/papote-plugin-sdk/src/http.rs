@@ -28,6 +28,12 @@
 //! the whole value or the whole credential, never part of free text. The runner refuses another
 //! plugin's secret and an undeclared one, and never shows the value in a report or an error.
 //!
+//! **Account references.** [`Get::account`] writes `Authorization: Bearer
+//! account:<provider>/<key>`: the runner swaps it for the person's connected account's token,
+//! only over https to one of the provider's API hosts (on each hop), only for an account granted
+//! to the plugin; such a request needs no `network:` item. A `401` makes Papote renew the token,
+//! and a [`Get`] is sent once more.
+//!
 //! **Contracts.**
 //! - *Credential transport*: the runner sends a resolved secret only over TLS, or in clear to a
 //!   loopback address (checked on the name, then on the address it resolved to); any other
@@ -131,6 +137,15 @@ macro_rules! shared_builders {
                 let header = (name.to_ascii_lowercase(), value.as_ref().to_vec());
                 self.parts.headers.push(header);
                 self
+            }
+
+            /// Sends the request as the person's connected account `account`
+            /// (`google/me@gmail.com`, one `accounts::list` or `accounts::ensure` gives): writes
+            /// `Authorization: Bearer account:<account>`, which the runner swaps for the
+            /// account's token, only over https to one of the provider's API hosts, only for an
+            /// account granted to the plugin. The plugin never holds the token.
+            pub fn account(self, account: &str) -> $request {
+                self.header("authorization", format!("Bearer account:{account}"))
             }
 
             /// How long connecting, the first byte, and each wait between bytes may take.
@@ -385,14 +400,26 @@ fn next_hop(
     Ok((to, kept))
 }
 
-/// Whether a header holds a credential: by its name, or by a `secret:` reference anywhere in its
-/// value. Wider than what the runner resolves (a reference alone, or after a scheme word), so a
-/// form it comes to resolve later is not carried to another origin meanwhile.
+/// Whether a header holds a credential: by its name, or by a `secret:` or `account:` reference
+/// anywhere in its value. Wider than what the runner resolves (a reference alone, or after a
+/// scheme word), so a form it comes to resolve later is not carried to another origin meanwhile.
 #[cfg(any(target_arch = "wasm32", test))]
 fn is_credential(name: &str, value: &[u8]) -> bool {
-    const REFERENCE: &[u8] = b"secret:";
+    const REFERENCES: [&[u8]; 2] = [b"secret:", b"account:"];
     matches!(name, "authorization" | "proxy-authorization" | "cookie")
-        || value.windows(REFERENCE.len()).any(|w| w == REFERENCE)
+        || REFERENCES
+            .iter()
+            .any(|r| value.windows(r.len()).any(|w| w == *r))
+}
+
+/// Whether `headers` carry an account reference, which the runner swaps for the account's
+/// token: a `401` answer then makes Papote renew the token, and a GET is sent once more.
+#[cfg(any(target_arch = "wasm32", test))]
+fn uses_account(headers: &[(String, Vec<u8>)]) -> bool {
+    const REFERENCE: &[u8] = b"account:";
+    headers
+        .iter()
+        .any(|(_, v)| v.windows(REFERENCE.len()).any(|w| w == REFERENCE))
 }
 
 /// `timeout` in words: "10 s", or "1500 ms" when not whole seconds.

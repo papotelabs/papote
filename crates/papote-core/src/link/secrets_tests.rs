@@ -165,7 +165,10 @@ fn an_oauth_link_sends_its_access_token() {
         issuer: "https://auth.example".into(),
         token_endpoint: "https://auth.example/token".into(),
         client_id: "papote".into(),
-        resource: "https://mcp.acme.example/mcp".into(),
+        resource: Some("https://mcp.acme.example/mcp".into()),
+        subject: None,
+        client: None,
+        client_auth: Default::default(),
     };
     block_on(save_tokens(&secrets, &link.id, &tokens)).unwrap();
     let sent = read(&secrets, &link).unwrap().unwrap();

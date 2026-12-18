@@ -1,0 +1,11 @@
+Reading prompt from stdin...
+{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a53"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"**Reading the README**"}}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"papote","tool":"files__read","arguments":{"path":"README.md"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"papote","tool":"files__read","arguments":{"path":"README.md"},"result":{"content":[{"type":"text","text":"# Papote"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"todo_list","items":[{"text":"Answer","completed":false}]}}
+{"type":"item.started","item":{"id":"item_3","type":"mcp_tool_call","server":"papote","tool":"git__status","arguments":{},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_3","type":"mcp_tool_call","server":"papote","tool":"git__status","arguments":{},"result":null,"error":{"message":"tool call error: the server went away"},"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_4","type":"agent_message","text":"The README starts with a title."}}
+{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":200,"output_tokens":50}}

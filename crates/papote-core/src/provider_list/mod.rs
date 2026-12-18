@@ -3,10 +3,12 @@
 //! models). Pure: the server runs the checks and keeps the saved default; this orders the
 //! answers and words them. No key is ever held here: only whether one is set.
 
+mod codex;
 mod decide;
 mod problem;
 mod view;
 
+pub use codex::CodexCheck;
 pub use decide::{Decision, SAVED_REASON, can_be_default, decide};
 pub use problem::{ClaudeProblem, ProviderProblem};
 pub use view::{Listing, view};
@@ -91,19 +93,160 @@ impl ClaudeCheck {
     }
 }
 
+/// Where Detect found the Anthropic API key, in the order the provider uses it: the secret
+/// `secret:anthropic/apiKey` first, then `ANTHROPIC_API_KEY`. Never the key itself, and the
+/// stored one is not decrypted to say so (only the store's names are read). Serialized
+/// lowercase (`"stored"`, `"env"`, `"locked"`, `"missing"`): a plugin reads it in
+/// `anthropic.status` ([`crate::plugin::anthropic_status`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ApiKeyFound {
+    /// Neither the secret nor the variable holds one.
+    #[default]
+    Missing,
+    /// Saved in Papote's secret store.
+    Stored,
+    /// `ANTHROPIC_API_KEY` is set and not blank (and no secret is saved, or the store is
+    /// locked: the variable is what a turn uses then).
+    Env,
+    /// The secret store is locked and the variable is not set: unknown until it is unlocked.
+    Locked,
+}
+
+impl ApiKeyFound {
+    /// A turn has a key to send (not checked with the provider).
+    pub fn is_set(self) -> bool {
+        matches!(self, Self::Stored | Self::Env)
+    }
+}
+
+/// What the check of `gemini` found: where it is and how it is signed in. Nothing is run:
+/// the CLI has no command that says whether it is signed in, so the sign-in is read from
+/// the environment and from the presence of its cached Google sign-in (never its content).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GeminiCheck {
+    /// The `gemini` found; `None` when none was.
+    pub path: Option<PathBuf>,
+    /// How it is signed in (`GEMINI_API_KEY`, `Vertex AI`, `Google account`); `None` when
+    /// nothing says it is.
+    pub sign_in: Option<String>,
+}
+
+impl GeminiCheck {
+    /// Papote can run a turn on it now.
+    pub fn usable(&self) -> bool {
+        self.path.is_some() && self.sign_in.is_some()
+    }
+
+    /// Why it is not usable, for the shell; `None` when it is.
+    pub fn problem_kind(&self) -> Option<ProviderProblem> {
+        match (&self.path, &self.sign_in) {
+            (None, _) => Some(ProviderProblem::NotFound),
+            (Some(_), None) => Some(ProviderProblem::NotSignedIn),
+            (Some(_), Some(_)) => None,
+        }
+    }
+
+    /// The one line the log and the page say: `gemini at <path>, signed in (Google
+    /// account)`, `gemini at <path>: not signed in`, or `not found`.
+    pub fn line(&self) -> String {
+        match (&self.path, &self.sign_in) {
+            (None, _) => "not found".to_owned(),
+            (Some(path), Some(method)) => {
+                format!("gemini at {}, signed in ({method})", path.display())
+            }
+            (Some(path), None) => format!("gemini at {}: not signed in", path.display()),
+        }
+    }
+}
+
 /// What one Detect found. Never a key: only whether each variable is set and not blank.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Detection {
     /// The check of `claude`.
     pub claude: ClaudeCheck,
-    /// `ANTHROPIC_API_KEY` is set and not blank (not checked with the provider).
-    pub anthropic_key: bool,
+    /// The check of `gemini`.
+    pub gemini: GeminiCheck,
+    /// Where the Anthropic API key is (not checked with the provider).
+    pub anthropic_key: ApiKeyFound,
     /// `OPENAI_API_KEY` is set and not blank; no adapter yet.
     pub openai_key: bool,
     /// The model names Ollama reported at `127.0.0.1:11434`; `None` when nothing answered.
     pub ollama: Option<Vec<String>>,
-    /// The `codex` found (not run); no adapter yet.
-    pub codex: Option<PathBuf>,
+    /// The check of `codex`.
+    pub codex: CodexCheck,
+    /// Mistral's key and model list.
+    pub mistral: KeyedCheck,
+    /// Mammouth's key and model list.
+    pub mammouth: KeyedCheck,
+}
+
+impl Detection {
+    /// The check of a key-based provider on an OpenAI-compatible API; `None` for the others.
+    pub fn keyed(&self, provider: Picked) -> Option<&KeyedCheck> {
+        match provider {
+            Picked::Mistral => Some(&self.mistral),
+            Picked::Mammouth => Some(&self.mammouth),
+            Picked::Anthropic
+            | Picked::ClaudeCode
+            | Picked::Codex
+            | Picked::GeminiCli
+            | Picked::Demo => None,
+        }
+    }
+}
+
+/// Where a key-based provider's key was found at a Detect: its environment variable first,
+/// then its plugin's secret in Papote's secret store. Never the key itself. Kebab-case on the
+/// wire (`provider.status`'s `key.found`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum KeyFound {
+    /// Neither in its environment variable nor in its plugin's secret.
+    #[default]
+    None,
+    /// In its environment variable, set and not blank.
+    Env,
+    /// In its plugin's secret (`secret:<provider id>/apiKey`).
+    Secret,
+    /// Not in its environment variable, and the secret store is locked: whether a key is saved
+    /// there is not known until the person unlocks it and presses Detect.
+    Locked,
+}
+
+impl KeyFound {
+    /// A key was found: the provider can run a turn (the key is not checked).
+    pub fn is_set(self) -> bool {
+        matches!(self, KeyFound::Env | KeyFound::Secret)
+    }
+}
+
+/// What a Detect found of one key-based provider (Mistral, Mammouth).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct KeyedCheck {
+    /// Where its key was found.
+    pub key: KeyFound,
+    /// The models its API listed that can run a conversation (its own filter applied), when a
+    /// key was found and the list came; `None` otherwise, and its built-in list is offered.
+    pub listed: Option<Vec<ModelOption>>,
+    /// Why its model list could not be read, in words that hold no key; `None` when it was
+    /// read, or not asked (no key).
+    pub list_failed: Option<String>,
+    /// Its API refused the key found when listing the models (`401`/`403`, or an error it
+    /// types as authentication or permission); `list_failed` holds its words. The provider is
+    /// then not usable ([`Self::usable`]) and its row says [`ProviderProblem::BadKey`]. Any other
+    /// listing failure leaves this `false`.
+    pub key_refused: bool,
+}
+
+impl KeyedCheck {
+    /// Papote can run a turn on it: a key was found and its API did not refuse it (a key whose
+    /// listing failed otherwise, or was not checked, counts as usable).
+    pub fn usable(&self) -> bool {
+        self.key.is_set() && !self.key_refused
+    }
 }
 
 /// What forces the default provider, so the page can say why it cannot choose.
@@ -136,8 +279,8 @@ pub struct Force {
 pub enum ProviderState {
     /// Papote can run a turn on it now.
     Available,
-    /// Papote runs it, but something is missing (no key, `claude` not found, not signed in,
-    /// too old).
+    /// Papote runs it, but something is missing (no key, a key its API refused, `claude` not
+    /// found, not signed in, too old).
     NotConfigured,
     /// Found, but Papote has no adapter for it; never selectable.
     NotSupportedYet,
@@ -214,3 +357,6 @@ pub trait ProviderDefaultStore: Send + Sync {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod keyed_tests;

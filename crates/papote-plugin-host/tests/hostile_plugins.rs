@@ -289,6 +289,7 @@ async fn requests_from_a_plugin_to_the_core_are_refused() {
         ("secrets/get", json!({ "id": "token" })),
         // A wasm plugin's runner only: never a native plugin.
         ("claude.status", json!({})),
+        ("provider.status", json!({ "provider": "rogue" })),
         // The person's press, sent by the shell: never a plugin's request.
         (
             "automation.approve",

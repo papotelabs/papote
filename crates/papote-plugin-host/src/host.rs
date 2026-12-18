@@ -10,6 +10,7 @@ use papote_core::automation::{NoAutomations, PluginAutomations};
 use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::PluginError;
+use papote_core::plugin::accounts::{NoAccounts, PluginAccountSource};
 use papote_core::plugin::added::PluginGrant;
 use papote_core::plugin::confirm_ask::ConfirmDesk;
 use papote_core::plugin::conversation_tags::{NoConversations, PluginConversations};
@@ -155,6 +156,9 @@ pub(crate) struct Inner {
     /// Where a runner's `automation.*` is answered ([`Host::set_automations`]); none until the
     /// server binds the core's automations.
     pub automations: RwLock<Arc<dyn PluginAutomations>>,
+    /// Where the `account.*` requests read the person's accounts and their tokens
+    /// ([`Host::set_accounts`]); none until the server binds its service.
+    pub accounts: RwLock<Arc<dyn PluginAccountSource>>,
 }
 
 /// The plugin host. Cheap to clone. Implements the core's
@@ -215,6 +219,7 @@ impl Host {
             conversations: RwLock::new(Arc::new(NoConversations)),
             confirms: RwLock::default(),
             automations: RwLock::new(Arc::new(NoAutomations)),
+            accounts: RwLock::new(Arc::new(NoAccounts)),
         });
         crate::settings_watch::start(Arc::downgrade(&inner));
         if let Some(root) = inner.dev_root() {
@@ -267,6 +272,17 @@ impl Host {
             .automations
             .write()
             .unwrap_or_else(|p| p.into_inner()) = automations;
+    }
+
+    /// Binds where a plugin's `account.*` requests read the person's connected accounts and
+    /// their tokens, once the host has checked the plugin's grant: the core's account service,
+    /// in the server. Until then no account is connected.
+    pub fn set_accounts(&self, accounts: Arc<dyn PluginAccountSource>) {
+        *self
+            .inner
+            .accounts
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = accounts;
     }
 
     /// The slots in `ws` of the plugins found there that have a backend.

@@ -1,0 +1,7 @@
+import { defineConfig } from "vitest/config";
+
+// The views' model (states, the key's place, the tiers) and the tab and the panel run against a
+// stand-in shell (test/fakeShell.ts) with a stand-in backend.
+export default defineConfig({
+  test: { include: ["test/**/*.test.ts"], environment: "node" },
+});

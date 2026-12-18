@@ -8,7 +8,7 @@
 use super::added::PluginGrant;
 use super::permissions::Permissions;
 use crate::permission_items::legacy::{items_of, permissions_of};
-use crate::permission_items::{Act, Decision, Item, Permissions as ItemLists};
+use crate::permission_items::{Act, Decision, Item, Kind, Permissions as ItemLists};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
@@ -35,6 +35,13 @@ pub struct GrantItems {
         optional
     )]
     pub origins: BTreeMap<String, GrantOrigin>,
+    /// The scopes granted with each account Granted holds (`account:<provider>/<key>`), by the
+    /// item as written (design: Connected accounts › 5.2): exactly what the plugin declared
+    /// when the person allowed it, all or none. Set and read through
+    /// [`PluginGrant::grant_account`] and [`PluginGrant::account_scopes`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(type = "Record<string, string[]>", optional)]
+    pub account_scopes: BTreeMap<String, Vec<String>>,
 }
 
 /// Where a granted item came from (wiki: Permissions and approval levels › 8, A plugin's page):
@@ -95,8 +102,13 @@ impl PluginGrant {
         self.grant_item_by(item, GrantOrigin::Person)
     }
 
-    /// [`PluginGrant::grant_item`], with where the item came from.
+    /// [`PluginGrant::grant_item`], with where the item came from. An account goes through
+    /// [`PluginGrant::grant_account`], with its scopes: one that names no single account (the
+    /// request `account:google`, a glob) is never granted, and this answers `false`.
     pub fn grant_item_by(&mut self, item: Item, origin: GrantOrigin) -> bool {
+        if item.kind() == Kind::Account && (item.is_glob() || item.is_account_request()) {
+            return false;
+        }
         let mut granted = self.granted_items();
         if granted.contains(&item) {
             return false;
@@ -126,6 +138,7 @@ impl PluginGrant {
             return false;
         }
         self.items.origins.remove(&item.to_string());
+        self.items.account_scopes.remove(&item.to_string());
         self.set_granted(granted);
         true
     }
@@ -170,7 +183,7 @@ impl PluginGrant {
     }
 
     /// Records `granted` and refreshes the `permissions` view from it.
-    fn set_granted(&mut self, granted: Vec<Item>) {
+    pub(super) fn set_granted(&mut self, granted: Vec<Item>) {
         self.permissions = permissions_of(self.plugin.as_str(), &granted, &self.permissions);
         self.items.granted = granted;
     }

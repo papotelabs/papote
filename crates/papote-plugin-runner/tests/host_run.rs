@@ -52,6 +52,7 @@ fn rig(host: Value) -> Rig {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: RunLink::new(tables.clone()).with_desk(desk.clone()),
@@ -187,8 +188,14 @@ async fn terminal_person_does_not_act_for_the_person_in_the_runs() {
 }
 
 impl Rig {
-    /// Has the plugin make `method` on each timer tick, and the first answer to it (a tick
-    /// serves no message, as a backend `pump` does).
+    /// Has the plugin make `method` on each tick of its timer `pump`, and the first answer to
+    /// it (a tick serves no message, as a backend `pump` does).
+    ///
+    /// The timer is stopped while the request changes: ticks and calls are served one at a
+    /// time, so once `timer_clear` returns no tick comes until `timer_set`, and every answer
+    /// counted after it is the new request's. With the timer left running, a tick between the
+    /// change and the count was taken for the old request's, and the next one answered
+    /// instead: for `run.forget`, a run already forgotten.
     async fn on_tick(&self, method: &str, params: Value) -> Value {
         let seen = || {
             let events = self.sink.events();
@@ -198,13 +205,16 @@ impl Rig {
                 .map(|e| e.data["result"].clone())
                 .collect::<Vec<_>>()
         };
-        let args = json!({ "method": method, "params": params });
-        self.host
-            .call_tool(&ws(), &id(), "tick_runs", &args)
-            .await
-            .unwrap();
-        // Ticks and calls are served one at a time: what comes after this call is the new request.
+        let pump = |tool: &'static str, args: Value| async move {
+            self.host
+                .call_tool(&ws(), &id(), tool, &args)
+                .await
+                .unwrap()
+        };
+        pump("timer_clear", json!({ "id": "pump" })).await;
+        pump("tick_runs", json!({ "method": method, "params": params })).await;
         let before = seen().len();
+        pump("timer_set", json!({ "id": "pump", "every_ms": 50 })).await;
         let end = tokio::time::Instant::now() + Duration::from_secs(30);
         loop {
             if let Some(answer) = seen().get(before) {
@@ -224,11 +234,6 @@ async fn a_timers_tick_lists_reads_and_forgets_but_neither_starts_nor_stops() {
     let r = rig(json!(["run"]));
     let started = r.tool(false, "run.start", hello()).await;
     let run = started["id"].as_str().unwrap().to_owned();
-    let set = json!({ "id": "pump", "every_ms": 50 });
-    r.host
-        .call_tool(&ws(), &id(), "timer_set", &set)
-        .await
-        .unwrap();
 
     let listed = r.on_tick("run.list", json!({})).await;
     assert_eq!(listed["runs"][0]["id"], json!(run), "{listed}");

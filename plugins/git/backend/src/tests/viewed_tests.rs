@@ -64,6 +64,33 @@ fn worktrees_lists_others_by_folder_says_gone_ones_and_keeps_to_the_limit() {
 }
 
 #[test]
+fn worktrees_reads_only_the_one_named_when_asked() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let wt = worktree(&mut p, &lab);
+    let other = handler(&mut p, "worktree.create", json!({ "conversation": "c_2", "title": "Other", "workspaceFolder": "x" })).unwrap();
+    sh(&lab.ws(), &["worktree", "add", "-q", "-b", "side", "hand"]);
+    write(&wt, "new.txt", "new\n");
+    assert_eq!(handler(&mut p, "worktrees", json!({})).unwrap()["total"], 3);
+    // The chip and the Git tab name the worktree looked at: its row alone, with its counts.
+    let answer = handler(&mut p, "worktrees", json!({ "only": SLUG })).unwrap();
+    assert_eq!((answer["state"].as_str(), answer["main"]["branch"].as_str(), answer["total"].as_u64()), (Some("ok"), Some("main"), Some(1)), "{answer}");
+    let row = listed(&answer, SLUG);
+    assert_eq!((row["title"].as_str(), row["changed"].as_u64(), row["gone"].as_bool()), (Some("Fix"), Some(1), Some(false)));
+    // `folder` stays the folder looked at, never the list's filter.
+    let slug = other["path"].as_str().unwrap().rsplit('/').next().unwrap();
+    let answer = handler(&mut p, "worktrees", json!({ "only": slug, "folder": SLUG })).unwrap();
+    assert_eq!(answer["worktrees"].as_array().unwrap().iter().map(|w| w["title"].as_str()).collect::<Vec<_>>(), [Some("Other")]);
+    // A record whose worktree git forgot: that row, gone.
+    std::fs::remove_dir_all(&wt).unwrap();
+    sh(&lab.ws(), &["worktree", "prune"]);
+    let answer = handler(&mut p, "worktrees", json!({ "only": SLUG })).unwrap();
+    assert_eq!((listed(&answer, SLUG)["gone"].as_bool(), answer["total"].as_u64()), (Some(true), Some(1)));
+    assert_eq!(handler(&mut p, "worktrees", json!({ "only": "none-such" })).unwrap()["total"], 0);
+    assert!(handler(&mut p, "worktrees", json!({ "only": "../hand" })).unwrap_err().contains("only must be"));
+}
+
+#[test]
 fn the_view_handlers_read_the_worktree_folder_names() {
     let lab = lab();
     let mut p = plugin(&lab);

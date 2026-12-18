@@ -13,6 +13,8 @@ import { ROOT_ID, el, insert, navigate, remove, send, setProp, type DiffLayout, 
 import type { Changes, ChangesOk, DiffSideName, FileDiff } from "../shared/types.ts";
 import { Backend, type Outcome } from "./data.ts";
 import { CompareSection } from "./compare.ts";
+import { ReviewSection } from "./reviewDiff.ts";
+import { sameTarget } from "./reviewModel.ts";
 import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
 import { WHITESPACE, changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, viewHref, type Place } from "./model.ts";
 import { branchFacts, letterMeaning, pageHead, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
@@ -50,6 +52,7 @@ export class GitTab {
   private readonly blame: BlameSection;
   private readonly conflict: ConflictSection;
   private readonly compare: CompareSection;
+  private readonly review: ReviewSection;
 
   constructor(locale: string, size: ViewSize) {
     this.w = words(locale);
@@ -60,6 +63,7 @@ export class GitTab {
     this.blame = new BlameSection(host);
     this.conflict = new ConflictSection(host);
     this.compare = new CompareSection({ ...host, size: () => this.size });
+    this.review = new ReviewSection({ ...host, size: () => this.size });
   }
 
   setLocale(locale: string): void {
@@ -71,12 +75,14 @@ export class GitTab {
   setSize(size: ViewSize): void {
     this.size = size;
     if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(size)));
-    this.compare.resized();
+    const mode = this.mode();
+    if (mode === "compare") this.compare.resized();
+    if (mode === "review") this.review.resized();
   }
 
   setPlace(place: Place): boolean {
     const moved =
-      place.path !== this.place.path || place.side !== this.place.side || (place.view ?? null) !== (this.place.view ?? null) || place.base !== this.place.base || place.head !== this.place.head;
+      place.path !== this.place.path || place.side !== this.place.side || (place.view ?? null) !== (this.place.view ?? null) || place.base !== this.place.base || place.head !== this.place.head || !sameTarget(place.review ?? null, this.place.review ?? null);
     this.place = place;
     return moved;
   }
@@ -97,6 +103,7 @@ export class GitTab {
     this.conflict.reset();
     this.history.reset();
     this.compare.reset();
+    this.review.reset();
     this.render();
     await this.load();
   }
@@ -109,8 +116,10 @@ export class GitTab {
     const slug = viewedFolder();
     if (!this.folderMoved) forgetGone();
     this.folderMoved = false;
-    const trees = slug === null || this.worktreeRead ? null : this.backend.worktrees();
-    const read = await this.backend.changes().finally(() => (this.reading -= 1));
+    // The changes first: the backend answers one call at a time, and the deadline counts the wait.
+    const reading = this.backend.changes().finally(() => (this.reading -= 1));
+    const trees = slug === null || this.worktreeRead ? null : this.backend.worktree(slug);
+    const read = await reading;
     const listed = trees === null ? null : await trees;
     if (seq !== this.asked) return;
     if (listed !== null) {
@@ -124,8 +133,9 @@ export class GitTab {
   }
 
   /** What the work area shows: the overview with the history, a file's blame, its conflict, or its diff. */
-  private mode(): "overview" | "blame" | "conflict" | "diff" | "compare" {
+  private mode(): "overview" | "blame" | "conflict" | "diff" | "compare" | "review" {
     if (this.place.view === "compare") return "compare";
+    if (this.place.view === "review") return "review";
     if (this.place.path === "") return "overview";
     if (this.place.view === "blame") return "blame";
     return this.current()?.side === "conflict" && this.place.view !== "diff" ? "conflict" : "diff";
@@ -140,6 +150,8 @@ export class GitTab {
       // Nothing to read: render says why.
     } else if (mode === "compare") {
       await this.compare.load(this.place);
+    } else if (mode === "review") {
+      await this.review.load(this.place);
     } else if (mode === "overview") {
       await this.history.load();
     } else if (mode === "blame") {
@@ -165,6 +177,8 @@ export class GitTab {
     const out: MutationRecord[] = [];
     if (this.root) out.push(remove(ROOT_ID, 0));
     this.diff = null;
+    this.compare.forget();
+    this.review.forget();
     const page = this.draw();
     this.root = el("ui-stack", { gap: 0 }, [page.head, el("ui-stack", { gap: 3, pad: 3 }, page.body)]);
     out.push(insert(ROOT_ID, 0, this.root));
@@ -196,6 +210,10 @@ export class GitTab {
     if (this.loadError !== null) notes.push(el("ui-text", { tone: "danger", size: "small" }, [w.t("loadFailed", { reason: this.loadError })]));
     if (this.mode() === "compare") {
       const page = this.compare.draw();
+      return { head: page.head, body: [...notes, ...page.body] };
+    }
+    if (this.mode() === "review") {
+      const page = this.review.draw();
       return { head: page.head, body: [...notes, ...page.body] };
     }
     if (this.changes.operation) notes.push(el("ui-text", { tone: "warning" }, [w.t("operation", { operation: this.changes.operation })]));

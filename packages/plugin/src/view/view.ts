@@ -58,6 +58,7 @@ export function createView(port: Port): View {
   const environmentHandlers: ((environment: ViewEnvironment, changed: readonly EnvironmentChange[]) => unknown)[] = [];
   const contextHandlers: ((context: Record<string, unknown>) => unknown)[] = [];
   const visibilityHandlers: ((visible: boolean) => unknown)[] = [];
+  const focusHandlers: (() => unknown)[] = [];
   /** Whether the view is shown, as the shell last said (`hidden`, `visible`). */
   let shown = true;
   let context: Record<string, unknown> | null = null;
@@ -213,6 +214,11 @@ export function createView(port: Port): View {
     for (const fn of visibilityHandlers) guard(() => fn(next));
   }
 
+  function onFocusMessage(): void {
+    if (!init || disposed) return;
+    for (const fn of focusHandlers) guard(() => fn());
+  }
+
   function onToastActionMessage(data: Incoming): void {
     const { id } = data as { id?: unknown };
     if (typeof id !== "string") return;
@@ -243,6 +249,7 @@ export function createView(port: Port): View {
     ["context", onContextMessage],
     ["hidden", () => { onVisibilityMessage(false); }],
     ["visible", () => { onVisibilityMessage(true); }],
+    ["focus", onFocusMessage],
     ["toast-action", onToastActionMessage],
     ["turn-ended", (data) => { if (init && !disposed) asks.turnEnded(data); }],
     ["ping", () => { post({ t: "pong" }); }],
@@ -375,6 +382,10 @@ export function createView(port: Port): View {
 
     onVisibilityChange(fn) {
       visibilityHandlers.push(fn);
+    },
+
+    onFocus(fn) {
+      focusHandlers.push(fn);
     },
 
     suggest(node, seq, items) {

@@ -22,4 +22,8 @@ experimentalPlugins?: boolean,
 /**
  * [`ExperimentalFlag::McpServers`]. Optional in TypeScript, absent reading as off.
  */
-mcpServers?: boolean, };
+mcpServers?: boolean, 
+/**
+ * [`ExperimentalFlag::ConnectedAccounts`]. Optional in TypeScript, absent reading as off.
+ */
+connectedAccounts?: boolean, };

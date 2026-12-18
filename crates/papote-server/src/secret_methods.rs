@@ -250,10 +250,16 @@ impl App {
         Some(match method {
             "secrets.status" => to_json(&s.status().await),
             "secrets.unlock" => self.unlock(params).await,
-            "secrets.lock" => match s.lock().await {
-                Ok(status) => to_json(&status),
-                Err(e) => Err(e.into()),
-            },
+            "secrets.lock" => {
+                let locked = s.lock().await;
+                // A locked store serves no token: the connected accounts' cached ones go too,
+                // even when the lock failed half way (forgetting costs a read, not a secret).
+                self.accounts.service.forget_tokens();
+                match locked {
+                    Ok(status) => to_json(&status),
+                    Err(e) => Err(e.into()),
+                }
+            }
             "secrets.setPassword" => self.set_password(params).await,
             "secrets.useVault" => self.use_vault(params).await,
             "secrets.list" => self.list_secrets(params).await,

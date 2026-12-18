@@ -59,6 +59,19 @@ A plugin's `pnpm test` runs vitest, then `cargo fmt --check` and `cargo test` on
 
 CI (`.github/workflows/ci.yml`) runs these checks on every pull request. Its jobs run on `windows-latest` and `ubuntu-latest`. The required checks are "Rust (windows-latest)", "Shell (windows-latest)" and "Plugins (windows-latest)": they must pass before a merge. The Ubuntu ones ("Rust (ubuntu-latest)" and so on) become required once they are green; for now only the Windows ones are. It runs the workspace-level `cargo clippy` with `-D warnings`, so a warning fails it; the flag is not set in a config file. The workflow files are in `.github/workflows/`.
 
+### Before you push
+
+`pnpm prepush` (or `node scripts/prepush.mjs`) runs what CI fails on, for the files your branch touched only, so it is quick. Humans and coding agents run it before every push. It lists the files changed since the merge base with `origin/main` (committed, staged, unstaged and untracked), then runs:
+
+- the main check: how far behind `origin/main` the branch is, and a conflict test (`git merge-tree`, the working tree untouched); a conflict fails, merge main first;
+- the 500-line limit on changed files (`guards.rs` for Rust, eslint's `max-lines` for TypeScript): split the file, never raise the limit;
+- Rust touched: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` for `papote-guards` and each touched crate, then a check that `bindings/` did not change; a warning tells when an added line gates code on the OS (`cfg(windows)` and so on), which CI's other OS lints differently;
+- a plugin or package touched: its `typecheck`, `lint` and `test` scripts and its backend's `cargo fmt --check` (`packages/plugin` is rebuilt first);
+- `shell/` touched: `pnpm typecheck`, `pnpm lint` and `vitest run --changed <merge base>`; `tools/release/` touched: its tests; `scripts/` touched: their tests and eslint;
+- a scan of the added lines for what Semgrep, CodeQL and Gitleaks flag (a process started through a shell, bidirectional control characters, token-shaped strings, a secret formatted into a message), and Gitleaks over your commits when `gitleaks` is on the PATH.
+
+Flags: `--base <ref>` (default `origin/main`), `--full` (the whole `cargo test` workspace and all of the shell's tests), `--coverage` (runs `node scripts/coverage.mjs ts`, then fails when under 80% of the changed lines of TypeScript and JavaScript sources are covered, as Sonar would; without it, a warning says when sources changed with no test), `--plan` (print the steps and stop) and `--fail-fast` (stop at the first failure; by default every step runs). It ends with a table of the steps and exits 1 when one failed.
+
 ## Rules the design sets
 
 The backend design (crate boundaries, "Every spawn goes through `papote-process`") sets three rules, checked by the `papote-guards` crate when you run `cargo test`:

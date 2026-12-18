@@ -4,6 +4,7 @@
 //! The connection is synchronous, so every call runs on tokio's blocking pool. A [`ChangeSet`]
 //! is written in one transaction.
 
+mod accounts;
 mod activity;
 mod attachments;
 mod automations;

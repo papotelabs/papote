@@ -6,6 +6,9 @@ import type { ActivityListResult } from "@bindings/ActivityListResult";
 import type { ActivityUsageParams } from "@bindings/ActivityUsageParams";
 import type { ActivityUsageResult } from "@bindings/ActivityUsageResult";
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
+import type { AttachmentAddFileParams } from "@bindings/AttachmentAddFileParams";
+import type { AttachmentAddFilePartParams } from "@bindings/AttachmentAddFilePartParams";
+import type { AttachmentAddFileResult } from "@bindings/AttachmentAddFileResult";
 import type { AttachmentAddParams } from "@bindings/AttachmentAddParams";
 import type { AttachmentAddResult } from "@bindings/AttachmentAddResult";
 import type { AttachmentGetParams } from "@bindings/AttachmentGetParams";
@@ -52,6 +55,7 @@ import type { ConversationSendQueuedParams } from "@bindings/ConversationSendQue
 import type { ConversationUnqueueParams } from "@bindings/ConversationUnqueueParams";
 import type { ConversationStopParams } from "@bindings/ConversationStopParams";
 import type { ConversationStopResult } from "@bindings/ConversationStopResult";
+import type { FileUpload } from "@bindings/FileUpload";
 import type { FsListParams } from "@bindings/FsListParams";
 import type { FsListResult } from "@bindings/FsListResult";
 import type { FsStatParams } from "@bindings/FsStatParams";
@@ -155,6 +159,7 @@ import type { SourceMethods } from "./sourcesWire";
 import type { LearnMethods } from "./learnWire";
 import type { LevelMethods } from "./levelWire";
 import type { McpMethods } from "./mcpWire";
+import type { AccountsMethods } from "./accountsWire";
 import type { WindowConsoleMethods } from "./windowConsoleWire";
 import type { PluginAsksMethods } from "./pluginAsksWire";
 import type { ReviewMethods } from "./reviewWire";
@@ -187,7 +192,7 @@ export const codes = {
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
-export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, WindowConsoleMethods, PluginAsksMethods, ReviewMethods {
+export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, AccountsMethods, WindowConsoleMethods, PluginAsksMethods, ReviewMethods {
   hello: { params: HelloParams; result: HelloResult };
   sub: { params: TopicParams; result: SubResult };
   unsub: { params: TopicParams; result: unknown };
@@ -208,7 +213,11 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.stop": { params: ConversationStopParams; result: ConversationStopResult };
   /** One image for the next message, base64; `-32602` for a refused type, size, pixels or header. */
   "attachment.add": { params: AttachmentAddParams; result: AttachmentAddResult };
-  /** An image not yet sent; answers `{}`, `-32002` once it is sent. */
+  /** A file of any type for the next message: its name made safe and unique (the result's), its bytes sent next; `-32602` over 50 MB or without a folder. */
+  "attachment.addFile": { params: AttachmentAddFileParams; result: AttachmentAddFileResult };
+  /** The next part of a file begun by `addFile`, at offset `received`; at most 4 MiB decoded. */
+  "attachment.addFilePart": { params: AttachmentAddFilePartParams; result: FileUpload };
+  /** An image or a file not yet sent; answers `{}`, `-32002` once it is sent. */
   "attachment.remove": { params: AttachmentRemoveParams; result: unknown };
   /** An image's bytes, base64, shown as a `data:` URL (the page's policy allows no `blob:`). */
   "attachment.get": { params: AttachmentGetParams; result: AttachmentGetResult };
@@ -223,6 +232,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   /** A new title (trimmed, 1 to 60 characters, one line): `-32602` for a refused one, `-32002` while `working` or `needs-you`. */
   "conversation.rename": { params: ConversationRenameParams; result: ConversationRenameResult };
   "conversation.compact": { params: ConversationCompactParams; result: ConversationCompactResult };
+  /** A card in plain words, by a hidden model call (`card` is its Markdown, at most 16000 characters); `-32602` for bad params. No generated binding yet. */
+  "card.explain": { params: { conversation: string; card: string }; result: { text: string } };
   /** The tools a conversation has and those of its workspace it lacks (wiki: Conversations and agents › Tools of a conversation). */
   "conversation.tools": { params: ConversationToolsParams; result: ConversationTools };
   /** The person adds or removes tools, for the conversation or also in its agent's file (`file`); `-32602` refused, `-32001` unknown, `-32002` ended. */

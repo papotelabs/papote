@@ -4,9 +4,12 @@
 //! start when the person turned agents' starts off. The plugin keeps its own gate: a script
 //! whose digest the person did not approve never reaches the core.
 //!
-//! **No tool approves.** `save_script` writes the file and notes the save as an agent's
+//! **Saving never approves.** `save_script` writes the file and notes the save as an agent's
 //! ([`crate::approval::Approvals::saved_by_agent`]), which allows nothing and takes back what the
-//! person had allowed under that name. A tool's failure is its result with `isError`.
+//! person had allowed under that name. `ask_allow` only shows the person the `allow` card;
+//! `allow_script`, judged by the workspace's approval level at each call, is the one tool that
+//! records an approval, as an agent's (`plugin_allow.rs`). A tool's failure is its result with
+//! `isError`.
 
 use super::{Runner, SCRIPTS_CHANGED, is_live, is_of, now_ms, script_from};
 use crate::approval::State;
@@ -19,7 +22,7 @@ use papote_plugin_sdk::{Args, Outbox, ToolCall, ToolResult};
 use serde_json::{Map, Value, json};
 
 /// The `_meta` key a tool call names its conversation by, `{ id, title }`, beside
-/// `papote/workingFolder`; for display only. A call without it is noted with no conversation.
+/// `papote/workingFolder` and `papote/workspaceFolder`; for display only. A call without it is noted with no conversation.
 pub const CONVERSATION_META: &str = "papote/conversation";
 
 impl Runner {
@@ -38,9 +41,11 @@ impl Runner {
         let done = match call.name {
             "list_scripts" => self.list_scripts(),
             "save_script" => self.save_script(call.arguments, call.meta, out),
-            "start" | "restart" => self.start_tool(&args, call.name == "restart", out),
+            "start" | "restart" => self.start_tool(&args, call.name == "restart", call.meta, out),
             "stop" => self.stop_tool(&args),
             "delete_script" => self.delete_script(&args, out),
+            "ask_allow" => self.ask_allow(&args),
+            "allow_script" => self.allow_script(&args, call.meta, out),
             "list_runs" => self.list_runs(&args),
             _ => self.read_run(&args, out),
         };
@@ -96,12 +101,17 @@ impl Runner {
         let (runs, _) = self.all_runs();
         let running = runs.iter().any(|r| is_live(r) && is_of(r, &script.key()));
         let mut said = format!(
-            "{} {}: `{line}` in {}. It needs the person's OK before it can run: tell them to open {} in the Runner tab and choose Allow. No tool can allow it.",
+            "{} {}: `{line}` in {}. It needs the person's OK before it can run: call ask_allow to show them a card with Allow, or tell them to open {} in the Runner tab and choose Allow.",
             if replaced { "Replaced" } else { "Saved" },
             script.name,
             script.cwd.as_deref().unwrap_or("the workspace folder"),
             script.name
         );
+        if script.worktree {
+            said.push_str(
+                " It is marked worktree: an agent working in a folder of its own inside the workspace that starts it runs it there, as a run of its own.",
+            );
+        }
         if running {
             said.push_str(" Its live run keeps the line it started with until it is restarted.");
         }
@@ -125,20 +135,21 @@ impl Runner {
         Ok(ToolResult::text(format!("Deleted {name} from {SHOWN}, with its approval record.")))
     }
 
-    /// `start` or `restart`, then the wait when asked.
-    fn start_tool(&mut self, args: &Args<'_>, restart: bool, out: &mut Outbox) -> Result<ToolResult, String> {
+    /// `start` or `restart`, then the wait when asked. A `worktree` script runs in the working
+    /// folder the call's `meta` names when it is inside the workspace ([`Runner::placed`]).
+    fn start_tool(&mut self, args: &Args<'_>, restart: bool, meta: &Value, out: &mut Outbox) -> Result<ToolResult, String> {
         let name = args.string("name")?;
         let timeout = args.opt_int("timeoutS", 1..=WAIT_MAX_S)?;
         let until = args.opt_string("until")?.map(Pattern::parse).transpose()?;
         let wait = args.opt_bool("wait")?.unwrap_or(false) || timeout.is_some() || until.is_some();
-        let script = self.valid(&self.readable().map_err(|e| e.message)?, name).map_err(|e| e.message)?;
+        let scripts = self.readable().map_err(|e| e.message)?;
+        let script = self.valid(&scripts, name).map_err(|e| e.message)?;
         if let State::NeedsOk { .. } = self.approvals.state(&script) {
-            return Err(format!(
-                "{} needs the person's OK before it can run: it was written outside the Runner tab's form (by an agent, a git pull or a hand edit) and the person has not allowed this line. No tool can allow it: ask the person to open {} in the Runner tab and choose Allow, then start it again.",
-                script.name, script.name
-            ));
+            let entry =
+                scripts.index_of(name).map(|i| scripts.entries[i].clone()).unwrap_or_else(|| Entry { raw: script.to_value(), script: Ok(script.clone()) });
+            return Ok(self.needs_ok(&entry, &script));
         }
-        let run = self.start(name, restart).map_err(|e| e.message)?;
+        let run = self.start(name, restart, Some(meta)).map_err(|e| e.message)?;
         self.pump.track(self.core.as_mut(), &run, out);
         let mut answer = json!({ "run": brief(&run) });
         if wait {
@@ -198,11 +209,13 @@ impl Runner {
     }
 }
 
-/// A run as an agent reads it: `{ id, script, state, pid?, startedAt, endedAt?, exitCode?,
-/// owner }`, `owner` `person` or `{ agent: title }`.
+/// A run as an agent reads it: `{ id, script, worktree?, state, pid?, startedAt, endedAt?,
+/// exitCode?, stoppedBy?, owner }`, `owner` `person` or `{ agent: title }`, `worktree` the agent's
+/// folder a worktree run ran in, relative to the workspace, `stoppedBy` set when Papote stopped
+/// the run itself (`worktree-end`: its folder's conversation ended).
 pub fn brief(run: &Value) -> Value {
     let mut b = Map::new();
-    for key in ["id", "script", "state", "pid", "startedAt", "endedAt", "exitCode"] {
+    for key in ["id", "script", "worktree", "state", "pid", "startedAt", "endedAt", "exitCode", "stoppedBy"] {
         if !run[key].is_null() {
             b.insert(key.into(), run[key].clone());
         }
@@ -219,9 +232,16 @@ pub fn brief(run: &Value) -> Value {
     Value::Object(b)
 }
 
-/// A script of the tab's list as an agent reads it.
+/// A script of the tab's list as an agent reads it: `worktree: true` when an agent's start runs it
+/// in its own folder, and `worktreeRuns`, its live runs in agents' folders, when it has any.
 fn for_agent(s: &Value) -> Value {
     let mut v = json!({ "name": s["name"], "approval": s["approval"], "run": s["run"].as_object().map(|_| brief(&s["run"])) });
+    if let Some(runs) = s["worktreeRuns"].as_array().filter(|r| !r.is_empty()) {
+        v["worktreeRuns"] = json!(runs.iter().map(brief).collect::<Vec<_>>());
+    }
+    if s["worktree"] == true {
+        v["worktree"] = json!(true);
+    }
     if s["approval"] == "invalid" {
         v["problem"] = s["problem"].clone();
         return v;
@@ -229,11 +249,15 @@ fn for_agent(s: &Value) -> Value {
     v["command"] = s["line"].clone();
     v["cwd"] = s["cwd"].clone();
     v["env"] = s["env"].clone();
+    v["digest"] = s["digest"].clone();
+    let agent = |by: &Value| by["title"].as_str().map_or(json!(true), |t| json!(t));
     if s["approval"] == "needs-ok" {
-        v["needs"] = json!("the person's Allow in the Runner tab");
+        v["needs"] = json!("the person's Allow: ask_allow shows them a card with it");
         if !s["savedBy"].is_null() {
-            v["savedByAgent"] = s["savedBy"]["title"].as_str().map_or(json!(true), |t| json!(t));
+            v["savedByAgent"] = agent(&s["savedBy"]);
         }
+    } else if s["allowedBy"].is_object() {
+        v["allowedByAgent"] = agent(&s["allowedBy"]);
     }
     v
 }

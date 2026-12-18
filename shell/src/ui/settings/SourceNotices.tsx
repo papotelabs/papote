@@ -6,6 +6,7 @@
 
 import type { SourceView } from "@bindings/SourceView";
 import { For, Match, Show, Switch } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { problemOf, problemSources } from "../../state/marketRemote";
 import { mx } from "../../state/marketStrings";
 import { sourcesState } from "../../state/pluginSources";
@@ -29,6 +30,7 @@ export function SourceNotices(props: { onOpenSources: () => void }) {
           <div class={NOTICE_BAD} role="alert" data-view-error="remote-list">
             {mx("notice.listFailed", { message: message() })}{" "}
             <Button emphasis="low" onPress={() => { void loadRemote(); }}>{mx("notice.retry")}</Button>
+            <InvestigateError surface="install" area="Marketplace: remote list" message={mx("notice.listFailed", { message: message() })} />
           </div>
         )}
       </Show>

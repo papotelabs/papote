@@ -89,6 +89,8 @@ impl Engine {
         run: &Run,
         mut m: Message,
     ) -> Result<(String, Vec<SegmentImage>), EngineError> {
+        // The agent may read it at once: its files in the working folder first.
+        self.place_files(&run.conv, std::slice::from_ref(&m)).await;
         let images = self.segment_images(&run.choice, &mut m).await?;
         Ok((not_a_command(text_of(&m)), images))
     }

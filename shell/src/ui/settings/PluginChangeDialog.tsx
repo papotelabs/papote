@@ -13,6 +13,7 @@
 
 import type { AddPlan } from "@bindings/AddPlan";
 import { For, Match, Show, Switch, createSignal, onMount, untrack } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { isPlanChanged } from "../../api/errorData";
 import { mx } from "../../state/marketStrings";
 import { changeErrorText, listWords, type ChangeContext } from "../../state/pluginAdmin";
@@ -146,6 +147,7 @@ export function PluginChangeDialog(props: {
               <p id="pc-d" class="text-xs text-bad-text" role="alert">{message()}</p>
               <div class="flex items-center gap-2">
                 <Button data-action="retry-plan" onPress={loadPlan}>{mx("change.retry")}</Button>
+                <InvestigateError surface="settings" area={`Plugin ${change.mode} dialog: plan`} message={message()} plugin={change.plugin} />
               </div>
             </div>
           )}
@@ -191,7 +193,7 @@ export function PluginChangeDialog(props: {
         </Match>
       </Switch>
 
-      <Show when={error()}>{(m) => <p class="text-xs text-bad-text" role="alert" data-change-error="true">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="text-xs text-bad-text" role="alert" data-change-error="true">{m()}</p><InvestigateError surface="settings" area={`Plugin ${change.mode} dialog`} message={m()} plugin={change.plugin} /></>}</Show>
 
       <div class="flex items-center gap-2">
         <span class="flex-1" />

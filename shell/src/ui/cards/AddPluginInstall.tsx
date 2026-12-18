@@ -13,6 +13,7 @@ import type { CardAnswer } from "@bindings/CardAnswer";
 import type { PluginPermissions } from "@bindings/PluginPermissions";
 import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
 import { Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { answerAfterInstall, addWithPlan, type CardInstallStep } from "../../state/addPluginInstall";
 import { remoteOf, useRemoteLogo, watchRemote } from "../../state/remotePlugins";
 import { createSourceInstall } from "../../state/sourceInstall";
@@ -152,13 +153,20 @@ export function createCardInstall(o: {
             <p class="m-0 text-xs text-bad-text" role="alert" data-install-refused={r().unknownSource ? "unknown-source" : (r().refusal?.reason ?? "error")}>
               <b>{words().title}</b> {six("err.nothing")}
               <Show when={words().detail}>{(d) => <span class="block text-muted [overflow-wrap:anywhere]">{d()}</span>}</Show>
+              <InvestigateError
+                class="mt-1 flex flex-wrap items-center gap-2"
+                surface="install"
+                area="Add plugin card: install"
+                message={[words().title, words().detail].filter((t) => typeof t === "string" && t !== "").join("\n")}
+                details={{ Plugin: o.name(), ...(r().refusal ? { Refusal: r().refusal?.reason ?? "" } : {}) }}
+              />
             </p>
           );
         }}
       </Match>
       <Match when={blocked() ? plan() : null}>{(p) => <InstallProblems plan={p().plan} />}</Match>
       <Match when={(() => { const s = step(); return s.kind === "installFailed" ? s.message : null; })()}>
-        {(m) => <p class="m-0 text-xs text-bad-text" role="alert" data-install-failed="true">{m()} {six("err.nothing")}</p>}
+        {(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-install-failed="true">{m()} {six("err.nothing")}</p><InvestigateError surface="install" area="Add plugin card: install" message={m()} details={{ Plugin: o.name() }} /></>}
       </Match>
       <Match when={step().kind === "planning"}>
         <output class={LINE_MUTED} data-part="planning">Installed: reading what adding {o.name()} grants in {o.workspaceName()}…</output>

@@ -6,6 +6,39 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+### Changed
+
+- A conversation's worktree item in its menus now reads **Switch to branch**, and **Back to main** once the tabs show it.
+
+## [0.1.16] - 2026-12-18
+
+### Added
+
+- Any file can be attached to a message, not only images: with the paperclip, Ctrl+V (files copied in Explorer) or a drop, up to 50 MB. The agent gets its path under `.papote/attachments/`; the sent message shows a file chip.
+- A new bundled **Ollama** plugin: a tab and a Dashboard panel showing whether the local Ollama server runs, its version, the local models and the ones loaded now. It reads only http://127.0.0.1:11434.
+- Right-click in a text field shows spelling suggestions from the Windows spell checker, and **Add to dictionary**.
+- A conversation with its own worktree has **Show its worktree in the tabs** in its menus, so Files, Git, Wiki and the other tabs show its work; **Show the main checkout in the tabs** goes back.
+- The Git branch chip: Favorites and the 5 most recent branches at the top of its dropdown, and a right-click menu with Fetch, Pull, Push (or Publish branch), New branch… and Refresh.
+- A Dashboard panel can be moved to another dashboard from its menu.
+- A Runner script can be marked **Runs in the agent's worktree**: an agent working in its own worktree then runs it there, as a run of its own. Those runs are stopped when the worktree ends.
+- The Settings agent can change a conversation's approval level, or an agent's default one, on a single card that lists what stops asking.
+
+### Changed
+
+- **Approval levels belong to each workspace.** Each workspace has its own copy, made from a template when it is created, plus an **Always deny** list. Papote's own permissions (the programs and hosts `papote.run_trimmed` may reach) are now judged by the approval level: their card offers Allow once, Always allow and Never. Settings › Security › Permissions is gone; its address leads to Approval levels. Each workspace's existing changes and blocked items carry over.
+- New workspaces have no per-turn cap on steps or cost (0 means no cap). Existing workspaces keep theirs.
+- Conversation rows show the agent, model, effort, approval level and, in its own worktree, the branch, with real values instead of "default". Claude Code's "default" model is named by the model that actually ran.
+- **End and discard** reads **End and clean up**, not in red, when it would lose nothing (every commit is on another branch or remote and no file is uncommitted).
+- The end form of Git's finish card opens under the card, in the conversation, instead of in a dialog.
+- The Dashboard's switcher in its header is drawn as a segmented control, and a panel's move handle shows a grip.
+- The 17 bundled plugins are rebuilt for Papote 0.1.16: Browser 0.1.14, Claude 0.1.14, Dashboard 0.1.17, Diagrams 0.1.14, Docker 0.0.15, Files 0.15.3, Git 0.4.3, Mockups 0.1.14, Monitor 0.1.13, Ollama 0.1.1, Runner 0.1.12, Rust 0.0.15, Screenshot 1.0.14, Security 0.0.15, Terminal 0.1.13, TypeScript 0.0.15 and Wiki 0.3.14.
+
+### Fixed
+
+- A permission card raised while a plugin's tool runs now puts the conversation to "needs you" and rings the bell, instead of leaving it "working" while it waits.
+- On Windows, a program Papote starts that fails to start no longer shows a blocking "Application Error" box.
+- Ending a worktree no longer stops with "nothing is staged" when the only change Git lists is a file's line endings.
+
 ## [0.1.15] - 2026-12-17
 
 ### Added

@@ -10,6 +10,7 @@ import type { ProviderTiers } from "@bindings/ProviderTiers";
 import type { Tier } from "@bindings/Tier";
 import type { TierRow } from "@bindings/TierRow";
 import { For, Match, Show, Switch, createEffect, on, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { choices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
 import { pt } from "../../state/providerStrings";
@@ -58,6 +59,7 @@ export function Tiers(props: {
         <Match when={s.status === "error" && s.view === null}>
           <div class={NOTICE_BAD} role="alert" data-view-error="tiers">
             {pt("tiers.error", { error: stripTrailingDots((s.error ?? "").trim()) })} <Button onPress={page.load}>{pt("retry")}</Button>
+            <InvestigateError surface="settings" area="Providers: tiers" message={pt("tiers.error", { error: stripTrailingDots((s.error ?? "").trim()) })} />
           </div>
         </Match>
         <Match when={s.view === null}>
@@ -145,7 +147,7 @@ function TierLine(props: {
         <Show when={props.saving} fallback={note()}>{pt("tiers.saving")}</Show>
       </span>
       <Show when={props.error}>
-        {(message) => <p class={TV_ERR} role="alert" data-view-error="tier">{tierErrorLine(props.provider.label, props.row.tier, message())}</p>}
+        {(message) => <><p class={TV_ERR} role="alert" data-view-error="tier">{tierErrorLine(props.provider.label, props.row.tier, message())}</p><InvestigateError surface="settings" area="Providers: tiers" message={tierErrorLine(props.provider.label, props.row.tier, message())} /></>}
       </Show>
     </div>
   );

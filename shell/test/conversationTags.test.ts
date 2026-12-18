@@ -69,7 +69,7 @@ describe("submitConversationTags", () => {
 });
 
 describe("the Edit tags… item", () => {
-  const act = { fullView: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, editTags: noop, remove: noop };
+  const act = { fullView: noop, worktree: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, editTags: noop, remove: noop };
   it("comes right after Rename…, enabled on the person's turn, and opens the dialog", () => {
     const editTags = vi.fn();
     const offers = conversationOffers({ workspace: "dev", state: "your-turn" }, { frame: "dev", full: false });

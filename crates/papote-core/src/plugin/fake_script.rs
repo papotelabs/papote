@@ -2,7 +2,7 @@
 //! state it serves, and the calls it recorded. A child of [`super`], so it reaches the fake's
 //! fields.
 
-use super::{FakeCall, FakePlugins, lock};
+use super::{FakeCall, FakePlugins, StopRunsHook, lock};
 use crate::ids::WorkspaceSlug;
 use crate::plugin::PluginError;
 use crate::plugin::activity::Activity;
@@ -14,6 +14,7 @@ use crate::plugin::mcp::ToolOutcome;
 use crate::plugin::names::PluginId;
 use crate::plugin::unusable::HostPlace;
 use crate::plugin::view::PluginsSnapshot;
+use crate::plugin::working_folder_runs::FolderRunsStopped;
 use crate::provider::ToolSpec;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -21,6 +22,21 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 impl FakePlugins {
+    /// What [`crate::plugin::PluginHost::stop_runs_under`] answers from now on.
+    pub fn set_folder_runs(&self, runs: FolderRunsStopped) {
+        *lock(&self.folder_runs) = runs;
+    }
+
+    /// Runs `hook` inside each `stop_runs_under` from now on.
+    pub fn on_stop_runs(&self, hook: StopRunsHook) {
+        *lock(&self.on_stop_runs) = Some(hook);
+    }
+
+    /// Each `stop_runs_under` so far: workspace, folder, bound.
+    pub fn runs_stopped_under(&self) -> Vec<(WorkspaceSlug, String, std::time::Duration)> {
+        lock(&self.runs_stopped_under).clone()
+    }
+
     /// Offers `tools` to every workspace from now on.
     pub fn set_tools(&self, tools: Vec<ToolSpec>) {
         *lock(&self.tools) = tools;

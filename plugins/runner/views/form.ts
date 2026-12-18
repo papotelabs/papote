@@ -1,6 +1,7 @@
 // **New script** and **Edit** (wiki: Runner plugin, Scripts; the mockup's page `script-form`): a
-// form of a script's four fields, the name, the command line, the folder relative to the
-// workspace and the environment additions as name and value pairs. Save writes it through the
+// form of a script's fields, the name, the command line, the folder relative to the workspace, the
+// environment additions as name and value pairs, and whether an agent runs it in its own folder
+// (a Git worktree, the `worktree` mark). Save writes it through the
 // backend's `save`, which records it as the person's: what is saved here can start at once.
 //
 // The fields belong to the shell (it shows what the person types): the form keeps their values
@@ -17,6 +18,8 @@ export interface Draft {
   line: string;
   cwd: string;
   env: EnvVar[];
+  /** An agent's start runs it in the agent's own folder. */
+  worktree: boolean;
 }
 
 /** The arguments of the backend's `save`, or why the form cannot send them. */
@@ -39,15 +42,16 @@ export function saveArgs(d: Draft, previous: string | null, w: Strings): SaveArg
   const args: Record<string, unknown> = { name: d.name.trim(), command: d.line.trim() };
   if (d.cwd.trim() !== "") args.cwd = d.cwd.trim();
   if (Object.keys(env).length > 0) args.env = env;
+  if (d.worktree) args.worktree = true;
   if (previous !== null) args.previous = previous;
   return { ok: true, args };
 }
 
 /** The form's start for a new script, or for editing `entry`. */
 export function draftOf(entry: Entry | null): Draft {
-  if (!entry) return { name: "", line: "", cwd: "", env: [] };
+  if (!entry) return { name: "", line: "", cwd: "", env: [], worktree: false };
   const from = entry.valid ? entry : entry.draft;
-  return { name: entry.name ?? "", line: from.line, cwd: from.cwd ?? "", env: from.env.map(([n, v]) => [n, v]) };
+  return { name: entry.name ?? "", line: from.line, cwd: from.cwd ?? "", env: from.env.map(([n, v]) => [n, v]), worktree: from.worktree };
 }
 
 export interface FormActions {
@@ -159,6 +163,7 @@ export class ScriptForm {
           this.field(w.t("form.name"), w.t("form.nameHint"), d.name, (v) => { d.name = v; }, 60),
           this.field(w.t("form.command"), w.t("form.commandHint"), d.line, (v) => { d.line = v; }),
           this.field(w.t("form.folder"), w.t("form.folderHint"), d.cwd, (v) => { d.cwd = v; }),
+          el("ui-checkbox", { label: w.t("form.worktree"), detail: w.t("form.worktreeHint"), checked: d.worktree }, [], { change: ({ checked }) => { d.worktree = checked; } }),
           this.envEditor(),
         ]),
         this.messageHost,

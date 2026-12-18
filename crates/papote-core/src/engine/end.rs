@@ -15,6 +15,9 @@
 //! error, as `papote.close` ends it. When that turn ends otherwise (stopped, or failed then
 //! dismissed), a folder the call removed (its result not an error) is still cleared; the
 //! conversation stays open.
+//!
+//! **Runs inside the folder** are stopped first, on both paths, before the folder's removal
+//! can start ([`crate::plugin::working_folder_runs`]).
 
 use super::plugin_confirm::{NO_LONGER_WAITS, is_plugin_confirm};
 use super::{Engine, EngineError};
@@ -28,6 +31,7 @@ use crate::plugin::working_folder::{Filler, check_path};
 use crate::plugin::working_folder_end::{
     self as end_calls, EndDone, EndPlan, check_against_plan, check_options,
 };
+use crate::plugin::working_folder_runs::{FOLDER_RUNS_STOP_TIMEOUT, with_warning};
 use crate::store::ChangeSet;
 use serde_json::Value;
 
@@ -81,6 +85,10 @@ impl Engine {
     /// one) and forgets it for the session; sets `ended`, saves, publishes and closes its page.
     /// Returns the conversation and what the filler said.
     ///
+    /// Before the filler is asked, stops the runs inside the folder
+    /// ([`Engine::stop_folder_runs`]); one still live is named first among the warnings. They
+    /// stay stopped when the filler then refuses.
+    ///
     /// Errors, the conversation unchanged in each: `NotFound`; `Invalid` as for
     /// [`Engine::end_plan`]; `Conflict` unless the conversation is `your-turn` or `done`
     /// (`Ended` when it has ended); `Busy` while another action holds it; `EndRefused` when the
@@ -110,9 +118,11 @@ impl Engine {
         }
         let (slug, filler, folder) = self.end_filler(&conv, action).await?;
         let host = self.ports.plugins.as_ref();
-        let done = end_calls::end(host, &slug, &filler, id, &folder.path, action, &options)
+        let warning = self.stop_folder_runs(&slug, &folder.path).await;
+        let mut done = end_calls::end(host, &slug, &filler, id, &folder.path, action, &options)
             .await
             .map_err(EngineError::EndRefused)?;
+        done.warnings = with_warning(warning, std::mem::take(&mut done.warnings));
         if done.removed {
             conv.leave_working_folder();
             self.forget_folder(id);
@@ -135,7 +145,11 @@ impl Engine {
     /// waits on it. Does not call the filler (see the module) and does not hold the
     /// conversation, whose turn runs: answers the card `{ confirmed, choice: action, options }`
     /// and marks the conversation to end when that turn completes. Returns the conversation as
-    /// it is now.
+    /// it is now, and the end's warnings (a run inside the folder still live).
+    ///
+    /// Before the card is answered, so before the waiting tool can remove the folder, stops the
+    /// runs inside the folder ([`Engine::stop_folder_runs`]); a card that then turns out to
+    /// wait no more has had them stopped all the same.
     ///
     /// Errors, nothing answered in each: `NotFound` (the conversation or the card); `Invalid`
     /// as for [`Engine::end_plan`], and for a card that is not such a card (another
@@ -147,18 +161,19 @@ impl Engine {
         action: &str,
         options: Option<&Value>,
         card: &CardId,
-    ) -> Result<Conversation, EngineError> {
+    ) -> Result<(Conversation, Vec<String>), EngineError> {
         let options = check_options(options).map_err(EngineError::Invalid)?;
         let conv = self.conversation(id).await?;
         if conv.state == ConversationState::Ended {
             return Err(EngineError::Ended);
         }
-        let (_, _, folder) = self.end_filler(&conv, action).await?;
+        let (slug, _, folder) = self.end_filler(&conv, action).await?;
         let _answering = self.answering(card)?;
         let (card, call) = self.end_card(id, card, &folder.plugin, action).await?;
         if let Ok(plan) = stored_plan(&card, action) {
             check_against_plan(plan, &options).map_err(EngineError::Invalid)?;
         }
+        let warning = self.stop_folder_runs(&slug, &folder.path).await;
         let Some(taken) = self.permits().confirms.remove(&card.id) else {
             // Nobody waits any more (its call ended, Papote restarted): the card closes.
             self.settle_plugin_cards(id, vec![card]).await?;
@@ -179,7 +194,22 @@ impl Engine {
             self.permits().ends.remove(id);
             return Err(e);
         }
-        self.conversation(id).await
+        Ok((
+            self.conversation(id).await?,
+            with_warning(warning, Vec::new()),
+        ))
+    }
+
+    /// Stops the live runs whose folder lies inside `folder`, the working folder about to be
+    /// ended (relative to the workspace `slug`), waiting at most
+    /// [`FOLDER_RUNS_STOP_TIMEOUT`]: on Windows a process inside a worktree keeps it from
+    /// being removed. A run still live then does not block the end: the warning names it.
+    async fn stop_folder_runs(&self, slug: &WorkspaceSlug, folder: &str) -> Option<String> {
+        self.ports
+            .plugins
+            .stop_runs_under(slug, folder, FOLDER_RUNS_STOP_TIMEOUT)
+            .await
+            .warning()
     }
 
     /// `card` checked for ending `id` with `action`: a pending plugin's `confirmation` of that

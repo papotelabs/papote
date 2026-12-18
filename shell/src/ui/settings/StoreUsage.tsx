@@ -7,6 +7,7 @@
 
 import type { UsageWindow } from "@bindings/UsageWindow";
 import { For, Match, Switch, createResource, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { activityHref } from "../../state/bellLinks";
 import { messageOf } from "../../state/client";
 import { followLink } from "../../state/router";
@@ -51,6 +52,7 @@ export function StoreUsage(props: { plugin: string; name: string; workspace: str
           <p class="m-0 text-xs text-bad-text" role="alert">
             {pl("use.failed", { message: messageOf(usage.error) })}{" "}
             <Button emphasis="low" onPress={() => void refetch()}>{pl("use.retry")}</Button>
+            <InvestigateError surface="install" area="Plugin page: usage" message={pl("use.failed", { message: messageOf(usage.error) })} />
           </p>
         </Match>
         <Match when={usage.state !== "ready" && usage.state !== "refreshing"}>

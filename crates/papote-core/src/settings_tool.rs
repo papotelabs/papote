@@ -9,9 +9,9 @@
 
 use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData};
 use crate::conversation::{
-    ACTIVITY_KEEP_DAYS_RANGE, ACTIVITY_MAX_ENTRIES_RANGE, INSTRUCTIONS_MAX_BYTES_RANGE,
-    PLUGIN_IDLE_MINUTES_RANGE, READ_PAGE_MAX_BYTES_RANGE, SettingsPatch, WorkspaceSettings,
-    usd_to_micros,
+    ACTIVITY_KEEP_DAYS_RANGE, ACTIVITY_MAX_ENTRIES_RANGE, COST_CAP_INVALID,
+    INSTRUCTIONS_MAX_BYTES_RANGE, PLUGIN_IDLE_MINUTES_RANGE, READ_PAGE_MAX_BYTES_RANGE,
+    SettingsPatch, WorkspaceSettings, is_valid_cost_cap,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ pub const SET_SETTINGS: &str = "papote.set_settings";
 
 /// Description of `papote.get_settings`.
 pub const GET_SETTINGS_DESCRIPTION: &str = "This workspace's settings: the per-turn caps \
-(maxStepsPerTurn, maxCostPerTurn in USD), the Activity log's retention (activityKeepDays, \
+(maxStepsPerTurn, maxCostPerTurn in USD; 0: no cap, the turn never pauses on it), the Activity log's retention (activityKeepDays, \
 activityMaxEntries), pluginIdleMinutes (0: never stop), instructionsMaxBytes (the cap on \
 .papote/instructions.md and the workspace's agent files that lessons write) and \
 readPageMaxBytes (the most bytes one page of papote.read_conversation holds).";
@@ -45,12 +45,12 @@ pub fn set_settings_schema() -> Value {
         "type": "object",
         "properties": {
             "maxStepsPerTurn": {
-                "type": "integer", "minimum": 1,
-                "description": "Model calls one turn may make before it pauses."
+                "type": "integer", "minimum": 0,
+                "description": "Model calls one turn may make before it pauses. 0: no cap."
             },
             "maxCostPerTurn": {
-                "type": "number", "exclusiveMinimum": 0,
-                "description": "US dollars one turn may spend before it pauses."
+                "type": "number", "minimum": 0,
+                "description": "US dollars one turn may spend before it pauses. 0: no cap."
             },
             "activityKeepDays": {
                 "type": "integer",
@@ -119,13 +119,11 @@ pub fn parse_set(input: &Value) -> Result<SettingsPatch, String> {
         )),
         _ => Ok(()),
     };
-    if i.max_steps_per_turn == Some(0) {
-        return Err("invalid params: maxStepsPerTurn must be at least 1".into());
-    }
+    // maxStepsPerTurn: any u32, 0 being no cap.
     if let Some(c) = i.max_cost_per_turn
-        && (!c.is_finite() || usd_to_micros(c) == 0)
+        && !is_valid_cost_cap(c)
     {
-        return Err("invalid params: maxCostPerTurn must be above 0".into());
+        return Err(format!("invalid params: {COST_CAP_INVALID}"));
     }
     range(
         "activityKeepDays",
@@ -168,19 +166,48 @@ pub fn parse_set(input: &Value) -> Result<SettingsPatch, String> {
     Ok(patch)
 }
 
+/// The answer of `papote.get_settings`: the settings as JSON, then a line naming the per-turn
+/// caps that are 0, so an agent never reads 0 as "no step allowed".
+pub fn get_text(settings: &WorkspaceSettings) -> String {
+    let mut text = serde_json::to_string_pretty(settings).unwrap_or_default();
+    let mut uncapped = Vec::new();
+    if settings.max_steps_per_turn == 0 {
+        uncapped.push("maxStepsPerTurn");
+    }
+    if settings.max_cost_per_turn == 0.0 {
+        uncapped.push("maxCostPerTurn");
+    }
+    if !uncapped.is_empty() {
+        text.push_str(&format!("\n\n{} 0: no cap.", uncapped.join(" and ")));
+    }
+    text
+}
+
+/// How a per-turn cap of 0 reads in a card or a result.
+const NO_CAP: &str = "0 (no cap)";
+
 /// Each changed setting as `(name, now, after)`, in the schema's order.
 pub fn changes(
     now: &WorkspaceSettings,
     patch: &SettingsPatch,
 ) -> Vec<(&'static str, String, String)> {
-    let usd = |v: f64| format!("${v}");
+    let usd = |v: f64| {
+        if v == 0.0 {
+            NO_CAP.to_owned()
+        } else {
+            format!("${v}")
+        }
+    };
+    let steps = |v: u32| {
+        if v == 0 {
+            NO_CAP.to_owned()
+        } else {
+            v.to_string()
+        }
+    };
     let mut out = Vec::new();
     if let Some(v) = patch.max_steps_per_turn {
-        out.push((
-            "maxStepsPerTurn",
-            now.max_steps_per_turn.to_string(),
-            v.to_string(),
-        ));
+        out.push(("maxStepsPerTurn", steps(now.max_steps_per_turn), steps(v)));
     }
     if let Some(v) = patch.max_cost_per_turn {
         out.push(("maxCostPerTurn", usd(now.max_cost_per_turn), usd(v)));
@@ -246,6 +273,7 @@ pub fn confirmation(now: &WorkspaceSettings, patch: &SettingsPatch) -> Confirmat
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 
@@ -274,8 +302,15 @@ mod tests {
         let p = parse_set(&json!({ "maxCostPerTurn": 20.0 })).unwrap();
         assert_eq!(p.max_cost_per_turn, Some(20.0));
         assert!(parse_set(&json!({})).is_err());
-        assert!(parse_set(&json!({ "maxStepsPerTurn": 0 })).is_err());
-        assert!(parse_set(&json!({ "maxCostPerTurn": 0 })).is_err());
+        // 0: no cap.
+        let p = parse_set(&json!({ "maxStepsPerTurn": 0, "maxCostPerTurn": 0 })).unwrap();
+        assert_eq!(
+            (p.max_steps_per_turn, p.max_cost_per_turn),
+            (Some(0), Some(0.0))
+        );
+        assert!(parse_set(&json!({ "maxStepsPerTurn": -1 })).is_err());
+        assert!(parse_set(&json!({ "maxCostPerTurn": -1 })).is_err());
+        assert!(parse_set(&json!({ "maxCostPerTurn": 0.0000001 })).is_err());
         assert!(parse_set(&json!({ "activityKeepDays": 0 })).is_err());
         assert!(parse_set(&json!({ "pluginIdleMinutes": 0 })).is_ok());
         assert!(
@@ -290,7 +325,11 @@ mod tests {
 
     #[test]
     fn confirmation_shows_now_and_after() {
-        let now = WorkspaceSettings::default();
+        let now = WorkspaceSettings {
+            max_steps_per_turn: 100,
+            max_cost_per_turn: 5.0,
+            ..Default::default()
+        };
         let patch = parse_set(&json!({ "maxCostPerTurn": 20, "maxStepsPerTurn": 300 })).unwrap();
         let data = confirmation(&now, &patch);
         assert_eq!(data.source, ConfirmSource::Gate);
@@ -309,6 +348,25 @@ mod tests {
             "Settings changed: maxStepsPerTurn 100 → 300, maxCostPerTurn $5 → $20. \
              The per-turn caps apply from the next turn."
         );
+    }
+
+    #[test]
+    fn a_cap_of_zero_reads_as_no_cap() {
+        let now = WorkspaceSettings::default();
+        assert_eq!((now.max_steps_per_turn, now.max_cost_per_turn), (0, 0.0));
+        let patch = parse_set(&json!({ "maxStepsPerTurn": 50 })).unwrap();
+        assert!(
+            confirmation(&now, &patch)
+                .details
+                .contains("| maxStepsPerTurn | 0 (no cap) | 50 |")
+        );
+        assert!(get_text(&now).ends_with("\n\nmaxStepsPerTurn and maxCostPerTurn 0: no cap."));
+        let capped = WorkspaceSettings {
+            max_steps_per_turn: 100,
+            max_cost_per_turn: 5.0,
+            ..Default::default()
+        };
+        assert!(!get_text(&capped).contains("no cap"));
     }
 
     #[test]

@@ -6,6 +6,7 @@
 
 import type { Workspace } from "@bindings/Workspace";
 import { Show, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { messageOf, setSettings } from "../../state/client";
 import { settingsHref } from "../../state/router";
 import { SwitchControl } from "../lib";
@@ -52,7 +53,7 @@ export function OwnFolderByDefault(props: { workspace: Workspace }) {
           onChange={(on) => { if (!saving()) void save(on); }}
         />
       </div>
-      <Show when={error()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="settings" area="Own folder by default" message={m()} /></>}</Show>
     </div>
   );
 }

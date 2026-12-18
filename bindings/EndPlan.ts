@@ -22,4 +22,9 @@ blockers: Array<EndBlocker>,
 /**
  * At most 6 fields the dialog draws, in order.
  */
-options: Array<EndOption>, };
+options: Array<EndOption>, 
+/**
+ * Whether the action loses work (a commit no other ref holds, an uncommitted file). `false`
+ * shows the action's `safeTitle` without the danger tone; absent: unknown, its own title.
+ */
+loses?: boolean, };

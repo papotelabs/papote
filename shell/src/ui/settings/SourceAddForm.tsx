@@ -16,6 +16,7 @@
 
 import type { SourceView } from "@bindings/SourceView";
 import { Show, batch, createMemo, createSignal, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { createStore } from "solid-js/store";
 import { remoteOn } from "../../state/experimental";
 import { sourcesState } from "../../state/pluginSources";
@@ -396,7 +397,7 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
       </Show>
 
       <Show when={refused.form}>
-        {(text) => <p class={`m-0 ${ADD_ERR}`} role="alert" data-error="form">{text()}</p>}
+        {(text) => <><p class={`m-0 ${ADD_ERR}`} role="alert" data-error="form">{text()}</p><InvestigateError surface="settings" area="Marketplace sources: add a source" message={text()} /></>}
       </Show>
 
       <div class={ADD_FOOT}>

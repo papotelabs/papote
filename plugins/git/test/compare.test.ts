@@ -7,7 +7,9 @@ import type { CompareOk } from "../shared/compare.ts";
 import { asCompare, asCompareFile } from "../shared/compare.ts";
 import { compareHref, readPlace, routePlace } from "../views/model.ts";
 import { FakeBackend } from "./fakeBackend.ts";
-import { FakeShell, type Node } from "./fakeShell.ts";
+import { FakeShell, preload, type Node } from "./fakeShell.ts";
+
+await preload(() => import("../views/tab.ts"));
 
 const MB = "a".repeat(40);
 const HEAD = "b".repeat(40);

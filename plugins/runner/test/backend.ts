@@ -1,7 +1,7 @@
 // A stand-in for the Runner's backend (backend/src/plugin.rs) for the tab's tests: the scripts,
 // the person's approvals and the runs in memory, answering `scripts`, `runs`, `save`, `delete`, `allow`,
-// `start`, `restart`, `stop`, `log`, `history`, `deleteLog` and `tail` as the handlers do, with their refusals as thrown
-// errors.
+// `script`, `start`, `restart`, `stop`, `log`, `history`, `deleteLog` and `tail` as the handlers do, with their
+// refusals as thrown errors.
 
 import type { Handler } from "./fakeShell.ts";
 
@@ -11,6 +11,8 @@ export interface FakeScript {
   command: string | { program: string; args: string[] };
   cwd?: string;
   env?: Record<string, string>;
+  /** An agent's start runs it in its own folder. */
+  worktree?: boolean;
 }
 
 export interface FakeRun {
@@ -22,6 +24,8 @@ export interface FakeRun {
   startedAt: number;
   endedAt?: number;
   exitCode?: number;
+  /** A run in an agent's own folder, labelled as the backend labels it. */
+  worktree?: string;
 }
 
 /** A refusal with the `data.reason` the real handlers give. */
@@ -37,8 +41,11 @@ export class Refusal extends Error {
 const PATH = ".papote/runner/runner.json";
 
 function digestOf(s: FakeScript): string {
-  return JSON.stringify([s.name, s.command, s.cwd ?? "", s.env ?? {}]);
+  // As the backend's: the mark is added only when set, so a script without it keeps its digest.
+  return JSON.stringify([s.name, s.command, s.cwd ?? "", s.env ?? {}, ...(s.worktree === true ? [{ worktree: true }] : [])]);
 }
+
+const isLiveRun = (r: FakeRun): boolean => r.state === "running" || r.state === "stopping";
 
 /** The program then the arguments, as the backend's `split` or the object form gives them. */
 function wordsOf(command: FakeScript["command"]): string[] {
@@ -68,6 +75,8 @@ export class FakeBackend {
   runs: FakeRun[] = [];
   /** An agent's `save_script` of a script, by name folded, as `listed` gives it. */
   savedBy = new Map<string, { by: "agent"; conversation: string | null; title: string | null; at: number }>();
+  /** An agent's `allow_script` of a script, by name folded, as `listed` gives it while the line is the one it allowed. */
+  allowedBy = new Map<string, { by: "agent"; conversation: string | null; title: string | null; at: number }>();
   version = 1;
   missing = false;
   private nextRun = 1;
@@ -80,27 +89,46 @@ export class FakeBackend {
   approve(s: FakeScript): void {
     this.approved.set(s.name.toLowerCase(), digestOf(s));
     this.approvedScript.set(s.name.toLowerCase(), { ...s });
+    this.allowedBy.delete(s.name.toLowerCase());
+  }
+
+  /** An agent's `allow_script` of `s`, from the conversation titled `title`. */
+  agentAllows(s: FakeScript, title: string | null): void {
+    this.approve(s);
+    this.allowedBy.set(s.name.toLowerCase(), { by: "agent", conversation: "c_1", title, at: Date.now() });
   }
 
   private find(name: string): FakeScript | undefined {
     return this.scripts.find((s) => s.name.toLowerCase() === name.toLowerCase());
   }
 
+  /** The script's live run in the workspace folder: a worktree's run is another run of the core. */
   private liveRun(name: string): FakeRun | undefined {
-    return this.runs.find((r) => r.script.toLowerCase() === name.toLowerCase() && (r.state === "running" || r.state === "stopping"));
+    return this.runs.find((r) => r.script.toLowerCase() === name.toLowerCase() && r.worktree === undefined && isLiveRun(r));
   }
 
   private listed(s: FakeScript): Record<string, unknown> {
     const key = s.name.toLowerCase();
     const ok = this.approved.get(key) === digestOf(s);
     const mine = this.runs.filter((r) => r.script.toLowerCase() === key);
-    const run = this.liveRun(s.name) ?? mine.sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
+    const here = mine.filter((r) => r.worktree === undefined);
+    const run = this.liveRun(s.name) ?? here.sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
+    const worktreeRuns = mine.filter((r) => r.worktree !== undefined && isLiveRun(r)).sort((a, b) => a.startedAt - b.startedAt);
     return {
       name: s.name, command: s.command, line: lineOf(s.command), program: wordsOf(s.command)[0], args: wordsOf(s.command).slice(1),
-      cwd: s.cwd ?? null, env: s.env ?? {}, digest: digestOf(s), run,
+      cwd: s.cwd ?? null, env: s.env ?? {}, worktree: s.worktree === true, digest: digestOf(s), run, worktreeRuns,
       approval: ok ? "allowed" : "needs-ok",
       ...(ok ? {} : { allowed: this.approvedScriptListed(key), savedBy: this.savedBy.get(key) ?? null }),
+      ...(ok && this.allowedBy.has(key) ? { allowedBy: this.allowedBy.get(key) } : {}),
     };
+  }
+
+  /** As the `script` handler: one script as listed, without its runs, or null. */
+  scriptNow(name: string): { script: Record<string, unknown> | null } {
+    const s = this.find(name);
+    if (!s) return { script: null };
+    const { run: _run, worktreeRuns: _runs, ...shown } = this.listed(s);
+    return { script: shown };
   }
 
   private approvedScriptListed(key: string): Record<string, unknown> | null {
@@ -145,6 +173,7 @@ export class FakeBackend {
         const s: FakeScript = { name: String(args.name), command: String(args.command) };
         if (typeof args.cwd === "string") s.cwd = args.cwd;
         if (args.env) s.env = args.env as Record<string, string>;
+        if (args.worktree === true) s.worktree = true;
         const at = typeof args.previous === "string" ? this.scripts.findIndex((x) => x.name.toLowerCase() === String(args.previous).toLowerCase()) : -1;
         const clash = this.scripts.findIndex((x) => x.name.toLowerCase() === s.name.toLowerCase());
         if (clash >= 0 && clash !== at) throw new Refusal("exists", `there is already a script named ${s.name}: names are unique, ignoring case`);
@@ -172,6 +201,7 @@ export class FakeBackend {
         this.approve(s);
         return { script: this.listed(s) };
       },
+      script: (args) => this.scriptNow(String(args.name)),
       start: (args) => this.startRun(String(args.name)),
       restart: (args) => {
         const live = this.liveRun(String(args.name));
