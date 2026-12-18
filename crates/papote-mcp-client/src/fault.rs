@@ -1,19 +1,22 @@
 //! Why a request to a server failed, as the client reasons about it (a `404` that ends a
 //! session, an error only the other era answers), and the words it becomes for the person
 //! ([`LinkError`]). The words never hold a header Papote sent; the server's own words are cut
-//! and kept to one line, with any `Authorization` value they quote ([`hide_authorization`])
-//! and any stored secret ([`hide_in_error`]) hidden.
+//! and kept to one line, with any `Authorization` value they quote
+//! ([`papote_oauth::words::hide_authorization`], shared with the OAuth flow) and any stored
+//! secret ([`hide_in_error`]) hidden.
 
 use crate::oauth::SignInChallenge;
 use crate::rpc::RpcError;
 use papote_core::link::LinkError;
-use papote_core::link::secrets::{HIDDEN, hide_secrets};
+use papote_core::link::secrets::hide_secrets;
 use papote_core::secret_store::SecretText;
+use papote_oauth::OAuthError;
+use papote_oauth::words::MAX_WORDS;
+#[cfg(test)]
+pub(crate) use papote_oauth::words::hide_authorization;
+pub(crate) use papote_oauth::words::server_words;
 use serde_json::Value;
 use std::time::Duration;
-
-/// Most characters of the server's own words quoted in an error.
-const MAX_WORDS: usize = 300;
 
 /// A failed request.
 #[derive(Debug)]
@@ -179,98 +182,20 @@ fn seconds(limit: Duration) -> String {
     }
 }
 
-/// A server's text, safe to show: one line, controls made spaces, any `Authorization` value
-/// hidden ([`hide_authorization`]), cut to [`MAX_WORDS`].
-pub(crate) fn server_words(text: &str) -> String {
-    let line: String = text
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let line = hide_authorization(&line);
-    if line.chars().count() <= MAX_WORDS {
-        return line;
-    }
-    let cut: String = line.chars().take(MAX_WORDS).collect();
-    format!("{cut}…")
-}
-
-/// Shortest word after a bare `Bearer` taken for a token: shorter ones are the words of a
-/// sentence ("a bearer token"), or a challenge's `realm=`.
-const MIN_BEARER_TOKEN: usize = 8;
-
-/// `text` with the value of every `Authorization` it quotes hidden: after `Authorization`
-/// and a `:` or `=` (and a scheme such as `Bearer `, kept), and after a bare `Bearer ` a word
-/// of at least [`MIN_BEARER_TOKEN`] characters. A server that echoes the request's headers
-/// thus never shows the credential.
-pub(crate) fn hide_authorization(text: &str) -> String {
-    // ASCII lowering keeps every byte where it was, so indices into `lower` fit `text`.
-    let lower = text.to_ascii_lowercase();
-    let mut out = String::with_capacity(text.len());
-    let mut at = 0;
-    while let Some((start, word)) = next_marker(&lower, at) {
-        let mut value = start + word.len();
-        let separators = leading(&text[value..], |c| {
-            matches!(c, ' ' | ':' | '=' | '"' | '\'')
-        });
-        let assigned = separators.contains([':', '=']);
-        value += separators.len();
-        let min = if word == "authorization" {
-            if !assigned {
-                out.push_str(&text[at..value]);
-                at = value;
-                continue;
-            }
-            let scheme = leading(&text[value..], |c| c.is_ascii_alphabetic());
-            if !scheme.is_empty() && text[value + scheme.len()..].starts_with(' ') {
-                value += scheme.len() + leading(&text[value + scheme.len()..], |c| c == ' ').len();
-            }
-            1
-        } else {
-            MIN_BEARER_TOKEN
-        };
-        let token = leading(&text[value..], |c| {
-            !c.is_whitespace() && !matches!(c, '"' | '\'' | ',' | ';' | '}' | ')' | '\\')
-        });
-        out.push_str(&text[at..value]);
-        at = value;
-        if token.chars().count() >= min {
-            out.push_str(HIDDEN);
-            at += token.len();
+impl From<OAuthError> for Fault {
+    /// The OAuth flow's and the pinned dial's errors, as the client reasons about them: each
+    /// is the fault of the same name.
+    fn from(error: OAuthError) -> Self {
+        match error {
+            OAuthError::Words(words) => Self::Words(words),
+            OAuthError::SignIn(words) => Self::SignIn(words, None),
+            OAuthError::Timeout(limit) => Self::Timeout(limit),
+            OAuthError::Network(why) => Self::Network(why),
+            OAuthError::TooLarge(limit) => Self::TooLarge(limit),
+            OAuthError::Refused(words) => Self::Refused(words),
+            OAuthError::LocalAddress { address, words } => Self::LocalAddress { address, words },
         }
     }
-    out.push_str(&text[at..]);
-    out
-}
-
-/// The first `authorization` or `bearer` in `lower` from `from` that starts a word.
-fn next_marker(lower: &str, from: usize) -> Option<(usize, &'static str)> {
-    ["authorization", "bearer"]
-        .into_iter()
-        .filter_map(|word| {
-            let mut search = from;
-            while let Some(i) = lower[search..].find(word) {
-                let start = search + i;
-                let starts_word = lower[..start]
-                    .chars()
-                    .next_back()
-                    .is_none_or(|c| !c.is_alphanumeric());
-                if starts_word {
-                    return Some((start, word));
-                }
-                search = start + word.len();
-            }
-            None
-        })
-        .min()
-}
-
-/// The longest beginning of `text` whose characters all pass `keep`.
-fn leading(text: &str, keep: impl Fn(char) -> bool) -> &str {
-    let end = text.find(|c| !keep(c)).unwrap_or(text.len());
-    &text[..end]
 }
 
 /// `error` as it may be shown: its words cleaned of every value in `hidden` (the stored

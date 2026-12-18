@@ -30,13 +30,25 @@ async fn the_list_detect_and_refused_defaults() {
     // Nothing found: the demo is the default the page names (the engine's set stays fixed).
     assert_eq!(
         ids(view),
-        ["demo", "anthropic", "claude-code", "gemini-cli"],
+        [
+            "demo",
+            "anthropic",
+            "claude-code",
+            "codex",
+            "gemini-cli",
+            "mistral",
+            "mammouth"
+        ],
         "{listed}"
     );
     assert_eq!(view["providers"][1]["state"], "not-configured");
     assert_eq!(view["providers"][2]["detail"], "not found");
     assert_eq!(view["providers"][3]["state"], "not-configured");
     assert_eq!(view["providers"][3]["problem"], "not-found");
+    for keyed in [5, 6] {
+        assert_eq!(view["providers"][keyed]["state"], "not-configured");
+        assert_eq!(view["providers"][keyed]["problem"], "no-key");
+    }
     assert!(view["detectedAt"].is_number());
     assert_eq!(view["forcedBy"], Value::Null);
     assert_eq!(view["savedDefault"], Value::Null);
@@ -47,6 +59,7 @@ async fn the_list_detect_and_refused_defaults() {
     for (provider, says) in [
         (json!("openai"), "unknown provider"),
         (json!("anthropic"), "not available"),
+        (json!("mistral"), "not available"),
     ] {
         let refused = c
             .call("providers.setDefault", json!({ "provider": provider }))

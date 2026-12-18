@@ -12,11 +12,12 @@ import { textOf } from "../../plugins/components";
 import { BAD_VALUE, UNREAD_VALUE, agentChipValueOf, chipBase, chosenValue, fileTier, shownPame, valueTier, type AgentRows, type TierMaps } from "../../state/agentChipValue";
 import { useAgents } from "../../state/agentList";
 import { choices, listAgentDefaults, listTiers, loadChoices } from "../../state/choices";
-import { useWorkspace } from "../../state/client";
+import { messageOf, useWorkspace } from "../../state/client";
 import { tiersVersion } from "../../state/tiers";
 import { AgentChip } from "../dock/AgentChip";
 import { Button } from "../lib";
 import { FORM_ERROR } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 import { bind, type Part } from "./remoteCtx";
 
 /** The field's name when the view gives none. */
@@ -58,6 +59,8 @@ export const RemoteAgentChip: Part = (props) => {
   const [rows, setRows] = createSignal<AgentRows>({ status: "loading" });
   /** Counts the person's Try again after a read failed: each reads the defaults and tiers again. */
   const [again, setAgain] = createSignal(0);
+  /** The last read's failure, for Investigate (the chip says only that it could not read). */
+  const [failedWhy, setFailedWhy] = createSignal("");
   let rowsOf: string | null = null;
   createEffect(on([workspace, topicDefaults, loaded, tiersVersion, again], ([ws]) => {
     if (ws === null) {
@@ -72,7 +75,7 @@ export const RemoteAgentChip: Part = (props) => {
     listAgentDefaults(ws).then(
       (agents) => { if (live) setRows({ status: "ready", rows: agents }); },
       // Not known: said, with Try again, rather than another model shown as the agent's.
-      () => { if (live) setRows({ status: "failed" }); },
+      (err: unknown) => { if (live) { setFailedWhy(messageOf(err)); setRows({ status: "failed" }); } },
     );
   }));
 
@@ -91,7 +94,7 @@ export const RemoteAgentChip: Part = (props) => {
     listTiers().then(
       (view) => { if (live) setMaps({ status: "ready", view }); },
       // Not known: said, with Try again; a tier named as the model shows its own name meanwhile.
-      () => { if (live) setMaps({ status: "failed" }); },
+      (err: unknown) => { if (live) { setFailedWhy(messageOf(err)); setMaps({ status: "failed" }); } },
     );
   }));
 
@@ -120,15 +123,23 @@ export const RemoteAgentChip: Part = (props) => {
       <Show when={shown()} fallback={
         <Switch fallback={<output class="text-xs text-muted">{LOADING}</output>}>
           <Match when={choices.status === "error" && choices.options === null}>
-            <span class="flex items-center gap-2 text-xs">
+            <span class="flex flex-wrap items-center gap-2 text-xs">
               <span class={FORM_ERROR} role="alert">{CHOICES_FAILED} {choices.error ?? "unknown error"}.</span>
               <Button data-action="agent-chip-retry" onPress={() => { loadChoices(); }}>{RETRY}</Button>
+              <InvestigateError surface="view-failed" area="Agent chip in a plugin view" message={`${CHOICES_FAILED} ${choices.error ?? "unknown error"}.`} plugin={props.ctx.plugin} />
             </span>
           </Match>
           <Match when={rows().status === "failed" || maps().status === "failed"}>
-            <span class="flex items-center gap-2 text-xs">
+            <span class="flex flex-wrap items-center gap-2 text-xs">
               <span class={FORM_ERROR} role="alert">{DEFAULT_FAILED}</span>
               <Button data-action="agent-chip-again" onPress={() => setAgain((n) => n + 1)}>{RETRY}</Button>
+              <InvestigateError
+                surface="view-failed"
+                area="Agent chip in a plugin view"
+                message={[DEFAULT_FAILED, failedWhy()].filter((s) => s !== "").join("\n")}
+                plugin={props.ctx.plugin}
+                details={{ Agent: value().agent, Read: rows().status === "failed" ? "agent defaults" : "tiers" }}
+              />
             </span>
           </Match>
           <Match when={choices.status === "ready" && rows().status !== "loading" && choices.options?.providers.length === 0}>

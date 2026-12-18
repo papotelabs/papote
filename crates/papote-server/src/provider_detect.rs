@@ -1,13 +1,16 @@
 //! The real Detect: the sidecar's own environment (the app's at launch), the Anthropic key
-//! saved in the secret store (its name only, never decrypted), `claude` checked, Ollama asked
-//! on loopback, `gemini` and `codex` located (with `gemini`'s sign-in read from the environment
-//! and the presence of its cached sign-in). In parallel, each bounded; nothing goes to the
-//! Internet and no program but `claude` runs. A key's value is read only to see that it is
-//! set: it is never kept, logged or returned.
+//! saved in the secret store (its name only, never decrypted), `claude` and `codex` checked,
+//! Ollama asked on loopback, `gemini` located (with its sign-in read from the environment and
+//! the presence of its cached sign-in), Mistral's and Mammouth's keys looked for (their
+//! variable, else their plugin's secret). In parallel, each bounded. Only a Mistral or Mammouth
+//! key found goes to the Internet, to that provider alone, to list its models; no program but
+//! `claude` and `codex` runs (their version and sign-in checks). Any other key's value is read
+//! only to see that it is set: none is kept, logged or returned.
 
 use crate::provider_admin::Detector;
+use crate::provider_keyed::{self, KeyedApi};
 use papote_core::provider_list::{ApiKeyFound, Detection};
-use papote_core::secret_store::SecretStore;
+use papote_core::secret_store::{NoStore, SecretStore};
 use papote_provider_anthropic::{KeySource, key};
 use papote_provider_claude_code::detect;
 use std::ffi::OsString;
@@ -28,28 +31,51 @@ const OLLAMA_MAX_BODY: usize = 1024 * 1024;
 pub struct EnvDetector {
     /// The `claude` to check instead of looking for one (`--claude-path`).
     pub claude_path: Option<PathBuf>,
-    /// Where an Anthropic key may be saved (`secret:anthropic/apiKey`); only its names are
-    /// read. `None`: the environment's key only.
+    /// Where an Anthropic, Mistral or Mammouth key may be saved (`secret:<plugin>/apiKey`); only
+    /// the Anthropic key's names are read, the others' values only to use them. `None`: the
+    /// environment's keys only.
     pub secrets: Option<Arc<dyn SecretStore>>,
+    /// Mistral, at its address.
+    pub mistral: KeyedApi,
+    /// Mammouth, at its address.
+    pub mammouth: KeyedApi,
+}
+
+impl EnvDetector {
+    /// Detect with `claude_path` and `secrets`, Mistral and Mammouth at their own addresses.
+    pub fn new(claude_path: Option<PathBuf>, secrets: Option<Arc<dyn SecretStore>>) -> Self {
+        Self {
+            claude_path,
+            secrets,
+            mistral: KeyedApi::mistral(papote_provider_mistral::DEFAULT_BASE_URL),
+            mammouth: KeyedApi::mammouth(papote_provider_mammouth::DEFAULT_BASE_URL),
+        }
+    }
 }
 
 #[async_trait::async_trait]
 impl Detector for EnvDetector {
     async fn detect(&self) -> Detection {
         let claude = detect::detect(self.claude_path.as_deref(), detect::CHECK_TIMEOUT);
-        let codex = tokio::task::spawn_blocking(|| {
-            detect::locate_program("codex", None, |k| std::env::var_os(k))
-        });
+        let codex =
+            papote_provider_codex::detect::detect(papote_provider_codex::detect::CHECK_TIMEOUT);
         let gemini = tokio::task::spawn_blocking(|| {
             papote_provider_gemini_cli::detect::detect(|k| std::env::var_os(k))
         });
         let anthropic = KeySource::new(self.secrets.clone(), key::env_key());
-        let (claude, ollama, codex, gemini, anthropic_key) = tokio::join!(
+        let env = provider_keyed::process_env;
+        let no_store = NoStore;
+        let store: &dyn SecretStore = self.secrets.as_deref().unwrap_or(&no_store);
+        let mistral = provider_keyed::check(&self.mistral, &env, store);
+        let mammouth = provider_keyed::check(&self.mammouth, &env, store);
+        let (claude, ollama, codex, gemini, anthropic_key, mistral, mammouth) = tokio::join!(
             claude,
             ollama_models(OLLAMA_TAGS),
             codex,
             gemini,
-            anthropic.found()
+            anthropic.found(),
+            mistral,
+            mammouth
         );
         Detection {
             claude,
@@ -57,7 +83,9 @@ impl Detector for EnvDetector {
             anthropic_key,
             openai_key: is_set(std::env::var_os("OPENAI_API_KEY")),
             ollama,
-            codex: codex.ok().flatten(),
+            codex,
+            mistral,
+            mammouth,
         }
     }
 
@@ -173,19 +201,16 @@ mod tests {
     }
 
     /// What Detect finds on this machine, printed (`--ignored --nocapture`). Runs only
-    /// `claude --version` and `claude auth status`, which cost nothing; prints no key.
+    /// `claude --version`, `claude auth status`, `codex --version` and `codex login status`,
+    /// which cost nothing; prints no key.
     #[tokio::test]
-    #[ignore = "reads this machine's environment and runs the real claude"]
+    #[ignore = "reads this machine's environment and runs the real claude and codex"]
     async fn what_detect_finds_here() {
-        let found = EnvDetector {
-            claude_path: None,
-            secrets: None,
-        }
-        .detect()
-        .await;
+        let found = EnvDetector::new(None, None).detect().await;
         println!(
-            "{found:#?}\nclaude: {}\ngemini: {}",
+            "{found:#?}\nclaude: {}\ncodex: {}\ngemini: {}",
             found.claude.line(),
+            found.codex.line(),
             found.gemini.line()
         );
     }

@@ -13,6 +13,7 @@ import type { EndAction } from "@bindings/EndAction";
 import type { EndOption } from "@bindings/EndOption";
 import type { EndPlan } from "@bindings/EndPlan";
 import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import {
   cancelEnd,
   closeEnd,
@@ -237,7 +238,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
       <Show when={r.card}>
         <p class="m-0 text-xs text-muted" data-end-card="">{et("fromCard")}</p>
       </Show>
-      <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-end-error="">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-end-error="">{m()}</p><InvestigateError surface="conversation-panel" area="End conversation dialog" message={m()} /></>}</Show>
       <div class="flex items-center justify-end gap-2">
         <Button emphasis="low" disabled={busy()} data-action="cancel" onPress={cancel}>{et("cancel")}</Button>
         <Button

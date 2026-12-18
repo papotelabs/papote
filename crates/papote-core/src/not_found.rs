@@ -37,4 +37,7 @@ pub enum NotFoundReason {
     UnknownLevel,
     /// No MCP link with that id (the `mcp.*` methods).
     UnknownMcpLink,
+    /// No connected account with that id (the `accounts.*` methods): signed out, or never
+    /// connected.
+    UnknownAccount,
 }

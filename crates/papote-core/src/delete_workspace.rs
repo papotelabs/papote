@@ -150,6 +150,7 @@ pub fn confirmation(plan: &DeletionPlan) -> ConfirmationData {
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 

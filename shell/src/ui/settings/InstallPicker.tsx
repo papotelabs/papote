@@ -10,6 +10,7 @@
 // the path, and takes a folder or a `.zip` in one.
 
 import { Show, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { isTauri } from "../../state/external";
 import { developFolderAndTell } from "../../state/folderDevelop";
 import { shellBrowser } from "../../state/fs";
@@ -100,7 +101,7 @@ export function InstallPicker(props: {
           onClose={() => setBrowsing(false)}
         />
       </Show>
-      <Show when={failed()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert">{m()}</p>}</Show>
+      <Show when={failed()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="install" area="Install from a file" message={m()} /></>}</Show>
       <Show when={folder()}>
         {(path) => (
           <FolderChoiceDialog

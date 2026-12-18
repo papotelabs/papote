@@ -12,6 +12,7 @@ use papote_core::plugin::browser::{BrowserSource, NoBrowser, OriginDesk};
 use papote_core::plugin::claude_status::{ClaudeStatusSource, NoClaudeStatus};
 use papote_core::plugin::manifest::Manifest;
 use papote_core::plugin::permissions::HostOs;
+use papote_core::plugin::provider_status::{NoProviderStatus, ProviderStatusSource};
 use papote_core::plugin::sandbox::{
     GrantError, ResolvedPaths, StartInputs, program_homes, start_config,
 };
@@ -56,6 +57,8 @@ pub struct Sandbox {
     pub secrets: Secrets,
     /// Where a runner's `claude.status` and `anthropic.status` are answered from.
     pub claude: ClaudeSource,
+    /// Where a runner's `provider.status` is answered from, for its own provider only.
+    pub providers: ProviderSource,
     /// Where a runner's `browser.*` requests are answered from (the Browser plugin's core
     /// requests), for a plugin granted `permissions.host: ["browser"]` only.
     pub browser: BrowserLink,
@@ -92,6 +95,32 @@ impl PartialEq for ClaudeSource {
 }
 
 impl Eq for ClaudeSource {}
+
+/// The key-based providers' status, as the host reads it for runners (`provider.status`), each
+/// plugin its own provider only. Compared by identity.
+#[derive(Clone)]
+pub struct ProviderSource(pub Arc<dyn ProviderStatusSource>);
+
+impl Default for ProviderSource {
+    /// None: every `provider.status` is refused (a host in tests; the server binds its own).
+    fn default() -> Self {
+        Self(Arc::new(NoProviderStatus))
+    }
+}
+
+impl std::fmt::Debug for ProviderSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProviderSource")
+    }
+}
+
+impl PartialEq for ProviderSource {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for ProviderSource {}
 
 /// The core's browser, as the host reaches it for runners (`browser.*`), and the desk it
 /// shares with the engine, where an agent's `open` of a host the person must allow is held

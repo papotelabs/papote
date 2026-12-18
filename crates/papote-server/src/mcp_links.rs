@@ -113,8 +113,8 @@ fn refresh_hook(registry: Arc<LinkRegistry>) -> LinkRefreshHook {
 }
 
 /// A sign-in's wait for the browser runs on the current runtime. Outside one (never in the
-/// server) it is dropped, which closes its listener.
-fn sign_in_spawn() -> SignInSpawn {
+/// server) it is dropped, which closes its listener. The accounts' sign-ins share it.
+pub(crate) fn sign_in_spawn() -> SignInSpawn {
     Arc::new(|wait| {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(wait);

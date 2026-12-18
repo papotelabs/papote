@@ -31,10 +31,32 @@ interface Box extends Native<HTMLDivElement>, Inset {
   children?: JSX.Element;
 }
 
+/**
+ * The inline padding a box that scrolls under this stack runs through to reach its pane's edge
+ * (`--pad-inline`, registered as not inherited in tailwind.css; viewLook.ts's SCROLL_AT_EDGE reads
+ * it): the stack's own inline padding, or, with none, its parent's passed on. A stack that aligns
+ * its items does not stretch them, so it passes none, as any other box (a row, a panel) does.
+ */
+const EDGE_PAD: Record<Gap, string> = {
+  0: "[--pad-inline:inherit]",
+  1: "[--pad-inline:var(--space-1)]",
+  2: "[--pad-inline:var(--space-2)]",
+  3: "[--pad-inline:var(--space-3)]",
+  4: "[--pad-inline:var(--space-4)]",
+  5: "[--pad-inline:var(--space-5)]",
+  6: "[--pad-inline:var(--space-6)]",
+};
+
+/** A stack's `--pad-inline` class; none when it aligns its items. */
+export function edgePad(own: Inset & { align?: Align }): string | undefined {
+  if (own.align !== undefined) return undefined;
+  return EDGE_PAD[own.padInline ?? own.pad ?? 0];
+}
+
 export function Stack(props: Box) {
   const [own, rest] = splitProps(props, ["gap", "align", "pad", "padInline", "padBlock", "children", "class"]);
   return (
-    <div {...rest} class={classes(cx("ui-stack flex flex-col", GAP[gapStepOf(own.gap)], own.align && ALIGN[own.align], inset(own)), own.class)} data-align={own.align}>
+    <div {...rest} class={classes(cx("ui-stack flex flex-col", GAP[gapStepOf(own.gap)], own.align && ALIGN[own.align], inset(own), edgePad(own)), own.class)} data-align={own.align}>
       {own.children}
     </div>
   );

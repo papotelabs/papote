@@ -63,7 +63,10 @@ const EN = {
   "forced.PAPOTE_PROVIDER": "Set by PAPOTE_PROVIDER; unset it and start Papote again to choose here.",
   "forced.--provider": "Set by the --provider option Papote was started with; start it without it to choose here.",
   "env.note": "Detect reads the environment Papote started with. If you set a key or install a command after that, start Papote again from the place where it is set. Claude Code installed in ~/.local/bin, and signing in with claude auth login, are seen at once.",
-  "unsupported.note": "Not supported yet: any OpenAI-compatible URL, Ollama, Codex. They appear here when Detect finds them.",
+  "unsupported.note": "Not supported yet: any OpenAI-compatible URL, Ollama. They appear here when Detect finds them.",
+  // A row's advice by its problem (state/providers.ts `adviceLine`): the variable comes before the plugin's key.
+  "advice.bad-key": "Replace the refused key with a working one: in {variable}, then start Papote again; or, if {variable} is not set, in the {provider} plugin's settings, then press Detect.",
+  "advice.bad-key.noVariable": "Replace the refused key with a working one: in its environment variable, then start Papote again; or in the {provider} plugin's settings, then press Detect.",
   // Settings › Providers & models › Tiers (ui/settings/Tiers.tsx).
   "tiers.title": "Tiers",
   "tiers.lead": "The model an agent gets when its file asks for a tier (fast, balanced or best). Pick one per provider, or keep Papote's default.",

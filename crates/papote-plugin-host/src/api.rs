@@ -13,6 +13,7 @@ use crate::lifecycle::reset;
 use crate::sandbox::{locate, path_exts};
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::not_found::NotFoundReason;
+use papote_core::plugin::accounts::PluginAccountStatus;
 use papote_core::plugin::added::{Found, PluginGrant};
 use papote_core::plugin::details::{PluginDetails, details};
 use papote_core::plugin::granted_roots::GrantedRoot;
@@ -76,6 +77,10 @@ impl PluginHost for Host {
 
     fn secret_changed(&self, plugin: &PluginId, id: &str, set: bool) {
         self.inner.secret_changed(plugin, id, set);
+    }
+
+    fn account_changed(&self, target: &str, status: PluginAccountStatus) {
+        self.inner.account_changed(target, status);
     }
 
     /// Idle plugins are started in parallel, each in its own task. Those whose tool list is

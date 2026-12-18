@@ -46,6 +46,7 @@ impl App {
             "conversation.end" => self.end(params).await,
             "conversation.rename" => self.conversation_rename(params).await,
             "conversation.compact" => self.compact(params).await,
+            "card.explain" => self.explain(params).await,
             "conversation.delete" => self.delete(params).await,
             "conversation.restore" => self.restore(params).await,
             "conversation.output" => self.conversation_output(params).await,
@@ -217,6 +218,22 @@ impl App {
         });
         let conversation = self.engine.compact(&p.conversation, with).await?;
         to_json(crate::rpc::ConversationCompactResult { conversation })
+    }
+
+    async fn explain(&self, params: Value) -> Result<Value, RpcError> {
+        let p: crate::rpc::CardExplainParams = parse_params(params)?;
+        let chars = p.card.chars().count();
+        if p.card.trim().is_empty() || chars > crate::rpc::CARD_EXPLAIN_MAX_CHARS {
+            return Err(RpcError::new(
+                crate::rpc::codes::INVALID_PARAMS,
+                format!(
+                    "card must hold 1 to {} characters",
+                    crate::rpc::CARD_EXPLAIN_MAX_CHARS
+                ),
+            ));
+        }
+        let text = self.engine.explain_card(&p.conversation, &p.card).await?;
+        to_json(crate::rpc::CardExplainResult { text })
     }
 
     async fn delete(&self, params: Value) -> Result<Value, RpcError> {

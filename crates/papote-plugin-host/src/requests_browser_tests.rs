@@ -136,6 +136,7 @@ fn runner_full(
     Ok(plain_requests(runner(RunnerSources {
         secrets: Secrets::default(),
         claude: ClaudeSource::default(),
+        providers: Default::default(),
         browser: BrowserAccess {
             link,
             granted: Arc::new(move || granted),

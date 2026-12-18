@@ -90,7 +90,7 @@ impl Renewal {
             return Ok(tokens);
         }
         if tokens.refresh_token.is_none() {
-            return Err(expired());
+            return Err(expired().into());
         }
         let renewed = refresh(&self.net, &tokens, now()).await?;
         save_tokens(secrets, link, &renewed)

@@ -5,7 +5,8 @@
 // box, a notable one (outside the workspace, granting reach, a host) a stronger border and a plain
 // note, a quiet one at most one muted line. Why Papote asks, the held tool and the details fold
 // into "Why am I asked? · details" at the foot; a careful card keeps its details in view, since
-// they say what will happen. Once answered it collapses to one line: confirmed, declined (with the
+// they say what will happen, and so does a plugin's card that grants reach (the account card: its
+// details list the scopes, all or none, so it has no checkboxes). Once answered it collapses to one line: confirmed, declined (with the
 // reason) or expired. A right-click on the waiting card offers Copy text first, then Confirm and
 // Decline… (which opens the reason) (cardMenus.ts): the Menu key or Shift+F10 focuses the first
 // item, so an habitual Enter there must not answer the card.
@@ -25,7 +26,9 @@ import {
   confirmOutcomeOf,
   confirmQuietLine,
   confirmTone,
+  detailsInView,
   hostAllowedText,
+  pluginWhoText,
   toolAllowedText,
 } from "../../state/cardOutcomes";
 import { messageOf } from "../../state/client";
@@ -127,8 +130,10 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
   /** Who reads a decline's reason: the plugin on its card, the agent on any other. */
   const told = () => (plugin() ? pluginNameOf(data()) : asker());
   const tone = () => confirmTone(data().why, host() !== undefined);
-  const note = () => confirmNote(data().why, host() !== undefined, asker());
+  // Who gets the reach: the plugin on its own card (an account card), the agent on any other.
+  const note = () => confirmNote(data().why, host() !== undefined, told());
   const careful = () => tone() === "careful";
+  const inView = () => detailsInView(tone(), data().source, data().why);
   const quietLine = () => (tone() === "quiet" ? confirmQuietLine(data().why, held(), props.workspaceName) : null);
   const confirmLabel = () => {
     if (host()) return cvt("card.hostOnce");
@@ -209,7 +214,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
           </div>
         )}
       </Show>
-      <Show when={careful() && data().details.trim()}>
+      <Show when={inView() && data().details.trim()}>
         {/* No code copy: the core may quote a plugin's words here (a tool's description), so who raised the card says not who wrote each block. */}
         <div class={CONFIRM_DETAILS}><MarkdownView text={data().details} plugin="papote" look="notes" /></div>
       </Show>
@@ -275,7 +280,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
         <Button type="submit" disabled={answer.busy()} data-action="decline">Decline</Button>
       </form>
       <AnswerError error={answer.error()} />
-      <WhyAsked card={props.card} workspaceName={props.workspaceName} agent={asker()} detailsShown={careful()} />
+      <WhyAsked card={props.card} workspaceName={props.workspaceName} agent={asker()} detailsShown={inView()} />
     </fieldset>
   );
 }
@@ -292,7 +297,7 @@ function WhyAsked(props: { card: ConfirmationRecord; workspaceName: string; agen
   const held = () => toolName(data().tool ?? "");
   const plugin = () => data().source === "plugin";
   const reason = () => {
-    if (plugin()) return cvt("card.pluginWho", { plugin: pluginNameOf(data()) });
+    if (plugin()) return pluginWhoText(pluginNameOf(data()), data().accountCard);
     if (host()) return cvt("card.hostWho");
     if (!gate()) return cvt("card.agentAsks", { agent: props.agent });
     return held() === "papote.run_trimmed" ? cvt("card.approvalMode") : cvt("card.gateHolds");

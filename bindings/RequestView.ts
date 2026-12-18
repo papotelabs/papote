@@ -32,4 +32,11 @@ why?: string,
 /**
  * Offered unticked, or ticked when the workspace already uses it.
  */
-optional?: boolean, };
+optional?: boolean, 
+/**
+ * For an account (`account:google`): the scopes the plugin asks, as the catalogue names
+ * them; `words` says each in plain words and `size` is the largest of theirs. Adding the
+ * plugin does not grant an account: the person picks one on the account's own card
+ * (design: Connected accounts › 5.3). Absent for any other item.
+ */
+scopes?: Array<string>, };

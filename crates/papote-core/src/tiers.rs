@@ -4,10 +4,12 @@
 //!
 //! The mapping is the person's own choices ([`SavedTier`], kept per computer beside the default
 //! provider) over **Papote's defaults**, worked out from the provider's model list by family
-//! name ([`suggested_model`]): `haiku` (Gemini's `flash-lite`) for [`Tier::Fast`], `sonnet`
-//! (`flash`) for [`Tier::Balanced`], `opus` (`pro`) for [`Tier::Best`], the newest of each. A
-//! provider whose models carry none of those
-//! names (Ollama, an OpenAI-compatible URL, the demo) has no default: its tiers are unmapped
+//! name ([`suggested_model`]): `haiku` (OpenAI's `mini`, Gemini's `lite`) for [`Tier::Fast`],
+//! `sonnet` (`codex`, `flash`) for [`Tier::Balanced`], `opus` (`max`, `pro`) for [`Tier::Best`],
+//! the newest of each. A provider whose ids carry none of those names may name its defaults
+//! itself ([`crate::provider::Provider::tier_defaults`]: Mistral's small, medium and large); one
+//! that does not (Ollama, an OpenAI-compatible URL, the demo) has no default: its tiers are
+//! unmapped
 //! until the person maps them.
 //!
 //! An unmapped tier uses the **nearest mapped one**, the one above tried before the one below
@@ -50,21 +52,22 @@ impl Tier {
         }
     }
 
-    /// The model families Papote maps it to by default: Claude's, then Gemini's.
+    /// The model families Papote maps it to by default: Claude's, OpenAI's, then Gemini's.
     fn families(self) -> &'static [&'static str] {
         match self {
-            Tier::Fast => &["haiku", "lite"],
-            Tier::Balanced => &["sonnet", "flash"],
-            Tier::Best => &["opus", "pro"],
+            Tier::Fast => &["haiku", "mini", "lite"],
+            Tier::Balanced => &["sonnet", "codex", "flash"],
+            Tier::Best => &["opus", "max", "pro"],
         }
     }
 }
 
-/// The tier a model's id names by family: the cheapest tier one of whose family names is a word
-/// of the id, so `gemini-2.5-flash-lite` (both `flash` and `lite`) is [`Tier::Fast`]. `None`
-/// when no family is named.
+/// The tier a model's id names by family. Fast and best are tried before balanced, so
+/// `gpt-5.1-codex-mini` (both `codex` and `mini`) is [`Tier::Fast`], `gpt-5.1-codex-max` is
+/// [`Tier::Best`] and `gemini-2.5-flash-lite` (both `flash` and `lite`) is [`Tier::Fast`];
+/// `None` when no family is named.
 fn tier_of(id: &str) -> Option<Tier> {
-    Tier::ALL
+    [Tier::Fast, Tier::Best, Tier::Balanced]
         .into_iter()
         .find(|tier| words(id).any(|w| tier.families().contains(&w.as_str())))
 }
@@ -108,7 +111,7 @@ pub fn with_tier(
 }
 
 /// Papote's default model for `tier` among `models`: the models whose id names the tier's
-/// family (`haiku` or `lite`, `sonnet` or `flash`, `opus` or `pro`) as one of its
+/// family (`haiku`, `mini` or `lite`; `sonnet`, `codex` or `flash`; `opus`, `max` or `pro`) as one of its
 /// `-`/`.`-separated words ([`tier_of`]), the newest of them. Newest is the highest version
 /// read from the id's numbers (`claude-opus-4-6` is 4.6), an eight-digit date (`20250514`)
 /// only breaking ties; the first listed wins a full tie. `None` when no model has the
@@ -121,6 +124,17 @@ pub fn suggested_model(models: &[ModelOption], tier: Tier) -> Option<String> {
         // `max_by_key` keeps the last of equals: the reversed index makes it the first listed.
         .max_by_key(|(i, m)| (version(&m.id), std::cmp::Reverse(*i)))
         .map(|(_, m)| m.id.clone())
+}
+
+/// Papote's default model for `tier` on `provider`: the model the provider names for it
+/// ([`ProviderOption::tier_defaults`]) while it offers that model, else [`suggested_model`].
+pub fn provider_default(provider: &ProviderOption, tier: Tier) -> Option<String> {
+    provider
+        .tier_defaults
+        .get(&tier)
+        .filter(|id| provider.models.iter().any(|m| &m.id == *id))
+        .cloned()
+        .or_else(|| suggested_model(&provider.models, tier))
 }
 
 fn words(id: &str) -> impl Iterator<Item = String> + '_ {
@@ -153,7 +167,7 @@ pub struct ProviderTierMap {
 
 impl ProviderTierMap {
     /// `provider`'s map: each tier's saved model when the provider still offers it, else
-    /// Papote's default ([`suggested_model`]).
+    /// Papote's default ([`provider_default`]).
     pub fn new(provider: &ProviderOption, saved: &[SavedTier]) -> Self {
         let offered = |id: &str| provider.models.iter().any(|m| m.id == id);
         let models = Tier::ALL
@@ -163,7 +177,7 @@ impl ProviderTierMap {
                     .iter()
                     .find(|s| s.provider == provider.id && s.tier == tier && offered(&s.model))
                     .map(|s| s.model.clone())
-                    .or_else(|| suggested_model(&provider.models, tier))
+                    .or_else(|| provider_default(provider, tier))
                     .map(|model| (tier, model))
             })
             .collect();
@@ -236,7 +250,7 @@ pub struct TierRow {
     /// The person's own choice, kept as given even when the provider no longer offers it
     /// (then `model` is not it); `null`: Papote's default applies.
     pub saved: Option<String>,
-    /// Papote's default for it ([`suggested_model`]); `null`: none.
+    /// Papote's default for it ([`provider_default`]); `null`: none.
     pub suggested: Option<String>,
     /// While unmapped, the tier that runs in its place; `null` when mapped, or when no tier
     /// of this provider is.
@@ -290,7 +304,7 @@ pub fn tiers_view(providers: &[ProviderOption], saved: &[SavedTier]) -> TiersVie
                                 .iter()
                                 .find(|s| s.provider == p.id && s.tier == tier)
                                 .map(|s| s.model.clone()),
-                            suggested: suggested_model(&p.models, tier),
+                            suggested: provider_default(p, tier),
                         }
                     })
                     .collect::<Vec<_>>();

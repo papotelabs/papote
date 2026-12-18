@@ -5,8 +5,8 @@
 
 use papote_core::agent_file::Tier;
 use papote_core::provider_list::{
-    ApiKeyFound, ClaudeCheck, Decision, Detection, Force, ForcedBy, Listing, ProviderDefaultStore,
-    ProvidersView, can_be_default, decide, view,
+    ApiKeyFound, ClaudeCheck, Decision, Detection, Force, ForcedBy, KeyedCheck, Listing,
+    ProviderDefaultStore, ProviderStatus, ProvidersView, can_be_default, decide, view,
 };
 use papote_core::provider_pick::{BadProvider, Picked};
 use papote_core::providers::{ProviderSet, Providers};
@@ -93,6 +93,20 @@ pub struct AdminConfig {
     pub force: Option<Force>,
     /// The demo is offered whatever the default (a debug build).
     pub debug_demo: bool,
+}
+
+/// One key-based provider as the last detection left it ([`ProviderAdmin::keyed`]). Holds no
+/// key: a [`KeyedCheck`] never does.
+#[derive(Debug, Clone)]
+pub struct KeyedState {
+    /// What the last Detect found of it.
+    pub check: KeyedCheck,
+    /// Its row of `providers.list`.
+    pub row: ProviderStatus,
+    /// Every tier choice saved, every provider's.
+    pub saved: Vec<SavedTier>,
+    /// When the last detection finished.
+    pub detected_at: Option<Timestamp>,
 }
 
 struct State {
@@ -201,6 +215,25 @@ impl ProviderAdmin {
     pub async fn claude(&self) -> (ClaudeCheck, Option<Timestamp>) {
         let state = self.state.lock().await;
         (state.detection.claude.clone(), state.detected_at)
+    }
+
+    /// What `provider.status` reads of the key-based `provider`, under one lock: the last
+    /// detection's check of it, its row of `providers.list`, the tier choices saved and when the
+    /// detection finished. Runs nothing. `None` for a provider that is not key-based.
+    pub async fn keyed(&self, provider: Picked) -> Option<KeyedState> {
+        let state = self.state.lock().await;
+        let check = state.detection.keyed(provider)?.clone();
+        let row = self
+            .view(&state)
+            .providers
+            .into_iter()
+            .find(|r| r.id == provider.id())?;
+        Some(KeyedState {
+            check,
+            row,
+            saved: self.saved_tiers(),
+            detected_at: state.detected_at,
+        })
     }
 
     /// `providers.detect`: runs the checks, then chooses again and replaces the engine's set.

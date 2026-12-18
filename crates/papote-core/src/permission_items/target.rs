@@ -57,6 +57,7 @@ pub(super) fn normalise(
         Kind::FilesRead | Kind::FilesWrite | Kind::FilesCache => files(raw, os),
         Kind::Network | Kind::Page | Kind::Embed => origin(raw),
         Kind::Secret => secret(raw),
+        Kind::Account => account(raw),
         Kind::Capability => capability(raw),
         Kind::AgentCall => agent_call(raw),
         Kind::Tool
@@ -109,6 +110,45 @@ fn secret(raw: &str) -> Result<String, String> {
         );
     }
     name(raw, "._-/").map(str::to_owned)
+}
+
+/// `<provider>` (the request form) or `<provider>/<key>`, lower case: the provider
+/// `[a-z0-9-]{1,32}` or `*`, the key `[a-z0-9._+@-]{1,128}` with `*` for a glob. Whether the
+/// catalogue has the provider is checked where an item is requested, not here: a list keeps
+/// reading when a provider leaves the catalogue.
+fn account(raw: &str) -> Result<String, String> {
+    use crate::accounts::id::{MAX_ACCOUNT_KEY, MAX_PROVIDER_ID};
+    let text = raw.to_ascii_lowercase();
+    let (provider, key) = match text.split_once('/') {
+        Some((p, k)) => (p, Some(k)),
+        None => (text.as_str(), None),
+    };
+    let provider_ok = provider == "*"
+        || (!provider.is_empty()
+            && provider.len() <= MAX_PROVIDER_ID
+            && provider
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
+    if !provider_ok {
+        return Err(format!(
+            "write `<provider>` or `<provider>/<account>`; the provider is 1 to {MAX_PROVIDER_ID} \
+             lowercase letters, digits and '-' (`google`)"
+        ));
+    }
+    if let Some(key) = key {
+        let ok = !key.is_empty()
+            && key.len() <= MAX_ACCOUNT_KEY
+            && key
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._+@-*".contains(c));
+        if !ok {
+            return Err(format!(
+                "the account {key:?} is 1 to {MAX_ACCOUNT_KEY} of lowercase letters, digits and \
+                 . _ + @ - (`me@gmail.com`), or `*`"
+            ));
+        }
+    }
+    Ok(text)
 }
 
 fn capability(raw: &str) -> Result<String, String> {

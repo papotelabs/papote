@@ -28,6 +28,10 @@ const EN = {
   "mcpServers.hint": "Links to outside MCP servers, whose tools agents can use. While off, the saved servers stay but are not connected.",
   "mcpServers.now": "Now in the list: {link}",
   "mcpServers.link": "Experimental › MCP servers",
+  "connectedAccounts.label": "Connected accounts",
+  "connectedAccounts.hint": "Sign in to Google, Microsoft or Meta once, then let plugins use the account. While off, the saved accounts stay but no plugin can use them.",
+  "connectedAccounts.now": "Now in the list: {link}",
+  "connectedAccounts.link": "Security › Connected accounts",
   "set.failedOn": "{name} could not be turned on: {message}",
   "set.failedOff": "{name} could not be turned off: {message}",
   // The notes where a flag hides something
@@ -35,6 +39,7 @@ const EN = {
   "off.remote": "Remote sources are an experimental feature. Turn them on in {link}.",
   "off.updates": "Updates are an experimental feature. Turn them on in {link}.",
   "off.mcpServers": "MCP servers are an experimental feature. The saved servers are kept but not connected. Turn them on in {link}.",
+  "off.connectedAccounts": "Connected accounts are an experimental feature. The saved accounts are kept. Turn them on in {link}.",
   "off.version": "Papote {version} · {channel} channel",
   "off.versionOnly": "Papote {version}",
   "off.updatesVersion": "{version}. Updates are an experimental feature. Turn them on in {link}.",

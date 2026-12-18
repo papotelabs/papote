@@ -54,6 +54,7 @@ fn host_asking(host: Value) -> (Lab, Host) {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: TerminalLink::new(Arc::new(terminals)),
         run: Default::default(),

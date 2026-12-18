@@ -25,6 +25,7 @@ import { draftOf, fieldKindOf, parseDraft, sameValue, type Draft } from "../../s
 import { followLink, storeHref } from "../../state/router";
 import { Button, Glyph } from "../lib";
 import { LOADING_LINE, NOTICE, NOTICE_BAD } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 import { Advanced } from "./Advanced";
 import { FolderGrantDialog } from "./FolderGrantDialog";
 import { BADGE_NON, CARD, NOTE_LINE, PAGE_HEAD, PAGE_TITLE, SETTINGS_MAIN, WS_ACTIONS } from "./look";
@@ -277,6 +278,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
             <div class={NOTICE_BAD} role="alert" data-view-error="plugin-settings">
               {st("page.failed", { plugin: name(), message: l().message })}{" "}
               <Button data-action="retry-plugin-settings" onPress={fetchPage}>{st("page.retry")}</Button>
+              <InvestigateError surface="settings" area="Plugin settings" message={st("page.failed", { plugin: name(), message: l().message })} plugin={props.plugin} />
             </div>
           )}
         </Match>
@@ -287,7 +289,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
           {(s) => (
             <form class="flex flex-col gap-4" id="plugin-settings" aria-labelledby="ps-h" novalidate onSubmit={(e) => void save(e)}>
               <Show when={s().fileError}>
-                {(reason) => <div class={NOTICE_BAD} role="alert" data-file-error="">{st("page.fileError", { file: s().file, reason: reason() })}</div>}
+                {(reason) => <><div class={NOTICE_BAD} role="alert" data-file-error="">{st("page.fileError", { file: s().file, reason: reason() })}</div><InvestigateError surface="settings" area="Plugin settings" message={st("page.fileError", { file: s().file, reason: reason() })} plugin={props.plugin} /></>}
               </Show>
               <Show when={s().readOnly}>
                 {(r) => <output class={`block ${NOTICE}`} data-read-only={r()}>{st(r() === "noFolder" ? "page.noFolder" : "page.folderGone")}</output>}
@@ -309,7 +311,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
                 <Button type="submit" tone="primary" size="large" disabled={saveOff()} data-action="save-plugin-settings">
                   {saving() ? st("page.saving") : st("page.save")}
                 </Button>
-                <Show when={formError()}>{(m) => <p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p>}</Show>
+                <Show when={formError()}>{(m) => <><p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Plugin settings: save" message={m()} plugin={props.plugin} /></>}</Show>
                 <output class="block text-xs text-muted">{said() ?? ""}</output>
               </div>
             </form>

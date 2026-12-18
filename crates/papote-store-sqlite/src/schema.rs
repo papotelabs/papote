@@ -428,6 +428,8 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // folder until placed in the working folder, never here.
     "ALTER TABLE attachments ADD COLUMN kind TEXT NOT NULL DEFAULT 'image';
      ALTER TABLE attachments ADD COLUMN name TEXT;",
+    // 33: connected accounts (design: Connected accounts › 6), app-wide like the MCP links.
+    crate::accounts::MIGRATION,
 ];
 
 /// What a step does that its script cannot: run right after it, in its transaction.

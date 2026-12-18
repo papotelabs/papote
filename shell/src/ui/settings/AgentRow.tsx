@@ -13,6 +13,7 @@ import type { Effort } from "@bindings/Effort";
 import type { ResolvedChoice } from "@bindings/ResolvedChoice";
 import type { TierUse as TierUseView } from "@bindings/TierUse";
 import { For, Match, Show, Switch, createSignal, createUniqueId, type JSX } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { fileAction, ignoredCount, modelText, overridePathOf, toolsText } from "../../state/agentEntries";
 import { openAgentFile } from "../../state/agentList";
 import { fileEffort, resolvedText } from "../../state/agentDefaultEdit";
@@ -185,7 +186,7 @@ function AgentSource(props: { agent: AgentEntry; pluginName: string | null; work
         )}
       </Show>
       <Show when={error()}>
-        {(text) => <span class={AG_ERR} role="alert">{text()}</span>}
+        {(text) => <><span class={AG_ERR} role="alert">{text()}</span><InvestigateError surface="settings" area="Agents: agent file" message={text()} /></>}
       </Show>
     </span>
   );

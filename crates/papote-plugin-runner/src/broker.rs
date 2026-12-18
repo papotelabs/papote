@@ -75,6 +75,8 @@ pub struct Broker {
     /// The identity of each pre-open's folder as opened at start, by its host path
     /// ([`Broker::pin`]): the host-side helpers that reach a pre-open by its path check it.
     pins: OnceLock<Vec<(PathBuf, Pin)>>,
+    /// The `401`s of accounts reported to the core ([`Broker::account_rejected`]).
+    rejections: accounts::RejectionGate,
 }
 
 impl Broker {
@@ -110,6 +112,7 @@ impl Broker {
             held: Held::default(),
             progress: ProgressWindow::default(),
             pins: OnceLock::new(),
+            rejections: accounts::RejectionGate::default(),
         })
     }
 
@@ -338,6 +341,15 @@ impl Broker {
         self.core.claude_status(params).await.map(|v| v.to_string())
     }
 
+    /// A `provider.status` with `params` (JSON text), asked of the core, its answer as JSON
+    /// text. Not reported, as `claude.status`: the core answers the plugin's own provider only.
+    pub async fn provider_status(&self, params: &str) -> Result<String, String> {
+        self.core
+            .provider_status(params)
+            .await
+            .map(|v| v.to_string())
+    }
+
     /// An `anthropic.status` with `params` (JSON text), asked of the core, its answer as JSON
     /// text. Not reported: it reaches no granted resource and holds no key.
     pub async fn anthropic_status(&self, params: &str) -> Result<String, String> {
@@ -474,6 +486,8 @@ pub fn flush_files_every(broker: &Arc<Broker>, window: Duration) {
         }
     });
 }
+
+mod accounts;
 
 #[cfg(test)]
 pub(crate) mod tests;
