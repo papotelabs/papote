@@ -186,6 +186,7 @@ go, and works from any folder.
    tools/release/release.sh --from <step>   # resume at build, publish, github, pages or verify
    tools/release/release.sh --only <step>   # one step
    tools/release/release.sh --skip-build    # the same as --from publish
+   tools/release/release.sh --channel beta  # a beta (default stable): updater/beta/latest.json, a GitHub pre-release, not the latest; give it again with --from/--only
    ```
 
 `github` comes before `pages`: the installer must be on GitHub Releases before the feed that names

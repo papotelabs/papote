@@ -92,6 +92,7 @@ tools/release/release.sh --from publish   # after a good build (same as --skip-b
 tools/release/release.sh --from github    # a draft not published yet, or a token refused
 tools/release/release.sh --from pages     # a push refused, or Pages slow to deploy
 tools/release/release.sh --only verify    # GitHub or Pages' cache was slow: read back again
+tools/release/release.sh --channel beta   # a beta: only installs following beta are offered it; a GitHub pre-release, never the latest (add it to --from/--only too)
 ```
 
 - **Keys path.** Git Bash does not convert paths in environment variables: with

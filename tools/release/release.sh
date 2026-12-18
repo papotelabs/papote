@@ -6,6 +6,11 @@
 #   tools/release/release.sh --from <step>     start at a step (after fixing what stopped a run)
 #   tools/release/release.sh --only <step>     run one step
 #   tools/release/release.sh --skip-build      the same as --from publish
+#   tools/release/release.sh --channel beta    a beta: stable (the default) or beta, for publish, github, verify
+#
+# A beta is published on updater/beta/latest.json (only installs following beta are offered it,
+# stable installs are not) and is a GitHub pre-release, never the latest release, so
+# papotelabs.com/download does not offer it. Give the same --channel again with --from or --only.
 #
 # Steps: build, publish, github, pages, verify. Each can be run again. github comes before pages:
 # the installer must be on GitHub Releases before the feed that names it goes live.
@@ -31,6 +36,7 @@ is_step() { case " $STEPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 from=build
 only=
+channel=stable
 while [ $# -gt 0 ]; do
   case "$1" in
     --from) [ $# -ge 2 ] || die "--from needs a step ($STEPS)"; from=$2; shift ;;
@@ -38,13 +44,16 @@ while [ $# -gt 0 ]; do
     --only) [ $# -ge 2 ] || die "--only needs a step ($STEPS)"; only=$2; shift ;;
     --only=*) only=${1#--only=} ;;
     --skip-build) from=publish ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --channel) [ $# -ge 2 ] || die "--channel needs stable or beta"; channel=$2; shift ;;
+    --channel=*) channel=${1#--channel=} ;;
+    -h|--help) sed -n '2,${/^#/!q;p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
 done
 is_step "$from" || die "--from $from: one of $STEPS"
 [ -z "$only" ] || is_step "$only" || die "--only $only: one of $STEPS"
+case "$channel" in stable|beta) ;; *) die "--channel $channel: stable or beta" ;; esac
 
 # The steps to run, in order.
 selected=
@@ -113,7 +122,7 @@ if runs publish || runs pages; then
     || die "git ls-remote origin main failed in $PAPOTE_RELEASE_PAGES: reaching papotelabs/releases must work without a question ($pages_setup)"
 fi
 
-echo "Releasing Papote $version (stable) from $(git rev-parse --short HEAD)"
+echo "Releasing Papote $version ($channel) from $(git rev-parse --short HEAD)"
 echo "  steps:$selected"
 echo "  notes: $notes"
 echo "  keys:  $PAPOTE_RELEASE_KEYS    Pages clone: $PAPOTE_RELEASE_PAGES    release folder: $release_dir"
@@ -137,7 +146,7 @@ fi
 if runs publish; then
   current=publish
   step "publish"
-  r publish --notes-file "$notes"
+  r publish --channel "$channel" --notes-file "$notes"
 fi
 
 if runs github; then
@@ -147,21 +156,23 @@ if runs github; then
   read -rsp 'GitHub token: ' PAPOTE_GITHUB_TOKEN; echo
   [ -n "$PAPOTE_GITHUB_TOKEN" ] || die "no token given"
   export PAPOTE_GITHUB_TOKEN
-  r github --draft
+  r github --channel "$channel" --draft
   echo
   echo "Check the draft on $REPO_PAGE: its title, notes and three assets (installer, .sig, SHA256SUMS)."
-  read -rp "Publish it (tag v$version, made the latest release)? [y/N] " ok
+  if [ "$channel" = beta ]; then publish_what="a pre-release, not the latest"; else publish_what="made the latest release"; fi
+  read -rp "Publish it (tag v$version, $publish_what)? [y/N] " ok
   if [ "$ok" != y ] && [ "$ok" != Y ]; then
     unset PAPOTE_GITHUB_TOKEN
     die "the draft stays a draft. To publish it later: tools/release/release.sh --from github"
   fi
-  r github
+  r github --channel "$channel"
   unset PAPOTE_GITHUB_TOKEN
 fi
 
 if runs pages; then
   current=pages
-  step "pages: from here, every installed Papote is offered $version"
+  if [ "$channel" = beta ]; then who="every installed Papote that follows beta is"; else who="every installed Papote is"; fi
+  step "pages: from here, $who offered $version"
   r pages
   step "status --remote"
   r status --remote
@@ -170,14 +181,23 @@ fi
 if runs verify; then
   current=verify
   step "verify"
-  r verify
+  r verify --channel "$channel"
 fi
 current=
 
-step "Papote $version: done ($selected )"
-cat <<EOF
+step "Papote $version ($channel): done ($selected )"
+if [ "$channel" = beta ]; then
+  cat <<EOF
+Live: https://papotelabs.github.io/releases/updater/beta/latest.json and
+$REPO_PAGE/tag/v$version (a pre-release, not the latest: papotelabs.com/download/ does not offer it).
+Left to check by hand: an installed earlier Papote that follows beta updates itself
+(Settings > General > Check now, or wait for its own check), and the new version starts.
+EOF
+else
+  cat <<EOF
 Live: https://papotelabs.github.io/releases/updater/stable/latest.json and
 $REPO_PAGE/tag/v$version (papotelabs.com/download/ takes GitHub's latest release).
 Left to check by hand: an installed earlier Papote updates itself
 (Settings > General > Check now, or wait for its own check), and the new version starts.
 EOF
+fi

@@ -28,11 +28,11 @@ const EXE = installerName(V);
 const INSTALLER = `https://github.com/papotelabs/papote/releases/download/v${V}/${EXE}`;
 const PAGES = "https://papotelabs.github.io/releases";
 
-/** A release folder with the feed, the installer, its .sig and their build record. @param {string} root */
-function releaseFolder(root) {
+/** A release folder with the feed, the installer, its .sig and their build record. @param {string} root @param {string} [channel] */
+function releaseFolder(root, channel = "stable") {
   const feed = Buffer.from(JSON.stringify({ version: V, notes: "n", platforms: { "windows-x86_64": { signature: "s", url: INSTALLER } } }));
-  fs.mkdirSync(path.join(root, "repo", "updater", "stable"), { recursive: true });
-  fs.writeFileSync(path.join(root, "repo", "updater", "stable", "latest.json"), feed);
+  fs.mkdirSync(path.join(root, "repo", "updater", channel), { recursive: true });
+  fs.writeFileSync(path.join(root, "repo", "updater", channel, "latest.json"), feed);
   fs.mkdirSync(path.join(root, "installers"));
   const exe = Buffer.from("installer bytes");
   const sig = Buffer.from("sig");
@@ -102,4 +102,49 @@ test("verify reads the Pages feed, GitHub's latest release and the download, and
     const other = async (url, o) => (url.endsWith("/releases/latest") ? got(200, JSON.stringify(moved)) : fetch(url, o));
     await assert.rejects(verify(s, ["--version", V], { fetch: other, repo: "o/r", log: (l) => lines.push(l) }), ReleaseError);
     assert.ok(lines.includes(`BAD  the feed's installer is the release's asset: GitHub gives https://example.test/x.exe, the feed ${INSTALLER}`), lines.join("\n"));
+  }));
+
+test("releaseProblems on beta wants a pre-release, and stable refuses one", () =>
+  inTemp((root) => {
+    const { release } = releaseFolder(root, "beta");
+    const want = release.assets.map((a) => ({ name: a.name, size: a.size, sha256: a.digest.slice(7) }));
+    assert.deepEqual(releaseProblems({ ...release, prerelease: true }, V, want, "beta"), []);
+    assert.deepEqual(releaseProblems(release, V, want, "beta"), ["it is not a pre-release (a beta must never be GitHub's latest release)"]);
+    assert.deepEqual(releaseProblems({ ...release, tag_name: "v0.1.12", prerelease: true }, V, want, "beta"), ["the release is v0.1.12, not v0.1.13"]);
+    assert.deepEqual(releaseProblems({ ...release, prerelease: true }, V, want), ["it is a pre-release"]);
+  }));
+
+test("verify --channel beta reads the beta feed and the release of the tag, and wants a pre-release", () =>
+  inTemp(async (root) => {
+    const { s, feed, exe, release } = releaseFolder(root, "beta");
+    const pre = { ...release, prerelease: true };
+    /** @type {string[]} */
+    const asked = [];
+    /** @type {string[]} */
+    const lines = [];
+    /** @param {unknown} body @returns {import("./verify.mjs").Get} */
+    const serve = (body) => async (url, o = {}) => {
+      asked.push(`${o.method ?? "GET"} ${url.replace(/\?t=\d+$/, "?t=…")}`);
+      if (url.includes("/latest.json")) return got(200, feed);
+      if (url.startsWith("https://api.github.com/")) return got(200, JSON.stringify(body));
+      return got(200, "", { "content-length": String(exe.length) });
+    };
+    await verify(s, ["--version", V, "--channel", "beta"], { fetch: serve(pre), repo: "o/r", log: (l) => lines.push(l) });
+    assert.deepEqual(asked, [
+      `GET ${PAGES}/updater/beta/latest.json?t=…`,
+      `GET https://api.github.com/repos/o/r/releases/tags/v${V}`,
+      `HEAD ${INSTALLER}`,
+    ]);
+    assert.ok(lines.some((l) => l.includes("beta channel")), lines.join("\n"));
+    assert.ok(lines.some((l) => l.includes("does not offer a beta")), lines.join("\n"));
+
+    lines.length = 0;
+    await assert.rejects(verify(s, ["--version", V, "--channel", "beta"], { fetch: serve(release), repo: "o/r", log: (l) => lines.push(l) }), ReleaseError);
+    assert.ok(lines.some((l) => l.startsWith("BAD ") && l.includes("it is not a pre-release")), lines.join("\n"));
+  }));
+
+test("verify refuses a channel other than stable or beta", () =>
+  inTemp(async (root) => {
+    const { s } = releaseFolder(root);
+    await assert.rejects(verify(s, ["--version", V, "--channel", "nightly"], { repo: "o/r", log: () => {} }), /--channel nightly: stable or beta/);
   }));
