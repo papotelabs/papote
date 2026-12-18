@@ -12,7 +12,7 @@ import { For, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { Markdown } from "../ui/lib/Markdown";
 import { GutterMarks, type DiagnosticLook, type LineMark } from "./gutterMarks";
-import type { ExtensionClient } from "./extensionClient";
+import type { PlaceClient } from "./extensionClient";
 import { changesOfState, contributionsOf, diagnosticsAt, diagnosticsByLine, extensionField, type LineChange, type LineDiagnostics } from "./extensionField";
 import type { Definition, DiagnosticMark, HoverSection, PlaceSlot } from "./extensionItems";
 import type { LanguageActions } from "./editorMenus";
@@ -31,7 +31,7 @@ function severityLabel(severity: DiagnosticSeverity, code: string | null): strin
 }
 
 /** A Solid tree drawn into a fresh element; `destroy` disposes of it. */
-function solidDom(cls: string, draw: () => JSX.Element): { dom: HTMLElement; destroy: () => void } {
+export function solidDom(cls: string, draw: () => JSX.Element): { dom: HTMLElement; destroy: () => void } {
   const dom = document.createElement("div");
   dom.className = cls;
   return { dom, destroy: render(draw, dom) };
@@ -232,7 +232,7 @@ export function languageActionsOf(view: EditorView): LanguageActions | null {
  * The extension points of one drawn editor: `client` asks, `emit` tells the view (`navigate`).
  * Buffer mode only.
  */
-export function extensionView(client: ExtensionClient, emit: (name: string, payload: unknown) => void): Extension {
+export function extensionView(client: PlaceClient, emit: (name: string, payload: unknown) => void): Extension {
   const showDefs = StateEffect.define<DefState | null>();
   const go = (d: Definition) => { emit("navigate", d.col === null ? { path: d.path, line: d.line } : { path: d.path, line: d.line, col: d.col }); };
 

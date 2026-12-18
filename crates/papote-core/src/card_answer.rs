@@ -4,6 +4,7 @@
 
 use crate::call_agent::AgentCallOutcome;
 use crate::confirm::{ConfirmChoice, ConfirmationOutcome};
+use crate::ids::AttachmentId;
 use crate::learn::lesson::{LessonAnswer, LessonsOutcome};
 use crate::link::LinkDraft;
 use crate::link_mcp::{LinkMcpChoice, LinkMcpOutcome};
@@ -95,6 +96,13 @@ pub struct QuestionAnswer {
     /// The person dismissed this question.
     #[serde(default)]
     pub dismissed: bool,
+    /// Images the person pasted or dropped into the answer's free text: attachments of this
+    /// conversation uploaded alone (`attachment.add`), as a message's images are, in the order
+    /// given. The model gets them with the tool result. Absent when there are none, and in
+    /// every outcome saved before answers could carry them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<AttachmentId>>")]
+    pub attachments: Vec<AttachmentId>,
 }
 
 /// The outcome of a card answered by a button.
@@ -321,6 +329,28 @@ mod tests {
     use crate::plugin::refused::RefusedChoice;
     use crate::propose::AddDecision;
     use serde_json::json;
+
+    /// An outcome saved before answers carried attachments reads back; one with none is saved
+    /// as before; one with some keeps them in order.
+    #[test]
+    fn a_question_answer_reads_old_outcomes_and_keeps_attachments() {
+        let old = json!({ "answers": [{ "index": 0, "selected": ["A"], "dismissed": false }] });
+        let read = outcome_of_kind("question", old.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(&read).unwrap()["answers"][0].get("attachments"),
+            None
+        );
+        let id = AttachmentId::parse(&format!("a_{:026}", 7)).unwrap();
+        let with = json!({ "answers": [{ "index": 0, "attachments": [id.clone()] }] });
+        let CardOutcome::Question(o) = outcome_of_kind("question", with.clone()).unwrap() else {
+            panic!("not a question outcome");
+        };
+        assert_eq!(o.answers[0].attachments, vec![id]);
+        assert_eq!(
+            serde_json::to_value(&o).unwrap()["answers"][0]["attachments"],
+            with["answers"][0]["attachments"]
+        );
+    }
 
     /// Every core kind's outcome, as saved, reads back as itself from a card of that kind.
     #[test]
