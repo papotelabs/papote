@@ -15,6 +15,11 @@ import { fileURLToPath } from "node:url";
 export const READ_PLUGINS = ["papote-core", "papote-plugin-host", "papote-server", "papote-guards"];
 /** Crates whose tests read tools/rtk/pin.json. */
 export const READ_RTK = ["papote-server"];
+/**
+ * Crates whose tests start another crate's binary from beside their own executable: cargo
+ * builds that binary only when its crate is selected too.
+ */
+export const NEEDS_BINARY = { "papote-server": ["papote-plugin-runner"], "papote-plugin-host": ["papote-plugin-runner"] };
 
 /**
  * @typedef {{ name: string, dir: string, deps: string[], lib?: boolean }} Crate
@@ -82,6 +87,7 @@ export function affectedCrates(changed, crates) {
     for (const up of dependents.get(todo.pop()) ?? []) if (!out.has(up)) { out.add(up); todo.push(up); }
   }
   for (const c of extra) out.add(c);
+  for (const c of [...out]) for (const bin of NEEDS_BINARY[c] ?? []) out.add(bin);
   const known = new Set(crates.map((c) => c.name));
   const names = [...out, "papote-guards"].filter((n) => known.has(n));
   return names.length >= crates.length ? "all" : [...new Set(names)].sort();

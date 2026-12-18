@@ -256,8 +256,9 @@ jobs:
         with:
           tool: cargo-nextest
 
-      # nextest runs the tests of every binary at once (cargo test runs the 177 integration test
-      # binaries one after another), each test in its own process; .config/nextest.toml keeps
+      # nextest runs the tests of every binary at once (cargo test runs the test binaries, each
+      # crate's lib and integration tests, one after another), each test in its own process;
+      # .config/nextest.toml keeps
       # the browser tests to one at a time. It reports every failure (no fail-fast in the ci
       # profile). Doc tests are cargo test's alone.
       - name: cargo nextest

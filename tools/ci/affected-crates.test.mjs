@@ -12,6 +12,7 @@ const crates = [
   { name: "papote-guards", dir: "crates/papote-guards", deps: [] },
   { name: "papote-app", dir: "crates/papote-app", deps: ["papote-server"] },
 ];
+const withRunner = [...crates, { name: "papote-plugin-runner", dir: "crates/papote-plugin-runner", deps: [] }];
 
 test("a leaf crate: itself and the guards", () => {
   assert.deepEqual(affectedCrates(["crates/papote-artifacts/src/lib.rs"], crates), ["papote-artifacts", "papote-guards"]);
@@ -23,8 +24,13 @@ test("a crate others use: every dependent, transitively", () => {
 });
 
 test("a plugin's files: the crates that read the plugins, not their dependents", () => {
-  assert.deepEqual(affectedCrates(["plugins/git/plugin.json"], crates), [...READ_PLUGINS].sort());
-  assert.deepEqual(affectedCrates(["tools/rtk/pin.json"], crates), ["papote-guards", "papote-server"]);
+  assert.deepEqual(affectedCrates(["plugins/git/plugin.json"], withRunner), [...READ_PLUGINS, "papote-plugin-runner"].sort());
+  assert.deepEqual(affectedCrates(["tools/rtk/pin.json"], withRunner), ["papote-guards", "papote-plugin-runner", "papote-server"]);
+});
+
+test("the plugin runner comes with the crates whose tests start it", () => {
+  assert.ok(affectedCrates(["crates/papote-plugin-host/src/a.rs"], withRunner).includes("papote-plugin-runner"));
+  assert.ok(!affectedCrates(["crates/papote-artifacts/src/a.rs"], withRunner).includes("papote-plugin-runner"));
 });
 
 test("the lockfile, a root manifest, an unknown file or no file: all", () => {
