@@ -48,7 +48,7 @@ export function ContextMenuHost() {
   return (
     <Show when={last()}>
       {(o) => (
-        <Menu open={open()} at={o().at} near={o().near} label={mt("menu.label")} id="context-menu" onClose={() => { setOpen(false); o().done?.(); }}>
+        <Menu open={open()} at={o().at} near={o().near} label={mt("menu.label")} id="context-menu" selectionCopy={false} onClose={() => { setOpen(false); o().done?.(); }}>
           <MenuEntries entries={o().entries} />
         </Menu>
       )}
