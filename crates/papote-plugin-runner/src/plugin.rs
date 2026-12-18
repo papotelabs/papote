@@ -38,6 +38,7 @@ pub mod bindings {
             "papote:plugin/slots/contributions": async,
             "papote:plugin/claude/status": async,
             "papote:plugin/provider/status": async,
+            "papote:plugin/anthropic/status": async,
             "papote:plugin/browser/request": async,
             "papote:plugin/terminal/request": async,
             "papote:plugin/run/request": async,

@@ -150,7 +150,7 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
             }
         })?;
     boot.log("database open");
-    // Before the providers: Mistral's and Mammouth's keys may be their plugins' secrets.
+    // Before the providers: an Anthropic, Mistral or Mammouth key may be saved in it.
     boot.waiting("the secret store");
     let secrets = secret_store(&args.data_dir, boot).await?;
 

@@ -11,7 +11,9 @@ import { provDot } from "../src/ui/dock/look";
 
 /** The first `--name` of `css`, as a colour. */
 function token(css: string, name: string): Rgb {
-  const value = new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1];
+  const start = css.indexOf(`--${name}:`);
+  const end = start < 0 ? -1 : css.indexOf(";", start);
+  const value = end < 0 ? undefined : css.slice(start + name.length + 3, end).trim();
   const rgb = value === undefined ? null : parseColor(value);
   if (!rgb) throw new Error(`--${name} is not a colour: ${value ?? "absent"}`);
   return rgb;

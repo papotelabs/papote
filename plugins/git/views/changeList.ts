@@ -11,7 +11,7 @@
 // the row or of the selection the row is in; off the rows, the list's own. The file the work area
 // shows is selected when the work area moves to it, unless the selection holds it already.
 
-import { Region, el, insert, navigate, remove, send, setProp, virtualRows, type ElementNode, type MutationRecord, type SelectPayload, type VirtualRows } from "@papote/plugin/view";
+import { Region, el, insert, navigate, remove, send, setProp, viewState, virtualRows, type ElementNode, type MutationRecord, type SelectPayload, type VirtualRows } from "@papote/plugin/view";
 import type { ChangesOk } from "../shared/types.ts";
 import { everyChange, groupTarget, treeRows, type TreeRow } from "./changeTree.ts";
 import type { EditTarget } from "./data.ts";
@@ -24,6 +24,8 @@ import type { Words } from "./strings.ts";
 /** The keys the tree hands to the view: select every file, and fall back to the focused row. */
 const SELECT_ALL = "Mod+A";
 const ESCAPE = "Escape";
+/** The `viewState` key of the Compact folders choice. */
+const COMPACT_KEY = "changes.compactFolders";
 
 type Point = { x: number; y: number };
 
@@ -69,8 +71,53 @@ export class ChangeList {
   private menu: { keys: string[]; at: Point; id: number } | null = null;
   private menuCount = 0;
 
+  /** Compact folders: a chain of single folders is one row. On until the person turns it off. */
+  private compact = true;
+  private optionsCount = 0;
+
   constructor(hooks: ListHooks) {
     this.hooks = hooks;
+    void this.restore();
+  }
+
+  /** Reads the kept Compact folders choice; a read after the person's own toggle is dropped. */
+  private async restore(): Promise<void> {
+    const before = this.compact;
+    try {
+      const kept = await viewState.get(COMPACT_KEY);
+      if (typeof kept === "boolean" && before === this.compact && kept !== this.compact) this.setCompact(kept, false);
+    } catch (e) {
+      // Without a store (no workspace) the choice lives as long as the view.
+      console.warn("git: compact folders not read", e);
+    }
+  }
+
+  /** Sets Compact folders: redraws the rows and the menu's check, and keeps the choice when `keep`. */
+  private setCompact(on: boolean, keep: boolean): void {
+    this.compact = on;
+    if (keep) viewState.set(COMPACT_KEY, on).catch((e: unknown) => { console.warn("git: compact folders not kept", e); });
+    if (this.tree === null) return;
+    this.rebuild();
+    this.sync(true);
+  }
+
+  /** The tree's header: the cog, and under it the options menu (drawn only while open), with Compact folders. */
+  private header(): ElementNode<"ui-row"> {
+    const w = this.hooks.words();
+    const region = new Region();
+    const shut = (): void => send(...region.show([0], () => null));
+    const open = (button: ElementNode): void => {
+      this.optionsCount += 1;
+      const item = el("ui-menu-item", { label: w.t("tree.compact"), checked: this.compact }, [], {
+        select: () => {
+          shut();
+          this.setCompact(!this.compact, true);
+        },
+      });
+      send(...region.show([this.optionsCount], () => el("ui-menu", { open: true, anchor: button.id, label: w.t("tree.options") }, [item], { close: shut })));
+    };
+    const button: ElementNode<"ui-icon-button"> = el("ui-icon-button", { icon: "settings", label: w.t("tree.options"), size: "small" }, [], { press: () => open(button) });
+    return el("ui-row", { justify: "end", align: "center" }, [button, region.node]);
   }
 
   /** A new box for the menu, to place once in the pane: an open menu is forgotten with the old one. */
@@ -87,8 +134,8 @@ export class ChangeList {
     this.menu = null;
   }
 
-  /** A new tree of `changes`, the row `placeKey` being the file the work area shows. */
-  draw(changes: ChangesOk, placeKey: string | null): ElementNode<"ui-tree"> {
+  /** A new tree of `changes` under its header (the options cog), the row `placeKey` being the file the work area shows. */
+  draw(changes: ChangesOk, placeKey: string | null): ElementNode<"ui-stack"> {
     this.take(changes, placeKey);
     const rows = virtualRows({ insert, remove }, () => this.rows.length, (i) => this.rowNode(i), { margin: 20 });
     this.shown = this.display();
@@ -111,7 +158,7 @@ export class ChangeList {
     );
     rows.attach(node);
     this.tree = { node, rows };
-    return node;
+    return el("ui-stack", { gap: 0 }, [this.header(), node]);
   }
 
   /** The records that show `changes` in the tree already drawn, and the menu as it now is. */
@@ -142,7 +189,7 @@ export class ChangeList {
     if (changes === null) return;
     const w = this.hooks.words();
     const labels = { conflict: w.t("group.conflict"), staged: w.t("group.staged"), unstaged: w.t("group.unstaged"), untracked: w.t("group.untracked") };
-    this.rows = treeRows(changes, this.collapsed, labels, w.locale);
+    this.rows = treeRows(changes, this.collapsed, labels, w.locale, this.compact);
     this.sel = { keys: prune(this.sel.keys, this.rows), anchor: this.sel.anchor };
   }
 

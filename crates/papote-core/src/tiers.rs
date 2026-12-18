@@ -4,11 +4,12 @@
 //!
 //! The mapping is the person's own choices ([`SavedTier`], kept per computer beside the default
 //! provider) over **Papote's defaults**, worked out from the provider's model list by family
-//! name ([`suggested_model`]): `haiku` for [`Tier::Fast`], `sonnet` for [`Tier::Balanced`],
-//! `opus` for [`Tier::Best`], the newest of each. A provider whose ids carry none of those
-//! names may name its defaults itself ([`crate::provider::Provider::tier_defaults`]: Mistral's
-//! small, medium and large); one that does not (Ollama, an OpenAI-compatible URL, the demo) has
-//! no default: its tiers are unmapped until the person maps them.
+//! name ([`suggested_model`]): `haiku` (Gemini's `flash-lite`) for [`Tier::Fast`], `sonnet`
+//! (`flash`) for [`Tier::Balanced`], `opus` (`pro`) for [`Tier::Best`], the newest of each. A
+//! provider whose ids carry none of those names may name its defaults itself
+//! ([`crate::provider::Provider::tier_defaults`]: Mistral's small, medium and large); one that
+//! does not (Ollama, an OpenAI-compatible URL, the demo) has no default: its tiers are unmapped
+//! until the person maps them.
 //!
 //! An unmapped tier uses the **nearest mapped one**, the one above tried before the one below
 //! ([`Tier::fallbacks`]). When no tier is mapped at all on that provider, the agent file's
@@ -50,14 +51,23 @@ impl Tier {
         }
     }
 
-    /// The model family Papote maps it to by default.
-    fn family(self) -> &'static str {
+    /// The model families Papote maps it to by default: Claude's, then Gemini's.
+    fn families(self) -> &'static [&'static str] {
         match self {
-            Tier::Fast => "haiku",
-            Tier::Balanced => "sonnet",
-            Tier::Best => "opus",
+            Tier::Fast => &["haiku", "lite"],
+            Tier::Balanced => &["sonnet", "flash"],
+            Tier::Best => &["opus", "pro"],
         }
     }
+}
+
+/// The tier a model's id names by family: the cheapest tier one of whose family names is a word
+/// of the id, so `gemini-2.5-flash-lite` (both `flash` and `lite`) is [`Tier::Fast`]. `None`
+/// when no family is named.
+fn tier_of(id: &str) -> Option<Tier> {
+    Tier::ALL
+        .into_iter()
+        .find(|tier| words(id).any(|w| tier.families().contains(&w.as_str())))
 }
 
 /// One choice of the person: `tier` runs `model` on `provider`. Kept per computer, never in a
@@ -98,16 +108,17 @@ pub fn with_tier(
     next
 }
 
-/// Papote's default model for `tier` among `models`: the models whose id has the tier's family
-/// (`haiku`, `sonnet`, `opus`) as one of its `-`/`.`-separated words, the newest of them. Newest
-/// is the highest version read from the id's numbers (`claude-opus-4-6` is 4.6), an
-/// eight-digit date (`20250514`) only breaking ties; the first listed wins a full tie. `None`
-/// when no model has the family's name.
+/// Papote's default model for `tier` among `models`: the models whose id names the tier's
+/// family (`haiku` or `lite`, `sonnet` or `flash`, `opus` or `pro`) as one of its
+/// `-`/`.`-separated words ([`tier_of`]), the newest of them. Newest is the highest version
+/// read from the id's numbers (`claude-opus-4-6` is 4.6), an eight-digit date (`20250514`)
+/// only breaking ties; the first listed wins a full tie. `None` when no model has the
+/// family's name.
 pub fn suggested_model(models: &[ModelOption], tier: Tier) -> Option<String> {
     models
         .iter()
         .enumerate()
-        .filter(|(_, m)| words(&m.id).any(|w| w == tier.family()))
+        .filter(|(_, m)| tier_of(&m.id) == Some(tier))
         // `max_by_key` keeps the last of equals: the reversed index makes it the first listed.
         .max_by_key(|(i, m)| (version(&m.id), std::cmp::Reverse(*i)))
         .map(|(_, m)| m.id.clone())

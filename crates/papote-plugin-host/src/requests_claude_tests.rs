@@ -4,10 +4,11 @@
 use super::*;
 use async_trait::async_trait;
 use papote_core::outside::PlanUsage;
+use papote_core::plugin::anthropic_status::AnthropicStatus;
 use papote_core::plugin::claude_status::{
     ClaudeCli, ClaudeStatus, ClaudeStatusSource, ClaudeStatusUnavailable,
 };
-use papote_core::provider_list::ClaudeCheck;
+use papote_core::provider_list::{ApiKeyFound, ClaudeCheck};
 use papote_core::time::Timestamp;
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -30,6 +31,29 @@ impl ClaudeStatusSource for Fixed {
             plan: self.plan.clone(),
         })
     }
+
+    async fn anthropic_status(&self) -> Result<AnthropicStatus, ClaudeStatusUnavailable> {
+        Ok(AnthropicStatus {
+            api_key: ApiKeyFound::Env,
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_runner_gets_where_the_anthropic_key_is_never_the_key() -> Result<(), String> {
+    let requests = runner_with(ClaudeSource(Arc::new(Fixed::default())))?;
+    for params in [json!({}), Value::Null] {
+        let answer = requests(ANTHROPIC_STATUS.into(), params).await;
+        let answer = answer.map_err(|e| format!("{e:?}"))?;
+        assert_eq!(answer, json!({ "apiKey": "env" }));
+    }
+    let bad = requests(ANTHROPIC_STATUS.into(), json!([1])).await;
+    assert!(matches!(bad, Err((INVALID_PARAMS, _))), "{bad:?}");
+    // A host without the server's source refuses it.
+    let none = runner_with(ClaudeSource::default())?;
+    let answer = none(ANTHROPIC_STATUS.into(), json!({})).await;
+    assert!(matches!(answer, Err((REFUSED, m)) if m.contains("Anthropic")));
+    Ok(())
 }
 
 fn runner_with(claude: ClaudeSource) -> Result<PlainRequests, String> {
@@ -127,6 +151,8 @@ async fn a_native_plugin_is_not_answered() -> Result<(), String> {
         crate::requests_conversation::ConversationAccess::refusing(ws, PluginId::parse("native")?),
     ));
     let answer = requests(CLAUDE_STATUS.into(), json!({})).await;
+    assert!(matches!(answer, Err((NO_METHOD, _))));
+    let answer = requests(ANTHROPIC_STATUS.into(), json!({})).await;
     assert!(matches!(answer, Err((NO_METHOD, _))));
     // `secret.read` is answered a native plugin too: here it declares none.
     let read = requests(SECRET_READ.into(), json!({ "id": "token" })).await;

@@ -1,8 +1,9 @@
 //! The order that picks the default provider: a force › the saved default, if available now ›
-//! `ANTHROPIC_API_KEY` › a usable `claude` › a Mistral key › a Mammouth key › the demo. Made at
-//! the sidecar's start, after each Detect and after each change of the saved default.
+//! an Anthropic API key (saved in Papote, or `ANTHROPIC_API_KEY`) › a usable `claude` › a
+//! signed-in `gemini` › a Mistral key › a Mammouth key › the demo. Made at the sidecar's start,
+//! after each Detect and after each change of the saved default.
 
-use super::{Detection, Force, ForcedBy, KeyFound};
+use super::{ApiKeyFound, Detection, Force, ForcedBy, KeyFound};
 use crate::provider_pick::Picked;
 
 /// The reason given when the person's saved default is the default.
@@ -23,8 +24,9 @@ pub struct Decision {
 /// a debug build offers it whatever the default).
 pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool) -> bool {
     match provider {
-        Picked::Anthropic => detection.anthropic_key,
+        Picked::Anthropic => detection.anthropic_key.is_set(),
         Picked::ClaudeCode => detection.claude.usable(),
+        Picked::GeminiCli => detection.gemini.usable(),
         Picked::Mistral => detection.mistral.usable(),
         Picked::Mammouth => detection.mammouth.usable(),
         Picked::Demo => debug_demo,
@@ -37,7 +39,7 @@ pub(super) fn key_names(provider: Picked) -> Option<(&'static str, &'static str)
     match provider {
         Picked::Mistral => Some(("MISTRAL_API_KEY", "Mistral")),
         Picked::Mammouth => Some(("MAMMOUTH_API_KEY", "Mammouth")),
-        Picked::Anthropic | Picked::ClaudeCode | Picked::Demo => None,
+        Picked::Anthropic | Picked::ClaudeCode | Picked::GeminiCli | Picked::Demo => None,
     }
 }
 
@@ -74,18 +76,26 @@ pub fn decide(
         (force.provider, force.reason.clone().unwrap_or(named))
     } else if let Some(saved) = saved.filter(|p| can_be_default(*p, detection, debug_demo)) {
         (saved, SAVED_REASON.to_owned())
-    } else if detection.anthropic_key {
+    } else if detection.anthropic_key == ApiKeyFound::Stored {
+        (
+            Picked::Anthropic,
+            "an Anthropic API key is saved in Papote".to_owned(),
+        )
+    } else if detection.anthropic_key == ApiKeyFound::Env {
         (Picked::Anthropic, "ANTHROPIC_API_KEY is set".to_owned())
     } else if detection.claude.usable() {
         (Picked::ClaudeCode, detection.claude.line())
+    } else if detection.gemini.usable() {
+        (Picked::GeminiCli, detection.gemini.line())
     } else if let Some(found) = keyed(Picked::Mistral).or_else(|| keyed(Picked::Mammouth)) {
         found
     } else {
         (
             Picked::Demo,
             format!(
-                "no ANTHROPIC_API_KEY and no usable claude ({})",
-                detection.claude.line()
+                "no Anthropic API key, no usable claude ({}) and no usable gemini ({})",
+                detection.claude.line(),
+                detection.gemini.line()
             ),
         )
     };

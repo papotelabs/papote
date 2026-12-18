@@ -119,7 +119,7 @@ fn outside_a_workspace_the_step_offers_core_tools_only_on_the_home_file_and_defa
         turn.step_allowance,
         WorkspaceSettings::default().max_steps_per_turn
     );
-    assert_eq!(turn.cost_allowance_micros, 5_000_000);
+    assert_eq!(turn.cost_allowance_micros, 0, "no cost cap by default");
 }
 
 #[test]

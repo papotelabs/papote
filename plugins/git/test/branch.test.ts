@@ -11,7 +11,9 @@ import { CHANGES_ROUTE, pulledWords, pushedWords } from "../views/branchView.ts"
 import { HISTORY_MAX, RECENT_SHOWN, recentValues, starred, used, valueList } from "../views/branchPicks.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import { words } from "../views/strings.ts";
-import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { FakeShell, preload, type Handler, type Node } from "./fakeShell.ts";
+
+await preload(() => import("../views/branch.ts"));
 
 const w = words("en");
 const NOW = Date.parse("2026-11-27T12:00:00Z");

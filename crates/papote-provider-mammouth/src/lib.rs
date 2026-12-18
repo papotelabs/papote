@@ -131,12 +131,7 @@ pub fn models() -> Vec<ModelOption> {
 }
 
 fn option(id: &str, label: &str) -> ModelOption {
-    ModelOption {
-        id: id.to_owned(),
-        label: label.to_owned(),
-        takes_effort: false,
-        takes_images: false,
-    }
+    ModelOption::new(id, label)
 }
 
 /// Whether a listed model writes text: not one of [`IMAGE_MODELS`], no word of

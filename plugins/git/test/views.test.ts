@@ -4,7 +4,9 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend, fileDiff, ok } from "./fakeBackend.ts";
-import { FakeShell, type Node } from "./fakeShell.ts";
+import { FakeShell, preload, type Node } from "./fakeShell.ts";
+
+await preload(() => Promise.all([import("../views/pane.ts"), import("../views/tab.ts")]));
 
 let shell: FakeShell;
 

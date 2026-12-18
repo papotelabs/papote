@@ -155,13 +155,16 @@ describe("documentMarkdown and messageMarkdown: hostile links", () => {
 
   it("reads closing brackets, stray or before a parenthesis, in linear time", () => {
     // The parser looks back over the whole paragraph for each `]` with no `[`: untamed, that is quadratic.
-    // Four times the text must take about four times as long, not sixteen.
+    // Eight times the text must take about eight times as long, not sixty-four: 2,000 to 16,000
+    // characters, under a store page's MAX_MARKDOWN and far past MAX_STRAY_CLOSERS. Small enough to
+    // stay well within the budget under coverage on a loaded runner, where 15,000 to 60,000 did not.
+    const k = 8;
     for (const unit of ["]", "](", "]]", "]\n", "](\n\n"]) {
       const of = (n: number) => unit.repeat(Math.ceil(n / unit.length));
-      const document = growthRatio((n) => { const text = of(n); return () => { documentMarkdown(text, 0, true); }; }, 15_000);
-      expect(document, `document ${JSON.stringify(unit)}`).toBeLessThan(linearLimit());
-      const store = growthRatio((n) => { const text = of(n).slice(0, MAX_MARKDOWN); return () => { renderableMarkdown(text); }; }, MAX_MARKDOWN / 4);
-      expect(store, `store ${JSON.stringify(unit)}`).toBeLessThan(linearLimit());
+      const document = growthRatio((n) => { const text = of(n); return () => { documentMarkdown(text, 0, true); }; }, 2000, k);
+      expect(document, `document ${JSON.stringify(unit)}`).toBeLessThan(linearLimit(k));
+      const store = growthRatio((n) => { const text = of(n).slice(0, MAX_MARKDOWN); return () => { renderableMarkdown(text); }; }, 2000, k);
+      expect(store, `store ${JSON.stringify(unit)}`).toBeLessThan(linearLimit(k));
     }
   }, 60_000);
 

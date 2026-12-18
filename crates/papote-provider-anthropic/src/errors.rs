@@ -26,17 +26,15 @@ pub fn error_from_body(status: Option<u16>, body: &Value) -> ProviderError {
         (Some(500..=599), _) | (_, "overloaded_error" | "api_error") => {
             ProviderErrorKind::Unavailable
         }
-        _ if lower.contains("prompt is too long") || lower.contains("context window") => {
+        _ if lower.contains("prompt is too long")
+            || lower.contains("context window")
+            || lower.contains("context limit") =>
+        {
             ProviderErrorKind::ContextFull
         }
         _ => ProviderErrorKind::Other,
     };
     ProviderError::new(kind, message)
-}
-
-/// Whether a status is worth retrying before the stream starts (overloaded, server errors).
-pub fn retryable(status: u16) -> bool {
-    matches!(status, 500 | 502 | 503 | 504 | 529)
 }
 
 /// Removes the key from text that may echo it (error bodies, transport errors).

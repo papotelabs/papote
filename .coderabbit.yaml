@@ -24,13 +24,18 @@ reviews:
     - "!**/dist/**"
     - "!coverage/**"
   path_instructions:
+    - path: "**"
+      instructions: >-
+        Review the code. Do not ask for design documents, decision records, wiki pages or a
+        rationale in the pull request's description: they are kept outside this repository.
+        Code scanning (Semgrep, CodeQL, Gitleaks) and SonarQube Cloud comment on their own
+        findings; do not repeat them.
     - path: "crates/**/*.rs"
       instructions: >-
         Rust workspace (server, core, Tauri app). Check the rules CONTRIBUTING.md sets: no IO
         crates in papote-core (domain types and traits only), no raw std::process::Command or
-        tokio::process::Command outside papote-process, no file over 500 lines, and an
-        architectural decision stated and justified in the pull request. CI already fails on
-        clippy warnings and rustfmt, so do not repeat lint findings.
+        tokio::process::Command outside papote-process, no file over 500 lines. CI already fails
+        on clippy warnings and rustfmt, so do not repeat lint findings.
     - path: "shell/**"
       instructions: >-
         SolidJS shell. Check reactivity (signals read outside a tracking scope, effects without

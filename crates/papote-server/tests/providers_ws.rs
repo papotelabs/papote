@@ -30,12 +30,21 @@ async fn the_list_detect_and_refused_defaults() {
     // Nothing found: the demo is the default the page names (the engine's set stays fixed).
     assert_eq!(
         ids(view),
-        ["demo", "anthropic", "claude-code", "mistral", "mammouth"],
+        [
+            "demo",
+            "anthropic",
+            "claude-code",
+            "gemini-cli",
+            "mistral",
+            "mammouth"
+        ],
         "{listed}"
     );
     assert_eq!(view["providers"][1]["state"], "not-configured");
     assert_eq!(view["providers"][2]["detail"], "not found");
-    for keyed in [3, 4] {
+    assert_eq!(view["providers"][3]["state"], "not-configured");
+    assert_eq!(view["providers"][3]["problem"], "not-found");
+    for keyed in [4, 5] {
         assert_eq!(view["providers"][keyed]["state"], "not-configured");
         assert_eq!(view["providers"][keyed]["problem"], "no-key");
     }

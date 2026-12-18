@@ -5,8 +5,8 @@
 
 use papote_core::agent_file::Tier;
 use papote_core::provider_list::{
-    ClaudeCheck, Decision, Detection, Force, ForcedBy, KeyedCheck, Listing, ProviderDefaultStore,
-    ProviderStatus, ProvidersView, can_be_default, decide, view,
+    ApiKeyFound, ClaudeCheck, Decision, Detection, Force, ForcedBy, KeyedCheck, Listing,
+    ProviderDefaultStore, ProviderStatus, ProvidersView, can_be_default, decide, view,
 };
 use papote_core::provider_pick::{BadProvider, Picked};
 use papote_core::providers::{ProviderSet, Providers};
@@ -23,6 +23,13 @@ use tokio::sync::Mutex;
 pub trait Detector: Send + Sync {
     /// What is found now.
     async fn detect(&self) -> Detection;
+
+    /// Where the Anthropic API key is now, alone: the store's names and the environment, no
+    /// program run, nothing decrypted. `None`: this detector cannot check it apart (the
+    /// detection held stands).
+    async fn anthropic_key(&self) -> Option<ApiKeyFound> {
+        None
+    }
 }
 
 /// Makes the engine's providers for a decision: the default first, on its model, then the
@@ -245,6 +252,30 @@ impl ProviderAdmin {
         self.finished.fetch_add(1, Ordering::AcqRel);
         applied?;
         Ok(self.view(&state))
+    }
+
+    /// Checks where the Anthropic API key is again, alone, and when its place changed (a key
+    /// saved or removed in the secret store, the store locked or unlocked), chooses again and
+    /// replaces the engine's set as a Detect does, the rest of the last detection kept. Waits
+    /// for a Detect under way, so its older reading never lands after this one. Answers the
+    /// place now and whether it changed; a detector that cannot check it apart answers the
+    /// place held, unchanged.
+    pub async fn refresh_anthropic_key(&self) -> Result<(ApiKeyFound, bool), AdminError> {
+        let _running = self.detecting.lock().await;
+        let found = self.detector.anthropic_key().await;
+        let mut state = self.state.lock().await;
+        let held = state.detection.anthropic_key;
+        let Some(found) = found.filter(|f| *f != held) else {
+            return Ok((held, false));
+        };
+        let detection = Detection {
+            anthropic_key: found,
+            ..state.detection.clone()
+        };
+        let saved = self.store.provider_default().await?;
+        let detected_at = state.detected_at;
+        self.apply(&mut state, detection, detected_at, saved)?;
+        Ok((found, true))
     }
 
     /// `providers.setDefault`: saves `provider` as the person's default (`None`: automatic)

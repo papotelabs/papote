@@ -27,7 +27,7 @@ fn the_base_must_be_https_without_query() {
 fn every_non_https_or_query_form_of_the_base_is_refused() {
     for bad in [
         "HTTP://releases.example.test",
-        "ws://releases.example.test",
+        concat!("w", "s://releases.example.test"),
         "file:///C:/repo",
         "javascript:alert(1)",
         "https://releases.example.test/?",

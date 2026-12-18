@@ -15,7 +15,8 @@ fn claude_ok() -> ClaudeCheck {
 fn nothing() -> Detection {
     Detection {
         claude: ClaudeCheck::not_found(),
-        anthropic_key: false,
+        gemini: GeminiCheck::default(),
+        anthropic_key: ApiKeyFound::Missing,
         openai_key: false,
         ollama: None,
         codex: None,
@@ -33,7 +34,7 @@ fn with_claude() -> Detection {
 
 fn with_key_and_claude() -> Detection {
     Detection {
-        anthropic_key: true,
+        anthropic_key: ApiKeyFound::Env,
         ..with_claude()
     }
 }
@@ -138,13 +139,52 @@ fn then_the_key_then_claude_then_the_demo() {
     assert_eq!(d.default, Picked::Demo);
     assert_eq!(
         d.reason,
-        "no ANTHROPIC_API_KEY and no usable claude (not found)"
+        "no Anthropic API key, no usable claude (not found) and no usable gemini (not found)"
     );
     assert_eq!(
         decide(None, None, &with_claude(), true).offered,
         vec![Picked::ClaudeCode, Picked::Demo],
         "a debug build offers the demo too"
     );
+}
+
+#[test]
+fn a_stored_key_counts_as_the_variable_does_and_a_locked_store_does_not() {
+    let stored = Detection {
+        anthropic_key: ApiKeyFound::Stored,
+        ..with_claude()
+    };
+    let d = decide(None, None, &stored, false);
+    assert_eq!(
+        (d.default, d.reason.as_str()),
+        (Picked::Anthropic, "an Anthropic API key is saved in Papote")
+    );
+    let row = |found: ApiKeyFound| {
+        let det = Detection {
+            anthropic_key: found,
+            ..nothing()
+        };
+        let listed = view_of(&det, &decide(None, None, &det, false), None);
+        let row = listed.providers.into_iter().find(|p| p.id == "anthropic");
+        row.map(|r| (r.state, r.detail, r.problem))
+    };
+    assert_eq!(
+        row(ApiKeyFound::Stored),
+        Some((
+            ProviderState::Available,
+            "an API key is saved in Papote's secret store (not checked)".into(),
+            None
+        ))
+    );
+    assert_eq!(
+        row(ApiKeyFound::Locked),
+        Some((
+            ProviderState::NotConfigured,
+            "the secret store is locked and ANTHROPIC_API_KEY is not set".into(),
+            Some(ProviderProblem::NoKey)
+        ))
+    );
+    assert!(!ApiKeyFound::Locked.is_set() && !ApiKeyFound::Missing.is_set());
 }
 
 #[test]
@@ -202,6 +242,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
         [
             "claude-code",
             "anthropic",
+            "gemini-cli",
             "mistral",
             "mammouth",
             "openai",
@@ -214,6 +255,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
         states,
         [
             ProviderState::Available,
+            ProviderState::NotConfigured,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
@@ -232,21 +274,29 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             .is_some_and(|r| r.starts_with("claude 2.1.319"))
     );
     let anthropic = &listed.providers[1];
-    assert_eq!(anthropic.detail, "ANTHROPIC_API_KEY is not set");
+    assert_eq!(
+        anthropic.detail,
+        "no API key saved in Papote and ANTHROPIC_API_KEY is not set"
+    );
     assert!(anthropic.models.is_empty() && !anthropic.is_default);
     assert_eq!(anthropic.default_reason, None);
+    let gemini = &listed.providers[2];
+    assert_eq!(gemini.detail, "not found");
+    assert_eq!(gemini.kind, ProviderKind::OutsideAgent);
+    assert_eq!(gemini.label, "Gemini CLI");
+    assert_eq!(gemini.problem, Some(ProviderProblem::NotFound));
     assert_eq!(
-        listed.providers[2].detail,
+        listed.providers[3].detail,
         "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key"
     );
     assert_eq!(
-        listed.providers[4].detail,
+        listed.providers[5].detail,
         "OPENAI_API_KEY is set (not checked)"
     );
-    assert_eq!(listed.providers[5].detected_models, ["llama3.3:70b"]);
-    assert_eq!(listed.providers[5].detail, "127.0.0.1:11434 answered");
+    assert_eq!(listed.providers[6].detected_models, ["llama3.3:70b"]);
+    assert_eq!(listed.providers[6].detail, "127.0.0.1:11434 answered");
     assert_eq!(
-        listed.providers[6].detail,
+        listed.providers[7].detail,
         "codex at C:\\x\\codex.exe (not run)"
     );
     assert_eq!(listed.detected_at, Some(Timestamp(7)));
@@ -263,7 +313,14 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["demo", "anthropic", "claude-code", "mistral", "mammouth"],
+        [
+            "demo",
+            "anthropic",
+            "claude-code",
+            "gemini-cli",
+            "mistral",
+            "mammouth"
+        ],
         "the demo is listed when offered"
     );
     assert_eq!(listed.providers[2].detail, "not found");
@@ -273,7 +330,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
 #[test]
 fn the_view_speaks_the_shells_words_and_never_a_key() {
     let d = Detection {
-        anthropic_key: true,
+        anthropic_key: ApiKeyFound::Env,
         ..nothing()
     };
     let decision = decide(None, None, &d, false);
@@ -315,7 +372,10 @@ fn with_claude_check(claude: ClaudeCheck) -> Detection {
 
 #[test]
 fn an_available_row_has_no_problem() {
-    let d = with_key_and_claude();
+    let d = Detection {
+        gemini: gemini_ok(),
+        ..with_key_and_claude()
+    };
     let listed = view_of(&d, &decide(None, None, &d, true), None);
     for row in &listed.providers {
         assert_eq!(
@@ -419,3 +479,11 @@ fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     assert_eq!(json["providers"][0]["problem"], serde_json::Value::Null);
     assert_eq!(json["providers"][1]["problem"], "no-key");
 }
+fn gemini_ok() -> GeminiCheck {
+    GeminiCheck {
+        path: Some(PathBuf::from("C:\\g\\gemini.cmd")),
+        sign_in: Some("Google account".into()),
+    }
+}
+
+mod gemini;

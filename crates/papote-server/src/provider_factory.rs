@@ -1,7 +1,8 @@
-//! The real providers for a decision: Anthropic with the key of the environment, Claude Code on
-//! the `claude` Detect found, Mistral and Mammouth with the models Detect listed (their key read
-//! at each turn), the demo. A provider made before is reused while it would be made the same:
-//! Claude Code keeps its process slots and its tool endpoint across Detects.
+//! The real providers for a decision: Anthropic with the key saved in Papote or the
+//! environment's, Claude Code on the `claude` Detect found, Gemini CLI on the `gemini` it
+//! found, Mistral and Mammouth with the models Detect listed (their key read at each turn),
+//! the demo. A provider made before is reused while it would be made the same: Claude Code and
+//! Gemini CLI keep their tool endpoints across Detects.
 
 use crate::config::default_model;
 use crate::demo::DemoProvider;
@@ -14,6 +15,7 @@ use papote_core::provider_list::{Decision, Detection};
 use papote_core::provider_pick::Picked;
 use papote_core::providers::Providers;
 use papote_core::secret_store::SecretStore;
+use papote_provider_anthropic::{KeySource, key};
 use papote_provider_claude_code::{ClaudeCodeProvider, Config};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -32,10 +34,11 @@ pub struct RealFactory {
     pub mistral: KeyedApi,
     /// Mammouth, at its address.
     pub mammouth: KeyedApi,
-    /// Where Mistral's and Mammouth's plugin secrets are read at each turn.
-    secrets: Arc<dyn SecretStore>,
     /// Where Claude Code's processes are registered as their conversations'.
     owners: Arc<ProcessOwners>,
+    /// Where the Anthropic key, and Mistral's and Mammouth's, may be saved; `None`: the
+    /// environment's only.
+    secrets: Option<Arc<dyn SecretStore>>,
     made: Mutex<Made>,
 }
 
@@ -45,6 +48,7 @@ struct Made {
     claude: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
     /// Mistral and Mammouth by id, with the models each was made with.
     keyed: BTreeMap<&'static str, (Vec<ModelOption>, Arc<dyn Provider>)>,
+    gemini: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
 }
 
 impl RealFactory {
@@ -57,8 +61,8 @@ impl RealFactory {
             data_dir,
             mistral: KeyedApi::mistral(papote_provider_mistral::DEFAULT_BASE_URL),
             mammouth: KeyedApi::mammouth(papote_provider_mammouth::DEFAULT_BASE_URL),
-            secrets: Arc::new(papote_core::secret_store::NoStore),
             owners: ProcessOwners::detached(),
+            secrets: None,
             made: Mutex::default(),
         }
     }
@@ -69,10 +73,10 @@ impl RealFactory {
         self
     }
 
-    /// The same, Mistral's and Mammouth's keys read from `secrets` when their variable is not
-    /// set.
+    /// The same, the Anthropic key read from `secrets` first (`secret:anthropic/apiKey`), and
+    /// Mistral's and Mammouth's keys when their variable is not set.
     pub fn with_secrets(mut self, secrets: Arc<dyn SecretStore>) -> Self {
-        self.secrets = secrets;
+        self.secrets = Some(secrets);
         self
     }
 
@@ -80,17 +84,17 @@ impl RealFactory {
         if let Some(made) = &made.anthropic {
             return Ok(made.clone());
         }
-        // The environment does not change while the sidecar runs: one client serves.
-        let key = std::env::var("ANTHROPIC_API_KEY")
-            .ok()
-            .filter(|k| !k.trim().is_empty());
-        if key.is_none() {
+        // The environment does not change while the sidecar runs, and the saved key is read
+        // at each call: one client serves.
+        let env = key::env_key();
+        if env.is_none() {
             eprintln!(
-                "papote-server: ANTHROPIC_API_KEY is not set; Anthropic turns will fail with `authentication`"
+                "papote-server: ANTHROPIC_API_KEY is not set; Anthropic turns use the key saved in Papote, or fail with `authentication`"
             );
         }
+        let keys = KeySource::new(self.secrets.clone(), env);
         let provider: Arc<dyn Provider> = Arc::new(
-            papote_provider_anthropic::provider(key, &self.anthropic_base_url)
+            papote_provider_anthropic::provider(keys, &self.anthropic_base_url)
                 .map_err(|e| BuildError(e.to_string()))?,
         );
         made.anthropic = Some(provider.clone());
@@ -118,6 +122,13 @@ impl RealFactory {
         provider
     }
 
+    /// The secret store the keyed providers read, or an empty one.
+    fn keyed_secrets(&self) -> Arc<dyn SecretStore> {
+        self.secrets
+            .clone()
+            .unwrap_or_else(|| Arc::new(papote_core::secret_store::NoStore))
+    }
+
     /// Mistral or Mammouth offering what `detection` listed (else its built-in models), and
     /// the model of new conversations on it.
     fn keyed(
@@ -137,12 +148,30 @@ impl RealFactory {
             return Ok((provider.clone(), model));
         }
         let provider: Arc<dyn Provider> = Arc::new(
-            KeyedProvider::new(api.clone(), models.clone(), self.secrets.clone())
+            KeyedProvider::new(api.clone(), models.clone(), self.keyed_secrets())
                 .map_err(|e| BuildError(e.to_string()))?,
         );
         made.keyed
             .insert(api.picked.id(), (models, provider.clone()));
         Ok((provider, model))
+    }
+
+    fn gemini(&self, made: &mut Made, program: Option<PathBuf>) -> Arc<dyn Provider> {
+        if let Some((path, provider)) = &made.gemini
+            && *path == program
+        {
+            return provider.clone();
+        }
+        if program.is_none() {
+            eprintln!("papote-server: gemini was not found; Gemini CLI turns will fail");
+        }
+        let config =
+            papote_provider_gemini_cli::Config::new(program.clone(), self.data_dir.clone())
+                .with_owners(self.owners.clone());
+        let provider: Arc<dyn Provider> =
+            Arc::new(papote_provider_gemini_cli::GeminiCliProvider::new(config));
+        made.gemini = Some((program, provider.clone()));
+        provider
     }
 }
 
@@ -155,6 +184,7 @@ impl ProviderFactory for RealFactory {
                 Picked::Mammouth => return self.keyed(&mut made, &self.mammouth, detection),
                 Picked::Anthropic => self.anthropic(&mut made)?,
                 Picked::ClaudeCode => self.claude(&mut made, detection.claude.path.clone()),
+                Picked::GeminiCli => self.gemini(&mut made, detection.gemini.path.clone()),
                 Picked::Demo => Arc::new(DemoProvider),
             };
             Ok((provider, default_model(p).to_owned()))

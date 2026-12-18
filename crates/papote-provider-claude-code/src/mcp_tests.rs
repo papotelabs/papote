@@ -1,11 +1,15 @@
 //! The endpoint over real loopback HTTP, a client written by hand.
 
 use super::*;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use papote_core::attachment::ImageMime;
 use papote_core::outside::SegmentImage;
+use papote_core::provider::ToolSpec;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::mpsc;
 
 async fn post(
     port: u16,

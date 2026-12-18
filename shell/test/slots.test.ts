@@ -1,9 +1,9 @@
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
+import type { TabEntry } from "@bindings/TabEntry";
 import { describe, expect, it } from "vitest";
 import { cardViewOf, pluginTabs, statusItems, tabAt } from "../src/plugins/slots";
 import { parseRoute, workspaceHref } from "../src/state/routes";
-import { arrangeTabs } from "../src/state/tabOrder";
 
 function plugin(id: string, over: Partial<PluginView> = {}): PluginView {
   return {
@@ -32,19 +32,13 @@ describe("plugin slots", () => {
     expect(pluginTabs(snapshot(demo)).map((t) => t.segment)).toEqual(["dice"]);
   });
 
-  const tabsOf = (...ids: string[]) =>
-    pluginTabs(snapshot(...ids.map((id) => plugin(id, { tabs: [{ id, title: id, view: "v.js" }] }))));
-
-  it("puts the provider plugins' tabs together right after Claude's, by id; the others by id", () => {
-    const tabs = tabsOf("git", "mistral", "browser", "claude", "mammouth", "claude-x", "files");
-    expect(tabs.map((t) => t.segment)).toEqual(["browser", "claude", "mammouth", "mistral", "claude-x", "files", "git"]);
-    // Without Claude, they stand where its tab would.
-    expect(tabsOf("git", "mistral", "browser").map((t) => t.segment)).toEqual(["browser", "mistral", "git"]);
-  });
-
-  it("changes the default order only: a saved order still comes first", () => {
-    const tabs = tabsOf("git", "mistral", "claude");
-    expect(arrangeTabs(tabs, { order: ["git", "claude"], hidden: [] }).map((t) => t.segment)).toEqual(["git", "claude", "mistral"]);
+  it("keeps the provider plugins' tabs together, at the first one's place", () => {
+    const tabbed = (id: string) => plugin(id, { tabs: [{ id, title: id, view: "v.js" }] });
+    const ids = ["wiki", "gemini", "files", "claude", "git", "mistral", "browser", "mammouth", "dashboard"];
+    const tabs = pluginTabs(snapshot(...ids.map(tabbed)));
+    expect(tabs.map((t) => t.segment)).toEqual(["browser", "claude", "gemini", "mammouth", "mistral", "dashboard", "files", "git", "wiki"]);
+    expect(pluginTabs(snapshot(tabbed("git"), tabbed("gemini"), tabbed("files"))).map((t) => t.segment)).toEqual(["files", "gemini", "git"]);
+    expect(pluginTabs(snapshot(tabbed("git"), tabbed("files"))).map((t) => t.segment)).toEqual(["files", "git"]);
   });
 
   it("finds the tab an address names; the workspace alone is its first tab", () => {
@@ -99,5 +93,47 @@ describe("plugin slots", () => {
     expect(cardViewOf(snap, "demo", "coin")).toBeNull();
     expect(cardViewOf(snap, "git", "dice")).toBeNull();
     expect(cardViewOf(undefined, "demo", "dice")).toBeNull();
+  });
+});
+
+describe("a tab's after", () => {
+  const tab = (id: string, after?: string, over: Partial<TabEntry> = {}): TabEntry =>
+    ({ id, title: id, view: "v.js", ...(after === undefined ? {} : { after }), ...over });
+  const order = (...plugins: PluginView[]) => pluginTabs(snapshot(...plugins), null).map((t) => t.segment);
+
+  it("moves a tab behind the last tab of the plugin it names", () => {
+    const anthropic = plugin("anthropic", { tabs: [tab("api", "claude")] });
+    const claude = plugin("claude", { tabs: [tab("claude"), tab("usage")] });
+    expect(order(anthropic, claude, plugin("docker", { tabs: [tab("docker")] }))).toEqual(["claude", "usage", "api", "docker"]);
+  });
+
+  it("keeps the id order among the tabs following one plugin; a tab following a moved one goes just behind it", () => {
+    const a = plugin("a", { tabs: [tab("a1", "z")] });
+    const b = plugin("b", { tabs: [tab("b1", "z")] });
+    const c = plugin("c", { tabs: [tab("c1", "a")] });
+    const z = plugin("z", { tabs: [tab("z1")] });
+    expect(order(a, b, c, z, plugin("m", { tabs: [tab("m1")] }))).toEqual(["m1", "z1", "a1", "c1", "b1"]);
+  });
+
+  it("leaves the tab in its id place when the plugin is absent, has no tab, or is its own", () => {
+    const a = plugin("a", { tabs: [tab("a1", "gone")] });
+    const b = plugin("b", { tabs: [tab("b1", "empty")] });
+    const c = plugin("c", { tabs: [tab("c1"), tab("c2", "c")] });
+    expect(order(a, b, c, plugin("empty"), plugin("d", { tabs: [tab("d1")] }))).toEqual(["a1", "b1", "c1", "c2", "d1"]);
+  });
+
+  it("leaves the tabs of a cycle in their id places, and a tab following one of them still moves", () => {
+    const a = plugin("a", { tabs: [tab("a1", "c")] });
+    const b = plugin("b", { tabs: [tab("b1", "d")] });
+    const c = plugin("c", { tabs: [tab("c1", "d")] });
+    const d = plugin("d", { tabs: [tab("d1", "c")] });
+    expect(order(a, b, c, d, plugin("e", { tabs: [tab("e1")] }))).toEqual(["c1", "a1", "d1", "b1", "e1"]);
+  });
+
+  it("places a tab before its when hides it", () => {
+    const anthropic = plugin("anthropic", { tabs: [tab("api", "claude", { when: { setting: { showTab: true } } })] });
+    const claude = plugin("claude", { tabs: [tab("claude", undefined, { when: { setting: { showTab: true } } })] });
+    expect(pluginTabs(snapshot(anthropic, claude)).map((t) => t.segment)).toEqual([]);
+    expect(order(anthropic, claude)).toEqual(["claude", "api"]);
   });
 });

@@ -92,7 +92,7 @@ export async function printStatus(s, remote) {
     const bytes = await fetchBytes(fresh);
     if (bytes === null) return console.log(`Pages: ${url} is missing (nothing pushed yet)`);
     const signed = JSON.parse(bytes.toString("utf8")).signed;
-    console.log(`Pages (${url}):`, ...roleLines([{ role: "timestamp", ...signed }], now).map((l) => `\n${l}`));
+    console.log("Pages (%s):", url, ...roleLines([{ role: "timestamp", ...signed }], now).map((l) => `\n${l}`));
   } catch (e) {
     console.log(`Pages: could not read ${url}: ${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : e}`);
   }

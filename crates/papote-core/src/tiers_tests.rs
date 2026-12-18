@@ -138,6 +138,39 @@ fn a_provider_named_default_wins_while_offered_then_the_family_names_apply() {
 }
 
 #[test]
+fn gemini_maps_flash_lite_flash_and_pro_newest_first() {
+    let gemini = provider(
+        "gemini-cli",
+        &[
+            "default",
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+            "gemini-3-flash-preview",
+            "gemini-3-pro-preview",
+        ],
+    )
+    .models;
+    assert_eq!(
+        suggested_model(&gemini, Tier::Fast).as_deref(),
+        Some("gemini-2.5-flash-lite"),
+        "flash-lite names both flash and lite: the cheaper tier wins"
+    );
+    assert_eq!(
+        suggested_model(&gemini, Tier::Balanced).as_deref(),
+        Some("gemini-3-flash-preview")
+    );
+    assert_eq!(
+        suggested_model(&gemini, Tier::Best).as_deref(),
+        Some("gemini-3-pro-preview")
+    );
+    // A word inside another is not the family: "prod" and "flashy" are not.
+    let near = provider("x", &["prod-model", "flashy"]).models;
+    assert_eq!(suggested_model(&near, Tier::Best), None);
+    assert_eq!(suggested_model(&near, Tier::Balanced), None);
+}
+
+#[test]
 fn a_saved_choice_wins_while_offered_and_the_default_returns_when_it_is_not() {
     let p = provider("anthropic", &["claude-opus-5-5", "claude-sonnet-5-5"]);
     let map = ProviderTierMap::new(&p, &[saved("anthropic", Tier::Best, "claude-sonnet-5-5")]);

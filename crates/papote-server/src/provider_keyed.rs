@@ -138,9 +138,12 @@ pub async fn find_key(
         }
         Ok(_) => (KeyFound::None, None),
         Err(SecretStoreError::Locked) => (KeyFound::Locked, None),
-        Err(e) => {
-            // The error's words hold no value.
-            eprintln!("papote-server: {secret} could not be read: {e}");
+        Err(_) => {
+            // Only the provider's name: nothing derived from the secret reaches the log.
+            eprintln!(
+                "papote-server: the {} key could not be read",
+                api.picked.id()
+            );
             (KeyFound::None, None)
         }
     }

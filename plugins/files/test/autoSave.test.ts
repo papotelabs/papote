@@ -108,9 +108,21 @@ describe("in the Files tab", () => {
   // The view is closed as the shell closes it: left running, its disk watch polls on a real timer
   // during a later test.
   afterEach(async () => {
+    vi.useRealTimers();
     shell.post({ t: "dispose" });
     await shell.settle();
   });
+
+  /**
+   * Lets the view and the stand-in shell finish: the shell's own wait, or, under fake timers (which
+   * stop its `setTimeout`), turns of the fake clock, 1 ms each. The delayed save is the view's own
+   * timer: on the real clock a loaded runner's `settle` can outlast it, so those tests run on the
+   * fake one, where only the test moves time.
+   */
+  async function settled(): Promise<void> {
+    if (!vi.isFakeTimers()) return shell.settle();
+    for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(1);
+  }
 
   async function start(options: Record<string, unknown>): Promise<void> {
     shell = new FakeShell({
@@ -137,12 +149,11 @@ describe("in the Files tab", () => {
 
   async function on(node: ReturnType<FakeShell["find"]>, name: string, payload: unknown): Promise<void> {
     shell.event(node, name, payload);
-    await shell.settle();
+    await settled();
   }
 
   const saveRuns = () => shell.messages.filter((m) => (m as { t?: string; name?: string }).t === "command" && (m as { name?: string }).name === "save.run").length;
   const savedToasts = () => shell.messages.filter((m) => (m as { t?: string; text?: string }).t === "toast" && (m as { text?: string }).text === s.t("saved", { name: "a.txt" })).length;
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   async function type(rev: number): Promise<void> {
     if (rev === 1) await on(editor(), "dirty", { dirty: true, rev });
@@ -152,11 +163,12 @@ describe("in the Files tab", () => {
   it("after a delay: saves through save.run once typing stops, without the Saved toast", async () => {
     await start({ autoSave: "afterDelay", autoSaveDelayMs: 100 });
     expect(editor().events).toContain("change");
+    vi.useFakeTimers();
     await type(1);
     await type(2);
     expect(saveRuns()).toBe(0);
-    await wait(150);
-    await shell.settle();
+    await vi.advanceTimersByTimeAsync(150);
+    await settled();
     expect(saveRuns()).toBe(1);
     await on(editor(), "saved", { version: "v2", rev: 2 });
     expect(savedToasts()).toBe(0);
@@ -191,10 +203,11 @@ describe("in the Files tab", () => {
 
   it("off: neither typing nor a blur saves", async () => {
     await start({ autoSave: "off", autoSaveDelayMs: 100 });
+    vi.useFakeTimers();
     await type(1);
     await on(body(), "blur", {});
-    await wait(150);
-    await shell.settle();
+    await vi.advanceTimersByTimeAsync(150);
+    await settled();
     expect(saveRuns()).toBe(0);
   });
 

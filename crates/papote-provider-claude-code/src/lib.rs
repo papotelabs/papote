@@ -113,7 +113,7 @@ impl Shared {
     /// The MCP endpoint, started on the first segment.
     pub async fn endpoint(&self) -> Result<Arc<mcp::Endpoint>, ProviderError> {
         self.endpoint
-            .get_or_try_init(mcp::Endpoint::start)
+            .get_or_try_init(<mcp::Endpoint as mcp::Start>::start)
             .await
             .cloned()
             .map_err(|e| {
@@ -182,13 +182,12 @@ pub fn models() -> Vec<ModelOption> {
         ("claude-sonnet-5-5", "Sonnet 5.5"),
     ]
     .into_iter()
-    .map(|(id, label)| ModelOption {
-        id: id.to_owned(),
-        label: label.to_owned(),
-        takes_effort: true,
-        // The CLI takes a base64 image in a `stream-json` user line (tried 2026-11-19).
-        takes_images: true,
-        default_effort: Some(DEFAULT_EFFORT),
+    .map(|(id, label)| {
+        ModelOption::new(id, label)
+            .with_takes_effort(true)
+            // The CLI takes a base64 image in a `stream-json` user line (tried 2026-11-19).
+            .with_takes_images(true)
+            .with_default_effort(Some(DEFAULT_EFFORT))
     })
     .collect()
 }

@@ -201,12 +201,7 @@ pub fn prices() -> PriceTable {
 pub fn models() -> Vec<ModelOption> {
     MODELS
         .iter()
-        .map(|(id, label)| ModelOption {
-            id: (*id).to_owned(),
-            label: (*label).to_owned(),
-            takes_effort: false,
-            takes_images: false,
-        })
+        .map(|(id, label)| ModelOption::new(*id, *label))
         .collect()
 }
 
@@ -227,12 +222,7 @@ pub fn conversation_models(listed: &[RemoteModel]) -> Vec<ModelOption> {
             .iter()
             .find(|(id, _)| *id == model.id)
             .map_or_else(|| model.id.clone(), |(_, label)| (*label).to_owned());
-        out.push(ModelOption {
-            id: model.id.clone(),
-            label,
-            takes_effort: false,
-            takes_images: false,
-        });
+        out.push(ModelOption::new(model.id.clone(), label));
     }
     out
 }

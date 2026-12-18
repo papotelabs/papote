@@ -17,6 +17,21 @@
 - When the person asks to change how agents or Papote behave, change what ships to every Papote user (the built-in rules and agent files under `crates/papote-core/src/`, a tool's description or answer, the code), not this workspace alone, unless they name this workspace. Papote's agents read `.papote/instructions.md` and those built-in files, never `CLAUDE.md`.
 
 
+## Branches and pull requests
+These rules come from what made the first 45 pull requests fail their checks (median 3 pushes each, 89 CI runs cancelled by a later push, ~21 PRs hit by flaky tests).
+- Before every push, and before opening a pull request, run `pnpm prepush` in the checkout you push from (`node scripts/prepush.mjs`; `--coverage` when TypeScript or JavaScript sources changed). Push only when it ends with no fail. It mirrors CI for the files the branch touched: merge check with main, 500-line guard, fmt, clippy, the touched crates' and plugins' tests, the shell's typecheck, lint and tests, the bindings check, and the scanners' patterns.
+- Push once per round: gather the fixes for CI, Sonar and the review into one commit and one push. Each push cancels the running CI, restarts every workflow and starts a new CodeRabbit review.
+- Merge origin/main into the branch before the push that should go green, never mid-round; then build and test what the merge touched.
+- Keep a pull request to one purpose, under about 1,500 changed lines when it can be split: the PRs of 14,000–20,000 lines took 14–18 pushes and 50–70 review threads each.
+- Tests come in the same commit as the code: at least 80% of the changed TypeScript and JavaScript lines covered (SonarQube Cloud's gate); a new script under `plugins/*/scripts/` either has tests or is a manual `*-smoke.mjs`.
+- A test waits on the real condition (an event, a state, a message, `vi.waitFor`, fake timers), never on a fixed sleep or a wall-clock ratio; tests that share process-wide state (an env var, the error mode, a browser) take turns.
+- Code behind `cfg(windows)`, `cfg(unix)` or `cfg(not(...))`: its imports and helpers sit behind the same cfg, or CI's other OS fails clippy on dead code and unused imports.
+- Outside papote-core, build its shared types with their constructors (`ModelOption::new(...).with_...`), never as struct literals, so a field added on main breaks no open branch.
+- Files near 500 lines (tests included): split them before adding, not after the guard fails.
+- What the scanners flag, never written: `spawn` or `execFile` with `shell:` (start a `.cmd` through `cmd.exe /d /s /c`, as `tools/release-common/launch.mjs` does); bidirectional characters as literals (write `\u{202E}`); token-shaped literals in fixtures (JWTs, `sk-…`, `ghp_…`, `ya29.…`: join them from parts at runtime); a secret or key variable formatted into an assert, panic, log or error message (CodeQL `cleartext-logging`): assert on a boolean or a length.
+- Before opening, check the change for what CodeRabbit raised most: state from the previous folder, workspace or conversation not reset when it changes; a failed read treated as "missing", or no retry; a check then an act with no binding to what the person confirmed (races, atomicity); a limit the shell and the server count differently; a tool reachable without the permission check; a deadline that does not cover the whole call.
+
+
 ## Your tools
 - Before you tell the person you can't do something, check your tool list (files.delete, files.write and so on): a wrong "I can't" hands them work you could have done. Remove the throwaway files you made before ending your turn.
 - To serve a preview or a dev server, save a Runner script (`runner.save_script`), start it with `runner.start`, and tell the person which script to Allow in the Runner tab.

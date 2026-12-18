@@ -8,12 +8,13 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launch } from "../tools/release-common/launch.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "coverage");
 const tsDirs = [
-  "shell", "packages/plugin", "plugins/browser", "plugins/claude", "plugins/ollama", "plugins/dashboard", "plugins/demo",
-  "plugins/diagrams", "plugins/files", "plugins/git", "plugins/mockups", "plugins/screenshot",
+  "shell", "packages/plugin", "plugins/anthropic", "plugins/browser", "plugins/claude", "plugins/ollama", "plugins/dashboard", "plugins/demo",
+  "plugins/diagrams", "plugins/files", "plugins/gemini", "plugins/git", "plugins/mockups", "plugins/screenshot",
   "plugins/security", "plugins/wiki", "plugins/docker", "plugins/monitor", "plugins/runner", "plugins/terminal",
   "plugins/mistral",
   "plugins/mammouth",
@@ -23,7 +24,8 @@ const want = (name) => wanted.length === 0 || wanted.includes(name);
 const posix = (p) => p.split("\\").join("/");
 
 function run(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { cwd: root, stdio: "inherit", shell: process.platform === "win32", ...opts });
+  const l = launch(cmd, args, cmd === "pnpm");
+  const r = spawnSync(l.file, l.args, { cwd: root, stdio: "inherit", windowsVerbatimArguments: l.windowsVerbatimArguments, ...opts });
   return r.status ?? 1;
 }
 
@@ -110,7 +112,7 @@ function hasTests(dir) {
 
 if (want("clippy")) {
   const r = spawnSync("cargo", ["clippy", "--workspace", "--all-targets", "--message-format=json"], {
-    cwd: root, encoding: "utf8", maxBuffer: 1 << 30, shell: process.platform === "win32",
+    cwd: root, encoding: "utf8", maxBuffer: 1 << 30,
   });
   writeFileSync(join(out, "clippy.json"), r.stdout ?? "");
   if (r.status !== 0) console.error("cargo clippy reported errors; the report is still written");

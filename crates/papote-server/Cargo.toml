@@ -42,6 +42,7 @@ papote-provider-claude-code.workspace = true
 papote-provider-openai-compat.workspace = true
 papote-provider-mistral.workspace = true
 papote-provider-mammouth.workspace = true
+papote-provider-gemini-cli.workspace = true
 papote-plugin-host.workspace = true
 papote-proxy.workspace = true
 papote-process.workspace = true

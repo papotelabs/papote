@@ -7,13 +7,7 @@ use crate::choice::{AgentOption, ModelOption, ProviderKind};
 /// `claude` (Sonnet 5.5, Fable 5.2) and `other` (other-big), the agents `assistant` and
 /// `rust.writer`.
 pub(crate) fn options() -> ChoiceOptions {
-    let model = |id: &str, label: &str| ModelOption {
-        id: id.into(),
-        label: label.into(),
-        takes_effort: true,
-        takes_images: false,
-        default_effort: None,
-    };
+    let model = |id: &str, label: &str| ModelOption::new(id, label).with_takes_effort(true);
     let provider = |id: &str, label: &str, models: Vec<ModelOption>| ProviderOption {
         id: id.into(),
         label: label.into(),

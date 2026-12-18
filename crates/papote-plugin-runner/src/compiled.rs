@@ -235,6 +235,10 @@ pub fn link(engine: &Engine, component: &Component) -> anyhow::Result<PluginPre<
     bindings::papote::plugin::slots::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     bindings::papote::plugin::claude::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     bindings::papote::plugin::provider::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
+    bindings::papote::plugin::anthropic::add_to_linker::<State, HasSelf<State>>(
+        &mut linker,
+        |s| s,
+    )?;
     bindings::papote::plugin::browser::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     bindings::papote::plugin::terminal::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     bindings::papote::plugin::run::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;

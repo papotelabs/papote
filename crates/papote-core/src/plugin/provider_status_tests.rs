@@ -6,12 +6,7 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 fn model(id: &str, label: &str) -> ModelOption {
-    ModelOption {
-        id: id.into(),
-        label: label.into(),
-        takes_effort: false,
-        takes_images: false,
-    }
+    ModelOption::new(id, label)
 }
 
 fn row(state: ProviderState, problem: Option<ProviderProblem>) -> ProviderStatus {

@@ -39,44 +39,99 @@ export function pluginList(snapshot: PluginsSnapshot | undefined): PluginView[] 
 }
 
 /**
- * The plugins that go with one of Papote's conversation providers, and the plugin their tabs
- * follow: the snapshot says nothing of providers (no manifest field names one), so the list is
- * kept here. Add a provider plugin's id when one ships.
+ * The plugins that show a provider Papote runs conversations on (Claude Code, Gemini CLI, Mistral, Mammouth): their
+ * tabs sit together. Known by id, for no manifest field says a plugin is one.
  */
-const PROVIDER_LEAD = "claude";
-const PROVIDER_PLUGINS: ReadonlySet<string> = new Set(["mammouth", "mistral"]);
+export const PROVIDER_PLUGINS: ReadonlySet<string> = new Set(["claude", "gemini", "mammouth", "mistral"]);
 
 /**
- * The default order of the header tabs' plugins: by id, except that the provider plugins come
- * together right after Claude's (where it would be when it is not added), among them by id.
+ * Plugins in tab order: by id, but the provider plugins all at the first one's place, by id
+ * among them; the others keep their order.
  */
-export function compareTabPlugins(a: string, b: string): number {
-  const lead = (id: string) => (PROVIDER_PLUGINS.has(id) ? PROVIDER_LEAD : id);
-  const rank = (id: string) => (PROVIDER_PLUGINS.has(id) ? 1 : 0);
-  return compareIds(lead(a), lead(b)) || rank(a) - rank(b) || compareIds(a, b);
+export function tabPluginOrder(plugins: readonly PluginView[]): PluginView[] {
+  const providers = plugins.filter((p) => PROVIDER_PLUGINS.has(p.id));
+  const at = plugins.findIndex((p) => PROVIDER_PLUGINS.has(p.id));
+  if (at < 0) return [...plugins];
+  // Every plugin before `at` is not a provider plugin, so `others` starts with them.
+  const others = plugins.filter((p) => !PROVIDER_PLUGINS.has(p.id));
+  return [...others.slice(0, at), ...providers, ...others.slice(at)];
 }
 
 /**
- * The header tabs plugins lend, in plugin order (`compareTabPlugins`) then manifest order: the
- * default order, which the person's saved one (state/tabOrder.ts) rearranges. A tab is addressed
- * by its bare id (`/w/dev/dice`); when two plugins lend the same id, the first keeps it and the
- * other is left out (see the report: an open question). A tab whose `when` does not hold for
- * `facts` is left out too, keeping its id from a later plugin; `null` lists every tab, `when` aside.
+ * The header tabs plugins lend, in plugin (`tabPluginOrder`) then manifest order, each tab with
+ * an `after` moved behind the plugin it names (see `followed`). A tab is addressed by its bare
+ * id (`/w/dev/dice`); when two plugins lend the same id, the first keeps it and the other is
+ * left out (see the report: an open question). A tab whose `when` does not hold for `facts` is
+ * left out too, once placed, keeping its id from a later plugin; `null` lists every tab, `when`
+ * aside.
  */
 export function pluginTabs(snapshot: PluginsSnapshot | undefined, facts: ShellFacts | null = NO_FACTS): PluginTab[] {
   const taken = new Set<string>();
   const tabs: PluginTab[] = [];
-  const plugins = snapshot ? pluginViews(snapshot).sort((a, b) => compareTabPlugins(a.id, b.id)) : [];
-  for (const plugin of plugins) {
+  for (const plugin of tabPluginOrder(pluginList(snapshot))) {
     for (const tab of plugin.tabs) {
       const segment = tab.id.toLowerCase();
       if (RESERVED.has(segment) || taken.has(segment)) continue;
       taken.add(segment);
-      if (facts !== null && !whenHolds(tab.when, plugin, facts)) continue;
       tabs.push({ plugin, tab, segment });
     }
   }
-  return tabs;
+  const placed = followed(tabs);
+  return facts === null ? placed : placed.filter((t) => whenHolds(t.tab.when, t.plugin, facts));
+}
+
+/**
+ * `tabs` (in id order) with each tab whose `after` names another plugin with tabs here moved
+ * just behind that plugin's last tab, after those already moved there, in id order. A tab whose
+ * `after` names its own plugin or one without tabs, or whose references lead back to it (a
+ * cycle), keeps its place.
+ */
+function followed(tabs: readonly PluginTab[]): PluginTab[] {
+  const byPlugin = new Map<string, PluginTab[]>();
+  for (const t of tabs) byPlugin.set(t.plugin.id, [...(byPlugin.get(t.plugin.id) ?? []), t]);
+  const target = (t: PluginTab): string | null => {
+    const after = t.tab.after;
+    return after !== undefined && after !== t.plugin.id && byPlugin.has(after) ? after : null;
+  };
+  /** The tabs whose place `t`'s depends on: its target's own tabs that move too. */
+  const deps = (t: PluginTab): PluginTab[] => {
+    const after = target(t);
+    return after === null ? [] : (byPlugin.get(after) ?? []).filter((u) => target(u) !== null);
+  };
+  const inCycle = (start: PluginTab): boolean => {
+    const seen = new Set<PluginTab>();
+    const stack = deps(start);
+    for (let u = stack.pop(); u !== undefined; u = stack.pop()) {
+      if (u === start) return true;
+      if (seen.has(u)) continue;
+      seen.add(u);
+      stack.push(...deps(u));
+    }
+    return false;
+  };
+  const moving = new Set(tabs.filter((t) => target(t) !== null && !inCycle(t)));
+  const list = tabs.filter((t) => !moving.has(t));
+  const behind = new Map<string, PluginTab>();
+  const done = new Set<PluginTab>();
+  const place = (t: PluginTab, after: string): void => {
+    if (done.has(t)) return;
+    done.add(t);
+    // What `t` follows is placed first; none of it is in a cycle, so this ends.
+    for (const u of byPlugin.get(after) ?? []) {
+      const next = target(u);
+      if (next !== null && moving.has(u)) place(u, next);
+    }
+    const lastOwn = list.reduce((last, u, i) => (u.plugin.id === after ? i : last), -1);
+    const previous = behind.get(after);
+    const at = Math.max(lastOwn, previous === undefined ? -1 : list.indexOf(previous));
+    list.splice(at + 1, 0, t);
+    behind.set(after, t);
+  };
+  for (const t of tabs) {
+    const after = target(t);
+    if (after !== null && moving.has(t)) place(t, after);
+  }
+  return list;
 }
 
 /** The tab the address names; `/w/<ws>` alone is the first tab. */

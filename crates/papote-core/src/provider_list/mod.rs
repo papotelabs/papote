@@ -91,13 +91,83 @@ impl ClaudeCheck {
     }
 }
 
+/// Where Detect found the Anthropic API key, in the order the provider uses it: the secret
+/// `secret:anthropic/apiKey` first, then `ANTHROPIC_API_KEY`. Never the key itself, and the
+/// stored one is not decrypted to say so (only the store's names are read). Serialized
+/// lowercase (`"stored"`, `"env"`, `"locked"`, `"missing"`): a plugin reads it in
+/// `anthropic.status` ([`crate::plugin::anthropic_status`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ApiKeyFound {
+    /// Neither the secret nor the variable holds one.
+    #[default]
+    Missing,
+    /// Saved in Papote's secret store.
+    Stored,
+    /// `ANTHROPIC_API_KEY` is set and not blank (and no secret is saved, or the store is
+    /// locked: the variable is what a turn uses then).
+    Env,
+    /// The secret store is locked and the variable is not set: unknown until it is unlocked.
+    Locked,
+}
+
+impl ApiKeyFound {
+    /// A turn has a key to send (not checked with the provider).
+    pub fn is_set(self) -> bool {
+        matches!(self, Self::Stored | Self::Env)
+    }
+}
+
+/// What the check of `gemini` found: where it is and how it is signed in. Nothing is run:
+/// the CLI has no command that says whether it is signed in, so the sign-in is read from
+/// the environment and from the presence of its cached Google sign-in (never its content).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GeminiCheck {
+    /// The `gemini` found; `None` when none was.
+    pub path: Option<PathBuf>,
+    /// How it is signed in (`GEMINI_API_KEY`, `Vertex AI`, `Google account`); `None` when
+    /// nothing says it is.
+    pub sign_in: Option<String>,
+}
+
+impl GeminiCheck {
+    /// Papote can run a turn on it now.
+    pub fn usable(&self) -> bool {
+        self.path.is_some() && self.sign_in.is_some()
+    }
+
+    /// Why it is not usable, for the shell; `None` when it is.
+    pub fn problem_kind(&self) -> Option<ProviderProblem> {
+        match (&self.path, &self.sign_in) {
+            (None, _) => Some(ProviderProblem::NotFound),
+            (Some(_), None) => Some(ProviderProblem::NotSignedIn),
+            (Some(_), Some(_)) => None,
+        }
+    }
+
+    /// The one line the log and the page say: `gemini at <path>, signed in (Google
+    /// account)`, `gemini at <path>: not signed in`, or `not found`.
+    pub fn line(&self) -> String {
+        match (&self.path, &self.sign_in) {
+            (None, _) => "not found".to_owned(),
+            (Some(path), Some(method)) => {
+                format!("gemini at {}, signed in ({method})", path.display())
+            }
+            (Some(path), None) => format!("gemini at {}: not signed in", path.display()),
+        }
+    }
+}
+
 /// What one Detect found. Never a key: only whether each variable is set and not blank.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Detection {
     /// The check of `claude`.
     pub claude: ClaudeCheck,
-    /// `ANTHROPIC_API_KEY` is set and not blank (not checked with the provider).
-    pub anthropic_key: bool,
+    /// The check of `gemini`.
+    pub gemini: GeminiCheck,
+    /// Where the Anthropic API key is (not checked with the provider).
+    pub anthropic_key: ApiKeyFound,
     /// `OPENAI_API_KEY` is set and not blank; no adapter yet.
     pub openai_key: bool,
     /// The model names Ollama reported at `127.0.0.1:11434`; `None` when nothing answered.
@@ -116,7 +186,7 @@ impl Detection {
         match provider {
             Picked::Mistral => Some(&self.mistral),
             Picked::Mammouth => Some(&self.mammouth),
-            Picked::Anthropic | Picked::ClaudeCode | Picked::Demo => None,
+            Picked::Anthropic | Picked::ClaudeCode | Picked::GeminiCli | Picked::Demo => None,
         }
     }
 }

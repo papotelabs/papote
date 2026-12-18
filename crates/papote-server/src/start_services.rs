@@ -5,6 +5,7 @@
 use anyhow::Context;
 use papote_core::ids::ConversationId;
 use papote_core::process_owners::ProcessOwners;
+use papote_core::secret_store::SecretStore;
 use papote_core::store::Store;
 use papote_plugin_host::{Sandbox, SourcesStore, runner_beside};
 use papote_server::boot_out::BootOut;
@@ -21,14 +22,15 @@ use std::sync::Arc;
 
 /// The first detection and the provider set made of it, said on the boot screen and the log:
 /// `--provider` or `PAPOTE_PROVIDER` forces the default, else the saved default if available,
-/// else `ANTHROPIC_API_KEY`, a usable `claude`, a Mistral key, a Mammouth key, the demo.
-/// `secrets` holds the Mistral and Mammouth plugins' keys, read when their variable is not set.
+/// else an Anthropic key (saved in `secrets`, or `ANTHROPIC_API_KEY`), a usable `claude`, a signed-in
+/// `gemini`, a Mistral key, a Mammouth key, the demo. `secrets` holds the plugins' keys (Anthropic,
+/// Mistral, Mammouth), read when their variable is not set.
 pub(crate) async fn providers(
     args: &config::Args,
     store: Arc<SqliteStore>,
     boot: &BootOut,
     owners: Arc<ProcessOwners>,
-    secrets: Arc<dyn papote_core::secret_store::SecretStore>,
+    secrets: Arc<dyn SecretStore>,
 ) -> anyhow::Result<ProviderAdmin> {
     let force = provider_admin::force_of(
         args.provider,
@@ -42,7 +44,10 @@ pub(crate) async fn providers(
             force,
             debug_demo: cfg!(debug_assertions),
         },
-        Arc::new(EnvDetector::new(args.claude_path.clone(), secrets.clone())),
+        Arc::new(EnvDetector::new(
+            args.claude_path.clone(),
+            Some(secrets.clone()),
+        )),
         Arc::new(
             RealFactory::new(
                 args.model.clone(),
@@ -101,8 +106,8 @@ pub(crate) async fn plugin_sources(
 pub(crate) async fn secret_store(
     data_dir: &Path,
     boot: &BootOut,
-) -> anyhow::Result<Arc<dyn papote_core::secret_store::SecretStore>> {
-    use papote_core::secret_store::{KeyMode, SecretStore};
+) -> anyhow::Result<Arc<dyn SecretStore>> {
+    use papote_core::secret_store::KeyMode;
     use papote_secret_store::{FILE_NAME, FileSecretStore, envelope::KdfParams, vault::OsVault};
     let path = std::path::absolute(data_dir.join(FILE_NAME))
         .with_context(|| format!("resolving {}", data_dir.display()))?;

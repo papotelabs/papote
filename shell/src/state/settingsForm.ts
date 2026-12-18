@@ -7,9 +7,14 @@ import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import type { WholeSettingKey } from "./fieldLimits";
 import { settingsFormWords as sf } from "./settingsFormStrings";
 
-/** The defaults the wiki sets, shown in the hints. */
-export const DEFAULT_MAX_STEPS = 100;
-export const DEFAULT_MAX_COST = 5;
+/** The defaults of a new workspace: 0, no cap. */
+export const DEFAULT_MAX_STEPS = 0;
+export const DEFAULT_MAX_COST = 0;
+
+/** Whether a per-turn limit (steps or dollars) caps anything: 0 means no cap. */
+export function capIsSet(value: number): boolean {
+  return value > 0;
+}
 
 /** The backend holds steps in a `u32`. */
 export const MAX_STEPS_LIMIT = 4_294_967_295;
@@ -50,22 +55,23 @@ function unitOf(one: "step" | "day" | "entry" | "minute", many: "steps" | "days"
   return { one: sf.t(`unit.${one}`), many: sf.t(`unit.${many}`) };
 }
 
-/** Max steps per turn: a whole number from 1 to the backend's limit. */
+/** Max steps per turn: a whole number from 0 (no cap) to the backend's limit. */
 export function parseSteps(text: string): Parsed {
-  return parseWholeInRange(text, { min: 1, max: MAX_STEPS_LIMIT }, unitOf("step", "steps"), true);
+  return parseWholeInRange(text, { min: 0, max: MAX_STEPS_LIMIT }, unitOf("step", "steps"), true);
 }
 
-/** Max cost per turn, in US dollars: above 0, as the backend counts it (whole millionths). */
+/** Max cost per turn, in US dollars: 0 (no cap), or an amount as the backend counts it (whole millionths). */
 export function parseCost(text: string): Parsed {
   const t = text.trim().replace(/^\$\s*/, "");
   const fail = (error: string): Parsed => ({ ok: false, error });
   if (t === "") return fail(sf.t("cost.empty"));
-  if (/^-\s*[\d.]/.test(t)) return fail(sf.t("cost.aboveZero"));
+  if (/^-\s*[\d.]/.test(t)) return fail(sf.t("cost.notNegative"));
   if (!DECIMAL.test(t)) return fail(sf.t("cost.notDecimal"));
   const value = Number(t);
   if (!Number.isFinite(value)) return fail(sf.t("cost.tooLarge"));
-  // The backend rounds to millionths of a dollar and refuses a cap that rounds to nothing.
-  if (Math.round(value * 1_000_000) < 1) return fail(sf.t("cost.aboveZero"));
+  if (value === 0) return { ok: true, value: 0 };
+  // The backend rounds to millionths of a dollar: a cap that rounds to nothing would be no cap.
+  if (Math.round(value * 1_000_000) < 1) return fail(sf.t("cost.tooSmall"));
   return { ok: true, value };
 }
 
