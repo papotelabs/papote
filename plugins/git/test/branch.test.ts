@@ -4,49 +4,15 @@
 // (branchPicks), kept in the view's store, and the filter's flat list across every group.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asBranches, asFetched, asPulled, asSwitched, type BranchesOk, type LocalBranch } from "../shared/branches.ts";
-import type { Pushed } from "../shared/types.ts";
+import { asBranches, asFetched, asSwitched, type LocalBranch } from "../shared/branches.ts";
 import { chipFace, fetchNote, localOption, localValue, matches, operationTitle, parseValue, refusalBox } from "../views/branchModel.ts";
-import { CHANGES_ROUTE, pulledWords, pushedWords } from "../views/branchView.ts";
+import { CHANGES_ROUTE } from "../views/branchPanels.ts";
 import { HISTORY_MAX, RECENT_SHOWN, recentValues, starred, used, valueList } from "../views/branchPicks.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
-import { words } from "../views/strings.ts";
-import { FakeShell, preload, type Handler, type Node } from "./fakeShell.ts";
+import { preload, type FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { NOW, actOn, list, local, startSwitcher, w } from "./branchFixtures.ts";
 
 await preload(() => import("../views/branch.ts"));
-
-const w = words("en");
-const NOW = Date.parse("2026-11-27T12:00:00Z");
-
-function local(name: string, more: Partial<LocalBranch> = {}): LocalBranch {
-  return { name, current: false, head: "4e1c2a9", date: "2026-11-27T10:00:00Z", upstream: `origin/${name}`, upstreamGone: false, ahead: 0, behind: 0, worktree: null, ...more };
-}
-
-function list(more: Partial<BranchesOk> = {}): BranchesOk {
-  return {
-    state: "ok",
-    branch: "main",
-    detached: false,
-    unborn: false,
-    head: "4e1c2a9",
-    upstream: "origin/main",
-    ahead: 3,
-    behind: 1,
-    dirty: true,
-    operation: null,
-    local: [
-      local("main", { current: true, ahead: 3, behind: 1 }),
-      local("release/0.4", { behind: 2 }),
-      local("spike/wasm-component-model-async-exports", { upstream: null, ahead: null, behind: null }),
-      local("fix/runner-restart", { ahead: 3, upstream: null, worktree: { path: ".papote/work/fix-runner-restart-race", inWorkspace: true, papote: true, slug: "fix-runner-restart-race" } }),
-    ],
-    localTotal: 4,
-    remote: [{ ref: "origin/fix/ci-cache", remote: "origin", name: "fix/ci-cache", date: "2026-11-27T07:00:00Z" }],
-    remoteTotal: 1,
-    remotes: [{ name: "origin", url: "https://github.com/x/y", lastFetch: "2026-11-27T11:48:00Z" }],
-    ...more,
-  };
-}
 
 describe("the answers' checks", () => {
   it("reads a list, and refuses a broken one", () => {
@@ -122,22 +88,10 @@ describe("the chip and the rows", () => {
 let shell: FakeShell;
 
 async function start(handlers: Record<string, Handler>, size = "regular", kept: ReadonlyMap<string, unknown> = new Map()): Promise<void> {
-  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
-  shell = new FakeShell(handlers);
-  for (const [k, v] of kept) shell.state.set(k, v);
-  shell.install();
-  vi.resetModules();
-  await import("../views/branch.ts");
-  shell.post({ t: "init", api: 1, slot: "shell.status", context: { id: "branch" }, theme: { mode: "light", tokens: {} }, locale: "en", size });
-  await shell.settle();
-  expect(shell.refused).toEqual([]);
+  shell = await startSwitcher(handlers, size, kept);
 }
 
-async function act(n: Node, name: string, payload: unknown = null): Promise<void> {
-  shell.event(n, name, payload);
-  await shell.settle();
-  expect(shell.refused).toEqual([]);
-}
+const act = (n: Node, name: string, payload: unknown = null): Promise<void> => actOn(shell, n, name, payload);
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -297,201 +251,6 @@ describe("the branch switcher", () => {
   });
 });
 
-describe("the chip's right-click menu", () => {
-  const entries = (): string[] => shell.all("ui-menu-item").map((n) => `${String(n.props.label)}${n.props.disabled === true ? " (off)" : ""}`);
-  const item = (label: string): Node => shell.one("ui-menu-item", { label });
-  // The chip's holder is the first row of the tree; the dropdown draws rows of its own.
-  const rightClick = (): Promise<void> => act(shell.all("ui-row")[0] as Node, "contextmenu", { x: 10, y: 20, via: "mouse" });
-
-  it("offers Fetch, Pull with its three ways, Push, New branch and Refresh", async () => {
-    await start({ branches: () => list() });
-    await rightClick();
-    expect(shell.one("ui-menu").props).toMatchObject({ open: true, at: { x: 10, y: 20 } });
-    expect(entries()).toEqual(["Fetch", "Pull ↓1", "Fast-forward only", "Merge", "Rebase", "Push ↑3", "New branch…", "Refresh"]);
-  });
-
-  it("pulls the way chosen, closes, and opens the dropdown on a refusal", async () => {
-    let refuse = false;
-    await start({
-      branches: () => list(),
-      pull: () => (refuse ? { ok: false, reason: "diverged", message: "main and origin/main both have commits of their own" } : { ok: true, branch: "main", upstream: "origin/main", pulled: 1, made: "merge", list: list({ behind: 0 }) }),
-    });
-    await rightClick();
-    await act(item("Merge"), "select");
-    expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "merge" } });
-    expect(shell.all("ui-menu")).toHaveLength(0);
-    expect(shell.one("ui-popover").props.open).toBe(false);
-    refuse = true;
-    await rightClick();
-    await act(item("Rebase"), "select");
-    expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "rebase" } });
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(shell.one("ui-callout").props.title).toBe("Can't pull into main");
-    expect(shell.text()).toContain("both have commits of their own");
-  });
-
-  it("publishes a branch with no upstream, and greys Pull", async () => {
-    await start({ branches: () => list({ upstream: null, ahead: null, behind: null }), push: () => ({ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: true, upstream: "origin/main", upstreamSet: true }) });
-    await rightClick();
-    expect(entries()).toEqual(["Fetch", "Pull (off)", "Publish branch", "New branch…", "Refresh"]);
-    await act(item("Publish branch"), "select");
-    expect(shell.calls.at(-1)).toEqual({ handler: "push", args: { setUpstream: true } });
-    expect(toasts()).toEqual(["Published main to origin"]);
-  });
-
-  const toasts = (): string[] => shell.messages.filter((m) => (m as { t?: string }).t === "toast").map((m) => (m as unknown as { text: string }).text);
-  const pushed = (more: Record<string, unknown> = {}) => ({ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: false, upstream: "origin/main", upstreamSet: false, list: list({ ahead: 0 }), ...more });
-
-  it("says in a toast what a pull and a push came to", async () => {
-    let pulled = 2;
-    let upToDate = false;
-    await start({
-      branches: () => list(),
-      pull: () => ({ ok: true, branch: "main", upstream: "origin/main", pulled, made: pulled === 0 ? null : "rebase", list: list({ behind: 0 }) }),
-      push: () => pushed({ upToDate }),
-    });
-    await rightClick();
-    await act(item("Rebase"), "select");
-    expect(toasts()).toEqual(["Pulled 2 commits from origin/main (rebased)"]);
-    pulled = 0;
-    await rightClick();
-    await act(item("Merge"), "select");
-    pulled = 1;
-    await rightClick();
-    await act(item("Fast-forward only"), "select");
-    expect(toasts().slice(1)).toEqual(["main is up to date with origin/main", "Pulled 1 commit from origin/main (rebased)"]);
-    await rightClick();
-    await act(item("Push ↑3"), "select");
-    expect(shell.calls.at(-1)).toEqual({ handler: "push", args: {} });
-    upToDate = true;
-    await rightClick();
-    await act(item("Push"), "select");
-    expect(toasts().slice(3)).toEqual(["Pushed main to origin", "main is already on origin"]);
-  });
-
-  it("fetches from the menu with a toast, and opens the dropdown on a refusal", async () => {
-    let refuse = false;
-    await start({
-      branches: () => list(),
-      fetch: () => (refuse
-        ? { ok: false, reason: "host-not-granted", message: "403", remote: "origin" }
-        : { ok: true, remote: "origin", new: [], updated: [], gone: [], behind: [], list: list() }),
-    });
-    await rightClick();
-    await act(item("Fetch"), "select");
-    expect(toasts()).toHaveLength(1);
-    expect(shell.one("ui-popover").props.open).toBe(false);
-    refuse = true;
-    await rightClick();
-    await act(item("Fetch"), "select");
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(shell.one("ui-callout", { tone: "danger" }).props.title).toBe("Can't fetch origin");
-  });
-
-  it("opens the dropdown on a push refused, with the backend's sentence", async () => {
-    await start({ branches: () => list(), push: () => ({ ok: false, reason: "no-remote", message: "no remote to push to" }) });
-    await rightClick();
-    await act(item("Push ↑3"), "select");
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(shell.one("ui-callout").props.title).toBe("Can't push main");
-    expect(shell.text()).toContain("no remote to push to");
-    expect(toasts()).toEqual([]);
-  });
-
-  it("opens the dropdown on a pull stopped by conflicts, saying where to resolve them", async () => {
-    await start({ branches: () => list(), pull: () => ({ ok: false, reason: "conflicts", message: "CONFLICT" }) });
-    await rightClick();
-    await act(item("Merge"), "select");
-    expect(shell.text()).toContain("The pull stopped on conflicts");
-  });
-
-  it("opens the dropdown on a pull or push whose answer is not one", async () => {
-    await start({ branches: () => list(), pull: () => ({ ok: "maybe" }), push: () => "nope" });
-    await rightClick();
-    await act(item("Merge"), "select");
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(toasts()).toEqual([]);
-  });
-
-  it("opens New branch… in the dropdown on its name field, and Refresh reads the list again", async () => {
-    await start({ branches: () => list() });
-    await rightClick();
-    await act(item("New branch…"), "select");
-    expect(shell.all("ui-menu")).toHaveLength(0);
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(shell.text()).toContain("New branch, from main at 4e1c2a9");
-    const reads = (): number => shell.calls.filter((c) => c.handler === "branches").length;
-    const before = reads();
-    await rightClick();
-    await act(item("Refresh"), "select");
-    expect(reads()).toBe(before + 1);
-  });
-
-  it("takes the menu away when it closes, and shows one at a time, closing the dropdown", async () => {
-    await start({ branches: () => list() });
-    await rightClick();
-    await act(shell.one("ui-menu"), "close");
-    expect(shell.all("ui-menu")).toHaveLength(0);
-    await openIt();
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    await rightClick();
-    expect(shell.one("ui-popover").props.open).toBe(false);
-    await rightClick();
-    expect(shell.all("ui-menu")).toHaveLength(1);
-  });
-
-  it("greys what cannot run: during a rebase and with no remote, New branch too", async () => {
-    await start({ branches: () => list({ operation: { kind: "rebase", step: 2, total: 5, branch: null, onto: null } }) });
-    await rightClick();
-    expect(entries()).toEqual(["Fetch", "Pull (off)", "Push ↑3 (off)", "New branch… (off)", "Refresh"]);
-    await act(item("Pull"), "select");
-    expect(shell.calls.some((c) => c.handler === "pull")).toBe(false);
-  });
-
-  it("greys Fetch with no remote, and Push on a branch with no upstream and no remote to publish to", async () => {
-    await start({ branches: () => list({ upstream: null, ahead: null, behind: null, remotes: [] }) });
-    await rightClick();
-    expect(entries()).toEqual(["Fetch (off)", "Pull (off)", "Publish branch (off)", "New branch…", "Refresh"]);
-  });
-
-  it("names Pull and Push plainly when the branch is level with its upstream", async () => {
-    await start({ branches: () => list({ ahead: 0, behind: 0 }) });
-    await rightClick();
-    expect(entries().filter((e) => /^(Pull|Push)/.test(e))).toEqual(["Pull", "Push"]);
-  });
-});
-
-describe("what a pull and a push answer", () => {
-  it("reads a pull's answer, its refusal, and a how it does not know as none", () => {
-    expect(asPulled({ ok: true, branch: "main", upstream: "origin/main", pulled: 2, made: "merge", list: list() })).toMatchObject({ made: "merge", pulled: 2 });
-    expect(asPulled({ ok: true, branch: "main", upstream: "origin/main", pulled: 0, made: "squash", list: null })).toEqual({ ok: true, branch: "main", upstream: "origin/main", pulled: 0, made: null, list: null });
-    expect(asPulled({ ok: false, reason: "diverged", message: "m" })).toMatchObject({ ok: false, reason: "diverged" });
-    expect(asPulled({ ok: true, branch: "main", upstream: "origin/main" })).toBeNull();
-    expect(asPulled({ ok: "yes" })).toBeNull();
-    expect(asPulled(null)).toBeNull();
-  });
-
-  it("words a pull and a push that worked", () => {
-    const pulled = (n: number, made: "fast-forward" | "merge" | "rebase" | null) => pulledWords(w, { ok: true, branch: "main", upstream: "origin/main", pulled: n, made, list: null });
-    expect(pulled(0, null)).toBe("main is up to date with origin/main");
-    expect(pulled(1, "fast-forward")).toBe("Pulled 1 commit from origin/main (fast-forward)");
-    expect(pulled(3, "merge")).toBe("Pulled 3 commits from origin/main (merged)");
-    expect(pulled(2, null)).toBe("Pulled 2 commits from origin/main (fast-forward)");
-    const push = (more: Partial<Pushed>) => pushedWords(w, { ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: false, upstream: "origin/main", upstreamSet: false, ...more });
-    expect(push({})).toBe("Pushed main to origin");
-    expect(push({ upstreamSet: true })).toBe("Published main to origin");
-    expect(push({ upToDate: true })).toBe("main is already on origin");
-  });
-
-  it("explains a pull's conflicts, and leaves a pull's or a push's no-remote to the backend's sentence", () => {
-    const conflicts = refusalBox(w, { kind: "pull", target: "main" }, { ok: false, reason: "conflicts", message: "CONFLICT" });
-    expect(conflicts.text).toContain("The pull stopped on conflicts");
-    const noRemote = { ok: false, reason: "no-remote", message: "nothing to push to" } as const;
-    expect(refusalBox(w, { kind: "push", target: "main" }, noRemote).text).toBe("nothing to push to");
-    expect(refusalBox(w, { kind: "pull", target: "main" }, noRemote).text).toBe("nothing to push to");
-    expect(refusalBox(w, { kind: "fetch", target: "origin" }, noRemote).text).not.toBe("nothing to push to");
-  });
-});
 const SPIKE = "local:spike/wasm-component-model-async-exports";
 
 function trees(): WorktreesOk {

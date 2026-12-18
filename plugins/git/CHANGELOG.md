@@ -6,6 +6,14 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The branch chip no longer says "Branch unknown" while a conversation's worktree is shown in the tabs: its branch read waited behind full worktree listings and timed out. The chip and the Git tab now read their branch first and only the shown worktree's row; the full list is read when the dropdown opens.
+
+### Changed
+
+- When the branch cannot be read, the chip says **Branch not read** with the reason in its tooltip, and the dropdown shows the error and a **Refresh** button.
+
 ## [0.4.3] - 2026-12-18
 
 ### Added
