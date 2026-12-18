@@ -6,6 +6,7 @@
 
 import type { KeyBinding } from "@bindings/KeyBinding";
 import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { pressBinding } from "../../keys/chord";
 import { bindChange, type KeyCommandDef } from "../../keys/keymap";
 import { keepChange, recordKey, type Recorded, type ShortcutRow as Row } from "../../keys/shortcutRows";
@@ -212,7 +213,7 @@ export function ShortcutRow(props: {
             </div>
           )}
         </Show>
-        <Show when={error()}>{(m) => <p class="form-error" role="alert">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <><p class="form-error" role="alert">{m()}</p><InvestigateError surface="settings" area="Keyboard shortcuts: shortcut" message={m()} /></>}</Show>
       </td>
       <td class="scope">{props.row.def.scope}</td>
       <td>

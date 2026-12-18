@@ -7,6 +7,7 @@
 
 import type { GeneralSettingsView } from "@bindings/GeneralSettingsView";
 import { Show, createMemo, createSignal, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { autoTitleModelOptions, modelKey, modelOfKey, saveAutoTitle, type AutoTitleModelOption } from "../../state/autoTitle";
 import { choices } from "../../state/choices";
 import { autoTitleModel, generalLoad, generalView, loadGeneral, setAutoTitle, setAutoTitleModel, startGeneral } from "../../state/generalSettings";
@@ -66,6 +67,7 @@ export function AutoTitle() {
         {(message) => (
           <div class={WS_ACTIONS}>
             <p class="text-xs text-bad-text" role="alert">{att("loadFailed", { message: message() })}</p>
+            <InvestigateError surface="settings" area="Automatic titles" message={att("loadFailed", { message: message() })} />
             <Button size="large" data-action="retry-auto-title" onPress={() => void loadGeneral()}>{att("retry")}</Button>
           </div>
         )}
@@ -114,7 +116,7 @@ export function AutoTitle() {
         )}
       </Show>
       <Show when={error()}>
-        {(m) => <p class="text-xs text-bad-text" role="alert" id="at-error" data-save-error="">{m()}</p>}
+        {(m) => <><p class="text-xs text-bad-text" role="alert" id="at-error" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Automatic titles" message={m()} /></>}
       </Show>
     </section>
   );

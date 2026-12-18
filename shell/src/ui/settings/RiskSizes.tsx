@@ -13,6 +13,7 @@
 import type { Size } from "@bindings/Size";
 import type { DeclaredSize, SizeRow } from "../../api/levelWire";
 import { For, Show, createMemo, createSignal, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { kindOf, itemWords, targetOf } from "../../state/levelRules";
 import { SIZED_KINDS, SIZES, createRiskSizesPage, groupKinds, loweredFrom, resetSize, rowState, toolItem, withSize, type ToolOwner } from "../../state/riskSizes";
@@ -64,7 +65,7 @@ export function RiskSizes(props: {
         </div>
         <Button disabled={s.busy || s.view === null} data-action="reset-sizes" onPress={() => { refocus(); void page.resetAll(); }}>{lv("sizes.resetAll")}</Button>
       </div>
-      <Show when={s.error}>{(m) => <div class={NOTICE_BAD} role="alert" data-view-error="risk-sizes">{m()}</div>}</Show>
+      <Show when={s.error}>{(m) => <><div class={NOTICE_BAD} role="alert" data-view-error="risk-sizes">{m()}</div><InvestigateError surface="settings" area="Risk sizes" message={m()} /></>}</Show>
       <Show when={s.view} fallback={<Show when={s.error === null}><output class={LOADING_LINE}>{lv("sizes.loading")}</output></Show>}>
         {(v) => (
           <>

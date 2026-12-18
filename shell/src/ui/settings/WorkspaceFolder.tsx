@@ -5,6 +5,7 @@
 
 import type { Workspace } from "@bindings/Workspace";
 import { Show, createEffect, createSignal, on } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { messageOf, setSettings } from "../../state/client";
 import { fragment } from "../../state/router";
 import { HOST_OS } from "../../state/unusable";
@@ -155,7 +156,7 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
           </Button>
         </Show>
         <Show when={error()}>
-          {(m) => <p class="text-xs text-bad-text" role="alert" id="folder-error" data-save-error="">{m()}</p>}
+          {(m) => <><p class="text-xs text-bad-text" role="alert" id="folder-error" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Workspace: folder" message={m()} /></>}
         </Show>
         <output class="block text-xs text-muted">{done() ?? ""}</output>
       </div>

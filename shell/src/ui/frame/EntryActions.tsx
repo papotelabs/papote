@@ -3,7 +3,8 @@
 // or Open conversation without one, a finished turn → Open conversation, a notice → See Activity,
 // or Unlock… (`secretStoreLocked`) / Detect again (`programMissing`), read from the saved entry.
 // Opening marks the entry read and takes its toast away; `onDone` lets the bell close. In the bell
-// (`opens={false}`) Answer and Open conversation are left out: the row itself opens it.
+// (`opens={false}`) Answer and Open conversation are left out: the row itself opens it. A notice
+// (an error the refusal desk raised) also offers Investigate (state/investigate.ts).
 
 import type { NotificationParams } from "@bindings/NotificationParams";
 import type { MissingProgram } from "@bindings/MissingProgram";
@@ -23,11 +24,47 @@ import { toasts } from "../../state/toasts";
 import { DevRestartNote } from "../cards/DevRestartNote";
 import { followNotify, useNotifyRun } from "../cards/notifyRun";
 import { Button } from "../lib";
+import { InvestigateButton } from "../InvestigateButton";
+import { conversationRef, type ErrorContext } from "../../state/investigate";
 
 /** Presses already recorded this session, so a second press records nothing (the server would ignore it). */
 const recorded = new Set<string>();
 
+/** What Investigate tells of a notice (an error the refusal desk raised): its words, plugin and facts. */
+export function noticeContext(n: NotificationParams, surface: "bell" | "toast"): ErrorContext {
+  const details: Record<string, string> = {};
+  if (n.workspace !== undefined) details["Workspace"] = n.workspace;
+  if (n.refused !== undefined) {
+    details["Refused"] = `${n.refused.resource} ${n.refused.target}${n.refused.access === undefined ? "" : ` (${n.refused.access})`}`;
+  }
+  if (n.programMissing !== undefined) details["Missing program"] = `${n.programMissing.program}: ${n.programMissing.reason}`;
+  if (n.secretStoreLocked === true) details["Secret store"] = "locked";
+  const plugin = n.refused?.plugin ?? n.programMissing?.plugin;
+  return {
+    surface,
+    message: n.body === undefined ? n.title : `${n.title}\n${n.body}`,
+    ...(n.conversation === undefined ? {} : { conversation: conversationRef(n.conversation) }),
+    ...(plugin === undefined ? {} : { plugin }),
+    code: n.kind,
+    details,
+    at: n.at,
+  };
+}
+
 export function EntryActions(props: { entry: NotificationParams; class: string; onDone?: () => void; opens?: boolean }) {
+  // In the bell its row is not opened from here (`opens={false}`); its toast's is.
+  const surface = () => (props.opens === false ? "bell" : "toast");
+  return (
+    <>
+      <EntryButtons {...props} />
+      <Show when={props.entry.kind === "notice"}>
+        <InvestigateButton class={props.class} context={() => noticeContext(props.entry, surface())} />
+      </Show>
+    </>
+  );
+}
+
+function EntryButtons(props: { entry: NotificationParams; class: string; onDone?: () => void; opens?: boolean }) {
   const open = (href: string | null) => {
     openEntry(props.entry, href);
     props.onDone?.();

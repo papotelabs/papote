@@ -12,6 +12,7 @@ import { Loader } from "../brand/Loader";
 import { Button, Chip, Glyph, Select, type Choice } from "../lib";
 import { cx } from "../lib/native";
 import { FORM_ERROR } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 import { BellEntry } from "./BellEntry";
 import { POP_CHIPS, POP_DAY, POP_EMPTY, POP_EMPTY_ICO, POP_MORE, POP_WS } from "./bellLook";
 
@@ -63,7 +64,10 @@ export function BellList(props: BellListProps) {
         <Match when={bell.state.status === "error"}>
           <div class="flex flex-col items-start gap-2 p-4" role="alert">
             <p class={FORM_ERROR}>{nt("bell.error", { error: bell.state.error ?? "" })}</p>
-            <Button onPress={() => void bell.load()}>{nt("bell.retry")}</Button>
+            <span class="flex flex-wrap items-center gap-2">
+              <Button onPress={() => void bell.load()}>{nt("bell.retry")}</Button>
+              <InvestigateError surface="bell" area="Bell list" message={nt("bell.error", { error: bell.state.error ?? "" })} />
+            </span>
           </div>
         </Match>
         <Match when={groups().length === 0 && !bell.state.more}>
@@ -91,7 +95,7 @@ export function BellList(props: BellListProps) {
         </Match>
       </Switch>
       <Show when={bell.state.status === "ready" && bell.state.error}>
-        {(e) => <p class={cx(FORM_ERROR, "px-4 py-2")} role="alert">{e()}</p>}
+        {(e) => <><p class={cx(FORM_ERROR, "px-4 py-2")} role="alert">{e()}</p><InvestigateError class="inline-flex flex-wrap items-center gap-2 px-4 pbe-2" surface="bell" area="Bell list: older entries" message={e()} /></>}
       </Show>
       <Show when={bell.state.status === "ready" && bell.state.more}>
         <div class={POP_MORE}>
