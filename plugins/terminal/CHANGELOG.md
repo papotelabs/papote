@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Added
+
+- Agents can type into a terminal session and read it: `write` (text, keys, Enter, and an optional wait that returns the output since the write) and `read` (the output after a cursor, the last lines, or the visible screen). They work on the agent's own sessions and on those the person shared, never while the person has taken the session over. `write` is a large tool, so the approval mode asks first as it does for a shell.
+
 ## [0.1.12] - 2026-12-17
 
 ### Changed
