@@ -5,7 +5,7 @@
   "description": "Runs your project's scripts, a dev server, a build, a test, and keeps what they print.",
   "category": "Development",
   "icon": "play",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -13,7 +13,7 @@
   },
   "license": "BUSL-1.1",
   "keywords": ["run", "scripts", "dev server", "build", "test", "tasks"],
-  "about": "The Runner keeps the workspace's **scripts** in `.papote/runner/runner.json`, so a team shares them through git: each a name, a command, a folder and environment additions.\n\n**No shell.** A command is split at spaces, `\"…\"` grouping a word; `&&`, `|`, `>` and `$VAR` are plain text. For a pipeline, run a script (`node scripts/x.mjs`).\n\n**Needs your OK.** A script that came with a `git pull`, a hand edit or an agent cannot start until you allow it; what you save in the Runner tab can start at once. Allowing covers the line, not what it runs: what `pnpm dev` does is written in `package.json`, which a pull can change.\n\n**Runs belong to Papote, not to this plugin:** a dev server keeps running through the plugin's Reload and its idle stop. A run executes as you, with your environment, outside Papote's proxy.\n\nThis release has the scripts file, its checks and your approvals, and the Runner tab: the list with each script's state, Start, Stop and Restart, New script, Edit, Delete and Allow, and the live log of each run, with find, filter, levels, time, wrap, follow and copy, and a failed run's last error lines.\n\n**Runs in the agent's worktree.** A script marked so, started by an agent working in a folder of its own (a Git worktree inside the workspace), runs in that folder as a run of its own, beside the workspace's run of it; your Allow covers every such folder. Its runs there show under the script, marked with their folder, with Stop.\n\n**Every run's log is kept** in Papote's data for this plugin, with a **History** of each script's past runs: when it started, how long it took, how it ended and who started it, you or an agent. Open a past run to read its log; **Delete log** removes it. *Runs kept*, *Log keep days* and *Log keep MiB* bound what is kept, the oldest going first. The plugin keeps running while Papote does, so every log is written as it comes.\n\n**Agents** list the scripts and runs, read any run's log, start, stop and restart a script by its name, and save a script, which then needs your OK like any other: no agent can allow one. Starting, and stopping a run they did not start, follow the conversation's approval mode; *Agents may start runs* turns their starts off. What a program printed reaches an agent marked as untrusted. An agent can wait for a line or the end of a run, and its agent *runner.engineer* writes scripts, finds why a run failed, fixes the code and restarts.\n\n**On the Dashboard,** the *Runs* panel lists the running scripts and the last runs; each opens in the Runner tab. It only shows: starting and stopping are in the tab.",
+  "about": "The Runner keeps the workspace's **scripts** in `.papote/runner/runner.json`, so a team shares them through git: each a name, a command, a folder and environment additions.\n\n**No shell.** A command is split at spaces, `\"…\"` grouping a word; `&&`, `|`, `>` and `$VAR` are plain text. For a pipeline, run a script (`node scripts/x.mjs`).\n\n**Needs your OK.** A script that came with a `git pull`, a hand edit or an agent cannot start until you allow it, in the Runner tab or on the card an agent shows you in the conversation (the exact program and arguments, folder and environment, with Allow); what you save in the Runner tab can start at once. Allowing covers the line, not what it runs: what `pnpm dev` does is written in `package.json`, which a pull can change.\n\n**Runs belong to Papote, not to this plugin:** a dev server keeps running through the plugin's Reload and its idle stop. A run executes as you, with your environment, outside Papote's proxy.\n\nThis release has the scripts file, its checks and your approvals, and the Runner tab: the list with each script's state, Start, Stop and Restart, New script, Edit, Delete and Allow, and the live log of each run, with find, filter, levels, time, wrap, follow and copy, and a failed run's last error lines.\n\n**Runs in the agent's worktree.** A script marked so, started by an agent working in a folder of its own (a Git worktree inside the workspace), runs in that folder as a run of its own, beside the workspace's run of it; your Allow covers every such folder. Its runs there show under the script, marked with their folder, with Stop.\n\n**Every run's log is kept** in Papote's data for this plugin, with a **History** of each script's past runs: when it started, how long it took, how it ended and who started it, you or an agent. Open a past run to read its log; **Delete log** removes it. *Runs kept*, *Log keep days* and *Log keep MiB* bound what is kept, the oldest going first. The plugin keeps running while Papote does, so every log is written as it comes.\n\n**Agents** list the scripts and runs, read any run's log, start, stop and restart a script by its name, and save a script, which then needs your OK like any other. An agent asks for it with a card in the conversation; its tool *allow_script*, which allows a script itself, is judged by the workspace's approval level at each call (you confirm it, unless a rule says otherwise), and the Runner tab shows such a script as allowed by an agent. Starting, and stopping a run they did not start, follow the conversation's approval mode; *Agents may start runs* turns their starts off. What a program printed reaches an agent marked as untrusted. An agent can wait for a line or the end of a run, and its agent *runner.engineer* writes scripts, finds why a run failed, fixes the code and restarts.\n\n**On the Dashboard,** the *Runs* panel lists the running scripts and the last runs; each opens in the Runner tab. It only shows: starting and stopping are in the tab.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/runner.wasm",
@@ -28,6 +28,8 @@
     "list_scripts": {},
     "save_script": {},
     "delete_script": { "size": "large" },
+    "ask_allow": {},
+    "allow_script": { "size": "large" },
     "start": {},
     "stop": {},
     "restart": {},
@@ -36,7 +38,7 @@
   },
   "agents": ["agents/engineer.md"],
   "guide": "GUIDE.md",
-  "note": "The workspace's scripts and their runs: runner.list_scripts, runner.list_runs, runner.read_run, runner.start, runner.stop, runner.restart, runner.save_script; agent runner.engineer. Use them to start something that keeps running or to see why a run failed; for a command that ends, papote.run_trimmed. A saved script cannot start until the person clicks Allow in the Runner tab. A script marked worktree, started from a conversation's own Git worktree, runs there as a run of its own: stop it when done. Call guide for runner before using them.",
+  "note": "The workspace's scripts and their runs: runner.list_scripts, runner.list_runs, runner.read_run, runner.start, runner.stop, runner.restart, runner.save_script; agent runner.engineer. Use them to start something that keeps running or to see why a run failed; for a command that ends, papote.run_trimmed. A saved script cannot start until it is allowed: runner.ask_allow shows the person a card with Allow (prefer it); runner.allow_script allows it as an agent, judged by the approval level. A script marked worktree, started from a conversation's own Git worktree, runs there as a run of its own: stop it when done. Call guide for runner before using them.",
   "settings": {
     "maxRuns": {
       "type": "integer",
@@ -110,6 +112,12 @@
         "view": "dist/panels/runs.js",
         "width": 2,
         "height": 3
+      }
+    ],
+    "conversation.card": [
+      {
+        "kind": "allow",
+        "view": "dist/views/allowCard.js"
       }
     ]
   }

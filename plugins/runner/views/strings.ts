@@ -54,6 +54,8 @@ const EN = {
   "meta.savedByAgent": "saved by an agent",
   "meta.savedByAgentTitled": "saved by an agent: {title}",
   "meta.savedWhen": "{who}, {when}",
+  "meta.allowedByAgent": "allowed by an agent",
+  "meta.allowedByAgentTitled": "allowed by an agent: {title}",
   "meta.changed": "changed in {path} since you last wrote or allowed it",
   "meta.worktree": "Runs in the agent's worktree when an agent in one starts it",
 
@@ -159,6 +161,17 @@ const EN = {
   allow: "Allow",
   editFirst: "Edit first",
   "ok.allowed": "Allowed by you. {name} can start now, from here, the Dashboard or an agent. If its line changes again, it needs your OK again.",
+
+  "card.reading": "Reading whether {name} is allowed…",
+  "card.allowed": "Allowed. {name} can start now: tell the agent to go on. If its line changes, it needs your OK again.",
+  "card.allowedBy": "Allowed, {by}. {name} can start now.",
+  "card.changed": "{name} changed in the scripts file since this card was drawn, so it cannot be allowed from here: open it in the Runner tab to see its line now.",
+  "card.gone": "{name} is no longer in the scripts file: there is nothing to allow.",
+  "card.failed": "{name} was not allowed: {reason}",
+  "card.readProblem": "Whether {name} is allowed could not be read: {reason}",
+  "card.badAnswer": "the Runner's answer was not a script.",
+  "card.open": "Open in the Runner tab",
+  "card.unreadable": "This card cannot be read: open the Runner tab to allow the script.",
 
   "invalid.title": "{name} cannot run as written",
   "invalid.text": "{problem}",
