@@ -8,6 +8,7 @@
 // Show, and kept nowhere else.
 
 import { Match, Show, Switch, createEffect, createResource, createSignal, createUniqueId, on } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { messageOf } from "../../state/client";
 import { followLink, settingsHref } from "../../state/router";
 import { secretsErrorText, secretsRefusalOf } from "../../state/secretRules";
@@ -233,6 +234,7 @@ export function SecretSetting(props: SecretSettingProps) {
         {(m) => (
           <p class="col-span-full m-0 text-xs text-bad-text" role="alert">
             <Glyph name="circle-alert" /> {m()}
+            <InvestigateError class="ms-2 inline-flex flex-wrap items-center gap-2" surface="settings" area="Plugin settings: secret" message={m()} plugin={props.plugin} details={{ Setting: props.setting }} />
           </p>
         )}
       </Show>

@@ -47,6 +47,15 @@ async function start(view: "anthropic" | "panel", handlers: Record<string, Handl
   expect(shell.refused).toEqual([]);
 }
 
+// Loads the views once before any test's time limit starts: the first import also compiles every
+// module a view imports, which on a loaded Windows runner took long enough to time the first test out.
+{
+  const warm = new FakeShell(backend());
+  warm.install();
+  await Promise.all([import("../views/anthropic.ts"), import("../views/panel.ts")]);
+  await warm.settle();
+}
+
 const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
 const failing = (message: string): Handler => () => { throw new Error(message); };
 

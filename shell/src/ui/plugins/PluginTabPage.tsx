@@ -10,6 +10,7 @@ import { tabHref, type PluginQuery } from "../../state/pluginAddress";
 import type { PluginTab } from "../../state/plugins";
 import { currentAddress, currentSearch, navigate } from "../../state/router";
 import { Button, Glyph } from "../lib";
+import { InvestigateError } from "../InvestigateButton";
 import { createPluginReload } from "./pluginReload";
 import { RemoteView } from "./RemoteView";
 import { TAB_PAGE, VIEW_FAILED_PAGE } from "./viewLook";
@@ -56,12 +57,19 @@ export function PluginFailed(props: { workspace: string; id: string; name: strin
     <div class={VIEW_FAILED_PAGE} role="alert" data-plugin-failed={props.id}>
       <p><Glyph name="triangle-alert" /> <b>{props.name} failed.</b></p>
       <Show when={props.error}>{(e) => <pre class="my-[1em] overflow-auto rounded-sm bg-code-bg px-3 py-2 font-mono text-xs leading-[1.55] whitespace-pre text-code-text">{e()}</pre>}</Show>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <Button tone="primary" disabled={busy()} data-action="reload-plugin" onPress={() => void reload()}>
           Reload
         </Button>
+        <InvestigateError
+          surface="view-failed"
+          area="Plugin tab"
+          message={[`${props.name} failed.`, props.error ?? ""].filter((s) => s !== "").join("\n")}
+          plugin={props.id}
+          details={{ Workspace: props.workspace }}
+        />
       </div>
-      <Show when={error()}>{(m) => <p class="text-xs text-bad-text">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="text-xs text-bad-text">{m()}</p><InvestigateError surface="view-failed" area="Plugin tab: reload" message={m()} plugin={props.id} details={{ Workspace: props.workspace }} /></>}</Show>
     </div>
   );
 }

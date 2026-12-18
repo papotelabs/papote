@@ -6,6 +6,7 @@
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Match, Switch, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { workspaces } from "../../state/client";
 import { refusalText } from "../../state/installStrings";
 import { forgetInstall, installState } from "../../state/pluginInstall";
@@ -83,6 +84,15 @@ export function InstallPage(props: { snapshot: WorkspaceSnapshot }) {
               <div class={IF_ACTS}>
                 <ButtonLink size="large" href={marketHref()} onPress={(e) => { followLink(e, marketHref()); }}>{ins("page.back")}</ButtonLink>
                 <InstallPicker workspace={slug()} tone="primary" size="large" label={ins("page.another")} />
+                <InvestigateError
+                  surface="install"
+                  area="Install from a file"
+                  message={(() => {
+                    const r = s().refusal;
+                    return r ? refusalText(r, { picked: s().picked, nameOf: (id) => id, workspaceName }) : ins("page.readFailed", { picked: s().picked, message: s().message });
+                  })()}
+                  details={{ Path: s().path, ...(s().refusal ? { Refusal: s().refusal?.reason ?? "" } : {}) }}
+                />
               </div>
             </section>
           )}

@@ -5,6 +5,7 @@
 import type { UpdateSettings } from "@bindings/UpdateSettings";
 import type { Tone } from "@papote/plugin";
 import { Match, Show, Switch } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { followLink, marketplaceHref } from "../../state/router";
 import { updates } from "../../state/updateClient";
 import { updateSettingsHint } from "../../state/updates";
@@ -46,7 +47,7 @@ export function GeneralAdvanced(props: { workspace: string }) {
         <Switch fallback={<output class={LOADING_LINE}>{gs("adv.loading")}</output>}>
           <Match when={updates.state.settings}>{(settings) => <UpdateSettingsForm settings={settings()} />}</Match>
           <Match when={updates.state.settingsError}>
-            {(err) => <div class={NOTICE_BAD} role="alert">{gs("adv.readFailed", { message: err() })}</div>}
+            {(err) => <><div class={NOTICE_BAD} role="alert">{gs("adv.readFailed", { message: err() })}</div><InvestigateError surface="settings" area="General: updates" message={gs("adv.readFailed", { message: err() })} /></>}
           </Match>
         </Switch>
         <div class={NOTE_LINE}>
@@ -70,7 +71,7 @@ function UpdateSettingsForm(props: { settings: UpdateSettings }) {
   return (
     <>
       <Show when={updates.state.settingsError}>
-        {(err) => <div class={NOTICE_BAD} role="alert" data-part="update-settings-error">{gs("adv.notSaved", { message: err() })}</div>}
+        {(err) => <><div class={NOTICE_BAD} role="alert" data-part="update-settings-error">{gs("adv.notSaved", { message: err() })}</div><InvestigateError surface="settings" area="General: updates" message={gs("adv.notSaved", { message: err() })} /></>}
       </Show>
       <AdvancedSection id="ch" title={gs("channel.title")}>
         <Radios name="update-channel" labelledBy="ch-h" choices={CHANNELS} value={props.settings.channel}

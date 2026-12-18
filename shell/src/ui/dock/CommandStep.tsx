@@ -2,7 +2,8 @@
 // line as it ran, its real exit code, whether the model got its output compacted (the result's
 // first line, as a tooltip), and Full output, which opens the saved output (OutputViewer). A
 // non-zero exit is not a failure of the call; a call that did not run (not granted, a timeout) is.
-// A right-click on it offers Copy command, Copy output | Show output (dockMenuDecls.ts).
+// A right-click on it offers Copy command, Copy output | Show output (dockMenuDecls.ts). A call
+// that did not run offers Investigate.
 
 import type { CommandMeta } from "@bindings/CommandMeta";
 import { Show, createSignal } from "solid-js";
@@ -11,8 +12,10 @@ import { CMD_LINE, CMD_STEP, COMPACT_CHIP, EXIT_CHIP } from "./commandLook";
 import { OutputViewer } from "./OutputViewer";
 import { Button } from "../lib";
 import { commandMenu } from "./dockMenuDecls";
+import { InvestigateButton } from "../InvestigateButton";
+import { toolCallContext } from "../../state/investigate";
 
-export function CommandStep(props: { conversation: string; name: string; result: ToolResult; command: CommandMeta }) {
+export function CommandStep(props: { conversation: string; name: string; tool: string; input: unknown; result: ToolResult; command: CommandMeta }) {
   const [open, setOpen] = createSignal(false);
   const line = () => commandLine(props.command.argv);
   const exit = () => exitOf(props.command.exitCode);
@@ -43,6 +46,9 @@ export function CommandStep(props: { conversation: string; name: string; result:
       <Button ref={button} emphasis="low" tone="primary" data-action="open-output" onPress={() => setOpen(true)}>
         Full output
       </Button>
+      <Show when={props.result.isError}>
+        <InvestigateButton context={() => toolCallContext("command", props.conversation, props.tool, props.input, props.result)} />
+      </Show>
       <Show when={open()}>
         <OutputViewer
           conversation={props.conversation}

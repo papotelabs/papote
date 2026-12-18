@@ -11,6 +11,7 @@ import { messageOf } from "../../state/client";
 import { closeLearn, estimateLearning, learnRequest, startLearning } from "../../state/learn";
 import { estimateText } from "../../state/learnOffers";
 import { Button, Dialog, Glyph, Select } from "../lib";
+import { InvestigateError } from "../InvestigateButton";
 
 /** The model choice's value for the teacher's own default. */
 const DEFAULT = "";
@@ -91,7 +92,10 @@ export function LearnDialog() {
           {(e) => <>Estimated cost: {estimateText(e())} <span class="text-xs text-muted">on {e().model}</span></>}
         </Show>
       </output>
-      <Show when={error()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert">{m()}</p>}</Show>
+      <Show when={estimate() === null ? estimateError() : null}>
+        {(m) => <InvestigateError surface="conversation-panel" area="Learn dialog: cost estimate" message={`The cost could not be estimated: ${m()}`} />}
+      </Show>
+      <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="conversation-panel" area="Learn dialog" message={m()} /></>}</Show>
       <div class="flex items-center justify-end gap-2">
         <Button emphasis="low" disabled={busy()} data-action="cancel-learn" onPress={() => { closeLearn(); }}>Cancel</Button>
         <Button tone="primary" disabled={busy()} data-action="start-learning" onPress={start}>

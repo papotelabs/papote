@@ -184,6 +184,8 @@ export const PP_SEGMENTED_OFF = "mx-2 mbe-1 opacity-50";
 export const PP_WHY = "m-0 px-2 pbe-1 text-xs text-muted";
 export const PP_BUTTON = "mx-2 mbe-1 self-start";
 export const PP_ERROR = "mx-2 mbs-1";
+/** Investigate under an error of the panel, inset as the error is. */
+export const PP_INVESTIGATE = "inline-flex flex-wrap items-center gap-2 mx-2 mbs-1";
 export const PP_CACHE = "m-0 mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs text-muted";
 export const PP_FOOT = "mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs";
 export const PP_FOOT_WHY = "m-0 text-xs text-muted";

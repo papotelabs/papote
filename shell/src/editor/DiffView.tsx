@@ -9,6 +9,7 @@ import type { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { DIFF_COMMANDS, DIFF_WHITESPACE, type DiffWhitespace } from "@papote/plugin";
 import { batch, createEffect, createMemo, createSignal, For, Index, Match, on, onCleanup, onMount, Show, Switch, untrack } from "solid-js";
+import { InvestigateError } from "../ui/InvestigateButton";
 import { textOf } from "../plugins/components";
 import { observeSizeClass } from "../ui/plugins/viewSize";
 import type { Part } from "../ui/plugins/remoteCtx";
@@ -326,6 +327,7 @@ export const DiffView: Part = (props) => {
               <span>{f().code === "too-large" ? t("diff.tooLarge", { path: path() }) : t("diff.failed", { path: path(), message: f().message })}</span>
               <Show when={f().code !== "too-large" && f().code !== "bad-side"}>
                 <Button onPress={() => setRetries((n) => n + 1)}>{t("editor.retry")}</Button>
+                <InvestigateError surface="editor" area="Diff view" message={t("diff.failed", { path: path(), message: f().message })} details={{ Path: path(), Code: f().code }} />
               </Show>
             </div>
           )}

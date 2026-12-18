@@ -233,7 +233,7 @@ function WorkerView(props: RemoteViewProps) {
     >
       <Switch>
         <Match when={(() => { const s = state(); return s.kind === "failed" ? s : null; })()}>
-          {(s) => <ViewFailed pluginName={props.pluginName} reason={s().reason} compact={props.compact} onReload={reload} failed={props.failed} />}
+          {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} reason={s().reason} compact={props.compact} onReload={reload} failed={props.failed} />}
         </Match>
         <Match when={!drawn()}>
           <Show when={props.pending} fallback={<output class={cx(LOADING_LINE, "block")}>Loading {props.pluginName}'s view…</output>}>

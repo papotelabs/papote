@@ -7,6 +7,7 @@
 // page, Model tiers (Tiers.tsx), which reads them when it opens.
 
 import { For, Match, Show, Switch, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
 import { pt } from "../../state/providerStrings";
@@ -64,7 +65,7 @@ export function Providers() {
         </div>
 
         <Show when={s.actionError}>
-          {(e) => <p class={NOTICE_BAD} role="alert" data-view-error="providers-action">{actionErrorLine(e())}</p>}
+          {(e) => <><p class={NOTICE_BAD} role="alert" data-view-error="providers-action">{actionErrorLine(e())}</p><InvestigateError surface="settings" area="Providers" message={actionErrorLine(e())} /></>}
         </Show>
 
         <Show when={s.view}>
@@ -96,6 +97,7 @@ export function Providers() {
             <div class={NOTICE_BAD} role="alert" data-view-error="providers">
               {listErrorLine(s.error)}{" "}
               <Button onPress={page.load}>{pt("retry")}</Button>
+              <InvestigateError surface="settings" area="Providers" message={listErrorLine(s.error)} />
             </div>
           </Match>
           <Match when={s.view === null}>
