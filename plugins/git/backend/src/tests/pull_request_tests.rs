@@ -338,6 +338,7 @@ fn a_branch_with_no_upstream_is_pushed_then_opened_into_the_default_branch() {
         json!({
             "ok": true, "number": 12, "url": "https://github.com/ada/x/pull/12", "repository": "ada/x",
             "base": "main", "head": "fix", "draft": false, "commit": fix, "pushed": true, "remote": "origin",
+            "autoMerge": { "enabled": false, "reason": "not tried: GitHub's answer did not give the pull request's node id" },
         })
     );
     // Pushed as git.push does it: once, to origin, the upstream set, the token by reference.

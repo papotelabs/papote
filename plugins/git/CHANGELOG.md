@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Added
+
+- `git.create_pull_request` enables GitHub auto-merge (squash) once the pull request is open: the new `autoMerge` argument is on by default and off for a draft. The answer's `autoMerge` is `{ "enabled": true }` or `{ "enabled": false, "reason": … }`; a refusal by GitHub never fails the tool.
+
 ### Fixed
 
 - The branch chip no longer says "Branch unknown" while a conversation's worktree is shown in the tabs: its branch read waited behind full worktree listings and timed out. The chip and the Git tab now read their branch first and only the shown worktree's row; the full list is read when the dropdown opens.
