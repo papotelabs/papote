@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-monitor",
   "private": true,
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Papote's Monitor plugin: papote-server's processes, their CPU and memory over time, and Papote's disk use. A power plugin with a native Rust backend; its tab is views run in Web Workers.",
   "license": "BUSL-1.1",
   "type": "module",

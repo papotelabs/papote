@@ -6,6 +6,18 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-18
+
+### Added
+
+- A **Review** pane, after Changes: review a pull request, two branches, or a folder against a branch, file by file, with a **Reviewed** checkbox per file, "n of m reviewed", and a **Modified** badge when a reviewed file changed since. It refreshes when it shows again or the window regains focus.
+- **Compact folders** in the Changes tree (on by default, in the cog of its header): a chain of single folders shows as one `a/b/c` row.
+- **Ask about these lines** finds the conversation that wrote a selection: the uncommitted lines the Files plugin recorded first, else the commit's `Papote-Conversation` trailer.
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added

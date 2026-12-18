@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-anthropic",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Papote's Anthropic plugin: the Anthropic API reached with a key saved in Papote (where the key stands, the models, the rate limits the API reports) and the API's status, on a tab and as a Dashboard panel; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

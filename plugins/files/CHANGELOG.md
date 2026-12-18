@@ -6,6 +6,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-18
+
+### Added
+
+- The agent's `edit` and `write` record which conversation wrote each uncommitted line range, in `.git/papote-line-owners.json`, so **Ask about these lines** (the Files editor's and the Git diff's right-click menu) can open the conversation that wrote a selection.
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
 ## [0.15.3] - 2026-12-18
 
 ### Changed
