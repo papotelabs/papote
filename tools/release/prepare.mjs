@@ -216,7 +216,9 @@ export function prepare({ root, version, date, ids, since, dryRun = false, cargo
     checkLock(read(root, "Cargo.lock"), "papote-plugin-sdk", version, "Cargo.lock");
     for (const dir of p.lockDirs) cargo(path.join(root, dir));
     for (const pl of p.plugins) {
-      const lock = `plugins/${pl.id}/backend/Cargo.lock`;
+      // A backend in the plugins workspace is locked by plugins/Cargo.lock; Monitor's (native) keeps its own.
+      const own = `plugins/${pl.id}/backend/Cargo.lock`;
+      const lock = fs.existsSync(path.join(root, own)) ? own : "plugins/Cargo.lock";
       if (pl.crate && fs.existsSync(path.join(root, lock))) checkLock(read(root, lock), pl.crate, pl.version, lock);
     }
   }

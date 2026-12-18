@@ -68,7 +68,8 @@ function checkVersions(name, pluginJson, cargoToml) {
  * `out`. Cargo's stderr goes straight to ours. The component is found in cargo's
  * `--message-format=json-render-diagnostics` output, so `CARGO_TARGET_DIR` and `build.target-dir`
  * are honoured. With `PAPOTE_CARGO_LOCKED=1` (the release build, tools/release-plugins/build.mjs)
- * cargo runs with `--locked`: the crate's own Cargo.lock must already hold every dependency. Exits the process with 1 when the versions differ or cargo cannot run or built no
+ * cargo runs with `--locked`: its workspace's Cargo.lock (plugins/Cargo.lock) must already hold every
+ * dependency. A crate that is a member of a workspace builds alone (`--manifest-path`). Exits the process with 1 when the versions differ or cargo cannot run or built no
  * such file, with cargo's own status when it fails; prints the size on stderr when done.
  *
  * @param {BuildBackendOptions} options

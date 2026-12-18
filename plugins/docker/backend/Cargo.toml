@@ -1,7 +1,7 @@
 # The Docker plugin's backend (wiki: Docker plugin): a WebAssembly component of the
 # `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built for
 # wasm32-wasip2 by `pnpm build` (scripts/build-backend.mjs) into dist/backend/docker.wasm, which
-# plugin.json names. Its own workspace, not part of Papote's. `cargo test` runs its logic natively
+# plugin.json names. In the plugins' workspace (plugins/Cargo.toml), not Papote's. `cargo test` runs its logic natively
 # against a fake engine.
 [package]
 name = "papote-plugin-docker"
@@ -11,9 +11,6 @@ rust-version = "1.90"
 license = "BUSL-1.1"
 publish = false
 
-[workspace]
-resolver = "3"
-
 [lib]
 crate-type = ["cdylib", "rlib"]
 
@@ -21,9 +18,3 @@ crate-type = ["cdylib", "rlib"]
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true
-codegen-units = 1

@@ -403,13 +403,15 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      # Each backend is a workspace of its own; all build into one folder. The demo's stands for
-      # them, and the key follows every backend's lockfile.
+      # The wasm backends are one Cargo workspace (plugins/Cargo.toml, one lockfile); Monitor's native
+      # backend is a workspace of its own. Both build into one folder.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: env.RUN == 'true'
         with:
-          workspaces: plugins/demo/backend -> ../../../../papote-target/plugins
-          key: ${{ hashFiles('plugins/*/backend/Cargo.lock', 'plugins/shared/*/Cargo.lock') }}
+          workspaces: |
+            plugins -> ../../papote-target/plugins
+            plugins/monitor/backend -> ../../../../papote-target/plugins
+          key: ${{ hashFiles('plugins/Cargo.lock', 'plugins/monitor/backend/Cargo.lock') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: pnpm install
@@ -418,8 +420,8 @@ jobs:
 
       # @papote/plugin first (the plugins typecheck against its dist/), then every plugin: its views
       # with esbuild and its backend with `cargo build --release --target wasm32-wasip2`.
-      # PAPOTE_CARGO_LOCKED: each backend's Cargo.lock must already hold its dependencies, as for a
-      # release (tools/release-plugins/build.mjs).
+      # PAPOTE_CARGO_LOCKED: plugins/Cargo.lock (Monitor's own for its backend) must already hold
+      # the dependencies, as for a release (tools/release-plugins/build.mjs).
       # On a pull request that changes only some plugins, those alone (with @papote/plugin and
       # @papote/plugin-common, which `...` adds: no plugin depends on another); else, or when
       # `changes` gave no list, every plugin, as build:plugins and check:plugins run them.

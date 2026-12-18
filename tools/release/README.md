@@ -213,7 +213,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    release), and commit everything: `build` refuses a checkout with any uncommitted change or
    untracked file. **Bump the plugins in the same commit**: every plugin whose package will differ from
    the published one needs a higher patch version, in `plugin.json`, `package.json` and
-   `backend/Cargo.toml` (then its `backend/Cargo.lock`), and a line in its `CHANGELOG.md` if it
+   `backend/Cargo.toml` (then `plugins/Cargo.lock`, the backends' one lockfile; Monitor's own `backend/Cargo.lock`), and a line in its `CHANGELOG.md` if it
    has one. Almost every Papote release changes them: their `Cargo.lock` follows the workspace
    version through `papote-plugin-sdk`, so a Papote bump alone rebuilds them with different bytes.
    A published version is immutable: `publish` skips it, and warns when the bytes differ, so a
@@ -254,7 +254,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    | `cargo build --release --locked -p papote-server -p papote-plugin-runner`, then `-p papote-artifacts --bin papote-publish` | no key; `PAPOTE_CATALOGUE_ROOT=<repo>\metadata\1.root.json` (embedded in `papote-server` as the Papote catalogue's trust anchor) |
    | `node tools/rtk/fetch.mjs release` | no key |
    | `node tools/notices/build.mjs app`: `THIRD-PARTY-NOTICES.txt` in `..papote-targetelease`, which the installer puts beside the app | no key |
-   | `node tools/release-plugins/build.mjs --build-only`: the listed plugins, each backend `cargo build --locked` against its own `Cargo.lock` (`PAPOTE_CARGO_LOCKED=1`) | no key |
+   | `node tools/release-plugins/build.mjs --build-only`: the listed plugins, each backend `cargo build --locked` against `plugins/Cargo.lock` (`PAPOTE_CARGO_LOCKED=1`) | no key |
    | `pnpm --dir shell build` | no key |
    | `node tools/release-plugins/build.mjs --skip-build --require-keys --publish <the papote-publish just built>`: packs and signs the export; compiles nothing | the four `PAPOTE_TUF_<ROLE>_KEY` paths only |
    | `tauri build --no-bundle --config {"build":{"beforeBuildCommand":null}} -- --locked`: compiles papote-app | no key |

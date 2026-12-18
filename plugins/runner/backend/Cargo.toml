@@ -1,7 +1,7 @@
 # The Runner plugin's backend (wiki: Runner plugin, build step 4): a WebAssembly component of the
 # `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2
 # by `pnpm build` (scripts/build-backend.mjs) into dist/backend/runner.wasm, which plugin.json
-# names. Its own workspace, not part of Papote's; built on papote-plugin-sdk. A thin backend: the
+# names. In the plugins' workspace (plugins/Cargo.toml), not Papote's; built on papote-plugin-sdk. A thin backend: the
 # runs are the core's, reached through the SDK's `run` import; the plugin keeps runner.json and
 # the person's approvals. `cargo test` runs its logic natively against a stand-in core.
 [package]
@@ -11,9 +11,6 @@ edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
 publish = false
-
-[workspace]
-resolver = "3"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -33,9 +30,3 @@ sha2 = { version = "0.10.9", default-features = false }
 # crate and version for the component.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasip2 = "1.0.4"
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true
-codegen-units = 1
