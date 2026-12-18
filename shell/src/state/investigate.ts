@@ -84,6 +84,16 @@ export function cut(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}${ivs("msg.cut", { count: text.length - max })}`;
 }
 
+/** The text on one line: each line break, with the blanks around it, becomes one space. */
+function oneLine(text: string): string {
+  if (!text.includes("\n")) return text;
+  return text
+    .split("\n")
+    .map((line, i, all) => (i === 0 ? line.trimEnd() : i === all.length - 1 ? line.trimStart() : line.trim()))
+    .filter((line, i, all) => line !== "" || i === 0 || i === all.length - 1)
+    .join(" ");
+}
+
 /** `text` in a fenced block that no backtick run inside it can close. */
 export function fenced(text: string, lang: string): string {
   const longest = Math.max(0, ...Array.from(text.matchAll(/`+/g), (m) => m[0].length));
@@ -138,7 +148,7 @@ export function buildInvestigateMessage(ctx: ErrorContext): string {
   if (ctx.code !== undefined && ctx.code !== "") facts.push(`- ${ivs("msg.code")}: ${code(ctx.code)}`);
   facts.push(`- ${ivs("msg.at")}: ${isoOf(ctx.at)}`);
   for (const [key, value] of Object.entries(ctx.details ?? {})) {
-    if (value !== "") facts.push(`- ${key}: ${cut(value, DETAIL_MAX).replace(/\s*\n\s*/g, " ")}`);
+    if (value !== "") facts.push(`- ${key}: ${oneLine(cut(value, DETAIL_MAX))}`);
   }
   const sections = [
     ivs("msg.intro"),

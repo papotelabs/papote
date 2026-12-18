@@ -89,6 +89,11 @@ export class CompareSection {
   }
 
   /** The view's width changed: the diff follows it until the person picks a layout. */
+  /** The page is being redrawn: the diff drawn before is gone from the tree, so it is no longer written to. */
+  forget(): void {
+    this.diff = null;
+  }
+
   resized(): void {
     if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(this.host.size())));
   }

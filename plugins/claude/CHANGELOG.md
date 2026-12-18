@@ -6,6 +6,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The store page says the plugin is for the Claude Code provider (the CLI on a Claude plan), and that the Anthropic API provider (an API key billed per token) has its own plugin, Anthropic API.
+
+## [0.1.14] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.16.
+
 ## [0.1.13] - 2026-12-17
 
 ### Changed

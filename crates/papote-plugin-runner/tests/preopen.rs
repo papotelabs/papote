@@ -8,8 +8,54 @@
 
 use crate::common;
 
-use common::{Lab, Runner, text};
+use common::{Lab, Runner, is_error, text};
+use papote_core::plugin::sandbox::{Access, Preopen};
 use serde_json::json;
+
+/// A granted folder that does not exist yet (`${home}/.gemini` before `gemini` ever ran) does
+/// not stop the start: the plugin finds no file there, may write nothing there, and the folder
+/// is not created.
+#[tokio::test]
+async fn a_missing_granted_folder_starts_and_reads_fail_as_not_found() {
+    let lab = Lab::new();
+    let mut config = lab.config();
+    for access in [Access::Read, Access::ReadWrite] {
+        config.preopens.push(Preopen {
+            host: lab.path(&format!("home/.missing-{access:?}")),
+            guest: format!("/roots/.missing-{access:?}"),
+            access,
+        });
+    }
+    let mut r = Runner::start(&config).await;
+    r.request("initialize", json!({})).await;
+    for access in ["Read", "ReadWrite"] {
+        let read = r
+            .tool(
+                "read",
+                json!({ "path": format!("/roots/.missing-{access}/settings.json") }),
+            )
+            .await;
+        assert!(text(&read).starts_with("NotFound"), "{access}: {read}");
+        let write = r
+            .tool(
+                "write",
+                json!({ "path": format!("/roots/.missing-{access}/new.txt"), "text": "x" }),
+            )
+            .await;
+        assert!(is_error(&write), "{access}: {write}");
+        assert!(!lab.path(&format!("home/.missing-{access}")).exists());
+    }
+    // The granted folders that exist are as before.
+    let inside = r.tool("read", json!({ "path": "/workspace/a.txt" })).await;
+    assert_eq!(text(&inside), "inside", "{inside}");
+    r.stop().await;
+    assert!(
+        std::fs::read_dir(lab.path("app/empty-grant"))
+            .unwrap()
+            .next()
+            .is_none()
+    );
+}
 
 /// Makes `link` a junction to `target`, as the user may (`mklink /J` needs no privilege).
 #[cfg(windows)]
