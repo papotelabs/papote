@@ -139,8 +139,15 @@ A resumed run asks for the channel again: answer the one the release started on.
 - **"git push … failed".** The workflow pushed meanwhile, or the credential was refused. The
   commit was undone and nothing is public: `--from pages`.
 - **"still does not serve the pushed …".** The Deploy workflow failed or Pages is slow: look at
-  https://github.com/papotelabs/releases/actions, re-run Deploy there if it failed, then
-  `--only verify`. The push itself is done; `pages` again pushes nothing.
+  https://github.com/papotelabs/releases/actions. If Deploy failed, start a **new** run of it,
+  never **Re-run** the failed one: Actions › Deploy › Run workflow (branch main), or
+  `gh workflow run deploy.yml --repo papotelabs/releases --ref main`. It deploys main, which holds
+  the push. Then `--from pages` (it pushes nothing and waits until Pages serves the release), or
+  `--only verify` once Pages serves it.
+- **Deploy failed with "No artifacts named "github-pages" were found".** GitHub had not yet listed
+  the artifact the run had just uploaded (0.1.17). Re-running that run uploads a second one, and its
+  Deploy then fails with "Multiple artifacts named "github-pages" … count is 2": start a new run
+  instead, as above.
 - **GitHub: an asset differs.** Never replaced: delete it on the draft's page if the local file is
   right, then `--from github`. A token refused (401/403): a new token with the scope above.
 - **Stopped at the draft question.** The draft stays; `--from github` reuses it.
