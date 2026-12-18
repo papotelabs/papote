@@ -188,6 +188,11 @@ go, and works from any folder.
    tools/release/release.sh --skip-build    # the same as --from publish
    ```
 
+   Every run asks for the channel, `stable` or `beta`, with no default, after its checks;
+   `stable`, the main channel, needs a y on a second question. A beta goes to
+   `updater/beta/latest.json` and is a GitHub pre-release, not the latest. A resumed run asks
+   again: answer the channel the release started on.
+
 `github` comes before `pages`: the installer must be on GitHub Releases before the feed that names
 it goes live (`pages` refuses otherwise).
 
