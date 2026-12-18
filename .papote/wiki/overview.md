@@ -6,7 +6,7 @@ Papote is an AI workspace you build by chatting: you ask an agent for the tool y
 
 ## What it is
 
-Papote is a desktop app for Windows (other platforms are untested), before 1.0. It is provider agnostic: each workspace, agent and conversation picks its provider, model and effort (Anthropic's API and Claude Code today). The first release is built for one use case, an AI IDE on a repository. Without a provider the app starts on a demo provider that only echoes ([README.md](file:README.md)).
+Papote is a desktop app for Windows (other platforms are untested), before 1.0. It is provider agnostic: each workspace, agent and conversation picks its provider, model and effort (Anthropic's API and Claude Code today). It is released publicly (0.1.12 to 0.1.16 so far), built for one use case: an AI IDE on a repository. Without a provider the app starts on a demo provider that only echoes ([README.md](file:README.md)).
 
 A workspace works from its first plugin and is changed from its conversations, one small step at a time. A plugin never draws its own window: it declares what it lends, and the shell places that in a slot.
 
@@ -57,6 +57,7 @@ The nearest known shapes are an IDE with an extension host and language servers 
 
 | To understand | Read |
 |---|---|
+| What Papote does for the person, feature by feature | [[Features]] |
 | The shell's rules: text, slots, width, component library, styling, menus | [[UI component guidelines]] |
 | The native window and how it starts the server | [[Desktop app (Tauri)]] |
 | The twelve ideas to know before touching the backend | [[Backend overview]] |
@@ -66,4 +67,5 @@ The nearest known shapes are an IDE with an extension host and language servers 
 | What a plugin was allowed, and how an item is added or blocked | [[Plugin grants]] |
 | How secret values are kept and who may read them | [[Secrets]] |
 | How agents and plugins call each other | [[Calls between agents and plugins]] |
+| What is still to do, in priority order | [[Roadmap]] |
 | A word you do not know | [[Glossary]] |
