@@ -1,4 +1,5 @@
-// The Papote's health panel's own words (mockup monitor-plugin#dashboard). English only until
+// The words of Monitor's Dashboard panels (health, cpu, memory, disk, alerts; mockup
+// monitor-plugin#dashboard); their titles are in plugin.json. English only until
 // Papote gives plugins catalogues (shared/i18n.ts); numbers and sizes come in already formatted.
 
 import { catalogue, type Words } from "../../shared/i18n.ts";

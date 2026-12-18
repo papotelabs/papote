@@ -1,13 +1,13 @@
 {
   "name": "papote-plugin-monitor",
   "private": true,
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Papote's Monitor plugin: papote-server's processes, their CPU and memory over time, and Papote's disk use. A power plugin with a native Rust backend; its tab is views run in Web Workers.",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
     "build": "pnpm run build:views && pnpm run build:backend",
-    "build:views": "esbuild views/tab.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning && esbuild views/panels/health.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/panels/health.js --log-level=warning",
+    "build:views": "esbuild views/tab.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning && esbuild views/panels/health.ts views/panels/cpu.ts views/panels/memory.ts views/panels/disk.ts views/panels/alerts.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=views/panels --outdir=dist/panels --log-level=warning",
     "build:backend": "node scripts/build-backend.mjs",
     "typecheck": "tsc --noEmit",
     "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary",
