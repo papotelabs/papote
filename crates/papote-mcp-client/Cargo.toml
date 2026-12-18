@@ -9,16 +9,14 @@ publish.workspace = true
 
 [dependencies]
 papote-core.workspace = true
+# The OAuth flow shared with every sign-in, and the pinned dial (`pinned.rs`).
+papote-oauth.workspace = true
 async-trait.workspace = true
 # The base64 sentinel of a modern-era header value that is not plain ASCII.
 base64.workspace = true
-# HTTP/1.1 and TLS (rustls). Its DNS resolver hook pins the judged address (`pinned.rs`).
+# HTTP/1.1 and TLS (rustls), through the pinned dial.
 reqwest.workspace = true
-# OAuth: the S256 code challenge (RFC 7636).
-sha2.workspace = true
-# OAuth: the PKCE verifier and the `state`, from the OS.
-getrandom.workspace = true
-# OAuth: the metadata, authorize and form addresses.
+# OAuth: the metadata addresses.
 url.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -27,6 +25,8 @@ tokio = { workspace = true, features = ["rt", "net", "sync", "time"] }
 [dev-dependencies]
 # The fake of the links' secrets (FakeLinkSecrets).
 papote-core = { workspace = true, features = ["fakes"] }
+# `OAuthNet::for_tests`: the flow reaches the tests' fake servers on `127.0.0.1`.
+papote-oauth = { workspace = true, features = ["test-support"] }
 bytes.workspace = true
 http-body-util = { workspace = true, features = ["channel"] }
 hyper = { workspace = true, features = ["server", "http1"] }

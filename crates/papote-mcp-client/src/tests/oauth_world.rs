@@ -159,7 +159,10 @@ pub async fn signed_in(
         issuer: base.clone(),
         token_endpoint: format!("{base}/token"),
         client_id: "reg-1".into(),
-        resource: crate::oauth::resource_of(&link.url),
+        resource: Some(crate::oauth::resource_of(&link.url)),
+        subject: None,
+        client: None,
+        client_auth: Default::default(),
     };
     save_tokens(secrets, &link.id, &tokens).await.unwrap();
 }

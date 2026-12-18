@@ -322,6 +322,12 @@ pub trait PluginHost: Send + Sync {
     /// not running reads the secret at its next call. The default ignores it.
     fn secret_changed(&self, _plugin: &PluginId, _id: &str, _set: bool) {}
 
+    /// The connected account `target` (`<provider>/<key>`) changed: each running process whose
+    /// recorded grant in its workspace holds `account:<target>` is sent
+    /// [`super::accounts::ACCOUNT_CHANGED`] with `status` (`missing` once signed out), never a
+    /// token. Nothing starts. The default ignores it.
+    fn account_changed(&self, _target: &str, _status: super::accounts::PluginAccountStatus) {}
+
     /// Sets the folder of `workspace` (`Workspace::folder`), which `${workspace}` of a wasm
     /// plugin's grant resolves to; `None`: it has none. The core tells the host once at start
     /// for every workspace, and after each change. A change restarts the workspace's wasm

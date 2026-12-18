@@ -3798,6 +3798,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-accounts"
+version = "0.1.16"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "papote-core",
+ "papote-oauth",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "papote-app"
 version = "0.1.16"
 dependencies = [
@@ -3904,15 +3920,30 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "bytes",
- "getrandom 0.3.4",
  "http-body-util",
  "hyper",
  "hyper-util",
  "papote-core",
+ "papote-oauth",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "papote-oauth"
+version = "0.1.16"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "getrandom 0.3.4",
+ "papote-core",
+ "reqwest 0.12.28",
+ "serde_json",
  "sha2 0.10.9",
+ "thiserror 2.0.21",
  "tokio",
  "url",
 ]
@@ -4116,10 +4147,12 @@ dependencies = [
  "futures-util",
  "gethostname",
  "jiff 0.2.42",
+ "papote-accounts",
  "papote-artifacts",
  "papote-browser",
  "papote-core",
  "papote-mcp-client",
+ "papote-oauth",
  "papote-plugin-host",
  "papote-process",
  "papote-provider-anthropic",

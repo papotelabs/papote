@@ -94,7 +94,14 @@ describe("the wire", () => {
     expect(featureDisabledOf(new RpcFailure({ code: codes.conflict, message: "x", data: { flag: "updates" } }))).toBeNull();
     expect(featureDisabledOf(new Error("x"))).toBeNull();
     expect(featureDisabledOf(disabled("mcpServers"))).toBe("mcpServers");
-    expect(EXPERIMENTAL_FLAGS).toEqual(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers"]);
+    expect(featureDisabledOf(disabled("connectedAccounts"))).toBe("connectedAccounts");
+    expect(EXPERIMENTAL_FLAGS).toEqual(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts"]);
+  });
+
+  it("reads connectedAccounts when the server sends it, and leaves it out when it does not", () => {
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, connectedAccounts: true })).toEqual({ remoteMarketplace: false, updates: true, connectedAccounts: true });
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true })).not.toHaveProperty("connectedAccounts");
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, connectedAccounts: 1 })).toBeNull();
   });
 });
 
@@ -234,13 +241,24 @@ describe("the page's place and words", () => {
 
   it("lists MCP servers under it only while the flag is on, as the gate says", () => {
     expect(xp.mcpServersOn()).toBe(false);
-    expect(visiblePages("experimental", { mcpServers: xp.mcpServersOn() })).toEqual(["experimental/features"]);
+    expect(visiblePages("experimental", xp.pageGates())).toEqual(["experimental/features"]);
     takeFlags({ ...OFF, mcpServers: true });
     expect(xp.mcpServersOn()).toBe(true);
-    expect(visiblePages("experimental", { mcpServers: xp.mcpServersOn() })).toEqual(["experimental/features", "experimental/mcp-servers"]);
+    expect(visiblePages("experimental", xp.pageGates())).toEqual(["experimental/features", "experimental/mcp-servers"]);
     // An older server sends no such flag: off.
     takeFlags(ON);
     expect(xp.mcpServersOn()).toBe(false);
+  });
+
+  it("lists Connected accounts under Security only while its flag is on", () => {
+    expect(xp.connectedAccountsOn()).toBe(false);
+    expect(visiblePages("security", xp.pageGates())).not.toContain("security/connected-accounts");
+    takeFlags({ ...OFF, connectedAccounts: true });
+    expect(xp.pageGates()).toEqual({ mcpServers: false, connectedAccounts: true });
+    expect(visiblePages("security", xp.pageGates()).at(-1)).toBe("security/connected-accounts");
+    expect(changedFlags(OFF, { ...OFF, connectedAccounts: true })).toEqual(["connectedAccounts"]);
+    expect(words("connectedAccounts.label")).toBe("Connected accounts");
+    expect(aroundLink(words("off.connectedAccounts")).after).toBe(".");
   });
 
   it("says what MCP servers does, and that the saved servers stay while it is off", () => {

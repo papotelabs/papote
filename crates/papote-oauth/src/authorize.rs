@@ -4,12 +4,26 @@
 //! query: `state` byte-equal, the `iss` of RFC 9207 byte-equal with the issuer recorded, then an
 //! `error` in words for the person, else the code. A mismatch shows nothing the response says.
 
-use super::discovery::Discovered;
-use super::pkce::{code_challenge, new_state, new_verifier};
-use crate::fault::{Fault, server_words};
+use crate::OAuthError;
+use crate::pkce::{code_challenge, new_state, new_verifier};
+use crate::words::server_words;
 use papote_core::link::LinkError;
 use papote_core::secret_store::SecretText;
 use url::Url;
+
+/// The authorization server's endpoints a sign-in uses, however they were found (an MCP
+/// server's discovery, a provider's catalogue).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Endpoints {
+    /// The authorization endpoint, which the browser opens.
+    pub authorize: Url,
+    /// Where the code is exchanged and the tokens refreshed.
+    pub token: Url,
+    /// The authorization server's issuer.
+    pub issuer: String,
+    /// Whether the issuer said it puts `iss` in its responses (RFC 9207).
+    pub iss_in_response: bool,
+}
 
 /// What the browser opens, and what the callback and the token request are checked against.
 /// Kept by the server for the one sign-in, in memory; the verifier is never shown.
@@ -31,50 +45,102 @@ pub struct AuthorizeRequest {
     pub client_id: String,
     /// The `redirect_uri` sent, sent again with the code.
     pub redirect_uri: String,
-    /// The `resource` sent: the link's URL without a trailing slash.
-    pub resource: String,
+    /// The `resource` sent: an MCP link's URL without a trailing slash; `None` when the
+    /// authorization server takes none (a connected account's provider).
+    pub resource: Option<String>,
     /// The scopes asked for; empty when none was.
     pub scopes: Vec<String>,
 }
 
+/// What a sign-in asks, beyond the endpoints: the parts of [`AuthorizeRequest::with`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AuthorizeParams {
+    /// The client id sent.
+    pub client_id: String,
+    /// Where the browser comes back: the loopback listener's address.
+    pub redirect_uri: String,
+    /// The `resource` sent, when the server takes one.
+    pub resource: Option<String>,
+    /// The scopes asked for.
+    pub scopes: Vec<String>,
+    /// More parameters of the provider (`access_type=offline`, `prompt=…`, `login_hint=…`),
+    /// added after the standard ones. A name the flow sets itself is never repeated here.
+    pub extra: Vec<(String, String)>,
+}
+
+/// The parameters the flow sets itself: an extra one of these names is dropped, so a catalogue
+/// entry cannot change the PKCE, the state or where the browser comes back.
+const OWN_PARAMS: [&str; 8] = [
+    "response_type",
+    "client_id",
+    "redirect_uri",
+    "code_challenge",
+    "code_challenge_method",
+    "state",
+    "resource",
+    "scope",
+];
+
 impl AuthorizeRequest {
-    /// The request of a sign-in with `found`'s metadata, for `client_id`, back to
-    /// `redirect_uri`, for `resource`, asking for `scopes`. A new verifier and state each time.
-    pub(crate) fn new(
-        found: &Discovered,
+    /// The request of a sign-in at `endpoints`, for `client_id`, back to `redirect_uri`, for
+    /// `resource`, asking for `scopes`. A new verifier and state each time.
+    pub fn new(
+        endpoints: &Endpoints,
         client_id: String,
         redirect_uri: String,
         resource: String,
         scopes: Vec<String>,
-    ) -> Result<Self, Fault> {
+    ) -> Result<Self, OAuthError> {
+        Self::with(
+            endpoints,
+            AuthorizeParams {
+                client_id,
+                redirect_uri,
+                resource: Some(resource),
+                scopes,
+                extra: Vec::new(),
+            },
+        )
+    }
+
+    /// The request of a sign-in at `endpoints` with `params`. A new verifier and state each
+    /// time.
+    pub fn with(endpoints: &Endpoints, params: AuthorizeParams) -> Result<Self, OAuthError> {
         let verifier = new_verifier()?;
         let state = new_state()?;
-        let mut url = found.server.authorization_endpoint.clone();
+        let mut url = endpoints.authorize.clone();
         {
             let mut query = url.query_pairs_mut();
             query
                 .append_pair("response_type", "code")
-                .append_pair("client_id", &client_id)
-                .append_pair("redirect_uri", &redirect_uri)
+                .append_pair("client_id", &params.client_id)
+                .append_pair("redirect_uri", &params.redirect_uri)
                 .append_pair("code_challenge", &code_challenge(verifier.expose()))
                 .append_pair("code_challenge_method", "S256")
-                .append_pair("state", &state)
-                .append_pair("resource", &resource);
-            if !scopes.is_empty() {
-                query.append_pair("scope", &scopes.join(" "));
+                .append_pair("state", &state);
+            if let Some(resource) = &params.resource {
+                query.append_pair("resource", resource);
+            }
+            if !params.scopes.is_empty() {
+                query.append_pair("scope", &params.scopes.join(" "));
+            }
+            for (name, value) in &params.extra {
+                if !OWN_PARAMS.contains(&name.as_str()) {
+                    query.append_pair(name, value);
+                }
             }
         }
         Ok(Self {
             url,
             state,
             verifier,
-            issuer: found.server.issuer.clone(),
-            iss_in_response: found.server.iss_in_response,
-            token_endpoint: found.server.token_endpoint.clone(),
-            client_id,
-            redirect_uri,
-            resource,
-            scopes,
+            issuer: endpoints.issuer.clone(),
+            iss_in_response: endpoints.iss_in_response,
+            token_endpoint: endpoints.token.clone(),
+            client_id: params.client_id,
+            redirect_uri: params.redirect_uri,
+            resource: params.resource,
+            scopes: params.scopes,
         })
     }
 }
@@ -135,23 +201,14 @@ pub fn check_callback(request: &AuthorizeRequest, query: &str) -> Result<SecretT
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oauth::discovery::{AuthServerMetadata, ResourceMetadata};
 
-    fn found(iss_in_response: bool) -> Discovered {
+    fn found(iss_in_response: bool) -> Endpoints {
         let url = |t: &str| Url::parse(t).unwrap();
-        Discovered {
-            resource: ResourceMetadata {
-                authorization_server: url("https://auth.example"),
-                scopes_supported: Vec::new(),
-            },
-            server: AuthServerMetadata {
-                issuer: "https://auth.example".into(),
-                authorization_endpoint: url("https://auth.example/authorize?tenant=a"),
-                token_endpoint: url("https://auth.example/token"),
-                registration_endpoint: None,
-                scopes_supported: Vec::new(),
-                iss_in_response,
-            },
+        Endpoints {
+            authorize: url("https://auth.example/authorize?tenant=a"),
+            token: url("https://auth.example/token"),
+            issuer: "https://auth.example".into(),
+            iss_in_response,
         }
     }
 
@@ -196,6 +253,36 @@ mod tests {
         let none = AuthorizeRequest::new(&found(false), "c".into(), "r".into(), "s".into(), vec![])
             .unwrap();
         assert!(!none.url.query_pairs().any(|(k, _)| k == "scope"));
+    }
+
+    #[test]
+    fn a_provider_adds_its_parameters_and_may_take_no_resource() {
+        let r = AuthorizeRequest::with(
+            &found(false),
+            AuthorizeParams {
+                client_id: "papote-1".into(),
+                redirect_uri: "http://127.0.0.1:5123/callback".into(),
+                resource: None,
+                scopes: vec!["openid".into()],
+                extra: vec![
+                    ("access_type".into(), "offline".into()),
+                    ("state".into(), "forged".into()),
+                    ("redirect_uri".into(), "https://evil.example".into()),
+                ],
+            },
+        )
+        .unwrap();
+        let pairs: Vec<(String, String)> = r.url.query_pairs().into_owned().collect();
+        let all = |n: &str| pairs.iter().filter(|(k, _)| k == n).count();
+        assert_eq!(all("resource"), 0);
+        assert_eq!(all("access_type"), 1);
+        assert_eq!(
+            (all("state"), all("redirect_uri")),
+            (1, 1),
+            "never overridden"
+        );
+        assert!(pairs.contains(&("state".into(), r.state.clone())));
+        assert_eq!(r.resource, None);
     }
 
     #[test]

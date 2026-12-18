@@ -202,6 +202,10 @@ impl Inner {
         let conversation = self.conversation_access(&slot.ws, &slot.manifest.id, callers);
         let (ws, m) = (&slot.ws, &slot.manifest);
         let confirm = self.confirm_access(ws, &m.id, &m.name, callers);
+        let sink = self.sink.clone();
+        let log: crate::requests_secret::LogActivity =
+            Arc::new(move |activity| sink.plugin_activity(activity));
+        let accounts = self.account_access(ws, &m.id, callers, Some(log));
         let requests = native(
             self.settings_now(slot),
             self.slot_calls(slot),
@@ -209,6 +213,7 @@ impl Inner {
             secrets,
             conversation,
         );
+        let requests = crate::requests_account::with_accounts(requests, accounts);
         crate::requests_confirm::with_confirms(requests, confirm, false)
     }
 }

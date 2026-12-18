@@ -11,104 +11,11 @@ use crate::plugin::event::PluginEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::fmt;
 use ts_rs::TS;
 
-/// A topic: an entity path, `workspaces`, `conversations`, `workspace/<slug>`,
-/// `workspace/<slug>/plugins`, `workspace/<slug>/activity`, `workspace/<slug>/agents`,
-/// `conversation/<id>`, `secrets` or `mcpLinks`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Topic {
-    /// Every workspace: the list Home and the workspace switcher show
-    /// ([`WorkspacesSnapshot`]).
-    Workspaces,
-    /// Every conversation's header, of every workspace and outside any: Home's list
-    /// ([`ConversationsSnapshot`]).
-    Conversations,
-    /// A workspace: its settings and its conversations' headers.
-    Workspace(WorkspaceSlug),
-    /// A workspace's plugins: their state and contributions
-    /// ([`crate::plugin::view::PluginsSnapshot`]).
-    Plugins(WorkspaceSlug),
-    /// What a workspace's plugins reached or were refused, the newest kept
-    /// ([`crate::plugin::activity_log::ActivitySnapshot`]).
-    Activity(WorkspaceSlug),
-    /// A workspace's agents, loaded or not ([`crate::agent_file::AgentsSnapshot`]), set again
-    /// whole at `["agents"]` when its files change.
-    Agents(WorkspaceSlug),
-    /// A conversation: its header, messages and cards.
-    Conversation(ConversationId),
-    /// The secret store: its state and which secrets hold a value, names only
-    /// ([`crate::secret_store::service::SecretsSnapshot`]). Instance-wide.
-    Secrets,
-    /// The MCP links: every outside server defined, where each is on and which of its secrets
-    /// hold a value ([`crate::link::view::McpLinksSnapshot`]), set again whole at `["links"]` on
-    /// each change. Instance-wide.
-    McpLinks,
-}
+mod topic;
 
-/// The topic text is not a known entity path.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "unknown topic {0:?}: expected workspaces, conversations, workspace/<slug>, workspace/<slug>/plugins, \
-     workspace/<slug>/activity, workspace/<slug>/agents, conversation/<id>, secrets or mcpLinks"
-)]
-pub struct InvalidTopic(pub String);
-
-impl Topic {
-    /// Reads `workspaces`, `conversations`, `workspace/<slug>`, `workspace/<slug>/plugins`,
-    /// `workspace/<slug>/activity`, `workspace/<slug>/agents`, `conversation/<id>`, `secrets` or
-    /// `mcpLinks`.
-    pub fn parse(text: &str) -> Result<Self, InvalidTopic> {
-        let bad = || InvalidTopic(text.to_owned());
-        if text == "workspaces" {
-            return Ok(Topic::Workspaces);
-        }
-        if text == "conversations" {
-            return Ok(Topic::Conversations);
-        }
-        if text == "secrets" {
-            return Ok(Topic::Secrets);
-        }
-        if text == "mcpLinks" {
-            return Ok(Topic::McpLinks);
-        }
-        match text.split_once('/') {
-            Some(("workspace", rest)) => {
-                let slug = |s: &str| WorkspaceSlug::parse(s).map_err(|_| bad());
-                if let Some(s) = rest.strip_suffix("/plugins") {
-                    Ok(Topic::Plugins(slug(s)?))
-                } else if let Some(s) = rest.strip_suffix("/activity") {
-                    Ok(Topic::Activity(slug(s)?))
-                } else if let Some(s) = rest.strip_suffix("/agents") {
-                    Ok(Topic::Agents(slug(s)?))
-                } else {
-                    Ok(Topic::Workspace(slug(rest)?))
-                }
-            }
-            Some(("conversation", id)) => ConversationId::parse(id)
-                .map(Topic::Conversation)
-                .map_err(|_| bad()),
-            _ => Err(bad()),
-        }
-    }
-}
-
-impl fmt::Display for Topic {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Topic::Workspaces => f.write_str("workspaces"),
-            Topic::Conversations => f.write_str("conversations"),
-            Topic::Workspace(slug) => write!(f, "workspace/{slug}"),
-            Topic::Plugins(slug) => write!(f, "workspace/{slug}/plugins"),
-            Topic::Activity(slug) => write!(f, "workspace/{slug}/activity"),
-            Topic::Agents(slug) => write!(f, "workspace/{slug}/agents"),
-            Topic::Conversation(id) => write!(f, "conversation/{id}"),
-            Topic::Secrets => f.write_str("secrets"),
-            Topic::McpLinks => f.write_str("mcpLinks"),
-        }
-    }
-}
+pub use topic::{InvalidTopic, Topic};
 
 /// One segment of a patch path: an object key (an id or a field name) or an array index.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -431,6 +338,8 @@ mod tests {
         assert_eq!(Topic::parse("workspaces").unwrap(), Topic::Workspaces);
         assert_eq!(Topic::parse("mcpLinks").unwrap(), Topic::McpLinks);
         assert_eq!(Topic::McpLinks.to_string(), "mcpLinks");
+        assert_eq!(Topic::parse("accounts").unwrap(), Topic::Accounts);
+        assert_eq!(Topic::Accounts.to_string(), "accounts");
         assert_eq!(Topic::Workspaces.to_string(), "workspaces");
         assert_eq!(Topic::Conversations.to_string(), "conversations");
         assert!(Topic::parse("conversations/x").is_err());

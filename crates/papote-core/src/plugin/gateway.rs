@@ -27,7 +27,7 @@ use crate::time::Clock;
 use crate::view::EventSink;
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Why a call through the gateway gave no result.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -71,6 +71,8 @@ pub struct PluginGateway {
     /// Where the grant changes go as Activity entries ([`PluginGateway::with_activity`]);
     /// `None`: they are not logged.
     activity: Option<Arc<dyn EventSink>>,
+    /// Told after each change of an account grant ([`PluginGateway::on_account_grants`]).
+    account_grants: Arc<OnceLock<accounts::AccountGrantsHook>>,
 }
 
 impl PluginGateway {
@@ -118,6 +120,7 @@ impl PluginGateway {
             views: Arc::default(),
             sink: None,
             activity: None,
+            account_grants: Arc::default(),
         }
     }
 
@@ -203,7 +206,10 @@ impl PluginGateway {
             for text in declined {
                 let item = crate::permission_items::Item::parse(text)
                     .map_err(|e| PluginError::Invalid(format!("declined {text}: {e}")))?;
-                if !grant.remove_granted(&item) {
+                // An account request is never granted at add: declining it changes nothing.
+                let account =
+                    item.is_account_request() && m.requests.iter().any(|r| r.item == item);
+                if !account && !grant.remove_granted(&item) {
                     return Err(PluginError::Invalid(format!(
                         "{} does not request {text}: it cannot be left unticked",
                         m.id
@@ -464,6 +470,13 @@ mod reload_tests;
 
 #[path = "gateway_grant.rs"]
 mod grant;
+
+#[path = "gateway_accounts.rs"]
+mod accounts;
+
+#[cfg(test)]
+#[path = "gateway_accounts_tests.rs"]
+mod accounts_tests;
 
 #[cfg(test)]
 #[path = "gateway_grant_tests.rs"]

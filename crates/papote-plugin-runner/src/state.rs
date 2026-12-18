@@ -251,6 +251,14 @@ impl crate::plugin::bindings::papote::plugin::automation::Host for State {
     }
 }
 
+/// The `papote:plugin/accounts` import: the person's connected accounts, granted to the plugin
+/// ([`crate::broker::Broker::accounts`]); never a token.
+impl crate::plugin::bindings::papote::plugin::accounts::Host for State {
+    async fn request(&mut self, method: String, params: String) -> Result<String, String> {
+        self.broker.accounts(&method, &params).await
+    }
+}
+
 /// The `papote:plugin/trash` import: the system trash with an undo copy ([`crate::trash`]).
 impl crate::plugin::bindings::papote::plugin::trash::Host for State {
     async fn trash(&mut self, path: String) -> Result<Option<String>, TrashError> {

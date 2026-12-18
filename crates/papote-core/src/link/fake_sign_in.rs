@@ -4,7 +4,8 @@
 
 use super::id::LinkId;
 use super::ports::{
-    LinkError, OAuthSignIn, SignInBegun, SignInCallback, SignInEnd, SignInRedirect, SignInSession,
+    LinkError, LoopbackListener, OAuthSignIn, SignInBegun, SignInCallback, SignInEnd,
+    SignInRedirect, SignInSession,
 };
 use super::record::Link;
 use async_trait::async_trait;
@@ -111,7 +112,7 @@ impl FakeOAuthSignIn {
 }
 
 #[async_trait]
-impl OAuthSignIn for FakeOAuthSignIn {
+impl LoopbackListener for FakeOAuthSignIn {
     async fn listen(&self) -> Result<SignInRedirect, LinkError> {
         if let Some(error) = lock(&self.listen_error).clone() {
             return Err(error);
@@ -151,7 +152,10 @@ impl OAuthSignIn for FakeOAuthSignIn {
             cancel,
         })
     }
+}
 
+#[async_trait]
+impl OAuthSignIn for FakeOAuthSignIn {
     async fn begin(&self, link: &Link, redirect_uri: &str) -> Result<SignInBegun, LinkError> {
         lock(&self.begun).push((link.id.clone(), redirect_uri.to_owned()));
         let script = lock(&self.begin).clone();

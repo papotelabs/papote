@@ -25,6 +25,8 @@ papote-browser = { path = "crates/papote-browser" }
 papote-terminal = { path = "crates/papote-terminal" }
 papote-runs = { path = "crates/papote-runs" }
 papote-mcp-client = { path = "crates/papote-mcp-client" }
+papote-oauth = { path = "crates/papote-oauth" }
+papote-accounts = { path = "crates/papote-accounts" }
 
 async-trait = "0.1.89"
 serde = { version = "1.0", features = ["derive"] }

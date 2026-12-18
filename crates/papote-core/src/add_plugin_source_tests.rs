@@ -305,6 +305,7 @@ fn gap(item: &str, size: Size, outcome: Outcome) -> Gap {
         item: Item::parse(item).unwrap(),
         size,
         outcome,
+        scopes: Vec::new(),
     }
 }
 
