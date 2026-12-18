@@ -3,8 +3,8 @@
 //! console, offered always), `papote.find_place` (ready `show:` links, offered always),
 //! `papote.show_secret` (a card that waits for nobody),
 //! `papote.guide` (a plugin's guide, or Papote's guide to writing one), the workspace's settings, and the housekeeping on the
-//! conversation (`papote.rename`, `papote.close`; `papote.tag` and `papote.list_conversations`
-//! are run in `tag_tools`). The notifications
+//! conversation (`papote.close`; `papote.tag` and `papote.list_conversations` are run in
+//! `tag_tools`, `papote.rename` in `rename_tools`). The notifications
 //! (`papote.notify`, `papote.request_restart`, a button's press) are in `notify_tools`.
 
 use super::Engine;
@@ -19,11 +19,12 @@ use crate::confirm::{self, CONFIRM, parse_confirm};
 use crate::conversation_level_tool::SET_CONVERSATION_LEVEL;
 use crate::create_workspace::CREATE_WORKSPACE;
 use crate::delete_workspace::DELETE_WORKSPACE;
+use crate::edit_conversation::EDIT_CONVERSATION;
 use crate::find_place::FIND_PLACE;
 use crate::global_settings_tool::{GET_GLOBAL_SETTINGS, SET_GLOBAL_SETTINGS};
 use crate::housekeeping::{
     CLOSE, CLOSE_RESULT, GUIDE, NO_GUIDE, RENAME, TAG, UNKNOWN_PLUGIN, builtin_guide, parse_close,
-    parse_guide, parse_title, renamed,
+    parse_guide,
 };
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::list_conversations::LIST_CONVERSATIONS;
@@ -137,6 +138,7 @@ impl Engine {
             | RELOAD_PLUGIN_SOURCE
             | RESTART_PLUGIN
             | LIST_CONVERSATIONS
+            | EDIT_CONVERSATION
             | SEND_MESSAGE => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
                 Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
@@ -144,7 +146,7 @@ impl Engine {
             CLOSE if run.turn.is_nested() => failed("a called agent cannot close the conversation"),
             // Its own conversation anywhere; another only of the same workspace.
             TAG => self.tag_tool(run, input).await,
-            RENAME => self.rename_tool(run, input),
+            RENAME => self.rename_tool(run, input).await,
             // Papote's own settings belong to no workspace: served in one and outside any.
             GET_GLOBAL_SETTINGS => self.get_global_settings_tool(input).await,
             // Held on the gate's card when the turn's level asks; else applied at once.
@@ -200,6 +202,9 @@ impl Engine {
             SEND_MESSAGE => self.send_message_tool(run, ws, id, input).await,
             // Read-only: titles, tags and dates of this workspace's conversations.
             LIST_CONVERSATIONS => self.list_conversations_tool(run, ws, input).await,
+            // Offered by name only: the permission to change conversations the caller did not
+            // start.
+            EDIT_CONVERSATION => self.edit_conversation_tool(run, ws, input).await,
             _ => failed(format!("unknown tool: {name}")),
         }
     }
@@ -213,22 +218,6 @@ impl Engine {
                 let body = CardBody::Confirmation(data);
                 let card = self.new_card(&run.turn, Some(id.clone()), body, text);
                 ToolStep::Show(Box::new(card))
-            }
-            Err(e) => failed(e),
-        }
-    }
-
-    /// `papote.rename`: the conversation's header with its new title.
-    fn rename_tool(&self, run: &Run, input: &Value) -> ToolStep {
-        match parse_title(input) {
-            Ok(title) => {
-                let mut conv = run.conv.clone();
-                conv.title = title;
-                conv.updated_at = self.ports.clock.now();
-                ToolStep::Header {
-                    content: renamed(&conv.title),
-                    conv: Box::new(conv),
-                }
             }
             Err(e) => failed(e),
         }

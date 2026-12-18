@@ -33,6 +33,7 @@ pub mod conversation_tools;
 pub mod create_workspace;
 pub(crate) mod defuse;
 pub mod delete_workspace;
+pub mod edit_conversation;
 pub mod engine;
 pub mod experimental;
 pub mod export;
