@@ -57,7 +57,11 @@ That is all. It checks first, before asking anything: the notes file exists, the
 HEAD is on `origin/main` (it fetches), the keys' folder has its six files (`C:/projects/keys/release`
 unless `PAPOTE_RELEASE_KEYS` says otherwise), and the clone of papotelabs/releases
 (`C:/projects/papotelabs-releases` unless `PAPOTE_RELEASE_PAGES` says otherwise) is clean and
-reaches GitHub without a question. Then it shows the version, steps and folders and asks to go on.
+reaches GitHub without a question. Then it asks for the channel, `stable` or `beta` (there is no
+default; it asks again until one of them is typed). On `stable`, the main channel every installed
+Papote follows, it asks a second time, y/N, before going on. A `beta` is offered only to installs
+that follow beta and is a GitHub pre-release, never the latest, so the download page keeps the
+stable one. Then it shows the version, channel, steps and folders and asks to go on.
 
 papotelabs/releases must exist, serve Pages from Actions and hold the secret `TUF_TIMESTAMP_KEY`
 (README.md, The Pages repository): all done on 2026-12-13, so 0.1.13 is the first release to fill it.
@@ -92,8 +96,9 @@ tools/release/release.sh --from publish   # after a good build (same as --skip-b
 tools/release/release.sh --from github    # a draft not published yet, or a token refused
 tools/release/release.sh --from pages     # a push refused, or Pages slow to deploy
 tools/release/release.sh --only verify    # GitHub or Pages' cache was slow: read back again
-tools/release/release.sh --channel beta   # a beta: only installs following beta are offered it; a GitHub pre-release, never the latest (add it to --from/--only too)
 ```
+
+A resumed run asks for the channel again: answer the one the release started on.
 
 - **Keys path.** Git Bash does not convert paths in environment variables: with
   `PAPOTE_RELEASE_KEYS=/c/projects/keys/release`, Node read `C:\c\projects\...` and refused (0.1.12).

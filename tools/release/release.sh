@@ -6,11 +6,12 @@
 #   tools/release/release.sh --from <step>     start at a step (after fixing what stopped a run)
 #   tools/release/release.sh --only <step>     run one step
 #   tools/release/release.sh --skip-build      the same as --from publish
-#   tools/release/release.sh --channel beta    a beta: stable (the default) or beta, for publish, github, verify
 #
-# A beta is published on updater/beta/latest.json (only installs following beta are offered it,
-# stable installs are not) and is a GitHub pre-release, never the latest release, so
-# papotelabs.com/download does not offer it. Give the same --channel again with --from or --only.
+# Every run asks for the channel, stable or beta (no default), after its checks; stable, the main
+# channel every install follows, needs a y on its own question. A beta is published on
+# updater/beta/latest.json (only installs following beta are offered it, stable installs are not)
+# and is a GitHub pre-release, never the latest release, so papotelabs.com/download does not
+# offer it. A resumed run (--from, --only) asks again: answer the channel the release started on.
 #
 # Steps: build, publish, github, pages, verify. Each can be run again. github comes before pages:
 # the installer must be on GitHub Releases before the feed that names it goes live.
@@ -36,7 +37,6 @@ is_step() { case " $STEPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 from=build
 only=
-channel=stable
 while [ $# -gt 0 ]; do
   case "$1" in
     --from) [ $# -ge 2 ] || die "--from needs a step ($STEPS)"; from=$2; shift ;;
@@ -44,8 +44,6 @@ while [ $# -gt 0 ]; do
     --only) [ $# -ge 2 ] || die "--only needs a step ($STEPS)"; only=$2; shift ;;
     --only=*) only=${1#--only=} ;;
     --skip-build) from=publish ;;
-    --channel) [ $# -ge 2 ] || die "--channel needs stable or beta"; channel=$2; shift ;;
-    --channel=*) channel=${1#--channel=} ;;
     -h|--help) sed -n '2,${/^#/!q;p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -53,7 +51,6 @@ while [ $# -gt 0 ]; do
 done
 is_step "$from" || die "--from $from: one of $STEPS"
 [ -z "$only" ] || is_step "$only" || die "--only $only: one of $STEPS"
-case "$channel" in stable|beta) ;; *) die "--channel $channel: stable or beta" ;; esac
 
 # The steps to run, in order.
 selected=
@@ -120,6 +117,20 @@ if runs publish || runs pages; then
     || die "$PAPOTE_RELEASE_PAGES has uncommitted changes: only the release script writes there. Look at them, then remove them"
   git -C "$PAPOTE_RELEASE_PAGES" ls-remote -q --exit-code origin main >/dev/null \
     || die "git ls-remote origin main failed in $PAPOTE_RELEASE_PAGES: reaching papotelabs/releases must work without a question ($pages_setup)"
+fi
+
+# The channel: asked on every run, never defaulted. Stable needs its own y.
+channel=
+while [ -z "$channel" ]; do
+  read -rp "Channel for Papote $version, stable or beta: " answer
+  case "$answer" in
+    stable|beta) channel=$answer ;;
+    *) echo "Type stable or beta." ;;
+  esac
+done
+if [ "$channel" = stable ]; then
+  read -rp "Release Papote $version on stable, the main channel every installed Papote follows? [y/N] " ok
+  [ "$ok" = y ] || [ "$ok" = Y ] || { echo "Stopped: nothing released on stable."; exit 1; }
 fi
 
 echo "Releasing Papote $version ($channel) from $(git rev-parse --short HEAD)"
