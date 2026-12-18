@@ -15,7 +15,12 @@ import type { Part } from "../ui/plugins/remoteCtx";
 import { Button, IconButton } from "../ui/lib";
 import { cx } from "../ui/lib/native";
 import type { EditorDocument } from "./document";
+import { callPlugin } from "../state/plugins";
+import { FILES_PLUGIN } from "../state/workspaceImages";
+import type { IdeLayer } from "./codeSurface";
 import { createDiffEditors, type DiffEditors, type DiffSideName } from "./diffEditors";
+import { extensionClientOf } from "./extensionClient";
+import { SideClient, type FilesCall } from "./sideClient";
 import { DIFF, DIFF_BAR, DIFF_COUNT, DIFF_HEAD, DIFF_HEADS, DIFF_HEADS_INLINE, DIFF_HOST, DIFF_LEGEND_A, DIFF_LEGEND_B, DIFF_STATE } from "./diffLook";
 import { checkSides, DiffError, overLimit, readSide, sideOf, tooLarge, type SideSpec } from "./diffSides";
 import { languageOf, loadLanguage } from "./languages";
@@ -56,6 +61,8 @@ export const DiffView: Part = (props) => {
   const resolve = () => props.node.props.mode === "resolve";
   const emit = (name: string, payload: unknown) => { props.ctx.rt.event(id(), name, payload); };
   const call = (handler: string, args: Record<string, unknown>) => props.ctx.rt.callBackend(handler, args);
+  /** Files' backend, whoever placed the diff: the relay of the `files.editor.*` slots is Files'. */
+  const filesCall: FilesCall = (handler, args) => callPlugin(props.ctx.workspace, FILES_PLUGIN, handler, args);
 
   // The sides, parsed again only when their JSON changes (a view that sets the same prop again).
   const sidesJson = createMemo(() => JSON.stringify([props.node.props.a ?? null, props.node.props.b ?? null]));
@@ -182,11 +189,23 @@ export const DiffView: Part = (props) => {
       emit("error", { code: e.code, message: e.message });
       return;
     }
+    // Side b is where the working-tree file is shown: a followed document answers through its own
+    // client; a text read by the plugin (Git's working copy), through a client of its own, which asks
+    // Files' backend (the side's `file` and `extensions`). A side showing another revision has none.
+    let sideClient: SideClient | null = null;
+    let ide: IdeLayer | null = null;
+    if (bDoc) {
+      ide = { client: extensionClientOf(bDoc), emit };
+    } else if (s.b.kind === "source" && typeof s.b.file === "string" && s.b.extensions?.length) {
+      sideClient = new SideClient({ path: s.b.file, slots: s.b.extensions, call: filesCall, onError: (e) => { emit("error", e); } });
+      ide = { client: sideClient, emit };
+    }
     let live = true;
     let built: DiffEditors | null = null;
     onCleanup(() => {
       live = false;
       built?.destroy();
+      sideClient?.destroy();
       setEditors(null);
       sentCount = -1;
     });
@@ -194,6 +213,8 @@ export const DiffView: Part = (props) => {
     void loadLanguage(languageOf(props.node.props.language, path()), path()).then((language) => {
       if (!live) return;
       built = createDiffEditors({
+        ide: ide ? { b: ide } : {},
+        onView: (side, view) => { if (side === "b") sideClient?.attach(view); },
         host: el,
         layout: lay,
         a: aText,

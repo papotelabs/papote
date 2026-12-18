@@ -62,6 +62,14 @@ export interface PaneHooks {
   navigate(path: string, line?: number): void;
   /** Find references in the editor answered (even with none): the References side shows `found`. */
   references(found: unknown): void;
+  /** A rename or code action has edits to other files (the editor's `edits` event): editsApply.ts. */
+  edits(found: unknown): void;
+  /** The file's symbols changed (the editor's `symbols` event): the Outline side shows them. */
+  symbols(found: unknown): void;
+  /** The cursor of the file shown is at `line` (1-based) and `col` (0-based): the Outline follows it, Back and Forward keep it. */
+  cursor(path: string, line: number, col: number): void;
+  /** Alt Left or Alt Right in the editor, or the mouse's back or forward button over it. */
+  history(direction: "back" | "forward"): void;
   strings(): Strings;
   /** Where each open file's editor was, to bring a clean one back there (viewState.ts). */
   views: ViewMemory;
@@ -249,6 +257,27 @@ export class FilePane {
     command(editor, "doc.close");
     this.editor = null;
     this.setDirty(path, false);
+  }
+
+  /** Puts the cursor of the file shown at `line` (1-based) and `col` (0-based), in the middle of the screen. False when no editor shows it. */
+  revealAt(line: number, col: number): boolean {
+    if (this.shown.kind !== "editor" || !this.editor) return false;
+    // A place asked for wins over the one remembered.
+    this.restorer.cancel();
+    command(this.editor, "reveal", { line, col, align: "center" });
+    return true;
+  }
+
+  /** Sends the editor shown a command that acts on its text (`format.run`, `rename.run`, `actions.run`). False when no editor shows a file. */
+  editorCommand(name: "format.run" | "rename.run" | "actions.run", args: Record<string, unknown>): boolean {
+    if (this.shown.kind !== "editor" || !this.editor) return false;
+    command(this.editor, name, args);
+    return true;
+  }
+
+  /** The editor of `path` when it is the file shown in Text (`apply` can be sent to it); else null. */
+  editorOf(path: string): ElementNode<"ui-code-editor"> | null {
+    return this.path === path && this.shown.kind === "editor" ? this.editor : null;
   }
 
   /** The editor of the file shown, in Text; none for a file the editor does not show. */

@@ -13,18 +13,20 @@ import { Annotation, ChangeSet, EditorState, Transaction, type ChangeSpec, type 
 import { EditorView, keymap, lineNumbers, type KeyBinding } from "@codemirror/view";
 import type { EditorDocument } from "./document";
 import type { DiffWhitespace } from "@papote/plugin";
+import { codeSurface, navigationEntries, type IdeLayer } from "./codeSurface";
+import { chunkEdits, hunkAt, type DiffSideName } from "./diffChunks";
 import { diffTheme } from "./diffLook";
 import { DIFF_CONFIG, whitespaceOverride } from "./diffWhitespace";
-import { editorTheme } from "./theme";
 import { editorMenu } from "./editMenu";
 import { contextMenu, SEPARATOR, type MenuFacts } from "../ui/lib/contextMenu";
 import { diffUseEntries, menuPos } from "./editorMenus";
+import { contributionsOf, dropMarks, setMarks } from "./extensionField";
+import { markRetired } from "./liveView";
 
 /** Marks a transaction that copies the document's change into the diff (not to be sent back). */
 const mirrored = Annotation.define<boolean>();
 
-
-export type DiffSideName = "a" | "b";
+export type { DiffSideName };
 
 export interface DiffSetup {
   host: HTMLElement;
@@ -37,6 +39,14 @@ export interface DiffSetup {
   resolve: boolean;
   /** The language, the same for both sides. */
   language: Extension;
+  /**
+   * The IDE layer (the code surface's hover, navigation, marks) of the sides that have one: the
+   * side showing the working-tree file. A side left out shows its language only. When `b` is
+   * a followed document, its marks are copied from the document's as they change.
+   */
+  ide?: Partial<Record<DiffSideName, IdeLayer>>;
+  /** A side's view was made (a place to attach what asks the extension points for it). */
+  onView?: (side: DiffSideName, view: EditorView) => void;
   /** Which lines count as equal; `all` (or none): every difference counts. */
   whitespace?: DiffWhitespace;
   /** Keys of the diff itself (next and previous change), in both editors. */
@@ -68,31 +78,12 @@ export interface DiffEditors {
   destroy(): void;
 }
 
-/**
- * What turns `dest`'s lines of each chunk into `src`'s (CodeMirror's own revert, for many chunks
- * at once): `srcIsA` true for a → b. Positions in `dest`.
- */
-export function chunkEdits(chunks: readonly Chunk[], src: Text, dest: Text, srcIsA: boolean): ChangeSpec[] {
-  return chunks.map((c) => {
-    const [srcFrom, srcTo, destFrom, destTo] = srcIsA ? [c.fromA, c.toA, c.fromB, c.toB] : [c.fromB, c.toB, c.fromA, c.toA];
-    let insert = src.sliceString(srcFrom, Math.max(srcFrom, srcTo - 1));
-    if (srcFrom !== srcTo && destTo <= dest.length) insert += "\n";
-    return { from: destFrom, to: Math.min(dest.length, destTo), insert };
-  });
-}
-
-/** The index of the hunk of b (or of a, `side` "a") that holds `pos`; -1 when none does. */
-export function hunkAt(chunks: readonly Chunk[], pos: number, side: DiffSideName = "b"): number {
-  return chunks.findIndex((c) => (side === "b" ? pos >= c.fromB && pos <= c.endB : pos >= c.fromA && pos <= c.endA));
-}
-
 function editorExtensions(s: DiffSetup, side: DiffSideName, editable: boolean, doc: EditorDocument | null): Extension[] {
   const label = side === "a" ? s.labels.a : s.labels.b;
   const out: Extension[] = [
     lineNumbers(),
-    editorTheme,
+    codeSurface({ language: s.language, ide: s.ide?.[side] ?? null }),
     diffTheme,
-    s.language,
     keymap.of(s.keys),
     EditorView.contentAttributes.of({ "aria-label": label }),
     EditorState.readOnly.of(!editable),
@@ -110,6 +101,9 @@ function editorExtensions(s: DiffSetup, side: DiffSideName, editable: boolean, d
   }
   return out;
 }
+
+/** The marks effects of a document's transaction (what its extension client set or dropped). */
+const marksEffectsOf = (tr: Transaction) => tr.effects.filter((e) => e.is(setMarks) || e.is(dropMarks));
 
 /** The documents this module is forwarding to: their own change must not come back. */
 const forwarding = new WeakSet<EditorDocument>();
@@ -164,10 +158,12 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
     s.resolve ? diffUseEntries(hunkAt(chunks(), menuPos(view, facts), side), s.labels, s.onUse) : [];
   if (a) {
     const side = a;
-    contextMenu(side.contentDOM, (facts) => [...editorMenu(side), SEPARATOR, ...useItems(side, "a", facts)]);
+    contextMenu(side.contentDOM, (facts) => [...(s.ide?.a ? navigationEntries(side, facts) : []), ...editorMenu(side), SEPARATOR, ...useItems(side, "a", facts)]);
   }
   const bHistory = bDoc ? { state: () => bDoc.state, run: (cmd: StateCommand) => bDoc.runCommand(cmd) } : undefined;
-  contextMenu(b.contentDOM, (facts) => [...editorMenu(b, bHistory), SEPARATOR, ...useItems(b, "b", facts)]);
+  contextMenu(b.contentDOM, (facts) => [...(s.ide?.b ? navigationEntries(b, facts) : []), ...editorMenu(b, bHistory), SEPARATOR, ...useItems(b, "b", facts)]);
+  if (a) s.onView?.("a", a);
+  s.onView?.("b", b);
 
   /** Changes a's copy (never a document). */
   const changeA = (specs: ChangeSpec[]) => {
@@ -184,13 +180,19 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
   const stops: (() => void)[] = [];
   const follow = (doc: EditorDocument, side: DiffSideName) => {
     const target = () => (side === "b" ? b.state.doc : aText());
+    // The document's contributor marks, copied into b's view (the document's client asks, b shows).
+    const marks = side === "b" && s.ide?.b ? marksEffectsOf : () => [];
     const observe = (tr: Transaction) => {
-      if (!tr.docChanged || forwarding.has(doc)) return;
+      const effects = marks(tr);
+      if (!tr.docChanged || forwarding.has(doc)) {
+        if (effects.length > 0 && !tr.docChanged) b.dispatch({ effects });
+        return;
+      }
       if (tr.startState.doc.length !== target().length) {
         s.onDesync();
         return;
       }
-      if (side === "b") b.dispatch({ changes: tr.changes, annotations: mirrored.of(true) });
+      if (side === "b") b.dispatch({ changes: tr.changes, effects, annotations: mirrored.of(true) });
       else if (a) a.dispatch({ changes: tr.changes, annotations: mirrored.of(true) });
       else b.dispatch({ effects: originalDocChangeEffect(b.state, tr.changes) });
     };
@@ -198,6 +200,11 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
     stops.push(() => { doc.observers.delete(observe); });
   };
   if (s.bDoc) follow(s.bDoc, "b");
+  // The marks the document already holds.
+  if (s.bDoc?.state && s.ide?.b) {
+    const held = contributionsOf(s.bDoc.state).map((m) => setMarks.of(m));
+    if (held.length > 0) b.dispatch({ effects: held });
+  }
   if (s.aDoc && !s.resolve) follow(s.aDoc, "a");
 
   return {
@@ -224,6 +231,9 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
     },
     destroy() {
       for (const stop of stops) stop();
+      // Late answers of the extension points find the views retired.
+      if (a) markRetired(a);
+      markRetired(b);
       if (merge) merge.destroy();
       else b.destroy();
     },

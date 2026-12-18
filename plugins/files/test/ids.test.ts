@@ -28,7 +28,8 @@ describe("the ids the view shares with plugin.json", () => {
   });
 
   it("asks every slot the editor widget pushes live", () => {
-    for (const name of EDITOR_PUSHED_SLOTS) expect(EDITOR_EXTENSIONS).toContain(`files.editor.${name}`);
+    // The widget names a slot in camelCase (`inlayHints`), the manifest in kebab-case (`inlay-hints`).
+    for (const name of EDITOR_PUSHED_SLOTS) expect(EDITOR_EXTENSIONS).toContain(`files.editor.${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`);
   });
 
   it("lists the menu items and commands the manifest routes to the view", () => {

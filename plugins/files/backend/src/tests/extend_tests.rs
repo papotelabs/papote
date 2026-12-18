@@ -90,7 +90,7 @@ fn extend_refuses_a_slot_files_does_not_offer_and_bad_params() {
     let mut core = FakeCore::default();
     let base = json!({ "path": "a.rs", "version": "v", "rev": 1, "dirty": false });
     let mut p = base.clone();
-    p["slot"] = json!("files.editor.completion");
+    p["slot"] = json!("files.editor.nothing");
     assert!(ext.extend(&mut core, "", &p).unwrap_err().contains("not a slot Files offers"));
     p["slot"] = json!("files.save.transform");
     assert!(ext.extend(&mut core, "", &p).is_err());
@@ -154,6 +154,49 @@ fn a_worktrees_live_text_is_not_the_main_checkouts_of_the_same_path() {
     assert_eq!(ext.live(&mut core.clone(), "", &changes, &|| Duration::ZERO).unwrap()["resync"], true);
     ext.extend(&mut core.clone(), ".papote/work/fix", &hover).unwrap();
     assert_eq!(core.sent()[0]["args"]["text"], "worktree\n");
+}
+
+#[test]
+fn completion_and_signature_pass_the_trigger_and_relay_incomplete_and_active_signature() {
+    let core = FakeCore::default();
+    core.answer(
+        "files.editor.completion",
+        Ok(json!({ "results": [result("ls", 1, json!({ "items": [{ "label": "x" }], "rev": 2, "incomplete": true }))], "errors": [] })),
+    );
+    core.answer(
+        "files.editor.signature",
+        Ok(json!({ "results": [result("ls", 1, json!({ "items": [{ "label": "f(a)" }], "activeSignature": 0 }))], "errors": [] })),
+    );
+    let mut ext = Extensions::default();
+    let mut p = json!({ "path": "a.rs", "version": "v", "rev": 2, "slot": "files.editor.completion", "dirty": false,
+        "position": { "line": 1, "col": 2 }, "trigger": "." });
+    let a = ext.extend(&mut core.clone(), "", &p).unwrap();
+    assert_eq!(core.sent()[0]["args"]["trigger"], ".");
+    assert_eq!(a["results"][0]["incomplete"], true);
+    assert!(a["results"][0].get("activeSignature").is_none());
+    p["slot"] = json!("files.editor.signature");
+    p["trigger"] = json!("(");
+    let a = ext.extend(&mut core.clone(), "", &p).unwrap();
+    assert_eq!(core.sent()[1]["args"]["trigger"], "(");
+    assert_eq!(a["results"][0]["activeSignature"], 0);
+    assert!(a["results"][0].get("incomplete").is_none());
+    p["trigger"] = json!(1);
+    assert!(ext.extend(&mut core.clone(), "", &p).unwrap_err().contains("trigger"));
+}
+
+#[test]
+fn completion_in_a_dirty_buffer_asks_the_live_contributors_with_the_text() {
+    let core = FakeCore::default();
+    let mut ext = Extensions::default();
+    let live = json!({ "path": "a.rs", "base": "v", "rev": 4, "slots": [], "text": "x.\n" });
+    ext.live(&mut core.clone(), "", &live, &|| Duration::ZERO).unwrap();
+    let p = json!({ "path": "a.rs", "version": "v", "rev": 4, "slot": "files.editor.completion", "dirty": true,
+        "position": { "line": 1, "col": 2 }, "trigger": "." });
+    ext.extend(&mut core.clone(), "", &p).unwrap();
+    let sent = core.sent();
+    assert_eq!(sent[0]["live"], true);
+    assert_eq!(sent[0]["args"]["text"], "x.\n");
+    assert_eq!(sent[0]["args"]["trigger"], ".");
 }
 
 #[test]
@@ -243,6 +286,58 @@ fn live_starts_no_slot_call_past_its_budget_and_asks_the_left_out_first_next() {
     assert!(late.sent().is_empty());
     let p = json!({ "path": "a.rs", "base": "v", "rev": 4, "slots": slots, "since": 3, "changes": [] });
     assert!(ext.live(&mut late.clone(), "", &p, &|| Duration::ZERO).unwrap().get("resync").is_none());
+}
+
+#[test]
+fn symbols_are_pushed_and_highlights_are_placed() {
+    let core = FakeCore::default();
+    let mut ext = Extensions::default();
+    // Symbols: asked at once with no position, live too.
+    let p = json!({ "path": "a.rs", "version": "v", "rev": 1, "slot": "files.editor.symbols", "dirty": true });
+    ext.extend(&mut core.clone(), "", &p).unwrap();
+    assert_eq!(
+        core.sent()[0],
+        json!({ "slot": "files.editor.symbols", "args": { "path": "a.rs", "language": "rust", "rev": 1, "version": "v" } })
+    );
+    let live = json!({ "path": "a.rs", "base": "v", "rev": 2, "slots": ["files.editor.symbols", "files.editor.highlights"], "text": "x" });
+    ext.live(&mut core.clone(), "", &live, &|| Duration::ZERO).unwrap();
+    let asked: Vec<Value> = core.sent().iter().map(|s| s["slot"].clone()).collect();
+    assert_eq!(asked, ["files.editor.symbols", "files.editor.symbols"], "highlights are not pushed");
+    // Highlights: asked at a place, with the text when the buffer is dirty.
+    let at = json!({ "path": "a.rs", "version": "v", "rev": 2, "slot": "files.editor.highlights", "dirty": true, "position": { "line": 1, "col": 0 } });
+    ext.extend(&mut core.clone(), "", &at).unwrap();
+    let sent = core.sent();
+    let last = sent.last().unwrap();
+    assert_eq!(last["slot"], "files.editor.highlights");
+    assert_eq!(last["live"], true);
+    assert_eq!(last["args"]["position"], json!({ "line": 1, "col": 0 }));
+    assert_eq!(last["args"]["text"], "x");
+}
+
+#[test]
+fn inlay_hints_and_folding_are_pushed_and_format_is_placed_with_its_options() {
+    let core = FakeCore::default();
+    let mut ext = Extensions::default();
+    let live =
+        json!({ "path": "a.rs", "base": "v", "rev": 2, "slots": ["files.editor.inlay-hints", "files.editor.folding", "files.editor.format"], "text": "x" });
+    ext.live(&mut core.clone(), "", &live, &|| Duration::ZERO).unwrap();
+    let asked: Vec<Value> = core.sent().iter().map(|s| s["slot"].clone()).collect();
+    assert_eq!(asked, ["files.editor.inlay-hints", "files.editor.folding"], "format is not pushed");
+    let range = json!({ "from": { "line": 1, "col": 0 }, "to": { "line": 2, "col": 0 } });
+    let options = json!({ "tabSize": 2, "insertSpaces": true });
+    let at = json!({ "path": "a.rs", "version": "v", "rev": 2, "slot": "files.editor.format", "dirty": true, "range": range, "options": options });
+    ext.extend(&mut core.clone(), "", &at).unwrap();
+    let sent = core.sent();
+    let last = sent.last().unwrap();
+    assert_eq!((last["slot"].as_str(), last["live"].as_bool()), (Some("files.editor.format"), Some(true)));
+    assert_eq!(last["args"]["range"], range);
+    assert_eq!(last["args"]["options"], options);
+    assert_eq!(last["args"]["text"], "x");
+    for bad in [json!({ "tabSize": 0, "insertSpaces": true }), json!({ "tabSize": 4 }), json!("tabs")] {
+        let mut p = at.clone();
+        p["options"] = bad;
+        assert!(ext.extend(&mut core.clone(), "", &p).is_err());
+    }
 }
 
 #[test]
@@ -346,26 +441,61 @@ fn a_failing_chain_saves_nothing_and_format_on_save_off_skips_it() {
 #[test]
 fn options_come_from_the_settings_and_a_change_is_told_the_view() {
     let mut ws = Ws::new("editor-options", &[]);
-    let defaults = json!({ "liveDebounceMs": 300, "liveMaxKB": 1024, "autoSave": "off", "autoSaveDelayMs": 1000, "onDiskChange": "merge" });
+    let defaults = json!({ "liveDebounceMs": 300, "liveMaxKB": 1024, "inlayHints": true, "autoSave": "off", "autoSaveDelayMs": 1000, "onDiskChange": "merge" });
     assert_eq!(ws.handler("editor.options", json!({})).unwrap(), defaults);
     ws.notes();
     ws.settings(&json!({ "liveDebounceMs": 500 }));
     let note = ws.notes().remove(0);
     assert_eq!(
         note["params"],
-        json!({ "name": "options", "data": { "liveDebounceMs": 500, "liveMaxKB": 1024, "autoSave": "off", "autoSaveDelayMs": 1000, "onDiskChange": "merge" } })
+        json!({ "name": "options", "data": { "liveDebounceMs": 500, "liveMaxKB": 1024, "inlayHints": true, "autoSave": "off", "autoSaveDelayMs": 1000, "onDiskChange": "merge" } })
     );
+    ws.settings(&json!({ "liveDebounceMs": 500, "inlayHints": false }));
+    let note = ws.notes().remove(0);
+    assert_eq!(note["params"]["data"]["inlayHints"], false);
+    ws.settings(&json!({ "liveDebounceMs": 500, "inlayHints": true }));
+    assert_eq!(ws.notes().remove(0)["params"]["data"]["inlayHints"], true);
     // Auto save is the view's: a change of it is told the view too.
     ws.settings(&json!({ "liveDebounceMs": 500, "autoSave": "afterDelay", "autoSaveDelayMs": 400 }));
     let note = ws.notes().remove(0);
     assert_eq!(
         note["params"]["data"],
-        json!({ "liveDebounceMs": 500, "liveMaxKB": 1024, "autoSave": "afterDelay", "autoSaveDelayMs": 400, "onDiskChange": "merge" })
+        json!({ "liveDebounceMs": 500, "liveMaxKB": 1024, "inlayHints": true, "autoSave": "afterDelay", "autoSaveDelayMs": 400, "onDiskChange": "merge" })
     );
     ws.settings(&json!({ "liveDebounceMs": 500, "autoSave": "afterDelay", "autoSaveDelayMs": 400, "onDiskChange": "ask" }));
     assert_eq!(ws.notes().remove(0)["params"]["data"]["onDiskChange"], "ask");
     ws.settings(&json!({ "exclude": ["x"] }));
     assert!(ws.notes().is_empty());
+}
+
+#[test]
+fn rename_and_actions_pass_their_arguments_and_relay_partial() {
+    let mut ws = Ws::new("extend-edits", &[]);
+    let core = FakeCore::default();
+    ws.server.plugin.slots = Box::new(core.clone());
+    core.answer(
+        "files.editor.rename",
+        Ok(json!({ "results": [result("demo", 0, json!({ "items": [], "partial": true }))], "errors": [] })),
+    );
+    let p =
+        json!({ "path": "a.rs", "version": "v", "rev": 1, "slot": "files.editor.rename", "dirty": false, "position": { "line": 2, "col": 3 }, "newName": "b" });
+    let answer = ws.handler("editor.extend", p).unwrap();
+    assert_eq!(answer["results"][0]["partial"], true);
+    let sent = core.sent().remove(0);
+    assert_eq!(sent["args"]["newName"], "b");
+    assert_eq!(sent["args"]["position"], json!({ "line": 2, "col": 3 }));
+    let range = json!({ "from": { "line": 1, "col": 0 }, "to": { "line": 1, "col": 4 } });
+    let p = json!({ "path": "a.rs", "version": "v", "rev": 1, "slot": "files.editor.actions", "dirty": false, "range": range, "only": "quickfix" });
+    ws.handler("editor.extend", p.clone()).unwrap();
+    let sent = core.sent().remove(1);
+    assert_eq!(sent["args"]["range"], range);
+    assert_eq!(sent["args"]["only"], "quickfix");
+    let mut bad = p.clone();
+    bad["only"] = json!("everything");
+    assert!(ws.handler("editor.extend", bad).is_err());
+    let mut bad = p;
+    bad["range"] = json!({ "from": { "line": 0, "col": 0 }, "to": { "line": 1, "col": 0 } });
+    assert!(ws.handler("editor.extend", bad).is_err());
 }
 
 #[test]

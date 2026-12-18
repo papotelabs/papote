@@ -8,6 +8,7 @@
 //! through the [`Outbox`], which the component sends after each answer.
 
 use crate::actions;
+use crate::apply_edits;
 use crate::bases::Bases;
 use crate::browse;
 use crate::decorations;
@@ -25,6 +26,7 @@ use crate::rg::{Budget, Programs, RunOutput};
 use crate::root::{self, WORKING_FOLDER, WORKTREE_GONE};
 use crate::save;
 use crate::search;
+use crate::symbols;
 use crate::tools::tools;
 use crate::trash::{NoTrash, Trash, Undos};
 use crate::workspace::Workspace;
@@ -154,6 +156,16 @@ impl Files {
                 let r = self.extensions.extend(self.slots.as_mut(), &ws.folder, params);
                 self.contributors(r, out)
             }
+            "editor.applyEdits" => {
+                let r = apply_edits::apply_edits(ws, params);
+                if let Ok(v) = &r {
+                    for w in v["written"].as_array().into_iter().flatten() {
+                        out.event("disk", notice(&ws.folder, json!({ "path": w["path"] })));
+                    }
+                }
+                r
+            }
+            "symbols.search" => symbols::search(self.slots.as_mut(), params),
             "tree.decorations" => Ok(decorations::decorations(self.slots.as_mut())),
             "editor.live" => {
                 let r = self.extensions.live(self.slots.as_mut(), &ws.folder, params, &|| started.elapsed());
@@ -417,10 +429,12 @@ impl Plugin for Files {
         if changed.iter().any(|k| matches!(*k, "exclude" | "respectGitignore")) {
             self.files.drop_list();
         }
-        if changed
-            .iter()
-            .any(|k| matches!(*k, "liveDebounceMs" | "liveMaxKB" | "autoSave" | "autoSaveDelayMs" | "onDiskChange"))
-        {
+        if changed.iter().any(|k| {
+            matches!(
+                *k,
+                "liveDebounceMs" | "liveMaxKB" | "inlayHints" | "autoSave" | "autoSaveDelayMs" | "onDiskChange"
+            )
+        }) {
             out.event("options", editor_options(&self.limits));
         }
         if !changed.is_empty() {
@@ -436,6 +450,7 @@ fn editor_options(limits: &Limits) -> Value {
     json!({
         "liveDebounceMs": limits.live_debounce_ms,
         "liveMaxKB": limits.live_max_kb,
+        "inlayHints": limits.inlay_hints,
         "autoSave": limits.auto_save,
         "autoSaveDelayMs": limits.auto_save_delay_ms,
         "onDiskChange": match limits.on_disk_change {

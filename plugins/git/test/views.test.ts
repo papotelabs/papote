@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend, fileDiff, ok } from "./fakeBackend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import { DIFF_EXTENSIONS } from "../views/model.ts";
 
 let shell: FakeShell;
 
@@ -358,7 +359,8 @@ describe("the Git tab", () => {
     const diff = shell.one("ui-diff");
     expect(diff.props.layout).toBe("split");
     expect(diff.props.a).toEqual({ label: "Index", source: "side", args: { path: "runner.toml", ref: "index" } });
-    expect(diff.props.b).toEqual({ label: "Working folder", source: "side", args: { path: "runner.toml", ref: "worktree" } });
+    // The working copy is side b: it also names the file and the slots for the editor's IDE layer.
+    expect(diff.props.b).toEqual({ label: "Working folder", source: "side", args: { path: "runner.toml", ref: "worktree" }, extensions: [...DIFF_EXTENSIONS], file: "runner.toml" });
     expect(diff.props.whitespace).toBe("all");
     const bar = shell.one("ui-page-toolbar", { label: "File actions" });
     expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["editor", "blame", "refresh"]);
@@ -369,6 +371,27 @@ describe("the Git tab", () => {
     const which = shell.one("ui-segmented", { label: "Which change" });
     await act(which, "change", { value: "staged" });
     expect(shell.one("ui-diff").props.a).toMatchObject({ args: { ref: "head" } });
+    // The staged change's side b is the index's blob: language only, no IDE layer.
+    expect(shell.one("ui-diff").props.b).toEqual({ label: "Index", source: "side", args: { path: "runner.toml", ref: "index" } });
+  });
+
+  it("opens the place a definition found in the diff in Files' tab, at its line", async () => {
+    await startTab(busy(), ["runner.toml"], { side: "unstaged" });
+    await act(shell.one("ui-diff"), "navigate", { path: "src/lib.rs", line: 7, col: 4 });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/src/lib.rs?line=7" });
+  });
+
+  it("lists the references found in the diff in a dialog of links to Files, and says when there are none", async () => {
+    await startTab(busy(), ["runner.toml"], { side: "unstaged" });
+    const items = [{ path: "runner.toml", line: 2, plugin: "rust" }, { path: "src/b.rs", line: 9, col: 3, plugin: "rust" }];
+    await act(shell.one("ui-diff"), "references", { path: "runner.toml", line: 2, col: 0, word: "run", items });
+    expect(shell.one("ui-dialog").props).toMatchObject({ open: true, title: "References to `run`" });
+    expect(shell.all("ui-link").map((n) => n.props.href)).toEqual(expect.arrayContaining(["papote:files/runner.toml?line=2", "papote:files/src/b.rs?line=9"]));
+    await act(shell.one("ui-dialog"), "close", { reason: "escape" });
+    expect(shell.all("ui-dialog")).toEqual([]);
+    await act(shell.one("ui-diff"), "references", { path: "runner.toml", line: 2, col: 0, word: "run", items: [] });
+    expect(shell.all("ui-dialog")).toEqual([]);
+    expect(shell.messages.filter((m) => (m as { t?: string }).t === "toast")).toHaveLength(1);
   });
 
   it("starts unified on a narrow view and switches to split", async () => {

@@ -7,7 +7,7 @@
 // (WindowScroll.tsx) and the find bar searches the disk (windowFind.ts).
 
 import { defaultKeymap, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
+import { indentOnInput, indentUnit } from "@codemirror/language";
 import { search } from "@codemirror/search";
 import { Compartment, EditorState, type Extension, type TransactionSpec } from "@codemirror/state";
 import {
@@ -31,11 +31,11 @@ import { changeMapMoved, changeMapOf, sameMap, type MapMark } from "./changeMap"
 import { ChangeStrip } from "./ChangeStrip";
 import { editorMenu } from "./editMenu";
 import { contextMenu, SEPARATOR, type MenuEntry } from "../ui/lib/contextMenu";
-import { findEntries, languageEntries, menuPos, proposalEntries, proposalOf } from "./editorMenus";
+import { inlayHintsOn } from "./codeHints";
+import { codeSurface, navigationEntries } from "./codeSurface";
+import { findEntries, menuPos, proposalEntries, proposalOf } from "./editorMenus";
 import { extensionClientOf } from "./extensionClient";
 import { contributionsOf } from "./extensionField";
-import { extensionMarks } from "./extensionMarks";
-import { extensionLook, extensionView, languageActionsOf } from "./extensionView";
 import { findMarks, seedOf, type FindEngine, type FindModel } from "./find";
 import { FindBar } from "./FindBar";
 import { languageOf, loadLanguage } from "./languages";
@@ -44,7 +44,6 @@ import { CM_HOST, ED_BODY } from "./look";
 import { fileLine } from "./page";
 import { lineColOf, onScreen, placeOf, reveal, ringField, scrollToStart, startScroll, type OnScreen } from "./reveal";
 import { t } from "./strings";
-import { editorTheme } from "./theme";
 import { throttle } from "./throttle";
 import { followScroll, withLines } from "./window";
 import { createWindowFind } from "./windowFind";
@@ -55,6 +54,7 @@ import { selectionFacts } from "./selectionFacts";
 import { presetEntries, type EditorPlace } from "./selectionPresets";
 import { usePlacePresets } from "./placePresets";
 import { SelectionWand } from "./SelectionWand";
+import { placeHistory } from "./placeHistory";
 import { runPreset } from "../state/preparedStart";
 import { navigate, settingsHref } from "../state/router";
 
@@ -72,6 +72,8 @@ export interface SurfaceProps {
   locale: string;
   /** Sends an event to the view (only those it listens to go). */
   emit: (name: string, payload: unknown) => void;
+  /** Whether the view listens to event `name` (the keys and buttons of `history` are the editor's only then). */
+  listens?: (name: string) => boolean;
   /** Ctrl S: the widget's save (the view's `save` event, or a save at once). */
   onSave: () => void;
   /** The view, once made; null when it goes. */
@@ -95,6 +97,7 @@ function optionsOf(o: EditorOptions, long = false): Extension {
     o.wrap === true && !long ? EditorView.lineWrapping : [],
     o.lineNumbers === false ? [] : [fileLineNumbers(), highlightActiveLineGutter()],
     o.highlightActiveLine === false ? [] : highlightActiveLine(),
+    inlayHintsOn.of(o.inlayHints !== false),
   ];
 }
 
@@ -230,15 +233,15 @@ export function EditorSurface(props: SurfaceProps) {
         drawSelection(),
         dropCursor(),
         indentOnInput(),
-        bracketMatching(),
         search(),
         findMarks,
         ringField,
         startScroll,
-        editorTheme,
-        language.of([]),
+        placeHistory((name) => props.listens?.(name) === true, emit),
+        // The shared code surface: theme, brackets, language, and (buffer mode) the IDE layer.
+        codeSurface({ language: language.of([]), ide: windowed() ? null : { client: extensionClientOf(props.doc), emit, panels: true } }),
         options.of(optionsOf(props.options, props.doc.info.page?.long === true)),
-        windowed() ? windowLook : [proposalView(settle), extensionMarks, extensionView(extensionClientOf(props.doc), emit), extensionLook],
+        windowed() ? windowLook : proposalView(settle),
         readOnly.of(EditorState.readOnly.of(props.readOnly)),
         label.of(EditorView.contentAttributes.of({ "aria-label": t("editor.label", { path: props.path }) })),
         EditorView.updateListener.of(onUpdate),
@@ -252,7 +255,7 @@ export function EditorSurface(props: SurfaceProps) {
       const at = menuPos(v, facts);
       const p = windowed() ? null : proposalOf(v.state, facts, at);
       return [
-        ...(windowed() ? [] : [...languageEntries(v, languageActionsOf(v), at), SEPARATOR] satisfies MenuEntry[]),
+        ...(windowed() ? [] : navigationEntries(v, facts)),
         ...(p ? proposalEntries(p, settle, props.readOnly) : []),
         SEPARATOR,
         ...editorMenu(v),

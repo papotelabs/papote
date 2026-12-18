@@ -1,5 +1,6 @@
 // The Files tab (wiki: Files plugin › The tab): on the left the Explorer (explorer.ts), the
-// Search side (searchSide.ts) or the References side (referencesSide.ts), on the right the open files' tabs (openFiles.ts) over the current
+// Search side (searchSide.ts), the References side (referencesSide.ts) or the Outline (outlineSide.ts),
+// on the right the open files' tabs (openFiles.ts) over the current
 // file in the editor (filePane.ts); Ctrl P's picker (quickOpen.ts) and the dialogs (dialogs.ts)
 // over them.
 //
@@ -15,18 +16,23 @@
 // sides stack. With `wt` in the address the tab shows that worktree (root.ts): a banner says so,
 // and each root keeps its own tabs and buffers. Bundled into dist/views/tab.js by `pnpm build`.
 
-import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, toast, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, command, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, toast, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { isAction, isFileInfo, isFolderInfo, type Action } from "../shared/types.ts";
 import { hasHint, moved, nameOf, readAddress, segmentsOf, within, type Address } from "./address.ts";
 import { PathDialog, SaveDialog } from "./dialogs.ts";
+import { EditsRun } from "./editsApply.ts";
+import { readEdits } from "./editsModel.ts";
 import { Explorer } from "./explorer.ts";
 import { FilePane, type Hints } from "./filePane.ts";
 import { isMarkdown } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { OpenFiles } from "./openFiles.ts";
-import { QuickOpen, type Pick } from "./quickOpen.ts";
+import { OutlineSide } from "./outlineSide.ts";
+import { PlaceHistory } from "./placeHistory.ts";
+import { QuickOpen, SYMBOL_PREFIX, type Pick } from "./quickOpen.ts";
 import { ReferencesSide } from "./referencesSide.ts";
 import { call, callAt, noticePath, onGone, rootKey, setWorktree, worktree } from "./root.ts";
+import { savedText } from "./savedText.ts";
 import { SearchSide } from "./searchSide.ts";
 import { strings, type Strings } from "./strings.ts";
 import { reason } from "./util.ts";
@@ -47,6 +53,8 @@ const saveDialog = new SaveDialog(() => ({
 }));
 
 const views = new ViewMemory();
+/** The places visited, for Alt Left and Alt Right. */
+const history = new PlaceHistory();
 
 const pane = new FilePane({
   strings: words,
@@ -61,10 +69,31 @@ const pane = new FilePane({
     void explorer.reveal(path, true);
   },
   link: (path, anchor) => void followLink(path, anchor),
-  navigate: (path, line) => openFile(path, line),
+  navigate: (path, line) => visit(path, line),
   references: (found) => {
     if (referencesSide.show(found)) showSide("references");
   },
+  symbols: (found) => { outlineSide.show(found); },
+  cursor: (path, line, col) => {
+    history.cursor(path, line, col);
+    outlineSide.follow(line, col);
+  },
+  history: (direction) => { void step(direction); },
+  edits: (found) => {
+    const event = readEdits(found);
+    if (event !== null) void editsRun.handle(event).catch((error: unknown) => { console.error("files: edits:", error); });
+  },
+});
+
+/** A rename's or code action's edits to the other files (editsApply.ts). */
+const editsRun = new EditsRun({
+  strings: words,
+  editorOf: (path) => pane.editorOf(path),
+  dirty: (path) => pane.dirty.has(path),
+  baseOf: (path) => pane.sync.watch.knownVersion(path),
+  read: (path) => savedText(path),
+  applyEdits: (edits, versions) => call<unknown>("editor.applyEdits", versions === undefined ? { edits } : { edits, versions }),
+  apply: (editor, base, changes, label) => { command(editor, "apply", { base, changes, label }); },
 });
 
 const open = new OpenFiles({ strings: words, pane, dialog: saveDialog, views, show: (path, replace) => showTab(path, replace) });
@@ -80,9 +109,15 @@ async function display(path: string | null, hints: Hints = {}): Promise<void> {
   open.shown(path);
   if (path === null) {
     if (pane.current() !== null) await pane.show(null);
+    outlineSide.clear();
     return;
   }
   const known = pane.current() === path;
+  if (!known) {
+    // The symbols shown are the last file's: the new editor sends its own.
+    outlineSide.clear();
+    history.visit(path);
+  }
   await pane.show(path, hints);
   if (pane.current() !== path) return;
   if (!known) await explorer.reveal(path);
@@ -94,6 +129,33 @@ function openFile(path: string, line?: number, view?: Mode): void {
   if (line !== undefined) query.line = String(line);
   if (view !== undefined) query.view = view;
   navigate({ path: segmentsOf(path), query });
+}
+
+// --- Back and Forward through the places visited (placeHistory.ts) -----------------------------------
+
+/**
+ * A jump to `path` at `line` (a definition, a reference, a symbol, a search result, a Ctrl P pick):
+ * the place left stays in the history as it was, the place going to follows it, and the file opens there.
+ */
+function visit(path: string, line?: number, col?: number): void {
+  history.jump({ path, line: line ?? 1, col: col ?? 0 });
+  openFile(path, line);
+}
+
+/** Alt Left or Alt Right: to the place before or after this one, in its file, the cursor put back there. */
+async function step(direction: "back" | "forward"): Promise<void> {
+  const place = history.move(direction);
+  if (place === null) return;
+  if (place.path !== pane.current()) await showTab(place.path, false);
+  pane.revealAt(place.line, place.col);
+}
+
+/** The Outline's click: the cursor of the file shown goes to the symbol's name, a place of its own. */
+function jumpHere(line: number, col: number): void {
+  const path = pane.current();
+  if (path === null) return;
+  history.jump({ path, line, col });
+  pane.revealAt(line, col);
 }
 
 /**
@@ -126,6 +188,7 @@ const explorer = new Explorer({
   renamed: (from, to) => {
     pane.marks.renamed(from, to);
     open.renamed(from, to);
+    history.renamed((p) => (within(p, from) ? moved(p, from, to) : null));
     const now = pane.current();
     if (now !== null && within(now, from)) navigate({ path: segmentsOf(moved(now, from, to)), query: {}, replace: true });
   },
@@ -212,15 +275,16 @@ async function restoreEntry(token: string, name: string, key: string): Promise<v
   }
 }
 
-const searchSide = new SearchSide(words, (path, line) => openFile(path, line));
-const referencesSide = new ReferencesSide(words, (path, line) => openFile(path, line));
-const quickOpen = new QuickOpen(words, (pick: Pick) => openFile(pick.path, pick.line));
+const searchSide = new SearchSide(words, (path, line) => visit(path, line));
+const referencesSide = new ReferencesSide(words, (path, line) => visit(path, line));
+const outlineSide = new OutlineSide(words, (line, col) => jumpHere(line, col));
+const quickOpen = new QuickOpen(words, (pick: Pick) => visit(pick.path, pick.line, pick.col));
 
 // --- The root: the workspace folder, or the worktree the address names (`wt`, root.ts) ------------
 
 const banner = new WorktreeBanner();
 const roots = new RootSwitch({
-  strings: words, pane, views, open, explorer, searchSide, referencesSide, quickOpen, pathDialog,
+  strings: words, pane, views, open, explorer, searchSide, referencesSide, outlineSide, history, quickOpen, pathDialog,
   banner: (slug) => send(...banner.records(slug, s)),
   showTab,
 });
@@ -229,17 +293,18 @@ onGone((slug) => void roots.giveUp(slug));
 
 // --- The left side: Explorer or Search ------------------------------------------------------------
 
-type Side = "explorer" | "search" | "references";
+type Side = "explorer" | "search" | "references" | "outline";
 
 /** The side a tab key names; an unknown key is the explorer. */
 function sideKey(key: string): Side {
-  return key === "search" || key === "references" ? key : "explorer";
+  return key === "search" || key === "references" || key === "outline" ? key : "explorer";
 }
 let side: Side = "explorer";
 const explorerTab = el("ui-tab", { key: "explorer", label: s.t("explorer"), icon: "folder", current: true });
 const searchTab = el("ui-tab", { key: "search", label: s.t("search"), icon: "search", current: false });
 const referencesTab = el("ui-tab", { key: "references", label: s.t("references"), icon: "list-tree", current: false });
-const sideTabs = el("ui-tabs", { label: s.t("sideLabel") }, [explorerTab, searchTab, referencesTab], {
+const outlineTab = el("ui-tab", { key: "outline", label: s.t("outline"), icon: "tag", current: false });
+const sideTabs = el("ui-tabs", { label: s.t("sideLabel") }, [explorerTab, searchTab, referencesTab, outlineTab], {
   select: ({ key }) => showSide(sideKey(key)),
 });
 const sideBox = el("ui-stack", { gap: 1 }, [explorer.mount()]);
@@ -256,11 +321,14 @@ function tabProps(): MutationRecord[] {
     setProp(searchTab, "current", side === "search"),
     setProp(referencesTab, "label", s.t("references")),
     setProp(referencesTab, "current", side === "references"),
+    setProp(outlineTab, "label", s.t("outline")),
+    setProp(outlineTab, "current", side === "outline"),
   ];
 }
 
-function sideOf(which: Side): Explorer | SearchSide | ReferencesSide {
+function sideOf(which: Side): Explorer | SearchSide | ReferencesSide | OutlineSide {
   if (which === "search") return searchSide;
+  if (which === "outline") return outlineSide;
   return which === "references" ? referencesSide : explorer;
 }
 
@@ -328,6 +396,24 @@ function act(a: Action): void {
     case "search-files":
       showSide("search");
       return;
+    case "go-to-symbol":
+      quickOpen.open(SYMBOL_PREFIX);
+      return;
+    case "go-back":
+      void step("back");
+      return;
+    case "go-forward":
+      void step("forward");
+      return;
+    case "format-document":
+      pane.editorCommand("format.run", {});
+      return;
+    case "rename-symbol":
+      pane.editorCommand("rename.run", {});
+      return;
+    case "quick-fix":
+      pane.editorCommand("actions.run", { only: "quickfix" });
+      return;
   }
   if (a.path) tabAction(a.action, a.path);
 }
@@ -362,6 +448,19 @@ function fileKey(name: string): void {
   if (name === "Mod+W" && now !== null) void open.close([now]);
   else if (name === "Ctrl+Tab") void open.cycle(1);
   else if (name === "Ctrl+Shift+Tab") void open.cycle(-1);
+}
+
+/**
+ * The keys of the whole tab: Alt Left and Alt Right go back and forward through the places visited
+ * (the editor sends its own as the `history` event, since its keymap takes them first), Ctrl T opens
+ * the symbols of the workspace.
+ */
+const PAGE_KEYS = ["Alt+ArrowLeft", "Alt+ArrowRight", "Mod+T"];
+
+function pageKey(name: string): void {
+  if (name === "Alt+ArrowLeft") void step("back");
+  else if (name === "Alt+ArrowRight") void step("forward");
+  else if (name === "Mod+T") quickOpen.open(SYMBOL_PREFIX);
 }
 
 onViewEvent("action", (data) => {
@@ -419,6 +518,7 @@ function relabel(): void {
   explorer.relabel();
   searchSide.relabel();
   referencesSide.relabel();
+  outlineSide.relabel();
   quickOpen.relabel();
   pane.relabel();
   open.strip.relabel();
@@ -440,7 +540,7 @@ onContext((context) => follow(context));
 onInit(async (context, init) => {
   s = strings(init.locale);
   setWorktree(typeof init.worktree === "string" ? init.worktree : null);
-  const page = el("ui-stack", { gap: 2 }, [split, pathDialog.node, saveDialog.node, quickOpen.node]);
+  const page = el("ui-stack", { gap: 2, keys: PAGE_KEYS }, [split, pathDialog.node, saveDialog.node, quickOpen.node], { key: ({ name }) => pageKey(name) });
   send(insert(ROOT_ID, 0, page), ...layout(init.size));
   relabel();
   await loadOptions();

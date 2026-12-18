@@ -9,11 +9,13 @@
 // `.extend` result only if the base is still the version asked, then mapped through the edits
 // made since. The marks already drawn stay, mapped through the edits, until a newer answer.
 
-import type { ChangeSet, Transaction } from "@codemirror/state";
-import { EDITOR_PLACED_SLOTS, EDITOR_PUSHED_SLOTS, type EditorExtendParams, type EditorLiveParams, type EditorSlotName } from "@papote/plugin";
+import type { ChangeSet, EditorState, Transaction } from "@codemirror/state";
+import { EDITOR_PLACED_SLOTS, EDITOR_PUSHED_SLOTS, type CodeActionKind, type EditorExtendParams, type EditorLiveParams, type EditorSlotName, type FormatOptions } from "@papote/plugin";
 import { changesOf, pageLoad, type EditorDocument } from "./document";
 import { dropMarks, extensionField, setMarks } from "./extensionField";
-import { contributorOf, definitionsOf, hoversOf, marksOf, referencesOf, resultsOf, revOf, slotNameOf, type Definition, type Frame, type HoverSection, type PlaceSlot, type Reference } from "./extensionItems";
+import { completionsOf, signaturesOf, type CompletionList, type SignatureHelp } from "./assistItems";
+import { actionsOf, renameEditsOf, renamePlaceOf, type CodeAction, type RenameEdits, type RenamePlace } from "./refactorItems";
+import { contributorOf, definitionsOf, formatOf, highlightsOf, hoversOf, marksOf, referencesOf, resultsOf, revOf, slotNameOf, type Definition, type FormatAnswer, type Frame, type HighlightMark, type HoverSection, type PlaceSlot, type Reference } from "./extensionItems";
 import { lineColOf } from "./reveal";
 import { errorOf } from "./session";
 
@@ -32,7 +34,55 @@ export interface ExtensionConfig {
 
 const PUSHED: readonly EditorSlotName[] = EDITOR_PUSHED_SLOTS;
 
-export class ExtensionClient {
+/**
+ * What the drawn IDE layer (extensionView.tsx) asks: the slots the node offers, and the
+ * contributors' answers at a text position. A document's {@link ExtensionClient} and a diff side's
+ * (sideClient.ts) both are one.
+ */
+export interface PlaceClient {
+  /** The path the events name. */
+  readonly path: string;
+  /** The id of slot `name`, when the node asked for it. */
+  slotId(name: EditorSlotName): string | null;
+  hover(pos: number): Promise<HoverSection[]>;
+  places(name: PlaceSlot, pos: number): Promise<Definition[]>;
+  /** Null when it could not be asked (the text moved, a failure). */
+  references(pos: number): Promise<Reference[] | null>;
+  /**
+   * The `completion` slot at `pos` (`trigger`: the character typed that opened it). Null when it
+   * could not be asked or the text moved meanwhile (a stale answer is dropped), and for a
+   * read-only text.
+   */
+  completion(pos: number, trigger?: string): Promise<CompletionList | null>;
+  /** The `signature` slot at `pos`: null when it could not be asked or the text moved; `help` null when no contributor has a signature there. */
+  signature(pos: number): Promise<{ help: SignatureHelp | null } | null>;
+  /**
+   * The `rename` slot without a name (prepare): the symbol at `pos`, `place` null when nothing can
+   * be renamed there. Null when it could not be asked, the text moved, or the text is read-only.
+   */
+  prepareRename(pos: number): Promise<{ place: RenamePlace | null } | null>;
+  /** The `rename` slot with `newName`: the edits, `edits` null when no contributor had any. Null as above. */
+  rename(pos: number, newName: string): Promise<{ edits: RenameEdits | null } | null>;
+  /** The `actions` slot for the range (`only`: one kind), in the order they are offered; null as above. */
+  actions(range: { from: number; to: number }, only?: CodeActionKind): Promise<CodeAction[] | null>;
+  /** The `highlights` slot at `pos`: the symbol's occurrences; null when it could not be asked or the text moved. */
+  highlights(pos: number): Promise<HighlightMark[] | null>;
+  /**
+   * The `format` slot for `range` (null: the whole text) with how the file is indented: the edits
+   * and who answered. Null when it could not be asked, the text moved meanwhile, or the text is read-only.
+   */
+  format(range: { from: number; to: number } | null, options: FormatOptions): Promise<FormatAnswer | null>;
+}
+
+/** What a place's ask adds to the slot's `position`. */
+export type AskExtra = Partial<Pick<EditorExtendParams, "trigger" | "newName" | "range" | "only" | "options">>;
+
+/** The `range` argument of an `actions` ask, from offsets of `state`. */
+export function rangeArg(state: EditorState, range: { from: number; to: number }): NonNullable<EditorExtendParams["range"]> {
+  return { from: lineColOf(state, Math.min(range.from, state.doc.length)), to: lineColOf(state, Math.min(range.to, state.doc.length)) };
+}
+
+export class ExtensionClient implements PlaceClient {
   private slots = new Map<EditorSlotName, string>();
   private debounceMs = LIVE_DEBOUNCE_MS;
   private maxChars = LIVE_MAX_KB * 1024;
@@ -254,7 +304,66 @@ export class ExtensionClient {
     return results ? referencesOf(results) : null;
   }
 
-  private async atPlace(name: (typeof EDITOR_PLACED_SLOTS)[number], pos: number): Promise<unknown[] | null> {
+  /** The `completion` slot at `pos`, asked about the buffer now; null when the buffer moved meanwhile. */
+  async completion(pos: number, trigger?: string): Promise<CompletionList | null> {
+    if (!this.editable()) return null;
+    const results = await this.atPlace("completion", pos, trigger === undefined ? {} : { trigger });
+    const state = this.doc.state;
+    return results && state ? completionsOf(results, { doc: state.doc, toBuffer: null }) : null;
+  }
+
+  /** The `rename` slot at `pos` without a name: the symbol there, asked about the buffer now. */
+  async prepareRename(pos: number): Promise<{ place: RenamePlace | null } | null> {
+    if (!this.editable()) return null;
+    const results = await this.atPlace("rename", pos);
+    const state = this.doc.state;
+    return results && state ? { place: renamePlaceOf(results, { doc: state.doc, toBuffer: null }) } : null;
+  }
+
+  /** The `rename` slot at `pos` with `newName`: the edits, against the buffer now. */
+  async rename(pos: number, newName: string): Promise<{ edits: RenameEdits | null } | null> {
+    if (!this.editable()) return null;
+    const results = await this.atPlace("rename", pos, { newName });
+    return results ? { edits: renameEditsOf(results) } : null;
+  }
+
+  /** The `actions` slot for `range`, asked about the buffer now. */
+  async actions(range: { from: number; to: number }, only?: CodeActionKind): Promise<CodeAction[] | null> {
+    const state = this.doc.state;
+    if (!this.editable() || !state) return null;
+    const results = await this.atPlace("actions", range.from, { range: rangeArg(state, range), ...(only === undefined ? {} : { only }) });
+    return results ? actionsOf(results, only) : null;
+  }
+
+  /** The `highlights` slot at `pos`, asked about the buffer now; null when the buffer moved meanwhile. */
+  async highlights(pos: number): Promise<HighlightMark[] | null> {
+    const state = this.doc.state;
+    const results = await this.atPlace("highlights", pos);
+    return results && state ? highlightsOf(results, { doc: state.doc, toBuffer: null }) : null;
+  }
+
+  /** The `format` slot for `range` (or the whole text), asked about the buffer now. */
+  async format(range: { from: number; to: number } | null, options: FormatOptions): Promise<FormatAnswer | null> {
+    const state = this.doc.state;
+    if (!this.editable() || !state) return null;
+    const results = await this.atPlace("format", range?.from ?? 0, { options, ...(range ? { range: rangeArg(state, range) } : {}) });
+    const now = this.doc.state;
+    return results && now ? formatOf(results, { doc: now.doc, toBuffer: null }) : null;
+  }
+
+  /** The `signature` slot at `pos`, asked about the buffer now; null when the buffer moved meanwhile. */
+  async signature(pos: number): Promise<{ help: SignatureHelp | null } | null> {
+    if (!this.editable()) return null;
+    const results = await this.atPlace("signature", pos);
+    return results ? { help: signaturesOf(results) } : null;
+  }
+
+  /** Whether the text can be edited: completion and signature help are for that only. */
+  private editable(): boolean {
+    return !this.readOnly && !this.doc.info.readOnly;
+  }
+
+  private async atPlace(name: (typeof EDITOR_PLACED_SLOTS)[number], pos: number, extra: AskExtra = {}): Promise<unknown[] | null> {
     const doc = this.doc;
     const slot = this.slots.get(name);
     if (!slot || !this.usable) return null;
@@ -263,7 +372,7 @@ export class ExtensionClient {
     const version = doc.base;
     if (!state || version === null) return null;
     const rev = doc.rev;
-    const params: EditorExtendParams = { path: doc.path, version, rev, slot, dirty: doc.info.dirty, position: lineColOf(state, Math.min(pos, state.doc.length)) };
+    const params: EditorExtendParams = { path: doc.path, version, rev, slot, dirty: doc.info.dirty, position: lineColOf(state, Math.min(pos, state.doc.length)), ...extra };
     const answer = await this.call(`${doc.source}.extend`, params);
     if (answer === undefined || doc.rev !== rev) return null;
     const read = resultsOf(answer);

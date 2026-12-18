@@ -6,7 +6,7 @@ import { Chunk } from "@codemirror/merge";
 import { ChangeSet, Text } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { EditorDocument, type Call } from "../src/editor/document";
-import { chunkEdits, hunkAt } from "../src/editor/diffEditors";
+import { chunkEdits, hunkAt } from "../src/editor/diffChunks";
 import { checkSides, overLimit, readSide, sideOf, DIFF_MAX_CHARS } from "../src/editor/diffSides";
 import { changedLinesAfter, changeSetOf, diffChanges, planRebase, spansMeet, touchedLines } from "../src/editor/merge";
 import { proposalsOf } from "../src/editor/proposals";
@@ -227,6 +227,12 @@ describe("the diff's sides and choices", () => {
   it("reads a side as a document or a source, and checks resolve's b", () => {
     expect(sideOf({ label: "Yours", doc: "a.rs" })).toEqual({ kind: "doc", label: "Yours", doc: "a.rs" });
     expect(sideOf({ label: "HEAD", source: "git.file", args: { ref: "HEAD" } })).toEqual({ kind: "source", label: "HEAD", source: "git.file", args: { ref: "HEAD" } });
+    // The IDE layer needs both the slots and the file; ids that are not text, and a file that is not, are dropped.
+    const ide = { label: "WC", source: "git.file", args: { ref: "worktree" } };
+    expect(sideOf({ ...ide, extensions: ["files.editor.hover", 5, "files.editor.definition"], file: "src/a.rs" })).toEqual({ kind: "source", ...ide, extensions: ["files.editor.hover", "files.editor.definition"], file: "src/a.rs" });
+    for (const half of [{ extensions: ["files.editor.hover"] }, { file: "src/a.rs" }, { extensions: [], file: "src/a.rs" }, { extensions: "files.editor.hover", file: "a" }, { extensions: ["files.editor.hover"], file: 5 }]) {
+      expect(sideOf({ ...ide, ...half }), JSON.stringify(half)).toEqual({ kind: "source", ...ide });
+    }
     expect(sideOf({ label: "x", source: "../evil" })).toBeNull();
     expect(sideOf("a.rs")).toBeNull();
     const source = sideOf({ label: "Disk", source: "ed" });
