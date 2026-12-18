@@ -10,7 +10,7 @@ pub const ASK: &str = "papote.ask";
 /// The tool's description for the model.
 pub const ASK_DESCRIPTION: &str = "Ask the person one to four questions, each with two to four \
 options (recommended first). The turn waits for the answer, which is this call's result. The \
-person can always type another answer and notes.";
+person can always type another answer and notes, or leave a question \"not answered\".";
 
 /// Most characters the person may type in an answer's "Other" or its notes: each goes into the
 /// model's history, so an answer stays bounded.
@@ -92,7 +92,15 @@ fn check_question(q: &Question) -> Result<(), String> {
     Ok(())
 }
 
+/// The line `answer_text` adds when the person typed words of their own: agents tended to go on
+/// with tool calls and never answer a question written in "Other" or the notes.
+const TYPED_HINT: &str = "The person typed their own words above: if they hold a question \
+or a request, answer it in a message before anything else.";
+
 /// Checks the person's answers against the questions shown. The error text goes to the shell.
+///
+/// A question left blank (no choice, no typed text, not dismissed) is valid and comes back
+/// `not answered`; an answer that says nothing at all, on no question, is refused.
 pub fn check_answers(data: &QuestionData, answers: &[QuestionAnswer]) -> Result<(), String> {
     if answers.len() != data.questions.len() {
         return Err(format!(
@@ -103,6 +111,9 @@ pub fn check_answers(data: &QuestionData, answers: &[QuestionAnswer]) -> Result<
     }
     for (i, (q, a)) in data.questions.iter().zip(answers).enumerate() {
         check_answer(i, q, a)?;
+    }
+    if !answers.iter().any(says_something) {
+        return Err("nothing answered: choose, type or dismiss a question".into());
     }
     Ok(())
 }
@@ -133,14 +144,7 @@ fn check_answer(i: usize, q: &Question, a: &QuestionAnswer) -> Result<(), String
     {
         return Err(format!("question {i} chooses {twice:?} twice (at {j})"));
     }
-    check_typed_lengths(i, a)?;
-    let typed = a.other.as_deref().is_some_and(|t| !t.trim().is_empty());
-    if a.selected.is_empty() && !typed {
-        return Err(format!(
-            "question {i} has no choice: choose, type or dismiss"
-        ));
-    }
-    Ok(())
+    check_typed_lengths(i, a)
 }
 
 /// The typed text and notes of the answer to question `i`, within [`TYPED_MAX`].
@@ -158,28 +162,50 @@ fn check_typed_lengths(i: usize, a: &QuestionAnswer) -> Result<(), String> {
     Ok(())
 }
 
+/// `text` when it holds more than blanks.
+fn filled(text: &Option<String>) -> Option<&str> {
+    text.as_deref().filter(|t| !t.trim().is_empty())
+}
+
+/// Whether the person typed words of their own in this answer ("Other" or notes).
+fn typed_words(a: &QuestionAnswer) -> bool {
+    !a.dismissed && (filled(&a.other).is_some() || filled(&a.notes).is_some())
+}
+
+/// Whether this answer says anything: dismissed, a choice, typed text or notes.
+fn says_something(a: &QuestionAnswer) -> bool {
+    a.dismissed || !a.selected.is_empty() || typed_words(a)
+}
+
 /// Whether the person dismissed every question (the card is then `declined`).
 pub fn all_dismissed(answers: &[QuestionAnswer]) -> bool {
     answers.iter().all(|a| a.dismissed)
 }
 
-/// The tool result: one line per question (`Header: choice`, typed text, notes, `dismissed`).
+/// The tool result: one line per question (`Header: choice`, typed text, notes, `dismissed` or
+/// `not answered`), then [`TYPED_HINT`] when the person typed words of their own.
 pub fn answer_text(data: &QuestionData, answers: &[QuestionAnswer]) -> String {
-    let mut lines = Vec::with_capacity(answers.len());
+    let mut lines = Vec::with_capacity(answers.len() + 1);
     for (q, a) in data.questions.iter().zip(answers) {
         if a.dismissed {
             lines.push(format!("{}: dismissed", q.header));
             continue;
         }
         let mut parts: Vec<String> = a.selected.clone();
-        if let Some(other) = a.other.as_deref().filter(|t| !t.trim().is_empty()) {
+        if let Some(other) = filled(&a.other) {
             parts.push(format!("typed {other:?}"));
         }
+        if parts.is_empty() {
+            parts.push("not answered".into());
+        }
         let mut line = format!("{}: {}", q.header, parts.join(", "));
-        if let Some(notes) = a.notes.as_deref().filter(|t| !t.trim().is_empty()) {
+        if let Some(notes) = filled(&a.notes) {
             line.push_str(&format!(". Notes: {notes:?}"));
         }
         lines.push(line);
+    }
+    if answers.iter().any(typed_words) {
+        lines.push(TYPED_HINT.into());
     }
     lines.join("\n")
 }
@@ -199,225 +225,5 @@ pub fn fallback(data: &QuestionData) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn input() -> Value {
-        json!({ "questions": [
-            { "question": "Which database?", "header": "Database",
-              "options": [ { "label": "SQLite", "description": "One file" },
-                           { "label": "Postgres", "description": "A server" } ] },
-            { "question": "Cache?", "header": "Cache", "multiSelect": true,
-              "options": [ { "label": "Redis", "description": "r" },
-                           { "label": "Memory", "description": "m" } ] },
-            { "question": "Where to host?", "header": "Hosting",
-              "options": [ { "label": "Fly", "description": "f" },
-                           { "label": "VPS", "description": "v" } ] }
-        ] })
-    }
-
-    fn answer(index: u32) -> QuestionAnswer {
-        QuestionAnswer {
-            index,
-            selected: vec![],
-            other: None,
-            notes: None,
-            dismissed: false,
-        }
-    }
-
-    #[test]
-    fn accepts_a_valid_call() {
-        let data = parse_ask(&input()).unwrap();
-        assert_eq!(data.questions.len(), 3);
-        assert!(data.questions[1].multi_select);
-    }
-
-    #[test]
-    fn refuses_unknown_fields_and_limits() {
-        let mut extra = input();
-        extra["questions"][0]["colour"] = json!("red");
-        assert!(parse_ask(&extra).is_err());
-
-        let mut long = input();
-        long["questions"][0]["header"] = json!("a header too long");
-        assert!(parse_ask(&long).unwrap_err().contains("header"));
-
-        let mut one = input();
-        one["questions"][0]["options"] = json!([{ "label": "A", "description": "a" }]);
-        assert!(parse_ask(&one).unwrap_err().contains("options"));
-
-        let mut twice = input();
-        twice["questions"][0]["options"][1]["label"] = json!("SQLite");
-        assert!(parse_ask(&twice).unwrap_err().contains("twice"));
-
-        assert!(parse_ask(&json!({ "questions": [] })).is_err());
-    }
-
-    #[test]
-    fn formats_the_result_as_the_wiki_shows() {
-        let data = parse_ask(&input()).unwrap();
-        let mut a0 = answer(0);
-        a0.selected = vec!["SQLite".into()];
-        let mut a1 = answer(1);
-        a1.other = Some("none for now".into());
-        a1.notes = Some("revisit after the first release".into());
-        let mut a2 = answer(2);
-        a2.dismissed = true;
-        let answers = vec![a0, a1, a2];
-        check_answers(&data, &answers).unwrap();
-        assert_eq!(
-            answer_text(&data, &answers),
-            "Database: SQLite\n\
-             Cache: typed \"none for now\". Notes: \"revisit after the first release\"\n\
-             Hosting: dismissed"
-        );
-        assert!(!all_dismissed(&answers));
-    }
-
-    #[test]
-    fn checks_answers() {
-        let data = parse_ask(&input()).unwrap();
-        let mut bad = vec![answer(0), answer(1), answer(2)];
-        bad[0].selected = vec!["Mongo".into()];
-        assert!(check_answers(&data, &bad).is_err());
-        bad[0].selected = vec!["SQLite".into(), "Postgres".into()];
-        assert!(
-            check_answers(&data, &bad)
-                .unwrap_err()
-                .contains("one choice")
-        );
-        assert!(check_answers(&data, &[answer(0)]).is_err());
-        let empty = vec![answer(0), answer(1), answer(2)];
-        assert!(
-            check_answers(&data, &empty)
-                .unwrap_err()
-                .contains("no choice")
-        );
-    }
-
-    #[test]
-    fn fallback_lists_labels_or_headers() {
-        let data = parse_ask(&input()).unwrap();
-        assert_eq!(fallback(&data), "Questions: 3: Database, Cache, Hosting");
-        let one = QuestionData {
-            questions: vec![data.questions[0].clone()],
-        };
-        assert_eq!(
-            fallback(&one),
-            "Question: Which database? (SQLite, Postgres, Other)"
-        );
-    }
-
-    #[test]
-    fn hostile_calls_are_refused_with_the_field_they_break() {
-        let edited = |edit: &dyn Fn(&mut Value)| {
-            let mut v = input();
-            edit(&mut v);
-            parse_ask(&v).unwrap_err()
-        };
-        type Case<'a> = (&'a dyn Fn(&mut Value), &'a str);
-        let cases: [Case<'_>; 9] = [
-            (&|v| v["questions"] = json!([]), "1 to 4 entries"),
-            (
-                &|v| {
-                    let q = v["questions"][0].clone();
-                    v["questions"] = json!([q.clone(), q.clone(), q.clone(), q.clone(), q]);
-                },
-                "1 to 4 entries",
-            ),
-            (
-                &|v| v["questions"][0]["question"] = json!(" \n\t"),
-                "questions[0].question",
-            ),
-            // A blank chip label would show an empty chip.
-            (
-                &|v| v["questions"][1]["header"] = json!("   "),
-                "questions[1].header",
-            ),
-            (
-                &|v| v["questions"][2]["header"] = json!("é".repeat(13)),
-                "questions[2].header",
-            ),
-            (
-                &|v| v["questions"][0]["options"] = json!([{ "label": "A", "description": "a" }]),
-                "questions[0].options must",
-            ),
-            (
-                &|v| v["questions"][0]["options"][1]["description"] = json!(" "),
-                "questions[0].options[1] needs",
-            ),
-            (
-                &|v| v["questions"][0]["options"][1]["label"] = json!("SQLite"),
-                "questions[0] has the label \"SQLite\" twice",
-            ),
-            (&|v| v["questions"][0]["extra"] = json!(1), "invalid params"),
-        ];
-        for (edit, says) in cases {
-            let e = edited(edit);
-            assert!(e.contains(says), "{says}: {e}");
-        }
-        for not_an_object in [
-            json!(null),
-            json!("ask"),
-            json!([1]),
-            json!({ "questions": "x" }),
-        ] {
-            assert!(parse_ask(&not_an_object).is_err(), "{not_an_object}");
-        }
-        // Twelve characters, not bytes: a header of twelve accented letters fits.
-        let mut v = input();
-        v["questions"][0]["header"] = json!("é".repeat(12));
-        assert!(parse_ask(&v).is_ok());
-    }
-
-    #[test]
-    fn hostile_answers_are_refused() {
-        let data = parse_ask(&input()).unwrap();
-        let typed_blank = {
-            let mut a = vec![answer(0), answer(1), answer(2)];
-            for x in &mut a {
-                x.other = Some("  ".into());
-            }
-            a
-        };
-        assert!(
-            check_answers(&data, &typed_blank)
-                .unwrap_err()
-                .contains("no choice")
-        );
-        let swapped = vec![answer(1), answer(0), answer(2)];
-        assert!(
-            check_answers(&data, &swapped)
-                .unwrap_err()
-                .contains("index")
-        );
-        let too_many = vec![answer(0), answer(1), answer(2), answer(3)];
-        assert!(
-            check_answers(&data, &too_many)
-                .unwrap_err()
-                .contains("expected 3")
-        );
-        // A label chosen twice, or typed text past the bound.
-        let mut twice = vec![answer(0), answer(1), answer(2)];
-        twice[1].selected = vec!["Redis".into(), "Redis".into()];
-        twice[0].selected = vec!["Postgres".into()];
-        twice[2].selected = vec!["Fly".into()];
-        assert!(check_answers(&data, &twice).unwrap_err().contains("twice"));
-        twice[1].selected = vec!["Redis".into()];
-        assert!(check_answers(&data, &twice).is_ok());
-        twice[2].notes = Some("x".repeat(TYPED_MAX + 1));
-        assert!(check_answers(&data, &twice).unwrap_err().contains("notes"));
-        // A dismissed answer is not read further.
-        let mut dismissed = vec![answer(0), answer(1), answer(2)];
-        for a in &mut dismissed {
-            a.dismissed = true;
-            a.selected = vec!["Mongo".into()];
-        }
-        assert!(check_answers(&data, &dismissed).is_ok());
-        assert_eq!(
-            answer_text(&data, &dismissed),
-            "Database: dismissed\nCache: dismissed\nHosting: dismissed"
-        );
-    }
-}
+#[path = "ask_tests.rs"]
+mod tests;

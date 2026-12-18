@@ -33,16 +33,28 @@ export function chooseOther(draft: QuestionDraft, multi: boolean, on = true): Qu
   return { ...draft, otherOn: on };
 }
 
-function answered(draft: QuestionDraft): boolean {
-  return draft.selected.length > 0 || (draft.otherOn && draft.otherText.trim() !== "");
+/** The question says something: a choice, Other's text, notes, or it is dismissed. */
+function saysSomething(draft: QuestionDraft): boolean {
+  return (
+    draft.dismissed ||
+    draft.selected.length > 0 ||
+    (draft.otherOn && draft.otherText.trim() !== "") ||
+    draft.notes.trim() !== ""
+  );
 }
 
-/** Submit is possible when every question is answered or dismissed. */
+/**
+ * Submit is possible once the card says anything: a question left blank is sent unanswered
+ * (no choice, no Other, not dismissed), so the person may answer some and ask in the notes.
+ */
 export function canSubmit(drafts: readonly QuestionDraft[]): boolean {
-  return drafts.length > 0 && drafts.every((d) => d.dismissed || answered(d));
+  return drafts.some(saysSomething);
 }
 
-/** The `card.answer` payload; every question dismissed declines the card on the backend. */
+/**
+ * The `card.answer` payload; every question dismissed declines the card on the backend. A question
+ * left blank goes as `selected: []`, `other: null`, its notes, `dismissed: false`: not answered.
+ */
 export function toAnswer(drafts: readonly QuestionDraft[]): CardAnswer {
   const answers: QuestionAnswer[] = drafts.map((d, index) => {
     if (d.dismissed) return { index, selected: [], other: null, notes: null, dismissed: true };
@@ -65,6 +77,7 @@ export function answerParts(data: QuestionData, answers: readonly QuestionAnswer
     const header = data.questions[a.index]?.header ?? qs("answer.header", { n: a.index + 1 });
     if (a.dismissed) return { header, text: qs("answer.dismissed") };
     const chosen = [...a.selected, ...(a.other !== null ? [qs("answer.other", { text: a.other })] : [])].join(qs("answer.chosenSep"));
+    if (chosen === "") return { header, text: a.notes !== null ? qs("answer.noteOnly", { note: a.notes }) : qs("answer.unanswered") };
     return { header, text: a.notes !== null ? qs("answer.note", { chosen, note: a.notes }) : chosen };
   });
 }
