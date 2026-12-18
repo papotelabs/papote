@@ -137,14 +137,14 @@ fn no_message_prompt_or_card_content_is_answered() {
     let answer = list(&w, json!({ "since": start.0 }));
     let text = serde_json::to_string(&answer).unwrap();
     assert!(text.contains("\"title\":\"Chat\""), "{text}");
-    for secret in [
+    for withheld in [
         "secret project",
         "Which database",
         "SQLite",
         "Postgres",
         "Database",
     ] {
-        assert!(!text.contains(secret), "{secret} leaked: {text}");
+        assert!(!text.contains(withheld), "{withheld} leaked: {text}");
     }
 }
 

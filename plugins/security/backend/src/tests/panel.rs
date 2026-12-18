@@ -52,7 +52,7 @@ fn the_summary_starts_nothing_and_reads_no_content() {
 fn the_summary_counts_the_open_findings_and_hears_marks_and_ended_checks() {
     let lab = repo();
     let token = github_token();
-    write(&lab, "old.txt", &format!("{token}\n"));
+    write(&lab, "old.txt", &(token.clone() + "\n"));
     commit_all(&lab);
     std::fs::remove_file(lab.ws().join("old.txt")).unwrap();
     commit_all(&lab);
