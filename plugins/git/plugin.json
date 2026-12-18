@@ -15,14 +15,14 @@
       { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
     ]
   },
-  "version": "0.5.0",
+  "version": "0.5.1",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "A fourth way to end a conversation's worktree: **End, push and open a pull request** commits what is uncommitted, pushes the branch, then opens a pull request on GitHub with a title, base branch, draft state and description you edit first, and ends only once GitHub has it (or one from that branch is open already); the message gives its number and address. If GitHub refuses it after the push, the conversation stays, and pressing it again does not push again. Only for a remote on github.com over https. `git.finish`'s card offers it too. No new permission.",
+  "releaseNotes": "A fourth way to end a conversation's worktree: **End, push and open a pull request** commits what is uncommitted, pushes the branch, then opens a pull request on GitHub with a title, base branch, draft state and description you edit first, and ends only once GitHub has it (or one from that branch is open already); the message gives its number and address. If GitHub refuses it after the push, the conversation stays, and pressing it again does not push again. Only for a remote on github.com over https. `git.finish`'s card offers it too.\n\nAlso new: a **Review** pane (a pull request, two branches or a folder against a branch, file by file, with Reviewed checkboxes and a Modified badge when a reviewed file changed since); **Compact folders** in the Changes tree; **Ask about these lines** finds the conversation that wrote a selection; and the branch chip no longer says \"Branch unknown\" while a worktree is shown. No new permission. Rebuilt for Papote 0.1.17.",
   "keywords": [
     "git",
     "diff",
