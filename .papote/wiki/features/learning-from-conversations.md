@@ -29,4 +29,14 @@ flowchart TD
 - A lesson can change the workspace's instructions or an agent's file, never an agent file's header, and never a file of an installed plugin. A file is never allowed to grow past the workspace's size limit.
 - At most 8 lessons come from one call.
 
+## What the teacher sees of the instructions
+
+**Built 2026-12-18.** `papote.read_conversation` shows which instruction files each turn's agent was given ([transcript_prompt.rs](file:crates/papote-core/src/learn/transcript_prompt.rs)), so a lesson can name the file that caused a mistake.
+
+- At a turn's first call it writes one line with the files: `[instructions (prompt <fp>): <kind> <path> (<origin>) <fp>; …]`.
+- After that it writes a line only where the instructions changed from the turn's call before: `[instructions changed (prompt <fp>): …]`. It says which entry was added, removed, replaced by another file, or edited (old → new fingerprint). When no file changed, it says only the parts Papote writes (workspace, plugins, notes, links) did.
+- Fingerprints are cut to 12 hex digits, enough for `git log --all --find-object=<id>`. Messages saved before the record existed get no line.
+
+How the record is made: [[Agents#Which files made the instructions]].
+
 Related: [[Agents]], [[Conversations]].
