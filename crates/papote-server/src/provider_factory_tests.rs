@@ -100,6 +100,35 @@ fn a_provider_is_reused_while_it_would_be_made_the_same() {
 }
 
 #[test]
+fn gemini_cli_is_made_on_the_gemini_found_and_kept_while_it_stays() {
+    let (_dir, factory) = factory(None);
+    let only = Decision {
+        default: Picked::GeminiCli,
+        reason: String::new(),
+        offered: vec![Picked::GeminiCli],
+    };
+    let at = |path: &str| Detection {
+        gemini: papote_core::provider_list::GeminiCheck {
+            path: Some(PathBuf::from(path)),
+            sign_in: Some("Google account".into()),
+        },
+        ..Detection::default()
+    };
+    let first = factory.build(&only, &at("/bin/gemini")).unwrap();
+    let options = first.options();
+    assert_eq!(options[0].id, papote_provider_gemini_cli::PROVIDER);
+    assert_eq!(
+        options[0].default_model,
+        papote_provider_gemini_cli::DEFAULT_MODEL
+    );
+    let again = factory.build(&only, &at("/bin/gemini")).unwrap();
+    let moved = factory.build(&only, &at("/opt/gemini")).unwrap();
+    let one = |set: &Providers| set.iter().next().cloned().unwrap();
+    assert!(Arc::ptr_eq(&one(&first), &one(&again)));
+    assert!(!Arc::ptr_eq(&one(&first), &one(&moved)));
+}
+
+#[test]
 fn the_demo_alone_needs_nothing() {
     let (_dir, factory) = factory(None);
     let only = Decision {
