@@ -66,6 +66,7 @@ mod links;
 mod mcp_servers_flag;
 mod memory;
 mod model_notice;
+mod needs_you;
 mod nested_stack;
 mod next_message;
 mod origin_gate;

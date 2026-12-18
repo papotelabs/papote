@@ -308,12 +308,13 @@ fn push_refuses_a_remote_that_is_not_https_and_a_repository_without_one() {
 }
 
 #[test]
-fn the_manifest_declares_the_three_actions_and_the_settings() {
+fn the_manifest_declares_the_four_actions_and_the_settings() {
     let manifest: Value = serde_json::from_str(include_str!("../../../plugin.json")).unwrap();
     let end = &manifest["contribute"]["conversation.workingFolder"][0]["end"];
     let ids: Vec<&str> = end.as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["merge", "push", "discard"], "the red discard last");
-    assert_eq!(end[2]["danger"], true);
+    assert_eq!(ids, ["merge", "push", "pull-request", "discard"], "the red discard last");
+    assert_eq!(end[2], json!({ "id": "pull-request", "title": "End, push and open a pull request", "icon": "git-pull-request" }));
+    assert_eq!(end[3]["danger"], true);
     assert_eq!(manifest["contribute"]["conversation.card"], json!([{ "kind": "finish", "view": "dist/views/finishCard.js" }]));
     assert!(end.as_array().unwrap().iter().all(|a| a["title"].as_str().unwrap().len() <= 40));
     assert_eq!(manifest["settings"]["worktreeMerge"]["default"], "squash");

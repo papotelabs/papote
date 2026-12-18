@@ -61,6 +61,7 @@ mod link_call;
 mod link_mcp;
 mod links;
 mod model_notice;
+mod needs_you;
 mod notify_tools;
 mod origin_gate;
 mod output_retention;
@@ -137,10 +138,10 @@ use crate::conversation::{Conversation, Turn, Workspace};
 use crate::ids::{CardId, ConversationId, IdGen, RunId, ToolCallId, WorkspaceSlug};
 use crate::plugin::secrets::{NoSecretStore, SecretSource};
 use crate::plugin::{PluginHost, gateway::PluginGateway, refused_desk::RefusalDesk};
-use crate::store::{ChangeSet, Store};
+use crate::store::Store;
 use crate::time::{Clock, Timestamp};
-use crate::view::{EventSink, PatchOp, Topic};
-use crate::{not_found::NotFoundReason, path, providers::ProviderSet};
+use crate::view::EventSink;
+use crate::{not_found::NotFoundReason, providers::ProviderSet};
 use std::{collections::HashMap, sync::Arc, sync::Mutex};
 
 /// Papote's rules for every agent: layer 1 of the instructions
@@ -390,21 +391,6 @@ impl Engine {
         self.ports.store.turn(id).await?.ok_or_else(|| {
             EngineError::not_found(NotFoundReason::UnknownTurn, format!("turn {id}"))
         })
-    }
-
-    /// Saves `changes` in one transaction, then publishes the turns it saved
-    /// (`set ["turns", id]` on their conversation's topic): every turn saved reaches the
-    /// views here, so no caller can forget to. The other records are published by the callers.
-    async fn commit(&self, changes: ChangeSet) -> Result<(), EngineError> {
-        let turns = changes.turns.clone();
-        self.ports.store.commit(changes).await?;
-        for turn in &turns {
-            self.ports.sink.publish(
-                &Topic::Conversation(turn.conversation_id.clone()),
-                vec![PatchOp::set(path!["turns", turn.id.to_string()], turn)],
-            );
-        }
-        Ok(())
     }
 
     /// A pending card the core raises (no tool call) or a tool's card. A `confirmation`'s

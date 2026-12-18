@@ -99,8 +99,17 @@ function meta(s: DetailState, w: Strings, now: number): Child[] {
     if (e.worktree) facts.push(el("ui-text", { size: "small" }, [w.t("meta.worktree")]));
   }
   if (e.valid && e.needsOk) facts.push(el("ui-text", { size: "small", emphasis: "low" }, [approvalText(s, e, w, now)]));
-  else if (e.run) facts.push(...runFacts(e.run, w, now));
+  else {
+    if (e.valid && e.allowedBy) facts.push(el("ui-text", { size: "small", emphasis: "low" }, [allowedByText(e.allowedBy, w, now)]));
+    if (e.run) facts.push(...runFacts(e.run, w, now));
+  }
   return facts;
+}
+
+/** "allowed by an agent: <conversation>, <when>", each part when known: an agent's `allow_script`. */
+export function allowedByText(by: SavedBy, w: Strings, now: number): string {
+  const who = by.title ? w.t("meta.allowedByAgentTitled", { title: by.title }) : w.t("meta.allowedByAgent");
+  return by.at === null ? who : w.t("meta.savedWhen", { who, when: w.when(by.at, now) });
 }
 
 /** Why the script waits for an OK, as one line. */
@@ -161,7 +170,7 @@ function envView(env: EnvVar[], w: Strings): ElementNode {
 }
 
 /** The exact command, folder and environment of a script never approved. */
-function exactLines(e: ValidScript, w: Strings): ElementNode {
+export function exactLines(e: ValidScript, w: Strings): ElementNode {
   const row = (field: string, value: Child, note?: string) =>
     el("ui-kv-item", { label: field }, [el("ui-stack", { gap: 1 }, [value, ...(note ? [el("ui-text", { size: "small", emphasis: "low" }, [note])] : [])])]);
   return el("ui-kv", { label: w.t("ok.diff") }, [
@@ -182,7 +191,7 @@ function changeValue(c: Change, w: Strings): ElementNode {
 }
 
 /** The old and new lines of a script changed since the person approved it. */
-function changedLines(before: Approved, e: ValidScript, w: Strings): ElementNode {
+export function changedLines(before: Approved, e: ValidScript, w: Strings): ElementNode {
   const mark = (c: Change) => {
     if (c.kind === "same") return el("ui-text", {}, [" "]);
     const removed = c.kind === "removed";

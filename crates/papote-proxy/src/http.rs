@@ -20,6 +20,9 @@ use tokio::net::TcpStream;
 /// Largest request head read.
 const MAX_HEAD: usize = 64 * 1024;
 
+/// Bytes read from the client at a time while reading the head.
+const HEAD_CHUNK: usize = 4096;
+
 /// How long a client may take to send its request head.
 const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -204,7 +207,9 @@ fn forwarded(headers: &[(String, String)]) -> impl Iterator<Item = &(String, Str
 /// is too large or not HTTP.
 async fn read_head(client: &mut TcpStream) -> std::io::Result<Option<Head>> {
     let mut buf = Vec::new();
-    let mut chunk = [0u8; 4096];
+    // On the heap: held across the await, an array would sit inline in every future above it,
+    // which an unoptimised build copies in each poll frame up the chain.
+    let mut chunk = vec![0u8; HEAD_CHUNK];
     let end = loop {
         if let Some(at) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
             break at;
@@ -296,7 +301,28 @@ async fn reply(client: &mut TcpStream, status: u16, text: &str) -> std::io::Resu
 
 #[cfg(test)]
 mod tests {
-    use super::{forwarded, split_authority};
+    use super::{HEAD_CHUNK, forwarded, split_authority};
+    use crate::io::{Preauth, serve};
+    use crate::{Credentials, Report};
+    use std::sync::Arc;
+
+    /// A connection's future holds no read buffer: held across the await, an array sits inline
+    /// in every future above it, which an unoptimised build copies in each poll frame.
+    #[tokio::test]
+    async fn a_connections_future_stays_small() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("bound");
+        let address = listener.local_addr().expect("its address");
+        let client = tokio::net::TcpStream::connect(address)
+            .await
+            .expect("connected");
+        let credentials = Credentials::default();
+        let report: Report = Arc::new(|_| {});
+        let seat = Preauth::new(1).enter().expect("a seat");
+        let size = std::mem::size_of_val(&serve(client, &credentials, &report, seat));
+        assert!(size < HEAD_CHUNK, "a connection's future is {size} bytes");
+    }
 
     #[test]
     fn hop_by_hop_headers_and_those_connection_names_are_not_forwarded() {
