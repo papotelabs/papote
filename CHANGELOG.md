@@ -25,6 +25,8 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 ### Changed
 
 - A conversation's worktree item in its menus now reads **Switch to branch**, and **Back to main** once the tabs show it.
+- The provider plugins Anthropic API, Codex, Gemini, Mammouth, Mistral and Ollama are now experimental: the Marketplace lists them only while "Experimental plugins" is on in Settings › Experimental. A workspace that already added one keeps it.
+- Terminal is no longer experimental: the Marketplace lists it for everyone.
 - When Git's branch chip cannot read the branch, it says **Branch not read**, with the reason and **Refresh** in its dropdown.
 - A plugin tab's scroll bar sits at its pane's edge (the Wiki page and tree, Mockups, the Runner's list).
 - The 21 bundled plugins are rebuilt for Papote 0.1.17: Anthropic API 0.1.1, Browser 0.1.15, Claude 0.1.15, Dashboard 0.1.18, Diagrams 0.1.15, Docker 0.0.16, Files 0.15.4, Gemini 0.1.1, Git 0.5.1, Mammouth 0.1.1, Mistral 0.1.1, Mockups 0.1.15, Monitor 0.1.14, Ollama 0.1.2, Runner 0.1.14, Rust 0.0.16, Screenshot 1.0.15, Security 0.0.16, Terminal 0.1.14, TypeScript 0.0.16 and Wiki 0.3.15.
