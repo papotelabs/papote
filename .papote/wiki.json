@@ -1703,6 +1703,751 @@
         }
       ],
       "page": "wiki/plugin-system/plugin-system-by-example.md"
+    },
+    {
+      "id": "63ec8bd3-3f4a-4d81-a796-5b7ec7dbf837",
+      "name": "Conversations",
+      "description": "What a conversation is for the person: the panel and the full list, the five states, sending while a turn runs, rename, tags, delete with undo, move and end.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conversation.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/lifecycle.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/queue.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/core_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/dockMenuStrings.ts"
+        }
+      ],
+      "page": "wiki/features/conversations.md"
+    },
+    {
+      "id": "5cefa93b-fffd-47db-83e1-a92c2d5299b0",
+      "name": "Prepared conversations",
+      "description": "New conversations started from a place in the app with a preset setup and a prompt filled from what the person clicked; presets come from plugins and from the person.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/prepared.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/presets/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/preparedMenu.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/PreparedConversations.tsx"
+        }
+      ],
+      "page": "wiki/features/prepared-conversations.md"
+    },
+    {
+      "id": "3b7cf27e-7afc-4b2f-a125-41dcbcc563a8",
+      "name": "Learning from conversations",
+      "description": "The person picks past conversations and a teacher agent proposes small edits to what agents are told, as lessons the person applies or skips.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/learn/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/learn/lesson.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/learn.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/learn.ts"
+        }
+      ],
+      "page": "wiki/features/learning-from-conversations.md"
+    },
+    {
+      "id": "2b20d584-2a12-48d1-9bed-c14e470aee95",
+      "name": "Agents",
+      "description": "Agents as Markdown files: the Assistant and the other agents Papote ships, workspace and plugin agents, per-agent defaults, and how instructions are layered.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_file/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/instructions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_default.rs"
+        }
+      ],
+      "page": "wiki/features/agents.md"
+    },
+    {
+      "id": "67938aeb-0160-48ec-8a5b-31224f439a05",
+      "name": "Agent calls",
+      "description": "How one agent hands a task to another: the three modes (nested, handoff, new), the limits and who is asked first.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/call_agent.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/call_agent.rs"
+        }
+      ],
+      "page": "wiki/features/agent-calls.md"
+    },
+    {
+      "id": "3dd83c90-4804-47ce-9b3f-b99e3b8952ba",
+      "name": "Approval levels",
+      "description": "How the person decides what agents may do without asking: four built-in levels, custom ones, an Always deny list and locked rows, kept per workspace and chosen per conversation.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/approval_levels.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permission_items/level.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permissions.md"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/categories.ts"
+        }
+      ],
+      "page": "wiki/features/approval-levels.md"
+    },
+    {
+      "id": "0852f0b3-5408-43a2-8812-c969df448bcf",
+      "name": "Plugin permissions",
+      "description": "What a plugin may reach (its Granted and Blocked lists per workspace), how an agent requests a missing item or tool, and where the person decides.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permissions.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/permission_tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/request_tool.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permission_outcome.rs"
+        }
+      ],
+      "page": "wiki/features/plugin-permissions.md"
+    },
+    {
+      "id": "fe702888-87ba-4f0c-97d6-2ab8f2765a2b",
+      "name": "Workspaces and working folders",
+      "description": "What a workspace holds, how one is made and deleted, its folder, and the working folder a plugin can give each conversation.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/workspaces.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/create_workspace.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/working_folder.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conversation.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conversation_settings.rs"
+        }
+      ],
+      "page": "wiki/features/workspaces-and-working-folders.md"
+    },
+    {
+      "id": "1e05ade3-4334-4d8b-ba60-040632eb2e66",
+      "name": "Providers and models",
+      "description": "Which AI provider, model and effort run a conversation: the providers that exist, how the default is picked, the order that resolves each choice, tiers, and the demo.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/providers.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/provider_list/decide.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/tiers.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/choice.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_default.rs"
+        },
+        {
+          "kind": "file",
+          "path": "README.md"
+        }
+      ],
+      "page": "wiki/features/providers-and-models.md"
+    },
+    {
+      "id": "99c85070-50df-4382-8c61-be6d07c745b1",
+      "name": "Notifications and the bell",
+      "description": "How Papote tells the person something needs them: the bell, toasts, sounds and desktop notices, what raises one, and the settings that decide which reach the person.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/notification/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/notify.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/Notifications.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/NotificationKinds.tsx"
+        }
+      ],
+      "page": "wiki/features/notifications-and-the-bell.md"
+    },
+    {
+      "id": "b2ec6204-1b12-4650-8170-229bdf0fba27",
+      "name": "Show links",
+      "description": "How an agent answers \"where is the button to do x\": the papote.find_place tool, the show: link it returns, and the chip that opens the page and rings the element.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/find_place.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/show_link.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/showLink.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/rules.md"
+        }
+      ],
+      "page": "wiki/features/show-links.md"
+    },
+    {
+      "id": "01fb22ef-c795-440f-9b6d-239de71a19c4",
+      "name": "Features",
+      "description": "Summary of Papote's core features, grouped, one line each, with a page per feature that tells the person what it does for them. Plugin features are left to the plugins' own pages.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "README.md"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/settingsCategories.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/core_methods.rs"
+        }
+      ],
+      "page": "wiki/features/features.md"
+    },
+    {
+      "id": "aa052012-9612-4f83-986c-f636fdfae788",
+      "name": "Compaction",
+      "description": "The person shrinks what the model reads of a long conversation: earlier messages are replaced by a summary in the model's view while every message stays on screen.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/compact.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/compact_title.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/core_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationCompact.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/CompactedHere.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/dockMenuStrings.ts"
+        }
+      ],
+      "page": "wiki/features/compaction.md"
+    },
+    {
+      "id": "59803014-ac4b-4d3e-906e-7159276cb1a7",
+      "name": "Attachments",
+      "description": "Images and files added to a message: how the composer takes them, the limits, and how an image reaches the model inline while a file is placed in the working folder.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/attachment/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/attachment/file.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/attachment_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/images.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/attachSort.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/draftFiles.ts"
+        }
+      ],
+      "page": "wiki/features/attachments.md"
+    },
+    {
+      "id": "a682d5ca-595b-4e61-8293-cf088207bddd",
+      "name": "Export and rating",
+      "description": "Exporting a conversation to a redacted JSON file for a reviewer, and the thumbs up or down a person can give a reply or a whole conversation, which the agent and the teacher read.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/export/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/export/redact.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/feedback.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/feedback.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/feedback_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationExport.ts"
+        }
+      ],
+      "page": "wiki/features/export-and-rating.md"
+    },
+    {
+      "id": "a26f4e74-fe7d-42cc-b062-2b39c3ba8aaa",
+      "name": "Conversations outside a workspace",
+      "description": "Home: talking to the Assistant before any workspace exists, what that conversation lacks, and the one-way move into a workspace.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/home.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/home.md"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/Home.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/HomePrompt.tsx"
+        }
+      ],
+      "page": "wiki/features/conversations-outside-a-workspace.md"
+    },
+    {
+      "id": "35d61014-1f81-492b-9db2-70ec2eb05482",
+      "name": "Cards and questions",
+      "description": "How an agent asks the person something inside a conversation: question and confirmation cards, the other cards the core shows, and how an answer becomes the tool's result.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/card.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/ask.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/confirm.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/CardView.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/core_methods.rs"
+        }
+      ],
+      "page": "wiki/features/cards-and-questions.md"
+    },
+    {
+      "id": "fb074fb3-f86c-47c0-99ce-8df7588324b7",
+      "name": "Automations",
+      "description": "A conversation run on a schedule with no person present: how a plugin lists an automation, how the person approves it on this computer, the triggers, and what an unattended run may not do.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/automation/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/automation/unattended.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/automation_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/automation_scheduler.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/AutomationLimits.tsx"
+        }
+      ],
+      "page": "wiki/features/automations.md"
+    },
+    {
+      "id": "2dc89603-152f-473f-93e0-10c2d22d633f",
+      "name": "Safe mode",
+      "description": "Starting Papote with every plugin's interface changes and page views off, so a power plugin that broke the window can be removed or fixed.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/safe_mode.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/init_scripts.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/safeMode.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/SafeModeBanner.tsx"
+        }
+      ],
+      "page": "wiki/features/safe-mode.md"
+    },
+    {
+      "id": "1be3ea5d-a879-403f-8091-3ffba4019158",
+      "name": "Marketplace and updates",
+      "description": "Finding, adding and removing plugins from Settings › Plugins › Marketplace, the sources they come from, the plugin update policy, and how Papote updates itself.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "shell/src/state/marketplace.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/sources.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/sources_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/updates_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/auto_updates.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/auto_update.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/experimental.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/updater.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/update_settings.rs"
+        }
+      ],
+      "page": "wiki/features/marketplace-and-updates.md"
+    },
+    {
+      "id": "53d29bc8-641b-467c-86cf-a808afbe475a",
+      "name": "External MCP servers",
+      "description": "Linking MCP servers run by someone else so their tools appear as Papote's own, turned on per workspace behind an experimental flag, with a card for an agent to propose one.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/link/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/link_mcp.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/experimental.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/mcp_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/mcp_links.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/settingsCategories.ts"
+        }
+      ],
+      "page": "wiki/features/external-mcp-servers.md"
+    },
+    {
+      "id": "9a14606d-3916-4ad1-ada8-187e8ff35830",
+      "name": "Usage and caps",
+      "description": "What a turn costs, how cost and steps are counted per conversation, and the per-turn caps that pause a turn on a card until the person continues once or stops it.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/provider.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conversation.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conversation_settings.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/pause.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/BudgetPausedCard.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/turnCapText.ts"
+        }
+      ],
+      "page": "wiki/features/usage-and-caps.md"
+    },
+    {
+      "id": "50a4fe27-6171-4b1b-9acc-9ccec1dbdeb0",
+      "name": "Activity",
+      "description": "The workspace's log of what its plugins reached or were refused (network, programs, secrets, files, grants, MCP calls and more): the live pane, the stored log, retention and per-plugin usage counts.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/activity.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/activity_log.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conversation_settings.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/activity_rpc.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/ActivityPane.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/usage.ts"
+        }
+      ],
+      "page": "wiki/features/activity.md"
+    },
+    {
+      "id": "7910f0e2-eb50-4d9b-9b75-4fa8b69c5a90",
+      "name": "Command palette and shortcuts",
+      "description": "The Ctrl K palette that searches and runs commands, how plugins add results to it, and the person's own keyboard shortcuts kept per computer.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "shell/src/state/palette.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/keys/paletteSearch.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/keys/PaletteOpener.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/keymap.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/keys_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/KeyboardShortcuts.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/global_keys.rs"
+        }
+      ],
+      "page": "wiki/features/command-palette-and-shortcuts.md"
+    },
+    {
+      "id": "7bb83660-3105-4b3b-b692-3fa4c63c36ef",
+      "name": "Settings",
+      "description": "The settings pages: the six categories and their sub-pages, which settings belong to the computer, the workspace or the template, the search above the list, old addresses, and the experimental flags.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "shell/src/state/settingsCategories.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/categories.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/settingsSearch.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/SettingsSearch.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/SettingsHead.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/Experimental.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/experimental.rs"
+        }
+      ],
+      "page": "wiki/features/settings.md"
+    },
+    {
+      "id": "7de53de6-d4e3-4323-a18f-4fced9b1a607",
+      "name": "WIP",
+      "description": "Content of the old docs folder (doc.old) not yet ported to the wiki, kept here so the folder can be deleted: one entry per old page with what it covered, what still holds, what was planned and not built. Entries are removed as they become real pages.",
+      "dir": "wip",
+      "sources": [],
+      "page": "wiki/wip/wip.md"
+    },
+    {
+      "id": "e708d476-448f-40ef-8816-181fa1c7b808",
+      "name": "Roadmap",
+      "description": "What is still to do on Papote, in priority order: release work, decisions to settle, next features, plugins, platforms and remote, later ideas. Plain lists; an item is removed when done.",
+      "dir": "wip",
+      "sources": [],
+      "page": "wiki/wip/roadmap.md"
     }
   ]
 }
