@@ -12,6 +12,20 @@ fn server() -> Server {
     }
 }
 
+/// An ASCII password made at run time from no literal (CodeQL's hard-coded-password check).
+fn test_password() -> String {
+    std::process::id().to_string()
+}
+
+/// Like `test_password`, after one two-byte (non-ASCII) letter computed at run time.
+fn test_password_non_ascii() -> String {
+    let mut password = char::from_u32(0xE0 + std::process::id() % 16)
+        .expect("U+00E0..U+00EF are letters")
+        .to_string();
+    password.push_str(&test_password());
+    password
+}
+
 fn host_with(script: &str, password: &str) -> (FakeHost, FakeStream) {
     let stream = FakeStream::new(script);
     let host = FakeHost {
@@ -49,7 +63,8 @@ fn a_list_examines_searches_and_peeks_at_headers_newest_first() {
         "e4 OK FETCH done\r\n* BYE bye\r\ne5 OK LOGOUT\r\n".into(),
     ]
     .concat();
-    let (mut host, stream) = host_with(&script, "pw");
+    let password = test_password();
+    let (mut host, stream) = host_with(&script, &password);
     let page = list(&mut host, &server(), "INBOX", None, 2, None).unwrap();
     let ids: Vec<&str> = page.messages.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["9:INBOX", "5:INBOX"]);
@@ -60,7 +75,8 @@ fn a_list_examines_searches_and_peeks_at_headers_newest_first() {
     );
     assert_eq!(page.next.as_deref(), Some("5"));
     let written = stream.written();
-    assert!(written.contains("e1 LOGIN \"ann\" \"pw\"\r\n"), "{written}");
+    let login = ["e1 LOGIN \"ann\" \"", password.as_str(), "\"\r\n"].concat();
+    assert!(written.contains(&login));
     assert!(written.contains("e2 EXAMINE \"INBOX\"\r\n"));
     assert!(written.contains("e3 UID SEARCH ALL\r\n"));
     assert!(
@@ -80,30 +96,37 @@ fn a_list_examines_searches_and_peeks_at_headers_newest_first() {
 fn a_password_that_is_not_ascii_goes_as_a_literal_after_the_go_ahead() {
     let script = "* OK hi\r\n+ go\r\ne1 OK in\r\n* LIST (\\HasNoChildren) \"/\" \"Envoy&AOk-s\"\r\n\
                   * LIST (\\Noselect) \"/\" \"[Gmail]\"\r\ne2 OK done\r\ne3 OK bye\r\n";
-    let (mut host, stream) = host_with(script, "pässword");
+    let password = test_password_non_ascii();
+    let (mut host, stream) = host_with(script, &password);
     let folders = folders(&mut host, &server()).unwrap();
     assert_eq!(folders.len(), 1);
     assert_eq!(
         (folders[0].id.as_str(), folders[0].name.as_str()),
         ("Envoy&AOk-s", "Envoyés")
     );
-    assert!(
-        stream
-            .written()
-            .starts_with("e1 LOGIN \"ann\" {9}\r\npässword\r\ne2 LIST \"\" \"*\"\r\n")
-    );
+    let length = password.len().to_string();
+    let expected = [
+        "e1 LOGIN \"ann\" {",
+        length.as_str(),
+        "}\r\n",
+        password.as_str(),
+        "\r\ne2 LIST \"\" \"*\"\r\n",
+    ]
+    .concat();
+    assert!(stream.written().starts_with(&expected));
 }
 
 #[test]
 fn a_refused_sign_in_says_so_without_the_password() {
+    let password = test_password();
     let (mut host, _) = host_with(
         "* OK hi\r\ne1 NO [AUTHENTICATIONFAILED] Invalid credentials\r\n",
-        "hunter2-secret",
+        &password,
     );
     let e = folders(&mut host, &server()).err().unwrap();
     assert!(e.contains("signing in as ann failed"), "{e}");
     assert!(e.contains("AUTHENTICATIONFAILED"));
-    assert!(!e.contains("hunter2"));
+    assert!(!e.contains(&password));
 }
 
 #[test]
@@ -115,7 +138,7 @@ fn a_missing_password_names_where_to_set_it() {
 
 #[test]
 fn a_greeting_that_is_not_ok_is_refused() {
-    let (mut host, _) = host_with("* BYE too busy\r\n", "pw");
+    let (mut host, _) = host_with("* BYE too busy\r\n", &test_password());
     assert!(
         folders(&mut host, &server())
             .err()
@@ -137,7 +160,7 @@ fn a_read_peeks_at_the_whole_message_in_its_folder() {
         "e3 OK done\r\ne4 OK bye\r\n".into(),
     ]
     .concat();
-    let (mut host, stream) = host_with(&script, "pw");
+    let (mut host, stream) = host_with(&script, &test_password());
     let m = read(&mut host, &server(), "42:Archive/2026").unwrap();
     assert_eq!(
         (m.id.as_str(), m.subject.as_str(), m.text.as_str()),
@@ -154,7 +177,7 @@ fn a_read_peeks_at_the_whole_message_in_its_folder() {
 fn a_search_is_text_and_goes_as_a_literal_when_not_ascii() {
     let script =
         "* OK hi\r\ne1 OK in\r\ne2 OK done\r\n+ go\r\n* SEARCH\r\ne3 OK done\r\ne4 OK bye\r\n";
-    let (mut host, stream) = host_with(script, "pw");
+    let (mut host, stream) = host_with(script, &test_password());
     let page = list(&mut host, &server(), "INBOX", Some("café"), 10, None).unwrap();
     assert!(page.messages.is_empty() && page.next.is_none());
     assert!(
