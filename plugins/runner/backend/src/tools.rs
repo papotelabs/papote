@@ -2,14 +2,17 @@
 //! and closed input schemas, as `tools/list` gives them (`runner__<name>` on the wire). What each
 //! does is [`crate::plugin`]'s (`plugin_tools.rs`).
 //!
-//! An agent starts a script **by name**: no tool takes a command to run, and none allows a
-//! script. `save_script` writes one that needs the person's **Allow** in the Runner tab.
+//! An agent starts a script **by name**: no tool takes a command to run. `save_script` writes one
+//! that needs the person's **Allow**; `ask_allow` shows them a card with it; `allow_script`,
+//! `large` in `plugin.json`, allows it as an agent when the workspace's approval level lets the
+//! call through.
 
 use crate::logtext::PATTERN_MAX;
 use serde_json::{Value, json};
 
 /// The tools, in `tools/list`'s order; `plugin.json`'s `tools` lists the same.
-pub const NAMES: [&str; 8] = ["list_scripts", "save_script", "delete_script", "start", "stop", "restart", "list_runs", "read_run"];
+pub const NAMES: [&str; 10] =
+    ["list_scripts", "save_script", "delete_script", "ask_allow", "allow_script", "start", "stop", "restart", "list_runs", "read_run"];
 /// `wait`'s longest time, in seconds. The plugin serves one call at a time, so a waiting tool
 /// holds the Runner tab's calls, and one held past the 15 s handler limit fails: 10 s keeps the
 /// tab answering. A longer wait is `read_run` called again.
@@ -38,7 +41,7 @@ macro_rules! untrusted {
 /// Said by the tools that start.
 macro_rules! starts {
     () => {
-        " An agent starts a script by its name only, never a command line; one that needs the person's OK is refused until they click Allow in the Runner tab (no tool can allow it). A script marked worktree, started from a conversation working in a folder of its own inside the workspace (a Git worktree), runs in that folder as a run of its own, run.worktree naming the folder: the workspace's run and other folders' runs of the script are left alone, and restart restarts only yours; from the workspace folder it runs as any script. When that folder's conversation ends, Papote stops the runs in it, which then read stoppedBy: worktree-end. Depending on the conversation's approval mode the person may be asked first, and when they turned off \"Agents may start runs\" it is refused. The run keeps going after your turn: stop it when it is no longer needed. wait: true returns when the run ends, when a line matches until, or after timeoutS seconds (default 10, at most 10), with its last 40 lines; waiting holds the Runner tab still meanwhile. To wait longer (a slow build, a server that takes a minute to come up), call read_run with until and timeoutS (and the cursor it gave back) again rather than starting again; waited.until timeout means the run is still going. "
+        " An agent starts a script by its name only, never a command line; one that needs the person's OK does not start: the answer is { started: false, reason: needs-ok, message } with a card where the person can click Allow, so wait for them rather than call again. A script marked worktree, started from a conversation working in a folder of its own inside the workspace (a Git worktree), runs in that folder as a run of its own, run.worktree naming the folder: the workspace's run and other folders' runs of the script are left alone, and restart restarts only yours; from the workspace folder it runs as any script. When that folder's conversation ends, Papote stops the runs in it, which then read stoppedBy: worktree-end. Depending on the conversation's approval mode the person may be asked first, and when they turned off \"Agents may start runs\" it is refused. The run keeps going after your turn: stop it when it is no longer needed. wait: true returns when the run ends, when a line matches until, or after timeoutS seconds (default 10, at most 10), with its last 40 lines; waiting holds the Runner tab still meanwhile. To wait longer (a slow build, a server that takes a minute to come up), call read_run with until and timeoutS (and the cursor it gave back) again rather than starting again; waited.until timeout means the run is still going. "
     };
 }
 
@@ -67,8 +70,8 @@ pub fn listed() -> Value {
         {
             "name": "list_scripts",
             "description": concat!(
-                "The workspace's scripts in .papote/runner/runner.json: { file: { state: missing | read | unreadable, path, problem? }, scripts: [ { name, command, cwd, env, worktree?, approval: allowed | needs-ok | invalid, problem?, savedByAgent?, run, worktreeRuns? } ] }. ",
-                "approval needs-ok means the person must click Allow in the Runner tab before it can start; run is the live run in the workspace folder, else the last, else null; worktreeRuns the live runs in agents' own folders, each with its worktree. ",
+                "The workspace's scripts in .papote/runner/runner.json: { file: { state: missing | read | unreadable, path, problem? }, scripts: [ { name, command, cwd, env, worktree?, digest, approval: allowed | needs-ok | invalid, problem?, savedByAgent?, allowedByAgent?, run, worktreeRuns? } ] }. ",
+                "approval needs-ok means the person must allow it before it can start (ask_allow shows them a card with Allow); digest names exactly the line read, for allow_script; run is the live run in the workspace folder, else the last, else null; worktreeRuns the live runs in agents' own folders, each with its worktree. ",
                 "Reuse a script that exists, and a run that is live, before saving or starting another."
             ),
             "inputSchema": object(json!({}), &[]),
@@ -77,7 +80,7 @@ pub fn listed() -> Value {
             "name": "save_script",
             "description": concat!(
                 "Writes a script into .papote/runner/runner.json, adding it or replacing the one of the same name (ignoring case). Nothing runs: it lands as Needs your OK, even when it replaces a script the person had allowed, ",
-                "and only the person's Allow in the Runner tab lets it start; tell them so. command is a program line split at spaces, \"…\" grouping a word, with no shell: &&, |, > and $VAR are plain text, so a pipeline goes in a script file the command runs (node scripts/x.mjs). ",
+                "and only an Allow lets it start: call ask_allow to show the person a card with Allow. command is a program line split at spaces, \"…\" grouping a word, with no shell: &&, |, > and $VAR are plain text, so a pipeline goes in a script file the command runs (node scripts/x.mjs). ",
                 "cwd: a folder relative to the workspace (default the workspace). env: variables added to the person's environment; never a secret, the file is committed. A running script keeps its old line until restarted. ",
                 "worktree: true makes an agent working in a folder of its own inside the workspace (a Git worktree) run it there, its cwd taken inside that folder, as a run of its own; the person's Allow covers every such folder."
             ),
@@ -94,6 +97,25 @@ pub fn listed() -> Value {
             "name": "delete_script",
             "description": "Removes a script from .papote/runner/runner.json, with the person's approval record of it, and forgets its ended runs. The person is asked to confirm. Refused when the script does not exist or has a live run: stop the run first (stop), it is never stopped for you. Use it to remove throwaway scripts you saved.",
             "inputSchema": object(json!({ "name": name.clone() }), &["name"]),
+        },
+        {
+            "name": "ask_allow",
+            "description": concat!(
+                "Shows the person a card in the conversation to allow a script that needs their OK: its exact program and arguments, folder, environment, worktree mark, who saved it, and the line they allowed before when it changed, with Allow and a link to the Runner tab. ",
+                "It answers at once; nothing is allowed until the person clicks Allow, so tell them, end your turn and start the script once they say so (never call it or start again in a loop). A script already allowed answers so, with no card. Prefer it to allow_script: the person sees what they allow."
+            ),
+            "inputSchema": object(json!({ "name": name.clone() }), &["name"]),
+        },
+        {
+            "name": "allow_script",
+            "description": concat!(
+                "Allows a script yourself, recorded as allowed by an agent (the Runner tab shows it so), so it can start. Papote's approval level judges each call: the person may be asked to confirm, or it may be refused. ",
+                "Give the digest list_scripts gave, so only the line you read is allowed: a script changed since is refused. Allow only a script whose line you checked (the program and arguments from the project's files); prefer ask_allow, which lets the person see what they allow."
+            ),
+            "inputSchema": object(json!({
+                "name": name.clone(),
+                "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The script's digest from list_scripts: refused when the script changed since." },
+            }), &["name"]),
         },
         {
             "name": "start",
