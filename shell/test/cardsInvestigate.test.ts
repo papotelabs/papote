@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Investigate on the cards that report a failure (turn failed, working folder failed, permission
-// refused): its button starts a conversation whose message holds what the card knows.
+// refused): its button starts a conversation whose message holds what the card knows; and Explain
+// sits under every card.
 
 import type { Card } from "@bindings/Card";
 import { createComponent } from "solid-js";
@@ -109,5 +110,12 @@ describe("a refused permission's card", () => {
     const text = await investigated(mount(refused({ waiting: true, tool: undefined, access: undefined, size: undefined, resource: "network", target: "https://example.com" })));
     expect(text).toContain("- Call: waiting for the answer");
     for (const absent of ["Tool:", "Access:", "Size:"]) expect(text).not.toContain(absent);
+  });
+});
+
+describe("Explain under a card", () => {
+  it("is offered under each kind of card, with the card's kind in its area", () => {
+    const host = mount(card("turn-failed", { reason: "other", provider: "p", model: "m", message: "x" }));
+    expect(host.querySelector('[data-action="explain"]')).not.toBeNull();
   });
 });

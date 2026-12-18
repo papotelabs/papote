@@ -36,6 +36,7 @@ mod delete_workspace_tool;
 mod end;
 mod end_card;
 mod end_runs;
+mod explain;
 mod feedback;
 mod file_attachments;
 mod find_place;

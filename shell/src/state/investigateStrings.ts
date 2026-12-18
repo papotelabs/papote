@@ -39,6 +39,7 @@ const EN = {
   "surface.editor": "the file editor or diff view",
   "surface.terminal": "a terminal",
   "surface.card": "a card in a conversation",
+  "surface.explain": "the Explain block of a card or tool call in a conversation (the explanation could not be made)",
 } as const;
 
 export type InvestigateKey = keyof typeof EN;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Investigate on a conversation's tool calls (ui/dock/Blocks.tsx, CommandStep.tsx) and
+// Investigate and Explain on a conversation's tool calls (ui/dock/Blocks.tsx, CommandStep.tsx) and
 // on a notice (ui/frame/EntryActions.tsx): offered on a failure only, with what the call or notice knew.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
@@ -39,8 +39,9 @@ function call(res: ToolResult | undefined, name = "git.status"): HTMLElement {
 }
 
 describe("a tool call line", () => {
-  it("offers Investigate on a failure, and tells the tool, its plugin and arguments", async () => {
+  it("offers Investigate and Explain on a failure, and tells the tool, its plugin and arguments", async () => {
     const host = call(result({ failure: "secretStoreLocked" }));
+    expect(host.querySelector('[data-action="explain"]')).not.toBeNull();
     investigate(host)?.click();
     await flush();
     expect(sent()).toContain("boom");
@@ -51,10 +52,11 @@ describe("a tool call line", () => {
     expect(sent()).toContain("a failed tool call line");
   });
 
-  it("offers no Investigate on a call that succeeded or has no result yet", () => {
+  it("offers Explain alone on a call that succeeded or has no result yet", () => {
     for (const res of [result({ isError: false }), undefined]) {
       const host = call(res);
       expect(investigate(host)).toBeNull();
+      expect(host.querySelector('[data-action="explain"]')).not.toBeNull();
       dispose?.();
       document.body.innerHTML = "";
     }
@@ -64,8 +66,9 @@ describe("a tool call line", () => {
 describe("a command's line", () => {
   const command = { argv: ["cargo", "test"], exitCode: null, output: "o_1" };
 
-  it("offers Investigate when the command did not run", async () => {
+  it("offers Investigate when the command did not run, and Explain under it", async () => {
     const host = call(result({ command }), "papote.run_trimmed");
+    expect(host.querySelector('[data-action="explain"]')).not.toBeNull();
     investigate(host)?.click();
     await flush();
     expect(sent()).toContain("a failed command line in the conversation");
