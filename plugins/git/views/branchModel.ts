@@ -73,14 +73,14 @@ function upstreamWords(w: Words, b: BranchesOk): string {
   return [w.t("br.tip.tracks", { upstream: b.upstream }), counts.join(", ")].join(" · ");
 }
 
-/** The chip when there is no branch to show: loading, unreadable, or not a repository. */
-function refusedFace(w: Words, b: Exclude<Branches, BranchesOk> | null, failed: boolean): ChipFace {
+/** The chip when there is no branch to show: loading, not read (its tooltip says why), or not a repository. */
+function refusedFace(w: Words, b: Exclude<Branches, BranchesOk> | null, failure: string | false): ChipFace {
   let nameKey: "br.noRepo" | "br.unreadable" | "br.loading" = "br.loading";
   if (b) nameKey = "br.noRepo";
-  else if (failed) nameKey = "br.unreadable";
+  else if (failure !== false) nameKey = "br.unreadable";
   const name = w.t(nameKey);
   const state = b ? w.maybe(`state.${b.state}`, b.state) : "";
-  const tooltip = b ? `${state}: ${b.message}` : name;
+  const tooltip = b ? `${state}: ${b.message}` : failure || name;
   return { icon: BRANCH_ICON, tone: "neutral", name, mono: false, dashed: false, counts: null, op: null, tooltip };
 }
 
@@ -100,8 +100,9 @@ function detachedOrCounts(w: Words, b: BranchesOk): string | null {
   return b.detached ? w.t("br.detached") : countsOf(w, b.ahead, b.behind);
 }
 
-export function chipFace(w: Words, b: Branches | null, failed: boolean): ChipFace {
-  if (b?.state !== "ok") return refusedFace(w, b, failed);
+/** The chip's face; `failure`: why the last read gave no list, or false. */
+export function chipFace(w: Words, b: Branches | null, failure: string | false): ChipFace {
+  if (b?.state !== "ok") return refusedFace(w, b, failure);
   const op = operationWords(w, b);
   // A rebase detaches HEAD: the branch it rebases is the name, not the hash.
   const rebasing = b.operation?.branch != null;

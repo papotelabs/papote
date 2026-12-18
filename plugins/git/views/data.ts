@@ -112,9 +112,14 @@ export class Backend {
     return ask("compare.file", args, asCompareFile, this.unreadable);
   }
 
-  /** `worktrees`: the main checkout and each worktree, whichever folder is looked at. */
+  /** `worktrees`: the main checkout and each worktree, whichever folder is looked at (the Review panel's picker). */
   worktrees(): Promise<Outcome<Worktrees>> {
     return askBackend("worktrees", {}, asWorktrees, this.unreadable);
+  }
+
+  /** `worktrees` with `only`: the main checkout and the worktree `only` names, whichever folder is looked at; one `git status`, not one per worktree. */
+  worktree(only: string): Promise<Outcome<Worktrees>> {
+    return askBackend("worktrees", { only }, asWorktrees, this.unreadable);
   }
 
   /** `branches`: the local and remote branches, for the Review panel's pickers. */

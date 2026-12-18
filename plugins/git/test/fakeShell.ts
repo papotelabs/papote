@@ -72,6 +72,13 @@ export class FakeShell extends CommonFakeShell {
     this.initView("shell.tab", { tab: "git", path, query }, size, locale);
   }
 
+  /** A failed call keeps its error's own `code` when it has one (`timeout`), as the host's does. */
+  protected override failure(e: unknown): { code: string | number; message: string } {
+    const base = super.failure(e);
+    const code = typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined;
+    return typeof code === "string" || typeof code === "number" ? { ...base, code } : base;
+  }
+
   /** `settle` stops waiting for answers still out: a test holds one to answer it later. */
   holdCalls(): void {
     this.settleWaitsForCalls = false;
