@@ -11,7 +11,11 @@
 //!   the nested turn and drives it on. Stop ends it with its callers; a restart cuts it off and
 //!   its caller's call gets the cut-off result.
 //!
-//! `nested` and `handoff` wait on the gate's card first unless the conversation never asks.
+//! - **`start`** makes the conversation like `new` and sends the task at once, its turn driven
+//!   in the background on the caller's budget pool ([`super::start`]).
+//!
+//! `nested`, `handoff` and `start` are judged as `agent.call:<way>:<agent>`: the gate's card,
+//! or none where the approval level allows it.
 //!
 //! In every mode the called agent brings its own model and effort and never an approval level:
 //! it gets its caller's, neither stricter nor more lenient, whatever its default names.
@@ -23,9 +27,9 @@ use crate::call_agent::{self, CallPlan, MAX_DEPTH, Mode};
 use crate::card::CardBody;
 use crate::choice::ChoicePatch;
 use crate::confirm;
-use crate::conversation::{ConversationState, Turn, TurnParent, TurnStatus, usd_to_micros};
-use crate::ids::{ConversationId, MessageId, RunId, ToolCallId};
-use crate::message::{Block, Message, MessageStatus, Role};
+use crate::conversation::Turn;
+use crate::ids::{ConversationId, RunId, ToolCallId};
+use crate::message::Message;
 use crate::notify;
 use crate::permission_items::State;
 use crate::store::ChangeSet;
@@ -132,6 +136,7 @@ impl Engine {
     fn call_verdict(&self, run: &Run, plan: &CallPlan) -> State {
         let way = match plan.mode {
             Mode::Handoff => "handoff",
+            Mode::Start => "start",
             _ => "nested",
         };
         self.judge(run, &format!("agent.call:{way}:{}", plan.agent))
@@ -168,12 +173,20 @@ impl Engine {
             {
                 Err(format!("too deep: calls nest at most {MAX_DEPTH} deep"))
             }
+            Mode::Start if self.turn_starter.is_none() => {
+                Err("starting a conversation is not available here: nothing would drive it".into())
+            }
+            Mode::Start => match self.start_too_deep(run).await {
+                Ok(Some(too_deep)) => Err(too_deep),
+                Ok(None) => Ok(()),
+                Err(e) => Err(e.to_string()),
+            },
             _ => Ok(()),
         }
     }
 
     /// How many calls up `turn` is: 0 for a turn of the person's message.
-    async fn depth_of(&self, turn: &Turn) -> Result<usize, EngineError> {
+    pub(super) async fn depth_of(&self, turn: &Turn) -> Result<usize, EngineError> {
         let mut depth = 0;
         let mut up = turn.parent.as_ref().map(|p| p.turn.clone());
         while let Some(id) = up {
@@ -194,6 +207,7 @@ impl Engine {
             match plan.mode {
                 Mode::Handoff => self.hand_over(run, &plan).await,
                 Mode::Nested => self.run_nested(run, id, &plan).await,
+                Mode::Start => self.start_conversation(run, &plan).await,
                 Mode::New => Ok(AgentEnd::Result {
                     content: "a new conversation runs nothing here".into(),
                     is_error: true,
@@ -233,161 +247,6 @@ impl Engine {
         Ok(AgentEnd::HandedOff {
             content: call_agent::handoff_text(&from, &plan.agent, &plan.task),
         })
-    }
-
-    /// `nested`: starts the run, or takes it up where a card left it, and has it driven until
-    /// it ends or waits: by the turn's driver, beside this call, never inside it
-    /// ([`super::beside`]), so a call tree's depth adds nothing to the stack.
-    async fn run_nested(
-        &self,
-        run: &mut Run,
-        id: &ToolCallId,
-        plan: &CallPlan,
-    ) -> Result<AgentEnd, EngineError> {
-        let turn = match self.nested_of(run, id).await? {
-            // A reused call id: the run under way is another agent's, which this plan's
-            // agent must not take up.
-            Some(turn) if turn.parent.as_ref().is_some_and(|p| p.agent != plan.agent) => {
-                return Ok(AgentEnd::Result {
-                    content: super::call_answer::reused_id(id),
-                    is_error: true,
-                });
-            }
-            Some(turn) => turn,
-            None => self.start_nested(run, id, plan).await?,
-        };
-        match turn.status {
-            TurnStatus::Running => {}
-            TurnStatus::Waiting => return Ok(AgentEnd::Suspend),
-            TurnStatus::Completed => {
-                let history = self.history_of(&run.conv.id, &turn).await?;
-                return Ok(completed(&plan.agent, &history));
-            }
-            TurnStatus::Stopped => {
-                return Ok(AgentEnd::Result {
-                    content: call_agent::stopped_text(&plan.agent),
-                    is_error: true,
-                });
-            }
-        }
-        let slug = run.conv.workspace.clone();
-        let choice = self.nested_choice(run, &plan.agent).await?;
-        let mut agent = self.run_agent(slug.as_ref(), &plan.agent).await?;
-        agent.caller = Some(run.tool_filter());
-        let history = self.history_of(&run.conv.id, &turn).await?;
-        let spent = turn.cost_micros;
-        let provider = self.ports.providers.get(&choice.provider);
-        let level = self.level_for(slug.as_ref(), &choice.approval_mode).await;
-        let nested = run.nested(turn, history, choice, level, provider, agent);
-        let nested = super::beside::drive_beside(nested).await?;
-        // Back in the caller: the conversation's counts as the run left them, its cost in the
-        // caller's turn too, so the caller's cap counts it.
-        let cost = nested.turn.cost_micros.saturating_sub(spent);
-        run.turn.cost_micros = run.turn.cost_micros.saturating_add(cost);
-        run.conv = nested.conv.clone();
-        if run.conv.state != ConversationState::NeedsYou {
-            run.conv.state = ConversationState::Working;
-        }
-        Ok(match nested.turn.status {
-            TurnStatus::Completed => completed(&plan.agent, &nested.history),
-            TurnStatus::Waiting => AgentEnd::Suspend,
-            // Stopped, or left running for `recover` as the server stops.
-            TurnStatus::Stopped | TurnStatus::Running => AgentEnd::Stopped,
-        })
-    }
-
-    /// The nested run of call `id` of `run`'s turn, if it started.
-    async fn nested_of(&self, run: &Run, id: &ToolCallId) -> Result<Option<Turn>, EngineError> {
-        Ok(self
-            .ports
-            .store
-            .turns(&run.conv.id)
-            .await?
-            .into_iter()
-            .find(|t| {
-                t.parent
-                    .as_ref()
-                    .is_some_and(|p| p.turn == run.turn.id && &p.tool_call == id)
-            }))
-    }
-
-    /// Saves a nested run, `running`, with its first message: the task.
-    async fn start_nested(
-        &self,
-        run: &mut Run,
-        id: &ToolCallId,
-        plan: &CallPlan,
-    ) -> Result<Turn, EngineError> {
-        let settings = self.settings_of(&run.conv).await?;
-        let now = self.ports.clock.now();
-        let turn = Turn {
-            id: RunId::generate(self.ports.ids.as_ref()),
-            conversation_id: run.conv.id.clone(),
-            status: TurnStatus::Running,
-            steps: 0,
-            step_allowance: settings.max_steps_per_turn,
-            cost_micros: 0,
-            cost_allowance_micros: usd_to_micros(settings.max_cost_per_turn),
-            interrupted: false,
-            started_at: now,
-            ended_at: None,
-            parent: Some(TurnParent {
-                turn: run.turn.id.clone(),
-                tool_call: id.clone(),
-                agent: plan.agent.clone(),
-                outside_session: None,
-            }),
-            handed_from: Vec::new(),
-            unattended: run.turn.unattended,
-        };
-        let task = Message {
-            id: MessageId::generate(self.ports.ids.as_ref()),
-            conversation_id: run.conv.id.clone(),
-            turn_id: turn.id.clone(),
-            role: Role::User,
-            status: MessageStatus::Complete,
-            created_at: now,
-            blocks: vec![Block::Text {
-                text: plan.task.clone(),
-            }],
-        };
-        let card = self.agent_call_card(&run.turn, id, plan, &turn);
-        run.conv.message_count = run.conv.message_count.saturating_add(1);
-        run.conv.updated_at = now;
-        run.sync_title();
-        self.commit(ChangeSet {
-            turns: vec![turn.clone()],
-            messages: vec![task.clone()],
-            cards: vec![card.clone()],
-            conversations: vec![run.conv.clone()],
-            ..Default::default()
-        })
-        .await?;
-        self.publish_card(&card);
-        self.publish_message(&task);
-        self.publish_conversation(&run.conv);
-        Ok(turn)
-    }
-
-    /// The called agent's PAME: the caller's, switched to it as the chip would switch. Its
-    /// approval level is the caller's as it stands now ([`Run::approval_mode`]), never the one
-    /// its default names; it follows a change made during the turn, as every gate does.
-    async fn nested_choice(
-        &self,
-        run: &Run,
-        agent: &str,
-    ) -> Result<crate::choice::Choice, EngineError> {
-        let (agents, options) = self.agent_choices(run.conv.workspace.as_ref()).await?;
-        let patch = ChoicePatch {
-            agent: Some(agent.to_owned()),
-            ..Default::default()
-        };
-        let full = self
-            .with_agent_choice(&run.conv, &patch, (&agents, &options))
-            .await?;
-        let mut caller = run.choice.clone();
-        caller.approval_mode = run.approval_mode();
-        Ok(options.apply(&caller, &full)?)
     }
 
     /// What a turn's loop reads of the conversation: a nested run, its own messages; any
@@ -451,27 +310,5 @@ impl Engine {
             out.push(t);
         }
         Ok(out)
-    }
-}
-
-/// The result of a nested run that completed: its last reply's text.
-fn completed(agent: &str, history: &[Message]) -> AgentEnd {
-    let last = history
-        .iter()
-        .rev()
-        .find(|m| m.role == Role::Assistant && m.status == MessageStatus::Complete)
-        .map(|m| {
-            m.blocks
-                .iter()
-                .filter_map(|b| match b {
-                    Block::Text { text } => Some(text.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join("\n\n")
-        });
-    AgentEnd::Result {
-        content: call_agent::completed_text(agent, last.as_deref()),
-        is_error: false,
     }
 }

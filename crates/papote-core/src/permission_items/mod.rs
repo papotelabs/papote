@@ -30,6 +30,10 @@ mod level_tests;
 #[cfg(test)]
 mod never_ask_tests;
 #[cfg(test)]
+mod permissions_tests;
+#[cfg(test)]
+mod preset_tests;
+#[cfg(test)]
 mod size_tests;
 #[cfg(test)]
 mod tests;

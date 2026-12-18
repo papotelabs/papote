@@ -94,6 +94,7 @@ pub mod settings_tool;
 pub mod show_link;
 pub mod show_secret;
 pub mod slug;
+pub mod start_tools;
 pub mod store;
 pub(crate) mod text_file;
 pub mod tiers;

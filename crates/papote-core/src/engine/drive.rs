@@ -168,7 +168,7 @@ impl Engine {
                 }
                 Flow::HandedOff => return Ok(Driven::HandedOff),
             }
-            if let Some(cap) = cap_reached(&run.turn) {
+            if let Some(cap) = self.cap_of(run).await? {
                 self.pause(run, cap).await?;
                 return Ok(Driven::Ended);
             }

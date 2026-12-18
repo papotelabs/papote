@@ -14,7 +14,7 @@ Most software adds AI as a feature. Papote starts from the AI and gives it the t
 ## Install
 Papote is for Windows. Download the NSIS installer from the [download page](https://papotelabs.com/download/) or the [releases of the Papote repository](https://github.com/papotelabs/papote/releases) and run it.
 
-- The installer carries the built-in plugins (Files, Git, Wiki, Claude, Ollama, Diagrams, Mockups, Screenshot, Dashboard, Security, Monitor, Runner, Rust, TypeScript, and the experimental Browser, Docker and Terminal). They are ordinary plugins: you can remove them.
+- The installer carries the built-in plugins (Files, Git, Wiki, Claude, Diagrams, Mockups, Screenshot, Dashboard, Security, Monitor, Runner, Rust, TypeScript, Terminal, and the experimental Browser, Docker and Ollama). They are ordinary plugins: you can remove them.
 - Papote checks for updates of itself and of its plugins and offers them (the **Updates** switch in Settings › Experimental, on by default). Plugins from sources other than the built-in one are behind **Remote marketplace**, and external MCP servers behind **MCP servers**, both off by default.
 - Papote needs an AI provider to work. Without one it starts on a demo that only echoes, and says so. Either sign in to [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) (`claude auth login`, on your Claude subscription), or set `ANTHROPIC_API_KEY` in the environment for the Anthropic API and start Papote again. Settings › Providers & models has a **Detect** button.
 

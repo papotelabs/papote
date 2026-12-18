@@ -43,6 +43,7 @@ use crate::settings_tool::{self, GET_SETTINGS, SET_SETTINGS};
 use crate::show_secret::{
     self, LOCKED, NOT_SET, SHOW_SECRET, SecretRef, UNKNOWN_REFERENCE, parse_show_secret,
 };
+use crate::start_tools::{CLOSE_CONVERSATION, STOP_CONVERSATION, WAIT_CONVERSATION};
 use crate::window_console::WindowConsole;
 use crate::window_console_tool::{WINDOW_CONSOLE, parse_window_console, render};
 use serde_json::Value;
@@ -138,6 +139,9 @@ impl Engine {
             | RELOAD_PLUGIN_SOURCE
             | RESTART_PLUGIN
             | LIST_CONVERSATIONS
+            | WAIT_CONVERSATION
+            | STOP_CONVERSATION
+            | CLOSE_CONVERSATION
             | SEND_MESSAGE => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
                 Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
@@ -201,6 +205,10 @@ impl Engine {
             SEND_MESSAGE => self.send_message_tool(run, ws, id, input).await,
             // Read-only: titles, tags and dates of this workspace's conversations.
             LIST_CONVERSATIONS => self.list_conversations_tool(run, ws, input).await,
+            // Only the conversations this one started; no card.
+            WAIT_CONVERSATION => self.wait_conversation_tool(run, input).await,
+            STOP_CONVERSATION => self.stop_conversation_tool(run, input).await,
+            CLOSE_CONVERSATION => self.close_conversation_tool(run, input).await,
             _ => failed(format!("unknown tool: {name}")),
         }
     }

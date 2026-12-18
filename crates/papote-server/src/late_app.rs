@@ -30,6 +30,13 @@ impl TurnStarter for LateTurnStarter {
             ),
         }
     }
+
+    /// The timeout of `papote.wait_conversation`.
+    fn sleep(&self, ms: u64) -> Option<papote_core::send_message::Sleep> {
+        Some(Box::pin(tokio::time::sleep(
+            std::time::Duration::from_millis(ms),
+        )))
+    }
 }
 
 /// The late bindings of one server.

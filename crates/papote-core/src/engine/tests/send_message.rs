@@ -253,6 +253,7 @@ fn a_message_to_a_conversation_whose_turn_is_in_progress_waits_in_its_queue() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     settle(&w, &question, &sqlite);

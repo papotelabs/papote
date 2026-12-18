@@ -118,9 +118,14 @@ const LARGE_PROGRAMS: [&str; 24] = [
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 15] = [
+const CORE_TOOL_SIZES: [(&str, Size); 18] = [
     ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
+    // Control of a conversation the caller started: waiting reads, stopping and closing change
+    // it. Judged by no act of their own; the size is what adding one to a conversation asks at.
+    ("wait_conversation", Size::Small),
+    ("stop_conversation", Size::Medium),
+    ("close_conversation", Size::Medium),
     ("send_message", Size::Large),
     ("set_settings", Size::Large),
     ("set_agent_defaults", Size::Large),

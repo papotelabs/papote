@@ -15,7 +15,7 @@ use crate::permission_items::{
 use crate::plugin::permissions::HostOs;
 use crate::provider::ToolSpec;
 use crate::tool_gate::{CallGate, call_gate};
-use crate::tools::{core_tools_for, dotted_name, offered_to};
+use crate::tools::{STARTED_ONLY, core_tools_for, dotted_name, offered_to};
 
 /// What a level answers for a tool: each call of it, by the act the engine judges it by
 /// ([`call_gate`]: `tool:<tool>` at the tool's size for a plugin's or a link's tool, a core
@@ -53,9 +53,22 @@ impl Engine {
     pub(super) async fn tools_split(&self, run: &Run) -> (Vec<ToolSpec>, Vec<ToolSpec>) {
         let tools = self.tools_here(run).await;
         let filter = run.tool_filter();
-        tools
+        let (mut offered, mut rest): (Vec<_>, Vec<_>) = tools
             .into_iter()
-            .partition(|t| offered_to(&filter, &dotted_name(&t.name)))
+            .partition(|t| offered_to(&filter, &dotted_name(&t.name)));
+        // An agent that has started a conversation is served the tools offered by name only
+        // that act on it, `papote.send_message` and `papote.read_conversation`: they refuse any
+        // other conversation unless its file names them.
+        let started_only = |t: &ToolSpec| {
+            let name = dotted_name(&t.name);
+            STARTED_ONLY.contains(&name.as_str()) && !filter.denies(&name)
+        };
+        if rest.iter().any(started_only) && self.serves_started_only(run, &filter).await {
+            let (served, kept) = rest.into_iter().partition(started_only);
+            offered.extend(served);
+            rest = kept;
+        }
+        (offered, rest)
     }
 
     /// Every tool conversation `conv`, run by `agent`, could have: the core's for its place,

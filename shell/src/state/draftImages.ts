@@ -41,6 +41,8 @@ export interface DraftImagePorts {
   remove(attachment: AttachmentId): Promise<unknown>;
   /** A failure of `add` in words for the person. */
   errorText(error: unknown): string;
+  /** Images still admitted beyond this draft's own count (a card shares its limit across questions); absent: no other limit. */
+  spare?(): number;
 }
 
 /** An image already uploaded that comes back into a draft: a queued message's, taken back. */
@@ -136,7 +138,7 @@ export function createDraftImages(ports: DraftImagePorts) {
     // From here to the reservation nothing waits, so two pastes at once cannot pass the limit.
     let notice: string | null = null;
     if (source !== "paste" && heads.includes(null)) notice = WORDS.notImage;
-    const room = LIMITS.perMessage - imagesOf(conversation).filter((i) => i.state !== "failed").length;
+    const room = Math.min(LIMITS.perMessage - imagesOf(conversation).filter((i) => i.state !== "failed").length, ports.spare?.() ?? Infinity);
     const images = blobs.flatMap((blob, i) => {
       const mime = heads[i];
       return mime ? [{ blob, mime }] : [];

@@ -125,6 +125,11 @@ export class DiskWatch {
     this.remember(docId(path), version);
   }
 
+  /** The version the editor of `path` holds as its base (or the disk's last seen), if kept. */
+  knownVersion(path: string): string | null {
+    return this.known.get(docId(path)) ?? null;
+  }
+
   /** Keeps `version` of the document `key` as the newest entry, dropping the oldest past KNOWN_MAX. */
   private remember(key: string, version: string): void {
     this.known.delete(key);

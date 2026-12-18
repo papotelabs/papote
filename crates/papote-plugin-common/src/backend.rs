@@ -115,10 +115,33 @@ impl<S: Server> Backend<S> {
         if !editor::HANDLERS.contains(&method) {
             return Err(RpcError::no_method(method));
         }
+        if method == editor::WORKSPACE_SYMBOLS {
+            let started = self.session().map(|_| ());
+            let answer = started.and_then(|()| {
+                let session = self
+                    .session
+                    .as_mut()
+                    .ok_or_else(|| format!("{} did not start", S::NAME))?;
+                editor::workspace_symbols(session, params)
+            });
+            self.timer_for_session(out);
+            return answer.map_err(RpcError::failed);
+        }
+        let saving = method == editor::FORMAT_ON_SAVE;
+        // The save chain's answer is its `args`, unchanged when there is nothing to format.
+        let unchanged = || params.get("args").cloned().unwrap_or_else(|| json!({}));
         let Some(path) = editor::source_path::<S>(params).map_err(RpcError::invalid_params)? else {
-            return Ok(editor::none(params));
+            return Ok(if saving {
+                unchanged()
+            } else {
+                editor::none(params)
+            });
         };
         let started = self.session().map(|_| ());
+        if saving && let Err(why) = &started {
+            eprintln!("{}: not formatted on save: {why}", S::NAME);
+            return Ok(unchanged());
+        }
         let answer = started.and_then(|()| {
             let host = self.host.as_ref();
             let session = self
