@@ -28,6 +28,7 @@
           { "tag": "ui-divider" },
           { "tag": "ui-button", "props": { "emphasis": "low", "icon": "git-merge" }, "children": ["End and merge into the current branch…"] },
           { "tag": "ui-button", "props": { "emphasis": "low", "icon": "upload" }, "children": ["End and push to a branch…"] },
+          { "tag": "ui-button", "props": { "emphasis": "low", "icon": "git-pull-request" }, "children": ["End, push and open a pull request…"] },
           { "tag": "ui-button", "props": { "emphasis": "low", "icon": "trash-2", "tone": "danger" }, "children": ["End and discard…"] },
           { "tag": "ui-divider" },
           { "tag": "ui-button", "props": { "emphasis": "low", "icon": "file-down" }, "children": ["Export conversation"] },
@@ -36,7 +37,7 @@
       ] }
     ] },
     { "tag": "ui-stack", "props": { "gap": 2, "pad": 3 }, "children": [
-      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["With a worktree, the single “End conversation” item becomes three, each “<title>…” with no second line; the one that destroys work (discard) is red. Each opens its dialog: “7 End and merge dialog”, “8 End and push dialog”, “9 End and discard dialog”. The composer's End button opens the same three."] }
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["With a worktree, the single “End conversation” item becomes up to four, each “<title>…” with no second line; the one that destroys work (discard) is red and last. “End, push and open a pull request…” appears only when the remote is on github.com over https. Each opens its dialog: “7 End and merge dialog”, “8 End and push dialog”, “12 End, push and open a pull request dialog”, “9 End and discard dialog”. The composer's End button opens the same list."] }
     ] }
   ] }
 }

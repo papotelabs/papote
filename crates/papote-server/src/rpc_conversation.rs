@@ -4,7 +4,7 @@
 use papote_core::choice::ChoicePatch;
 use papote_core::conversation::{Conversation, ConversationState};
 use papote_core::ids::{AttachmentId, CardId, ConversationId, MessageId, RunId, WorkspaceSlug};
-use papote_core::plugin::working_folder_end::EndPlan;
+use papote_core::plugin::working_folder_end::{EndLink, EndPlan};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -243,6 +243,12 @@ pub struct ConversationEndResult {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub warnings: Vec<String>,
+    /// A link to what the plugin's action made (a pull request), for the same toast: an
+    /// `https:` address and a one-line title, checked by the core. Never with `card` (the
+    /// plugin's own tool reports what it made there).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub link: Option<EndLink>,
 }
 
 /// `conversation.compact` params: the person compacts a conversation on their turn.

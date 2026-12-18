@@ -19,6 +19,7 @@ pub mod contribute;
 mod conversation_ref;
 pub mod conversation_tags;
 pub mod details;
+pub mod end_link;
 pub mod event;
 pub mod folder_sources;
 pub mod gateway;
