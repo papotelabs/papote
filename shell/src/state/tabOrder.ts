@@ -1,7 +1,8 @@
 // The person's order of the header tabs and the ones they hid (wiki: App shell and workspace, the
 // top bar), per workspace, kept per machine in localStorage under `papote.tabs.<slug>` as
 // `{ order, hidden }`, both of tab segments. A tab the stored order does not hold (a plugin added
-// later) comes at the end, shown; a stored segment whose tab is gone is ignored, and kept, so a
+// later) comes at the end, shown, or right after the tabs of the plugin its `after` names when the
+// order holds them; a stored segment whose tab is gone is ignored, and kept, so a
 // plugin that comes back finds its place. The work area's addresses keep pluginTabs' order
 // (`tabAt`: `/w/<ws>` is its first tab): this order is the strip's and the "All tabs" list's only.
 // The functions are pure over segments, so they are tested alone (test/tabOrder.test.ts).
@@ -32,11 +33,38 @@ export function parseTabPrefs(value: unknown): TabPrefs {
   return { order: strings(order), hidden: strings(hidden) };
 }
 
-/** `tabs` in the person's order: those `order` holds in its order, then the others as they come. */
-export function arrangeTabs<T extends { segment: string }>(tabs: readonly T[], prefs: TabPrefs): T[] {
+/** A tab as arrangeTabs reads it: its segment, and the plugin it follows (`tab.after`) when pluginTabs gives them. */
+export interface ArrangedTab {
+  segment: string;
+  plugin?: { id: string };
+  tab?: { after?: string };
+}
+
+/**
+ * `tabs` in the person's order: those `order` holds in its order, then the others as they come.
+ * A tab it does not hold whose `after` plugin has tabs it holds goes right after them instead
+ * (after the ones placed there before it, in pluginTabs' order).
+ */
+export function arrangeTabs<T extends ArrangedTab>(tabs: readonly T[], prefs: TabPrefs): T[] {
   const at = new Map(prefs.order.map((s, i) => [s, i]));
-  const kept = tabs.filter((t) => at.has(t.segment)).sort((a, b) => (at.get(a.segment) ?? 0) - (at.get(b.segment) ?? 0));
-  return [...kept, ...tabs.filter((t) => !at.has(t.segment))];
+  const placed = tabs.filter((t) => at.has(t.segment)).sort((a, b) => (at.get(a.segment) ?? 0) - (at.get(b.segment) ?? 0));
+  const rest: T[] = [];
+  const behind = new Map<string, T>();
+  for (const t of tabs) {
+    if (at.has(t.segment)) continue;
+    const after = t.tab?.after;
+    const lastKept = after === undefined || after === t.plugin?.id
+      ? -1
+      : placed.reduce((last, u, i) => (u.plugin?.id === after && at.has(u.segment) ? i : last), -1);
+    if (after === undefined || lastKept < 0) {
+      rest.push(t);
+      continue;
+    }
+    const previous = behind.get(after);
+    placed.splice(Math.max(lastKept, previous === undefined ? -1 : placed.indexOf(previous)) + 1, 0, t);
+    behind.set(after, t);
+  }
+  return [...placed, ...rest];
 }
 
 /** The tabs the strip shows, in the person's order. */

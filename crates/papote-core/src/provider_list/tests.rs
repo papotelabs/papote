@@ -16,7 +16,7 @@ fn nothing() -> Detection {
     Detection {
         claude: ClaudeCheck::not_found(),
         gemini: GeminiCheck::default(),
-        anthropic_key: false,
+        anthropic_key: ApiKeyFound::Missing,
         openai_key: false,
         ollama: None,
         codex: None,
@@ -32,7 +32,7 @@ fn with_claude() -> Detection {
 
 fn with_key_and_claude() -> Detection {
     Detection {
-        anthropic_key: true,
+        anthropic_key: ApiKeyFound::Env,
         ..with_claude()
     }
 }
@@ -137,13 +137,52 @@ fn then_the_key_then_claude_then_the_demo() {
     assert_eq!(d.default, Picked::Demo);
     assert_eq!(
         d.reason,
-        "no ANTHROPIC_API_KEY, no usable claude (not found) and no usable gemini (not found)"
+        "no Anthropic API key, no usable claude (not found) and no usable gemini (not found)"
     );
     assert_eq!(
         decide(None, None, &with_claude(), true).offered,
         vec![Picked::ClaudeCode, Picked::Demo],
         "a debug build offers the demo too"
     );
+}
+
+#[test]
+fn a_stored_key_counts_as_the_variable_does_and_a_locked_store_does_not() {
+    let stored = Detection {
+        anthropic_key: ApiKeyFound::Stored,
+        ..with_claude()
+    };
+    let d = decide(None, None, &stored, false);
+    assert_eq!(
+        (d.default, d.reason.as_str()),
+        (Picked::Anthropic, "an Anthropic API key is saved in Papote")
+    );
+    let row = |found: ApiKeyFound| {
+        let det = Detection {
+            anthropic_key: found,
+            ..nothing()
+        };
+        let listed = view_of(&det, &decide(None, None, &det, false), None);
+        let row = listed.providers.into_iter().find(|p| p.id == "anthropic");
+        row.map(|r| (r.state, r.detail, r.problem))
+    };
+    assert_eq!(
+        row(ApiKeyFound::Stored),
+        Some((
+            ProviderState::Available,
+            "an API key is saved in Papote's secret store (not checked)".into(),
+            None
+        ))
+    );
+    assert_eq!(
+        row(ApiKeyFound::Locked),
+        Some((
+            ProviderState::NotConfigured,
+            "the secret store is locked and ANTHROPIC_API_KEY is not set".into(),
+            Some(ProviderProblem::NoKey)
+        ))
+    );
+    assert!(!ApiKeyFound::Locked.is_set() && !ApiKeyFound::Missing.is_set());
 }
 
 #[test]
@@ -228,7 +267,10 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             .is_some_and(|r| r.starts_with("claude 2.1.319"))
     );
     let anthropic = &listed.providers[1];
-    assert_eq!(anthropic.detail, "ANTHROPIC_API_KEY is not set");
+    assert_eq!(
+        anthropic.detail,
+        "no API key saved in Papote and ANTHROPIC_API_KEY is not set"
+    );
     assert!(anthropic.models.is_empty() && !anthropic.is_default);
     assert_eq!(anthropic.default_reason, None);
     let gemini = &listed.providers[2];
@@ -270,7 +312,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
 #[test]
 fn the_view_speaks_the_shells_words_and_never_a_key() {
     let d = Detection {
-        anthropic_key: true,
+        anthropic_key: ApiKeyFound::Env,
         ..nothing()
     };
     let decision = decide(None, None, &d, false);
@@ -407,7 +449,6 @@ fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     assert_eq!(json["providers"][0]["problem"], serde_json::Value::Null);
     assert_eq!(json["providers"][1]["problem"], "no-key");
 }
-
 fn gemini_ok() -> GeminiCheck {
     GeminiCheck {
         path: Some(PathBuf::from("C:\\g\\gemini.cmd")),
@@ -415,68 +456,4 @@ fn gemini_ok() -> GeminiCheck {
     }
 }
 
-#[test]
-fn gemini_is_usable_found_and_signed_in_and_says_why_not() {
-    assert!(gemini_ok().usable());
-    assert_eq!(
-        gemini_ok().line(),
-        "gemini at C:\\g\\gemini.cmd, signed in (Google account)"
-    );
-    let signed_out = GeminiCheck {
-        sign_in: None,
-        ..gemini_ok()
-    };
-    assert!(!signed_out.usable());
-    assert_eq!(
-        signed_out.line(),
-        "gemini at C:\\g\\gemini.cmd: not signed in"
-    );
-    assert_eq!(
-        signed_out.problem_kind(),
-        Some(ProviderProblem::NotSignedIn)
-    );
-    let none = GeminiCheck::default();
-    assert_eq!(none.line(), "not found");
-    assert_eq!(none.problem_kind(), Some(ProviderProblem::NotFound));
-    assert_eq!(gemini_ok().problem_kind(), None);
-    let d = Detection {
-        gemini: signed_out,
-        ..nothing()
-    };
-    assert_eq!(
-        problem_of(&d, "gemini-cli"),
-        Some(ProviderProblem::NotSignedIn)
-    );
-}
-
-#[test]
-fn gemini_comes_after_claude_and_before_the_demo() {
-    let only_gemini = Detection {
-        gemini: gemini_ok(),
-        ..nothing()
-    };
-    let d = decide(None, None, &only_gemini, false);
-    assert_eq!(d.default, Picked::GeminiCli);
-    assert!(d.reason.starts_with("gemini at "));
-    assert_eq!(d.offered, vec![Picked::GeminiCli]);
-    let both = Detection {
-        gemini: gemini_ok(),
-        ..with_claude()
-    };
-    let d = decide(None, None, &both, true);
-    assert_eq!(d.default, Picked::ClaudeCode);
-    assert_eq!(
-        d.offered,
-        vec![Picked::ClaudeCode, Picked::GeminiCli, Picked::Demo]
-    );
-    let saved = decide(None, Some(Picked::GeminiCli), &both, false);
-    assert_eq!(
-        (saved.default, saved.reason.as_str()),
-        (Picked::GeminiCli, SAVED_REASON)
-    );
-    let listed = view_of(&both, &saved, None);
-    let first = &listed.providers[0];
-    assert_eq!((first.id.as_str(), first.is_default), ("gemini-cli", true));
-    assert_eq!(first.state, ProviderState::Available);
-    assert_eq!(first.problem, None);
-}
+mod gemini;
