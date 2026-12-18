@@ -1,5 +1,6 @@
-// The Security tab against a stand-in shell and backend: the scanners, the four sections, the
-// filters, Run / Stop, and Mark safe / Take back (a reason is required; no value is ever shown).
+// The Security tab against a stand-in shell and backend: the list of scanners and what selecting a
+// row filters, the errors and notes on the right, the four sections, Run / Stop, and Mark safe /
+// Take back (a reason is required; no value is ever shown).
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Node } from "./fakeShell.ts";
@@ -16,16 +17,17 @@ function fixture(): Obj {
   return {
     truncated: false,
     notes: ["The history was read in parts."],
+    checks: { state: "done" },
     scans: [
-      scan("builtin", "Leak checks", { on: true, state: "done", fresh: true, findings: 2 }),
       scan("gitleaks", "Gitleaks", { on: true }),
+      scan("dependencies", "The Rust and JavaScript audits", { on: true, state: "done", fresh: true, findings: 1 }),
       scan("semgrep", "Semgrep", { on: true, state: "running", step: "scanning", says: "Reading code." }),
       scan("trufflehog", "TruffleHog"),
     ],
     findings: [
-      { id: "aaaaaaaaaaaaaaaa", kind: "committed", path: "config/.env", what: "credential file", foundBy: ["builtin"], pushed: true },
-      { id: "bbbbbbbbbbbbbbbb", kind: "token", path: "src/a.rs", line: 4, what: "GitHub token", foundBy: ["builtin"] },
-      { id: "cccccccccccccccc", kind: "token", path: "docs/x.md", line: 1, what: "AWS key", foundBy: ["builtin"], accepted: { rule: "id", reason: "documented example", by: "person" } },
+      { id: "aaaaaaaaaaaaaaaa", kind: "committed", path: "config/.env", what: "credential file", foundBy: ["plugin"], pushed: true },
+      { id: "bbbbbbbbbbbbbbbb", kind: "token", path: "src/a.rs", line: 4, what: "GitHub token", foundBy: ["plugin"] },
+      { id: "cccccccccccccccc", kind: "token", path: "docs/x.md", line: 1, what: "AWS key", foundBy: ["plugin"], accepted: { rule: "id", reason: "documented example", by: "person" } },
       { id: "dddddddddddddddd", kind: "dependency", path: "Cargo.lock", what: "RUSTSEC-1", severity: "high", foundBy: ["dependencies"], link: "https://example.test/x" },
     ],
   };
@@ -63,19 +65,138 @@ async function tool(label: string): Promise<void> {
   await act(bar, "press", { key: item.key });
 }
 
+/** Selects the list's row `key`, as a click on it would. */
+async function select(key: string): Promise<void> {
+  await act(shell.one("ui-item-list"), "select", { key, selected: [key] });
+}
+
+const chips = (): unknown[] => shell.all("ui-chip").map((n) => n.props.label);
+/** The spinners' labels: a spinner draws its label as its line. */
+const spinners = (): unknown[] => shell.all("ui-spinner").map((n) => n.props.label);
+/** Whether `n` holds an element of `tag`. */
+const holds = (n: Node, tag: string): boolean => n.children.some((id) => { const c = shell.nodes.get(id); return c !== undefined && (c.tag === tag || holds(c, tag)); });
+/** The lines under All scanners that need only a new run: a row with a state badge. */
+const rerunLines = (): string[] => shell.all("ui-row").filter((n) => holds(n, "ui-status") && !holds(n, "ui-heading")).map((n) => shell.textOf(n));
+const callouts = (): { tone: unknown; title: unknown; text: string }[] => shell.all("ui-callout").map((n) => ({ tone: n.props.tone, title: n.props.title, text: shell.textOf(n) }));
+
 beforeEach(() => {
   answer = fixture();
 });
 
 describe("the Security tab", () => {
-  it("lists the scanners with their state and the open count of each section", async () => {
+  it("lists every scanner as a row with its state and open findings, All scanners selected", async () => {
     await start();
-    const text = shell.text();
-    for (const s of ["Leak checks", "Gitleaks", "Semgrep", "TruffleHog"]) expect(text).toContain(s);
-    expect(text).toContain("Now: scanning");
-    expect(text).toContain("The history was read in parts.");
-    expect(shell.all("ui-chip").map((n) => n.props.label)).toEqual(["Secrets 2", "Dependencies 1", "Code 0", "Infrastructure 0"]);
-    expect(shell.all("ui-status").map((n) => shell.textOf(n))).toEqual(expect.arrayContaining(["done · 2", "not run", "running", "off"]));
+    const list = shell.one("ui-item-list");
+    expect(list.props.selected).toEqual(["all"]);
+    const rows = shell.all("ui-list-item");
+    expect(rows.map((n) => n.props.label)).toEqual(["All scanners", "Leak checks", "Gitleaks", "The Rust and JavaScript audits", "Semgrep", "TruffleHog"]);
+    expect(rows.map((n) => shell.textOf(n))).toEqual(["3 findings", "ok 2 findings", "not run", "ok 1 finding", "running", "off"]);
+    expect(rows.find((n) => n.props.key === "trufflehog")?.props.dim).toBe(true);
+    expect(spinners()).toContain("Semgrep: Reading code. Now: scanning.");
+    expect(shell.text()).toContain("The history was read in parts.");
+    expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code 0", "Infrastructure 0"]);
+  });
+
+  it("filters the findings, the chips and the head to the selected row, and back with All", async () => {
+    await start();
+    await select("dependencies");
+    expect(shell.one("ui-item-list").props.selected).toEqual(["dependencies"]);
+    expect(chips()).toEqual(["Secrets 0", "Dependencies 1", "Code 0", "Infrastructure 0"]);
+    expect(shell.text()).not.toContain("credential file");
+    expect(shell.textOf(shell.one("ui-heading"))).toBe("The Rust and JavaScript audits");
+    expect(shell.text()).not.toContain("The history was read in parts.");
+    await act(button("Run again"), "press");
+    expect(calls.at(-1)).toEqual({ handler: "findings", args: { start: ["dependencies"] } });
+
+    await select("plugin");
+    expect(chips()).toEqual(["Secrets 2", "Dependencies 0", "Code 0", "Infrastructure 0"]);
+    expect(shell.textOf(shell.one("ui-heading"))).toBe("Leak checks");
+    expect(shell.text()).toContain("The history was read in parts.");
+    expect(spinners()).toEqual([]);
+
+    await select("all");
+    expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code 0", "Infrastructure 0"]);
+    expect(shell.textOf(shell.one("ui-heading"))).toBe("All scanners");
+  });
+
+  it("shows the errors and warnings as callouts named under All, and what needs only a new run as one line each", async () => {
+    answer = {
+      ...fixture(),
+      scans: [
+        scan("gitleaks", "Gitleaks", { on: true, state: "failed", message: "none of its 22 steps gave a result; the notes say why" }),
+        scan("semgrep", "Semgrep", { on: true, state: "done", fresh: false, findings: 0 }),
+        scan("osv", "OSV-Scanner", { on: true, state: "interrupted", says: "The last run was cut." }),
+        scan("trivyImage", "Trivy (images)", { on: true, state: "unavailable", message: "Docker is not running" }),
+        scan("trivyConfig", "Trivy (configuration)", { on: false, state: "unavailable", message: "Docker is not running" }),
+      ],
+      notes: ["Semgrep's findings are of an older commit: run it again to read the repository as it is now.", "Semgrep could not start: busy.", "The history was read in parts."],
+    };
+    await start();
+    expect(callouts()).toEqual([
+      { tone: "danger", title: "Gitleaks: The last run failed", text: "none of its 22 steps gave a result; the notes say why Run again" },
+      { tone: "warning", title: "Trivy (images): Not available here", text: "Docker is not running Try again" },
+    ]);
+    expect(rerunLines()).toEqual(["Semgrep out of date Run again", "OSV-Scanner interrupted Run again"]);
+    const osvLine = shell.find("ui-row", (n) => holds(n, "ui-status") && shell.textOf(n).startsWith("OSV-Scanner"));
+    await act(shell.find("ui-button", (n) => osvLine.children.includes(n.id)), "press");
+    expect(calls.at(-1)).toEqual({ handler: "findings", args: { start: ["osv"] } });
+    // The backend's own out-of-date note goes; its other note is the scanner's.
+    expect(shell.text()).not.toContain("Semgrep's findings");
+    expect(shell.one("ui-disclosure").props).toMatchObject({ label: "Semgrep", detail: "1 note", open: false });
+
+    // Selected, a scanner's own warning is a callout.
+    await select("osv");
+    expect(callouts()).toEqual([{ tone: "warning", title: "The last run was interrupted", text: "The last run was cut." }]);
+    expect(rerunLines()).toEqual([]);
+    await select("gitleaks");
+    expect(callouts()).toEqual([{ tone: "danger", title: "The last run failed", text: "none of its 22 steps gave a result; the notes say why" }]);
+    expect(shell.all("ui-disclosure")).toEqual([]);
+    await act(button("Run again"), "press");
+    expect(calls.at(-1)).toEqual({ handler: "findings", args: { start: ["gitleaks"] } });
+  });
+
+  it("says when the leak checks failed or were cut, under All and the leak checks only", async () => {
+    answer = { ...fixture(), checks: { state: "failed", message: "boom" } };
+    await start();
+    expect(callouts()).toEqual([{ tone: "danger", title: undefined, text: "Leak checks could not run: boom" }]);
+    await select("gitleaks");
+    expect(callouts()).toEqual([]);
+    answer = { ...fixture(), checks: { state: "interrupted", history: { read: 3, total: 9 } } };
+    await select("plugin");
+    await tool("Scan again");
+    expect(callouts().map((c) => c.tone)).toEqual(["warning"]);
+    expect(shell.text()).toContain("History: 3 of 9 commits read so far.");
+    expect(shell.textOf(shell.find("ui-list-item", (n) => n.props.key === "plugin"))).toContain("interrupted");
+    // Under All, cut short is a line with Scan again.
+    await select("all");
+    expect(callouts()).toEqual([]);
+    expect(rerunLines()).toEqual(["Leak checks interrupted Scan again"]);
+  });
+
+  it("says once that the leak checks are reading, as a spinner's line", async () => {
+    answer = { ...fixture(), checks: { state: "running" } };
+    await start();
+    expect(spinners().filter((l) => l === "Leak checks: reading the repository…")).toHaveLength(1);
+    expect(shell.text()).not.toContain("Leak checks: reading the repository…");
+  });
+
+  it("stacks the list on the findings at compact size, and keeps it wide enough at regular", async () => {
+    await start();
+    expect(shell.one("ui-splitter").props).toMatchObject({ direction: "row", min: 18 });
+    for (const [size, direction, min] of [["regular", "row", 32], ["compact", "column", 18]] as const) {
+      shell.init(size);
+      await shell.settle();
+      expect(shell.one("ui-splitter").props).toMatchObject({ direction, min });
+    }
+  });
+
+  it("goes back to All when the selected scanner is no longer listed", async () => {
+    await start();
+    await select("semgrep");
+    answer = { ...fixture(), scans: [scan("gitleaks", "Gitleaks", { on: true })] };
+    await tool("Scan again");
+    expect(shell.one("ui-item-list").props.selected).toEqual(["all"]);
+    expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code 0", "Infrastructure 0"]);
   });
 
   it("shows the secrets first, hiding what is marked safe until asked", async () => {
@@ -98,6 +219,8 @@ describe("the Security tab", () => {
 
   it("runs one scanner with start, and Run all through its own handler", async () => {
     await start();
+    expect(shell.all("ui-button").filter((n) => shell.textOf(n) === "Run")).toEqual([]);
+    await select("gitleaks");
     await act(button("Run"), "press");
     expect(calls.at(-1)).toEqual({ handler: "findings", args: { start: ["gitleaks"] } });
     await tool("Run all (2)");
@@ -114,13 +237,13 @@ describe("the Security tab", () => {
 
   it("says the scanners image is being built, with its step, and nothing when it is not", async () => {
     await start();
-    expect(shell.text()).not.toContain("Building the scanners image");
+    expect(spinners().join()).not.toContain("Building the scanners image");
     answer = { ...fixture(), image: { state: "building", step: "building the scanners image (the first time takes several minutes)", tag: "papote-security-scanners:abc" } };
     await tool("Scan again");
-    expect(shell.text()).toContain("Building the scanners image… building the scanners image (the first time takes several minutes)");
-    expect(shell.all("ui-spinner").map((n) => n.props.label)).toContain("Building the scanners image");
+    expect(spinners()).toContain("Building the scanners image… building the scanners image (the first time takes several minutes)");
+    expect(shell.text()).not.toContain("Building the scanners image");
     // The scanners and the findings are still there.
-    expect(shell.text()).toContain("Gitleaks");
+    expect(shell.all("ui-list-item").map((n) => n.props.label)).toContain("Gitleaks");
     expect(shell.text()).toContain("credential file");
   });
 
@@ -128,7 +251,7 @@ describe("the Security tab", () => {
     await start();
     answer = { ...fixture(), image: { state: "failed", message: "building the scanners image failed: boom" } };
     await tool("Scan again");
-    expect(shell.text()).toContain("The scanners image could not be built: building the scanners image failed: boom");
+    expect(callouts()).toEqual([{ tone: "danger", title: undefined, text: "The scanners image could not be built: building the scanners image failed: boom" }]);
     answer = { ...fixture(), image: { state: "weird" } };
     await tool("Scan again");
     expect(shell.text()).not.toContain("scanners image");
@@ -169,6 +292,7 @@ describe("the Security tab", () => {
 
   it("asks before TruffleHog is turned on, naming what leaves the machine", async () => {
     await start();
+    await select("trufflehog");
     const turnOn = shell.all("ui-button").find((n) => shell.textOf(n) === "Turn on…") as Node;
     await act(turnOn, "press");
     expect(shell.text()).toContain("Those secrets leave this machine");
@@ -176,7 +300,7 @@ describe("the Security tab", () => {
     expect(shell.all("ui-dialog")).toEqual([]);
   });
 
-  it("puts a scanner's notes under it without the prefix, and groups repeated ones", async () => {
+  it("puts a scanner's notes on the right without the prefix, folded under All, and groups repeated ones", async () => {
     const files = Array.from({ length: 21 }, (_, i) => `plugins/p${i}/Cargo.lock`);
     answer = {
       ...fixture(),
@@ -188,29 +312,35 @@ describe("the Security tab", () => {
     };
     await start();
     expect(shell.text()).not.toContain("Gitleaks: ");
-    expect(shell.text()).not.toContain("cargo-audit");
     expect(shell.text()).toContain("Git runs without your global configuration.");
-    await act(button("2 notes"), "press");
-    expect(shell.text()).toContain("cargo-audit is not granted to Security — 21 files");
-    expect(shell.text()).toContain("already grouped (3 files: a, b, c)");
-    expect(shell.text()).toContain("plugins/p20/Cargo.lock");
+    const notes = shell.one("ui-disclosure");
+    expect(notes.props).toMatchObject({ label: "Gitleaks", detail: "2 notes", open: false });
+    expect(shell.textOf(notes)).toContain("cargo-audit is not granted to Security — 21 files");
+    expect(shell.textOf(notes)).toContain("already grouped (3 files: a, b, c)");
+    expect(shell.textOf(notes)).toContain("plugins/p20/Cargo.lock");
     expect(shell.text().match(/cargo-audit/g)).toHaveLength(1);
     expect(shell.all("ui-text").filter((n) => n.props.tone === "warning")).toEqual([]);
+
+    // Selected, the scanner's notes are open, then as the person leaves them.
+    await select("gitleaks");
+    expect(shell.one("ui-disclosure").props).toMatchObject({ label: "Notes", open: true });
+    expect(shell.text()).not.toContain("Git runs without your global configuration.");
+    await act(shell.one("ui-disclosure"), "toggle", { open: false });
+    await select("all");
+    await select("gitleaks");
+    expect(shell.one("ui-disclosure").props.open).toBe(false);
   });
 
-  it("shortens a failed scanner's message and keeps the whole text behind Show details", async () => {
+  it("shortens a failed scanner's message and keeps the whole text behind Details", async () => {
     const full = `Docker could not run Semgrep's image: docker: Error response from daemon: failed to create task for container: exec: "scan": executable file not found in $PATH: unknown. ${"x".repeat(100)}\nsecond line`;
     answer = { ...fixture(), scans: [scan("semgrep", "Semgrep", { on: true, state: "failed", message: full })] };
     await start();
-    const line = shell.all("ui-text").find((n) => shell.textOf(n).startsWith("Docker could not run"));
-    expect(line?.props.tone).toBe("danger");
-    expect(shell.textOf(line as Node).length).toBeLessThanOrEqual(140);
-    expect(shell.textOf(line as Node)).toMatch(/…$/);
-    expect(shell.all("ui-code")).toEqual([]);
-    await act(button("Show details"), "press");
-    expect(shell.textOf(shell.one("ui-code"))).toBe(full);
-    await act(button("Hide details"), "press");
-    expect(shell.all("ui-code")).toEqual([]);
+    await select("semgrep");
+    const error = shell.one("ui-callout");
+    expect(error.props).toMatchObject({ tone: "danger", title: "The last run failed", details: full, detailsLabel: "Show details", hideDetailsLabel: "Hide details" });
+    expect(shell.textOf(error).startsWith("Docker could not run")).toBe(true);
+    expect(shell.textOf(error).length).toBeLessThanOrEqual(140);
+    expect(shell.textOf(error)).toMatch(/…$/);
   });
 
   it("collapses unprefixed notes past two", async () => {
@@ -223,7 +353,7 @@ describe("the Security tab", () => {
     expect(shell.all("ui-text").filter((n) => n.props.tone === "warning")).toEqual([]);
   });
 
-  it("says why when the read fails, and shows no value anywhere", async () => {
+  it("says why when the read fails, as an error, and shows no value anywhere", async () => {
     answer = fixture();
     await start();
     expect(JSON.stringify([...shell.nodes.values()])).not.toMatch(/ghp_|AKIA/);
@@ -233,6 +363,6 @@ describe("the Security tab", () => {
     await import("../views/tab.ts");
     shell.init();
     await shell.settle();
-    expect(shell.text()).toContain("not a repository");
+    expect(callouts()).toEqual([{ tone: "danger", title: undefined, text: "not a repository" }]);
   });
 });
