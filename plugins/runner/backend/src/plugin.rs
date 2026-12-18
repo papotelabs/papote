@@ -8,6 +8,7 @@
 //! | `save` | `name`, `command`, `cwd?`, `env?`, `worktree?`, `previous?`, `version?` | `{ version, script, running }` |
 //! | `delete` | `name`, `version?` | `{ version, stopped, forgotten }`; the script's history and stored logs go too |
 //! | `allow` | `name`, `digest` | `{ script }` |
+//! | `script` | `name` | `{ script }`: one script as listed now, or null; never asks the core, so the `allow` card (`plugin_allow.rs`) may call it |
 //! | `start`, `restart` | `name` | the core's run record |
 //! | `stop` | `run` | the core's final run record |
 //! | `log` | `run`, `from?` | a page of the stored log: `{ run, state, from, next, size, skipped, records }` ([`crate::stored`]) |
@@ -15,12 +16,14 @@
 //! | `deleteLog` | `run` | `{ run }`: an ended run's stored log removed |
 //! | `tail` | `run` | `{ run, lines: [{ text, stream }] }`: the last error lines ([`crate::tail`]) |
 //!
-//! **Only a person writes or allows.** `save` and `allow` record the script's digest as the
-//! person's ([`Approvals`]); handlers are reached only from the plugin's own views, never by an
-//! agent, whose tools (`plugin_tools.rs`, `plugin_read.rs`, step 8) reach neither: an agent's
-//! `save_script` writes the file and notes the save, which allows nothing. `start` and `restart` read the file
-//! again and send the core only a script whose digest is the recorded one: that check is the
-//! gate, since the core cannot tell an allowed command from another.
+//! **Who allows.** `save` and `allow` record the script's digest as the person's ([`Approvals`]);
+//! handlers are reached only from the plugin's own views (the tab, and the conversation's `allow`
+//! card, whose **Allow** is the person's click), never by an agent. An agent's `save_script`
+//! writes the file and notes the save, which allows nothing. Its `ask_allow` only shows the card;
+//! its `allow_script` (`plugin_allow.rs`), a large tool the workspace's approval level judges at
+//! each call, records an approval as an agent's ([`By::Agent`]). `start` and `restart` read the
+//! file again and send the core only a script whose digest is the recorded one: that check is
+//! the gate, since the core cannot tell an allowed command from another.
 //!
 //! A refusal the tab acts on carries `data.reason`: `needs-ok`, `changed` (the file is not the
 //! version the form read), `exists`, `unknown`, `invalid`, `unreadable` or `worktree` (an agent's
@@ -30,7 +33,7 @@
 //! ([`crate::worktree`]) reads as a run of its script, with its `worktree`. The tab's own starts
 //! run in the workspace folder; only an agent's call names another folder.
 
-use crate::approval::{Approvals, By, Records, State, digest};
+use crate::approval::{Approvals, By, State, digest};
 use crate::core::{Clock, Core, RUN_API, RealClock, ask, now_ms};
 use crate::file::{Entry, Loaded, SHOWN, Scripts, Store, entry_name};
 use crate::history::Keep;
@@ -139,6 +142,10 @@ impl Runner {
             "allow" => {
                 only(&["name", "digest"])?;
                 self.allow(&args, out)
+            }
+            "script" => {
+                only(&["name"])?;
+                self.script_now(args.string("name").map_err(RpcError::invalid_params)?)
             }
             "start" | "restart" => {
                 only(&["name"])?;
@@ -411,55 +418,19 @@ fn check_version(args: &Args<'_>, version: &str) -> Result<(), RpcError> {
     }
 }
 
-/// One entry for the tab: a valid script `{ name, command, line, program, args, cwd, env,
-/// worktree, digest, approval: allowed | needs-ok, allowed?, savedBy?, run, worktreeRuns }`,
-/// `allowed` the script as last approved when it changed since (with its `program` and `args` as
-/// the core would get them, for **Allow** to show each word), `savedBy` `{ by: "agent",
-/// conversation, title, at }` when an agent's `save_script` wrote this very line; an invalid one
-/// `{ name, raw, approval: invalid, problem, run, worktreeRuns }`. `run` is its live run in the
-/// workspace folder, else its latest there, else null; `worktreeRuns` its live runs in agents'
-/// own folders, oldest first. `records` is [`Approvals::records`], read once for the whole list.
-pub fn listed(entry: &Entry, records: &Records, runs: &[Value]) -> Value {
-    let name = entry_name(&entry.raw);
-    let key = name.map(key_of);
-    let mine: Vec<&Value> = runs.iter().filter(|r| key.as_ref().is_some_and(|k| is_of(r, k))).collect();
-    let run = mine.iter().filter(|r| !in_worktree(r)).max_by_key(|r| (is_live(r), r["startedAt"].as_u64().unwrap_or(0))).map(|r| (*r).clone());
-    let mut elsewhere: Vec<Value> = mine.iter().filter(|r| in_worktree(r) && is_live(r)).map(|r| (*r).clone()).collect();
-    elsewhere.sort_by_key(|r| r["startedAt"].as_u64().unwrap_or(0));
-    let Ok(s) = &entry.script else {
-        return json!({ "name": name, "raw": entry.raw, "approval": "invalid", "problem": entry.script.as_ref().err(), "run": run, "worktreeRuns": elsewhere });
-    };
-    let d = digest(s);
-    let mut v = json!({
-        "name": s.name, "command": entry.raw["command"], "line": s.line(), "program": s.argv[0], "args": s.argv[1..],
-        "cwd": s.cwd, "env": s.env, "worktree": s.worktree, "digest": d, "run": run, "worktreeRuns": elsewhere,
-    });
-    match records.state(s, &d) {
-        State::Allowed => v["approval"] = json!("allowed"),
-        State::NeedsOk { allowed } => {
-            v["approval"] = json!("needs-ok");
-            v["allowed"] = allowed.map_or(Value::Null, with_words);
-            v["savedBy"] = records.saved_by(s, &d).unwrap_or(Value::Null);
-        }
-    }
-    v
-}
-
-/// A script as recorded `{ name, command, cwd?, env? }`, with its `program` and `args` when it
-/// still reads as a script (a record made before a check was added may not).
-fn with_words(mut approved: Value) -> Value {
-    if let Ok(s) = Script::from_value(&approved) {
-        approved["program"] = json!(s.argv[0]);
-        approved["args"] = json!(s.argv[1..]);
-    }
-    approved
-}
+#[path = "plugin_listed.rs"]
+mod listing;
+pub use listing::listed;
 
 #[path = "plugin_logs.rs"]
 mod logs;
 
 #[path = "plugin_tools.rs"]
 mod agent;
+
+#[path = "plugin_allow.rs"]
+mod allow_card;
+pub use allow_card::CARD;
 
 #[path = "plugin_read.rs"]
 mod read;
@@ -474,3 +445,7 @@ mod tools_tests;
 #[cfg(test)]
 #[path = "plugin_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "plugin_allow_tests.rs"]
+mod allow_tests;
