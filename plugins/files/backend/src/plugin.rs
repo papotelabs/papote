@@ -18,6 +18,7 @@ use crate::find;
 use crate::image;
 use crate::limits::{Limits, OnDiskChange};
 use crate::links;
+use crate::owners;
 use crate::proposals::{self, Proposals};
 use crate::quick::{self, FileList};
 use crate::read;
@@ -278,7 +279,7 @@ impl Files {
             "read" => read::read(&ws, &self.limits, &args),
             "search" => search::search(&ws, &self.limits, &mut Budget::new(self.programs.as_mut(), TOOL_PROGRAMS_MS), &args),
             name @ ("edit" | "write") => {
-                let written = self.write_tool(&ws, name, &args, out);
+                let written = self.write_tool(&ws, name, &args, owners::conversation_of(call.meta), out);
                 if written.as_ref().is_ok_and(|v| v["created"] == true) {
                     self.files.drop_list();
                     self.links_dirty = true;
@@ -290,6 +291,9 @@ impl Files {
                 let dirty = |rel: &str| proposals.is_dirty(&ws.folder, rel);
                 let (answer, token) = edit::delete(&ws, &args, dirty, self.trash.as_mut(), &mut self.undos)?;
                 self.proposals.gone(&ws.folder, answer["path"].as_str().unwrap_or_default());
+                if let Some(store) = owners::Store::open(&self.ws.root) {
+                    store.forget(&ws.folder, answer["path"].as_str().unwrap_or_default());
+                }
                 self.files.drop_list();
                 self.links_dirty = true;
                 // The Files tab closes the file's tab, lists its folder again and offers Undo.
@@ -325,13 +329,28 @@ impl Files {
     /// written is told to the view as `disk`, so an open editor brings the change in without
     /// waiting for its next look. The file is dirty whichever root the tab shows it from (a
     /// worktree's, or the workspace folder's `.papote/work/<slug>/…`): the proposal goes to that one.
-    fn write_tool(&mut self, ws: &Workspace, name: &str, args: &Args, out: &mut Outbox) -> Result<Value, String> {
+    /// A file written for a conversation (`who`) records the lines it changed ([`owners`]).
+    fn write_tool(&mut self, ws: &Workspace, name: &str, args: &Args, who: Option<&str>, out: &mut Outbox) -> Result<Value, String> {
         let (proposals, bases) = (&mut self.proposals, &self.bases);
+        let store = who.and_then(|_| owners::Store::open(&self.ws.root));
         let mut event: Option<(&str, String, String)> = None;
         let mut decide = |p: Planned| {
             let (kind, (folder, path), answer) = match proposals.dirty_in(&ws.folder, &p.rel) {
                 Some(at) => ("proposal", at.clone(), proposals.hold((&at.0, &at.1), p, bases)),
-                None => ("disk", (ws.folder.clone(), p.rel.clone()), p.commit()),
+                None => {
+                    let key = (ws.folder.clone(), p.rel.clone());
+                    let hunk = store
+                        .as_ref()
+                        .and_then(|_| owners::hunk_of(&String::from_utf8_lossy(&p.before), &String::from_utf8_lossy(&p.after)));
+                    let answer = p.commit();
+                    if let (Ok(_), Some(store), Some(who), Some(hunk)) = (&answer, &store, who, hunk)
+                        && let Err(why) = store.record(&key.0, &key.1, hunk, who, owners::now_secs())
+                    {
+                        // The write is done: a record that fails never fails it.
+                        eprintln!("files: the line owners were not saved: {why}");
+                    }
+                    ("disk", key, answer)
+                }
             };
             if answer.is_ok() {
                 event = Some((kind, folder, path));

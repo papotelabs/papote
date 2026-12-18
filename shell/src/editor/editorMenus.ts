@@ -8,6 +8,8 @@ import { keyLabel, onMac } from "../plugins/keys";
 import type { MenuEntry, MenuFacts } from "../ui/lib/contextMenu";
 import { proposalAt, proposalsOf, type Proposal } from "./proposals";
 import type { Settle } from "./proposalView";
+import type { AskedLines } from "./askAbout";
+import { selectionLines, selectionText } from "./selectionFacts";
 import { t } from "./strings";
 
 /** Find (Ctrl F), Replace (Ctrl H); Replace greyed where the find bar cannot replace. */
@@ -45,6 +47,18 @@ export function languageEntries(view: EditorView, actions: LanguageActions | nul
     ...(e.keys === undefined ? {} : { keys: e.keys }),
     run: () => { actions[e.slot](view, pos); },
   }));
+}
+
+/**
+ * "Ask about these lines" on a selection of `view`'s main selection (none when it is empty, or
+ * when the view offers no `ask`): `ask` gets the file lines and the selected text, read now.
+ */
+export function askEntries(view: EditorView, path: string, ask: ((lines: AskedLines) => void) | null): MenuEntry[] {
+  if (ask === null) return [];
+  const lines = selectionLines(view.state, path);
+  if (lines === null) return [];
+  const text = selectionText(view.state);
+  return [{ id: "editor.ask-about", label: t("menu.askAbout"), run: () => { ask({ path, from: lines.from, to: lines.to, text }); } }];
 }
 
 /** Accept, Reject for a proposal; Dismiss once it is out of date. */

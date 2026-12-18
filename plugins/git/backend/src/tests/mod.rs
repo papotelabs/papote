@@ -27,6 +27,7 @@ mod pull_tests;
 mod push_tests;
 mod repo_tests;
 mod repo_tests_more;
+mod review_tests;
 mod sweep_tests;
 mod switch_tests;
 mod viewed_tests;

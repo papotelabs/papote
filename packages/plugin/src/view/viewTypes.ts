@@ -175,6 +175,13 @@ export interface View {
    */
   onVisibilityChange(fn: (visible: boolean) => unknown): void;
   /**
+   * Runs `fn()` each time the shell says the view's pane or tab is in front again (the person
+   * switched back to it, or the window regained the focus while it shows): read again what may
+   * have changed meanwhile. It can come twice in a row (shown, then window focus): debounce the
+   * work. Several handlers all run, in the order added; none after `dispose`.
+   */
+  onFocus(fn: () => unknown): void;
+  /**
    * Answers the text field's `input` of `seq` with suggestions, shown by the shell in a popup
    * under the field (at most 20; an empty list closes it). An answer for an older `seq` than the
    * field's latest is dropped by the shell. The person's choice comes back as the field's `pick`.
