@@ -345,6 +345,7 @@ impl Engine {
             status: MessageStatus::Complete,
             created_at: self.ports.clock.now(),
             blocks: Vec::new(),
+            prompt_sources: None,
         });
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         let i = run.history.len() - 1;

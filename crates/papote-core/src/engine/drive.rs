@@ -218,9 +218,12 @@ impl Engine {
             super::tool_images::name_tool_images(&mut messages);
             Default::default()
         };
+        // What the call is given, recorded on the answer it makes.
+        let (system, sources) = self.system_prompt_for(run).await?;
+        let prompt_sources = Some(crate::prompt_sources::PromptSources::new(&system, sources));
         let request = ModelRequest {
             model: run.choice.model.clone(),
-            system: self.system_prompt_for(run).await?,
+            system,
             messages,
             tools,
             max_tokens: self.config.max_tokens,
@@ -243,6 +246,7 @@ impl Engine {
             status: MessageStatus::Streaming,
             created_at: self.ports.clock.now(),
             blocks: Vec::new(),
+            prompt_sources,
         };
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         self.commit(ChangeSet {

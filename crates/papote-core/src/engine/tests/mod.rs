@@ -86,6 +86,7 @@ mod plugin_tags;
 mod plugins;
 mod prepared_review;
 mod presets;
+mod prompt_sources;
 mod propose;
 mod propose_experimental;
 mod propose_install;

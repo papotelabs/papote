@@ -454,6 +454,8 @@ mod activity_tests;
 #[cfg(test)]
 mod migration_tests;
 #[cfg(test)]
+mod prompt_sources_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod timing_tests;

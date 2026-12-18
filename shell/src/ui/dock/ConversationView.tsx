@@ -5,7 +5,6 @@
 // read from `conversation/<id>` alone, so one no list holds opens too: a hidden automated run,
 // which is drawn read only under its banner (AutomatedRun.tsx).
 
-import type { Conversation } from "@bindings/Conversation";
 import type { Message } from "@bindings/Message";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { Workspace } from "@bindings/Workspace";
@@ -16,7 +15,9 @@ import { chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
-import { formatCost, formatTokens, timeline } from "../../state/format";
+import { timeline } from "../../state/format";
+import { createPromptViews } from "../../state/promptSources";
+import { CostAndContext } from "./CostAndContext";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { AskerContext } from "../cards/askerContext";
@@ -48,7 +49,7 @@ import { ToolChangeLine } from "./ToolChangeLine";
 import { withToolLines } from "../../state/conversationTools";
 import { Veiled } from "./CompactingVeil";
 import { compacting } from "../../state/conversationCompact";
-import { CostEstimate, RunLines } from "./ProviderNotes";
+import { RunLines } from "./ProviderNotes";
 import { QueuedMessages } from "./QueuedMessages";
 import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
 import { StopButton } from "./StopButton";
@@ -150,6 +151,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const results = createMemo(() => resultsByCall(presentMessages(props.snapshot.messages)));
   const resultOf = (call: string) => results().get(call);
   const turn = createTurnView(() => props.snapshot, items, (call) => results().has(call));
+  /** The instructions each reply's model call was given, and what changed from the call before (PromptSourcesButton.tsx). */
+  const promptOf = createPromptViews(() => props.snapshot.messages, () => props.snapshot.turns, items);
   // Tool calls in a row, folded into one group, across replies and around their text. Reads each
   // message's role, status and block types; the text of complete replies only (an empty one is
   // folded), so streaming does not recompute it.
@@ -341,6 +344,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                           tools={tools}
                           messageOf={(id) => props.snapshot.messages[id]}
                           task={run ? label(run.caller) : undefined}
+                          prompt={promptOf}
                         />
                         <For each={(conv().compactions ?? []).filter((c) => c.upTo === m().id)}>
                           {(c) => <CompactedHere compaction={c} />}
@@ -446,54 +450,4 @@ function createTurnView(snapshot: () => ConversationSnapshot, items: () => reado
 function pendingReply(turn: TurnView) {
   const l = turn.live();
   return l.kind === "thinking" && l.at === null ? l : false;
-}
-
-/**
- * "12% context": the context's size after the latest model call as a share of the model's
- * window; "84k tokens" while no provider has reported the window; nothing before the first call.
- */
-function ContextSize(props: { tokens: number; window: number | undefined }) {
-  const exact = () => props.tokens.toLocaleString("en-US");
-  return (
-    <Show
-      when={props.window}
-      fallback={
-        <span class={L.CONTEXT_SIZE} data-context-tokens={props.tokens} title={`Context: ${exact()} tokens after the latest model call`}>
-          {formatTokens(props.tokens)} tokens
-        </span>
-      }
-    >
-      {(w) => (
-        <span
-          class={L.CONTEXT_SIZE}
-          data-context-tokens={props.tokens}
-          data-context-window={w()}
-          title={`Context: ${exact()} of ${w().toLocaleString("en-US")} tokens after the latest model call`}
-        >
-          {formatShare(props.tokens, w())} context
-        </span>
-      )}
-    </Show>
-  );
-}
-
-/** "<1%", "8%", "100%": whole percents, never 0% for a context that holds something. */
-function formatShare(tokens: number, window: number): string {
-  const share = (tokens / window) * 100;
-  return share < 1 ? "<1%" : `${Math.round(share)}%`;
-}
-
-/**
- * "· <cost> · <context>", after the chip: "est." after an outside agent's cost, then the
- * context's size once a model call has reported it.
- */
-function CostAndContext(props: { conversation: Conversation }) {
-  return (
-    <>
-      · {formatCost(props.conversation.costMicros)}<CostEstimate conversation={props.conversation} />
-      <Show when={props.conversation.contextTokens}>
-        {(tokens) => <>{" "}· <ContextSize tokens={tokens()} window={props.conversation.contextWindow} /></>}
-      </Show>
-    </>
-  );
 }

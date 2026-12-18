@@ -57,6 +57,7 @@ impl Engine {
                     status: MessageStatus::Complete,
                     created_at: self.ports.clock.now(),
                     blocks: vec![Block::Text { text: call.prompt }],
+                    prompt_sources: None,
                 }],
                 tools: Vec::new(),
                 max_tokens: call.max_tokens,

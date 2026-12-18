@@ -224,6 +224,7 @@ impl Engine {
                 status: MessageStatus::Complete,
                 created_at: self.ports.clock.now(),
                 blocks: Vec::new(),
+                prompt_sources: None,
             },
         };
         let missing: Vec<_> = saved[a]

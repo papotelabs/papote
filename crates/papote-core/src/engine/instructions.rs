@@ -10,6 +10,7 @@ use crate::instructions::{Layers, LinkLine, PluginLine, ProposableLine, Workspac
 use crate::learn::lesson::INSTRUCTIONS_FILE;
 use crate::link_mcp::LINK_MCP;
 use crate::plugin::added::proposable;
+use crate::prompt_sources::{PromptSource, included};
 use crate::propose::PROPOSE_PLUGIN;
 
 impl Engine {
@@ -18,7 +19,14 @@ impl Engine {
     /// from the next step. Outside any workspace layers 2 and 3 are empty: the rules, then the
     /// agent's own, which for the Assistant is its Home file ([`crate::agents::home`]) and says
     /// what a conversation lacks there.
-    pub(super) async fn system_prompt_for(&self, run: &Run) -> Result<String, EngineError> {
+    ///
+    /// With the text, the files that went into it ([`crate::prompt_sources::included`]): the
+    /// caller makes the call's record from them and the text it sends
+    /// ([`crate::prompt_sources::PromptSources::new`]), which may add to it.
+    pub(super) async fn system_prompt_for(
+        &self,
+        run: &Run,
+    ) -> Result<(String, Vec<PromptSource>), EngineError> {
         let conv = &run.conv;
         let workspace = match &conv.workspace {
             None => None,
@@ -34,7 +42,8 @@ impl Engine {
                 (own, block) => own.or(block),
             },
         };
-        Ok(layers.render())
+        let sources = included(&layers, run.agent.source.as_ref());
+        Ok((layers.render(), sources))
     }
 
     /// Layers 2 and 3 for `run`, in `slug`: the workspace and its plugins, then the MCP links

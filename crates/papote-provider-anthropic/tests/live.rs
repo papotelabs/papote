@@ -35,6 +35,7 @@ async fn streams_a_short_answer() {
             blocks: vec![Block::Text {
                 text: "Say hello.".into(),
             }],
+            prompt_sources: None,
         }],
         tools: papote_core::tools::core_tools(),
         max_tokens: 256,

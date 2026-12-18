@@ -110,6 +110,9 @@ http-body-util = "0.1.5"
 hyper-util = { version = "0.1.21", default-features = false }
 # The compiled-code cache key (papote-plugin-runner only); already in the lock through other crates.
 sha2 = "0.10.9"
+# The fingerprint of an instruction file, its git blob id (papote-core `prompt_sources`). Pure;
+# already in the lock through other crates.
+sha1 = "0.10.7"
 # The system trash (papote-plugin-runner `papote:trash`, papote-server `workspace.delete`): moves a file or folder to the
 # Recycle Bin, the freedesktop trash or the macOS Trash; blocking calls (COM on Windows).
 trash = "5.4.0"
