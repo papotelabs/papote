@@ -1,8 +1,9 @@
 //! The real Detect: the sidecar's own environment (the app's at launch), the Anthropic key
 //! saved in the secret store (its name only, never decrypted), `claude` checked, Ollama asked
-//! on loopback, `codex` located. In parallel, each bounded; nothing goes to the Internet and no
-//! program but `claude` runs. A key's value is read only to see that it is set: it is never
-//! kept, logged or returned.
+//! on loopback, `gemini` and `codex` located (with `gemini`'s sign-in read from the environment
+//! and the presence of its cached sign-in). In parallel, each bounded; nothing goes to the
+//! Internet and no program but `claude` runs. A key's value is read only to see that it is
+//! set: it is never kept, logged or returned.
 
 use crate::provider_admin::Detector;
 use papote_core::provider_list::{ApiKeyFound, Detection};
@@ -39,11 +40,20 @@ impl Detector for EnvDetector {
         let codex = tokio::task::spawn_blocking(|| {
             detect::locate_program("codex", None, |k| std::env::var_os(k))
         });
+        let gemini = tokio::task::spawn_blocking(|| {
+            papote_provider_gemini_cli::detect::detect(|k| std::env::var_os(k))
+        });
         let anthropic = KeySource::new(self.secrets.clone(), key::env_key());
-        let (claude, ollama, codex, anthropic_key) =
-            tokio::join!(claude, ollama_models(OLLAMA_TAGS), codex, anthropic.found());
+        let (claude, ollama, codex, gemini, anthropic_key) = tokio::join!(
+            claude,
+            ollama_models(OLLAMA_TAGS),
+            codex,
+            gemini,
+            anthropic.found()
+        );
         Detection {
             claude,
+            gemini: gemini.unwrap_or_default(),
             anthropic_key,
             openai_key: is_set(std::env::var_os("OPENAI_API_KEY")),
             ollama,
@@ -173,6 +183,10 @@ mod tests {
         }
         .detect()
         .await;
-        println!("{found:#?}\nclaude: {}", found.claude.line());
+        println!(
+            "{found:#?}\nclaude: {}\ngemini: {}",
+            found.claude.line(),
+            found.gemini.line()
+        );
     }
 }

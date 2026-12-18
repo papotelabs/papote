@@ -1,0 +1,207 @@
+// The answers of the Review panel's handlers (backend/src/review.rs): `review.pulls`, `review.open`,
+// `review.file` and `review.mark`, and their checks: a view draws only from an answer that passed one.
+
+import { isNum, isRec, isStr } from "./guards.ts";
+import { REFUSED_STATES, type RefusedState } from "./types.ts";
+
+/** What is reviewed: a pull request, two refs, or the working folder against the merge base of `base`. */
+export type ReviewSource = { kind: "pr"; number: number } | { kind: "branches"; base: string; head: string } | { kind: "folder"; base: string };
+
+/** A file's review state: never marked, marked and unchanged since, marked but changed since. */
+export type ReviewMark = "unreviewed" | "reviewed" | "modified";
+
+const MARKS: readonly string[] = ["unreviewed", "reviewed", "modified"];
+const isMark = (v: unknown): v is ReviewMark => typeof v === "string" && MARKS.includes(v);
+
+/** Why there is nothing to review, besides `refused`: a ref missing or refused, no merge base, no commits, or the repository's state. */
+const NO_REVIEW = new Set<string>(["missing-ref", "bad-ref", "no-merge-base", "no-commits", ...REFUSED_STATES]);
+
+/** An answer that is not the review: `refused` (with its `reason`, `not-github` for one) or another state. */
+export interface ReviewRefused {
+  state: "refused" | "missing-ref" | "bad-ref" | "no-merge-base" | "no-commits" | RefusedState;
+  reason?: string;
+  message: string;
+  which?: "base" | "head";
+}
+
+function asRefused(v: Record<string, unknown>): ReviewRefused | null {
+  if (!isStr(v.state) || (v.state !== "refused" && !NO_REVIEW.has(v.state)) || !isStr(v.message)) return null;
+  const out: ReviewRefused = { state: v.state as ReviewRefused["state"], message: v.message };
+  if (isStr(v.reason)) out.reason = v.reason;
+  if (v.which === "base" || v.which === "head") out.which = v.which;
+  return out;
+}
+
+/** An open pull request, as `review.pulls` lists it. */
+export interface Pull {
+  number: number;
+  title: string;
+  author: string;
+  head: string;
+  base: string;
+  draft: boolean;
+  url: string;
+}
+
+export interface PullsOk {
+  state: "ok";
+  pulls: Pull[];
+  more: boolean;
+}
+
+export type Pulls = PullsOk | ReviewRefused;
+
+function asPull(v: unknown): Pull | null {
+  if (!isRec(v) || !isNum(v.number) || !isStr(v.title) || !isStr(v.author) || !isStr(v.head) || !isStr(v.base)) return null;
+  return { number: v.number, title: v.title, author: v.author, head: v.head, base: v.base, draft: v.draft === true, url: isStr(v.url) ? v.url : "" };
+}
+
+export function asPulls(v: unknown): Pulls | null {
+  if (!isRec(v)) return null;
+  if (v.state !== "ok") return asRefused(v);
+  if (!Array.isArray(v.pulls)) return null;
+  const pulls = v.pulls.map(asPull);
+  if (!pulls.every((p): p is Pull => p !== null)) return null;
+  return { state: "ok", pulls, more: v.more === true };
+}
+
+/** A file of a review: a changed file with its review state and its content identity. */
+export interface ReviewRow {
+  path: string;
+  letter: string;
+  from?: string;
+  added?: number;
+  removed?: number;
+  binary?: boolean;
+  untracked?: boolean;
+  review: ReviewMark;
+  id: string;
+  reviewedAt?: string | number;
+}
+
+export interface ReviewCounts {
+  unreviewed: number;
+  reviewed: number;
+  modified: number;
+}
+
+export interface ReviewOk {
+  state: "ok";
+  key: string;
+  base: { ref: string };
+  head: { ref: string };
+  files: ReviewRow[];
+  counts: ReviewCounts;
+  total: number;
+  truncated: boolean;
+  pull?: Pull;
+}
+
+export type Review = ReviewOk | ReviewRefused;
+
+function asRow(v: unknown): ReviewRow | null {
+  if (!isRec(v) || !isStr(v.path) || !isStr(v.letter) || !isMark(v.review)) return null;
+  const row: ReviewRow = { path: v.path, letter: v.letter, review: v.review, id: isStr(v.id) ? v.id : "" };
+  if (isStr(v.from)) row.from = v.from;
+  if (isNum(v.added)) row.added = v.added;
+  if (isNum(v.removed)) row.removed = v.removed;
+  if (v.binary === true) row.binary = true;
+  if (v.untracked === true) row.untracked = true;
+  if (isStr(v.reviewedAt) || isNum(v.reviewedAt)) row.reviewedAt = v.reviewedAt;
+  return row;
+}
+
+const refOf = (v: unknown): { ref: string } => ({ ref: isRec(v) && isStr(v.ref) ? v.ref : "" });
+
+export function asReview(v: unknown): Review | null {
+  if (!isRec(v)) return null;
+  if (v.state !== "ok") return asRefused(v);
+  if (!isStr(v.key) || !Array.isArray(v.files) || !isRec(v.counts) || !isNum(v.total)) return null;
+  const { unreviewed, reviewed, modified } = v.counts;
+  if (!isNum(unreviewed) || !isNum(reviewed) || !isNum(modified)) return null;
+  const files = v.files.map(asRow);
+  if (!files.every((r): r is ReviewRow => r !== null)) return null;
+  const out: ReviewOk = { state: "ok", key: v.key, base: refOf(v.base), head: refOf(v.head), files, counts: { unreviewed, reviewed, modified }, total: v.total, truncated: v.truncated === true };
+  const pull = asPull(v.pull);
+  if (pull !== null) out.pull = pull;
+  return out;
+}
+
+/** One side of a reviewed file: a commit's blob, the working file, or nothing. */
+export interface ReviewSide {
+  ref: "commit" | "worktree" | "empty";
+  commit?: string;
+  path: string;
+  size: number | null;
+}
+
+/** `review.file`: what one file's diff compares, plus its review state. */
+export interface ReviewFile {
+  path: string;
+  from?: string;
+  a: ReviewSide;
+  b: ReviewSide;
+  added: number;
+  removed: number;
+  binary: boolean;
+  submodule: boolean;
+  tooLarge: boolean;
+  maxDiffKB: number;
+  whitespace: string;
+  noChange: boolean;
+  review: ReviewMark;
+  id: string;
+}
+
+function asSide(v: unknown): ReviewSide | null {
+  if (!isRec(v) || (v.ref !== "commit" && v.ref !== "worktree" && v.ref !== "empty") || !isStr(v.path)) return null;
+  if (v.ref === "commit" && !isStr(v.commit)) return null;
+  const side: ReviewSide = { ref: v.ref, path: v.path, size: isNum(v.size) ? v.size : null };
+  if (isStr(v.commit)) side.commit = v.commit;
+  return side;
+}
+
+export function asReviewFile(v: unknown): ReviewFile | ReviewRefused | null {
+  if (!isRec(v)) return null;
+  if (isStr(v.state) && v.state !== "ok") return asRefused(v);
+  if (!isStr(v.path) || !isStr(v.whitespace) || !isMark(v.review)) return null;
+  const [a, b] = [asSide(v.a), asSide(v.b)];
+  if (!a || !b || !isNum(v.added) || !isNum(v.removed) || !isNum(v.maxDiffKB)) return null;
+  if (typeof v.binary !== "boolean" || typeof v.submodule !== "boolean" || typeof v.tooLarge !== "boolean" || typeof v.noChange !== "boolean") return null;
+  const file: ReviewFile = {
+    path: v.path,
+    a,
+    b,
+    added: v.added,
+    removed: v.removed,
+    binary: v.binary,
+    submodule: v.submodule,
+    tooLarge: v.tooLarge,
+    maxDiffKB: v.maxDiffKB,
+    whitespace: v.whitespace,
+    noChange: v.noChange,
+    review: v.review,
+    id: isStr(v.id) ? v.id : "",
+  };
+  if (isStr(v.from)) file.from = v.from;
+  return file;
+}
+
+/** `review.mark`: the file's state now, or the refusal (the marks could not be kept). */
+export type Marked = { state: "ok"; path: string; review: ReviewMark } | ReviewRefused;
+
+export function asMarked(v: unknown): Marked | null {
+  if (!isRec(v)) return null;
+  if (v.state !== "ok") return asRefused(v);
+  if (!isStr(v.path) || !isMark(v.review)) return null;
+  return { state: "ok", path: v.path, review: v.review };
+}
+
+/** A source as the address and the kept choice spell it: a plain record of strings. */
+export function asSource(v: unknown): ReviewSource | null {
+  if (!isRec(v)) return null;
+  if (v.kind === "pr" && isNum(v.number) && v.number >= 1) return { kind: "pr", number: v.number };
+  if (v.kind === "branches" && isStr(v.base) && isStr(v.head) && v.base !== "" && v.head !== "") return { kind: "branches", base: v.base, head: v.head };
+  if (v.kind === "folder" && isStr(v.base) && v.base !== "") return { kind: "folder", base: v.base };
+  return null;
+}

@@ -37,6 +37,20 @@ export class FakeShell extends CommonFakeShell {
     this.initView("shell.pane", { pane: "changes", tab: "git", route: { tab: "git", path, query } }, size);
   }
 
+  /** `init` of the Review pane, the work area at `path` with `query`. */
+  initReview(path: string[] = [], query: Record<string, string> = {}): void {
+    this.initView("shell.pane", { pane: "review", tab: "git", route: { tab: "git", path, query } }, "compact");
+  }
+
+  reviewContext(path: string[], query: Record<string, string> = {}): void {
+    this.sendContext({ pane: "review", tab: "git", route: { tab: "git", path, query } });
+  }
+
+  /** The pane or tab is in front again: the shell's `focus`. */
+  focus(): void {
+    this.post({ t: "focus" });
+  }
+
   /** `init` sent again with another locale, as the shell does when the person changes it. */
   relocale(locale: string, path: string[] = [], size = "wide", query: Record<string, string> = {}): void {
     this.initView("shell.tab", { tab: "git", path, query }, size, locale);

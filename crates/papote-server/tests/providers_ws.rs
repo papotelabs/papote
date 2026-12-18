@@ -28,9 +28,15 @@ async fn the_list_detect_and_refused_defaults() {
     let listed = c.call("providers.list", Value::Null).await;
     let view = &listed["result"];
     // Nothing found: the demo is the default the page names (the engine's set stays fixed).
-    assert_eq!(ids(view), ["demo", "anthropic", "claude-code"], "{listed}");
+    assert_eq!(
+        ids(view),
+        ["demo", "anthropic", "claude-code", "gemini-cli"],
+        "{listed}"
+    );
     assert_eq!(view["providers"][1]["state"], "not-configured");
     assert_eq!(view["providers"][2]["detail"], "not found");
+    assert_eq!(view["providers"][3]["state"], "not-configured");
+    assert_eq!(view["providers"][3]["problem"], "not-found");
     assert!(view["detectedAt"].is_number());
     assert_eq!(view["forcedBy"], Value::Null);
     assert_eq!(view["savedDefault"], Value::Null);

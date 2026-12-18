@@ -1,0 +1,6 @@
+Loaded cached credentials.
+{"type":"init","timestamp":"2026-12-17T10:00:00.000Z","session_id":"6f1c2a52-8d0e-4b8f-9a63-2a1f0c7b9d11","model":"gemini-2.5-pro"}
+{"type":"message","timestamp":"2026-12-17T10:00:00.010Z","role":"user","content":"Say hello."}
+{"type":"message","timestamp":"2026-12-17T10:00:01.200Z","role":"assistant","content":"Hello","delta":true}
+{"type":"message","timestamp":"2026-12-17T10:00:01.300Z","role":"assistant","content":" there.","delta":true}
+{"type":"result","timestamp":"2026-12-17T10:00:01.800Z","status":"success","stats":{"total_tokens":1250,"input_tokens":1200,"output_tokens":40,"cached":800,"input":400,"duration_ms":1800,"tool_calls":0}}

@@ -32,6 +32,15 @@ describe("plugin slots", () => {
     expect(pluginTabs(snapshot(demo)).map((t) => t.segment)).toEqual(["dice"]);
   });
 
+  it("keeps the provider plugins' tabs together, at the first one's place", () => {
+    const tabbed = (id: string) => plugin(id, { tabs: [{ id, title: id, view: "v.js" }] });
+    const ids = ["wiki", "gemini", "files", "claude", "git", "browser", "dashboard"];
+    const tabs = pluginTabs(snapshot(...ids.map(tabbed)));
+    expect(tabs.map((t) => t.segment)).toEqual(["browser", "claude", "gemini", "dashboard", "files", "git", "wiki"]);
+    expect(pluginTabs(snapshot(tabbed("git"), tabbed("gemini"), tabbed("files"))).map((t) => t.segment)).toEqual(["files", "gemini", "git"]);
+    expect(pluginTabs(snapshot(tabbed("git"), tabbed("files"))).map((t) => t.segment)).toEqual(["files", "git"]);
+  });
+
   it("finds the tab an address names; the workspace alone is its first tab", () => {
     const tabs = pluginTabs(snapshot(demo));
     expect(tabAt(tabs, null)?.tab.id).toBe("dice");

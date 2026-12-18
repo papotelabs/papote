@@ -22,6 +22,10 @@
       "types": "./dist/packages/plugin/src/page.d.ts",
       "default": "./dist/packages/plugin/src/page.js"
     },
+    "./provider": {
+      "types": "./dist/packages/plugin/src/provider/index.d.ts",
+      "default": "./dist/packages/plugin/src/provider/index.js"
+    },
     "./view": {
       "types": "./dist/packages/plugin/src/view/index.d.ts",
       "default": "./dist/packages/plugin/src/view/index.js"

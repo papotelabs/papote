@@ -6,6 +6,7 @@
   {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["1,284 rows · comma separated · UTF-8"]}
  ]},
  {"tag":"ui-row","props":{"gap":2},"children":[
+  {"tag":"ui-segmented","props":{"label":"View","options":[{"value":"table","label":"Table"},{"value":"raw","label":"Raw"}],"value":"table"}},
   {"tag":"ui-text-field","props":{"label":"Search all columns","labelHidden":true,"placeholder":"Search all columns","search":true,"keyHint":"Ctrl F"}},
   {"tag":"ui-button","props":{"emphasis":"low","icon":"columns-3"},"children":["Columns 8/8"]},
   {"tag":"ui-button","props":{"emphasis":"low","icon":"download"},"children":["Export"]},

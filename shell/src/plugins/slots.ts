@@ -39,16 +39,36 @@ export function pluginList(snapshot: PluginsSnapshot | undefined): PluginView[] 
 }
 
 /**
- * The header tabs plugins lend, in plugin then manifest order, each tab with an `after` moved
- * behind the plugin it names (see `followed`). A tab is addressed by its bare id (`/w/dev/dice`);
- * when two plugins lend the same id, the first keeps it and the other is left out (see the
- * report: an open question). A tab whose `when` does not hold for `facts` is left out too, once
- * placed, keeping its id from a later plugin; `null` lists every tab, `when` aside.
+ * The plugins that show a provider Papote runs conversations on (Claude Code, Gemini CLI): their
+ * tabs sit together. Known by id, for no manifest field says a plugin is one.
+ */
+export const PROVIDER_PLUGINS: ReadonlySet<string> = new Set(["claude", "gemini"]);
+
+/**
+ * Plugins in tab order: by id, but the provider plugins all at the first one's place, by id
+ * among them; the others keep their order.
+ */
+export function tabPluginOrder(plugins: readonly PluginView[]): PluginView[] {
+  const providers = plugins.filter((p) => PROVIDER_PLUGINS.has(p.id));
+  const at = plugins.findIndex((p) => PROVIDER_PLUGINS.has(p.id));
+  if (at < 0) return [...plugins];
+  // Every plugin before `at` is not a provider plugin, so `others` starts with them.
+  const others = plugins.filter((p) => !PROVIDER_PLUGINS.has(p.id));
+  return [...others.slice(0, at), ...providers, ...others.slice(at)];
+}
+
+/**
+ * The header tabs plugins lend, in plugin (`tabPluginOrder`) then manifest order, each tab with
+ * an `after` moved behind the plugin it names (see `followed`). A tab is addressed by its bare
+ * id (`/w/dev/dice`); when two plugins lend the same id, the first keeps it and the other is
+ * left out (see the report: an open question). A tab whose `when` does not hold for `facts` is
+ * left out too, once placed, keeping its id from a later plugin; `null` lists every tab, `when`
+ * aside.
  */
 export function pluginTabs(snapshot: PluginsSnapshot | undefined, facts: ShellFacts | null = NO_FACTS): PluginTab[] {
   const taken = new Set<string>();
   const tabs: PluginTab[] = [];
-  for (const plugin of pluginList(snapshot)) {
+  for (const plugin of tabPluginOrder(pluginList(snapshot))) {
     for (const tab of plugin.tabs) {
       const segment = tab.id.toLowerCase();
       if (RESERVED.has(segment) || taken.has(segment)) continue;

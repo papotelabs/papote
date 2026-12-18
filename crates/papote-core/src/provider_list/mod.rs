@@ -119,11 +119,53 @@ impl ApiKeyFound {
     }
 }
 
+/// What the check of `gemini` found: where it is and how it is signed in. Nothing is run:
+/// the CLI has no command that says whether it is signed in, so the sign-in is read from
+/// the environment and from the presence of its cached Google sign-in (never its content).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GeminiCheck {
+    /// The `gemini` found; `None` when none was.
+    pub path: Option<PathBuf>,
+    /// How it is signed in (`GEMINI_API_KEY`, `Vertex AI`, `Google account`); `None` when
+    /// nothing says it is.
+    pub sign_in: Option<String>,
+}
+
+impl GeminiCheck {
+    /// Papote can run a turn on it now.
+    pub fn usable(&self) -> bool {
+        self.path.is_some() && self.sign_in.is_some()
+    }
+
+    /// Why it is not usable, for the shell; `None` when it is.
+    pub fn problem_kind(&self) -> Option<ProviderProblem> {
+        match (&self.path, &self.sign_in) {
+            (None, _) => Some(ProviderProblem::NotFound),
+            (Some(_), None) => Some(ProviderProblem::NotSignedIn),
+            (Some(_), Some(_)) => None,
+        }
+    }
+
+    /// The one line the log and the page say: `gemini at <path>, signed in (Google
+    /// account)`, `gemini at <path>: not signed in`, or `not found`.
+    pub fn line(&self) -> String {
+        match (&self.path, &self.sign_in) {
+            (None, _) => "not found".to_owned(),
+            (Some(path), Some(method)) => {
+                format!("gemini at {}, signed in ({method})", path.display())
+            }
+            (Some(path), None) => format!("gemini at {}: not signed in", path.display()),
+        }
+    }
+}
+
 /// What one Detect found. Never a key: only whether each variable is set and not blank.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Detection {
     /// The check of `claude`.
     pub claude: ClaudeCheck,
+    /// The check of `gemini`.
+    pub gemini: GeminiCheck,
     /// Where the Anthropic API key is (not checked with the provider).
     pub anthropic_key: ApiKeyFound,
     /// `OPENAI_API_KEY` is set and not blank; no adapter yet.

@@ -32,8 +32,10 @@ use crate::git::{Git, Refusal, Repo, WORKSPACE, deadline_in, open_repo};
 use crate::gutter;
 use crate::limits::{Limits, Whitespace};
 use crate::linechanges::{self, HeadCache};
+use crate::owners;
 use crate::paths::{repo_path, revision};
 use crate::pull;
+use crate::review;
 use crate::sides::{self, FileArgs, Ref, Side, SideText};
 use crate::switch;
 use crate::viewed;
@@ -42,7 +44,12 @@ use crate::worktree;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 25] = [
+pub const NAMES: [&str; 30] = [
+    review::PULLS,
+    review::OPEN,
+    review::FILE,
+    review::MARK,
+    owners::NAME,
     "changes",
     "badge",
     "file",
@@ -153,6 +160,7 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             }
         }
         gutter::NAME => gutter::gutter(git, &repo, limits, params),
+        owners::NAME => owners::owners(git, &repo, limits, params),
         decorations::NAME => decorations::decorations(git, limits),
         linechanges::NAME => linechanges::line_changes(git, &repo, limits, &mut state.heads, params),
         "badge" => changes::badge(git).or_else(|_| Ok(json!({ "text": "" }))),
@@ -241,6 +249,7 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             };
             compare::file(git, limits, &file)
         }
+        _ if review::NAMES.contains(&method) => review::call(git, &repo, limits, method, params),
         _ if WRITES.contains(&method) => Ok(write(git, &repo, workspace, limits, method, params, folder.is_some())?),
         _ if EDITS.contains(&method) => edit_write(git, &repo, workspace, limits, method, params),
         _ => Err(format!("no handler {method}")),
