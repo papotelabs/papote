@@ -8,6 +8,7 @@
 // open the stack steps aside: it would cover the dropdown, which lists the same entries. A press
 // on a bell entry's toast, outside its buttons, opens what its row in the bell opens (its
 // conversation, a notice's Activity, a plugin's link). A toast's right-click menu: Dismiss | Copy text.
+// An error toast (a notice, a view's or the shell's danger toast) offers Investigate.
 
 import { For, Match, Show, Switch } from "solid-js";
 import { externalTitle } from "../../state/external";
@@ -19,6 +20,7 @@ import { bellOpen, openEntry } from "../../state/notifications";
 import type { AppToast, BellToast, ViewToast } from "../../state/toastList";
 import { toasts } from "../../state/toasts";
 import { Button, IconButton } from "../lib";
+import { InvestigateButton } from "../InvestigateButton";
 import { contextMenu } from "../lib/contextMenu";
 import { cx, inControl } from "../lib/native";
 import { copyText } from "../lib/textMenu";
@@ -108,6 +110,7 @@ function BellToastItem(props: { id: number; toast: BellToast }) {
 
 /** A view's toast: its time stops while the pointer or focus is on it. */
 function ViewToastItem(props: { id: number; view: ViewToast }) {
+  const shownAt = new Date();
   return (
     <output
       ref={(el) => { toastMenu(el, props.id, () => props.view.text); }}
@@ -132,6 +135,9 @@ function ViewToastItem(props: { id: number; view: ViewToast }) {
           </Button>
         )}
       </Show>
+      <Show when={props.view.tone === "danger"}>
+        <InvestigateButton context={() => ({ surface: "toast", message: props.view.text, details: { From: props.view.from }, at: shownAt })} />
+      </Show>
       <CloseButton id={props.id} />
     </output>
   );
@@ -140,6 +146,7 @@ function ViewToastItem(props: { id: number; view: ViewToast }) {
 /** The shell's own toast (the failed rebuild): an alert, staying until closed or its action pressed. */
 function AppToastItem(props: { id: number; app: AppToast }) {
   const titleId = () => `toast-${props.id}-title`;
+  const shownAt = new Date();
   return (
     <div
       ref={(el) => { toastMenu(el, props.id, () => [props.app.title, props.app.detail].filter((t) => t !== null).join("\n")); }}
@@ -162,6 +169,11 @@ function AppToastItem(props: { id: number; app: AppToast }) {
               <Button data-action="toast-action" onPress={() => { toasts.act(props.id); }}>{label()}</Button>
             </span>
           )}
+        </Show>
+        <Show when={props.app.tone === "danger"}>
+          <span class={TOAST_ACTS} data-fold="">
+            <InvestigateButton context={() => ({ surface: "toast", message: [props.app.title, props.app.detail].filter((t) => t !== null).join("\n"), at: shownAt })} />
+          </span>
         </Show>
       </div>
       <CloseButton id={props.id} />

@@ -5,6 +5,7 @@
 // opens.
 
 import { Show, createEffect, createSignal, on } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { createWorkspace, messageOf } from "../../state/client";
 import { shellBrowser } from "../../state/fs";
 import { navigate, workspaceHref } from "../../state/router";
@@ -69,7 +70,7 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
           onChange={(pick) => { if (pick.kind !== null) { setFolder(pick.path); setError(null); } }}
         />
         <p class={DIALOG_NOTE} id="ws-new-folder-hint">{wt("new.folderHint")}</p>
-        <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p><InvestigateError surface="workspace" area="New workspace dialog" message={m()} /></>}</Show>
         <div class={DIALOG_ACTIONS}>
           <Button size="large" disabled={creating()} data-action="cancel-new-workspace" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
           <Button size="large" type="submit" tone="primary" disabled={creating()} data-action="create-workspace">

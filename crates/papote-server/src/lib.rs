@@ -290,8 +290,7 @@ pub fn app(
     host.set_conversations(late_conversations.clone());
     // A plugin's `automation.*`, the person's approvals and what the core tells the plugin.
     let automations = automation_methods::wire(&host, stores.automations.clone());
-    // A plugin's `account.*` reads the accounts' service, bound below once it exists.
-    let account_host = host.clone();
+    let account_host = host.clone(); // its `account.*` reads the accounts' service, bound below
     let host: Arc<dyn PluginHost> = Arc::new(host);
     let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals)
         .with_folders(stores.local_settings, Arc::new(folder_probe::DiskFolders));
@@ -362,8 +361,7 @@ pub fn app(
     // The `link-mcp` card makes links as `mcp.add` does, over the same ports.
     .with_link_ports(links.methods.admin.ports().clone())
     .with_flag_source(stores.experimental.clone())
-    // `papote.request_permission` resolves `account:<provider>` against the accounts.
-    .with_accounts(account_store.clone())
+    .with_accounts(account_store.clone()) // `account:<provider>` permissions resolve against them
     // The auto title reads Settings › General at each first message.
     .with_general_source(stores.general.clone())
     .with_plugin_offers(Arc::new(plugin_offers::SourceOffers {

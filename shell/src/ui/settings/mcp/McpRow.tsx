@@ -7,6 +7,7 @@
 
 import type { McpLinkView } from "@bindings/McpLinkView";
 import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
+import { InvestigateError } from "../../InvestigateButton";
 import { messageOf } from "../../../state/client";
 import { hostOf, localKindOf, mcpRefusalOf, statusReason } from "../../../state/mcpLinkRules";
 import { checkLink, enableLink } from "../../../state/mcpLinks";
@@ -157,7 +158,7 @@ export function McpRow(props: { link: McpLinkView; workspace: string; workspaceN
       <SignInWaiting link={props.link} text={mcx("signIn.waitingShort")} class={ROW_WIDE} />
       <SignInError link={props.link.id} class={ROW_WIDE} />
       <Show when={error()}>
-        {(m) => <p class={`${ROW_WIDE} m-0 text-xs text-bad-text`} role="alert"><Glyph name="circle-alert" /> {m()}</p>}
+        {(m) => <><p class={`${ROW_WIDE} m-0 text-xs text-bad-text`} role="alert"><Glyph name="circle-alert" /> {m()}</p><InvestigateError class={`${ROW_WIDE} inline-flex flex-wrap items-center gap-2`} surface="settings" area="MCP servers: list" message={m()} details={{ Link: props.link.id }} /></>}
       </Show>
       <McpRemove open={removing()} link={props.link} onClose={() => setRemoving(false)} />
     </li>

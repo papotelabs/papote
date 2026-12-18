@@ -7,6 +7,7 @@
 // save is pending shows at once and is sent after it. No mockup draws this card.
 
 import { For, Show, createSignal, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { createStore } from "solid-js/store";
 import { AUTOMATION_CONCURRENCY, AUTOMATION_RUNS_KEPT, type CountRange } from "../../api/generalWire";
 import { messageOf } from "../../state/client";
@@ -118,6 +119,7 @@ export function AutomationLimits() {
         {(message) => (
           <div class={WS_ACTIONS}>
             <p class="text-xs text-bad-text" role="alert">{alt("loadFailed", { message: message() })}</p>
+            <InvestigateError surface="settings" area="Automation limits" message={alt("loadFailed", { message: message() })} />
             <Button size="large" data-action="retry-automations" onPress={() => void loadGeneral()}>{alt("retry")}</Button>
           </div>
         )}
@@ -149,7 +151,7 @@ export function AutomationLimits() {
       <For each={SETTINGS}>
         {(setting) => (
           <Show when={errors[setting]}>
-            {(m) => <p class="text-xs text-bad-text" role="alert" id={`al-error-${setting}`} data-save-error={setting}>{m()}</p>}
+            {(m) => <><p class="text-xs text-bad-text" role="alert" id={`al-error-${setting}`} data-save-error={setting}>{m()}</p><InvestigateError surface="settings" area="Automation limits" message={m()} details={{ Setting: setting }} /></>}
           </Show>
         )}
       </For>

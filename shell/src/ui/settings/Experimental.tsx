@@ -9,6 +9,7 @@
 import type { ExperimentalFlag } from "@bindings/ExperimentalFlag";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Match, Show, Switch, type JSX } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { connectedAccountsOn, experimental, loadFlags, mcpServersOn, setFlag } from "../../state/experimental";
 import { aroundLink, xp } from "../../state/experimentalStrings";
 import { followLink, marketplaceHref, mcpHref, settingsHref } from "../../state/router";
@@ -83,6 +84,7 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
               <div class={NOTICE_BAD} role="alert" data-view-error="experimental">
                 {xp("list.failed", { message: failed().message })}{" "}
                 <Button emphasis="low" data-action="experimental-retry" onPress={() => void loadFlags()}>{xp("list.retry")}</Button>
+                <InvestigateError surface="settings" area="Experimental" message={xp("list.failed", { message: failed().message })} />
               </div>
             )}
           </Match>
@@ -147,6 +149,9 @@ function FlagRow(props: { flag: ExperimentalFlag; id: string; label: string; hin
               {xp(on() ? "set.failedOff" : "set.failedOn", { name: props.label, message: message() })}
             </span>
           )}
+        </Show>
+        <Show when={error()}>
+          {(message) => <InvestigateError surface="settings" area="Experimental" message={xp(on() ? "set.failedOff" : "set.failedOn", { name: props.label, message: message() })} details={{ Flag: props.id }} />}
         </Show>
       </div>
       <SwitchControl

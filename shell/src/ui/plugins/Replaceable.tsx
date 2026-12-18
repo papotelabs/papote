@@ -48,7 +48,7 @@ function Replaced(props: { replacement: ActiveReplace; workspace: string; childr
       <Match when={failed()}>
         {(reason) => (
           <>
-            <ViewFailed pluginName={r.pluginName} reason={reason()} compact onReload={reload} />
+            <ViewFailed pluginName={r.pluginName} plugin={r.plugin} view={r.view} reason={reason()} compact onReload={reload} />
             {props.children}
           </>
         )}

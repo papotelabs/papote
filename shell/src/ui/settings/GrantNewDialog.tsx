@@ -8,6 +8,7 @@
 // once it closes (Done, Not now, Escape), with what it did not grant.
 
 import { For, Match, Show, Switch, untrack } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { createStore, produce, unwrap } from "solid-js/store";
 import { workspaces } from "../../state/client";
 import { grantNewPermissions, reloadPlugin } from "../../state/plugins";
@@ -114,6 +115,7 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
                         {(failure) => (
                           <>
                             <span class="text-xs text-bad-text" role="alert" data-grant-error={failure().kind}>{failure().text}</span>
+                            <InvestigateError surface="settings" area="New permissions dialog" message={failure().text} plugin={g.plugin} details={{ Workspace: g.workspace, Failure: failure().kind }} />
                             <Show
                               when={failure().kind === "changed"}
                               fallback={<Button data-action="grant-new" onPress={() => void grant(g)}>{rl("dlg.grant", { workspace: workspace() })}</Button>}
@@ -146,7 +148,7 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
         {([plugin, r]) => (
           <>
             <Show when={r.error}>
-              {(m) => <p class="text-xs text-bad-text" role="alert" data-reload-error={plugin}>{m()}</p>}
+              {(m) => <><p class="text-xs text-bad-text" role="alert" data-reload-error={plugin}>{m()}</p><InvestigateError surface="settings" area="New permissions dialog: reload" message={m()} plugin={plugin} /></>}
             </Show>
             <Show when={r.nothingNew}>
               <output class="block text-xs" data-nothing-new={plugin}>{rl("dlg.nothingNew", { plugin: props.nameOf(plugin) })}</output>

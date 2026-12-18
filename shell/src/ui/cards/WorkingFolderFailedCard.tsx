@@ -13,6 +13,8 @@ import { Button, Glyph } from "../lib";
 import { ACTIONS, CODE_BLOCK, LINE, REQ_BAD } from "./look";
 import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
 import { cw, workingFolderSettled } from "./cardWords";
+import { InvestigateButton } from "../InvestigateButton";
+import { conversationRef } from "../../state/investigate";
 
 type WorkingFolderRecord = Extract<Card, { kind: "working-folder-failed" }>;
 
@@ -58,6 +60,17 @@ function Pending(props: { card: WorkingFolderRecord; workspace: string | null })
         >
           {cw("wf.workspace")}
         </Button>
+        <InvestigateButton
+          context={() => ({
+            surface: "working-folder-failed",
+            message: data().message || title(),
+            conversation: conversationRef(props.card.conversationId),
+            plugin: data().plugin,
+            code: data().gone === true ? "gone" : "not-made",
+            details: { "Card kind": props.card.kind, ...(props.workspace === null ? {} : { Workspace: props.workspace }) },
+            at: props.card.createdAt,
+          })}
+        />
       </div>
       <AnswerError error={answer.error()} />
     </fieldset>

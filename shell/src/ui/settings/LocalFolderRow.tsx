@@ -5,6 +5,7 @@
 // backend sends no path, so none is shown.
 
 import { For, Show } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { LOCAL_SOURCE } from "../../state/marketplace";
 import { pluginsCount } from "../../state/pluginCountStrings";
 import { rl } from "../../state/pluginReloadStrings";
@@ -59,7 +60,7 @@ export function LocalFolderRow(props: {
           {(line) => <output class="text-xs" data-reload-summary="true">{line()}</output>}
         </Show>
         <For each={source.errors()}>
-          {(e) => <span class="text-xs text-bad-text" role="alert" data-reload-error={e.key}>{e.text}</span>}
+          {(e) => <><span class="text-xs text-bad-text" role="alert" data-reload-error={e.key}>{e.text}</span><InvestigateError surface="settings" area="Marketplace sources: local folder reload" message={e.text} plugin={e.key} /></>}
         </For>
         <Show when={source.grants().length > 0 && !source.asking()}>
           <span class="flex flex-wrap items-center gap-2 text-xs" data-reload-waiting="true">

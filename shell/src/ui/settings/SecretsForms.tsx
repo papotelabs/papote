@@ -4,6 +4,7 @@
 // fields emptied at once: never in a signal, a store or a log.
 
 import { Show, createSignal, createUniqueId, type JSX } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { messageOf } from "../../state/client";
 import { MIN_PASSWORD, newPasswordProblem, secretsErrorText } from "../../state/secretRules";
 import { moveKeyToVault, setMasterPassword } from "../../state/secrets";
@@ -74,7 +75,7 @@ export function NewPasswordForm(props: { submitLabel: string; note?: string; onC
       <PasswordField label={secx("key.newPassword")} ref={(el) => { first = el; }} autocomplete="new-password" name="first-password" describedBy={hintId} />
       <PasswordField label={secx("key.again")} ref={(el) => { again = el; }} autocomplete="new-password" name="first-password-again" describedBy={hintId} onSubmit={() => void submit()} />
       <p class="secx-wide text-xs text-muted" id={hintId}>{secx("key.hint", { min: MIN_PASSWORD })}</p>
-      <Show when={error()}>{(m) => <p class={`secx-wide ${SX_ERR}`} role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={`secx-wide ${SX_ERR}`} role="alert">{m()}</p><InvestigateError class="secx-wide inline-flex flex-wrap items-center gap-2" surface="settings" area="Secrets" message={m()} /></>}</Show>
       <div class="secx-wide flex flex-wrap items-center gap-2">
         <Button tone="primary" disabled={busy()} data-action="use-master-password" onPress={() => void submit()}>{props.submitLabel}</Button>
         <Show when={props.onCancel}>{(cancel) => <Button emphasis="low" data-action="cancel-master-password" onPress={() => { take(first, again); cancel()(); }}>{secx("key.cancel")}</Button>}</Show>
@@ -88,7 +89,7 @@ export function NewPasswordForm(props: { submitLabel: string; note?: string; onC
 function DialogFoot(props: { error: string | null; busy: boolean; submit: string; action: string; onCancel: () => void; onSubmit: () => void }): JSX.Element {
   return (
     <>
-      <Show when={props.error}>{(m) => <p class={`m-0 ${SX_ERR}`} role="alert">{m()}</p>}</Show>
+      <Show when={props.error}>{(m) => <><p class={`m-0 ${SX_ERR}`} role="alert">{m()}</p><InvestigateError surface="settings" area="Secrets" message={m()} /></>}</Show>
       <div class={SX_DIALOG_ACTS}>
         <Button emphasis="low" size="large" onPress={() => { props.onCancel(); }}>{secx("key.cancel")}</Button>
         <Button tone="primary" size="large" disabled={props.busy} data-action={props.action} onPress={() => { props.onSubmit(); }}>{props.submit}</Button>
