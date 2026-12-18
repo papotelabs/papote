@@ -71,4 +71,15 @@ handedFrom?: Array<string>,
  * card: what the approval level would ask about is refused, and a cap or a failure ends
  * it (wiki: Automated notes › Unattended runs). Absent: a turn of the person's message.
  */
-unattended?: boolean, };
+unattended?: boolean, 
+/**
+ * The budget pool this turn draws on: the turn (a person's, never a nested run) that
+ * started its conversation with `papote.call_agent` mode `start`, or whose pool that turn
+ * drew on. That turn, its nested runs and every turn of the conversations it started,
+ * transitively, share its cost and step allowance. On such a turn `stepAllowance` and
+ * `costAllowanceMicros` are the pool's ceilings (what the pool's total spend may reach),
+ * not its own share; **Continue once** raises its ceiling. Absent: an ordinary turn, which
+ * the normal per-turn cap bounds (a turn the person starts in a started conversation is
+ * one).
+ */
+pool?: RunId, };

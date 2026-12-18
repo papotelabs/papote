@@ -50,7 +50,7 @@ pub enum Kind {
     /// `tool:<plugin>.<tool>` (wiki: Permissions and approval levels › 11).
     #[serde(rename = "tool.add")]
     ToolAdd,
-    /// Calling another agent (`handoff:<agent>` or `nested:<agent>`).
+    /// Calling another agent (`handoff:<agent>`, `nested:<agent>` or `start:<agent>`).
     #[serde(rename = "agent.call")]
     AgentCall,
     /// Changing a setting.

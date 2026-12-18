@@ -36,7 +36,8 @@ pub enum CallGate {
     /// asks on the gate's card (`papote.set_security_settings`).
     AskAct(&'static str),
     /// On the person's own card, whatever the level (`papote.propose_plugin`,
-    /// `papote.send_message`).
+    /// `papote.send_message`, which sends with no card only to a conversation the caller
+    /// started).
     Card,
     /// Not at all: the level is not asked (`papote.get_settings`, `papote.ask`).
     None,
@@ -68,7 +69,8 @@ pub fn call_gate(name: &str) -> CallGate {
         // The security settings, by area (`settings.change:riskSizes`): always large, and
         // always the person's to confirm.
         SET_SECURITY_SETTINGS => CallGate::AskAct("settings.change:*"),
-        // Modes `nested` and `handoff`; a `new` conversation is not judged.
+        // Modes `nested`, `handoff` and `start` (`agent.call:<way>:<agent>`); a `new`
+        // conversation is not judged.
         CALL_AGENT => CallGate::Act("agent.call:*"),
         RUN_TRIMMED => CallGate::Act("program:*"),
         REQUEST_PERMISSION => CallGate::Act("plugin.grant:*"),

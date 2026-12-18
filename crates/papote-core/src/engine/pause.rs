@@ -10,15 +10,27 @@ impl Engine {
     /// Pauses the turn on a `budget-paused` card with `scope: "turn"`.
     pub(super) async fn pause(&self, run: &mut Run, cap: TurnCap) -> Result<(), EngineError> {
         let settings = self.settings_of(&run.conv).await?;
+        // What the pool this turn leads or draws on has spent ([`super::start`]); the turn's own
+        // when it shares none. A turn drawing on a pool is shown the pool's ceiling.
+        let pool = self.pool_spend_of(&run.turn).await?;
+        let pooled = run.turn.pool.is_some();
         let (spent, limit, currency) = match cap {
             TurnCap::Steps => (
-                f64::from(run.turn.steps),
-                f64::from(settings.max_steps_per_turn),
+                f64::from(pool.steps),
+                if pooled {
+                    f64::from(run.turn.step_allowance)
+                } else {
+                    f64::from(settings.max_steps_per_turn)
+                },
                 None,
             ),
             TurnCap::Cost => (
-                micros_to_usd(run.turn.cost_micros),
-                settings.max_cost_per_turn,
+                micros_to_usd(pool.cost_micros),
+                if pooled {
+                    micros_to_usd(run.turn.cost_allowance_micros)
+                } else {
+                    settings.max_cost_per_turn
+                },
                 Some("USD".to_owned()),
             ),
         };

@@ -222,14 +222,17 @@ impl Engine {
             return Ok((CardStatus::Expired, None));
         }
         let settings = self.settings_of(conv).await?;
+        // One more cap's worth on top of what has been spent: by the pool the turn leads or
+        // draws on ([`Engine::pool_spend_of`]), else by the turn alone.
+        let spent = self.pool_spend_of(turn).await?;
         match data.cap {
             Some(TurnCap::Cost) => {
-                turn.cost_allowance_micros = turn
+                turn.cost_allowance_micros = spent
                     .cost_micros
                     .saturating_add(usd_to_micros(settings.max_cost_per_turn));
             }
             _ => {
-                turn.step_allowance = turn.steps.saturating_add(settings.max_steps_per_turn);
+                turn.step_allowance = spent.steps.saturating_add(settings.max_steps_per_turn);
             }
         }
         Ok((

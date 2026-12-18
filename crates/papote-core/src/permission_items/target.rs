@@ -127,11 +127,11 @@ fn agent_call(raw: &str) -> Result<String, String> {
         return Ok(raw.to_owned());
     }
     let Some((mode, agent)) = raw.split_once(':') else {
-        return Err("write `handoff:<agent>` or `nested:<agent>`, or `*`".into());
+        return Err("write `handoff:<agent>`, `nested:<agent>` or `start:<agent>`, or `*`".into());
     };
-    if !matches!(mode, "handoff" | "nested" | "*") {
+    if !matches!(mode, "handoff" | "nested" | "start" | "*") {
         return Err(format!(
-            "{mode:?} is not a way to call an agent: use `handoff` or `nested`"
+            "{mode:?} is not a way to call an agent: use `handoff`, `nested` or `start`"
         ));
     }
     name(agent, "._-*")?;

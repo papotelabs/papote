@@ -13,6 +13,8 @@ import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, convers
 import { choices } from "../../state/choices";
 import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
 import { compacting } from "../../state/conversationCompact";
+import { MAX_INDENT, ancestorsOf, foldedConversations, nestConversations, pruneConversationFolds, setConversationFold, toggleConversationFold, treePlaces, unfoldConversations, type TreePlace } from "../../state/conversationTree";
+import type { ReorderTarget } from "../lib/listOrder";
 import { cvt, titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { setPhoneConvo, setStartingNew, startingNew } from "../../state/layout";
@@ -27,7 +29,7 @@ import { createRowMenu } from "./RowMenu";
 import { StartForm } from "./StartForm";
 import { ListTools } from "./ListTools";
 import { TagList } from "./TagList";
-import { Button, ButtonLink, SelectList } from "../lib";
+import { Button, ButtonLink, IconButton, SelectList } from "../lib";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
 import { emptyListEntries } from "./dockMenus";
@@ -135,8 +137,68 @@ export function ConversationList(props: {
   const shownCount = createMemo(() => visible().reduce((n, g) => n + g.rows.length, 0));
   /** The groups in the order drawn: the person's own when no sort is in force (SelectList sorts otherwise). */
   const groups = createMemo(() => shownGroups(visible(), conversationSort(), conversationOrders()));
+  /** Each row's depth and children in its group's tree (conversations nest under the one that started or prepared them). */
+  const places = createMemo(() => {
+    const out = new Map<string, TreePlace>();
+    for (const g of visible()) for (const [id, place] of treePlaces(g.rows)) out.set(id, place);
+    return out;
+  });
+  const parents = createMemo(() => new Map(all().map((c) => [c.id, c])));
+  const arrange = (rows: readonly Conversation[]) => nestConversations(rows, foldedConversations());
   // A row the search or a chip hides leaves the selection, so the row menu never acts on it unseen.
   createEffect(on([listAppliedQuery, listFilter], () => { setSelected([]); }, { defer: true }));
+  // So does a row a fold hides (or one gone from the list).
+  const shownIds = createMemo(() => new Set(groups().flatMap((g) => arrange(g.rows).map((c) => c.id))));
+  createEffect(on(shownIds, (ids) => {
+    const now = selected();
+    const kept = now.filter((id) => ids.has(id));
+    if (kept.length !== now.length) setSelected(kept);
+  }, { defer: true }));
+  // Folds of closed or unknown conversations go; the open conversation, and a child newly started
+  // under it, are never hidden by a fold.
+  const allPlaces = createMemo(() => treePlaces(all()));
+  const ancestorsOfOpen = createMemo(() => {
+    const id = conversationParam();
+    return id === null ? [] : ancestorsOf(allPlaces(), id);
+  });
+  createEffect(on(() => new Set(all().map((c) => c.id)), (ids) => { if (props.list.status === "ready") pruneConversationFolds(ids); }));
+  createEffect(on([conversationParam, () => ancestorsOfOpen().join("\n")], () => { unfoldConversations(ancestorsOfOpen()); }));
+  let seen = new Set<string>();
+  createEffect(() => {
+    const open = conversationParam();
+    const places = allPlaces();
+    const fresh = [...places.keys()].filter((id) => !seen.has(id));
+    if (seen.size > 0 && open !== null) {
+      for (const id of fresh) {
+        const above = ancestorsOf(places, id);
+        if (above.includes(open)) unfoldConversations(above);
+      }
+    }
+    seen = new Set(places.keys());
+  });
+  /** ArrowRight unfolds a folded parent, ArrowLeft folds an open one, else goes to the parent row. */
+  const onExpand = (c: Conversation, action: "expand" | "collapse"): string | undefined => {
+    const place = places().get(c.id);
+    const isFolded = foldedConversations().has(c.id);
+    const parent = place?.parent;
+    if (action === "expand") {
+      if (!place || place.children === 0 || !isFolded) return undefined;
+      setConversationFold(c.id, false);
+      return c.id;
+    }
+    if (place && place.children > 0 && !isFolded) {
+      setConversationFold(c.id, true);
+      return c.id;
+    }
+    return parent;
+  };
+  /** A move computed over the top-level rows, as the list's own order holds the rest: the index there. */
+  const reorder = (keys: string[], to: ReorderTarget) => {
+    const rows = groups()[to.group]?.rows.map((c) => c.id) ?? [];
+    const rest = rows.filter((id) => !keys.includes(id));
+    const index = to.before === null ? rest.length : Math.max(0, rest.indexOf(to.before));
+    moveConversations(groups(), keys, { ...to, index });
+  };
   let section: HTMLElement | undefined;
   const focusList = () => { section?.querySelector<HTMLElement>('#cv-rows [role="option"][tabindex="0"]')?.focus(); };
   const menu = createRowMenu({ conversations: all, frame: () => props.frame, full: () => props.full === true, selected, setSelected });
@@ -213,12 +275,15 @@ export function ConversationList(props: {
             current={(c) => conversationParam() === c.id}
             onActivate={(c) => { navigate(conversationHref(props.frame, c.id, c.workspace)); }}
             onMenu={(c, at, row) => { menu.show(c.id, at, row); }}
+            arrange={arrange}
+            movable={(c) => (places().get(c.id)?.depth ?? 0) === 0}
+            onExpand={onExpand}
             sortOptions={CONVERSATION_SORTS}
             sort={conversationSort()}
             onSortChange={(next) => { chooseConversationSort(next, props.list.groups); }}
-            onReorder={filtering() ? undefined : (keys, to) => { moveConversations(groups(), keys, to); }}
+            onReorder={filtering() ? undefined : reorder}
           >
-            {(c) => <RowContent conversation={c} />}
+            {(c) => <RowContent conversation={c} place={places().get(c.id)} parent={parents().get(c.preparedBy?.conversation ?? "")} />}
           </SelectList>
           {menu.view}
         </Match>
@@ -245,10 +310,41 @@ export function ConversationList(props: {
 }
 
 /** A row's content, inside the list's row (SelectList): its face, title, time, meta, state and cost. */
-function RowContent(props: { conversation: Conversation }) {
+function RowContent(props: { conversation: Conversation; place?: TreePlace; parent?: Conversation }) {
   const c = () => props.conversation;
+  const depth = () => Math.min(props.place?.depth ?? 0, MAX_INDENT);
+  const children = () => props.place?.children ?? 0;
+  const folded = () => foldedConversations().has(c().id);
+  /** Who started or prepared it, when the parent is listed: the tooltip says it, and screen readers read it. */
+  const origin = () => {
+    const by = c().preparedBy;
+    if (by === undefined || props.parent === undefined) return undefined;
+    const who = agentLabel(by.agent, choices.options?.agents);
+    return `${by.started === true ? "Started" : "Prepared"} by ${who}`;
+  };
+  const nested = () => (props.place?.parent === undefined || props.parent === undefined ? undefined : `nested under ${titleOrUntitled(props.parent.title)}`);
   return (
-    <span class={L.CROW} data-conversation={c().id} data-state={c().state}>
+    <span
+      class={L.CROW}
+      data-conversation={c().id}
+      data-state={c().state}
+      data-depth={depth() > 0 ? depth() : undefined}
+      title={origin()}
+      style={depth() > 0 ? { "margin-inline-start": `${String(depth() * 1.1)}rem` } : undefined}
+    >
+      <Show when={children() > 0}>
+        <IconButton
+          icon={folded() ? "chevron-right" : "chevron-down"}
+          label={folded() ? `Show ${String(props.place?.descendants ?? children())} nested conversations` : "Hide nested conversations"}
+          tabIndex={-1}
+          data-action="toggle-children"
+          aria-expanded={!folded()}
+          onPress={() => { toggleConversationFold(c().id); }}
+        />
+      </Show>
+      <Show when={origin()}>
+        {(text) => <span class="sr-only" data-part="conversation-origin">{text()}{nested() === undefined ? "" : `, ${nested() ?? ""}`}. </span>}
+      </Show>
       <AgentAvatar name={c().agent} workspace={c().workspace} size={24} class="mbs-[2px]" />
       <span class={L.CROW_MAIN}>
         <span class={L.CROW_TOP}>

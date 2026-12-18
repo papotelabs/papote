@@ -69,6 +69,10 @@ fn words_say_what_the_item_lets_happen() {
     );
     assert_eq!(w("agent.call:nested:*"), "Calls any agent nested");
     assert_eq!(
+        w("agent.call:start:rust.writer"),
+        "Starts a conversation running rust.writer"
+    );
+    assert_eq!(
         w("settings.change:maxCostPerTurn"),
         "Changes the setting `maxCostPerTurn`"
     );

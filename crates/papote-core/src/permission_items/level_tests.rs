@@ -10,7 +10,10 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 14);
+    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 17);
+    assert_eq!(size(&s, "tool:papote.wait_conversation"), Size::Small);
+    assert_eq!(size(&s, "tool:papote.stop_conversation"), Size::Medium);
+    assert_eq!(size(&s, "tool:papote.close_conversation"), Size::Medium);
     assert_eq!(size(&s, "tool:papote.list_conversations"), Size::Small);
     assert_eq!(size(&s, "tool.add:papote.list_conversations"), Size::Small);
     assert_eq!(size(&s, "tool:papote.tag"), Size::Small);
@@ -183,14 +186,14 @@ fn a_row_of_the_table_overrides_the_size_a_manifest_declares() {
 
 // ---- levels ----
 
-fn verdict(level: &ApprovalLevel, text: &str) -> Verdict {
+pub(super) fn verdict(level: &ApprovalLevel, text: &str) -> Verdict {
     let mut sizes = RiskSizes::shipped();
     sizes.set(Item::parse("tool:git.push").unwrap(), Size::Large);
     sizes.set(Item::parse("tool:git.commit").unwrap(), Size::Medium);
     level.decide(&Act::parse(text).unwrap(), &[], &sizes)
 }
 
-fn state(level: &ApprovalLevel, text: &str) -> State {
+pub(super) fn state(level: &ApprovalLevel, text: &str) -> State {
     verdict(level, text).state
 }
 
@@ -376,99 +379,6 @@ fn a_rule_on_a_value_below_a_sized_rule_is_reached_by_its_own_size() {
         State::Deny,
     );
     assert_eq!(l.never_used(&[], &sizes).len(), 1);
-}
-
-#[test]
-fn the_four_presets_are_the_pages_table() {
-    let ask = |l: &ApprovalLevel, t: &str| state(l, t);
-    let every = ApprovalLevel::preset(Preset::AskEvery);
-    assert!(every.rules.is_empty());
-    assert_eq!(every.everything_else, State::Ask);
-    assert_eq!(ask(&every, "program:cargo"), State::Ask);
-
-    let shells = ApprovalLevel::preset(Preset::AskForShells);
-    let items: Vec<String> = shells.rules.iter().map(|r| r.item.to_string()).collect();
-    assert_eq!(
-        items,
-        [
-            "program:*",
-            "tool:*",
-            "agent.call:*",
-            "settings.change:*",
-            "plugin.add:*",
-            "tool.add:*",
-            "plugin.grant:*",
-            "network:*"
-        ]
-    );
-    assert_eq!(shells.rules[0].size, SizeCondition::Large);
-    assert!(shells.rules[0].once_a_turn);
-    assert_eq!(shells.rules[1].size, SizeCondition::MediumOrLarge);
-    assert!(shells.rules.iter().skip(1).all(|r| !r.once_a_turn));
-    assert!(shells.rules.iter().all(|r| r.state == State::Ask));
-    assert_eq!(shells.everything_else, State::Allow);
-    let v = verdict(&shells, "program:bash");
-    assert_eq!((v.state, v.once_a_turn), (State::Ask, true));
-    assert_eq!(ask(&shells, "program:cargo"), State::Allow);
-    assert_eq!(ask(&shells, "page:https://github.com"), State::Allow);
-    assert_eq!(ask(&shells, "tool:git.push"), State::Ask);
-    assert_eq!(ask(&shells, "tool:git.status"), State::Allow);
-    assert_eq!(ask(&shells, "plugin.add:docker"), State::Ask);
-
-    let important = ApprovalLevel::preset(Preset::OnlyMostImportant);
-    let items: Vec<String> = important.rules.iter().map(|r| r.item.to_string()).collect();
-    assert_eq!(
-        items,
-        [
-            "tool:*",
-            "agent.call:*",
-            "settings.change:*",
-            "plugin.add:*",
-            "tool.add:*",
-            "plugin.grant:*",
-            "page:*",
-            "network:*"
-        ]
-    );
-    assert_eq!(ask(&important, "program:bash"), State::Allow);
-    assert_eq!(ask(&important, "page:https://github.com"), State::Ask);
-    assert_eq!(ask(&important, "tool:git.commit"), State::Ask);
-    assert_eq!(ask(&important, "agent.call:nested:x"), State::Ask);
-    assert_eq!(
-        ask(&important, "settings.change:maxCostPerTurn"),
-        State::Ask
-    );
-    assert_eq!(
-        ask(&important, "plugin.grant:docker:network:https://ghcr.io"),
-        State::Ask
-    );
-    assert_eq!(ask(&important, "files.write:${home}/x"), State::Allow);
-    assert_eq!(Preset::default(), Preset::OnlyMostImportant);
-
-    let never = ApprovalLevel::preset(Preset::NeverAsk);
-    let items: Vec<String> = never.rules.iter().map(|r| r.item.to_string()).collect();
-    assert_eq!(items, ["network:*"]);
-    assert_eq!(ask(&never, "network:https://crates.io"), State::Ask);
-    assert_eq!(ask(&never, "tool:git.push"), State::Allow);
-    assert_eq!(
-        ask(&never, "plugin.grant:docker:network:https://ghcr.io"),
-        State::Allow
-    );
-    // The locked row: a large grant still asks.
-    assert_eq!(ask(&never, "plugin.grant:docker:program:bash"), State::Ask);
-    assert_eq!(ask(&never, "workspace.delete:x"), State::Ask);
-
-    for p in Preset::ALL {
-        let level = ApprovalLevel::preset(p);
-        assert_eq!(level.id, p.id());
-        assert_eq!(Preset::from_id(p.id()), Some(p));
-        assert!(
-            level.never_used(&[], &RiskSizes::shipped()).is_empty(),
-            "{}",
-            p.name()
-        );
-    }
-    assert_eq!(Preset::from_id("nope"), None);
 }
 
 #[test]

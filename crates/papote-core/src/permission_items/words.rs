@@ -197,12 +197,17 @@ fn agent_call(t: &str) -> Phrase {
             format!("the conversation to {}", agent_of(a)),
         ),
         Some(("nested", a)) => phrase("Calls", "call", format!("{} nested", agent_of(a))),
+        Some(("start", a)) => phrase(
+            "Starts",
+            "start",
+            format!("a conversation running {}", agent_of(a)),
+        ),
         Some((_, a)) => phrase(
             "Calls",
             "call",
-            format!("{}, nested or by handoff", agent_of(a)),
+            format!("{}, nested, by handoff or started", agent_of(a)),
         ),
-        None => phrase("Calls", "call", "any agent, nested or by handoff"),
+        None => phrase("Calls", "call", "any agent, nested, by handoff or started"),
     }
 }
 

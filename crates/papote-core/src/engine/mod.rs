@@ -16,6 +16,7 @@ mod beside;
 mod call_agent;
 mod call_answer;
 mod call_card;
+mod call_nested;
 mod call_new;
 mod call_start;
 mod choose;
@@ -92,6 +93,8 @@ mod settings_reconfirm;
 mod shutdown;
 mod side_call;
 mod signal;
+mod start;
+mod start_tools;
 mod stop;
 mod streaming;
 mod tag_tools;
@@ -290,6 +293,8 @@ pub struct Engine {
     /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
     /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
     turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
+    /// Which conversations started another ([`start`]). In memory.
+    started: start::StartedCache,
 }
 
 impl Engine {
@@ -348,6 +353,7 @@ impl Engine {
             secret_names: None,
             shown_plans: Default::default(),
             turn_starter: None,
+            started: Default::default(),
         }
     }
 
