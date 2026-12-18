@@ -1,6 +1,8 @@
-//! The person's approvals (wiki: Runner plugin, Approval): for each script, the SHA-256 of what
-//! it runs as the person last wrote it in the tab or allowed it, kept in the plugin's data folder
-//! (`${data}/approved.json`, never in the workspace, so no clone or pull brings one).
+//! The approvals (wiki: Runner plugin, Approval): for each script, the SHA-256 of what it runs as
+//! the person last wrote it in the tab or allowed it (in the tab or on the conversation's card),
+//! or as an agent's `allow_script` allowed it once the workspace's approval level let the call
+//! through ([`By::Agent`]), kept in the plugin's data folder (`${data}/approved.json`, never in
+//! the workspace, so no clone or pull brings one).
 //!
 //! **The digest is the gate.** The core cannot tell an allowed command from another, so the
 //! plugin starts a script only when the digest of what it is about to send equals the one
@@ -32,19 +34,24 @@ const DOMAIN: &str = "papote.runner.script/1";
 const SAVED: &str = "savedByAgent";
 
 /// How a script's approval was recorded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum By {
     /// The person saved it through the tab's form.
     Written,
-    /// The person clicked **Allow**.
+    /// The person clicked **Allow** (in the tab, or on the conversation's `allow` card).
     Allowed,
+    /// An agent's `allow_script`, which the workspace's approval level let through (a large
+    /// tool: the person confirmed it, or a rule lets agents do it alone). The conversation that
+    /// called it, when the call named it: for display only.
+    Agent { conversation: Option<String>, title: Option<String> },
 }
 
 impl By {
-    fn as_str(self) -> &'static str {
+    fn as_str(&self) -> &'static str {
         match self {
             By::Written => "written",
             By::Allowed => "allowed",
+            By::Agent { .. } => "agent",
         }
     }
 }
@@ -133,6 +140,20 @@ impl Records {
                 o.remove("digest");
             }
             shown
+        })
+    }
+
+    /// Who allowed `script` as it is now (its digest `digest`), when an agent's `allow_script`
+    /// did: `{ by: "agent", conversation, title, at }`. `None` when it is not allowed as it is,
+    /// or the person wrote or allowed it.
+    pub fn allowed_by(&self, script: &Script, digest: &str) -> Option<Value> {
+        if self.state(script, digest) != State::Allowed {
+            return None;
+        }
+        let record = self.records.get(&script.key())?;
+        (record.get("by").and_then(Value::as_str) == Some("agent")).then(|| {
+            let agent = record.get("agent").cloned().unwrap_or(Value::Null);
+            json!({ "by": "agent", "conversation": agent["conversation"], "title": agent["title"], "at": record.get("at") })
         })
     }
 }
@@ -231,11 +252,15 @@ impl Approvals {
         self.write(records)
     }
 
-    /// Records `script` as approved by the person, at `at` (ms since the epoch). A note of an
-    /// agent's save goes with the record it replaces.
+    /// Records `script` as approved, by the person or an agent ([`By::Agent`], its conversation
+    /// kept under `agent`), at `at` (ms since the epoch). A note of an agent's save goes with the
+    /// record it replaces.
     pub fn record(&self, script: &Script, by: By, at: u64) -> Result<(), String> {
         let mut records = self.read();
-        let record = json!({ "digest": digest(script), "script": script.to_value(), "by": by.as_str(), "at": at, "folder": self.folder });
+        let mut record = json!({ "digest": digest(script), "script": script.to_value(), "by": by.as_str(), "at": at, "folder": self.folder });
+        if let By::Agent { conversation, title } = &by {
+            record["agent"] = json!({ "conversation": conversation, "title": title });
+        }
         records.insert(script.key(), record);
         self.write(records)
     }

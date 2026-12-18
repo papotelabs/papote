@@ -6,6 +6,14 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-18
+
+### Added
+
+- **Allow from the conversation.** An agent's `ask_allow` shows a card in the conversation with what a script that needs your OK runs (the program and each argument, the folder, the environment, the worktree mark, who saved it, the line you allowed before beside the new one), **Allow** and a link to the script in the Runner tab. Allow sends the line the card shows: one changed since is refused, never allowed unseen. Drawn again later, the card says whether the script is allowed, changed or gone.
+- `start` and `restart` of a script that needs your OK answer `started: false` with the same card, rather than an error.
+- `allow_script` lets an agent allow a script itself. It is a large tool, so the workspace's approval level judges each call (you confirm it at the shipped levels); given the `digest` `list_scripts` now gives, a script changed since is refused. The Runner tab shows such a script as "allowed by an agent", with its conversation.
+
 ## [0.1.12] - 2026-12-18
 
 ### Added
