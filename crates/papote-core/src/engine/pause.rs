@@ -2,6 +2,7 @@
 //! cards › `budget-paused`) until the person continues once or stops it.
 
 use super::drive::Run;
+use super::start_pool::pool_cap;
 use super::{Engine, EngineError};
 use crate::card::{BudgetPausedData, BudgetScope, CardBody, TurnCap};
 use crate::conversation::micros_to_usd;
@@ -14,13 +15,28 @@ impl Engine {
         // when it shares none. A turn drawing on a pool is shown the pool's ceiling. A cap reached
         // is never 0 (no cap) on the turn; when the setting was set to 0 since the turn began,
         // the card shows the turn's own allowance rather than "of 0".
-        let pool = self.pool_spend_of(&run.turn).await?;
-        let pooled = run.turn.pool.is_some();
+        // A nested run held by its top turn's pool shows the pool's spend and ceiling.
+        let shown = if run.turn.is_nested() {
+            self.nested_pool(&run.turn)
+                .await?
+                .filter(|(draw, spent)| pool_cap(spent, draw) == Some(cap))
+        } else {
+            None
+        };
+        let pooled = run.turn.pool.is_some() || shown.is_some();
+        let (pool, step_ceiling, cost_ceiling) = match &shown {
+            Some((draw, spent)) => (*spent, draw.step_ceiling, draw.cost_ceiling),
+            None => (
+                self.pool_spend_of(&run.turn).await?,
+                run.turn.step_allowance,
+                run.turn.cost_allowance_micros,
+            ),
+        };
         let (spent, limit, currency) = match cap {
             TurnCap::Steps => (
                 f64::from(pool.steps),
                 f64::from(if pooled {
-                    run.turn.step_allowance
+                    step_ceiling
                 } else {
                     match settings.max_steps_per_turn {
                         0 => run.turn.step_allowance,
@@ -32,7 +48,7 @@ impl Engine {
             TurnCap::Cost => (
                 micros_to_usd(pool.cost_micros),
                 if pooled || settings.max_cost_per_turn == 0.0 {
-                    micros_to_usd(run.turn.cost_allowance_micros)
+                    micros_to_usd(cost_ceiling)
                 } else {
                     settings.max_cost_per_turn
                 },

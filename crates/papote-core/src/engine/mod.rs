@@ -101,6 +101,7 @@ mod shutdown;
 mod side_call;
 mod signal;
 mod start;
+mod start_pool;
 mod start_tools;
 mod stop;
 mod streaming;

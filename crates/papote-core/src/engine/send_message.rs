@@ -49,11 +49,15 @@ impl Engine {
             Ok(checked) => checked,
             Err(e) => return ToolStep::error(e),
         };
-        // A conversation this one started: no card, the message is delivered at once and the
-        // turn it starts draws on the sender's budget pool.
+        // A conversation this one started, still on the approval level the sender runs under
+        // (the person may have changed either since the start): no card, the message is
+        // delivered at once and the turn it starts draws on the sender's budget pool. Any other
+        // level could let the message do what the sender's own level would ask about.
         match self.started_by(&run.conv.id, &target).await {
-            Ok(true) => return self.deliver_message(run, &out, &target, true).await,
-            Ok(false) => {}
+            Ok(true) if target.approval_mode == run.choice.approval_mode => {
+                return self.deliver_message(run, &out, &target, true).await;
+            }
+            Ok(_) => {}
             Err(e) => return ToolStep::error(e.to_string()),
         }
         let data = confirmation(&target, &out.message);
