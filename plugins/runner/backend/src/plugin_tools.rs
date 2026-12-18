@@ -4,9 +4,12 @@
 //! start when the person turned agents' starts off. The plugin keeps its own gate: a script
 //! whose digest the person did not approve never reaches the core.
 //!
-//! **No tool approves.** `save_script` writes the file and notes the save as an agent's
+//! **Saving never approves.** `save_script` writes the file and notes the save as an agent's
 //! ([`crate::approval::Approvals::saved_by_agent`]), which allows nothing and takes back what the
-//! person had allowed under that name. A tool's failure is its result with `isError`.
+//! person had allowed under that name. `ask_allow` only shows the person the `allow` card;
+//! `allow_script`, judged by the workspace's approval level at each call, is the one tool that
+//! records an approval, as an agent's (`plugin_allow.rs`). A tool's failure is its result with
+//! `isError`.
 
 use super::{Runner, SCRIPTS_CHANGED, is_live, is_of, now_ms, script_from};
 use crate::approval::State;
@@ -41,6 +44,8 @@ impl Runner {
             "start" | "restart" => self.start_tool(&args, call.name == "restart", call.meta, out),
             "stop" => self.stop_tool(&args),
             "delete_script" => self.delete_script(&args, out),
+            "ask_allow" => self.ask_allow(&args),
+            "allow_script" => self.allow_script(&args, call.meta, out),
             "list_runs" => self.list_runs(&args),
             _ => self.read_run(&args, out),
         };
@@ -96,7 +101,7 @@ impl Runner {
         let (runs, _) = self.all_runs();
         let running = runs.iter().any(|r| is_live(r) && is_of(r, &script.key()));
         let mut said = format!(
-            "{} {}: `{line}` in {}. It needs the person's OK before it can run: tell them to open {} in the Runner tab and choose Allow. No tool can allow it.",
+            "{} {}: `{line}` in {}. It needs the person's OK before it can run: call ask_allow to show them a card with Allow, or tell them to open {} in the Runner tab and choose Allow.",
             if replaced { "Replaced" } else { "Saved" },
             script.name,
             script.cwd.as_deref().unwrap_or("the workspace folder"),
@@ -137,12 +142,12 @@ impl Runner {
         let timeout = args.opt_int("timeoutS", 1..=WAIT_MAX_S)?;
         let until = args.opt_string("until")?.map(Pattern::parse).transpose()?;
         let wait = args.opt_bool("wait")?.unwrap_or(false) || timeout.is_some() || until.is_some();
-        let script = self.valid(&self.readable().map_err(|e| e.message)?, name).map_err(|e| e.message)?;
+        let scripts = self.readable().map_err(|e| e.message)?;
+        let script = self.valid(&scripts, name).map_err(|e| e.message)?;
         if let State::NeedsOk { .. } = self.approvals.state(&script) {
-            return Err(format!(
-                "{} needs the person's OK before it can run: it was written outside the Runner tab's form (by an agent, a git pull or a hand edit) and the person has not allowed this line. No tool can allow it: ask the person to open {} in the Runner tab and choose Allow, then start it again.",
-                script.name, script.name
-            ));
+            let entry =
+                scripts.index_of(name).map(|i| scripts.entries[i].clone()).unwrap_or_else(|| Entry { raw: script.to_value(), script: Ok(script.clone()) });
+            return Ok(self.needs_ok(&entry, &script));
         }
         let run = self.start(name, restart, Some(meta)).map_err(|e| e.message)?;
         self.pump.track(self.core.as_mut(), &run, out);
@@ -244,11 +249,15 @@ fn for_agent(s: &Value) -> Value {
     v["command"] = s["line"].clone();
     v["cwd"] = s["cwd"].clone();
     v["env"] = s["env"].clone();
+    v["digest"] = s["digest"].clone();
+    let agent = |by: &Value| by["title"].as_str().map_or(json!(true), |t| json!(t));
     if s["approval"] == "needs-ok" {
-        v["needs"] = json!("the person's Allow in the Runner tab");
+        v["needs"] = json!("the person's Allow: ask_allow shows them a card with it");
         if !s["savedBy"].is_null() {
-            v["savedByAgent"] = s["savedBy"]["title"].as_str().map_or(json!(true), |t| json!(t));
+            v["savedByAgent"] = agent(&s["savedBy"]);
         }
+    } else if s["allowedBy"].is_object() {
+        v["allowedByAgent"] = agent(&s["allowedBy"]);
     }
     v
 }

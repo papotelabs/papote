@@ -236,6 +236,22 @@ describe("Needs your OK", () => {
     expect(action("Start").item.disabled).toBe(true);
   });
 
+  it("says an agent allowed a script with allow_script, in which conversation, and when known", async () => {
+    const b = new FakeBackend([dev, test], []);
+    b.agentAllows(dev, "Fix the login");
+    b.agentAllows(test, null);
+    await start(b, { script: "dev" });
+    expect(shell.text()).toMatch(/allowed by an agent: Fix the login, /);
+    expect(action("Start").item.disabled).toBe(false);
+    b.approve(dev);
+    shell.viewEvent("scripts.changed", {});
+    await shell.settle();
+    expect(shell.text()).not.toContain("allowed by an agent");
+    shell.address({ script: "test" });
+    await shell.settle();
+    expect(shell.text()).toMatch(/allowed by an agent, /);
+  });
+
   it("says an agent saved it when the conversation is not known", async () => {
     const b = new FakeBackend([{ name: "lint", command: "pnpm lint" }], []);
     b.savedBy.set("lint", { by: "agent", conversation: null, title: null, at: Date.now() });

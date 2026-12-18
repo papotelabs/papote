@@ -2,7 +2,9 @@
 //! (`notify`), a turn suspended on a card that waits for them (`needs-you`), a turn that
 //! completed on their turn (`turn-finished`); and when a `needs-you`'s card settles (answered,
 //! declined, expired by a stop), its entry takes the outcome. Each is told after the change it
-//! tells of is saved and published. A stop by the person raises nothing: they are there; nor does the
+//! tells of is saved and published; a card that leaves its turn running (`permission-refused`)
+//! is told as it is saved, the save being what puts the conversation at needs-you
+//! ([`super::needs_you`]). A stop by the person raises nothing: they are there; nor does the
 //! `interrupted` card that startup recovery makes ([`Engine::recover`]).
 //!
 //! A notification that cannot be saved is dropped: the bell is a courtesy, and the turn it

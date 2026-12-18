@@ -35,6 +35,9 @@ const REQUEST_WAIT: Duration = Duration::from_secs(10);
 /// The longest request head read: an authorization code and a state fit many times over.
 const MAX_HEAD: usize = 16 * 1024;
 
+/// Bytes read from a connection at a time while reading its head.
+const HEAD_CHUNK: usize = 2048;
+
 /// What the browser is told when Papote stopped waiting for the sign-in's end.
 const STOPPED: &str = "Papote stopped the sign-in";
 
@@ -180,7 +183,9 @@ async fn read_one(mut stream: TcpStream, host: String) -> Option<(TcpStream, Str
 /// The request's head, up to its empty line; `None` when it is cut off or too long.
 async fn read_head(stream: &mut TcpStream) -> Option<String> {
     let mut head = Vec::new();
-    let mut chunk = [0u8; 2048];
+    // On the heap: held across the await, an array would sit inline in every future above it,
+    // which an unoptimised build copies in each poll frame up the chain.
+    let mut chunk = vec![0u8; HEAD_CHUNK];
     while !head.windows(4).any(|w| w == b"\r\n\r\n") {
         let n = stream.read(&mut chunk).await.ok()?;
         if n == 0 || head.len() + n > MAX_HEAD {
@@ -256,6 +261,19 @@ mod tests {
     use super::*;
 
     const HOST: &str = "127.0.0.1:5000";
+
+    /// A connection's future holds no read buffer: held across the await, an array sits inline
+    /// in the future, which an unoptimised build copies in each poll frame.
+    #[tokio::test]
+    async fn a_connections_future_stays_small() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .await
+            .expect("bound");
+        let address = listener.local_addr().expect("its address");
+        let stream = TcpStream::connect(address).await.expect("connected");
+        let size = std::mem::size_of_val(&read_one(stream, HOST.to_owned()));
+        assert!(size < HEAD_CHUNK, "a connection's future is {size} bytes");
+    }
 
     #[test]
     fn only_a_get_of_the_callback_to_the_right_host_is_taken() {

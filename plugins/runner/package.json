@@ -1,13 +1,13 @@
 {
   "name": "papote-plugin-runner",
   "private": true,
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "Papote's Runner plugin: the workspace's scripts in .papote/runner/runner.json, the person's approval of each, and their runs in the core (wiki: Runner plugin); its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
     "build": "pnpm run build:views && pnpm run build:backend",
-    "build:views": "esbuild views/tab.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning && esbuild views/panel/runs.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/panels/runs.js --log-level=warning",
+    "build:views": "esbuild views/tab.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning && esbuild views/panel/runs.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/panels/runs.js --log-level=warning && esbuild views/allowCard.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/views/allowCard.js --log-level=warning",
     "build:backend": "node scripts/build-backend.mjs",
     "typecheck": "tsc --noEmit",
     "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary",
