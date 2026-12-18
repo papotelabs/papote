@@ -32,15 +32,16 @@
 import { Region, command, el, send, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { AutoSave } from "./autoSave.ts";
 import { isFileInfo, isFolderInfo, type PreviewInfo } from "../shared/types.ts";
-import type { Lines } from "./address.ts";
 import { DiskSync } from "./diskSync.ts";
 import { editorEvents, type EditorHost } from "./editorEvents.ts";
 import { EditorExtensions } from "./editorExtensions.ts";
 import { ImagePreview, previewOf } from "./imagePreview.ts";
-import { DEFAULT_MODE, isMarkdown, linkTarget, modeFor, SVG_DEFAULT_MODE, type ModeHints } from "./markdown.ts";
+import { DEFAULT_MODE, isMarkdown, modeFor, SVG_DEFAULT_MODE } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { EDGE } from "./inset.ts";
 import { PaneHead } from "./paneHead.ts";
+import type { Hints, PaneHooks } from "./paneHooks.ts";
+import { renderedNode } from "./paneRendered.ts";
 import { PaneMarks } from "./paneMarks.ts";
 import { SaveRun } from "./paneSave.ts";
 import { messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
@@ -48,38 +49,9 @@ import { call, docId, editorSource } from "./root.ts";
 import { savedText } from "./savedText.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
-import { renderedScroll, Restorer, textKey, type ViewMemory } from "./viewState.ts";
+import { Restorer } from "./viewState.ts";
 
-/** What the pane needs from the tab. */
-export interface PaneHooks {
-  /** A file's marks changed: its unsaved edits, or its being read-only. */
-  marksChanged(): void;
-  /** The address named a folder: the tree reveals it. */
-  folder(path: string): void;
-  /** A link followed in a rendered document, to a workspace path (`anchor`: its decoded fragment). */
-  link(path: string, anchor?: string): void;
-  /** Go to definition in the editor: open `path` at `line`. */
-  navigate(path: string, line?: number): void;
-  /** Find references in the editor answered (even with none): the References side shows `found`. */
-  references(found: unknown): void;
-  /** A rename or code action has edits to other files (the editor's `edits` event): editsApply.ts. */
-  edits(found: unknown): void;
-  /** The file's symbols changed (the editor's `symbols` event): the Outline side shows them. */
-  symbols(found: unknown): void;
-  /** The cursor of the file shown is at `line` (1-based) and `col` (0-based): the Outline follows it, Back and Forward keep it. */
-  cursor(path: string, line: number, col: number): void;
-  /** Alt Left or Alt Right in the editor, or the mouse's back or forward button over it. */
-  history(direction: "back" | "forward"): void;
-  strings(): Strings;
-  /** Where each open file's editor was, to bring a clean one back there (viewState.ts). */
-  views: ViewMemory;
-}
-
-/** What the address asks of the file shown. */
-export interface Hints extends ModeHints {
-  line?: Lines;
-  find?: string;
-}
+export type { Hints, PaneHooks } from "./paneHooks.ts";
 
 export class FilePane {
   /**
@@ -470,15 +442,7 @@ export class FilePane {
 
   /** The rendered document, sent back to where it was last shown Rendered (viewState.ts). */
   private renderedNode(path: string, text: string): ElementNode<"ui-markdown"> {
-    const key = textKey(text);
-    const back = renderedScroll(this.hooks.views.get(path), key);
-    return el("ui-markdown", { text, path, ...(back ? { scrollTo: { ...back, seq: ++this.scrollSeq } } : {}) }, [], {
-      link: (payload) => {
-        const target = linkTarget(payload);
-        if (target.kind === "path") this.hooks.link(target.path, target.anchor);
-      },
-      scroll: (place) => this.hooks.views.renderedScrolled(path, key, place),
-    });
+    return renderedNode(path, text, this.hooks.views, () => ++this.scrollSeq, (p, anchor) => this.hooks.link(p, anchor));
   }
 
   private editorNode(path: string): ElementNode<"ui-code-editor"> {

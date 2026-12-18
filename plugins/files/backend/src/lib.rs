@@ -39,6 +39,7 @@ pub mod links;
 pub mod owners;
 pub mod pattern;
 pub mod plugin;
+mod plugin_util;
 pub mod proposals;
 pub mod quick;
 pub mod read;
