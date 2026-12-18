@@ -56,6 +56,10 @@ pub(super) struct Permits {
     /// The programs the command tool found on `PATH` for each conversation, in the order first
     /// run: their folders make the clean environment's `PATH` of its later commands.
     core_found: HashMap<ConversationId, Vec<(String, PathBuf)>>,
+    /// The conversations whose last save found a card of a turn in progress waiting for the
+    /// person: their header is shown needing the person, whatever copy of it a publisher held
+    /// ([`super::needs_you`]).
+    pub(super) needs_you: HashSet<ConversationId>,
 }
 
 /// Most programs kept per conversation in [`Permits::core_programs`]; the oldest go first.

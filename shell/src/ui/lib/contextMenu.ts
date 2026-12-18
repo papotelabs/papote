@@ -15,10 +15,14 @@
 //    and answers items wins; `null` or `[]` passes the event to the next one out. Between an
 //    element's own menu and the next one out sit the defaults (menuResolve.ts): editable text
 //    (Undo, Redo | Cut, Copy, Paste | Select all) and links (Open link, Copy link). Selected text
-//    under the pointer puts Copy (and Select all in a `data-select-scope`) before whatever menu
-//    wins; `facts.selection` is that text.
+//    anywhere in the window (the click need not be on it) puts Copy (and Select all in a
+//    `data-select-scope`) before whatever menu wins; `facts.selection` is that text. A selection
+//    in a field or contenteditable (their own edit menu copies it) or under `data-no-selection-copy`
+//    (secrets, the log widget) gives none: its anchor and focus decide, not the click.
 // 2. Own: a component that draws its own Menu (a SelectList's `onMenu`, `menuTriggers` below)
-//    calls `preventDefault` on the event; the shell's listener then leaves it alone.
+//    calls `preventDefault` on the event; the shell's listener then leaves it alone. The library's
+//    Menu opened at a point (`at`) starts with the same Copy and a line (Menu.tsx), so an own menu
+//    gets it with no work; one opened from an anchor (a button's dropdown) does not.
 //
 // Anything else gets no menu: the WebView's own never shows (in a dev build, Shift+right-click
 // still gives it, for Inspect).

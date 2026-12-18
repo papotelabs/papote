@@ -63,13 +63,15 @@ export interface ValidScript {
   allowed: Approved | null;
   /** For a script that needs the person's OK: an agent's `save_script` wrote this very line. */
   savedBy: SavedBy | null;
+  /** For an allowed script: an agent's `allow_script` allowed it as it is, not the person. */
+  allowedBy: SavedBy | null;
   /** Its live or last run in the workspace folder. */
   run: Run | null;
   /** Its live runs in agents' own folders, oldest first. */
   worktreeRuns: Run[];
 }
 
-/** Who saved a script that needs the person's OK: an agent, in a conversation when known. */
+/** Who saved a script that needs the person's OK, or allowed one: an agent, in a conversation when known. */
 export interface SavedBy {
   title: string | null;
   at: number | null;
@@ -215,7 +217,8 @@ function asApproved(v: unknown): Approved | null {
   return { line: commandText(o.command), words: wordsOf(o) ?? partsOf(o.command), cwd: str(o.cwd), env: envOf(o.env), worktree: o.worktree === true };
 }
 
-function asEntry(v: unknown): Entry | null {
+/** A script as the backend lists it (the tab's list, the `allow` card's data), or null when it is not one. */
+export function asEntry(v: unknown): Entry | null {
   const o = obj(v);
   if (!o) return null;
   const run = asRun(o.run);
@@ -240,6 +243,7 @@ function asEntry(v: unknown): Entry | null {
     needsOk: o.approval === "needs-ok",
     allowed: o.approval === "needs-ok" ? asApproved(o.allowed) : null,
     savedBy: o.approval === "needs-ok" ? asSavedBy(o.savedBy) : null,
+    allowedBy: o.approval === "allowed" ? asSavedBy(o.allowedBy) : null,
     run,
     worktreeRuns,
   };

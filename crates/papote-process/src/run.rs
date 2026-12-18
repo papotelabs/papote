@@ -12,6 +12,9 @@ use tokio::task::JoinHandle;
 /// run stops reading and returns what it has, marked [`Finished::cut`].
 pub const OUTPUT_GRACE: Duration = Duration::from_secs(1);
 
+/// Bytes read from a pipe at a time.
+const READ_CHUNK: usize = 8192;
+
 /// Bounds for [`run`]. Both are required: an unbounded run leaks its children.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
@@ -173,7 +176,10 @@ async fn read_capped<R: AsyncRead + Unpin>(
     let Some(mut pipe) = pipe else {
         return Ok(());
     };
-    let mut buf = [0u8; 8192];
+    // On the heap: held across the await, an array would sit inline in every future that runs
+    // a program, and an unoptimised build copies those futures in each poll frame up the chain;
+    // the start's detection, polled on the main thread, then overflowed its stack.
+    let mut buf = vec![0u8; READ_CHUNK];
     loop {
         let n = pipe.read(&mut buf).await?;
         if n == 0 {
@@ -201,5 +207,19 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         let gone = theirs.write_all(b"x").await;
         assert!(gone.is_err(), "the writer and its input are gone");
+    }
+
+    /// A run's future holds no read buffer: every future that runs a program inlines it, and
+    /// the start's detection (`claude`, `codex`) overflowed the main thread's stack in a debug
+    /// build when two 8 KiB arrays did.
+    #[test]
+    fn a_runs_future_stays_small() {
+        let spec = Spec::new("program");
+        let limits = Limits {
+            timeout: Duration::from_secs(1),
+            max_output: 1,
+        };
+        let size = std::mem::size_of_val(&run(&spec, limits));
+        assert!(size < READ_CHUNK, "run's future is {size} bytes");
     }
 }

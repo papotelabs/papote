@@ -1,7 +1,7 @@
 // A stand-in for the Runner's backend (backend/src/plugin.rs) for the tab's tests: the scripts,
 // the person's approvals and the runs in memory, answering `scripts`, `runs`, `save`, `delete`, `allow`,
-// `start`, `restart`, `stop`, `log`, `history`, `deleteLog` and `tail` as the handlers do, with their refusals as thrown
-// errors.
+// `script`, `start`, `restart`, `stop`, `log`, `history`, `deleteLog` and `tail` as the handlers do, with their
+// refusals as thrown errors.
 
 import type { Handler } from "./fakeShell.ts";
 
@@ -75,6 +75,8 @@ export class FakeBackend {
   runs: FakeRun[] = [];
   /** An agent's `save_script` of a script, by name folded, as `listed` gives it. */
   savedBy = new Map<string, { by: "agent"; conversation: string | null; title: string | null; at: number }>();
+  /** An agent's `allow_script` of a script, by name folded, as `listed` gives it while the line is the one it allowed. */
+  allowedBy = new Map<string, { by: "agent"; conversation: string | null; title: string | null; at: number }>();
   version = 1;
   missing = false;
   private nextRun = 1;
@@ -87,6 +89,13 @@ export class FakeBackend {
   approve(s: FakeScript): void {
     this.approved.set(s.name.toLowerCase(), digestOf(s));
     this.approvedScript.set(s.name.toLowerCase(), { ...s });
+    this.allowedBy.delete(s.name.toLowerCase());
+  }
+
+  /** An agent's `allow_script` of `s`, from the conversation titled `title`. */
+  agentAllows(s: FakeScript, title: string | null): void {
+    this.approve(s);
+    this.allowedBy.set(s.name.toLowerCase(), { by: "agent", conversation: "c_1", title, at: Date.now() });
   }
 
   private find(name: string): FakeScript | undefined {
@@ -110,7 +119,16 @@ export class FakeBackend {
       cwd: s.cwd ?? null, env: s.env ?? {}, worktree: s.worktree === true, digest: digestOf(s), run, worktreeRuns,
       approval: ok ? "allowed" : "needs-ok",
       ...(ok ? {} : { allowed: this.approvedScriptListed(key), savedBy: this.savedBy.get(key) ?? null }),
+      ...(ok && this.allowedBy.has(key) ? { allowedBy: this.allowedBy.get(key) } : {}),
     };
+  }
+
+  /** As the `script` handler: one script as listed, without its runs, or null. */
+  scriptNow(name: string): { script: Record<string, unknown> | null } {
+    const s = this.find(name);
+    if (!s) return { script: null };
+    const { run: _run, worktreeRuns: _runs, ...shown } = this.listed(s);
+    return { script: shown };
   }
 
   private approvedScriptListed(key: string): Record<string, unknown> | null {
@@ -183,6 +201,7 @@ export class FakeBackend {
         this.approve(s);
         return { script: this.listed(s) };
       },
+      script: (args) => this.scriptNow(String(args.name)),
       start: (args) => this.startRun(String(args.name)),
       restart: (args) => {
         const live = this.liveRun(String(args.name));
