@@ -30,7 +30,8 @@ fn the_call_takes_one_level_id() {
     let schema = set_conversation_level_schema();
     assert_eq!(schema["required"], json!(["level"]));
     assert_eq!(schema["additionalProperties"], false);
-    assert!(SET_CONVERSATION_LEVEL_DESCRIPTION.contains("next turn"));
+    assert!(SET_CONVERSATION_LEVEL_DESCRIPTION.contains("It applies at once"));
+    assert!(!SET_CONVERSATION_LEVEL_DESCRIPTION.contains("next turn"));
     assert!(SET_CONVERSATION_LEVEL_DESCRIPTION.contains("papote__"));
     assert!(crate::permission_items::Act::parse(LEVEL_ACT).is_ok());
 }
@@ -68,7 +69,7 @@ fn an_unknown_level_is_refused_with_the_valid_ones() {
 }
 
 #[test]
-fn the_card_says_before_after_what_stops_and_still_asks_and_that_the_turn_keeps_its_level() {
+fn the_card_says_before_after_what_stops_and_still_asks_and_that_it_applies_at_once() {
     let data = confirmation(&moved(Preset::OnlyMostImportant, Preset::NeverAsk));
     assert_eq!(data.source, ConfirmSource::Gate);
     assert_eq!(data.why, ConfirmWhy::GrantsReach, "it lets more through");
@@ -85,12 +86,13 @@ fn the_card_says_before_after_what_stops_and_still_asks_and_that_the_turn_keeps_
         "{d}"
     );
     assert!(d.contains("**Stops asking: runs without a card**"), "{d}");
-    assert!(d.contains("- calling another agent\n"), "{d}");
-    assert!(d.contains("**Still asks, at every level**"), "{d}");
     assert!(d.contains("- deleting a workspace\n"), "{d}");
+    assert!(d.contains("**Still asks, at every level**"), "{d}");
+    assert!(d.contains("- linking an MCP server\n"), "{d}");
     assert!(
         d.ends_with(
-            "This turn keeps Only most important; the conversation's next turn runs on Never ask."
+            "It applies at once: this turn's next tool call, program, host or grant is judged \
+             by Never ask, not Only most important."
         ),
         "{d}"
     );
@@ -111,21 +113,22 @@ fn the_answer_has_before_after_when_and_what_still_asks() {
         answer["after"],
         json!({ "id": "never", "name": "Never ask" })
     );
-    assert_eq!(answer["effectiveFrom"], "next turn");
+    assert_eq!(answer["effectiveFrom"], "next act");
     assert_eq!(answer["asked"], true);
     assert!(
         answer["runningTurn"]
             .as_str()
             .unwrap()
-            .starts_with("This turn keeps Only most important")
+            .starts_with("It applies at once")
     );
     let still = answer["stillAsks"].as_array().unwrap();
-    assert!(still.contains(&json!("giving a plugin a large permission")));
+    assert!(still.contains(&json!("linking an MCP server")));
+    assert!(!still.contains(&json!("giving a plugin a large permission")));
     assert!(
         answer["stopsAsking"]
             .as_array()
             .unwrap()
-            .contains(&json!("large tools"))
+            .contains(&json!("giving a plugin a large permission"))
     );
     assert_eq!(
         unchanged_text(&moved(Preset::NeverAsk, Preset::NeverAsk)),

@@ -33,7 +33,7 @@ const GLOBAL: &str = "papote__set_global_settings";
 const SECURITY: &str = "papote__set_security_settings";
 const AGENT: &str = "papote__set_agent_defaults";
 
-/// A world on the person's own level `custom` (*Never ask* with `rules` first), whose store
+/// A world on the person's own level `custom` (*Only most important* with `rules` first), whose store
 /// the test changes while a card waits.
 fn custom_world(rules: &[(&str, State)]) -> (World, Arc<MemoryLevels>) {
     let mut w = world();
@@ -311,7 +311,7 @@ fn a_line_the_card_counted_without_showing_that_changed_meanwhile_asks_again() {
         .collect();
     let borrowed: Vec<(&str, State)> = rows.iter().map(|(i, s)| (i.as_str(), *s)).collect();
     let (w, levels) = custom_world(&borrowed);
-    // Never ask's own `network:*` row kept, so only the 32 rows change.
+    // Only most important's own `network:*` row kept, so only the 32 rows change.
     let all: Vec<_> = (0..32)
         .map(|n| json!({ "item": name(n), "state": "allow" }))
         .chain([json!({ "item": "network:*", "state": "ask" })])
@@ -368,7 +368,8 @@ fn a_model_named_alone_that_resolves_to_another_provider_is_shown_on_a_new_card(
             sink: w.sink.clone(),
         },
         config(),
-    );
+    )
+    .with_levels(super::asking_default());
     let input = json!({ "agent": "assistant", "model": "fake-small" });
     w.provider.push_tool_call("toolu_1", AGENT, input);
     w.provider.push_text("Set.");

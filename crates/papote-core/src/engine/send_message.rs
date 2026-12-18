@@ -1,6 +1,7 @@
 //! `papote.send_message` ([`crate::send_message`]): the target is checked (another conversation
 //! of the caller's workspace, not closed), the call is held on the gate's `confirmation` card
-//! whatever the approval level, and once the person confirms every check is made again and
+//! at every approval level but one that never asks (where it is sent at once), and once the
+//! person confirms every check is made again and
 //! the message is delivered as one the person sends is ([`Engine::send_with`]): it starts a
 //! turn in an idle conversation, handed to the [`TurnStarter`] to drive, and waits in the queue
 //! of one whose turn is in progress ([`super::queue`]).
@@ -11,6 +12,7 @@
 use super::drive::Run;
 use super::queue::Sent;
 use super::tools::{ToolStep, unknown};
+use super::unasked::{not_asked, tool_act};
 use super::{Engine, EngineError};
 use crate::card::CardBody;
 use crate::confirm;
@@ -33,8 +35,8 @@ impl Engine {
     }
 
     /// `papote.send_message` in the workspace `ws`: refused before any card for bad params and
-    /// a target the call may not reach; otherwise always the gate's card, which shows the
-    /// target's title and the message.
+    /// a target the call may not reach; otherwise the gate's card, which shows the target's
+    /// title and the message, or on a level that never asks the message sent at once.
     pub(super) async fn send_message_tool(
         &self,
         run: &Run,
@@ -49,6 +51,11 @@ impl Engine {
             Ok(checked) => checked,
             Err(e) => return ToolStep::error(e),
         };
+        match self.unasked(run, &[tool_act(SEND_MESSAGE)]) {
+            Some(Ok(())) => return not_asked(self.apply_send_message_call(run, input).await),
+            Some(Err(refused)) => return ToolStep::error(refused),
+            None => {}
+        }
         let data = confirmation(&target, &out.message);
         let text = confirm::fallback(&data);
         let card = self.new_card(

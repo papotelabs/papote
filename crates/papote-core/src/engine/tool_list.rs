@@ -150,15 +150,26 @@ impl Engine {
         };
         let judged = (level, always_deny);
         let gate = call_gate(name);
+        // A level that never asks lets every card through: only a Deny refuses.
+        let quiet = level.never_asks();
         let call = match gate {
             CallGate::Tool => state(format!("tool:{name}")),
             CallGate::Act(glob) => act_state(judged, sizes, glob, None),
-            // Large whatever the table says, and never without the person: Allow asks too.
+            // Large whatever the table says, and never without the person but on a level that
+            // never asks: Allow asks too.
             CallGate::AskAct(glob) => match act_state(judged, sizes, glob, Some(Size::Large)) {
                 State::Deny => State::Deny,
+                State::Allow | State::Ask if quiet => State::Allow,
                 State::Allow | State::Ask => State::Ask,
             },
-            // The person's own card, at every level.
+            // The person's own card, at every level but one that never asks; linking an MCP
+            // server always shows its card, which the person fills in.
+            CallGate::Card if quiet && name != crate::link_mcp::LINK_MCP => {
+                match state(format!("tool:{name}")) {
+                    State::Deny => State::Deny,
+                    _ => State::Allow,
+                }
+            }
             CallGate::Card => State::Ask,
             CallGate::None => State::Allow,
         };
@@ -173,8 +184,9 @@ impl Engine {
     /// [`Engine::tool_standing`] at `run`'s level, with the links its turn took.
     pub(super) fn run_tool_standing(&self, run: &Run, name: &str) -> ToolStanding {
         let links = self.frozen_links(&run.turn.id);
+        let here = run.level_here();
         self.tool_standing(
-            (&run.level, &run.always_deny),
+            (&here.level, &here.always_deny),
             &run.sizes,
             links.as_deref(),
             name,

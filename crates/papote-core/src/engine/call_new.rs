@@ -83,16 +83,16 @@ impl Engine {
         ))
     }
 
-    /// The approval level `run` runs under, for a conversation it prepares: the one its drive
-    /// started with ([`Run::choice`]; a nested run's is its caller's), not one the person
-    /// picked since, which this turn does not run under either.
+    /// The approval level `run` runs under now, for a conversation it prepares
+    /// ([`Run::approval_mode`]: a change the person made during the turn included; a nested
+    /// run's is its caller's).
     ///
     /// # Errors
     /// [`EngineError::Invalid`] when that level no longer exists (deleted behind the
     /// conversation's back; its own turns then run as the default level). The call fails
     /// rather than prepare a conversation on a level the caller does not name.
     async fn callers_level(&self, run: &Run) -> Result<ApprovalMode, EngineError> {
-        let level = run.choice.approval_mode.clone();
+        let level = run.approval_mode();
         let scope = crate::approval_levels::LevelScope::of(run.conv.workspace.as_ref());
         match self.ensure_level(&scope, &level).await {
             Ok(()) => Ok(level),

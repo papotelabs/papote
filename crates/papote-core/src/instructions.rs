@@ -44,9 +44,10 @@ pub const PLUGINS_FIRST_RULE: &str = "Plugins first: when what the person asks f
 something a plugin does (writing or editing files, git, mockups…), find it with \
 papote__search_plugins, which searches the installed plugins and those the marketplace offers, \
 then propose it with papote__propose_plugin, by the id the search gave and with the reason it \
-helps, before working around it with a shell command (papote__run_trimmed) or another tool. \
-Never guess a plugin id. Do not propose again a plugin the person declined; work without it. \
-The installed plugins you can propose:";
+helps, before working around it with a shell command (papote__run_trimmed) or another tool; \
+on Only most important and Never ask, a command or a tool at hand that does the job comes \
+first (Autonomy, above). Never guess a plugin id. Do not propose again a plugin the person \
+declined; work without it. The installed plugins you can propose:";
 
 /// Written under [`PLUGINS_FIRST_RULE`] when no installed plugin is left to propose.
 pub const NONE_INSTALLED_LEFT: &str = "None left: papote__search_plugins finds those the \

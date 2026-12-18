@@ -143,7 +143,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const items = createMemo(() => withToolLines(timeline(recorded(), Object.keys(props.snapshot.cards)), conv().toolChanges));
   /** The person's queued messages, drawn after the turn's content until the agent reads them. */
   const queued = createMemo(() => queuedOf(props.snapshot.messages));
-  /** Whether a change of the chip would make the next turn reread messages in full. */
+  /** Whether a change of the chip would make the next model call, a running turn's too, reread messages in full. */
   const hasMessages = createMemo(() => recorded().length > 0);
   // The results of tool calls, by call: reads each message's role, and the blocks of tool messages
   // only, so text streaming into the agent's message does not recompute it.

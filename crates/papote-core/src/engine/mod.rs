@@ -58,6 +58,7 @@ mod lifecycle;
 mod link_call;
 mod link_mcp;
 mod links;
+mod live_choice;
 mod model_notice;
 mod needs_you;
 mod notify_tools;
@@ -108,6 +109,7 @@ mod tool_requests;
 mod tools;
 mod turn_failed;
 pub mod turn_watch;
+mod unasked;
 mod unattended;
 mod views;
 mod working_folder;
@@ -117,6 +119,7 @@ mod workspaces;
 #[cfg(test)]
 mod tests;
 
+pub use choose::Chosen;
 pub use compact::Summariser;
 pub use error::EngineError;
 pub use file_attachments::FileUpload;

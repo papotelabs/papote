@@ -69,9 +69,10 @@ pub(super) fn world_of(agent: &str, mode: &str, levels: &[ApprovalLevel]) -> (Wo
     (w, files)
 }
 
-/// A level of the person's own, `custom`: *Never ask* with `rules` first.
+/// A level of the person's own, `custom`: *Only most important* (Allow, but for a host) with
+/// `rules` first. It asks at all, so the locked rows answer before its rules.
 pub(super) fn custom(rules: &[(&str, State)]) -> ApprovalLevel {
-    let mut level = ApprovalLevel::preset(Preset::NeverAsk);
+    let mut level = ApprovalLevel::preset(Preset::OnlyMostImportant);
     level.id = "custom".into();
     level.name = "Custom".into();
     level.rules = rules
@@ -215,7 +216,7 @@ fn a_tool_added_mid_turn_is_offered_and_used_on_the_next_step() {
 
 #[test]
 fn a_confirmed_card_adds_the_tool_from_the_same_turns_next_step() {
-    let (mut w, _) = world_of("narrow", "important-only", &[]);
+    let (mut w, _) = world_of("narrow", "ask-large", &[]);
     let other = other_conversation(&mut w);
     w.provider
         .push_tool_call("t1", "papote__request_tool", request(READ));
@@ -260,7 +261,7 @@ fn a_confirmed_card_adds_the_tool_from_the_same_turns_next_step() {
 
 #[test]
 fn a_call_of_a_tool_not_offered_names_the_way_to_get_it() {
-    let (w, _) = world_of("narrow", "important-only", &[]);
+    let (w, _) = world_of("narrow", "ask-large", &[]);
     w.provider.push_tool_call(
         "t1",
         "papote__read_conversation",
@@ -429,24 +430,26 @@ fn papote_ships_sizes_for_core_tools_and_its_levels_ask_before_adding_one() {
     );
     assert_eq!(size("tool:papote.restart_plugin"), Size::Small, "unchanged");
     let add = Item::parse("tool.add:papote.read_conversation").unwrap();
-    for preset in [
-        Preset::AskEvery,
-        Preset::AskForShells,
-        Preset::OnlyMostImportant,
-    ] {
+    for preset in [Preset::AskEvery, Preset::AskForShells] {
         let state = ApprovalLevel::preset(preset)
             .decide_item(&add, &[], Size::Medium)
             .state;
         assert_eq!(state, State::Ask, "{preset:?}");
     }
-    let never = ApprovalLevel::preset(Preset::NeverAsk);
+    let important = ApprovalLevel::preset(Preset::OnlyMostImportant);
     assert_eq!(
-        never.decide_item(&add, &[], Size::Medium).state,
+        important.decide_item(&add, &[], Size::Medium).state,
         State::Allow
     );
     assert_eq!(
-        never.decide_item(&add, &[], Size::Large).state,
+        important.decide_item(&add, &[], Size::Large).state,
         State::Ask,
         "locked"
+    );
+    // Never ask has no locked row: a large tool is added at once too.
+    let never = ApprovalLevel::preset(Preset::NeverAsk);
+    assert_eq!(
+        never.decide_item(&add, &[], Size::Large).state,
+        State::Allow
     );
 }

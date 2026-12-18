@@ -164,7 +164,7 @@ fn a_row_of_the_table_overrides_the_size_a_manifest_declares() {
     );
 
     // `tool:*` · medium or large → Ask fires on the person's size, not the manifest's.
-    let important = ApprovalLevel::preset(Preset::OnlyMostImportant);
+    let important = ApprovalLevel::preset(Preset::AskForShells);
     let push = Act::parse_for("tool:git.push", UNIX).unwrap();
     let ps = Act::parse_for("tool:docker.ps", UNIX).unwrap();
     assert_eq!(
@@ -261,10 +261,12 @@ fn size_conditions_narrow_a_rule() {
 #[test]
 fn the_locked_rows_cannot_be_made_allow() {
     use SizeCondition::Any;
+    // A level that asks at all (its last row): the locked rows answer first.
     let l = level(
         vec![
             rule("plugin.grant:*", Any, State::Allow),
             rule("workspace.delete:*", Any, State::Allow),
+            rule("program:bash", Any, State::Ask),
         ],
         State::Allow,
     );
@@ -282,7 +284,7 @@ fn the_locked_rows_cannot_be_made_allow() {
         verdict(&l, "workspace.delete:diet-plan").matched,
         Matched::Locked(1)
     );
-    let deny_all = level(vec![], State::Deny);
+    let deny_all = level(vec![rule("program:bash", Any, State::Ask)], State::Deny);
     assert_eq!(state(&deny_all, "workspace.delete:x"), State::Ask);
     let locked = locked_rules();
     assert_eq!(locked.len(), 3);
@@ -295,14 +297,12 @@ fn the_locked_rows_cannot_be_made_allow() {
 }
 
 #[test]
-fn only_never_ask_and_its_likes_ask_nothing() {
+fn only_most_important_never_ask_and_their_likes_ask_nothing() {
     let sizes = RiskSizes::shipped();
-    assert!(ApprovalLevel::preset(Preset::NeverAsk).asks_nothing(&sizes));
-    for p in [
-        Preset::AskEvery,
-        Preset::AskForShells,
-        Preset::OnlyMostImportant,
-    ] {
+    for p in [Preset::OnlyMostImportant, Preset::NeverAsk] {
+        assert!(ApprovalLevel::preset(p).asks_nothing(&sizes), "{p:?}");
+    }
+    for p in [Preset::AskEvery, Preset::AskForShells] {
         assert!(!ApprovalLevel::preset(p).asks_nothing(&sizes), "{p:?}");
     }
     // Each probe counts: asking only before a shell is enough to ask something.
@@ -415,48 +415,34 @@ fn the_four_presets_are_the_pages_table() {
     assert_eq!(ask(&shells, "tool:git.status"), State::Allow);
     assert_eq!(ask(&shells, "plugin.add:docker"), State::Ask);
 
+    // Only most important asks before a host no rule names, and on the locked rows.
     let important = ApprovalLevel::preset(Preset::OnlyMostImportant);
     let items: Vec<String> = important.rules.iter().map(|r| r.item.to_string()).collect();
-    assert_eq!(
-        items,
-        [
-            "tool:*",
-            "agent.call:*",
-            "settings.change:*",
-            "plugin.add:*",
-            "tool.add:*",
-            "plugin.grant:*",
-            "page:*",
-            "network:*"
-        ]
-    );
-    assert_eq!(ask(&important, "program:bash"), State::Allow);
-    assert_eq!(ask(&important, "page:https://github.com"), State::Ask);
-    assert_eq!(ask(&important, "tool:git.commit"), State::Ask);
-    assert_eq!(ask(&important, "agent.call:nested:x"), State::Ask);
-    assert_eq!(
-        ask(&important, "settings.change:maxCostPerTurn"),
-        State::Ask
-    );
+    assert_eq!(items, ["network:*"]);
+    assert_eq!(ask(&important, "network:https://crates.io"), State::Ask);
+    assert_eq!(ask(&important, "tool:git.push"), State::Allow);
+    assert_eq!(ask(&important, "page:https://github.com"), State::Allow);
     assert_eq!(
         ask(&important, "plugin.grant:docker:network:https://ghcr.io"),
-        State::Ask
-    );
-    assert_eq!(ask(&important, "files.write:${home}/x"), State::Allow);
-    assert_eq!(Preset::default(), Preset::OnlyMostImportant);
-
-    let never = ApprovalLevel::preset(Preset::NeverAsk);
-    let items: Vec<String> = never.rules.iter().map(|r| r.item.to_string()).collect();
-    assert_eq!(items, ["network:*"]);
-    assert_eq!(ask(&never, "network:https://crates.io"), State::Ask);
-    assert_eq!(ask(&never, "tool:git.push"), State::Allow);
-    assert_eq!(
-        ask(&never, "plugin.grant:docker:network:https://ghcr.io"),
         State::Allow
     );
-    // The locked row: a large grant still asks.
-    assert_eq!(ask(&never, "plugin.grant:docker:program:bash"), State::Ask);
-    assert_eq!(ask(&never, "workspace.delete:x"), State::Ask);
+    assert_eq!(
+        ask(&important, "plugin.grant:docker:program:bash"),
+        State::Ask
+    );
+    assert_eq!(ask(&important, "workspace.delete:x"), State::Ask);
+    assert_eq!(Preset::default(), Preset::OnlyMostImportant);
+
+    // Never ask has no row that asks: not even a locked one.
+    let never = ApprovalLevel::preset(Preset::NeverAsk);
+    assert!(never.rules.is_empty());
+    assert_eq!(never.everything_else, State::Allow);
+    assert_eq!(ask(&never, "network:https://crates.io"), State::Allow);
+    assert_eq!(
+        ask(&never, "plugin.grant:docker:program:bash"),
+        State::Allow
+    );
+    assert_eq!(ask(&never, "workspace.delete:x"), State::Allow);
 
     for p in Preset::ALL {
         let level = ApprovalLevel::preset(p);

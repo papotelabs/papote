@@ -14,12 +14,22 @@ const EN = {
   "approval.ask-large.line": "Papote asks once a turn before a shell or an interpreter runs (they can run any code); other granted programs run without asking.",
   "approval.ask-large.chip": "asks for shells",
   "approval.important-only.label": "Only most important",
-  "approval.important-only.line": "Commands never ask; Papote still asks before a plugin tool marked to confirm (a file write, a removal), a host the browser has not been allowed, and the Assistant's own confirmations.",
+  "approval.important-only.line": "Never asks, except before giving a plugin a large permission or letting a command reach a host.",
   "approval.important-only.chip": "",
   "approval.never.label": "Never ask",
-  "approval.never.line": "Papote never asks anything: commands, plugin tools, browser hosts and the Assistant's confirmations all go ahead. Programs and paths not granted are still refused.",
+  "approval.never.line": "Never asks: only a deny refuses.",
   "approval.never.chip": "never asks",
   "approval.own.line": "A level of your own: its rows are in Settings › Agents & models › Approval levels.",
+  // The panel's line under Approval: a running turn takes a new level at its next action
+  "approval.applies": "Applies at once, from the agent's next action.",
+  // The panel's note while a turn runs and keeps some of a change until the next turn (state/nextTurn.ts)
+  "nextTurn.note": "The running turn keeps its {fields}: this change applies from the next turn.",
+  "nextTurn.agent": "agent",
+  "nextTurn.provider": "provider",
+  "nextTurn.model": "model",
+  "nextTurn.effort": "effort",
+  // The panel's note once the conversation has messages
+  "cache.note": "Changing this makes the next model call, in the running turn or the next, reread the conversation at full price.",
   // The chip's tooltip and accessible name
   "chip.title": "{agent} · {provider} {model}",
   "chip.titleEffort": "{agent} · {provider} {model} · {effort}",

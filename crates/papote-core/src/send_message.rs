@@ -6,9 +6,10 @@
 //! The tool is **large** and offered **by name only** ([`crate::tools::BY_NAME_ONLY`]): an agent
 //! has it when its file names it or the conversation added it (`papote.request_tool`, the
 //! person), never through `papote.*` or a file with no `tools`. Each call is held on the gate's
-//! `confirmation` card whatever the approval level ([`crate::tool_gate::CallGate::Card`]): the
-//! message runs in the other conversation under **its** agent, tools and approval level, so the
-//! person decides each time.
+//! `confirmation` card at every approval level but one that never asks
+//! ([`crate::tool_gate::CallGate::Card`]): the message runs in the other conversation under
+//! **its** agent, tools and approval level, so the person decides each time, unless they set
+//! the sending conversation to never ask.
 //!
 //! The message is stored there as a `user` message, since that is what starts a turn and what
 //! a running turn reads from its queue, but between two markers that name the sending
@@ -49,7 +50,8 @@ const STEMS: [&str; 2] = [OPEN_STEM, "[end of message from another conversation"
 pub const SEND_MESSAGE_DESCRIPTION: &str = "Sends a message into another conversation of this \
 workspace, as a request from you to the agent there. `conversation` is its id (c_...); `message` \
 is Markdown. The person is asked first, on a card that shows the conversation's title and the \
-message, at every approval level; a decline is an error with their reason. Once confirmed: an \
+message, at every approval level but one that never asks (where it is sent at once); a decline \
+is an error with their reason. Once confirmed: an \
 idle conversation starts a turn with the message; one with a turn in progress reads it as it \
 reads a message the person queued, at that turn's next step or in its next turn. The message is \
 marked there as coming from this conversation and its agent, not from the person, and the \

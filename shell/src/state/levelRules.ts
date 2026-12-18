@@ -86,7 +86,14 @@ const WORDS: Readonly<Record<string, Words>> = {
   secret: (t) => `Reads the secret ${t}`,
   capability: (t) => `Uses ${t}`,
   "workspace.delete": () => "Deletes a workspace",
+  "tool.add": toolAddWords,
 };
+
+function toolAddWords(t: string, any: boolean, item: string): string {
+  if (any) return "Adds any tool to a conversation";
+  if (t.endsWith(".*") && !t.slice(0, -2).includes("*")) return `Adds any tool of ${t.slice(0, -2)} to a conversation`;
+  return isGlob(item) ? `Adds any tool matching ${t} to a conversation` : `Adds the tool ${t} to a conversation`;
+}
 
 /** What an item lets happen, in a sentence; a glob says what it covers. The server's words are the reference. */
 export function itemWords(item: string): string {
@@ -174,12 +181,19 @@ export function withoutRule(rules: readonly LevelRule[], index: number): LevelRu
   return rules.filter((_, i) => i !== index);
 }
 
+/** The locked rows by their `Matched::Locked` index (`plugin.grant:*` · large, `workspace.delete:*`, `tool.add:*` · large). */
+const LOCKED_NAMES: readonly string[] = [
+  "the locked row for large permissions",
+  "the locked row for deleting a workspace",
+  "the locked row for adding a large tool",
+];
+
 /**
  * The words for the row a `Matched` points at: a locked row, an item of Always deny (named when
  * `alwaysDeny`, the scope's list, has it), a rule or Everything else.
  */
 export function matchedName(matched: Matched, alwaysDeny: readonly string[] = []): string {
-  if (matched.row === "locked") return matched.index === 0 ? "the locked row for large permissions" : "the locked row for deleting a workspace";
+  if (matched.row === "locked") return LOCKED_NAMES[matched.index] ?? "a locked row";
   if (matched.row === "always-deny") {
     const item = alwaysDeny[matched.index];
     return item === undefined ? "Always deny" : `Always deny (${item})`;

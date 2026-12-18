@@ -109,8 +109,8 @@ impl Engine {
     ///
     /// The agent's level judges the act `tool:<plugin>.<tool>`, sized as the manifest says:
     /// **Ask** holds the call on the card, **Deny** refuses it (`Err`, the call's error text).
-    /// A tool that no rule asks about still asks on its first use, unless the conversation is
-    /// set to never ask ([`Engine::never_asks`]).
+    /// A tool that no rule asks about still asks on its first use, unless the conversation's
+    /// level asks nothing of everyday acts ([`Engine::asks_nothing`]).
     ///
     /// `Ok(None)` when the call goes ahead, or no manifest of that id is found (the host then
     /// refuses the call itself).
@@ -139,7 +139,7 @@ impl Engine {
             (State::Ask, None) => (ConfirmWhy::ChangesWorkspace, false),
             (_, Some(_)) => return Ok(None),
             (_, None) => {
-                if self.never_asks(run) {
+                if self.asks_nothing(run) {
                     return Ok(None);
                 }
                 // Outside a workspace no plugin is added; the host refuses the call itself.

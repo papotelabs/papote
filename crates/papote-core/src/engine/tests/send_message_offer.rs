@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 const ADDED: &str = "Added: papote.send_message. It is available from your next step.";
 
-/// A conversation on *Never ask* of `named` (its file names the tool and
+/// A conversation on *Only most important* of `named` (its file names the tool and
 /// `papote.request_tool`), `unnamed` (`papote.request_tool` alone) or `helper` (every tool),
 /// over an engine with a turn starter or without.
 fn world_of(agent: &str, starter: bool) -> World {
@@ -53,7 +53,7 @@ fn world_of(agent: &str, starter: bool) -> World {
     };
     start_with(&mut w, agent);
     let patch = ChoicePatch {
-        approval_mode: Some(ApprovalMode::new("never").unwrap()),
+        approval_mode: Some(ApprovalMode::new("important-only").unwrap()),
         ..Default::default()
     };
     block_on(w.engine.choose(&w.conv, &patch)).unwrap();

@@ -12,13 +12,16 @@
 //!    stopped a level from asking, so allow rows would loosen the person's levels.
 //! 4. **Hosts ask**: a level that would let a host it does not name through gets `network:*` →
 //!    Ask after its rules (unless it has a `network:*` row), so a host still raises a card as
-//!    it did when the grant lacked it. The template's stored levels get it too.
+//!    it did when the grant lacked it. The template's stored levels get it too. Papote's own
+//!    *Never ask*, as this build ships it, never asks and is left as it is.
 //!
 //! The shared levels stay as the template, whose Always deny list starts empty; then
 //! `level_overrides` is dropped. `core_grants` is read here and dropped by migration 31.
 
 use papote_core::approval_levels::all;
-use papote_core::permission_items::{ApprovalLevel, Item, Rule, Size, SizeCondition, State};
+use papote_core::permission_items::{
+    ApprovalLevel, Item, Preset, Rule, Size, SizeCondition, State,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
@@ -72,6 +75,10 @@ fn with_override(level: &ApprovalLevel, change: &OldOverride) -> ApprovalLevel {
 /// is the glob itself: a rule answers it only when it covers every host, so the precise rows
 /// above (an allow row for one host) are kept as they are and still win.
 fn asking_for_hosts(mut level: ApprovalLevel) -> ApprovalLevel {
+    // Papote's own *Never ask* never asks, by design: a host goes through it as everything does.
+    if level == ApprovalLevel::preset(Preset::NeverAsk) {
+        return level;
+    }
     let Ok(any_host) = Item::parse("network:*") else {
         return level;
     };

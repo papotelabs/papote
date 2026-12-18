@@ -9,17 +9,21 @@ fn item(text: &str) -> Item {
     Item::parse(text).unwrap_or_else(|e| panic!("{text}: {e}"))
 }
 
-/// A level of the person's own: Papote's *Never ask* with a `plugin.grant:*` row set to
-/// `state`, so it adds or refuses a small or medium permission by itself.
+/// A level of the person's own: Papote's *Only most important* with a `plugin.grant:*` row set
+/// to `state` first, so it adds or refuses a small or medium permission by itself and, asking
+/// before a host, keeps the locked rows.
 fn custom(state: State) -> ApprovalLevel {
-    let mut level = ApprovalLevel::preset(Preset::NeverAsk);
+    let mut level = ApprovalLevel::preset(Preset::OnlyMostImportant);
     level.id = "custom".into();
-    level.rules = vec![Rule {
-        item: item("plugin.grant:*"),
-        size: SizeCondition::Any,
-        state,
-        once_a_turn: false,
-    }];
+    level.rules.insert(
+        0,
+        Rule {
+            item: item("plugin.grant:*"),
+            size: SizeCondition::Any,
+            state,
+            once_a_turn: false,
+        },
+    );
     level
 }
 
@@ -41,18 +45,19 @@ const SMALL: &str = "embed:http://localhost:8766";
 const MEDIUM: &str = "program:cargo";
 const LARGE: &str = "program:bash";
 
-/// What the permissions text tells every agent of the shipped levels: Ask every, Ask for shells
-/// and Only most important ask on a card before adding an item of any size; Never ask adds a
-/// small or medium one at once and asks for a large one (the locked row). None refuses one.
+/// What the permissions text tells every agent of the shipped levels: Ask every and Ask for
+/// shells ask on a card before adding an item of any size; Only most important adds a small or
+/// medium one at once and asks for a large one (the locked row); Never ask adds every one at
+/// once. None refuses one.
 #[test]
-fn the_shipped_levels_ask_on_a_card_but_never_ask_adds_small_and_medium() {
+fn the_shipped_levels_ask_on_a_card_but_the_two_most_permissive_add_at_once() {
     for preset in Preset::ALL {
         let level = ApprovalLevel::preset(preset);
         for text in [SMALL, MEDIUM, LARGE] {
-            let expected = if preset == Preset::NeverAsk && text != LARGE {
-                Outcome::AtOnce
-            } else {
-                Outcome::Card
+            let expected = match preset {
+                Preset::NeverAsk => Outcome::AtOnce,
+                Preset::OnlyMostImportant if text != LARGE => Outcome::AtOnce,
+                _ => Outcome::Card,
             };
             assert_eq!(at(&level, text, &[], &[]), expected, "{preset:?} {text}");
         }

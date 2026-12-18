@@ -32,6 +32,6 @@ flowchart TD
 
 - A task is at most 20,000 characters; calls nest at most 3 deep, and a called agent cannot hand off.
 - The called agent may use its own model and effort, never its own approval level: a nested run and a handoff keep the caller's; a new conversation gets the level of the conversation it prepares ([[Approval levels]]).
-- Nested and handoff calls ask the person on a card at every built-in level but **Never ask**. A new conversation runs nothing, so it asks nothing.
+- Nested and handoff calls ask the person on a card on Ask every and Ask for shells; Only most important and **Never ask** do not ask ([call_agent.rs](file:crates/papote-core/src/call_agent.rs)). A new conversation runs nothing, so it asks nothing.
 
 Related: [[Agents]], [[Prepared conversations]].

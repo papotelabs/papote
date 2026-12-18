@@ -74,7 +74,8 @@ impl Engine {
                 return None;
             }
         };
-        let verdict = run.level.decide(&grant, &run.always_deny, &run.sizes);
+        let here = run.level_here();
+        let verdict = here.level.decide(&grant, &here.always_deny, &run.sizes);
         match verdict.state {
             State::Deny => {
                 question.answer(GrantAnswer::Refused(format!(
@@ -86,7 +87,7 @@ impl Engine {
             }
             State::Allow => {
                 let origin = GrantOrigin::Level {
-                    level: run.choice.approval_mode.to_string(),
+                    level: run.approval_mode().to_string(),
                     conversation: Some(run.conv.id.to_string()),
                 };
                 let added = self

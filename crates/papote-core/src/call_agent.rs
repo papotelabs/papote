@@ -10,8 +10,9 @@
 //!   the person to read and send. Nothing runs. With `workingFolder: "caller"` it works in the
 //!   caller's working folder, which it shares and never owns ([`WorkingFolderOf`]).
 //!
-//! `nested` and `handoff` are held on the gate's card as the conversation's approval mode
-//! says (every mode but **Never ask**); `new` runs nothing, so it asks nothing.
+//! `nested` and `handoff` are held on the gate's card as the conversation's approval level says
+//! (`agent.call:*`: Ask every and Ask for shells ask, Only most important and Never ask do not);
+//! `new` runs nothing, so it asks nothing.
 //!
 //! The called agent may get its own model and effort, never its own approval level: a nested
 //! run and a handoff keep the caller's, and `new` gives it to the conversation it prepares.
