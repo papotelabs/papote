@@ -58,6 +58,8 @@ jobs:
       shell: ${{ steps.areas.outputs.shell }}
       plugins: ${{ steps.areas.outputs.plugins }}
       release: ${{ steps.areas.outputs.release }}
+      # The plugins the Plugins job builds and checks: "all", or their folder names.
+      plugin_list: ${{ steps.areas.outputs.plugin_list }}
     steps:
       # The areas each job reads, from what their tests include: the crates' tests read every
       # plugin's manifest and agents (include_str!, plugins/ walked by papote-guards and the
@@ -70,8 +72,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          rust=false; shell=false; plugins=false; release=false
-          all() { rust=true; shell=true; plugins=true; release=true; }
+          rust=false; shell=false; plugins=false; release=false; only=""
+          all() { rust=true; shell=true; plugins=true; release=true; only="all"; }
           if [ "$EVENT" != "pull_request" ]; then
             all
           else
@@ -83,7 +85,7 @@ jobs:
               [ -z "$f" ] && continue
               known=false
               case "$f" in
-                crates/*|bindings/*|plugins/*|packages/plugin/*|tools/rtk/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/*|release-repositories.json)
+                crates/*|bindings/*|plugins/*|packages/plugin/*|tools/rtk/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/*|.config/nextest.toml|release-repositories.json)
                   rust=true; known=true ;;
               esac
               case "$f" in
@@ -92,6 +94,15 @@ jobs:
               esac
               case "$f" in
                 plugins/*|packages/*) plugins=true; known=true ;;
+              esac
+              # Which plugins: a plugin's own folder names it; anything else the plugins share
+              # (packages/, plugins/.cargo, plugins/examples, a file in plugins/) means all of them.
+              case "$f" in
+                plugins/.*/*|plugins/examples/*) only="all" ;;
+                plugins/*/*)
+                  name="${f#plugins/}"; name="${name%%/*}"
+                  [ "$only" = "all" ] || case " $only " in *" $name "*) ;; *) only="$only $name" ;; esac ;;
+                plugins/*|packages/*) only="all" ;;
               esac
               case "$f" in
                 tools/*) release=true; known=true ;;
@@ -110,6 +121,7 @@ jobs:
             echo "shell=$shell"
             echo "plugins=$plugins"
             echo "release=$release"
+            echo "plugin_list=$(echo $only)"
           } | tee -a "$GITHUB_OUTPUT"
 
   rust:
@@ -129,8 +141,11 @@ jobs:
         if: env.RUN != 'true'
         run: echo "No file this job checks changed in this pull request; its steps are skipped."
 
+      # Depth 2: a pull request's merge commit with both parents, so `Affected crates` can diff it.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: env.RUN == 'true'
+        with:
+          fetch-depth: 2
 
       # papote-app's Tauri on Linux: WebKitGTK 4.1 with GTK 3, libsoup 3 and JavaScriptCore
       # (webkit2gtk-sys and its -sys crates), and libdbus (tao's dbus feature, libdbus-sys). No
@@ -164,6 +179,28 @@ jobs:
           node-version: 22 # engines.node: >=22.6
           cache: pnpm
 
+      # On a pull request, the crates its changes can break: those it changed, every crate that
+      # depends on them, and papote-guards (tools/ci/affected-crates.mjs); on main, or when in
+      # doubt (a lockfile, a root manifest, bindings/), the whole workspace.
+      - name: Affected crates
+        id: crates
+        if: env.RUN == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          pkgs=all; docs=all
+          if [ "$EVENT" = "pull_request" ] && git rev-parse -q --verify HEAD^2 >/dev/null; then
+            git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+            pkgs="$(node tools/ci/affected-crates.mjs "$RUNNER_TEMP/changed.txt")"
+            docs="$(node tools/ci/affected-crates.mjs "$RUNNER_TEMP/changed.txt" --doc)"
+          fi
+          [ "$pkgs" = all ] && pkgs="--workspace"
+          [ "$docs" = all ] && docs="--workspace"
+          echo "Crates checked: $pkgs"
+          echo "Crates doc-tested: $docs"
+          echo "pkgs=$pkgs" >> "$GITHUB_OUTPUT"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: env.RUN == 'true'
         with:
@@ -177,7 +214,7 @@ jobs:
 
       - name: cargo clippy
         if: env.RUN == 'true'
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked ${{ steps.crates.outputs.pkgs }} --all-targets -- -D warnings
 
       - name: pnpm install
         if: env.RUN == 'true'
@@ -214,11 +251,22 @@ jobs:
             rm -rf "$profile"
           fi
 
-      # --no-fail-fast: every failing test of the workspace in one run, not those of the first
-      # failing test binary only.
-      - name: cargo test
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         if: env.RUN == 'true'
-        run: cargo test --locked --no-fail-fast
+        with:
+          tool: cargo-nextest
+
+      # nextest runs the tests of every binary at once (cargo test runs the 177 integration test
+      # binaries one after another), each test in its own process; .config/nextest.toml keeps
+      # the browser tests to one at a time. It reports every failure (no fail-fast in the ci
+      # profile). Doc tests are cargo test's alone.
+      - name: cargo nextest
+        if: env.RUN == 'true'
+        run: cargo nextest run --locked --profile ci ${{ steps.crates.outputs.pkgs }}
+
+      - name: cargo test --doc
+        if: env.RUN == 'true' && steps.crates.outputs.docs != 'none'
+        run: cargo test --locked --doc ${{ steps.crates.outputs.docs }}
 
       # cargo test regenerates the ts-rs bindings (TS_RS_EXPORT_DIR); they are committed with the
       # Rust change that alters them. `git status` also catches a new file, which `git diff` would not.
@@ -371,15 +419,38 @@ jobs:
       # with esbuild and its backend with `cargo build --release --target wasm32-wasip2`.
       # PAPOTE_CARGO_LOCKED: each backend's Cargo.lock must already hold its dependencies, as for a
       # release (tools/release-plugins/build.mjs).
+      # On a pull request that changes only some plugins, those alone (with @papote/plugin and
+      # @papote/plugin-common, which `...` adds: no plugin depends on another); else, or when
+      # `changes` gave no list, every plugin, as build:plugins and check:plugins run them.
       - name: Build the plugins
         if: env.RUN == 'true'
-        run: pnpm build:plugins
+        run: |
+          if [ -z "$ONLY" ] || [ "$ONLY" = "all" ]; then
+            pnpm build:plugins
+          else
+            filters=(--filter @papote/plugin)
+            for p in $ONLY; do filters+=(--filter "./plugins/$p..."); done
+            echo "Plugins built and checked: $ONLY"
+            pnpm "${filters[@]}" -r run build
+          fi
         env:
+          ONLY: ${{ needs.changes.outputs.plugin_list }}
           PAPOTE_CARGO_LOCKED: "1"
 
       - name: Typecheck, lint and test the plugins
         if: env.RUN == 'true'
-        run: pnpm check:plugins
+        run: |
+          if [ -z "$ONLY" ] || [ "$ONLY" = "all" ]; then
+            pnpm check:plugins
+          else
+            filters=(--filter @papote/plugin)
+            for p in $ONLY; do filters+=(--filter "./plugins/$p..."); done
+            for script in typecheck lint test; do
+              pnpm "${filters[@]}" -r --if-present run "$script"
+            done
+          fi
+        env:
+          ONLY: ${{ needs.changes.outputs.plugin_list }}
 
   # Not a required check: skipped as a whole when tools/ is untouched.
   release:
@@ -406,3 +477,6 @@ jobs:
       # git is the runner's: the tests make throwaway repositories (prepare, build, pages).
       - name: Test the release scripts
         run: node --test tools/release/*.test.mjs
+
+      - name: Test the CI scripts
+        run: node --test tools/ci/*.test.mjs

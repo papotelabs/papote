@@ -1,0 +1,19 @@
+# cargo-nextest (CI's Rust job): every test in its own process, the tests of all binaries at once.
+# Locks a test binary shares in-process stop at its process's edge here, so what they guard
+# across processes is a test group instead.
+
+[test-groups]
+# papote-browser's tests start Microsoft Edge and take turns in-process (tests/common's TURN):
+# several Edge starts at once outlast its start time-out on a fresh runner.
+browser = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = "package(papote-browser)"
+test-group = "browser"
+
+[profile.ci]
+# Every failing test in one run, as cargo test --no-fail-fast did.
+fail-fast = false
+# A test is reported slow after each minute, and ended after 10.
+slow-timeout = { period = "60s", terminate-after = 10 }
+failure-output = "immediate-final"
