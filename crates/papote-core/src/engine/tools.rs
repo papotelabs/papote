@@ -157,7 +157,7 @@ impl Engine {
         self.mark_call_started(run, call.id).await?;
         let step = self.call_tool(run, cards, added, call).await;
         let step = self.unattended_step(run, call, step);
-        let r = match self.settle_step(run, stop, call, step).await? {
+        let mut r = match self.settle_step(run, stop, call, step).await? {
             Ok(result) => self.attended_result(run, result),
             Err(ended) => return Ok(ended),
         };
@@ -170,23 +170,49 @@ impl Engine {
             images: r.images.clone(),
         };
         let i = self.results_message(run, results_at);
-        let ties = tool_image_ties(&r.images, &run.conv.id, &run.history[i].id);
         run.history[i].blocks.push(block);
         if r.header_changed {
             run.sync_choice();
         }
-        self.commit(ChangeSet {
-            messages: vec![run.history[i].clone()],
-            cards: r.cards.clone(),
-            conversations: r
-                .header_changed
-                .then(|| run.conv.clone())
-                .into_iter()
-                .collect(),
-            attachments: ties,
-            ..Default::default()
-        })
-        .await?;
+        let mut retried = false;
+        loop {
+            let ties = tool_image_ties(&r.images, &run.conv.id, &run.history[i].id);
+            let saved = self
+                .commit(ChangeSet {
+                    messages: vec![run.history[i].clone()],
+                    cards: r.cards.clone(),
+                    conversations: r
+                        .header_changed
+                        .then(|| run.conv.clone())
+                        .into_iter()
+                        .collect(),
+                    attachments: ties,
+                    ..Default::default()
+                })
+                .await;
+            match saved {
+                Ok(()) => break,
+                // An image removed since the result was built fails the tie: save the
+                // result once more without it, naming it, rather than lose the result.
+                Err(e) if !retried && !r.images.is_empty() => {
+                    retried = true;
+                    let gone = self
+                        .drop_vanished_images(&run.conv.id, &mut r.content, &mut r.images)
+                        .await;
+                    if !gone.unwrap_or(false) {
+                        return Err(e);
+                    }
+                    if let Some(Block::ToolResult {
+                        content, images, ..
+                    }) = run.history[i].blocks.last_mut()
+                    {
+                        content.clone_from(&r.content);
+                        images.clone_from(&r.images);
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
         self.publish_message(&run.history[i]);
         if r.header_changed {
             self.publish_header(run).await?;

@@ -7,7 +7,7 @@ use crate::attachment::fixtures::png;
 use crate::card::{CardAnswer, CardOutcome, QuestionAnswer};
 use crate::choice::ChoicePatch;
 use crate::engine::EngineError;
-use crate::fakes::block_on;
+use crate::fakes::{BytesFault, block_on};
 use crate::ids::AttachmentId;
 use crate::message::{Block, ToolImage};
 use serde_json::json;
@@ -123,6 +123,54 @@ fn an_image_that_cannot_go_with_the_answer_refuses_it_and_the_card_stays_pending
     let nine: Vec<_> = (0..9).map(|_| upload(&w)).collect();
     assert!(refused(nine).contains("over the limit of 8"));
     assert!(w.pending_card().id == card.id);
+}
+
+#[test]
+fn an_image_whose_bytes_cannot_be_read_is_named_not_queued() {
+    let w = asking();
+    let (bad, good) = (upload(&w), upload(&w));
+    w.store.fault_bytes(&bad, BytesFault::Fail);
+    let card = w.pending_card();
+    let run = block_on(
+        w.engine
+            .answer_card(&card.id, &answer_with(vec![bad.clone(), good.clone()])),
+    )
+    .unwrap()
+    .unwrap();
+    block_on(w.engine.drive(&run)).unwrap();
+    let (content, images) = result_of(&w);
+    assert_eq!(images.len(), 1);
+    assert_eq!(images[0].attachment, good);
+    assert!(
+        content.contains(&format!("attachment {bad} could not be read: ")),
+        "{content}"
+    );
+    assert!(content.contains("image 1 of this result"), "{content}");
+}
+
+#[test]
+fn an_image_removed_before_the_commit_is_named_and_the_result_is_saved() {
+    let w = asking();
+    let (gone, kept) = (upload(&w), upload(&w));
+    // Readable at the lookup, removed right after it.
+    w.store.fault_bytes(&gone, BytesFault::VanishAfter);
+    let card = w.pending_card();
+    let run = block_on(
+        w.engine
+            .answer_card(&card.id, &answer_with(vec![gone.clone(), kept.clone()])),
+    )
+    .unwrap()
+    .unwrap();
+    block_on(w.engine.drive(&run)).unwrap();
+    let (content, images) = result_of(&w);
+    assert_eq!(images.len(), 1);
+    assert_eq!(images[0].attachment, kept);
+    assert!(
+        content.contains("[image 640×480 PNG: unavailable]"),
+        "{content}"
+    );
+    let saved = block_on(w.store.attachment(&kept)).unwrap().unwrap();
+    assert_eq!(saved.message.as_ref(), Some(&w.messages()[2].id));
 }
 
 #[test]

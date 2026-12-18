@@ -83,6 +83,19 @@ impl Engine {
             for id in &a.attachments {
                 match self.ports.store.attachment(id).await {
                     Ok(Some(found)) if &found.conversation == conv && found.message.is_none() => {
+                        // The loader reads the bytes later and fails the turn when it cannot:
+                        // read them now, so an unreadable image is named, not queued.
+                        match self.ports.store.attachment_bytes(id).await {
+                            Ok(Some(_)) => {}
+                            Ok(None) => {
+                                parts.push(format!("attachment {id} is no longer available"));
+                                continue;
+                            }
+                            Err(e) => {
+                                parts.push(format!("attachment {id} could not be read: {e}"));
+                                continue;
+                            }
+                        }
                         let info = &found.info;
                         images.push(ToolImage::new(info, None));
                         parts.push(format!(
