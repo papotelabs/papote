@@ -41,6 +41,14 @@ describe("buildCardText", () => {
     expect(text).toContain("````markdown");
   });
 
+  it("turns a multi-line header into one line", () => {
+    const text = buildCardText(card({
+      kind: "question",
+      data: { questions: [{ header: "a \n\n b", question: "Q?", multiSelect: false, options: [] }] },
+    }));
+    expect(text).toContain("### a b");
+  });
+
   it("tells a confirmation's action, why, tool, warnings, choices and details", () => {
     const text = buildCardText(card({
       kind: "confirmation",

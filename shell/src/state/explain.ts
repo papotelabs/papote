@@ -35,7 +35,11 @@ function fact(label: ExplainKey, value: string): string {
 
 /** One line of text for a list item: newlines flattened. */
 function oneLine(text: string): string {
-  return text.replace(/\s*\n\s*/g, " ").trim();
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .join(" ");
 }
 
 function questionSections(data: Extract<Card, { kind: "question" }>["data"]): string[] {
