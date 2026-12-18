@@ -6,11 +6,17 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
-## [0.1.14] - 2026-12-18
+## [0.1.15] - 2026-12-18
 
 ### Added
 
 - Four Dashboard panels beside **Papote's health**: **Papote's CPU**, **Papote's memory**, **Papote's disk** (one metric each, in the alert's tone while it holds) and **Monitor's alerts** (every alert that holds, not only the first).
+
+## [0.1.14] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
 
 ## [0.1.13] - 2026-12-18
 

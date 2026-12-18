@@ -19,6 +19,8 @@ const EN = {
   "cancelFailed": "The card could not be answered: {message}",
   "choice.cancel": "Cancel…",
   "picked.action": "✓ {choice}: {action}",
+  "ended": "The conversation has ended.",
+  "settled.label": "{action}: done",
 } as const;
 
 export type EndStringKey = keyof typeof EN;

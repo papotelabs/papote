@@ -1,0 +1,44 @@
+{
+  "width": 560,
+  "root": { "tag": "ui-panel", "props": { "label": "End, push and open a pull request" }, "children": [
+    { "tag": "ui-stack", "props": { "gap": 3, "pad": 4 }, "children": [
+      { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+        { "tag": "ui-heading", "props": { "level": 2 }, "children": ["End, push and open a pull request"] },
+        { "tag": "ui-icon-button", "props": { "icon": "x", "label": "Close", "size": "small" } }
+      ] },
+      { "tag": "ui-text", "children": [
+        "“Add a fourth way to end a conversation” has not ended. Its branch ",
+        { "tag": "ui-code", "children": ["papote/add-a-fourth-way-to-end-a-conversation-t"] },
+        " (3 commits, 6 files, +214 −38) is pushed; only the pull request is left."
+      ] },
+
+      { "tag": "ui-panel", "props": { "label": "Pull request not opened", "tone": "danger" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 1, "pad": 2 }, "children": [
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "high" }, "children": ["The branch papote/add-a-fourth-way-to-end-a-conversation-t was pushed to origin, but the pull request could not be opened: GitHub answered 403, “Resource not accessible by personal access token”. The token lacks the “Pull requests: write” permission."] },
+          { "tag": "ui-text", "props": { "size": "small" }, "children": ["The conversation and its worktree are kept. Give the token that permission in your GitHub settings, then retry: the push is not repeated."] }
+        ] }
+      ] },
+
+      { "tag": "ui-segmented", "props": { "label": "Remote", "value": "origin", "disabled": true, "options": [
+        { "value": "origin", "label": "origin", "detail": "https://github.com/papotelabs/papote" },
+        { "value": "fork", "label": "fork", "detail": "https://github.com/papote-bot/papote" }
+      ] } },
+      { "tag": "ui-text-field", "props": { "label": "Branch name", "value": "papote/add-a-fourth-way-to-end-a-conversation-t", "disabled": true } },
+      { "tag": "ui-text-field", "props": { "label": "Pull request title", "value": "Add a fourth way to end a conversation t" } },
+      { "tag": "ui-select", "props": { "label": "Base branch", "value": "main", "options": [
+        { "value": "main", "label": "main", "badge": "default" },
+        { "value": "develop", "label": "develop" },
+        { "value": "release/0.9", "label": "release/0.9" }
+      ] } },
+      { "tag": "ui-checkbox", "props": { "label": "Open as a draft", "checked": false } },
+      { "tag": "ui-text-area", "props": { "label": "Description", "rows": 7, "value": "- Add the pull request ending to git.finish\n- Offer it only for a github.com remote over https\n- Show the pull request's link on the finish card" } },
+
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["The commit message is gone: the 2 files are committed already. Remote and branch are fixed after the push; title, base branch, draft and description can still change."] },
+
+      { "tag": "ui-row", "props": { "gap": 2, "justify": "end" }, "children": [
+        { "tag": "ui-button", "props": { "emphasis": "low" }, "children": ["Cancel"] },
+        { "tag": "ui-button", "props": { "tone": "primary", "icon": "refresh-cw" }, "children": ["Retry"] }
+      ] }
+    ] }
+  ] }
+}

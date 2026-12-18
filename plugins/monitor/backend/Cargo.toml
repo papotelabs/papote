@@ -5,7 +5,7 @@
 # dispatcher runs natively too. `cargo test` runs its logic away from live processes.
 [package]
 name = "papote-plugin-monitor"
-version = "0.1.14"
+version = "0.1.15"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"

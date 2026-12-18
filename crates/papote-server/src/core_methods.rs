@@ -195,6 +195,7 @@ impl App {
                 conversation,
                 message: None,
                 warnings,
+                link: None,
             });
         }
         let (conversation, done) = self
@@ -205,6 +206,7 @@ impl App {
             conversation,
             message: done.message,
             warnings: done.warnings,
+            link: done.link,
         })
     }
 

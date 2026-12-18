@@ -6,6 +6,25 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-18
+
+### Added
+
+- A **Review** pane, after Changes: review a pull request, two branches, or a folder against a branch, file by file, with a **Reviewed** checkbox per file, "n of m reviewed", and a **Modified** badge when a reviewed file changed since. It refreshes when it shows again or the window regains focus.
+- **Compact folders** in the Changes tree (on by default, in the cog of its header): a chain of single folders shows as one `a/b/c` row.
+- **Ask about these lines** finds the conversation that wrote a selection: the uncommitted lines the Files plugin recorded first, else the commit's `Papote-Conversation` trailer.
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
+## [0.5.0] - 2026-12-18
+
+### Added
+
+- A fourth way to end a conversation's worktree: **End, push and open a pull request**. It commits what is uncommitted, pushes the branch as **End and push to a branch** does, then opens a pull request on GitHub (title prefilled with the branch's first commit's subject, base branch by default the repository's default one, draft, description prefilled with the commit subjects), through the code of `git.create_pull_request`. It ends only once GitHub has the pull request, or one from that branch into that base is open already, and its message gives the pull request's number and address. When GitHub refuses it after the push, the conversation stays and the message names the pushed branch, the remote and the cause; pressing it again pushes only when the remote lacks the branch or has it at another commit. Only for a remote on github.com over https: otherwise its dialog says why it cannot run.
+- `git.finish`'s card offers it too, between **End and push to a branch** and **End and discard**, when a remote is on github.com over https; its `action` takes `pull-request`.
+
 ### Fixed
 
 - The branch chip no longer says "Branch unknown" while a conversation's worktree is shown in the tabs: its branch read waited behind full worktree listings and timed out. The chip and the Git tab now read their branch first and only the shown worktree's row; the full list is read when the dropdown opens.
