@@ -19,25 +19,26 @@ export interface ExperimentalMethods {
 }
 
 /** Every flag, in the order Settings › Experimental lists them. */
-export const EXPERIMENTAL_FLAGS: readonly ExperimentalFlag[] = ["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers"];
+export const EXPERIMENTAL_FLAGS: readonly ExperimentalFlag[] = ["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts"];
+
+/** The newer flags: an older server leaves them out, which reads as off. */
+const OPTIONAL_FLAGS = ["experimentalPlugins", "mcpServers", "connectedAccounts"] as const;
 
 /**
- * The flags object, when it reads as one: each flag a boolean. `experimentalPlugins` and
- * `mcpServers`, newer, may be absent (an older server), which reads as off and is left out; any
- * other type refuses the whole object.
+ * The flags object, when it reads as one: each flag a boolean. `experimentalPlugins`,
+ * `mcpServers` and `connectedAccounts`, newer, may be absent (an older server), which reads as off
+ * and is left out; any other type refuses the whole object.
  */
 export function experimentalFlagsOf(value: unknown): ExperimentalFlags | null {
   if (!isRecord(value)) return null;
-  const { remoteMarketplace, updates, experimentalPlugins, mcpServers } = value;
+  const { remoteMarketplace, updates } = value;
   if (typeof remoteMarketplace !== "boolean" || typeof updates !== "boolean") return null;
   const flags: ExperimentalFlags = { remoteMarketplace, updates };
-  if (experimentalPlugins !== undefined) {
-    if (typeof experimentalPlugins !== "boolean") return null;
-    flags.experimentalPlugins = experimentalPlugins;
-  }
-  if (mcpServers !== undefined) {
-    if (typeof mcpServers !== "boolean") return null;
-    flags.mcpServers = mcpServers;
+  for (const flag of OPTIONAL_FLAGS) {
+    const on = value[flag];
+    if (on === undefined) continue;
+    if (typeof on !== "boolean") return null;
+    flags[flag] = on;
   }
   return flags;
 }

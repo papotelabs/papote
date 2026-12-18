@@ -9,7 +9,7 @@ import type { Tone } from "@papote/plugin";
 import { Show } from "solid-js";
 import { providerDot } from "../../state/pame";
 import { pt } from "../../state/providerStrings";
-import { kindLabel, modelsText, offersMakeDefault, reasonLine, stateLabel, type ProvidersBusy } from "../../state/providers";
+import { adviceLine, kindLabel, modelsText, offersMakeDefault, reasonLine, stateLabel, type ProvidersBusy } from "../../state/providers";
 import { provDot } from "../dock/look";
 import { Badge, Button } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
@@ -58,6 +58,9 @@ export function ProviderRow(props: {
           </Show>
         </div>
         <p class={PV_DETAIL} data-pv="detail">{props.row.detail}</p>
+        <Show when={adviceLine(props.row)}>
+          {(a) => <p class={PV_LINE} data-pv="advice">{a()}</p>}
+        </Show>
         <Show when={models()}>
           {(m) => <p class={PV_LINE} data-pv="models"><b>{pt("models")}</b> {m()}</p>}
         </Show>

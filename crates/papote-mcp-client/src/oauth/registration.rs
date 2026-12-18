@@ -5,9 +5,9 @@
 //! none`) and keeps no client secret.
 
 use super::discovery::AuthServerMetadata;
-use super::net::{OAuthNet, oauth_error};
 use crate::fault::Fault;
 use papote_core::link::Link;
+use papote_oauth::net::{OAuthNet, oauth_error};
 use serde_json::{Value, json};
 
 /// What a sign-in says when the server offers no registration and no client id was typed.

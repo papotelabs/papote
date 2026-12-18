@@ -85,6 +85,7 @@ export function notFoundText(reason: NotFoundReason | null, ctx: ChangeContext):
     case "unknown-attachment":
     case "unknown-level":
     case "unknown-mcp-link":
+    case "unknown-account":
     case "undeclared":
     case null:
       return null;

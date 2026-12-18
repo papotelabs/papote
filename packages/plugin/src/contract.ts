@@ -28,3 +28,16 @@ export type { ClaudeStatus } from "../../../bindings/ClaudeStatus.js";
 export type { ClaudeCli } from "../../../bindings/ClaudeCli.js";
 export type { PlanUsage } from "../../../bindings/PlanUsage.js";
 export type { PlanWindow } from "../../../bindings/PlanWindow.js";
+// The answer of the core request `provider.status` (WIT `papote:plugin/provider`.`status`, params
+// `{ provider?: string, refresh?: boolean }`, the provider being the calling plugin's own id), for a
+// key-based provider's plugin that passes its row, key, models and tiers on to its views.
+export type { ProviderPluginStatus } from "../../../bindings/ProviderPluginStatus.js";
+export type { ProviderKey } from "../../../bindings/ProviderKey.js";
+export type { KeyFound } from "../../../bindings/KeyFound.js";
+export type { ProviderModel } from "../../../bindings/ProviderModel.js";
+export type { ModelPriceUsd } from "../../../bindings/ModelPriceUsd.js";
+export type { ModelsFrom } from "../../../bindings/ModelsFrom.js";
+export type { ProviderState } from "../../../bindings/ProviderState.js";
+export type { ProviderProblem } from "../../../bindings/ProviderProblem.js";
+export type { TierRow } from "../../../bindings/TierRow.js";
+export type { Tier } from "../../../bindings/Tier.js";

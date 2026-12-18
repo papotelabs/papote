@@ -6,19 +6,20 @@
 
 use super::authorize::AuthorizeRequest;
 use super::challenge::ChallengeOutcome;
-use super::listener::{SIGN_IN_WAIT, listen};
+use super::listener::{Loopback, SIGN_IN_WAIT};
 use crate::HttpMcpClient;
 use async_trait::async_trait;
-use papote_core::link::ports::{OAuthSignIn, SignInBegun, SignInRedirect, SignInSession};
+use papote_core::link::ports::{
+    LoopbackListener, OAuthSignIn, SignInBegun, SignInRedirect, SignInSession,
+};
 use papote_core::link::{Link, LinkError};
 use std::sync::Arc;
-use std::time::Duration;
 
 /// Signs links in through `client`, the client every saved link shares, so the tokens it
 /// keeps are those its requests read.
 pub struct HttpSignIn {
     client: Arc<HttpMcpClient>,
-    wait: Duration,
+    loopback: Loopback,
 }
 
 impl HttpSignIn {
@@ -26,17 +27,20 @@ impl HttpSignIn {
     pub fn new(client: Arc<HttpMcpClient>) -> Self {
         Self {
             client,
-            wait: SIGN_IN_WAIT,
+            loopback: Loopback::waiting(SIGN_IN_WAIT),
         }
     }
 }
 
 #[async_trait]
-impl OAuthSignIn for HttpSignIn {
+impl LoopbackListener for HttpSignIn {
     async fn listen(&self) -> Result<SignInRedirect, LinkError> {
-        listen(self.wait).await
+        self.loopback.listen().await
     }
+}
 
+#[async_trait]
+impl OAuthSignIn for HttpSignIn {
     async fn begin(&self, link: &Link, redirect_uri: &str) -> Result<SignInBegun, LinkError> {
         let challenge = match self.client.fetch_challenge(link).await? {
             ChallengeOutcome::NotNeeded => return Ok(SignInBegun::NotNeeded),

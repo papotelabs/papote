@@ -5,6 +5,7 @@
 //! traits, implemented by adapter crates and faked in tests (feature `fakes`); so are plugins
 //! ([`plugin::PluginHost`]).
 
+pub mod accounts;
 pub mod add_plugin_source;
 pub mod agent_default;
 pub mod agent_defaults_plan;
@@ -56,6 +57,7 @@ pub mod message;
 pub mod not_found;
 pub mod notification;
 pub mod notify;
+pub mod oauth;
 pub mod outside;
 pub mod permission_items;
 pub mod permission_outcome;

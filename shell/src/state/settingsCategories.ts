@@ -8,7 +8,8 @@ export const SETTINGS_TREE = [
   { id: "papote", pages: ["general", "updates", "appearance", "notifications", "keyboard-shortcuts"] },
   { id: "workspace", pages: ["folder", "limits", "prepared-conversations"] },
   { id: "agents", pages: ["providers", "model-tiers", "agent-defaults", "approval-levels", "risk-sizes"] },
-  { id: "security", pages: ["secrets"] },
+  // `connected-accounts` is listed only while the experimental flag `connectedAccounts` is on.
+  { id: "security", pages: ["secrets", "connected-accounts"] },
   // Then one page per plugin added to the workspace, `/settings/plugins/plugin/<plugin id>`.
   { id: "plugins", pages: ["marketplace"] },
   // `mcp-servers` is listed only while the experimental flag `mcpServers` is on.
@@ -38,6 +39,8 @@ export const MARKETPLACE_PAGE: SettingsPageId = "plugins/marketplace";
 export const PLUGIN_PAGE_SEGMENT = "plugin";
 /** Experimental › MCP servers, under which the add form and a link's page are. */
 export const MCP_PAGE: SettingsPageId = "experimental/mcp-servers";
+/** Security › Connected accounts, beside Secrets: the accounts' tokens are kept in the secret store. */
+export const ACCOUNTS_PAGE: SettingsPageId = "security/connected-accounts";
 
 export function isCategory(id: string): id is SettingsCategoryId {
   return SETTINGS_TREE.some((c) => c.id === id);
@@ -60,11 +63,20 @@ export function categoryOfPage(page: SettingsPageId): SettingsCategoryId {
 export interface PageGates {
   /** The experimental flag `mcpServers`. */
   mcpServers: boolean;
+  /** The experimental flag `connectedAccounts`. */
+  connectedAccounts: boolean;
 }
 
-/** A category's sub-pages as the list shows them: MCP servers only while its flag is on. */
+/** Whether the list shows `page` under `gates`: MCP servers and Connected accounts only while their flag is on. */
+function shown(page: SettingsPageId, gates: PageGates): boolean {
+  if (page === MCP_PAGE) return gates.mcpServers;
+  if (page === ACCOUNTS_PAGE) return gates.connectedAccounts;
+  return true;
+}
+
+/** A category's sub-pages as the list shows them. */
 export function visiblePages(category: SettingsCategoryId, gates: PageGates): SettingsPageId[] {
-  return SETTINGS_PAGE_IDS.filter((p) => categoryOfPage(p) === category && (p !== MCP_PAGE || gates.mcpServers));
+  return SETTINGS_PAGE_IDS.filter((p) => categoryOfPage(p) === category && shown(p, gates));
 }
 
 /** Where a category's own entry leads: its first sub-page. */

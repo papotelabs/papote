@@ -141,13 +141,19 @@ pub enum BackendChanged {
 impl PluginGrant {
     /// The grant of `m` as its manifest stands, added `at`, with its backend kind (`wasm` when
     /// it has none), and no program path or component hash recorded yet (the gateway resolves
-    /// them, [`PluginGrant::program_names`]).
+    /// them, [`PluginGrant::program_names`]). An account request (`account:google`) names no
+    /// account, so it is not granted here: the person picks one on its own card.
     pub fn of(m: &Manifest, at: Timestamp) -> Self {
         Self {
             plugin: m.id.clone(),
             version: m.version.clone(),
             items: GrantItems {
-                granted: m.requests.iter().map(|r| r.item.clone()).collect(),
+                granted: m
+                    .requests
+                    .iter()
+                    .filter(|r| !r.item.is_account_request())
+                    .map(|r| r.item.clone())
+                    .collect(),
                 ..Default::default()
             },
             permissions: m.permissions.clone(),

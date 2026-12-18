@@ -41,6 +41,7 @@ fn host(dir: &Path, recorded: BackendKind) -> Host {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

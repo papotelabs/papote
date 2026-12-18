@@ -37,6 +37,7 @@ pub mod bindings {
             "papote:plugin/slots/call": async,
             "papote:plugin/slots/contributions": async,
             "papote:plugin/claude/status": async,
+            "papote:plugin/provider/status": async,
             "papote:plugin/anthropic/status": async,
             "papote:plugin/browser/request": async,
             "papote:plugin/terminal/request": async,
@@ -44,6 +45,7 @@ pub mod bindings {
             "papote:plugin/conversation/request": async,
             "papote:plugin/confirm/request": async,
             "papote:plugin/automation/request": async,
+            "papote:plugin/accounts/request": async,
             // The system trash blocks (COM on Windows): run off the async threads.
             "papote:plugin/trash": async,
         },

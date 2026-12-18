@@ -12,7 +12,8 @@
 //! (`papote:plugin/secrets`), `settings` (`papote:plugin/settings`) and `slot`
 //! (`papote:plugin/slots`, sends `params` as the `slot.call` params), `slot_list` (the
 //! same, `slot.list` through `slots.contributions`) and `claude` (`papote:plugin/claude`,
-//! sends `params` as the `claude.status` params), `anthropic` (`papote:plugin/anthropic`, sends
+//! sends `params` as the `claude.status` params), `provider` (`papote:plugin/provider`, sends
+//! `params` as the `provider.status` params), `anthropic` (`papote:plugin/anthropic`, sends
 //! `params` as the `anthropic.status` params), `browser` (`papote:plugin/browser`, sends
 //! `params` as the params of the core request `method`; also a handler of the same name, as a
 //! view calls it, answering the core's answer or `{ "error": … }`), `browser_shot`
@@ -22,8 +23,10 @@
 //! name), `runs` (`papote:plugin/run`, as `terminal`, also a handler of the same name),
 //! `timer_set` and `timer_clear` (`papote:plugin/timers`: `id` every `every_ms`; each tick pushes the
 //! `view.event` `ticked` `{ id, n }`), `tick_runs` (each tick then makes the `run.*` request `method`
-//! with `params` and pushes `tick_run` `{ n, result }`). Methods `bad/*` answer off the protocol, for
-//! the runner's answer check.
+//! with `params` and pushes `tick_run` `{ n, result }`), `accounts` (`papote:plugin/accounts`,
+//! sends `params` as the params of the core request `method`; `fetch` with an `authorization`
+//! of `Bearer account:<provider>/<key>` uses an account). Methods `bad/*` answer off the
+//! protocol, for the runner's answer check.
 
 mod fetch;
 
@@ -35,8 +38,8 @@ wit_bindgen::generate!({ path: "../wit", world: "plugin" });
 
 use exports::papote::plugin::rpc::Guest;
 use papote::plugin::{
-    anthropic, browser, claude, host, process, run as runs, secrets, settings, slots, terminal,
-    timers,
+    accounts, anthropic, browser, claude, host, process, provider, run as runs, secrets, settings,
+    slots, terminal, timers,
 };
 
 static COUNT: AtomicU64 = AtomicU64::new(0);
@@ -62,7 +65,10 @@ impl Guest for Plugin {
             push("ticked", json!({ "id": request["params"]["id"], "n": n }));
             if let Some(args) = TICK_RUNS.with(|p| p.borrow().clone()) {
                 // A `run.*` request made while serving no message, as a backend pump does.
-                push("tick_run", json!({ "n": n, "result": answer_of(ask_runs(&args)) }));
+                push(
+                    "tick_run",
+                    json!({ "n": n, "result": answer_of(ask_runs(&args)) }),
+                );
             }
             return None;
         }
@@ -118,6 +124,7 @@ impl Guest for Plugin {
                     "slot",
                     "slot_list",
                     "claude",
+                    "provider",
                     "anthropic",
                     "browser",
                     "browser_shot",
@@ -126,6 +133,7 @@ impl Guest for Plugin {
                     "timer_set",
                     "timer_clear",
                     "tick_runs",
+                    "accounts",
                 ]
                 .iter()
                 .map(|n| json!({ "name": n, "inputSchema": { "type": "object" } }))
@@ -246,11 +254,13 @@ fn call(params: &Value) -> Value {
         "slot" => reply(slots::call(&args["params"].to_string())),
         "slot_list" => reply(slots::contributions(&args["params"].to_string())),
         "claude" => reply(claude::status(&args["params"].to_string())),
+        "provider" => reply(provider::status(&args["params"].to_string())),
         "anthropic" => reply(anthropic::status(&args["params"].to_string())),
         "browser" => reply(ask_browser(args)),
         "browser_shot" => shot(&args["params"]),
         "terminal" => reply(ask_terminal(args)),
         "runs" => reply(ask_runs(args)),
+        "accounts" => reply(ask(args, accounts::request)),
         // Keeps `args` (`method`, `params`) as the `run.*` request each timer tick makes.
         "tick_runs" => {
             TICK_RUNS.with(|p| *p.borrow_mut() = Some(args.clone()));

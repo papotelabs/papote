@@ -3,7 +3,7 @@
 
 use super::{
     Get, Parts, Post, Response, Sink, Upload, duration_words, is_redirect, next_hop, phase_wait,
-    split, total_left, upload, with_length,
+    split, total_left, upload, uses_account, with_length,
 };
 use std::time::{Duration, Instant};
 use wasip2::clocks::monotonic_clock;
@@ -18,16 +18,23 @@ use wasip2::io::streams::{OutputStream, StreamError};
 impl Get {
     /// Sends the GET and reads the whole answer, following redirects as allowed. `Err` says
     /// why in words: the runner's refusal as it wrote it, a timeout, a name that did not
-    /// resolve, an answer larger than [`Get::max_bytes`].
+    /// resolve, an answer larger than [`Get::max_bytes`]. A `401` to a request that carried an
+    /// account reference is sent once more: Papote renewed the token meanwhile.
     pub fn send(&self) -> Result<Response, String> {
         let parts = &self.parts;
         let mut url = parts.url.clone();
         let mut headers = parts.headers.clone();
         let mut hops = self.redirects;
+        let mut retried = false;
         let started = Instant::now();
         loop {
             let response = parts.exchange(&Method::Get, &url, &headers, None, started)?;
             let status = response.status();
+            if status == 401 && !retried && uses_account(&headers) {
+                retried = true;
+                drop(response);
+                continue;
+            }
             let answer_headers = response.headers().entries();
             let location = answer_headers
                 .iter()

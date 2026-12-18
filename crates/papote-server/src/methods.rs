@@ -55,6 +55,9 @@ pub struct App {
     pub secrets: Arc<papote_core::secret_store::service::SecretService>,
     /// The MCP links, for the `mcp.*` methods and the topic `mcpLinks`.
     pub links: crate::mcp_links::McpLinks,
+    /// The connected accounts, for the `accounts.*` methods and the topic `accounts`; the lock
+    /// of the secret store forgets their cached tokens.
+    pub accounts: Arc<crate::accounts::ConnectedAccounts>,
     /// The installed plugins, for `plugin.installed`; `None` without an app data folder.
     pub installed: Option<crate::installed_methods::InstalledPlugins>,
     /// The saved plugin sources, for `plugin.sources` and its changes; `None` without an app
@@ -210,6 +213,7 @@ impl App {
             "fs" => self.call_fs_method(method, p).await,
             "secrets" => self.call_secret_method(method, p).await,
             "mcp" => self.call_mcp_method(method, p).await,
+            "accounts" => self.call_account_method(method, p).await,
             "experimental" => self.call_experimental_method(method, p).await,
             "general" => self.call_general_method(method, p).await,
             "plugin" if method.starts_with("plugin.settings") => {
@@ -328,6 +332,7 @@ impl App {
             Topic::Agents(slug) => to_json(self.engine.agents_snapshot(slug).await?),
             Topic::Secrets => to_json(self.secrets.snapshot().await),
             Topic::McpLinks => to_json(self.links.admin.list().await?),
+            Topic::Accounts => to_json(self.accounts.snapshot().await?),
         }
     }
 }
