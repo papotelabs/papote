@@ -6,6 +6,7 @@
 //! and [`Parsing`] (raw frames → [`ProviderEvent`]s). Presentation and Parsing are pure; Network
 //! does the IO and lives in an adapter crate.
 
+use crate::agent_file::Tier;
 use crate::choice::{Effort, ModelOption, ProviderKind};
 use crate::ids::AttachmentId;
 use crate::message::Message;
@@ -201,6 +202,13 @@ pub trait Provider: Send + Sync {
     /// (a [`LayeredProvider`] over an empty price table): a provider does not know its default
     /// model, so [`crate::providers::Providers::options`] adds that one when it is missing.
     fn models(&self) -> Vec<ModelOption>;
+    /// Papote's default model for each tier it names, when its ids carry no `haiku`, `sonnet`
+    /// or `opus` for [`crate::tiers`] to find (Mistral's `mistral-small-latest`). A tier left
+    /// out, or naming a model it does not offer, falls back to those family names. None unless
+    /// it says.
+    fn tier_defaults(&self) -> BTreeMap<Tier, String> {
+        BTreeMap::new()
+    }
     /// Its kind, for the shell; a model API unless it says.
     fn kind(&self) -> ProviderKind {
         ProviderKind::Api

@@ -20,6 +20,8 @@ fn nothing() -> Detection {
         openai_key: false,
         ollama: None,
         codex: CodexCheck::default(),
+        mistral: KeyedCheck::default(),
+        mammouth: KeyedCheck::default(),
     }
 }
 
@@ -211,6 +213,7 @@ fn option(id: &str) -> ProviderOption {
         reason: None,
         default_model: "m".into(),
         models: vec![ModelOption::unnamed("m".to_owned(), false)],
+        tier_defaults: Default::default(),
     }
 }
 
@@ -253,6 +256,8 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             "anthropic",
             "codex",
             "gemini-cli",
+            "mistral",
+            "mammouth",
             "openai",
             "ollama"
         ]
@@ -262,6 +267,8 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
         states,
         [
             ProviderState::Available,
+            ProviderState::NotConfigured,
+            ProviderState::NotConfigured,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
@@ -302,10 +309,14 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     assert_eq!(gemini.problem, Some(ProviderProblem::NotFound));
     assert_eq!(
         listed.providers[4].detail,
+        "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key"
+    );
+    assert_eq!(
+        listed.providers[6].detail,
         "OPENAI_API_KEY is set (not checked)"
     );
-    assert_eq!(listed.providers[5].detected_models, ["llama3.3:70b"]);
-    assert_eq!(listed.providers[5].detail, "127.0.0.1:11434 answered");
+    assert_eq!(listed.providers[7].detected_models, ["llama3.3:70b"]);
+    assert_eq!(listed.providers[7].detail, "127.0.0.1:11434 answered");
     assert_eq!(listed.detected_at, Some(Timestamp(7)));
     assert_eq!(listed.saved_default.as_deref(), Some("anthropic"));
     assert_eq!(listed.forced_by, None);
@@ -320,11 +331,20 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["demo", "anthropic", "claude-code", "codex", "gemini-cli"],
+        [
+            "demo",
+            "anthropic",
+            "claude-code",
+            "codex",
+            "gemini-cli",
+            "mistral",
+            "mammouth"
+        ],
         "the demo is listed when offered"
     );
     assert_eq!(listed.providers[3].problem, Some(ProviderProblem::NotFound));
     assert_eq!(listed.providers[4].problem, Some(ProviderProblem::NotFound));
+    assert_eq!(listed.providers[5].problem, Some(ProviderProblem::NoKey));
     assert_eq!(listed.providers[2].detail, "not found");
     assert_eq!(listed.forced_by, Some(ForcedBy::ProviderFlag));
 }
@@ -365,13 +385,6 @@ fn problem_of(d: &Detection, id: &str) -> Option<ProviderProblem> {
         .and_then(|p| p.problem)
 }
 
-fn with_claude_check(claude: ClaudeCheck) -> Detection {
-    Detection {
-        claude,
-        ..nothing()
-    }
-}
-
 #[test]
 fn an_available_row_has_no_problem() {
     let d = Detection {
@@ -380,57 +393,20 @@ fn an_available_row_has_no_problem() {
         ..with_key_and_claude()
     };
     let listed = view_of(&d, &decide(None, None, &d, true), None);
-    assert!(listed.providers.iter().all(|p| p.problem.is_none()));
-    assert_eq!(listed.providers.last().map(|p| p.id.as_str()), Some("demo"));
-}
-
-#[test]
-fn each_reason_claude_or_the_key_is_not_usable_has_its_problem() {
-    assert_eq!(
-        problem_of(&nothing(), "claude-code"),
-        Some(ProviderProblem::NotFound)
-    );
-    assert_eq!(
-        problem_of(&nothing(), "anthropic"),
-        Some(ProviderProblem::NoKey)
-    );
-    let too_old = ClaudeCheck {
-        version: Some("2.1.200".into()),
-        sign_in: None,
-        problem: Some(ClaudeProblem::TooOld {
-            minimum: "2.1.319".into(),
-        }),
-        ..claude_ok()
-    };
-    assert_eq!(
-        too_old.line(),
-        "claude 2.1.200 at C:\\c\\claude.exe: is older than 2.1.319"
-    );
-    let signed_out = ClaudeCheck {
-        sign_in: None,
-        problem: Some(ClaudeProblem::NotSignedIn),
-        ..claude_ok()
-    };
-    let silent = ClaudeCheck {
-        version: None,
-        sign_in: None,
-        problem: Some(ClaudeProblem::CheckFailed("--version timed out".into())),
-        ..claude_ok()
-    };
-    let auth_failed = ClaudeCheck {
-        sign_in: None,
-        problem: Some(ClaudeProblem::CheckFailed("auth status timed out".into())),
-        ..claude_ok()
-    };
-    for (check, expected) in [
-        (too_old, ProviderProblem::TooOld),
-        (signed_out, ProviderProblem::NotSignedIn),
-        (silent, ProviderProblem::CheckFailed),
-        (auth_failed, ProviderProblem::CheckFailed),
-    ] {
-        let d = with_claude_check(check);
-        assert_eq!(problem_of(&d, "claude-code"), Some(expected));
+    for row in &listed.providers {
+        assert_eq!(
+            row.problem.is_none(),
+            row.state == ProviderState::Available,
+            "{}",
+            row.id
+        );
     }
+    assert_eq!(
+        problem_of(&d, "mistral"),
+        Some(ProviderProblem::NoKey),
+        "no Mistral key"
+    );
+    assert_eq!(listed.providers.last().map(|p| p.id.as_str()), Some("demo"));
 }
 
 #[test]
@@ -476,5 +452,6 @@ fn gemini_ok() -> GeminiCheck {
     }
 }
 
+mod claude;
 mod codex;
 mod gemini;

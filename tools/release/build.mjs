@@ -18,7 +18,7 @@
 // cargo, pnpm and git are found on PATH only (release-common/which.mjs); release.mjs puts rustup's
 // folder on PATH first when PATH has no cargo but that folder does (putCargoOnPath).
 //
-// After it: bundle.mjs's checks (exactly the 16 plugins, no demo or dice-faces), the
+// After it: bundle.mjs's checks (exactly the listed plugins, no demo or dice-faces), the
 // installer's signature, the export's root naming the repository's keys, the root embedded in
 // papote-server.exe. Then the installer, its .sig and the 16 packages are copied beside the
 // repository for `publish`, with build-<version>.json recording the commit built and the hashes.

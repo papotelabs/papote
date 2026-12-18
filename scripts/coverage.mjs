@@ -16,6 +16,8 @@ const tsDirs = [
   "shell", "packages/plugin", "plugins/anthropic", "plugins/browser", "plugins/claude", "plugins/codex", "plugins/ollama", "plugins/dashboard", "plugins/demo",
   "plugins/diagrams", "plugins/files", "plugins/gemini", "plugins/git", "plugins/mockups", "plugins/screenshot",
   "plugins/security", "plugins/wiki", "plugins/docker", "plugins/monitor", "plugins/runner", "plugins/terminal",
+  "plugins/mistral",
+  "plugins/mammouth",
 ];
 const wanted = process.argv.slice(2);
 const want = (name) => wanted.length === 0 || wanted.includes(name);

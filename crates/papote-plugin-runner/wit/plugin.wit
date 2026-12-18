@@ -200,6 +200,22 @@ interface claude {
   status: func(params: string) -> result<string, string>;
 }
 
+/// What the core knows of the key-based provider (Mistral, Mammouth) whose id is this plugin's
+/// own id: the `mistral` plugin reads the `mistral` provider, never another's. Open to every
+/// plugin, read-only: the answer says where the key was found, never the key.
+interface provider {
+  /// Sends the core `provider.status` with `params`, a JSON object as text:
+  /// `{ "provider"?: string, "refresh"?: bool }`. `provider` defaults to this plugin's id, and
+  /// any other id is refused. `refresh` (default false) first runs the whole provider Detect, as
+  /// `claude.status` does (joining one already running, at most one per 10 s). Answers JSON
+  /// text, `{ provider, label, state, detail, problem, isDefault, key: { found, variable,
+  /// secret }, models: [{ id, label, price: { input, output } | null }], modelsFrom, listFailed,
+  /// tiers: [{ tier, model, saved, suggested, standsIn }], detectedAt }`, `found` one of `env`,
+  /// `secret`, `none`, `locked`, `modelsFrom` `api` or `built-in`; or why not (another
+  /// provider's id, a plugin whose id is no key-based provider, bad params, the core stopping).
+  status: func(params: string) -> result<string, string>;
+}
+
 /// Where the core's Anthropic API provider finds its key (the `anthropic` plugin's settings
 /// page). Open to every plugin, read-only: the answer names the key's place, never the key.
 interface anthropic {
@@ -379,7 +395,7 @@ interface trash {
 
 /// A plugin backend: the runner gives the host interface, timers, programs, secrets, the person's
 /// connected accounts, settings, slot
-/// calls, the Claude Code status, the core's browser, terminals, runs and automations, the system trash and WASI 0.2 (with
+/// calls, the Claude Code status, its own provider's status, the core's browser, terminals, runs and automations, the system trash and WASI 0.2 (with
 /// `wasi:http` and `wasi:sockets` checked against the grant), and calls `rpc`. An import added
 /// here keeps the package's version: a component built before it does not import it and still
 /// links.
@@ -391,6 +407,7 @@ world plugin {
   import settings;
   import slots;
   import claude;
+  import provider;
   import anthropic;
   import browser;
   import terminal;

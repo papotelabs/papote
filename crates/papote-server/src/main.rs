@@ -150,9 +150,10 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
             }
         })?;
     boot.log("database open");
-    // Before the providers: an Anthropic key may be saved in it.
+    // Before the providers: an Anthropic, Mistral or Mammouth key may be saved in it.
     boot.waiting("the secret store");
     let secrets = secret_store(&args.data_dir, boot).await?;
+
     // The sidecar detects and chooses (Settings › Providers & models); a Detect does again.
     boot.waiting("the providers");
     // Who owns each process the server starts: one registry, shared by every spawn's owner.

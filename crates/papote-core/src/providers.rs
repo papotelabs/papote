@@ -86,6 +86,7 @@ impl Providers {
                     reason: e.reason.clone(),
                     default_model: e.default_model.clone(),
                     models,
+                    tier_defaults: e.provider.tier_defaults(),
                 }
             })
             .collect()

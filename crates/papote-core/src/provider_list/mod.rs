@@ -176,6 +176,77 @@ pub struct Detection {
     pub ollama: Option<Vec<String>>,
     /// The check of `codex`.
     pub codex: CodexCheck,
+    /// Mistral's key and model list.
+    pub mistral: KeyedCheck,
+    /// Mammouth's key and model list.
+    pub mammouth: KeyedCheck,
+}
+
+impl Detection {
+    /// The check of a key-based provider on an OpenAI-compatible API; `None` for the others.
+    pub fn keyed(&self, provider: Picked) -> Option<&KeyedCheck> {
+        match provider {
+            Picked::Mistral => Some(&self.mistral),
+            Picked::Mammouth => Some(&self.mammouth),
+            Picked::Anthropic
+            | Picked::ClaudeCode
+            | Picked::Codex
+            | Picked::GeminiCli
+            | Picked::Demo => None,
+        }
+    }
+}
+
+/// Where a key-based provider's key was found at a Detect: its environment variable first,
+/// then its plugin's secret in Papote's secret store. Never the key itself. Kebab-case on the
+/// wire (`provider.status`'s `key.found`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum KeyFound {
+    /// Neither in its environment variable nor in its plugin's secret.
+    #[default]
+    None,
+    /// In its environment variable, set and not blank.
+    Env,
+    /// In its plugin's secret (`secret:<provider id>/apiKey`).
+    Secret,
+    /// Not in its environment variable, and the secret store is locked: whether a key is saved
+    /// there is not known until the person unlocks it and presses Detect.
+    Locked,
+}
+
+impl KeyFound {
+    /// A key was found: the provider can run a turn (the key is not checked).
+    pub fn is_set(self) -> bool {
+        matches!(self, KeyFound::Env | KeyFound::Secret)
+    }
+}
+
+/// What a Detect found of one key-based provider (Mistral, Mammouth).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct KeyedCheck {
+    /// Where its key was found.
+    pub key: KeyFound,
+    /// The models its API listed that can run a conversation (its own filter applied), when a
+    /// key was found and the list came; `None` otherwise, and its built-in list is offered.
+    pub listed: Option<Vec<ModelOption>>,
+    /// Why its model list could not be read, in words that hold no key; `None` when it was
+    /// read, or not asked (no key).
+    pub list_failed: Option<String>,
+    /// Its API refused the key found when listing the models (`401`/`403`, or an error it
+    /// types as authentication or permission); `list_failed` holds its words. The provider is
+    /// then not usable ([`Self::usable`]) and its row says [`ProviderProblem::BadKey`]. Any other
+    /// listing failure leaves this `false`.
+    pub key_refused: bool,
+}
+
+impl KeyedCheck {
+    /// Papote can run a turn on it: a key was found and its API did not refuse it (a key whose
+    /// listing failed otherwise, or was not checked, counts as usable).
+    pub fn usable(&self) -> bool {
+        self.key.is_set() && !self.key_refused
+    }
 }
 
 /// What forces the default provider, so the page can say why it cannot choose.
@@ -208,8 +279,8 @@ pub struct Force {
 pub enum ProviderState {
     /// Papote can run a turn on it now.
     Available,
-    /// Papote runs it, but something is missing (no key, `claude` not found, not signed in,
-    /// too old).
+    /// Papote runs it, but something is missing (no key, a key its API refused, `claude` not
+    /// found, not signed in, too old).
     NotConfigured,
     /// Found, but Papote has no adapter for it; never selectable.
     NotSupportedYet,
@@ -286,3 +357,6 @@ pub trait ProviderDefaultStore: Send + Sync {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod keyed_tests;

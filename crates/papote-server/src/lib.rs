@@ -81,7 +81,10 @@ mod process_owners;
 pub mod provider_admin;
 pub mod provider_detect;
 pub mod provider_factory;
+pub mod provider_keyed;
+mod provider_keyed_run;
 mod provider_methods;
+mod provider_status;
 mod pty_input;
 pub mod pty_methods;
 mod pty_rpc;
@@ -138,7 +141,7 @@ use papote_core::plugin::settings::service::SettingsService;
 use papote_core::secret_store::service::SecretService;
 use papote_core::time::Clock;
 use papote_core::view::EventSink;
-use papote_plugin_host::{BrowserLink, Catalog, ClaudeSource, Host, Sandbox, Secrets, Timeouts};
+use papote_plugin_host::{BrowserLink, Catalog, Host, Sandbox, Secrets, Timeouts};
 use provider_admin::ProviderAdmin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -147,8 +150,8 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 /// Wires the hub as the engine's and the plugin host's event sink, the providers' admin's
-/// replaceable set as the engine's providers, and the host behind the
-/// core's port and plugin gateway, and returns the methods' state. `plugins` are the plugins
+/// replaceable set as the engine's providers, and the host behind the core's port and plugin
+/// gateway, and returns the methods' state. `plugins` are the plugins
 /// found (see [`papote_plugin_host::Catalog::load`]); each runs in a workspace only once it is
 /// added there. Call `app.plugins.load()` before serving, so the host knows what is added, and
 /// `app.settings.load()`, so it knows the approvals of `sensitive` settings.
@@ -189,11 +192,8 @@ pub fn app(
     let mut pages: Arc<dyn BrowserSource> = Arc::new(NoBrowser);
     if let Some(s) = sandbox.as_mut() {
         s.secrets = Secrets(late_secrets.clone());
-        // A runner's `claude.status`: the provider admin's detection, the store's plan reports.
-        s.claude = ClaudeSource(Arc::new(claude_status::ServerClaudeStatus::new(
-            stores.store.clone(),
-            providers.clone(),
-        )));
+        // A runner's `claude.status` and `provider.status`: the admin's detection, the plan reports.
+        provider_status::link(s, stores.store.clone(), &providers);
         // A runner's `browser.*` (the Browser plugin's core requests): one engine for the
         // server, on Papote's own profile under the data folder, started on first use.
         let engine = papote_browser::EngineConfig::new(&s.app_data);

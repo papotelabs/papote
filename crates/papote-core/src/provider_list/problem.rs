@@ -6,8 +6,8 @@ use std::fmt;
 use ts_rs::TS;
 
 /// Why a row is not configured: `ProviderStatus.problem`. Kebab-case on the wire.
-/// Only for Anthropic, Claude Code, Codex and Gemini CLI: the demo and the unsupported rows never
-/// have one.
+/// Only for Anthropic, Claude Code, Codex, Gemini CLI, Mistral and Mammouth: the demo and the
+/// unsupported rows never have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
@@ -22,9 +22,15 @@ pub enum ProviderProblem {
     /// `claude --version` or `claude auth status` (or `codex --version` or `codex login
     /// status`) could not be started, failed, timed out, or printed no version.
     CheckFailed,
-    /// No Anthropic API key: none saved in the secret store (or the store is locked) and
-    /// `ANTHROPIC_API_KEY` not set, or blank.
+    /// The provider's key is not set, or blank: for Anthropic, none saved in the secret store (or
+    /// the store is locked) and `ANTHROPIC_API_KEY` not set; for Mistral and Mammouth, neither
+    /// their variable (`MISTRAL_API_KEY`, `MAMMOUTH_API_KEY`) nor their plugin's secret `apiKey`
+    /// (or the secret store is locked).
     NoKey,
+    /// A key was found but the provider's API refused it: for Mistral and Mammouth, their
+    /// model listing at Detect answered `401`/`403` (or an authentication or permission
+    /// error). Other listing failures (timeout, `5xx`, no network) leave the provider usable.
+    BadKey,
 }
 
 /// What stopped the check of a `claude` that was found ([`super::ClaudeCheck::problem`]).

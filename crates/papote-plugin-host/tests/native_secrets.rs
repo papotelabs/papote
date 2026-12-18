@@ -78,6 +78,7 @@ fn world() -> World {
         proxy: None,
         secrets: Secrets(late.clone()),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

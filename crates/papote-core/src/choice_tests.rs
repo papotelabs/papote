@@ -21,6 +21,7 @@ fn options() -> ChoiceOptions {
                 reason: None,
                 default_model: "sonnet".into(),
                 models: vec![model("sonnet", true), model("opus", true)],
+                tier_defaults: Default::default(),
             },
             ProviderOption {
                 id: "demo".into(),
@@ -29,6 +30,7 @@ fn options() -> ChoiceOptions {
                 reason: None,
                 default_model: "demo".into(),
                 models: vec![model("demo", false)],
+                tier_defaults: Default::default(),
             },
         ],
     }

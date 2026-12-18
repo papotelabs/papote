@@ -125,6 +125,34 @@ export function reasonLine(row: ProviderStatus): string | null {
   return reason === null || reason === row.detail ? null : reason;
 }
 
+/** The variable each key-based provider reads first, before its plugin's secret. */
+const KEY_VARIABLES: Readonly<Record<string, string>> = {
+  mistral: "MISTRAL_API_KEY",
+  mammouth: "MAMMOUTH_API_KEY",
+};
+
+/**
+ * What to do about a row's problem, under its detail; null when the detail says enough (a missing
+ * key or `claude` is the "No AI provider found" dialog's advice, state/noProvider.ts `howKey`).
+ */
+export function adviceLine(row: ProviderStatus): string | null {
+  if (row.problem === null) return null;
+  switch (row.problem) {
+    case "bad-key": {
+      const variable = KEY_VARIABLES[row.id];
+      return variable === undefined
+        ? pt("advice.bad-key.noVariable", { provider: row.label })
+        : pt("advice.bad-key", { variable, provider: row.label });
+    }
+    case "not-found":
+    case "too-old":
+    case "not-signed-in":
+    case "check-failed":
+    case "no-key":
+      return null;
+  }
+}
+
 /** Make default is offered on an available row that is not already the person's choice (disabled while forced). */
 export function offersMakeDefault(view: ProvidersView, row: ProviderStatus): boolean {
   return row.state === "available" && view.savedDefault !== row.id;

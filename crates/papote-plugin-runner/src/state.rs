@@ -178,6 +178,14 @@ impl crate::plugin::bindings::papote::plugin::claude::Host for State {
     }
 }
 
+/// The `papote:plugin/provider` import: its own key-based provider's status, asked of the core,
+/// which checks that the provider is the plugin's own.
+impl crate::plugin::bindings::papote::plugin::provider::Host for State {
+    async fn status(&mut self, params: String) -> Result<String, String> {
+        self.broker.provider_status(&params).await
+    }
+}
+
 /// The `papote:plugin/anthropic` import: where the Anthropic API key is, asked of the core.
 impl crate::plugin::bindings::papote::plugin::anthropic::Host for State {
     async fn status(&mut self, params: String) -> Result<String, String> {

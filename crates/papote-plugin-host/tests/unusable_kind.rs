@@ -64,6 +64,7 @@ fn host_with_home(dir: &Path, home: Option<PathBuf>) -> Host {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

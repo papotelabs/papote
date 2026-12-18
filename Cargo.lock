@@ -4113,6 +4113,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-provider-mammouth"
+version = "0.1.16"
+dependencies = [
+ "papote-core",
+ "papote-provider-openai-compat",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "papote-provider-mistral"
+version = "0.1.16"
+dependencies = [
+ "papote-core",
+ "papote-provider-openai-compat",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "papote-provider-openai-compat"
+version = "0.1.16"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "futures-util",
+ "papote-core",
+ "reqwest 0.12.28",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "papote-proxy"
 version = "0.1.16"
 dependencies = [
@@ -4178,6 +4212,9 @@ dependencies = [
  "papote-provider-claude-code",
  "papote-provider-codex",
  "papote-provider-gemini-cli",
+ "papote-provider-mammouth",
+ "papote-provider-mistral",
+ "papote-provider-openai-compat",
  "papote-proxy",
  "papote-secret-store",
  "papote-store-sqlite",

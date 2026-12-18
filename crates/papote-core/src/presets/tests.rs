@@ -29,6 +29,7 @@ pub(crate) fn options() -> ChoiceOptions {
             reason: None,
             default_model: "fake-model".into(),
             models: vec![ModelOption::unnamed("fake-model", true)],
+            tier_defaults: Default::default(),
         }],
     }
 }
