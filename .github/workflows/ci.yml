@@ -14,6 +14,14 @@
 #
 # Cargo builds into `../papote-target`, beside the checkout (`build.target-dir` in
 # .cargo/config.toml); the plugin backends into its `plugins/` (plugins/.cargo/config.toml).
+#
+# On a pull request, `changes` reads the files it changed and each job does its work only when
+# one of them is in its area; a push to main runs everything. A file of no known area (a root
+# config, the lockfile, this workflow) runs everything; docs and .papote/ run nothing. The
+# required jobs (rust, shell, plugins) always start and skip their steps instead: a matrix job
+# skipped as a whole reports under its unexpanded name ("Rust (${{ matrix.os }})"), and the
+# required check would then wait forever. When `changes` fails, its outputs are empty and every
+# job runs.
 name: CI
 
 on:
@@ -38,23 +46,98 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the pull request's changed files
+    outputs:
+      rust: ${{ steps.areas.outputs.rust }}
+      shell: ${{ steps.areas.outputs.shell }}
+      plugins: ${{ steps.areas.outputs.plugins }}
+      release: ${{ steps.areas.outputs.release }}
+    steps:
+      # The areas each job reads, from what their tests include: the crates' tests read every
+      # plugin's manifest and agents (include_str!, plugins/ walked by papote-guards and the
+      # server's tests); the shell's tests read places.json, power_ui.rs, tauri.conf.json, the
+      # plugins' manifests and tools/. A renamed file counts under both its names.
+      - id: areas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          rust=false; shell=false; plugins=false; release=false
+          all() { rust=true; shell=true; plugins=true; release=true; }
+          if [ "$EVENT" != "pull_request" ]; then
+            all
+          else
+            files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+            count="$(printf '%s\n' "$files" | grep -c . || true)"
+            # The files API lists at most 3,000 files: at that count, or none, run everything.
+            if [ "$count" -eq 0 ] || [ "$count" -ge 3000 ]; then all; fi
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              known=false
+              case "$f" in
+                crates/*|bindings/*|plugins/*|packages/plugin/*|tools/rtk/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/*|release-repositories.json)
+                  rust=true; known=true ;;
+              esac
+              case "$f" in
+                shell/*|packages/*|bindings/*|plugins/*/plugin.json|crates/papote-core/src/places.json|crates/papote-core/src/plugin/power_ui.rs|crates/papote-app/tauri.conf.json|tools/*)
+                  shell=true; known=true ;;
+              esac
+              case "$f" in
+                plugins/*|packages/*) plugins=true; known=true ;;
+              esac
+              case "$f" in
+                tools/*) release=true; known=true ;;
+              esac
+              if [ "$known" = false ]; then
+                case "$f" in
+                  .github/workflows/ci.yml) all ;;
+                  .papote/*|docs/*|.github/*|*.md|LICENSE*|.coderabbit.yaml|sonar-project.properties) ;;
+                  *) all ;;
+                esac
+              fi
+            done <<< "$files"
+          fi
+          {
+            echo "rust=$rust"
+            echo "shell=$shell"
+            echo "plugins=$plugins"
+            echo "release=$release"
+          } | tee -a "$GITHUB_OUTPUT"
+
   rust:
     name: Rust (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    env:
+      RUN: ${{ needs.changes.outputs.rust != 'false' }}
     steps:
+      - name: Nothing in this job's area changed
+        if: env.RUN != 'true'
+        run: echo "No file this job checks changed in this pull request; its steps are skipped."
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.RUN == 'true'
 
       # papote-app's Tauri on Linux: WebKitGTK 4.1 with GTK 3, libsoup 3 and JavaScriptCore
       # (webkit2gtk-sys and its -sys crates), and libdbus (tao's dbus feature, libdbus-sys). No
       # other crate links a system library there: TLS is rustls, keyring reaches Secret Service
       # over zbus, SQLite is bundled.
       - name: Install Tauri's Linux libraries
-        if: runner.os == 'Linux'
+        if: env.RUN == 'true' && runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -64,6 +147,7 @@ jobs:
       # rustup reads rust-toolchain.toml (1.90.0 with rustfmt and clippy). wasm32-wasip2 builds
       # the demo plugin's backend, which papote-server's and papote-plugin-host's tests run.
       - name: Install the Rust toolchain
+        if: env.RUN == 'true'
         run: |
           rustup set profile minimal
           rustup toolchain install
@@ -72,25 +156,31 @@ jobs:
           cargo --version
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0; the pnpm version is package.json's packageManager
+        if: env.RUN == 'true'
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: env.RUN == 'true'
         with:
           node-version: 22 # engines.node: >=22.6
           cache: pnpm
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: env.RUN == 'true'
         with:
           workspaces: . -> ../papote-target
           # Pull requests read main's cache and never write their own (the repository's quota).
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: cargo fmt --check
+        if: env.RUN == 'true'
         run: cargo fmt --check
 
       - name: cargo clippy
+        if: env.RUN == 'true'
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: pnpm install
+        if: env.RUN == 'true'
         run: pnpm install --frozen-lockfile
 
       # papote-server's and papote-plugin-host's tests start the demo as it ships:
@@ -98,11 +188,13 @@ jobs:
       # requires (its dist/backend/dice-faces.wasm). `...` builds what the demo depends on first
       # (@papote/plugin).
       - name: Build the demo plugin and dice-faces
+        if: env.RUN == 'true'
         run: pnpm --filter "papote-plugin-demo..." --filter papote-plugin-dice-faces run build
 
       # The pinned rtk (tools/rtk/pin.json, hash-checked), placed beside the test binaries:
       # without it papote-server's command_process tests skip their rtk cases.
       - name: Fetch rtk
+        if: env.RUN == 'true'
         run: node tools/rtk/fetch.mjs debug
 
       # papote-browser's tests start the runner image's Microsoft Edge. Ubuntu 24.04's AppArmor
@@ -111,7 +203,7 @@ jobs:
       # Edge's first start on a fresh runner takes over 30 s (papote-browser's start time-out),
       # three test engines starting at once longer still: it is started once here first.
       - name: Allow unprivileged user namespaces and warm Edge (papote-browser's tests)
-        if: runner.os == 'Linux'
+        if: env.RUN == 'true' && runner.os == 'Linux'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           edge="$(command -v microsoft-edge || command -v microsoft-edge-stable || true)"
@@ -125,11 +217,13 @@ jobs:
       # --no-fail-fast: every failing test of the workspace in one run, not those of the first
       # failing test binary only.
       - name: cargo test
+        if: env.RUN == 'true'
         run: cargo test --locked --no-fail-fast
 
       # cargo test regenerates the ts-rs bindings (TS_RS_EXPORT_DIR); they are committed with the
       # Rust change that alters them. `git status` also catches a new file, which `git diff` would not.
       - name: Check bindings/ is up to date
+        if: env.RUN == 'true'
         run: |
           changed="$(git status --porcelain -- bindings)"
           if [ -n "$changed" ]; then
@@ -141,54 +235,80 @@ jobs:
 
   shell:
     name: Shell (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      RUN: ${{ needs.changes.outputs.shell != 'false' }}
     steps:
+      - name: Nothing in this job's area changed
+        if: env.RUN != 'true'
+        run: echo "No file this job checks changed in this pull request; its steps are skipped."
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.RUN == 'true'
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        if: env.RUN == 'true'
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: env.RUN == 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - name: pnpm install
+        if: env.RUN == 'true'
         run: pnpm install --frozen-lockfile
 
       # The shell reads @papote/plugin's root from its source, but its subpaths (`/page`, `/view`)
       # through the package's exports, which point at dist/: build it first.
       - name: Build @papote/plugin
+        if: env.RUN == 'true'
         run: pnpm --filter @papote/plugin run build
 
       - name: Typecheck
+        if: env.RUN == 'true'
         working-directory: shell
         run: pnpm typecheck
 
       - name: Lint
+        if: env.RUN == 'true'
         working-directory: shell
         run: pnpm lint
 
       - name: Test
+        if: env.RUN == 'true'
         working-directory: shell
         run: pnpm test
 
   plugins:
     name: Plugins (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      RUN: ${{ needs.changes.outputs.plugins != 'false' }}
     steps:
+      - name: Nothing in this job's area changed
+        if: env.RUN != 'true'
+        run: echo "No file this job checks changed in this pull request; its steps are skipped."
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.RUN == 'true'
 
       - name: Install the Rust toolchain
+        if: env.RUN == 'true'
         run: |
           rustup set profile minimal
           rustup toolchain install
@@ -202,6 +322,7 @@ jobs:
       # always on PATH. This puts both on PATH, or fails early and plainly if an image stops
       # shipping them.
       - name: Find clang and llvm-ar
+        if: env.RUN == 'true'
         run: |
           if ! command -v clang >/dev/null 2>&1 && [ -x "/c/Program Files/LLVM/bin/clang.exe" ]; then
             llvm="/c/Program Files/LLVM/bin"
@@ -225,8 +346,10 @@ jobs:
           llvm-ar --version
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        if: env.RUN == 'true'
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: env.RUN == 'true'
         with:
           node-version: 22
           cache: pnpm
@@ -234,12 +357,14 @@ jobs:
       # Each backend is a workspace of its own; all build into one folder. The demo's stands for
       # them, and the key follows every backend's lockfile.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: env.RUN == 'true'
         with:
           workspaces: plugins/demo/backend -> ../../../../papote-target/plugins
           key: ${{ hashFiles('plugins/*/backend/Cargo.lock', 'plugins/shared/*/Cargo.lock') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: pnpm install
+        if: env.RUN == 'true'
         run: pnpm install --frozen-lockfile
 
       # @papote/plugin first (the plugins typecheck against its dist/), then every plugin: its views
@@ -247,15 +372,20 @@ jobs:
       # PAPOTE_CARGO_LOCKED: each backend's Cargo.lock must already hold its dependencies, as for a
       # release (tools/release-plugins/build.mjs).
       - name: Build the plugins
+        if: env.RUN == 'true'
         run: pnpm build:plugins
         env:
           PAPOTE_CARGO_LOCKED: "1"
 
       - name: Typecheck, lint and test the plugins
+        if: env.RUN == 'true'
         run: pnpm check:plugins
 
+  # Not a required check: skipped as a whole when tools/ is untouched.
   release:
     name: Release tools (windows-latest)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.release != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
