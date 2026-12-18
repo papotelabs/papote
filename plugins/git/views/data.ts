@@ -100,9 +100,9 @@ export class Backend {
     return ask("compare.file", args, asCompareFile, this.unreadable);
   }
 
-  /** `worktrees`: the main checkout and each worktree, whichever folder is looked at. */
-  worktrees(): Promise<Outcome<Worktrees>> {
-    return askBackend("worktrees", {}, asWorktrees, this.unreadable);
+  /** `worktrees` with `only`: the main checkout and the worktree `only` names, whichever folder is looked at; one `git status`, not one per worktree. */
+  worktree(only: string): Promise<Outcome<Worktrees>> {
+    return askBackend("worktrees", { only }, asWorktrees, this.unreadable);
   }
 
   file(path: string, side: DiffSideName, from: string | undefined, whitespace: string | null): Promise<Outcome<FileDiff>> {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The ⋯ menu of an open conversation drawn (ui/dock/ConversationMenu.tsx): its worktree item,
-// "Show its worktree in the tabs", presses showWorktreeInTabs.
+// "Switch to branch", presses showWorktreeInTabs.
 
 import type { Conversation } from "@bindings/Conversation";
 import { createComponent } from "solid-js";
@@ -40,7 +40,7 @@ describe("the conversation menu's worktree item", () => {
   it("offers to show the worktree and presses showWorktreeInTabs with its slug", async () => {
     await open(conversation());
     const wt = item("worktree");
-    expect(wt?.textContent).toMatch(/worktree/i);
+    expect(wt?.textContent).toMatch(/switch to branch/i);
     wt?.click();
     expect(shown).toHaveBeenCalledWith("dev", "c_1", "fix-x");
   });

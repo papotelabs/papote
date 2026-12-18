@@ -189,7 +189,7 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             Ok(answer) => Ok(answer),
             Err(message) => refused(method, git.refusal(message)),
         },
-        viewed::WORKTREES => match viewed::worktrees(git, &repo, workspace, limits) {
+        viewed::WORKTREES => match viewed::worktrees(git, &repo, workspace, limits, viewed::only_arg(params)?) {
             Ok(answer) => Ok(answer),
             Err(message) => refused(method, git.refusal(message)),
         },

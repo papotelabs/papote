@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { asBranches, asFetched, asPulled, asSwitched, type BranchesOk, type LocalBranch } from "../shared/branches.ts";
 import type { Pushed } from "../shared/types.ts";
 import { chipFace, fetchNote, localOption, localValue, matches, operationTitle, parseValue, refusalBox } from "../views/branchModel.ts";
-import { CHANGES_ROUTE, pulledWords, pushedWords } from "../views/branchView.ts";
+import { CHANGES_ROUTE, pulledWords, pushedWords } from "../views/branchPanels.ts";
 import { HISTORY_MAX, RECENT_SHOWN, recentValues, starred, used, valueList } from "../views/branchPicks.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import { words } from "../views/strings.ts";

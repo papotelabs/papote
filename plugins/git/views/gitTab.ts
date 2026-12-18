@@ -109,8 +109,10 @@ export class GitTab {
     const slug = viewedFolder();
     if (!this.folderMoved) forgetGone();
     this.folderMoved = false;
-    const trees = slug === null || this.worktreeRead ? null : this.backend.worktrees();
-    const read = await this.backend.changes().finally(() => (this.reading -= 1));
+    // The changes first: the backend answers one call at a time, and the deadline counts the wait.
+    const reading = this.backend.changes().finally(() => (this.reading -= 1));
+    const trees = slug === null || this.worktreeRead ? null : this.backend.worktree(slug);
+    const read = await reading;
     const listed = trees === null ? null : await trees;
     if (seq !== this.asked) return;
     if (listed !== null) {
