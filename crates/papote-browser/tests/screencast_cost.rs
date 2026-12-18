@@ -1,6 +1,6 @@
 //! What each way of carrying a frame to the shell costs (piece 9: binary WebSocket frames or
 //! base64 in JSON). Ignored by default: it measures and prints, it asserts nothing of the
-//! numbers. Run it with `cargo test -p papote-browser --release --test screencast_cost --
+//! numbers. Run it with `cargo test -p papote-browser --release --test integration screencast_cost:: --
 //! --ignored --nocapture`.
 //!
 //! It takes a real frame of a busy page at 1280×800, then measures, in Rust, decoding its
@@ -8,9 +8,7 @@
 //! notification, and, in the same Chromium engine the shell's WebView2 runs on, what the shell
 //! would do with each: base64 → bytes → bitmap, or bytes → bitmap.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use base64::Engine as _;
 use common::{Route, browser};

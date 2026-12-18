@@ -7,9 +7,7 @@
 //! Every address refused here fails fast when sent (`127.0.0.2` and `127.0.0.3` on a port
 //! nothing listens on, a `.invalid` name), so the person's page loads as quickly.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use common::{Route, browser, dead_address};
 use papote_browser::Browser;

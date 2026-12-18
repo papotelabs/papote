@@ -2,8 +2,6 @@
 //! Windows `cmd`, whose `<&3` and `>&4` read the C runtime's inherited descriptors, the way
 //! Chromium's `--remote-debugging-pipe` does.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
 use papote_process::{Flow, Io, Spec, spawn};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
