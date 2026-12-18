@@ -8,7 +8,8 @@
 //    `tauri dev --no-watch` from crates/papote-app with `PAPOTE_DEV_LOOP_REQUEST` set to that
 //    file's absolute path. The app writes the file, then exits, to ask for a rebuild.
 // 2. When tauri dev exits: without the file, the person closed Papote, and the script ends
-//    with tauri's exit code. With it, the file is deleted and `pnpm build:plugins` then
+//    with tauri's exit code. With it, the file is deleted and `pnpm install --frozen-lockfile
+//    --prefer-offline` (a pull may bring a new plugin), `pnpm build:plugins`, then
 //    `cargo build -p papote-server -p papote-plugin-runner -p papote-app` and
 //    `node tools/rtk/fetch.mjs debug --optional` (the pinned rtk beside the server) run, their output
 //    shown with a `[build]` prefix; on success tauri dev starts again.
@@ -52,7 +53,7 @@ const VITE_WAIT_MS = 120_000;
 const PORT_FREE_WAIT_MS = 10_000;
 
 /**
- * @typedef {"tauri" | "plugins" | "cargo" | "rtk" | "vite" | "app"} Role
+ * @typedef {"tauri" | "install" | "plugins" | "cargo" | "rtk" | "vite" | "app"} Role
  * @typedef {object} ProcSpec A process the loop starts.
  * @property {Role} role
  * @property {string} command
@@ -185,7 +186,7 @@ export function runDevLoop(o) {
     return code;
   }
 
-  /** `pnpm build:plugins`, then the cargo build; the output of both, prefixed, and kept. */
+  /** `pnpm install`, `pnpm build:plugins`, then the cargo build; the output of both, prefixed, and kept. */
   async function rebuild() {
     let output = "";
     let pending = "";
@@ -202,6 +203,9 @@ export function runDevLoop(o) {
     };
     /** @type {ProcSpec[]} */
     const steps = [
+      // A pull can bring a new workspace package (a plugin) with no node_modules yet; Papote and
+      // Vite have exited by now, so nothing holds node_modules. A no-op when nothing changed.
+      { role: "install", command: "pnpm", args: ["install", "--frozen-lockfile", "--prefer-offline"], cwd: o.repoDir, env: o.env, viaCmd: true, onOutput },
       { role: "plugins", command: "pnpm", args: ["build:plugins"], cwd: o.repoDir, env: o.env, viaCmd: true, onOutput },
       { role: "cargo", command: "cargo", args: ["build", "-p", "papote-server", "-p", "papote-plugin-runner", "-p", "papote-app"], cwd: o.repoDir, env: o.env, onOutput },
       // The pinned rtk beside papote-server; a failure only warns. CARGO_TARGET_DIR passes through o.env.
