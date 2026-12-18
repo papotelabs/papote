@@ -1,9 +1,10 @@
-//! The page's rows: the default first, then Anthropic, Claude Code, the unsupported ones
-//! Detect found (OpenAI, Ollama, Codex), the demo last, and only when it is offered.
+//! The page's rows: the default first, then Anthropic, Claude Code, Gemini CLI, the
+//! unsupported ones Detect found (OpenAI, Ollama, Codex), the demo last, and only when it is
+//! offered.
 
 use super::{
-    Decision, Detection, Force, ProviderProblem, ProviderState, ProviderStatus, ProvidersView,
-    can_be_default,
+    ApiKeyFound, Decision, Detection, Force, ProviderProblem, ProviderState, ProviderStatus,
+    ProvidersView, can_be_default,
 };
 use crate::choice::{ProviderKind, ProviderOption};
 use crate::provider_pick::Picked;
@@ -51,6 +52,12 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
             state_of(Picked::ClaudeCode),
             d.claude.line(),
         ),
+        row(
+            listing,
+            Picked::GeminiCli,
+            state_of(Picked::GeminiCli),
+            d.gemini.line(),
+        ),
     ];
     if d.openai_key {
         rows.push(unsupported(
@@ -95,11 +102,13 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
 }
 
 fn anthropic(d: &Detection) -> String {
-    if d.anthropic_key {
-        "ANTHROPIC_API_KEY is set (not checked)".to_owned()
-    } else {
-        "ANTHROPIC_API_KEY is not set".to_owned()
+    match d.anthropic_key {
+        ApiKeyFound::Stored => "an API key is saved in Papote's secret store (not checked)",
+        ApiKeyFound::Env => "ANTHROPIC_API_KEY is set (not checked)",
+        ApiKeyFound::Locked => "the secret store is locked and ANTHROPIC_API_KEY is not set",
+        ApiKeyFound::Missing => "no API key saved in Papote and ANTHROPIC_API_KEY is not set",
     }
+    .to_owned()
 }
 
 /// Why `p` is not usable; `None` when `state` says it is, and always for the demo.
@@ -108,8 +117,9 @@ fn problem(p: Picked, state: ProviderState, d: &Detection) -> Option<ProviderPro
         return None;
     }
     match p {
-        Picked::Anthropic => (!d.anthropic_key).then_some(ProviderProblem::NoKey),
+        Picked::Anthropic => (!d.anthropic_key.is_set()).then_some(ProviderProblem::NoKey),
         Picked::ClaudeCode => d.claude.problem_kind(),
+        Picked::GeminiCli => d.gemini.problem_kind(),
         Picked::Demo => None,
     }
 }
@@ -118,6 +128,7 @@ fn row(listing: &Listing<'_>, p: Picked, state: ProviderState, detail: String) -
     let (label, kind) = match p {
         Picked::Anthropic => ("Anthropic API", ProviderKind::Api),
         Picked::ClaudeCode => ("Claude Code", ProviderKind::OutsideAgent),
+        Picked::GeminiCli => ("Gemini CLI", ProviderKind::OutsideAgent),
         Picked::Demo => ("Demo", ProviderKind::Demo),
     };
     let is_default = listing.decision.default == p;

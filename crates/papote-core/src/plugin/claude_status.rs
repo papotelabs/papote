@@ -9,6 +9,7 @@
 
 use crate::conversation::Conversation;
 use crate::outside::PlanUsage;
+use crate::plugin::anthropic_status::AnthropicStatus;
 use crate::provider_list::ClaudeCheck;
 use crate::time::Timestamp;
 use async_trait::async_trait;
@@ -139,6 +140,14 @@ pub trait ClaudeStatusSource: Send + Sync {
     /// chooses the default provider again and replaces the engine's set, as Settings' Detect
     /// does. Without, runs nothing.
     async fn status(&self, refresh: bool) -> Result<ClaudeStatus, ClaudeStatusUnavailable>;
+
+    /// `anthropic.status` ([`crate::plugin::anthropic_status`]): where the Anthropic API key
+    /// is, checked now. Refused unless the source holds the provider admin.
+    async fn anthropic_status(&self) -> Result<AnthropicStatus, ClaudeStatusUnavailable> {
+        Err(ClaudeStatusUnavailable(
+            "this Papote does not hold the Anthropic provider's status".into(),
+        ))
+    }
 }
 
 /// No provider admin: every `claude.status` is refused. Tests and a host without a server.

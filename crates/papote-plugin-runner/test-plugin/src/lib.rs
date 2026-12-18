@@ -12,7 +12,8 @@
 //! (`papote:plugin/secrets`), `settings` (`papote:plugin/settings`) and `slot`
 //! (`papote:plugin/slots`, sends `params` as the `slot.call` params), `slot_list` (the
 //! same, `slot.list` through `slots.contributions`) and `claude` (`papote:plugin/claude`,
-//! sends `params` as the `claude.status` params), `browser` (`papote:plugin/browser`, sends
+//! sends `params` as the `claude.status` params), `anthropic` (`papote:plugin/anthropic`, sends
+//! `params` as the `anthropic.status` params), `browser` (`papote:plugin/browser`, sends
 //! `params` as the params of the core request `method`; also a handler of the same name, as a
 //! view calls it, answering the core's answer or `{ "error": … }`), `browser_shot`
 //! (`browser.screenshot` with `params`, returned as the Browser plugin's `screenshot` tool
@@ -34,7 +35,8 @@ wit_bindgen::generate!({ path: "../wit", world: "plugin" });
 
 use exports::papote::plugin::rpc::Guest;
 use papote::plugin::{
-    browser, claude, host, process, run as runs, secrets, settings, slots, terminal, timers,
+    anthropic, browser, claude, host, process, run as runs, secrets, settings, slots, terminal,
+    timers,
 };
 
 static COUNT: AtomicU64 = AtomicU64::new(0);
@@ -116,6 +118,7 @@ impl Guest for Plugin {
                     "slot",
                     "slot_list",
                     "claude",
+                    "anthropic",
                     "browser",
                     "browser_shot",
                     "terminal",
@@ -243,6 +246,7 @@ fn call(params: &Value) -> Value {
         "slot" => reply(slots::call(&args["params"].to_string())),
         "slot_list" => reply(slots::contributions(&args["params"].to_string())),
         "claude" => reply(claude::status(&args["params"].to_string())),
+        "anthropic" => reply(anthropic::status(&args["params"].to_string())),
         "browser" => reply(ask_browser(args)),
         "browser_shot" => shot(&args["params"]),
         "terminal" => reply(ask_terminal(args)),

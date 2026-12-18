@@ -1,0 +1,75 @@
+// What every provider plugin's Dashboard panel does alike: the services part (the overall line,
+// the services that are not operational, the open incidents, the link to the status page), and
+// the panel's life (a new width, a new locale, the first read and the reads again).
+
+import { el, onContext, onEnvironmentChange, onInit, type ElementNode } from "../view/index.js";
+import { failure, loading, serviceRow, type CommonStrings, type Look, type Source } from "./draw.js";
+import { columnsOf, httpsOnly, troubled } from "./model.js";
+import { startRefresher } from "./refresher.js";
+import type { StatusLike, StatusReadOf } from "./types.js";
+
+/** What differs between plugins' services part. */
+export interface ServicesOptions<S extends StatusLike> {
+  /** One column: the overall line only. */
+  narrow: boolean;
+  /** The overall line of the status. */
+  overall(status: S): ElementNode;
+  /** A service's mark, from its state. */
+  look: (status: string) => Look;
+  /** The status page's address, until a read says its own. */
+  statusPage: string;
+}
+
+/** The services part: reading, failed, or the status (see `ServicesOptions`). */
+export function servicesPart<S extends StatusLike>(status: Source<StatusReadOf<S>>, s: CommonStrings, o: ServicesOptions<S>): ElementNode {
+  if (status.state === "loading") return loading(s);
+  if (status.state === "failed") return failure(s.t("svcFailed", { reason: status.reason }));
+  const st = status.value.status;
+  if (o.narrow) return o.overall(st);
+  const parts: ElementNode[] = [el("ui-heading", { level: 3 }, [s.t("servicesHeading")]), o.overall(st)];
+  const bad = troubled(st.components);
+  if (bad.length > 0) parts.push(el("ui-stack", { gap: 1 }, bad.map((x) => serviceRow(x, s, o.look))));
+  for (const i of st.incidents) {
+    const url = httpsOnly(i.url);
+    parts.push(url ? el("ui-link", { href: url }, [i.name]) : el("ui-text", { size: "small" }, [i.name]));
+  }
+  parts.push(el("ui-link", { href: httpsOnly(st.url) ?? o.statusPage }, [s.t("svcLink")]));
+  return el("ui-stack", { gap: 2 }, parts);
+}
+
+/** What the panel's module holds and does; `S` is the plugin's `Strings`. */
+export interface PanelHooks<S> {
+  /** The plugin's name, for the log of a failed refresh. */
+  name: string;
+  /** The plugin's words in a locale. */
+  strings(locale: string): S;
+  setStrings(s: S): void;
+  columns(): number;
+  setColumns(columns: number): void;
+  /** Draws the whole panel again. */
+  redraw(): void;
+  /** Reads every source. */
+  readAll: () => Promise<void>;
+}
+
+/** Starts the panel: redraws on a new width or locale, reads when shown, then again by itself. */
+export function startPanel<S extends { locale: string }>(h: PanelHooks<S>): void {
+  onContext((context) => {
+    const next = columnsOf(context);
+    if (next === h.columns()) return;
+    h.setColumns(next);
+    h.redraw();
+  });
+  onEnvironmentChange(({ locale }, changed) => {
+    if (!changed.includes("locale")) return;
+    h.setStrings(h.strings(locale));
+    h.redraw();
+  });
+  onInit(async (context, init) => {
+    h.setStrings(h.strings(init.locale));
+    h.setColumns(columnsOf(context));
+    h.redraw();
+    startRefresher(h.name, h.readAll, () => undefined);
+    await h.readAll();
+  });
+}

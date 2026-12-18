@@ -5,6 +5,7 @@ mod accept_pause;
 mod activity_rpc;
 mod activity_writer;
 mod agent_files;
+mod anthropic_key_watch;
 pub(crate) mod atomic_file;
 mod attachment_methods;
 pub mod auth;
@@ -293,12 +294,15 @@ pub fn app(
         stores.store.clone(),
         stores.view_states,
     );
-    let secrets = Arc::new(SecretService::new(
-        stores.secrets,
-        host.clone(),
-        notices,
-        clock.clone(),
+    // A key saved or removed in the store (or the store locked, unlocked) re-checks where the
+    // Anthropic API key is: Settings › Providers & models follows without a Detect.
+    let key_watch = Arc::new(anthropic_key_watch::AnthropicKeyWatch::new(
+        providers.clone(),
     ));
+    let secrets = Arc::new(
+        SecretService::new(stores.secrets, host.clone(), notices, clock.clone())
+            .with_watcher(key_watch.clone()),
+    );
     late_secrets.bind(secrets.clone());
     let installs = install_pending::PendingInstalls::new(clock.clone(), ids.clone());
     let window_console = Arc::new(papote_core::window_console::WindowConsole::new(
@@ -381,6 +385,7 @@ pub fn app(
     let engine = Arc::new(engine);
     late_conversations.bind(&engine);
     let automation_scheduler = automations.bind(&engine, clock.clone(), stores.general.clone());
+    key_watch.bind(&automation_scheduler);
     agent_files::start(Arc::downgrade(&engine), Arc::downgrade(&hub));
     let app = Arc::new(App {
         automations: automations.service,
