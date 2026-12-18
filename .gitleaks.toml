@@ -22,6 +22,8 @@ regexTarget = "line"
 regexes = [
   '''\b[A-Z][A-Z0-9]*_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|TOKEN|SECRET|KEY)\b''',
   '''\b(ProviderKey|ApiKeyFound|KeyWatch|KeyStatus)\b''',
+  # A secret's name in Papote's store (`secret:anthropic/apiKey`), not its value.
+  '''\bsecret:[a-z0-9-]+/[A-Za-z]+\b''',
 ]
 
 # Generated bindings (ts-rs) and recorded provider transcripts used as test fixtures.
