@@ -10,6 +10,7 @@ mod agent_defaults;
 mod agent_defaults_tool;
 mod agents;
 mod answer;
+mod answer_images;
 mod attachments;
 mod auto_title;
 mod bell;
@@ -62,6 +63,7 @@ mod link_mcp;
 mod links;
 mod model_notice;
 mod needs_you;
+mod new_card;
 mod notify_tools;
 mod origin_gate;
 mod output_retention;
@@ -110,6 +112,7 @@ mod terminal_gate;
 mod tool_images;
 mod tool_list;
 mod tool_requests;
+mod tool_step;
 mod tools;
 mod turn_failed;
 pub mod turn_watch;
@@ -134,9 +137,8 @@ pub use secret_reveal::{RevealError, Revealed};
 pub use unattended::OpenFailed;
 
 use crate::attachment::ImageLimits;
-use crate::card::{CORE_OWNER, Card, CardBody, CardStatus};
 use crate::conversation::{Conversation, Turn, Workspace};
-use crate::ids::{CardId, ConversationId, IdGen, RunId, ToolCallId, WorkspaceSlug};
+use crate::ids::{ConversationId, IdGen, RunId, WorkspaceSlug};
 use crate::plugin::secrets::{NoSecretStore, SecretSource};
 use crate::plugin::{PluginHost, gateway::PluginGateway, refused_desk::RefusalDesk};
 use crate::store::Store;
@@ -392,38 +394,6 @@ impl Engine {
         self.ports.store.turn(id).await?.ok_or_else(|| {
             EngineError::not_found(NotFoundReason::UnknownTurn, format!("turn {id}"))
         })
-    }
-
-    /// A pending card the core raises (no tool call) or a tool's card. A `confirmation`'s
-    /// action, details and plain text are made [`crate::card_text::visible`] here, whichever
-    /// gate built them, so no hidden character reaches the card the person judges.
-    fn new_card(
-        &self,
-        turn: &Turn,
-        call: Option<ToolCallId>,
-        body: CardBody,
-        fallback: String,
-    ) -> Card {
-        let (body, fallback) = match body {
-            CardBody::Confirmation(data) => (
-                CardBody::Confirmation(crate::card_text::shown(data)),
-                crate::card_text::visible(&fallback),
-            ),
-            other => (other, fallback),
-        };
-        Card {
-            id: CardId::generate(self.ports.ids.as_ref()),
-            conversation_id: turn.conversation_id.clone(),
-            owner: CORE_OWNER.to_owned(),
-            tool_call_id: call,
-            turn_id: turn.id.clone(),
-            created_at: self.ports.clock.now(),
-            settled_at: None,
-            body,
-            fallback,
-            status: Some(CardStatus::Pending),
-            outcome: None,
-        }
     }
 }
 

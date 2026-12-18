@@ -309,6 +309,7 @@ fn answer(index: u32, selected: &[&str]) -> QuestionAnswer {
         other: None,
         notes: None,
         dismissed: false,
+        attachments: vec![],
     }
 }
 

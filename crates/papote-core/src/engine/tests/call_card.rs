@@ -139,6 +139,7 @@ fn the_card_survives_the_gate_and_a_card_inside_the_run() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     let again = block_on(w.engine.answer_card(&question.id, &answer))

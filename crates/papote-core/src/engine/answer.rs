@@ -100,7 +100,10 @@ impl Engine {
     ) -> Result<(CardStatus, Option<CardOutcome>), EngineError> {
         match (&card.body, answer) {
             (CardBody::Question(data), CardAnswer::Question { answers }) => {
-                question_outcome(data, answers)
+                let outcome = question_outcome(data, answers)?;
+                self.check_answer_images(&card.conversation_id, answers)
+                    .await?;
+                Ok(outcome)
             }
             (
                 CardBody::Confirmation(data),

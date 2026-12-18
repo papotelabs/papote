@@ -104,6 +104,31 @@ impl Engine {
         })
     }
 
+    /// Takes out of `images` each one that is no longer an unsent attachment of `conv`, named
+    /// in `content` as a load names a lost one. Whether any was taken out.
+    pub(super) async fn drop_vanished_images(
+        &self,
+        conv: &ConversationId,
+        content: &mut String,
+        images: &mut Vec<ToolImage>,
+    ) -> Result<bool, EngineError> {
+        let mut gone = Vec::new();
+        for image in images.iter() {
+            let unsent = matches!(
+                self.ports.store.attachment(&image.attachment).await?,
+                Some(a) if &a.conversation == conv && a.message.is_none()
+            );
+            if !unsent {
+                gone.push(image.attachment.clone());
+            }
+        }
+        for image in images.iter().filter(|i| gone.contains(&i.attachment)) {
+            push_line(content, &unavailable(image.mime, image.width, image.height));
+        }
+        images.retain(|i| !gone.contains(&i.attachment));
+        Ok(!gone.is_empty())
+    }
+
     /// Loads the bytes of the images of the tool results of `messages` into `loaded`, each
     /// once. One whose bytes the store no longer has leaves the result, named in its text.
     pub(super) async fn load_tool_images(
