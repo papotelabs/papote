@@ -115,13 +115,14 @@ impl Broker {
 
     /// Records the folders `opened` at start, in the order of the pre-opens, as the only
     /// folders the host-side helpers (trash, a run's folders) may reach by a pre-open's path.
-    /// Set once; until then, and for a pre-open not among them, those helpers refuse.
+    /// Set once; until then, and for a pre-open not among them or shown by an empty stand-in
+    /// (its folder was missing at start), those helpers refuse.
     pub fn pin(&self, opened: &[Opened]) {
         let pins = self
             .preopens
             .iter()
             .filter_map(|p| {
-                let o = opened.iter().find(|o| o.guest == p.guest)?;
+                let o = opened.iter().find(|o| o.guest == p.guest && !o.stand_in)?;
                 Some((p.host.clone(), o.pin()))
             })
             .collect();

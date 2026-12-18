@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-18
+
 ### Added
 
 - **Runs in the agent's worktree**: a script can be marked so (a checkbox of the form, `"worktree": true` in `runner.json`, `save_script`'s `worktree`). An agent working in a folder of its own inside the workspace (a Git worktree) that starts or restarts it runs it there, its folder taken inside that one, as a run of its own: the workspace's run of the script and other worktrees' runs are left alone. Started from the Runner tab, or by a conversation without its own folder, it runs in the workspace folder as before.
@@ -16,6 +18,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Changed
 
 - The mark is part of what you allow: adding it to a script, or taking it away, needs your Allow again. A script without it keeps its approval.
+- Rebuilt for Papote 0.1.16.
 
 ## [0.1.11] - 2026-12-17
 

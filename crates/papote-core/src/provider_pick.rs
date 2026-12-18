@@ -1,5 +1,5 @@
-//! The three providers Papote runs, by id, and `PAPOTE_PROVIDER`, which forces one. The order
-//! that picks the default is [`crate::provider_list::decide`].
+//! The providers Papote runs, by id, and `PAPOTE_PROVIDER`, which forces one. The order that
+//! picks the default is [`crate::provider_list::decide`].
 
 use std::fmt;
 
@@ -10,28 +10,34 @@ pub enum Picked {
     Anthropic,
     /// Claude Code on the person's own login.
     ClaudeCode,
+    /// Google's Gemini CLI on the person's own sign-in (Google account, key or Vertex AI).
+    GeminiCli,
     /// The local stand-in: echoes, no key, no cost.
     Demo,
 }
 
 impl Picked {
+    /// Every provider, in the order of the page and of the providers offered.
+    pub const ALL: [Picked; 4] = [
+        Picked::Anthropic,
+        Picked::ClaudeCode,
+        Picked::GeminiCli,
+        Picked::Demo,
+    ];
+
     /// Its provider id (`claude-code`), as `--provider` and conversations name it.
     pub fn id(self) -> &'static str {
         match self {
             Picked::Anthropic => "anthropic",
             Picked::ClaudeCode => "claude-code",
+            Picked::GeminiCli => "gemini-cli",
             Picked::Demo => "demo",
         }
     }
 
-    /// The provider named `id`, if it is one of the three.
+    /// The provider named `id`, if it is one Papote runs.
     pub fn parse(id: &str) -> Option<Self> {
-        match id {
-            "anthropic" => Some(Picked::Anthropic),
-            "claude-code" => Some(Picked::ClaudeCode),
-            "demo" => Some(Picked::Demo),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|p| p.id() == id)
     }
 }
 
@@ -41,9 +47,9 @@ impl fmt::Display for Picked {
     }
 }
 
-/// `PAPOTE_PROVIDER` holds something other than the three providers.
+/// `PAPOTE_PROVIDER` holds something other than a provider Papote runs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("PAPOTE_PROVIDER must be `anthropic`, `claude-code` or `demo`, not {0:?}")]
+#[error("PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `gemini-cli` or `demo`, not {0:?}")]
 pub struct BadProvider(pub String);
 
 /// The provider `PAPOTE_PROVIDER` forces, if it names one; blank counts as unset.
@@ -61,14 +67,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_variable_names_one_of_three_or_nothing() {
+    fn the_variable_names_a_provider_or_nothing() {
         assert_eq!(forced(Some(" claude-code ")), Ok(Some(Picked::ClaudeCode)));
+        assert_eq!(forced(Some("gemini-cli")), Ok(Some(Picked::GeminiCli)));
         assert_eq!(forced(Some(" ")), Ok(None));
         assert_eq!(forced(None), Ok(None));
         let err = forced(Some("openai")).unwrap_err();
         assert_eq!(err, BadProvider("openai".into()));
         assert!(err.to_string().contains("`claude-code`"));
-        for p in [Picked::Anthropic, Picked::ClaudeCode, Picked::Demo] {
+        assert!(err.to_string().contains("`gemini-cli`"));
+        for p in Picked::ALL {
             assert_eq!(Picked::parse(p.id()), Some(p));
         }
     }

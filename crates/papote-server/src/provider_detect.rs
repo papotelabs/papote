@@ -1,7 +1,8 @@
 //! The real Detect: the sidecar's own environment (the app's at launch), `claude` checked,
-//! Ollama asked on loopback, `codex` located. In parallel, each bounded; nothing goes to the
-//! Internet and no program but `claude` runs. A key's value is read only to see that it is
-//! set: it is never kept, logged or returned.
+//! Ollama asked on loopback, `gemini` and `codex` located (with `gemini`'s sign-in read from
+//! the environment and the presence of its cached sign-in). In parallel, each bounded;
+//! nothing goes to the Internet and no program but `claude` runs. A key's value is read only
+//! to see that it is set: it is never kept, logged or returned.
 
 use crate::provider_admin::Detector;
 use papote_core::provider_list::Detection;
@@ -32,9 +33,14 @@ impl Detector for EnvDetector {
         let codex = tokio::task::spawn_blocking(|| {
             detect::locate_program("codex", None, |k| std::env::var_os(k))
         });
-        let (claude, ollama, codex) = tokio::join!(claude, ollama_models(OLLAMA_TAGS), codex);
+        let gemini = tokio::task::spawn_blocking(|| {
+            papote_provider_gemini_cli::detect::detect(|k| std::env::var_os(k))
+        });
+        let (claude, ollama, codex, gemini) =
+            tokio::join!(claude, ollama_models(OLLAMA_TAGS), codex, gemini);
         Detection {
             claude,
+            gemini: gemini.unwrap_or_default(),
             anthropic_key: is_set(std::env::var_os("ANTHROPIC_API_KEY")),
             openai_key: is_set(std::env::var_os("OPENAI_API_KEY")),
             ollama,
@@ -150,6 +156,10 @@ mod tests {
     #[ignore = "reads this machine's environment and runs the real claude"]
     async fn what_detect_finds_here() {
         let found = EnvDetector { claude_path: None }.detect().await;
-        println!("{found:#?}\nclaude: {}", found.claude.line());
+        println!(
+            "{found:#?}\nclaude: {}\ngemini: {}",
+            found.claude.line(),
+            found.gemini.line()
+        );
     }
 }

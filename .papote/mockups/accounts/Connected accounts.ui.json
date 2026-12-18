@@ -1,0 +1,39 @@
+{"width":960,"root":{"tag":"ui-stack","props":{"gap":3,"pad":3},"children":[
+{"tag":"ui-row","props":{"justify":"between"},"children":[
+{"tag":"ui-heading","props":{"level":1},"children":["Connected accounts"]},
+{"tag":"ui-button","props":{"tone":"primary","icon":"plus"},"children":["Connect an account"]}]},
+{"tag":"ui-text","props":{"tone":"neutral","emphasis":"low"},"children":["Sign in once, then choose which plugins may use each account. Tokens stay in Papote's encrypted store."]},
+{"tag":"ui-panel","props":{"tone":"warning"},"children":[{"tag":"ui-stack","props":{"gap":2,"pad":3},"children":[
+{"tag":"ui-row","props":{"justify":"between"},"children":[{"tag":"ui-text","children":["The secret store is locked. Unlock it to use Microsoft accounts."]},{"tag":"ui-button","props":{"size":"small"},"children":["Unlock"]}]}]}]},
+
+{"tag":"ui-heading","props":{"level":2},"children":["Google"]},
+{"tag":"ui-panel","children":[{"tag":"ui-stack","props":{"gap":3,"pad":3},"children":[
+{"tag":"ui-row","props":{"justify":"between"},"children":[
+{"tag":"ui-row","props":{"gap":2},"children":[{"tag":"ui-avatar","props":{"name":"Sophie Bernard"}},{"tag":"ui-stack","props":{"gap":0},"children":[{"tag":"ui-text","props":{"emphasis":"high"},"children":["sophie@gmail.com"]},{"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Read email, Send email, Read calendar"]}]}]},
+{"tag":"ui-row","props":{"gap":2},"children":[{"tag":"ui-badge","props":{"tone":"success","icon":"check"},"children":["Connected"]},{"tag":"ui-button","props":{"size":"small","emphasis":"low"},"children":["Sign out"]}]}]},
+{"tag":"ui-divider"},
+{"tag":"ui-text","props":{"size":"small","emphasis":"high"},"children":["Allowed to use this account"]},
+{"tag":"ui-table","props":{"label":"Access","columns":["Plugin","Workspace","Can",""]},"children":[
+{"tag":"ui-table-row","children":["Email","Papote","Read email, Send email",{"tag":"ui-button","props":{"size":"small","tone":"danger","emphasis":"low"},"children":["Revoke"]}]},
+{"tag":"ui-table-row","children":["Email","Newsletter","Read email",{"tag":"ui-button","props":{"size":"small","tone":"danger","emphasis":"low"},"children":["Revoke"]}]}]},
+{"tag":"ui-chip","props":{"label":"Advanced: your own OAuth client","icon":"chevron-down","caret":true}}]}]},
+
+{"tag":"ui-heading","props":{"level":2},"children":["Microsoft"]},
+{"tag":"ui-panel","children":[{"tag":"ui-stack","props":{"gap":3,"pad":3},"children":[
+{"tag":"ui-row","props":{"justify":"between"},"children":[
+{"tag":"ui-row","props":{"gap":2},"children":[{"tag":"ui-avatar","props":{"name":"Sophie Bernard"}},{"tag":"ui-stack","props":{"gap":0},"children":[{"tag":"ui-text","props":{"emphasis":"high"},"children":["sophie@contoso.com"]},{"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Read email"]}]}]},
+{"tag":"ui-row","props":{"gap":2},"children":[{"tag":"ui-badge","props":{"tone":"warning"},"children":["Sign in again"]},{"tag":"ui-button","props":{"size":"small","tone":"primary","icon":"refresh-cw"},"children":["Reconnect"]},{"tag":"ui-button","props":{"size":"small","emphasis":"low"},"children":["Sign out"]}]}]},
+{"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["No plugin uses this account."]},
+{"tag":"ui-divider"},
+{"tag":"ui-chip","props":{"label":"Advanced: your own OAuth client","icon":"chevron-down","caret":true,"selected":true}},
+{"tag":"ui-text-field","props":{"label":"Client id","placeholder":"Leave empty to use Papote's","value":"4f1c2a9e-7b3d-4c58-9a10-2d6e8b5f0c11"}},
+{"tag":"ui-text-field","props":{"label":"Client secret (only if the provider asks for one)","placeholder":"Kept in the secret store"}},
+{"tag":"ui-row","props":{"gap":2,"justify":"end"},"children":[{"tag":"ui-button","props":{"emphasis":"low"},"children":["Use Papote's"]},{"tag":"ui-button","props":{"tone":"primary"},"children":["Save"]}]}]}]},
+
+{"tag":"ui-heading","props":{"level":2},"children":["Meta"]},
+{"tag":"ui-panel","children":[{"tag":"ui-stack","props":{"gap":2,"pad":3},"children":[
+{"tag":"ui-row","props":{"justify":"between"},"children":[
+{"tag":"ui-row","props":{"gap":2},"children":[{"tag":"ui-avatar","props":{"name":"Studio Lune"}},{"tag":"ui-stack","props":{"gap":0},"children":[{"tag":"ui-text","props":{"emphasis":"high"},"children":["Studio Lune (Facebook page)"]},{"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Post to your page"]}]}]},
+{"tag":"ui-row","props":{"gap":2},"children":[{"tag":"ui-badge","tone":"success","props":{"tone":"success","icon":"check"},"children":["Connected"]},{"tag":"ui-button","props":{"size":"small","emphasis":"low"},"children":["Sign out"]}]}]},
+{"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["No plugin uses this account."]}]}]}
+]}}

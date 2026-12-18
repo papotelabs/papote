@@ -6,9 +6,17 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-18
+
+### Added
+
+- The branch chip's dropdown has **Favorites** (star a branch to pin it), the 5 most **Recent** branches, and folded sections for local and remote branches.
+- A right-click menu on the branch chip: **Fetch**, **Pull** (fast-forward only, merge or rebase, with the count of commits behind), **Push** (or **Publish branch** when it has no upstream), **New branch…** and **Refresh**. A pull that stops on conflicts says so.
+
 ### Changed
 
 - End and discard reads **End and clean up**, not in red, when discarding would lose nothing: every commit of the branch is on another branch, remote branch or tag (for example once pushed), and no file is uncommitted or ignored. The manifest declares it as the action's `safeTitle` and `safeIcon`, and `worktree.endPlan` answers `loses` for a discard; the `git.finish` card follows the same rule.
+- Rebuilt for Papote 0.1.16.
 
 ### Fixed
 

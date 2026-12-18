@@ -14,14 +14,14 @@
       { "tone": "ink", "points": [[7, 5], [16, 5], [16, 16], [7, 16]] }
     ]
   },
-  "version": "0.1.16",
+  "version": "0.1.17",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "Automated notes: a note an agent writes on a trigger, its output kept on this computer only.",
+  "releaseNotes": "Move a panel to another dashboard from its menu (Move to dashboard), with its note or todo list; the move handle shows a grip. No new permission. Rebuilt for Papote 0.1.16.",
   "keywords": [
     "dashboard",
     "overview",
