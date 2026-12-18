@@ -11,7 +11,9 @@ import { chipFace } from "../views/branchModel.ts";
 import { parseWorktreeValue, worktreeFace, worktreeOptions, worktreeTrailing } from "../views/worktreeModel.ts";
 import { words } from "../views/strings.ts";
 import { ok } from "./fakeBackend.ts";
-import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { FakeShell, preload, type Handler, type Node } from "./fakeShell.ts";
+
+await preload(() => Promise.all([import("../views/branch.ts"), import("../views/tab.ts"), import("../views/pane.ts")]));
 
 const w = words("en");
 
@@ -207,6 +209,9 @@ describe("the Git tab on a worktree", () => {
   it("reads the worktree and shows the banner with its conversation and Back", async () => {
     await startTab(handlers(() => ok({}, { branch: "papote/fix-runner" })), "fix-runner");
     expect(calls("changes").at(-1)).toEqual({ folder: "fix-runner" });
+    // The changes first, then the row of this worktree alone: the backend answers one call at a time.
+    expect(calls("worktrees")).toEqual([{ only: "fix-runner" }]);
+    expect(shell.calls.findIndex((c) => c.handler === "changes")).toBeLessThan(shell.calls.findIndex((c) => c.handler === "worktrees"));
     expect(calls("history").at(-1)).toMatchObject({ folder: "fix-runner" });
     const banner = shell.one("ui-panel", { tone: "primary" });
     expect(banner.props.label).toBe("Viewing a worktree");

@@ -9,6 +9,7 @@ import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import type { Workspace } from "@bindings/Workspace";
 import { For, Show, createMemo, createSignal, createUniqueId, onMount, untrack } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { createStore, unwrap } from "solid-js/store";
 import { EFFORTS, modelOf, providerOf } from "../../state/pame";
 import { OWN, placeOfPreset } from "../../state/preparedMenu";
@@ -238,7 +239,7 @@ export function PreparedEditor(props: {
             </Button>
           </Show>
         </div>
-        <Show when={props.error}>{(m) => <p class={PC_ERR} role="alert" data-save-error="">{pst("busy.error", { message: m() })}</p>}</Show>
+        <Show when={props.error}>{(m) => <><p class={PC_ERR} role="alert" data-save-error="">{pst("busy.error", { message: m() })}</p><InvestigateError surface="settings" area="Prepared conversations: editor" message={pst("busy.error", { message: m() })} /></>}</Show>
       </section>
     </div>
   );

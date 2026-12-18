@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | `scripts` | none | `{ file, scripts, runs, runsProblem? }` ([`Runner::scripts`]); `runs` the core's and the history's |
 //! | `runs` | none | `{ runs }`: the runs as the pump last read them, and the history's; never asks the core, so a lent view (the Dashboard panel) may call it |
-//! | `save` | `name`, `command`, `cwd?`, `env?`, `previous?`, `version?` | `{ version, script, running }` |
+//! | `save` | `name`, `command`, `cwd?`, `env?`, `worktree?`, `previous?`, `version?` | `{ version, script, running }` |
 //! | `delete` | `name`, `version?` | `{ version, stopped, forgotten }`; the script's history and stored logs go too |
 //! | `allow` | `name`, `digest` | `{ script }` |
 //! | `start`, `restart` | `name` | the core's run record |
@@ -23,7 +23,12 @@
 //! gate, since the core cannot tell an allowed command from another.
 //!
 //! A refusal the tab acts on carries `data.reason`: `needs-ok`, `changed` (the file is not the
-//! version the form read), `exists`, `unknown`, `invalid` or `unreadable`.
+//! version the form read), `exists`, `unknown`, `invalid`, `unreadable` or `worktree` (an agent's
+//! start in its own folder that cannot be placed: `plugin_worktree.rs`).
+//!
+//! The core is asked through [`Labelling`], so every run record here is labelled: a worktree run
+//! ([`crate::worktree`]) reads as a run of its script, with its `worktree`. The tab's own starts
+//! run in the workspace folder; only an agent's call names another folder.
 
 use crate::approval::{Approvals, By, Records, State, digest};
 use crate::core::{Clock, Core, RUN_API, RealClock, ask, now_ms};
@@ -31,9 +36,12 @@ use crate::file::{Entry, Loaded, SHOWN, Scripts, Store, entry_name};
 use crate::history::Keep;
 use crate::pump::Pump;
 use crate::script::{Script, key_of};
+use crate::worktree::{Labelling, Worktrees};
 use papote_plugin_sdk::{Args, Outbox, RpcError};
 use serde_json::{Map, Value, json};
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 /// The event every view of the plugin gets when the scripts changed, `{ version }`.
 pub const SCRIPTS_CHANGED: &str = "scripts.changed";
@@ -43,9 +51,15 @@ fn is_live(run: &Value) -> bool {
     matches!(run["state"].as_str(), Some("running" | "stopping"))
 }
 
-/// Whether `run` is of the script whose name key is `key`.
+/// Whether `run` is of the script whose name key is `key`: its run in the workspace folder or
+/// in an agent's ([`crate::worktree`]: a labelled record names its script).
 fn is_of(run: &Value, key: &str) -> bool {
     run["script"].as_str().is_some_and(|s| key_of(s) == key)
+}
+
+/// Whether `run` ran in an agent's own folder.
+fn in_worktree(run: &Value) -> bool {
+    run["worktree"].is_string()
 }
 
 /// A refusal the tab acts on, with `data.reason`.
@@ -60,6 +74,8 @@ pub struct Runner {
     pump: Pump,
     /// What a tool that waits reads the time from and sleeps on.
     clock: Box<dyn Clock>,
+    /// The worktree runs' names, shared with the [`Labelling`] core.
+    worktrees: Rc<RefCell<Worktrees>>,
 }
 
 impl Runner {
@@ -67,7 +83,9 @@ impl Runner {
     pub fn new(core: Box<dyn Core>, scripts_dir: impl Into<PathBuf>, data: impl Into<PathBuf>) -> Runner {
         let data = data.into();
         let clock = Box::new(RealClock::default());
-        Runner { core, file: Store::new(scripts_dir), approvals: Approvals::new(&data), pump: Pump::new(data), clock }
+        let worktrees = Rc::new(RefCell::new(Worktrees::new(&data)));
+        let core = Box::new(Labelling { inner: core, worktrees: worktrees.clone() });
+        Runner { core, file: Store::new(scripts_dir), approvals: Approvals::new(&data), pump: Pump::new(data), clock, worktrees }
     }
 
     /// The same plugin, its approvals counting only for the scripts folder `folder`
@@ -111,7 +129,7 @@ impl Runner {
                 Ok(self.known_runs())
             }
             "save" => {
-                only(&["name", "command", "cwd", "env", "previous", "version"])?;
+                only(&["name", "command", "cwd", "env", "worktree", "previous", "version"])?;
                 self.save(params, out)
             }
             "delete" => {
@@ -125,7 +143,7 @@ impl Runner {
             "start" | "restart" => {
                 only(&["name"])?;
                 let name = args.string("name").map_err(RpcError::invalid_params)?;
-                let run = self.start(name, method == "restart")?;
+                let run = self.start(name, method == "restart", None)?;
                 self.pump.track(self.core.as_mut(), &run, out);
                 Ok(run)
             }
@@ -337,14 +355,21 @@ impl Runner {
     }
 
     /// Starts (or restarts) the script named `name` if, read from the file now, its digest is
-    /// the one the person approved.
-    fn start(&mut self, name: &str, restart: bool) -> Result<Value, RpcError> {
-        let script = self.valid(&self.readable()?, name)?;
+    /// the one the person approved. `meta` is an agent's tool call's `_meta` (`None` for the tab):
+    /// a `worktree` script then runs in its working folder, under a name of its own
+    /// ([`Runner::placed`]).
+    fn start(&mut self, name: &str, restart: bool, meta: Option<&Value>) -> Result<Value, RpcError> {
+        let scripts = self.readable()?;
+        let script = self.valid(&scripts, name)?;
         if let State::NeedsOk { .. } = self.approvals.state(&script) {
             return Err(refused("needs-ok", format!("{} needs your OK before it can run: open it in the Runner tab and choose Allow", script.name)));
         }
-        let mut params = json!({ "v": RUN_API, "script": script.name, "program": script.argv[0], "args": script.argv[1..], "env": script.env });
-        if let Some(cwd) = &script.cwd {
+        let (run_name, cwd) = match self.placed(&script, &scripts, meta)? {
+            Some(p) => (p.name, Some(p.cwd)),
+            None => (script.name.clone(), script.cwd.clone()),
+        };
+        let mut params = json!({ "v": RUN_API, "script": run_name, "program": script.argv[0], "args": script.argv[1..], "env": script.env });
+        if let Some(cwd) = &cwd {
             params["cwd"] = json!(cwd);
         }
         if restart {
@@ -366,11 +391,11 @@ fn run_arg<'a>(args: &Args<'a>) -> Result<&'a str, RpcError> {
     if crate::stored::is_run_id(run) { Ok(run) } else { Err(RpcError::invalid_params(format!("{run} is not a run id"))) }
 }
 
-/// The script a call's `name`, `command`, `cwd` and `env` describe, a null one left out: the
-/// tab's `save` and the `save_script` tool both read it so.
+/// The script a call's `name`, `command`, `cwd`, `env` and `worktree` describe, a null one left
+/// out: the tab's `save` and the `save_script` tool both read it so.
 fn script_from(params: &Value) -> Result<Script, String> {
     let mut fields = Map::new();
-    for key in ["name", "command", "cwd", "env"] {
+    for key in ["name", "command", "cwd", "env", "worktree"] {
         if let Some(v) = params.get(key).filter(|v| !v.is_null()) {
             fields.insert(key.into(), v.clone());
         }
@@ -387,25 +412,27 @@ fn check_version(args: &Args<'_>, version: &str) -> Result<(), RpcError> {
 }
 
 /// One entry for the tab: a valid script `{ name, command, line, program, args, cwd, env,
-/// digest, approval: allowed | needs-ok, allowed?, savedBy?, run }`, `allowed` the script as last
-/// approved when it changed since (with its `program` and `args` as the core would get them, for
-/// **Allow** to show each word), `savedBy` `{ by: "agent", conversation, title, at }` when an
-/// agent's `save_script` wrote this very line; an invalid one `{ name, raw, approval: invalid,
-/// problem, run }`. `run` is its live run, else its latest, else null. `records` is
-/// [`Approvals::records`], read once for the whole list.
+/// worktree, digest, approval: allowed | needs-ok, allowed?, savedBy?, run, worktreeRuns }`,
+/// `allowed` the script as last approved when it changed since (with its `program` and `args` as
+/// the core would get them, for **Allow** to show each word), `savedBy` `{ by: "agent",
+/// conversation, title, at }` when an agent's `save_script` wrote this very line; an invalid one
+/// `{ name, raw, approval: invalid, problem, run, worktreeRuns }`. `run` is its live run in the
+/// workspace folder, else its latest there, else null; `worktreeRuns` its live runs in agents'
+/// own folders, oldest first. `records` is [`Approvals::records`], read once for the whole list.
 pub fn listed(entry: &Entry, records: &Records, runs: &[Value]) -> Value {
     let name = entry_name(&entry.raw);
-    let run = name.map(key_of).and_then(|key| {
-        let mine = runs.iter().filter(|r| is_of(r, &key));
-        mine.max_by_key(|r| (is_live(r), r["startedAt"].as_u64().unwrap_or(0))).cloned()
-    });
+    let key = name.map(key_of);
+    let mine: Vec<&Value> = runs.iter().filter(|r| key.as_ref().is_some_and(|k| is_of(r, k))).collect();
+    let run = mine.iter().filter(|r| !in_worktree(r)).max_by_key(|r| (is_live(r), r["startedAt"].as_u64().unwrap_or(0))).map(|r| (*r).clone());
+    let mut elsewhere: Vec<Value> = mine.iter().filter(|r| in_worktree(r) && is_live(r)).map(|r| (*r).clone()).collect();
+    elsewhere.sort_by_key(|r| r["startedAt"].as_u64().unwrap_or(0));
     let Ok(s) = &entry.script else {
-        return json!({ "name": name, "raw": entry.raw, "approval": "invalid", "problem": entry.script.as_ref().err(), "run": run });
+        return json!({ "name": name, "raw": entry.raw, "approval": "invalid", "problem": entry.script.as_ref().err(), "run": run, "worktreeRuns": elsewhere });
     };
     let d = digest(s);
     let mut v = json!({
         "name": s.name, "command": entry.raw["command"], "line": s.line(), "program": s.argv[0], "args": s.argv[1..],
-        "cwd": s.cwd, "env": s.env, "digest": d, "run": run,
+        "cwd": s.cwd, "env": s.env, "worktree": s.worktree, "digest": d, "run": run, "worktreeRuns": elsewhere,
     });
     match records.state(s, &d) {
         State::Allowed => v["approval"] = json!("allowed"),
@@ -436,6 +463,9 @@ mod agent;
 
 #[path = "plugin_read.rs"]
 mod read;
+
+#[path = "plugin_worktree.rs"]
+mod worktree_runs;
 
 #[cfg(test)]
 #[path = "plugin_tools_tests.rs"]

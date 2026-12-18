@@ -25,8 +25,8 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 10; i += 1) await Promise.resolve();
 }
 
-function mount(steps: number) {
-  const workspace = { slug: "a", name: "Docs", settings: { maxStepsPerTurn: steps, maxCostPerTurn: 2 } } as unknown as Workspace;
+function mount(steps: number, cost = 2) {
+  const workspace = { slug: "a", name: "Docs", settings: { maxStepsPerTurn: steps, maxCostPerTurn: cost } } as unknown as Workspace;
   const host = document.createElement("div");
   document.body.append(host);
   dispose = render(() => createComponent(TurnCap, { workspace }), host);
@@ -50,9 +50,20 @@ describe("the per-turn cap", () => {
     expect(host.querySelector("output")?.textContent).toBe("Saved.");
   });
 
-  it("announces a refused value on its field and sends nothing", async () => {
+  it("saves 0 for both limits: no cap", async () => {
     const { host, type, save } = mount(30);
     type("maxStepsPerTurn", "0");
+    type("maxCostPerTurn", "0");
+    save();
+    await settle();
+    expect(setSettings).toHaveBeenCalledWith("a", { maxStepsPerTurn: 0, maxCostPerTurn: 0 });
+    expect(host.querySelector("#steps-error")).toBeNull();
+    expect(host.querySelector("#cost-error")).toBeNull();
+  });
+
+  it("announces a refused value on its field and sends nothing", async () => {
+    const { host, type, save } = mount(30);
+    type("maxStepsPerTurn", "-1");
     save();
     await settle();
     expect(setSettings).not.toHaveBeenCalled();
@@ -61,9 +72,36 @@ describe("the per-turn cap", () => {
     expect(host.querySelector('input[data-setting="maxStepsPerTurn"]')?.getAttribute("aria-describedby")).toBe("steps-hint steps-error");
   });
 
+  it("takes 0 in the steps field and says 0 is no cap, the default", () => {
+    const { host } = mount(30);
+    expect(host.querySelector('input[data-setting="maxStepsPerTurn"]')?.getAttribute("min")).toBe("0");
+    expect(host.querySelector("#steps-hint")?.textContent).toContain("0 means no cap, the default");
+    expect(host.querySelector("#cost-hint")?.textContent).toContain("0 means no cap, the default");
+  });
+
   it("counts one step as one", () => {
     const { host } = mount(1);
     expect(host.querySelector('label:has(input[data-setting="maxStepsPerTurn"])')?.textContent).toContain("step");
     expect(host.textContent).toContain("Per-turn cap: 1 step ·");
+  });
+
+  it("shows both at 0 as unlimited, never 0 steps or $0.00", () => {
+    const { host } = mount(0, 0);
+    const text = host.textContent;
+    expect(text).toContain("Per-turn cap: unlimited");
+    expect(host.querySelector("[data-cap-reached]")?.textContent).toContain("runs uncapped");
+    expect(text).not.toContain("0 steps");
+    expect(text).not.toContain("$0.00");
+  });
+
+  it("names the one limit that caps when the other is 0", () => {
+    const steps = mount(40, 0);
+    expect(steps.host.textContent).toContain("Per-turn cap: 40 steps · no cost limit");
+    expect(steps.host.querySelector("[data-cap-reached]")?.textContent).toBe("When it is reached: Continue once allows another 40 steps; Stop ends the turn.");
+    dispose?.();
+    document.body.innerHTML = "";
+    const cost = mount(0, 2);
+    expect(cost.host.textContent).toContain("Per-turn cap: no step limit · $2.00");
+    expect(cost.host.querySelector("[data-cap-reached]")?.textContent).toContain("allows another $2.00;");
   });
 });

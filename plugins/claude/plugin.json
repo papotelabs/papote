@@ -14,7 +14,7 @@
       { "tone": "accent", "points": [[16, 8], [12, 5], [12, 11]] }
     ]
   },
-  "version": "0.1.13",
+  "version": "0.1.14",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -28,7 +28,7 @@
     "status",
     "usage"
   ],
-  "about": "The Claude plugin shows what your Claude subscription and Claude Code are doing on this computer, for when a turn on Claude Code was slow or refused.\n\n- **Claude Code**: whether Papote's Claude Code provider found `claude`, its version and path, whether it is signed in, to which plan and with which account. **Look again** detects it again.\n- **Plan quota**: the five-hour and seven-day windows, how much of each is used and when it resets, as of the last Claude Code turn. Papote asks Anthropic nothing for it: each turn brings it back.\n- **Service status**: every one of Claude's services from status.claude.com, and the open incidents.\n\nWith the Dashboard plugin, a **Status** panel shows the same in small: the services that are not operational and both quota windows.\n\nIt reads status.claude.com, and nothing else on the network. It reads no file and runs no program. To sign in to Claude Code, run `claude auth login` in a terminal, then press Detect in Settings › Providers & models.",
+  "about": "The Claude plugin shows what your Claude subscription and Claude Code are doing on this computer, for when a turn on Claude Code was slow or refused. It is for Papote's **Claude Code** provider: the `claude` CLI signed in to a Claude plan (Pro, Max, Team), whose use counts against that plan's quota. Papote's other Anthropic provider, the **Anthropic API** with an API key billed per token, has its own plugin, Anthropic API.\n\n- **Claude Code**: whether Papote's Claude Code provider found `claude`, its version and path, whether it is signed in, to which plan and with which account. **Look again** detects it again.\n- **Plan quota**: the five-hour and seven-day windows, how much of each is used and when it resets, as of the last Claude Code turn. Papote asks Anthropic nothing for it: each turn brings it back.\n- **Service status**: every one of Claude's services from status.claude.com, and the open incidents.\n\nWith the Dashboard plugin, a **Status** panel shows the same in small: the services that are not operational and both quota windows.\n\nIt reads status.claude.com, and nothing else on the network. It reads no file and runs no program. To sign in to Claude Code, run `claude auth login` in a terminal, then press Detect in Settings › Providers & models.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/claude.wasm"

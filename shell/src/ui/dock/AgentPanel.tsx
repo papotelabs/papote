@@ -19,6 +19,8 @@ import {
   DEFAULT_APPROVAL,
   EFFORTS,
   agentsHere,
+  effortNotSetLabel,
+  modelDefaultEffort,
   modelOffered,
   providerDot,
   providerOf,
@@ -34,6 +36,7 @@ import { FORM_ERROR } from "../look";
 import { PlanLine } from "./ProviderNotes";
 import { agentMenu } from "./dockMenuDecls";
 import { ToolsSection } from "./ToolsSection";
+import { InvestigateError } from "../InvestigateButton";
 
 /** The hint under the Effort section's buttons. */
 const MAX_HINT = "max: the most work per answer, and the costliest.";
@@ -75,6 +78,7 @@ export function AgentPanel(props: {
         <Show when={options()} fallback={
           <div class={L.PP_SEC}>
             <p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert">The choices could not be listed: {choices.error ?? "unknown error"}.</p>
+            <InvestigateError class={L.PP_INVESTIGATE} surface="conversation-panel" area="Agent section: choices" message={`The choices could not be listed: ${choices.error ?? "unknown error"}.`} />
             <Button class={L.PP_BUTTON} onPress={() => { loadChoices(); }}>Try again</Button>
           </div>
         }>
@@ -130,7 +134,7 @@ export function AgentPanel(props: {
           )}
         </Show>
       </Show>
-      <Show when={error()}>{(m) => <p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert" data-pp-error>{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert" data-pp-error>{m()}</p><InvestigateError class={L.PP_INVESTIGATE} surface="conversation-panel" area="Agent section" message={m()} /></>}</Show>
       <Show when={props.hasMessages}>
         <p class={L.PP_CACHE} data-pp="cache-note">Changing this makes the next turn reread the conversation at full price.</p>
       </Show>
@@ -202,7 +206,15 @@ function EffortSection(props: { id: string; options: ChoiceOptions; value: Pame;
       />
       <Show
         when={noEffort()}
-        fallback={<p class={L.PP_WHY} data-pp="max-hint">{MAX_HINT}</p>}
+        fallback={
+          <>
+            {/* None pressed: the level it then runs at, "Not set (high)", never "default". */}
+            <Show when={props.value.effort === null ? modelDefaultEffort(props.options, props.value.provider, props.value.model) : null}>
+              {(level) => <p class={L.PP_WHY} data-pp="effort-unset">{effortNotSetLabel(level())}</p>}
+            </Show>
+            <p class={L.PP_WHY} data-pp="max-hint">{MAX_HINT}</p>
+          </>
+        }
       >
         <p class={L.PP_WHY}>
           {modelOffered(props.options, props.value) ? "This model takes no effort." : "Not known for a model the provider no longer offers."}

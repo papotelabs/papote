@@ -129,6 +129,7 @@ impl<'de> Deserialize<'de> for ApprovalMode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+#[non_exhaustive]
 pub struct ModelOption {
     /// Its id at the provider (`claude-sonnet-5-5`).
     pub id: String,
@@ -140,6 +141,12 @@ pub struct ModelOption {
     /// Whether it reads images: when not, the composer refuses to attach one, and an image
     /// already in the history reaches it as a line of text saying it was not sent.
     pub takes_images: bool,
+    /// The effort the model runs at when a conversation or agent sets none (`effort: null`),
+    /// so the shell shows that level rather than "default". `null` only when the model takes
+    /// no effort or its provider does not say what it uses. The provider's adapter is its one
+    /// source: one that always sends an effort sends this one.
+    #[serde(default)]
+    pub default_effort: Option<Effort>,
 }
 
 /// What kind of provider runs a conversation, so the shell can say it (wiki: Claude Code
@@ -177,6 +184,13 @@ pub struct ProviderOption {
     pub default_model: String,
     /// Its models, never empty.
     pub models: Vec<ModelOption>,
+    /// Papote's default model of each tier the provider names itself
+    /// ([`crate::provider::Provider::tier_defaults`]), for one whose ids carry no `haiku`,
+    /// `sonnet` or `opus` (Mistral's). Not sent to the shell: `providers.tiers` says each
+    /// tier's default as `suggested`.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub tier_defaults: std::collections::BTreeMap<crate::agent_file::Tier, String>,
 }
 
 /// An agent that can run a conversation here.
@@ -308,7 +322,42 @@ pub enum ChoiceError {
 }
 
 impl ModelOption {
-    /// A model with no display name of its own: its label is its id. It reads no image.
+    /// A model with its id and display name. It takes no effort, reads no image and has no
+    /// default effort; the `with_*` setters change that. Build every `ModelOption` through this
+    /// (the struct is `non_exhaustive`), so a new field never breaks a provider crate.
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            takes_effort: false,
+            takes_images: false,
+            default_effort: None,
+        }
+    }
+
+    /// Sets whether the model takes an effort.
+    #[must_use]
+    pub fn with_takes_effort(mut self, takes_effort: bool) -> Self {
+        self.takes_effort = takes_effort;
+        self
+    }
+
+    /// Sets whether the model reads images.
+    #[must_use]
+    pub fn with_takes_images(mut self, takes_images: bool) -> Self {
+        self.takes_images = takes_images;
+        self
+    }
+
+    /// Sets the effort the model runs at when none is set.
+    #[must_use]
+    pub fn with_default_effort(mut self, default_effort: Option<Effort>) -> Self {
+        self.default_effort = default_effort;
+        self
+    }
+
+    /// A model with no display name of its own: its label is its id. It reads no image, and
+    /// its default effort is unknown.
     pub fn unnamed(id: impl Into<String>, takes_effort: bool) -> Self {
         let id = id.into();
         Self {
@@ -316,6 +365,7 @@ impl ModelOption {
             id,
             takes_effort,
             takes_images: false,
+            default_effort: None,
         }
     }
 }

@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-screenshot",
   "private": true,
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "Papote's Screenshot plugin: a camera in the header and Alt+P open the shell's capture, to select an area, draw on it and copy it as a PNG. No backend.",
   "license": "BUSL-1.1",
   "type": "module",

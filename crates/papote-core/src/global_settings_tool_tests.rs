@@ -9,12 +9,7 @@ use crate::tiers::{SavedTier, tiers_view};
 
 /// `claude` (Haiku 4.5, Sonnet 5.5, Opus 4.6) and `other` (other-big).
 pub(crate) fn options() -> Vec<ProviderOption> {
-    let model = |id: &str, label: &str| ModelOption {
-        id: id.into(),
-        label: label.into(),
-        takes_effort: true,
-        takes_images: false,
-    };
+    let model = |id: &str, label: &str| ModelOption::new(id, label).with_takes_effort(true);
     let provider = |id: &str, label: &str, models: Vec<ModelOption>| ProviderOption {
         id: id.into(),
         label: label.into(),
@@ -22,6 +17,7 @@ pub(crate) fn options() -> Vec<ProviderOption> {
         reason: None,
         default_model: models[0].id.clone(),
         models,
+        tier_defaults: Default::default(),
     };
     vec![
         provider(
@@ -171,7 +167,7 @@ fn an_unknown_feature_or_tier_is_refused_with_the_valid_ones() {
     assert_eq!(
         parse_set(&json!({ "experimental": { "teleport": true } })).unwrap_err(),
         "unknown experimental feature \"teleport\"; the features: remoteMarketplace, updates, \
-         experimentalPlugins, mcpServers"
+         experimentalPlugins, mcpServers, connectedAccounts"
     );
     let tiers = json!({ "providers": { "tiers": [
         { "provider": "claude", "tier": "smartest", "model": null } ] } });
@@ -234,7 +230,7 @@ fn the_list_shows_each_area_as_its_settings_page_does() {
     assert_eq!(
         out["experimental"],
         json!({ "remoteMarketplace": false, "updates": true, "experimentalPlugins": false,
-            "mcpServers": false })
+            "mcpServers": false, "connectedAccounts": false })
     );
 
     let providers = &out["providers"];
@@ -303,12 +299,8 @@ fn a_provider_the_engine_offers_without_a_row_of_the_page_is_listed_after_the_ro
         kind: ProviderKind::Api,
         reason: None,
         default_model: "lab-1".into(),
-        models: vec![ModelOption {
-            id: "lab-1".into(),
-            label: "Lab One".into(),
-            takes_effort: false,
-            takes_images: false,
-        }],
+        models: vec![ModelOption::new("lab-1", "Lab One")],
+        tier_defaults: Default::default(),
     });
     let mut now = now();
     now.tiers = tiers_view(&offered, &[]);

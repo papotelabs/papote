@@ -1,0 +1,7 @@
+import { defineConfig } from "vitest/config";
+
+// The views' model (sizes, the GPU share, when a model unloads) and the tab and the panel run
+// against a stand-in shell (test/fakeShell.ts) with a stand-in backend.
+export default defineConfig({
+  test: { include: ["test/**/*.test.ts"], environment: "node" },
+});

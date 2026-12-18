@@ -5,6 +5,7 @@
 // by every window of this Papote (state/notificationPrefs.ts); a choice holds at once, no Save.
 
 import { For, Show, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { clockTime } from "../../state/bellRows";
 import { workspaces } from "../../state/client";
 import {
@@ -45,6 +46,7 @@ export function Notifications() {
       <SettingsHead title={pageLabel("papote/notifications")} scope="all" scopeTitle={ns("page.badgeTip")} lead={ns("page.intro")} />
       <Show when={unsaved()}>
         <p class={FORM_ERROR} role="alert" data-save-error="notifications">{ns("unsaved")}</p>
+        <InvestigateError surface="settings" area="Notifications" message={ns("unsaved")} />
       </Show>
       <DoNotDisturb change={change} />
       <NotificationKinds change={change} />

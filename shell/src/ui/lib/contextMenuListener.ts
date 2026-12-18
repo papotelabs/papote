@@ -5,21 +5,20 @@
 //
 // In a dev build, Shift+right-click still gives the WebView's menu, for the devtools' Inspect.
 //
-// One exception, in the desktop app: a mouse right-click in a field is let through to the WebView
-// when the native menus want it (nativeMenu.ts). The app holds the WebView's own menu and sends its
-// spelling suggestions, and the shell's menu opens with them first.
+// In the desktop app, a mouse right-click in a field that checks spelling first asks the app about
+// the word under the caret (spelling.ts): the shell's menu opens with its suggestions first.
 
 import { isMenuKey } from "./menuKey";
-import type { NativeMenus, NativeSpelling } from "./nativeMenu";
+import type { Spelling, SpellingMenus } from "./spelling";
 
-export type MenuOpener = (target: Element, via: "mouse" | "key", at: { x: number; y: number }, spelling?: NativeSpelling | null) => void;
+export type MenuOpener = (target: Element, via: "mouse" | "key", at: { x: number; y: number }, spelling?: Spelling | null) => void;
 
 let opener: MenuOpener | null = null;
-let native: NativeMenus | null = null;
+let spelling: SpellingMenus | null = null;
 
-/** Sets the native menus (the desktop app's spelling suggestions), or none. */
-export function setNativeMenus(n: NativeMenus | null): void {
-  native = n;
+/** Sets the spelling suggestions (the desktop app's), or none. */
+export function setSpelling(s: SpellingMenus | null): void {
+  spelling = s;
 }
 
 /** Sets who opens the shell's menus (ContextMenuHost), or none; answers a function that unsets it. */
@@ -54,17 +53,17 @@ export function startContextMenus(dev: boolean = import.meta.env.DEV): void {
     const byKey = performance.now() - keyAt < KEY_EVENT_MS;
     if (dev && e.shiftKey && !byKey) return;
     const own = e.defaultPrevented;
-    if (!own && !byKey && native?.wants(e.target) === true && e.target instanceof Element) {
-      // Let through: the app keeps the WebView's menu from showing and sends its spelling items.
+    e.preventDefault();
+    if (!own && !byKey && spelling?.wants(e.target) === true && e.target instanceof Element) {
+      // The word's suggestions first, then the menu (at once when it is spelled right).
       const target = e.target;
       const at = { x: e.clientX, y: e.clientY };
-      native.expect((spelling) => {
-        if (opener) opener(target, "mouse", at, spelling);
-        else spelling?.done();
+      void spelling.lookup(target).then((found) => {
+        if (opener) opener(target, "mouse", at, found);
+        else found?.done();
       });
       return;
     }
-    e.preventDefault();
     if (own || byKey) return;
     if (e.target instanceof Element) opener?.(e.target, "mouse", { x: e.clientX, y: e.clientY });
   });

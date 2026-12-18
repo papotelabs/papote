@@ -281,6 +281,30 @@ pub struct ConversationCompactResult {
     pub conversation: Conversation,
 }
 
+/// The most characters of the card text `card.explain` takes.
+pub const CARD_EXPLAIN_MAX_CHARS: usize = 16_000;
+
+/// `card.explain` params: the Explain button of a card. No ts-rs binding: the shell types it
+/// locally.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CardExplainParams {
+    /// The conversation the card is in.
+    pub conversation: ConversationId,
+    /// The card as the shell shows it, in Markdown: not empty, at most
+    /// [`CARD_EXPLAIN_MAX_CHARS`] characters (else `-32602`).
+    pub card: String,
+}
+
+/// `card.explain` result: a small model's explanation of the card, in Markdown. Nothing is
+/// saved or published. `-32001` for an unknown conversation; `-32002` (conflict) on the demo
+/// provider (no model can explain) or when the model's call failed (its words in the message).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CardExplainResult {
+    /// The explanation.
+    pub text: String,
+}
+
 /// `conversation.delete` and `conversation.restore` params.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]

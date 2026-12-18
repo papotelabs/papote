@@ -8,6 +8,7 @@
 import type { EditorView } from "@codemirror/view";
 import { CODE_EDITOR_COMMANDS, type EditorOptions } from "@papote/plugin";
 import { createEffect, createMemo, createRenderEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import { InvestigateError } from "../ui/InvestigateButton";
 import { textOf } from "../plugins/components";
 import { currentLocale } from "../state/locale";
 import { flag, type Part } from "../ui/plugins/remoteCtx";
@@ -279,6 +280,7 @@ export const CodeEditor: Part = (props) => {
             <div class={ED_STATE} role="alert">
               <span>{t("editor.failed", { path: path(), message: failed().message })}</span>
               <Button onPress={() => { const d = doc(); if (d) void loadDocument(d); }}>{t("editor.retry")}</Button>
+              <InvestigateError surface="editor" area="File editor" message={t("editor.failed", { path: path(), message: failed().message })} details={{ Path: path() }} />
             </div>
           )}
         </Match>

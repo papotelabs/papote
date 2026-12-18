@@ -141,6 +141,103 @@ fn links_are_listed_and_never_walked_into() {
     assert_outside_whole(&target);
 }
 
+/// Makes `file` read-only (Windows' attribute; the mode's write bits elsewhere).
+fn read_only(file: &Path) {
+    let mut permissions = std::fs::metadata(file).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(file, permissions).unwrap();
+}
+
+/// A read-only file, which Windows refuses to delete as it is, deep in the tree and as the root.
+#[test]
+fn read_only_files_are_deleted() {
+    let lab = TempDir::new();
+    let tree = lab.path().join("tree");
+    write(&tree, "a/b/locked.txt", "x\n");
+    write(&tree, "a/loose.txt", "y\n");
+    read_only(&tree.join("a").join("b").join("locked.txt"));
+    remove_tree(&tree).unwrap();
+    assert!(!tree.exists());
+
+    write(lab.path(), "alone.txt", "z\n");
+    let alone = lab.path().join("alone.txt");
+    read_only(&alone);
+    remove_tree(&alone).unwrap();
+    assert!(!alone.exists());
+}
+
+/// A root that is a link is removed as a link: what it points to stays whole.
+#[test]
+fn a_root_that_is_a_link_is_never_followed() {
+    let lab = TempDir::new();
+    let target = outside(&lab);
+    let root = lab.path().join("root-link");
+    link_dir(&root, &target);
+    remove_tree(&root).unwrap();
+    assert!(std::fs::symlink_metadata(&root).is_err());
+    assert_outside_whole(&target);
+}
+
+/// Folders nested deep with nothing in them, and a root already gone, end with Ok.
+#[test]
+fn empty_nested_folders_and_a_missing_root_are_removed() {
+    let lab = TempDir::new();
+    let tree = lab.path().join("tree");
+    std::fs::create_dir_all(tree.join("a").join("b").join("c").join("d")).unwrap();
+    std::fs::create_dir_all(tree.join("e")).unwrap();
+    remove_tree(&tree).unwrap();
+    assert!(!tree.exists());
+    assert_eq!(remove_tree(&lab.path().join("never-made")), Ok(()));
+}
+
+/// Names that climb out (`..`), or name the root itself, never reach outside it nor delete it.
+#[test]
+fn link_names_never_climb_out_of_the_root() {
+    let lab = TempDir::new();
+    let target = outside(&lab);
+    let tree = lab.path().join("tree");
+    write(&tree, "kept.txt", "x\n");
+    let names: Vec<String> = ["../outside", "../outside/keep.txt", "..", ".", "", "/", "./..", "a/../../outside"].map(str::to_owned).into();
+    crate::sweep::remove_links(&tree, &names).unwrap();
+    assert_outside_whole(&target);
+    assert_eq!(std::fs::read_to_string(tree.join("kept.txt")).unwrap(), "x\n");
+}
+
+/// A name that is a folder with files in it, not a link, is refused and kept whole.
+#[test]
+fn a_full_folder_named_as_a_link_is_refused_and_kept() {
+    use crate::sweep::Stuck;
+    let lab = TempDir::new();
+    let tree = lab.path().join("tree");
+    write(&tree, "real/file.txt", "x\n");
+    let result = crate::sweep::remove_links(&tree, &["real".to_owned()]);
+    assert!(matches!(&result, Err(Stuck::Failed(name, _) | Stuck::Denied(name)) if name == "real"), "{result:?}");
+    assert_eq!(std::fs::read_to_string(tree.join("real").join("file.txt")).unwrap(), "x\n");
+}
+
+/// Listing the links of a folder that does not exist is an error naming the folder itself.
+#[test]
+fn listing_the_links_of_a_missing_folder_fails_on_the_root() {
+    use crate::sweep::Stuck;
+    let lab = TempDir::new();
+    let result = crate::sweep::links(&lab.path().join("never-made"));
+    assert!(matches!(&result, Err(Stuck::Failed(name, _)) if name.is_empty()), "{result:?}");
+}
+
+/// A tree with no link lists none; a dangling link is listed, never walked.
+#[test]
+fn links_lists_nothing_without_links_and_lists_a_dangling_one() {
+    let lab = TempDir::new();
+    let tree = lab.path().join("tree");
+    write(&tree, "a/b/file.txt", "x\n");
+    assert!(crate::sweep::links(&tree).unwrap().is_empty());
+    let gone = lab.path().join("gone");
+    std::fs::create_dir_all(&gone).unwrap();
+    link_dir(&tree.join("a").join("dead"), &gone);
+    std::fs::remove_dir(&gone).unwrap();
+    assert_eq!(crate::sweep::links(&tree).unwrap(), ["a/dead"]);
+}
+
 /// The bug: pnpm's junctions in an ignored `node_modules`, which git for Windows walks as
 /// folders (deleting what they point to) and then fails on. Push and merge remove the links
 /// first; nothing outside is touched.

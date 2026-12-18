@@ -33,7 +33,9 @@ import { editorMenu } from "./editMenu";
 import { contextMenu, SEPARATOR, type MenuEntry } from "../ui/lib/contextMenu";
 import { inlayHintsOn } from "./codeHints";
 import { codeSurface, navigationEntries } from "./codeSurface";
-import { findEntries, menuPos, proposalEntries, proposalOf } from "./editorMenus";
+import { askAboutLines } from "./askAboutStart";
+import type { AskedLines } from "./askAbout";
+import { askEntries, findEntries, menuPos, proposalEntries, proposalOf } from "./editorMenus";
 import { extensionClientOf } from "./extensionClient";
 import { contributionsOf } from "./extensionField";
 import { findMarks, seedOf, type FindEngine, type FindModel } from "./find";
@@ -56,7 +58,7 @@ import { usePlacePresets } from "./placePresets";
 import { SelectionWand } from "./SelectionWand";
 import { placeHistory } from "./placeHistory";
 import { runPreset } from "../state/preparedStart";
-import { navigate, settingsHref } from "../state/router";
+import { navigate, settingsHref, workspaceParam } from "../state/router";
 
 /** How long the find bar waits after typing in the text before it counts again. */
 const RECOUNT_MS = 150;
@@ -208,6 +210,12 @@ export function EditorSurface(props: SurfaceProps) {
     );
   };
 
+  /** "Ask about these lines": in the node's workspace, else the one on screen; the main checkout's folder. */
+  const askLines = (lines: AskedLines) => {
+    const workspace = props.place?.workspace ?? workspaceParam();
+    if (workspace !== null) void askAboutLines(lines, workspace, null);
+  };
+
   onMount(() => {
     const state = props.doc.state;
     if (!state) return;
@@ -261,6 +269,7 @@ export function EditorSurface(props: SurfaceProps) {
         ...editorMenu(v),
         SEPARATOR,
         ...findEntries(!props.readOnly && !windowed(), openFind),
+        ...askEntries(v, props.path, askLines),
         ...placeEntries(v),
       ];
     });

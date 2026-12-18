@@ -32,6 +32,7 @@ import {
   MP_VALS,
 } from "./storeLook";
 import { ins } from "./installStrings";
+import { InvestigateError } from "../InvestigateButton";
 
 /** Every permission the package asks for; with a version replaced, what is new marked, and what goes listed. */
 export function InstallPermissions(props: { details: PluginDetails; plan: InstallPlan }) {
@@ -152,6 +153,13 @@ export function InstallProblems(props: { plan: InstallPlan }) {
           <For each={props.plan.problems}>{(p) => <li data-problem={p.kind}>{problemText(p)}</li>}</For>
         </ul>
       </div>
+      <InvestigateError
+        surface="install"
+        area="Install: manifest problems"
+        message={[ins("problems.lead"), ...props.plan.problems.map((p) => `- ${problemText(p)}`)].join("\n")}
+        plugin={props.plan.plugin}
+        details={{ Version: props.plan.version, Problems: props.plan.problems.map((p) => p.kind).join(", ") }}
+      />
     </Show>
   );
 }

@@ -123,6 +123,12 @@ impl PluginGateway {
         item: &Item,
         origin: GrantOrigin,
     ) -> Result<bool, GatewayError> {
+        if item.kind() == Kind::Account {
+            return Err(PluginError::Invalid(format!(
+                "{item}: an account is granted with its scopes, through allow_account"
+            ))
+            .into());
+        }
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
@@ -264,6 +270,7 @@ impl PluginGateway {
                 sink.plugin_activity(entry.clone());
             }
         }
+        self.tell_account_grants(entries);
     }
 
     /// `plugin.revoke`: takes `entries` out of the plugin's grant in `workspace`, all of them or

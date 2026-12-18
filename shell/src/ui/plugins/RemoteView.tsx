@@ -16,6 +16,7 @@ import { currentAddress, viewWorktree } from "../../state/router";
 import { forgetViews, listenToViewEvents, reloadsOf, usePlugins, viewDeps } from "../../state/plugins";
 import { sameRunner, viewRunnerOf, type ViewRunner } from "../../plugins/pageEntry";
 import { safeMode } from "../../state/safeMode";
+import { appInFront } from "../../state/appFront";
 import { PageView } from "./PageView";
 import { ViewFailed } from "./ViewFailed";
 import { themeMode } from "../../state/theme";
@@ -185,6 +186,8 @@ function WorkerView(props: RemoteViewProps) {
   createEffect(() => { runtime().setEnvironment(environment()); });
   // Out of sight and back reaches it as `hidden` / `visible`; a new runtime (Reload) is told too.
   createEffect(() => { runtime().setVisible(shown()); });
+  // The window back in front while the view shows reaches it as `focus` (not at mount).
+  createEffect(on(appInFront, (front) => { if (front) untrack(runtime).focus(); }, { defer: true }));
   // A new context (the address moved) reaches the running view as `context`.
   createEffect(() => { runtime().setContext(props.context); });
   // A status item's popover is anchored on the item, not the page: a move of the address closes it.
@@ -204,7 +207,7 @@ function WorkerView(props: RemoteViewProps) {
   // view stops and shows why, with Reload, as a crash of its worker does (wiki: Plugin runtime).
   const drawFailed = (error: unknown) => {
     const rt = untrack(runtime);
-    console.error(`${props.pluginName}'s view could not be drawn:`, error);
+    console.error("%s's view could not be drawn:", props.pluginName, error);
     queueMicrotask(() => { rt.fail(`The view could not be drawn: ${reasonOf(error)}`); });
     return null;
   };
@@ -230,7 +233,7 @@ function WorkerView(props: RemoteViewProps) {
     >
       <Switch>
         <Match when={(() => { const s = state(); return s.kind === "failed" ? s : null; })()}>
-          {(s) => <ViewFailed pluginName={props.pluginName} reason={s().reason} compact={props.compact} onReload={reload} failed={props.failed} />}
+          {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} reason={s().reason} compact={props.compact} onReload={reload} failed={props.failed} />}
         </Match>
         <Match when={!drawn()}>
           <Show when={props.pending} fallback={<output class={cx(LOADING_LINE, "block")}>Loading {props.pluginName}'s view…</output>}>

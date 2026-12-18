@@ -4,6 +4,7 @@
 // Updates flag. A refused path shows the server's message under the field.
 
 import { Show, createSignal, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { shellBrowser } from "../../state/fs";
 import {
   canUseDefault,
@@ -82,6 +83,7 @@ export function NewWorkspaces() {
         {(message) => (
           <div class={WS_ACTIONS}>
             <p class="text-xs text-bad-text" role="alert">{nwt("loadFailed", { message: message() })}</p>
+            <InvestigateError surface="settings" area="New workspaces" message={nwt("loadFailed", { message: message() })} />
             <Button size="large" data-action="retry-new-workspaces" onPress={() => void loadGeneral()}>{nwt("retry")}</Button>
           </div>
         )}
@@ -108,7 +110,7 @@ export function NewWorkspaces() {
                   onChange={(pick) => { if (pick.kind !== null) edit(pick.path); }}
                 />
                 <Show when={error()}>
-                  {(m) => <p class="text-xs text-bad-text" role="alert" id="nw-error" data-save-error="">{m()}</p>}
+                  {(m) => <><p class="text-xs text-bad-text" role="alert" id="nw-error" data-save-error="">{m()}</p><InvestigateError surface="settings" area="New workspaces" message={m()} /></>}
                 </Show>
               </div>
             </div>

@@ -3,7 +3,8 @@
 // state of Claude Code. Plain functions, tested in test/model.test.ts.
 
 import type { StatusState, Tone } from "@papote/plugin";
-import { isWindow, type ClaudeCli, type PlanUsage, type Service } from "../shared/types.ts";
+import { columnsOf, httpsOnly, isoMs, troubled } from "@papote/plugin/provider";
+import { isWindow, type ClaudeCli, type PlanUsage } from "../shared/types.ts";
 import type { Strings } from "./strings.ts";
 
 /** At or above this share a window is near its limit (said in words, and drawn in danger). */
@@ -118,11 +119,6 @@ export function untilText(ms: number, s: Strings): string {
   return s.t("durMinutes", { m });
 }
 
-/** The services the panel lists: those that are not operational, in the page's order. */
-export function troubled(services: readonly Service[]): Service[] {
-  return services.filter((x) => x.status !== "operational");
-}
-
 /** A service's state on the shared vocabulary (`ui-status` gives it its tone and mark, words stay the view's); maintenance keeps its wrench. */
 export function serviceLook(status: string): { state: StatusState; icon?: string } {
   switch (status) {
@@ -169,20 +165,4 @@ export function planName(subscription: string | null): string | null {
   return t.charAt(0).toLocaleUpperCase() + t.slice(1);
 }
 
-/** An `https://` address, or null: only these become links. */
-export function httpsOnly(url: string | null | undefined): string | null {
-  return typeof url === "string" && url.startsWith("https://") ? url : null;
-}
-
-/** An ISO time of the status page in ms, or null. */
-export function isoMs(iso: string | null): number | null {
-  if (!iso) return null;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : null;
-}
-
-/** `columns` of the Dashboard's context, 1 to 4; 2 when it says none. */
-export function columnsOf(context: unknown): number {
-  const c = typeof context === "object" && context !== null ? (context as Record<string, unknown>).columns : undefined;
-  return typeof c === "number" && Number.isInteger(c) && c >= 1 && c <= 4 ? c : 2;
-}
+export { columnsOf, httpsOnly, isoMs, troubled };

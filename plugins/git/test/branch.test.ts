@@ -4,46 +4,15 @@
 // (branchPicks), kept in the view's store, and the filter's flat list across every group.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asBranches, asFetched, asSwitched, type BranchesOk, type LocalBranch } from "../shared/branches.ts";
+import { asBranches, asFetched, asSwitched, type LocalBranch } from "../shared/branches.ts";
 import { chipFace, fetchNote, localOption, localValue, matches, operationTitle, parseValue, refusalBox } from "../views/branchModel.ts";
-import { CHANGES_ROUTE } from "../views/branchView.ts";
+import { CHANGES_ROUTE } from "../views/branchPanels.ts";
 import { HISTORY_MAX, RECENT_SHOWN, recentValues, starred, used, valueList } from "../views/branchPicks.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
-import { words } from "../views/strings.ts";
-import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { preload, type FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { NOW, actOn, list, local, startSwitcher, w } from "./branchFixtures.ts";
 
-const w = words("en");
-const NOW = Date.parse("2026-11-27T12:00:00Z");
-
-function local(name: string, more: Partial<LocalBranch> = {}): LocalBranch {
-  return { name, current: false, head: "4e1c2a9", date: "2026-11-27T10:00:00Z", upstream: `origin/${name}`, upstreamGone: false, ahead: 0, behind: 0, worktree: null, ...more };
-}
-
-function list(more: Partial<BranchesOk> = {}): BranchesOk {
-  return {
-    state: "ok",
-    branch: "main",
-    detached: false,
-    unborn: false,
-    head: "4e1c2a9",
-    upstream: "origin/main",
-    ahead: 3,
-    behind: 1,
-    dirty: true,
-    operation: null,
-    local: [
-      local("main", { current: true, ahead: 3, behind: 1 }),
-      local("release/0.4", { behind: 2 }),
-      local("spike/wasm-component-model-async-exports", { upstream: null, ahead: null, behind: null }),
-      local("fix/runner-restart", { ahead: 3, upstream: null, worktree: { path: ".papote/work/fix-runner-restart-race", inWorkspace: true, papote: true, slug: "fix-runner-restart-race" } }),
-    ],
-    localTotal: 4,
-    remote: [{ ref: "origin/fix/ci-cache", remote: "origin", name: "fix/ci-cache", date: "2026-11-27T07:00:00Z" }],
-    remoteTotal: 1,
-    remotes: [{ name: "origin", url: "https://github.com/x/y", lastFetch: "2026-11-27T11:48:00Z" }],
-    ...more,
-  };
-}
+await preload(() => import("../views/branch.ts"));
 
 describe("the answers' checks", () => {
   it("reads a list, and refuses a broken one", () => {
@@ -119,22 +88,10 @@ describe("the chip and the rows", () => {
 let shell: FakeShell;
 
 async function start(handlers: Record<string, Handler>, size = "regular", kept: ReadonlyMap<string, unknown> = new Map()): Promise<void> {
-  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
-  shell = new FakeShell(handlers);
-  for (const [k, v] of kept) shell.state.set(k, v);
-  shell.install();
-  vi.resetModules();
-  await import("../views/branch.ts");
-  shell.post({ t: "init", api: 1, slot: "shell.status", context: { id: "branch" }, theme: { mode: "light", tokens: {} }, locale: "en", size });
-  await shell.settle();
-  expect(shell.refused).toEqual([]);
+  shell = await startSwitcher(handlers, size, kept);
 }
 
-async function act(n: Node, name: string, payload: unknown = null): Promise<void> {
-  shell.event(n, name, payload);
-  await shell.settle();
-  expect(shell.refused).toEqual([]);
-}
+const act = (n: Node, name: string, payload: unknown = null): Promise<void> => actOn(shell, n, name, payload);
 
 afterEach(() => { vi.useRealTimers(); });
 

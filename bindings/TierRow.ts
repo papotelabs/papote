@@ -20,7 +20,7 @@ model: string | null,
  */
 saved: string | null, 
 /**
- * Papote's default for it ([`suggested_model`]); `null`: none.
+ * Papote's default for it ([`provider_default`]); `null`: none.
  */
 suggested: string | null, 
 /**

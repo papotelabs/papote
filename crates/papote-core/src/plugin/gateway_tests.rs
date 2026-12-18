@@ -471,6 +471,7 @@ fn an_add_whose_manifest_requests_more_since_the_plan_is_refused() {
             why: None,
             label: None,
             optional: false,
+            scopes: Vec::new(),
         });
     plugins.set_found(found);
     assert_eq!(

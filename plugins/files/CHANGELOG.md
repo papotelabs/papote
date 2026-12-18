@@ -14,6 +14,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - Three more editor slots: `files.editor.format` (**Format document**, Shift Alt F, and **Format selection**, Ctrl K Ctrl F or the editor’s menu: one undo step), `files.editor.inlay-hints` (small labels drawn in the code, such as a variable’s type; the new setting **Inlay hints**, on by default, and Ctrl Alt held shows them while it is off) and `files.editor.folding` (a fold gutter, Ctrl Shift [ and ], Ctrl K Ctrl 0 and Ctrl K Ctrl J for all; the language’s own syntax folds when no plugin answers). Inlay hints also show in the working-copy side of a diff.
 - A backend handler, `editor.applyEdits`, which writes such edits to files the editor does not hold open (refused outside the folder, in `.git`, through a link, or when the file changed since).
 
+## [0.15.3] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.16.
+
 ## [0.15.2] - 2026-12-17
 
 ### Changed

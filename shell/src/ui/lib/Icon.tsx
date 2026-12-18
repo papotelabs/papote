@@ -43,6 +43,7 @@ const ICONS: Record<string, () => JSX.Element> = {
     </>
   ),
   check: () => <path d="M20 6 9 17l-5-5" />,
+  brush: () => <path d="m11 10 3 3M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21zM9.969 17.6 21.37 6.238a1 1 0 0 0-1.607-1.577L8.4 14.03" />,
   // Prepared conversations: two-tone, its orange from the theme (wandIcon.tsx).
   wand: WandGlyph,
   // The composer's Attach.
@@ -97,11 +98,7 @@ const ICONS: Record<string, () => JSX.Element> = {
     </>
   ),
   // The code editor's quick-fix mark in the gutter.
-  lightbulb: () => (
-    <>
-      <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /><path d="M9 18h6" /><path d="M10 22h4" />
-    </>
-  ),
+  lightbulb: () => <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4" />,
   // The Updates strip's count (Marketplace).
   zap: () => <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />,
   ellipsis: () => (
@@ -195,6 +192,17 @@ const ICONS: Record<string, () => JSX.Element> = {
   "arrow-right": () => (
     <>
       <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
+    </>
+  ),
+  "arrow-right-left": () => (
+    <>
+      <path d="m16 3 4 4-4 4" /><path d="M20 7H4" /><path d="m8 21-4-4 4-4" /><path d="M4 17h16" />
+    </>
+  ),
+  "grip-vertical": () => (
+    <>
+      <circle cx="9" cy="12" r="1" /><circle cx="9" cy="5" r="1" /><circle cx="9" cy="19" r="1" />
+      <circle cx="15" cy="12" r="1" /><circle cx="15" cy="5" r="1" /><circle cx="15" cy="19" r="1" />
     </>
   ),
   "arrow-right-to-line": () => (

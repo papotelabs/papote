@@ -39,6 +39,7 @@ const NOT_FOUND = membersOf<NotFoundReason>({
   "unknown-level": true,
   "output-removed": true,
   "unknown-mcp-link": true,
+  "unknown-account": true,
 });
 const UNAVAILABLE = membersOf<UnavailableReason>({ unavailable: true, timeout: true, protocol: true });
 const CONFLICT = membersOf<ConflictReason>({ ended: true, "changed-since-shown": true });

@@ -39,6 +39,7 @@ impl Size {
         match kind {
             Kind::Program
             | Kind::Secret
+            | Kind::Account
             | Kind::AgentCall
             | Kind::SettingsChange
             | Kind::PluginAdd => Size::Medium,
@@ -117,12 +118,13 @@ const LARGE_PROGRAMS: [&str; 24] = [
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 14] = [
+const CORE_TOOL_SIZES: [(&str, Size); 15] = [
     ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
     ("send_message", Size::Large),
     ("set_settings", Size::Large),
     ("set_agent_defaults", Size::Large),
+    ("set_conversation_level", Size::Large),
     ("set_global_settings", Size::Large),
     ("set_security_settings", Size::Large),
     ("propose_plugin", Size::Large),
@@ -138,7 +140,9 @@ const CORE_TOOL_SIZES: [(&str, Size); 14] = [
 /// changes with `papote.set_security_settings` (the approval levels with Always deny, this
 /// table, the secrets), each the target of a `settings.change` act. No row makes one smaller,
 /// so a level's rule on large acts always reaches them, and an agent cannot shrink the size of
-/// the act that changes the sizes.
+/// the act that changes the sizes. `approvalLevels` is also the act of moving a conversation,
+/// an agent's default or the workspace's general default to another level
+/// ([`crate::level_change::LEVEL_ACT`]).
 pub const ALWAYS_LARGE_SETTINGS: [&str; 3] = ["approvalLevels", "riskSizes", "secrets"];
 
 impl RiskSizes {
@@ -249,6 +253,22 @@ impl RiskSizes {
     /// stands when no row does (wiki: Permissions and approval levels › 3, Manifest).
     pub fn size_of_declared(&self, item: &Item, declared: Size) -> Size {
         self.row_size(item).unwrap_or(declared)
+    }
+
+    /// The size of the `account` item `item` granted with `scopes` (design: Connected
+    /// accounts › 5.2): a row of this table that covers it gives it (the person's choice);
+    /// otherwise the largest size among the scopes, as the catalogue sizes them (a scope it
+    /// does not list, or a provider it does not have, is large), and the kind's size (medium)
+    /// when there are none. Any other item: [`RiskSizes::size_of`].
+    pub fn size_of_account(&self, item: &Item, scopes: &[String]) -> Size {
+        if item.kind() != Kind::Account {
+            return self.size_of(item);
+        }
+        if let Some(size) = self.row_size(item) {
+            return size;
+        }
+        let provider = item.account_parts().map(|(p, _)| p).unwrap_or_default();
+        super::account::scopes_size(provider, scopes).unwrap_or(Size::of_kind(Kind::Account))
     }
 
     /// The size of the most specific row that covers `item`, if any. A kind's bare `*` row

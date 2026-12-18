@@ -59,7 +59,9 @@ Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at 
 - `keepAlive: true` keeps the backend up. Otherwise it stops after a time idle (10 minutes by default) and starts again on the next call, so keep state in files, not in memory.
 - `"kind": "wasm"` (a WebAssembly component built with Rust) runs in Papote's sandbox. It needs a Rust toolchain and a build: do not use it for a workspace plugin.
 
-**`permissions`.** Each item is `kind:target`, or an object `{ "item": "…", "why": "…" }`. Kinds: `files.read`, `files.write`, `files.cache` (a folder: `${workspace}/data`, `${data}`, `${cache}`, `${home}/.tool`; no globs, no `..`), `program:<name>`, `network:https://host`, `embed:https://host` (a site a view may show in a frame), `secret:<id>`, `capability:<name>`. For a native backend Papote records them and shows them on the add card but does not enforce them: the backend can do what the person can. Still declare what it touches, honestly: the person reads the list. `embed:` is enforced for views.
+**`permissions`.** Each item is `kind:target`, or an object `{ "item": "…", "why": "…" }`. Kinds: `files.read`, `files.write`, `files.cache` (a folder: `${workspace}/data`, `${data}`, `${cache}`, `${home}/.tool`; no globs, no `..`), `program:<name>`, `network:https://host`, `embed:https://host` (a site a view may show in a frame), `secret:<id>`, `account:<provider>` (one of the person's connected accounts, below), `capability:<name>`. For a native backend Papote records them and shows them on the add card but does not enforce them: the backend can do what the person can. Still declare what it touches, honestly: the person reads the list. `embed:` is enforced for views; an account is given only as its grant says, whatever the backend.
+
+**An account** is asked by provider, with the scopes the plugin needs, all granted or none: `{ "item": "account:google", "scopes": ["gmail.readonly"], "why": "Reads your invoices" }`. Providers: `google`, `microsoft`, `meta`. Scopes are the catalogue's short names (`gmail.readonly`, `calendar.readonly`, `Mail.Read`…) or a full value, shown raw and sized large. `"optional": true` offers it unticked (a plugin that works with Google *or* Microsoft). The plugin never learns the person's other accounts, and only the person connects one, in Settings › Connected accounts (Settings › Experimental while it is new).
 
 ## 3. Views
 
@@ -102,12 +104,21 @@ A native backend is a program that speaks JSON-RPC 2.0 with Papote: **one JSON m
   - `"papote/folders"`: `{ data, cache }`, absolute folders that are the plugin's own in this workspace, for state the person need not see (create them when you first write);
   - `"papote/settings"`: the plugin's settings, by key.
 - **`tools/list`** comes next. Answer `{ "tools": [ { "name", "description", "inputSchema" } ] }`, `[]` when there are none.
-- **`tools/call`** `{ name, arguments }`: an agent called a tool. Answer `{ "content": [ { "type": "text", "text": "…" } ] }`. A tool's own failure is that answer with `"isError": true`, not a JSON-RPC error. A tool call has 120 seconds.
+- **`tools/call`** `{ name, arguments, _meta }`: an agent called a tool. Papote alone sets `_meta`: `"papote/workspace"` `{ slug, name }`; `"papote/workingFolder"`, the absolute folder the call works in (the conversation's own worktree, else the workspace folder); `"papote/workspaceFolder"`, the workspace folder, written the same way (both absent when the workspace has none); `"papote/conversation"` `{ id, title }` when a conversation calls, to show, never to trust. Answer `{ "content": [ { "type": "text", "text": "…" } ] }`. A tool's own failure is that answer with `"isError": true`, not a JSON-RPC error. A tool call has 120 seconds.
 - **Handlers**: any other method is a call from a view (or a slot, section 6). Answer `{ "id", "result" }`, or `{ "id", "error": { "code", "message" } }`. Answer an unknown method with code `-32601`.
 - **Notifications** (no `id`) need no answer: `notifications/initialized`, `papote/settings.changed` `{ changed, settings }`, and others. Ignore what you do not use.
 - It may send `view.event` (section 3), `status.changed` `{ id, value }` (a status item's new value) and `notify` `{ title, body? }` (a bell entry for the person).
 - Its environment is cleared down to a short list (`PATH`, `TEMP`, `HOME` or `SystemRoot`…, and `PAPOTE_WORKSPACE`, the slug). Take the workspace folder from `initialize`, not from the environment or the current folder.
 - Requests arrive as soon as they are made, several at once: handle each line on its own.
+
+**Connected accounts.** The backend asks Papote on the same channel, a request of its own (`{ "jsonrpc": "2.0", "id": "acc-1", "method": "account.list", "params": {} }`), and reads the answer with that `id`:
+- `account.list` `{}`: `{ "accounts": [{ "account": "google/me@gmail.com", "provider", "label", "scopes", "status" }] }`, the accounts granted to the plugin in this workspace, never another.
+- `account.token` `{ "account": "google/me@gmail.com" }`: `{ "token", "expiresAt" }`, renewed by Papote when needed. Send it as `Authorization: Bearer <token>` to the provider's API (`gmail.googleapis.com`, `graph.microsoft.com`…) and nowhere else, ask again for each use rather than keep it, and never write it to a file or a log: each read is in Activity.
+- `account.ensure` `{ "provider": "google", "scopes"?: […], "account"?: "me@gmail.com", "serving": <id of the tools/call you answer> }`: while serving an agent's tool call, an account of a provider the manifest asks for, granted already or once the person allows it on a card; `{ "account": "google/me@gmail.com" }`.
+- A refusal is a JSON-RPC error whose message ends with a code after `; `: `account-not-granted`, `account-missing` (not connected, or signed out), `needs-sign-in` (the person reconnects it), `missing-scopes: <names>`, `store-locked`, `host-not-allowed`, `unavailable` (try later). Say it to the person in your words.
+- Papote sends the notification `account.changed` `{ "account", "status" }` when a granted account changes; `status` is `missing` once the person signed it out.
+
+A wasm (sandboxed) plugin never gets a token: it writes `Bearer account:google/me@gmail.com` in its request's `Authorization` header (`Get::account` in the SDK) and Papote puts the token in, only over https to that provider's API hosts.
 
 **The smallest backend** (`backend.mjs`, run as `node backend.mjs`): a new workspace plugin starts with this, so code can be added later without changing the backend's kind.
 
@@ -146,7 +157,7 @@ Permissions to declare: `program:node` (or your program; the reader requires it)
 
 | Slot | Required | Optional | What it is |
 |---|---|---|---|
-| `shell.tab` | `id`, `title`, `view` | `icon`, `when`, `actsForPerson`, `places` | A page with a tab in the header. Its address is `/w/<workspace>/<id>`. |
+| `shell.tab` | `id`, `title`, `view` | `icon`, `after`, `when`, `actsForPerson`, `places` | A page with a tab in the header. Its address is `/w/<workspace>/<id>`. `after` is another plugin's id: the tab follows that plugin's tabs, and the field is ignored when that plugin is absent. |
 | `shell.status` | `id`, and `handler` **or** `view` | `title`, `icon`, `side` (`left`, `right`), `area` (`status`, `header`, `workspace`), `when`, `actsForPerson` (view only) | A small item in the status bar or top bar. A `handler` gets `{ workspace, id }` and answers `{ text, icon?, tone?, tooltip?, link? }` (`tone`: `neutral`, `primary`, `success`, `warning`, `danger`); the backend may push a new value with `status.changed`. |
 | `conversation.card` | `kind`, `view` | | Draws a tool result as a card in the conversation. The tool's result adds `_meta: { "papote/card": { "kind", "data", "fallback" } }`; the card's view draws it from `data`; `fallback` is the plain text shown when the plugin is gone. |
 | `shell.pane` | `id`, `title`, `bar`, `view` | `icon`, `order`, `badge` (`{ "handler" }`), `when`, `actsForPerson` | A side pane: `bar` is `tab:<tab id>` (the left column of that tab) or `right`. Its context is `{ pane, tab, route }`. |
@@ -157,7 +168,7 @@ Permissions to declare: `program:node` (or your program; the reader requires it)
 | `shell.link` | `scheme`, `handler` | `preview` | Opens links `<scheme>:…` written in conversations. The handler gets `{ workspace, links }` and answers `{ results }`, one per link: `{ route, title, icon?, target? }` (the route under one of the plugin's tabs) or `{ error, message? }`. |
 | `shell.fence` | `id`, `langs`, `frame` | `title`, `priority` | Draws Markdown code blocks of those languages with a render frame module. Its contract is not covered here. |
 | `shell.widget` | `id`, `view`, `props` (`{ "<name>": "string" }`…) | `title`, `icon`, `when` | A view other plugins' worker views may place. Rarely needed. |
-| `conversation.workingFolder` | `handler` (a prefix) | | At most one entry: gives each new conversation a folder of its own. Papote calls `<handler>.create { conversation, title, workspaceFolder }` → `{ path, label, details? }` (`path` relative to the workspace folder) and `<handler>.resolve { conversation }` → `{ path, label }` or `{ gone: true }`. |
+| `conversation.workingFolder` | `handler` (a prefix) | `end` | At most one entry: gives each new conversation a folder of its own. Papote calls `<handler>.create { conversation, title, workspaceFolder }` → `{ path, label, details? }` (`path` relative to the workspace folder) and `<handler>.resolve { conversation }` → `{ path, label }` or `{ gone: true }`. `end`: at most 5 ways to end it (`{ id, title, icon?, danger?, safeTitle?, safeIcon? }`), each through `<handler>.endPlan` (→ `{ summary, warnings, blockers, options, loses? }`) and `<handler>.end`; an action with a `safeTitle` shows it, not red, when its plan answers `loses: false`. |
 
 `actsForPerson` is for views that drive the person's browser page, terminals or runs, with matching `capability:` items; you will rarely need it.
 

@@ -13,6 +13,7 @@ mod fix_tests;
 mod hostile_tests;
 mod image_tests;
 mod link_tests;
+mod owners_tests;
 mod read_tests;
 mod rebase_tests;
 mod review_tests;

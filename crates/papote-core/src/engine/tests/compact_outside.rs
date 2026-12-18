@@ -111,7 +111,7 @@ fn when_it_cannot_papote_summarises_in_a_segment_and_drops_the_session() {
     let req = w.agent.requests()[1].clone();
     assert_eq!(req.system, SUMMARY_SYSTEM);
     assert!(req.tools.is_empty());
-    assert_eq!(req.budget_micros, SUMMARY_BUDGET_MICROS);
+    assert_eq!(req.budget_micros, Some(SUMMARY_BUDGET_MICROS));
     assert_eq!(req.session, SessionStart::New("s-1".into()));
     assert_eq!(req.working_folder, None);
     assert_eq!(req.model, "default");

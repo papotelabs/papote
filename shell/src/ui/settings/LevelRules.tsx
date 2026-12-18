@@ -12,6 +12,7 @@
 
 import type { LevelEntry, LevelRule, LevelScope, LevelState, Matched, NeverUsed, SizeCondition, Verdict } from "../../api/levelWire";
 import { Index, Show, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import {
   RULE_KINDS, SIZE_CONDITIONS, STATES, changeRule, conditionOf, conditionWord, itemWords, matchedName, moveRule, neverUsedNote,
@@ -236,7 +237,7 @@ function TryIt(props: { level: string; scope: LevelScope; alwaysDeny: readonly s
           </output>
         )}
       </Show>
-      <Show when={error()}>{(m) => <p class="m-0 basis-full text-xs text-bad-text" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="m-0 basis-full text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="settings" area="Approval level rules: try it" message={m()} details={{ Level: props.level }} /></>}</Show>
     </form>
   );
 }

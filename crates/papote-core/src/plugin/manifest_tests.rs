@@ -274,6 +274,22 @@ fn bad_contributions() {
 }
 
 #[test]
+fn a_tab_follows_another_plugins_tabs() {
+    let m = with(|v| v["contribute"]["shell.tab"][0]["after"] = json!("git")).unwrap();
+    assert_eq!(m.contribute.tabs[0].after.as_deref(), Some("git"));
+    let absent = with(|_| {}).unwrap();
+    assert_eq!(absent.contribute.tabs[0].after, None);
+    let written = serde_json::to_value(&absent.contribute.tabs[0]).unwrap();
+    assert!(written.get("after").is_none(), "{written}");
+    for bad in ["Git", "a__b", "papote", "shell", ""] {
+        let e = invalid_text(|v| v["contribute"]["shell.tab"][0]["after"] = json!(bad));
+        assert!(e.contains("`after`"), "{bad}: {e}");
+    }
+    let own = invalid_text(|v| v["contribute"]["shell.tab"][0]["after"] = json!("demo"));
+    assert!(own.contains("itself"), "{own}");
+}
+
+#[test]
 fn when_setting_names_a_declared_setting() {
     let when = json!({ "setting": { "showRolls": true } });
     let undeclared = invalid_text(|v| v["contribute"]["shell.tab"][0]["when"] = when.clone());

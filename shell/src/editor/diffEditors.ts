@@ -16,10 +16,12 @@ import type { DiffWhitespace } from "@papote/plugin";
 import { codeSurface, navigationEntries, type IdeLayer } from "./codeSurface";
 import { chunkEdits, hunkAt, type DiffSideName } from "./diffChunks";
 import { diffTheme } from "./diffLook";
+import { diffMarks, hunkLines, type DiffMark } from "./diffMap";
 import { DIFF_CONFIG, whitespaceOverride } from "./diffWhitespace";
 import { editorMenu } from "./editMenu";
 import { contextMenu, SEPARATOR, type MenuFacts } from "../ui/lib/contextMenu";
-import { diffUseEntries, menuPos } from "./editorMenus";
+import type { AskedLines } from "./askAbout";
+import { askEntries, diffUseEntries, menuPos } from "./editorMenus";
 import { contributionsOf, dropMarks, setMarks } from "./extensionField";
 import { markRetired } from "./liveView";
 
@@ -59,6 +61,9 @@ export interface DiffSetup {
   onDesync: () => void;
   /** In `resolve`: settles hunk `index` as Use a / Use b do (the right-click menu's items). */
   onUse: (index: number, side: DiffSideName) => void;
+  /** The file's path, and what "Ask about these lines" does on a selection of b; null: not offered (b is not the working tree). */
+  path: string;
+  ask: ((lines: AskedLines) => void) | null;
 }
 
 export interface DiffEditors {
@@ -69,6 +74,8 @@ export interface DiffEditors {
    * holds it (the person's keys and buttons focus it, a view's command only as the focus rule allows).
    */
   show(index: number, focus: (side: EditorView) => void): void;
+  /** The change map's marks: one per hunk, by their place in b's text. */
+  marks(): DiffMark[];
   /** Settles hunk `index`: false when there is none. */
   use(index: number, side: DiffSideName): boolean;
   /** Settles every hunk with one side's lines. */
@@ -161,7 +168,7 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
     contextMenu(side.contentDOM, (facts) => [...(s.ide?.a ? navigationEntries(side, facts) : []), ...editorMenu(side), SEPARATOR, ...useItems(side, "a", facts)]);
   }
   const bHistory = bDoc ? { state: () => bDoc.state, run: (cmd: StateCommand) => bDoc.runCommand(cmd) } : undefined;
-  contextMenu(b.contentDOM, (facts) => [...(s.ide?.b ? navigationEntries(b, facts) : []), ...editorMenu(b, bHistory), SEPARATOR, ...useItems(b, "b", facts)]);
+  contextMenu(b.contentDOM, (facts) => [...(s.ide?.b ? navigationEntries(b, facts) : []), ...editorMenu(b, bHistory), SEPARATOR, ...useItems(b, "b", facts), ...askEntries(b, s.path, s.ask)]);
   if (a) s.onView?.("a", a);
   s.onView?.("b", b);
 
@@ -209,6 +216,7 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
 
   return {
     chunks,
+    marks: () => diffMarks(hunkLines(chunks(), aText(), b.state.doc), b.state.doc.lines),
     show(index, focus) {
       const c = chunks()[index];
       if (!c) return;

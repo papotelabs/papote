@@ -20,6 +20,7 @@
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import {
   installedFromSource,
   categoriesOf,
@@ -221,7 +222,8 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
       <Switch>
         <Match when={plugins().status === "error"}>
           <div class={NOTICE_BAD} role="alert" data-view-error="marketplace">
-            {mx("list.error", { message: plugins().error ?? "" })}
+            {mx("list.error", { message: plugins().error ?? "" })}{" "}
+            <InvestigateError surface="install" area="Marketplace" message={mx("list.error", { message: plugins().error ?? "" })} />
           </div>
         </Match>
         <Match when={plugins().status === "loading"}>

@@ -5,7 +5,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { HistoryCommit } from "../shared/types.ts";
 import { FakeBackend, fileDiff, ok } from "./fakeBackend.ts";
-import { FakeShell, type Node } from "./fakeShell.ts";
+import { FakeShell, preload, type Node } from "./fakeShell.ts";
+
+await preload(() => import("../views/tab.ts"));
 
 let shell: FakeShell;
 

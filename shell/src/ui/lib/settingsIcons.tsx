@@ -28,4 +28,9 @@ export const SETTINGS_ICONS: Record<string, () => JSX.Element> = {
       <path d="M7 21h10" /><path d="M12 3v18" /><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
     </>
   ),
+  "circle-user-round": () => (
+    <>
+      <path d="M18 20a6 6 0 0 0-12 0" /><circle cx="12" cy="10" r="4" /><circle cx="12" cy="12" r="10" />
+    </>
+  ),
 };

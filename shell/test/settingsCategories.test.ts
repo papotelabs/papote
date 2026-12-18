@@ -37,7 +37,7 @@ describe("the tree", () => {
       "papote/general", "papote/updates", "papote/appearance", "papote/notifications", "papote/keyboard-shortcuts",
       "workspace/folder", "workspace/limits", "workspace/prepared-conversations",
       "agents/providers", "agents/model-tiers", "agents/agent-defaults", "agents/approval-levels", "agents/risk-sizes",
-      "security/secrets",
+      "security/secrets", "security/connected-accounts",
       "plugins/marketplace",
       "experimental/features", "experimental/mcp-servers",
     ]);
@@ -66,16 +66,23 @@ describe("the tree", () => {
     expect(lands("/settings/plugins", "?ws=dev&show=added")).toBe("/settings/plugins/marketplace?ws=dev&show=added");
   });
 
-  it("shows MCP servers only while its flag is on", () => {
-    expect(visiblePages("experimental", { mcpServers: false })).toEqual(["experimental/features"]);
-    expect(visiblePages("experimental", { mcpServers: true })).toEqual(["experimental/features", "experimental/mcp-servers"]);
+  it("shows MCP servers and Connected accounts only while their flag is on", () => {
+    const off = { mcpServers: false, connectedAccounts: false };
+    const on = { mcpServers: true, connectedAccounts: true };
+    expect(visiblePages("experimental", off)).toEqual(["experimental/features"]);
+    expect(visiblePages("experimental", { ...off, mcpServers: true })).toEqual(["experimental/features", "experimental/mcp-servers"]);
+    // Connected accounts sits after Secrets, its tokens being kept in the secret store.
+    expect(visiblePages("security", off)).toEqual(["security/secrets"]);
+    expect(visiblePages("security", { ...off, connectedAccounts: true })).toEqual(["security/secrets", "security/connected-accounts"]);
+    expect(visiblePages("security", { ...off, mcpServers: true })).toEqual(visiblePages("security", off));
     // No other category is gated.
-    for (const c of SETTINGS_CATEGORY_IDS.filter((id) => id !== "experimental")) {
-      expect(visiblePages(c, { mcpServers: false }), c).toEqual(visiblePages(c, { mcpServers: true }));
-      expect(visiblePages(c, { mcpServers: false }), c).toEqual(SETTINGS_PAGE_IDS.filter((p) => categoryOfPage(p) === c));
+    for (const c of SETTINGS_CATEGORY_IDS.filter((id) => id !== "experimental" && id !== "security")) {
+      expect(visiblePages(c, off), c).toEqual(visiblePages(c, on));
+      expect(visiblePages(c, off), c).toEqual(SETTINGS_PAGE_IDS.filter((p) => categoryOfPage(p) === c));
     }
-    // The page keeps its address while hidden: the frame says the feature is off.
+    // The pages keep their address while hidden: the frame says the feature is off.
     expect(parseRoute("/settings/experimental/mcp-servers")).toEqual({ name: "settings", category: "experimental", page: "mcp-servers", plugin: null });
+    expect(parseRoute("/settings/security/connected-accounts")).toEqual({ name: "settings", category: "security", page: "connected-accounts", plugin: null });
   });
 });
 

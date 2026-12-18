@@ -17,6 +17,7 @@ const EN = {
   "menu.goTypeDefinition": "Go to type definition",
   "menu.goImplementations": "Go to implementations",
   "menu.findReferences": "Find references",
+  "menu.askAbout": "Ask about these lines",
   "find.region": "Find in {path}",
   "find.query": "Find",
   "find.replace": "Replace with",

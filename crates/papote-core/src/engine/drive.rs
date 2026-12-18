@@ -122,6 +122,8 @@ impl Engine {
             if !self.prepare_working_folder(&mut run, stop).await? {
                 return Ok(());
             }
+            // The files the person attached, placed in it before the model reads them.
+            self.place_files(&run.conv, &run.history).await;
             // The agent file's model that did not come true: a notice line, or the
             // `no-tier-mapped` card (the turn then waits).
             if !self.check_agent_model(&mut run).await? {
@@ -478,10 +480,11 @@ impl Engine {
     }
 }
 
+/// The cap the turn reached, if any; an allowance of 0 is no cap and is never reached.
 pub(super) fn cap_reached(turn: &Turn) -> Option<TurnCap> {
-    if turn.steps >= turn.step_allowance {
+    if turn.step_allowance != 0 && turn.steps >= turn.step_allowance {
         Some(TurnCap::Steps)
-    } else if turn.cost_micros >= turn.cost_allowance_micros {
+    } else if turn.cost_allowance_micros != 0 && turn.cost_micros >= turn.cost_allowance_micros {
         Some(TurnCap::Cost)
     } else {
         None

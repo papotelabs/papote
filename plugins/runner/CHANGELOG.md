@@ -6,6 +6,20 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-18
+
+### Added
+
+- **Runs in the agent's worktree**: a script can be marked so (a checkbox of the form, `"worktree": true` in `runner.json`, `save_script`'s `worktree`). An agent working in a folder of its own inside the workspace (a Git worktree) that starts or restarts it runs it there, its folder taken inside that one, as a run of its own: the workspace's run of the script and other worktrees' runs are left alone. Started from the Runner tab, or by a conversation without its own folder, it runs in the workspace folder as before.
+- A worktree's runs show under their script, marked with their folder: the live ones under its head with their log and Stop, all of them in its History, and on the Dashboard's Runs panel. The agents' tools say each run's `worktree` (`start`, `restart`, `list_runs`, `read_run`, and `list_scripts`'s `worktreeRuns`); `list_runs`' `script` matches them too.
+- A run Papote stopped because its worktree's conversation ended says so: "Stopped: worktree ended" in History, on the Runs panel and at the end of its log, and `stoppedBy: "worktree-end"` in the agents' tools.
+- Worktree runs need a Papote that names the workspace folder on each tool call (`papote/workspaceFolder`); with an older one, an agent's start of a marked script is refused and nothing runs.
+
+### Changed
+
+- The mark is part of what you allow: adding it to a script, or taking it away, needs your Allow again. A script without it keeps its approval.
+- Rebuilt for Papote 0.1.16.
+
 ## [0.1.11] - 2026-12-17
 
 ### Changed

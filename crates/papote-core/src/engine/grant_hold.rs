@@ -62,6 +62,9 @@ impl Engine {
         tool: &str,
         question: Question,
     ) -> Option<CardId> {
+        if question.ask.act.item().kind() == crate::permission_items::Kind::Account {
+            return self.judge_account(run, call, plugin, tool, question).await;
+        }
         let workspace = question.ask.workspace.clone();
         let act = question.ask.act.clone();
         let grant = match crate::permission_items::Act::grant(plugin.as_str(), &act) {
@@ -138,7 +141,8 @@ impl Engine {
         );
         let id = card.id.clone();
         self.permits().waiting.insert(id.clone(), question);
-        if let Err(e) = self.save_card(&card).await {
+        // Like a plugin's own question: the conversation needs the person while it is held.
+        if let Err(e) = self.show_needing_you(&run.conv.id, &card).await {
             let held = self.permits().waiting.remove(&id);
             if let Some(question) = held {
                 question.answer(GrantAnswer::Refused(format!(

@@ -5,8 +5,9 @@
 // above the box says no model is called (ProviderNotes). An ended conversation (ended by the
 // person or by the agent's `papote.close`) takes no message: in the composer's place a line says
 // so and offers Reopen (`conversation.setState` to `your-turn`). A done one takes messages as usual.
-// Images come by Ctrl+V on the box, a drop on the composer or Attach; their thumbnails sit in the
-// box above the text (DraftImageStrip), and Send waits while one uploads. Done and End sit beside
+// Images and other files come by Ctrl+V on the box, a drop on the composer or Attach; the images'
+// thumbnails (DraftImageStrip) and the other files' chips (DraftFileStrip) sit in the box above the
+// text, and Send waits while one uploads. Done and End sit beside
 // Send, as the ⋯ menu's state items allow them (End is disabled, with why, while a turn runs).
 
 import type { Conversation } from "@bindings/Conversation";
@@ -15,8 +16,10 @@ import { conflictReason } from "../../api/errorData";
 import { stateOffers, type StateAction, type StateOffer } from "../../state/conversationMenu";
 import { STATE_ITEM } from "./dockMenus";
 import { messageOf, sendMessage, setConversationState } from "../../state/client";
-import { admitImages, attachmentCache, draftImages } from "../../state/attach";
+import { admitFiles, admitImages, attachmentCache, draftFiles, draftImages } from "../../state/attach";
+import { sortAttachments } from "../../state/attachSort";
 import type { Source } from "../../state/draftImages";
+import { fwt } from "../../state/fileStrings";
 import { compacting } from "../../state/conversationCompact";
 import { cvt } from "../../state/conversationStrings";
 import { draftAfterSend, draftOf, setDraft } from "../../state/drafts";
@@ -26,16 +29,17 @@ import { PreparedNote } from "./PreparedNote";
 import { NextMessage } from "./NextMessage";
 import { ProposedNote } from "./ProposedNote";
 import { useAskerName } from "../cards/askerContext";
-import { WORDS } from "../../state/images";
 import { composerHeight, setComposerHeight } from "../../state/layout";
 import { Button, Chip, Splitter, TextArea, pickFiles } from "../lib";
 import { cx } from "../lib/native";
+import { DraftFileStrip } from "./DraftFileStrip";
 import { DraftImageStrip } from "./DraftImageStrip";
 import { createImageDrop } from "./imageDrop";
 import * as I from "./imageLook";
 import * as L from "./look";
 import { DemoStrip } from "./ProviderNotes";
 import { FORM_ERROR } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 
 /** Why an ended conversation takes no message: its foot says so. */
 const ENDED = "This conversation has ended. Reopen it to go on.";
@@ -46,9 +50,6 @@ const STATE_TITLE: Record<StateAction, string> = {
   ended: "End this conversation; it takes no message until reopened",
   reopen: "Reopen this conversation",
 };
-
-/** What the Attach picker offers; the first bytes decide afterwards. */
-export const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
 
 /** `onBack`: back to the list, once Done or End beside Send has worked. */
 export function Composer(props: { conversation: Conversation; onBack?: () => void }) {
@@ -84,7 +85,7 @@ function EndedFoot(props: { conversation: Conversation }) {
           {busy() ? "Reopening…" : "Reopen"}
         </Button>
       </div>
-      <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert">{m()}</p><InvestigateError surface="conversation-panel" area="Composer: reopen" message={m()} details={{ Conversation: props.conversation.id }} /></>}</Show>
     </div>
   );
 }
@@ -96,6 +97,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
   const id = () => props.conversation.id;
   const text = () => draftOf(id());
   const images = () => draftImages.imagesOf(id());
+  const files = () => draftFiles.filesOf(id());
   let form: HTMLFormElement | undefined;
   // A prepared conversation opens with the focus here, cursor after its prefilled prompt.
   createEffect(() => {
@@ -120,27 +122,36 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
   const held = () => compacting(id());
   const sendTitle = () => {
     if (held()) return cvt("composer.compactingTitle");
+    if (uploading()) return fwt("send.waiting");
     return mode() === "queue" ? cvt("composer.queueTitle", { agent: asker() }) : undefined;
   };
-  // Text or at least one ready image; never while an image is still uploading or refused.
+  /** An image or a file still uploading: Send waits for it. */
+  const uploading = () => sorting() > 0 || draftImages.uploading(id()) || draftFiles.uploading(id());
+  /** Attachments whose first bytes are still being read to tell images from files: they have no chip yet. */
+  const [sorting, setSorting] = createSignal(0);
+  // Text or at least one ready image or file; never while one is still uploading or an image is refused.
   const canSend = () =>
     mode() !== null &&
     !busy() &&
     !held() &&
     refused() === null &&
-    !draftImages.uploading(id()) &&
-    (text().trim() !== "" || draftImages.ready(id()).length > 0);
+    !uploading() &&
+    (text().trim() !== "" || draftImages.ready(id()).length > 0 || draftFiles.ready(id()).length > 0);
 
+  /** Images go to the thumbnails (if the model reads them), anything else to the file chips. */
   const attach = (blobs: readonly Blob[], source: Source) => {
-    void draftImages.attach(id(), blobs, source, admitImages(props.conversation));
+    if (blobs.length === 0) return;
+    const conversation = id();
+    const images = admitImages(props.conversation);
+    const files = admitFiles(props.conversation.workspace);
+    setSorting((n) => n + 1);
+    void sortAttachments(blobs).then((sorted) => {
+      void draftImages.attach(conversation, sorted.images, source, images);
+      void draftFiles.attach(conversation, sorted.files, files);
+    }).finally(() => { setSorting((n) => n - 1); });
   };
   const pick = async () => {
-    const admit = admitImages(props.conversation);
-    if (!admit.ok) {
-      draftImages.setNotice(id(), admit.reason);
-      return;
-    }
-    attach(await pickFiles({ accept: IMAGE_TYPES, multiple: true }), "pick");
+    attach(await pickFiles({ accept: "", multiple: true }), "pick");
   };
   const drop = createImageDrop((files) => { attach(files, "drop"); }, (pasted) => { attach(pasted, "paste"); });
 
@@ -149,10 +160,11 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     const conversation = id();
     const message = text();
     const sent = draftImages.ready(conversation);
+    const sentFiles = draftFiles.ready(conversation);
     setBusy(true);
     setError(null);
     try {
-      await sendMessage(conversation, message, sent.map((i) => i.attachment));
+      await sendMessage(conversation, message, [...sent.map((i) => i.attachment), ...sentFiles.map((f) => f.attachment)]);
       // The message shows them at once, without asking the server for what the shell holds.
       for (const image of sent) if (image.src) attachmentCache.put(image.attachment, image.src);
       // Only what was sent leaves the draft: the box stays editable while it goes, and what was
@@ -160,6 +172,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
       setDraft(conversation, draftAfterSend(draftOf(conversation), message));
       dropNote(conversation);
       draftImages.sent(conversation, new Set(sent.map((i) => i.key)));
+      draftFiles.sent(conversation, new Set(sentFiles.map((f) => f.key)));
     } catch (err) {
       // A conversation ended meanwhile (`-32002`, reason `ended`) says so in the foot's words;
       // once its state arrives, this form gives way to the ended foot.
@@ -261,6 +274,9 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
         <Show when={images().length > 0}>
           <DraftImageStrip images={images()} onRemove={(key) => { draftImages.remove(id(), key); }} />
         </Show>
+        <Show when={files().length > 0}>
+          <DraftFileStrip files={files()} onRemove={(key) => { draftFiles.remove(id(), key); }} />
+        </Show>
         <TextArea
           onPaste={drop.onPaste}
           rows={2}
@@ -277,7 +293,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
           }}
         />
         <div class={L.COMPOSER_TOOLS}>
-          <Chip icon="paperclip" aria-label="Attach" title="Attach an image" data-action="attach" onPress={() => { void pick(); }} />
+          <Chip icon="paperclip" aria-label="Attach" title={fwt("attach.title")} data-action="attach" onPress={() => { void pick(); }} />
           <span class="flex-1" />
           <For each={stateButtons()}>
             {(offer) => (
@@ -306,9 +322,10 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
           </Button>
         </div>
       </div>
-      <Show when={drop.dragging()}><p class={I.DROP_HINT} aria-hidden="true">{WORDS.dropHint}</p></Show>
+      <Show when={drop.dragging()}><p class={I.DROP_HINT} aria-hidden="true">{fwt("drop.hint")}</p></Show>
       <Show when={refused() ?? draftImages.noticeOf(id())}>{(m) => <p class={I.NOTICE} role="alert" data-image-notice>{m()}</p>}</Show>
-      <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert">{m()}</p>}</Show>
+      <Show when={draftFiles.noticeOf(id())}>{(m) => <p class={I.NOTICE} role="alert" data-file-notice>{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert">{m()}</p><InvestigateError surface="conversation-panel" area="Composer: send" message={m()} details={{ Conversation: props.conversation.id }} /></>}</Show>
       <Show when={hint()}>{(h) => <output class={cx(L.HINT, "block")}>{h()}</output>}</Show>
     </form>
   );

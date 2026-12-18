@@ -1,0 +1,33 @@
+[package]
+name = "papote-accounts"
+description = "The network side of Papote's connected accounts: a provider's sign-in begun and finished (the code exchanged, Meta's long-lived token, who signed in from the identity endpoint), a renewal and a revoke, behind papote-core's AccountOAuth port. Every request goes through papote-oauth's OAuthNet (https, public addresses, no redirect)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# `ProviderOAuth::for_tests`: the catalogue's addresses sent to a fake provider on `127.0.0.1`.
+test-support = ["papote-oauth/test-support"]
+
+[dependencies]
+papote-core.workspace = true
+# PKCE, the authorize address and its callback's checks, the token requests, OAuthNet.
+papote-oauth.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+# The catalogue's addresses.
+url.workspace = true
+
+[dev-dependencies]
+papote-oauth = { workspace = true, features = ["test-support"] }
+# A fake provider on `127.0.0.1`, as papote-mcp-client's tests run one.
+bytes.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["server", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "net", "sync", "time"] }
+
+[lints]
+workspace = true

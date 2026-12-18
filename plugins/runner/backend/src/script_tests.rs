@@ -39,6 +39,24 @@ fn writes_back_what_it_read() {
 }
 
 #[test]
+fn worktree_is_a_boolean_written_only_when_true() {
+    let on = json!({ "name": "preview", "command": "node tools/dev/worktree-preview.mjs", "worktree": true });
+    let s = read(on.clone()).unwrap();
+    assert!(s.worktree);
+    assert_eq!(s.to_value(), on);
+    let off = read(json!({ "name": "t", "command": "x", "worktree": false })).unwrap();
+    assert!(!off.worktree);
+    assert_eq!(off.to_value(), json!({ "name": "t", "command": "x" }));
+    assert!(!read(json!({ "name": "t", "command": "x", "worktree": null })).unwrap().worktree);
+    for bad in [json!("yes"), json!(1), json!({})] {
+        let why = read(json!({ "name": "t", "command": "x", "worktree": bad })).unwrap_err();
+        assert!(why.contains("worktree must be true or false"), "{why}");
+    }
+    // A field this version does not read still refuses the entry.
+    assert!(read(json!({ "name": "t", "command": "x", "worktrees": true })).unwrap_err().contains("unknown field"));
+}
+
+#[test]
 fn refuses_what_the_schema_does_not_allow() {
     let cases = [
         (json!("dev"), "a script is an object"),

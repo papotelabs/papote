@@ -2,7 +2,7 @@
 // shell and backend: selecting several scripts, what the right side shows then, the right-click
 // menu of a script and of a selection, and the keys the list hands to the tab.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
 
@@ -76,6 +76,16 @@ function item(label: string): Node {
 function entries(): string[] {
   return shell.all("ui-menu-item").map((n) => `${String(n.props.label)}${n.props.disabled === true ? " (off)" : ""}`);
 }
+
+// The first import of the tab compiles its whole module graph, seconds on a loaded Windows runner,
+// and counted in the first test's 5 s it timed out there. It is done once here, with a budget of its
+// own, so each test times only its own work: `vi.resetModules` drops the modules, not their
+// compiled code.
+beforeAll(async () => {
+  await start();
+  shell.post({ t: "dispose" });
+  await shell.settle();
+}, 60_000);
 
 afterEach(() => {
   shell.post({ t: "dispose" });

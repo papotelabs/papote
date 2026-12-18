@@ -9,9 +9,11 @@
 import type { ExperimentalFlag } from "@bindings/ExperimentalFlag";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Match, Show, Switch, type JSX } from "solid-js";
-import { experimental, loadFlags, mcpServersOn, setFlag } from "../../state/experimental";
+import { InvestigateError } from "../InvestigateButton";
+import { connectedAccountsOn, experimental, loadFlags, mcpServersOn, setFlag } from "../../state/experimental";
 import { aroundLink, xp } from "../../state/experimentalStrings";
-import { followLink, marketplaceHref, mcpHref } from "../../state/router";
+import { followLink, marketplaceHref, mcpHref, settingsHref } from "../../state/router";
+import { ACCOUNTS_PAGE } from "../../state/settingsCategories";
 import { TOOL_LINK } from "../dock/look";
 import { Button, Glyph, SwitchControl } from "../lib";
 import { LOADING_LINE, NMAIN, NMETA, NOTICE_BAD } from "../look";
@@ -48,6 +50,20 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
       </>
     );
   };
+  const accountsHref = () => settingsHref(ACCOUNTS_PAGE, props.snapshot.workspace.slug);
+  /** "Now in the list: Security › Connected accounts", while the flag is on. */
+  const accountsNow = () => {
+    const parts = aroundLink(xp("connectedAccounts.now"));
+    return (
+      <>
+        {parts.before}
+        <a class={TOOL_LINK} href={accountsHref()} data-action="open-connected-accounts" onClick={(e) => { followLink(e, accountsHref()); }}>
+          {xp("connectedAccounts.link")}
+        </a>
+        {parts.after}
+      </>
+    );
+  };
   return (
     <div class={SETTINGS_MAIN} data-settings-page="experimental">
       <SettingsHead
@@ -68,6 +84,7 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
               <div class={NOTICE_BAD} role="alert" data-view-error="experimental">
                 {xp("list.failed", { message: failed().message })}{" "}
                 <Button emphasis="low" data-action="experimental-retry" onPress={() => void loadFlags()}>{xp("list.retry")}</Button>
+                <InvestigateError surface="settings" area="Experimental" message={xp("list.failed", { message: failed().message })} />
               </div>
             )}
           </Match>
@@ -92,6 +109,13 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
                 label={xp("mcpServers.label")}
                 hint={xp("mcpServers.hint")}
                 more={mcpServersOn() ? mcpNow() : undefined}
+              />
+              <FlagRow
+                flag="connectedAccounts"
+                id="xp-accounts"
+                label={xp("connectedAccounts.label")}
+                hint={xp("connectedAccounts.hint")}
+                more={connectedAccountsOn() ? accountsNow() : undefined}
               />
             </div>
           </Match>
@@ -125,6 +149,9 @@ function FlagRow(props: { flag: ExperimentalFlag; id: string; label: string; hin
               {xp(on() ? "set.failedOff" : "set.failedOn", { name: props.label, message: message() })}
             </span>
           )}
+        </Show>
+        <Show when={error()}>
+          {(message) => <InvestigateError surface="settings" area="Experimental" message={xp(on() ? "set.failedOff" : "set.failedOn", { name: props.label, message: message() })} details={{ Flag: props.id }} />}
         </Show>
       </div>
       <SwitchControl

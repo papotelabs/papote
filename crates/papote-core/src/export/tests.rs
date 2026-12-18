@@ -289,6 +289,26 @@ fn token_shaped_text_is_scrubbed_and_ordinary_text_kept() {
 }
 
 #[test]
+fn a_file_block_has_its_name_and_path_scrubbed() {
+    let mut snap = snapshot("ok");
+    let file = message(
+        9,
+        TOP,
+        "user",
+        json!([{
+            "type": "file", "attachment": id("a", 1),
+            "name": "ghp_abcdefghijklmnopqrstuvwxyz0123456789.txt",
+            "path": format!(".papote/attachments/{CONV}/ghp_abcdefghijklmnopqrstuvwxyz0123456789.txt"),
+            "size": 3,
+        }]),
+    );
+    snap.messages.insert(file.id.clone(), file);
+    let doc = serde_json::to_string(&document(snap, Timestamp(42), "0.9.0")).unwrap();
+    assert!(!doc.contains("ghp_abcdefghijklmnop"), "{doc}");
+    assert!(doc.contains("[redacted].txt"));
+}
+
+#[test]
 fn messages_of_an_unknown_turn_are_kept_apart() {
     let mut snap = snapshot("ok");
     snap.turns.retain(|id, _| id.as_str() == TOP);

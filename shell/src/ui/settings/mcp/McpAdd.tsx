@@ -7,6 +7,7 @@
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Show, untrack } from "solid-js";
+import { InvestigateError } from "../../InvestigateButton";
 import { messageOf, workspaces } from "../../../state/client";
 import { createMcpAddFlow } from "../../../state/mcpAddFlow";
 import { addLink, enableLink, testDraft } from "../../../state/mcpLinks";
@@ -106,7 +107,7 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot }) {
       </Show>
 
       <Show when={s.errors.form}>
-        {(m) => <p class="m-0 text-sm text-bad-text" role="alert" data-view-error="mcp-add"><Glyph name="circle-alert" /> {m()}</p>}
+        {(m) => <><p class="m-0 text-sm text-bad-text" role="alert" data-view-error="mcp-add"><Glyph name="circle-alert" /> {m()}</p><InvestigateError surface="settings" area="MCP servers: add a link" message={m()} /></>}
       </Show>
 
       <div class={FOOT}>

@@ -7,7 +7,6 @@
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Show } from "solid-js";
 import { connection } from "../../state/client";
-import { formatCost } from "../../state/format";
 import { usePlugins } from "../../state/plugins";
 import { conversationParam, followLink, navigate, settingsHref } from "../../state/router";
 import { clockTime } from "../../state/bellRows";
@@ -17,6 +16,7 @@ import { Glyph } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { InjectPlace } from "../plugins/InjectPlace";
 import { FailedPlugins, PluginStatusItems } from "../plugins/StatusItems";
+import { capStatusText } from "../settings/turnCapText";
 import { connectionLabel } from "./connectionText";
 import { statusEntries } from "./frameMenus";
 import { DND_ITEM, OWN_ITEM, STATUS_BAR } from "./statusLook";
@@ -51,7 +51,7 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
         data-status="turn-cap"
         onClick={(e) => { followLink(e, capHref()); }}
       >
-        Per-turn cap: {settings().maxStepsPerTurn} steps · {formatCost(settings().maxCostPerTurn * 1_000_000)}
+        {capStatusText(settings())}
         <span class="sr-only"> (Papote: Settings › Workspace › Limits)</span>
       </a>
       <PluginStatusItems workspace={slug()} snapshot={plugins().data} place="left" />
