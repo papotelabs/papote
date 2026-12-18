@@ -225,6 +225,14 @@ impl PluginConversations for Engine {
         self.plugin_find_tagged(ws, plugin, bare).await
     }
 
+    async fn list_conversations(
+        &self,
+        ws: &WorkspaceSlug,
+        query: &crate::plugin::conversation_list::ConversationQuery,
+    ) -> Result<crate::plugin::conversation_list::ConversationList, TagRefusal> {
+        self.plugin_list_conversations(ws, query).await
+    }
+
     async fn propose(
         &self,
         ws: &WorkspaceSlug,

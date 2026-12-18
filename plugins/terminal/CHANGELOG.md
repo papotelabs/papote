@@ -6,6 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- The **Terminals** Dashboard panel (`terminal.sessions`, 2 columns, fit), lent to the Dashboard plugin's `dashboard.panel` and marked `actsForPerson` (the plugin's `terminal.person` grant): the workspace's sessions in the Terminal tab's order, each with its name, its shell's name and icon, its state (running, exited with its code, or ended when Papote restarted, from the tabs the plugin keeps), busy or at the prompt, who opened it (you, or the agent's conversation by its title) and how long ago it last printed; never its output. A session's name opens the Terminal tab selected on it; with no session, **Open Terminal**. At most 8 rows, then "and N more". It reads again on the core's `terminal.sessions_changed`, when shown, and once a minute while shown. No new permission.
+
 ## [0.1.13] - 2026-12-18
 
 ### Changed

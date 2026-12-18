@@ -6,6 +6,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-18
+
+### Added
+
+- **Quick start**, a second Dashboard panel: the scripts you pick in its settings (kept with the panel on its dashboard), each with its state (running, or how its last run ended) and **Start**, or **Stop** and **Restart** while it runs. It acts for you (its entry is marked `actsForPerson`, under the Runner's `run.person` grant): a run started there is yours, as from the Runner tab, and goes through the same checks. A script that needs your OK, or cannot run as written, shows so with a link to it in the Runner tab, where Allow and Edit are: the panel never allows. A picked script no longer in the scripts file shows as missing, with **Remove**. A script's name opens it in the Runner tab. Needs a Papote that honours `actsForPerson` on a lent panel.
+
+### Changed
+
+- The store page no longer says the Dashboard only shows runs.
+
 ## [0.1.13] - 2026-12-18
 
 ### Added

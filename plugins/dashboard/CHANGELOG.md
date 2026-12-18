@@ -6,6 +6,21 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- Four built-in conversation panels, beside Note and Todos in **Add a panel**, each fitting its content and read again when a conversation changes or the tab is shown, never on a timer:
+  - **Needs you**: the conversations waiting on you, last active first, with why (a question, an approval, a paused turn, your turn); each title opens its conversation.
+  - **Working now**: the conversations whose turn runs, with their agent, steps and cost against the turn's allowance.
+  - **Spend**: what the conversations cost today and over the last 7 days, the top 5 by conversation or by agent (a toggle kept in the panel's settings), and the cost cap per turn for reference.
+  - **By tag**: the open conversations carrying a tag set in the panel.
+- The Assistant's `add_panel` adds them too (`needs-you`, `working`, `spend`, `by-tag`).
+
+### Security
+
+- New permission `capability:conversations.read` (**Sees this workspace's conversations, never what is said in them**): the panels read each conversation's title, state, tags, agent and costs through Papote's `conversation.list`. Without it they say so and link to the Dashboard's permissions.
+
 ## [0.1.17] - 2026-12-18
 
 ### Added

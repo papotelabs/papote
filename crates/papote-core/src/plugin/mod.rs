@@ -19,6 +19,7 @@ pub mod claude_status;
 pub mod confirm_ask;
 pub mod contribute;
 mod conversation_ref;
+pub mod conversation_list;
 pub mod conversation_tags;
 pub mod details;
 pub mod event;

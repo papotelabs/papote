@@ -1,13 +1,13 @@
 {
   "name": "papote-plugin-security",
   "private": true,
-  "version": "0.0.15",
-  "description": "Papote's Security plugin: the built-in leak checks, the history, seven opt-in scanners in the background, the allowlists, the agent's eight tools, the investigator and operator agents and the Security tab (wiki: Security plugin); its backend a WebAssembly component in Rust.",
+  "version": "0.1.0",
+  "description": "Papote's Security plugin: the built-in leak checks, the history, seven opt-in scanners in the background, the allowlists, the agent's eight tools, the investigator and operator agents, the Security tab and its Dashboard panel (wiki: Security plugin); its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
     "build": "pnpm run build:views && pnpm run build:backend",
-    "build:views": "esbuild views/tab.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "build:views": "esbuild views/tab.ts views/panel/findings.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
     "build:backend": "node scripts/build-backend.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",

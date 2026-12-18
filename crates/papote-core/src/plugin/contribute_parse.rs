@@ -337,7 +337,14 @@ fn check_kept_slot(slot: &str, list: &[Value]) -> Result<(), String> {
             Some(_) => Err("`view` must be a string".into()),
             None => Ok(()),
         };
-        at(slot, i, view.and_then(|()| check_lent_runtime(v)))?;
+        // Judged like a tab's: the lending plugin's own flag, against its own grant.
+        let acts = match v.get("actsForPerson") {
+            None | Some(Value::Bool(false)) => Ok(()),
+            Some(Value::Bool(true)) if v.get("view").is_some() => Ok(()),
+            Some(Value::Bool(true)) => Err("`actsForPerson` needs a `view`".to_owned()),
+            Some(_) => Err("`actsForPerson` must be a boolean".to_owned()),
+        };
+        at(slot, i, view.and(acts).and_then(|()| check_lent_runtime(v)))?;
     }
     Ok(())
 }

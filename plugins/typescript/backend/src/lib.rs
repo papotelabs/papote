@@ -1,6 +1,7 @@
 //! The TypeScript plugin's backend, on the Rust plugin's model: typescript-language-server run by
 //! `node` through the runner's `papote:plugin/process` and spoken to in LSP (`server.rs`), the
-//! agent's six tools (`tools.rs`), and Files' editor slots. The session, the tools and the
+//! agent's six tools (`tools.rs`), Files' editor slots, and the Dashboard's Diagnostics panel's
+//! handlers, answered from what `watch.rs` saw of the server. The session, the tools and the
 //! editor's handlers are `papote-plugin-common`'s; the server's life and the component's entry
 //! are shared with the Rust plugin (`plugins/shared/language-server`).
 //!
@@ -12,6 +13,7 @@ pub mod plugin;
 pub mod project;
 pub mod server;
 pub mod tools;
+pub mod watch;
 
 #[cfg(test)]
 mod server_tests;
@@ -19,6 +21,8 @@ mod server_tests;
 mod spawn_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod watch_tests;
 
 #[cfg(target_arch = "wasm32")]
 mod component {

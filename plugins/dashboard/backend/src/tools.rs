@@ -4,7 +4,7 @@
 //! model; a refusal is a result with `isError`.
 
 use crate::args::{int_u32, opt_height, opt_u32};
-use crate::model::{self, Book, Height, NOTE, OWN, TODOS};
+use crate::model::{self, BY_TAG, Book, Height, NEEDS_YOU, NOTE, OWN, SPEND, TODOS, WORKING};
 use crate::ops::{self, Limits, NewPanel};
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
@@ -60,7 +60,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "add_panel",
-            "Adds a panel: plugin \"dashboard\" with panel \"note\" or \"todos\", or a panel another plugin lends (plugin and panel id). Without a place, the first empty slot it fits; without a size, the panel's own.",
+            "Adds a panel: plugin \"dashboard\" with panel \"note\", \"todos\", or one of the conversation panels \"needs-you\", \"working\", \"spend\", \"by-tag\", or a panel another plugin lends (plugin and panel id). Without a place, the first empty slot it fits; without a size, the panel's own.",
             json!({
                 "dashboard": dashboard, "plugin": id("The lending plugin's id, or \"dashboard\"."), "panel": id("The panel's id in that plugin."),
                 "column": { "type": "integer", "minimum": 1, "maximum": 4 }, "row": { "type": "integer", "minimum": 1 },
@@ -195,7 +195,20 @@ pub fn own_offer(panel: &str) -> Option<Offered> {
             width: 1,
             height: Height::Rows(3),
         }),
+        NEEDS_YOU => Some(fitting("Needs you", 2)),
+        WORKING => Some(fitting("Working now", 2)),
+        SPEND => Some(fitting("Spend", 2)),
+        BY_TAG => Some(fitting("By tag", 1)),
         _ => None,
+    }
+}
+
+/// A conversation panel's defaults: fitting its content.
+fn fitting(title: &str, width: u32) -> Offered {
+    Offered {
+        title: title.into(),
+        width,
+        height: Height::Fit,
     }
 }
 
@@ -220,7 +233,12 @@ pub fn write(name: &str, book: &mut Book, args: Args, limits: &Limits, offer: &d
             args.only(&["dashboard", "plugin", "panel", "column", "row", "width", "height", "version"])?;
             let (plugin, panel) = (args.string("plugin")?, args.string("panel")?);
             let o = if plugin == OWN {
-                own_offer(panel).ok_or_else(|| format!("{plugin}.{panel} is not a panel offered in this workspace: the Dashboard has notes and todos."))?
+                own_offer(panel).ok_or_else(|| {
+                    format!(
+                        "{plugin}.{panel} is not a panel offered in this workspace: the Dashboard's {}",
+                        model::OWN_KINDS
+                    )
+                })?
             } else {
                 offer(plugin, panel)?
             };

@@ -478,6 +478,7 @@ mod tests {
             ("capability:browser", Size::Large),
             ("capability:clipboard.write", Size::Small),
             ("capability:capture.window", Size::Small),
+            ("capability:conversations.read", Size::Small),
             ("tool:git.push", Size::Small),
         ] {
             let parsed = Item::parse(item).unwrap_or_else(|e| panic!("{item}: {e}"));

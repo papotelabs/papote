@@ -6,6 +6,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-18
+
+### Added
+
+- A Dashboard panel, **Rust diagnostics** (`rust.diagnostics`, lent to the Dashboard plugin's `dashboard.panel`, 2 columns, its height fitted): rust-analyzer's state (running, indexing or checking, not running, not installed, did not start, with why), its error and warning counts for the files it has looked at, and its first five problems, errors first, each with its path and line, opening the file at that line in Files. Not running, it has a Start button; not installed or not started, Try again and a link to the plugin's settings.
+- The handlers `diagnosticsPanel` and `startServer`, and the view event `diagnostics.changed` (with the panel's answer), sent when rust-analyzer publishes diagnostics or its state changes, at most once a second while the state stays the same. The panel reads what the plugin saw rust-analyzer write (a watch on its pipes): showing it never starts rust-analyzer, never asks it anything, and never keeps it from its idle stop. No new permission.
+
 ## [0.0.15] - 2026-12-18
 
 ### Changed

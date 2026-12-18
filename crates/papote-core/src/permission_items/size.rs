@@ -162,7 +162,9 @@ impl RiskSizes {
             )
             .chain(["network:*", "page:*", "embed:*"].map(|i| (i.to_owned(), Size::Large)))
             .chain(
-                ["clipboard.write", "capture.window"]
+                // Reading the conversations' titles, states and costs is small, as
+                // `papote.list_conversations` is: no message is read.
+                ["clipboard.write", "capture.window", "conversations.read"]
                     .map(|c| (format!("capability:{c}"), Size::Small)),
             )
             .chain(

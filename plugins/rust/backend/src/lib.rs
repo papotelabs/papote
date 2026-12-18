@@ -1,7 +1,8 @@
 //! The Rust plugin's backend (wiki: Rust plugin): rust-analyzer started through the runner's
 //! `papote:plugin/process` and spoken to in LSP (`server.rs`, after `trust.rs` read what the
 //! repository would make it run), the agent's six rust-analyzer tools (`tools.rs`), cargo's
-//! `build` and `test` (`cargo.rs`, `cargo_answers.rs`), and Files' editor slots. The session, the
+//! `build` and `test` (`cargo.rs`, `cargo_answers.rs`), Files' editor slots, and the Dashboard's
+//! Diagnostics panel's handlers, answered from what `watch.rs` saw of the server. The session, the
 //! tools and the editor's handlers are `papote-plugin-common`'s; the server's life and the
 //! component's entry are shared with the TypeScript plugin (`plugins/shared/language-server`).
 //!
@@ -15,6 +16,7 @@ pub mod plugin;
 pub mod server;
 pub mod tools;
 pub mod trust;
+pub mod watch;
 
 #[cfg(test)]
 mod cargo_tests;
@@ -22,6 +24,8 @@ mod cargo_tests;
 mod tests;
 #[cfg(test)]
 mod trust_tests;
+#[cfg(test)]
+mod watch_tests;
 
 #[cfg(target_arch = "wasm32")]
 papote_plugin_sdk::export_plugin!(crate::plugin::RustPlugin => crate::plugin::RustPlugin::new(Box::new(papote_language_server_plugin::component::Runner::new())));

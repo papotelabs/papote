@@ -10,7 +10,7 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 24 + 3 + 3 + 2 + 15);
+    assert_eq!(s.rows().len(), 24 + 3 + 3 + 3 + 15);
     assert_eq!(size(&s, "tool:papote.list_conversations"), Size::Small);
     assert_eq!(size(&s, "tool.add:papote.list_conversations"), Size::Small);
     assert_eq!(size(&s, "tool:papote.tag"), Size::Small);

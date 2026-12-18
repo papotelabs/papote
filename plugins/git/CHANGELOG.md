@@ -6,6 +6,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+### Added
+
+- Three Dashboard panels, lent to the Dashboard plugin's `dashboard.panel`:
+  - **Branch** (`git.branch`, 1 column): the workspace folder's branch or detached HEAD, ahead and behind its upstream (or "no upstream"), its staged, unstaged, untracked and conflicted files, and the last 5 commits with their short hash and how long ago. It opens the Git tab.
+  - **Pull requests** (`git.pulls`, 2 columns): the open pull requests of origin on github.com, each with its title, number, author, checks (passing, failing, pending, none) and unresolved review threads, opening its page on github.com. Says so when there is no GitHub remote, no Git token (with a link to the setting), no open pull request, or when GitHub is unreachable or refuses the token.
+  - **Worktrees** (`git.worktrees`, 2 columns): each conversation's worktree, its branch, its uncommitted changes and the conversation that owns it; each opens the Git tab on it.
+- The handler `pulls.summary`, which the Pull requests panel reads: one request to GitHub's GraphQL API (api.github.com, already granted) with the Git token by reference.
+
 ### Fixed
 
 - The branch chip no longer says "Branch unknown" while a conversation's worktree is shown in the tabs: its branch read waited behind full worktree listings and timed out. The chip and the Git tab now read their branch first and only the shown worktree's row; the full list is read when the dropdown opens.

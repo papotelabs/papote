@@ -57,7 +57,7 @@ describe("a workspace without the file", () => {
     expect(shell.one("ui-page-header", { title: "Add a panel here: 4 columns wide" })).toBeTruthy();
     const own = shell.one("ui-listbox", { label: "Dashboard" });
     const options = own.props.options as { value: string; label: string; detail: string }[];
-    expect(options.map((o) => o.label)).toEqual(["Note", "Todos"]);
+    expect(options.map((o) => o.label)).toEqual(["Note", "Todos", "Needs you", "Working now", "Spend", "By tag"]);
     expect(options[1]?.detail).toBe("A to-do list of its own: each Todos panel keeps a separate list. · Quarter · 3 rows");
     await press(own, "change", { value: options[1]?.value });
     const saved = shell.calls.find((c) => c.handler === "dashboard.save");
