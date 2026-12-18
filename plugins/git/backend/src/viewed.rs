@@ -22,6 +22,19 @@ use crate::worktree;
 pub const WORKTREES: &str = "worktrees";
 /// The view handlers' argument naming the worktree looked at.
 pub const FOLDER: &str = "folder";
+/// The `worktrees` argument naming the one worktree to list: the chip and the Git tab only need the
+/// row of the worktree looked at, and each row's counts cost a `git status` of its folder (about
+/// half a second each, 12 s for 26 worktrees: past a view call's deadline once queued behind others).
+pub const ONLY: &str = "only";
+
+/// The `only` of a `worktrees` call: a worktree's slug, or None to list them all.
+pub fn only_arg(params: &Value) -> Result<Option<&str>, String> {
+    match params.get(ONLY) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(slug)) if worktree::is_slug(slug) => Ok(Some(slug)),
+        Some(_) => Err(format!("{ONLY} must be a worktree's name, or null for every worktree")),
+    }
+}
 
 /// Takes the optional `folder` out of a view call's params, so the handlers' own argument checks
 /// never see it. Null or absent: the main checkout.
@@ -95,8 +108,10 @@ fn is_hash(text: &str) -> bool {
 }
 
 /// The `worktrees` handler's answer: `{ state, main, worktrees, total }`, at most
-/// `worktreesListed` worktrees. `repo` is the main checkout's.
-pub fn worktrees(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits) -> Result<Value, String> {
+/// `worktreesListed` worktrees, or only the worktree `only` names (none when there is no such
+/// worktree nor record). `repo` is the main checkout's.
+pub fn worktrees(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, only: Option<&str>) -> Result<Value, String> {
+    let wanted = |slug: Option<&str>| only.is_none() || slug == only;
     let raw = git.ok(&["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=no"])?;
     let head = status::parse(&raw);
     let listed = worktree::list(git).map_err(|f| f.message)?;
@@ -106,12 +121,15 @@ pub fn worktrees(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits) -
         // Outside the workspace folder is outside the grant; its top is the main checkout.
         let Some(path) = relative_to(&l.path, workspace).filter(|p| !p.is_empty()) else { continue };
         let slug = worktree::slug_of_path(&path).map(str::to_owned);
+        if !wanted(slug.as_deref()) {
+            continue;
+        }
         let entry = slug.as_ref().and_then(|s| record.remove(s)).unwrap_or(Value::Null);
         let gone = l.prunable || !git.host().exists(&format!("{WORKSPACE}/{path}"));
         rows.push(Row { path, slug, branch: l.branch.clone(), entry, gone });
     }
     // A record git no longer lists: its conversation's worktree is gone. A tombstone was ended.
-    rows.extend(record.into_iter().filter(|(_, entry)| !worktree::is_removed(entry)).map(|(slug, entry)| Row {
+    rows.extend(record.into_iter().filter(|(slug, entry)| wanted(Some(slug.as_str())) && !worktree::is_removed(entry)).map(|(slug, entry)| Row {
         path: worktree::folder(&slug),
         slug: Some(slug),
         branch: None,

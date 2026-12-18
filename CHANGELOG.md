@@ -6,6 +6,10 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+### Changed
+
+- A conversation's worktree item in its menus now reads **Switch to branch**, and **Back to main** once the tabs show it.
+
 ## [0.1.16] - 2026-12-18
 
 ### Added
