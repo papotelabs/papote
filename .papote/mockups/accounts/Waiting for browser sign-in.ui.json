@@ -1,7 +1,0 @@
-{"width":520,"root":{"tag":"ui-panel","children":[{"tag":"ui-stack","props":{"gap":3,"pad":4,"align":"center"},"children":[
-{"tag":"ui-spinner","props":{"label":"Waiting for sign-in"}},
-{"tag":"ui-heading","props":{"level":3},"children":["Finish signing in in your browser"]},
-{"tag":"ui-text","props":{"emphasis":"low"},"children":["Papote opened a Google sign-in page. Come back here when you are done."]},
-{"tag":"ui-row","props":{"gap":2},"children":[
-{"tag":"ui-button","props":{"emphasis":"low"},"children":["Open the page again"]},
-{"tag":"ui-button","props":{},"children":["Cancel"]}]}]}]}}

@@ -1,0 +1,63 @@
+# Plugin system › Manifest
+
+`plugin.json` is the whole contract between a plugin and the core: what it is, what it may touch, what it lends and what it offers. This page groups the keys for a developer writing or reading one. Part of [[Plugin system]].
+
+The reader is strict: an unknown key is refused at the top level and inside every entry of a core slot, so a typo never passes silently. A core key that breaks a rule refuses the whole manifest; a store-page key that does is dropped with a warning shown on the plugin's settings page. The keys are read by [manifest.rs](file:crates/papote-core/src/plugin/manifest.rs) (`Raw` and `parse`), the cross-field rules by [manifest_checks.rs](file:crates/papote-core/src/plugin/manifest_checks.rs); every key, with an example plugin, is in [plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md) §2 and §6. Bundled manifests: [plugins/git](file:plugins/git/plugin.json), [plugins/monitor](file:plugins/monitor/plugin.json).
+
+## Identity
+
+| Key | Rule |
+|---|---|
+| `id` | Lowercase letters, digits, `-`, `_`; at most 24 characters; never `__`; not `papote`, `shell`, `conversation`, `own` or `mcp`. Grants and settings are keyed by it: never change it |
+| `name` | One line, at most 64 characters; it signs the plugin's toasts and cards |
+| `version`, `api` | A semver string; `api` must be `1` |
+| `papote` | Optional range of Papote versions; checked at install and at load |
+| `description`, `category`, `icon`, `logo`, `mark`, `experimental` | Shown in the Marketplace and on tiles; an `experimental` plugin is listed only while the setting for experimental plugins is on |
+| `publisher`, `about`, `screenshots`, `keywords`, `homepage`, `repository`, `support`, `license`, `releaseNotes` | The store page, read leniently |
+
+## Backend and power
+
+| Key | Rule |
+|---|---|
+| `backend` | `kind` (`wasm` or `native`), `component` or `run` with per-OS argv, `keepAlive`; none for views only ([[Plugin system › Anatomy]]) |
+| `power` | `true` allows a native backend, page views, `ui` and `frames` |
+| `ui`, `frames` | A power plugin's changes to Papote's own interface; `frames` also sets what an embedded frame may do, by origin |
+
+## Permissions and tools
+
+| Key | Rule |
+|---|---|
+| `permissions` | A list of items `kind:target`, or objects (`item` with `version`, `optional`, `label`, `why`): `files.read`, `files.write`, `files.cache`, `program`, `network`, `embed`, `secret`, `capability`. The add card lists each; what they mean is in [[Plugin grants]] |
+| `programs` | Extra facts about granted programs, such as `homes` |
+| `tools` | The agent tools by bare name, each `{ "size": "small" \| "medium" \| "large" }` (small by default). The real list comes from the backend's `tools/list`; a tool's full name is `<plugin>__<tool>`, the tool part at most 38 characters |
+| `confirm` | The older map from a tool to the reason the gate's card gives; the `tools` sizes now make it, and an entry here can still change the reason |
+
+## Settings and secrets
+
+| Key | Rule |
+|---|---|
+| `settings` | A form the settings page draws: each key has a `type` (`boolean`, `integer`, `number`, `string`, `array`, `secret`), `title`, `default`, and a subset of JSON Schema (`oneOf`, `minimum`, `maximum`). Values reach the backend in `initialize` and `papote/settings.changed` |
+| `secret:<id>` item and `secret` type | A secret is declared as a permission item `secret:<id>`; a setting of type `secret` must be declared there too, and its value goes to the secret store, never to the settings file ([[Secrets]]) |
+
+## What it lends and offers
+
+| Key | Rule |
+|---|---|
+| `contribute` | A map from slot id to a list of entries. The twelve core slots are typed and read strictly ([[Plugin system › Core slots]]); any other key is another plugin's slot, kept as written. A lent entry may also name plugin ids in `before`, `after` and `conflicts`: adding is refused when a conflicting plugin is in the same add or already added ([added.rs](file:crates/papote-core/src/plugin/added.rs)) |
+| `offer` | The slots the plugin lets others fill, by bare name, each with a `kind` and an `accepts`; the full id is `<plugin id>.<name>`. Naming, kinds and context are in [[UI guidelines › Slots]]; the code is [offer.rs](file:crates/papote-core/src/plugin/offer.rs) |
+| `requires` | Plugin id to semver range. Adding a plugin adds the ones it requires that are missing; removing one is refused while another added plugin requires it |
+
+## Agents and guidance
+
+| Key | Rule |
+|---|---|
+| `agents` | Globs of agent files in the plugin (`["agents/*.md"]`); outside the plugin an agent is `<plugin id>.<name>` |
+| `guide` | A Markdown file given to agents by `papote__guide` |
+| `note` | One short line added to every agent's instructions in a workspace that has the plugin |
+
+## Rules between keys
+
+- A `handler` in `contribute` needs a `backend`.
+- A `global` command needs `permissions.host` `globalKey`; a menu item with `copy` needs `clipboard.write`; a view marked `actsForPerson` needs a `person` host capability (`browser.person`, `terminal.person` or `run.person`), and each of those needs its base capability too.
+- A view path is relative, `/`-separated, without `..`, and the file must exist.
+- A native `run` whose first element is a bare program needs `program:<name>` in `permissions`.
