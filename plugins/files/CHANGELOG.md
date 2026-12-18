@@ -6,6 +6,24 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Added
+
+- Two editor slots, `files.editor.completion` and `files.editor.signature`: code completion (Ctrl Space, as you type, on `.` `:` `<` `"` `'` `/` `@`) and signature help (on `(` and `,`, Ctrl Shift Space) from other plugins, in the code editor and in the working-copy side of a diff.
+- Two more editor slots, `files.editor.rename` and `files.editor.actions`: **Rename symbol** (F2, or the editor’s menu) with an input over the symbol, and quick fixes and refactorings (a lightbulb in the gutter, Ctrl ., the menu’s **Quick fix…** and **Refactor…**) from other plugins. The edits to the file shown go into its buffer as one undo step; those to other files go into their open tab or are written to disk, with a toast naming the files, **Undo** when all were written, and what failed.
+- Two more editor slots, `files.editor.symbols` and `files.editor.highlights`, and a data slot `files.symbols`: **breadcrumbs** above the code (the symbol path at the cursor, each crumb a list of its siblings), **Go to symbol in file** (Ctrl Shift O) and an **Outline** side that follows the cursor, the other uses of the symbol under the cursor marked (reads and writes tinted differently), and **Go to symbol in workspace** (Ctrl T, or `#` in Ctrl P). **Back** and **Forward** (Alt Left, Alt Right, the mouse’s back and forward buttons) walk through the places you visited, across files.
+- Three more editor slots: `files.editor.format` (**Format document**, Shift Alt F, and **Format selection**, Ctrl K Ctrl F or the editor’s menu: one undo step), `files.editor.inlay-hints` (small labels drawn in the code, such as a variable’s type; the new setting **Inlay hints**, on by default, and Ctrl Alt held shows them while it is off) and `files.editor.folding` (a fold gutter, Ctrl Shift [ and ], Ctrl K Ctrl 0 and Ctrl K Ctrl J for all; the language’s own syntax folds when no plugin answers). Inlay hints also show in the working-copy side of a diff.
+- A backend handler, `editor.applyEdits`, which writes such edits to files the editor does not hold open (refused outside the folder, in `.git`, through a link, or when the file changed since).
+
+## [0.15.4] - 2026-12-18
+
+### Added
+
+- The agent's `edit` and `write` record which conversation wrote each uncommitted line range, in `.git/papote-line-owners.json`, so **Ask about these lines** (the Files editor's and the Git diff's right-click menu) can open the conversation that wrote a selection.
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
 ## [0.15.3] - 2026-12-18
 
 ### Changed

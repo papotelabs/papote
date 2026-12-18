@@ -5,7 +5,7 @@
   "description": "Watches papote-server and what it starts: processes, memory and disk, with alerts.",
   "category": "Tools",
   "icon": "activity",
-  "version": "0.1.13",
+  "version": "0.1.15",
   "api": 1,
   "power": true,
   "publisher": {
@@ -49,6 +49,42 @@
         "view": "dist/panels/health.js",
         "width": 1,
         "height": 3
+      },
+      {
+        "id": "cpu",
+        "title": "Papote's CPU",
+        "icon": "cpu",
+        "description": "Papote's CPU now and over the last minutes, amber while the CPU alert holds.",
+        "view": "dist/panels/cpu.js",
+        "width": 1,
+        "height": "fit"
+      },
+      {
+        "id": "memory",
+        "title": "Papote's memory",
+        "icon": "memory-stick",
+        "description": "The memory Papote's processes hold and their share of the computer's, over the last minutes.",
+        "view": "dist/panels/memory.js",
+        "width": 1,
+        "height": "fit"
+      },
+      {
+        "id": "disk",
+        "title": "Papote's disk",
+        "icon": "hard-drive",
+        "description": "Free space on the data folder's drive and the data folder's size.",
+        "view": "dist/panels/disk.js",
+        "width": 1,
+        "height": "fit"
+      },
+      {
+        "id": "alerts",
+        "title": "Monitor's alerts",
+        "icon": "triangle-alert",
+        "description": "Every Monitor alert that holds, with its culprit, or all normal.",
+        "view": "dist/panels/alerts.js",
+        "width": 1,
+        "height": "fit"
       }
     ]
   },

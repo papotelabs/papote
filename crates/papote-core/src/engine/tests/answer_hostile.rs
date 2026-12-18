@@ -17,6 +17,7 @@ fn dismiss() -> CardAnswer {
             other: None,
             notes: None,
             dismissed: true,
+            attachments: vec![],
         }],
     }
 }

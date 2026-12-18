@@ -41,6 +41,7 @@ fn in_folder(shared: bool) -> Cc {
             conversation: owner.id.clone(),
             agent: "assistant".into(),
             shared_folder: true,
+            started: false,
         });
         block_on(w.engine.ports.store.commit(ChangeSet {
             conversations: vec![owner, conv],

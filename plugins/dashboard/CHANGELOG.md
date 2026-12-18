@@ -21,6 +21,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - New permission `capability:conversations.read` (**Sees this workspace's conversations, never what is said in them**): the panels read each conversation's title, state, tags, agent and costs through Papote's `conversation.list`. Without it they say so and link to the Dashboard's permissions.
 
+## [0.1.18] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
 ## [0.1.17] - 2026-12-18
 
 ### Added

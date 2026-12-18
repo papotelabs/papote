@@ -21,7 +21,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "Four built-in conversation panels: Needs you (who waits on you, and why), Working now (running turns, steps and cost against their allowance), Spend (today and the last 7 days, top 5 by conversation or agent, with the cost cap per turn) and By tag (the open conversations carrying a tag). Each title opens its conversation; the panels read again when a conversation changes, never on a timer. New permission: capability:conversations.read (sees this workspace's conversations, never what is said in them).",
+  "releaseNotes": "Four built-in conversation panels: Needs you (who waits on you, and why), Working now (running turns, steps and cost against their allowance), Spend (today and the last 7 days, top 5 by conversation or agent, with the cost cap per turn) and By tag (the open conversations carrying a tag). Each title opens its conversation; the panels read again when a conversation changes, never on a timer. New permission: capability:conversations.read (sees this workspace's conversations, never what is said in them). Rebuilt for Papote 0.1.17.",
   "keywords": [
     "dashboard",
     "overview",

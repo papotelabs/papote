@@ -1,6 +1,7 @@
 // The state of a question card's form while the person fills it, and the answer it sends.
 // Pure, so the rules (Other, notes, dismissing every question) are tested without a DOM.
 
+import type { AttachmentId } from "@bindings/AttachmentId";
 import type { CardAnswer } from "@bindings/CardAnswer";
 import type { QuestionAnswer } from "@bindings/QuestionAnswer";
 import type { QuestionData } from "@bindings/QuestionData";
@@ -33,22 +34,29 @@ export function chooseOther(draft: QuestionDraft, multi: boolean, on = true): Qu
   return { ...draft, otherOn: on };
 }
 
-function answered(draft: QuestionDraft): boolean {
-  return draft.selected.length > 0 || (draft.otherOn && draft.otherText.trim() !== "");
+function answered(draft: QuestionDraft, images: number): boolean {
+  return draft.selected.length > 0 || (draft.otherOn && draft.otherText.trim() !== "") || images > 0;
 }
 
-/** Submit is possible when every question is answered or dismissed. */
-export function canSubmit(drafts: readonly QuestionDraft[]): boolean {
-  return drafts.length > 0 && drafts.every((d) => d.dismissed || answered(d));
+/**
+ * Submit is possible when every question is answered or dismissed. `images`: each question's ready
+ * images; one alone answers its question.
+ */
+export function canSubmit(drafts: readonly QuestionDraft[], images: readonly (readonly AttachmentId[])[] = []): boolean {
+  return drafts.length > 0 && drafts.every((d, i) => d.dismissed || answered(d, images[i]?.length ?? 0));
 }
 
-/** The `card.answer` payload; every question dismissed declines the card on the backend. */
-export function toAnswer(drafts: readonly QuestionDraft[]): CardAnswer {
+/**
+ * The `card.answer` payload; every question dismissed declines the card on the backend. `images`:
+ * each question's ready images, sent with its answer (never with a dismissed question).
+ */
+export function toAnswer(drafts: readonly QuestionDraft[], images: readonly (readonly AttachmentId[])[] = []): CardAnswer {
   const answers: QuestionAnswer[] = drafts.map((d, index) => {
     if (d.dismissed) return { index, selected: [], other: null, notes: null, dismissed: true };
     const other = d.otherOn && d.otherText.trim() !== "" ? d.otherText.trim() : null;
     const notes = d.notes.trim() !== "" ? d.notes.trim() : null;
-    return { index, selected: [...d.selected], other, notes, dismissed: false };
+    const attachments = images[index] ?? [];
+    return { index, selected: [...d.selected], other, notes, dismissed: false, ...(attachments.length > 0 ? { attachments: [...attachments] } : {}) };
   });
   return { kind: "question", answers };
 }

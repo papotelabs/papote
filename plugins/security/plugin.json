@@ -25,7 +25,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "A **Security** panel for the Dashboard: the open findings (not marked safe) counted by section (Secrets, Dependencies, Code, Infrastructure) with the worst severity in each, and the scanners that are on but have not looked at the current commit (not run, running, out of date, failed). It says when there is no open finding, when every scanner is off (with a link to the settings) and while the scanners image is built; each section opens the Security tab. It reads only what the last scans kept, never starts one, and never receives a finding or a secret's value. No new permission.",
+  "releaseNotes": "A **Security** panel for the Dashboard: the open findings (not marked safe) counted by section (Secrets, Dependencies, Code, Infrastructure) with the worst severity in each, and the scanners that are on but have not looked at the current commit (not run, running, out of date, failed). It says when there is no open finding, when every scanner is off (with a link to the settings) and while the scanners image is built; each section opens the Security tab. It reads only what the last scans kept, never starts one, and never receives a finding or a secret's value. No new permission. Rebuilt for Papote 0.1.17.",
   "keywords": [
     "security",
     "secrets",

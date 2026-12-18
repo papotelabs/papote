@@ -31,7 +31,14 @@ impl Engine {
             }
             Some(Ok(())) => self.allowed_call(run, cards, card, id, name, input).await,
             Some(Err(declined)) => ToolStep::error(declined),
-            None => card_result(card),
+            None => match (&card.body, &card.outcome) {
+                (CardBody::Question(data), Some(CardOutcome::Question(o)))
+                    if o.answers.iter().any(|a| !a.attachments.is_empty()) =>
+                {
+                    self.question_result(&run.conv.id, data, o).await
+                }
+                _ => card_result(card),
+            },
         }
     }
 

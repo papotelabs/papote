@@ -6,7 +6,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-18
+## [0.6.0] - 2026-12-18
 
 ### Added
 
@@ -15,6 +15,25 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
   - **Pull requests** (`git.pulls`, 2 columns): the open pull requests of origin on github.com, each with its title, number, author, checks (passing, failing, pending, none) and unresolved review threads, opening its page on github.com. Says so when there is no GitHub remote, no Git token (with a link to the setting), no open pull request, or when GitHub is unreachable or refuses the token.
   - **Worktrees** (`git.worktrees`, 2 columns): each conversation's worktree, its branch, its uncommitted changes and the conversation that owns it; each opens the Git tab on it.
 - The handler `pulls.summary`, which the Pull requests panel reads: one request to GitHub's GraphQL API (api.github.com, already granted) with the Git token by reference.
+
+## [0.5.1] - 2026-12-18
+
+### Added
+
+- A **Review** pane, after Changes: review a pull request, two branches, or a folder against a branch, file by file, with a **Reviewed** checkbox per file, "n of m reviewed", and a **Modified** badge when a reviewed file changed since. It refreshes when it shows again or the window regains focus.
+- **Compact folders** in the Changes tree (on by default, in the cog of its header): a chain of single folders shows as one `a/b/c` row.
+- **Ask about these lines** finds the conversation that wrote a selection: the uncommitted lines the Files plugin recorded first, else the commit's `Papote-Conversation` trailer.
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
+## [0.5.0] - 2026-12-18
+
+### Added
+
+- A fourth way to end a conversation's worktree: **End, push and open a pull request**. It commits what is uncommitted, pushes the branch as **End and push to a branch** does, then opens a pull request on GitHub (title prefilled with the branch's first commit's subject, base branch by default the repository's default one, draft, description prefilled with the commit subjects), through the code of `git.create_pull_request`. It ends only once GitHub has the pull request, or one from that branch into that base is open already, and its message gives the pull request's number and address. When GitHub refuses it after the push, the conversation stays and the message names the pushed branch, the remote and the cause; pressing it again pushes only when the remote lacks the branch or has it at another commit. Only for a remote on github.com over https: otherwise its dialog says why it cannot run.
+- `git.finish`'s card offers it too, between **End and push to a branch** and **End and discard**, when a remote is on github.com over https; its `action` takes `pull-request`.
 
 ### Fixed
 

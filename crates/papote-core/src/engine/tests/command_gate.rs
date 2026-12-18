@@ -368,6 +368,7 @@ fn allow_once_on_a_host_card_lends_it_to_the_turns_later_runs() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     block_on(c.w.engine.answer_card(&question.id, &answer)).unwrap();

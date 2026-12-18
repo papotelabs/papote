@@ -14,6 +14,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The handler `summary`, which the panel reads: counts and states only, from what is kept (the last checks, the history's kept state, the scanners' results, the allowlist). It starts no check or scanner, reads no history and probes no program, and answers no finding, path or value.
 - The view event `findings.changed` (`data.why`: `scans` or `allowlist`), sent when a scanner, the checks or the image change state, after an agent's `scan` or `run_all`, after a mark is made or taken back (by the person or an agent), and when the settings change. The panel reads again on it, and when it is shown again; otherwise only every 10 minutes.
 
+## [0.0.16] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
 ## [0.0.15] - 2026-12-18
 
 ### Changed

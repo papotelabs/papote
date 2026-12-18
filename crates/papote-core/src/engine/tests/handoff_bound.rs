@@ -80,8 +80,13 @@ fn a_handoff_to_a_wider_agent_cannot_use_the_tool_its_caller_lacks() {
             "files.read",
             "papote.ask",
             "papote.call_agent",
+            // What goes with `papote.call_agent`: the tools that control what it starts.
+            "papote.close_conversation",
             "papote.confirm",
-            "papote.notify"
+            "papote.list_conversations",
+            "papote.notify",
+            "papote.stop_conversation",
+            "papote.wait_conversation"
         ]),
         "helper's every tool, bounded by narrow's"
     );
@@ -134,8 +139,12 @@ fn a_second_handoff_is_bounded_by_every_agent_the_turn_left() {
         "git.push",
         "papote.ask",
         "papote.call_agent",
+        "papote.close_conversation",
         "papote.confirm",
+        "papote.list_conversations",
         "papote.notify",
+        "papote.stop_conversation",
+        "papote.wait_conversation",
     ]);
     assert_eq!(offered(&requests[1]), bound, "middle within first");
     assert_eq!(
@@ -191,6 +200,7 @@ fn the_bound_holds_after_a_card_resumes_the_handed_over_turn() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     let resumed = block_on(w.engine.answer_card(&card.id, &answer))

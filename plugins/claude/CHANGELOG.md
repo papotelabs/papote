@@ -6,9 +6,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-18
+
 ### Changed
 
 - The store page says the plugin is for the Claude Code provider (the CLI on a Claude plan), and that the Anthropic API provider (an API key billed per token) has its own plugin, Anthropic API.
+- The tab and the Dashboard panel are drawn by the plugin SDK's shared provider views (`@papote/plugin/provider`), which the Gemini plugin uses too.
+- Rebuilt for Papote 0.1.17.
 
 ## [0.1.14] - 2026-12-18
 

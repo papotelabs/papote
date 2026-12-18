@@ -37,6 +37,7 @@ fn turn(n: u8, status: TurnStatus, started: i64, cost: u64, nested: bool) -> Tur
         }),
         handed_from: Vec::new(),
         unattended: false,
+        pool: None,
     }
 }
 

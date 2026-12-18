@@ -91,7 +91,7 @@ export type TabAction = (typeof TAB_ACTIONS)[number];
 
 /** What the backend's `view.event` `action` asks the tab to do (a menu item, a command). */
 export interface Action {
-  action: "open" | "new-file" | "new-folder" | "copy" | "paste" | "rename" | "delete" | "quick-open" | "search-files" | TabAction;
+  action: "open" | "new-file" | "new-folder" | "copy" | "paste" | "rename" | "delete" | "quick-open" | "search-files" | "go-to-symbol" | "go-back" | "go-forward" | "format-document" | "rename-symbol" | "quick-fix" | TabAction;
   path?: string;
 }
 

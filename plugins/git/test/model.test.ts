@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import { asChanges, asFileDiff } from "../shared/types.ts";
-import { changesOf, defaultLayout, diffHref, diffSides, editorHref, letterTone, onDisk, pickChange, readPlace, routePlace, splitPath } from "../views/model.ts";
+import { setViewedFolder } from "../views/folder.ts";
+import { DIFF_EXTENSIONS, changesOf, defaultLayout, diffHref, diffSides, editorHref, letterTone, onDisk, pickChange, readPlace, routePlace, splitPath } from "../views/model.ts";
 import { words } from "../views/strings.ts";
 import { fileDiff, ok } from "./fakeBackend.ts";
 
@@ -43,9 +44,49 @@ describe("the changes of a file", () => {
   it("reads the sides through the backend as they are, whatever the whitespace option", () => {
     const sides = diffSides(fileDiff("a.txt", { whitespace: "ignore-all" }), { a: "Staged", b: "Working folder" });
     expect(sides.a).toEqual({ label: "Staged", source: "side", args: { path: "a.txt", ref: "index" } });
-    expect(diffSides(fileDiff("a.txt"), { a: "x", b: "y" }).b).toEqual({ label: "y", source: "side", args: { path: "a.txt", ref: "worktree" } });
+    expect(diffSides(fileDiff("a.txt"), { a: "x", b: "y" }).b).toMatchObject({ label: "y", source: "side", args: { path: "a.txt", ref: "worktree" } });
     expect(onDisk(fileDiff("gone.txt", { b: { ref: "empty", path: "gone.txt", size: 0 } }))).toBe(false);
     expect([defaultLayout("compact"), defaultLayout("regular"), defaultLayout("wide")]).toEqual(["inline", "split", "split"]);
+  });
+});
+
+describe("the IDE layer of a diff's side b", () => {
+  const labels = { a: "x", b: "y" };
+
+  it("asks the editor's slots, except the changes the diff draws, for the working copy", () => {
+    const b = diffSides(fileDiff("a.txt"), labels).b;
+    expect(b).toMatchObject({ file: "a.txt", extensions: [...DIFF_EXTENSIONS] });
+    expect(DIFF_EXTENSIONS).toContain("files.editor.hover");
+    expect(DIFF_EXTENSIONS).toContain("files.editor.references");
+    expect(DIFF_EXTENSIONS).toContain("files.editor.rename");
+    expect(DIFF_EXTENSIONS).toContain("files.editor.actions");
+    expect(DIFF_EXTENSIONS).toContain("files.editor.symbols");
+    expect(DIFF_EXTENSIONS).toContain("files.editor.highlights");
+    expect(DIFF_EXTENSIONS).toEqual(expect.arrayContaining(["files.editor.inlay-hints", "files.editor.folding"]));
+    expect(DIFF_EXTENSIONS).not.toContain("files.editor.changes");
+  });
+
+  it("gives a side that is another revision, and side a, none", () => {
+    const staged = fileDiff("a.txt", { side: "staged", a: { ref: "head", path: "a.txt", size: 1 }, b: { ref: "index", path: "a.txt", size: 1 } });
+    const sides = diffSides(staged, labels);
+    expect(sides.a).not.toHaveProperty("extensions");
+    expect(sides.b).not.toHaveProperty("extensions");
+    expect(sides.b).not.toHaveProperty("file");
+    expect(diffSides(fileDiff("a.txt"), labels).a).not.toHaveProperty("extensions");
+  });
+
+  it("gives none while a worktree is looked at: Files' backend answers about the main checkout", () => {
+    setViewedFolder("fix-x");
+    try {
+      expect(diffSides(fileDiff("a.txt"), labels).b).not.toHaveProperty("extensions");
+    } finally {
+      setViewedFolder(null);
+    }
+  });
+
+  it("opens a place at its line in Files' tab", () => {
+    expect(editorHref("src/lib.rs", 7)).toBe("papote:files/src/lib.rs?line=7");
+    expect(editorHref("src/lib.rs")).toBe("papote:files/src/lib.rs");
   });
 });
 

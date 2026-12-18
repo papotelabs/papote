@@ -18,7 +18,19 @@ const READ_TRIES = 3;
 /** A side as the view gave it, checked. */
 export type SideSpec =
   | { kind: "doc"; label: string; doc: string }
-  | { kind: "source"; label: string; source: string; args: Record<string, unknown> };
+  | {
+      kind: "source";
+      label: string;
+      source: string;
+      args: Record<string, unknown>;
+      /** The `files.editor.*` slots to ask about this side, and the working-tree file it shows (both, or neither). */
+      extensions?: string[];
+      file?: string | null;
+    };
+
+/** The most slot ids a side names (the editor's own bound). */
+const MAX_EXTENSIONS = 16;
+const MAX_ID = 256;
 
 /** An error the diff tells the view (`error { code, message }`) and shows in its place. */
 export class DiffError extends Error {
@@ -35,7 +47,11 @@ export function sideOf(value: unknown): SideSpec | null {
   if (typeof value.source === "string" && SOURCE.test(value.source)) {
     const args = value.args === undefined ? {} : value.args;
     if (!isRecord(args)) return null;
-    return { kind: "source", label, source: value.source, args };
+    const ids = Array.isArray(value.extensions) ? value.extensions.filter((v): v is string => typeof v === "string" && v.length <= MAX_ID).slice(0, MAX_EXTENSIONS) : [];
+    const file = typeof value.file === "string" && value.file !== "" && value.file.length <= 4096 ? value.file : null;
+    const side = { kind: "source" as const, label, source: value.source, args };
+    // Slots without a file to ask about (or the reverse) ask nothing.
+    return file === null || ids.length === 0 ? side : { ...side, extensions: ids, file };
   }
   return null;
 }
