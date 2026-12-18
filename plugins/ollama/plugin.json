@@ -7,6 +7,7 @@
   "icon": "cpu",
   "version": "0.1.1",
   "api": 1,
+  "experimental": true,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"

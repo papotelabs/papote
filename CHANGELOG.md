@@ -9,6 +9,8 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 ### Changed
 
 - A conversation's worktree item in its menus now reads **Switch to branch**, and **Back to main** once the tabs show it.
+- The provider plugins Anthropic API, Codex, Gemini, Mammouth, Mistral and Ollama are now experimental: the Marketplace lists them only while "Experimental plugins" is on in Settings › Experimental. A workspace that already added one keeps it.
+- Terminal is no longer experimental: the Marketplace lists it for everyone.
 
 ## [0.1.16] - 2026-12-18
 
