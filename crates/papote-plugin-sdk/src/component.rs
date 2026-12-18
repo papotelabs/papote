@@ -26,9 +26,8 @@ mod bindings {
 }
 
 pub use bindings::papote::plugin::{
-    anthropic, automation, automation, browser, browser, claude, claude, confirm, confirm,
-    conversation, conversation, host, host, process, process, provider, run, run, secrets, secrets,
-    settings, slots, terminal, timers, trash,
+    anthropic, automation, browser, claude, confirm, conversation, host, process, provider, run,
+    secrets, settings, slots, terminal, timers, trash,
 };
 #[doc(hidden)]
 pub use bindings::{__export_component, exports, exports::papote::plugin::rpc::Guest};

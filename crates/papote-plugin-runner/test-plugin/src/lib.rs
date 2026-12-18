@@ -37,8 +37,7 @@ wit_bindgen::generate!({ path: "../wit", world: "plugin" });
 use exports::papote::plugin::rpc::Guest;
 use papote::plugin::{
     anthropic, browser, claude, host, process, provider, run as runs, secrets, settings, slots,
-    terminal,
-    timers,
+    terminal, timers,
 };
 
 static COUNT: AtomicU64 = AtomicU64::new(0);
@@ -64,7 +63,10 @@ impl Guest for Plugin {
             push("ticked", json!({ "id": request["params"]["id"], "n": n }));
             if let Some(args) = TICK_RUNS.with(|p| p.borrow().clone()) {
                 // A `run.*` request made while serving no message, as a backend pump does.
-                push("tick_run", json!({ "n": n, "result": answer_of(ask_runs(&args)) }));
+                push(
+                    "tick_run",
+                    json!({ "n": n, "result": answer_of(ask_runs(&args)) }),
+                );
             }
             return None;
         }
