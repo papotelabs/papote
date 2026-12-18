@@ -58,17 +58,19 @@ agents may ask the person for a restart (papote.request_restart).
 The per-launch token is read from the first line of standard input.
 --provider forces the default provider; without it the server chooses, at start and on each
 Detect (Settings > Providers & models): PAPOTE_PROVIDER, else the saved default if it is
-available, else ANTHROPIC_API_KEY, else a usable claude, else the demo. Anthropic is offered
-too when ANTHROPIC_API_KEY is set, Claude Code when claude is usable (--claude-path names the
-one to check), and a debug build offers the demo provider too.
+available, else ANTHROPIC_API_KEY, else a usable claude, else a signed-in gemini, else the
+demo. Anthropic is offered too when ANTHROPIC_API_KEY is set, Claude Code when claude is usable
+(--claude-path names the one to check), Gemini CLI when gemini is found and signed in, and a
+debug build offers the demo provider too.
 Environment: ANTHROPIC_API_KEY (provider anthropic), PAPOTE_MODEL (default model),
-PAPOTE_PROVIDER, PAPOTE_CLAUDE_PATH.";
+PAPOTE_PROVIDER, PAPOTE_CLAUDE_PATH, PAPOTE_GEMINI_PATH.";
 
 /// The model of new conversations on `provider` when none is named.
 pub fn default_model(provider: Picked) -> &'static str {
     match provider {
         Picked::Anthropic => "claude-sonnet-5-5",
         Picked::ClaudeCode => papote_provider_claude_code::DEFAULT_MODEL,
+        Picked::GeminiCli => papote_provider_gemini_cli::DEFAULT_MODEL,
         Picked::Demo => crate::demo::DEMO_MODEL,
     }
 }
