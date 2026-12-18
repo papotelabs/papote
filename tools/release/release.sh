@@ -143,7 +143,7 @@ read -rp "Go on? [y/N] " ok
 r() { node tools/release/release.mjs "$@"; }
 # Tells how to resume when a step fails.
 current=
-trap 'code=$?; unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD PAPOTE_GITHUB_TOKEN GITHUB_TOKEN; if [ $code -ne 0 ] && [ -n "$current" ]; then echo; echo "Stopped at $current. Fix the cause, then: tools/release/release.sh --from $current" >&2; fi' EXIT
+trap 'code=$?; unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD PAPOTE_GITHUB_TOKEN GITHUB_TOKEN; if [ $code -ne 0 ] && [ -n "$current" ]; then echo; echo "Stopped at $current. Fix the cause, then: tools/release/release.sh --from $current (and answer $channel for the channel)" >&2; fi' EXIT
 
 if runs build; then
   current=build
@@ -174,7 +174,7 @@ if runs github; then
   read -rp "Publish it (tag v$version, $publish_what)? [y/N] " ok
   if [ "$ok" != y ] && [ "$ok" != Y ]; then
     unset PAPOTE_GITHUB_TOKEN
-    die "the draft stays a draft. To publish it later: tools/release/release.sh --from github"
+    die "the draft stays a draft. To publish it later: tools/release/release.sh --from github, and answer $channel for the channel"
   fi
   r github --channel "$channel"
   unset PAPOTE_GITHUB_TOKEN
