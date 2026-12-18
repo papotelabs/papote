@@ -11,6 +11,8 @@ import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { Match, Show, Switch } from "solid-js";
 import { consentLayerOn, waitsInLayer } from "../consent/consentMode";
 import { workspaces } from "../../state/client";
+import { buildCardText, cardKey } from "../../state/explain";
+import { Explain } from "../ExplainBlock";
 import { AddPluginCard } from "./AddPluginCard";
 import { AgentCallCard } from "./AgentCallCard";
 import { LinkMcpCard } from "./LinkMcpCard";
@@ -114,6 +116,12 @@ export function CardView(props: {
             {(c) => <BudgetPausedCard card={c()} settings={props.settings} />}
           </Match>
         </Switch>
+        <Explain
+          conversation={props.card.conversationId}
+          id={cardKey(props.card)}
+          area={`Explain: ${props.card.kind} card`}
+          text={() => buildCardText(props.card)}
+        />
       </Show>
     </div>
   );

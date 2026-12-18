@@ -33,6 +33,7 @@ mod delete_workspace;
 mod drive;
 mod end;
 mod error;
+mod explain;
 mod export;
 mod feedback;
 mod file_attachments;
@@ -136,8 +137,7 @@ use crate::store::{ChangeSet, Store};
 use crate::time::{Clock, Timestamp};
 use crate::view::{EventSink, PatchOp, Topic};
 use crate::{not_found::NotFoundReason, path, providers::ProviderSet};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::{collections::HashMap, sync::Arc, sync::Mutex};
 
 /// Papote's rules for every agent: layer 1 of the instructions
 /// ([`crate::instructions::Layers`]), the text of the shipped file `rules.md`
