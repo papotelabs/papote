@@ -21,7 +21,31 @@ fn answer(index: u32) -> QuestionAnswer {
         other: None,
         notes: None,
         dismissed: false,
+        attachments: vec![],
     }
+}
+
+#[test]
+fn an_attachment_alone_answers_and_a_dismissed_answer_takes_none() {
+    let data = parse_ask(&input()).unwrap();
+    let id = crate::ids::AttachmentId::parse(&format!("a_{:026}", 1)).unwrap();
+    let mut answers = vec![answer(0), answer(1), answer(2)];
+    answers[0].attachments = vec![id.clone()];
+    // One image alone says something: the other questions go unanswered.
+    assert!(check_answers(&data, &answers).is_ok());
+    assert_eq!(
+        answer_text(&data, &answers),
+        "Database: 1 image\nCache: not answered\nHosting: not answered"
+    );
+    answers[0].attachments.push(id.clone());
+    assert!(answer_text(&data, &answers).starts_with("Database: 2 images\n"));
+    answers[1].dismissed = true;
+    answers[1].attachments = vec![id];
+    assert!(
+        check_answers(&data, &answers)
+            .unwrap_err()
+            .contains("no attachment")
+    );
 }
 
 #[test]

@@ -124,6 +124,9 @@ fn check_answer(i: usize, q: &Question, a: &QuestionAnswer) -> Result<(), String
         return Err(format!("answer {i} has index {}", a.index));
     }
     if a.dismissed {
+        if !a.attachments.is_empty() {
+            return Err(format!("question {i} is dismissed: it takes no attachment"));
+        }
         return Ok(());
     }
     if !q.multi_select && a.selected.len() > 1 {
@@ -172,9 +175,9 @@ fn typed_words(a: &QuestionAnswer) -> bool {
     !a.dismissed && (filled(&a.other).is_some() || filled(&a.notes).is_some())
 }
 
-/// Whether this answer says anything: dismissed, a choice, typed text or notes.
+/// Whether this answer says anything: dismissed, a choice, typed text, notes or an image.
 fn says_something(a: &QuestionAnswer) -> bool {
-    a.dismissed || !a.selected.is_empty() || typed_words(a)
+    a.dismissed || !a.selected.is_empty() || typed_words(a) || !a.attachments.is_empty()
 }
 
 /// Whether the person dismissed every question (the card is then `declined`).
@@ -196,7 +199,11 @@ pub fn answer_text(data: &QuestionData, answers: &[QuestionAnswer]) -> String {
             parts.push(format!("typed {other:?}"));
         }
         if parts.is_empty() {
-            parts.push("not answered".into());
+            parts.push(match a.attachments.len() {
+                0 => "not answered".into(),
+                1 => "1 image".into(),
+                n => format!("{n} images"),
+            });
         }
         let mut line = format!("{}: {}", q.header, parts.join(", "));
         if let Some(notes) = filled(&a.notes) {

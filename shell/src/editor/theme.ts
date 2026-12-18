@@ -24,6 +24,29 @@ const look = EditorView.theme({
   ".cm-find-current": { backgroundColor: "var(--pending-border)", color: "var(--text)" },
   ".cm-ring": { outline: "2px solid var(--accent)", outlineOffset: "-1px", borderRadius: "2px" },
   ".cm-matchingBracket": { backgroundColor: "var(--surface-2)", outline: "1px solid var(--border-strong)" },
+  // Completion (codeAssist.tsx): the list, its kind icons, and the documentation panel beside it.
+  ".cm-tooltip.cm-tooltip-autocomplete": {
+    backgroundColor: "var(--surface)", color: "var(--text)", border: "1px solid var(--border-strong)", borderRadius: "var(--radius-md)",
+    boxShadow: "var(--pop-shadow)", overflow: "hidden",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-mono)", fontSize: "0.78rem", maxBlockSize: "14rem", minInlineSize: "14rem" },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { display: "flex", alignItems: "center", gap: "0.35rem", padding: "0.1rem var(--space-2)", lineHeight: "1.5" },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--accent-soft)", color: "var(--text)" },
+  ".cm-completionLabel": { whiteSpace: "nowrap" },
+  ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "700", color: "var(--accent-text)" },
+  ".cm-completionDetail": { marginInlineStart: "auto", paddingInlineStart: "1rem", fontStyle: "normal", color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  ".cm-completionIcon": { flex: "none", inlineSize: "1em", opacity: "1", color: "var(--muted)", fontSize: "0.9em", textAlign: "center" },
+  ".cm-completionIcon-function, .cm-completionIcon-method, .cm-completionIcon-keyword": { color: "var(--accent-text)" },
+  ".cm-completionIcon-class, .cm-completionIcon-interface, .cm-completionIcon-enum, .cm-completionIcon-type, .cm-completionIcon-namespace": { color: "var(--pending-text)" },
+  ".cm-completionIcon-constant": { color: "var(--bad-text)" },
+  ".cm-completionIcon-snippet": { color: "var(--ok-text)" },
+  ".cm-completionIcon-snippet::after": { content: "'\\22ef'" },
+  ".cm-tooltip.cm-completionInfo": {
+    backgroundColor: "var(--surface)", color: "var(--text)", border: "1px solid var(--border-strong)", borderRadius: "var(--radius-md)",
+    boxShadow: "var(--pop-shadow)", fontFamily: "var(--font-sans)", fontSize: "0.75rem", lineHeight: "1.5", padding: "var(--space-2) var(--space-3)",
+    maxInlineSize: "24rem", maxBlockSize: "16rem", overflow: "auto",
+  },
+  ".cm-ext-sr": { position: "absolute", inlineSize: "1px", blockSize: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" },
 });
 
 const syntax = HighlightStyle.define([

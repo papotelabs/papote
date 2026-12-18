@@ -135,6 +135,7 @@ describe("work on the UI thread", () => {
       by: { key: "k", slot: "changes", plugin: "git", priority: 0, live: false },
       gutter: [], diagnostics: [], lens: [],
       changes: [{ kind: "added", from: 0, to: doc.line(doc.lines).from, below: false, title: null }],
+      symbols: [], hints: [], folds: [],
     };
     const within = { from: doc.line(500).from, to: doc.line(520).to };
     const lines = changesByLine([marks], doc, within);

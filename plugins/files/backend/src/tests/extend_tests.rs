@@ -2,8 +2,7 @@
 //! As built: stage E4): `editor.extend`, `editor.live`, `editor.options` and `editor.save`
 //! through a fake core's `slot.call`.
 
-use super::Ws;
-use crate::extend::{Extensions, START_WITHIN, Slots, language_of, transform};
+use crate::extend::{Extensions, START_WITHIN, Slots, language_of};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -15,7 +14,7 @@ type Canned = (String, Result<Value, String>);
 /// A core with canned answers per slot, keeping the params it was sent; each call takes `cost`
 /// on the shared clock.
 #[derive(Clone, Default)]
-struct FakeCore {
+pub(super) struct FakeCore {
     sent: Rc<RefCell<Vec<Value>>>,
     answers: Rc<RefCell<Vec<Canned>>>,
     clock: Rc<Cell<Duration>>,
@@ -23,10 +22,10 @@ struct FakeCore {
 }
 
 impl FakeCore {
-    fn answer(&self, slot: &str, answer: Result<Value, String>) {
+    pub(super) fn answer(&self, slot: &str, answer: Result<Value, String>) {
         self.answers.borrow_mut().push((slot.to_owned(), answer));
     }
-    fn sent(&self) -> Vec<Value> {
+    pub(super) fn sent(&self) -> Vec<Value> {
         self.sent.borrow().clone()
     }
 }
@@ -41,7 +40,7 @@ impl Slots for FakeCore {
     }
 }
 
-fn result(plugin: &str, priority: i64, answer: Value) -> Value {
+pub(super) fn result(plugin: &str, priority: i64, answer: Value) -> Value {
     json!({ "plugin": plugin, "contribution": "marks", "priority": priority, "result": answer })
 }
 
@@ -90,7 +89,7 @@ fn extend_refuses_a_slot_files_does_not_offer_and_bad_params() {
     let mut core = FakeCore::default();
     let base = json!({ "path": "a.rs", "version": "v", "rev": 1, "dirty": false });
     let mut p = base.clone();
-    p["slot"] = json!("files.editor.completion");
+    p["slot"] = json!("files.editor.nothing");
     assert!(ext.extend(&mut core, "", &p).unwrap_err().contains("not a slot Files offers"));
     p["slot"] = json!("files.save.transform");
     assert!(ext.extend(&mut core, "", &p).is_err());
@@ -154,6 +153,49 @@ fn a_worktrees_live_text_is_not_the_main_checkouts_of_the_same_path() {
     assert_eq!(ext.live(&mut core.clone(), "", &changes, &|| Duration::ZERO).unwrap()["resync"], true);
     ext.extend(&mut core.clone(), ".papote/work/fix", &hover).unwrap();
     assert_eq!(core.sent()[0]["args"]["text"], "worktree\n");
+}
+
+#[test]
+fn completion_and_signature_pass_the_trigger_and_relay_incomplete_and_active_signature() {
+    let core = FakeCore::default();
+    core.answer(
+        "files.editor.completion",
+        Ok(json!({ "results": [result("ls", 1, json!({ "items": [{ "label": "x" }], "rev": 2, "incomplete": true }))], "errors": [] })),
+    );
+    core.answer(
+        "files.editor.signature",
+        Ok(json!({ "results": [result("ls", 1, json!({ "items": [{ "label": "f(a)" }], "activeSignature": 0 }))], "errors": [] })),
+    );
+    let mut ext = Extensions::default();
+    let mut p = json!({ "path": "a.rs", "version": "v", "rev": 2, "slot": "files.editor.completion", "dirty": false,
+        "position": { "line": 1, "col": 2 }, "trigger": "." });
+    let a = ext.extend(&mut core.clone(), "", &p).unwrap();
+    assert_eq!(core.sent()[0]["args"]["trigger"], ".");
+    assert_eq!(a["results"][0]["incomplete"], true);
+    assert!(a["results"][0].get("activeSignature").is_none());
+    p["slot"] = json!("files.editor.signature");
+    p["trigger"] = json!("(");
+    let a = ext.extend(&mut core.clone(), "", &p).unwrap();
+    assert_eq!(core.sent()[1]["args"]["trigger"], "(");
+    assert_eq!(a["results"][0]["activeSignature"], 0);
+    assert!(a["results"][0].get("incomplete").is_none());
+    p["trigger"] = json!(1);
+    assert!(ext.extend(&mut core.clone(), "", &p).unwrap_err().contains("trigger"));
+}
+
+#[test]
+fn completion_in_a_dirty_buffer_asks_the_live_contributors_with_the_text() {
+    let core = FakeCore::default();
+    let mut ext = Extensions::default();
+    let live = json!({ "path": "a.rs", "base": "v", "rev": 4, "slots": [], "text": "x.\n" });
+    ext.live(&mut core.clone(), "", &live, &|| Duration::ZERO).unwrap();
+    let p = json!({ "path": "a.rs", "version": "v", "rev": 4, "slot": "files.editor.completion", "dirty": true,
+        "position": { "line": 1, "col": 2 }, "trigger": "." });
+    ext.extend(&mut core.clone(), "", &p).unwrap();
+    let sent = core.sent();
+    assert_eq!(sent[0]["live"], true);
+    assert_eq!(sent[0]["args"]["text"], "x.\n");
+    assert_eq!(sent[0]["args"]["trigger"], ".");
 }
 
 #[test]
@@ -246,142 +288,53 @@ fn live_starts_no_slot_call_past_its_budget_and_asks_the_left_out_first_next() {
 }
 
 #[test]
-fn a_change_of_contributors_is_noticed_on_a_full_call() {
+fn symbols_are_pushed_and_highlights_are_placed() {
     let core = FakeCore::default();
     let mut ext = Extensions::default();
-    let p = json!({ "path": "a.rs", "version": "v", "rev": 1, "slot": "files.editor.gutter", "dirty": false });
+    // Symbols: asked at once with no position, live too.
+    let p = json!({ "path": "a.rs", "version": "v", "rev": 1, "slot": "files.editor.symbols", "dirty": true });
     ext.extend(&mut core.clone(), "", &p).unwrap();
-    assert!(!ext.take_contributors_changed(), "the first answer is no change");
-    core.answer(
-        "files.editor.gutter",
-        Ok(json!({ "results": [result("demo", 0, json!({ "items": [] }))], "errors": [] })),
-    );
-    ext.extend(&mut core.clone(), "", &p).unwrap();
-    assert!(ext.take_contributors_changed());
-    ext.extend(&mut core.clone(), "", &p).unwrap();
-    assert!(!ext.take_contributors_changed());
-}
-
-#[test]
-fn the_save_chain_gives_the_last_text_or_stops_on_a_failure() {
-    let core = FakeCore::default();
-    core.answer(
-        "files.save.transform",
-        Ok(json!({ "steps": [], "result": { "path": "a.rs", "text": "same" }, "errors": [] })),
-    );
-    assert_eq!(transform(&mut core.clone(), "a.rs", "same"), Ok(None));
     assert_eq!(
         core.sent()[0],
-        json!({ "slot": "files.save.transform", "args": { "path": "a.rs", "language": "rust", "text": "same" } })
+        json!({ "slot": "files.editor.symbols", "args": { "path": "a.rs", "language": "rust", "rev": 1, "version": "v" } })
     );
-    let failing = FakeCore::default();
-    failing.answer(
-        "files.save.transform",
-        Ok(json!({ "steps": [], "result": { "text": "x" }, "errors": [{ "plugin": "fmt", "contribution": "f", "code": 1, "message": "syntax error" }] })),
-    );
-    assert_eq!(
-        transform(&mut failing.clone(), "a.rs", "x").unwrap_err(),
-        "fmt failed in the save chain: syntax error"
-    );
-    let refused = FakeCore::default();
-    refused.answer("files.save.transform", Err("not offered".into()));
-    assert!(transform(&mut refused.clone(), "a.rs", "x").unwrap_err().contains("could not run"));
-}
-
-/// A save chain that upper-cases "todo".
-fn upper(core: &FakeCore, text: &str) {
-    core.answer(
-        "files.save.transform",
-        Ok(json!({ "steps": [{ "plugin": "fmt" }], "result": { "path": "a.txt", "text": text.replace("todo", "TODO") }, "errors": [] })),
-    );
+    let live = json!({ "path": "a.rs", "base": "v", "rev": 2, "slots": ["files.editor.symbols", "files.editor.highlights"], "text": "x" });
+    ext.live(&mut core.clone(), "", &live, &|| Duration::ZERO).unwrap();
+    let asked: Vec<Value> = core.sent().iter().map(|s| s["slot"].clone()).collect();
+    assert_eq!(asked, ["files.editor.symbols", "files.editor.symbols"], "highlights are not pushed");
+    // Highlights: asked at a place, with the text when the buffer is dirty.
+    let at = json!({ "path": "a.rs", "version": "v", "rev": 2, "slot": "files.editor.highlights", "dirty": true, "position": { "line": 1, "col": 0 } });
+    ext.extend(&mut core.clone(), "", &at).unwrap();
+    let sent = core.sent();
+    let last = sent.last().unwrap();
+    assert_eq!(last["slot"], "files.editor.highlights");
+    assert_eq!(last["live"], true);
+    assert_eq!(last["args"]["position"], json!({ "line": 1, "col": 0 }));
+    assert_eq!(last["args"]["text"], "x");
 }
 
 #[test]
-fn a_save_writes_what_the_chain_gave_and_answers_it_as_transform() {
-    let mut ws = Ws::new("save-chain", &[("a.txt", b"one\r\ntwo\r\n")]);
-    let base = ws.handler("editor.open", json!({ "path": "a.txt" })).unwrap()["version"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+fn inlay_hints_and_folding_are_pushed_and_format_is_placed_with_its_options() {
     let core = FakeCore::default();
-    upper(&core, "one\ntodo two\n");
-    ws.server.plugin.slots = Box::new(core.clone());
-    let saved = ws
-        .handler(
-            "editor.save",
-            json!({ "path": "a.txt", "base": base, "rev": 2, "changes": [{ "from": 4, "to": 4, "insert": "todo " }] }),
-        )
-        .unwrap();
-    // Written with the file's own line endings; the transform is against the text saved.
-    assert_eq!(ws.file("a.txt"), "one\r\nTODO two\r\n");
-    assert_eq!(saved["transform"], json!([{ "from": 4, "to": 13, "insert": "TODO two\n" }]));
-    assert_eq!(saved["version"], json!(crate::workspace::version_of(b"one\r\nTODO two\r\n")));
-    assert_eq!(core.sent()[0]["args"]["text"], "one\ntodo two\n");
-}
-
-#[test]
-fn a_failing_chain_saves_nothing_and_format_on_save_off_skips_it() {
-    let mut ws = Ws::new("save-chain-fails", &[("a.txt", b"one\n")]);
-    let base = ws.handler("editor.open", json!({ "path": "a.txt" })).unwrap()["version"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let core = FakeCore::default();
-    core.answer(
-        "files.save.transform",
-        Ok(json!({ "result": {}, "errors": [{ "plugin": "fmt", "message": "boom" }] })),
-    );
-    ws.server.plugin.slots = Box::new(core.clone());
-    let save = json!({ "path": "a.txt", "base": base, "rev": 1, "changes": [{ "from": 0, "to": 3, "insert": "two" }] });
-    let refused = ws.handler("editor.save", save.clone()).unwrap();
-    assert_eq!(refused["error"]["code"], "transform");
-    assert!(refused["error"]["message"].as_str().unwrap().contains("fmt failed in the save chain: boom"));
-    assert_eq!(ws.file("a.txt"), "one\n");
-    ws.settings(&json!({ "formatOnSave": false }));
-    assert!(ws.handler("editor.save", save).unwrap().get("transform").is_none());
-    assert_eq!(ws.file("a.txt"), "two\n");
-    assert_eq!(core.sent().len(), 1);
-}
-
-#[test]
-fn options_come_from_the_settings_and_a_change_is_told_the_view() {
-    let mut ws = Ws::new("editor-options", &[]);
-    let defaults = json!({ "liveDebounceMs": 300, "liveMaxKB": 1024, "autoSave": "off", "autoSaveDelayMs": 1000, "onDiskChange": "merge" });
-    assert_eq!(ws.handler("editor.options", json!({})).unwrap(), defaults);
-    ws.notes();
-    ws.settings(&json!({ "liveDebounceMs": 500 }));
-    let note = ws.notes().remove(0);
-    assert_eq!(
-        note["params"],
-        json!({ "name": "options", "data": { "liveDebounceMs": 500, "liveMaxKB": 1024, "autoSave": "off", "autoSaveDelayMs": 1000, "onDiskChange": "merge" } })
-    );
-    // Auto save is the view's: a change of it is told the view too.
-    ws.settings(&json!({ "liveDebounceMs": 500, "autoSave": "afterDelay", "autoSaveDelayMs": 400 }));
-    let note = ws.notes().remove(0);
-    assert_eq!(
-        note["params"]["data"],
-        json!({ "liveDebounceMs": 500, "liveMaxKB": 1024, "autoSave": "afterDelay", "autoSaveDelayMs": 400, "onDiskChange": "merge" })
-    );
-    ws.settings(&json!({ "liveDebounceMs": 500, "autoSave": "afterDelay", "autoSaveDelayMs": 400, "onDiskChange": "ask" }));
-    assert_eq!(ws.notes().remove(0)["params"]["data"]["onDiskChange"], "ask");
-    ws.settings(&json!({ "exclude": ["x"] }));
-    assert!(ws.notes().is_empty());
-}
-
-#[test]
-fn the_handlers_answer_through_the_protocol_and_tell_the_view_of_new_contributors() {
-    let mut ws = Ws::new("extend-rpc", &[]);
-    let core = FakeCore::default();
-    ws.server.plugin.slots = Box::new(core.clone());
-    let p = json!({ "path": "a.rs", "version": "v", "rev": 1, "slot": "files.editor.gutter", "dirty": false });
-    assert_eq!(ws.handler("editor.extend", p.clone()).unwrap(), json!({ "results": [] }));
-    core.answer(
-        "files.editor.gutter",
-        Ok(json!({ "results": [result("demo", 0, json!({ "items": [] }))], "errors": [] })),
-    );
-    ws.handler("editor.extend", p).unwrap();
-    let note = ws.notes().remove(0);
-    assert_eq!(note["params"]["name"], "contributors");
-    let live = json!({ "path": "a.rs", "base": "v", "rev": 2, "slots": ["files.editor.gutter"], "since": 1, "changes": [] });
-    assert_eq!(ws.handler("editor.live", live).unwrap()["resync"], true);
+    let mut ext = Extensions::default();
+    let live =
+        json!({ "path": "a.rs", "base": "v", "rev": 2, "slots": ["files.editor.inlay-hints", "files.editor.folding", "files.editor.format"], "text": "x" });
+    ext.live(&mut core.clone(), "", &live, &|| Duration::ZERO).unwrap();
+    let asked: Vec<Value> = core.sent().iter().map(|s| s["slot"].clone()).collect();
+    assert_eq!(asked, ["files.editor.inlay-hints", "files.editor.folding"], "format is not pushed");
+    let range = json!({ "from": { "line": 1, "col": 0 }, "to": { "line": 2, "col": 0 } });
+    let options = json!({ "tabSize": 2, "insertSpaces": true });
+    let at = json!({ "path": "a.rs", "version": "v", "rev": 2, "slot": "files.editor.format", "dirty": true, "range": range, "options": options });
+    ext.extend(&mut core.clone(), "", &at).unwrap();
+    let sent = core.sent();
+    let last = sent.last().unwrap();
+    assert_eq!((last["slot"].as_str(), last["live"].as_bool()), (Some("files.editor.format"), Some(true)));
+    assert_eq!(last["args"]["range"], range);
+    assert_eq!(last["args"]["options"], options);
+    assert_eq!(last["args"]["text"], "x");
+    for bad in [json!({ "tabSize": 0, "insertSpaces": true }), json!({ "tabSize": 4 }), json!("tabs")] {
+        let mut p = at.clone();
+        p["options"] = bad;
+        assert!(ext.extend(&mut core.clone(), "", &p).is_err());
+    }
 }

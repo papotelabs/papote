@@ -1,6 +1,6 @@
 // The editor's extension points, the view's side (wiki: Code editor widget, "As built: stage E4"):
 // the slots Files offers the widget (`extensions`), the live text's options from Files' settings
-// (`liveDebounceMs`, `liveMaxKB`, which the pane asks with `editor.options` and gets again as
+// (`liveDebounceMs`, `liveMaxKB`, and the editor option `inlayHints`, which the pane asks with `editor.options` and gets again as
 // the notice `options` when they change), `extend.refresh` when the backend says the contributors changed,
 // and the editor's errors that are not a save's, noted quietly: once per file, never per keystroke.
 
@@ -13,13 +13,13 @@ import { EDITOR_SLOTS } from "../shared/ids.ts";
 export const EDITOR_EXTENSIONS: string[] = [...EDITOR_SLOTS];
 
 /** The widget's live options, as `editor.options` answers them. */
-export type LiveOptions = Required<Pick<EditorOptions, "liveDebounceMs" | "liveMaxKB">>;
+export type LiveOptions = Required<Pick<EditorOptions, "liveDebounceMs" | "liveMaxKB">> & Pick<EditorOptions, "inlayHints">;
 
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 
 export function isLiveOptions(v: unknown): v is LiveOptions {
   const o = v as Partial<LiveOptions> | null;
-  return typeof o === "object" && o !== null && whole(o.liveDebounceMs) && whole(o.liveMaxKB);
+  return typeof o === "object" && o !== null && whole(o.liveDebounceMs) && whole(o.liveMaxKB) && (o.inlayHints === undefined || typeof o.inlayHints === "boolean");
 }
 
 /** What the extensions need from the pane. */
@@ -47,7 +47,7 @@ export class EditorExtensions {
   /** New options (`editor.options`, or the notice `options`): the editor shown takes them. */
   setOptions(value: unknown): void {
     if (!isLiveOptions(value)) return;
-    this.options = { liveDebounceMs: value.liveDebounceMs, liveMaxKB: value.liveMaxKB };
+    this.options = { liveDebounceMs: value.liveDebounceMs, liveMaxKB: value.liveMaxKB, ...(value.inlayHints === undefined ? {} : { inlayHints: value.inlayHints }) };
     const editor = this.hooks.editor();
     if (editor) send(setProp(editor, "options", { ...this.options }));
   }
