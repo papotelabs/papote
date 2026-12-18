@@ -122,6 +122,26 @@ fn an_end_answer_is_done_or_refused_and_checked() {
     assert!(done.removed);
     assert_eq!(done.message.as_deref(), Some("Merged into develop"));
     assert_eq!(done.warnings.len(), 1);
+    assert_eq!(done.link, None);
+
+    let pr = json!({ "title": "Pull request #42", "url": "https://github.com/o/r/pull/42" });
+    let with_link = done_of(&json!({ "ok": true, "removed": true, "link": pr }))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        with_link.link.map(|l| (l.title, l.url)),
+        Some((
+            "Pull request #42".into(),
+            "https://github.com/o/r/pull/42".into()
+        ))
+    );
+    let bad_link = json!({ "title": "PR", "url": "javascript:alert(1)" });
+    let dropped =
+        done_of(&json!({ "ok": true, "removed": false, "message": "Pushed", "link": bad_link }))
+            .unwrap()
+            .expect("a bad link does not fail an end that happened");
+    assert_eq!(dropped.link, None);
+    assert_eq!(dropped.message.as_deref(), Some("Pushed"));
 
     let refused = done_of(&json!({ "ok": false, "reason": "conflicts", "message": "a.rs" }))
         .unwrap()

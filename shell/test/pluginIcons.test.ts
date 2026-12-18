@@ -37,6 +37,12 @@ describe("pluginIconName", () => {
   });
 });
 
+describe("the Monitor plugin's icons (plugins/monitor/plugin.json: the plugin, its tab, status items and panels)", () => {
+  it.each(["activity", "cpu", "memory-stick", "hard-drive", "triangle-alert"])("%s is drawn, not the placeholder", (name) => {
+    expect(iconFor(name)).not.toBe(iconFor("no-such-icon"));
+  });
+});
+
 describe("the state icons (a run's state: running, succeeded, failed, stopped)", () => {
   it.each(["loader", "circle-check", "circle-x", "circle-stop"])("%s is drawn, not the placeholder", (name) => {
     expect(iconFor(name)).not.toBe(iconFor("no-such-icon"));

@@ -92,6 +92,15 @@ export interface SelectListProps<T, G = never> extends Omit<Native<HTMLDivElemen
   /** The sort in force (null: the caller's order), owned by the caller; without it the list keeps its own, unsorted at first. */
   sort?: SortState | null;
   onSortChange?: (sort: SortState | null) => void;
+  /** Rearranges a group's items after the sort (a tree's order, with some rows left out); reactive. */
+  arrange?: (items: readonly T[]) => readonly T[];
+  /**
+   * Which rows may move (drag, Alt+↑/↓), all when left out. A move is computed over these rows alone, in
+   * the caller's order, so with `arrange` the others (a tree's nested rows) follow the row they hang from.
+   */
+  movable?: (item: T) => boolean;
+  /** ArrowRight (`"expand"`) and ArrowLeft (`"collapse"`) on the focused row; it answers the key of the row to focus (a parent), or nothing when the key has no meaning there. */
+  onExpand?: (item: T, action: "expand" | "collapse") => string | null | undefined;
   /** Rows on a page: pages, with Previous and Next. None: every row at once. */
   pageSize?: number;
   /** The page shown, 0-based, owned by the caller; without it the list keeps its own. */
@@ -107,7 +116,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   const [own, rest] = splitProps(props, [
     "label", "items", "groups", "groupItems", "groupLabel", "itemKey", "children", "multiple", "selected",
     "onSelectionChange", "onActivate", "current", "onMenu", "onKeyDown", "class",
-    "sortOptions", "sort", "onSortChange", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups",
+    "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups",
   ]);
   const uid = createUniqueId();
   const listId = () => rest.id ?? `${uid}-list`;
@@ -123,7 +132,10 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     const s = sort();
     return s === null ? undefined : own.sortOptions?.find((o) => o.id === s.id)?.compare;
   });
-  const ordered = (items: readonly T[]) => sortItems(items, compare(), sort()?.direction ?? "ascending");
+  const ordered = (items: readonly T[]) => {
+    const sorted = sortItems(items, compare(), sort()?.direction ?? "ascending");
+    return own.arrange ? own.arrange(sorted) : sorted;
+  };
   /** Each group with its items, in the order shown; null when not grouped. */
   const grouped = createMemo(() => {
     const groups = own.groups;
@@ -216,10 +228,20 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   const orderGroups = (): string[][] => {
     const groups = own.groups;
     const of = own.groupItems;
-    return groups && of ? groups.map((g) => of(g).map((item) => own.itemKey(item))) : [[...keys()]];
+    const mayMove = (item: T) => own.movable?.(item) !== false;
+    if (groups && of) return groups.map((g) => of(g).filter(mayMove).map((item) => own.itemKey(item)));
+    return [(own.items ?? []).filter(mayMove).map((item) => own.itemKey(item))];
   };
-  /** A row moves with the rest of the selection when it is selected, else alone. */
-  const movedWith = (key: string) => (selectedSet().has(key) ? [...selected()] : [key]);
+  /** The movable keys of the rows shown, in the order shown. */
+  const movableShown = () => {
+    const may = new Set(orderGroups().flat());
+    return keys().filter((k) => may.has(k));
+  };
+  /** A row moves with the rest of the selection (its movable rows) when it is selected, else alone. */
+  const movedWith = (key: string) => {
+    const may = new Set(orderGroups().flat());
+    return selectedSet().has(key) && may.has(key) ? selected().filter((k) => may.has(k)) : [key];
+  };
   const [said, setSaid] = createSignal("");
   /**
    * The row to keep focus on once the caller has applied a move, and the order the move gives. Only
@@ -238,7 +260,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   createEffect(on(keys, () => {
     const wanted = follow;
     follow = null;
-    const now = keys();
+    const now = movableShown();
     if (wanted === null || now.length !== wanted.order.length || now.some((k, i) => k !== wanted.order[i])) return;
     const at = indexOf().get(wanted.key);
     const active = document.activeElement;
@@ -323,6 +345,18 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     return false;
   };
 
+  /** ArrowRight and ArrowLeft expand and collapse the row with the focus (a tree's parent); focus may go to its parent. */
+  const expandByKey = (e: KeyboardEvent, item: T | undefined, take: () => void): boolean => {
+    if (!own.onExpand || item === undefined || e.shiftKey || isCtrl(e)) return false;
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return false;
+    const to = own.onExpand(item, e.key === "ArrowRight" ? "expand" : "collapse");
+    if (to === null || to === undefined) return false;
+    take();
+    const at = indexOf().get(to);
+    if (at !== undefined && to !== own.itemKey(item)) focusAt(at);
+    return true;
+  };
+
   const onKey = (e: KeyboardEvent) => {
     own.onKeyDown?.(e);
     if (e.defaultPrevented || inControl(e)) return;
@@ -333,6 +367,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     if (isMenuKey(e)) menuByKey(key, item, take);
     else if (e.altKey) reorderByKey(e, key, take);
     else if (!selectByKey(e, take)) {
+      if (expandByKey(e, item, take)) return;
       const to = focusTarget(e.key, at, win(), keys().length, rowsInView(key));
       if (to !== null) {
         take();

@@ -49,6 +49,13 @@ impl Engine {
             Ok(checked) => checked,
             Err(e) => return ToolStep::error(e),
         };
+        // A conversation this one started: no card, the message is delivered at once and the
+        // turn it starts draws on the sender's budget pool.
+        match self.started_by(&run.conv.id, &target).await {
+            Ok(true) => return self.deliver_message(run, &out, &target, true).await,
+            Ok(false) => {}
+            Err(e) => return ToolStep::error(e.to_string()),
+        }
         let data = confirmation(&target, &out.message);
         let text = confirm::fallback(&data);
         let card = self.new_card(
@@ -63,12 +70,28 @@ impl Engine {
     /// Runs a `papote.send_message` call the person confirmed on the gate's card. The checks
     /// are made again: the target may have been closed, deleted or moved while the card waited.
     pub(super) async fn apply_send_message_call(&self, run: &Run, input: &Value) -> ToolStep {
-        let (Some(ws), Some(starter)) = (&run.conv.workspace, &self.turn_starter) else {
+        let Some(ws) = &run.conv.workspace else {
             return unknown(SEND_MESSAGE);
         };
         let (out, target) = match self.message_target(run, ws, input).await {
             Ok(checked) => checked,
             Err(e) => return ToolStep::error(e),
+        };
+        self.deliver_message(run, &out, &target, false).await
+    }
+
+    /// Delivers `out` to `target` as one the person sends is. `pooled`: the target is a
+    /// conversation the caller started, so a turn the message starts there draws on the
+    /// caller's budget pool ([`Engine::pool_of`]); any other target's turn has its own cap.
+    async fn deliver_message(
+        &self,
+        run: &Run,
+        out: &Outgoing,
+        target: &Conversation,
+        pooled: bool,
+    ) -> ToolStep {
+        let Some(starter) = &self.turn_starter else {
+            return unknown(SEND_MESSAGE);
         };
         let from = Sender {
             conversation: &run.conv.id,
@@ -76,12 +99,20 @@ impl Engine {
             agent: &run.choice.agent,
         };
         let text = incoming_text(&from, &out.message);
-        match self.send_with(&target.id, &text, &[]).await {
+        let sent = if pooled {
+            match self.pool_of(run).await {
+                Ok(pool) => self.send_pooled(&target.id, &text, &pool).await,
+                Err(e) => return ToolStep::error(e.to_string()),
+            }
+        } else {
+            self.send_with(&target.id, &text, &[]).await
+        };
+        match sent {
             Ok(Sent::Turn(turn)) => {
                 starter.start(turn);
-                ToolStep::ok(sent_text(&target, true))
+                ToolStep::ok(sent_text(target, true))
             }
-            Ok(Sent::Queued(_)) => ToolStep::ok(sent_text(&target, false)),
+            Ok(Sent::Queued(_)) => ToolStep::ok(sent_text(target, false)),
             // Closed between the check and the delivery.
             Err(EngineError::Ended) => ToolStep::error(closed(&target.id)),
             Err(EngineError::Busy) => ToolStep::error(busy(&target.id)),
