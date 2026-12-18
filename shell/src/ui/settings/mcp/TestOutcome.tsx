@@ -6,6 +6,7 @@
 import type { LinkProtocol } from "@bindings/LinkProtocol";
 import { Match, Show, Switch } from "solid-js";
 import type { TestState } from "../../../state/mcpAddFlow";
+import { InvestigateError } from "../../InvestigateButton";
 import { Glyph, Spinner } from "../../lib";
 import { NMAIN, NMETA } from "../../look";
 import { RichText } from "../WithPart";
@@ -75,6 +76,7 @@ export function TestOutcome(props: {
         <div class={TEST_BAD} role="alert" data-test-outcome="failed">
           <span class={RING_BAD}><Glyph name="x" /></span>
           <div class={NMAIN}><b>{mcx("add.failed")}</b><span class={NMETA}>{reason()}</span></div>
+          <InvestigateError surface="settings" area="MCP servers: connection test" message={`${mcx("add.failed")} ${reason()}`} />
         </div>
       </Match>
       <Match when={props.test.kind === "idle" || props.test.kind === "confirm"}>

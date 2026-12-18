@@ -14,6 +14,7 @@ import {
   generalAsDefault, generalInheritedEffort, inheritedEffort, parseApproval, parseEffort, providerOffered, resolvedTakesEffort,
   withApproval, withEffort, withModel, withProvider,
 } from "../../state/agentDefaultEdit";
+import { InvestigateError } from "../InvestigateButton";
 import { at } from "../../state/agentStrings";
 import { choices, setAgentDefault, setGeneralAgentDefault } from "../../state/choices";
 import { messageOf } from "../../state/client";
@@ -220,7 +221,7 @@ function DefaultFields(props: {
           <Glyph name="triangle-alert" /> {props.scope === "general" ? at("general.unavailable") : at("defaultUnavailable")}
         </output>
       </Show>
-      <Show when={error()}>{(m) => <p class={AG_ERR} role="alert" data-save-error="">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={AG_ERR} role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Agents: defaults" message={m()} /></>}</Show>
     </div>
   );
 }

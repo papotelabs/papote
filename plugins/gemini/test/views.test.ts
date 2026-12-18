@@ -44,6 +44,15 @@ async function start(view: "gemini" | "panel", handlers: Record<string, Handler>
   expect(shell.refused).toEqual([]);
 }
 
+// Loads the views once before any test's time limit starts: the first import also compiles every
+// module a view imports, which on a loaded Windows runner took long enough to time the first test out.
+{
+  const warm = new FakeShell(backend());
+  warm.install();
+  await Promise.all([import("../views/gemini.ts"), import("../views/panel.ts")]);
+  await warm.settle();
+}
+
 const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
 const failing = (message: string): Handler => () => { throw new Error(message); };
 const facts = () => shell.all("ui-kv-item").map((n) => `${String(n.props.label)}: ${shell.textOf(n).replace(/\s+/g, " ")}`);

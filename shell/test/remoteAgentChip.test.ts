@@ -22,6 +22,7 @@ const request = vi.hoisted(() => vi.fn((method: string, params: Record<string, u
   const h = handlers.get(method);
   return h ? Promise.resolve().then(() => h(params)) : Promise.reject(new Error(`no ${method}`));
 }));
+const startConversation = vi.hoisted(() => vi.fn<(workspace: string | null, text: string) => Promise<string>>(() => Promise.resolve("c_new")));
 /** The workspace topic as the test sets it (its `agentDefaults` change in another window). */
 const workspaceTopic = vi.hoisted((): { set: (state: unknown) => unknown; get: () => unknown } => ({ set: (state) => state, get: () => ({ status: "loading" }) }));
 vi.mock("../src/state/client", async (importOriginal) => {
@@ -30,8 +31,9 @@ vi.mock("../src/state/client", async (importOriginal) => {
   const { createSignal } = await import("solid-js");
   const [get, set] = createSignal<unknown>({ status: "loading" });
   Object.assign(workspaceTopic, { get, set });
-  return { ...real, useWorkspace: () => () => workspaceTopic.get() };
+  return { ...real, useWorkspace: () => () => workspaceTopic.get(), startConversation };
 });
+vi.mock("../src/state/router", async (importOriginal) => ({ ...(await importOriginal<object>()), navigate: () => undefined, framedWorkspace: () => "dev" }));
 
 vi.mock("../src/state/plugins", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/state/plugins")>()),
@@ -200,6 +202,13 @@ describe("ui-agent-chip", () => {
     await flush();
     expect(host.querySelector('[data-chip="model"]')).toBeNull();
     expect(q(host, '[role="alert"]').textContent).toBe("The choices could not be listed: Not connected to Papote's backend.");
+    // Investigate hands the error to an agent, with the plugin that drew the chip.
+    startConversation.mockClear();
+    q(host, '[data-action="investigate"]').click();
+    await flush();
+    const sent = startConversation.mock.calls[0]?.[1] ?? "";
+    expect(sent).toContain("The choices could not be listed: Not connected to Papote's backend.");
+    expect(sent).toContain("- Page or section: Agent chip in a plugin view");
     handlers.set("conversation.choices", () => OPTIONS);
     q(host, '[data-action="agent-chip-retry"]').click();
     await flush();
@@ -223,6 +232,13 @@ describe("ui-agent-chip", () => {
     await flush();
     expect(host.querySelector('[data-chip="model"]')).toBeNull();
     expect(q(host, '[role="alert"]').textContent).toBe("What this agent runs on could not be read.");
+    startConversation.mockClear();
+    q(host, '[data-action="investigate"]').click();
+    await flush();
+    const sent = startConversation.mock.calls[0]?.[1] ?? "";
+    expect(sent).toContain("What this agent runs on could not be read.\nthe workspace cannot be read");
+    expect(sent).toContain("- Agent: assistant");
+    expect(sent).toContain("- Read: agent defaults");
     handlers.set("settings.agents", () => ({ agents: ROWS }));
     q(host, '[data-action="agent-chip-again"]').click();
     await flush();

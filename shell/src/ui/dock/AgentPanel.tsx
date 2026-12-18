@@ -36,6 +36,7 @@ import { FORM_ERROR } from "../look";
 import { PlanLine } from "./ProviderNotes";
 import { agentMenu } from "./dockMenuDecls";
 import { ToolsSection } from "./ToolsSection";
+import { InvestigateError } from "../InvestigateButton";
 
 /** The hint under the Effort section's buttons. */
 const MAX_HINT = "max: the most work per answer, and the costliest.";
@@ -77,6 +78,7 @@ export function AgentPanel(props: {
         <Show when={options()} fallback={
           <div class={L.PP_SEC}>
             <p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert">The choices could not be listed: {choices.error ?? "unknown error"}.</p>
+            <InvestigateError class={L.PP_INVESTIGATE} surface="conversation-panel" area="Agent section: choices" message={`The choices could not be listed: ${choices.error ?? "unknown error"}.`} />
             <Button class={L.PP_BUTTON} onPress={() => { loadChoices(); }}>Try again</Button>
           </div>
         }>
@@ -132,7 +134,7 @@ export function AgentPanel(props: {
           )}
         </Show>
       </Show>
-      <Show when={error()}>{(m) => <p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert" data-pp-error>{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert" data-pp-error>{m()}</p><InvestigateError class={L.PP_INVESTIGATE} surface="conversation-panel" area="Agent section" message={m()} /></>}</Show>
       <Show when={props.hasMessages}>
         <p class={L.PP_CACHE} data-pp="cache-note">Changing this makes the next turn reread the conversation at full price.</p>
       </Show>

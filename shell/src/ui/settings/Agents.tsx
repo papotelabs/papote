@@ -15,6 +15,7 @@ import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { createStore, reconcile } from "solid-js/store";
 import { groupAgents, type AgentGroup } from "../../state/agentEntries";
 import { useAgents } from "../../state/agentList";
@@ -131,6 +132,7 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
             <div class={NOTICE_BAD} role="alert" data-view-error="general-default">
               {at("error", { message: message() })}{" "}
               <Button onPress={() => { setReload(reload() + 1); }}>{at("retry")}</Button>
+              <InvestigateError surface="settings" area="Agents: general default" message={at("error", { message: message() })} />
             </div>
           )}
         </Show>
@@ -143,13 +145,15 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
             <div class={NOTICE_BAD} role="alert" data-view-error="agent-defaults">
               {at("error", { message: message() })}{" "}
               <Button onPress={() => { setReload(reload() + 1); }}>{at("retry")}</Button>
+              <InvestigateError surface="settings" area="Agents: defaults" message={at("error", { message: message() })} />
             </div>
           )}
         </Show>
         <Switch>
           <Match when={agents().status === "error" && list().length === 0}>
             <div class={NOTICE_BAD} role="alert" data-view-error="agents">
-              {at("error", { message: agents().error ?? at("error.unknown") })}
+              {at("error", { message: agents().error ?? at("error.unknown") })}{" "}
+              <InvestigateError surface="settings" area="Agents" message={at("error", { message: agents().error ?? at("error.unknown") })} />
             </div>
           </Match>
           <Match when={agents().status === "loading" && list().length === 0}>

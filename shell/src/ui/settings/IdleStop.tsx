@@ -7,6 +7,7 @@
 
 import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { pl } from "../../state/pluginLifeStrings";
 import { pluginList, usePlugins } from "../../state/plugins";
 import { followLink, pluginSettingsHref } from "../../state/router";
@@ -107,6 +108,7 @@ function PluginStates(props: { workspace: Workspace }) {
       <Switch>
         <Match when={plugins().status === "error"}>
           <p class="m-0 text-xs text-bad-text" role="alert">{pl("idle.listFailed", { message: plugins().error ?? "" })}</p>
+          <InvestigateError surface="settings" area="Idle stop" message={pl("idle.listFailed", { message: plugins().error ?? "" })} details={{ Workspace: props.workspace.name }} />
         </Match>
         <Match when={plugins().status === "loading"}>
           <output class={LOADING_LINE}>{pl("idle.listLoading")}</output>
