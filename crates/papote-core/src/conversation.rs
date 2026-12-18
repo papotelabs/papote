@@ -231,6 +231,15 @@ pub struct PreparedBy {
     /// a plugin proposed it in (copied too, with no owner to check), and once this
     /// conversation left the folder for the workspace's.
     pub shared_folder: bool,
+    /// Whether the call was mode `start`: the task was sent at once and a turn runs in the
+    /// background, on the caller's budget pool ([`Turn::pool`]). `false` for a conversation
+    /// only prepared (mode `new`), which the person sends. `conversation` is this one's parent
+    /// in the spawn tree either way; only a started one is the caller's to control
+    /// (`papote.wait_conversation`, `papote.stop_conversation`, `papote.close_conversation`,
+    /// `papote.send_message` with no card).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub started: bool,
 }
 
 /// Where a conversation an agent prepared is to work, as the person picks it in its review
@@ -404,6 +413,17 @@ pub struct Turn {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub unattended: bool,
+    /// The budget pool this turn draws on: the turn (a person's, never a nested run) that
+    /// started its conversation with `papote.call_agent` mode `start`, or whose pool that turn
+    /// drew on. That turn, its nested runs and every turn of the conversations it started,
+    /// transitively, share its cost and step allowance. On such a turn `stepAllowance` and
+    /// `costAllowanceMicros` are the pool's ceilings (what the pool's total spend may reach),
+    /// not its own share; **Continue once** raises its ceiling. Absent: an ordinary turn, which
+    /// the normal per-turn cap bounds (a turn the person starts in a started conversation is
+    /// one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pool: Option<RunId>,
 }
 
 /// The call a nested run answers, and the agent that runs it.

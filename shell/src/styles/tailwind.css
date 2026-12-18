@@ -29,6 +29,15 @@
    it pads itself, so the page drops its padding as one that `fills` does (TAB_PAGE). A header
    further down, or in a popover, leaves the page as it was. */
 @custom-variant headed (&:has(> .remote-view > .remote-root > .ui-page-header:first-child, > .remote-view > .remote-root > :first-child > .ui-page-header:first-child, > .remote-view > .remote-root > :first-child > :first-child > .ui-page-header:first-child, > .remote-view > .remote-root > :first-child > :first-child > :first-child > .ui-page-header:first-child));
+/* The inline padding a box that scrolls in a plugin tab or pane runs through, so its scroll bar is at
+   the pane's edge (SCROLL_AT_EDGE in ui/plugins/viewLook.ts): a stack sets it to its own padding or
+   passes its parent's on (ui/lib/layout.tsx). Not inherited, so any other box on the way (a row, a
+   panel, a card, a splitter's region) stops it at 0 and the box inside stays where it is. */
+@property --pad-inline {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 
 @theme inline reference {
   /* The size classes (src/styles/breakpoints.ts; vite.config.ts expands each bp token before

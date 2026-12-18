@@ -178,7 +178,7 @@ fn the_mark_added_by_hand_needs_the_persons_ok_again() {
     )
     .unwrap();
     let (said, failed) = lab.tool("start", json!({ "name": "preview" }), MINE);
-    assert!(failed && said.as_str().unwrap().contains("needs the person's OK"), "{said}");
+    assert!(!failed && said["started"] == false && said["message"].as_str().unwrap().contains("needs the person's OK"), "{said}");
     let listed = lab.call("scripts", json!({})).unwrap();
     assert_eq!(listed["scripts"][0]["approval"], "needs-ok");
     assert_eq!(listed["scripts"][0]["worktree"], true);

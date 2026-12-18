@@ -31,6 +31,9 @@ pub(crate) enum Ran {
     TooLong,
 }
 
+/// Bytes read from `claude`'s stdout at a time.
+const READ_CHUNK: usize = 8192;
+
 /// Runs `spec` with `input` on its stdin (a few bytes: they fit the pipe whether or not it
 /// reads them), stdout piped, stderr dropped, its tree capped at `cap` bytes, for at most
 /// `limit`, keeping `keep` bytes of stdout. `owned` registers its pid as the process owners'
@@ -108,7 +111,9 @@ async fn read_kept<R: AsyncRead + Unpin>(
         return Ok(Vec::new());
     };
     let mut kept = Vec::new();
-    let mut buf = [0u8; 8192];
+    // On the heap: held across the await, an array would sit inline in every future above it,
+    // which an unoptimised build copies in each poll frame up the chain.
+    let mut buf = vec![0u8; READ_CHUNK];
     loop {
         let n = pipe.read(&mut buf).await?;
         if n == 0 {
@@ -200,6 +205,17 @@ mod tests {
         assert_eq!(ran, Ran::OverMemory);
         let over = readings.over().load(std::sync::atomic::Ordering::SeqCst);
         assert_eq!(over, 5000 * MIB);
+    }
+
+    /// A compaction's future holds no read buffer: held across the await, an array sits inline
+    /// in every future above it, which an unoptimised build copies in each poll frame.
+    #[test]
+    fn a_compactions_future_stays_small() {
+        let spec = Spec::new("program");
+        let owners = ProcessOwners::new(Arc::new(papote_core::fakes::FakeClock::default()));
+        let owned = |pid| owners.register(pid, ProcessOwner::ServerChild);
+        let size = std::mem::size_of_val(&run(&spec, b"", MIB, LONG, 1, owned));
+        assert!(size < READ_CHUNK, "a compaction's future is {size} bytes");
     }
 
     #[tokio::test]

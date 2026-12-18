@@ -25,6 +25,7 @@ import { RIGHT_PANE } from "../frame/Layout";
 import { PluginFailed } from "./PluginTabPage";
 import { RemoteView } from "./RemoteView";
 import { goToRoute } from "./viewHelpers";
+import { SCROLL_AT_EDGE } from "./viewLook";
 import { WandButton } from "./WandButton";
 import { DOCK, DOCK_HEAD } from "../dock/look";
 
@@ -60,13 +61,17 @@ const TAB_PANE_HEAD = cx(
  * A pane's body: its view fills it and draws its own padding. A view that holds a widget sized by
  * its container (`fills`: a list or tree, as Git's Changes) lays out as a plugin tab's does
  * (viewLook.ts's TAB_PAGE): each stack on the way to it grows, and the list takes the height left
- * down to the pane's bottom, scrolling itself, instead of stopping at its 24rem default.
+ * down to the pane's bottom, scrolling itself, instead of stopping at its 24rem default. The box
+ * that scrolls reaches the pane's edges through the view's padding (SCROLL_AT_EDGE), so its scroll
+ * bar is on the pane's border.
  */
 const PANE_VIEW = cx(
   "min-block-0 p-0 [&>.remote-view]:min-block-0 [&>.remote-view]:flex-1",
   "[&>.remote-view]:fills:flex [&>.remote-view]:fills:flex-col",
   "[&>.remote-view>.remote-root]:fills:flex [&>.remote-view>.remote-root]:fills:min-block-0 [&>.remote-view>.remote-root]:fills:flex-[1_1_0] [&>.remote-view>.remote-root]:fills:flex-col",
   "[&_.ui-stack]:fills:min-block-0 [&_.ui-stack]:fills:flex-[1_1_auto] [&_.ui-virtual-list]:[--list-min:4.5rem]",
+  "[&_.ui-markdown]:px-[var(--pad-inline)]",
+  SCROLL_AT_EDGE,
 );
 
 /**

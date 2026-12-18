@@ -8,6 +8,8 @@
 //! `options` is checked too, before any plugin sees it.
 
 use super::added::Found;
+pub use super::end_link::EndLink;
+use super::end_link::link_of;
 use super::names::PluginId;
 use super::slots::EndAction;
 use super::working_folder::{Filler, cut, filler_of, reason_of};
@@ -132,6 +134,8 @@ pub struct EndDone {
     pub message: Option<String>,
     /// At most 5 lines of at most 300 characters.
     pub warnings: Vec<String>,
+    /// A link to what the action made (a pull request), checked; one out of shape is dropped.
+    pub link: Option<EndLink>,
 }
 
 /// Why `<handler>.end` did nothing the core can end on: the plugin refused, failed, timed out
@@ -283,6 +287,7 @@ fn done_of(answer: &Value) -> Result<Result<EndDone, EndRefusal>, String> {
                 removed: *removed,
                 message: optional_text(answer, "message", MAX_MESSAGE)?,
                 warnings: warnings(answer)?,
+                link: link_of(answer),
             }))
         }
         Some(Value::Bool(false)) => {

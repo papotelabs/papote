@@ -22,7 +22,7 @@ impl Engine {
     /// card or is saved but not driven yet, `Busy` while the loop drives one: this never
     /// queues ([`Engine::send_with`] does). Messages still queued are read first, in order.
     pub async fn send(&self, id: &ConversationId, text: &str) -> Result<RunId, EngineError> {
-        match self.send_or_queue(id, text, &[], false).await? {
+        match self.send_or_queue(id, text, &[], false, None).await? {
             Sent::Turn(run) => Ok(run),
             Sent::Queued(_) => Err(EngineError::Conflict(
                 "a turn is already running or waiting for a card".into(),
@@ -48,7 +48,20 @@ impl Engine {
         text: &str,
         attachments: &[AttachmentId],
     ) -> Result<Sent, EngineError> {
-        self.send_or_queue(id, text, attachments, true).await
+        self.send_or_queue(id, text, attachments, true, None).await
+    }
+
+    /// [`Engine::send_with`] for a message an agent sends to a conversation it started
+    /// (`papote.send_message`): the turn it starts there draws on the sender's budget pool
+    /// `pool`, not on the normal per-turn cap. A message that only queues in a turn in
+    /// progress changes nothing of that turn's budget.
+    pub(super) async fn send_pooled(
+        &self,
+        id: &ConversationId,
+        text: &str,
+        pool: &super::start::PoolDraw,
+    ) -> Result<Sent, EngineError> {
+        self.send_or_queue(id, text, &[], true, Some(pool)).await
     }
 
     /// Starts a turn from the queued messages alone, read in order, on the person's turn
@@ -65,7 +78,9 @@ impl Engine {
                 "a turn is in progress: it reads the queued messages itself".into(),
             )),
             ConversationState::YourTurn | ConversationState::Done => {
-                self.start_turn(conv, "", &[]).await
+                let queued = self.queued_messages(id).await?;
+                let pool = self.queued_pool(&queued).await?;
+                self.start_turn_in(conv, "", &[], pool.as_ref()).await
             }
         }
     }
@@ -76,6 +91,7 @@ impl Engine {
         text: &str,
         attachments: &[AttachmentId],
         may_queue: bool,
+        pool: Option<&super::start::PoolDraw>,
     ) -> Result<Sent, EngineError> {
         let text = text.trim();
         if text.is_empty() && attachments.is_empty() {
@@ -111,7 +127,7 @@ impl Engine {
                 "a turn is already running or waiting for a card".into(),
             )),
             ConversationState::YourTurn | ConversationState::Done => self
-                .start_turn(conv, text, attachments)
+                .start_turn_in(conv, text, attachments, pool)
                 .await
                 .map(Sent::Turn),
         }
@@ -122,9 +138,20 @@ impl Engine {
     /// are empty). `Conflict` when that leaves no message at all.
     pub(super) async fn start_turn(
         &self,
+        conv: Conversation,
+        text: &str,
+        attachments: &[AttachmentId],
+    ) -> Result<RunId, EngineError> {
+        self.start_turn_in(conv, text, attachments, None).await
+    }
+
+    /// [`Engine::start_turn`], the turn drawing on budget pool `pool` when one is given.
+    pub(super) async fn start_turn_in(
+        &self,
         mut conv: Conversation,
         text: &str,
         attachments: &[AttachmentId],
+        pool: Option<&super::start::PoolDraw>,
     ) -> Result<RunId, EngineError> {
         let id = conv.id.clone();
         let mut blocks = self.attachment_blocks(&id, attachments).await?;
@@ -145,7 +172,7 @@ impl Engine {
             return Err(EngineError::Conflict("no message is queued".into()));
         }
         let started = self
-            .save_turn_start(&mut conv, &queued, blocks, attachments)
+            .save_turn_start(&mut conv, &queued, blocks, attachments, pool)
             .await;
         if started.is_err() {
             self.queue.untake(&taken);
@@ -161,11 +188,12 @@ impl Engine {
         queued: &[Message],
         blocks: Vec<Block>,
         attachments: &[AttachmentId],
+        pool: Option<&super::start::PoolDraw>,
     ) -> Result<RunId, EngineError> {
         let id = conv.id.clone();
         let settings = self.settings_of(conv).await?;
         let now = self.ports.clock.now();
-        let turn = Turn {
+        let mut turn = Turn {
             id: RunId::generate(self.ports.ids.as_ref()),
             conversation_id: id.clone(),
             status: TurnStatus::Running,
@@ -180,7 +208,11 @@ impl Engine {
             handed_from: Vec::new(),
             // A hidden conversation's one turn: the automation's run.
             unattended: conv.automation.is_some(),
+            pool: None,
         };
+        if let Some(pool) = pool {
+            pool.set_on(&mut turn);
+        }
         let read: Vec<Message> = queued.iter().map(|m| self.read_copy(m, &turn.id)).collect();
         let mut changes = super::queue::read_changes(queued, &read);
         if !blocks.is_empty() {

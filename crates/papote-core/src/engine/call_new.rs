@@ -40,6 +40,29 @@ impl Engine {
         run: &Run,
         plan: &CallPlan,
     ) -> Result<(String, NotificationData), EngineError> {
+        let (conv, slug, reuse) = self.make_prepared(run, plan, false).await?;
+        let shared = conv.working_folder.as_deref().map(|f| f.path.clone());
+        let link = call_agent::prepared_link(&slug, &conv.id);
+        let mut text = call_agent::prepared_text(&plan.agent, &conv.title, &link);
+        if reuse {
+            text.push_str(&call_agent::shared_folder_text(shared.as_deref()));
+        }
+        Ok((
+            text,
+            call_agent::prepared_notification(&plan.agent, &conv.title, &link),
+        ))
+    }
+
+    /// The conversation `new` and `start` make, saved and published: the called agent, the
+    /// caller's approval level, the folder the plan names, [`Conversation::prepared_by`] set
+    /// (with `started` for a `start`, which sends the task itself: nothing waits in the
+    /// composer then). Also its workspace and whether it works in the caller's folder.
+    pub(super) async fn make_prepared(
+        &self,
+        run: &Run,
+        plan: &CallPlan,
+        started: bool,
+    ) -> Result<(Conversation, crate::ids::WorkspaceSlug, bool), EngineError> {
         let slug = run.conv.workspace.clone().ok_or_else(|| {
             EngineError::Invalid("a conversation outside any workspace has no agents".into())
         })?;
@@ -62,9 +85,10 @@ impl Engine {
             conversation: run.conv.id.clone(),
             agent: run.choice.agent.clone(),
             shared_folder: shared.is_some() && has_an_owner(&run.conv),
+            started,
         });
         conv.title = super::send::title_from(&plan.task);
-        conv.next_message = Some(plan.task.clone());
+        conv.next_message = (!started).then(|| plan.task.clone());
         conv.updated_at = self.ports.clock.now();
         self.commit(ChangeSet {
             conversations: vec![conv.clone()],
@@ -72,15 +96,7 @@ impl Engine {
         })
         .await?;
         self.publish_conversation(&conv);
-        let link = call_agent::prepared_link(&slug, &conv.id);
-        let mut text = call_agent::prepared_text(&plan.agent, &conv.title, &link);
-        if reuse {
-            text.push_str(&call_agent::shared_folder_text(shared.as_deref()));
-        }
-        Ok((
-            text,
-            call_agent::prepared_notification(&plan.agent, &conv.title, &link),
-        ))
+        Ok((conv, slug, reuse))
     }
 
     /// The approval level `run` runs under, for a conversation it prepares: the one its drive

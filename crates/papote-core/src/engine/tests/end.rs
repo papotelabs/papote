@@ -96,11 +96,18 @@ fn an_end_that_removed_the_folder_clears_it_and_ends_the_conversation() {
     w.plugins.answer_method(
         "wt",
         "worktree.end",
-        Ok(json!({ "ok": true, "removed": true, "message": "Merged into develop" })),
+        Ok(
+            json!({ "ok": true, "removed": true, "message": "Merged into develop",
+                   "link": { "title": "Pull request #7", "url": "https://example.com/pr/7" } }),
+        ),
     );
     let before = w.sink.ops().len();
     let (conv, done) = block_on(w.engine.end_conversation(&w.conv, "merge", None)).unwrap();
     assert_eq!(done.message.as_deref(), Some("Merged into develop"));
+    assert_eq!(
+        done.link.map(|l| l.url).as_deref(),
+        Some("https://example.com/pr/7")
+    );
     assert_eq!(conv.state, ConversationState::Ended);
     assert_eq!(conv.working_folder, None);
     assert!(

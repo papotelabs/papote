@@ -5,7 +5,7 @@
   "description": "Real terminals in the workspace: several shell sessions at once, each of the shells found on your computer (PowerShell, Command Prompt, Git Bash, WSL, zsh…).",
   "category": "Development",
   "icon": "terminal",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -13,7 +13,7 @@
   },
   "license": "BUSL-1.1",
   "keywords": ["terminal", "shell", "console", "powershell", "bash", "wsl", "pty"],
-  "about": "A **Terminal** tab with real terminals: several shell sessions at once, each of a shell found on your computer (PowerShell 7, Windows PowerShell, Command Prompt, Git Bash, each WSL distribution, the Visual Studio developer shells, or the shells of `/etc/shells`).\n\n**Sessions belong to Papote, not to this plugin:** a running dev server survives the plugin's Reload and its idle stop. They end when Papote quits or the plugin is removed from the workspace; the tab then remembers each one's shell, name and folder, never its output.\n\n**It runs shells as you.** A session has your whole environment and reaches every program, file and network address you can, outside Papote's proxy and allowlist.\n\nThis release has the tab: its sessions, the shells to start, the terminal itself, renaming a session (F2, or right-click a tab), duplicating it, and putting the tabs in your order (drag them, Ctrl+Shift+← →, or Move left and Move right); the order is kept. After Papote restarts, the tabs come back ended, each with Restart (same shell, folder and name, in the same place); Close all ended clears them. Your own custom profiles (a program, its arguments, a folder, environment additions, an icon) are made in the + menu's Custom profiles…; they are kept in Terminal's own data for this workspace, never in the repository, and only you start them.\n\nAgents can list the shells and the sessions (never their output), open a session of their own conversation and close it; your approval mode decides whether they ask first, and they never see or start your custom profiles. Typing into a session and reading it, and the Dashboard panels, come in later releases.",
+  "about": "A **Terminal** tab with real terminals: several shell sessions at once, each of a shell found on your computer (PowerShell 7, Windows PowerShell, Command Prompt, Git Bash, each WSL distribution, the Visual Studio developer shells, or the shells of `/etc/shells`).\n\n**Sessions belong to Papote, not to this plugin:** a running dev server survives the plugin's Reload and its idle stop. They end when Papote quits or the plugin is removed from the workspace; the tab then remembers each one's shell, name and folder, never its output.\n\n**It runs shells as you.** A session has your whole environment and reaches every program, file and network address you can, outside Papote's proxy and allowlist.\n\nThis release has the tab: its sessions, the shells to start, the terminal itself, renaming a session (F2, or right-click a tab), duplicating it, and putting the tabs in your order (drag them, Ctrl+Shift+← →, or Move left and Move right); the order is kept. After Papote restarts, the tabs come back ended, each with Restart (same shell, folder and name, in the same place); Close all ended clears them. Your own custom profiles (a program, its arguments, a folder, environment additions, an icon) are made in the + menu's Custom profiles…; they are kept in Terminal's own data for this workspace, never in the repository, and only you start them.\n\nAgents can list the shells and the sessions, open a session of their own conversation, type into it and read its output or screen, and close it. They read and type only in their own sessions and in those you share, never while you have taken a session over; typing is a large action, so your approval mode asks first as it does for a shell. They never see or start your custom profiles. The Dashboard panels come in a later release.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/terminal.wasm"
@@ -22,7 +22,7 @@
     "capability:terminal",
     "capability:terminal.person"
   ],
-  "tools": { "list_profiles": {}, "list_sessions": {}, "create_session": {}, "close": {} },
+  "tools": { "list_profiles": {}, "list_sessions": {}, "create_session": {}, "close": {}, "write": { "size": "large" }, "read": {} },
   "settings": {
     "defaultProfile": {
       "type": "string",

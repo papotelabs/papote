@@ -10,20 +10,28 @@ impl Engine {
     /// Pauses the turn on a `budget-paused` card with `scope: "turn"`.
     pub(super) async fn pause(&self, run: &mut Run, cap: TurnCap) -> Result<(), EngineError> {
         let settings = self.settings_of(&run.conv).await?;
-        // A cap reached is never 0 (no cap) on the turn; when the setting was set to 0 since the
-        // turn began, the card shows the turn's own allowance rather than "of 0".
+        // What the pool this turn leads or draws on has spent ([`super::start`]); the turn's own
+        // when it shares none. A turn drawing on a pool is shown the pool's ceiling. A cap reached
+        // is never 0 (no cap) on the turn; when the setting was set to 0 since the turn began,
+        // the card shows the turn's own allowance rather than "of 0".
+        let pool = self.pool_spend_of(&run.turn).await?;
+        let pooled = run.turn.pool.is_some();
         let (spent, limit, currency) = match cap {
             TurnCap::Steps => (
-                f64::from(run.turn.steps),
-                f64::from(match settings.max_steps_per_turn {
-                    0 => run.turn.step_allowance,
-                    cap => cap,
+                f64::from(pool.steps),
+                f64::from(if pooled {
+                    run.turn.step_allowance
+                } else {
+                    match settings.max_steps_per_turn {
+                        0 => run.turn.step_allowance,
+                        cap => cap,
+                    }
                 }),
                 None,
             ),
             TurnCap::Cost => (
-                micros_to_usd(run.turn.cost_micros),
-                if settings.max_cost_per_turn == 0.0 {
+                micros_to_usd(pool.cost_micros),
+                if pooled || settings.max_cost_per_turn == 0.0 {
                     micros_to_usd(run.turn.cost_allowance_micros)
                 } else {
                     settings.max_cost_per_turn

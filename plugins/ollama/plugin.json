@@ -5,7 +5,7 @@
   "description": "Ollama on this computer: whether it runs, its version, the local models and the models loaded now, on a page and as a Dashboard panel.",
   "category": "Tools",
   "icon": "cpu",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": 1,
   "experimental": true,
   "publisher": {
