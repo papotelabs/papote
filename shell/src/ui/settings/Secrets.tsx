@@ -9,6 +9,7 @@ import type { PluginMark } from "@bindings/PluginMark";
 import type { SecretStoreStatus } from "@bindings/SecretStoreStatus";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { messageOf } from "../../state/client";
 import { usePlugins } from "../../state/plugins";
 import { followLink, navigate, pluginSettingsHref } from "../../state/router";
@@ -35,6 +36,7 @@ export function Secrets(props: { snapshot: WorkspaceSnapshot }) {
       <Switch>
         <Match when={topic().status === "error"}>
           <div class={NOTICE_BAD} role="alert" data-view-error="secrets">{secx("page.failed", { message: topic().error ?? "" })}</div>
+          <InvestigateError surface="settings" area="Secrets" message={secx("page.failed", { message: topic().error ?? "" })} />
         </Match>
         <Match when={topic().data}>
           {(data) => (
@@ -122,7 +124,7 @@ function StoreCard(props: { status: SecretStoreStatus; set: Record<string, strin
           <Button disabled={busy()} data-action="lock-store" onPress={() => void lock()}>{secx("store.lockNow")}</Button>
         </Show>
       </div>
-      <Show when={error()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="settings" area="Secrets" message={m()} /></>}</Show>
       <dl class={SX_FACTS}>
         <div><dt>{secx("store.file")}</dt><dd>{secx("store.fileValue")}</dd></div>
         <div><dt>{secx("store.holds")}</dt><dd data-held={held().count}>{holds()}</dd></div>

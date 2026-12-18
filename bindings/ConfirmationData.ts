@@ -80,4 +80,10 @@ choices?: Array<PluginChoice>,
  * plugin is blocked in its tool while the card waits and cannot answer `endPlan`, so
  * `conversation.endPlan` with this `card` reads it from here. Absent when none.
  */
-plans?: { [key in string]: EndPlan }, };
+plans?: { [key in string]: EndPlan }, 
+/**
+ * The card asks to grant an account (`account:<provider>[/<key>]`, design: Connected
+ * accounts › 5.3): most of its words are Papote's (the scopes come from the catalogue),
+ * only the quoted reason is the asker's. Absent (false) on every other card.
+ */
+accountCard?: boolean, };

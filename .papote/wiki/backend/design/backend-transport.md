@@ -1,0 +1,50 @@
+# Backend › Transport
+
+One **WebSocket** carrying **JSON-RPC 2.0**: requests, field-addressed patches and streamed text. Why per-view subscriptions: see [[Frontend performance principles#Transport]]. Part of [[Backend design]]; the topics and server notifications are in [[Backend › Topics and notifications]].
+
+## Handshake
+
+The first message is `hello { api }`. The server answers `{ api, server, host }`: its API version (`API_VERSION` in [lib.rs](file:crates/papote-core/src/lib.rs), 1), its version, and the machine's host name (`null` if the OS gives none). A different `api` is `-32004`, with the same answer in `data`; any other method before `hello` is `-32004` too.
+
+## Subscribe per view
+
+A view sends `sub { topic }` and gets `{ topic, seq, snapshot }`, then `patch { topic, seq, ops }` notifications with `seq` + 1 each. Ops are `set` (replace a value) and `append` (add streamed text). A gap in `seq` means a lost patch: send `sub` again.
+
+```mermaid
+sequenceDiagram
+    participant V as View
+    participant S as Server
+    V->>S: hello { api }
+    S-->>V: { api, server, host }
+    V->>S: sub conversation/id
+    S-->>V: snapshot, seq 7
+    S-->>V: patch seq 8
+    S-->>V: patch seq 9
+    V->>S: unsub conversation/id
+```
+
+- A patch that does not apply to the server's own copy is still sent after a skipped `seq`, so every subscriber sees a gap and subscribes again.
+- While a snapshot loads, the hub keeps the patches published meanwhile, at most 4096 (`MAX_BUFFERED` in [hub.rs](file:crates/papote-server/src/hub.rs)); past that the load is stale and repeats, at most 3 times (`MAX_LOADS` in [methods.rs](file:crates/papote-server/src/methods.rs)) before the `sub` answers `-32603`.
+- Actions are namespaced methods (`conversation.send`, `card.answer`, `settings.set`…). The methods are not listed here: the server dispatches them in [methods.rs](file:crates/papote-server/src/methods.rs) and `core_methods.rs`.
+- Types are generated from the Rust types by ts-rs into `bindings/` (`TS_RS_EXPORT_DIR` in [config.toml](file:.cargo/config.toml), written when `cargo test` runs).
+
+## Requests run concurrently
+
+After `hello`, each request runs in its own task ([connection.rs](file:crates/papote-server/src/connection.rs)), so a slow `plugin.call` never holds up a `conversation.stop`. Replies come in any order; ids pair them. `sub` and `unsub` run in order among themselves, and a `sub`'s reply precedes the topic's next patch. A turn runs in its own task and goes on if its connection closes.
+
+Limits work by backpressure: a connection queues at most 1024 requests per lane (`MAX_QUEUED`) and runs at most 1024 at once (`MAX_IN_FLIGHT`); past either, the server stops reading the socket, so every request is still answered. The terminal streams' lanes answer `-32003` once full ([stream_lanes.rs](file:crates/papote-server/src/stream_lanes.rs)).
+
+## Errors
+
+| Code | Meaning |
+|---|---|
+| `-32001` | Not found (`NotFoundData`) |
+| `-32002` | Conflict: the state does not allow it |
+| `-32003` | Busy: retry |
+| `-32004` | `hello` missing or `api` differs |
+| `-32005`, `-32006` | Plugin unavailable; the plugin's handler answered an error |
+| `-32007` | The file system refused a path |
+| `-32008` | An experimental feature is off |
+| `-32602`, `-32603` | Invalid params; internal |
+
+The `data` types are in [error_data.rs](file:crates/papote-server/src/error_data.rs). A plugin handler's error `data` is kept only if it is an object of at most 4096 bytes.

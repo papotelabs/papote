@@ -18,6 +18,7 @@ import { Button, ButtonLink } from "../lib";
 import { PaneRail, TabPane } from "../plugins/Panes";
 import { PluginTabPage } from "../plugins/PluginTabPage";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 
 /** The work area while it shows no tab: why, and the ways on (its empty state, or the unknown tab's notice). */
 const EMPTY_WORK = "flex flex-1 flex-col items-center justify-center gap-3 px-5 py-6 text-center";
@@ -123,7 +124,7 @@ export function WorkArea(props: { slug: string; name: string }) {
                 level={1}
                 title={et("work.error")}
                 role="alert"
-                actions={askButton("primary")}
+                actions={<>{askButton("primary")}<InvestigateError surface="workspace" area="Work area: plugins" message={`${et("work.error")}\n${plugins().error ?? "unknown error"}`} details={{ Workspace: props.slug }} /></>}
                 name="work-error"
               >
                 {plugins().error ?? "unknown error"}

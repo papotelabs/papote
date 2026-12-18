@@ -162,6 +162,7 @@ fn host_asking(host: Value, pages: Arc<Pages>) -> (Lab, Host) {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: BrowserLink::new(pages),
         terminal: Default::default(),
         run: Default::default(),

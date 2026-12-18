@@ -1,0 +1,33 @@
+# Plugin system › Core slots
+
+A core slot is a place the shell or the core owns and a plugin fills through `contribute`. This page lists the twelve, what an entry of each takes and who acts on it, for a developer writing a manifest. Part of [[Plugin system]]; the slots a plugin offers to others are in [[UI guidelines › Slots]].
+
+The list is `CORE_SLOTS` in [contribute_parse.rs](file:crates/papote-core/src/plugin/contribute_parse.rs). Every entry is typed: an unknown field refuses the manifest. Any other key of `contribute` is another plugin's slot, kept as written. The fields of each entry are in the table of [plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md) §6; this table keeps what an entry is for.
+
+| Slot | An entry gives | Handled by |
+|---|---|---|
+| `shell.tab` | A page with a header tab, at `/w/<workspace>/<id>`. `id`, `title`, `view` | The shell draws the view. A tab whose id is taken by an earlier plugin, or is `conversations`, `plugins`, `customisations` or `settings`, is left out ([slots.ts](file:shell/src/plugins/slots.ts)) |
+| `shell.pane` | A pane in the left column of a tab (`bar: "tab:<id>"`) or the right bar. `id`, `title`, `bar`, `view` | The shell |
+| `shell.status` | A small live item, in the status bar, the top bar (`area: "header"`) or after the workspace switcher (`area: "workspace"`). A `handler` or a `view` | A handler answers `{ text, icon?, tone?, tooltip?, link? }` when asked; the backend may push a new value with `status.changed` |
+| `shell.command` | A Ctrl+K command. `id`, `title` and one of `handler`, `link`, `event` | `plugin.runCommand`: the core calls the handler with `{ workspace, command, context }` |
+| `shell.menu` | An item of a right-click menu at a `place`. One of `command`, `handler`, `submenu`, `prepared`, `copy` | The shell builds the menu; a handler runs through `plugin.runCommand`. `copy` needs the `clipboard.write` capability |
+| `shell.viewer` | A viewer for files of a MIME type or glob. `match`, `view` | The shell hosts the view in a `ui-slot` |
+| `shell.search` | A provider of Ctrl+K results. `id`, `title`, `handler` | `plugin.search`: the shell asks every provider 120 ms after typing pauses, and shows at most 50 results in all ([paletteSearch.ts](file:shell/src/keys/paletteSearch.ts)) |
+| `shell.link` | The owner of a link scheme (`file:`, `wiki:`). `scheme`, `handler`, `preview` | `link.resolve`: the core groups the links of a batch (at most 200) by owner and calls each handler once; it must answer one result per link, `{ route, title, icon?, target? }` or `{ error }` ([links.rs](file:crates/papote-core/src/plugin/links.rs)) |
+| `shell.fence` | A renderer for Markdown code blocks of some languages. `id`, `langs`, `frame` | The shell draws them in the plugin's render frame (the Diagrams plugin) |
+| `shell.widget` | A view other plugins' views may place. `id`, `view`, `props` | The shell, through `ui-slot` |
+| `conversation.card` | The card of a tool result. `kind`, `view` | The shell draws it from the result's `_meta["papote/card"]` (`kind`, `data`, `fallback`) |
+| `conversation.workingFolder` | At most one entry: gives a conversation a folder of its own. `handler` is a prefix; `end` lists at most 5 ways to end it | The core calls `<handler>.create`, `.resolve`, `.endPlan` and `.end` ([working_folder.rs](file:crates/papote-core/src/plugin/working_folder.rs)) |
+
+## Rules every entry shares
+
+- A `view` entry may also say `runtime` (`worker`, or `page` for a power plugin) and `shadow`.
+- `when` hides an entry unless its conditions hold: the open file, a path the workspace has, a setting's value.
+- A `handler` is a method of the plugin's backend and needs one; a handler call has 15 s ([[Plugin system › Runtime]]).
+- A command or menu handler may answer `route: { tab, path?, query? }` to open one of the plugin's own tabs; the core checks it against the plugin's `shell.tab` ids ([slot_route.rs](file:crates/papote-core/src/plugin/slot_route.rs)).
+- A link or search answer is data: the core checks its shape and size before the shell uses it.
+
+## Not core slots
+
+- The `ui` section of a power plugin names targets of Papote's own interface (`shell.topbar`, `shell.statusBar`, `conversation.composer`…), not `contribute` slots ([power_ui.rs](file:crates/papote-core/src/plugin/power_ui.rs)).
+- A plugin's own slot is called by its owner with `slot.call` or listed with `slot.list`, and only by the owner ([[Calls between agents and plugins]]).

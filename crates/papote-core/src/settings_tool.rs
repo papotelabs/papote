@@ -273,6 +273,7 @@ pub fn confirmation(now: &WorkspaceSettings, patch: &SettingsPatch) -> Confirmat
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 

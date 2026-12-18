@@ -15,6 +15,7 @@ pub(crate) fn options() -> ChoiceOptions {
         reason: None,
         default_model: models[0].id.clone(),
         models,
+        tier_defaults: Default::default(),
     };
     let agent = |name: &str, label: &str| AgentOption {
         name: name.into(),

@@ -22,6 +22,7 @@ async fn ticks_reach_the_core_unasked_and_do_not_hold_off_the_idle_stop() {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

@@ -10,6 +10,8 @@
 
 mod common;
 
+mod accounts_flag_ws;
+mod accounts_ws;
 mod activity_store_ws;
 mod activity_ws;
 mod added_plugins_ws;

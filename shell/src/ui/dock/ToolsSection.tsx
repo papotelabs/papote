@@ -28,6 +28,7 @@ import { Button, Segmented, TextField } from "../lib";
 import { cx } from "../lib/native";
 import { FORM_ERROR } from "../look";
 import * as L from "./look";
+import { InvestigateError } from "../InvestigateButton";
 
 const calls: ToolsCalls = {
   list: (conversation) => connection.request("conversation.tools", { conversation }),
@@ -163,7 +164,7 @@ function ToolsList(props: { id: string; conversation: Conversation }) {
           </>
         )}
       </Show>
-      <Show when={error()}>{(m) => <p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert" data-tools-error>{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert" data-tools-error>{m()}</p><InvestigateError class={L.PP_INVESTIGATE} surface="conversation-panel" area="Tools section" message={m()} details={{ Conversation: props.conversation.id }} /></>}</Show>
     </div>
   );
 }

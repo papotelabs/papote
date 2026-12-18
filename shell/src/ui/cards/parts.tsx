@@ -6,6 +6,7 @@ import { Show, createSignal, type JSX } from "solid-js";
 import { answerCard, messageOf } from "../../state/client";
 import { REQ_TITLE, SETTLED_TONE, SETTLED_WHEN } from "./look";
 import { BADGE_CORE, PLUG_ICO } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 
 /** The title row every core card shares: icon, words, then the kind and owner (`owner={false}`: the kind alone). */
 export function CardTitle(props: { icon: JSX.Element; kind: string; owner?: boolean; children: JSX.Element }) {
@@ -62,6 +63,11 @@ export function createAnswer(card: () => AnswerTarget, describe: (error: unknown
   return { busy, error, send };
 }
 
-export function AnswerError(props: { error: string | null }) {
-  return <Show when={props.error}>{(m) => <p class="text-xs text-bad-text" role="alert">{m()}</p>}</Show>;
+/** A card's failed answer, with Investigate (`area`: which card, "Card: answer" when absent). */
+export function AnswerError(props: { error: string | null; area?: string }) {
+  return (
+    <Show when={props.error}>
+      {(m) => <><p class="text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="card" area={props.area ?? "Card: answer"} message={m()} /></>}
+    </Show>
+  );
 }

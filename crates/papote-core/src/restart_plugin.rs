@@ -153,6 +153,7 @@ pub fn confirmation(plugin: &PluginId, before: Option<PluginState>) -> Confirmat
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 

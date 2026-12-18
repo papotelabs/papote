@@ -67,6 +67,7 @@ pub fn sandbox(app_data: &Path) -> Sandbox {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),
@@ -121,7 +122,8 @@ pub async fn start_with_secrets(
     start_stores_added(stores, plugins, None).await
 }
 
-async fn start_stores_added(
+/// A server over `stores` with `plugins`, each valid one added to `default`.
+pub async fn start_stores_added(
     stores: papote_server::Stores,
     plugins: Catalog,
     sandbox: Option<Sandbox>,

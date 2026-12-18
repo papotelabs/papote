@@ -17,6 +17,7 @@ import { cx, toneAttr } from "../native";
 import type { CloseReason } from "../Menu";
 import { CALLOUT, CALLOUT_ICON, CALLOUT_TONE, DISCLOSURE_LOOK, FEEDBACK_DIALOG } from "./feedbackLook";
 import { FEEDBACK_WORDS } from "./feedbackStrings";
+import { InvestigateError } from "../../InvestigateButton";
 
 /** What a feedback dialog reports when it closes without an answer. */
 type DialogClose = Exclude<CloseReason, "select" | "navigate">;
@@ -176,10 +177,13 @@ export function FormDialog(props: FormDialogProps) {
         {props.children}
         <Show when={props.error}>
           {(message) => (
-            <p class={FEEDBACK_DIALOG.error} role="alert">
-              <Icon name="circle-alert" />
-              <span>{message()}</span>
-            </p>
+            <>
+              <p class={FEEDBACK_DIALOG.error} role="alert">
+                <Icon name="circle-alert" />
+                <span>{message()}</span>
+              </p>
+              <InvestigateError surface="workspace" area={`Form dialog: ${props.title}`} message={message()} />
+            </>
           )}
         </Show>
         <div class={FEEDBACK_DIALOG.actions}>

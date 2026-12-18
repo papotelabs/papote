@@ -5,6 +5,7 @@
 // topic (`WorkspaceEntry.plugins`), instance-wide and kept current.
 
 import { Show, createMemo, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { installRefusalOf } from "../../api/installErrorData";
 import { messageOf, workspaces } from "../../state/client";
 import { refusalText } from "../../state/installStrings";
@@ -67,7 +68,7 @@ export function UninstallButton(props: { plugin: string; name: string; version: 
           <p id="un-d" class="m-0 text-sm">
             {ins("uninstall.text", { name: props.name, version: props.version })}
           </p>
-          <Show when={error()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert" data-uninstall-error="true">{m()}</p>}</Show>
+          <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-uninstall-error="true">{m()}</p><InvestigateError surface="install" area="Plugin page: uninstall" message={m()} plugin={props.plugin} /></>}</Show>
           <div class="flex items-center gap-2">
             <span class="flex-1" />
             <Button size="large" emphasis="low" autofocus onPress={() => setAsking(false)}>{ins("cancel")}</Button>

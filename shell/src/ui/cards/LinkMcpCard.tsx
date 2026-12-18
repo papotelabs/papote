@@ -21,6 +21,7 @@ import { followLink } from "../../state/router";
 import { Button, ButtonLink, TextField } from "../lib";
 import { cx } from "../lib/native";
 import { BADGE_CORE } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 import { LinkMark, lockedOpensPrompt } from "../settings/mcp/McpParts";
 import { RichText } from "../settings/WithPart";
 import { useAskerName } from "./askerContext";
@@ -151,7 +152,7 @@ function Pending(props: { card: LinkMcpRecord; workspaceName: string }) {
       </Show>
       <ToolsBlock card={card} data={data()} agent={asker()} disabled={busy()} />
       <ContactNote data={data()} workspaceName={props.workspaceName} />
-      <Show when={s.errors.form}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert" data-part="card-error">{m()}</p>}</Show>
+      <Show when={s.errors.form}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-part="card-error">{m()}</p><InvestigateError surface="card" area="Link MCP server card" message={m()} details={{ Link: data().id, Conversation: props.card.conversationId }} /></>}</Show>
       <div class={ACTIONS}>
         <Show when={!data().existing && card.testable()}>
           <Button disabled={busy()} aria-busy={s.busy === "test"} data-action="mcp-card-test" onPress={() => void card.test(secret())}>

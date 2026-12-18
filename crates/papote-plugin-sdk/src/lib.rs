@@ -54,6 +54,7 @@
 //! Never print to stdout in a backend: the runner sends it to stderr anyway, and `eprintln!` is
 //! the plugin's log.
 
+pub mod accounts;
 pub mod args;
 #[cfg(feature = "http")]
 pub mod http;

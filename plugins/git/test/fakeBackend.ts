@@ -78,6 +78,31 @@ export class FakeBackend {
   compares = new Map<string, unknown>();
   compareFiles = new Map<string, unknown>();
   compareCalls: Record<string, unknown>[] = [];
+  /**
+   * The Review panel: what `review.pulls` answers (a refusal until a test sets a list), `review.open`
+   * by the source as JSON, `review.file` by path, `branches` and `worktrees`; each review call with its arguments.
+   * `review.mark` changes the row it names in the stored review, as the backend keeps a mark.
+   */
+  pulls: unknown = { state: "refused", reason: "not-github", message: "The remote is not on GitHub" };
+  reviews = new Map<string, unknown>();
+  reviewFiles = new Map<string, unknown>();
+  reviewCalls: Record<string, unknown>[] = [];
+  branchList: unknown = {
+    state: "ok",
+    branch: "feature/x",
+    head: "bbbbbbb",
+    local: [
+      { name: "main", head: "aaaaaaa", date: "2026-01-02T00:00:00Z" },
+      { name: "feature/x", current: true, head: "bbbbbbb", date: "2026-01-03T00:00:00Z" },
+    ],
+    remote: [{ ref: "origin/dev", remote: "origin", name: "dev", date: "2026-01-01T00:00:00Z" }],
+    remotes: [{ name: "origin", url: "https://github.com/o/r.git" }],
+  };
+  worktreeList: unknown = {
+    state: "ok",
+    main: { branch: "feature/x", head: "bbbbbbb" },
+    worktrees: [{ slug: "fix-runner", path: "C:/w/fix-runner", conversation: "c1", title: "Fix the runner", branch: "papote/fix-runner", ahead: 1, changed: 2 }],
+  };
   /** The answers to give the next calls of a write (`stage`, `unstage`, `commit`, `push`), in order. */
   queued: Record<string, unknown[]> = {};
 
@@ -116,6 +141,34 @@ export class FakeBackend {
         const found = this.compareFiles.get(String(args.path));
         if (!found) throw new Error(`no file ${String(args.path)}`);
         return { ...(found as Record<string, unknown>), whitespace: typeof args.whitespace === "string" ? args.whitespace : "all" };
+      },
+      branches: () => this.branchList,
+      worktrees: () => this.worktreeList,
+      "review.pulls": (args) => {
+        this.reviewCalls.push({ handler: "review.pulls", ...args });
+        return this.pulls;
+      },
+      "review.open": (args) => {
+        this.reviewCalls.push({ handler: "review.open", ...args });
+        return structuredClone(this.reviews.get(JSON.stringify(args.source))) ?? { state: "missing-ref", message: "a ref is not in this repository" };
+      },
+      "review.file": (args) => {
+        this.reviewCalls.push({ handler: "review.file", ...args });
+        const found = this.reviewFiles.get(String(args.path));
+        if (!found) throw new Error(`no file ${String(args.path)}`);
+        return { ...(found as Record<string, unknown>), whitespace: typeof args.whitespace === "string" ? args.whitespace : "all" };
+      },
+      "review.mark": (args) => {
+        this.reviewCalls.push({ handler: "review.mark", ...args });
+        const review = this.reviews.get(JSON.stringify(args.source)) as { files: { path: string; review: string }[]; counts: Record<string, number> } | undefined;
+        const row = review?.files.find((f) => f.path === args.path);
+        const next = args.reviewed === true ? "reviewed" : "unreviewed";
+        if (review && row) {
+          review.counts[row.review] = (review.counts[row.review] ?? 1) - 1;
+          review.counts[next] = (review.counts[next] ?? 0) + 1;
+          row.review = next;
+        }
+        return { state: "ok", key: "k", path: args.path, review: next, id: "blob" };
       },
       changes: (args) => {
         this.filters.push(typeof args.filter === "string" ? args.filter : "");

@@ -17,6 +17,7 @@ import { Icon, LucideIcon } from "../lib/Icon";
 import type { ReorderTarget } from "../lib/listOrder";
 import { cx } from "../lib/native";
 import { POP_ITEM_TEXT, POP_LABEL, POP_SEP } from "../dock/look";
+import { InvestigateError } from "../InvestigateButton";
 import { allTabsEntries } from "./frameMenus";
 import { TAB_ICON, TOUCH } from "./topbarLook";
 
@@ -101,6 +102,7 @@ export function AllTabs(props: AllTabsProps) {
           </Match>
           <Match when={props.status === "error" && props.tabs.length === 0}>
             <p class="px-2 text-xs text-bad-text" role="alert">{props.error}</p>
+            <InvestigateError class="inline-flex flex-wrap items-center gap-2 px-2" surface="workspace" area="All tabs list" message={props.error ?? ""} details={{ Workspace: props.slug }} />
           </Match>
           <Match when={props.tabs.length === 0}>
             <p class="px-2 text-xs text-muted">{tabt("all.none")}</p>

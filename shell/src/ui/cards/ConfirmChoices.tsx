@@ -18,6 +18,7 @@ import { et } from "../../state/endStrings";
 import { sharedFolderNote } from "../../state/sharedFolder";
 import { Button } from "../lib";
 import { FORM_ERROR } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 
 type ConfirmationRecord = Extract<Card, { kind: "confirmation" }>;
 
@@ -71,6 +72,7 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
           <>
             <p class={FORM_ERROR} role="alert" data-choices-error="">{et("pluginsFailed", { message: message() })}</p>
             <Button emphasis="low" data-action="retry" onPress={ends.retry}>{et("retry")}</Button>
+            <InvestigateError surface="card" area="Confirm card: choices" message={et("pluginsFailed", { message: message() })} details={{ Conversation: props.card.conversationId }} />
           </>
         )}
       </Show>

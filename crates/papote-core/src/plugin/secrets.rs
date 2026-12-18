@@ -109,23 +109,36 @@ pub fn check_reference(
 /// `token <token>`, and `Basic <base64 of user:password>`, the secret then being that base64).
 pub const HEADER_SCHEMES: [&str; 3] = ["Bearer", "token", "Basic"];
 
+/// The prefix of a reference to one of the person's connected accounts, which the runner swaps
+/// for the account's access token (design: Connected accounts › 5.4):
+/// `Authorization: Bearer account:google/me@gmail.com`. Read by
+/// [`super::accounts::AccountReference::parse`].
+pub const ACCOUNT_REFERENCE_PREFIX: &str = "account:";
+
+/// Whether `text` starts as a reference: a secret's or an account's.
+fn is_reference(text: &str) -> bool {
+    text.starts_with(REFERENCE_PREFIX) || text.starts_with(ACCOUNT_REFERENCE_PREFIX)
+}
+
 /// A header value that holds a reference, split into what stays as written and the reference
 /// to resolve: `("", "secret:git/token")` for a reference alone, `("Bearer ", "secret:git/token")`
-/// for one after a scheme word of [`HEADER_SCHEMES`] (any case) and exactly one space. `None`
-/// for any other value, which is sent as it is.
+/// for one after a scheme word of [`HEADER_SCHEMES`] (any case) and exactly one space. The
+/// reference is a secret's (`secret:`) or an account's ([`ACCOUNT_REFERENCE_PREFIX`]); the
+/// caller tells them apart by the prefix. `None` for any other value, which is sent as it is.
 ///
 /// Nothing else is a template: the secret is the whole value or the whole credential of a
-/// scheme, never a part of free text. The reference still goes through [`check_reference`],
-/// which refuses a malformed one, another plugin's and an undeclared one.
+/// scheme, never a part of free text. A secret reference still goes through
+/// [`check_reference`], which refuses a malformed one, another plugin's and an undeclared one;
+/// an account reference goes through the runner's account rules.
 pub fn header_reference(value: &str) -> Option<(&str, &str)> {
-    if value.starts_with(REFERENCE_PREFIX) {
+    if is_reference(value) {
         return Some(("", value));
     }
     let (scheme, reference) = value.split_once(' ')?;
     let known = HEADER_SCHEMES
         .iter()
         .any(|s| s.eq_ignore_ascii_case(scheme));
-    (known && reference.starts_with(REFERENCE_PREFIX)).then(|| value.split_at(scheme.len() + 1))
+    (known && is_reference(reference)).then(|| value.split_at(scheme.len() + 1))
 }
 
 /// Refuses an `id` that is not among `declared`.
@@ -263,6 +276,16 @@ mod tests {
             header_reference("Bearer secret:gitlab/token extra"),
             Some(("Bearer ", "secret:gitlab/token extra"))
         );
+        // An account reference takes the same two forms.
+        assert_eq!(
+            header_reference("Bearer account:google/me@gmail.com"),
+            Some(("Bearer ", "account:google/me@gmail.com"))
+        );
+        assert_eq!(
+            header_reference("account:google/me@gmail.com"),
+            Some(("", "account:google/me@gmail.com"))
+        );
+        assert_eq!(header_reference("Digest account:google/me"), None);
         for plain in [
             "Bearer abc",
             "Digest secret:git/token",

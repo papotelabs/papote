@@ -208,6 +208,16 @@ export async function compactConversation(conversation: string, with_?: { provid
 }
 
 /**
+ * Asks the server to explain a card in plain words (hidden model call, no conversation of its
+ * own): `card` is the card's Markdown, at most 16000 characters. Answers the Markdown; rejects
+ * with `-32602` for bad params, else with the server's message.
+ */
+export async function explainCard(conversation: string, card: string): Promise<string> {
+  const result = await connection.request("card.explain", { conversation, card });
+  return result.text;
+}
+
+/**
  * Deletes a conversation; answers how long, in ms, `restoreConversation` may undo it. Its draft
  * stays until that window is over (conversationDelete.ts), so Undo brings it back too.
  */

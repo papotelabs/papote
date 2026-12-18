@@ -1,6 +1,6 @@
 //! Typed, prefixed, ULID-style ids: `c_…` conversation, `m_…` message, `r_…` run, `k_…` card,
 //! `a_…` attachment, `n_…` notification, `t_…` terminal session, `x_…` script run, `i_…` install
-//! plan.
+//! plan, `ac_…` connected account.
 //!
 //! An id is `<prefix>_<26 Crockford base32 chars>`: sortable by creation time and opaque.
 //! The core never makes the random part itself (that needs the OS); it asks an [`IdGen`].
@@ -141,6 +141,14 @@ prefixed_id!(
     /// it must stay unique across server restarts, which a counter would not.
     ScriptRunId,
     "x"
+);
+
+prefixed_id!(
+    /// A connected account (`ac_…`, wiki: Connected accounts): the opaque key of its tokens in
+    /// the secret store (`secret:account/<id>.oauth`) and of its row. Never the email: a secret
+    /// id cannot hold `@`, and the email may change while the account stays.
+    AccountId,
+    "ac"
 );
 
 prefixed_id!(

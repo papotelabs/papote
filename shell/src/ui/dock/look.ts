@@ -140,12 +140,16 @@ export const FACE_PENDING = "inline-block inline-[1.5rem] block-[1.5rem] flex-no
 
 /** A provider's dot; `prov-dot`: a pressed segment rings it (ui/lib/fields.tsx). */
 const DOT = "prov-dot inline-block inline-[8px] block-[8px] flex-none rounded-[50%]";
-/** By `providerDot`'s name (state/pame.ts), each written whole. */
+/**
+ * By `providerDot`'s name (state/pame.ts), each written whole. One fill for both themes, at 3:1 or
+ * more on `--surface` in the light palette and the dark one (test/providerDots.test.ts).
+ */
 const DOT_FILL: Record<string, string> = {
   "p-anthropic": cx(DOT, "bg-[#d97757]"),
   "p-openai": cx(DOT, "bg-[#10a37f]"),
   "p-ollama": cx(DOT, "bg-[#7a8b2e]"),
-  "p-mistral": cx(DOT, "bg-[#f2a73b]"),
+  "p-mistral": cx(DOT, "bg-[#e0690b]"),
+  "p-mammouth": cx(DOT, "bg-[#d14d8b]"),
   "p-google": cx(DOT, "bg-[#4285f4]"),
   "p-claude-code": cx(DOT, "bg-[#c15f3c]"),
   "p-demo": cx(DOT, "bg-[#8a7fd6]"),
@@ -180,6 +184,8 @@ export const PP_SEGMENTED_OFF = "mx-2 mbe-1 opacity-50";
 export const PP_WHY = "m-0 px-2 pbe-1 text-xs text-muted";
 export const PP_BUTTON = "mx-2 mbe-1 self-start";
 export const PP_ERROR = "mx-2 mbs-1";
+/** Investigate under an error of the panel, inset as the error is. */
+export const PP_INVESTIGATE = "inline-flex flex-wrap items-center gap-2 mx-2 mbs-1";
 export const PP_CACHE = "m-0 mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs text-muted";
 export const PP_FOOT = "mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs";
 export const PP_FOOT_WHY = "m-0 text-xs text-muted";

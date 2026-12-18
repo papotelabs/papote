@@ -9,8 +9,10 @@ import { chipFace, fetchNote, localOption, localValue, matches, operationTitle, 
 import { CHANGES_ROUTE } from "../views/branchPanels.ts";
 import { HISTORY_MAX, RECENT_SHOWN, recentValues, starred, used, valueList } from "../views/branchPicks.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
-import type { FakeShell, Handler, Node } from "./fakeShell.ts";
+import { preload, type FakeShell, type Handler, type Node } from "./fakeShell.ts";
 import { NOW, actOn, list, local, startSwitcher, w } from "./branchFixtures.ts";
+
+await preload(() => import("../views/branch.ts"));
 
 describe("the answers' checks", () => {
   it("reads a list, and refuses a broken one", () => {

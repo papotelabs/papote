@@ -47,6 +47,8 @@ const EN = {
   "card.typeToConfirm": "Type {text} to confirm",
   "card.typeFirst": "Type the text above first",
   "card.pluginWho": "{plugin} asked for your go-ahead in the middle of its tool call; the words above are the plugin's own.",
+  /** An account card's (`accountCard`): Papote wrote it, only the quoted reason is the plugin's. */
+  "card.pluginWhoAccount": "{plugin} asked for your go-ahead in the middle of its tool call; Papote wrote the words above, except the quoted reason, which is the plugin's own.",
   "card.pluginDecline": "Declined, {plugin} is told and does not go on with it.",
   "card.pluginExpired": "Expired: the plugin's call ended before an answer",
   // The new-conversation form's own-working-folder switch (ui/dock/OwnFolderSwitch.tsx)

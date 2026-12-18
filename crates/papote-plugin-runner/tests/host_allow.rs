@@ -76,6 +76,7 @@ async fn allow_once_reaches_the_running_runner_and_is_withdrawn() {
         proxy: None,
         secrets: Secrets(Arc::new(OneSecret)),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

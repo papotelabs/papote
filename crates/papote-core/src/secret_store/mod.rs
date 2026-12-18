@@ -7,6 +7,7 @@
 //! Values are [`SecretText`], whose `Debug` never prints them, so a value logged by mistake
 //! through a `{:?}` shows as redacted.
 
+mod accounts;
 mod links;
 pub mod service;
 
@@ -138,6 +139,15 @@ impl SecretKey {
         Self {
             owner: crate::link::LINK_OWNER.to_owned(),
             id: secret.id_for(link),
+        }
+    }
+
+    /// `secret:account/<…>`: an account's tokens or a provider's client secret, under the
+    /// owner no plugin may take ([`crate::accounts::ACCOUNT_OWNER`]). Always valid.
+    pub fn account(secret: &crate::accounts::AccountSecret) -> Self {
+        Self {
+            owner: crate::accounts::ACCOUNT_OWNER.to_owned(),
+            id: secret.id(),
         }
     }
 

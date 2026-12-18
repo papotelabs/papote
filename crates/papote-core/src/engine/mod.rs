@@ -33,6 +33,7 @@ mod delete_workspace;
 mod drive;
 mod end;
 mod error;
+mod explain;
 mod export;
 mod feedback;
 mod file_attachments;
@@ -40,6 +41,7 @@ mod find_place;
 mod gate;
 mod global_settings_tool;
 mod grant_hold;
+mod grant_hold_account;
 mod hold;
 mod home;
 mod images;
@@ -66,6 +68,7 @@ mod outside_events;
 mod outside_prompt;
 mod outside_queue;
 mod pause;
+mod permission_accounts;
 mod permission_tools;
 mod plugin_asks;
 mod plugin_call;
@@ -128,18 +131,13 @@ use crate::attachment::ImageLimits;
 use crate::card::{CORE_OWNER, Card, CardBody, CardStatus};
 use crate::conversation::{Conversation, Turn, Workspace};
 use crate::ids::{CardId, ConversationId, IdGen, RunId, ToolCallId, WorkspaceSlug};
-use crate::not_found::NotFoundReason;
-use crate::path;
-use crate::plugin::PluginHost;
-use crate::plugin::gateway::PluginGateway;
-use crate::plugin::refused_desk::RefusalDesk;
 use crate::plugin::secrets::{NoSecretStore, SecretSource};
-use crate::providers::ProviderSet;
+use crate::plugin::{PluginHost, gateway::PluginGateway, refused_desk::RefusalDesk};
 use crate::store::{ChangeSet, Store};
 use crate::time::{Clock, Timestamp};
 use crate::view::{EventSink, PatchOp, Topic};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use crate::{not_found::NotFoundReason, path, providers::ProviderSet};
+use std::{collections::HashMap, sync::Arc, sync::Mutex};
 
 /// Papote's rules for every agent: layer 1 of the instructions
 /// ([`crate::instructions::Layers`]), the text of the shipped file `rules.md`
@@ -298,6 +296,7 @@ pub struct Engine {
     /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
     /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
     turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
+    accounts: Option<Arc<dyn crate::accounts::AccountStore>>, // [`Engine::with_accounts`]
 }
 
 impl Engine {
@@ -358,6 +357,7 @@ impl Engine {
             secret_names: None,
             shown_plans: Default::default(),
             turn_starter: None,
+            accounts: None,
         }
     }
 
