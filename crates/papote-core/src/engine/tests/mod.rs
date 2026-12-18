@@ -10,6 +10,7 @@ mod agent_switch;
 mod agent_writer;
 mod agents;
 mod answer_hostile;
+mod answer_images;
 mod attachments;
 mod auto_title;
 mod avatar;

@@ -261,6 +261,7 @@ fn a_card_ends_the_segment_and_the_answer_resumes_the_session_with_a_note() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     block_on(w.engine.answer_card(&card.id, &answer)).unwrap();

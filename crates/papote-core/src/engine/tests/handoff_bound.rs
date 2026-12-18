@@ -191,6 +191,7 @@ fn the_bound_holds_after_a_card_resumes_the_handed_over_turn() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     let resumed = block_on(w.engine.answer_card(&card.id, &answer))
