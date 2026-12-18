@@ -57,7 +57,7 @@
         "description": "Papote's CPU now and over the last minutes, amber while the CPU alert holds.",
         "view": "dist/panels/cpu.js",
         "width": 1,
-        "height": 2
+        "height": "fit"
       },
       {
         "id": "memory",
@@ -66,7 +66,7 @@
         "description": "The memory Papote's processes hold and their share of the computer's, over the last minutes.",
         "view": "dist/panels/memory.js",
         "width": 1,
-        "height": 2
+        "height": "fit"
       },
       {
         "id": "disk",
