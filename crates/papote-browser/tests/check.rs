@@ -3,9 +3,7 @@
 //! the person's page and an agent's are left as they were; the whole call is bounded. On
 //! Windows a browser must be found; elsewhere a machine with none skips, saying so.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
