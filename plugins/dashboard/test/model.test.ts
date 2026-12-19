@@ -34,6 +34,9 @@ describe("panelState", () => {
   it("draws the own panels, and a lent one by the list", () => {
     expect(panelState(panel("dashboard", "note"), null).kind).toBe("note");
     expect(panelState(panel("dashboard", "todos"), null).kind).toBe("todos");
+    // The conversation panels are the Dashboard's own: drawn before the list of lent panels is known.
+    expect(panelState(panel("dashboard", "spend"), null)).toEqual({ kind: "conversations", panel: "spend" });
+    expect(panelState(panel("dashboard", "chat"), list).kind).toBe("not-offered");
     expect(panelState(panel("runner", "runs"), null).kind).toBe("loading");
     expect(panelState(panel("runner", "runs"), list)).toEqual({ kind: "lent", name: "Runner" });
     expect(panelState(panel("security", "findings"), list)).toEqual({ kind: "failed", name: "Security", message: "exit code 101" });
@@ -60,7 +63,8 @@ describe("chooserGroups", () => {
     const groups = chooserGroups(w, list);
     expect(groups.map((g) => g.plugin)).toEqual(["dashboard", "git", "runner", "security"]);
     expect(groups.map((g) => g.title)).toEqual(["Dashboard", "Git", "Runner", "Security"]);
-    expect(groups[0]?.choices.map((c) => c.panel)).toEqual(["note", "todos"]);
+    expect(groups[0]?.choices.map((c) => c.panel)).toEqual(["note", "todos", "needs-you", "working", "spend", "by-tag"]);
+    expect(groups[0]?.choices.slice(2).map((c) => `${c.width}·${c.height}`)).toEqual(["2·fit", "2·fit", "2·fit", "1·fit"]);
     expect(groups[2]?.choices[0]).toMatchObject({ title: "Runs", width: 2, height: 3, description: "The latest runs." });
     // An entry's size out of range falls back on half and fitting; a missing title on the id.
     expect(groups[1]?.choices[0]).toMatchObject({ title: "log", width: 2, height: "fit" });

@@ -8,16 +8,12 @@ use super::{Engine, EngineError, wire};
 use crate::card::{CardBody, TurnCap, TurnFailedData, TurnFailedReason};
 use crate::conversation::{ConversationState, Turn, TurnStatus};
 use crate::history::llm_history;
-use crate::ids::{ConversationId, MessageId, RunId, ToolCallId};
-use crate::message::{Block, Message, MessageStatus, Role};
-use crate::path;
+use crate::ids::{ConversationId, MessageId, RunId};
+use crate::message::{Message, MessageStatus, Role};
 use crate::provider::{
     ModelRequest, ProviderError, ProviderErrorKind, ProviderEvent, ToolSpec, Usage,
 };
 use crate::store::ChangeSet;
-use crate::time::Timestamp;
-use crate::tools::dotted_name;
-use crate::view::PatchOp;
 use std::sync::Arc;
 
 pub(super) use super::run::Run;
@@ -223,9 +219,12 @@ impl Engine {
             super::tool_images::name_tool_images(&mut messages);
             Default::default()
         };
+        // What the call is given, recorded on the answer it makes.
+        let (system, sources) = self.system_prompt_for(run).await?;
+        let prompt_sources = Some(crate::prompt_sources::PromptSources::new(&system, sources));
         let request = ModelRequest {
             model: run.choice.model.clone(),
-            system: self.system_prompt_for(run).await?,
+            system,
             messages,
             tools,
             max_tokens: self.config.max_tokens,
@@ -236,6 +235,8 @@ impl Engine {
             None => return Ok(StepEnd::Stopped),
             Some(Ok(stream)) => stream,
             Some(Err(e)) => {
+                let why = Some(e.to_string());
+                self.log_step(run, provider.as_ref(), Usage::default(), why);
                 self.fail(run, e).await?;
                 return Ok(StepEnd::Failed);
             }
@@ -248,6 +249,7 @@ impl Engine {
             status: MessageStatus::Streaming,
             created_at: self.ports.clock.now(),
             blocks: Vec::new(),
+            prompt_sources,
         };
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         self.commit(ChangeSet {
@@ -263,6 +265,7 @@ impl Engine {
             let Some(next) = race(stop, stream.next_event()).await else {
                 drop(stream);
                 self.add_cost(run, &usage);
+                self.log_step(run, provider.as_ref(), usage, None);
                 return Ok(StepEnd::Stopped);
             };
             let Some(item) = next else { break };
@@ -277,6 +280,8 @@ impl Engine {
             }
         }
         self.add_cost(run, &usage);
+        let why = failure.as_ref().map(ToString::to_string);
+        self.log_step(run, provider.as_ref(), usage, why);
         if failure.is_some() {
             // A cut-off answer keeps no text, as after a stop or a restart; the `set` below
             // replaces the blocks the shell streamed with none.
@@ -330,68 +335,6 @@ impl Engine {
             run.conv.context_tokens = Some(context);
         }
         run.conv.updated_at = self.ports.clock.now();
-    }
-
-    /// Adds a streamed event to the message and publishes it: `append` for more text in the
-    /// same block, `set` for a new or changed block. `call_started` is stamped on a tool call
-    /// it adds: `None` in Papote's loop, which stamps a call when it runs it
-    /// ([`Engine::mark_call_started`]); now for an outside agent, which runs its calls itself.
-    pub(super) fn add_to_message(
-        &self,
-        msg: &mut Message,
-        event: ProviderEvent,
-        call_started: Option<Timestamp>,
-    ) {
-        let id = msg.id.to_string();
-        let last = msg.blocks.len().saturating_sub(1);
-        let appended = match (&event, msg.blocks.last_mut()) {
-            (ProviderEvent::TextDelta(delta), Some(Block::Text { text }))
-            | (
-                ProviderEvent::ThinkingDelta(delta),
-                Some(Block::Thinking {
-                    text,
-                    signature: None,
-                }),
-            ) => {
-                text.push_str(delta);
-                Some(delta.clone())
-            }
-            (ProviderEvent::ThinkingSignature(sig), Some(Block::Thinking { signature, .. })) => {
-                *signature = Some(sig.clone());
-                None
-            }
-            _ => {
-                let block = match event {
-                    ProviderEvent::TextDelta(text) => Block::Text { text },
-                    ProviderEvent::ThinkingDelta(text) => Block::Thinking {
-                        text,
-                        signature: None,
-                    },
-                    ProviderEvent::RedactedThinking(data) => Block::RedactedThinking { data },
-                    ProviderEvent::ToolCall { id, name, input } => Block::ToolCall {
-                        id: ToolCallId(id),
-                        name: dotted_name(&name),
-                        input,
-                        started_at: call_started,
-                    },
-                    // A signature with no reasoning block, usage and the end add no block.
-                    _ => return,
-                };
-                msg.blocks.push(block);
-                let i = msg.blocks.len() - 1;
-                let op = PatchOp::set(path!["messages", id, "blocks", i], &msg.blocks[i]);
-                self.publish_streamed(msg, op);
-                return;
-            }
-        };
-        let op = match appended {
-            Some(text) => PatchOp::Append {
-                path: path!["messages", id, "blocks", last, "text"],
-                text,
-            },
-            None => PatchOp::set(path!["messages", id, "blocks", last], &msg.blocks[last]),
-        };
-        self.publish_streamed(msg, op);
     }
 
     pub(super) async fn complete(&self, run: &mut Run) -> Result<(), EngineError> {

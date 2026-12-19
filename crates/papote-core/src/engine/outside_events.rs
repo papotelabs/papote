@@ -21,7 +21,7 @@ impl Engine {
         loop {
             let Some(next) = self.next_or_hand(run, seg, stop).await? else {
                 // The open step's usage so far still counts; its text is dropped by the stop.
-                self.count_step(run, seg, provider);
+                self.count_step(run, seg, provider, None);
                 return Ok(SegmentEnd::Stopped);
             };
             let event = next.unwrap_or_else(|| {
@@ -31,7 +31,7 @@ impl Engine {
             let event = match event {
                 Ok(event) => event,
                 Err(e) => {
-                    self.cut_step(run, seg, provider).await?;
+                    self.cut_step(run, seg, provider, &e).await?;
                     self.fail(run, e).await?;
                     return Ok(SegmentEnd::Waiting);
                 }

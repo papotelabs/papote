@@ -276,7 +276,11 @@ fn a_tool_the_link_does_not_offer_is_unknown_and_a_failure_is_the_calls_error() 
     let saved = l.store.saved(&acme()).unwrap();
     assert!(saved.status.is_failing(), "the call's failure is saved");
     let failed = l.w.sink.activities();
-    assert_eq!(failed.last().unwrap().outcome, ActivityOutcome::Failed);
+    let call = failed
+        .iter()
+        .rfind(|a| a.interface == ActivityInterface::Mcp)
+        .unwrap();
+    assert_eq!(call.outcome, ActivityOutcome::Failed);
 }
 
 #[test]

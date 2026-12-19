@@ -10,7 +10,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { CodeEditor } from "../src/editor/CodeEditor";
 import { DiffView } from "../src/editor/DiffView";
 import { languageActionsOf } from "../src/editor/extensionView";
-import { cleanMounts, flush, keepTrack, mountPart, stubLayout, viewsIn, type Answer } from "./editorMount";
+import { loadLanguage } from "../src/editor/languages";
+import { cleanMounts, flush, keepTrack, mountPart, stubLayout, viewsIn, type Answer, type Mounted } from "./editorMount";
 
 const filesCalls = vi.hoisted((): { workspace: string; plugin: string; handler: string; args: Record<string, unknown> }[] => []);
 const filesAnswers = vi.hoisted((): { current: Record<string, (args: Record<string, unknown>) => unknown> } => ({ current: {} }));
@@ -24,7 +25,12 @@ vi.mock("../src/state/plugins", async (importOriginal) => ({
   },
 }));
 
-beforeAll(stubLayout);
+beforeAll(async () => {
+  stubLayout();
+  // The diff draws its views (and side b asks Files) only once the path's language pack is
+  // imported: the file's first import of it takes as long as the machine is busy.
+  await loadLanguage("rust", "src/a.rs");
+});
 beforeEach(() => {
   filesCalls.length = 0;
   filesAnswers.current = {};
@@ -60,18 +66,18 @@ const LOADED = { timeout: 5000 };
 /** Waits until `check` passes: the two editors built, a mark drawn, an event sent. */
 const until = <T>(check: () => T): Promise<T> => vi.waitFor(check, LOADED);
 
-/** The two sides' views, once the diff has built them. */
-const sidesOf = (host: HTMLElement): Promise<EditorView[]> => until(() => {
-  const views = viewsIn(host);
-  expect(views).toHaveLength(2);
-  return views;
-});
+/** The diff's two views once drawn, after what their drawing started has run. */
+async function drawn(m: Mounted): Promise<EditorView[]> {
+  await until(() => { expect(viewsIn(m.host)).toHaveLength(2); });
+  await flush();
+  return viewsIn(m.host);
+}
 
 describe("ui-diff's IDE layer on the working copy", () => {
   it("asks Files' backend, not the placing plugin's, and draws the marks on side b only", async () => {
     files({ "files.editor.diagnostics": [DIAGNOSTIC] });
     const m = diff({ extensions: SLOTS, file: "src/a.rs" });
-    const [a, b] = await sidesOf(m.host);
+    const [a, b] = await drawn(m);
     await until(() => { expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
     expect(filesCalls.every((c) => c.plugin === "files" && c.workspace === "w")).toBe(true);
     expect(filesCalls.filter((c) => c.handler === "editor.version")[0]?.args).toEqual({ path: "src/a.rs" });
@@ -88,7 +94,7 @@ describe("ui-diff's IDE layer on the working copy", () => {
       "files.editor.references": [{ path: "src/a.rs", line: 2, col: 0, text: "TWO" }, { path: "src/b.rs", line: 9 }],
     });
     const m = diff({ extensions: SLOTS, file: "src/a.rs" });
-    const b = (await sidesOf(m.host))[1];
+    const b = (await drawn(m))[1];
     if (!b) throw new Error("no side b");
     const actions = await until(() => {
       const found = languageActionsOf(b);
@@ -97,26 +103,16 @@ describe("ui-diff's IDE layer on the working copy", () => {
     });
     expect(actions?.definition(b, 5)).toBe(true);
     expect(actions?.references(b, 5)).toBe(true);
-    const navigated = await until(() => {
-      const event = m.events.find(([n]) => n === "navigate");
-      expect(event).toBeDefined();
-      return event?.[1];
-    });
-    expect(navigated).toEqual({ path: "src/lib.rs", line: 7, col: 4 });
-    const found = await until(() => {
-      const event = m.events.find(([n]) => n === "references");
-      expect(event).toBeDefined();
-      return event?.[1] as { path: string; line: number; items: { path: string; line: number }[] };
-    });
+    await until(() => { expect(m.events.map(([n]) => n)).toEqual(expect.arrayContaining(["navigate", "references"])); });
+    expect(m.events.find(([n]) => n === "navigate")?.[1]).toEqual({ path: "src/lib.rs", line: 7, col: 4 });
+    const found = m.events.find(([n]) => n === "references")?.[1] as { path: string; line: number; items: { path: string; line: number }[] };
     expect(found).toMatchObject({ path: "src/a.rs", line: 2, items: [{ path: "src/a.rs", line: 2 }, { path: "src/b.rs", line: 9 }] });
   });
 
   it("gives a side with no `file` or no `extensions` the language only, and calls nothing", async () => {
     files({});
     for (const b of [{ extensions: SLOTS }, { file: "src/a.rs" }, {}]) {
-      const m = diff(b);
-      const views = await sidesOf(m.host);
-      await flush();
+      const views = await drawn(diff(b));
       for (const v of views) expect(languageActionsOf(v)).toBeNull();
     }
     expect(filesCalls).toEqual([]);
@@ -125,8 +121,8 @@ describe("ui-diff's IDE layer on the working copy", () => {
   it("tells a failing Files backend once, as the diff's error", async () => {
     filesAnswers.current = { "editor.version": () => { throw new Error("files is down"); } };
     const m = diff({ extensions: SLOTS, file: "src/a.rs" });
-    await sidesOf(m.host);
-    await until(() => { expect(m.events.filter(([n]) => n === "error")).not.toHaveLength(0); });
+    await drawn(m);
+    await until(() => { expect(m.events.some(([n]) => n === "error")).toBe(true); });
     await flush();
     expect(m.events.filter(([n]) => n === "error")).toHaveLength(1);
     expect(viewsIn(m.host)).toHaveLength(2);
@@ -144,7 +140,7 @@ describe("ui-diff's IDE layer on a followed document", () => {
     });
     await until(() => { expect(editor.host.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
     const m = mountPart(DiffView, "ui-diff", { path: "a.rs", a: { source: "side", args: { ref: "head" }, label: "HEAD" }, b: { doc, label: "Yours" } }, sources);
-    const [a, b] = await sidesOf(m.host);
+    const [a, b] = await drawn(m);
     await until(() => { expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
     expect(a?.dom.querySelector(".cm-ext-diag")).toBeNull();
     expect(b ? languageActionsOf(b) : null).not.toBeNull();

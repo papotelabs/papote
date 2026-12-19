@@ -130,6 +130,8 @@ pub fn tally<'a>(entries: impl IntoIterator<Item = &'a ActivityEntry>) -> Vec<Pl
                 ActivityInterface::Notify => {}
                 // Nor is a list of automations: their runs cost in the conversations' usage.
                 ActivityInterface::Automation => {}
+                // A request to a model has its cost in the entry itself: no plugin total.
+                ActivityInterface::Model => {}
                 ActivityInterface::Http | ActivityInterface::Sockets => {
                     usage.network.add(a.count, a.bytes)
                 }

@@ -163,7 +163,7 @@ pub const DEFAULT_LIMIT: usize = 100;
 /// The tab's sections of findings.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
-enum Section {
+pub enum Section {
     Secrets,
     Dependencies,
     Code,
@@ -171,7 +171,20 @@ enum Section {
 }
 
 impl Section {
-    fn of(kind: IssueKind) -> Self {
+    /// Every section, in the tab's order.
+    pub const ALL: [Section; 4] = [Self::Secrets, Self::Dependencies, Self::Code, Self::Infrastructure];
+
+    /// Its name in answers, as `scan`'s `section` takes it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Secrets => "secrets",
+            Self::Dependencies => "dependencies",
+            Self::Code => "code",
+            Self::Infrastructure => "infrastructure",
+        }
+    }
+
+    pub fn of(kind: IssueKind) -> Self {
         match kind {
             IssueKind::Dependency => Self::Dependencies,
             IssueKind::Code => Self::Code,

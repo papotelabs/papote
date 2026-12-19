@@ -11,6 +11,17 @@ export type { Height };
 export const OWN = "dashboard";
 export const NOTE = "note";
 export const TODOS = "todos";
+/** The built-in conversation panels (views/conv*.ts), drawn from the core's `conversation.list`: their config holds only their settings. */
+export const NEEDS_YOU = "needs-you";
+export const WORKING = "working";
+export const SPEND = "spend";
+export const BY_TAG = "by-tag";
+export const CONVERSATION_PANELS = [NEEDS_YOU, WORKING, SPEND, BY_TAG] as const;
+export type ConversationPanel = (typeof CONVERSATION_PANELS)[number];
+
+export function isConversationPanel(panel: string): panel is ConversationPanel {
+  return (CONVERSATION_PANELS as readonly string[]).includes(panel);
+}
 
 export interface PanelData {
   id: string;

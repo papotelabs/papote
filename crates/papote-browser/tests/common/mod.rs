@@ -7,11 +7,12 @@
 use papote_browser::{Browser, BrowserError, BrowserService, EngineConfig};
 use papote_core::plugin::browser::{OriginRules, PageAccess, PageOwner};
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::ops::Deref;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpSocket};
 use tokio::sync::{Semaphore, SemaphorePermit};
 
 /// One answer of the site: the status line's end (`200 OK`), extra header lines (each ended by
@@ -51,10 +52,24 @@ pub fn access_of(owner: &PageOwner) -> PageAccess {
     }
 }
 
-/// An address on 127.0.0.1 where nothing listens: a port taken, then let go.
+/// The sockets that hold the ports of [`dead_address`], kept until the test binary ends.
+static DEAD_PORTS: Mutex<Vec<TcpSocket>> = Mutex::new(Vec::new());
+
+/// An address on 127.0.0.1 where nothing listens: a port bound, never listened on, and held
+/// until the test binary ends, so a connection to it is refused. A port let go can be handed
+/// out again (Linux picks ports at random) to a test's site or a browser: the request meant to
+/// be refused was then answered, a 404 logged with no error.
 pub async fn dead_address() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
-    format!("http://{}", listener.local_addr().expect("an address"))
+    let socket = TcpSocket::new_v4().expect("a socket");
+    socket
+        .bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+        .expect("a port");
+    let address = socket.local_addr().expect("an address");
+    DEAD_PORTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(socket);
+    format!("http://{address}")
 }
 
 /// Serves `routes` by path, anything else as a 404, one request a connection. Answers the

@@ -74,6 +74,7 @@ impl Engine {
             max_tokens: self.config.max_tokens.min(EXPLAIN_MAX_TOKENS),
             budget_micros: EXPLAIN_BUDGET_MICROS,
             turn: RunId::generate(self.ports.ids.as_ref()),
+            purpose: crate::plugin::activity_model::ModelPurpose::Explain,
             what: "the explanation",
             no_tools: "no tools while explaining a card",
         };
@@ -193,6 +194,7 @@ mod tests {
             status: MessageStatus::Complete,
             created_at: Timestamp(0),
             blocks: vec![Block::Text { text: text.into() }],
+            prompt_sources: None,
         }
     }
 

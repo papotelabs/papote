@@ -21,6 +21,7 @@ pub mod imap_parse;
 pub mod mime;
 pub mod model;
 pub mod plugin;
+pub mod preset;
 pub mod settings;
 pub mod text;
 pub mod tls;

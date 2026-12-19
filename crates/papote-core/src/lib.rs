@@ -69,6 +69,7 @@ pub mod plugin;
 pub(crate) mod present;
 pub mod presets;
 pub mod process_owners;
+pub mod prompt_sources;
 pub mod propose;
 pub mod provider;
 pub mod provider_list;

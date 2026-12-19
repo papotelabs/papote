@@ -10,6 +10,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - `git.create_pull_request` enables GitHub auto-merge (squash) once the pull request is open: the new `autoMerge` argument is on by default and off for a draft. The answer's `autoMerge` is `{ "enabled": true }` or `{ "enabled": false, "reason": … }`; a refusal by GitHub never fails the tool.
 
+## [0.6.0] - 2026-12-18
+
+### Added
+
+- Three Dashboard panels, lent to the Dashboard plugin's `dashboard.panel`:
+  - **Branch** (`git.branch`, 1 column): the workspace folder's branch or detached HEAD, ahead and behind its upstream (or "no upstream"), its staged, unstaged, untracked and conflicted files, and the last 5 commits with their short hash and how long ago. It opens the Git tab.
+  - **Pull requests** (`git.pulls`, 2 columns): the open pull requests of origin on github.com, each with its title, number, author, checks (passing, failing, pending, none) and unresolved review threads, opening its page on github.com. Says so when there is no GitHub remote, no Git token (with a link to the setting), no open pull request, or when GitHub is unreachable or refuses the token.
+  - **Worktrees** (`git.worktrees`, 2 columns): each conversation's worktree, its branch, its uncommitted changes and the conversation that owns it; each opens the Git tab on it.
+- The handler `pulls.summary`, which the Pull requests panel reads: one request to GitHub's GraphQL API (api.github.com, already granted) with the Git token by reference.
+
 ## [0.5.1] - 2026-12-18
 
 ### Added

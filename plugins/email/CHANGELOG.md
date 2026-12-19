@@ -6,6 +6,19 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
+### Added
+
+- A provider per IMAP server (`imap<n>Provider`): **Gmail** sets `imap.gmail.com:993`, so reading Gmail needs only the address and a Google app password, with no Google Cloud app.
+- The permission `network:tcp://imap.gmail.com:993`, granted when the plugin is added: Gmail is allowed by name, one answer for all its addresses.
+- A **Read Gmail** section in the Email tab: turn on 2-Step Verification, create an app password, set it in the plugin's settings.
+
+### Changed
+
+- When Gmail refuses the sign-in, the tools answer that it needs an app password, where to make it and where to set it.
+- The settings' words name the Gmail address and the app password.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added

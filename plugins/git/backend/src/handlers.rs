@@ -12,7 +12,8 @@
 //! in a worktree the branch writes but `fetch` are refused. A handler has 15 s in all (wiki:
 //! Plugin runtime), so the git commands of one call share [`HANDLER_MS`]: each gets what is left,
 //! at most `timeoutReadS`. A repository Git cannot read is an answer, not an error, for
-//! `changes` (the pane draws the edge state) and `badge` (no badge).
+//! `changes` (the pane draws the edge state) and `badge` (no badge). The Dashboard's panels read
+//! `changes`, `history` and `worktrees`, and `pulls.summary` (`pulls.rs`) for the pull requests.
 
 use std::collections::BTreeMap;
 
@@ -35,6 +36,7 @@ use crate::linechanges::{self, HeadCache};
 use crate::owners;
 use crate::paths::{repo_path, revision};
 use crate::pull;
+use crate::pulls;
 use crate::review;
 use crate::sides::{self, FileArgs, Ref, Side, SideText};
 use crate::switch;
@@ -44,7 +46,8 @@ use crate::worktree;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 30] = [
+pub const NAMES: [&str; 31] = [
+    pulls::NAME,
     review::PULLS,
     review::OPEN,
     review::FILE,
@@ -132,7 +135,7 @@ pub fn refused(method: &str, refusal: Refusal) -> Result<Value, String> {
         "changes" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
         "badge" => Ok(json!({ "text": "" })),
         gutter::NAME | decorations::NAME | linechanges::NAME => Ok(json!({ "items": [] })),
-        "branches" | "compare" | viewed::WORKTREES => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
+        "branches" | "compare" | viewed::WORKTREES | pulls::NAME => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
         _ if WRITES.contains(&method) || EDITS.contains(&method) => Ok(switch::refusal(refusal.kind.name(), refusal.message)),
         _ => Err(refusal.message),
     }
@@ -249,6 +252,7 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             };
             compare::file(git, limits, &file)
         }
+        pulls::NAME => pulls::call(git, params),
         _ if review::NAMES.contains(&method) => review::call(git, &repo, limits, method, params),
         _ if WRITES.contains(&method) => Ok(write(git, &repo, workspace, limits, method, params, folder.is_some())?),
         _ if EDITS.contains(&method) => edit_write(git, &repo, workspace, limits, method, params),
