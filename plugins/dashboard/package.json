@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-dashboard",
   "private": true,
-  "version": "0.1.18",
+  "version": "0.2.0",
   "description": "Papote's Dashboard plugin: a page of panels for the workspace (notes, todos, views other plugins lend), kept in .papote/dashboard/ in the workspace folder; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

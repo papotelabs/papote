@@ -81,6 +81,7 @@ mod permission_tools;
 mod plugin_asks;
 mod plugin_call;
 mod plugin_confirm;
+mod plugin_list;
 mod plugin_tags;
 mod prepared_review;
 mod presets;

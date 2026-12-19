@@ -2,7 +2,7 @@
   "$schema": "https://papote.dev/schema/plugin/1.json",
   "id": "rust",
   "name": "Rust",
-  "description": "Rust in Papote: rust-analyzer as the language server, go to definition, find references, hover, symbols and diagnostics for the agent and in the Files editor, and four Rust agents (writer, reviewer, tester, debugger).",
+  "description": "Rust in Papote: rust-analyzer as the language server, go to definition, find references, hover, symbols and diagnostics for the agent and in the Files editor, a Diagnostics panel for the Dashboard, and four Rust agents (writer, reviewer, tester, debugger).",
   "category": "Development",
   "icon": "cog",
   "mark": {
@@ -13,13 +13,14 @@
       { "tone": "ground", "points": [[6, 6], [10, 6], [10, 10], [6, 10]] }
     ]
   },
-  "version": "0.0.16",
+  "version": "0.1.0",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
+  "releaseNotes": "A **Rust diagnostics** panel for the Dashboard: rust-analyzer's state (running, indexing or checking, not running, not installed, did not start), its error and warning counts, and its first five problems, errors first, each opening the file at its line in Files. Showing it never starts rust-analyzer nor keeps it from its idle stop; when it is not running, the panel has a Start button. No new permission. Rebuilt for Papote 0.1.17.",
   "keywords": [
     "rust",
     "rust-analyzer",
@@ -28,7 +29,7 @@
     "cargo",
     "navigation"
   ],
-  "about": "**First version (slice R1).** The spec is the wiki page *Rust plugin*.\n\nRust runs **rust-analyzer** for the workspace, the first time it is needed, and gives:\n\n- **The agent's tools:** `status`, `definition`, `references`, `hover`, `symbols` (a file's outline, or a search across the workspace) and `diagnostics`. A place is a file, a line and a column, or the name of a symbol on that line.\n- **In the Files editor:** go to definition (F12 or Ctrl click), go to type definition, go to implementations (Ctrl+F12), find references (Shift+F12), all four also in the editor's right-click menu, the hover card, and rust-analyzer's errors and warnings underlined.\n- **Four agents:** `rust.writer` writes and changes Rust code, `rust.reviewer` reviews a change, `rust.tester` writes and runs tests, `rust.debugger` finds the cause of a failure.\n\nNeeds `rust-analyzer` and `cargo` on the PATH (`rustup component add rust-analyzer`), and a `Cargo.toml` at the top of the workspace folder. They run with your own Rust toolchains and Cargo folder (`RUSTUP_HOME` and `CARGO_HOME`, `~/.rustup` and `~/.cargo` unless you set them), and rust-analyzer may fetch crates from crates.io through Papote's proxy when the project needs some it does not have yet. While it indexes a large project (tens of seconds), the tools answer that it is still indexing. rust-analyzer stops after 10 minutes without a call (*Stop rust-analyzer after*), and the plugin with it once the workspace is idle; it starts again when it is next needed.\n\n**Build scripts and proc macros are off by default**, so opening a cloned repository runs none of its code: until you turn on *Run this project's build scripts and proc macros* in the plugin's settings, diagnostics are poorer (no code that build scripts generate, no macro expansion), there is no `cargo check` on save, and rust-analyzer does not reload the project by itself when `Cargo.toml` changes (it does at its next start). Before it starts, the plugin also reads the files with which a repository can make cargo or rust-analyzer run a program: it does not start rust-analyzer when the project's `rust-toolchain.toml` names a toolchain folder, its `.cargo/config.toml` sets a compiler, a wrapper, `rustflags`, `[env]` or another key that runs something, or it has a `rust-analyzer.toml` or `rust-project.json`, and says which. Cargo and rust-analyzer run in the plugin's own folder, never the project's. Turning the setting on or off restarts rust-analyzer. `rust.build` and `rust.test` still run cargo, and so the project's build scripts and tests, when an agent calls them; each takes at most 110 seconds (a tool call has 120).\n\n`rust.test` runs the tests with a PATH of the granted programs only: `cargo` and `rust-analyzer`, and `node` and `ping` (programs to detect, for tests that start them) when they are found on this machine. Because of `node`, the add card says the plugin can run any code; cargo already runs the project's build scripts and tests as you.\n\nNot yet: semantic colouring in the editor, a rust-analyzer at a path you choose or downloaded, and one rust-analyzer shared by several workspaces.",
+  "about": "**First version (slice R1).** The spec is the wiki page *Rust plugin*.\n\nRust runs **rust-analyzer** for the workspace, the first time it is needed, and gives:\n\n- **The agent's tools:** `status`, `definition`, `references`, `hover`, `symbols` (a file's outline, or a search across the workspace) and `diagnostics`. A place is a file, a line and a column, or the name of a symbol on that line.\n- **In the Files editor:** go to definition (F12 or Ctrl click), go to type definition, go to implementations (Ctrl+F12), find references (Shift+F12), all four also in the editor's right-click menu, the hover card, and rust-analyzer's errors and warnings underlined.\n- **Four agents:** `rust.writer` writes and changes Rust code, `rust.reviewer` reviews a change, `rust.tester` writes and runs tests, `rust.debugger` finds the cause of a failure.\n- **A Dashboard panel, Rust diagnostics:** rust-analyzer's state (running, indexing or checking, not running, not installed, did not start), its error and warning counts for the files it has looked at, and its first five problems, errors first, each opening the file at its line in Files. The panel never starts rust-analyzer by being shown, nor keeps it from stopping when idle: it shows what rust-analyzer last said, updates when it publishes, and has a Start button when it is not running.\n\nNeeds `rust-analyzer` and `cargo` on the PATH (`rustup component add rust-analyzer`), and a `Cargo.toml` at the top of the workspace folder. They run with your own Rust toolchains and Cargo folder (`RUSTUP_HOME` and `CARGO_HOME`, `~/.rustup` and `~/.cargo` unless you set them), and rust-analyzer may fetch crates from crates.io through Papote's proxy when the project needs some it does not have yet. While it indexes a large project (tens of seconds), the tools answer that it is still indexing. rust-analyzer stops after 10 minutes without a call (*Stop rust-analyzer after*), and the plugin with it once the workspace is idle; it starts again when it is next needed.\n\n**Build scripts and proc macros are off by default**, so opening a cloned repository runs none of its code: until you turn on *Run this project's build scripts and proc macros* in the plugin's settings, diagnostics are poorer (no code that build scripts generate, no macro expansion), there is no `cargo check` on save, and rust-analyzer does not reload the project by itself when `Cargo.toml` changes (it does at its next start). Before it starts, the plugin also reads the files with which a repository can make cargo or rust-analyzer run a program: it does not start rust-analyzer when the project's `rust-toolchain.toml` names a toolchain folder, its `.cargo/config.toml` sets a compiler, a wrapper, `rustflags`, `[env]` or another key that runs something, or it has a `rust-analyzer.toml` or `rust-project.json`, and says which. Cargo and rust-analyzer run in the plugin's own folder, never the project's. Turning the setting on or off restarts rust-analyzer. `rust.build` and `rust.test` still run cargo, and so the project's build scripts and tests, when an agent calls them; each takes at most 110 seconds (a tool call has 120).\n\n`rust.test` runs the tests with a PATH of the granted programs only: `cargo` and `rust-analyzer`, and `node` and `ping` (programs to detect, for tests that start them) when they are found on this machine. Because of `node`, the add card says the plugin can run any code; cargo already runs the project's build scripts and tests as you.\n\nNot yet: semantic colouring in the editor, a rust-analyzer at a path you choose or downloaded, and one rust-analyzer shared by several workspaces.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/rust.wasm"
@@ -189,6 +190,17 @@
     "files.symbols": [
       {
         "handler": "workspaceSymbols"
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "diagnostics",
+        "title": "Rust diagnostics",
+        "icon": "circle-alert",
+        "description": "rust-analyzer's state, its error and warning counts, and its first problems, each opening in Files.",
+        "view": "dist/panels/diagnostics.js",
+        "width": 2,
+        "height": "fit"
       }
     ]
   },

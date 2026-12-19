@@ -1,13 +1,13 @@
 {
   "name": "papote-plugin-terminal",
   "private": true,
-  "version": "0.1.14",
-  "description": "Papote's Terminal plugin: real terminals in the workspace, several shell sessions at once, over the core's terminals; its backend a WebAssembly component in Rust (wiki: Terminal plugin).",
+  "version": "0.2.0",
+  "description": "Papote's Terminal plugin: real terminals in the workspace, several shell sessions at once, over the core's terminals, and a Dashboard panel of the sessions; its backend a WebAssembly component in Rust (wiki: Terminal plugin).",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
     "build": "pnpm run build:views && pnpm run build:backend",
-    "build:views": "esbuild views/tab.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "build:views": "esbuild views/tab.ts views/panel/sessions.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
     "build:backend": "node scripts/build-backend.mjs",
     "typecheck": "tsc --noEmit",
     "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary",

@@ -8,12 +8,18 @@ use crate::plugin_asks_methods::check_folder;
 use async_trait::async_trait;
 use papote_core::engine::Engine;
 use papote_core::ids::{ConversationId, WorkspaceSlug};
+use papote_core::plugin::conversation_list::{ConversationList, ConversationQuery};
 use papote_core::plugin::conversation_tags::{
     FoundConversation, NoConversations, PluginConversations, TagChange, TagRefusal,
 };
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::plugin_asks::{AskRefusal, PluginNote, Proposal};
 use std::sync::{Arc, OnceLock, Weak};
+
+/// The engine's sink watched for list changes, which the host tells the plugins' views.
+#[path = "plugin_conversations_watch.rs"]
+mod watch;
+pub(crate) use watch::watched;
 
 /// The engine, once bound.
 #[derive(Default)]
@@ -62,6 +68,17 @@ impl PluginConversations for LateConversations {
         match self.engine() {
             Some(engine) => engine.find_tagged(ws, plugin, bare).await,
             None => NoConversations.find_tagged(ws, plugin, bare).await,
+        }
+    }
+
+    async fn list_conversations(
+        &self,
+        ws: &WorkspaceSlug,
+        query: &ConversationQuery,
+    ) -> Result<ConversationList, TagRefusal> {
+        match self.engine() {
+            Some(engine) => engine.list_conversations(ws, query).await,
+            None => NoConversations.list_conversations(ws, query).await,
         }
     }
 

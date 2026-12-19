@@ -198,6 +198,11 @@ fn capability(t: &str) -> Phrase {
             "agents on their own, on a schedule, paid from your providers",
         ),
         "reveal" => phrase("Shows", "show", "folders in your file manager"),
+        "conversations.read" => phrase(
+            "Sees",
+            "see",
+            "this workspace's conversations, never what is said in them",
+        ),
         other => phrase("Uses", "use", format!("the capability `{other}`")),
     }
 }

@@ -307,7 +307,7 @@ impl BrowserRequest {
     }
 }
 
-fn check_version(v: Option<Value>) -> Result<(), String> {
+pub(super) fn check_version(v: Option<Value>) -> Result<(), String> {
     match v {
         None => Ok(()),
         Some(Value::Number(n)) if n.as_u64() == Some(u64::from(BROWSER_API)) => Ok(()),

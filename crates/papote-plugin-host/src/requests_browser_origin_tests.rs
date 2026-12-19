@@ -174,7 +174,7 @@ async fn an_allowed_host_from_the_file_applies_only_once_approved() -> Result<()
     let url = "https://staging.example.com/";
 
     assert_eq!(
-        rules(&a).check_open(url),
+        rules(Some(&a)).check_open(url),
         Verdict::Ask("staging.example.com".into()),
         "not approved: ignored"
     );
@@ -184,6 +184,10 @@ async fn an_allowed_host_from_the_file_applies_only_once_approved() -> Result<()
         hash: value_hash(&listed),
     };
     host.set_setting_approvals(&ws, vec![approval]);
-    assert_eq!(rules(&a).check_open(url), Verdict::Allowed, "approved");
+    assert_eq!(
+        rules(Some(&a)).check_open(url),
+        Verdict::Allowed,
+        "approved"
+    );
     Ok(())
 }

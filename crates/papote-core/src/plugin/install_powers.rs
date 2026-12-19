@@ -132,19 +132,7 @@ fn other_slots(c: &Contributions) -> Vec<String> {
 }
 
 fn acting_views(c: &Contributions) -> Vec<String> {
-    let tabs = (c.tabs.iter())
-        .filter(|t| t.acts_for_person)
-        .map(|t| format!("shell.tab:{}", t.id));
-    let panes = (c.panes.iter())
-        .filter(|p| p.acts_for_person)
-        .map(|p| format!("shell.pane:{}", p.id));
-    let viewers = (c.viewers.iter())
-        .filter(|v| v.acts_for_person)
-        .map(|v| format!("shell.viewer:{}", v.id));
-    let status = (c.status.iter())
-        .filter(|s| s.acts_for_person)
-        .map(|s| format!("shell.status:{}", s.id));
-    tabs.chain(panes).chain(viewers).chain(status).collect()
+    c.acting_views()
 }
 
 fn link_schemes(c: &Contributions) -> Vec<String> {

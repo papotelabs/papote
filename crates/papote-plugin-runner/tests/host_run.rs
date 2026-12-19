@@ -30,7 +30,8 @@ struct Rig {
 
 /// A host whose plugin asks for `host`, granted as asked, over the core's runs, its workspace
 /// a temporary folder. Its `runner` tab acts for the person when `host` asks for `run.person`
-/// or `terminal.person` (one of which the manifest reader requires of it).
+/// or `terminal.person` (one of which the manifest reader requires of it); so does the `quick`
+/// panel it lends to the Dashboard, while its `plain` panel never does.
 fn rig(host: Value) -> Rig {
     let acts = host.as_array().is_some_and(|h| {
         h.iter()
@@ -38,6 +39,9 @@ fn rig(host: Value) -> Rig {
     });
     let tabs = json!({ "shell.tab": [
         { "id": "runner", "title": "Runner", "view": "dist/tab.js", "actsForPerson": acts }
+    ], "dashboard.panel": [
+        { "id": "quick", "view": "dist/quick.js", "actsForPerson": acts },
+        { "id": "plain", "view": "dist/plain.js" }
     ] });
     let lab = Lab::with_contributions(json!({ "host": host }), tabs);
     let tables = Arc::new(RunTables::new(
@@ -102,7 +106,12 @@ impl Rig {
 
     /// The plugin's `runs` handler, called by the Runner tab.
     async fn view(&self, method: &str, params: Value) -> Value {
-        let view = ViewRef::parse("shell.tab:runner").unwrap();
+        self.view_of("shell.tab:runner", method, params).await
+    }
+
+    /// The plugin's `runs` handler, called by the view the shell names `view`.
+    async fn view_of(&self, view: &str, method: &str, params: Value) -> Value {
+        let view = ViewRef::parse(view).unwrap();
         let args = json!({ "method": method, "params": params });
         self.host
             .call_view(&ws(), id().as_str(), Some(&view), "runs", args)
@@ -181,10 +190,30 @@ async fn the_tab_starts_as_the_person_and_reads_with_a_cursor() {
 }
 
 #[tokio::test]
+async fn a_lent_panel_marked_acting_starts_as_the_person_and_another_does_not() {
+    let r = rig(json!(["run", "run.person"]));
+    let started = r
+        .view_of("dashboard.panel:quick", "run.start", hello())
+        .await;
+    assert_eq!(started["owner"], json!({ "kind": "person" }), "{started}");
+
+    let refused = r
+        .view_of("dashboard.panel:plain", "run.start", hello())
+        .await;
+    assert!(
+        error(&refused).contains("does not act for the person"),
+        "{refused}"
+    );
+    assert_eq!(r.tables.runs(&ws(), &id()).list().len(), 1, "one run");
+}
+
+#[tokio::test]
 async fn terminal_person_does_not_act_for_the_person_in_the_runs() {
     let r = rig(json!(["run", "terminal", "terminal.person"]));
-    let answer = r.view("run.list", json!({})).await;
-    assert!(error(&answer).contains("run.person"), "{answer}");
+    for acting in ["shell.tab:runner", "dashboard.panel:quick"] {
+        let answer = r.view_of(acting, "run.list", json!({})).await;
+        assert!(error(&answer).contains("run.person"), "{acting}: {answer}");
+    }
 }
 
 impl Rig {

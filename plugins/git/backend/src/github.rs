@@ -223,7 +223,7 @@ fn names_field(body: &Value, field: &str) -> bool {
 
 /// A pull request's page: the address GitHub gave when it is one of github.com's, else the one
 /// its number makes.
-fn page(given: &Value, repository: &Repository, number: u64) -> String {
+pub(crate) fn page(given: &Value, repository: &Repository, number: u64) -> String {
     match given.as_str() {
         Some(url) if url.starts_with("https://github.com/") && url.len() <= 500 && !url.chars().any(|c| c.is_control() || c.is_whitespace()) => url.to_owned(),
         _ => format!("https://github.com/{}/pull/{number}", repository.slug()),
