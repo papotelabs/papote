@@ -69,12 +69,13 @@ impl LevelStore for Unreadable {
     }
 }
 
-/// A world on Never ask whose levels are `levels`.
-fn on_never(levels: Arc<dyn LevelStore>) -> World {
+/// A world on Only most important whose levels are `levels`: a level that lets every everyday
+/// act through, and still asks about the security settings.
+fn on_important(levels: Arc<dyn LevelStore>) -> World {
     let mut w = world();
     w.engine = w.restarted().with_levels(levels);
     let patch = ChoicePatch {
-        approval_mode: Some(ApprovalMode::Never),
+        approval_mode: Some(ApprovalMode::ImportantOnly),
         ..Default::default()
     };
     block_on(w.engine.choose(&w.conv, &patch)).unwrap();
@@ -119,7 +120,7 @@ fn confirm(w: &World) -> crate::ids::RunId {
 fn a_table_that_cannot_be_read_stops_the_change_and_keeps_the_persons_rows() {
     let levels = Arc::new(Unreadable::default());
     block_on(levels.inner.save_risk_sizes(Some(&with_git_large()))).unwrap();
-    let w = on_never(levels.clone());
+    let w = on_important(levels.clone());
     ask_bash_small(&w);
 
     // The read fails while the card waits: Papote's rows must not stand in for the person's.
@@ -138,7 +139,7 @@ fn a_table_that_cannot_be_read_stops_the_change_and_keeps_the_persons_rows() {
 #[test]
 fn a_change_saved_while_the_confirmed_call_waits_is_kept_beside_its_own() {
     let levels = Arc::new(MemoryLevels::default());
-    let w = on_never(levels.clone());
+    let w = on_important(levels.clone());
     ask_bash_small(&w);
     let run = confirm(&w);
 
@@ -184,13 +185,17 @@ fn a_table_saved_before_the_settings_tools_still_sizes_them_large() {
     }
     let levels = Arc::new(MemoryLevels::default());
     block_on(levels.save_risk_sizes(Some(&old))).unwrap();
-    let w = on_never(levels.clone());
+    let w = on_important(levels.clone());
     let judged = |act: &str| {
-        let verdict = block_on(w.engine.try_level(&w.scope(), &ApprovalMode::Never, act));
+        let verdict = block_on(
+            w.engine
+                .try_level(&w.scope(), &ApprovalMode::ImportantOnly, act),
+        );
         verdict.unwrap().state
     };
     for tool in setters {
-        // Large, so adding one asks at every level (the locked `tool.add:*` · large).
+        // Large, so adding one asks at every level that asks at all (the locked
+        // `tool.add:*` · large).
         let size = block_on(w.engine.risk_sizes()).size_of(&item(&format!("tool:papote.{tool}")));
         assert_eq!(size, Size::Large, "{tool}");
         assert_eq!(

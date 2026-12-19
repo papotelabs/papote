@@ -84,11 +84,15 @@ mod tests {
     }
 
     #[test]
-    fn every_shipped_level_asks_about_a_host_no_row_names() {
+    fn every_shipped_level_that_asks_asks_about_a_host_no_row_names() {
         for preset in Preset::ALL {
+            let expected = match preset {
+                Preset::NeverAsk => HostVerdict::Allow,
+                _ => HostVerdict::Ask,
+            };
             assert_eq!(
                 judge(preset).verdict("https://crates.io"),
-                HostVerdict::Ask,
+                expected,
                 "{preset:?}"
             );
         }
@@ -96,7 +100,7 @@ mod tests {
 
     #[test]
     fn the_level_answers_each_host() {
-        let mut j = judge(Preset::NeverAsk);
+        let mut j = judge(Preset::OnlyMostImportant);
         // As Always allow writes it: at index 0, above `network:*` → Ask.
         j.level
             .rules
@@ -109,11 +113,11 @@ mod tests {
         assert_eq!(j.verdict("https://evil.example"), HostVerdict::Ask);
         assert_eq!(j.verdict("not a host"), HostVerdict::Deny);
         let mut open = judge(Preset::NeverAsk);
-        open.level.rules.clear();
-        assert!(
-            open.allows("https://evil.example"),
-            "a level without the row"
-        );
+        open.level
+            .rules
+            .push(row("network:https://*.evil.example", State::Deny));
+        assert!(open.allows("https://crates.io"), "a level without the row");
+        assert_eq!(open.verdict("https://a.evil.example"), HostVerdict::Deny);
     }
 
     #[test]

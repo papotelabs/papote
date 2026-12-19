@@ -34,7 +34,7 @@ Sizes come from the Risk sizes table, which Papote ships and the person may edit
 |---|---|
 | Manifest | `permissions` lists items the plugin asks for (`program`, `files.*`, `network`, `embed`, `secret`, `capability`; `page` and `tool` cannot be requested). They are granted when the person adds the plugin ([request.rs](file:crates/papote-core/src/permission_items/request.rs)) |
 | Person | **Always allow** on a `permission-refused` card, or a confirmed request |
-| Approval level | `papote__request_permission` from an agent, or a plugin's `grant.ask` during an agent's tool call: the level decides, with no card or on a card. A large item always needs the person's card, at every level (the locked row `plugin.grant:*` · large → Ask, [level.rs](file:crates/papote-core/src/permission_items/level.rs)) |
+| Approval level | `papote__request_permission` from an agent, or a plugin's `grant.ask` during an agent's tool call: the level decides, with no card or on a card. A large item needs the person's card at every level that asks at all; a level with no Ask row (*Never ask*) never asks, so the large item is added at once unless a Deny or the Blocked list refuses it (the locked row `plugin.grant:*` · large → Ask, [level.rs](file:crates/papote-core/src/permission_items/level.rs)) |
 
 `GrantOrigin` records which of the three added an item (`requested`, `person`, `level`).
 

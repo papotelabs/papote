@@ -3,9 +3,11 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod apply_edits_tests;
 mod bound_tests;
 mod decoration_tests;
 mod edit_tests;
+mod extend_save_tests;
 mod extend_tests;
 mod find_tests;
 mod fix_tests;
@@ -18,6 +20,7 @@ mod rebase_tests;
 mod review_tests;
 mod search_tests;
 mod slot_tests;
+mod symbol_tests;
 mod tab_tests;
 mod trash_tests;
 mod unit_tests;

@@ -109,8 +109,7 @@ impl Engine {
                 turn,
                 agent,
                 provider: self.ports.providers.get(&choice.provider),
-                level: here.level,
-                always_deny: here.always_deny,
+                here: Arc::new(here),
                 sizes,
                 choice,
                 conv,
@@ -118,6 +117,10 @@ impl Engine {
                 signals: signals.clone(),
                 beside: Arc::default(),
             };
+            // What a PAME change made from now on is told it waits against.
+            if !run.turn.is_nested() {
+                signals.choice.set_running(&run.choice);
+            }
             // Before the first turn: the conversation's own working folder, made or found.
             if !self.prepare_working_folder(&mut run, stop).await? {
                 return Ok(());
@@ -165,12 +168,14 @@ impl Engine {
                 }
                 Flow::HandedOff => return Ok(Driven::HandedOff),
             }
-            if let Some(cap) = cap_reached(&run.turn) {
+            if let Some(cap) = self.cap_of(run).await? {
                 self.pause(run, cap).await?;
                 return Ok(Driven::Ended);
             }
             // The person's messages queued meanwhile: read now, after the last tool results.
             self.read_queued(run).await?;
+            // A model or effort the person chose meanwhile: this model call uses it.
+            run.take_switch();
             match self.step(run, stop).await? {
                 StepEnd::ToolCalls => {}
                 // A message queued while the model answered: the turn goes on with it.

@@ -110,19 +110,24 @@ const LARGE_PROGRAMS: [&str; 24] = [
 /// conversations is small, said here so the table shows it: it reads titles, tags and dates,
 /// never a message. Reading other conversations is medium; the tools that change settings,
 /// plugins, links or workspaces, and the one that sends a message into another conversation,
-/// are large, so adding one to a conversation always asks (the locked row `tool.add:*` ·
-/// large). `papote.tag` and `papote.rename` have no row: small, since they change the calling
-/// conversation and the ones it started, and a tag or a title is a label the person sees on the
-/// list and changes again in one click. Changing the title or the tags of any other
-/// conversation is a permission of its own, `papote.edit_conversation`, medium.
+/// are large, so adding one to a conversation asks on every level that asks at all (the locked
+/// row `tool.add:*` · large). `papote.tag` and `papote.rename` have no row: small, since they
+/// change the calling conversation and the ones it started, and a tag or a title is a label the
+/// person sees on the list and changes again in one click. Changing the title or the tags of any
+/// other conversation is a permission of its own, `papote.edit_conversation`, medium.
 ///
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 16] = [
+const CORE_TOOL_SIZES: [(&str, Size); 19] = [
     ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
     ("edit_conversation", Size::Medium),
+    // Control of a conversation the caller started: waiting reads, stopping and closing change
+    // it. Judged by no act of their own; the size is what adding one to a conversation asks at.
+    ("wait_conversation", Size::Small),
+    ("stop_conversation", Size::Medium),
+    ("close_conversation", Size::Medium),
     ("send_message", Size::Large),
     ("set_settings", Size::Large),
     ("set_agent_defaults", Size::Large),

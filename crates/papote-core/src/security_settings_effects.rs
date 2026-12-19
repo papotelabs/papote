@@ -130,6 +130,15 @@ pub fn row_text(item: &Item, condition: SizeCondition) -> String {
     }
 }
 
+/// The line of a level that loses its last Ask row.
+const NEVER_ASKS_NOW: &str = "no row asks any more, so the level never asks: giving a plugin a \
+large permission, adding a large tool, deleting a workspace and the person's own cards go ahead \
+without a card; only a deny refuses";
+
+/// The line of a level that gains an Ask row after none.
+const ASKS_AGAIN: &str = "a row asks again: giving a plugin a large permission, adding a large \
+tool, deleting a workspace and the person's own cards ask again";
+
 /// What differs between what `before` and `after` answer, one line per row whose acts are
 /// answered differently, then the acts two glob rows share, then Everything else. Never
 /// empty: two levels that differ only in rows nothing reaches say so.
@@ -194,6 +203,12 @@ pub fn level_lines(
             (before.everything_else, false),
             (after.everything_else, false),
         ));
+    }
+    // A level with no Ask row never asks: no locked row and no card of the person's applies.
+    match (before.never_asks(), after.never_asks()) {
+        (false, true) => lines.push(Line::new(Effect::Widens, NEVER_ASKS_NOW)),
+        (true, false) => lines.push(Line::new(Effect::Narrows, ASKS_AGAIN)),
+        _ => {}
     }
     if lines.is_empty() {
         lines.push(Line::new(

@@ -1,23 +1,26 @@
-//! `papote.add_plugin_source` and its card: adding always shows the gate's card, "Never ask"
-//! included, read from the disk; a confirmation checks again then saves the source, which
-//! `papote.search_plugins` then finds; a decline saves nothing.
+//! `papote.add_plugin_source` and its card: adding shows the gate's card at every level but
+//! "Never ask", read from the disk; a confirmation checks again then saves the source, which
+//! `papote.search_plugins` then finds; a decline saves nothing. On "Never ask" the source is
+//! added at once, unless the Always deny list refuses the tool.
 
 use super::add_plugin_source_world::*;
 use super::confirm_notify::result_of;
 use crate::add_plugin_source::{POWER_LINE, already_a_source, bad_manifest};
 use crate::choice::ApprovalMode;
 use crate::confirm::{ConfirmChoice, ConfirmSource, ConfirmWhy};
+use crate::engine::unasked::NOT_ASKED;
+use crate::fakes::block_on;
+use crate::permission_items::Item;
 use crate::plugin::folder_sources::FakeFolderSources;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
 #[test]
-fn every_approval_mode_shows_the_card_and_adds_nothing_before_the_answer() {
+fn every_approval_mode_but_never_ask_shows_the_card_and_adds_nothing_before_the_answer() {
     for m in [
         ApprovalMode::AskEvery,
         ApprovalMode::AskLarge,
         ApprovalMode::ImportantOnly,
-        ApprovalMode::Never,
     ] {
         let fake = Arc::new(FakeFolderSources::new());
         let w = site_world(&fake);
@@ -31,6 +34,39 @@ fn every_approval_mode_shows_the_card_and_adds_nothing_before_the_answer() {
         assert!(fake.added().is_empty(), "{m:?}: nothing before the answer");
         assert!(fake.listed().is_empty(), "{m:?}");
     }
+}
+
+#[test]
+fn never_ask_adds_the_source_at_once_and_says_it_was_not_asked() {
+    let fake = Arc::new(FakeFolderSources::new());
+    let w = site_world(&fake);
+    fake.folder(own_plugin(), Some(&valid()));
+    mode(&w, ApprovalMode::Never);
+    call(&w, "toolu_1", ADD, json!({}));
+    assert!(w.cards().is_empty(), "no card on Never ask");
+    assert_eq!(fake.added(), vec![("Site tools".to_owned(), own_plugin())]);
+    let (text, is_error) = result_of(&w, "toolu_1");
+    assert!(!is_error, "{text}");
+    assert!(text.ends_with(NOT_ASKED), "{text}");
+}
+
+#[test]
+fn never_ask_still_refuses_what_the_always_deny_list_holds() {
+    let fake = Arc::new(FakeFolderSources::new());
+    let w = site_world(&fake);
+    fake.folder(own_plugin(), Some(&valid()));
+    mode(&w, ApprovalMode::Never);
+    let denied = vec![Item::parse("tool:papote.add_plugin_source").unwrap()];
+    block_on(w.engine.save_always_deny(&w.scope(), denied)).unwrap();
+    call(&w, "toolu_1", ADD, json!({}));
+    assert!(w.cards().is_empty());
+    assert!(fake.added().is_empty());
+    let (text, is_error) = result_of(&w, "toolu_1");
+    assert!(is_error, "{text}");
+    assert!(
+        text.starts_with("refused by the agent's approval level"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -84,7 +120,7 @@ fn confirmed_the_source_is_saved_and_search_finds_its_plugin() {
     let fake = Arc::new(FakeFolderSources::new());
     let w = site_world(&fake);
     fake.folder(own_plugin(), Some(&valid()));
-    mode(&w, ApprovalMode::Never);
+    mode(&w, ApprovalMode::ImportantOnly);
     call(&w, "toolu_1", ADD, json!({}));
     answer(&w, ConfirmChoice::Confirm, None);
 

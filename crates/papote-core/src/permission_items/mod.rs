@@ -13,6 +13,7 @@
 
 pub mod account;
 mod cover;
+pub mod former;
 mod item;
 pub mod legacy;
 mod level;
@@ -26,6 +27,12 @@ mod words;
 mod deny_tests;
 #[cfg(test)]
 mod level_tests;
+#[cfg(test)]
+mod never_ask_tests;
+#[cfg(test)]
+mod permissions_tests;
+#[cfg(test)]
+mod preset_tests;
 #[cfg(test)]
 mod size_tests;
 #[cfg(test)]

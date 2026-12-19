@@ -4,7 +4,7 @@
 //! **Decline** refusing; an account of a provider the manifest does not request is refused with
 //! no card.
 
-use super::{World, world};
+use super::{World, shipped, world};
 use crate::card::{Card, CardAnswer, CardBody, CardStatus};
 use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::confirm::{ConfirmChoice, ConfirmSource};
@@ -37,7 +37,11 @@ fn asking_world(act: &str, mode: ApprovalMode) -> (World, Answers) {
 
 /// As [`asking_world`], the manifest declaring `scope`.
 fn asking_with(act: &str, mode: ApprovalMode, scope: &str) -> (World, Answers) {
-    let w = world();
+    asking_on(world(), act, mode, scope)
+}
+
+/// As [`asking_with`], over `w`.
+fn asking_on(w: World, act: &str, mode: ApprovalMode, scope: &str) -> (World, Answers) {
     block_on(w.engine.choose(
         &w.conv,
         &ChoicePatch {
@@ -126,10 +130,10 @@ fn stored(w: &World) -> PluginGrant {
     block_on(w.store.added_plugins(&w.slug)).unwrap().remove(0)
 }
 
-/// Reading mail is large: even a level that never asks shows the card.
+/// Reading mail is large: Only most important, which asks before no small one, shows the card.
 #[test]
 fn the_account_card_grants_the_account_with_the_declared_scopes() {
-    let (w, answers) = asking_world(ME, ApprovalMode::Never);
+    let (w, answers) = asking_on(shipped(), ME, ApprovalMode::ImportantOnly, "gmail.readonly");
     let run = send_answering(&w, Some(ConfirmChoice::Confirm));
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     assert_eq!(*answers.lock().unwrap(), [GrantAnswer::Granted]);
@@ -161,13 +165,25 @@ fn the_account_card_grants_the_account_with_the_declared_scopes() {
 
 #[test]
 fn declining_the_card_refuses_and_grants_nothing() {
-    let (w, answers) = asking_world(ME, ApprovalMode::Never);
+    let (w, answers) = asking_on(shipped(), ME, ApprovalMode::ImportantOnly, "gmail.readonly");
     send_answering(&w, Some(ConfirmChoice::Decline));
     assert!(
         matches!(&answers.lock().unwrap()[..], [GrantAnswer::Refused(m)] if m.contains("declined"))
     );
     assert!(stored(&w).account_grants().is_empty());
     assert_eq!(account_cards(&w)[0].status, Some(CardStatus::Declined));
+}
+
+/// Never ask never asks: reading mail, large, is granted at once with no card.
+#[test]
+fn never_ask_grants_a_large_account_at_once() {
+    let (w, answers) = asking_world(ME, ApprovalMode::Never);
+    let run = send_answering(&w, None);
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    assert!(account_cards(&w).is_empty());
+    assert_eq!(*answers.lock().unwrap(), [GrantAnswer::Granted]);
+    let me = Item::parse(ME).unwrap();
+    assert_eq!(stored(&w).account_scopes(&me), ["gmail.readonly"]);
 }
 
 #[test]

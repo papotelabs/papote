@@ -68,7 +68,7 @@ pub(crate) fn plural(n: usize, one: &str) -> String {
 }
 
 /// The uncommitted files, at most [`FILES_SHOWN`], after `heading`.
-fn uncommitted(out: &mut String, facts: &Facts, heading: &str) {
+pub(crate) fn uncommitted(out: &mut String, facts: &Facts, heading: &str) {
     let dirty = facts.dirty();
     if dirty.is_empty() {
         return;
@@ -78,7 +78,7 @@ fn uncommitted(out: &mut String, facts: &Facts, heading: &str) {
     bullets(out, &shown, dirty.len(), true);
 }
 
-fn text_field(id: &str, title: &str, kind: &str, value: &str) -> Value {
+pub(crate) fn text_field(id: &str, title: &str, kind: &str, value: &str) -> Value {
     json!({ "id": id, "title": title, "kind": kind, "value": value, "required": true })
 }
 
@@ -90,6 +90,7 @@ pub fn plan(git: &mut Git, facts: &Facts, call: &Call, inputs: &Inputs, blockers
         Action::Discard => discard(git, facts, inputs)?,
         Action::Merge => without_loses(merge(git, facts, inputs)?),
         Action::Push => without_loses(push(git, facts, inputs)?),
+        Action::PullRequest => without_loses(crate::finish_pr_plan::plan(git, facts, inputs, &mut warnings)?),
     };
     if facts.stray && facts.folder.is_none() {
         warnings.push(format!("{} is there but is no worktree git lists any more: ending deletes it", worktree::folder(&facts.slug)));
@@ -154,7 +155,7 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
 
 /// Says which ignored files and folders of the worktree (build output, dependencies, local
 /// settings) go with its folder, which every action removes: their count.
-fn deleted_ignored(git: &mut Git, facts: &Facts, out: &mut String) -> Result<usize, Value> {
+pub(crate) fn deleted_ignored(git: &mut Git, facts: &Facts, out: &mut String) -> Result<usize, Value> {
     let (shown, total) = ignored(git, facts)?;
     if total > 0 {
         out.push_str(&format!(

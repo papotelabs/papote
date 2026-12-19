@@ -430,13 +430,20 @@ pub(crate) const MIGRATIONS: &[&str] = &[
      ALTER TABLE attachments ADD COLUMN name TEXT;",
     // 33: connected accounts (design: Connected accounts › 6), app-wide like the MCP links.
     crate::accounts::MIGRATION,
+    // 34: *Never ask* never asks and *Only most important* is what *Never ask* was: a built-in
+    // level stored as a former preset, never edited, becomes today's
+    // ([`crate::presets_migration::current_presets`], run after this empty script).
+    "-- 34: code only",
 ];
 
 /// What a step does that its script cannot: run right after it, in its transaction.
 type CodeStep = fn(&Connection) -> rusqlite::Result<()>;
 
 /// The steps that run code after their script, by the version they bring the database to.
-const CODE_STEPS: &[(usize, CodeStep)] = &[(30, crate::levels_migration::per_workspace)];
+const CODE_STEPS: &[(usize, CodeStep)] = &[
+    (30, crate::levels_migration::per_workspace),
+    (34, crate::presets_migration::current_presets),
+];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].
 pub(crate) const LATEST: usize = MIGRATIONS.len();

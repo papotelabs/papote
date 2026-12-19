@@ -10,8 +10,8 @@
 //                                                             push to the Pages repository, then read it back (pages.mjs)
 //   node tools/release/release.mjs refresh [--only snapshot|timestamp] [--no-push] [--offline]
 //   node tools/release/release.mjs status [--remote]          versions and expiry of the metadata
-//   node tools/release/release.mjs verify [--version V] [--repo owner/name]
-//                                                             the Pages feed and GitHub's latest release, read back (verify.mjs)
+//   node tools/release/release.mjs verify [--version V] [--channel stable|beta] [--repo owner/name]
+//                                                             the Pages feed and GitHub's release, read back (verify.mjs)
 //   node tools/release/release.mjs timestamp-key              checks the key file is the timestamp key, for the workflow's secret
 //
 // Every command takes `--keys <dir>`. Keys are paths (paths.mjs): never opened, printed or
@@ -34,7 +34,7 @@ import { INSTALLER_BASE, PAGES_URL, hasRepository, releaseRepositories, requireR
 import { printStatus } from "./status.mjs";
 import { verify } from "./verify.mjs";
 
-const USAGE = "give a command: init, build, publish [--notes-file F], github [--version V] [--draft], pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V], timestamp-key";
+const USAGE = "give a command: init, build, publish [--notes-file F] [--channel stable|beta], github [--version V] [--channel stable|beta] [--draft], pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V] [--channel stable|beta], timestamp-key";
 
 /** papote-publish on the release repository, built for release. @param {import("./paths.mjs").Settings} s @param {string[]} args */
 const run = (s, args) => papotePublish(s.repoDir, args, { profile: "release" });
@@ -141,7 +141,7 @@ async function main() {
     pages: { options: ["keys", "version", "message"], flags: ["no-wait"] },
     refresh: { options: ["keys", "only"], flags: ["no-push", "offline"] },
     status: { options: ["keys"], flags: ["remote"] },
-    verify: { options: ["keys", "version", "repo"] },
+    verify: { options: ["keys", "version", "repo", "channel"] },
     "timestamp-key": { options: ["keys"] },
   };
   if (!command || !(command in known)) fail(USAGE);

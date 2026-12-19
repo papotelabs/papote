@@ -1,5 +1,6 @@
 //! A conversation's agent, provider, model and effort: chosen at creation, changed at any
-//! time, applied from the next turn, and never written back by a turn still running.
+//! time, and never written back by a turn still running. What a running turn takes of a change
+//! at once is [`super::hot_switch`]'s.
 
 use super::{World, both, config, world};
 use crate::choice::{ChoicePatch, Effort};
@@ -138,7 +139,7 @@ fn another_provider_runs_the_next_turn() {
 }
 
 #[test]
-fn a_change_during_a_turn_applies_from_the_next_and_is_not_overwritten() {
+fn a_change_during_a_model_call_leaves_that_call_and_is_not_overwritten() {
     let w = world();
     w.provider
         .push(Script::Hang(vec![Ok(ProviderEvent::TextDelta(
@@ -170,7 +171,7 @@ fn a_change_during_a_turn_applies_from_the_next_and_is_not_overwritten() {
     assert_eq!(
         w.provider.requests()[0].model,
         "fake-model",
-        "the running turn kept its own"
+        "the call already sent kept its own"
     );
     let saved = w.conversation();
     assert_eq!(

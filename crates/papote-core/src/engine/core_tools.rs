@@ -44,6 +44,7 @@ use crate::settings_tool::{self, GET_SETTINGS, SET_SETTINGS};
 use crate::show_secret::{
     self, LOCKED, NOT_SET, SHOW_SECRET, SecretRef, UNKNOWN_REFERENCE, parse_show_secret,
 };
+use crate::start_tools::{CLOSE_CONVERSATION, STOP_CONVERSATION, WAIT_CONVERSATION};
 use crate::window_console::WindowConsole;
 use crate::window_console_tool::{WINDOW_CONSOLE, parse_window_console, render};
 use serde_json::Value;
@@ -58,9 +59,10 @@ pub(super) const NEEDS_ADDED: &[&str] = &[
     notify::NOTIFY,
 ];
 
-/// `papote.confirm`'s result in a conversation set to never ask.
+/// `papote.confirm`'s result in a conversation whose level asks nothing of everyday acts
+/// (*Only most important*, *Never ask*).
 pub(super) const NEVER_ASKS_CONFIRMED: &str =
-    "Confirmed. (Not asked: this conversation is set to never ask.)";
+    "Confirmed. (Not asked: this conversation's approval level does not ask for this.)";
 
 pub(super) fn failed(content: impl Into<String>) -> ToolStep {
     ToolStep::Done {
@@ -139,6 +141,9 @@ impl Engine {
             | RESTART_PLUGIN
             | LIST_CONVERSATIONS
             | EDIT_CONVERSATION
+            | WAIT_CONVERSATION
+            | STOP_CONVERSATION
+            | CLOSE_CONVERSATION
             | SEND_MESSAGE => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
                 Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
@@ -183,7 +188,7 @@ impl Engine {
             // Held on the gate's card when the turn's level asks; else applied at once.
             SET_AGENT_DEFAULTS => self.set_agent_defaults_tool(run, ws, id, input).await,
             GET_SECURITY_SETTINGS => self.get_security_settings_tool(run, ws, input).await,
-            // Always held on the gate's card, unless the turn's level denies it.
+            // Held on the gate's card, unless the turn's level denies it or never asks.
             SET_SECURITY_SETTINGS => self.set_security_settings_tool(run, ws, id, input).await,
             LIST_PERMISSIONS => self.list_permissions_tool(run, ws, input).await,
             REQUEST_PERMISSION => self.request_permission_tool(run, ws, id, input).await,
@@ -193,26 +198,31 @@ impl Engine {
             SHOW_SECRET => self.show_secret(run, ws, id, input, added).await,
             GUIDE => self.guide(ws, input).await,
             SEARCH_PLUGINS => self.search_plugins_tool(input, added).await,
-            // Always the gate's card, whatever the approval mode.
+            // The gate's card, at every approval level but one that never asks.
             ADD_PLUGIN_SOURCE => self.add_plugin_source_tool(run, ws, id, input).await,
             RELOAD_PLUGIN_SOURCE => self.reload_plugin_source_tool(run, ws, input).await,
             // Held on the gate's card when the turn's level asks; else restarted at once.
             RESTART_PLUGIN => self.restart_plugin_tool(run, ws, id, input).await,
-            // Always the gate's card, whatever the approval level.
+            // The gate's card, at every approval level but one that never asks.
             SEND_MESSAGE => self.send_message_tool(run, ws, id, input).await,
             // Read-only: titles, tags and dates of this workspace's conversations.
             LIST_CONVERSATIONS => self.list_conversations_tool(run, ws, input).await,
             // Offered by name only: the permission to change conversations the caller did not
             // start.
             EDIT_CONVERSATION => self.edit_conversation_tool(run, ws, input).await,
+            // Only the conversations this one started; no card.
+            WAIT_CONVERSATION => self.wait_conversation_tool(run, input).await,
+            STOP_CONVERSATION => self.stop_conversation_tool(run, input).await,
+            CLOSE_CONVERSATION => self.close_conversation_tool(run, input).await,
             _ => failed(format!("unknown tool: {name}")),
         }
     }
 
-    /// `papote.confirm`: its card, or the go-ahead at once in a conversation set to never ask.
+    /// `papote.confirm`: its card, or the go-ahead at once in a conversation whose level asks
+    /// nothing of everyday acts ([`Engine::asks_nothing`]).
     fn confirm_tool(&self, run: &Run, id: &ToolCallId, input: &Value) -> ToolStep {
         match parse_confirm(input) {
-            Ok(_) if self.never_asks(run) => done(NEVER_ASKS_CONFIRMED),
+            Ok(_) if self.asks_nothing(run) => done(NEVER_ASKS_CONFIRMED),
             Ok(data) => {
                 let text = confirm::fallback(&data);
                 let body = CardBody::Confirmation(data);
@@ -248,8 +258,9 @@ impl Engine {
         }
     }
 
-    /// `papote.set_settings`: held on the gate's card, or applied at once in a conversation
-    /// set to never ask. A confirmed card runs [`Engine::apply_settings_call`].
+    /// `papote.set_settings`: held on the gate's card where the level asks about a setting it
+    /// changes, or applied at once where it allows them all (Only most important, Never ask).
+    /// A confirmed card runs [`Engine::apply_settings_call`].
     async fn set_settings_tool(
         &self,
         run: &Run,

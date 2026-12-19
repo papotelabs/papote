@@ -97,6 +97,7 @@ fn allow_once_reaches_only_the_calls_of_the_cards_turn() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     let resumed = block_on(w.engine.answer_card(&question.id, &reply))

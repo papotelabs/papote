@@ -245,6 +245,10 @@ fn the_proposable_plugins_follow_the_workspace_under_the_plugins_first_rule() {
     assert!(PLUGINS_FIRST_RULE.contains("declined"));
     assert!(PLUGINS_FIRST_RULE.contains("papote__search_plugins"));
     assert!(PLUGINS_FIRST_RULE.contains("Never guess"));
+    assert!(
+        PLUGINS_FIRST_RULE
+            .contains("on Only most important and Never ask, a command or a tool at hand")
+    );
 }
 
 #[test]

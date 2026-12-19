@@ -43,7 +43,9 @@ tags: Array<string>,
 state: ConversationState, 
 /**
  * The agent that runs it (`assistant`). Changed with `conversation.choose`, like the
- * three below; a change applies from the next turn.
+ * three below. A turn running then takes a new model or effort of the same agent and
+ * provider at its next model call, on Papote's own loop; anything else from the next turn
+ * (`conversation.choose` answers which).
  */
 agent: string, 
 /**
@@ -62,7 +64,8 @@ effort: Effort | null,
 /**
  * The id of its approval level (the PAME panel's Approval entry), which judges its tool
  * calls and commands; an id no level has any more reads as `important-only`.
- * Changed with `conversation.choose` like the four above, from the next turn. Rows
+ * Changed with `conversation.choose` like the four above; a turn running then judges its
+ * next tool call, program, host or grant by the new level. Rows
  * written before it existed load the default, `important-only`.
  */
 approvalMode: ApprovalMode, 
