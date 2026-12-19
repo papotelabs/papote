@@ -8,6 +8,7 @@
 
 import type { LinkFailure } from "@bindings/LinkFailure";
 import type { ResolvedLink } from "@bindings/ResolvedLink";
+import type { Emphasis } from "@papote/plugin";
 import { Match, Show, Switch, type JSX } from "solid-js";
 import { followConversation } from "../../state/conversationFollow";
 import { conversationAddress, parseConversationLink, type ConversationLink } from "../../state/conversationLink";
@@ -40,7 +41,17 @@ const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey
 /** What the person reads while resolving, and for a link that did not: its own label, else the link. */
 const shown = (link: string, label: string | null) => label ?? link;
 
-type ChipProps = { link: string; label: string | null; children?: JSX.Element; onFollow?: () => void };
+/** A quiet resolved chip (a `ui-link`'s `emphasis: "low"`): muted, no fill or border until hovered. */
+const QUIET_LIVE = "cursor-pointer border-transparent bg-transparent text-muted hover:text-text hover:border-accent-line focus-visible:text-text";
+
+/**
+ * What a view's `ui-link` asks of its chip, all opt-in: `low` emphasis, a chip that may shrink to
+ * its box (`truncate`), and the whole text (`title`) put before the link in the resolved tooltip.
+ * Without them a chip looks as it always did.
+ */
+export interface ChipLook { emphasis?: Emphasis | undefined; truncate?: boolean | undefined; title?: string | undefined }
+
+type ChipProps = { link: string; label: string | null; children?: JSX.Element; onFollow?: () => void; look?: ChipLook };
 
 /**
  * `children`, when given (a view's `ui-link`), are drawn instead of the label or the owner's title.
@@ -49,7 +60,7 @@ type ChipProps = { link: string; label: string | null; children?: JSX.Element; o
  */
 export function LinkChip(props: ChipProps) {
   return (
-    <Switch fallback={<OwnedChip link={props.link} label={props.label} onFollow={props.onFollow}>{props.children}</OwnedChip>}>
+    <Switch fallback={<OwnedChip link={props.link} label={props.label} onFollow={props.onFollow} look={props.look}>{props.children}</OwnedChip>}>
       <Match when={parseShow(props.link)}>
         {(show) => <ShowChip link={props.link} show={show()} label={props.label} onFollow={props.onFollow}>{props.children}</ShowChip>}
       </Match>
@@ -147,7 +158,7 @@ function OwnedChip(props: ChipProps) {
       }
     >
       <Match when={resolved()}>
-        {(r) => <Resolved link={props.link} label={props.label} resolved={r()} onFollow={props.onFollow}>{props.children}</Resolved>}
+        {(r) => <Resolved link={props.link} label={props.label} resolved={r()} onFollow={props.onFollow} look={props.look}>{props.children}</Resolved>}
       </Match>
       <Match when={failed()}>
         {(f) => (
@@ -171,14 +182,19 @@ function OwnedChip(props: ChipProps) {
 }
 
 /** A resolved chip: an in-app link to the owner's route; the label the writer gave wins over the owner's title. */
-function Resolved(props: { link: string; label: string | null; resolved: ResolvedLink; children?: JSX.Element; onFollow?: (() => void) }) {
+function Resolved(props: { link: string; label: string | null; resolved: ResolvedLink; children?: JSX.Element; onFollow?: (() => void); look?: ChipLook }) {
+  const title = () => {
+    const whole = props.look?.title;
+    if (whole !== undefined) return `${whole} · ${props.link}`;
+    return props.label === null ? props.link : `${props.resolved.title} · ${props.link}`;
+  };
   return (
     <a
-      class={cx(CHIP, LIVE)}
+      class={cx(CHIP, props.look?.emphasis === "low" ? QUIET_LIVE : LIVE, props.look?.truncate === true && "min-inline-0")}
       href={statusLinkRoute(props.resolved.route) ?? undefined}
       data-link={props.link}
       data-link-state="resolved"
-      title={props.label === null ? props.link : `${props.resolved.title} · ${props.link}`}
+      title={title()}
       onClick={(e) => {
         if (!plainClick(e)) return;
         e.preventDefault();

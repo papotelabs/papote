@@ -49,7 +49,7 @@ export const COMPONENTS = {
   "ui-chip": { props: ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "maxWidth"], events: ["press"], children: true },
   "ui-button": { props: ["tone", "size", "emphasis", "icon", "disabled", "label", "keys"], events: ["press", ...KEY_EVENTS], children: true },
   "ui-icon-button": { props: ["icon", "label", "tone", "size", "disabled", "keys"], events: ["press", ...KEY_EVENTS], children: false },
-  "ui-link": { props: ["href", "tone"], events: [], children: true },
+  "ui-link": { props: ["href", "tone", "emphasis", "truncate"], events: [], children: true },
   "ui-text-field": { props: ["label", "labelHidden", "placeholder", "value", "disabled", "search", "keyHint", "autoFocus", "maxLength", "keys", "hint", "error"], events: ["input", "submit", "pick", ...KEY_EVENTS], children: false },
   "ui-spinner": { props: ["label"], events: [], children: false },
   "ui-text-area": { props: ["label", "placeholder", "value", "disabled", "rows", "keys", "hint", "error"], events: ["input", "submit", ...KEY_EVENTS], children: false },

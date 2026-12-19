@@ -90,9 +90,12 @@ export interface ComponentProps {
    * an `https://` address, or a link of a plugin's scheme (`file:src/main.rs`), resolved by its
    * owner in the view's workspace. Anything else is drawn as text. Children are the text. Inside
    * a `ui-text` or `ui-heading` it takes that text's size (a `size: "small"` line); standing
-   * alone in a row or a stack, the body text's, as a `ui-text`.
+   * alone in a row or a stack, the body text's, as a `ui-text`. `emphasis` `low`: a quiet link
+   * (a compact panel's footer, a list of titles), in the muted text colour with no underline
+   * until hovered or focused; absent, it is underlined in the accent colour. `truncate`: one line,
+   * cut with an ellipsis where its box ends, the whole text as its tooltip and its accessible name.
    */
-  "ui-link": { href: string; tone?: Tone };
+  "ui-link": { href: string; tone?: Tone; emphasis?: "low"; truncate?: boolean };
   /**
    * The shell owns the value: see `seq` on `input` events. `label` is drawn above the field;
    * with `labelHidden` it is its accessible name only, and the `placeholder` stands in the field
