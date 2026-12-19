@@ -99,10 +99,11 @@ wasmtime-wasi = { version = "=36.0.24", default-features = false }
 hyper = { version = "1.8", default-features = false }
 wasmtime-wasi-http = { version = "=36.0.24", default-features = false }
 # TLS of the runner's own wasi:http client (papote-plugin-runner only), which connects to the
-# address it checked; already in the lock through reqwest. `ring` as the provider, explicitly:
-# the lock enables two, and rustls then picks none by default.
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+# address it checked; already in the lock through reqwest. `aws_lc_rs` as the provider, the
+# one reqwest and papote-artifacts already build (rustls 0.23.48 deprecated `ring`'s: no
+# post-quantum key exchange); the runner names it explicitly, as the lock enables two.
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
 webpki-roots = "1.0.12"
 http-body-util = "0.1.5"
 # The Claude Code provider's loopback MCP endpoint serves HTTP/1.1 with hyper over tokio
