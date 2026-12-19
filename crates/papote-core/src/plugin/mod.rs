@@ -9,6 +9,7 @@
 pub mod accounts;
 pub mod activity;
 pub mod activity_log;
+pub mod activity_model;
 pub mod activity_store;
 pub mod added;
 pub mod anthropic_status;

@@ -3,6 +3,7 @@ import type { ActivityInterface } from "./ActivityInterface";
 import type { ActivityOutcome } from "./ActivityOutcome";
 import type { FileAccess } from "./FileAccess";
 import type { GrantOwner } from "./GrantOwner";
+import type { ModelPurpose } from "./ModelPurpose";
 import type { WorkspaceSlug } from "./WorkspaceSlug";
 
 /**
@@ -63,4 +64,41 @@ notGranted?: boolean,
  * made the call; `false` for a handler, a status item or a view's call (outside any turn),
  * and for folded file uses. Set by the runner; `false` when absent.
  */
-inToolCall?: boolean, };
+inToolCall?: boolean, 
+/**
+ * For a model request only ([`ActivityInterface::Model`], [`super::activity_model`]): the
+ * provider's id (`anthropic`).
+ */
+provider?: string, 
+/**
+ * For a model request: the model id at that provider (also the `target`).
+ */
+model?: string, 
+/**
+ * For a model request: input tokens billed at the base rate.
+ */
+inputTokens?: number, 
+/**
+ * For a model request: output tokens.
+ */
+outputTokens?: number, 
+/**
+ * For a model request: input tokens read from the prompt cache.
+ */
+cacheReadTokens?: number, 
+/**
+ * For a model request: input tokens written to the prompt cache.
+ */
+cacheWriteTokens?: number, 
+/**
+ * For a model request: its cost in millionths of a US dollar, at the provider's prices.
+ */
+costMicros?: number, 
+/**
+ * For a model request: the conversation it was made for.
+ */
+conversation?: string, 
+/**
+ * For a model request: what it was for.
+ */
+purpose?: ModelPurpose, };
