@@ -154,22 +154,26 @@ fn a_decline_adds_nothing() {
     );
 }
 
-/// A world on a level of the person's own, `custom`, that is Papote's *Never ask* with its
-/// `plugin.grant:*` row set to `state`, so it can ask, add or refuse a small or medium
-/// permission whatever the shipped *Never ask* does.
+/// A world on a level of the person's own, `custom`, that is Papote's *Only most important*
+/// with a `plugin.grant:*` row set to `state` first, so it can ask, add or refuse a small or
+/// medium permission whatever the shipped levels do; it still asks before a host, so the locked
+/// rows answer a large one.
 fn world_on_custom(state: State) -> World {
     let mut w = world_with(ApprovalMode::Never, |_| {});
     let store = Arc::new(MemoryLevels::default());
     w.engine = w.restarted().with_levels(store.clone());
-    let mut level = ApprovalLevel::preset(Preset::NeverAsk);
+    let mut level = ApprovalLevel::preset(Preset::OnlyMostImportant);
     level.id = "custom".into();
     level.name = "Custom".into();
-    level.rules = vec![Rule {
-        item: item("plugin.grant:*"),
-        size: SizeCondition::Any,
-        state,
-        once_a_turn: false,
-    }];
+    level.rules.insert(
+        0,
+        Rule {
+            item: item("plugin.grant:*"),
+            size: SizeCondition::Any,
+            state,
+            once_a_turn: false,
+        },
+    );
     block_on(store.save_level(&super::dev_scope(), &level)).unwrap();
     block_on(w.engine.choose(
         &w.conv,

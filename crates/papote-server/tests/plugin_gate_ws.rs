@@ -49,6 +49,9 @@ async fn a_marked_plugin_tool_waits_on_the_gate_and_a_decline_never_calls_it() {
     let mut c = Client::connect(port).await;
     c.hello().await;
     let conv = c.create().await;
+    // Only most important, the default, lets a marked tool through: a level that asks before it.
+    let choice = json!({ "conversation": conv, "choice": { "approvalMode": "ask-large" } });
+    c.call("conversation.choose", choice).await;
     let topic = format!("conversation/{conv}");
     c.call("sub", json!({ "topic": topic })).await;
     provider.push_tool_call("toolu_w", "teller__wait", json!({ "for": "ever" }));

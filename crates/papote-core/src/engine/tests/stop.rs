@@ -118,6 +118,7 @@ fn stop_while_a_question_is_pending_expires_the_card_and_answers_the_call() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     assert!(matches!(

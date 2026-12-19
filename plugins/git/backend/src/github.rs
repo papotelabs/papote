@@ -117,7 +117,7 @@ pub fn is_branch(name: &str) -> bool {
     !name.is_empty() && name.len() <= 250 && !name.starts_with('-') && !name.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
-fn request(url: String, json: Option<Value>, timeout_ms: u32) -> HttpRequest {
+pub(crate) fn request(url: String, json: Option<Value>, timeout_ms: u32) -> HttpRequest {
     let header = |name: &str, value: &str| (name.to_owned(), value.to_owned());
     HttpRequest {
         url,
@@ -194,7 +194,7 @@ pub fn create_request(repository: &Repository, pull: &Pull) -> HttpRequest {
 }
 
 /// Text from GitHub as an answer repeats it: one line, cut.
-fn said(text: &str) -> String {
+pub(crate) fn said(text: &str) -> String {
     let line: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
     match line.char_indices().nth(MAX_SAID) {

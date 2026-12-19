@@ -1,5 +1,6 @@
 //! `papote.get_security_settings` and `papote.set_security_settings`: a change waits on the
-//! gate's card at every level, Never ask included, and is applied once confirmed, over what
+//! gate's card at every level but Never ask (`never_ask.rs`), Only most important
+//! included, and is applied once confirmed, over what
 //! Settings saves; a decline changes nothing; a level that denies an area refuses it at once;
 //! an unknown name is refused with the valid ones and shows no card; the read lists names and
 //! never a value; an engine without a store says what is not available.
@@ -28,14 +29,14 @@ const GET: &str = "papote__get_security_settings";
 
 /// A world whose engine keeps levels and reaches a secret store in which GitHub's `token` is
 /// set.
-struct Sec {
-    w: World,
-    levels: Arc<MemoryLevels>,
+pub(super) struct Sec {
+    pub w: World,
+    pub levels: Arc<MemoryLevels>,
     secrets: Arc<SecretService>,
 }
 
 /// On the level `mode`, with `own` as the person's own levels.
-fn sec_world(mode: &str, own: &[ApprovalLevel]) -> Sec {
+pub(super) fn sec_world(mode: &str, own: &[ApprovalLevel]) -> Sec {
     let mut w = world();
     let manifest = json!({ "id": "github", "name": "GitHub", "version": "1.0.0", "api": 1,
         "permissions": { "secrets": [
@@ -69,7 +70,7 @@ fn sec_world(mode: &str, own: &[ApprovalLevel]) -> Sec {
 }
 
 impl Sec {
-    fn token_set(&self) -> Option<bool> {
+    pub fn token_set(&self) -> Option<bool> {
         let listed = block_on(self.secrets.plugin_secrets("github")).unwrap();
         listed.secrets[0].set
     }
@@ -91,7 +92,7 @@ fn answer(w: &World, choice: ConfirmChoice, reason: Option<&str>) {
 }
 
 /// A change of each of the three areas.
-fn every_area() -> Value {
+pub(super) fn every_area() -> Value {
     json!({
         "approvalLevels": {
             "levels": [ { "id": "ask-every", "everythingElse": "allow" } ],
@@ -102,14 +103,14 @@ fn every_area() -> Value {
 }
 
 #[test]
-fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed() {
-    let s = sec_world("never", &[]);
+fn a_change_waits_for_the_card_even_on_only_most_important_and_is_applied_once_confirmed() {
+    let s = sec_world("important-only", &[]);
     let w = &s.w;
     w.provider.push_tool_call("toolu_1", SET, every_area());
     w.provider.push_text("Set.");
     let run = w.send("Loosen Ask every, shrink bash and drop my GitHub token.");
 
-    // Never ask lets every other act through; this one waits for the person.
+    // Only most important lets every everyday act through; this one waits for the person.
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     assert!(block_on(s.levels.levels(&w.scope())).unwrap().is_empty());
     assert_eq!(block_on(s.levels.risk_sizes()).unwrap(), None);
@@ -162,10 +163,12 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
     assert!(told.iter().any(|(topic, _)| *topic == Topic::Secrets));
     let (text, is_error) = result_of(w, "toolu_1");
     assert!(!is_error, "{text}");
+    // Ask every allowing everything has no Ask row left: it never asks now, and says so.
     assert!(
         text.starts_with(
             "Security settings changed, confirmed by the person. Approval level Ask every \
-             (`ask-every`), in this workspace only: Everything else: ask → allow (widens). "
+             (`ask-every`), in this workspace only: Everything else: ask → allow (widens); no \
+             row asks any more, so the level never asks"
         ),
         "{text}"
     );
@@ -182,7 +185,7 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
 
 #[test]
 fn the_template_is_changed_only_when_named_and_no_workspace_follows() {
-    let s = sec_world("never", &[]);
+    let s = sec_world("important-only", &[]);
     let w = &s.w;
     let input = json!({ "approvalLevels": { "target": "template",
         "levels": [ { "id": "never", "everythingElse": "ask" } ], "alwaysDeny": ["program:git"] } });
@@ -279,7 +282,7 @@ fn a_level_that_denies_an_area_refuses_it_at_once() {
         is_error && text.contains("may not change the secrets security settings"),
         "{text}"
     );
-    // The Tools list says so: denied here, a card on Never ask.
+    // The Tools list says so: denied here, a card on Only most important, none on Never ask.
     let call = |s: &Sec| {
         let tools = block_on(s.w.engine.conversation_tools(&s.w.conv)).unwrap();
         let set = tools
@@ -290,14 +293,18 @@ fn a_level_that_denies_an_area_refuses_it_at_once() {
     };
     assert_eq!(call(&s), Some((Size::Large, State::Deny)));
     assert_eq!(
-        call(&sec_world("never", &[])),
+        call(&sec_world("important-only", &[])),
         Some((Size::Large, State::Ask))
+    );
+    assert_eq!(
+        call(&sec_world("never", &[])),
+        Some((Size::Large, State::Allow))
     );
 }
 
 #[test]
 fn an_unknown_name_is_refused_with_the_valid_ones_and_shows_no_card() {
-    let s = sec_world("never", &[]);
+    let s = sec_world("important-only", &[]);
     let w = &s.w;
     let level =
         |id: &str| json!({ "approvalLevels": { "levels": [ { "id": id, "reset": true } ] } });
@@ -452,7 +459,7 @@ fn an_engine_without_the_stores_says_what_is_not_available() {
 
 #[test]
 fn outside_any_workspace_the_tools_are_not_served() {
-    let mut s = sec_world("never", &[]);
+    let mut s = sec_world("important-only", &[]);
     s.w.conv = block_on(
         s.w.engine
             .create_conversation(None, &ChoicePatch::default()),

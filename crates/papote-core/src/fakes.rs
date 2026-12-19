@@ -27,7 +27,7 @@ mod sink;
 #[path = "fakes_workspaces.rs"]
 mod workspaces;
 
-pub use attachments::MemoryFileStaging;
+pub use attachments::{BytesFault, MemoryFileStaging};
 pub use provider::{FAKE_PRICE, Script, ScriptedProvider};
 pub use sink::RecordingSink;
 pub use workspaces::FakeWorkspaceFolders;

@@ -90,7 +90,7 @@ impl Engine {
             )),
             Ok(Outcome::AtOnce) => {
                 let origin = GrantOrigin::Level {
-                    level: run.choice.approval_mode.to_string(),
+                    level: run.approval_mode().to_string(),
                     conversation: Some(run.conv.id.to_string()),
                 };
                 match self

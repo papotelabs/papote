@@ -35,6 +35,8 @@ pub struct Limits {
     pub live_max_kb: u64,
     /// `formatOnSave`: a save runs the save chain (`files.save.transform`).
     pub format_on_save: bool,
+    /// `inlayHints`: the editor draws the inlay hints language plugins give; the view passes it on.
+    pub inlay_hints: bool,
     /// `onDiskChange`: what the editor does when an open file with unsaved edits changes on disk.
     pub on_disk_change: OnDiskChange,
     /// `autoSave`: when the view saves by itself (`off`, `afterDelay`, `onFocusChange`). The view
@@ -78,6 +80,7 @@ impl Default for Limits {
             live_debounce_ms: 300,
             live_max_kb: 1024,
             format_on_save: true,
+            inlay_hints: true,
             on_disk_change: OnDiskChange::Merge,
             auto_save: "off",
             auto_save_delay_ms: 1000,
@@ -145,6 +148,7 @@ impl Limits {
         };
         take_flag("respectGitignore", &mut self.respect_gitignore);
         take_flag("formatOnSave", &mut self.format_on_save);
+        take_flag("inlayHints", &mut self.inlay_hints);
         match s.get("onDiskChange") {
             None | Some(Value::Null) => {}
             v => match v.and_then(Value::as_str).and_then(OnDiskChange::parse) {
@@ -180,6 +184,7 @@ impl Limits {
             ("liveDebounceMs", before.live_debounce_ms != self.live_debounce_ms),
             ("liveMaxKB", before.live_max_kb != self.live_max_kb),
             ("formatOnSave", before.format_on_save != self.format_on_save),
+            ("inlayHints", before.inlay_hints != self.inlay_hints),
             ("onDiskChange", before.on_disk_change != self.on_disk_change),
             ("autoSave", before.auto_save != self.auto_save),
             ("autoSaveDelayMs", before.auto_save_delay_ms != self.auto_save_delay_ms),
@@ -230,6 +235,8 @@ mod tests {
         assert_eq!(s["liveDebounceMs"]["default"], l.live_debounce_ms);
         assert_eq!(s["liveMaxKB"]["default"], l.live_max_kb);
         assert_eq!(s["formatOnSave"]["default"], l.format_on_save);
+        assert_eq!(s["inlayHints"]["default"], l.inlay_hints);
+        assert!(l.inlay_hints);
         assert_eq!(s["onDiskChange"]["default"], "merge");
         assert_eq!(l.on_disk_change, OnDiskChange::Merge);
         assert_eq!(s["autoSave"]["default"], l.auto_save);
@@ -267,7 +274,7 @@ mod tests {
             "maxReadKB": 4, "maxOpenMB": 2, "searchMaxMatches": 3, "searchContext": 1,
             "exclude": ["*.tmp"], "respectGitignore": false, "slot.files.editor.formatter": "x",
             "liveDebounceMs": 0, "liveMaxKB": 64, "formatOnSave": false,
-            "onDiskChange": "ask", "autoSave": "afterDelay", "autoSaveDelayMs": 2500,
+            "inlayHints": false, "onDiskChange": "ask", "autoSave": "afterDelay", "autoSaveDelayMs": 2500,
         }));
         assert_eq!(
             changed,
@@ -281,6 +288,7 @@ mod tests {
                 "liveDebounceMs",
                 "liveMaxKB",
                 "formatOnSave",
+                "inlayHints",
                 "onDiskChange",
                 "autoSave",
                 "autoSaveDelayMs",
@@ -288,6 +296,7 @@ mod tests {
         );
         assert_eq!((l.on_disk_change, l.auto_save, l.auto_save_delay_ms), (OnDiskChange::Ask, "afterDelay", 2500));
         assert_eq!((l.live_debounce_ms, l.live_max_kb, l.format_on_save), (0, 64, false));
+        assert!(!l.inlay_hints);
         assert_eq!(l.max_read_bytes(), 4096);
         assert_eq!(l.max_open_bytes(), 2 * 1024 * 1024);
         assert_eq!((l.search_max_matches, l.search_context), (3, 1));

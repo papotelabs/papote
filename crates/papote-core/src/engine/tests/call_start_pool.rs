@@ -231,7 +231,8 @@ fn a_message_an_agent_queued_keeps_the_follow_up_turn_on_the_pool_the_persons_do
 
 #[test]
 fn a_message_to_a_started_conversation_needs_no_card_and_draws_on_the_senders_pool() {
-    let (mut w, starter) = world("boss", "never");
+    // A level that asks at all, so any other conversation keeps the card.
+    let (mut w, starter) = world("boss", "important-only");
     let (_, child) = started_and_done(&w, &starter);
     let other = idle_target(&mut w);
 
@@ -264,4 +265,20 @@ fn a_message_to_a_started_conversation_needs_no_card_and_draws_on_the_senders_po
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     let (_, action, _) = send_card(&w);
     assert!(action.starts_with("Send a message to"), "{action}");
+}
+
+#[test]
+fn on_never_ask_a_message_to_a_started_conversation_still_draws_on_the_senders_pool() {
+    let (w, starter) = world("boss", "never");
+    let (_, child) = started_and_done(&w, &starter);
+
+    w.provider
+        .push_tool_call("s1", "papote__send_message", send_to(&child));
+    w.provider.push_text("Asked it.");
+    let run = w.send("Ask it to rebuild the index.");
+
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed, "no card");
+    let turns = starter.turns();
+    assert_eq!(turns.len(), 2, "it started a turn in the idle conversation");
+    assert_eq!(w.turn(&turns[1]).pool, Some(run), "on the sender's pool");
 }

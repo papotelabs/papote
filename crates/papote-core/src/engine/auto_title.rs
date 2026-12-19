@@ -267,7 +267,7 @@ impl Engine {
     /// Saves and publishes conversation `id` with `offer`'s title, if the offer still stands,
     /// and `cost_micros` more; nothing when neither changes it. The caller holds it. Whether
     /// the title was given.
-    async fn save_title(
+    pub(super) async fn save_title(
         &self,
         id: &ConversationId,
         offer: Option<&TitleOffer>,
@@ -300,7 +300,7 @@ impl Engine {
 
     /// Publishes only the title, on the three topics a header goes to: the rest of a driven
     /// conversation (state, cost) is the loop's to publish.
-    fn publish_title(&self, conv: &Conversation, title: &str) {
+    pub(super) fn publish_title(&self, conv: &Conversation, title: &str) {
         let key = conv.id.to_string();
         self.ports.sink.publish(
             &Topic::Conversation(conv.id.clone()),

@@ -6,6 +6,13 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+# The integration tests are one binary (tests/main.rs declares each file as a module): a binary
+# per file compiled and linked the dependency graph once per file.
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"
 
 [dependencies]
 # process-session: a terminal's program leads a session of its own (Unix).

@@ -9,8 +9,11 @@ import type { Key, Words } from "./strings.ts";
 
 /** The chip's icon, the mockup's. */
 export const BRANCH_ICON = "git-branch";
-/** The chip's widest, in rem: the mockup's 16 in the top bar, 9.5 at phone width (`compact`). */
-export const CHIP_REM = 16;
+/**
+ * The chip's widest, in rem: 22 in the top bar, wider than the mockup's 16 so that a
+ * conversation's `papote/<name>` branch reads in full or nearly; 9.5 at phone width (`compact`).
+ */
+export const CHIP_REM = 22;
 export const CHIP_REM_COMPACT = 9.5;
 /** The most files of a refused switch listed in the box; the rest are counted. */
 export const FILES_SHOWN = 8;

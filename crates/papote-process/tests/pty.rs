@@ -2,9 +2,8 @@
 //! side is proved by `pty_unix.rs`, the flood on both by `pty_flood.rs`.
 
 #![cfg(windows)]
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
 
-mod pty_common;
+use crate::pty_common;
 
 use papote_process::pty::{PtySize, spawn};
 use papote_process::{Io, ProcessError, Spec};

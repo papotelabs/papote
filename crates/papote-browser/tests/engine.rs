@@ -2,9 +2,7 @@
 //! on a pipe. On Windows a browser must be found; elsewhere a machine with none skips, saying
 //! so. Run with `--nocapture` to see which browser was chosen and why.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use papote_browser::{BrowserError, BrowserService, CdpPipe, EngineConfig, EngineInfo};
 use papote_process::{Limits, Spec, run};

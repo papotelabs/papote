@@ -32,6 +32,7 @@ fn a_turn_waiting_on_a_question_survives_a_restart() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     let resumed = block_on(engine.answer_card(&card.id, &answer))

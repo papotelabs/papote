@@ -1,9 +1,15 @@
 // Lucide's icons of the log widget's toolbar and find bar (src/log): filter, timestamps, wrap, and
-// find's options. Spread into Icon.tsx's table.
+// find's options; with arrow-down-to-line's twin, a conversation's Go to the top (ui/dock/ScrollEnds.tsx).
+// Spread into Icon.tsx's table.
 
 import type { JSX } from "solid-js";
 
 export const LOG_ICONS: Record<string, () => JSX.Element> = {
+  "arrow-up-to-line": () => (
+    <>
+      <path d="M5 3h14" /><path d="m18 13-6-6-6 6" /><path d="M12 7v14" />
+    </>
+  ),
   funnel: () => <path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z" />,
   clock: () => (
     <>

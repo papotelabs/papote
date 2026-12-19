@@ -5,7 +5,8 @@ import type { LevelState } from "./LevelState";
 /**
  * A level as Settings and the agent chip show it: the level itself, whether it is one of
  * Papote's four (edited and reset, never deleted), and the locked rows that come before its
- * rules in every level. The shell reads both here rather than keeping its own copy.
+ * rules (in every level that asks at all; none in one that never asks). The shell reads both
+ * here rather than keeping its own copy.
  */
 export type LevelEntry = { 
 /**
@@ -13,7 +14,8 @@ export type LevelEntry = {
  */
 builtIn: boolean, 
 /**
- * The locked rows, in the order a level answers from them (`Matched::Locked` indexes).
+ * The locked rows, in the order a level answers from them (`Matched::Locked` indexes);
+ * empty for a level that never asks, which they do not apply to.
  */
 locked: Array<LevelRule>, 
 /**

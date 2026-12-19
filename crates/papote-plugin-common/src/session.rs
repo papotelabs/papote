@@ -9,7 +9,7 @@
 mod documents;
 mod incoming;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::marker::PhantomData;
 use std::time::{Duration, Instant};
 
@@ -92,6 +92,8 @@ pub struct Session<S: Server> {
     quiescent: bool,
     health: Option<String>,
     opened: BTreeMap<String, Opened>,
+    /// The URIs the server published diagnostics for since their text last changed.
+    fresh: BTreeSet<String>,
     root: String,
     config: Value,
     server_version: Option<String>,
@@ -144,6 +146,7 @@ impl<S: Server> Session<S> {
             quiescent: !S::SERVER_STATUS,
             health: None,
             opened: BTreeMap::new(),
+            fresh: BTreeSet::new(),
             root,
             config,
             server_version: None,
@@ -232,11 +235,54 @@ impl<S: Server> Session<S> {
                     "typeDefinition": { "linkSupport": true },
                     "implementation": { "linkSupport": true },
                     "references": {},
-                    "documentSymbol": { "hierarchicalDocumentSymbolSupport": true },
+                    "completion": {
+                        "contextSupport": true,
+                        "completionItem": {
+                            "snippetSupport": true,
+                            "documentationFormat": ["markdown", "plaintext"],
+                            "insertReplaceSupport": false,
+                            "deprecatedSupport": false,
+                            "labelDetailsSupport": true,
+                        },
+                        "completionItemKind": { "valueSet": (1..=25).collect::<Vec<u32>>() },
+                    },
+                    "signatureHelp": {
+                        "contextSupport": true,
+                        "signatureInformation": {
+                            "documentationFormat": ["markdown", "plaintext"],
+                            "parameterInformation": { "labelOffsetSupport": true },
+                            "activeParameterSupport": true,
+                        },
+                    },
+                    "rename": { "prepareSupport": true, "prepareSupportDefaultBehavior": 1 },
+                    "codeAction": {
+                        "codeActionLiteralSupport": { "codeActionKind": { "valueSet": [
+                            "", "quickfix", "refactor", "refactor.extract", "refactor.inline",
+                            "refactor.rewrite", "source", "source.organizeImports", "source.fixAll",
+                        ] } },
+                        "isPreferredSupport": true,
+                        "disabledSupport": true,
+                        "dataSupport": true,
+                        "resolveSupport": { "properties": ["edit"] },
+                    },
+                    "documentSymbol": {
+                        "hierarchicalDocumentSymbolSupport": true,
+                        "symbolKind": { "valueSet": (1..=26).collect::<Vec<u32>>() },
+                    },
+                    "documentHighlight": {},
+                    "formatting": {},
+                    "rangeFormatting": {},
+                    "inlayHint": {},
+                    "foldingRange": { "lineFoldingOnly": true },
                     "publishDiagnostics": { "relatedInformation": false },
                 },
             },
         });
+        // Edits as text edits in documents: no file is created, renamed or deleted by a server.
+        params["capabilities"]["workspace"]["workspaceEdit"] =
+            json!({ "documentChanges": true, "resourceOperations": [] });
+        params["capabilities"]["workspace"]["symbol"] =
+            json!({ "symbolKind": { "valueSet": (1..=26).collect::<Vec<u32>>() } });
         if S::SERVER_STATUS {
             params["capabilities"]["experimental"] = json!({ "serverStatusNotification": true });
         }

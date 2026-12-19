@@ -83,7 +83,7 @@ export function ReviewSetup(props: {
   });
 
   /** Runs one change; a failure goes to the panel. Answers whether it went through. */
-  const run = async (change: () => Promise<void>): Promise<boolean> => {
+  const run = async (change: () => Promise<unknown>): Promise<boolean> => {
     setBusy((n) => n + 1);
     props.onError(null);
     try {

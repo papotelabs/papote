@@ -119,7 +119,8 @@ impl Engine {
                 Err(e) => return ToolStep::error(e),
             }
         }
-        match tools::listing(&lists, (&run.level, &run.always_deny), &run.sizes) {
+        let here = run.level_here();
+        match tools::listing(&lists, (&here.level, &here.always_deny), &run.sizes) {
             Ok(text) => ToolStep::ok(text),
             Err(e) => ToolStep::error(e),
         }
@@ -170,12 +171,13 @@ impl Engine {
             .item_lists(ws, &request.plugin)
             .await
             .map_err(ToolStep::error)?;
+        let here = run.level_here();
         let outcome = outcome(
             &request.plugin,
             &request.item,
             &granted,
             &blocked,
-            (&run.level, &run.always_deny),
+            (&here.level, &here.always_deny),
             &run.sizes,
         )
         .map_err(|e| ToolStep::error(format!("invalid params: {e}")))?;
@@ -199,7 +201,7 @@ impl Engine {
         }
         if outcome == Outcome::AtOnce {
             let origin = GrantOrigin::Level {
-                level: run.choice.approval_mode.to_string(),
+                level: run.approval_mode().to_string(),
                 conversation: Some(run.conv.id.to_string()),
             };
             return self.apply_permission(ws, &request, origin, false).await;
@@ -281,7 +283,8 @@ impl Engine {
         item: &Item,
     ) -> Option<Outcome> {
         let (granted, blocked) = self.item_lists(ws, owner).await.ok()?;
-        let judged = (&run.level, run.always_deny.as_slice());
+        let here = run.level_here();
+        let judged = (&here.level, here.always_deny.as_slice());
         outcome(owner, item, &granted, &blocked, judged, &run.sizes).ok()
     }
 
@@ -304,7 +307,8 @@ impl Engine {
         if !requested.is_empty()
             && let Ok((granted, blocked)) = self.item_lists(ws, plugin).await
         {
-            let judged = (&run.level, run.always_deny.as_slice());
+            let here = run.level_here();
+            let judged = (&here.level, here.always_deny.as_slice());
             out = gaps(plugin, &requested, &granted, &blocked, judged, &run.sizes);
         }
         out.extend(self.account_gaps(run, ws, plugin, &accounts).await);

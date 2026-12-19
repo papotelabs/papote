@@ -4,9 +4,8 @@
 //! made here, in the temp folder, outside the repository.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod common;
+use crate::common;
 
 use common::{feed, make_key, one_key_for_all};
 use papote_artifacts::image::{DEFAULT_REFERENCE, Digest, parse_platform_arg};

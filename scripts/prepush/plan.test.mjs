@@ -4,7 +4,7 @@ import { buildPlan, describeStep, parseArgs } from "./plan.mjs";
 import { resolveCommand } from "./exec.mjs";
 import { mergeChanges, parseNameStatus, parseUntracked } from "./git.mjs";
 
-const opts = { full: false, coverage: false, base: "origin/main", failFast: false, plan: false };
+const opts = { full: false, coverage: true, base: "origin/main", failFast: false, plan: false };
 const known = new Set(["plugins/files/package.json", "plugins/files/backend/Cargo.toml", "crates/papote-core/Cargo.toml", "crates/papote-server/Cargo.toml"]);
 const env = {
   exists: (p) => known.has(p),
@@ -67,10 +67,14 @@ test("release tools and the scripts themselves", () => {
   assert.ok(plan.includes("prepush-tests") && plan.includes("scripts-lint"));
 });
 
-test("sources: warn on missing tests, or measure coverage", () => {
-  assert.ok(ids(buildPlan(mod("plugins/files/src/a.ts"), opts, env, "x")).includes("tests-nearby"));
-  assert.ok(ids(buildPlan(mod("plugins/files/src/a.ts"), { ...opts, coverage: true }, env, "x")).includes("coverage"));
-  assert.ok(!ids(buildPlan(mod("docs/a.md"), { ...opts, coverage: true }, env, "x")).includes("coverage"));
+test("sources: coverage and duplication by default, a warning with --no-coverage", () => {
+  const ts = ids(buildPlan(mod("plugins/files/src/a.ts"), opts, env, "x"));
+  assert.ok(ts.includes("coverage") && ts.includes("duplication") && !ts.includes("tests-nearby"));
+  const skipped = ids(buildPlan(mod("plugins/files/src/a.ts"), { ...opts, coverage: false }, env, "x"));
+  assert.ok(skipped.includes("tests-nearby") && skipped.includes("duplication") && !skipped.includes("coverage"));
+  const docs = ids(buildPlan(mod("docs/a.md"), opts, env, "x"));
+  assert.ok(!docs.includes("coverage") && !docs.includes("duplication"));
+  assert.ok(!ids(buildPlan([{ path: "plugins/files/src/a.ts", status: "D" }], opts, env, "x")).includes("duplication"));
 });
 
 test("describeStep shows the command and its folder", () => {
@@ -82,6 +86,8 @@ test("parseArgs", () => {
   assert.deepEqual(parseArgs([]), opts);
   assert.equal(parseArgs(["--base", "origin/dev", "--full"]).base, "origin/dev");
   assert.equal(parseArgs(["--base=up/x", "--coverage", "--plan", "--fail-fast"]).base, "up/x");
+  assert.equal(parseArgs(["--coverage"]).coverage, true);
+  assert.equal(parseArgs(["--no-coverage"]).coverage, false);
   assert.throws(() => parseArgs(["--base"]), /needs a ref/);
   assert.throws(() => parseArgs(["--base", "--full"]), /needs a ref/);
   assert.throws(() => parseArgs(["--nope"]), /unknown argument/);

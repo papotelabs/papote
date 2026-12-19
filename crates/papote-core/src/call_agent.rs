@@ -15,7 +15,8 @@
 //!   ([`crate::start_tools`]).
 //!
 //! `nested`, `handoff` and `start` are judged by the approval level (`agent.call:<way>:<agent>`):
-//! a card, or no card where it allows; `new` runs nothing, so it asks nothing.
+//! a card where it asks (Ask every and Ask for shells), no card where it allows (Only most
+//! important and Never ask); `new` runs nothing, so it asks nothing.
 //!
 //! The called agent may get its own model and effort, never its own approval level: a nested
 //! run and a handoff keep the caller's, and `new` gives it to the conversation it prepares.

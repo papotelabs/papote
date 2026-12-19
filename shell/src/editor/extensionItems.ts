@@ -12,7 +12,9 @@ import {
   type DiagnosticSeverity,
   type EditorAction,
   type EditorSlotName,
+  type SymbolKind,
   type Tone,
+  SYMBOL_KINDS,
 } from "@papote/plugin";
 import { isRecord } from "../api/patch";
 
@@ -50,6 +52,38 @@ export interface LensMark {
   items: { title: string; icon: string | null; action: EditorAction | null }[];
 }
 
+/**
+ * A symbol of the file, placed: `from`..`to` its whole extent, `selFrom`..`selTo` its name, and
+ * the symbols inside it.
+ */
+export interface SymbolMark {
+  name: string;
+  kind: SymbolKind;
+  detail: string | null;
+  from: number;
+  to: number;
+  selFrom: number;
+  selTo: number;
+  children: SymbolMark[];
+}
+
+/** An inlay hint, placed: drawn at `pos`; `kind` decides which side of the cursor it keeps to. */
+export interface HintMark {
+  pos: number;
+  label: string;
+  kind: "type" | "parameter" | null;
+  paddingLeft: boolean;
+  paddingRight: boolean;
+  tooltip: string | null;
+}
+
+/** A range that can be folded, placed: from the start of its first line (`from`) to the end of its last (`to`). */
+export interface FoldMark {
+  from: number;
+  to: number;
+  kind: "comment" | "imports" | "region" | null;
+}
+
 /** One contributor's marks, placed in the buffer. */
 export interface ContributionMarks {
   by: Contributor;
@@ -57,6 +91,9 @@ export interface ContributionMarks {
   diagnostics: DiagnosticMark[];
   lens: LensMark[];
   changes: ChangeMark[];
+  symbols: SymbolMark[];
+  hints: HintMark[];
+  folds: FoldMark[];
 }
 
 /**
@@ -74,7 +111,7 @@ export interface ChangeMark {
 
 /** At most this many items of one contributor are kept (a runaway linter). */
 export const MAX_ITEMS = 5000;
-const MAX_TEXT = 4000;
+export const MAX_TEXT = 4000;
 
 const TONES: ReadonlySet<unknown> = new Set<Tone>(["neutral", "primary", "success", "warning", "danger"]);
 const SEVERITIES: ReadonlySet<unknown> = new Set<DiagnosticSeverity>(["error", "warning", "info", "hint"]);
@@ -83,12 +120,14 @@ const SEVERITIES: ReadonlySet<unknown> = new Set<DiagnosticSeverity>(["error", "
 export function slotNameOf(id: string): EditorSlotName | null {
   const last = id.slice(id.lastIndexOf(".") + 1);
   // Slot ids are lower-case kebab (`files.editor.type-definition`); the editor's own name is camelCase.
-  const name = last === "type-definition" ? "typeDefinition" : last;
+  const name = last.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase());
   return id.includes(".") && (EDITOR_SLOT_NAMES as readonly string[]).includes(name) ? (name as EditorSlotName) : null;
 }
 
-const str = (v: unknown, max = MAX_TEXT): string | null => (typeof v === "string" && v !== "" ? v.slice(0, max) : null);
-const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
+/** A non-empty string, cut to `max`; else null. */
+export const str = (v: unknown, max = MAX_TEXT): string | null => (typeof v === "string" && v !== "" ? v.slice(0, max) : null);
+/** Whether `v` is a whole number. */
+export const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
 
 /** Where the text is placed: `doc` the text the result is about, `toBuffer` its map to the buffer (null: it is the buffer). */
 export interface Frame {
@@ -204,6 +243,114 @@ function lensOf(item: unknown, frame: Frame): LensMark | null {
   return items.length > 0 ? { pos, items } : null;
 }
 
+/** The deepest a symbol tree is read: a runaway nesting is cut. */
+const MAX_SYMBOL_DEPTH = 24;
+
+/** A symbol as written (`SymbolItem`) with its children; `budget` bounds the symbols read in all. */
+function symbolOf(item: unknown, frame: Frame, budget: { left: number }, depth: number): SymbolMark | null {
+  if (!isRecord(item) || budget.left <= 0 || depth > MAX_SYMBOL_DEPTH) return null;
+  const name = str(item.name, 500);
+  const range = isRecord(item.range) ? item.range : null;
+  const from = range ? posOf(frame, range.from, 1) : null;
+  if (!name || !range || from === null) return null;
+  const to = Math.max(from, posOf(frame, range.to, -1) ?? from);
+  const selection = isRecord(item.selection) ? item.selection : range;
+  const selFrom = posOf(frame, selection.from, 1) ?? from;
+  const selTo = Math.max(selFrom, posOf(frame, selection.to, -1) ?? selFrom);
+  const kind = (SYMBOL_KINDS as readonly unknown[]).includes(item.kind) ? (item.kind as SymbolKind) : "variable";
+  budget.left -= 1;
+  const children = Array.isArray(item.children) ? item.children.flatMap((c: unknown) => { const s = symbolOf(c, frame, budget, depth + 1); return s ? [s] : []; }) : [];
+  return { name, kind, detail: str(item.detail, 500), from, to, selFrom, selTo, children };
+}
+
+/** An inlay hint as written (`InlayHintItem`): a label and a place inside the text; else none. */
+function hintOf(item: unknown, frame: Frame): HintMark | null {
+  if (!isRecord(item)) return null;
+  const label = str(item.label, 200);
+  const kind = item.kind === "type" || item.kind === "parameter" ? item.kind : null;
+  // A type hint follows the text typed at its place; a parameter hint stays before it.
+  const pos = posOf(frame, item.at, kind === "parameter" ? -1 : 1);
+  if (!label || pos === null) return null;
+  return { pos, label, kind, paddingLeft: item.paddingLeft === true, paddingRight: item.paddingRight === true, tooltip: str(item.tooltip, 1000) };
+}
+
+/** A foldable range as written (`FoldItem`): two lines, the second after the first, the first inside the text; else none. */
+function foldOf(item: unknown, frame: Frame): FoldMark | null {
+  if (!isRecord(item) || !whole(item.from) || !whole(item.to)) return null;
+  const last = Math.min(item.to, frame.doc.lines);
+  if (item.from < 1 || last <= item.from) return null;
+  const from = lineStartOf(frame, item.from);
+  if (from === null) return null;
+  const to = mapped(frame, frame.doc.line(last).to, -1);
+  const kind = item.kind === "comment" || item.kind === "imports" || item.kind === "region" ? item.kind : null;
+  return { from, to: Math.max(from, to), kind };
+}
+
+/** One edit of a formatter, placed: `from`..`to` of the buffer is replaced by `insert`. */
+export interface FormatEdit {
+  from: number;
+  to: number;
+  insert: string;
+}
+
+/**
+ * What the `format` slot answered: the best contributor's edits (sorted, none that change nothing),
+ * how many contributors answered at all (none: no formatter), and `bad` when its edits overlap or
+ * leave the text, so none was applied.
+ */
+export interface FormatAnswer {
+  edits: FormatEdit[];
+  formatters: number;
+  bad: boolean;
+}
+
+/** The `format` slot's results, placed in the buffer `frame`: the highest-priority contributor with edits wins. */
+export function formatOf(results: readonly unknown[], frame: Frame): FormatAnswer {
+  const ranked = results.flatMap((r) => { const by = contributorOf(r, true); return by?.slot === "format" ? [{ r, priority: by.priority }] : []; });
+  ranked.sort((a, b) => b.priority - a.priority);
+  for (const { r } of ranked) {
+    if (!isRecord(r) || !Array.isArray(r.items) || r.items.length === 0) continue;
+    const edits: FormatEdit[] = [];
+    for (const item of r.items.slice(0, MAX_ITEMS)) {
+      const from = isRecord(item) ? posOf(frame, item.from, 1) : null;
+      const to = isRecord(item) ? posOf(frame, item.to, -1) : null;
+      if (!isRecord(item) || from === null || to === null || to < from || typeof item.insert !== "string") return { edits: [], formatters: ranked.length, bad: true };
+      if (frame.doc.sliceString(from, to) !== item.insert) edits.push({ from, to, insert: item.insert });
+    }
+    edits.sort((a, b) => a.from - b.from || a.to - b.to);
+    if (edits.some((e, i) => i > 0 && e.from < (edits[i - 1]?.to ?? 0))) return { edits: [], formatters: ranked.length, bad: true };
+    return { edits, formatters: ranked.length, bad: false };
+  }
+  return { edits: [], formatters: ranked.length, bad: false };
+}
+
+/** One highlight of a symbol's other occurrences, placed: `read`, `write` or a plain `text` match. */
+export interface HighlightMark {
+  from: number;
+  to: number;
+  kind: "text" | "read" | "write";
+}
+
+/**
+ * The `highlights` slot's ranges: the best contributor that has any (priority order), at most
+ * {@link MAX_ITEMS}, sorted, an empty or malformed one left out.
+ */
+export function highlightsOf(results: readonly unknown[], frame: Frame): HighlightMark[] {
+  const ranked = results.flatMap((r) => { const by = contributorOf(r, true); return by?.slot === "highlights" ? [{ r, priority: by.priority }] : []; });
+  for (const { r } of ranked.sort((a, b) => b.priority - a.priority)) {
+    if (!isRecord(r) || !Array.isArray(r.items)) continue;
+    const marks = r.items.slice(0, MAX_ITEMS).flatMap((item: unknown): HighlightMark[] => {
+      if (!isRecord(item)) return [];
+      const from = posOf(frame, item.from, 1);
+      const to = posOf(frame, item.to, -1);
+      if (from === null || to === null || to <= from) return [];
+      return [{ from, to, kind: item.kind === "read" || item.kind === "write" ? item.kind : "text" }];
+    });
+    if (marks.length) return marks.sort((a, b) => a.from - b.from);
+  }
+  return [];
+}
+
 /** A result's contributor; null when it lacks `plugin`, or names a slot that is not an editor's. */
 export function contributorOf(result: unknown, live: boolean): Contributor | null {
   if (!isRecord(result)) return null;
@@ -216,7 +363,7 @@ export function contributorOf(result: unknown, live: boolean): Contributor | nul
   return { key: `${slot}\u0000${plugin}\u0000${contribution}`, slot, plugin, priority, live };
 }
 
-/** Places one result's items of a pushed slot (gutter, diagnostics, lens, changes); others place nothing. */
+/** Places one result's items of a pushed slot (gutter, diagnostics, lens, changes, symbols, inlay hints, folding); others place nothing. */
 export function marksOf(by: Contributor, items: unknown, frame: Frame): ContributionMarks {
   const list = Array.isArray(items) ? items.slice(0, MAX_ITEMS) : [];
   const keep = <T,>(read: (item: unknown, frame: Frame) => T | null): T[] => list.flatMap((i) => { const m = read(i, frame); return m ? [m] : []; });
@@ -226,6 +373,9 @@ export function marksOf(by: Contributor, items: unknown, frame: Frame): Contribu
     diagnostics: by.slot === "diagnostics" ? keep(diagnosticOf) : [],
     lens: by.slot === "lens" ? keep(lensOf) : [],
     changes: by.slot === "changes" ? keep(changeOf) : [],
+    symbols: by.slot === "symbols" ? (() => { const budget = { left: MAX_ITEMS }; return keep((i, f) => symbolOf(i, f, budget, 0)); })() : [],
+    hints: by.slot === "inlayHints" ? keep(hintOf) : [],
+    folds: by.slot === "folding" ? keep(foldOf) : [],
   };
 }
 
@@ -328,4 +478,3 @@ export interface Reference {
 export function referencesOf(results: readonly unknown[]): Reference[] {
   return placesOf(results, "references", (item) => ({ text: str(item.text, 200) }));
 }
-

@@ -25,6 +25,9 @@ use crate::create_workspace::{
 use crate::delete_workspace::{
     DELETE_WORKSPACE, DELETE_WORKSPACE_DESCRIPTION, delete_workspace_schema,
 };
+use crate::edit_conversation::{
+    EDIT_CONVERSATION, EDIT_CONVERSATION_DESCRIPTION, edit_conversation_schema,
+};
 use crate::find_place::{FIND_PLACE, FIND_PLACE_DESCRIPTION, find_place_schema};
 use crate::global_settings_tool::{
     GET_GLOBAL_SETTINGS, GET_GLOBAL_SETTINGS_DESCRIPTION, SET_GLOBAL_SETTINGS,
@@ -133,6 +136,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
         ),
         tool(TAG, TAG_DESCRIPTION, tag_schema()),
         tool(RENAME, RENAME_DESCRIPTION, rename_schema()),
+        tool(
+            EDIT_CONVERSATION,
+            EDIT_CONVERSATION_DESCRIPTION,
+            edit_conversation_schema(),
+        ),
         tool(CLOSE, CLOSE_DESCRIPTION, close_schema()),
         tool(
             GET_SETTINGS,
@@ -244,6 +252,7 @@ pub fn request_restart_tool() -> ToolSpec {
 /// conversations lists a workspace's.
 pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     LIST_CONVERSATIONS,
+    EDIT_CONVERSATION,
     SHOW_SECRET,
     CALL_AGENT,
     WAIT_CONVERSATION,
@@ -289,11 +298,13 @@ pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
 /// The core's tools offered only where the agent's file or the conversation names them, never
 /// through a glob (`papote.*`, or no `tools` at all): reading another conversation is the
 /// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`), and so
-/// is sending a message into one ([`crate::send_message`]). A called agent has one only when
-/// its caller has it too ([`crate::agent_file::ToolFilter::names`]).
+/// is sending a message into one ([`crate::send_message`]), and so is changing the title and
+/// tags of one the caller did not start ([`crate::edit_conversation`]). A called agent has one
+/// only when its caller has it too ([`crate::agent_file::ToolFilter::names`]).
 pub const BY_NAME_ONLY: &[&str] = &[
     crate::learn::READ_CONVERSATION,
     crate::send_message::SEND_MESSAGE,
+    EDIT_CONVERSATION,
 ];
 
 /// The core's tools an agent is offered wherever it may call `papote.call_agent`
@@ -404,8 +415,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            35,
-            "the ten, the three that control a started conversation, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            36,
+            "the ten, the three that control a started conversation, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, edit_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);

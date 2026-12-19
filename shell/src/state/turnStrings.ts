@@ -18,6 +18,7 @@ const EN = {
   "tool.done": "Done",
   "tool.failed": "Failed",
   "tool.waiting": "Not answered",
+  "tool.partial": "Some failed",
   "nested.head": "↳ {agent}, called by {caller}",
   "nested.task": "Task from {caller}",
 } as const;

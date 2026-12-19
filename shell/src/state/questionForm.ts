@@ -1,6 +1,7 @@
 // The state of a question card's form while the person fills it, and the answer it sends.
 // Pure, so the rules (Other, notes, dismissing every question) are tested without a DOM.
 
+import type { AttachmentId } from "@bindings/AttachmentId";
 import type { CardAnswer } from "@bindings/CardAnswer";
 import type { QuestionAnswer } from "@bindings/QuestionAnswer";
 import type { QuestionData } from "@bindings/QuestionData";
@@ -33,22 +34,41 @@ export function chooseOther(draft: QuestionDraft, multi: boolean, on = true): Qu
   return { ...draft, otherOn: on };
 }
 
-function answered(draft: QuestionDraft): boolean {
-  return draft.selected.length > 0 || (draft.otherOn && draft.otherText.trim() !== "");
+/**
+ * The question says something: a choice, Other's text, notes, an image, or it is dismissed.
+ * `images`: the question's ready images; one alone says something.
+ */
+function saysSomething(draft: QuestionDraft, images: number): boolean {
+  return (
+    draft.dismissed ||
+    draft.selected.length > 0 ||
+    (draft.otherOn && draft.otherText.trim() !== "") ||
+    draft.notes.trim() !== "" ||
+    images > 0
+  );
 }
 
-/** Submit is possible when every question is answered or dismissed. */
-export function canSubmit(drafts: readonly QuestionDraft[]): boolean {
-  return drafts.length > 0 && drafts.every((d) => d.dismissed || answered(d));
+/**
+ * Submit is possible once the card says anything: a question left blank is sent unanswered
+ * (no choice, no Other, not dismissed), so the person may answer some and ask in the notes.
+ * `images`: each question's ready images.
+ */
+export function canSubmit(drafts: readonly QuestionDraft[], images: readonly (readonly AttachmentId[])[] = []): boolean {
+  return drafts.some((d, i) => saysSomething(d, images[i]?.length ?? 0));
 }
 
-/** The `card.answer` payload; every question dismissed declines the card on the backend. */
-export function toAnswer(drafts: readonly QuestionDraft[]): CardAnswer {
+/**
+ * The `card.answer` payload; every question dismissed declines the card on the backend. A question
+ * left blank goes as `selected: []`, `other: null`, its notes, `dismissed: false`: not answered.
+ * `images`: each question's ready images, sent with its answer (never with a dismissed question).
+ */
+export function toAnswer(drafts: readonly QuestionDraft[], images: readonly (readonly AttachmentId[])[] = []): CardAnswer {
   const answers: QuestionAnswer[] = drafts.map((d, index) => {
     if (d.dismissed) return { index, selected: [], other: null, notes: null, dismissed: true };
     const other = d.otherOn && d.otherText.trim() !== "" ? d.otherText.trim() : null;
     const notes = d.notes.trim() !== "" ? d.notes.trim() : null;
-    return { index, selected: [...d.selected], other, notes, dismissed: false };
+    const attachments = images[index] ?? [];
+    return { index, selected: [...d.selected], other, notes, dismissed: false, ...(attachments.length > 0 ? { attachments: [...attachments] } : {}) };
   });
   return { kind: "question", answers };
 }
@@ -65,6 +85,7 @@ export function answerParts(data: QuestionData, answers: readonly QuestionAnswer
     const header = data.questions[a.index]?.header ?? qs("answer.header", { n: a.index + 1 });
     if (a.dismissed) return { header, text: qs("answer.dismissed") };
     const chosen = [...a.selected, ...(a.other !== null ? [qs("answer.other", { text: a.other })] : [])].join(qs("answer.chosenSep"));
+    if (chosen === "") return { header, text: a.notes !== null ? qs("answer.noteOnly", { note: a.notes }) : qs("answer.unanswered") };
     return { header, text: a.notes !== null ? qs("answer.note", { chosen, note: a.notes }) : chosen };
   });
 }

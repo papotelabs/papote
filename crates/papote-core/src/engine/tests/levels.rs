@@ -156,8 +156,17 @@ fn a_workspace_keeps_its_levels_edits_a_built_in_one_and_resets_it_to_papotes() 
     let here = w.scope();
     let all = block_on(w.engine.levels(&here)).unwrap();
     assert_eq!(all.len(), 4);
-    // Each says whether it is one of Papote's four, and the locked rows above its rules.
-    assert!(all.iter().all(|l| l.built_in && l.locked == locked_rules()));
+    // Each says whether it is one of Papote's four, and the locked rows above its rules: none
+    // for Never ask, which never asks.
+    assert!(all.iter().all(|l| l.built_in));
+    for l in &all {
+        let expected = if l.level.id == "never" {
+            Vec::new()
+        } else {
+            locked_rules()
+        };
+        assert_eq!(l.locked, expected, "{}", l.level.id);
+    }
     let listed = serde_json::to_value(&all[0]).unwrap();
     assert_eq!(listed["builtIn"], json!(true));
     assert_eq!(listed["locked"][0]["item"], json!("plugin.grant:*"));

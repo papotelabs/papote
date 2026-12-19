@@ -10,6 +10,8 @@ const EN = {
   "answer.other": "“{text}”",
   "answer.chosenSep": ", ",
   "answer.note": "{chosen} · note “{note}”",
+  "answer.noteOnly": "note “{note}”",
+  "answer.unanswered": "not answered",
   "answer.line": "{header}: {text}",
   "answer.sep": " · ",
 } as const;

@@ -1,7 +1,8 @@
 //! `papote.send_message` ([`crate::send_message`]): the target is checked (another conversation
 //! of the caller's workspace, not closed), the call is held on the gate's `confirmation` card
-//! whatever the approval level, and once the person confirms every check is made again and
-//! the message is delivered as one the person sends is ([`Engine::send_with`]): it starts a
+//! at every approval level but one that never asks (where it is sent at once) and but for a
+//! conversation the caller started on its level (sent at once, on the caller's budget pool),
+//! and once the person confirms every check is made again and the message is delivered as one the person sends is ([`Engine::send_with`]): it starts a
 //! turn in an idle conversation, handed to the [`TurnStarter`] to drive, and waits in the queue
 //! of one whose turn is in progress ([`super::queue`]).
 //!
@@ -11,6 +12,7 @@
 use super::drive::Run;
 use super::queue::Sent;
 use super::tools::{ToolStep, unknown};
+use super::unasked::{not_asked, tool_act};
 use super::{Engine, EngineError};
 use crate::card::CardBody;
 use crate::confirm;
@@ -33,8 +35,8 @@ impl Engine {
     }
 
     /// `papote.send_message` in the workspace `ws`: refused before any card for bad params and
-    /// a target the call may not reach; otherwise always the gate's card, which shows the
-    /// target's title and the message.
+    /// a target the call may not reach; otherwise the gate's card, which shows the target's
+    /// title and the message, or on a level that never asks the message sent at once.
     pub(super) async fn send_message_tool(
         &self,
         run: &Run,
@@ -49,12 +51,26 @@ impl Engine {
             Ok(checked) => checked,
             Err(e) => return ToolStep::error(e),
         };
-        // A conversation this one started: no card, the message is delivered at once and the
-        // turn it starts draws on the sender's budget pool.
+        // On a level that never asks, a Deny still refuses, a conversation this one started
+        // included.
+        let unasked = self.unasked(run, &[tool_act(SEND_MESSAGE)]);
+        if let Some(Err(refused)) = unasked {
+            return ToolStep::error(refused);
+        }
+        // A conversation this one started, still on the approval level the sender runs under
+        // now (the person may have changed either since the start, during this turn too): no
+        // card, the message is delivered at once and the turn it starts draws on the sender's
+        // budget pool. Any other level could let the message do what the sender's own level
+        // would ask about.
         match self.started_by(&run.conv.id, &target).await {
-            Ok(true) => return self.deliver_message(run, &out, &target, true).await,
-            Ok(false) => {}
+            Ok(true) if target.approval_mode == run.approval_mode() => {
+                return self.deliver_message(run, &out, &target, true).await;
+            }
+            Ok(_) => {}
             Err(e) => return ToolStep::error(e.to_string()),
+        }
+        if unasked.is_some() {
+            return not_asked(self.deliver_message(run, &out, &target, false).await);
         }
         let data = confirmation(&target, &out.message);
         let text = confirm::fallback(&data);

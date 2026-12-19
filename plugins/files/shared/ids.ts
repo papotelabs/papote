@@ -13,6 +13,15 @@ export const EDITOR_SLOTS = [
   "files.editor.type-definition",
   "files.editor.implementation",
   "files.editor.references",
+  "files.editor.completion",
+  "files.editor.signature",
+  "files.editor.rename",
+  "files.editor.actions",
+  "files.editor.symbols",
+  "files.editor.highlights",
+  "files.editor.format",
+  "files.editor.inlay-hints",
+  "files.editor.folding",
 ] as const;
 
 /** The `shell.menu` items whose handler is `menu.run` (the tree's row menu and the editor tabs' menu). */
@@ -32,4 +41,4 @@ export const MENU_ITEMS = [
 ] as const;
 
 /** The `shell.command`s whose handler is `command.run`; a `do` hint of the address names one. */
-export const COMMANDS = ["quick-open", "search-files", "new-file", "new-folder"] as const;
+export const COMMANDS = ["quick-open", "search-files", "new-file", "new-folder", "go-to-symbol", "go-back", "go-forward", "format-document", "rename-symbol", "quick-fix"] as const;

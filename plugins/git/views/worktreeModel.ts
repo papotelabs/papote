@@ -84,9 +84,11 @@ export function worktreeTrailing(w: Words, list: WorktreesOk): string {
 }
 
 /**
- * The chip while the worktree `slug` is looked at: accent, the worktree icon, its branch and its
- * conversation's title, and the commits ahead of its base. Before the list has it, the branch the
- * folder has checked out (`face`) and the slug.
+ * The chip while the worktree `slug` is looked at: accent, the worktree icon, its branch, and the
+ * commits ahead of its base; its conversation's title and folder in the tooltip. The title is not
+ * in the label: `papote/<slug>` and the title are mostly the same words, so the two together
+ * doubled the label and the chip cut the branch at a third and squeezed the counts. Before the
+ * list has it, the branch the folder has checked out (`face`) and the slug.
  */
 export function worktreeFace(w: Words, face: ChipFace, slug: string, row: WorktreeRow | null): ChipFace {
   const branch = row?.branch ?? face.name;
@@ -97,7 +99,7 @@ export function worktreeFace(w: Words, face: ChipFace, slug: string, row: Worktr
     ...face,
     icon: face.op ? face.icon : WORKTREE_ICON,
     tone: face.op ? face.tone : "primary",
-    name: `${branch} · ${title}`,
+    name: branch,
     counts: face.op ? null : ahead,
     dashed: false,
     tooltip: [w.t("wt.tip", { folder, title, branch }), ...(face.op ? [face.op] : [])].join(" · "),

@@ -21,6 +21,8 @@
     "docker",
     "terminal",
     "monitor",
-    "runner"
+    "runner",
+    "map",
+    "calendar"
   ]
 }

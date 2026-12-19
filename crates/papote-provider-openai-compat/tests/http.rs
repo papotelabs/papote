@@ -2,9 +2,8 @@
 //! playing an OpenAI-compatible service.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod common;
+use crate::common;
 
 use common::*;
 use papote_core::provider::{Provider, ProviderErrorKind, ProviderEvent, Usage};
