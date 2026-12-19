@@ -19,6 +19,8 @@ const tsDirs = [
   "plugins/mistral",
   "plugins/mammouth",
   "plugins/email",
+  "plugins/map",
+  "plugins/calendar",
 ];
 const wanted = process.argv.slice(2);
 const want = (name) => wanted.length === 0 || wanted.includes(name);
