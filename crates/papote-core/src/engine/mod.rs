@@ -110,6 +110,7 @@ mod start;
 mod start_pool;
 mod start_tools;
 mod stop;
+mod stream_event;
 mod streaming;
 mod tag_tools;
 mod terminal_gate;
