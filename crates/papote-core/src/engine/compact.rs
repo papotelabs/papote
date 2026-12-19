@@ -245,6 +245,7 @@ impl Engine {
                 Some(last) => last.turn_id.clone(),
                 None => RunId::generate(self.ports.ids.as_ref()),
             },
+            purpose: crate::plugin::activity_model::ModelPurpose::Compaction,
             what: "the summary",
             no_tools: "no tools while compacting",
         };
