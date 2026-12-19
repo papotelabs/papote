@@ -1,17 +1,27 @@
 {
   "name": "papote-plugin-typescript",
   "private": true,
-  "version": "0.0.16",
-  "description": "Papote's TypeScript plugin: typescript-language-server as the language server, the agent's navigation tools, the Files editor's definition, hover and diagnostics, and four TypeScript agents; its backend a WebAssembly component in Rust, on the Rust plugin's model.",
+  "version": "0.1.0",
+  "description": "Papote's TypeScript plugin: typescript-language-server as the language server, the agent's navigation tools, the Files editor's definition, hover and diagnostics, a Diagnostics panel for the Dashboard, and four TypeScript agents; its backend a WebAssembly component in Rust, on the Rust plugin's model.",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
-    "build": "node scripts/build-backend.mjs",
+    "build": "pnpm run build:views && pnpm run build:backend",
+    "build:views": "esbuild views/diagnostics.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/panels/diagnostics.js --log-level=warning",
     "build:backend": "node scripts/build-backend.mjs",
-    "test": "cargo fmt --check --manifest-path backend/Cargo.toml && cargo fmt --check --manifest-path ../shared/language-server/Cargo.toml && cargo test --manifest-path backend/Cargo.toml && cargo test --manifest-path ../shared/language-server/Cargo.toml",
+    "typecheck": "tsc --noEmit",
+    "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary",
+    "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo fmt --check --manifest-path ../shared/language-server/Cargo.toml && cargo test --manifest-path backend/Cargo.toml && cargo test --manifest-path ../shared/language-server/Cargo.toml",
     "lint": "cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings && cargo clippy --manifest-path ../shared/language-server/Cargo.toml --all-targets --features testing -- -D warnings"
   },
+  "dependencies": {
+    "@papote/plugin": "workspace:*"
+  },
   "devDependencies": {
-    "@papote/plugin-common": "workspace:*"
+    "@papote/plugin-common": "workspace:*",
+    "@vitest/coverage-v8": "5.1.2",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   }
 }

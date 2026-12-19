@@ -2,7 +2,7 @@
   "name": "@papote/plugin-common",
   "version": "0.1.0",
   "private": true,
-  "description": "What Papote's plugins share at build and test time: the backend build helper and the FakeShell test double. No build step: the exports point at sources.",
+  "description": "What Papote's plugins share: the backend build helper, the FakeShell test double, and the Dashboard's Diagnostics panel the language-server plugins bundle into their views. No build step: the exports point at sources.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -17,6 +17,10 @@
     "./testing": {
       "types": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"
+    },
+    "./diagnostics": {
+      "types": "./src/diagnostics/index.ts",
+      "default": "./src/diagnostics/index.ts"
     }
   },
   "files": [
@@ -25,8 +29,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@papote/plugin": "workspace:*"
+  },
   "devDependencies": {
-    "@types/node": "22.20.5",
+    "@types/node": "22.20.8",
     "typescript": "6.0.3"
   }
 }

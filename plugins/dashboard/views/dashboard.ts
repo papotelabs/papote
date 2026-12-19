@@ -1,10 +1,12 @@
 // The Dashboard tab (wiki: Dashboard plugin), run by the shell in a Web Worker. The tab's path is
 // the shown dashboard's id (`/w/<workspace>/dashboard/d_…`; none: the first). It reads the file when
 // it starts and again when the address changes (the tab shown again), follows the backend's
-// `changed`, `contributions`, `limits`, `output` and `automation` events, and the plugin's three
-// commands.
+// `changed`, `contributions`, `limits`, `output` and `automation` events, the plugin's three
+// commands, and the core's `conversations.changed`, which the conversation panels' feed reads
+// again on (views/convFeed.ts), as it does when the tab is shown again.
 
-import { onContext, onEnvironmentChange, onInit, onViewEvent } from "@papote/plugin/view";
+import { onContext, onEnvironmentChange, onInit, onViewEvent, onVisibilityChange } from "@papote/plugin/view";
+import { feed } from "./convFeed.ts";
 import { Page } from "./page.ts";
 
 let page: Page | null = null;
@@ -27,6 +29,7 @@ onContext(async (context) => {
   // Decision 14: a change made outside the plugin is seen when the dashboard is shown again.
   await page.reload();
   page.local.again();
+  feed.shown(true);
 });
 
 onEnvironmentChange((env) => {
@@ -44,6 +47,11 @@ onViewEvent("output", (data) => {
   if (typeof panel === "string") page?.local.outputChanged(panel);
 });
 onViewEvent("automation", (data) => page?.local.merge(data));
+
+// The conversation panels: the core says the workspace's list changed (data null); a change
+// heard while the tab is out of sight is read once it is shown.
+onViewEvent("conversations.changed", () => feed.changed());
+onVisibilityChange((visible) => feed.shown(visible));
 
 onViewEvent("limits", () => void page?.reload());
 onViewEvent("contributions", () => void page?.relist());

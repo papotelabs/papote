@@ -40,3 +40,12 @@ stateDiagram-v2
 - A message to a done conversation resumes it; one to an ended conversation is refused until it is reopened.
 - A rename is one line of 1 to 60 characters. When the person gave no title, one is made from the first message.
 - Delete hides the conversation and can be undone for 10 seconds by default; after that it is gone for good.
+
+## Which instructions a reply was given
+
+**Built 2026-12-18.** A reply whose model call recorded its instructions ([[Agents#Which files made the instructions]]) has a quiet **Instructions** button beside the turn's name line ([PromptSourcesButton.tsx](file:shell/src/ui/dock/PromptSourcesButton.tsx)).
+
+- The popover lists each file: what part it is, its path, where it comes from (Papote, workspace or plugin) and the first 12 hex digits of its fingerprint, with a button that copies the whole id. The whole-prompt fingerprint is at the bottom. Escape, a press outside or the button again closes it.
+- On a later call whose fingerprint differs from the call before, the button reads **Instructions changed**, and the popover first lists the files that were added, removed or edited, or says that only the parts Papote writes from data changed. Calls are compared within one lane: the conversation's own turns, or one called agent's nested runs ([promptSources.ts](file:shell/src/state/promptSources.ts)).
+- A reply folded into a closed tool group still shows its change, on the group ([ToolGroup.tsx](file:shell/src/ui/dock/ToolGroup.tsx)).
+- Older replies have no record and no button. The teacher reads the same record ([[Learning from conversations#What the teacher sees of the instructions]]).

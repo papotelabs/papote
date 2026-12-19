@@ -245,6 +245,7 @@ impl Engine {
                 Some(last) => last.turn_id.clone(),
                 None => RunId::generate(self.ports.ids.as_ref()),
             },
+            purpose: crate::plugin::activity_model::ModelPurpose::Compaction,
             what: "the summary",
             no_tools: "no tools while compacting",
         };
@@ -310,6 +311,7 @@ pub(super) fn compacted_view(history: &[Message], conv: &Conversation) -> Vec<Me
         blocks: vec![Block::Text {
             text: format!("{SUMMARY_HEAD}\n\n{summary}"),
         }],
+        prompt_sources: None,
     });
     view.extend(history[at + 1..].iter().cloned());
     view

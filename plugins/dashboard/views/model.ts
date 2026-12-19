@@ -3,7 +3,7 @@
 // counts a delete names, the dashboards' order, and new ids.
 
 import type { EmptySlot, Height } from "../shared/layout.ts";
-import { NOTE, OWN, TODOS, entrySize, noteText, todoItems, type DashboardData, type PanelData, type SlotList } from "../shared/types.ts";
+import { BY_TAG, NEEDS_YOU, NOTE, OWN, SPEND, TODOS, WORKING, entrySize, isConversationPanel, noteText, todoItems, type ConversationPanel, type DashboardData, type PanelData, type SlotList } from "../shared/types.ts";
 import { automationOf } from "./automation.ts";
 import type { Key, Words } from "./strings.ts";
 
@@ -33,6 +33,8 @@ export function slotWords(w: Words, slot: EmptySlot): string {
 export type PanelState =
   | { kind: "note" }
   | { kind: "todos" }
+  /** One of the built-in conversation panels (views/convBody.ts). */
+  | { kind: "conversations"; panel: ConversationPanel }
   /** The list of lent panels is not known yet. */
   | { kind: "loading" }
   | { kind: "lent"; name: string }
@@ -58,6 +60,7 @@ export function pluginName(list: SlotList | null | { error: string }, id: string
 export function panelState(p: PanelData, list: SlotList | null | { error: string }): PanelState {
   if (p.plugin === OWN && p.panel === NOTE) return { kind: "note" };
   if (p.plugin === OWN && p.panel === TODOS) return { kind: "todos" };
+  if (p.plugin === OWN && isConversationPanel(p.panel)) return { kind: "conversations", panel: p.panel };
   if (list === null) return { kind: "loading" };
   if ("error" in list) return { kind: "list-failed", reason: list.error };
   const name = pluginName(list, p.plugin);
@@ -102,6 +105,11 @@ export function chooserGroups(w: Words, list: SlotList): ChoiceGroup[] {
     choices: [
       { plugin: OWN, panel: NOTE, title: w.t("noteTitle"), description: w.t("noteDescription"), icon: "file-text", width: 2, height: "fit" },
       { plugin: OWN, panel: TODOS, title: w.t("todosTitle"), description: w.t("todosDescription"), icon: "square-check", width: 1, height: 3 },
+      // The conversation panels: sizes as backend/src/tools.rs `own_offer` gives them.
+      { plugin: OWN, panel: NEEDS_YOU, title: w.t("needsYouTitle"), description: w.t("needsYouDescription"), icon: "bell", width: 2, height: "fit" },
+      { plugin: OWN, panel: WORKING, title: w.t("workingTitle"), description: w.t("workingDescription"), icon: "bot", width: 2, height: "fit" },
+      { plugin: OWN, panel: SPEND, title: w.t("spendTitle"), description: w.t("spendDescription"), icon: "coins", width: 2, height: "fit" },
+      { plugin: OWN, panel: BY_TAG, title: w.t("byTagTitle"), description: w.t("byTagDescription"), icon: "tag", width: 1, height: "fit" },
     ],
   };
   const groups: ChoiceGroup[] = [own];

@@ -116,7 +116,7 @@ fn runner_choosing(
 }
 
 /// As [`runner_choosing`], with `browser` and `browser.person` granted apart.
-fn runner_full(
+pub(super) fn runner_full(
     link: BrowserLink,
     (granted, person_granted): (bool, bool),
     callers: &Callers,
@@ -128,7 +128,7 @@ fn runner_full(
     let allowed: Vec<String> = allowed.iter().map(|s| (*s).to_owned()).collect();
     let rules: Rules = Arc::new(move |conversation| {
         let mut rules = OriginRules::new(allowed.iter().map(String::as_str));
-        for host in desk.lent(conversation) {
+        for host in conversation.map(|c| desk.lent(c)).unwrap_or_default() {
             rules.lend(&host);
         }
         rules
@@ -144,7 +144,7 @@ fn runner_full(
             callers: callers.clone(),
             rules,
             program: Arc::new(move || program.clone()),
-            served: Default::default(),
+            ..Default::default()
         },
         terminal: crate::requests_terminal::TerminalAccess::refusing(
             WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,

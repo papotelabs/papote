@@ -290,6 +290,25 @@ export const OPENING = "flex flex-1 flex-col items-center justify-center gap-3 p
 export const OPENING_TEXT = "m-0 text-sm font-semibold text-text";
 export const OPENING_COUNT = "-mt-2 m-0 text-xs text-muted tabular-nums";
 
+/* ---------- A reply's instructions (PromptSourcesButton.tsx) ---------- */
+
+/** The line the button sits on: beside the turn's name line, or alone on a reply whose instructions changed. */
+export const MSG_HEAD = "flex flex-wrap items-center gap-x-2 gap-y-1";
+/** Around the button: muted, as the done line; changed, the button's own accent tone. */
+export const PROMPT_PLACE = "inline-flex text-muted";
+/** Its popover's content. */
+export const PROMPT_POP = "flex max-block-[min(28rem,70vh)] flex-col gap-1 overflow-auto p-2 text-sm";
+export const PROMPT_LIST = "m-0 mbe-1 flex list-none flex-col gap-1 p-0";
+export const PROMPT_ROW = "flex flex-col gap-[1px] px-2 py-1 [overflow-wrap:anywhere]";
+export const PROMPT_ROW_TOP = "flex flex-wrap items-center gap-x-2";
+export const PROMPT_KIND = "font-medium";
+export const PROMPT_PATH = "text-xs";
+/** Where it comes from and its fingerprint, under its name. */
+export const PROMPT_META = "flex flex-wrap items-center gap-x-2 text-xs text-muted";
+/** "Added", "Removed", "Changed": a word, so it reads without colour. */
+export const PROMPT_CHANGE = { added: "text-xs font-semibold text-ok-text", removed: "text-xs font-semibold text-bad-text", changed: "text-xs font-semibold text-pending-text" } as const;
+export const PROMPT_NOTE = "m-0 px-2 pbe-1 text-xs text-muted";
+
 /** A message’s Thinking: grows open and shrinks closed. */
 export { DISCLOSURE as THINKING } from "../lib/look";
 export const THINKING_SUMMARY = "cursor-pointer text-xs text-muted";

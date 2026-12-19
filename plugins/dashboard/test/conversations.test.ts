@@ -1,0 +1,271 @@
+// The conversation panels in the Dashboard tab, against a stand-in shell and backend whose
+// `conversations.list` filters as the core does: what each draws, the links that open a
+// conversation, their settings saved in the panel's config, and when they read again.
+
+import { describe, expect, it, vi } from "vitest";
+import type { DashboardData, PanelData } from "../shared/types.ts";
+import { FakeBackend } from "./fakeBackend.ts";
+import { FakeShell, type Node } from "./fakeShell.ts";
+
+let shell: FakeShell;
+let backend: FakeBackend;
+/** The workspace's conversations, as the core lists them. */
+let conversations: Record<string, unknown>[] = [];
+/** The next answers: `denied` as without the grant, `garbage` not a list. */
+let mode: "ok" | "denied" | "garbage" = "ok";
+/** Matches past the answer's limit, and the cost cap per turn (0: none). */
+let beyond = 0;
+let cap = 2.5;
+
+const NOW = Date.now();
+const HOUR = 3_600_000;
+
+function listFor(a: Record<string, unknown>): unknown {
+  if (mode === "denied") throw new Error('conversation.list: plugin dashboard is not granted the workspace\'s conversations (permissions.host: ["conversations.read"])');
+  if (mode === "garbage") return "nope";
+  const states = a.states as string[] | undefined;
+  const kept = conversations.filter((c) => (states === undefined || states.includes(c.state as string)) && (a.tag === undefined || (c.tags as string[]).includes(a.tag as string)));
+  return { conversations: kept, total: kept.length + beyond, caps: { maxStepsPerTurn: 40, maxCostPerTurn: cap } };
+}
+
+function conv(id: string, state: string, more: Record<string, unknown> = {}): Record<string, unknown> {
+  return { id, title: `Title ${id}`, state, tags: [], agent: "assistant", createdAt: NOW - 9 * HOUR, lastActiveAt: NOW, costMicros: 0, ...more };
+}
+
+function panel(id: string, kind: string, column: number, row: number, config: Record<string, unknown> = {}): PanelData {
+  return { id, plugin: "dashboard", panel: kind, title: kind, width: 2, height: "fit", column, row, config };
+}
+
+async function start(panels: PanelData[], list: Record<string, unknown>[] = []): Promise<void> {
+  conversations = list;
+  mode = "ok";
+  beyond = 0;
+  cap = 2.5;
+  backend = new FakeBackend([{ id: "d_1", name: "Today", icon: "kanban", panels }] satisfies DashboardData[]);
+  shell = new FakeShell({ ...backend.handlers(), "conversations.list": listFor });
+  shell.install();
+  vi.resetModules();
+  await import("../views/dashboard.ts");
+  shell.init(["d_1"]);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+const reads = () => shell.calls.filter((c) => c.handler === "conversations.list");
+const keys = () => shell.all("ui-list-item").map((n) => n.props.key);
+
+async function act(node: Node, name = "press", payload: unknown = null): Promise<void> {
+  shell.event(node, name, payload);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+async function heard(message: Record<string, unknown>): Promise<void> {
+  shell.post(message);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+describe("Needs you", () => {
+  it("lists who waits, last active first, why, and a link that opens each", async () => {
+    await start(
+      [panel("p_n", "needs-you", 1, 1)],
+      [
+        conv("c_1", "needs-you", { waitingOn: "question", lastActiveAt: NOW - HOUR }),
+        conv("c_2", "your-turn", { title: "" }),
+        conv("c_3", "working"),
+        conv("c_4", "needs-you", { waitingOn: "approval", lastActiveAt: NOW - 2 * HOUR }),
+      ],
+    );
+    expect(reads().map((c) => c.args)).toEqual([{ states: ["needs-you", "your-turn"], limit: 50 }]);
+    expect(keys()).toEqual(["c_2", "c_1", "c_4"]);
+    expect(shell.all("ui-link").map((n) => n.props.href)).toEqual(["papote:?c=c_2", "papote:?c=c_1", "papote:?c=c_4"]);
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Untitled conversation Your turn");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 Asks you a question");
+    expect(shell.one("ui-item-list").props.label).toBe("Conversations that need you");
+    // Not lent: no band, no plugin badge.
+    expect(shell.one("ui-panel").props.lent).toBeUndefined();
+  });
+
+  it("says when nothing waits, and counts what it does not show", async () => {
+    await start([panel("p_n", "needs-you", 1, 1)], [conv("c_3", "working")]);
+    expect(shell.one("ui-empty").props.title).toBe("Nothing waits on you");
+    conversations = Array.from({ length: 10 }, (_, i) => conv(`c_${i}`, "needs-you", { lastActiveAt: NOW - i * HOUR }));
+    beyond = 2;
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    expect(keys()).toHaveLength(8);
+    expect(shell.text()).toContain("4 more");
+  });
+});
+
+describe("Working now", () => {
+  it("shows each running turn's agent, steps and cost against its allowance", async () => {
+    await start(
+      [panel("p_w", "working", 1, 1)],
+      [
+        conv("c_1", "working", { agent: "rust.writer", turn: { status: "running", startedAt: NOW, steps: 12, stepAllowance: 40, costMicros: 420_000, costAllowanceMicros: 2_000_000 } }),
+        conv("c_2", "working", { turn: { status: "running", startedAt: NOW, steps: 3, stepAllowance: 0, costMicros: 5000, costAllowanceMicros: 0 } }),
+      ],
+    );
+    expect(shell.one("ui-list-item", { key: "c_1" }).props.detail).toBe("rust.writer");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 Steps 12 of 40 $0.42 of $2.00");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 Steps 3 $0.005, no cap");
+  });
+
+  it("says when nothing is working", async () => {
+    await start([panel("p_w", "working", 1, 1)]);
+    expect(shell.one("ui-empty").props.title).toBe("Nothing is working");
+  });
+});
+
+describe("reading again", () => {
+  it("shares one read between panels asking the same, reads on conversations.changed, and once shown after a change heard hidden", async () => {
+    await start([panel("p_a", "needs-you", 1, 1), panel("p_b", "needs-you", 3, 1)], [conv("c_1", "needs-you")]);
+    expect(reads()).toHaveLength(1);
+    expect(keys()).toEqual(["c_1", "c_1"]);
+
+    conversations.push(conv("c_2", "your-turn", { lastActiveAt: NOW + 1 }));
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    expect(reads()).toHaveLength(2);
+    expect(keys()).toEqual(["c_2", "c_1", "c_2", "c_1"]);
+
+    // An answer that shows nothing new draws nothing.
+    const drawn = shell.records.length;
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    expect(reads()).toHaveLength(3);
+    expect(shell.records.length).toBe(drawn);
+
+    await heard({ t: "hidden" });
+    shell.viewEvent("conversations.changed");
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    expect(reads()).toHaveLength(3);
+    await heard({ t: "visible" });
+    expect(reads()).toHaveLength(4);
+
+    // The tab shown again (its address sent again) reads too; no timer reads on its own.
+    shell.context(["d_1"]);
+    await shell.settle();
+    expect(reads()).toHaveLength(5);
+  });
+
+  it("says why the list could not be read, with the way to the grant, and tries again", async () => {
+    await start([panel("p_n", "needs-you", 1, 1)], [conv("c_1", "needs-you")]);
+    mode = "denied";
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    const failed = shell.one("ui-error-state");
+    expect(failed.props).toMatchObject({ title: "Could not read the conversations", retryLabel: "Try again" });
+    expect(failed.props.text).toContain("grant it “Sees this workspace's conversations”");
+    expect(shell.one("ui-link").props.href).toBe("papote:settings/plugins/dashboard");
+
+    mode = "garbage";
+    await act(failed, "retry");
+    expect(shell.one("ui-error-state").props.text).toBe("The answer was not a list of conversations.");
+
+    mode = "ok";
+    await act(shell.one("ui-error-state"), "retry");
+    expect(keys()).toEqual(["c_1"]);
+  });
+});
+
+describe("Spend", () => {
+  const spent = [
+    conv("c_1", "done", { agent: "assistant", spend: [{ startedAt: NOW, costMicros: 1_500_000 }] }),
+    conv("c_2", "your-turn", { agent: "rust.writer", spend: [{ startedAt: NOW - 3 * 24 * HOUR, costMicros: 3_000_000 }] }),
+    conv("c_3", "ended", { agent: "assistant", spend: [{ startedAt: NOW, costMicros: 20_000 }] }),
+  ];
+
+  it("totals today and the last 7 days, ranks by conversation, and shows the cap per turn", async () => {
+    await start([panel("p_s", "spend", 1, 1)], spent);
+    const since = reads()[0]?.args.since as number;
+    expect(reads()[0]?.args.limit).toBe(200);
+    expect(NOW - since).toBeGreaterThanOrEqual(6 * 24 * HOUR);
+    expect(NOW - since).toBeLessThan(7 * 24 * HOUR);
+    expect(shell.all("ui-stat").map((n) => [n.props.label, n.props.value])).toEqual([
+      ["Today", "$1.52"],
+      ["Last 7 days", "$4.52"],
+    ]);
+    expect(keys()).toEqual(["c_2", "c_1", "c_3"]);
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 $3.00 · today $0.00");
+    expect(shell.text()).toContain("Cap per turn: $2.50.");
+    expect(shell.one("ui-segmented").props).toMatchObject({ label: "Top 5 by", value: "conversation" });
+  });
+
+  it("ranks by agent once toggled, saved in the panel's settings", async () => {
+    await start([panel("p_s", "spend", 1, 1)], spent);
+    await act(shell.one("ui-segmented"), "change", { value: "agent" });
+    const saved = shell.calls.find((c) => c.handler === "dashboard.save")?.args.dashboard as DashboardData;
+    expect(saved.panels[0]?.config).toEqual({ by: "agent" });
+    expect(keys()).toEqual(["agent:rust.writer", "agent:assistant"]);
+    expect(shell.textOf(shell.one("ui-list-item", { key: "agent:assistant" }))).toBe("assistant $1.52 · today $1.52");
+    expect(shell.one("ui-item-list").props.label).toBe("Spent most over the last 7 days, by agent");
+
+    // A choice not saved puts the toggle back and says why.
+    backend.failNext = "disk full";
+    await act(shell.one("ui-segmented"), "change", { value: "conversation" });
+    expect(shell.one("ui-segmented").props.value).toBe("agent");
+    expect(shell.text()).toContain("Could not save the choice: disk full");
+  });
+
+  it("says when nothing was spent, when there is no cap, and when it counts only the latest", async () => {
+    await start([panel("p_s", "spend", 1, 1)], [conv("c_1", "done", { spend: [] })]);
+    expect(shell.text()).toContain("Nothing spent in the last 7 days.");
+    beyond = 30;
+    cap = 0;
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    expect(shell.text()).toContain("No cap per turn on cost.");
+    expect(shell.text()).toContain("Counts the 1 most recently active conversations.");
+  });
+});
+
+describe("By tag", () => {
+  const tagged = [
+    conv("c_1", "needs-you", { tags: ["pr-ready"] }),
+    conv("c_2", "working", { tags: ["pr-ready", "x"], lastActiveAt: NOW - HOUR }),
+    conv("c_3", "done", { tags: ["pr-ready"] }),
+    conv("c_4", "working", { tags: ["x"] }),
+  ];
+
+  it("asks for a tag, saves it, then lists the open conversations carrying it", async () => {
+    await start([panel("p_t", "by-tag", 1, 1)], tagged);
+    expect(reads()).toHaveLength(0);
+    expect(shell.one("ui-empty").props.title).toBe("Which tag?");
+    const field = shell.one("ui-text-field", { label: "Tag" });
+    shell.post({ t: "event", node: field.id, name: "input", payload: { value: " PR Ready " }, seq: 1 });
+    await act(shell.byText("ui-button", "Show"));
+    const saved = shell.calls.find((c) => c.handler === "dashboard.save")?.args.dashboard as DashboardData;
+    expect(saved.panels[0]?.config).toEqual({ tag: "pr-ready" });
+    expect(reads().map((c) => c.args)).toEqual([{ tag: "pr-ready", states: ["needs-you", "your-turn", "working"], limit: 50 }]);
+    expect(keys()).toEqual(["c_1", "c_2"]);
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 Working");
+    expect(shell.all("ui-text-field")).toHaveLength(0);
+    expect(shell.textOf(shell.one("ui-badge", { icon: "tag" }))).toBe("pr-ready");
+  });
+
+  it("changes the tag, or keeps it on Cancel; says when no open conversation carries it", async () => {
+    await start([panel("p_t", "by-tag", 1, 1, { tag: "x" })], tagged);
+    expect(keys()).toEqual(["c_4", "c_2"]);
+    await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
+    expect(shell.one("ui-text-field").props.value).toBe("x");
+    await act(shell.byText("ui-button", "Cancel"));
+    expect(shell.all("ui-text-field")).toHaveLength(0);
+
+    await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
+    const field = shell.one("ui-text-field");
+    await act(field, "submit", { value: "nothing-here" });
+    expect(shell.one("ui-empty").props.title).toBe("No open conversation is tagged nothing-here");
+    expect(reads().at(-1)?.args.tag).toBe("nothing-here");
+
+    // A tag not saved stays in its field, with why.
+    await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
+    backend.failNext = "disk full";
+    await act(shell.one("ui-text-field"), "submit", { value: "y" });
+    expect(shell.text()).toContain("Could not save the tag: disk full");
+    expect(shell.all("ui-text-field")).toHaveLength(1);
+  });
+});

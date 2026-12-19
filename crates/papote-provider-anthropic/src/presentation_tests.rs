@@ -34,6 +34,7 @@ fn msg(n: u8, role: Role, blocks: Vec<Block>) -> Message {
         status: MessageStatus::Complete,
         created_at: Timestamp(0),
         blocks,
+        prompt_sources: None,
     }
 }
 

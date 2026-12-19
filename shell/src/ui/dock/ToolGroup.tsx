@@ -3,14 +3,19 @@
 // Its summary says how many calls, which tools how many times, and how many failed. Opened, each
 // block is drawn as it would be alone. A later reply folded whole is not drawn itself: the group
 // keeps its anchor (so a link to it lands here) and, after the group, the done or wait line it ends with.
+// Such a reply whose instructions changed (state/promptSources.ts) would lose its "Instructions
+// changed": closed, the group shows it above its summary, for the first such reply; opened, each
+// such reply shows its own above its blocks, and the group's goes.
 
 import type { Message } from "@bindings/Message";
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import type { ToolResult } from "../../state/command";
 import { toolName } from "../../state/format";
+import { foldedChanges, type PromptView } from "../../state/promptSources";
 import { groupState, summarize, toolsText, type Member } from "../../state/toolGroups";
 import { tt } from "../../state/turnStrings";
 import { BlockView, STEP_GLYPH, STEP_WORDS, stepState } from "./Blocks";
+import { PromptSourcesButton } from "./PromptSourcesButton";
 import { DoneTail, WaitLine, type TurnView } from "./TurnLines";
 import * as L from "./look";
 
@@ -26,7 +31,7 @@ export interface ToolsView {
 
 /**
  * One reply's blocks inside a group's body. A reply folded whole keeps its anchor here; one drawn
- * itself has it there.
+ * itself has it there. `changed`: its changed instructions, drawn above its blocks.
  */
 function GroupReply(props: {
   id: string;
@@ -36,6 +41,7 @@ function GroupReply(props: {
   conversation: string;
   resultOf: (call: string) => ToolResult | undefined;
   turn: TurnView;
+  changed: PromptView | undefined;
 }) {
   const blocks = () => (
     <For each={props.blocks}>
@@ -49,6 +55,7 @@ function GroupReply(props: {
   return (
     <Show when={props.tools.hidden(props.id)} fallback={blocks()}>
       <div class={L.TOOL_GROUP_REPLY} id={props.id} tabindex="-1" data-message={props.id} data-role="assistant" data-folded>
+        <Show when={props.changed}>{(v) => <div class={L.MSG_HEAD}><PromptSourcesButton message={props.id} view={v()} /></div>}</Show>
         {blocks()}
       </div>
     </Show>
@@ -62,7 +69,10 @@ export function ToolGroup(props: {
   conversation: string;
   resultOf: (call: string) => ToolResult | undefined;
   turn: TurnView;
+  /** A reply's instructions, by message id (state/promptSources.ts); absent: none shown. */
+  prompt?: (id: string) => PromptView | undefined;
 }) {
+  const [open, setOpen] = createSignal(false);
   const members = () => props.tools.members(props.group) ?? [];
   /** The replies its blocks are in, in order: strings, so the body is kept while the group grows. */
   const messages = createMemo(() => [...new Set(members().map((m) => m.message))], undefined, {
@@ -84,9 +94,16 @@ export function ToolGroup(props: {
     const l = props.turn.live();
     return l.kind === "thinking" && !l.head && l.at !== null && l.at === ended() ? l : false;
   };
+  /** The changed instructions of the replies folded whole into it, which are not drawn themselves. */
+  const changes = createMemo(() => foldedChanges(messages(), props.tools.hidden, props.prompt));
+  /** Opened, a reply's own; closed, the first one stands for the group. */
+  const changedIn = (id: string) => (open() ? changes().find((c) => c.message === id)?.view : undefined);
   return (
     <>
-      <details class={L.TOOL_GROUP} data-tool-group={props.group}>
+      <Show when={!open() && changes()[0]}>
+        {(c) => <div class={L.MSG_HEAD} data-group-prompt={props.group}><PromptSourcesButton message={c().message} view={c().view} /></div>}
+      </Show>
+      <details class={L.TOOL_GROUP} data-tool-group={props.group} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary class={L.TOOL_GROUP_SUMMARY} title={toolsText(summary())}>
           <span class={L.TOOL_GROUP_CHEVRON} aria-hidden="true">›</span>
           <span class={L.STEP_MARK[state()]} aria-hidden="true" data-group-state={state()}>
@@ -104,7 +121,7 @@ export function ToolGroup(props: {
             {(id) => (
               <Show when={props.messageOf(id)}>
                 {(m) => (
-                  <GroupReply id={id} message={m()} blocks={blocksOf(id)} tools={props.tools} conversation={props.conversation} resultOf={props.resultOf} turn={props.turn} />
+                  <GroupReply id={id} message={m()} blocks={blocksOf(id)} tools={props.tools} conversation={props.conversation} resultOf={props.resultOf} turn={props.turn} changed={changedIn(id)} />
                 )}
               </Show>
             )}

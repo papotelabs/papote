@@ -65,3 +65,17 @@ fn a_dropped_sensitive_mark_and_new_reach_of_the_shell_are_gained_powers() {
         "nothing was marked to drop"
     );
 }
+
+#[test]
+fn a_lent_panel_newly_acting_for_the_person_is_a_gained_power() {
+    let panel = |acts: bool| json!({ "dashboard.panel": [{ "id": "quick", "view": "q.js", "actsForPerson": acts }] });
+    let old = manifest("1.0.0", panel(false), json!({}));
+    let new = manifest("1.0.1", panel(true), json!({}));
+    let gained = PowerChanges::between(&new, Some(&old));
+    assert_eq!(gained.acting_views_added, ["dashboard.panel:quick"]);
+    assert!(
+        PowerChanges::between(&old, Some(&new))
+            .acting_views_added
+            .is_empty()
+    );
+}

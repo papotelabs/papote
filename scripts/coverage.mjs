@@ -19,6 +19,8 @@ const tsDirs = [
   "plugins/mistral",
   "plugins/mammouth",
   "plugins/email",
+  "plugins/rust",
+  "plugins/typescript",
   "plugins/map",
   "plugins/calendar",
 ];

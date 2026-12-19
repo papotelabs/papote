@@ -152,7 +152,7 @@ fn target(git: &mut Git, source: &Source) -> Result<Result<Target, Value>, Strin
 // ---- GitHub ----
 
 /// The GitHub repository of the remote asked for (else `origin`, else the only one), with its URLs.
-fn github_remote(git: &mut Git, asked: Option<&str>) -> Result<(String, Vec<String>, Repository), Value> {
+pub(crate) fn github_remote(git: &mut Git, asked: Option<&str>) -> Result<(String, Vec<String>, Repository), Value> {
     let names = branches::remote_names(git).map_err(|m| not_run(git, m))?;
     let remote = pick_for(&names, asked, "list pull requests of")?;
     let urls = network::urls(git, &remote, false).map_err(|m| not_run(git, m))?;

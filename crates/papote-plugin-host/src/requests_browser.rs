@@ -18,11 +18,14 @@
 //!    ([`crate::Sandbox::browser`]) with what the page may reach ([`PageAccess`]). Bad params
 //!    are `-32602`; a request that could not be done (no browser, a page that failed to load,
 //!    a wait that timed out) is `-32001`.
+//!
+//! `browser.check` acts on no owner's page: after the grant it goes its own way, for any view
+//! of the plugin ([`crate::requests_browser_check`]).
 
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::browser::{
-    BrowserAnswer, BrowserFailure, BrowserRequest, Held, OriginHold, OriginRules, PageAccess,
-    PageOwner, RelayedRequest, Verdict,
+    BROWSER_CHECK, BrowserAnswer, BrowserFailure, BrowserRequest, Held, OriginHold, OriginRules,
+    PageAccess, PageOwner, RelayedRequest, Verdict,
 };
 use papote_core::plugin::host::HostCapability;
 use papote_core::plugin::names::PluginId;
@@ -41,9 +44,9 @@ use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
 /// Whether the plugin's grant holds `host: browser` now.
 pub(crate) type Granted = Arc<dyn Fn() -> bool + Send + Sync>;
 
-/// The origin rules of a conversation's page now: the plugin's `allowedHosts` in its
-/// workspace and what was lent to the conversation.
-pub(crate) type Rules = Arc<dyn Fn(&ConversationId) -> OriginRules + Send + Sync>;
+/// The origin rules now: the plugin's `allowedHosts` in its workspace and, for a conversation's
+/// page, what was lent to the conversation (`None`: nothing lent, for `browser.check`).
+pub(crate) type Rules = Arc<dyn Fn(Option<&ConversationId>) -> OriginRules + Send + Sync>;
 
 /// What a runner's `browser.*` requests are answered with.
 #[derive(Clone)]
@@ -64,6 +67,9 @@ pub(crate) struct BrowserAccess {
     /// The conversations whose agents' calls this runner served: all of its one workspace.
     /// `browser.pages` lists only theirs, so a view never learns another workspace's pages.
     pub served: Served,
+    /// Whether a `browser.check` of this runner (one plugin in one workspace) runs now: a
+    /// second one is refused meanwhile.
+    pub checking: crate::requests_browser_check::Checking,
 }
 
 /// The conversations a runner served a `browser.*` call for (piece 13). Kept for the runner's
@@ -97,6 +103,7 @@ impl Default for BrowserAccess {
             rules: Arc::new(|_| OriginRules::default()),
             program: Arc::new(|| None),
             served: Served::default(),
+            checking: Default::default(),
         }
     }
 }
@@ -144,7 +151,7 @@ pub(crate) fn rules(
             .and_then(|inner| inner.settings_answer(&ws, plugin.as_str()))
             .unwrap_or_default();
         let mut rules = OriginRules::from_settings(&values);
-        for host in desk.lent(conversation) {
+        for host in conversation.map(|c| desk.lent(c)).unwrap_or_default() {
             rules.lend(&host);
         }
         rules
@@ -164,7 +171,7 @@ fn access_for(
     let PageOwner::Conversation(conversation) = owner else {
         return Ok(PageAccess::Unrestricted);
     };
-    let rules = (access.rules)(conversation);
+    let rules = (access.rules)(Some(conversation));
     if let BrowserRequest::Open(params) = request {
         match rules.check_open(&params.url) {
             Verdict::Allowed => {}
@@ -221,6 +228,9 @@ pub(crate) async fn answer(
             format!("{method}: not a relayed request: {e}"),
         )
     })?;
+    if method == BROWSER_CHECK {
+        return crate::requests_browser_check::answer(&access, relayed).await;
+    }
     let owner = relayed
         .serving
         .and_then(|id| access.callers.of(id))
@@ -285,7 +295,7 @@ pub(crate) async fn answer(
     serde_json::to_value(answer).map_err(|e| (REFUSED, e.to_string()))
 }
 
-fn code(failure: BrowserFailure) -> (i64, String) {
+pub(crate) fn code(failure: BrowserFailure) -> (i64, String) {
     match failure {
         BrowserFailure::Invalid(why) => (INVALID_PARAMS, why),
         BrowserFailure::Failed(why) => (REFUSED, why),
@@ -299,3 +309,7 @@ mod tests;
 #[cfg(test)]
 #[path = "requests_browser_origin_tests.rs"]
 mod origin_tests;
+
+#[cfg(test)]
+#[path = "requests_browser_check_tests.rs"]
+mod check_tests;

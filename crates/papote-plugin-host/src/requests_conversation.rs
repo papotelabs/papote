@@ -15,6 +15,14 @@
 //!   ([`papote_core::plugin::plugin_asks`]); from any message, `serving` ignored. `-32602` for
 //!   bad params or an agent the workspace lacks, `-32001` for a folder outside the workspace
 //!   folder and past ten a minute. Each is logged in Activity (`interface: "conversation"`).
+//! - `conversation.list { states?, tag?, since?, limit? }` →
+//!   [`papote_core::plugin::conversation_list::ConversationList`]: the
+//!   conversations of the plugin's workspace, never their content
+//!   ([`papote_core::plugin::conversation_list`]); from any message. Only for a plugin whose
+//!   grant, read at each request, holds `permissions.host: ["conversations.read"]`: else
+//!   `-32001`, logged in Activity (an answered list is not: a dashboard lists at each change).
+//!   `-32602` for bad params. After the workspace's list changes, the plugin's views hear
+//!   `conversations.changed` ([`crate::Host::conversations_changed`]).
 //!
 //! **Which message.** A runner relays the plugin's params with the id of the message it serves
 //! ([`RelayedRequest`]), as for `browser.*`. A native backend serves several messages at once, so
@@ -31,9 +39,12 @@ use crate::rpc_codes::{INVALID_PARAMS, NO_METHOD, REFUSED};
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
 use papote_core::plugin::browser::RelayedRequest;
+use papote_core::plugin::conversation_list::{CHANGED_EVENT, ConversationQuery, LIST};
 use papote_core::plugin::conversation_tags::{
     FIND, PluginConversations, TAGS_SET, TagChange, TagRefusal, find_param,
 };
+use papote_core::plugin::event::PluginEvent;
+use papote_core::plugin::host::HostCapability;
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::plugin_asks::{AskRefusal, PROPOSE, Proposal, propose_activity};
 use serde_json::{Value, json};
@@ -56,6 +67,8 @@ pub(crate) struct ConversationAccess {
     pub plugin: PluginId,
     /// Where each tag change is logged.
     pub log: LogActivity,
+    /// Whether its grant holds `conversations.read` now, for `conversation.list`.
+    pub list_granted: crate::requests_browser::Granted,
 }
 
 impl ConversationAccess {
@@ -71,6 +84,7 @@ impl ConversationAccess {
             ws,
             plugin,
             log: Arc::new(|_| {}),
+            list_granted: Arc::new(|| false),
         }
     }
 }
@@ -182,8 +196,43 @@ async fn answer(
             let (id, _) = made.map_err(|e| asked(&e))?;
             Ok(json!({ "conversation": id }))
         }
+        LIST => list(&access, port, &params).await,
         _ => Err((NO_METHOD, format!("the core answers no {method:?}"))),
     }
+}
+
+/// `conversation.list`, once the grant is seen to hold `conversations.read`: a refusal is
+/// logged in Activity, an answer is not.
+async fn list(
+    access: &ConversationAccess,
+    port: Arc<dyn PluginConversations>,
+    params: &Value,
+) -> Answer {
+    if !(access.list_granted)() {
+        let plugin = &access.plugin;
+        (access.log)(Activity::one(
+            access.ws.clone(),
+            plugin,
+            ActivityInterface::Conversation,
+            LIST.to_owned(),
+            ActivityOutcome::Refused,
+            0,
+            Some("not granted conversations.read".to_owned()),
+        ));
+        return Err((
+            REFUSED,
+            format!(
+                "{LIST}: plugin {plugin} is not granted the workspace's conversations \
+                 (permissions.host: [\"conversations.read\"])"
+            ),
+        ));
+    }
+    let query = ConversationQuery::parse(params).map_err(|e| refused(&e))?;
+    let listed = port
+        .list_conversations(&access.ws, &query)
+        .await
+        .map_err(|e| refused(&e))?;
+    serde_json::to_value(listed).map_err(|e| (REFUSED, e.to_string()))
 }
 
 /// Logs a `conversation.tags.set` in Activity: what `change` added and removed, or why it was
@@ -249,6 +298,48 @@ impl Inner {
             ws: ws.clone(),
             plugin: plugin.clone(),
             log: Arc::new(move |activity| sink.plugin_activity(activity)),
+            list_granted: crate::requests_browser::holds(
+                self.me.clone(),
+                ws.clone(),
+                plugin.clone(),
+                HostCapability::ConversationsRead,
+            ),
+        }
+    }
+}
+
+impl crate::Host {
+    /// Tells the views of each plugin of `ws` whose grant (widened by what is lent) holds
+    /// `conversations.read` that the workspace's conversations changed: the `view.event`
+    /// [`CHANGED_EVENT`], data `null`, which a view hears as `ctx.on("event")` and answers by
+    /// listing again. Nothing is said of what changed, so a plugin without the grant learns
+    /// nothing, and one with it learns no more than `conversation.list` answers. The server
+    /// calls it, coalesced, after each change of the workspace's list.
+    pub fn conversations_changed(&self, ws: &WorkspaceSlug) {
+        let plugins: Vec<PluginId> = {
+            let added = crate::host::lock(&self.inner.added);
+            added
+                .get(ws)
+                .map(|grants| grants.iter().map(|g| g.plugin.clone()).collect())
+                .unwrap_or_default()
+        };
+        for plugin in plugins {
+            let granted = self
+                .inner
+                .widened_grant(ws, plugin.as_str())
+                .is_some_and(|g| {
+                    g.permissions
+                        .host
+                        .contains(&HostCapability::ConversationsRead)
+                });
+            if granted {
+                self.inner.sink.plugin_event(PluginEvent {
+                    workspace: ws.clone(),
+                    plugin,
+                    name: CHANGED_EVENT.to_owned(),
+                    data: Value::Null,
+                });
+            }
         }
     }
 }
@@ -256,3 +347,7 @@ impl Inner {
 #[cfg(test)]
 #[path = "requests_conversation_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "requests_conversation_list_tests.rs"]
+mod list_tests;

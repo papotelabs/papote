@@ -336,6 +336,7 @@ fn a_message_that_slipped_in_as_the_turn_completed_starts_the_next() {
         blocks: vec![Block::Text {
             text: "One more".into(),
         }],
+        prompt_sources: None,
     };
     block_on(w.store.commit(ChangeSet {
         messages: vec![late],

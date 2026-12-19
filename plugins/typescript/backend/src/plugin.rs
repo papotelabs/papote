@@ -1,14 +1,19 @@
 //! The plugin's part of the protocol, on `papote-plugin-sdk`'s [`Plugin`]: the agent's tools,
-//! the editor's handlers and the timer `lsp` are the shared [`Driver`]'s. The server is started
-//! on first use, and again after it stopped: idle, or when the TypeScript it runs or its memory
+//! the editor's handlers and the timer `lsp` are the shared driver's. The server is started on
+//! first use, and again after it stopped: idle, or when the TypeScript it runs or its memory
 //! changes (both are read at its start only).
+//!
+//! The Dashboard's Diagnostics panel calls [`PANEL`], answered from what the shared [`Watching`]
+//! saw of the server without asking it, and [`START`], which starts it as the `status` tool does;
+//! every open view hears [`CHANGED`], with the panel's answer, when that changes.
 
-use papote_language_server_plugin::driver::Driver;
+pub use papote_language_server_plugin::watch::{CHANGED, PANEL, START};
+use papote_language_server_plugin::watching::Watching;
 use papote_plugin_common::host::Host;
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
 
-use crate::server::TypeScriptServer;
+use crate::server::{NO_SERVER, NO_TYPESCRIPT, TypeScriptServer};
 use crate::tools;
 
 /// The settings the server reads at its start only: a change restarts it.
@@ -16,13 +21,14 @@ pub const RESTART_ON: &[&str] = &["useProjectTypescript", "tsserverMemory"];
 
 /// The TypeScript plugin.
 pub struct TypeScriptPlugin {
-    driver: Driver<TypeScriptServer>,
+    driver: Watching<TypeScriptServer>,
 }
 
 impl TypeScriptPlugin {
     /// The plugin on the runner `host`.
     pub fn new(host: Box<dyn Host>) -> Self {
-        Self { driver: Driver::new(host, RESTART_ON) }
+        // The probe's own "not found" is a server that is not installed.
+        Self { driver: Watching::new(host, RESTART_ON, &[NO_SERVER, NO_TYPESCRIPT]) }
     }
 }
 
@@ -39,8 +45,8 @@ impl Plugin for TypeScriptPlugin {
         self.driver.call_tool(call.name, call.arguments, out).map(|value| ToolResult::json(&value))
     }
 
-    /// Files' editor slots. A file that is not TypeScript or JavaScript gets nothing, and starts
-    /// nothing.
+    /// The Diagnostics panel's handlers, then Files' editor slots. A file that is not TypeScript
+    /// or JavaScript gets nothing, and starts nothing.
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
         self.driver.handle(method, params, out)
     }

@@ -78,6 +78,11 @@ impl Checks {
         self.last.is_some()
     }
 
+    /// When the last checks ended, if they ran in this component's life.
+    pub fn finished_at(&self) -> Option<u64> {
+        self.last.as_ref().map(|last| last.finished_at)
+    }
+
     /// Asks the timer to run the checks again, then to read on in the history when `history`.
     pub fn request(&mut self, history: bool) {
         self.due = true;

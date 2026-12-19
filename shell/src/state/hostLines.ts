@@ -22,6 +22,7 @@ export const HOST_WORDS: Record<HostCapability, string> = {
   "run.person": "From the Runner tab, starts, stops and reads any run as you",
   automation: "Has agents run on their own on your computer, on a schedule, with their tools, and pays for it from your providers",
   reveal: "Can show a folder in your file manager when you press a button",
+  "conversations.read": "Sees this workspace's conversations: their titles, states, tags, agents and costs, never what is said in them",
 };
 
 /** The label beside a capability the core flags large. */

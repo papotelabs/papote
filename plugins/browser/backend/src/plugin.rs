@@ -34,6 +34,8 @@ pub struct Browser {
     pub allowed_hosts: Vec<String>,
     /// Whether the settings came (in `initialize` or a change).
     pub settings_known: bool,
+    /// The URL check panel's last pictures, by URL asked, in memory only (check.rs).
+    pub thumbnails: crate::check::Thumbnails,
 }
 
 /// `allowedHosts` from the settings object: a list of strings or one comma-separated string,
@@ -96,7 +98,7 @@ impl Browser {
 
     /// The plugin over `core`: a test's stand-in.
     pub fn with_core(core: Box<dyn Core>) -> Self {
-        Browser { core, allowed_hosts: Vec::new(), settings_known: false }
+        Browser { core, allowed_hosts: Vec::new(), settings_known: false, thumbnails: crate::check::Thumbnails::default() }
     }
 
     /// Runs tool `name` with `arguments`: an error result when the tool, its arguments or the
@@ -112,7 +114,8 @@ impl Browser {
         }
     }
 
-    fn ask(&mut self, method: &str, params: &Value) -> Result<Value, String> {
+    /// Sends one `browser.*` request: the core's answer, or its refusal's words.
+    pub(crate) fn ask(&mut self, method: &str, params: &Value) -> Result<Value, String> {
         let text = self.core.request(method, &params.to_string())?;
         serde_json::from_str(&text).map_err(|e| format!("{method}: the core's answer is not JSON: {e}"))
     }

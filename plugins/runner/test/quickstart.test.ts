@@ -1,0 +1,218 @@
+// The Dashboard panel Quick start (views/panel/quickstart.ts) in a stand-in shell, backend and
+// dashboard: picking scripts into its config, each picked script's state and buttons, Start, Stop
+// and Restart through the tab's own handlers and refusals, the way to the Runner tab for a script
+// that needs the person's OK, a missing script's Remove, and reading again on the Runner's events.
+
+import { describe, expect, it, vi } from "vitest";
+import { FakeBackend, type FakeScript } from "./backend.ts";
+import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import type { ConfigHost } from "@papote/plugin-common/testing";
+
+class PanelShell extends FakeShell {
+  panel(config: Record<string, unknown>, size: string, columns: number): void {
+    this.initView("dashboard.panel", { instance: "p_1", dashboard: "d_1", columns, rows: "fit", config }, size);
+  }
+
+  /** The dashboard sends the panel's context again, with `config`. */
+  config(config: Record<string, unknown>): void {
+    this.sendContext({ instance: "p_1", dashboard: "d_1", columns: 2, rows: "fit", config });
+  }
+}
+
+let shell: PanelShell;
+
+async function open(handlers: Record<string, Handler>, config: Record<string, unknown> = {}, opts: { host?: ConfigHost; size?: string; columns?: number } = {}): Promise<void> {
+  shell = new PanelShell(handlers, opts.host);
+  shell.install();
+  vi.resetModules();
+  await import("../views/panel/quickstart.ts");
+  shell.panel(config, opts.size ?? "regular", opts.columns ?? 2);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+async function press(n: Node, name = "press", payload: unknown = null): Promise<void> {
+  shell.event(n, name, payload);
+  await shell.settle();
+}
+
+/** The button whose accessible name is `label`, words or icon alone. */
+function button(label: string): Node {
+  const found = [...shell.all("ui-button", { label }), ...shell.all("ui-icon-button", { label })];
+  if (found.length !== 1) throw new Error(`${found.length} buttons ${label}`);
+  return found[0] as Node;
+}
+
+const has = (label: string): boolean => [...shell.all("ui-button", { label }), ...shell.all("ui-icon-button", { label })].length > 0;
+
+const dev: FakeScript = { name: "dev", command: "pnpm dev" };
+const build: FakeScript = { name: "build", command: "pnpm build" };
+const lint: FakeScript = { name: "lint", command: "pnpm lint" };
+
+/** dev and build allowed, lint not; dev running, build failed. */
+function backend(): FakeBackend {
+  const b = new FakeBackend([dev, build, lint], ["dev", "build"]);
+  const now = Date.now();
+  b.runs.push(
+    { id: "x_1", script: "build", owner: { kind: "person" }, state: "failed", pid: 2, startedAt: now - 9000, endedAt: now - 1000, exitCode: 2 },
+    { id: "x_2", script: "dev", owner: { kind: "person" }, state: "running", pid: 3, startedAt: now - 5000 },
+  );
+  return b;
+}
+
+describe("the Quick start panel", () => {
+  it("says no script is picked, and picks some into its config", async () => {
+    await open(backend().handlers());
+    expect(shell.one("ui-empty").props.title).toBe("No script picked");
+    await press(shell.byText("ui-button", "Pick scripts"));
+    expect(shell.all("ui-checkbox").map((c) => [c.props.label, c.props.checked])).toEqual([["dev", false], ["build", false], ["lint", false]]);
+    expect(shell.byText("ui-button", "Save").props.disabled).toBe(true);
+    await press(shell.one("ui-checkbox", { label: "build" }), "change", { checked: true });
+    await press(shell.one("ui-checkbox", { label: "dev" }), "change", { checked: true });
+    await press(shell.byText("ui-button", "Save"));
+    expect(shell.configs).toEqual([{ scripts: ["build", "dev"] }]);
+    expect(shell.all("ui-checkbox")).toEqual([]);
+    expect(shell.all("ui-link").map((l) => l.props.href)).toEqual(["papote:runner?script=build", "papote:runner?script=dev"]);
+  });
+
+  it("closes the picker on Cancel, and keeps it open with why when the dashboard refuses the save", async () => {
+    await open(backend().handlers(), { scripts: ["dev"] }, { host: () => ({ code: "refused", message: "the dashboard file is read-only" }) });
+    await press(button("Pick the scripts of this panel"));
+    expect(shell.one("ui-checkbox", { label: "dev" }).props.checked).toBe(true);
+    await press(shell.byText("ui-button", "Cancel"));
+    expect(shell.all("ui-checkbox")).toEqual([]);
+    await press(button("Pick the scripts of this panel"));
+    await press(shell.one("ui-checkbox", { label: "lint" }), "change", { checked: true });
+    await press(shell.byText("ui-button", "Save"));
+    expect(shell.text()).toContain("The panel's scripts were not saved: the dashboard file is read-only");
+    expect(shell.all("ui-checkbox")).toHaveLength(3);
+  });
+
+  it("shows each script's state, with Stop and Restart while it runs and Start otherwise", async () => {
+    await open(backend().handlers(), { scripts: ["dev", "build"] });
+    expect(shell.all("ui-status").map((s) => s.props.state)).toEqual(["running", "failed"]);
+    expect(has("Stop dev") && has("Restart dev")).toBe(true);
+    expect(has("Start dev")).toBe(false);
+    expect(has("Start build")).toBe(true);
+    expect(has("Stop build") || has("Restart build")).toBe(false);
+    expect(shell.byText("ui-link", "dev").props.href).toBe("papote:runner?script=dev");
+  });
+
+  it("starts, stops and restarts through the tab's own handlers, reading the scripts again after each", async () => {
+    const b = backend();
+    await open(b.handlers(), { scripts: ["dev", "build"] });
+    await press(button("Start build"));
+    expect(shell.calls.filter((c) => c.handler !== "scripts")).toEqual([{ handler: "start", args: { name: "build" } }]);
+    expect(has("Stop build")).toBe(true);
+    await press(button("Stop dev"));
+    expect(shell.calls.at(-2)).toEqual({ handler: "stop", args: { run: "x_2" } });
+    expect(has("Start dev")).toBe(true);
+    await press(button("Restart build"));
+    expect(shell.calls.at(-2)).toEqual({ handler: "restart", args: { name: "build" } });
+    expect(shell.calls.at(-1)?.handler).toBe("scripts");
+  });
+
+  it("says why a start was refused, as the tab says it, and closes the message", async () => {
+    const b = backend();
+    await open(b.handlers(), { scripts: ["build"] });
+    // Changed in the file since the panel read it: the backend refuses, the panel never allows.
+    const at = b.scripts.findIndex((s) => s.name === "build");
+    b.scripts[at] = { name: "build", command: "pnpm build --watch" };
+    await press(button("Start build"));
+    expect(shell.text()).toContain("build did not start: it needs your OK first: choose Allow.");
+    expect(has("Start build")).toBe(false);
+    expect(shell.byText("ui-link", "Allow in Runner").props.href).toBe("papote:runner?script=build");
+    await press(shell.one("ui-callout", { tone: "danger" }), "dismiss");
+    expect(shell.text()).not.toContain("did not start");
+  });
+
+  it("links a script that needs the person's OK to the Runner tab, with no Start", async () => {
+    await open(backend().handlers(), { scripts: ["lint"] });
+    expect(shell.one("ui-status").props.state).toBe("warning");
+    expect(shell.text()).toContain("Needs your OK");
+    expect(has("Start lint")).toBe(false);
+    expect(shell.all("ui-button")).toEqual([]);
+    expect(shell.byText("ui-link", "Allow in Runner").props.href).toBe("papote:runner?script=lint");
+    expect(shell.calls.map((c) => c.handler)).toEqual(["scripts"]);
+  });
+
+  it("shows a script the file no longer holds as missing, and removes it from the config", async () => {
+    await open(backend().handlers(), { scripts: ["gone", "dev"] });
+    expect(shell.text()).toContain("not in the scripts file");
+    expect(shell.all("ui-link").map((l) => l.props.href)).toEqual(["papote:runner?script=dev"]);
+    await press(button("Remove gone from this panel"));
+    expect(shell.configs).toEqual([{ scripts: ["dev"] }]);
+    expect(shell.text()).not.toContain("gone");
+  });
+
+  it("says a failed Remove", async () => {
+    await open(backend().handlers(), { scripts: ["gone"] }, { host: () => ({ code: "timeout", message: "the dashboard did not answer" }) });
+    await press(button("Remove gone from this panel"));
+    expect(shell.text()).toContain("The panel's scripts were not saved: the dashboard did not answer");
+  });
+
+  it("follows the config the dashboard sends back", async () => {
+    await open(backend().handlers(), { scripts: ["dev"] });
+    shell.config({ scripts: ["build"] });
+    await shell.settle();
+    expect(shell.all("ui-link").map((l) => l.props.href)).toEqual(["papote:runner?script=build"]);
+  });
+
+  it("reads the scripts again when a run ends", async () => {
+    const b = backend();
+    await open(b.handlers(), { scripts: ["dev"] });
+    const run = b.runs.find((r) => r.id === "x_2");
+    if (!run) throw new Error("no run");
+    run.state = "succeeded";
+    run.endedAt = Date.now();
+    shell.viewEvent("run.ended", { run });
+    await shell.settle();
+    expect(shell.one("ui-status").props.state).toBe("succeeded");
+    expect(has("Start dev")).toBe(true);
+  });
+
+  it("draws icon buttons, each named for its script, in one compact column", async () => {
+    await open(backend().handlers(), { scripts: ["dev", "build"] }, { size: "compact", columns: 1 });
+    expect(shell.all("ui-button")).toEqual([]);
+    expect(shell.all("ui-icon-button").map((b) => b.props.label)).toEqual(["Pick the scripts of this panel", "Stop dev", "Restart dev", "Start build"]);
+    // Pick scripts draws an icon the shell has (its gear), never the placeholder square.
+    expect(shell.one("ui-icon-button", { label: "Pick the scripts of this panel" }).props.icon).toBe("settings");
+  });
+
+  it("lays every script's row out the same way: what it offers stays on the name's line", async () => {
+    await open(backend().handlers(), { scripts: ["lint", "dev", "build"] });
+    // Each row: the name and state (which may wrap), then the actions; the row itself never wraps.
+    const rows = shell.all("ui-row").filter((r) => r.props.justify === "between");
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.props.wrap)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("says why the scripts could not be read, and reads them again on Try again", async () => {
+    let fail = true;
+    const b = backend().handlers();
+    await open({ ...b, scripts: (args) => {
+      if (fail) throw new Error("this workspace has no folder");
+      return (b.scripts as Handler)(args);
+    } }, { scripts: ["dev"] });
+    expect(shell.one("ui-error-state").props.title).toBe("The scripts could not be read: this workspace has no folder");
+    fail = false;
+    await press(shell.one("ui-error-state"), "retry");
+    expect(has("Stop dev")).toBe(true);
+  });
+
+  it("says an unreadable scripts file, a runs problem and an answer of another shape", async () => {
+    const answer = { file: { state: "unreadable", version: null, path: ".papote/runner/runner.json", problem: "line 3: expected a value" }, scripts: [], runs: [], runsProblem: "the core is gone" };
+    await open({ scripts: () => answer }, { scripts: ["dev"] });
+    expect(shell.text()).toContain(".papote/runner/runner.json cannot be read: line 3: expected a value");
+    expect(shell.text()).toContain("The runs could not be read, so the states may be old: the core is gone");
+    await open({ scripts: () => ({ nope: true }) }, { scripts: ["dev"] });
+    expect(shell.one("ui-error-state").props.title).toBe("The scripts could not be read: the Runner's answer was not a list of scripts.");
+  });
+
+  it("offers to write a script when the file has none", async () => {
+    await open(new FakeBackend([]).handlers());
+    await press(shell.byText("ui-button", "Pick scripts"));
+    expect(shell.text()).toContain("There are no scripts yet");
+    expect(shell.byText("ui-link", "Open Runner").props.href).toBe("papote:runner");
+  });
+});
