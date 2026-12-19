@@ -112,7 +112,7 @@ describe("the chip on a worktree, behind other calls", () => {
     expect(shell.calls.map((c) => c.handler).filter((h) => h in COST)).toEqual(["branches", "worktrees"]);
     expect(calls("branches")).toEqual([{ folder: "fix-runner" }]);
     expect(calls("worktrees")).toEqual([{ only: "fix-runner" }]);
-    expect(chip().props).toMatchObject({ label: "papote/fix-runner · Fix runner restart", tone: "primary" });
+    expect(chip().props).toMatchObject({ label: "papote/fix-runner", tone: "primary" });
   });
 
   it("reads every worktree once per opening of its dropdown", async () => {
@@ -150,7 +150,7 @@ describe("the branch list not read", () => {
     fail = false;
     await act(shell.byText("ui-button", "Refresh"), "press");
     expect(shell.all("ui-callout", { title: "The branch list was not read" })).toHaveLength(0);
-    expect(chip().props.label).toBe("papote/fix-runner · Fix runner restart");
+    expect(chip().props.label).toBe("papote/fix-runner");
   });
 
   it("says the list could not be read when the answer does not parse", async () => {
