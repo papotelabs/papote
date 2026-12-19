@@ -15,7 +15,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - A backend handler, `editor.applyEdits`, which writes such edits to files the editor does not hold open (refused outside the folder, in `.git`, through a link, or when the file changed since).
 - PDF documents in the Files tab; no new permission.
   - **PDFs open as a document:** a PDF up to 64 MB opens with its pages one under another, to scroll, and a line of facts (“PDF document · 12 pages · 1.4 MB”). View and scroll only: no editor, no Save. A change on disk shows the new document. A password-protected PDF, or one that cannot be read, says so; a larger one keeps the binary file’s sentence and says why it is not shown.
-  - The type is read from the file’s first bytes (`%PDF-`), never from its name; a `.pdf` has its own icon in the tree and in `file:` links. The agent’s `read` is unchanged: it never gives a PDF’s bytes.
+  - The type is read from the file’s first bytes (`%PDF-`), never from its name; a `.pdf` has its own icon in the tree and in `file:` links. The agent’s `read` is unchanged: it refuses a binary file as before, and never gives `file.pdf`’s slices.
   - For developers: the handler `file.pdf { path, offset, length }` answers `{ data, size }`, one slice of at most 2 MiB, for `ui-pdf`; the whole file is never read at once. `file.info` adds `pdf` and `version` for a PDF.
 
 ## [0.15.4] - 2026-12-18

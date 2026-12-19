@@ -11,6 +11,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { RpcFailure } from "../src/api/rpc";
 import type { RuntimeDeps } from "../src/plugins/runtime";
 import { HANDLER_ERROR } from "../src/plugins/runtimeErrors";
+// As written: `?raw` skips the breakpoints' expansion (vite.config.ts).
+import tailwindCss from "../src/styles/tailwind.css?raw";
 import type { PdfDocument, PdfOpen, PdfRender } from "../src/ui/plugins/pdfEngine";
 import { FakeWorker } from "./fakes";
 
@@ -267,6 +269,35 @@ describe("ui-pdf draws the pages near the viewport, at the pane's width", () => 
     await near([1, 2]);
     expect(drawn()).toEqual([]);
     expect(events("error")).toEqual([]);
+  });
+
+  it("keeps a page's old canvas while the new document's is drawn, and blanks it if that fails", async () => {
+    await mount(FILE);
+    resize(300);
+    await near([2]);
+    expect(sheet(2)?.style.aspectRatio).toBe("600 / 400");
+    let fail: (() => void) | undefined;
+    opening = () => {
+      const doc = fakeDoc(3);
+      doc.render.mockImplementation(() => ({ done: new Promise((_r, reject) => { fail = () => { reject(new Error("bad page")); }; }), cancel: () => undefined }));
+      return Promise.resolve({ ok: true, doc });
+    };
+    await setProp("rev", "v2");
+    expect(fail).toBeDefined();
+    expect(drawn()).toEqual([2]);
+    fail?.();
+    await flush();
+    expect(drawn()).toEqual([]);
+    expect(sheet(2)?.style.aspectRatio).toBe("600 / 800");
+  });
+});
+
+describe("ui-pdf in a tab", () => {
+  it("fills the tab's page, so its own scroll scrolls and not the tab", async () => {
+    const found = /@custom-variant fills \((.*)\);/.exec(tailwindCss)?.[1];
+    expect(found).toContain(".ui-pdf");
+    await mount(FILE);
+    expect(host.matches((found ?? "").replace(/^&/, "*"))).toBe(true);
   });
 });
 

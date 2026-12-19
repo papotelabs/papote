@@ -144,8 +144,10 @@ pub fn info(ws: &Workspace, limits: &Limits, params: &Value) -> Result<Value, St
     // within the cap `ui-pdf` reads.
     if pdf::is_pdf(&first) {
         answer["pdf"] = json!(true);
-        if meta.len() <= pdf::MAX_PDF_BYTES {
-            answer["version"] = json!(index::index(&t.abs).map_err(|e| io_error(rel, &e))?.version);
+        if meta.len() <= pdf::MAX_PDF_BYTES
+            && let Some(version) = pdf::version(&t.abs, pdf::MAX_PDF_BYTES).map_err(|e| io_error(rel, &e))?
+        {
+            answer["version"] = json!(version);
         }
     }
     Ok(answer)

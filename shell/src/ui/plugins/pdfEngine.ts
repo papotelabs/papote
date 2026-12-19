@@ -19,6 +19,7 @@ import {
   getDocument,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
+  type PDFPageProxy,
   type RenderTask,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
@@ -92,6 +93,9 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfOpen> {
 
 /** An open pdf.js document as `ui-pdf` uses it (exported for the tests). */
 export function documentOf(task: PDFDocumentLoadingTask, proxy: PDFDocumentProxy, first: PageSize): PdfDocument {
+  // The renders of each page under way: its operator list and decoded images are let go
+  // (`cleanup`) once the last one settles, drawn, failed or cancelled.
+  const active = new Map<number, number>();
   return {
     pages: proxy.numPages,
     first,
@@ -100,8 +104,18 @@ export function documentOf(task: PDFDocumentLoadingTask, proxy: PDFDocumentProxy
       // Read through a function: `cancel` sets it while the drawing awaits.
       const isCancelled = () => cancelled;
       let drawing: RenderTask | null = null;
+      let page: PDFPageProxy | null = null;
+      active.set(n, (active.get(n) ?? 0) + 1);
+      const settled = () => {
+        const left = (active.get(n) ?? 1) - 1;
+        if (left > 0) active.set(n, left);
+        else {
+          active.delete(n);
+          page?.cleanup();
+        }
+      };
       const done = (async (): Promise<PageDrawn> => {
-        const page = await proxy.getPage(n);
+        page = await proxy.getPage(n);
         if (isCancelled()) return null;
         const base = page.getViewport({ scale: 1 });
         const viewport = page.getViewport({ scale: pixelScale(base, cssWidth, ratio) });
@@ -116,7 +130,7 @@ export function documentOf(task: PDFDocumentLoadingTask, proxy: PDFDocumentProxy
           throw error;
         }
         return isCancelled() ? null : { canvas, size: { width: base.width, height: base.height } };
-      })();
+      })().finally(settled);
       return {
         done,
         cancel() {

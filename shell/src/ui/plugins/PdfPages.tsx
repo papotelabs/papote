@@ -4,7 +4,7 @@
 // so a long document holds a few canvases at a time. Before it is drawn a page is a blank sheet at
 // the first page's ratio, then at its own. When the width changes the pages follow it at once
 // (stretched) and are drawn again once it stops changing (WIDTH_SETTLE_MS). A new document (a new
-// `rev`) keeps the scroll and each page's old canvas until its own is drawn.
+// `rev`) keeps the scroll and each page's old canvas until its own is drawn (or fails: then blank).
 
 import { Index, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type { PageSize, PdfDocument } from "./pdfEngine";
@@ -86,8 +86,12 @@ function PdfPage(props: { doc: PdfDocument; n: number; pages: number; width: num
         setSize(drawn.size);
         setCanvas(drawn.canvas);
       },
-      // A page pdf.js cannot draw stays a blank sheet; the others are drawn.
-      () => undefined,
+      // A page pdf.js cannot draw is a blank sheet (not the old document's page); the others are drawn.
+      () => {
+        if (!live) return;
+        setCanvas(null);
+        setSize(null);
+      },
     );
   });
 

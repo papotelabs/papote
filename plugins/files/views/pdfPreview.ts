@@ -84,6 +84,11 @@ export class PdfPreview {
     return [...reread, ...this.frame.records()];
   }
 
+  /** Whether the document could not be shown (an `error` since the last `load`). */
+  get broken(): boolean {
+    return this.failed !== null;
+  }
+
   /** The words changed. */
   relabel(): MutationRecord[] {
     return this.frame.records();

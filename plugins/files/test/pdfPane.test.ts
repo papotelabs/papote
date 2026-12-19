@@ -142,9 +142,39 @@ describe("a PDF in the Files tab", () => {
 
   it("says when the file is the same as on disk, and reads nothing new", async () => {
     await open(["docs", "a.pdf"]);
+    await on("load", { pages: 2 });
+    const node = pdf().id;
+    await refresh();
+    expect([pdf().id, pdf().props.rev]).toEqual([node, "d1"]);
+    expect(sent<{ text: string }>("toast").map((t) => t.text)).toEqual([s.t("fileUpToDate", { name: "a.pdf" })]);
+  });
+
+  it("asks again on Refresh for a change whose file.info failed", async () => {
+    await open(["docs", "a.pdf"]);
+    const info = infos["docs/a.pdf"];
+    versions["docs/a.pdf"] = "d2";
+    delete infos["docs/a.pdf"]; // file.info fails for the change seen
     await refresh();
     expect(pdf().props.rev).toBe("d1");
-    expect(sent<{ text: string }>("toast").map((t) => t.text)).toEqual([s.t("fileUpToDate", { name: "a.pdf" })]);
+    infos["docs/a.pdf"] = { ...info, size: 2048, version: "d2" };
+    await refresh(); // the version known is d2 already: only the missed update brings it
+    expect(pdf().props.rev).toBe("d2");
+    expect(facts()).toBe(s.t("pdfFacts", { type: "PDF document", size: s.size(2048) }));
+  });
+
+  it("reads a document that could not be shown again on Refresh, the same version", async () => {
+    await open(["docs", "a.pdf"]);
+    await on("error", { code: "network", message: "file.pdf failed" });
+    const node = pdf().id;
+    await refresh();
+    expect(pdf().id).not.toBe(node);
+    expect(pdf().props.rev).toBe("d1");
+    expect(texts()).not.toContain(s.t("pdfFailed"));
+    // Shown again, it is healthy: the next Refresh only compares the version.
+    await on("load", { pages: 1 });
+    const again = pdf().id;
+    await refresh();
+    expect(pdf().id).toBe(again);
   });
 
   it("opens again as what it is when it is no longer a PDF on disk", async () => {

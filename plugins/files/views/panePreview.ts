@@ -25,6 +25,8 @@ export class PanePreview {
   pdf: PdfInfo | null = null;
   /** The preview drawn, while the body shows one. */
   private drawn: ImagePreview | PdfPreview | null = null;
+  /** A change on disk whose `file.info` failed: the preview may be behind the disk until it is read again. */
+  stale = false;
   private readonly strings: () => Strings;
 
   constructor(strings: () => Strings) {
@@ -41,6 +43,16 @@ export class PanePreview {
     this.image = null;
     this.pdf = null;
     this.drawn = null;
+    this.stale = false;
+  }
+
+  /**
+   * Whether Refresh opens the file again rather than compare its version: a change missed
+   * (`stale`), or a PDF drawn that could not be read (a failed `file.pdf` is asked again only by
+   * a new `ui-pdf`). A healthy preview stays mounted.
+   */
+  get retry(): boolean {
+    return this.stale || (this.drawn instanceof PdfPreview && this.drawn.broken);
   }
 
   /** The body was redrawn: the preview drawn is gone. */
@@ -71,6 +83,7 @@ export class PanePreview {
   /** `info`, a new `file.info` of `path`, while the body shows `shown`: what it asks of the pane. */
   follow(path: string, info: unknown, shown: string): Follow {
     const known = isFileInfo(info) ? info : null;
+    this.stale = false;
     if (this.pdf !== null) {
       const next = known ? pdfOf(known) : null;
       if (next === null) return "reopen";

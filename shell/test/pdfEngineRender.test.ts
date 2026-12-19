@@ -31,6 +31,7 @@ function fakePage(drawing: () => Promise<void>) {
     render: vi.fn<(params: { canvas: HTMLCanvasElement; annotationMode: number; background: string }) => { promise: Promise<void>; cancel: () => void }>(
       () => ({ promise: drawing(), cancel: vi.fn() }),
     ),
+    cleanup: vi.fn(),
   };
 }
 function fakeTask(page: ReturnType<typeof fakePage>, pages = 2) {
@@ -126,5 +127,33 @@ describe("a page drawn", () => {
     await expect(doc.render(1, 300, 1).done).rejects.toThrow("bad page");
     failure = new RenderingCancelledException("cancelled");
     expect(await doc.render(1, 300, 1).done).toBeNull();
+  });
+
+  it("lets the page's resources go once its last render settles, drawn, failed or cancelled", async () => {
+    const ends: { resolve: () => void; reject: (e: unknown) => void }[] = [];
+    const page = fakePage(() => new Promise<void>((resolve, reject) => { ends.push({ resolve, reject }); }));
+    const doc = docOf(fakeTask(page));
+    const left = doc.render(1, 300, 1);
+    const replacement = doc.render(1, 600, 1);
+    await vi.waitFor(() => { expect(ends).toHaveLength(2); });
+    left.cancel();
+    ends[0]?.reject(new RenderingCancelledException("cancelled"));
+    expect(await left.done).toBeNull();
+    // The replacement still draws: nothing is let go under it.
+    expect(page.cleanup).not.toHaveBeenCalled();
+    ends[1]?.resolve();
+    expect(await replacement.done).not.toBeNull();
+    expect(page.cleanup).toHaveBeenCalledTimes(1);
+
+    const failing = doc.render(1, 300, 1);
+    await vi.waitFor(() => { expect(ends).toHaveLength(3); });
+    ends[2]?.reject(new Error("bad page"));
+    await expect(failing.done).rejects.toThrow("bad page");
+    expect(page.cleanup).toHaveBeenCalledTimes(2);
+
+    const early = doc.render(1, 300, 1);
+    early.cancel();
+    expect(await early.done).toBeNull();
+    expect(page.cleanup).toHaveBeenCalledTimes(3);
   });
 });

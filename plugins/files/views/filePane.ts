@@ -326,7 +326,9 @@ export class FilePane {
     try {
       info = await call<unknown>("file.info", { path });
     } catch {
-      return; // Gone or unreadable: the next look says so, as for any file shown.
+      // Gone or unreadable: the next look says so, as for any file shown; Refresh asks again.
+      if (ticket === this.ticket && this.path === path) this.previews.stale = true;
+      return;
     }
     if (ticket !== this.ticket || this.path !== path || !this.previews.active) return;
     const next = this.previews.follow(path, info, this.shown.kind);
@@ -403,14 +405,16 @@ export class FilePane {
   /**
    * The Refresh button: the file shown is read from disk again. In the editor or previewed, a look
    * at its version now (`DiskSync.recheck`); a rendered document is read again; a refused or failed
-   * file is opened again.
+   * file is opened again, as is a preview behind the disk or a PDF that could not be read.
    */
   async refresh(): Promise<void> {
     const path = this.path;
     const kind = this.shown.kind;
     if (path === null) return;
+    const preview = kind === "image" || kind === "pdf";
+    if (preview && this.previews.retry) await this.show(path, {}, true);
     // An image's or a PDF's change comes back through `previewChanged`, which fetches it again.
-    if (kind === "editor" || kind === "image" || kind === "pdf") await this.sync.recheck(path, () => this.path === path, () => this.dirty.has(path));
+    else if (kind === "editor" || preview) await this.sync.recheck(path, () => this.path === path, () => this.dirty.has(path));
     else if (kind === "rendered") await this.render(path);
     else if (kind === "binary" || kind === "too-large" || kind === "failed") await this.show(path);
   }

@@ -3,7 +3,7 @@
 
 use super::Ws;
 use crate::image::base64;
-use crate::pdf::{MAX_PDF_BYTES, PDF_CHUNK_BYTES, is_pdf};
+use crate::pdf::{MAX_PDF_BYTES, PDF_CHUNK_BYTES, is_pdf, version};
 use serde_json::{Value, json};
 
 /// A small PDF's bytes: its header and a body of `body` bytes counting up.
@@ -82,6 +82,20 @@ fn a_file_over_the_cap_is_refused_from_its_size() {
     let info = ws.handler("file.info", json!({ "path": "big.pdf" })).unwrap();
     assert_eq!(info["pdf"], true);
     assert!(info.get("version").is_none(), "no whole read for a file not shown: {info}");
+}
+
+#[test]
+fn the_version_reads_no_more_than_the_cap() {
+    let bytes = pdf(64);
+    let len = bytes.len() as u64;
+    let ws = Ws::new("pdf-version-cap", &[("a.pdf", &bytes)]);
+    let path = ws.path("a.pdf");
+    let whole = crate::workspace::version_of(&bytes);
+    assert_eq!(version(&path, len).unwrap(), Some(whole.clone()));
+    assert_eq!(version(&path, len + 1).unwrap(), Some(whole));
+    // Over the cap by its size, or (a file grown under the read) by what is read: no version.
+    assert_eq!(version(&path, len - 1).unwrap(), None);
+    assert!(version(&ws.path("nope.pdf"), len).is_err());
 }
 
 #[test]

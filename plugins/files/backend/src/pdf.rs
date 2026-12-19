@@ -1,13 +1,13 @@
 //! PDFs in the Files tab: which files the tab shows with `ui-pdf`, and `file.pdf { path, offset,
 //! length }`, the handler the shell calls for the document's bytes a slice at a time
-//! (packages/plugin/src/pdf.ts, `PdfChunk`). The agent's `read` is unchanged: never the bytes.
+//! (packages/plugin/src/pdf.ts, `PdfChunk`). The agent's `read` is unchanged (a binary file refused).
 //!
 //! A file is a PDF by its first bytes, `%PDF-`, never by its name. A slice is read alone (a seek,
 //! then at most `length` bytes): the whole file is never held, and a file over [`MAX_PDF_BYTES`]
 //! is refused from its size, before any read.
 
 use crate::image::{base64, mb, refused};
-use crate::workspace::{Workspace, io_error};
+use crate::workspace::{Hasher, Workspace, io_error};
 use papote_plugin_sdk::{Args, RpcError};
 use serde_json::{Value, json};
 use std::io::{Read, Seek, SeekFrom};
@@ -25,6 +25,33 @@ const MAGIC: &[u8] = b"%PDF-";
 /// Whether `head` starts a PDF document.
 pub fn is_pdf(head: &[u8]) -> bool {
     head.starts_with(MAGIC)
+}
+
+/// The version (decision 16's SHA-256) of the PDF at `path` while it is within `cap` bytes, else
+/// `None`. One open file gives both the size and the bytes, and at most `cap + 1` bytes are read:
+/// a file replaced or grown past the cap after its size was checked is refused, not read whole.
+pub fn version(path: &std::path::Path, cap: u64) -> std::io::Result<Option<String>> {
+    let file = std::fs::File::open(path)?;
+    if file.metadata()?.len() > cap {
+        return Ok(None);
+    }
+    let mut hasher = Hasher::default();
+    let mut reader = file.take(cap + 1);
+    let (mut seen, mut buf) = (0u64, vec![0u8; 64 * 1024]);
+    loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        seen += n as u64;
+        if seen > cap {
+            return Ok(None);
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(Some(hasher.finish()))
 }
 
 /// `file.pdf { path, offset, length }`: `{ data, size }`, `data` the file's bytes from `offset`,
