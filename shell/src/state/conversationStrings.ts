@@ -152,6 +152,9 @@ const EN = {
   "compact.lift": "Hide veil to read",
   "compact.cover": "Show veil",
   "compact.failed": "The conversation could not be compacted: {message}",
+  /** The buttons floating at the bottom right of the messages (ui/dock/ScrollEnds.tsx). */
+  "ends.top": "Go to the top",
+  "ends.bottom": "Go to the latest message",
 } as const;
 
 export type ConversationStringKey = keyof typeof EN;
