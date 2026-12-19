@@ -42,6 +42,7 @@ pub(super) fn prepared_by(w: &World, id: &ConversationId, by: &ConversationId) {
         conversation: by.clone(),
         agent: "assistant".to_owned(),
         shared_folder: false,
+        started: false,
     });
     block_on(w.store.commit(ChangeSet {
         conversations: vec![conv],
