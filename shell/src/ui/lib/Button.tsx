@@ -1,7 +1,8 @@
 // `ui-button` and `ui-icon-button`, as the shell and plugin views draw them. Sizes: absent or
 // `small` is the compact button, `large` the regular one. `tone` `primary` fills it; `danger` and
-// `success` colour its border and text; `emphasis` `low` draws no fill until hovered. An icon
-// button's `label` is its accessible name and tooltip. The looks are the tables below.
+// `success` colour its border and text; `emphasis` `low` draws no fill until hovered, and
+// at the small size sits tighter around its text. An icon button's `label` is its accessible name
+// and tooltip. The looks are the tables below.
 
 import { splitProps, type JSX } from "solid-js";
 import type { Emphasis, Size, Tone } from "@papote/plugin";
@@ -11,16 +12,27 @@ import { DISABLED, DISABLED_HELD, TOUCH } from "./look";
 import { classes, cx, toneAttr, type Native } from "./native";
 
 const BUTTON = cx(
-  "ui-button inline-flex items-center gap-2 rounded-sm border font-medium whitespace-nowrap [&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
+  "ui-button inline-flex items-center rounded-sm border font-medium whitespace-nowrap [&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
   DISABLED,
   DISABLED_HELD,
   TOUCH,
 );
 
 const BUTTON_SIZE: Record<Size, string> = {
-  small: "px-[0.65rem] py-1 text-xs",
-  large: "px-[0.9rem] py-[0.45rem] text-sm",
+  small: "gap-2 px-[0.65rem] py-1 text-xs",
+  large: "gap-2 px-[0.9rem] py-[0.45rem] text-sm",
 };
+
+/**
+ * A small low-emphasis button draws no border nor fill until hovered, so it needs less room around
+ * its text: tighter padding and icon gap (a bar's quick Pull and Push counts).
+ */
+const SMALL_LOW = "gap-1 px-[0.4rem] py-1 text-xs";
+
+/** The size classes, tighter for a small low-emphasis button. */
+function sizeClass(size: Size, emphasis: Emphasis | undefined): string {
+  return size === "small" && emphasis === "low" ? SMALL_LOW : BUTTON_SIZE[size];
+}
 
 /** Border, fill and text, by emphasis then tone. `warning` has no look of its own yet. */
 const BUTTON_LOOK: Record<"normal" | "low", Record<Tone, string>> = {
@@ -64,7 +76,7 @@ const ICON_BUTTON_TONE: Record<Tone, string> = { neutral: "", primary: "text-acc
  * looks as `Button` does.
  */
 export function buttonClass(tone: Tone = "neutral", emphasis?: Emphasis): string {
-  return cx(BUTTON, BUTTON_SIZE.small, BUTTON_LOOK[emphasis === "low" ? "low" : "normal"][tone]);
+  return cx(BUTTON, sizeClass("small", emphasis), BUTTON_LOOK[emphasis === "low" ? "low" : "normal"][tone]);
 }
 
 type ButtonNative = Native<HTMLButtonElement, JSX.ButtonHTMLAttributes<HTMLButtonElement>>;
@@ -93,7 +105,7 @@ export function Button(props: ButtonProps) {
     <button
       {...rest}
       type={own.type ?? "button"}
-      class={classes(cx(BUTTON, BUTTON_SIZE[size()], BUTTON_LOOK[own.emphasis === "low" ? "low" : "normal"][tone()]), own.class)}
+      class={classes(cx(BUTTON, sizeClass(size(), own.emphasis), BUTTON_LOOK[own.emphasis === "low" ? "low" : "normal"][tone()]), own.class)}
       data-tone={tone()}
       data-size={size()}
       aria-label={own.label || rest["aria-label"]}
@@ -129,7 +141,7 @@ export function ButtonLink(props: ButtonLinkProps) {
     <a
       {...rest}
       href={own.href}
-      class={classes(cx(BUTTON, LINK_TEXT[tone()], BUTTON_SIZE[size()], BUTTON_LOOK[own.emphasis === "low" ? "low" : "normal"][tone()]), own.class)}
+      class={classes(cx(BUTTON, LINK_TEXT[tone()], sizeClass(size(), own.emphasis), BUTTON_LOOK[own.emphasis === "low" ? "low" : "normal"][tone()]), own.class)}
       data-tone={tone()}
       data-size={size()}
       onClick={(e) => own.onPress?.(e)}
