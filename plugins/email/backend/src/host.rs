@@ -101,6 +101,8 @@ pub mod fake {
         pub ensured: Vec<String>,
         /// When set, what `account.list` is refused with.
         pub refusal: Option<String>,
+        /// Each `host:port` the plugin connected to.
+        pub connected: Vec<String>,
     }
 
     impl Host for FakeHost {
@@ -145,11 +147,14 @@ pub mod fake {
                 .map(|(_, v)| v.clone())
                 .ok_or_else(|| format!("the secret {id} is not set"))
         }
-        fn connect(&mut self, _: &str, _: u16) -> Result<Box<dyn Stream>, String> {
+        /// With no server: what the sandbox answers a plugin that holds no `tcp://` grant yet,
+        /// a name that cannot be looked up.
+        fn connect(&mut self, host: &str, port: u16) -> Result<Box<dyn Stream>, String> {
+            self.connected.push(format!("{host}:{port}"));
             self.server
                 .clone()
                 .map(|s| Box::new(s) as Box<dyn Stream>)
-                .ok_or_else(|| "no server".into())
+                .ok_or_else(|| crate::tls::lookup_words(host, port, "permanent resolver failure"))
         }
     }
 
