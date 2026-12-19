@@ -224,6 +224,7 @@ impl Engine {
                 status: MessageStatus::Complete,
                 created_at: now,
                 blocks,
+                prompt_sources: None,
             };
             changes
                 .attachments

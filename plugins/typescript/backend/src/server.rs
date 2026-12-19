@@ -115,9 +115,11 @@ if(entry){out.server=entry;starts.unshift(pkg);break}}\
 for(const start of starts){try{out.tsserver=require.resolve('typescript/lib/tsserver.js',{paths:[start]});break}catch{}}\
 console.log(JSON.stringify(out))";
 
-const NO_SERVER: &str = "typescript-language-server was not found: install it with TypeScript, globally \
+/// The probe found no server: the Diagnostics panel says it is not installed.
+pub const NO_SERVER: &str = "typescript-language-server was not found: install it with TypeScript, globally \
      (`npm install -g typescript-language-server typescript`), then use Detect again in the TypeScript plugin's permissions.";
-const NO_TYPESCRIPT: &str = "no TypeScript was found beside typescript-language-server: install both globally \
+/// The probe found no TypeScript beside the server: not installed, too.
+pub const NO_TYPESCRIPT: &str = "no TypeScript was found beside typescript-language-server: install both globally \
      (`npm install -g typescript-language-server typescript`), or turn on \"Use the project's own TypeScript\" \
      in the TypeScript plugin's settings for a project you trust.";
 

@@ -653,7 +653,15 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-browser"
-version = "0.1.15"
+version = "0.2.0"
+dependencies = [
+ "papote-plugin-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "papote-plugin-calendar"
+version = "0.1.0"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -693,7 +701,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-dashboard"
-version = "0.1.18"
+version = "0.2.0"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -727,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-email"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "papote-plugin-sdk",
  "rustls",
@@ -756,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-git"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -805,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-runner-scripts"
-version = "0.1.14"
+version = "0.2.0"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -815,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-rust"
-version = "0.0.16"
+version = "0.1.0"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",
@@ -836,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-security"
-version = "0.0.16"
+version = "0.1.0"
 dependencies = [
  "papote-plugin-sdk",
  "regex",
@@ -847,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-terminal"
-version = "0.1.14"
+version = "0.2.0"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -855,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-typescript"
-version = "0.0.16"
+version = "0.1.0"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",

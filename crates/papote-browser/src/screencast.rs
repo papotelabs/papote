@@ -57,7 +57,9 @@ pub(crate) struct Cast {
 }
 
 impl Cast {
-    fn new(service: BrowserService) -> Arc<Self> {
+    /// A cast no viewer can find: [`Casts::of`] makes an owner's; a throwaway page that no
+    /// owner has ([`crate::check`]) takes one that never streams.
+    pub(crate) fn new(service: BrowserService) -> Arc<Self> {
         let (commands, queue) = mpsc::unbounded_channel();
         tokio::spawn(run(queue));
         Arc::new(Self {

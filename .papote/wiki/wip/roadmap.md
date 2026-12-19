@@ -79,6 +79,18 @@ Each needs one rule, written on the page that owns it.
 - Remote boxes: one isolated Docker box per user reached by the desktop app, a browser or a phone; accounts and sign-in, a listen address other than `127.0.0.1`, hosted updates, the server image on GHCR ([[Backend › Local API security]]).
 - A phone app and phone-width top bar.
 
+## Dependency majors held back
+
+Dependabot's major updates of 2026-12-19 (#108, #111) were closed, and `.github/dependabot.yml` ignores these majors until each is ported in a pull request of its own. None fixes a security advisory (`cargo audit` and `pnpm audit`, 2026-12-19); patch and minor updates of the same crates still come. Remove a package's `ignore` entry when its port starts.
+
+- **SolidJS 2.0** (from 1.9): a rewrite of the reactivity the shell and the SDK's `ui-*` components are built on.
+- **TypeScript 7** (from 6): the native compiler ships no `bin/tsc` JavaScript, which `packages/plugin/scripts/build.mjs` loads; every `typecheck` script moves with it.
+- **@types/node 26** and **jsdom 31**: move with the Node version CI and the app run on (22 today), and the shell's test setup.
+- **wasmtime 41+** (from the 36 LTS line, kept patched): the plugin runner's exact pins, `preopen.rs`'s hashing and the WASI host move together; the next LTS (48) is the target. **wit-bindgen 0.57** and **wasip2 2** change what every plugin backend is built against, so they go with an SDK release.
+- **windows 0.101**, **windows-registry**, **global-hotkey 0.11**, **tauri-winrt-notification 0.8**: Windows API changes in the app and the process crate, best taken with a Tauri update.
+- **rusqlite 0.44**, **ulid 3**, **jiff 1**, **toml 1**, **getrandom 0.4**, **process-wrap 11**, **tokio-tungstenite 0.30**, **dirs** (Monitor): API changes to port crate by crate.
+- **sha1 and sha2 0.11**: the hashers no longer implement `io::Write`, used to hash files with `io::copy` (papote-plugin-host's `files.rs` and others).
+
 ## Later and ideas
 
 - Performance: the engine re-reads every image of the history from the store each step and clones the whole history twice; `prune_outputs` measures every stored output after each command; `activity.usage` over all rows on one connection; the shell rebuilds every `ui-markdown` block on each change.

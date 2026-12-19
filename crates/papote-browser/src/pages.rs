@@ -1,5 +1,6 @@
 //! The pages of one engine, one per owner, and the `browser.*` family answered on them.
 
+use crate::check;
 use crate::client::CdpClient;
 use crate::on_page::{self, OnPage, Overview};
 use crate::page::{Page, lock};
@@ -14,8 +15,8 @@ use async_trait::async_trait;
 use papote_core::plugin::browser::screencast::{PAGE_IN_USE, Screencasts};
 use papote_core::plugin::browser::{
     AgentPage, AgentPages, Audit, BROWSER_API, BrowserAnswer, BrowserFailure, BrowserRequest,
-    BrowserSource, BrowserStatus, EngineState, LogEntry, Logs, OpenParams, PageAccess, PageOwner,
-    ReadAnswer, Resized, Size, Verdict, mark_untrusted,
+    BrowserSource, BrowserStatus, CheckParams, Checked, EngineState, LogEntry, Logs, OpenParams,
+    OriginRules, PageAccess, PageOwner, ReadAnswer, Resized, Size, Verdict, mark_untrusted,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -321,6 +322,33 @@ impl BrowserSource for Browser {
 
     async fn close(&self, owner: &PageOwner) {
         Browser::close(self, owner).await;
+    }
+
+    /// In a throwaway page ([`crate::check`]), the engine's start included in the deadline.
+    async fn check(
+        &self,
+        rules: OriginRules,
+        params: CheckParams,
+    ) -> Result<Checked, BrowserFailure> {
+        let timeout = params.timeout();
+        let checked = async {
+            check::allowed(&self.resolver, &rules, &params.url).await?;
+            let (client, _) = self.client().await?;
+            let (service, openers, resolver) = (&self.service, &self.openers, &self.resolver);
+            let engine = check::Engine {
+                client: &client,
+                service,
+                openers,
+                resolver,
+            };
+            let answer = check::run(engine, rules, &params).await;
+            // The check's own time is not idle time.
+            self.service.touch();
+            answer
+        };
+        tokio::time::timeout(timeout, checked)
+            .await
+            .map_err(|_| check::too_long(&params.url, timeout))?
     }
 }
 

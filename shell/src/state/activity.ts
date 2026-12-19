@@ -58,6 +58,7 @@ export const INTERFACE_LABEL: Record<ActivityInterface, string> = {
   confirm: "Confirmation",
   notify: "Notification",
   automation: "Automation",
+  model: "Model",
 };
 
 export const OUTCOME_LABEL: Record<ActivityOutcome, string> = {
@@ -116,9 +117,67 @@ export function formatAt(ms: number, now: number = Date.now()): string {
   return `${at.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}`;
 }
 
-/** The meta line's parts, in order: interface, access, uses, bytes. */
+/** A row's time, compact: `14:05:09` (24 h); the row's tooltip carries the date. */
+export function formatClock(ms: number): string {
+  const at = new Date(ms);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
+}
+
+/** A token count, compact: `340`, `1.2k`, `12k`, `1.2M`. */
+export function formatTokens(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return "0";
+  if (n < 1000) return String(Math.round(n));
+  const scaled = (value: number, suffix: string) => `${value < 10 ? (Math.floor(value * 10) / 10).toFixed(1).replace(/\.0$/, "") : Math.floor(value)}${suffix}`;
+  return n < 1_000_000 ? scaled(n / 1000, "k") : scaled(n / 1_000_000, "M");
+}
+
+/** A cost given in millionths of a US dollar: `$0.0042`, `$1.25`; `<$0.0001` below that. */
+export function formatCost(micros: number): string {
+  if (!Number.isFinite(micros) || micros < 0) return "";
+  if (micros === 0) return "$0";
+  if (micros < 100) return "<$0.0001";
+  const dollars = micros / 1_000_000;
+  return `$${dollars >= 1 ? dollars.toFixed(2) : dollars.toFixed(4)}`;
+}
+
+/** A model request's meta parts: `Model`, its purpose, `1.2k in / 340 out`, its cost; absent ones left out. */
+export function modelParts(entry: ActivityEntry): string[] {
+  const parts: string[] = [INTERFACE_LABEL.model];
+  if (entry.purpose !== undefined) parts.push(entry.purpose);
+  const tokens: string[] = [];
+  if (entry.inputTokens !== undefined) tokens.push(`${formatTokens(entry.inputTokens)} in`);
+  if (entry.outputTokens !== undefined) tokens.push(`${formatTokens(entry.outputTokens)} out`);
+  if (tokens.length > 0) parts.push(tokens.join(" / "));
+  if (entry.costMicros !== undefined) {
+    const cost = formatCost(entry.costMicros);
+    if (cost !== "") parts.push(cost);
+  }
+  return parts;
+}
+
+/** A row's meta line: the text and whether its detail is a warning (a refusal, a failure, a non-zero exit). */
+export interface RowMeta {
+  /** The plugin's name, when the row shows it (not for a model request). */
+  plugin: string | null;
+  parts: string[];
+  /** The exit code, `started` or the reason; none for a grant row. */
+  detail: string;
+  warn: boolean;
+}
+
+/** What a row's meta line shows for `entry`, whose plugin is called `pluginName`. */
+export function rowMeta(entry: ActivityEntry, pluginName: string): RowMeta {
+  const grant = isGrant(entry);
+  const detail = grant ? "" : (entry.reason ?? "");
+  const warn = !grant && (entry.outcome !== "allowed" || /^exit\s+(?!0\b)/i.test(detail));
+  return { plugin: entry.interface === "model" ? null : pluginName, parts: metaParts(entry), detail, warn };
+}
+
+/** The meta line's parts, in order: interface, access, uses, bytes (a model request: see `modelParts`). */
 export function metaParts(entry: ActivityEntry): string[] {
   if (isGrant(entry)) return [INTERFACE_LABEL.grant, grantField(entry)].filter((p) => p !== "");
+  if (entry.interface === "model") return modelParts(entry);
   const parts: string[] = [INTERFACE_LABEL[entry.interface]];
   if (entry.access !== undefined) parts.push(entry.access === "write" ? "write" : "read");
   if (entry.count > 1) parts.push(`${entry.count} uses`);

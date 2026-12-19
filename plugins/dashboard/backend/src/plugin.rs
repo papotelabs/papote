@@ -8,6 +8,7 @@
 //! through the [`Outbox`], which the component sends after each answer.
 
 use crate::automate::{Automations, RESYNC, RETRY, Synced};
+use crate::conversations::{self, Conversations, NoConversations};
 use crate::model::{self, Book, automation};
 use crate::ops::{self, Limits};
 use crate::outputs::{self, Outputs};
@@ -51,6 +52,8 @@ pub struct Dashboard {
     pub slots: Box<dyn Slots>,
     /// The core's `automation.*` requests; without one ([`NoCore`]) nothing is listed.
     pub automations: Box<dyn Automations>,
+    /// The core's `conversation.*` requests, for the conversation panels.
+    pub conversations: Box<dyn Conversations>,
     pub(crate) synced: Synced,
 }
 
@@ -62,6 +65,7 @@ impl Dashboard {
             limits: Limits::default(),
             slots,
             automations: Box::new(NoCore),
+            conversations: Box::new(NoConversations),
             synced: Synced::default(),
         }
     }
@@ -69,6 +73,12 @@ impl Dashboard {
     /// With the core's automations (`papote:plugin/automation` in the component).
     pub fn with_automations(mut self, automations: Box<dyn Automations>) -> Dashboard {
         self.automations = automations;
+        self
+    }
+
+    /// With the core's conversations (`papote:plugin/conversation` in the component).
+    pub fn with_conversations(mut self, conversations: Box<dyn Conversations>) -> Dashboard {
+        self.conversations = conversations;
         self
     }
 
@@ -170,6 +180,7 @@ impl Dashboard {
             "automation.finished" => self.finished(args, out),
             "automation.current" => self.current(args, out),
             "contributions.list" => args.only(&[]).and_then(|()| self.slots.list(SLOT)),
+            conversations::HANDLER => conversations::list(self.conversations.as_mut(), params),
             "dashboard.save" => (|| {
                 args.only(&["version", "dashboard"])?;
                 let expect = args.string("version")?;

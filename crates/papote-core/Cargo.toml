@@ -30,6 +30,8 @@ serde.workspace = true
 serde_json.workspace = true
 # The YAML front matter of agent files (`.papote/agents/*.md`). Pure, no IO.
 serde_yaml_ng.workspace = true
+# The git blob id that fingerprints each instruction file a model call was given. Pure, no IO.
+sha1.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 ts-rs.workspace = true

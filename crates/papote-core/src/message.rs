@@ -270,6 +270,13 @@ pub struct Message {
     pub created_at: Timestamp,
     /// Its parts, in order.
     pub blocks: Vec<Block>,
+    /// On an assistant message a model call produced: which instruction files that call was
+    /// given, with their fingerprints ([`crate::prompt_sources`]). For an outside agent's
+    /// session, on the first message of each segment only. Absent on every other message and
+    /// on those saved before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub prompt_sources: Option<crate::prompt_sources::PromptSources>,
 }
 
 impl Message {

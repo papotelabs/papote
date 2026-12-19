@@ -26,8 +26,8 @@ Each is a `dashboard.panel` entry of the lending plugin's manifest, run in its o
 | Git 0.5.0 | Branch (`git.branch`) | 1 | the Git tab's handlers `changes` and `history` |
 | Git | Pull requests (`git.pulls`) | 2 | `pulls.summary`: one GitHub GraphQL request ([pulls.rs](file:plugins/git/backend/src/pulls.rs)) |
 | Git | Worktrees (`git.worktrees`) | 2 | the handler `worktrees` |
-| Rust 0.1.0 | Rust diagnostics (`rust.diagnostics`) | 2 | `diagnosticsPanel`, from a passive watch ([watch.rs](file:plugins/rust/backend/src/watch.rs)) |
-| TypeScript 0.1.0 | TypeScript diagnostics (`typescript.diagnostics`) | 2 | the same watch ([watch.rs](file:plugins/typescript/backend/src/watch.rs)) |
+| Rust 0.1.0 | Rust diagnostics (`rust.diagnostics`) | 2 | `diagnosticsPanel`, from a passive watch ([watch.rs](file:plugins/shared/language-server/src/watch.rs)) |
+| TypeScript 0.1.0 | TypeScript diagnostics (`typescript.diagnostics`) | 2 | the same watch, shared ([watch.rs](file:plugins/shared/language-server/src/watch.rs)) |
 | Security 0.1.0 | Security (`security.findings`) | 1 | `summary` ([panel.rs](file:plugins/security/backend/src/panel.rs)); event `findings.changed` |
 | Terminal 0.2.0 | Terminals (`terminal.sessions`) | 2 | the core's terminal sessions; acts for the person |
 | Runner 0.1.14 | Quick start (`runner.quickstart`) | 1 | the scripts picked, kept in the panel's `config`; acts for the person |
@@ -37,7 +37,7 @@ Each is a `dashboard.panel` entry of the lending plugin's manifest, run in its o
 Claude, Monitor, the demo plugin and the provider plugins (Anthropic, Codex, Gemini, Mammouth, Mistral, Ollama) lend panels too; the table lists the ones this page covers.
 
 - **Pull requests** lists up to 20 open pull requests of the repository's GitHub remote, newest first, each with its checks (`passing`, `failing`, `pending`, `none`, `unknown`) and unresolved review threads, using the Git token by reference. Without a GitHub remote, a token or an answer, it says which.
-- **Diagnostics** panels never start the language server and never keep it from its idle stop: the plugin reads the messages the server writes on its pipes (`publishDiagnostics`, `$/progress`, `experimental/serverStatus`) and answers from them. The panel has a Start button when the server is not running. The two `watch.rs` files are kept alike on purpose, since no plugin depends on another.
+- **Diagnostics** panels never start the language server and never keep it from its idle stop: the plugin reads the messages the server writes on its pipes (`publishDiagnostics`, `$/progress`, `experimental/serverStatus`) and answers from them. The panel has a Start button when the server is not running. Both plugins share the watch and the panel's handlers (`plugins/shared/language-server`, `watch.rs` and `watching.rs`) and the panel's view (`@papote/plugin-common/diagnostics`), each giving its server's name.
 - **Security** answers counts and scanner states only, from what is kept: it starts no check or scanner and returns no path, rule or value.
 - **Quick start** starts, stops and restarts the scripts the person picked; it never allows a script: a link opens it in the Runner tab, where Allow is.
 - **URL check** checks one address, set in the panel's `config`, in a throwaway page of no owner; a host that is neither local nor in `allowedHosts` is refused at once, never on a card. The thumbnail is kept in the backend's memory only.

@@ -23,6 +23,21 @@ pub const OWN: &str = "dashboard";
 /// The built-in panel kinds.
 pub const NOTE: &str = "note";
 pub const TODOS: &str = "todos";
+/// The built-in conversation panels, drawn from the core's `conversation.list`
+/// ([`crate::conversations`]): the file keeps only their settings (a Spend panel's `by`, a By tag
+/// panel's `tag`), never what they show.
+pub const NEEDS_YOU: &str = "needs-you";
+pub const WORKING: &str = "working";
+pub const SPEND: &str = "spend";
+pub const BY_TAG: &str = "by-tag";
+
+/// The Dashboard's own kinds, as a refusal names them.
+pub const OWN_KINDS: &str = "its own are note, todos, needs-you, working, spend and by-tag.";
+
+/// Whether `panel` is one of the Dashboard's own kinds.
+pub fn is_own_kind(panel: &str) -> bool {
+    [NOTE, TODOS, NEEDS_YOU, WORKING, SPEND, BY_TAG].contains(&panel)
+}
 /// The id of a workspace's first dashboard, before the file is written.
 pub const FIRST_ID: &str = "d_first";
 

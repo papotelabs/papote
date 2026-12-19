@@ -122,9 +122,17 @@ impl Client {
             requests,
         ));
         let tail2 = tail.clone();
-        tokio::spawn(async move { tail2.read_from(stderr).await });
+        let stderr = tokio::spawn(async move { tail2.read_from(stderr).await });
         let (gone_tx, gone) = watch::channel(false);
-        let supervised = supervise(child, killed, reader, pending.clone(), tail.clone(), events);
+        let outputs = Outputs { reader, stderr };
+        let supervised = supervise(
+            child,
+            killed,
+            outputs,
+            pending.clone(),
+            tail.clone(),
+            events,
+        );
         tokio::spawn(async move {
             supervised.await;
             drop(registration);
@@ -367,14 +375,23 @@ pub(crate) async fn answered_within<T>(
 /// wait for its programs, so it ends them before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(5);
 
+/// The tasks reading a process's output, which its supervisor waits on after the exit.
+struct Outputs {
+    /// Reads stdout; ends with a fault to stop the process for, or `None` at its end.
+    reader: tokio::task::JoinHandle<Option<String>>,
+    /// Reads stderr into the tail; ends at the end of the pipe.
+    stderr: tokio::task::JoinHandle<()>,
+}
+
 async fn supervise(
     mut child: Supervised,
     mut killed: oneshot::Receiver<()>,
-    reader: tokio::task::JoinHandle<Option<String>>,
+    outputs: Outputs,
     pending: Pending,
     tail: Arc<StderrTail>,
     events: mpsc::UnboundedSender<Event>,
 ) {
+    let Outputs { reader, stderr } = outputs;
     let mut reader = Some(reader);
     let why = loop {
         tokio::select! {
@@ -408,6 +425,11 @@ async fn supervise(
         reader.abort();
     }
     let _ = child.kill().await;
+    // Its last words may still sit in the pipe when the exit is seen: the failure quotes the
+    // tail once the reader has reached the pipe's end, which comes as soon as the rest is read
+    // since the tree is gone. A handle held open outside the tree cannot hold the failure up
+    // past the bound; the reader then runs on, detached.
+    let _ = tokio::time::timeout(Duration::from_secs(1), stderr).await;
     let stderr = tail.last_lines(5);
     let message = if stderr.is_empty() {
         format!("the process {why}")

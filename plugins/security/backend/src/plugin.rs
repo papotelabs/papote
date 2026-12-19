@@ -1,5 +1,6 @@
 //! The plugin's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`'s
-//! [`Plugin`]: the eight tools (`tools.rs`), the tab's handlers (`tab.rs`), and the runner timer
+//! [`Plugin`]: the eight tools (`tools.rs`), the tab's handlers (`tab.rs`), the Dashboard panel's
+//! `summary` and its view event `findings.changed` (`panel.rs`), and the runner timer
 //! `jobs`, on while a scanner runs or waits, or the tab's checks are under way: each tick polls the
 //! scanners (`jobs.rs`), starts the queued ones, and runs a slice of the checks (`checks.rs`).
 
@@ -12,8 +13,8 @@ use crate::checks::Checks;
 use crate::git::{Git, open_repo, workspace_host_path};
 use crate::host::Host;
 use crate::jobs::{self, Jobs, Scope};
-use crate::tab;
 use crate::tools::{self, Cx};
+use crate::{panel, tab};
 
 /// A tick starts queued scanners, or begins a slice of checks, only this long after it began: the
 /// polls before may have taken a while, and a tick has the handler's 15 s.
@@ -75,6 +76,26 @@ impl SecurityPlugin {
         serde_json::to_value(answer).map_err(|error| error.to_string())
     }
 
+    /// What the Dashboard panel's view event follows: the scanners running or queued, the image's
+    /// build, and the checks' work and last end. A change sends [`panel::EVENT`].
+    fn activity(&self) -> Value {
+        let running: Vec<&str> = self.jobs.running_scanners().iter().map(|s| s.id()).collect();
+        let image = self.jobs.image_status().map(|image| image["state"].clone());
+        json!([running, image, self.checks.is_busy(), self.checks.finished_at()])
+    }
+
+    /// Tells the plugin's open views (the Dashboard panel) that what they show may have changed.
+    fn tell_views(out: &mut Outbox, why: &str) {
+        out.event(panel::EVENT, json!({ "why": why }));
+    }
+
+    /// Tells the views when the activity changed since `before`.
+    fn tell_if_changed(&self, before: &Value, out: &mut Outbox) {
+        if self.activity() != *before {
+            Self::tell_views(out, "scans");
+        }
+    }
+
     /// Whether the timer has work: a scanner runs or waits, or the checks are under way.
     fn busy(&self) -> bool {
         self.jobs.is_busy() || self.checks.is_busy()
@@ -123,17 +144,26 @@ impl Plugin for SecurityPlugin {
 
     /// A tool's failure is a result with `isError`.
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
-        let answer = self.run_tool(call.name, call.arguments).map(|value| ToolResult::json(&value));
+        let before = self.activity();
+        let answer = self.run_tool(call.name, call.arguments);
         if matches!(call.name, "scan" | "run_all" | "stop" | "prepare") {
             self.timer_for_jobs(out);
         }
-        answer
+        match call.name {
+            // A scan ran the checks and read the history: its findings may differ.
+            "scan" | "run_all" if answer.is_ok() => Self::tell_views(out, "scans"),
+            "allow" | "revoke" if answer.is_ok() => Self::tell_views(out, "allowlist"),
+            _ => self.tell_if_changed(&before, out),
+        }
+        answer.map(|value| ToolResult::json(&value))
     }
 
     /// The Security tab's calls (wiki: Security plugin › The tab): `findings` and `runAll` answer
     /// what is kept and queue the work for the timer, `scans` the states alone (`tab.rs`); `allow`
-    /// and `revoke` mark findings as the person, `By::Person`.
+    /// and `revoke` mark findings as the person, `By::Person`. The Dashboard panel's: `summary`
+    /// (`panel.rs`), which starts nothing.
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
+        let before = self.activity();
         let answer = match method {
             "findings" => self.with_cx(|cx| tab::findings(cx, params)),
             "runAll" => {
@@ -142,6 +172,7 @@ impl Plugin for SecurityPlugin {
                 self.with_cx(|cx| tab::findings(cx, &params))
             }
             "scans" => self.with_cx(tab::scans),
+            "summary" => self.with_cx(panel::summary),
             "stop" => self.run_tool("stop", params),
             "allow" => self.as_person(params, true),
             "revoke" => self.as_person(params, false),
@@ -150,21 +181,33 @@ impl Plugin for SecurityPlugin {
         if matches!(method, "findings" | "runAll" | "stop") {
             self.timer_for_jobs(out);
         }
+        if matches!(method, "allow" | "revoke") && answer.is_ok() {
+            Self::tell_views(out, "allowlist");
+        } else {
+            self.tell_if_changed(&before, out);
+        }
         answer.map_err(RpcError::invalid_params)
     }
 
     fn timer(&mut self, id: &str, out: &mut Outbox) {
         if id == jobs::TIMER {
+            let before = self.activity();
             let began = Instant::now();
             self.jobs.tick(self.host.as_mut());
             if self.jobs.has_queued() || self.checks.is_busy() {
                 self.work(began);
             }
             self.timer_for_jobs(out);
+            self.tell_if_changed(&before, out);
         }
     }
 
-    fn settings(&mut self, values: &Value, _out: &mut Outbox) {
+    /// A scanner turned on or off changes what the panel says.
+    fn settings(&mut self, values: &Value, out: &mut Outbox) {
+        let changed = self.settings != *values;
         self.settings = values.clone();
+        if changed {
+            Self::tell_views(out, "scans");
+        }
     }
 }

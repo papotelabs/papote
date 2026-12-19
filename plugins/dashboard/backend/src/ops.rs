@@ -191,8 +191,8 @@ pub fn order_dashboards(book: &mut Book, ids: &[String]) -> Result<(), String> {
 }
 
 fn check_kind(p: &Panel) -> Result<(), String> {
-    if p.plugin == OWN && p.panel != NOTE && p.panel != TODOS {
-        return Err(format!("The Dashboard has no panel {:?}: its own are note and todos.", p.panel));
+    if p.plugin == OWN && !model::is_own_kind(&p.panel) {
+        return Err(format!("The Dashboard has no panel {:?}: {}", p.panel, model::OWN_KINDS));
     }
     Ok(())
 }

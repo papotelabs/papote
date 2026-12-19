@@ -10,6 +10,7 @@
 mod common;
 
 mod capture;
+mod check;
 mod engine;
 mod input;
 mod origin;

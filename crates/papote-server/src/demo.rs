@@ -171,6 +171,7 @@ mod tests {
                 status: MessageStatus::Complete,
                 created_at: FakeClock::default().now(),
                 blocks,
+                prompt_sources: None,
             }],
             tools: tools.into_iter().collect(),
             max_tokens: 100,
