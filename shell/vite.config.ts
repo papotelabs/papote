@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -64,6 +65,14 @@ function breakpointsPlugin(): Plugin {
 const markdownPackage = realpathSync(fileURLToPath(new URL("./node_modules/mdast-util-from-markdown/package.json", import.meta.url)));
 const entityDecoder = createRequire(markdownPackage).resolve("decode-named-character-reference");
 
+/**
+ * pdf.js's legacy build, where `ui-pdf`'s worker is served from in dev (`?url`, src/ui/plugins/
+ * pdfEngine.ts): pnpm keeps it outside this folder, and the worker's URL is fetched as is, not
+ * imported, so the folder is named in `server.fs.allow`.
+ */
+const pdfjsPackage = realpathSync(fileURLToPath(new URL("./node_modules/pdfjs-dist/package.json", import.meta.url)));
+const pdfjsBuild = join(dirname(pdfjsPackage), "legacy", "build");
+
 export default defineConfig({
   plugins: [breakpointsPlugin(), xtermFrozenPrototype(), tailwindcss(), solid(), papoteDevLaunch()],
   // xterm and its WebGL addon are served as they are, not pre-bundled, so the plugin above reaches them in dev too.
@@ -82,7 +91,7 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     // places.json: the core's table of shell places, which Settings' search reads (src/ui/settings/settingsSearchIndex.ts).
-    fs: { allow: [".", "../bindings", "../packages/plugin/src", "../crates/papote-core/src/places.json"] },
+    fs: { allow: [".", "../bindings", "../packages/plugin/src", "../crates/papote-core/src/places.json", pdfjsBuild] },
     // Under the desktop dev loop: no watcher, no HMR, no reload (see scripts/dev-server-options.mjs).
     ...devServerOptions(process.env),
   },

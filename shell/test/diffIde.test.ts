@@ -5,6 +5,7 @@
 // events `navigate` and `references`); a side showing another revision has none; a side that is a
 // followed document uses the document's own client and marks.
 
+import type { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodeEditor } from "../src/editor/CodeEditor";
 import { DiffView } from "../src/editor/DiffView";
@@ -53,17 +54,29 @@ const diff = (b: Record<string, unknown>) => mountPart(DiffView, "ui-diff", {
   b: { source: "side", args: { ref: "worktree" }, label: "Working copy", ...b },
 }, sources);
 
+/** The diff builds its editors once the file's language is imported, which can take a while under load. */
+const LOADED = { timeout: 5000 };
+
+/** Waits until `check` passes: the two editors built, a mark drawn, an event sent. */
+const until = <T>(check: () => T): Promise<T> => vi.waitFor(check, LOADED);
+
+/** The two sides' views, once the diff has built them. */
+const sidesOf = (host: HTMLElement): Promise<EditorView[]> => until(() => {
+  const views = viewsIn(host);
+  expect(views).toHaveLength(2);
+  return views;
+});
+
 describe("ui-diff's IDE layer on the working copy", () => {
   it("asks Files' backend, not the placing plugin's, and draws the marks on side b only", async () => {
     files({ "files.editor.diagnostics": [DIAGNOSTIC] });
     const m = diff({ extensions: SLOTS, file: "src/a.rs" });
-    await flush();
-    const [a, b] = viewsIn(m.host);
+    const [a, b] = await sidesOf(m.host);
+    await until(() => { expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
     expect(filesCalls.every((c) => c.plugin === "files" && c.workspace === "w")).toBe(true);
     expect(filesCalls.filter((c) => c.handler === "editor.version")[0]?.args).toEqual({ path: "src/a.rs" });
     expect(filesCalls.filter((c) => c.handler === "editor.extend").map((c) => c.args.slot)).toEqual(["files.editor.diagnostics"]);
     expect(filesCalls.find((c) => c.handler === "editor.extend")?.args).toMatchObject({ path: "src/a.rs", version: "disk1", dirty: false });
-    expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1);
     expect(a?.dom.querySelector(".cm-ext-diag")).toBeNull();
     expect(a ? languageActionsOf(a) : null).toBeNull();
     expect(b ? languageActionsOf(b)?.offers("definition") : null).toBe(true);
@@ -75,15 +88,26 @@ describe("ui-diff's IDE layer on the working copy", () => {
       "files.editor.references": [{ path: "src/a.rs", line: 2, col: 0, text: "TWO" }, { path: "src/b.rs", line: 9 }],
     });
     const m = diff({ extensions: SLOTS, file: "src/a.rs" });
-    await flush();
-    const b = viewsIn(m.host)[1];
+    const b = (await sidesOf(m.host))[1];
     if (!b) throw new Error("no side b");
-    const actions = languageActionsOf(b);
+    const actions = await until(() => {
+      const found = languageActionsOf(b);
+      expect(found).not.toBeNull();
+      return found;
+    });
     expect(actions?.definition(b, 5)).toBe(true);
     expect(actions?.references(b, 5)).toBe(true);
-    await flush();
-    expect(m.events.find(([n]) => n === "navigate")?.[1]).toEqual({ path: "src/lib.rs", line: 7, col: 4 });
-    const found = m.events.find(([n]) => n === "references")?.[1] as { path: string; line: number; items: { path: string; line: number }[] };
+    const navigated = await until(() => {
+      const event = m.events.find(([n]) => n === "navigate");
+      expect(event).toBeDefined();
+      return event?.[1];
+    });
+    expect(navigated).toEqual({ path: "src/lib.rs", line: 7, col: 4 });
+    const found = await until(() => {
+      const event = m.events.find(([n]) => n === "references");
+      expect(event).toBeDefined();
+      return event?.[1] as { path: string; line: number; items: { path: string; line: number }[] };
+    });
     expect(found).toMatchObject({ path: "src/a.rs", line: 2, items: [{ path: "src/a.rs", line: 2 }, { path: "src/b.rs", line: 9 }] });
   });
 
@@ -91,9 +115,8 @@ describe("ui-diff's IDE layer on the working copy", () => {
     files({});
     for (const b of [{ extensions: SLOTS }, { file: "src/a.rs" }, {}]) {
       const m = diff(b);
+      const views = await sidesOf(m.host);
       await flush();
-      const views = viewsIn(m.host).slice(-2);
-      expect(views).toHaveLength(2);
       for (const v of views) expect(languageActionsOf(v)).toBeNull();
     }
     expect(filesCalls).toEqual([]);
@@ -102,6 +125,8 @@ describe("ui-diff's IDE layer on the working copy", () => {
   it("tells a failing Files backend once, as the diff's error", async () => {
     filesAnswers.current = { "editor.version": () => { throw new Error("files is down"); } };
     const m = diff({ extensions: SLOTS, file: "src/a.rs" });
+    await sidesOf(m.host);
+    await until(() => { expect(m.events.filter(([n]) => n === "error")).not.toHaveLength(0); });
     await flush();
     expect(m.events.filter(([n]) => n === "error")).toHaveLength(1);
     expect(viewsIn(m.host)).toHaveLength(2);
@@ -112,16 +137,15 @@ describe("ui-diff's IDE layer on a followed document", () => {
   it("shows the marks of the document's own client on side b", async () => {
     const doc = "diffide-doc";
     keepTrack(doc);
-    mountPart(CodeEditor, "ui-code-editor", { doc, path: "a.rs", source: "ed", extensions: ["files.editor.diagnostics"] }, {
+    const editor = mountPart(CodeEditor, "ui-code-editor", { doc, path: "a.rs", source: "ed", extensions: ["files.editor.diagnostics"] }, {
       "ed.open": open(B),
       "ed.extend": (args) => ({ results: [{ slot: String(args.slot), plugin: "rust", contribution: "x", priority: 1, items: [DIAGNOSTIC] }] }),
       "ed.live": () => ({ results: [] }),
     });
-    await flush();
+    await until(() => { expect(editor.host.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
     const m = mountPart(DiffView, "ui-diff", { path: "a.rs", a: { source: "side", args: { ref: "head" }, label: "HEAD" }, b: { doc, label: "Yours" } }, sources);
-    await flush();
-    const [a, b] = viewsIn(m.host);
-    expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1);
+    const [a, b] = await sidesOf(m.host);
+    await until(() => { expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
     expect(a?.dom.querySelector(".cm-ext-diag")).toBeNull();
     expect(b ? languageActionsOf(b) : null).not.toBeNull();
     expect(filesCalls).toEqual([]);

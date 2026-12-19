@@ -6,6 +6,7 @@ use crate::ignore::{Gitignores, Rule};
 use crate::image;
 use crate::index;
 use crate::limits::Limits;
+use crate::pdf;
 use crate::workspace::{Workspace, binary_type, head, io_error, is_binary};
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
@@ -106,7 +107,8 @@ fn prefixes(rel: &str) -> impl Iterator<Item = &str> {
 /// `file.info { path }`: its size, whether it is binary (decision 6) and of what type, and
 /// whether it passes `maxOpenMB` (decision 1), so the tab knows what to draw before it opens it.
 /// An image (from its first bytes, an SVG too) adds `image: true`, `mime`, and `version` when
-/// within [`image::MAX_IMAGE_BYTES`].
+/// within [`image::MAX_IMAGE_BYTES`]; a PDF (`%PDF-`) adds `pdf: true`, and `version` when within
+/// [`pdf::MAX_PDF_BYTES`].
 /// A folder answers `{ path, dir: true }` (a `file:` link may name one: the tab reveals it).
 pub fn info(ws: &Workspace, limits: &Limits, params: &Value) -> Result<Value, String> {
     let args = Args::new(params);
@@ -135,6 +137,14 @@ pub fn info(ws: &Workspace, limits: &Limits, params: &Value) -> Result<Value, St
         answer["image"] = json!(true);
         answer["mime"] = json!(mime);
         if meta.len() <= image::MAX_IMAGE_BYTES {
+            answer["version"] = json!(index::index(&t.abs).map_err(|e| io_error(rel, &e))?.version);
+        }
+    }
+    // A PDF the tab shows (`file.pdf`, a slice at a time): its version for `ui-pdf`'s `rev`, while
+    // within the cap `ui-pdf` reads.
+    if pdf::is_pdf(&first) {
+        answer["pdf"] = json!(true);
+        if meta.len() <= pdf::MAX_PDF_BYTES {
             answer["version"] = json!(index::index(&t.abs).map_err(|e| io_error(rel, &e))?.version);
         }
     }

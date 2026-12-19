@@ -66,8 +66,11 @@ export function readAddress(context: Record<string, unknown>): Address {
 /** Whether the address carries a one-off hint the tab drops once used. */
 export const hasHint = (a: Address) => a.line !== undefined || a.find !== undefined || a.search !== undefined || a.command !== undefined || a.view !== undefined;
 
-/** The icon of a file by its extension, a name among those the shell draws (as the backend's `icon_of`). */
-export const iconOf = (path: string, dir: boolean): string => fileIconOf(path, dir);
+/**
+ * The icon of a file by its extension, a name among those the shell draws (as the backend's
+ * `icon_of`). A PDF is `file-text`, as the backend's kind.rs says: the SDK's table has no `.pdf`.
+ */
+export const iconOf = (path: string, dir: boolean): string => (!dir && /\.pdf$/i.test(path) ? "file-text" : fileIconOf(path, dir));
 
 export { dirOf, nameOf, segmentsOf } from "@papote/plugin/view";
 
