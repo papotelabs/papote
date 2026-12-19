@@ -15,7 +15,7 @@
 //! Step 3 compares through wasmtime's own `metadata-hash` of the pre-open: the hash of the
 //! `(volume or device, file index or inode)` pair under `DefaultHasher::new()` (wasmtime-wasi
 //! 36, `calculate_metadata_hash`), which [`identity_hash`] computes alike. wasmtime-wasi is
-//! pinned exactly (`=36.0.24`); a release that hashes otherwise fails every start, loudly,
+//! pinned exactly (`=36.0.25`); a release that hashes otherwise fails every start, loudly,
 //! rather than letting one through.
 
 use std::fs::File;
