@@ -39,6 +39,7 @@ impl Record {
             status: MessageStatus::Complete,
             created_at: Timestamp(0),
             blocks,
+            prompt_sources: None,
         });
         id
     }

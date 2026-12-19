@@ -152,6 +152,7 @@ impl Engine {
             blocks: vec![Block::Text {
                 text: plan.task.clone(),
             }],
+            prompt_sources: None,
         };
         let card = self.agent_call_card(&run.turn, id, plan, &turn);
         run.conv.message_count = run.conv.message_count.saturating_add(1);

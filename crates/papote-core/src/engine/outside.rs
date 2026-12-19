@@ -19,6 +19,7 @@ use crate::ids::MessageId;
 use crate::message::{Message, MessageStatus, Role};
 use crate::outside::{SegmentInbox, SegmentRequest, SegmentStream, ToolRequest};
 use crate::plugin::activity_model::ModelPurpose;
+use crate::prompt_sources::PromptSources;
 use crate::provider::{Provider, ProviderError, ProviderErrorKind, Usage};
 use crate::store::ChangeSet;
 use std::collections::VecDeque;
@@ -81,6 +82,9 @@ pub(super) struct Segment {
     pub(super) handed: VecDeque<MessageId>,
     /// The count of the run's queue pulse last looked at ([`super::signal::Pulse`]).
     pub(super) seen: u64,
+    /// The instructions the segment was started with, put on its first step's answer and
+    /// taken then: the agent is given them once per segment.
+    pub(super) prompt_sources: Option<PromptSources>,
 }
 
 impl Engine {
@@ -192,15 +196,15 @@ impl Engine {
             images.extend(self.segment_images(&run.choice, &mut history[u]).await?);
         }
         let prompt = segment_prompt(&history, &plan);
+        let (system, sources) = self.system_prompt_for(run).await?;
+        let system = format!("{system}\n\n{TOOL_NAMES_NOTE}");
+        let prompt_sources = Some(PromptSources::new(&system, sources));
         let request = SegmentRequest {
             run: run.turn.id.clone(),
             conversation: run.conv.id.clone(),
             model: run.choice.model.clone(),
             effort: self.effort_sent(&run.choice),
-            system: format!(
-                "{}\n\n{TOOL_NAMES_NOTE}",
-                self.system_prompt_for(run).await?
-            ),
+            system,
             prompt,
             images,
             session,
@@ -243,6 +247,7 @@ impl Engine {
             inbox,
             handed: VecDeque::new(),
             seen,
+            prompt_sources,
         };
         let end = self.read_segment(run, &mut seg, provider, stop).await;
         // Handed but never read: they wait again, for the next segment or turn.
@@ -269,6 +274,7 @@ impl Engine {
             status: MessageStatus::Streaming,
             created_at: self.ports.clock.now(),
             blocks: Vec::new(),
+            prompt_sources: seg.prompt_sources.take(),
         };
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         self.commit(ChangeSet {

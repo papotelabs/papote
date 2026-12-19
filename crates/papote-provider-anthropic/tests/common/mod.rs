@@ -89,6 +89,7 @@ pub fn request() -> ModelRequest {
             status: MessageStatus::Complete,
             created_at: Timestamp(0),
             blocks: vec![Block::Text { text: "Hi".into() }],
+            prompt_sources: None,
         }],
         tools: vec![],
         max_tokens: 64,
