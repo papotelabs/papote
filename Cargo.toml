@@ -59,19 +59,19 @@ tauri = { version = "2.12.7", features = [] }
 tauri-build = { version = "2.6.3", features = [] }
 tauri-plugin-dialog = "2.7.3"
 # `~2.5`: held at the line that was current when the workspace was on tauri 2.11; 2.6 and later need tauri 2.12, which the updater now brings, so this can move up.
-tauri-plugin-opener = "~2.5.5"
+tauri-plugin-opener = "~2.7.3"
 # `~2.14`: 2.14.1 is the first on zip 9 (2.12 pulled zip 4.6, which has three advisories) and needs Rust 1.90 (papote-app only).
 tauri-plugin-updater = "~2.14.1"
 # The `log` facade the updater plugin logs through; papote-app installs the logger that feeds papote.log.
 log = "0.4.35"
 # The Screenshot plugin's system-wide key (papote-app only). `~2.3`: 2.4 and later need Rust 1.90.
-tauri-plugin-global-shortcut = "~2.3.2"
+tauri-plugin-global-shortcut = "~2.4.1"
 # Desktop notifications for the bell (papote-app only): replaces the page's `Notification`.
 # `~2.4`: 2.5 and later need tauri 2.12 and Rust 1.90; 2.4 needs tauri ^2.10.
-tauri-plugin-notification = "~2.4.0"
+tauri-plugin-notification = "~2.8.1"
 # One Papote per data folder (papote-app only): a second launch shows the first one's window and exits.
 # `~2.4`: 2.5 and later need tauri 2.12 and Rust 1.90; 2.4 needs tauri ^2.10 (checked on crates.io).
-tauri-plugin-single-instance = "~2.4.0"
+tauri-plugin-single-instance = "~2.5.5"
 # Encodes the captured screen (papote-app only); the 0.18 already in the lock through Tauri's menus (muda).
 png = "0.18.1"
 # The release repository (papote-artifacts only): TUF metadata, edited with tough's editor.
