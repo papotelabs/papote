@@ -3,7 +3,7 @@
 // plugins catalogues; numbers and plurals follow the view's locale. Branch names, titles and the
 // backend's messages are data, shown as they are.
 
-import { fillerFor, supported } from "@papote/plugin/view";
+import { catalogue, type PluralBase, type Words } from "@papote/plugin/view";
 
 const EN = {
   reading: "Reading the repository…",
@@ -70,29 +70,8 @@ const EN = {
 } as const;
 
 export type Key = keyof typeof EN;
-type Plural<K> = K extends `${infer B}.other` ? B : never;
-export type PluralKey = Plural<Key>;
+export type PluralKey = PluralBase<Key>;
+export type PanelWords = Words<Key>;
 
-const CATALOGUES: Record<string, Record<Key, string>> = { en: EN };
-
-export interface PanelWords {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  plural(key: PluralKey, count: number, vars?: Record<string, string | number>): string;
-}
-
-export function panelWords(locale: string): PanelWords {
-  const loc = supported(locale);
-  const text = CATALOGUES[loc.split("-")[0] ?? "en"] ?? EN;
-  const rules = new Intl.PluralRules(loc);
-  const fill = fillerFor(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(text[key], vars),
-    plural: (key, count, vars) => {
-      const form = `${key}.${rules.select(count)}`;
-      const s = form in text ? text[form as Key] : text[`${key}.other` as Key];
-      return fill(s, { count, ...vars });
-    },
-  };
-}
+/** The panels' words in `locale`. */
+export const panelWords: (locale: string) => PanelWords = catalogue<Key>(EN);

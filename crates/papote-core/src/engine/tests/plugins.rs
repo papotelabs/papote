@@ -52,6 +52,8 @@ fn a_plugin_tool_runs_and_its_card_is_saved() {
         .map(|t| t.name)
         // Offered only by an engine with link ports, which this one has not.
         .filter(|n| n != "papote__link_mcp")
+        // Offered by name only: the Assistant's file does not name it.
+        .filter(|n| n != "papote__edit_conversation")
         .collect();
     expected.push("demo__roll_dice".into());
     assert_eq!(names, expected);

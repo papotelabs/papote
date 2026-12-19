@@ -2,9 +2,10 @@
 //! `papote:plugin/process` and spoken to in LSP (`server.rs`, after `trust.rs` read what the
 //! repository would make it run), the agent's six rust-analyzer tools (`tools.rs`), cargo's
 //! `build` and `test` (`cargo.rs`, `cargo_answers.rs`), Files' editor slots, and the Dashboard's
-//! Diagnostics panel's handlers, answered from what `watch.rs` saw of the server. The session, the
-//! tools and the editor's handlers are `papote-plugin-common`'s; the server's life and the
-//! component's entry are shared with the TypeScript plugin (`plugins/shared/language-server`).
+//! Diagnostics panel's handlers, answered from what the shared `watch` saw of the server. The
+//! session, the tools and the editor's handlers are `papote-plugin-common`'s; the server's life,
+//! what the panel sees of it and the component's entry are shared with the TypeScript plugin
+//! (`plugins/shared/language-server`).
 //!
 //! The logic is in plain modules, tested natively against a fake server (`cargo test`); only
 //! the entry below is compiled for the component. Never print to stdout: `eprintln!` is the log.
@@ -16,7 +17,6 @@ pub mod plugin;
 pub mod server;
 pub mod tools;
 pub mod trust;
-pub mod watch;
 
 #[cfg(test)]
 mod cargo_tests;

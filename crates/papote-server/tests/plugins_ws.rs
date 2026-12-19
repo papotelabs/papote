@@ -109,6 +109,9 @@ async fn the_demo_plugin_over_the_socket() {
         .as_str()
         .unwrap()
         .to_owned();
+    // Only most important, the default, skips the first use's card: a level that asks.
+    let choice = json!({ "conversation": id, "choice": { "approvalMode": "ask-large" } });
+    c.call("conversation.choose", choice).await;
     let conv_topic = format!("conversation/{id}");
     let conv = c.call("sub", json!({ "topic": conv_topic })).await;
     let mut conv_seq = conv["result"]["seq"].as_u64().unwrap();

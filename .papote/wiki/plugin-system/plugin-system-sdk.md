@@ -26,7 +26,7 @@ The `ui-*` components are described by `ComponentProps`, `ComponentEvents` and `
 
 ## Backends: Rust crates
 
-A backend is a Rust crate built as a WebAssembly component ([[Plugin system › Anatomy]]). Each backend is its own Cargo workspace and depends on the crates by path, for example [the Git backend](file:plugins/git/backend/Cargo.toml).
+A backend is a Rust crate built as a WebAssembly component ([[Plugin system › Anatomy]]). The backends are the members of one Cargo workspace ([plugins/Cargo.toml](file:plugins/Cargo.toml), one lockfile; Monitor's native backend stays apart) and each depends on the crates by path, for example [the Git backend](file:plugins/git/backend/Cargo.toml).
 
 | Crate | What it holds |
 |---|---|

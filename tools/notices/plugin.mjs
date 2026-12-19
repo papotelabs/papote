@@ -4,8 +4,8 @@
 //
 // A plugin's sources:
 // - its backend's crates, when it has backend/Cargo.toml: cargo-about on that manifest with the
-//   root about.toml. The backend is its own Cargo workspace, so cargo reads its own Cargo.lock
-//   (`--locked`). Target wasm32-wasip2 for a wasm backend; about.toml's Windows x64 for a native
+//   root about.toml. The backend is a member of the plugins' Cargo workspace (Monitor's is a
+//   workspace of its own), so cargo reads that workspace's Cargo.lock (`--locked`). Target wasm32-wasip2 for a wasm backend; about.toml's Windows x64 for a native
 //   one (Monitor's). The plugin's crate, papote-plugin-sdk, papote-plugin-common and
 //   plugins/shared/* are `publish = false`: about.toml's `private.ignore` leaves them out.
 // - its npm packages: the production dependencies of its package.json (type-only `@types/*`

@@ -2,9 +2,7 @@
 //! page this test serves on 127.0.0.1. On Windows a browser must be found; elsewhere a machine
 //! with none skips, saying so.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use common::{Route, browser, dead_address};
 use papote_browser::Browser;

@@ -1,7 +1,7 @@
 //! The Dashboard's Diagnostics panel's handlers (`diagnosticsPanel`, `startServer`) and the
 //! event `diagnostics.changed`: what the plugin saw of typescript-language-server, without the
-//! panel ever starting it or asking it anything. `watch.rs` is the Rust plugin's too, whose
-//! tests also cover the event's pacing and a broken stream.
+//! panel ever starting it or asking it anything. The shared `watch` is the Rust plugin's too,
+//! whose tests also cover the event's pacing and a broken stream.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use papote_language_server_plugin::testing::{Asked, FakeHost, Wire, fake, output, server_says};
+use papote_language_server_plugin::watch::Watch;
 use papote_plugin_common::host::Host;
 use papote_plugin_common::lsp::encode;
 use papote_plugin_sdk::programs::Request;
@@ -16,7 +17,6 @@ use papote_plugin_sdk::{Outbox, Plugin, ToolCall};
 use serde_json::{Value, json};
 
 use crate::plugin::{CHANGED, PANEL, START, TypeScriptPlugin};
-use crate::watch::Watch;
 
 /// The probe's answer: a global install of the server and of TypeScript, the project at C:/work/app.
 fn found() -> String {

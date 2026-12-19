@@ -2,9 +2,8 @@
 //! tool calls, retries, the key, cancellation.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod common;
+use crate::common;
 
 use common::{
     KEY, events, hello, http, ok_sse, provider, read_request, request, serve, text_of, with_key,

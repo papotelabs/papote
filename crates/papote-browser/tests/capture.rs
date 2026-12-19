@@ -5,9 +5,7 @@
 //! would, read back by the core as an image with its path; and axe-core run on a page whose
 //! Content-Security-Policy forbids every script, and unseen by the page's own scripts.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;

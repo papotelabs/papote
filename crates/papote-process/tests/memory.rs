@@ -2,8 +2,6 @@
 //! [`allocate`], which takes and touches as many MiB as `PAPOTE_ALLOC_MIB` says, then says
 //! `ready` and waits to be killed: no program the machine may lack.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
 use papote_process::{Io, Spec, Supervised, spawn};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -39,7 +37,7 @@ fn allocate() {
 
 fn allocating(mib: u64) -> Spec {
     Spec::new(std::env::current_exe().unwrap())
-        .args(["--exact", "allocate", "--ignored", "--nocapture"])
+        .args(["--exact", "memory::allocate", "--ignored", "--nocapture"])
         .env("PAPOTE_ALLOC_MIB", mib.to_string())
         .stdout(Io::Piped)
 }

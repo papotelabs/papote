@@ -440,6 +440,9 @@ mod tests {
             "only when the request was refused by your level or the item is blocked",
             "Papote itself has no permissions",
             "Always deny",
+            "Autonomy: your approval level also says how much autonomy the person wants.",
+            "This spares the person cards, not questions",
+            "It is never a way around a refusal",
         ] {
             assert!(PERMISSIONS.contains(said), "{said}");
         }

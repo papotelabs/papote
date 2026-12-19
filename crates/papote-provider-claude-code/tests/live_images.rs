@@ -3,7 +3,7 @@
 //! an image `claude` cannot decode, and Claude Code's copy of an image kept in the
 //! conversation's temporary folder, then purged with it; and an image a Papote tool returns,
 //! sent as an MCP `image` item of the tool's result. Ignored by default (it costs real usage); run with
-//! `cargo test -p papote-provider-claude-code --test live_images -- --ignored --test-threads 1`.
+//! `cargo test -p papote-provider-claude-code --test integration live_images:: -- --ignored --test-threads 1`.
 
 use papote_core::card::CardBody;
 use papote_core::conversation::TurnStatus;

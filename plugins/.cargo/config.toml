@@ -1,4 +1,5 @@
-# The plugin backends (plugins/*/backend, and plugins/browser/e2e) are workspaces of their own.
+# The plugin backends (plugins/*/backend) are members of one workspace, plugins/Cargo.toml; Monitor's
+# backend and the two e2e crates are workspaces of their own.
 # Cargo reads this file, then the root .cargo/config.toml, when it runs from a plugin's folder
 # (as `pnpm build` and `pnpm test` do), so they all build into one folder outside the
 # repository, `<repo>/../papote-target/plugins` (relative to this file's folder's parent,

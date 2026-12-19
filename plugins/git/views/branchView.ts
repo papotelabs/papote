@@ -6,9 +6,10 @@
 // the person unfolds (branchLists.ts, branchSections.ts); a filter searches them all. With
 // worktrees (wiki: Git plugin › Worktrees › The worktree selector; mockups git-worktrees 2 and 3),
 // the Worktrees section picks the folder looked at (`navigate` with `worktree`); while a worktree
-// is looked at the chip is accent with its branch and conversation, the dropdown starts with Back
+// is looked at the chip is accent with its branch (its conversation in the tooltip), the dropdown starts with Back
 // to the main checkout, and Switch, Create and Track are off. Its reads are branchRead.ts's, its
-// panels and Fetch row branchPanels.ts's, its right-click menu branchMenu.ts's.
+// panels and Fetch row branchPanels.ts's, its right-click menu branchMenu.ts's, the quick Pull and
+// Push buttons after the chip branchQuick.ts's.
 
 import { ROOT_ID, call, el, insert, refill, remove, send, setProp, setText, text, toast, type ElementNode, type ViewSize, type WireText } from "@papote/plugin/view";
 import { asFetched, asPulled, asSwitched, type Branches, type BranchesOk, type Fetched, type Refusal } from "../shared/branches.ts";
@@ -17,6 +18,7 @@ import { BRANCH_ICON, CHIP_REM, CHIP_REM_COMPACT, chipFace, fetchRemote, fetched
 import { ListsDrawer } from "./branchLists.ts";
 import { chipMenu } from "./branchMenu.ts";
 import { asPushedList, busyPanel, failurePanel, fetchRow, pulledWords, pushedWords, refusalPanel, small, type PullMode } from "./branchPanels.ts";
+import { quickButtons, quickNodes } from "./branchQuick.ts";
 import { Picks } from "./branchPicks.ts";
 import { readBranches, readWorktrees } from "./branchRead.ts";
 import { lists } from "./branchSections.ts";
@@ -49,8 +51,10 @@ export class BranchSwitcher {
   private readonly sizes = new Map<string, number>();
 
   private readonly chip: ElementNode<"ui-chip">;
-  /** Holds the chip: a `ui-chip` sends no `contextmenu`, the row around it does. */
+  /** Holds the chip and the quick buttons: a `ui-chip` sends no `contextmenu`, the row around it does. */
   private readonly holder: ElementNode<"ui-row">;
+  /** The quick Pull and Push buttons after the chip, with their tooltips. */
+  private readonly quick: ElementNode<"ui-row"> = el("ui-row", { gap: 1, align: "center" });
   /** The right-click menu is drawn, as the root's fourth node. */
   private menuShown = false;
   private readonly tooltip: ElementNode<"ui-tooltip">;
@@ -75,7 +79,7 @@ export class BranchSwitcher {
     this.w = words(locale);
     this.size = size;
     this.chip = el("ui-chip", { caret: true, size: "small", icon: BRANCH_ICON, label: "", mono: true }, [], { press: () => this.toggle() });
-    this.holder = el("ui-row", { align: "center" }, [this.chip], { contextmenu: ({ x, y }) => this.openMenu({ x, y }) });
+    this.holder = el("ui-row", { align: "center", gap: 1 }, [this.chip, this.quick], { contextmenu: ({ x, y }) => this.openMenu({ x, y }) });
     this.tooltip = el("ui-tooltip", { for: this.chip.id, text: "" });
     // Escape with text in it sends an empty `input`: the filter resets the same way.
     this.filterField = el("ui-text-field", { label: this.w.t("filterBranches"), labelHidden: true, placeholder: this.w.t("filterBranches"), search: true, keyHint: this.w.t("br.escKey") }, [], {
@@ -98,12 +102,8 @@ export class BranchSwitcher {
 
   setLocale(locale: string): void {
     this.w = words(locale);
-    send(
-      setProp(this.filterField, "label", this.w.t("filterBranches")),
-      setProp(this.filterField, "placeholder", this.w.t("filterBranches")),
-      setProp(this.filterField, "keyHint", this.w.t("br.escKey")),
-      setProp(this.popover, "label", this.w.t("br.switch")),
-    );
+    const filter = this.w.t("filterBranches");
+    send(setProp(this.filterField, "label", filter), setProp(this.filterField, "placeholder", filter), setProp(this.filterField, "keyHint", this.w.t("br.escKey")), setProp(this.popover, "label", this.w.t("br.switch")));
     this.nameField = null;
     this.drawAll();
   }
@@ -235,13 +235,17 @@ export class BranchSwitcher {
     const plain = chipFace(this.w, this.list, this.failure ?? false);
     const face = slug !== null && this.ok() ? worktreeFace(this.w, plain, slug, rowOf(this.worktrees, slug)) : plain;
     const compact = this.size === "compact";
+    const quick = quickButtons(this.w, { b: this.ok(), compact, worktree: slug !== null });
     // The name is the label, the one part the shell cuts; the children keep the chip's colour.
     const children: ElementNode[] = [];
     // At phone width the chip has the room the bar leaves: an operation shows as its warning icon
-    // and the branch, the step in the tooltip, rather than a name cut to one letter.
+    // and the branch, the step in the tooltip, rather than a name cut to one letter. On the main
+    // checkout the quick buttons carry the counts (↑ ahead, ↓ behind): the chip leaves them out.
+    // A worktree's counts are its commits ahead of its base, which no button says: they stay.
     if (face.op && !compact) children.push(el("ui-text", { size: "small", emphasis: "high" }, [face.op]));
-    else if (face.counts && !compact) children.push(el("ui-text", { size: "small" }, [face.counts]));
+    else if (face.counts && !compact && (quick.length === 0 || slug !== null)) children.push(el("ui-text", { size: "small" }, [face.counts]));
     this.fill(this.chip, children);
+    this.fill(this.quick, quickNodes(quick, this.working === null, { pull: () => void this.pull("ff-only"), push: (publish) => void this.push(publish) }));
     send(
       setProp(this.chip, "label", face.name),
       setProp(this.chip, "mono", face.mono),
@@ -262,7 +266,7 @@ export class BranchSwitcher {
       nodes.push(el("ui-text", { tone: "danger" }, [`${state}: ${this.list.message}`]));
     }
     else if (this.failure !== null) nodes.push(failurePanel(this.w, this.failure, () => this.refresh()));
-    if (this.refusal) nodes.push(refusalPanel(this.w, this.refusal.action, this.refusal.refusal, () => this.dismissRefusal()));
+    if (this.refusal) nodes.push(refusalPanel(this.w, this.refusal.action, this.refusal.refusal, () => { this.refusal = null; this.drawNotices(); }));
     if (this.fetched) nodes.push(el("ui-text", { size: "small", tone: "success" }, [this.fetched]));
     if (this.warning) nodes.push(el("ui-text", { size: "small", tone: "warning" }, [this.warning]));
     const gone = goneFolder();
@@ -271,25 +275,12 @@ export class BranchSwitcher {
     this.fill(this.notices, nodes);
   }
 
-  private dismissRefusal(): void {
-    this.refusal = null;
-    this.drawNotices();
-  }
   /** The lists, drawn while the dropdown is open: the top list and the sections, or the filter's matches. */
   private drawLists(): void {
     const b = this.ok();
     if (!b || !this.open) return this.drawer.draw(this.w, null);
-    this.drawer.draw(this.w, lists({
-      w: this.w,
-      b,
-      trees: this.worktrees,
-      favorites: this.picks.favorites,
-      history: this.picks.history,
-      off: this.off(b),
-      now: Date.now(),
-      viewed: viewedFolder(),
-      filter: this.filter,
-    }));
+    const { favorites, history } = this.picks;
+    this.drawer.draw(this.w, lists({ w: this.w, b, trees: this.worktrees, favorites, history, off: this.off(b), now: Date.now(), viewed: viewedFolder(), filter: this.filter }));
   }
 
   /**

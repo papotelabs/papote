@@ -1,6 +1,8 @@
 //! The engine's reading of approval levels (wiki: Permissions and approval levels › 4 and 5;
 //! spec: Approval levels per workspace): the level a turn runs on, and its workspace's Always
-//! deny list, are read when the drive starts, and each gate asks them about the act at hand
+//! deny list, are read when the drive starts and again when the person changes the
+//! conversation's level during the turn ([`super::live_choice`]), and each gate asks the latest
+//! about the act at hand
 //! (`tool:git.push`, `program:bash`, `agent.call:nested:rust.writer`…), whose size comes from
 //! the Risk sizes table, or for a plugin's tool from its manifest.
 //!
@@ -66,7 +68,10 @@ impl Engine {
     /// (a name with a character an item refuses) asks.
     pub(super) fn judge(&self, run: &Run, text: &str) -> Verdict {
         match Act::parse(text) {
-            Ok(act) => run.level.decide(&act, &run.always_deny, &run.sizes),
+            Ok(act) => {
+                let here = run.level_here();
+                here.level.decide(&act, &here.always_deny, &run.sizes)
+            }
             Err(_) => ASK,
         }
     }
@@ -98,18 +103,28 @@ impl Engine {
             )
         };
         let verdict = match Act::parse(&format!("tool:{plugin}.{tool}")) {
-            Ok(act) => run
-                .level
-                .decide_declared(&act, &run.always_deny, &run.sizes, size),
+            Ok(act) => {
+                let here = run.level_here();
+                here.level
+                    .decide_declared(&act, &here.always_deny, &run.sizes, size)
+            }
             Err(_) => ASK,
         };
         (verdict, marked)
     }
 
-    /// Whether `run`'s conversation is set to never ask: its level lets every important act go
-    /// ahead (only adding a permission to a plugin may still ask).
+    /// Whether `run`'s level lets every everyday act go ahead ([`ApprovalLevel::asks_nothing`]:
+    /// *Only most important* and *Never ask*): a gate that only asks to be safe (a plugin
+    /// tool's first use, `papote.confirm`) lets the call through, and programs and hosts are
+    /// lent to the conversation. The locked rows and the person's own cards may still ask.
+    pub(super) fn asks_nothing(&self, run: &Run) -> bool {
+        run.level_here().level.asks_nothing(&run.sizes)
+    }
+
+    /// Whether `run`'s conversation never asks ([`ApprovalLevel::never_asks`]: no row of its
+    /// level asks, *Never ask*): the cards Papote shows on every other level go ahead at once.
     pub(super) fn never_asks(&self, run: &Run) -> bool {
-        run.level.asks_nothing(&run.sizes)
+        run.level_here().level.never_asks()
     }
 
     // ---- The levels of a workspace or of the template (Settings › Agents & models › Approval levels) ----
@@ -295,7 +310,8 @@ pub const MAX_RULES: usize = 200;
 
 /// A level as Settings and the agent chip show it: the level itself, whether it is one of
 /// Papote's four (edited and reset, never deleted), and the locked rows that come before its
-/// rules in every level. The shell reads both here rather than keeping its own copy.
+/// rules (in every level that asks at all; none in one that never asks). The shell reads both
+/// here rather than keeping its own copy.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -305,7 +321,8 @@ pub struct LevelEntry {
     pub level: ApprovalLevel,
     /// One of Papote's four levels.
     pub built_in: bool,
-    /// The locked rows, in the order a level answers from them (`Matched::Locked` indexes).
+    /// The locked rows, in the order a level answers from them (`Matched::Locked` indexes);
+    /// empty for a level that never asks, which they do not apply to.
     pub locked: Vec<Rule>,
 }
 
@@ -313,7 +330,11 @@ impl From<ApprovalLevel> for LevelEntry {
     fn from(level: ApprovalLevel) -> Self {
         LevelEntry {
             built_in: Preset::from_id(&level.id).is_some(),
-            locked: locked_rules(),
+            locked: if level.never_asks() {
+                Vec::new()
+            } else {
+                locked_rules()
+            },
             level,
         }
     }

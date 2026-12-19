@@ -8,7 +8,7 @@ Papote checks these in order and stops at the first that applies:
 
 ```mermaid
 flowchart TD
-  A["An agent wants to act"] --> L{"A locked row?"}
+  A["An agent wants to act"] --> L{"A locked row, and the level has an Ask row?"}
   L -- yes --> ASK
   L -- no --> D{"On the Always deny list?"}
   D -- yes --> NO
@@ -33,8 +33,27 @@ flowchart TD
 |---|---|
 | Ask every | Asks before every act |
 | Ask for shells | Allows, but asks for large programs, medium or large tool calls, calling an agent, changing settings, adding a plugin or a tool, a grant and any network host |
-| Only most important | The default; as above but a program is allowed, and opening a page asks |
-| Never ask | Allows everything except the locked rows and network hosts |
+| Only most important | The default; Everything else Allow, `network:*` → Ask (a host of `papote.run_trimmed`); the locked rows and the cards every level shows still ask |
+| Never ask | No Ask row at all: Allow, and no card; only a Deny refuses |
+
+Migration 34 of the store replaced the stored copies of the two last presets that still matched their 0.1.17 rows exactly; a copy the person edited is kept ([presets_migration.rs](file:crates/papote-store-sqlite/src/presets_migration.rs)).
+
+## Never ask never asks
+
+A level with no Ask row ([`never_asks`](file:crates/papote-core/src/permission_items/level.rs): Everything else is not Ask and no rule asks, so a copy or edit of Never ask keeps this until an Ask row is added) shows no card:
+
+- The locked rows (`plugin.grant:*` · large, `workspace.delete:*`, `tool.add:*` · large) do not apply.
+- A host of `papote.run_trimmed`, a security settings change, `add_plugin_source`, `propose_plugin` (added as if Add were pressed), `send_message` and a move to a looser level all go ahead. Each tool result says it was not asked ([unasked.rs](file:crates/papote-core/src/engine/unasked.rs)).
+- Only a Deny refuses: a row of the level, the Always deny list, or a plugin's Blocked list. `papote.ask` still shows.
+- Still a card: `link_mcp` (the person fills it in), proposing a plugin that is not installed (the shell's Marketplace installs it), and a plugin's own `confirm.ask`.
+
+## Autonomy
+
+Agents are told that a permissive level means the person wants the work done without interruption ([permissions.md](file:crates/papote-core/src/permissions.md), the Plugins rule in [instructions.rs](file:crates/papote-core/src/instructions.rs)). On Only most important, Never ask or a level of the person's that lets as much through, an agent reaches the result with what is at hand (`curl` through `papote__run_trimmed` rather than proposing a browser plugin) before it proposes a plugin or requests a permission. It still asks clarifying questions, and never works around a refusal.
+
+## Changing the level mid-turn
+
+A level change (the chip, or `papote.set_conversation_level`) applies to a running turn from its next gate decision (tool call, program, host, grant), on every provider ([choice_switch.rs](file:crates/papote-core/src/choice_switch.rs), [live_choice.rs](file:crates/papote-core/src/engine/live_choice.rs)). A card already shown is not judged again; a running command keeps its level for its hosts. Model and effort: [[Providers and models]].
 
 ## What the person can do
 
@@ -44,7 +63,7 @@ flowchart TD
 
 ## What to expect
 
-- Some rows are locked and always ask, whatever the level: a large grant to a plugin, deleting a workspace, and adding a large tool.
+- Some rows are locked and ask on every level that asks at all: a large grant to a plugin, deleting a workspace, and adding a large tool. A level with no Ask row (Never ask) has none.
 - When the level says Ask, the turn waits on a card; when it says Deny, the agent gets an error and is told which row refused.
 - Each workspace has its own copy of the levels, taken from the template when it was made; changing the template later changes no workspace. A conversation whose level was removed falls back to Only most important.
 - An agent cannot raise its own level: a called agent keeps the caller's ([[Agent calls]]).

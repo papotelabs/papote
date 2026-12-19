@@ -1,9 +1,9 @@
 //! The TypeScript plugin's backend, on the Rust plugin's model: typescript-language-server run by
 //! `node` through the runner's `papote:plugin/process` and spoken to in LSP (`server.rs`), the
 //! agent's six tools (`tools.rs`), Files' editor slots, and the Dashboard's Diagnostics panel's
-//! handlers, answered from what `watch.rs` saw of the server. The session, the tools and the
-//! editor's handlers are `papote-plugin-common`'s; the server's life and the component's entry
-//! are shared with the Rust plugin (`plugins/shared/language-server`).
+//! handlers, answered from what the shared `watch` saw of the server. The session, the tools and
+//! the editor's handlers are `papote-plugin-common`'s; the server's life, what the panel sees of
+//! it and the component's entry are shared with the Rust plugin (`plugins/shared/language-server`).
 //!
 //! The logic is in plain modules, tested natively against a fake server (`cargo test`); only
 //! the entry below is compiled for the component. Never print to stdout: `eprintln!` is the log.
@@ -13,7 +13,6 @@ pub mod plugin;
 pub mod project;
 pub mod server;
 pub mod tools;
-pub mod watch;
 
 #[cfg(test)]
 mod server_tests;

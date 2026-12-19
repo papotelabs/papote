@@ -46,12 +46,22 @@ sequenceDiagram
 | Core | any other method | A handler: a view's `call`, a command, a menu item, a search, a link, a status refresh. Unknown: answer `-32601` |
 | Core | `notifications/cancelled` | The tool call was dropped because the person stopped the turn |
 | Core | `papote/settings.changed`, `secret.changed`, `slot.changed` | Something the plugin holds changed |
+| Core | view event `conversations.changed` | The workspace's conversation list changed; sent to the plugin's open views (not its backend) when its grant holds `capability:conversations.read`, as a `view.event` with `data: null`, at most about once a second ([plugin_conversations_watch.rs](file:crates/papote-server/src/plugin_conversations_watch.rs)) |
 | Plugin | `status.changed` `{ id, value }` | A status item's new value |
 | Plugin | `view.event` `{ name, data }` | Tells every open view; relayed as the server's `plugin.event`; data up to 64 KiB, nothing stored |
 | Plugin | `notify` `{ title, body? }` | A bell entry for the person |
 | Plugin | `slot.call`, `slot.list`, `secret.read`, `settings.get` | Requests to the core; a slot only by its owner ([[Calls between agents and plugins]]) |
+| Plugin | `browser.check` `{ url, thumbnail?, timeoutMs? }` | Whether a URL answers, from a view of the plugin; see below |
+| Plugin | `conversation.list` `{ states?, tag?, since?, limit? }` | The workspace's conversations, never their content; see below |
 
 Pushes beyond 60 a second are dropped ([push_rate.rs](file:crates/papote-plugin-host/src/push_rate.rs)). Time limits ([host.rs](file:crates/papote-plugin-host/src/host.rs)): `initialize` plus `tools/list` 20 s; a tool call 120 s; a handler call 15 s, which a view's progress reports restart, up to 10 minutes. How a call crosses the parts is in [[Backend › Calls between the parts]]; how a value reaches a plugin without an agent seeing it, in [[Secrets]].
+
+### Two requests for dashboards
+
+Both are for the panels a plugin lends to the Dashboard ([[Dashboard plugin]]); both are refused `-32001` without their grant, and `-32602` for bad params.
+
+- **`browser.check`** ([check.rs](file:crates/papote-core/src/plugin/browser/check.rs), answered in [requests_browser_check.rs](file:crates/papote-plugin-host/src/requests_browser_check.rs)). Needs `capability:browser` (large). Unlike the other `browser.*` requests it acts on no one's page: the engine opens a throwaway page of no owner, loads the URL, reads what it needs and closes it. It is answered for any view of the plugin, whether or not the view is marked `actsForPerson` and without `browser.person`; an agent's tool call and a request made while serving nothing (a timer of the backend) are refused. The URL must be `http` or `https` and its host `localhost`, `127.0.0.1`, `[::1]` or in the plugin's `allowedHosts` setting; any other host is refused at once, never held and never a card, since a timer must not raise one. `timeoutMs` is 1 to 15 000 (the default and the most), covering the whole call; one check runs at a time for each plugin in a workspace and a second is refused meanwhile. The answer is `{ url, status, elapsedMs, title, problems, thumbnail? }`: where the URL led after redirects, the document's HTTP status or `null`, the time to `load`, the page's title, what the page logged counted, and with `thumbnail: true` a picture at most 320 px a side, in memory only. Types: `BrowserCheckParams.ts`, `BrowserChecked.ts` and `BrowserThumbnail.ts` in `bindings/`.
+- **`conversation.list`** ([conversation_list.rs](file:crates/papote-core/src/plugin/conversation_list.rs), answered in [requests_conversation.rs](file:crates/papote-plugin-host/src/requests_conversation.rs)). Needs `capability:conversations.read` (small), read from the grant at each request; a refusal is logged in Activity, an answer is not. Available to a wasm and a native backend, from any message. `states` (`your-turn`, `working`, `needs-you`, `done`, `ended`), `tag`, `since` (milliseconds since the epoch) and `limit` (1 to 200, 50 by default) are all optional. It answers `{ conversations, total, caps }` for the plugin's own workspace, last active first. A row holds the header's facts (id, title, state, tags, agent, dates, cost in millionths of a dollar), the turn in progress's counters and, with `since`, the cost of each turn started since; never a message, a prompt, a tool's input or output, or a card's content. After the list changes, every open view of the plugin hears `conversations.changed` and lists again rather than polls.
 
 ## Reload and updates
 

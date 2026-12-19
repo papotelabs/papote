@@ -233,7 +233,7 @@ fn start_runs_at_once_with_no_card_where_the_level_allows() {
 
 #[test]
 fn start_asks_at_a_level_that_asks_and_nothing_starts_before_the_answer() {
-    let (w, starter) = world("assistant", "important-only");
+    let (w, starter) = world("assistant", "ask-large");
     start_call(&w, "t1", "Build the docs.");
     let run = w.send("Get the docs built in the background.");
 
@@ -249,11 +249,7 @@ fn start_asks_at_a_level_that_asks_and_nothing_starts_before_the_answer() {
     w.provider.push_text("Started it.");
     settle(&w, &card, &answer(ConfirmChoice::Confirm, None));
     let child = started(&w).pop().expect("started once confirmed");
-    assert_eq!(
-        child.approval_mode,
-        ApprovalMode::ImportantOnly,
-        "the caller's"
-    );
+    assert_eq!(child.approval_mode, ApprovalMode::AskLarge, "the caller's");
     assert_eq!(starter.turns().len(), 1);
 }
 

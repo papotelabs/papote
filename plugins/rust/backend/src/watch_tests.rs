@@ -15,7 +15,7 @@ use papote_plugin_sdk::{Outbox, Plugin, ToolCall};
 use serde_json::{Value, json};
 
 use crate::plugin::{CHANGED, PANEL, RustPlugin, START};
-use crate::watch::Watch;
+use papote_language_server_plugin::watch::Watch;
 
 /// A plugin on a workspace with a Cargo project at C:/work/app and one fake rust-analyzer.
 fn plugin() -> (RustPlugin, Rc<RefCell<Wire>>, Rc<RefCell<Asked>>) {

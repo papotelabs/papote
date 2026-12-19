@@ -427,10 +427,13 @@ pub fn listing(
         })
         .collect::<Result<_, serde_json::Error>>()
         .map_err(unwritable)?;
+    let quiet = level.never_asks();
     let level = serde_json::to_value(level).map_err(unwritable)?;
-    // The two rows no level stores, since none can change them: without them a level that
-    // allows `plugin.grant:*` would read as adding a large item with no card.
-    let locked = serde_json::to_value(locked_rules()).map_err(unwritable)?;
+    // The rows no level stores, since none can change them: without them a level that allows
+    // `plugin.grant:*` would read as adding a large item with no card. None on a level that
+    // never asks, which they do not apply to.
+    let rows = if quiet { Vec::new() } else { locked_rules() };
+    let locked = serde_json::to_value(rows).map_err(unwritable)?;
     let denied: Vec<String> = always_deny.iter().map(Item::to_string).collect();
     let all = json!({
         "permissions": owners,

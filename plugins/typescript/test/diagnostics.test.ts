@@ -1,12 +1,12 @@
-// The Dashboard panel TypeScript diagnostics (views/diagnostics.ts, diagnosticsModel.ts): the
-// backend's answer read as untrusted, the states' looks and the problems' addresses, then the panel
-// in a stand-in shell: never starting the server by being shown, Start, the problems opening in
-// Files, the server's own updates, its empty and failed states. The Rust plugin keeps a copy.
+// The Dashboard panel TypeScript diagnostics (views/diagnostics.ts, on
+// @papote/plugin-common/diagnostics): the backend's answer read as untrusted, the states' looks and
+// the problems' addresses, then the panel in a stand-in shell: never starting the server by being
+// shown, Start, the problems opening in Files, the server's own updates, its empty and failed
+// states. The Rust plugin tests the same shared panel with its own server.
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "@papote/plugin-common/testing";
-import { SHOWN, asAnswer, problemHref, problemKey, stateLook, type PanelAnswer, type Problem, type ServerState } from "../views/diagnosticsModel.ts";
-import { strings } from "../views/strings.ts";
+import { SHOWN, asAnswer, problemHref, problemKey, stateLook, strings, type PanelAnswer, type Problem, type ServerState } from "@papote/plugin-common/diagnostics";
 
 const SERVER = "typescript-language-server";
 const BUSY = "loading the project";

@@ -27,11 +27,11 @@ pub(crate) fn rule(text: &str, state: State) -> Rule {
     }
 }
 
-/// Papote's four levels and `mine` (Never ask, with two rows); no change in the workspace;
-/// Papote's sizes, `git.push` declared large; GitHub's `token` set and `other` not, and a
-/// link's secret no plugin declares.
+/// Papote's four levels and `mine` (Only most important, with two rows); no change in the
+/// workspace; Papote's sizes, `git.push` declared large; GitHub's `token` set and `other` not,
+/// and a link's secret no plugin declares.
 pub(crate) fn now() -> SecurityNow {
-    let mut mine = ApprovalLevel::preset(Preset::NeverAsk);
+    let mut mine = ApprovalLevel::preset(Preset::OnlyMostImportant);
     mine.id = "mine".into();
     mine.name = "Mine".into();
     mine.rules = vec![
@@ -88,40 +88,56 @@ pub(crate) fn lines(plan: &Plan) -> Vec<String> {
 
 #[test]
 fn a_levels_new_rules_say_what_they_widen_and_narrow() {
-    let input = json!({ "approvalLevels": { "levels": [ { "id": "important-only", "rules": [
+    // Ask for shells keeps a row that asks (`network:*`): the locked rows still answer.
+    let input = json!({ "approvalLevels": { "levels": [ { "id": "ask-large", "rules": [
         { "item": "program:bash", "state": "deny" },
-        { "item": "tool:*", "size": "medium-or-large", "state": "allow" } ] } ] } });
+        { "item": "tool:*", "size": "medium-or-large", "state": "allow" },
+        { "item": "network:*", "state": "ask" } ] } ] } });
     let plan = planned(&now(), input).unwrap();
     assert_eq!(plan.areas(), [Area::ApprovalLevels]);
     let step = &plan.steps[0];
     assert_eq!(
         step.title,
-        "Approval level Only most important (`important-only`), in this workspace only"
+        "Approval level Ask for shells (`ask-large`), in this workspace only"
     );
     let Op::SaveLevel(saved) = &step.op else {
         panic!("{:?}", step.op)
     };
-    assert_eq!(
-        (saved.id.as_str(), saved.rules.len()),
-        ("important-only", 2)
-    );
-    assert_eq!(saved.name, "Only most important", "the name is kept");
+    assert_eq!((saved.id.as_str(), saved.rules.len()), ("ask-large", 3));
+    assert_eq!(saved.name, "Ask for shells", "the name is kept");
     let lines = lines(&plan);
     for line in [
         "Widens: `tool:*` · medium or large: ask → allow",
         "Widens: `agent.call:*`: ask → allow",
         "Widens: `settings.change:*`: ask → allow",
-        "Widens: `page:*`: ask → allow",
+        "Widens: `plugin.add:*`: ask → allow",
         // A large one still asks: the locked row answers it first.
         "Widens: `tool.add:*` · small: ask → allow",
         "Widens: `tool.add:*` · medium: ask → allow",
         "Widens: `plugin.grant:*` · medium: ask → allow",
-        "Narrows: `program:bash` (large): allow → deny",
+        "Narrows: `program:bash` (large): ask, once a turn → deny",
     ] {
         assert!(lines.contains(&line.to_owned()), "{line}: {lines:#?}");
     }
     assert!(!lines.iter().any(|l| l.contains("· large: ask → allow")));
+    assert!(!lines.iter().any(|l| l.contains("never asks")));
 
+    // Its last Ask row removed, Only most important never asks: said as a widening.
+    let input = json!({ "approvalLevels": { "levels": [
+        { "id": "important-only", "rules": [] } ] } });
+    let plan = planned(&now(), input).unwrap();
+    let quiet = self::lines(&plan);
+    assert!(
+        quiet.contains(&"Widens: `network:*`: ask → allow".to_owned()),
+        "{quiet:#?}"
+    );
+    assert!(
+        quiet.iter().any(|l| l.starts_with(
+            "Widens: no row asks any more, so the level never asks: giving a plugin a large \
+             permission"
+        )),
+        "{quiet:#?}"
+    );
     // Everything else alone, and a row that changes no answer.
     let input = json!({ "approvalLevels": { "levels": [
         { "id": "never", "everythingElse": "ask" },
@@ -131,8 +147,16 @@ fn a_levels_new_rules_say_what_they_widen_and_narrow() {
         let lines = plan.steps[at].lines.iter();
         lines.map(|l| l.text.as_str()).collect()
     };
-    assert_eq!(said(0), ["Everything else: allow → ask"]);
+    assert_eq!(
+        said(0),
+        [
+            "Everything else: allow → ask",
+            "a row asks again: giving a plugin a large permission, adding a large tool, deleting \
+             a workspace and the person's own cards ask again",
+        ]
+    );
     assert_eq!(plan.steps[0].lines[0].effect, Effect::Narrows);
+    assert_eq!(plan.steps[0].lines[1].effect, Effect::Narrows);
     assert_eq!(
         said(1),
         ["the rows change, but no act they name is answered differently"]
@@ -157,20 +181,22 @@ fn a_level_is_reset_only_when_it_is_papotes_and_differs() {
         "unknown approval level \"strict\"; the levels: ask-every (Ask every), ask-large (Ask \
          for shells), important-only (Only most important), never (Never ask), mine (Mine)"
     );
-    // Edited: Never ask asks before a shell. The reset widens it again.
+    // Edited: Never ask asks before a shell. The reset widens it again, and it never asks.
     now.levels[3]
         .rules
         .insert(0, rule("program:bash", State::Ask));
     let plan = planned(&now, reset("never")).unwrap();
     assert_eq!(plan.steps[0].op, Op::ResetLevel("never".into()));
-    assert_eq!(
-        lines(&plan),
-        ["Widens: `program:bash` (large): ask → allow"]
+    let lines = lines(&plan);
+    assert_eq!(lines[0], "Widens: `program:bash` (large): ask → allow");
+    assert!(
+        lines[1].starts_with("Widens: no row asks any more"),
+        "{lines:?}"
     );
+    assert_eq!(lines.len(), 2);
     // The rules it has already: nothing to do.
     let same = json!({ "approvalLevels": { "levels": [ { "id": "never", "rules": [
-        { "item": "program:bash", "state": "ask" }, { "item": "network:*", "state": "ask" } ],
-        "everythingElse": "allow" } ] } });
+        { "item": "program:bash", "state": "ask" } ], "everythingElse": "allow" } ] } });
     assert!(planned(&now, same).unwrap().unchanged());
 }
 
@@ -286,20 +312,19 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
             // Granting a program is judged at its size: past the locked `plugin.grant:*` ·
             // large.
             "Widens: `program:bash`: large → small; `plugin.grant:*:program:bash`, large → \
-             small: Never ask: ask → allow, Mine: ask → allow",
+             small: Only most important: ask → allow, Mine: ask → allow",
             // A core tool with no row takes Papote's size for it.
             "No effect: `tool:papote.set_settings`, its row removed: stays large",
             "Narrows: `program:cargo`, a new row: medium → large; Ask for shells: allow → ask, \
              once a turn",
             "Narrows: `program:cargo`, a new row: medium → large; `plugin.grant:*:program:cargo`, \
-             medium → large: Never ask: allow → ask, Mine: allow → ask",
+             medium → large: Only most important: allow → ask, Mine: allow → ask",
             // Its plugin declares it large: the row overrides that. Mine denies it at any size.
-            "Widens: `tool:git.push`, a new row: large → small; Ask for shells: ask → allow, \
-             Only most important: ask → allow",
+            "Widens: `tool:git.push`, a new row: large → small; Ask for shells: ask → allow",
             // Adding it to a conversation is judged at its size, past the locked
             // `tool.add:*` · large.
             "Widens: `tool:git.push`, a new row: large → small; `tool.add:git.push`, large → \
-             small: Never ask: ask → allow, Mine: ask → allow",
+             small: Only most important: ask → allow, Mine: ask → allow",
             // No row makes a security setting's change smaller.
             "No effect: `settings.change:riskSizes`, a new row: stays large",
         ]
@@ -340,11 +365,11 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
         [
             "Narrows: `program:bash`: small → large; Ask for shells: allow → ask, once a turn",
             "Narrows: `program:bash`: small → large; `plugin.grant:*:program:bash`, small → \
-             large: Never ask: allow → ask, Mine: allow → ask",
+             large: Only most important: allow → ask, Mine: allow → ask",
             // No level answers a host by its size, but granting it is judged at its size.
             "Widens: `network:https://crates.io`, its row removed: large → small; \
-             `plugin.grant:*:network:https://crates.io`, large → small: Never ask: ask → allow, \
-             Mine: ask → allow",
+             `plugin.grant:*:network:https://crates.io`, large → small: Only most important: \
+             ask → allow, Mine: ask → allow",
         ]
     );
 }

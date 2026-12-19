@@ -2,7 +2,7 @@
 //! conversation): the agent's `papote.request_tool`, granted at once, ends the segment and the
 //! next one lists the tool, which the agent then calls; and a call of a tool not listed. Ignored
 //! by default (it costs real usage); run with
-//! `cargo test -p papote-provider-claude-code --test live_tools -- --ignored --nocapture`.
+//! `cargo test -p papote-provider-claude-code --test integration live_tools:: -- --ignored --nocapture`.
 
 use papote_core::choice::{ApprovalMode, ChoicePatch};
 use papote_core::conversation::TurnStatus;

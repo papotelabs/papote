@@ -172,7 +172,8 @@ impl Engine {
     }
 
     /// The called agent's PAME: the caller's, switched to it as the chip would switch. Its
-    /// approval level is the caller's ([`Run::choice`]), never the one its default names.
+    /// approval level is the caller's as it stands now ([`Run::approval_mode`]), never the one
+    /// its default names; it follows a change made during the turn, as every gate does.
     async fn nested_choice(
         &self,
         run: &Run,
@@ -186,7 +187,9 @@ impl Engine {
         let full = self
             .with_agent_choice(&run.conv, &patch, (&agents, &options))
             .await?;
-        Ok(options.apply(&run.choice, &full)?)
+        let mut caller = run.choice.clone();
+        caller.approval_mode = run.approval_mode();
+        Ok(options.apply(&caller, &full)?)
     }
 }
 
