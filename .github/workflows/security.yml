@@ -18,7 +18,7 @@ name: Security
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev, main]
   # Weekly, so a vulnerability published since the last push is found in code that has not changed.
   schedule:
     - cron: "41 4 * * 1"

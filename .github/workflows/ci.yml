@@ -16,7 +16,7 @@
 # .cargo/config.toml); the plugin backends into its `plugins/` (plugins/.cargo/config.toml).
 #
 # On a pull request, `changes` reads the files it changed and each job does its work only when
-# one of them is in its area; a push to main runs everything. A file of no known area (a root
+# one of them is in its area; a push to dev or main runs everything. A file of no known area (a root
 # config, the lockfile, this workflow) runs everything; docs and .papote/ run nothing. The
 # required jobs (rust, shell, plugins) always start and skip their steps instead: a matrix job
 # skipped as a whole reports under its unexpanded name ("Rust (${{ matrix.os }})"), and the
@@ -27,14 +27,14 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev, main]
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A new push to a pull request cancels the run it replaces; runs on main all finish.
+  # A new push to a pull request cancels the run it replaces; runs on dev and main all finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -180,7 +180,7 @@ jobs:
           cache: pnpm
 
       # On a pull request, the crates its changes can break: those it changed, every crate that
-      # depends on them, and papote-guards (tools/ci/affected-crates.mjs); on main, or when in
+      # depends on them, and papote-guards (tools/ci/affected-crates.mjs); on dev or main, or when in
       # doubt (a lockfile, a root manifest, bindings/), the whole workspace.
       - name: Affected crates
         id: crates
@@ -205,8 +205,9 @@ jobs:
         if: env.RUN == 'true'
         with:
           workspaces: . -> ../papote-target
-          # Pull requests read main's cache and never write their own (the repository's quota).
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Only dev, the default branch, writes the cache: every branch and pull request can read
+          # the default branch's, and one writer keeps to the repository's quota.
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
 
       - name: cargo fmt --check
         if: env.RUN == 'true'
@@ -412,7 +413,7 @@ jobs:
             plugins -> ../../papote-target/plugins
             plugins/monitor/backend -> ../../../../papote-target/plugins
           key: ${{ hashFiles('plugins/Cargo.lock', 'plugins/monitor/backend/Cargo.lock') }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
 
       - name: pnpm install
         if: env.RUN == 'true'
