@@ -108,6 +108,7 @@ export const COMPONENTS = {
   "ui-markdown": { props: ["text", "path", "wikiLinks", "httpLinks", "scrollTo"], events: ["link", "scroll"], children: false },
   "ui-svg": { props: ["svg", "label", "fit", "zoom"], events: [], children: false },
   "ui-image": { props: ["label", "source", "args", "rev", "fit", "backdrop"], events: ["load", "error"], children: false },
+  "ui-pdf": { props: ["label", "source", "args", "rev"], events: ["load", "error"], children: false },
   "ui-graph": { props: ["label", "nodes", "edges", "groups", "direction", "selected", "fit", "empty", "edgeLabels", "focus", "minimap", "legend"], events: ["select", "contextmenu", "toggle"], children: false },
   "ui-list": { props: [...LIST_PROPS, "reorderable"], events: [...LIST_EVENTS, "reorder"], children: true, only: ["ui-list-item"] },
   "ui-tree": { props: [...LIST_PROPS], events: [...LIST_EVENTS], children: true, only: ["ui-list-item"] },

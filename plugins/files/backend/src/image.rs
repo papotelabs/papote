@@ -163,11 +163,12 @@ pub fn base64(bytes: &[u8]) -> String {
 /// A refusal of `file.image` the view can act on: the message for the person, and `data.reason`
 /// (`too-large`, `not-image`), the convention of a handler's own error (wiki: Remote rendering ›
 /// Calls and errors). A JSON-RPC code is a number, so the reason cannot be the code itself.
-fn refused(reason: &str, message: String) -> RpcError {
+pub(crate) fn refused(reason: &str, message: String) -> RpcError {
     RpcError::failed(message).with_data(json!({ "reason": reason }))
 }
 
-fn mb(bytes: u64) -> String {
+/// `bytes` in megabytes for a message: `2.5`, `64`.
+pub(crate) fn mb(bytes: u64) -> String {
     let v = bytes as f64 / (1024.0 * 1024.0);
     format!("{v:.1}").trim_end_matches(".0").to_owned()
 }

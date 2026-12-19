@@ -4,6 +4,8 @@
 // (`checkImageAnswer`) and draws it as `<img src="data:…;base64,…">`, the only form the shell's
 // CSP allows. An SVG is only ever an `<img>`, never inlined, so its scripts never run.
 
+import { BASE64, isObject, sourcePropsProblem } from "./sourceProps.js";
+
 /** The image types `ui-image` draws. */
 export type ImageMime = "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/svg+xml";
 
@@ -64,23 +66,9 @@ export interface ImageEvents {
   error: { code: string; message: string };
 }
 
-/** A handler name: dot-separated words, the same rule as the editor's and the diff's `source`. */
-const HANDLER = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)*$/;
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
 /** Why the props of a `ui-image` cannot fetch an image (`bad-props`), or null. `fit` and `backdrop` fall back instead. */
 export function imagePropsProblem(props: unknown): string | null {
-  if (!isObject(props)) return "ui-image: props must be an object.";
-  if (typeof props.label !== "string" || props.label.trim() === "") return "ui-image: label (the alt text) is required.";
-  if (typeof props.source !== "string" || !HANDLER.test(props.source)) return "ui-image: source must name a handler of the view's plugin.";
-  if (props.args !== undefined && props.args !== null && !isObject(props.args)) return "ui-image: args must be an object.";
-  const rev = props.rev;
-  if (rev !== undefined && rev !== null && typeof rev !== "string" && !(typeof rev === "number" && Number.isFinite(rev))) {
-    return "ui-image: rev must be a string or a number.";
-  }
-  return null;
+  return sourcePropsProblem("ui-image", props, "label (the alt text)");
 }
 
 /** The decoded size of padded base64 `data` (whose length is a multiple of 4). */

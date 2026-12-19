@@ -3,8 +3,8 @@
 // these are the shapes the guards must refuse, and the ones they must still take.
 
 import { describe, expect, it } from "vitest";
-import { MAX_IMAGE_BYTES } from "@papote/plugin";
-import { isAction, isEntry, isFileInfo, isFolderInfo, isFound, isImageTooLarge, isListing, isPreviewable, isSearchFile, isSearchRun, type FileInfo } from "../shared/types.ts";
+import { MAX_IMAGE_BYTES, MAX_PDF_BYTES } from "@papote/plugin";
+import { isAction, isEntry, isFileInfo, isFolderInfo, isFound, isImageTooLarge, isListing, isPdfTooLarge, isPreviewable, isSearchFile, isSearchRun, isShownPdf, type FileInfo } from "../shared/types.ts";
 import { autoSaveOf } from "../views/autoSave.ts";
 import { SearchResults } from "../views/searchModel.ts";
 
@@ -120,6 +120,23 @@ describe("isFileInfo and isFolderInfo", () => {
     expect(isPreviewable({ ...image, version: undefined } as FileInfo)).toBe(false);
     expect(isPreviewable({ path: "a", size: 1, binary: true, maxOpenMB: 5 })).toBe(false);
     expect(isImageTooLarge({ path: "a", size: MAX_IMAGE_BYTES + 1, binary: true, maxOpenMB: 5 })).toBe(false);
+  });
+
+  const pdf = { path: "a.pdf", size: 3, binary: true, type: "PDF document", maxOpenMB: 5, pdf: true, version: "0123456789ab" };
+
+  it.each([{ pdf: "yes" }, { pdf: 1 }, { pdf: null }])("refuse the PDF patch %j", (patch) => {
+    expect(isFileInfo(pdf)).toBe(true);
+    expect(isFileInfo({ ...pdf, ...patch })).toBe(false);
+  });
+
+  it("shows a PDF within the cap with its version only", () => {
+    expect(isShownPdf(pdf as FileInfo)).toBe(true);
+    expect(isShownPdf({ ...pdf, size: MAX_PDF_BYTES } as FileInfo)).toBe(true);
+    expect(isShownPdf({ ...pdf, size: MAX_PDF_BYTES + 1 } as FileInfo)).toBe(false);
+    expect(isPdfTooLarge({ ...pdf, size: MAX_PDF_BYTES + 1 } as FileInfo)).toBe(true);
+    expect(isShownPdf({ ...pdf, version: undefined } as FileInfo)).toBe(false);
+    expect(isShownPdf({ ...pdf, pdf: false } as FileInfo)).toBe(false);
+    expect(isPdfTooLarge({ path: "a", size: MAX_PDF_BYTES + 1, binary: true, maxOpenMB: 5 })).toBe(false);
   });
 
   it("takes a folder answer for a folder only when dir is exactly true", () => {
