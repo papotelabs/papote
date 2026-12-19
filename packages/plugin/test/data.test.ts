@@ -37,6 +37,10 @@ describe("the new data components", () => {
     expect(COMPONENTS["ui-item-list"]).toMatchObject({ only: ["ui-list-item"], events: ["select", "activate", "sort", "page", "reorder"] });
     expect(COMPONENTS["ui-list-item"].within).toContain("ui-item-list");
     expect(COMPONENTS["ui-list-item"].only).toContain("ui-link");
+    // A quiet link (`emphasis: "low"`), cut on one line (`truncate`), as `ui-text` takes them.
+    expect(COMPONENTS["ui-link"].props).toEqual(["href", "tone", "emphasis", "truncate"]);
+    expectTypeOf<ComponentProps["ui-link"]["emphasis"]>().toEqualTypeOf<"low" | undefined>();
+    expectTypeOf<ComponentProps["ui-link"]["truncate"]>().toEqualTypeOf<boolean | undefined>();
     expect(COMPONENTS["ui-list-item"].props).toEqual(expect.arrayContaining(["detail", "sortKeys"]));
     expectTypeOf<ComponentEvents["ui-findings"]["open"]>().toEqualTypeOf<{ key: string; group: string }>();
     expectTypeOf<ComponentProps["ui-stat"]["trend"]>().toEqualTypeOf<"up" | "down" | "flat" | undefined>();

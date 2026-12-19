@@ -4,20 +4,20 @@
 //
 // One column (`context.columns` 1): the overall service line and both meters. Two or more: the
 // services and the quota in a two-column `ui-grid` that keeps both columns at any width
-// (`fold: false`), the services listing only those that are not operational (else "All systems
-// operational") and the open incidents; from three columns the meters sit side by side in a
-// two-column grid of their own. Claude Code not installed or not signed in replaces the quota
-// with what to do. `config` is not read: the panel has no setting. The services and the quota are
-// `Region`s, each drawn again alone when its answer comes, so a focus elsewhere is kept.
-// Bundled into dist/views/panel.js.
+// (`fold: false`), the services drawn compact (panelServices.ts: one overall badge beside the
+// heading, the services that are not operational, the open incidents); from three columns the
+// meters sit side by side in a two-column grid of their own. A quiet footer (the status page, the
+// Claude tab) closes the services column, or the panel at one column. Claude Code not installed or
+// not signed in replaces the quota with what to do. `config` is not read: the panel has no
+// setting. The services and the quota are `Region`s, each drawn again alone when its answer
+// comes, so a focus elsewhere is kept. Bundled into dist/views/panel.js.
 
-import { servicesPart, startPanel } from "@papote/plugin/provider";
-import { ROOT_ID, el, insert, remove, send, workspaceLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { startPanel } from "@papote/plugin/provider";
+import { ROOT_ID, el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ClaudeCli, PlanUsage, StatusRead } from "../shared/types.ts";
-import {
-  Region, STATUS_PAGE, failure, loading, meter, overall, reader, signInHelp, small, providersLink, type Source,
-} from "./draw.ts";
-import { cliState, meters, planMeters, planName, serviceLook } from "./model.ts";
+import { Region, failure, loading, meter, reader, signInHelp, small, providersLink, type Source } from "./draw.ts";
+import { cliState, meters, planMeters, planName } from "./model.ts";
+import { footer, servicesColumn, statusPageOf } from "./panelServices.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -25,12 +25,12 @@ let columns = 2;
 let cli: Source<ClaudeCli> = { state: "loading" };
 let quota: Source<PlanUsage | null> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
-let page: { root: ElementNode; servicesBox: Region; planBox: Region } | null = null;
+let page: { root: ElementNode; servicesBox: Region; planBox: Region; footBox: Region; footUrl: string | null } | null = null;
 
 const now = () => Date.now();
 const narrow = () => columns <= 1;
 
-const services = (): ElementNode => servicesPart(status, s, { narrow: narrow(), overall: (st) => overall(st, s), look: serviceLook, statusPage: STATUS_PAGE });
+const services = (): ElementNode => servicesColumn(status, s, narrow());
 
 /** Claude Code not installed or not signed in: what to do, in the quota's place. */
 function cliBlock(c: ClaudeCli): ElementNode | null {
@@ -76,16 +76,26 @@ function plan(): ElementNode {
 function build(): NonNullable<typeof page> {
   const servicesBox = new Region({});
   const planBox = new Region({});
-  const open = el("ui-link", { href: workspaceLink(["claude"]) }, [s.t("openTab")]);
-  // Wide: the link closes the services column, which is shorter than the quota, so it sits
-  // right under the status page's link rather than under the quota's last line.
+  const footBox = new Region({});
+  // Wide: the footer closes the services column, which is shorter than the quota, so it fills
+  // the room under the services rather than adding a line under the quota's last one.
   const root = narrow()
-    ? el("ui-stack", { gap: 3 }, [servicesBox.node, planBox.node, open])
-    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [el("ui-stack", { gap: 2 }, [servicesBox.node, open]), planBox.node]);
-  return { root, servicesBox, planBox };
+    ? el("ui-stack", { gap: 3 }, [servicesBox.node, planBox.node, footBox.node])
+    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [el("ui-stack", { gap: 3 }, [servicesBox.node, footBox.node]), planBox.node]);
+  return { root, servicesBox, planBox, footBox, footUrl: null };
 }
 
-const drawServices = (): MutationRecord[] => (page ? page.servicesBox.fill(services()) : []);
+/** The services, and the footer when the status page the last read names is another one. */
+function drawServices(): MutationRecord[] {
+  if (!page) return [];
+  const out = page.servicesBox.fill(services());
+  const url = statusPageOf(status);
+  if (page.footUrl !== url) {
+    page.footUrl = url;
+    out.push(...page.footBox.fill(footer(s, url)));
+  }
+  return out;
+}
 const drawPlan = (): MutationRecord[] => (page ? page.planBox.fill(plan()) : []);
 
 /** Draws the whole panel again (a new width or locale). */
