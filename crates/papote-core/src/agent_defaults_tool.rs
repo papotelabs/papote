@@ -8,9 +8,9 @@
 //! [`crate::level_change::LEVEL_ACT`] (always large) for the approval level: held on the
 //! confirmation gate (one `confirmation` card, `source: "gate"`) where the level asks about
 //! either, applied at once where it allows both, unless the new level lets through something
-//! the old one asked about, which always asks. A change is planned
-//! ([`crate::agent_defaults_plan`]) before anything is shown, with the checks of Settings ›
-//! Agents, so the person is never asked to confirm one that would be refused.
+//! the old one asked about, which asks on every level but one that never asks. A change is
+//! planned ([`crate::agent_defaults_plan`]) before anything is shown, with the checks of
+//! Settings › Agents, so the person is never asked to confirm one that would be refused.
 
 use crate::agent_default::{AgentDefault, AgentDefaultView};
 use crate::choice::{ApprovalMode, ChoiceOptions, Effort, ProviderOption};
@@ -50,8 +50,8 @@ papote__get_agent_defaults lists them. A model needs its provider: given alone, 
 at the provider the agent runs on now. New conversations start with the change; those already \
 started, this one included, keep what they run on (papote__set_conversation_level changes \
 this conversation's level). The person confirms the change on one card unless the \
-conversation's approval level lets it through; a level that lets more through always asks; a \
-decline is an error with their reason. Change a default only when the person asked for it.";
+conversation's approval level lets it through; a level that lets more through asks, unless this \
+conversation's level never asks; a decline is an error with their reason. Change a default only when the person asked for it.";
 
 /// Every effort, in the order the page lists them.
 const EFFORTS: [Effort; 4] = [Effort::Low, Effort::Medium, Effort::High, Effort::Max];

@@ -339,7 +339,7 @@ impl Engine {
             }
             State::Ask => false,
             State::Allow => {
-                if self.never_asks(run) || self.link_tool_allowed(run, &link.id, tool).await {
+                if self.asks_nothing(run) || self.link_tool_allowed(run, &link.id, tool).await {
                     return Ok(None);
                 }
                 true

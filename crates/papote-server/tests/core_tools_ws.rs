@@ -33,6 +33,9 @@ async fn confirm_waits_for_the_answer_and_a_decline_is_its_result() {
     let (port, provider) = start().await;
     let mut c = Client::connect(port).await;
     let (id, topic) = conversation(&mut c).await;
+    // Only most important, the default, lets papote.confirm through: a level that asks more.
+    let choice = json!({ "conversation": id, "choice": { "approvalMode": "ask-large" } });
+    c.call("conversation.choose", choice).await;
     provider.push_tool_call(
         "toolu_1",
         "papote__confirm",

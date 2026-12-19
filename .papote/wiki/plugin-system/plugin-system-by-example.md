@@ -6,11 +6,11 @@ Two bundled plugins that fit together: Dashboard offers a slot, Claude fills it.
 
 ## Dashboard
 
-[plugin.json](file:plugins/dashboard/plugin.json): a wasm backend `dist/backend/dashboard.wasm`.
+[plugin.json](file:plugins/dashboard/plugin.json): a wasm backend `dist/backend/dashboard.wasm`. Its panels and the panels others lend are on [[Dashboard plugin]].
 
 | Key | What it does here |
 |---|---|
-| `permissions` | `files.write:${workspace}/.papote/dashboard` (its one file, `dashboards.json`) and `capability:automation` (automated notes) |
+| `permissions` | `files.write:${workspace}/.papote/dashboard` (its one file, `dashboards.json`), `capability:automation` (automated notes) and `capability:conversations.read` (the conversation panels, small) |
 | `tools` | Thirteen agent tools by bare name, each with a size: reads are `small` by default, edits `medium`, deletes `large` |
 | `settings` | Four integer limits (dashboards, panels, saved size, automated output); the backend gets them in `initialize` |
 | `offer.panel` | The slot `dashboard.panel`: `kind: many`, accepts a `view`, a `context` the panel is given (`instance`, `dashboard`, `columns`, `rows`, `config`) and `entry` fields a contributor may add (`description`, `width`, `height`) |

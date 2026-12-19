@@ -3,13 +3,12 @@
 //! terminal, the resize, and the group kill (by `kill` and by drop).
 
 #![cfg(unix)]
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
 #![allow(
     unsafe_code,
     reason = "the group and session of a pid are read by libc calls; each block says why it holds"
 )]
 
-mod pty_common;
+use crate::pty_common;
 
 use papote_process::pty::{PtySize, spawn};
 use papote_process::{Io, ProcessError, Spec};

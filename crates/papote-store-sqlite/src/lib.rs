@@ -19,6 +19,7 @@ mod links;
 mod notifications;
 mod plugin_rows;
 mod prepared_presets;
+mod presets_migration;
 mod provider_default;
 mod schema;
 mod setting_approvals;
@@ -449,6 +450,8 @@ impl Store for SqliteStore {
     }
 }
 
+#[cfg(test)]
+mod activity_model_tests;
 #[cfg(test)]
 mod activity_tests;
 #[cfg(test)]

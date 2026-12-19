@@ -1,8 +1,8 @@
 //! `papote.set_conversation_level`, and the approval level of `papote.set_agent_defaults`: one
 //! card per call, saying before → after and what still asks; a decline changes nothing; a
-//! confirmed change is saved on the conversation and applies from its next turn, the running
-//! turn keeping its level; an unknown level is refused without a card; a level that lets the
-//! change through applies it at once unless the new level lets more through.
+//! confirmed change is saved on the conversation and the running turn judges its next act by
+//! it; an unknown level is refused without a card; a level that lets the change through applies
+//! it at once unless the new level lets more through.
 
 use super::confirm_notify::result_of;
 use super::request_tool::{custom, world_of};
@@ -58,7 +58,7 @@ fn json_of(w: &World, id: &str) -> Value {
 }
 
 #[test]
-fn one_card_then_the_next_turn_runs_on_the_new_level_and_this_one_keeps_its_own() {
+fn one_card_then_the_running_turns_next_act_is_judged_by_the_new_level() {
     let w = world();
     w.provider
         .push_tool_call("t1", SET_LEVEL, json!({ "level": "never" }));
@@ -87,7 +87,7 @@ fn one_card_then_the_next_turn_runs_on_the_new_level_and_this_one_keeps_its_own(
         "**Still asks, at every level**",
         "- giving a plugin a large permission\n",
         "- deleting a workspace\n",
-        "This turn keeps Only most important",
+        "It applies at once: this turn's next tool call",
     ] {
         assert!(data.details.contains(said), "{said}: {}", data.details);
     }
@@ -104,26 +104,29 @@ fn one_card_then_the_next_turn_runs_on_the_new_level_and_this_one_keeps_its_own(
         applied["after"],
         json!({ "id": "never", "name": "Never ask" })
     );
-    assert_eq!(applied["effectiveFrom"], "next turn");
+    assert_eq!(applied["effectiveFrom"], "next act");
     assert_eq!(applied["asked"], true);
+    // Never ask has no locked row: deleting a workspace stops asking too.
     assert!(
-        applied["stillAsks"]
+        applied["stopsAsking"]
             .as_array()
             .unwrap()
             .contains(&json!("deleting a workspace"))
     );
-    assert_eq!(w.conversation().approval_mode, ApprovalMode::Never, "saved");
-    // The running turn keeps Only most important: the change of setting still asks.
-    assert_eq!(w.cards().len(), 2);
-    assert_eq!(
-        pending_data(&w).tool.as_deref(),
-        Some("papote.set_settings")
+    assert!(
+        applied["stillAsks"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("linking an MCP server"))
     );
-    answer(&w, ConfirmChoice::Decline, None);
+    assert_eq!(w.conversation().approval_mode, ApprovalMode::Never, "saved");
+    // The running turn is on Never ask now: the change of setting goes through, no card.
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    assert_eq!(w.cards().len(), 1, "no second card");
+    assert!(!result_of(&w, "t2").1, "{}", result_of(&w, "t2").0);
     assert_eq!(w.conversation().approval_mode, ApprovalMode::Never);
 
-    // The next turn runs on Never ask: the same change goes through without a card.
+    // The next turn runs on Never ask too.
     w.provider.push_tool_call(
         "t3",
         "papote__set_settings",
@@ -132,7 +135,7 @@ fn one_card_then_the_next_turn_runs_on_the_new_level_and_this_one_keeps_its_own(
     w.provider.push_text("Raised.");
     let next = w.send("Raise the cost cap to $30.");
     assert_eq!(w.turn(&next).status, TurnStatus::Completed);
-    assert_eq!(w.cards().len(), 2, "no card");
+    assert_eq!(w.cards().len(), 1, "no card");
     assert!(!result_of(&w, "t3").1);
 }
 
@@ -196,12 +199,23 @@ fn a_level_that_lets_it_through_applies_a_stricter_one_at_once_and_asks_for_a_lo
     choose(&w, ApprovalMode::Never);
     w.provider
         .push_tool_call("t1", SET_LEVEL, json!({ "level": "ask-every" }));
+    // In the same turn: Ask every asks about a change of setting, which Never ask let through.
+    w.provider.push_tool_call(
+        "t2",
+        "papote__set_settings",
+        json!({ "maxCostPerTurn": 20 }),
+    );
     w.provider.push_text("Stricter.");
     let run = w.send("Ask me before everything from now on.");
-    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
-    assert!(w.cards().is_empty(), "{:?}", w.cards());
     assert_eq!(json_of(&w, "t1")["asked"], false);
     assert_eq!(w.conversation().approval_mode, ApprovalMode::AskEvery);
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
+    assert_eq!(
+        pending_data(&w).tool.as_deref(),
+        Some("papote.set_settings")
+    );
+    answer(&w, ConfirmChoice::Decline, None);
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
 
     // A level of the person's own that allows changing levels but asks before a program:
     // a move to Never ask lets more through, so it still asks.
@@ -273,7 +287,7 @@ fn set_agent_defaults_sets_an_agents_and_the_general_level_and_get_shows_them() 
         json!({ "agent": "*", "approvalLevel": "ask-every" }),
     );
     w.provider.push_tool_call("t2", GET_DEFAULTS, json!({}));
-    // Looser than the Ask every it inherits now: one card, even on Never ask.
+    // Looser than the Ask every it inherits now: no card either, on Never ask.
     w.provider.push_tool_call(
         "t3",
         SET_DEFAULTS,
@@ -310,22 +324,16 @@ fn set_agent_defaults_sets_an_agents_and_the_general_level_and_get_shows_them() 
         json!({ "value": "ask-every", "name": "Ask every", "from": "inherited" })
     );
 
-    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
-    assert_eq!(w.cards().len(), 1, "one card");
-    let data = pending_data(&w);
-    assert_eq!(data.tool.as_deref(), Some("papote.set_agent_defaults"));
-    assert!(
-        data.details
-            .contains("| approval level | inherited (Ask every) | Ask for shells |\n"),
-        "{}",
-        data.details
-    );
-    assert!(data.details.contains("**Still asks, at every level**"));
-    answer(&w, ConfirmChoice::Confirm, None);
-    assert!(!result_of(&w, "t3").1, "{}", result_of(&w, "t3").0);
-
+    // Never ask never asks: the looser default too is applied at once.
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
-    assert_eq!(w.cards().len(), 1, "null back to a stricter level: no card");
+    assert!(w.cards().is_empty(), "no card on Never ask");
+    let (t3, is_error) = result_of(&w, "t3");
+    assert!(!is_error, "{t3}");
+    assert!(
+        t3.contains("approval level inherited (Ask every) → Ask for shells"),
+        "{t3}"
+    );
+    assert!(t3.ends_with("(Not asked: your approval level lets this through.)"));
     assert!(!result_of(&w, "t4").1, "{}", result_of(&w, "t4").0);
     assert_eq!(assistant_default(&w), None, "nothing left of it");
     let read = json_of(&w, "t5");

@@ -2,7 +2,7 @@
 //! segment starts under the spawn path its memory cap takes (on Windows, `papote-process`'s own
 //! `CreateProcessW` in a Job object with a memory limit), says `init`, answers, and ends.
 //! Ignored by default (it costs real usage); run with
-//! `cargo test -p papote-provider-claude-code --test live_plain -- --ignored`.
+//! `cargo test -p papote-provider-claude-code --test integration live_plain:: -- --ignored`.
 
 use papote_core::claude_limits::SegmentLimits;
 use papote_core::fakes::CountingIds;

@@ -145,7 +145,7 @@ describe("a question card drawn", () => {
     if (!el) throw new Error(`not drawn: ${selector}`);
     return el;
   };
-  const notes = (host: HTMLElement) => find(host, 'textarea[aria-label^="Notes"]');
+  const notes = (host: HTMLElement) => find(host, 'textarea[aria-label^="Additional notes"]');
   const submit = (host: HTMLElement) => {
     const el = find(host, '[data-action="submit-answer"]');
     if (!(el instanceof HTMLButtonElement)) throw new Error("Submit is not a button");

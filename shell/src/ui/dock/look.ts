@@ -263,8 +263,8 @@ export const STEP = "flex inline-fit max-inline-full items-center gap-2 rounded-
 /** A tool that runs: the live turn's mark at its start, its time at its end. */
 export const STEP_LIVE = cx(STEP, "text-text");
 export const STEP_ELAPSED = "ms-1 text-muted tabular-nums";
-/** A finished tool's ✓ or ✕, and an unanswered call's dot. */
-export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted" } as const;
+/** A finished tool's ✓ or ✕, an unanswered call's dot, and a group's ⚠ when only some of its calls failed. */
+export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted", partial: "text-pending-text" } as const;
 /** Tool calls in a row, folded (ToolGroup.tsx): grows open and shrinks closed. */
 export const TOOL_GROUP = cx(DISCLOSURE, "group/tools");
 /** Its summary: a step's chip with a chevron that turns when open. */
@@ -274,7 +274,6 @@ export const TOOL_GROUP_SUMMARY = cx(
 );
 export const TOOL_GROUP_CHEVRON = "inline-block transition-transform duration-150 group-open/tools:rotate-90 motion-reduce:transition-none";
 export const TOOL_GROUP_TOOLS = "min-inline-0 truncate";
-export const TOOL_GROUP_FAILED = "text-bad-text";
 /** The calls, under the summary. */
 export const TOOL_GROUP_BODY = "flex flex-col gap-2 pbs-2 ps-3";
 /** A later reply folded whole: its blocks, spaced as the group's. */
@@ -415,6 +414,24 @@ export const PREPARED_NOTE_LINES = "m-0 flex min-inline-0 flex-1 flex-col gap-1 
 
 /** The messages' region while the review stands in its place: out of the layout, still in the page, so its scroll following stays attached. */
 export const MESSAGES_AWAY = "hidden";
+
+/* ---------- Go to the top, to the latest message (ScrollEnds.tsx) ---------- */
+
+/** The messages and the buttons floating over their bottom right corner, which do not scroll with them. */
+export const MESSAGES_FRAME = "relative flex min-block-0 flex-1 flex-col";
+/** The messages while the buttons show: room at their end, so the last line never sits under them. */
+export const MESSAGES_CLEAR = "pbe-[3.25rem]! max-regular:pbe-[4rem]!";
+/** The two buttons, side by side, in the corner; the room between them lets clicks through to the messages. */
+export const ENDS = "pointer-events-none absolute inset-be-3 end-4 z-2 flex gap-1 @max-[26rem]/dock:end-3";
+/** A button: a round tile over the text, faded out when there is nowhere to go (never focusable then). */
+const END_BUTTON = cx(
+  "pointer-events-auto rounded-full! border-border! bg-surface! shadow-pop hover:bg-surface-2!",
+  "transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
+);
+export const END: Record<"shown" | "hidden", string> = {
+  shown: cx(END_BUTTON, "visible opacity-100"),
+  hidden: cx(END_BUTTON, "invisible opacity-0"),
+};
 /** The panel: the conversation's body under its head, scrolled when the task is long. */
 export const REVIEW = "flex min-block-0 flex-1 flex-col gap-3 overflow-auto p-4 @max-[26rem]/dock:p-3";
 export const REVIEW_TITLE = "m-0 text-md font-semibold";

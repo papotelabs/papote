@@ -1,5 +1,5 @@
-//! `papote.delete_workspace` over the fakes: always the gate's card first, in every approval
-//! mode; the card read from the engine's state; a decline runs nothing; the calling
+//! `papote.delete_workspace` over the fakes: the gate's card first, in every approval mode but
+//! Never ask (where it runs at once, unless a Deny refuses it); the card read from the engine's state; a decline runs nothing; the calling
 //! conversation's own workspace and an unknown one are refused before any card; each refusal
 //! of `workspace.delete` comes back as an error result.
 
@@ -91,12 +91,11 @@ fn exists(w: &World, slug: &WorkspaceSlug) -> bool {
 }
 
 #[test]
-fn every_approval_mode_asks_first_and_nothing_is_deleted_before_the_answer() {
+fn every_approval_mode_but_never_ask_asks_first_and_nothing_is_deleted_before_the_answer() {
     for m in [
         ApprovalMode::AskEvery,
         ApprovalMode::AskLarge,
         ApprovalMode::ImportantOnly,
-        ApprovalMode::Never,
     ] {
         let folders = Arc::new(FakeWorkspaceFolders::default());
         let (w, site, _) = site_world(&folders);
@@ -110,6 +109,34 @@ fn every_approval_mode_asks_first_and_nothing_is_deleted_before_the_answer() {
         assert!(exists(&w, &site), "{m:?}: nothing before the answer");
         assert!(folders.trashed().is_empty(), "{m:?}");
     }
+}
+
+#[test]
+fn never_ask_deletes_at_once_unless_the_always_deny_list_refuses_it() {
+    let folders = Arc::new(FakeWorkspaceFolders::default());
+    let (w, site, _) = site_world(&folders);
+    mode(&w, ApprovalMode::Never);
+    call(&w, json!({ "workspace": "site" }));
+    assert!(w.cards().is_empty(), "no card on Never ask");
+    assert!(!exists(&w, &site));
+    let (text, is_error) = result_of(&w, "toolu_1");
+    assert!(!is_error, "{text}");
+    assert!(text.ends_with(crate::engine::unasked::NOT_ASKED), "{text}");
+
+    let folders = Arc::new(FakeWorkspaceFolders::default());
+    let (w, site, _) = site_world(&folders);
+    mode(&w, ApprovalMode::Never);
+    let denied = vec![crate::permission_items::Item::parse("workspace.delete:*").unwrap()];
+    block_on(w.engine.save_always_deny(&w.scope(), denied)).unwrap();
+    call(&w, json!({ "workspace": "site" }));
+    assert!(w.cards().is_empty());
+    assert!(exists(&w, &site), "refused: nothing deleted");
+    let (text, is_error) = result_of(&w, "toolu_1");
+    assert!(is_error, "{text}");
+    assert!(
+        text.contains("workspace.delete:site is not allowed here"),
+        "{text}"
+    );
 }
 
 #[test]

@@ -2,7 +2,6 @@
 //! standard spawn, under [`Spec::require_plain_batch_args`] (wiki: Runner plugin, Decisions 5).
 //! Each test is Windows only: elsewhere there are no batch files.
 #![cfg(windows)]
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
 
 use papote_process::{Io, ProcessError, Spec, Supervised, spawn};
 use std::path::{Path, PathBuf};

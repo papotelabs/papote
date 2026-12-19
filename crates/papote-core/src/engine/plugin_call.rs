@@ -18,7 +18,8 @@ use futures_util::future::Either;
 use serde_json::Value;
 use std::path::Path;
 
-/// Most programs one call lends itself in a conversation set to never ask.
+/// Most programs one call lends itself in a conversation set to never ask (whose level asks
+/// nothing of everyday acts, [`Engine::asks_nothing`]: *Only most important*, *Never ask*).
 const NEVER_ASKS_PROGRAMS_MAX: usize = 5;
 
 /// Most hosts one call lends itself in a conversation set to never ask.
@@ -155,7 +156,7 @@ impl Engine {
         loans: &mut NeverAskLoans,
     ) -> CallRound {
         let (run, plugin) = (call.run, call.plugin);
-        let never_asks = self.never_asks(run);
+        let never_asks = self.asks_nothing(run);
         let owner = GrantOwner::from(plugin);
         loop {
             let mut round = self.call_once(call, never_asks).await;

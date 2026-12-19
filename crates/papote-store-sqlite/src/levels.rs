@@ -251,10 +251,12 @@ mod tests {
     use super::*;
     use papote_core::permission_items::{Preset, State};
 
+    /// Papote's *Only most important* under `id`: a level that asks before a host, so no
+    /// migration gives it a `network:*` row.
     fn level(id: &str) -> ApprovalLevel {
         ApprovalLevel {
             id: id.into(),
-            ..ApprovalLevel::preset(Preset::NeverAsk)
+            ..ApprovalLevel::preset(Preset::OnlyMostImportant)
         }
     }
 

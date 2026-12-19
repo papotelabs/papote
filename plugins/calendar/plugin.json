@@ -1,0 +1,52 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "calendar",
+  "name": "Calendar",
+  "description": "A calendar of the workspace's own events, by month or as an agenda, kept in .papote/calendar/events.json.",
+  "category": "Tools",
+  "icon": "calendar",
+  "version": "0.1.0",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": ["calendar", "events", "agenda", "planning", "dates"],
+  "about": "A **Calendar** tab for the workspace: a month grid, or an agenda of the month's events. Move between months, go back to today, and add, edit or delete events: a title, a day, a start and end time or all day, and an optional note. Dates, weekday names and the week's first day follow your language and region.\n\nThe events are saved in the workspace, in `.papote/calendar/events.json`, so they travel with it (and with git, if you commit them). The file carries a format version; a file the Calendar cannot read (broken JSON, a newer format) is shown as such and never written over. Nothing is synced with an outside calendar.\n\nA **Dashboard panel** lists today's and the next days' events, with a small grid of the month when it is two columns wide; an event there opens the Calendar on its day. Agents get four tools: `list_events`, `add_event`, `update_event` and `remove_event`.\n\nIts backend runs in Papote's sandbox and reaches only `.papote/calendar` in the workspace folder.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/calendar.wasm"
+  },
+  "permissions": [
+    { "item": "files.write:${workspace}/.papote/calendar", "why": "Saves the events in .papote/calendar/events.json" }
+  ],
+  "tools": {
+    "list_events": {},
+    "add_event": {},
+    "update_event": {},
+    "remove_event": {}
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "calendar",
+        "title": "Calendar",
+        "icon": "calendar",
+        "view": "dist/views/tab.js",
+        "after": "dashboard"
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "upcoming",
+        "title": "Upcoming events",
+        "icon": "calendar",
+        "description": "Today's and the next days' events, with this month's grid when wide; an event opens the Calendar on its day.",
+        "view": "dist/views/panel.js",
+        "width": 2,
+        "height": "fit"
+      }
+    ]
+  }
+}

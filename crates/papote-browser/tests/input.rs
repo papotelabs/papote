@@ -3,9 +3,7 @@
 //! it gets, and whether the browser marked it trusted. On Windows a browser must be found;
 //! elsewhere a machine with none skips, saying so.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use common::{Route, browser};
 use papote_browser::Browser;

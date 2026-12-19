@@ -1,9 +1,10 @@
-//! `papote.list_conversations`, and `papote.tag` naming another conversation of the
-//! workspace: listed, then tagged by id, saved and published on the workspace's list; refused
-//! for another workspace's, an unknown id and outside any workspace.
+//! `papote.list_conversations`, and `papote.tag` naming a conversation the caller started:
+//! tagged by id, saved and published on the workspace's list; refused for another workspace's,
+//! an unknown id, outside any workspace, and a conversation the caller did not start (with a
+//! pointer to `papote.edit_conversation`).
 
 use super::{World, world};
-use crate::conversation::{Conversation, Workspace, WorkspaceSettings};
+use crate::conversation::{Conversation, PreparedBy, Workspace, WorkspaceSettings};
 use crate::fakes::block_on;
 use crate::ids::{ConversationId, WorkspaceSlug};
 use crate::message::{Block, Role};
@@ -11,18 +12,18 @@ use crate::store::{ChangeSet, Store};
 use crate::view::{PatchOp, Topic};
 use serde_json::{Value, json};
 
-fn new_conversation(w: &World, ws: Option<&WorkspaceSlug>) -> ConversationId {
+pub(super) fn new_conversation(w: &World, ws: Option<&WorkspaceSlug>) -> ConversationId {
     block_on(w.engine.create_conversation(ws, &Default::default()))
         .unwrap()
         .id
 }
 
-fn saved(w: &World, id: &ConversationId) -> Conversation {
+pub(super) fn saved(w: &World, id: &ConversationId) -> Conversation {
     block_on(w.store.conversation(id)).unwrap().unwrap()
 }
 
 /// Gives conversation `id` the title `title` and the tags `tags`, as saved.
-fn seed(w: &World, id: &ConversationId, title: &str, tags: &[&str]) {
+pub(super) fn seed(w: &World, id: &ConversationId, title: &str, tags: &[&str]) {
     let mut conv = saved(w, id);
     conv.title = title.to_owned();
     conv.tags = tags.iter().map(|t| (*t).to_owned()).collect();
@@ -33,8 +34,33 @@ fn seed(w: &World, id: &ConversationId, title: &str, tags: &[&str]) {
     .unwrap();
 }
 
+/// Marks conversation `id` as prepared by conversation `by` (`papote.call_agent`, mode `new`),
+/// as saved: `by` started it.
+pub(super) fn prepared_by(w: &World, id: &ConversationId, by: &ConversationId) {
+    let mut conv = saved(w, id);
+    conv.prepared_by = Some(PreparedBy {
+        conversation: by.clone(),
+        agent: "assistant".to_owned(),
+        shared_folder: false,
+        started: false,
+    });
+    block_on(w.store.commit(ChangeSet {
+        conversations: vec![conv],
+        ..Default::default()
+    }))
+    .unwrap();
+}
+
+/// A conversation of the world's workspace that the world's conversation started.
+pub(super) fn child(w: &World, title: &str, tags: &[&str]) -> ConversationId {
+    let id = new_conversation(w, Some(&w.slug));
+    seed(w, &id, title, tags);
+    prepared_by(w, &id, &w.conv);
+    id
+}
+
 /// The result conversation `conv` got for its call `call`.
-fn result_in(w: &World, conv: &ConversationId, call: &str) -> (String, bool) {
+pub(super) fn result_in(w: &World, conv: &ConversationId, call: &str) -> (String, bool) {
     block_on(w.store.messages(conv))
         .unwrap()
         .iter()
@@ -70,7 +96,7 @@ fn listed_tags(w: &World, id: &ConversationId) -> Vec<Vec<String>> {
         .collect()
 }
 
-fn other_workspace(w: &World) -> WorkspaceSlug {
+pub(super) fn other_workspace(w: &World) -> WorkspaceSlug {
     let slug = WorkspaceSlug::parse("other").unwrap();
     let other = Workspace {
         slug: slug.clone(),
@@ -146,10 +172,9 @@ fn list_answers_this_workspaces_conversations_filtered_and_paged() {
 }
 
 #[test]
-fn tag_names_another_conversation_of_the_workspace_and_publishes_it() {
+fn tag_names_a_conversation_the_caller_started_and_publishes_it() {
     let w = world();
-    let other = new_conversation(&w, Some(&w.slug));
-    seed(&w, &other, "Merge the fix", &["bug"]);
+    let other = child(&w, "Merge the fix", &["bug"]);
     w.provider.push_tool_call(
         "t1",
         "papote__tag",
@@ -237,6 +262,38 @@ fn tag_refuses_another_workspaces_conversation_and_unknown_ids() {
 }
 
 #[test]
+fn tag_refuses_a_conversation_the_caller_did_not_start_and_points_to_edit_conversation() {
+    let w = world();
+    let unrelated = new_conversation(&w, Some(&w.slug));
+    let theirs = new_conversation(&w, Some(&w.slug));
+    let third = new_conversation(&w, Some(&w.slug));
+    seed(&w, &unrelated, "Kept", &["a"]);
+    prepared_by(&w, &theirs, &third);
+    // The caller was itself started by `unrelated`: a parent is no child.
+    prepared_by(&w, &w.conv, &unrelated);
+    for (call, id) in [("t1", &unrelated), ("t2", &theirs), ("t3", &unrelated)] {
+        w.provider.push_tool_call(
+            call,
+            "papote__tag",
+            json!({ "conversation": id.to_string(), "add": ["pr-ready"] }),
+        );
+    }
+    w.provider.push_text("Refused.");
+    w.send("Tag them.");
+
+    for call in ["t1", "t2", "t3"] {
+        let (text, is_error) = result_in(&w, &w.conv, call);
+        assert!(is_error, "{call}: {text}");
+        assert!(
+            text.contains("papote.edit_conversation") && text.contains("papote.request_tool"),
+            "{call}: {text}"
+        );
+    }
+    assert_eq!(saved(&w, &unrelated).tags, ["a"]);
+    assert!(saved(&w, &theirs).tags.is_empty());
+}
+
+#[test]
 fn outside_any_workspace_only_itself_is_tagged_and_nothing_is_listed() {
     let w = world();
     let home = new_conversation(&w, None);
@@ -266,7 +323,7 @@ fn outside_any_workspace_only_itself_is_tagged_and_nothing_is_listed() {
 #[test]
 fn a_conversation_running_a_turn_gets_the_tags_from_its_loop() {
     let w = world();
-    let busy = new_conversation(&w, Some(&w.slug));
+    let busy = child(&w, "", &[]);
     let run = crate::ids::RunId::parse("r_01JD3X9A2K0000000000000000").unwrap();
     let hold = block_on(w.engine.hold_for_run(&busy, &run)).unwrap();
     let signals = w.engine.driving(&busy).unwrap().unwrap();

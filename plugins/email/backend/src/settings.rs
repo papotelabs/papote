@@ -1,9 +1,12 @@
 //! The IMAP servers the person set in the plugin's settings: up to [`SLOTS`] of them, each a
 //! host, a port, a user name and a password kept in Papote's secret store as the plugin's own
 //! secret `imap<n>Password` (never in the settings file). A manifest's settings cannot hold a list
-//! of objects, so each server has its own numbered keys.
+//! of objects, so each server has its own numbered keys. A slot's provider is `custom` or
+//! `gmail`, Gmail's server ([`crate::preset`]).
 
 use serde_json::{Value, json};
+
+use crate::preset::{GMAIL_HOST, GMAIL_PORT};
 
 /// How many IMAP servers can be set.
 pub const SLOTS: u8 = 3;
@@ -26,12 +29,14 @@ impl Server {
         format!("imap/{}", self.slot)
     }
 
-    /// What the person reads: its name, else `user@host`.
+    /// What the person reads: its name, else the Gmail address for Gmail, else `user@host`.
     pub fn label(&self) -> String {
-        if self.name.is_empty() {
-            format!("{}@{}", self.user, self.host)
-        } else {
+        if !self.name.is_empty() {
             self.name.clone()
+        } else if crate::preset::is_gmail(self) {
+            self.user.clone()
+        } else {
+            format!("{}@{}", self.user, self.host)
         }
     }
 
@@ -41,8 +46,10 @@ impl Server {
     }
 }
 
-/// The servers set in `settings` (the plugin's settings object): a slot counts once its host and
-/// user are set. A host is a name or an address, nothing else.
+/// The servers set in `settings` (the plugin's settings object). A slot's `imap<n>Provider` is
+/// `custom` (or absent, or unknown): it counts once its host and user are set, a host being a
+/// name or an address, nothing else. With `gmail`, the host and port are Gmail's whatever the
+/// settings say, and the slot counts once its user (the Gmail address) is set.
 pub fn servers(settings: &Value) -> Vec<Server> {
     (1..=SLOTS)
         .filter_map(|slot| {
@@ -53,16 +60,25 @@ pub fn servers(settings: &Value) -> Vec<Server> {
                     .trim()
                     .to_owned()
             };
-            let host = text("Host").to_ascii_lowercase();
+            let gmail = text("Provider") == "gmail";
+            let host = if gmail {
+                GMAIL_HOST.to_owned()
+            } else {
+                text("Host").to_ascii_lowercase()
+            };
             let user = text("User");
             if host.is_empty() || user.is_empty() || !host_ok(&host) {
                 return None;
             }
-            let port = settings[format!("imap{slot}Port")]
-                .as_u64()
-                .and_then(|p| u16::try_from(p).ok())
-                .filter(|p| *p > 0)
-                .unwrap_or(993);
+            let port = if gmail {
+                GMAIL_PORT
+            } else {
+                settings[format!("imap{slot}Port")]
+                    .as_u64()
+                    .and_then(|p| u16::try_from(p).ok())
+                    .filter(|p| *p > 0)
+                    .unwrap_or(993)
+            };
             Some(Server {
                 slot,
                 name: text("Name"),
@@ -118,5 +134,36 @@ mod tests {
         assert_eq!(servers(&s)[0].port, 1993);
         assert!(servers(&json!(null)).is_empty());
         assert!(!host_ok(""));
+    }
+
+    #[test]
+    fn the_gmail_provider_sets_the_host_and_port_and_ignores_the_settings_ones() {
+        let s = json!({
+            "imap1Provider": "gmail", "imap1User": " ann@gmail.com ",
+            "imap1Host": "mail.example.org", "imap1Port": 143,
+            "imap2Provider": "gmail", "imap2Host": "",
+            "imap3Provider": "gmail", "imap3User": "", "imap3Host": "imap.gmail.com",
+        });
+        let list = servers(&s);
+        assert_eq!(list.len(), 1, "a Gmail slot counts once its address is set");
+        let one = &list[0];
+        assert_eq!(
+            (one.slot, one.host.as_str(), one.port, one.user.as_str()),
+            (1, "imap.gmail.com", 993, "ann@gmail.com")
+        );
+        assert_eq!(one.secret, "imap1Password");
+        assert_eq!(one.label(), "ann@gmail.com");
+        assert_eq!(one.to_json()["provider"], "imap");
+    }
+
+    #[test]
+    fn a_custom_or_unknown_provider_reads_the_host_and_port() {
+        for provider in [json!("custom"), json!("yahoo"), json!(3)] {
+            let s = json!({ "imap1Provider": provider, "imap1Host": "h", "imap1User": "u", "imap1Port": 1993 });
+            let list = servers(&s);
+            assert_eq!((list[0].host.as_str(), list[0].port), ("h", 1993));
+        }
+        let s = json!({ "imap1Provider": "custom", "imap1User": "u" });
+        assert!(servers(&s).is_empty(), "custom needs a host");
     }
 }

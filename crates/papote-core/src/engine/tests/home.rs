@@ -181,6 +181,8 @@ fn move_carries_everything_over_and_the_workspace_applies_from_the_next_step() {
         .map(|t| t.name)
         // Offered only by an engine with link ports, which this one has not.
         .filter(|n| n != "papote__link_mcp")
+        // Offered by name only: the Assistant's file does not name it.
+        .filter(|n| n != "papote__edit_conversation")
         .collect();
     expected.push("demo__roll_dice".into());
     assert_eq!(names, expected);

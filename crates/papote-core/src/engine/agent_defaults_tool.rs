@@ -138,7 +138,8 @@ impl Engine {
     }
 
     /// What `run`'s level answers `planned`, one act per part it changes: a Deny of either
-    /// refuses, an Ask of either asks, and a level that lets more through always asks.
+    /// refuses, an Ask of either asks, and a level that lets more through asks unless `run`'s
+    /// level never asks.
     fn judge_defaults(&self, run: &Run, planned: &Planned) -> Judged {
         let mut states = Vec::new();
         if planned.plan.changes_values() {
@@ -150,7 +151,7 @@ impl Engine {
         if let Some((_, why)) = states.iter().find(|(s, _)| *s == State::Deny) {
             return Judged::Refused(why);
         }
-        let widens = planned.moved.as_ref().is_some_and(|m| m.widens);
+        let widens = planned.moved.as_ref().is_some_and(|m| m.widens) && !self.never_asks(run);
         if widens || states.iter().any(|(s, _)| *s == State::Ask) {
             Judged::Asked
         } else {

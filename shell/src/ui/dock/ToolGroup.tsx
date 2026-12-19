@@ -85,6 +85,8 @@ export function ToolGroup(props: {
       return b?.type === "toolCall" ? [{ name: toolName(b.name), state: stepState(props.resultOf(b.id)) }] : [];
     })),
   );
+  /** ✕ when every call failed, ⚠ when some did; the failed count takes the mark's colour. */
+  const state = () => groupState(summary());
   /** The last reply, when it is folded whole: the group ends it, so it carries its lines. */
   const ended = () => { const id = messages().at(-1); return id !== undefined && props.tools.hidden(id) ? id : null; };
   const tail = () => { const id = ended(); const d = id === null ? undefined : props.turn.done(id); return d?.place === "tail" ? d : false; };
@@ -104,14 +106,14 @@ export function ToolGroup(props: {
       <details class={L.TOOL_GROUP} data-tool-group={props.group} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary class={L.TOOL_GROUP_SUMMARY} title={toolsText(summary())}>
           <span class={L.TOOL_GROUP_CHEVRON} aria-hidden="true">›</span>
-          <span class={L.STEP_MARK[groupState(summary())]} aria-hidden="true" data-group-state={groupState(summary())}>
-            {STEP_GLYPH[groupState(summary())]}
+          <span class={L.STEP_MARK[state()]} aria-hidden="true" data-group-state={state()}>
+            {STEP_GLYPH[state()]}
           </span>
-          <span class="sr-only">{tt(STEP_WORDS[groupState(summary())])}</span>
+          <span class="sr-only">{tt(STEP_WORDS[state()])}</span>
           <span>{summary().total} tool calls</span>
           <span class={L.TOOL_GROUP_TOOLS}>· {toolsText(summary())}</span>
           <Show when={summary().failed > 0}>
-            <span class={L.TOOL_GROUP_FAILED}>· {summary().failed} failed</span>
+            <span class={L.STEP_MARK[state()]} data-part="tool-group-failed">· {summary().failed} failed</span>
           </Show>
         </summary>
         <div class={L.TOOL_GROUP_BODY}>

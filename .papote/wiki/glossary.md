@@ -19,7 +19,7 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | **Blocked** | A plugin's list of items refused at once, with no card, whatever a level says. It wins a tie with Granted ([[Plugin grants#Blocked]]). |
 | **Broker** | The part of the plugin runner that serves a plugin's files, network, programs and secrets from its grant ([broker.rs](file:crates/papote-plugin-runner/src/broker.rs)). |
 | **Budget** | A spend limit with a per-turn cap on steps and cost; when reached, the turn pauses on a `budget-paused` card. |
-| **Capability** | A grant item kind (`capability:`) for a host feature such as `terminal`, `run` or `browser`. Large, except `clipboard.write` and `capture.window` ([[Plugin grants]]). |
+| **Capability** | A grant item kind (`capability:`) for a host feature such as `terminal`, `run`, `browser` or `conversations.read`. Large, except `clipboard.write`, `capture.window` and `conversations.read` ([[Plugin grants]]). |
 | **Card** | A block in a conversation that shows a result or asks the person something. The core draws `question`, `confirmation`, `notification`, `secret`, `add-plugin`, `link-mcp`, `agent-call`, `budget-paused`, `turn-failed`, `working-folder-failed`, `permission-refused` and `lessons`; plugins draw theirs with `conversation.card` ([card.rs](file:crates/papote-core/src/card.rs)). |
 | **Claude Code provider** | The `claude` command run as a provider, on the person's Claude subscription; an *outside agent*. |
 | **Compaction** | The core replaces the earlier part of the model's view with a summary when the context nears its window ([compact.rs](file:crates/papote-core/src/engine/compact.rs)). |
@@ -36,7 +36,7 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | **Id prefix** | Ids are `<prefix>_<26 characters>`: `c_` conversation, `m_` message, `r_` run (a turn), `k_` card ([ids.rs](file:crates/papote-core/src/ids.rs)). |
 | **Item** | One entry of Granted, Blocked or Always deny: `kind:target` with a risk size ([[Plugin grants#Items]]). |
 | **Lent agent** | An agent file a plugin ships. It is listed for the person and for agents to call; the plugin does not start it ([[Plugin calls an agent]]). |
-| **Lent view** | A view one plugin draws inside another's, through a slot the owner offers. |
+| **Lent view** | A view one plugin draws inside another's, through a slot the owner offers; the Dashboard's panels are the main case ([[Dashboard plugin]]). |
 | **Lesson** | A proposed edit, found by the Teacher in past conversations, to what an agent reads at its next start; written only when the person applies it ([mod.rs](file:crates/papote-core/src/learn/mod.rs)). |
 | **Manifest** | A plugin's `plugin.json`: identity, `api`, backend, contributions, offered slots, permissions and settings ([manifest.rs](file:crates/papote-core/src/plugin/manifest.rs)). |
 | **MCP link** | A saved outside MCP server, reached over HTTP and defined once for the app. Its tools are served as `<link>.<tool>` behind the same approval levels as a plugin's. |

@@ -157,6 +157,42 @@ describe("a question option's preview", () => {
   });
 });
 
+describe("a question card left partly blank", () => {
+  const data = {
+    questions: [
+      { header: "Grace", question: "How long?", multiSelect: false, options: [{ label: "5 seconds", description: "" }] },
+      { header: "Tests", question: "Which?", multiSelect: true, options: [{ label: "Race", description: "" }] },
+    ],
+  };
+  const submit = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-action="submit-answer"]');
+
+  it("names its notes field for a question to the agent", () => {
+    const host = mount(card("question", data));
+    const notes = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Additional notes or question on: Grace"]');
+    expect(notes?.placeholder).toBe("Additional notes or question");
+  });
+
+  it("submits with only notes typed, the questions sent unanswered", async () => {
+    answerCard.mockClear();
+    const host = mount(card("question", data));
+    expect(submit(host)?.disabled).toBe(true);
+    const notes = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Additional notes or question on: Tests"]');
+    if (notes === null) throw new Error("no notes field");
+    notes.value = "Why these two?";
+    notes.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(submit(host)?.disabled).toBe(false);
+    submit(host)?.click();
+    await flush();
+    expect(answerCard).toHaveBeenCalledWith("k1", {
+      kind: "question",
+      answers: [
+        { index: 0, selected: [], other: null, notes: null, dismissed: false },
+        { index: 1, selected: [], other: null, notes: "Why these two?", dismissed: false },
+      ],
+    });
+  });
+});
+
 describe("the budget card's settled line", () => {
   const data = { scope: "turn", cap: "steps", spent: 100, limit: 100 };
   it("says continued only for that outcome, else the card's own words", () => {

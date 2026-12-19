@@ -7,12 +7,14 @@
 //! has it when its file names it or the conversation added it (`papote.request_tool`, the
 //! person), never through `papote.*` or a file with no `tools`; and an agent that may call
 //! `papote.call_agent` is served it once it has started a conversation
-//! ([`crate::tools::STARTED_ONLY`]), for the conversations it started. Each call is held on the gate's `confirmation` card whatever the approval level
+//! ([`crate::tools::STARTED_ONLY`]), for the conversations it started. Each call is held on the
+//! gate's `confirmation` card at every approval level but one that never asks
 //! ([`crate::tool_gate::CallGate::Card`]): the message runs in the other conversation under
-//! **its** agent, tools and approval level, so the person decides each time. The one exception
-//! is a conversation the caller started (`papote.call_agent` mode `start`, directly or through
-//! the ones it started): the person allowed the start, the conversation runs on the caller's
-//! level and budget, so the message is delivered with no card.
+//! **its** agent, tools and approval level, so the person decides each time, unless they set
+//! the sending conversation to never ask. The other exception is a conversation the caller
+//! started (`papote.call_agent` mode `start`, directly or through the ones it started): the
+//! person allowed the start, the conversation runs on the caller's level and budget, so the
+//! message is delivered with no card.
 //!
 //! The message is stored there as a `user` message, since that is what starts a turn and what
 //! a running turn reads from its queue, but between two markers that name the sending
@@ -53,10 +55,10 @@ const STEMS: [&str; 2] = [OPEN_STEM, "[end of message from another conversation"
 pub const SEND_MESSAGE_DESCRIPTION: &str = "Sends a message into another conversation of this \
 workspace, as a request from you to the agent there. `conversation` is its id (c_...); `message` \
 is Markdown. The person is asked first, on a card that shows the conversation's title and the \
-message, at every approval level; a decline is an error with their reason. Not asked when the \
-conversation is one you started with papote__call_agent (mode `start`, or one it started): the \
-message is delivered at once, and a turn it starts there draws on your budget pool. Once \
-confirmed, or for such a conversation: an \
+message, at every approval level but one that never asks (where it is sent at once); a decline \
+is an error with their reason. Not asked when the conversation is one you started with \
+papote__call_agent (mode `start`, or one it started): the message is delivered at once, and a \
+turn it starts there draws on your budget pool. Once confirmed, or when not asked: an \
 idle conversation starts a turn with the message; one with a turn in progress reads it as it \
 reads a message the person queued, at that turn's next step or in its next turn. The message is \
 marked there as coming from this conversation and its agent, not from the person, and the \

@@ -98,6 +98,7 @@ impl Engine {
                 Some(last) => last.turn_id.clone(),
                 None => RunId::generate(self.ports.ids.as_ref()),
             },
+            purpose: crate::plugin::activity_model::ModelPurpose::CompactTitle,
             what: "the title",
             no_tools: "no tools while writing a title",
         };

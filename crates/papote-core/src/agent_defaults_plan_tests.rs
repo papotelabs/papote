@@ -316,7 +316,8 @@ fn a_level_change_shows_its_row_what_stops_asking_and_what_still_asks() {
         text.starts_with(
             "Defaults of assistant changed: approval level inherited (Only most important) → \
              Never ask. New conversations start on Never ask; those already started, this one \
-             included, keep their level. Still asks: giving a plugin a large permission; "
+             included, keep their level. Still asks: installing a plugin from a Marketplace \
+             source; "
         ),
         "{text}"
     );

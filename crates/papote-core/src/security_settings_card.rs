@@ -113,12 +113,15 @@ fn worded(steps: &[Step]) -> String {
     list.join(". ")
 }
 
-/// The result of an applied change: what changed. Always confirmed by the person.
-pub fn changed_text(plan: &Plan) -> String {
-    let mut text = format!(
-        "Security settings changed, confirmed by the person. {}.",
-        worded(&plan.steps)
-    );
+/// The result of an applied change: what changed, and who let it through: the person on the
+/// card (`asked`), or a conversation whose level never asks.
+pub fn changed_text(plan: &Plan, asked: bool) -> String {
+    let who = if asked {
+        "confirmed by the person"
+    } else {
+        "not asked: this conversation's approval level never asks"
+    };
+    let mut text = format!("Security settings changed, {who}. {}.", worded(&plan.steps));
     if plan
         .steps
         .iter()

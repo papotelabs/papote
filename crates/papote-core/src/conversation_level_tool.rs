@@ -4,13 +4,14 @@
 //! The conversation is the one the call belongs to: a called agent (nested) and an agent
 //! handed the turn run in the person's conversation, so it is always the one the person sees.
 //! The change goes through [`crate::engine::Engine::choose`], as the panel's does: it applies
-//! from the conversation's next turn, and the running turn keeps the level it started with.
+//! at once, the running turn's next tool call, program, host or grant judged by the new level.
 //!
 //! The call is judged by the turn's level as [`LEVEL_ACT`] (always large): a Deny refuses it, an
 //! Ask holds it on the gate's card, and an Allow applies it at once, unless the new level lets
-//! through something the old one asked about ([`LevelMove::widens`]): that always asks, so no
-//! level lets an agent loosen its own conversation's without the person. Planned before
-//! anything is shown: an unknown level is refused with the valid ones and shows no card.
+//! through something the old one asked about ([`LevelMove::widens`]): that asks on every level
+//! but one that never asks, so no level that asks at all lets an agent loosen its own
+//! conversation's without the person. Planned before anything is shown: an unknown level is
+//! refused with the valid ones and shows no card.
 
 use crate::card_text::cut;
 use crate::choice::ApprovalMode;
@@ -24,18 +25,18 @@ use serde_json::{Value, json};
 pub const SET_CONVERSATION_LEVEL: &str = "papote.set_conversation_level";
 
 /// What the answer says of when the change applies.
-pub const EFFECTIVE_FROM: &str = "next turn";
+pub const EFFECTIVE_FROM: &str = "next act";
 
 /// Description of `papote.set_conversation_level`.
 pub const SET_CONVERSATION_LEVEL_DESCRIPTION: &str = "Changes the approval level of the \
 person's conversation, the one this call belongs to (a called agent's call changes its \
 caller's): `level`, a level's id (`ask-every`, `ask-large`, `important-only`, `never`, or one \
-of the person's own, as papote__get_security_settings lists them). It applies from the \
-conversation's next turn: this turn keeps the level it started with. The person confirms on a \
+of the person's own, as papote__get_security_settings lists them). It applies at once: this \
+turn's next tool call, program, host or grant is judged by the new level. The person confirms on a \
 card unless the conversation's level lets the change through; a level that lets more through \
-always asks. The answer gives `before` and `after` (id and name), `effectiveFrom`, \
-`stopsAsking`, `startsAsking`, `nowRefused` and `stillAsks` (what asks at every level, and the \
-new level's own), in plain words; a decline is an error with the person's reason. Use it only \
+asks, unless the conversation's level never asks. The answer gives `before` and `after` (id and \
+name), `effectiveFrom`, `stopsAsking`, `startsAsking`, `nowRefused` and `stillAsks` (what asks \
+whatever the new level's rules say, and the new level's own), in plain words; a decline is an error with the person's reason. Use it only \
 when the person asked for a level change; for the level new conversations start with, use \
 papote__set_agent_defaults.";
 
@@ -90,11 +91,12 @@ pub fn unchanged_text(change: &LevelMove) -> String {
     )
 }
 
-/// The line every card and answer ends on: the running turn keeps its level.
+/// The line every card and answer ends on: the running turn takes the level at once.
 fn turn_line(change: &LevelMove) -> String {
     format!(
-        "This turn keeps {}; the conversation's next turn runs on {}.",
-        change.before.name, change.after.name
+        "It applies at once: this turn's next tool call, program, host or grant is judged by \
+         {}, not {}.",
+        change.after.name, change.before.name
     )
 }
 

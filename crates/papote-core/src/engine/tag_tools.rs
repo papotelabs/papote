@@ -1,7 +1,7 @@
 //! `papote.tag` and `papote.list_conversations` in the loop: tagging the calling conversation
-//! (its header changes with the call's result), or another conversation of the same workspace
-//! by the id the list gives (saved and published as a plugin's tags are,
-//! [`Engine::change_tags_of`]).
+//! (its header changes with the call's result), or a conversation it started, by id (saved and
+//! published as a plugin's tags are, [`Engine::change_tags_of`]). Any other conversation is
+//! `papote.edit_conversation`'s.
 
 use super::Engine;
 use super::core_tools::{done, failed};
@@ -32,8 +32,8 @@ pub(super) const TEACHER_TAGS_ITSELF: &str =
     "the teacher tags only its own conversation: leave out `conversation`";
 
 impl Engine {
-    /// `papote.tag`: the calling conversation's tags, or another's of its workspace when the
-    /// call names one (`conversation`).
+    /// `papote.tag`: the calling conversation's tags, or those of a conversation it started
+    /// when the call names one (`conversation`).
     pub(super) async fn tag_tool(&self, run: &Run, input: &Value) -> ToolStep {
         match tag_target(input) {
             Ok(Some(id)) if id != run.conv.id => self.tag_other(run, &id, input).await,
@@ -59,10 +59,11 @@ impl Engine {
         }
     }
 
-    /// Conversation `id`'s tags, another of the caller's workspace: saved and published at
-    /// once, or handed to the loop that runs a turn there ([`Engine::change_tags_of`]). Its
-    /// result names the conversation, then its tags now. A conversation that is gone, of another
-    /// workspace or an automation's hidden run (read only, in no list) is unknown.
+    /// Conversation `id`'s tags, one the caller started: saved and published at once, or handed
+    /// to the loop that runs a turn there ([`Engine::change_tags_of`]). Its result names the
+    /// conversation, then its tags now. A conversation that is gone, of another workspace or an
+    /// automation's hidden run (read only, in no list) is unknown; one the caller did not start
+    /// is refused ([`Engine::started_by_caller`]).
     async fn tag_other(&self, run: &Run, id: &ConversationId, input: &Value) -> ToolStep {
         let Some(ws) = &run.conv.workspace else {
             return failed(OUTSIDE_A_WORKSPACE);
@@ -74,10 +75,8 @@ impl Engine {
             Ok(ops) => ops,
             Err(e) => return failed(e),
         };
-        match self.listed_conversation(ws, id).await {
-            Ok(true) => {}
-            Ok(false) => return failed(unknown_conversation(id)),
-            Err(e) => return failed(e),
+        if let Err(e) = self.started_by_caller(run, ws, id, "papote.tag").await {
+            return failed(e);
         }
         let judge = |now: &[String]| apply_tags(now, input).map_err(TagRefusal::Invalid);
         match self.change_tags_of(ws, id, &ops, judge).await {
@@ -87,9 +86,44 @@ impl Engine {
         }
     }
 
+    /// Whether conversation `id`, which `tool` (`papote.tag`, `papote.rename`) is to change, is
+    /// one the calling conversation started: one of `ws`'s list whose `prepared_by` is the
+    /// caller (`papote.call_agent` in mode `new`, also from a called agent's run in it). The
+    /// error is the result text: unknown for a conversation that is gone, another workspace's
+    /// or an automation's hidden run, else a pointer to `papote.edit_conversation` for one the
+    /// caller did not start.
+    pub(super) async fn started_by_caller(
+        &self,
+        run: &Run,
+        ws: &WorkspaceSlug,
+        id: &ConversationId,
+        tool: &str,
+    ) -> Result<(), String> {
+        let conv = self
+            .ports
+            .store
+            .conversation(id)
+            .await
+            .map_err(|e| e.to_string())?
+            .filter(|c| c.workspace.as_ref() == Some(ws) && c.automation.is_none())
+            .ok_or_else(|| unknown_conversation(id))?;
+        if conv
+            .prepared_by
+            .as_ref()
+            .is_some_and(|p| p.conversation == run.conv.id)
+        {
+            return Ok(());
+        }
+        Err(format!(
+            "{tool} changes only this conversation and the ones it started, and {id} is neither: \
+             papote.edit_conversation changes the title and tags of any other conversation of \
+             this workspace, when your tools have it (papote.request_tool adds it)"
+        ))
+    }
+
     /// Whether conversation `id` is one of `ws`'s list: not gone, not another workspace's,
     /// not an automation's hidden run.
-    async fn listed_conversation(
+    pub(super) async fn listed_conversation(
         &self,
         ws: &WorkspaceSlug,
         id: &ConversationId,
