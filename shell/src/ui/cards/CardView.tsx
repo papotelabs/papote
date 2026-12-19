@@ -4,6 +4,7 @@
 // frame offers Copy text, after a settled card's answer items, disabled (cardMenus.ts). While
 // plugin code shares the window, a consent card that waits (and a secret card) is drawn by the
 // consent layer, and the transcript keeps its frame with one line pointing there (ui/consent).
+// Explain's "?" sits in the card's own row (ExplainButton.tsx), its block under the card.
 
 import type { Card } from "@bindings/Card";
 import type { Turn } from "@bindings/Turn";
@@ -12,7 +13,8 @@ import { Match, Show, Switch } from "solid-js";
 import { consentLayerOn, waitsInLayer } from "../consent/consentMode";
 import { workspaces } from "../../state/client";
 import { buildCardText, cardKey } from "../../state/explain";
-import { Explain } from "../ExplainBlock";
+import { ExplainOpen } from "../ExplainBlock";
+import { ExplainButton, ExplainContext, createExplain } from "../ExplainButton";
 import { AddPluginCard } from "./AddPluginCard";
 import { AgentCallCard } from "./AgentCallCard";
 import { LinkMcpCard } from "./LinkMcpCard";
@@ -69,6 +71,7 @@ export function CardView(props: {
   // In the transcript, a card the consent layer draws: its frame stays, with the line only (a
   // secret card's value is then never in the transcript).
   const elsewhere = () => props.inLayer !== true && waitsInLayer(props.card) && consentLayerOn();
+  const explain = createExplain(() => props.card.conversationId, () => cardKey(props.card), () => buildCardText(props.card));
   return (
     <div
       ref={(el) => { contextMenu(el, () => cardFrameEntries(props.card, (t) => { void copyText(t); })); }}
@@ -80,43 +83,19 @@ export function CardView(props: {
       data-card-status={props.card.status ?? "none"}
     >
       <Show when={!elsewhere()} fallback={<p class={LINE_MUTED} data-consent-placeholder="">Answer below in Papote's consent panel.</p>}>
-        <Switch fallback={<FallbackCard card={props.card} />}>
-          <Match when={props.card.owner !== "papote" && props.workspace}>
-            {(ws) => <PluginCardView card={props.card} workspace={ws()} />}
-          </Match>
-          <Match when={props.card.owner !== "papote"}>
-            <FallbackCard card={props.card} />
-          </Match>
-          <Match when={core(props.card, "question")}>{(c) => <QuestionCard card={c()} />}</Match>
-          <Match when={core(props.card, "confirmation")}>{(c) => <ConfirmationCard card={c()} workspaceName={workspaceName()} />}</Match>
-          <Match when={core(props.card, "notification")}>
-            {(c) => <NotificationCard card={c()} workspace={props.workspace} workspaceName={workspaceName()} />}
-          </Match>
-          <Match when={core(props.card, "secret")}>{(c) => <SecretCard card={c()} />}</Match>
-          <Match when={core(props.card, "turn-failed")}>{(c) => <TurnFailedCard card={c()} />}</Match>
-          <Match when={core(props.card, "working-folder-failed")}>
-            {(c) => <WorkingFolderFailedCard card={c()} workspace={props.workspace} />}
-          </Match>
-          <Match when={core(props.card, "add-plugin")}>
-            {(c) => <AddPluginCard card={c()} workspace={props.workspace} workspaceName={workspaceName()} />}
-          </Match>
-          <Match when={core(props.card, "link-mcp")}>
-            {(c) => <LinkMcpCard card={c()} workspace={props.workspace} workspaceName={workspaceName()} />}
-          </Match>
-          <Match when={core(props.card, "permission-refused")}>
-            {(c) => <PermissionRefusedCard card={c()} workspace={props.workspace} workspaceName={workspaceName()} />}
-          </Match>
-          <Match when={core(props.card, "lessons")}>
-            {(c) => <LessonsCard card={c()} workspace={props.workspace} />}
-          </Match>
-          <Match when={core(props.card, "agent-call")}>
-            {(c) => <AgentCallCard card={c()} turns={props.turns ?? {}} />}
-          </Match>
-          <Match when={core(props.card, "budget-paused")}>
-            {(c) => <BudgetPausedCard card={c()} settings={props.settings} />}
-          </Match>
-        </Switch>
-        <Explain
+        {/* The card's parts draw Explain's "?" in their own row (ExplainHere); for a card none of whose parts does, it sits beside it. */}
+        <ExplainContext.Provider value={explain}>
+          <div class="flex items-start gap-1">
+            <div class="flex min-inline-0 flex-1 flex-col gap-2">
+              <CardBody card={props.card} settings={props.settings} workspace={props.workspace} workspaceName={workspaceName()} turns={props.turns} />
+            </div>
+            <Show when={explain.unplaced()}>
+              <ExplainButton control={explain} />
+            </Show>
+          </div>
+        </ExplainContext.Provider>
+        <ExplainOpen
+          control={explain}
           conversation={props.card.conversationId}
           id={cardKey(props.card)}
           area={`Explain: ${props.card.kind} card`}
@@ -124,5 +103,53 @@ export function CardView(props: {
         />
       </Show>
     </div>
+  );
+}
+
+/** The card itself, by owner and kind. */
+function CardBody(props: {
+  card: Card;
+  settings: WorkspaceSettings | null;
+  workspace: string | null;
+  workspaceName: string;
+  turns: Record<string, Turn | undefined> | undefined;
+}) {
+  return (
+    <Switch fallback={<FallbackCard card={props.card} />}>
+      <Match when={props.card.owner !== "papote" && props.workspace}>
+        {(ws) => <PluginCardView card={props.card} workspace={ws()} />}
+      </Match>
+      <Match when={props.card.owner !== "papote"}>
+        <FallbackCard card={props.card} />
+      </Match>
+      <Match when={core(props.card, "question")}>{(c) => <QuestionCard card={c()} />}</Match>
+      <Match when={core(props.card, "confirmation")}>{(c) => <ConfirmationCard card={c()} workspaceName={props.workspaceName} />}</Match>
+      <Match when={core(props.card, "notification")}>
+        {(c) => <NotificationCard card={c()} workspace={props.workspace} workspaceName={props.workspaceName} />}
+      </Match>
+      <Match when={core(props.card, "secret")}>{(c) => <SecretCard card={c()} />}</Match>
+      <Match when={core(props.card, "turn-failed")}>{(c) => <TurnFailedCard card={c()} />}</Match>
+      <Match when={core(props.card, "working-folder-failed")}>
+        {(c) => <WorkingFolderFailedCard card={c()} workspace={props.workspace} />}
+      </Match>
+      <Match when={core(props.card, "add-plugin")}>
+        {(c) => <AddPluginCard card={c()} workspace={props.workspace} workspaceName={props.workspaceName} />}
+      </Match>
+      <Match when={core(props.card, "link-mcp")}>
+        {(c) => <LinkMcpCard card={c()} workspace={props.workspace} workspaceName={props.workspaceName} />}
+      </Match>
+      <Match when={core(props.card, "permission-refused")}>
+        {(c) => <PermissionRefusedCard card={c()} workspace={props.workspace} workspaceName={props.workspaceName} />}
+      </Match>
+      <Match when={core(props.card, "lessons")}>
+        {(c) => <LessonsCard card={c()} workspace={props.workspace} />}
+      </Match>
+      <Match when={core(props.card, "agent-call")}>
+        {(c) => <AgentCallCard card={c()} turns={props.turns ?? {}} />}
+      </Match>
+      <Match when={core(props.card, "budget-paused")}>
+        {(c) => <BudgetPausedCard card={c()} settings={props.settings} />}
+      </Match>
+    </Switch>
   );
 }

@@ -1,14 +1,15 @@
-// Explain, on a card or a tool call of a conversation: a small button that asks the server for the
-// thing in plain words (state/explain.ts), and the collapsible block that shows it in place, right
-// under it: a loader while it runs, Markdown when done, and on failure the message with Retry and
-// Investigate. Open after the first press; hiding it keeps the cached answer, so showing it again
-// asks nothing.
+// Explain, on a card or a tool call of a conversation: its "?" button (ExplainButton.tsx), inside the
+// card's or step's row, asks the server for the thing in plain words (state/explain.ts), and the
+// collapsible block here shows it in place, right under the card or step: a loader while it runs,
+// Markdown when done, and on failure the message with Retry and Investigate. Open after the first
+// press; hiding it keeps the cached answer, so showing it again asks nothing.
 
-import { Match, Show, Switch, createSignal } from "solid-js";
+import { Match, Show, Switch } from "solid-js";
 import { explains, type ExplainState } from "../state/explain";
 import { exs } from "../state/explainStrings";
 import { areaContext, conversationRef, type ErrorContext } from "../state/investigate";
 import { MessageMarkdown } from "./dock/MessageMarkdown";
+import type { ExplainControl } from "./ExplainButton";
 import { InvestigateButton } from "./InvestigateButton";
 import { Button, Spinner } from "./lib";
 
@@ -30,10 +31,12 @@ export function ExplainBlock(props: {
   /** The Markdown sent, built when asked. */
   text: () => string;
   onHide: () => void;
+  /** The element's id, which its button's `aria-controls` names. */
+  domId?: string;
 }) {
   const entry = (): ExplainState | undefined => explains.get(props.conversation, props.id);
   return (
-    <div class="mt-1 rounded-md border border-border-strong bg-surface-2 px-3 py-2 text-sm" data-explain-block="" data-explain-state={entry()?.state ?? "none"}>
+    <div id={props.domId} class="mt-1 rounded-md border border-border-strong bg-surface-2 px-3 py-2 text-sm" data-explain-block="" data-explain-state={entry()?.state ?? "none"}>
       <Switch>
         <Match when={entry()?.state === "loading" || entry() === undefined}>
           <Spinner label={exs("block.loading")} />
@@ -62,38 +65,18 @@ export function ExplainBlock(props: {
   );
 }
 
-/**
- * The Explain button with its block under it. `id` is the cache key (state/explain.ts `cardKey`,
- * `toolCallKey`); `text` builds the Markdown sent, only when the server is asked.
- */
-export function Explain(props: { conversation: string; id: string; area: string; text: () => string; class?: string }) {
-  const [open, setOpen] = createSignal(false);
-  const press = () => {
-    if (open()) {
-      setOpen(false);
-      return;
-    }
-    setOpen(true);
-    void explains.explain(props.conversation, props.id, props.text);
-  };
+/** The block of `control` while it is open, under the card or step whose row holds its button. */
+export function ExplainOpen(props: { control: ExplainControl; conversation: string; id: string; area: string; text: () => string }) {
   return (
-    <div class={props.class ?? "flex flex-col items-start"} data-explain="">
-      <Button
-        size="small"
-        emphasis="low"
-        icon="circle-help"
-        title={exs("button.title")}
-        aria-expanded={open()}
-        data-action="explain"
-        onPress={press}
-      >
-        {open() ? exs("button.hide") : exs("button")}
-      </Button>
-      <Show when={open()}>
-        <div class="w-full">
-          <ExplainBlock conversation={props.conversation} id={props.id} area={props.area} text={props.text} onHide={() => setOpen(false)} />
-        </div>
-      </Show>
-    </div>
+    <Show when={props.control.open()}>
+      <ExplainBlock
+        domId={props.control.blockId}
+        conversation={props.conversation}
+        id={props.id}
+        area={props.area}
+        text={props.text}
+        onHide={() => { props.control.hide(); }}
+      />
+    </Show>
   );
 }

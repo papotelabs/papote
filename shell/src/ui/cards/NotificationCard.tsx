@@ -26,6 +26,7 @@ import { DevRestartNote } from "./DevRestartNote";
 import { McpNoticeAction, McpNoticeFollow } from "./LinkMcpSignIn";
 import { followNotify, useNotifyRun } from "./notifyRun";
 import { KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
+import { EXPLAIN_IN_LINE, ExplainHere } from "../ExplainButton";
 import { AnswerError, Settled, createAnswer } from "./parts";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE } from "../look";
@@ -55,6 +56,7 @@ export function NotificationCard(props: { card: NotificationRecord; workspace: s
         <Show when={!rejected() && target()}>{(t) => <ActionButton card={props.card} target={t()} workspace={props.workspace} />}</Show>
         <Show when={data().mcpLink}>{(link) => <McpNoticeAction link={link()} workspace={props.workspace} workspaceName={props.workspaceName} />}</Show>
         <span class={BADGE_CORE}>notification · Papote</span>
+        <ExplainHere class={EXPLAIN_IN_LINE} />
       </fieldset>
       <Show when={data().mcpLink}>{(link) => <McpNoticeFollow link={link()} />}</Show>
       <Show when={rejected()}>

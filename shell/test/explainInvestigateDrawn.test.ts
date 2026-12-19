@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// The Investigate button (ui/InvestigateButton.tsx) and the Explain button with its block
-// (ui/ExplainBlock.tsx), drawn: busy while it starts, a failed start said for a few seconds, the
+// The Investigate button (ui/InvestigateButton.tsx) and the Explain "?" (ui/ExplainButton.tsx) with
+// its block (ui/ExplainBlock.tsx), drawn: busy while it starts, a failed start said for a few seconds, the
 // block's loader, answer, and failure with Retry and Investigate, hide and show asking once.
 
-import { createComponent } from "solid-js";
+import { createComponent, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,7 +14,8 @@ vi.mock("../src/state/client", async (importOriginal) => ({ ...(await importOrig
 vi.mock("../src/state/router", async (importOriginal) => ({ ...(await importOriginal<object>()), navigate, framedWorkspace: () => "dev" }));
 
 import { InvestigateButton, InvestigateError } from "../src/ui/InvestigateButton";
-import { Explain, explainFailureContext } from "../src/ui/ExplainBlock";
+import { ExplainOpen, explainFailureContext } from "../src/ui/ExplainBlock";
+import { ExplainButton, createExplain } from "../src/ui/ExplainButton";
 
 let dispose: (() => void) | undefined;
 beforeEach(() => { vi.useFakeTimers(); });
@@ -115,13 +116,35 @@ describe("explainFailureContext", () => {
 });
 
 describe("Explain", () => {
-  const draw = (id: string, text: () => string = () => "card text") => mount(() => createComponent(Explain, { conversation: "c_x", id, area: "Explain: card", text, class: "mine" }));
+  // The button and its block, as a card or step draws them: one control, the block after the button.
+  function Pair(props: { id: string; text: () => string }): JSX.Element {
+    const control = createExplain(() => "c_x", () => props.id, props.text);
+    return [
+      createComponent(ExplainButton, { control, class: "mine" }),
+      createComponent(ExplainOpen, { control, conversation: "c_x", id: props.id, area: "Explain: card", text: props.text }),
+    ];
+  }
+  const draw = (id: string, text: () => string = () => "card text") => mount(() => createComponent(Pair, { id, text }));
+
+  it("is a small ? icon with a name that says what pressing it does", () => {
+    const host = draw("card:icon");
+    const b = button(host, "explain");
+    expect(b?.classList.contains("ui-icon-button")).toBe(true);
+    expect(b?.textContent).toBe("");
+    expect(b?.querySelector('[data-icon="circle-help"]')).not.toBeNull();
+    expect(b?.getAttribute("aria-label")).toBe("Explain this in plain words");
+    expect(b?.getAttribute("title")).toBe("Explain this in plain words");
+    expect(b?.hasAttribute("aria-controls")).toBe(false);
+    b?.click();
+    expect(b?.getAttribute("aria-label")).toBe("Hide explanation");
+    expect(b?.getAttribute("aria-controls")).toBe(host.querySelector("[data-explain-block]")?.id);
+  });
 
   it("shows a loader, then the answer, asking once however often it is shown", async () => {
     const d = deferred<string>();
     explainCard.mockReturnValue(d.promise);
     const host = draw("card:done");
-    expect(host.querySelector("[data-explain]")?.className).toBe("mine");
+    expect(host.querySelector("[data-explain]")?.classList.contains("mine")).toBe(true);
     expect(host.querySelector("[data-explain-block]")).toBeNull();
     expect(button(host, "explain")?.getAttribute("aria-expanded")).toBe("false");
     button(host, "explain")?.click();
