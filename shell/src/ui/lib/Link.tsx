@@ -74,10 +74,12 @@ export function Link(props: LinkProps) {
   const route = () => statusLinkRoute(own.href) ?? workspaceLinkRoute(own.href, scope.workspace());
   const external = () => safeHttpsUrl(own.href);
   const owned = () => scope.workspace() !== null && route() === null && external() === null && linkScheme(own.href) !== null;
+  /** A cut link's whole text stays readable on hover, before why it cannot be followed. */
+  const unresolvedTitle = () => (own.truncate === true && own.title !== undefined ? `${own.title} · ${lib("link.unresolved")}` : lib("link.unresolved"));
   return (
     <Switch
       fallback={
-        <span {...rest} class={classes(sized(cx(UNRESOLVED, own.truncate === true && TRUNCATE)), own.class)} data-link-state="unresolved" title={lib("link.unresolved")}>
+        <span {...rest} class={classes(sized(cx(UNRESOLVED, own.truncate === true && TRUNCATE)), own.class)} data-link-state="unresolved" title={unresolvedTitle()}>
           {own.children}
         </span>
       }
@@ -90,7 +92,7 @@ export function Link(props: LinkProps) {
         )}
       </Match>
       <Match when={owned()}>
-        <LinkChip link={own.href} label={null}>{own.children}</LinkChip>
+        <LinkChip link={own.href} label={null} look={{ emphasis: own.emphasis, truncate: own.truncate, title: own.title }}>{own.children}</LinkChip>
       </Match>
       <Match when={external()}>
         {(u) => (
