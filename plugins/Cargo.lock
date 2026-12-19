@@ -668,14 +668,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "papote-plugin-calendar"
-version = "0.1.0"
-dependencies = [
- "papote-plugin-sdk",
- "serde_json",
-]
-
-[[package]]
 name = "papote-plugin-claude"
 version = "0.1.15"
 dependencies = [
