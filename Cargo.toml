@@ -92,12 +92,12 @@ libc = "0.2.191"
 # The plugin runner (papote-plugin-runner only). 36 is a wasmtime LTS release that builds on
 # Rust 1.86; the workspace is on 1.90 (rust-toolchain.toml) and stays on this LTS line (wiki:
 # Plugin sandbox › Versions to pin). Exact pins: wasmtime and its WASI host move together.
-wasmtime = { version = "=36.0.24", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation"] }
-wasmtime-wasi = { version = "=36.0.24", default-features = false }
+wasmtime = { version = "=36.0.25", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation"] }
+wasmtime-wasi = { version = "=36.0.25", default-features = false }
 # Without its default HTTP client (TLS crates): the runner serves wasi:http itself. hyper is
 # the request type of its send hook, the version it uses (already in the lock through reqwest).
 hyper = { version = "1.8", default-features = false }
-wasmtime-wasi-http = { version = "=36.0.24", default-features = false }
+wasmtime-wasi-http = { version = "=36.0.25", default-features = false }
 # TLS of the runner's own wasi:http client (papote-plugin-runner only), which connects to the
 # address it checked; already in the lock through reqwest. `aws_lc_rs` as the provider, the
 # one reqwest and papote-artifacts already build (rustls 0.23.48 deprecated `ring`'s: no
