@@ -68,10 +68,11 @@ describe("the worktrees answer and rows", () => {
   it("turns the chip accent with the branch, the conversation and the commits ahead", () => {
     const plain = chipFace(w, branches({ branch: "papote/fix-runner", upstream: null, ahead: null, behind: null }), false);
     const face = worktreeFace(w, plain, "fix-runner", row());
-    expect(face).toMatchObject({ icon: "folder-git-2", tone: "primary", name: "papote/fix-runner · Fix runner restart", counts: "↑3", mono: true });
+    expect(face).toMatchObject({ icon: "folder-git-2", tone: "primary", name: "papote/fix-runner", counts: "↑3", mono: true });
     expect(face.tooltip).toBe("Worktree .papote/work/fix-runner of “Fix runner restart” · papote/fix-runner");
-    // Before the list says: the folder's branch and the slug.
-    expect(worktreeFace(w, plain, "fix-runner", null)).toMatchObject({ name: "papote/fix-runner · fix-runner", counts: null });
+    // Before the list says: the folder's branch, the slug in the tooltip.
+    expect(worktreeFace(w, plain, "fix-runner", null)).toMatchObject({ name: "papote/fix-runner", counts: null });
+    expect(worktreeFace(w, plain, "fix-runner", null).tooltip).toContain("“fix-runner”");
     // An operation keeps its amber.
     const busy = chipFace(w, branches({ operation: { kind: "merge", step: null, total: null, branch: null, onto: null } }), false);
     expect(worktreeFace(w, busy, "fix-runner", row())).toMatchObject({ tone: "warning", op: "merging", counts: null });
@@ -139,13 +140,13 @@ describe("the branch chip's worktrees", () => {
     // worktree's branch and conversation.
     await lookAt("shell.status", { id: "branch" }, "fix-runner");
     expect(calls("branches").at(-1)).toEqual({ folder: "fix-runner" });
-    expect(chip().props).toMatchObject({ label: "papote/fix-runner · Fix runner restart", icon: "folder-git-2", tone: "primary" });
+    expect(chip().props).toMatchObject({ label: "papote/fix-runner", icon: "folder-git-2", tone: "primary" });
     expect(shell.textOf(chip())).toBe("↑3");
   });
 
   it("starts the dropdown with Back to the main checkout and turns the branch writes off", async () => {
     await startChip({ branches: () => branches({ branch: "papote/fix-runner" }), worktrees: () => trees() }, "fix-runner");
-    expect(chip().props.label).toBe("papote/fix-runner · Fix runner restart");
+    expect(chip().props.label).toBe("papote/fix-runner");
     await act(chip(), "press");
     expect(worktreesBox().props.value).toBe("wt:fix-runner");
     expect(shell.text()).toContain("Switch, Create and Track are off in a conversation's worktree");
