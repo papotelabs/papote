@@ -147,6 +147,7 @@ fn a_call_is_stamped_when_it_runs_and_keeps_its_stamp_across_a_card() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     block_on(w.engine.answer_card(&card.id, &answer)).unwrap();

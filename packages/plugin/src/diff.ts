@@ -2,12 +2,14 @@
 // shell on `@codemirror/merge`. Two sides, each a live document of the editor's store (by the
 // `doc` a `ui-code-editor` of the same view opened) or a text the shell reads itself through the
 // plugin's own `<source>.open` and `.read` with `args` (Git: `{ path, ref }`). The diff is
-// computed in the shell; no text crosses the worker.
+// computed in the shell; no text crosses the worker. Side `b`, when it shows the working-tree file,
+// has the editor's IDE layer (hover, go to definition, references, diagnostics: see
+// {@link DiffSide}'s `extensions`), drawn by the same code surface as `ui-code-editor`.
 
 /* eslint-disable @typescript-eslint/no-generated-empty-object-type -- `Record<never, never>`: a
    command without arguments takes none, which is what `{}` means here. */
 
-import type { CodeEditorCommands } from "./editor.js";
+import type { CodeEditorCommands, CodeEditorEvents } from "./editor.js";
 import type { LogCommands } from "./log.js";
 import type { TerminalCommands } from "./terminal.js";
 import type { SlotCommands } from "./slot.js";
@@ -29,6 +31,21 @@ export type DiffSide =
       source: string;
       /** Passed to `.open` and `.read` (Files: `{ path }`; Git: `{ path, ref }`). */
       args?: Record<string, unknown>;
+      /**
+       * The IDE layer of a side that shows the working-tree file: the slots to ask, by full id
+       * (`files.editor.hover`, `.definition`, `.type-definition`, `.implementation`, `.references`,
+       * `.diagnostics`, `.gutter`, `.lens`; `.changes` adds nothing the diff does not show). Only side
+       * `b` takes it, and only with `file`; a side showing another revision (a commit's blob) leaves
+       * both out and gets its language only. The shell asks **Files'** backend (`editor.version`,
+       * `editor.extend`), whichever plugin placed the diff, since only Files relays the
+       * contributors of its slots; the answers are about the file as saved, so the side should
+       * hold that text (the working copy as read). The same hover, Ctrl+click / F12 (definition),
+       * Ctrl+F12 (implementation), Shift+F12 (references) and right-click items as the editor's;
+       * found places come as the events `navigate` and `references`.
+       */
+      extensions?: string[];
+      /** The working-tree file this side shows, as Files names it (`src/main.rs`); needed with `extensions`. */
+      file?: string;
     };
 
 /** `split`: side by side (wide); `inline`: one column, the removed lines above the added ones. */
@@ -88,6 +105,18 @@ export interface DiffEvents {
    * document in the store), `bad-side`, `bad-answer`, or a handler's own code.
    */
   error: { code: string; message: string };
+  /**
+   * The IDE layer of side `b` found a place (Ctrl+click, F12, Ctrl+F12, the menu's type definition,
+   * or one chosen in a list), as the editor's `navigate`: the view opens `path` there (Git: Files'
+   * tab at that line).
+   */
+  navigate: CodeEditorEvents["navigate"];
+  /** Shift+F12 or the menu's Find references answered, even with none; as the editor's `references`. */
+  references: CodeEditorEvents["references"];
+  /** A gutter marker whose action is a contributor's `handler` was pressed; as the editor's `action`. */
+  action: CodeEditorEvents["action"];
+  /** A rename or code action on side `b` has edits to other files; as the editor's `edits`. */
+  edits: CodeEditorEvents["edits"];
 }
 
 /** The commands a view sends `ui-diff` (`view.command`). */

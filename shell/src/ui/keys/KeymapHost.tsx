@@ -4,6 +4,7 @@
 // scope that has one. Also draws the palette. One per window, in App.
 
 import { Show, createEffect, createMemo, onCleanup, onMount } from "solid-js";
+import { armChord, takeChord } from "../../editor/chords";
 import { pressBinding, sameKeys } from "../../keys/chord";
 import { blocksInText, resolveKey, scopeChain } from "../../keys/keymap";
 import { onMac } from "../../plugins/keys";
@@ -63,9 +64,17 @@ export function KeymapHost(props: { workspace: string | null }) {
       if (recording(target) || modalOpen()) return;
       const press = pressBinding(e, mac);
       if (press === null) return;
-      if (sameKeys(press, "Mod+K", mac)) {
+      // The key after Ctrl+K pressed in a code editor: one of its chords (Ctrl+K Ctrl+F …), run once the palette is closed.
+      const chord = takeChord(press, (a, b) => sameKeys(a, b, mac));
+      if (chord) {
         e.preventDefault();
         e.stopPropagation();
+        closePalette();
+        chord();
+      } else if (sameKeys(press, "Mod+K", mac)) {
+        e.preventDefault();
+        e.stopPropagation();
+        armChord(target);
         togglePalette();
       } else if (sameKeys(press, "Mod+,", mac)) {
         e.preventDefault();
