@@ -48,9 +48,10 @@ export class FakeBackend {
         this.changed();
         return e;
       },
-      remove: ({ id }) => {
+      remove: ({ id, occurrence }) => {
         this.refuse("remove");
-        this.events = this.events.filter((e) => e.id !== id);
+        // With `occurrence`, only that day of a repeating event goes.
+        this.events = this.events.filter((e) => e.id !== id || (occurrence !== undefined && e.date !== occurrence));
         this.changed();
         return {};
       },

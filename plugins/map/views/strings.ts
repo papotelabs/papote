@@ -6,8 +6,9 @@ import { fillerFor, supported } from "@papote/plugin/view";
 
 const EN = {
   title: "Map",
-  intro: "Pan and zoom the map; the cross in the middle is where Add place here puts a pin. Pick a place in the list to centre the map on it.",
+  hint: "Drag to move, scroll to zoom, click to add a place or pick a pin.",
   mapActions: "Map actions",
+  moreActions: "More",
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   panWest: "Move west",
@@ -31,7 +32,7 @@ const EN = {
   edit: "Edit {name}",
   delete: "Delete {name}",
   emptyTitle: "No place yet",
-  emptyText: "Move the map to a place, then Add place here. Or ask the Assistant to add one.",
+  emptyText: "Click the map where the place is, or use Add place here. Or ask the Assistant to add one.",
   addTitle: "Add a place",
   editTitle: "Edit {name}",
   fieldName: "Name",

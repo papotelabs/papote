@@ -1,6 +1,6 @@
 use super::*;
 use std::cell::RefCell;
-use std::fs::File;
+use std::fs::{self, File};
 use std::rc::Rc;
 
 const PNG_BYTES: &[u8] = b"\x89PNG\r\n\x1a\nrest";
@@ -75,6 +75,104 @@ fn a_stale_copy_is_fetched_again_and_drawn_when_the_network_fails() {
     let mut tiles = Tiles::new(dir.path(), fetch);
     assert_eq!(tiles.get(2, 1, 1, true), Some(newer.clone()));
     assert_eq!(std::fs::read(&path).unwrap(), newer);
+}
+
+/// A fetch that answers a PNG of `size` bytes for any tile.
+fn sized(size: usize) -> Fetch {
+    Box::new(move |_url: &str| {
+        let mut bytes = PNG_BYTES.to_vec();
+        bytes.resize(size, 0);
+        Ok(bytes)
+    })
+}
+
+fn tile(dir: &Path, zoom: u8, x: u32, y: u32) -> PathBuf {
+    dir.join(format!("tiles/{zoom}/{x}/{y}.png"))
+}
+
+#[test]
+fn the_cache_keeps_to_its_cap_and_drops_the_tile_used_longest_ago() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut tiles = Tiles::with_cap(dir.path(), sized(100), 300);
+    for x in 0..3 {
+        assert!(tiles.get(5, x, 0, true).is_some());
+    }
+    assert_eq!(tiles.cached_bytes(), 300);
+    // Tile 0 is used again: tile 1 is now the one used longest ago.
+    assert!(tiles.get(5, 0, 0, false).is_some());
+    assert!(tiles.get(5, 3, 0, true).is_some());
+    assert_eq!(tiles.cached_bytes(), 300);
+    assert!(tile(dir.path(), 5, 0, 0).exists());
+    assert!(!tile(dir.path(), 5, 1, 0).exists());
+    assert!(tile(dir.path(), 5, 2, 0).exists());
+    assert!(tile(dir.path(), 5, 3, 0).exists());
+}
+
+#[test]
+fn the_order_of_use_outlives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut first = Tiles::with_cap(dir.path(), sized(100), 1000);
+    for x in 0..3 {
+        assert!(first.get(6, x, 0, true).is_some());
+    }
+    // Their last uses, on disk, as an earlier run would have left them: tile 2 oldest, tile 0 newest.
+    let now = SystemTime::now();
+    for (x, ago) in [(0, 10), (1, 20), (2, 30)] {
+        File::options()
+            .write(true)
+            .open(tile(dir.path(), 6, x, 0))
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_accessed(now - Duration::from_secs(ago)))
+            .unwrap();
+    }
+    // A new run, with room for three tiles, reads the folder and adds a fourth.
+    let mut again = Tiles::with_cap(dir.path(), sized(100), 300);
+    assert_eq!(again.cached_bytes(), 300);
+    assert!(again.get(6, 3, 0, true).is_some());
+    assert!(!tile(dir.path(), 6, 2, 0).exists());
+    assert!(tile(dir.path(), 6, 1, 0).exists());
+    assert!(tile(dir.path(), 6, 0, 0).exists());
+    assert_eq!(again.cached_bytes(), 300);
+}
+
+#[test]
+fn a_use_keeps_the_fetch_time_for_freshness() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fetch, asked) = fake(Ok(PNG_BYTES.to_vec()));
+    let mut tiles = Tiles::new(dir.path(), fetch);
+    tiles.get(2, 0, 0, true);
+    let path = tile(dir.path(), 2, 0, 0);
+    let old = SystemTime::now() - FRESH - Duration::from_secs(60);
+    File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    // Offline: the stale copy is drawn and marked used, its age untouched.
+    assert!(tiles.get(2, 0, 0, false).is_some());
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), old);
+    // Online again: it is fetched anew.
+    tiles.get(2, 0, 0, true);
+    assert_eq!(asked.borrow().len(), 2);
+}
+
+#[test]
+fn the_index_skips_what_is_not_a_tile() {
+    let dir = tempfile::tempdir().unwrap();
+    let column = dir.path().join("tiles/1/0");
+    fs::create_dir_all(&column).unwrap();
+    fs::write(column.join("0.png"), [0u8; 40]).unwrap();
+    fs::write(column.join("1.png.tmp"), [0u8; 70]).unwrap();
+    fs::create_dir_all(column.join("2.png")).unwrap();
+    fs::write(dir.path().join("tiles/1/stray.txt"), "x").unwrap();
+    let mut tiles = Tiles::new(dir.path(), fake(Ok(Vec::new())).0);
+    assert_eq!(tiles.cached_bytes(), 40);
+}
+
+#[test]
+fn the_cap_is_about_fifty_megabytes() {
+    assert_eq!(CAP, 50_000_000);
 }
 
 #[test]

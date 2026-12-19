@@ -4,7 +4,8 @@
 // when `rev` changes. No bytes cross the worker. The answer is checked (plugins/imageData.ts) and
 // drawn only as `<img src="data:…">`: an SVG is never inlined, so its scripts never run. A quiet
 // line while it comes; a short one in its place when it cannot be shown, and the view gets `error`;
-// `load` carries the natural size of each image fetched.
+// `load` carries the natural size of each image fetched. A view that listens to `click`, `drag`,
+// `dragend` or `wheel` gets the pointer on the image, in its own pixels (imagePointer.ts).
 
 import { imagePropsProblem } from "@papote/plugin";
 import { Match, Show, Switch, batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
@@ -12,6 +13,7 @@ import { textOf } from "../../plugins/components";
 import { imageUrlOf } from "../../plugins/imageData";
 import { callError } from "../../plugins/runtimeErrors";
 import { IMAGE_BOX, IMAGE_NOTE, imgClass, imt, stageClass } from "./imageLook";
+import { ImagePointer, wirePointer } from "./imagePointer";
 import { bind, type Part } from "./remoteCtx";
 
 type Failure = { code: string; message: string };
@@ -94,6 +96,22 @@ export const RemoteImage: Part = (props) => {
     emit("load", size);
   };
 
+  // The pointer on the image, for a view that listens to it (a map): points in its own pixels.
+  const [dragging, setDragging] = createSignal(false);
+  let shown: HTMLImageElement | undefined;
+  const pointer = new ImagePointer(
+    { listens: (name) => props.node.events.includes(name), emit },
+    () => (shown && size ? { box: shown.getBoundingClientRect(), natural: size } : null),
+  );
+  const pointerLook = () => {
+    if (pointer.draggable()) return "drag";
+    return pointer.active() ? "click" : undefined;
+  };
+  const wire = (img: HTMLImageElement) => {
+    shown = img;
+    onCleanup(wirePointer(img, pointer, setDragging));
+  };
+
   return (
     <div
       ref={(el) => { bind(el, id(), props.ctx); }}
@@ -122,9 +140,13 @@ export const RemoteImage: Part = (props) => {
                 aria-label={fit() === "none" ? label() : undefined}
               >
                 <img
+                  ref={wire}
                   class={imgClass(fit())}
                   src={src()}
                   alt={label()}
+                  draggable={false}
+                  data-pointer={pointerLook()}
+                  data-dragging={dragging() ? "true" : undefined}
                   onLoad={(e) => { loaded(e.currentTarget); }}
                   onError={() => { fail("decode", "The image could not be decoded."); }}
                 />

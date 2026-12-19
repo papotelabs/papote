@@ -121,6 +121,12 @@ export function weekStart(locale: string): number {
   return SATURDAY_REGIONS.has(region) ? 6 : 1;
 }
 
+/** The seven days of the week `day` is in, from the week's first day (0 Sunday). */
+export function weekOf(day: Day, firstDay: number): Day[] {
+  const start = addDays(day, -((weekday(day) - firstDay + 7) % 7));
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
 /** The days a month's grid shows: whole weeks from the week of its first day to that of its last. */
 export function monthGrid(month: Month, firstDay: number): Day[] {
   const first = firstOf(month);

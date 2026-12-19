@@ -1,5 +1,5 @@
-// The Map tab's place form: one `ui-form-dialog` that adds a place (its coordinates the map's
-// centre) or edits one. Built once and opened again: the shell owns the fields' values, so the
+// The Map tab's place form: one `ui-form-dialog` that adds a place (at the point clicked on
+// the map, or its centre) or edits one. Built once and opened again: the shell owns the fields' values, so the
 // form keeps what the person typed from their `input` events and sets them when it opens.
 
 import { el, send, setProp, type ElementNode } from "@papote/plugin/view";

@@ -4,6 +4,16 @@ All notable changes to the Calendar plugin are listed here. The format follows [
 
 ## [Unreleased]
 
+### Added
+
+- A week view in the Calendar tab, next to the month grid and the agenda; Previous and Next move by a week there.
+- Repeating events: daily, weekly, monthly or yearly, every N, until a day or a number of times; one day of them changed or deleted alone, or all of them. They show in every view and in the **Upcoming events** panel, and the agent tools read and write repeat rules.
+
+### Changed
+
+- The event dialog picks the day and the times with date and time fields, shown in the person's locale.
+- Lighter day cells in the month grid.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added

@@ -25,6 +25,7 @@ import type { DiffProps } from "./diff.js";
 import type { BlameProps, CommitListProps, ConflictProps } from "./git.js";
 import type { ComboboxProps, FieldNotes, IconPickerProps, KvEditorProps, MultiPickerProps, NumberFieldProps, RangeSliderProps, SliderProps, TagInputProps } from "./forms.js";
 import type { CodeEditorProps } from "./editor.js";
+import type { DateFieldProps, TimeFieldProps } from "./dateTime.js";
 import type { FlatListProps, ListItemProps, ListProps } from "./list.js";
 import type { LogProps } from "./log.js";
 import type { MarkdownProps } from "./markdown.js";
@@ -283,8 +284,9 @@ export interface ComponentProps {
   /**
    * A raster image or an SVG, drawn by the shell as an `<img>` whose alt is `label`: the shell
    * fetches it itself through the plugin's handler `source` with `args` (again when `rev` changes),
-   * so no bytes cross the worker. An SVG is never inlined: its scripts never run. See
-   * {@link ImageProps}, {@link ImageAnswer} and `MAX_IMAGE_BYTES`.
+   * so no bytes cross the worker. An SVG is never inlined: its scripts never run. A view that
+   * listens to `click`, `drag`, `dragend` or `wheel` gets the pointer on it (a map). See
+   * {@link ImageProps}, `ImageEvents`, {@link ImageAnswer} and `MAX_IMAGE_BYTES`.
    */
   "ui-image": ImageProps;
   /**
@@ -428,6 +430,10 @@ export interface ComponentProps {
   "ui-tag-input": TagInputProps;
   /** Names and values as rows to edit; see {@link KvEditorProps}. */
   "ui-kv-editor": KvEditorProps;
+  /** A day, `YYYY-MM-DD`, shown in the person's locale with the system's picker; see {@link DateFieldProps}. */
+  "ui-date-field": DateFieldProps;
+  /** A time of day, `HH:MM` 24-hour, shown in the person's locale; see {@link TimeFieldProps}. */
+  "ui-time-field": TimeFieldProps;
   /** A grid of icons to choose from; see {@link IconPickerProps}. */
   "ui-icon-picker": IconPickerProps;
   /** The shell's agent chip: agent, provider, model and effort chosen in one panel; see {@link AgentChipProps}. */

@@ -10,7 +10,7 @@ import {
   type ElementNode, type MutationRecord,
 } from "@papote/plugin/view";
 import { addDays, firstOf, lastOf, monthGrid, monthOf, today, weekStart, type Day } from "./dates.ts";
-import { byDay, CHANGED, readListed, TAB_ID, type CalendarEvent } from "./model.ts";
+import { byDay, CHANGED, occurrenceKey, readListed, TAB_ID, type CalendarEvent } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 /** How many days the panel looks ahead, today included. */
@@ -61,9 +61,10 @@ function miniMonth(now: Day, marked: ReadonlyMap<Day, unknown>): ElementNode<"ui
 function upcoming(now: Day, events: CalendarEvent[]): ElementNode[] {
   const end = addDays(now, UPCOMING_DAYS - 1);
   const soon = events.filter((e) => e.date >= now && e.date <= end);
-  const byId = new Map(soon.map((e) => [e.id, e]));
+  // A repeating event is listed on each of its days: its rows' keys are the day's.
+  const byId = new Map(soon.map((e) => [occurrenceKey(e), e]));
   const rows = soon.slice(0, MAX_ROWS).map((e) =>
-    el("ui-list-item", { key: e.id, label: e.title, detail: `${relative(e.date, now)} · ${s.when(e)}` }),
+    el("ui-list-item", { key: occurrenceKey(e), label: e.title, detail: `${relative(e.date, now)} · ${s.when(e)}` }),
   );
   const list = el("ui-item-list", { label: s.t("panelUpcoming"), density: "compact", empty: s.t("panelEmpty", { days: UPCOMING_DAYS }) }, rows, {
     select: ({ key }) => {

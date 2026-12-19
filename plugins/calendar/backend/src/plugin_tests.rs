@@ -173,6 +173,79 @@ fn the_assistant_has_four_tools() {
 }
 
 #[test]
+fn a_repeating_event_is_listed_on_each_day_and_changed_by_day_or_whole() {
+    let mut f = fixture();
+    let repeat = json!({ "every": "weekly", "until": "2027-01-04" });
+    f.ok("add", json!({ "title": "Standup", "date": "2026-12-14", "start": "09:00", "repeat": repeat }));
+    let days = |f: &mut Fixture| -> Vec<String> {
+        let listed = f.ok("list", json!({ "from": "2026-12-01", "to": "2027-01-31" }));
+        listed["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| format!("{} {}", e["id"].as_str().unwrap(), e["date"].as_str().unwrap()))
+            .collect()
+    };
+    assert_eq!(days(&mut f), ["ev_1 2026-12-14", "ev_1 2026-12-21", "ev_1 2026-12-28", "ev_1 2027-01-04"]);
+    let listed = f.ok("list", json!({ "from": "2026-12-21", "to": "2026-12-21" }));
+    assert_eq!(listed["events"][0]["first"], "2026-12-14");
+    assert_eq!(listed["events"][0]["repeat"], repeat);
+
+    // Only one day: skipped, and another event takes its place.
+    let moved = f.ok(
+        "update",
+        json!({ "id": "ev_1", "occurrence": "2026-12-21", "title": "Standup", "date": "2026-12-22", "start": "10:00" }),
+    );
+    assert_eq!(moved["id"], "ev_2");
+    let removed = f.ok("remove", json!({ "id": "ev_1", "occurrence": "2026-12-28" }));
+    assert_eq!(removed["date"], "2026-12-28");
+    assert_eq!(days(&mut f), ["ev_1 2026-12-14", "ev_2 2026-12-22", "ev_1 2027-01-04"]);
+    assert!(
+        f.error("remove", json!({ "id": "ev_1", "occurrence": "2026-12-28" }))
+            .1
+            .contains("does not fall on")
+    );
+    assert!(f.error("remove", json!({ "id": "ev_1", "occurrence": "someday" })).1.contains("not a day"));
+
+    // The whole series: a new rule; deleting it leaves the day moved out of it.
+    f.ok(
+        "update",
+        json!({ "id": "ev_1", "title": "Standup", "date": "2026-12-14", "repeat": { "every": "daily", "count": 2 } }),
+    );
+    assert_eq!(days(&mut f), ["ev_1 2026-12-14", "ev_1 2026-12-15", "ev_2 2026-12-22"]);
+    f.ok("remove", json!({ "id": "ev_1" }));
+    assert_eq!(days(&mut f), ["ev_2 2026-12-22"]);
+}
+
+#[test]
+fn the_assistant_plans_repeating_events() {
+    let mut f = fixture();
+    let tools = f.ok("tools/list", json!({}));
+    assert_eq!(tools["tools"][1]["inputSchema"]["properties"]["repeat"]["required"], json!(["every"]));
+    assert!(tools["tools"][2]["inputSchema"]["properties"]["occurrence"].is_object());
+    let (failed, text) = f.tool(
+        "add_event",
+        json!({ "title": "Rent", "date": "2026-12-31", "repeat": { "every": "monthly", "count": 3 } }),
+    );
+    assert!(!failed, "{text}");
+    assert_eq!(text, "Added: 2026-12-31 all day: Rent (id ev_1, repeats monthly, 3 times)");
+    let (_, text) = f.tool("list_events", json!({ "from": "2027-01-01", "to": "2027-12-31" }));
+    assert_eq!(
+        text,
+        "2027-01-31 all day: Rent (id ev_1, repeats monthly, 3 times)\n2027-03-31 all day: Rent (id ev_1, repeats monthly, 3 times)"
+    );
+    let (_, text) = f.tool("remove_event", json!({ "id": "ev_1", "occurrence": "2027-01-31" }));
+    assert!(text.starts_with("Removed: 2027-01-31 all day: Rent"), "{text}");
+    let (failed, text) = f.tool(
+        "update_event",
+        json!({ "id": "ev_1", "occurrence": "2027-03-31", "title": "Rent", "date": "2027-03-30", "repeat": { "every": "daily" } }),
+    );
+    assert!(failed && text.contains("cannot repeat"), "{text}");
+    let (failed, text) = f.tool("add_event", json!({ "title": "X", "date": "2026-12-31", "repeat": { "every": "hourly" } }));
+    assert!(failed && text.contains("every must be"), "{text}");
+}
+
+#[test]
 fn a_long_list_is_cut_for_the_assistant() {
     let mut f = fixture();
     let mut book = Book::default();
@@ -183,6 +256,7 @@ fn a_long_list_is_cut_for_the_assistant() {
             start: None,
             end: None,
             note: None,
+            repeat: None,
         };
         book.add(format!("e{i}"), fields).unwrap();
     }

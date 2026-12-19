@@ -2,7 +2,7 @@
   "$schema": "https://papote.dev/schema/plugin/1.json",
   "id": "calendar",
   "name": "Calendar",
-  "description": "A calendar of the workspace's own events, by month or as an agenda, kept in .papote/calendar/events.json.",
+  "description": "A calendar of the workspace's own events, by month, by week or as an agenda, repeating events included, kept in .papote/calendar/events.json.",
   "category": "Tools",
   "icon": "calendar",
   "version": "0.1.1",
@@ -14,7 +14,7 @@
   },
   "license": "BUSL-1.1",
   "keywords": ["calendar", "events", "agenda", "planning", "dates"],
-  "about": "A **Calendar** tab for the workspace: a month grid, or an agenda of the month's events. Move between months, go back to today, and add, edit or delete events: a title, a day, a start and end time or all day, and an optional note. Dates, weekday names and the week's first day follow your language and region.\n\nThe events are saved in the workspace, in `.papote/calendar/events.json`, so they travel with it (and with git, if you commit them). The file carries a format version; a file the Calendar cannot read (broken JSON, a newer format) is shown as such and never written over. Nothing is synced with an outside calendar.\n\nA **Dashboard panel** lists today's and the next days' events, with a small grid of the month when it is two columns wide; an event there opens the Calendar on its day. Agents get four tools: `list_events`, `add_event`, `update_event` and `remove_event`.\n\nIts backend runs in Papote's sandbox and reaches only `.papote/calendar` in the workspace folder.",
+  "about": "A **Calendar** tab for the workspace: a month grid, a week, or an agenda of the month's events. Move between months or weeks, go back to today, and add, edit or delete events: a title, a day, a start and end time or all day, an optional note, and whether it repeats (daily, weekly, monthly or yearly, until a day or a number of times). One day of a repeating event can be changed or deleted alone. Dates, weekday names and the week's first day follow your language and region.\n\nThe events are saved in the workspace, in `.papote/calendar/events.json`, so they travel with it (and with git, if you commit them). The file carries a format version; a file the Calendar cannot read (broken JSON, a newer format) is shown as such and never written over. Nothing is synced with an outside calendar.\n\nA **Dashboard panel** lists today's and the next days' events, with a small grid of the month when it is two columns wide; an event there opens the Calendar on its day. Agents get four tools: `list_events`, `add_event`, `update_event` and `remove_event`.\n\nIts backend runs in Papote's sandbox and reaches only `.papote/calendar` in the workspace folder.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/calendar.wasm"

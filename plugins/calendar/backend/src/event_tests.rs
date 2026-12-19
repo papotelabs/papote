@@ -44,7 +44,8 @@ fn fields_are_trimmed_and_blank_ones_are_none() {
             date: "2026-12-21".into(),
             start: Some("09:00".into()),
             end: None,
-            note: None
+            note: None,
+            repeat: None,
         }
     );
 }
@@ -89,6 +90,7 @@ fn an_event_keeps_the_keys_it_does_not_know() {
         start: None,
         end: None,
         note: Some("Bring snacks".into()),
+        repeat: None,
     });
     assert_eq!(
         e.to_json(),
@@ -121,6 +123,7 @@ fn the_order_is_day_then_all_day_then_start() {
                 start: start.map(Into::into),
                 end: None,
                 note: None,
+                repeat: None,
             },
         )
     };
@@ -130,7 +133,46 @@ fn the_order_is_day_then_all_day_then_start() {
         mk("d", "2026-12-20", Some("13:00")),
         mk("a", "2026-12-19", Some("23:00")),
     ];
-    list.sort_by(|x, y| x.order_key().cmp(&y.order_key()));
+    list.sort_by(|x, y| x.order_key(&x.date).cmp(&y.order_key(&y.date)));
     let ids: Vec<&str> = list.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(ids, ["a", "b", "c", "d"]);
+}
+
+#[test]
+fn a_repeating_event_keeps_its_rule_and_skipped_days() {
+    let v = json!({
+        "id": "ev_1", "title": "Standup", "date": "2026-12-14", "start": "09:00",
+        "repeat": { "every": "weekly", "count": 4 }, "except": ["2026-12-28", "2026-12-21", "2026-12-28"],
+    });
+    let mut e = Event::from_json(&v).unwrap();
+    assert_eq!(e.except, ["2026-12-21", "2026-12-28"]);
+    assert_eq!(e.to_json()["except"], json!(["2026-12-21", "2026-12-28"]));
+    assert_eq!(e.days("2026-12-01", "2027-01-31"), ["2026-12-14", "2027-01-04"]);
+    assert!(e.falls_on("2027-01-04") && !e.falls_on("2026-12-21"));
+    let on = e.on("2027-01-04");
+    assert_eq!(on["date"], "2027-01-04");
+    assert_eq!(on["first"], "2026-12-14");
+    assert!(on.get("except").is_none());
+    // No longer repeating: the skipped days go with the rule.
+    e.set(fields(json!({ "title": "Standup", "date": "2026-12-14" })).unwrap());
+    assert!(e.except.is_empty());
+    assert_eq!(e.to_json(), json!({ "id": "ev_1", "title": "Standup", "date": "2026-12-14" }));
+    assert!(e.on("2026-12-14").get("first").is_none());
+    assert!(e.days("2026-12-15", "2026-12-31").is_empty());
+}
+
+#[test]
+fn a_bad_repeat_or_skipped_day_refuses_the_event() {
+    let base = |extra: Value| {
+        let mut v = json!({ "id": "ev_1", "title": "A", "date": "2026-12-14" });
+        v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        Event::from_json(&v).unwrap_err()
+    };
+    assert!(base(json!({ "repeat": { "every": "often" } })).contains("every must be"));
+    assert!(base(json!({ "except": ["2026-12-21"] })).contains("only for a repeating"));
+    assert!(base(json!({ "repeat": { "every": "daily" }, "except": "2026-12-21" })).contains("list of days"));
+    assert!(base(json!({ "repeat": { "every": "daily" }, "except": ["soon"] })).contains("YYYY-MM-DD"));
+    let many: Vec<String> = (0..=MAX_EXCEPT).map(|_| "2026-12-21".to_owned()).collect();
+    assert!(base(json!({ "repeat": { "every": "daily" }, "except": many })).contains("more than 1000"));
+    assert!(fields(json!({ "title": "A", "date": "2026-12-14", "repeat": { "every": "daily", "until": "2026-12-01" } })).is_err());
 }

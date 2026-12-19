@@ -75,6 +75,55 @@ export function frame(places: readonly { lat: number; lon: number }[], width: nu
   return { lat: round(centre.lat), lon: round(centre.lon), zoom };
 }
 
+/** A map's size in pixels. */
+export interface Box {
+  width: number;
+  height: number;
+}
+
+/** The place under the point `x`, `y` of a `box`-sized map (pixels from its top-left corner). */
+export function pointAt(camera: Camera, box: Box, x: number, y: number): { lat: number; lon: number } {
+  const { lat, lon } = pan(camera, x - box.width / 2, y - box.height / 2);
+  return { lat, lon };
+}
+
+/**
+ * Zoomed by `step` with the place under `x`, `y` kept under it, as a map zooms on the wheel; the
+ * camera unchanged when the zoom is already at its end.
+ */
+export function zoomAround(camera: Camera, box: Box, x: number, y: number, step: number): Camera {
+  const zoom = clampZoom(camera.zoom + step);
+  if (zoom === camera.zoom) return camera;
+  const dx = x - box.width / 2;
+  const dy = y - box.height / 2;
+  const under = pan(camera, dx, dy);
+  return pan({ lat: under.lat, lon: under.lon, zoom }, -dx, -dy);
+}
+
+/** Where `lat`, `lon` falls on a `box`-sized map: of the world's copies, the one nearest the centre (backend/src/geo.rs). */
+export function project(camera: Camera, box: Box, lat: number, lon: number): { x: number; y: number } {
+  const size = worldSize(camera.zoom);
+  let x = worldX(lon, camera.zoom) - worldX(camera.lon, camera.zoom);
+  while (x > size / 2) x -= size;
+  while (x < -size / 2) x += size;
+  return { x: x + box.width / 2, y: worldY(lat, camera.zoom) - worldY(camera.lat, camera.zoom) + box.height / 2 };
+}
+
+/** The place drawn nearest `x`, `y`, within `radius` pixels; null when none is that near. */
+export function pinAt<P extends { lat: number; lon: number }>(places: readonly P[], camera: Camera, box: Box, x: number, y: number, radius: number): P | null {
+  let best: P | null = null;
+  let bestDistance = radius;
+  for (const place of places) {
+    const at = project(camera, box, place.lat, place.lon);
+    const distance = Math.hypot(at.x - x, at.y - y);
+    if (distance <= bestDistance) {
+      best = place;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 /** Six decimals: about 10 cm, more than a pin needs, and stable in an address. */
 function round(n: number): number {
   return Math.round(n * 1e6) / 1e6;

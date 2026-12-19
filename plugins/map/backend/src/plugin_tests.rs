@@ -12,6 +12,11 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(PNG.to_vec())
+}
+
+/// A fixture whose server answers `tile` for every tile.
+fn fixture_with(tile: Vec<u8>) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let fetched = Rc::new(Cell::new(0));
     let count = Rc::clone(&fetched);
@@ -19,7 +24,7 @@ fn fixture() -> Fixture {
         dir.path().join("cache"),
         Box::new(move |_url: &str| {
             count.set(count.get() + 1);
-            Ok(PNG.to_vec())
+            Ok(tile.clone())
         }),
     );
     let mut n = 0;
@@ -162,6 +167,33 @@ fn draws_the_map_with_its_tiles_and_places() {
     // The second time, from the cache.
     f.result("image", args);
     assert_eq!(f.fetched.get(), first);
+}
+
+#[test]
+fn draws_a_map_as_large_as_the_widest_tab() {
+    let mut f = fixture();
+    let answer = f.result(
+        "image",
+        json!({ "lat": 0, "lon": 0, "zoom": 5, "width": 1600, "height": 1024 }),
+    );
+    assert!(decoded_svg(&answer).contains("width=\"1600\" height=\"1024\""));
+    assert!(f.fetched.get() <= 8 * 5, "{} tiles", f.fetched.get());
+}
+
+#[test]
+fn a_map_of_heavy_tiles_stays_under_the_image_limit() {
+    let mut heavy = PNG.to_vec();
+    heavy.resize(300_000, 7);
+    let mut f = fixture_with(heavy);
+    let answer = f.result(
+        "image",
+        json!({ "lat": 0, "lon": 0, "zoom": 5, "width": 1536, "height": 864 }),
+    );
+    let svg = decoded_svg(&answer);
+    // ui-image draws at most 2.5 MiB: six tiles inlined, the others grey.
+    assert!(svg.len() < 2_621_440, "{} bytes", svg.len());
+    assert_eq!(svg.matches("data:image/png").count(), TILE_BYTES / 300_000);
+    assert!(svg.contains("fill=\"#cfd5dc\""));
 }
 
 #[test]

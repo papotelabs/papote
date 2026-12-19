@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to the Map plugin are listed here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the plugin follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The mouse on the map: drag to move it, scroll to zoom around the cursor, click the map to add a place there, click a pin to pick it. Every move keeps its button, for the keyboard.
+
+### Changed
+
+- A compact header, and a map that follows the tab's width.
+- The tile cache is capped at about 50 MB: the tiles used longest ago are removed first.
+- The plugin, its tab and its panel use the `map` icon.
+
+## [0.1.0] - 2026-12-19
+
+### Added
+
+- A Map tab drawn from OpenStreetMap's tiles: pan, zoom, and the workspace's places on it, each a pin with a name and an optional note, added where the cross in the middle stands or by its coordinates, edited and removed from the list.
+- The places in `.papote/map/places.json`, written only by the plugin's sandboxed backend.
+- A **Places** panel for the Dashboard; a place opens the tab on it.
+- Agent tools: `list_places`, `add_place` and `remove_place`.
+- The tiles fetched from `tile.openstreetmap.org` only, with a User-Agent naming Papote, and kept in the plugin's cache folder for a week.
