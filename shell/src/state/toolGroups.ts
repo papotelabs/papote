@@ -142,9 +142,12 @@ export interface GroupSummary {
   readonly waiting: number;
 }
 
-/** The group's mark, as a step's: ✕ when a call failed, a dot when one was never answered, else ✓. */
-export function groupState(summary: GroupSummary): CallState {
-  if (summary.failed > 0) return "failed";
+/** A group's mark: a call's, or `partial` when some calls failed and others did not. */
+export type GroupState = CallState | "partial";
+
+/** The group's mark: ✕ when every call failed, ⚠ when only some did, a dot when one was never answered, else ✓. */
+export function groupState(summary: GroupSummary): GroupState {
+  if (summary.failed > 0) return summary.failed === summary.total ? "failed" : "partial";
   return summary.waiting > 0 ? "waiting" : "done";
 }
 

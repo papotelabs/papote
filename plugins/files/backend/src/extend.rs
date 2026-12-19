@@ -5,9 +5,9 @@
 //! never reaches another plugin, and neither does Files: only the core does, for a slot's owner.
 //!
 //! **Timing.** Files' handler call has 15 s; each `slot.call` ends within 10 s; Files' backend is
-//! serial. `.extend` makes one `slot.call`. `.live` asks up to four slots, one after another, so
+//! serial. `.extend` makes one `slot.call`. `.live` asks up to five slots, one after another, so
 //! it starts another `slot.call` only while [`START_WITHIN`] has not passed since the request:
-//! the last one started then ends by 4 + 10 = 14 s, inside the 15. A slot left out is asked
+//! the last one started then ends by 4 + 10 = 14 s, inside the 15, however many slots there are. A slot left out is asked
 //! first by the next `.live` of that file; its marks stay meanwhile, mapped through the edits.
 
 use crate::kind::kind_of;
@@ -18,7 +18,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
 /// The editor's slots Files offers, by full id.
-pub const EDITOR_SLOTS: [&str; 9] = [
+pub const EDITOR_SLOTS: [&str; 18] = [
     "files.editor.gutter",
     "files.editor.diagnostics",
     "files.editor.lens",
@@ -28,9 +28,26 @@ pub const EDITOR_SLOTS: [&str; 9] = [
     "files.editor.type-definition",
     "files.editor.implementation",
     "files.editor.references",
+    "files.editor.completion",
+    "files.editor.signature",
+    "files.editor.rename",
+    "files.editor.actions",
+    "files.editor.symbols",
+    "files.editor.highlights",
+    "files.editor.format",
+    "files.editor.inlay-hints",
+    "files.editor.folding",
 ];
 /// Asked on open and after a save, and live while typing; the others are asked at a place.
-pub const PUSHED_SLOTS: [&str; 4] = ["files.editor.gutter", "files.editor.diagnostics", "files.editor.lens", "files.editor.changes"];
+pub const PUSHED_SLOTS: [&str; 7] = [
+    "files.editor.gutter",
+    "files.editor.diagnostics",
+    "files.editor.lens",
+    "files.editor.changes",
+    "files.editor.symbols",
+    "files.editor.inlay-hints",
+    "files.editor.folding",
+];
 /// The save chain (decision 26): each contributor gets the previous one's `{ path, text }`.
 pub const SAVE_CHAIN: &str = "files.save.transform";
 
@@ -92,13 +109,19 @@ impl Extensions {
         std::mem::take(&mut self.contributors_changed)
     }
 
-    /// `editor.extend { path, version, rev, slot, dirty, position? }`: one slot about the saved
+    /// `editor.extend { path, version, rev, slot, dirty, position?, trigger?, newName?, range?,
+    /// only?, options? }`: one slot about the saved
     /// text at `version`. Hover and definition in a dirty buffer ask the live contributors, with
     /// the text at `rev` when Files holds it (the widget sends the typing first), else nothing.
     /// `folder` is the root of `path`.
     pub fn extend(&mut self, slots: &mut dyn Slots, folder: &str, params: &Value) -> Result<Value, String> {
         let args = Args::new(params);
-        args.only_for(&["path", "version", "rev", "slot", "dirty", "position"], "this tool")?;
+        args.only_for(
+            &[
+                "path", "version", "rev", "slot", "dirty", "position", "trigger", "newName", "range", "only", "options",
+            ],
+            "this tool",
+        )?;
         let path = args.string("path")?;
         let version = args.string("version")?;
         let rev = rev_of(params)?;
@@ -114,6 +137,37 @@ impl Extensions {
         given.insert("rev".into(), json!(rev));
         if let Some(p) = position {
             given.insert("position".into(), p);
+        }
+        if let Some(t) = params.get("trigger") {
+            let t = t.as_str().ok_or("trigger must be a string")?;
+            given.insert("trigger".into(), json!(t));
+        }
+        if let Some(n) = params.get("newName") {
+            given.insert("newName".into(), json!(n.as_str().ok_or("newName must be a string")?));
+        }
+        if let Some(only) = params.get("only") {
+            let only = only.as_str().filter(|o| ["quickfix", "refactor", "source"].contains(o));
+            given.insert("only".into(), json!(only.ok_or("only must be quickfix, refactor or source")?));
+        }
+        if let Some(r) = params.get("range") {
+            let at = |p: &Value| match (p["line"].as_u64(), p["col"].as_u64()) {
+                (Some(line), Some(col)) if line >= 1 => Some(json!({ "line": line, "col": col })),
+                _ => None,
+            };
+            let (from, to) = (at(&r["from"]), at(&r["to"]));
+            match (from, to) {
+                (Some(from), Some(to)) => given.insert("range".into(), json!({ "from": from, "to": to })),
+                _ => return Err("range must be { from: { line, col }, to: { line, col } }".into()),
+            };
+        }
+        if let Some(o) = params.get("options") {
+            let size = o["tabSize"].as_u64().filter(|n| (1..=64).contains(n));
+            match (size, o["insertSpaces"].as_bool()) {
+                (Some(tab_size), Some(insert_spaces)) => {
+                    given.insert("options".into(), json!({ "tabSize": tab_size, "insertSpaces": insert_spaces }));
+                }
+                _ => return Err("options must be { tabSize: 1 to 64, insertSpaces: boolean }".into()),
+            }
         }
         let live = placed && args.flag("dirty")?;
         if live {
@@ -261,7 +315,9 @@ impl Extensions {
 }
 
 /// One of `slot.call`'s results as `EditorSlotResult` `{ slot, plugin, contribution, priority,
-/// rev?, items }`; `None` when the contributor's answer has no `items` list.
+/// rev?, items, incomplete?, activeSignature? }`; `None` when the contributor's answer has no
+/// `items` list. `incomplete` (completion: the list is partial, ask again as the word grows) and
+/// `activeSignature` (signature help) are relayed as given when they are a bool / a whole number.
 fn relayed(slot: &str, r: &Value) -> Option<Value> {
     let answer = &r["result"];
     let items = answer.get("items").filter(|i| i.is_array())?;
@@ -274,6 +330,15 @@ fn relayed(slot: &str, r: &Value) -> Option<Value> {
     });
     if let Some(rev) = answer.get("rev").and_then(Value::as_u64) {
         v["rev"] = json!(rev);
+    }
+    if let Some(b) = answer.get("incomplete").and_then(Value::as_bool) {
+        v["incomplete"] = json!(b);
+    }
+    if let Some(n) = answer.get("activeSignature").and_then(Value::as_u64) {
+        v["activeSignature"] = json!(n);
+    }
+    if let Some(b) = answer.get("partial").and_then(Value::as_bool) {
+        v["partial"] = json!(b);
     }
     Some(v)
 }

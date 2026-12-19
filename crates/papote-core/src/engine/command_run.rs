@@ -130,7 +130,8 @@ impl Engine {
             if hosts.verdict(host) == HostVerdict::Deny {
                 let verdict = self.judge(run, &item);
                 content.push('\n');
-                content.push_str(&refused_text(&run.level.name, &verdict, &item));
+                let level = run.level_here();
+                content.push_str(&refused_text(&level.level.name, &verdict, &item));
                 continue;
             }
             let refusal = Refusal {

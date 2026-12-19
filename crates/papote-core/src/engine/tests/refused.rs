@@ -285,6 +285,7 @@ fn allow_once_is_lent_for_the_turn_noted_and_withdrawn_at_its_end() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     let resumed = block_on(w.engine.answer_card(&question.id, &reply))

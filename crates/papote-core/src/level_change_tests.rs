@@ -2,7 +2,7 @@
 //! asks at every level, and how the card lays it out.
 
 use super::*;
-use crate::permission_items::Preset;
+use crate::permission_items::{Preset, locked_rules};
 
 fn moved(from: Preset, to: Preset) -> LevelMove {
     LevelMove::of(
@@ -12,61 +12,68 @@ fn moved(from: Preset, to: Preset) -> LevelMove {
     )
 }
 
+/// What every level that asks at all asks, whatever its rules say.
+const ASKING_WORDS: [&str; 6] = [
+    "giving a plugin a large permission",
+    "deleting a workspace",
+    "adding a large tool to a conversation",
+    "adding or proposing a plugin",
+    "sending a message into another conversation",
+    "changing the security settings (level rules, risk sizes, Papote's permissions, secrets)",
+];
+
 #[test]
 fn every_probe_is_an_act() {
-    for (text, _, _) in PROBES {
+    let texts = PROBES.iter().map(|p| p.0).chain(ASKING.iter().map(|a| a.0));
+    for text in texts {
         assert!(crate::permission_items::Act::parse(text).is_ok(), "{text}");
+    }
+    // The first three are the locked rows, in their order.
+    for (rule, (text, size, _)) in locked_rules().iter().zip(ASKING) {
+        let item = Item::parse(text).unwrap();
+        assert!(rule.item.covers(&item) && rule.size.admits(size), "{text}");
     }
 }
 
 #[test]
-fn only_most_important_to_never_ask_says_what_stops_asking_and_what_still_asks() {
+fn only_most_important_to_never_ask_stops_asking_whatever_still_asked() {
     let m = moved(Preset::OnlyMostImportant, Preset::NeverAsk);
     assert_eq!(m.before.id, "important-only");
     assert_eq!(m.after.name, "Never ask");
     assert!(m.widens);
-    assert_eq!(
-        m.stops_asking,
-        [
-            "large tools",
-            "medium tools",
-            "calling another agent",
-            "changing a setting",
-            "changing an approval level (a conversation's, or an agent's default)",
-            "adding a plugin",
-            "giving a plugin a small or medium permission",
-            "adding a small or medium tool to a conversation",
-            "opening a web page",
-        ]
-    );
+    let mut stops = vec!["a command reaching a host no rule names"];
+    stops.extend(ASKING_WORDS);
+    assert_eq!(m.stops_asking, stops);
     assert!(m.starts_asking.is_empty() && m.now_refused.is_empty());
     assert!(m.level_asks.is_empty(), "Never ask asks nothing of its own");
-    let still = m.still_asks();
-    for locked in [
-        "giving a plugin a large permission",
-        "deleting a workspace",
-        "adding a large tool to a conversation",
-    ] {
-        assert!(still.contains(&locked.to_owned()), "{locked}: {still:?}");
-    }
-    assert!(
-        still
-            .iter()
-            .any(|s| s.starts_with("changing the security settings"))
+    assert_eq!(
+        m.still_asks(),
+        [
+            "installing a plugin from a Marketplace source",
+            "linking an MCP server",
+            "a plugin's own confirmation",
+        ]
     );
 }
 
 #[test]
-fn ask_for_shells_to_never_ask_also_stops_asking_before_shells() {
-    let m = moved(Preset::AskForShells, Preset::NeverAsk);
+fn ask_for_shells_to_only_most_important_stops_asking_before_shells_tools_and_agents() {
+    let m = moved(Preset::AskForShells, Preset::OnlyMostImportant);
+    assert!(m.widens);
     assert_eq!(
         m.stops_asking[0],
         "shells and interpreters (bash, python, node…)"
     );
+    assert!(m.stops_asking.contains(&"calling another agent".to_owned()));
     assert!(
         !m.stops_asking
             .contains(&"other programs (cargo, git…)".to_owned())
     );
+    assert_eq!(m.level_asks, ["a command reaching a host no rule names"]);
+    let still = m.still_asks();
+    for asked in ASKING_WORDS {
+        assert!(still.contains(&asked.to_owned()), "{asked}: {still:?}");
+    }
 }
 
 #[test]
@@ -74,7 +81,7 @@ fn a_stricter_level_starts_asking_and_does_not_widen() {
     let m = moved(Preset::NeverAsk, Preset::AskEvery);
     assert!(!m.widens);
     assert!(m.stops_asking.is_empty());
-    assert_eq!(m.starts_asking.len(), PROBES.len());
+    assert_eq!(m.starts_asking.len(), PROBES.len() + ASKING.len());
     assert_eq!(m.level_asks.len(), PROBES.len());
 
     let same = moved(Preset::NeverAsk, Preset::NeverAsk);
@@ -90,23 +97,35 @@ fn a_level_that_refuses_widens_when_it_only_asks_after() {
     let ask = ApprovalLevel::preset(Preset::AskEvery);
     let m = LevelMove::of(&deny, &ask, &RiskSizes::shipped());
     assert!(m.widens, "refused → asked lets more through");
+    // A level that refuses all has no Ask row, so no locked row: it refuses those too.
     let back = LevelMove::of(&ask, &deny, &RiskSizes::shipped());
     assert!(!back.widens);
-    assert_eq!(back.now_refused.len(), PROBES.len());
+    assert_eq!(back.now_refused.len(), PROBES.len() + ASKING.len());
+    assert!(back.stops_asking.is_empty());
 }
 
 #[test]
 fn the_card_puts_each_list_under_its_heading_and_leaves_out_empty_ones() {
-    let card = moved(Preset::OnlyMostImportant, Preset::NeverAsk).card_sections();
+    let card = moved(Preset::AskForShells, Preset::OnlyMostImportant).card_sections();
     assert!(
-        card.contains("**Stops asking: runs without a card**\n\n- large tools\n"),
+        card.contains(
+            "**Stops asking: runs without a card**\n\n- shells and interpreters (bash, python, \
+             node…)\n"
+        ),
         "{card}"
     );
     assert!(
         card.contains("**Still asks, at every level**\n\n- giving a plugin a large permission\n")
     );
     assert!(!card.contains("Starts asking"));
-    assert!(!card.contains("Still asks on Never ask"));
+    assert!(card.contains("**Still asks on Only most important**"));
+
+    let card = moved(Preset::OnlyMostImportant, Preset::NeverAsk).card_sections();
+    assert!(!card.contains("Still asks on Never ask"), "{card}");
+    assert!(
+        card.contains("**Still asks, at every level**\n\n- installing a plugin"),
+        "{card}"
+    );
 
     let card = moved(Preset::NeverAsk, Preset::OnlyMostImportant).card_sections();
     assert!(card.contains("**Starts asking**"), "{card}");

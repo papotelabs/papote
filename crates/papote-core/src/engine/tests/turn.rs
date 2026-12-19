@@ -96,6 +96,7 @@ fn ask_suspends_the_turn_and_the_answer_resumes_it() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     let resumed = block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
@@ -146,6 +147,7 @@ fn a_card_is_answered_once_and_with_its_own_kind() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     assert!(matches!(
@@ -159,6 +161,7 @@ fn a_card_is_answered_once_and_with_its_own_kind() {
             other: None,
             notes: None,
             dismissed: true,
+            attachments: vec![],
         }],
     };
     block_on(w.engine.answer_card(&card.id, &dismiss)).unwrap();
@@ -316,6 +319,7 @@ fn a_tool_call_id_reused_in_a_later_turn_does_not_get_the_old_cards_answer() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     block_on(w.engine.answer_card(&card.id, &answer)).unwrap();

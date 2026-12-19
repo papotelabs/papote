@@ -142,6 +142,9 @@ const EN = {
   "label.worktree": "Working folder",
   "label.empty": "Nothing",
   openInEditor: "Open in editor",
+  referencesTo: "References to `{word}`",
+  referencesNone: "No references found",
+  referencesPlace: "{path}:{line}",
   backToOverview: "Overview",
   noSuchChange: "{path} has no change now.",
   fileFailed: "Could not read the diff of {path}: {reason}",
@@ -390,6 +393,12 @@ const EN = {
   "br.pushedNothing": "{branch} is already on {remote}",
   "br.pushed": "Pushed {branch} to {remote}",
   "br.published": "Published {branch} to {remote}",
+  "br.quick.pull.one": "Pull {count} commit from {upstream} (fast-forward only)",
+  "br.quick.pull.other": "Pull {count} commits from {upstream} (fast-forward only)",
+  "br.quick.push.one": "Push {count} commit to {upstream}",
+  "br.quick.push.other": "Push {count} commits to {upstream}",
+  "br.quick.publish": "Publish",
+  "br.quick.publishTip": "Publish {branch} to {remote}, tracking it from now on",
 } as const;
 
 export type Key = keyof typeof EN;

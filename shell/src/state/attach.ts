@@ -11,6 +11,7 @@ import { connection, messageOf } from "./client";
 import { createDraftFiles, type FileAdmit } from "./draftFiles";
 import { createDraftImages, type Admit } from "./draftImages";
 import { fwt } from "./fileStrings";
+import type { QuestionImagePorts } from "./questionImages";
 import { browserCodec } from "./imageCodec";
 import { cannotRead } from "./images";
 import { providerLabel, takesImages } from "./pame";
@@ -32,12 +33,15 @@ export function addErrorText(error: unknown): string {
   return messageOf(error);
 }
 
-export const draftImages = createDraftImages({
+/** The page's decoder and the connection's `attachment.add` and `attachment.remove`: what every draft of images uploads through. */
+export const imagePorts: QuestionImagePorts = {
   codec: browserCodec,
   add: (params) => connection.request("attachment.add", params),
   remove: (attachment) => connection.request("attachment.remove", { attachment }),
   errorText: addErrorText,
-});
+};
+
+export const draftImages = createDraftImages(imagePorts);
 
 export const draftFiles = createDraftFiles({
   addFile: (params) => connection.request("attachment.addFile", params),

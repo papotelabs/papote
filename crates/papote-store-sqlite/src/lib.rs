@@ -19,6 +19,7 @@ mod links;
 mod notifications;
 mod plugin_rows;
 mod prepared_presets;
+mod presets_migration;
 mod provider_default;
 mod schema;
 mod setting_approvals;

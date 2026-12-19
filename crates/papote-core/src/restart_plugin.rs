@@ -261,7 +261,7 @@ mod tests {
                 .state
         };
         assert_eq!(state(Preset::AskForShells), State::Ask);
-        assert_eq!(state(Preset::OnlyMostImportant), State::Ask);
+        assert_eq!(state(Preset::OnlyMostImportant), State::Allow);
         assert_eq!(state(Preset::NeverAsk), State::Allow);
     }
 

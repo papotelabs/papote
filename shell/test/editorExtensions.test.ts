@@ -53,7 +53,9 @@ describe("reading what contributors answered", () => {
   it("names the editor's slots by their last segment", () => {
     expect(slotNameOf("files.editor.lens")).toBe("lens");
     expect(slotNameOf("git.editor.gutter")).toBe("gutter");
-    expect(slotNameOf("files.editor.completion")).toBeNull();
+    expect(slotNameOf("files.editor.completion")).toBe("completion");
+    expect(slotNameOf("files.editor.signature")).toBe("signature");
+    expect(slotNameOf("files.editor.unknown")).toBeNull();
     expect(slotNameOf("gutter")).toBeNull();
   });
 

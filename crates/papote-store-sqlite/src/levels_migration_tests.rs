@@ -121,12 +121,10 @@ fn an_override_of_a_built_in_level_becomes_the_workspaces_own_level() {
     let ids: Vec<&str> = dev.iter().map(|l| l.id.as_str()).collect();
     assert_eq!(ids, ["ask-every", "ask-large", "important-only", "never"]);
     let never = &dev[3];
+    // Papote's *Never ask* has no row: only the one added. It refuses the rest, so no host row.
     assert_eq!(
         never.rules,
-        [
-            rule("program:docker", State::Ask),
-            rule("network:*", State::Ask)
-        ],
+        [rule("program:docker", State::Ask)],
         "added first, then Papote's rows"
     );
     assert_eq!(never.everything_else, State::Deny);

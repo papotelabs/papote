@@ -186,8 +186,12 @@ fn calls_line(about: &ToolAbout) -> String {
     let at_level = |what: &str| format!("At your approval level {what}.");
     match (about.gate, about.call) {
         (CallGate::None, _) => "Your approval level does not judge its calls.".into(),
-        (CallGate::Card, _) => {
-            "Each call asks you on its own card, whatever your approval level.".into()
+        // A level that never asks: no card shows.
+        (CallGate::Card | CallGate::AskAct(_), State::Allow) => {
+            at_level("each call runs without asking")
+        }
+        (CallGate::Card, State::Ask) => {
+            "Each call asks you on its own card, at every approval level that asks at all.".into()
         }
         (_, State::Deny) => at_level("each call is refused"),
         (CallGate::AskAct(_), _) => {
@@ -304,5 +308,12 @@ mod tests {
             line(security, State::Deny),
             "At your approval level each call is refused."
         );
+        // A level that never asks: neither shows a card.
+        for gate in [security, CallGate::Card] {
+            assert_eq!(
+                line(gate, State::Allow),
+                "At your approval level each call runs without asking."
+            );
+        }
     }
 }

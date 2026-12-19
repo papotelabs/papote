@@ -3,7 +3,7 @@
 //! question reaches the turn, which raises one card; the person's answer settles the held
 //! access, adds to Granted or Blocked, and the tool never sees a refusal that was not theirs.
 
-use super::{World, world};
+use super::{World, shipped, world};
 use crate::card::{Card, CardAnswer, CardBody, CardOutcome};
 use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::conversation::TurnStatus;
@@ -31,7 +31,11 @@ type Answers = Arc<Mutex<Vec<GrantAnswer>>>;
 /// A world whose plugin `demo` is added with nothing granted, offers `fetch`, and asks to reach
 /// `act` during each call, under the approval mode `mode`.
 fn asking_world(act: &str, mode: ApprovalMode) -> (World, Answers) {
-    let w = world();
+    asking_on(world(), act, mode)
+}
+
+/// As [`asking_world`], over `w`.
+fn asking_on(w: World, act: &str, mode: ApprovalMode) -> (World, Answers) {
     block_on(w.engine.choose(
         &w.conv,
         &ChoicePatch {
@@ -215,8 +219,24 @@ fn every_approval_mode_but_never_ask_asks_before_adding_a_permission() {
 }
 
 #[test]
-fn never_ask_adds_a_small_permission_at_once_and_asks_for_a_large_one() {
-    let (w, answers) = asking_world("network:https://quay.io", ApprovalMode::Never);
+fn never_ask_adds_a_small_and_a_large_permission_at_once() {
+    for act in ["network:https://quay.io", "program:bash"] {
+        let (w, answers) = asking_world(act, ApprovalMode::Never);
+        script(&w);
+        send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
+        assert!(refusal_cards(&w).is_empty(), "{act}");
+        assert_eq!(*answers.lock().unwrap(), [GrantAnswer::Granted], "{act}");
+        assert_eq!(stored(&w).granted_items(), [Item::parse(act).unwrap()]);
+    }
+}
+
+#[test]
+fn only_most_important_adds_a_small_permission_at_once_and_asks_for_a_large_one() {
+    let (w, answers) = asking_on(
+        shipped(),
+        "network:https://quay.io",
+        ApprovalMode::ImportantOnly,
+    );
     script(&w);
     send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
     assert!(refusal_cards(&w).is_empty());
@@ -226,8 +246,8 @@ fn never_ask_adds_a_small_permission_at_once_and_asks_for_a_large_one() {
         [Item::parse("network:https://quay.io").unwrap()]
     );
 
-    // The locked row: a large item asks the person at every level.
-    let (w, answers) = asking_world("program:bash", ApprovalMode::Never);
+    // The locked row: a large item asks the person at every level that asks at all.
+    let (w, answers) = asking_on(shipped(), "program:bash", ApprovalMode::ImportantOnly);
     script(&w);
     send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
     assert_eq!(refusal_cards(&w).len(), 1);

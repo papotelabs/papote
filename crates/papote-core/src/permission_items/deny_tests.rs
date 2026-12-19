@@ -20,28 +20,41 @@ fn always_deny_answers_after_the_locked_rows_and_before_every_rule() {
         Item::parse("network:https://*.example.com").unwrap(),
         Item::parse("workspace.delete:*").unwrap(),
     ];
+    let mut asks = allow("program:bash");
+    asks.state = State::Ask;
     let l = ApprovalLevel {
         id: "mine".into(),
         name: "Mine".into(),
         description: String::new(),
-        rules: vec![allow("program:docker"), allow("program:git")],
+        rules: vec![allow("program:docker"), allow("program:git"), asks],
         everything_else: State::Allow,
     };
-    let decide = |text: &str| l.decide(&Act::parse(text).unwrap(), &denied, &sizes);
-    let docker = decide("program:docker");
+    let decide =
+        |l: &ApprovalLevel, text: &str| l.decide(&Act::parse(text).unwrap(), &denied, &sizes);
+    let docker = decide(&l, "program:docker");
     assert_eq!(
         (docker.state, docker.matched),
         (State::Deny, Matched::AlwaysDeny(0)),
         "above the level's own allow row"
     );
-    let host = decide("network:https://api.example.com");
+    let host = decide(&l, "network:https://api.example.com");
     assert_eq!(host.matched, Matched::AlwaysDeny(1));
-    assert_eq!(decide("program:git").matched, Matched::Rule(1));
+    assert_eq!(decide(&l, "program:git").matched, Matched::Rule(1));
     // A locked row answers first: Always deny cannot turn an Ask of it into a Deny.
-    let delete = decide("workspace.delete:site");
+    let delete = decide(&l, "workspace.delete:site");
     assert_eq!(
         (delete.state, delete.matched),
         (State::Ask, Matched::Locked(1))
+    );
+    // On a level that never asks there is no locked row: the Always deny list refuses it.
+    let quiet = ApprovalLevel {
+        rules: l.rules[..2].to_vec(),
+        ..l.clone()
+    };
+    let delete = decide(&quiet, "workspace.delete:site");
+    assert_eq!(
+        (delete.state, delete.matched),
+        (State::Deny, Matched::AlwaysDeny(2))
     );
     // Without the list, the level alone answers.
     let alone = l.decide(&Act::parse("program:docker").unwrap(), &[], &sizes);

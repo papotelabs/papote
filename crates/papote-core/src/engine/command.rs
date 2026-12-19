@@ -199,7 +199,7 @@ impl Engine {
         let item = format!("program:{program}");
         let verdict = self.judge(run, &item);
         if verdict.state == State::Deny {
-            let text = refused_text(&run.level.name, &verdict, &item);
+            let text = refused_text(&run.level_here().level.name, &verdict, &item);
             report_refused(ports, slug, &program, &text);
             return Err(failed(text));
         }
@@ -216,9 +216,11 @@ impl Engine {
         let program_dirs = program_dirs(&path, &earlier);
         self.permits()
             .core_program_found(&run.conv.id, &program, path.clone());
+        // The level now: this run's hosts are judged by it until the run ends.
+        let here = run.level_here();
         let hosts = Arc::new(NetworkJudge {
-            level: run.level.clone(),
-            always_deny: run.always_deny.clone(),
+            level: here.level.clone(),
+            always_deny: here.always_deny.clone(),
             sizes: run.sizes.clone(),
             lent: self.core_lent(&run.turn.id).hosts,
         });
@@ -273,7 +275,7 @@ impl Engine {
             code_block(&line, "", ARGUMENTS_MAX),
             code_span(&cwd.display().to_string()),
             code_span(&item),
-            run.level.name,
+            run.level_here().level.name,
             LEVELS_PLACE,
         );
         let data = ConfirmationData {

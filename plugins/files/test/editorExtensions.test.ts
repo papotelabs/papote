@@ -109,6 +109,18 @@ describe("the live options", () => {
     expect(isLiveOptions(null)).toBe(false);
   });
 
+  it("carry the Inlay hints setting to the editor when the backend gives it, and only a boolean", async () => {
+    expect(isLiveOptions({ liveDebounceMs: 300, liveMaxKB: 1024, inlayHints: false })).toBe(true);
+    expect(isLiveOptions({ liveDebounceMs: 300, liveMaxKB: 1024, inlayHints: "no" })).toBe(false);
+    await start({ liveDebounceMs: 450, liveMaxKB: 64, inlayHints: false });
+    await open("a.rs");
+    expect(editor().props.options).toEqual({ liveDebounceMs: 450, liveMaxKB: 64, inlayHints: false });
+    shell.post({ t: "view-event", name: "options", data: { liveDebounceMs: 450, liveMaxKB: 64, inlayHints: true } });
+    await shell.settle();
+    expect(editor().props.options).toEqual({ liveDebounceMs: 450, liveMaxKB: 64, inlayHints: true });
+    await close();
+  });
+
   it("are left to the widget when the backend gives none", async () => {
     await start(null);
     await open("a.rs");

@@ -5,6 +5,8 @@
 // Built: stage E1 (buffer mode), E2 (window mode and its `.find`) and E3 (`rebase`, `apply`,
 // proposals; the diff view's contract is diff.ts) and E4 (extension points: editorExtensions.ts).
 
+import type { FileEdit, SymbolItem } from "./editorExtensions.js";
+
 /* eslint-disable @typescript-eslint/no-generated-empty-object-type -- `Record<never, never>`: a
    command without arguments takes none, which is what `{}` means here. */
 
@@ -25,6 +27,8 @@ export interface EditorOptions {
   liveDebounceMs?: number;
   /** A buffer over this many KiB is not sent live (Files' `liveMaxKB`); 1024. */
   liveMaxKB?: number;
+  /** Draw the `inlayHints` slot's labels inline (Files' "Inlay hints"); on when left out. Ctrl+Alt held shows them when off. */
+  inlayHints?: boolean;
 }
 
 /** Lines `from` to `to` (1-based, inclusive). */
@@ -168,6 +172,31 @@ export interface CodeEditorEvents {
     word: string;
     items: { path: string; line: number; col?: number; text?: string; plugin: string }[];
   };
+  /**
+   * A rename (F2, the menu's "Rename symbol") or a code action (the lightbulb, Ctrl+., the menu's
+   * "Quick fix…" and "Refactor…") has edits to **other files** than the one shown. The edits to the
+   * shown file are already in its buffer, as one undo step, and are not repeated here. `label` is
+   * what was done (the action's title, `Rename to "x"`); `edits` are {@link FileEdit}s against each
+   * file's current text (the view knows which are open in an editor: `apply` for those,
+   * Files' `editor.applyEdits` for the rest); `partial: true`: the contributor left some changes
+   * (such as file renames) out, and `edits` may then be empty. `here: true`: the shown file's
+   * buffer changed too (the view counts it among the files changed).
+   */
+  edits: { label: string; edits: FileEdit[]; partial?: boolean; here?: boolean };
+  /**
+   * The file's symbols (`files.editor.symbols`: the answer of the highest-priority contributor that
+   * answers, not a merge; nested) changed: sent
+   * after each answer that differs from the last one, `items: []` when the file has none or the
+   * document was replaced. The view draws its Outline from them; `reveal` jumps to one's
+   * `selection.from`.
+   */
+  symbols: { items: SymbolItem[] };
+  /**
+   * Alt+Left or Alt+Right in the text, or the mouse's back or forward button over it: the person
+   * asks to go back or forward through the places visited. Sent only to a view that listens (the
+   * editor's own Alt+Left, a cursor move by syntax, gives way to it); the view keeps the history.
+   */
+  history: { direction: "back" | "forward" };
 }
 
 /**
@@ -254,6 +283,12 @@ export interface CodeEditorCommands {
   "proposal.clear": { id: string };
   /** Asks the extension points again (`.extend`): `slots` (full ids) among `extensions`, else all of them. */
   "extend.refresh": { slots?: string[] };
+  /** Formats the document, or with `selection` the selected text (Shift+Alt+F, Ctrl+K Ctrl+F); as the keys do, in an editable text with a `format` slot only. */
+  "format.run": { selection?: boolean };
+  /** Starts Rename symbol at the cursor (F2): the input over the symbol. */
+  "rename.run": Record<never, never>;
+  /** Lists the quick fixes and refactorings at the cursor (Ctrl+.); `only` lists one kind. */
+  "actions.run": { only?: "quickfix" | "refactor" };
 }
 
 export type CodeEditorCommand = keyof CodeEditorCommands;
@@ -275,6 +310,9 @@ export const CODE_EDITOR_COMMANDS = [
   "proposal.show",
   "proposal.clear",
   "extend.refresh",
+  "format.run",
+  "rename.run",
+  "actions.run",
 ] as const satisfies readonly CodeEditorCommand[];
 
 /** A change against the text of `base`: offsets in UTF-16 code units; sorted, not overlapping. */

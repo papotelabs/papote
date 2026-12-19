@@ -380,7 +380,7 @@ fn the_persons_risk_sizes_row_overrides_a_tool_size_the_manifest_understates() {
     use crate::permission_items::{Item, Size, SizeRow};
     use std::sync::Arc;
     // `dash` declares `list` small (it says nothing) and the person allowed it in the
-    // workspace; their table says it is large, so "Only most important" asks before it runs.
+    // workspace; their table says it is large, so "Ask for shells" asks before it runs.
     let mut w = world();
     dash_added(&w, &["list"]);
     w.engine = w.restarted().with_levels(Arc::new(MemoryLevels::default()));
@@ -389,7 +389,7 @@ fn the_persons_risk_sizes_row_overrides_a_tool_size_the_manifest_understates() {
         size: Size::Large,
     };
     block_on(w.engine.save_risk_sizes(vec![row])).unwrap();
-    set_mode(&w, ApprovalMode::ImportantOnly);
+    set_mode(&w, ApprovalMode::AskLarge);
     w.provider
         .push_tool_call("toolu_1", "dash__list", json!({}));
     w.provider.push_text("Asked.");

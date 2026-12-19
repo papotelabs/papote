@@ -19,6 +19,7 @@
 
 use super::call_agent::AgentEnd;
 use super::drive::{Run, cap_reached};
+use super::start_pool::{pool_cap, running_nested_spend};
 use super::{Engine, EngineError};
 use crate::call_agent::{self, CallPlan, MAX_DEPTH};
 use crate::card::TurnCap;
@@ -95,6 +96,11 @@ impl PoolSpend {
         }
     }
 
+    pub(super) fn merge(&mut self, other: Self) {
+        self.cost_micros = self.cost_micros.saturating_add(other.cost_micros);
+        self.steps = self.steps.saturating_add(other.steps);
+    }
+
     pub(super) fn add(&mut self, turn: &Turn) {
         self.cost_micros = self.cost_micros.saturating_add(turn.cost_micros);
         self.steps = self.steps.saturating_add(turn.steps);
@@ -102,7 +108,7 @@ impl PoolSpend {
 }
 
 /// Whether `spent` has reached `ceiling`; a ceiling of 0 is no cap and is never reached.
-fn spent_cap<T: PartialOrd + Default>(spent: T, ceiling: T) -> bool {
+pub(super) fn spent_cap<T: PartialOrd + Default>(spent: T, ceiling: T) -> bool {
     ceiling != T::default() && spent >= ceiling
 }
 
@@ -145,11 +151,9 @@ impl Engine {
             ));
         };
         let pool = self.pool_of(run).await?;
-        let mut spent = self.pool_spend(&pool.root, Some(&run.turn)).await?;
-        if run.turn.is_nested() {
-            // A nested run's spend reaches its caller's turn only when it ends.
-            spent.add(&run.turn);
-        }
+        // A nested run's spend reaches its caller's turn only when it ends: the pool's total
+        // counts it apart while it runs ([`super::start_pool`]).
+        let spent = self.pool_spend(&pool.root, Some(&run.turn)).await?;
         if spent_cap(spent.cost_micros, pool.cost_ceiling)
             || spent_cap(u64::from(spent.steps), u64::from(pool.step_ceiling))
         {
@@ -229,6 +233,9 @@ impl Engine {
             None => self.turn(root).await?,
         };
         let mut spend = PoolSpend::of(&root_turn);
+        // The nested runs of the root's own conversation that have not ended.
+        let own_turns = self.ports.store.turns(&root_turn.conversation_id).await?;
+        spend.merge(running_nested_spend(&own_turns, root, own));
         let Some(slug) = self
             .conversation(&root_turn.conversation_id)
             .await?
@@ -238,7 +245,9 @@ impl Engine {
         };
         let all = self.ports.store.conversations(&slug).await?;
         for id in started_descendants(&all, &root_turn.conversation_id) {
-            for turn in self.ports.store.turns(&id).await? {
+            let turns = self.ports.store.turns(&id).await?;
+            spend.merge(running_nested_spend(&turns, root, own));
+            for turn in turns {
                 if turn.pool.as_ref() != Some(root) {
                     continue;
                 }
@@ -268,7 +277,11 @@ impl Engine {
 
     /// The pool of the deleted turn `root`: the sum over every turn of the workspace that
     /// draws on it, `turn` (held in memory) standing for its saved self.
-    async fn orphan_spend(&self, root: &RunId, turn: &Turn) -> Result<PoolSpend, EngineError> {
+    pub(super) async fn orphan_spend(
+        &self,
+        root: &RunId,
+        turn: &Turn,
+    ) -> Result<PoolSpend, EngineError> {
         let mut spend = PoolSpend::default();
         let Some(slug) = self.conversation(&turn.conversation_id).await?.workspace else {
             spend.add(turn);
@@ -338,18 +351,23 @@ impl Engine {
         if let Some(cap) = cap_reached(&run.turn) {
             return Ok(Some(cap));
         }
-        if run.turn.is_nested() || (run.turn.pool.is_none() && !self.started_any(&run.conv).await?)
-        {
+        if run.turn.is_nested() {
+            // Held to the ceilings of the pool its top turn shares, if any.
+            return Ok(self
+                .nested_pool(&run.turn)
+                .await?
+                .and_then(|(draw, spent)| pool_cap(&spent, &draw)));
+        }
+        if run.turn.pool.is_none() && !self.started_any(&run.conv).await? {
             return Ok(None);
         }
         let spent = self.pool_spend_of(&run.turn).await?;
-        Ok(if spent_cap(spent.steps, run.turn.step_allowance) {
-            Some(TurnCap::Steps)
-        } else if spent_cap(spent.cost_micros, run.turn.cost_allowance_micros) {
-            Some(TurnCap::Cost)
-        } else {
-            None
-        })
+        let draw = PoolDraw {
+            root: run.turn.id.clone(),
+            cost_ceiling: run.turn.cost_allowance_micros,
+            step_ceiling: run.turn.step_allowance,
+        };
+        Ok(pool_cap(&spent, &draw))
     }
 
     /// Whether `target` was started by conversation `ancestor`, directly or through the
