@@ -5,8 +5,9 @@
   "description": "Papote's Mammouth provider: its API key, where Papote found it, its models with their prices, and its tiers, on a page and as a Dashboard panel.",
   "category": "Tools",
   "icon": "layers",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 1,
+  "experimental": true,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"

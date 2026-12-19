@@ -6,7 +6,7 @@
 # the person's approvals. `cargo test` runs its logic natively against a stand-in core.
 [package]
 name = "papote-plugin-runner-scripts"
-version = "0.1.13"
+version = "0.1.14"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"

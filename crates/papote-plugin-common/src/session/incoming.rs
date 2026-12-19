@@ -113,6 +113,19 @@ impl<S: Server> Session<S> {
         let Some(uri) = params.get("uri").and_then(Value::as_str) else {
             return;
         };
+        // A list for a text older than the one the server holds is stale.
+        let version = params.get("version").and_then(Value::as_i64);
+        let current = self
+            .opened
+            .values()
+            .find(|o| o.uri == uri)
+            .map(|o| o.version);
+        if let (Some(v), Some(c)) = (version, current)
+            && v < c
+        {
+            return;
+        }
+        self.fresh.insert(uri.to_owned());
         let items = params
             .get("diagnostics")
             .and_then(Value::as_array)

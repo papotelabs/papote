@@ -343,5 +343,6 @@ fn answer(index: u32, selected: &[&str], other: Option<&str>, dismissed: bool) -
         other: other.map(str::to_owned),
         notes: None,
         dismissed,
+        attachments: vec![],
     }
 }

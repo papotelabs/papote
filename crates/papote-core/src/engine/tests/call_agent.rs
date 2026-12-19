@@ -56,6 +56,7 @@ fn sqlite() -> CardAnswer {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     }
 }

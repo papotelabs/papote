@@ -5,8 +5,9 @@
   "description": "The Gemini CLI on this computer: whether it is found, its version, how it is signed in, and the status of Google's Gemini services, on a page and as a Dashboard panel.",
   "category": "Tools",
   "icon": "brain",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 1,
+  "experimental": true,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"

@@ -8,6 +8,7 @@
 //! through the [`Outbox`], which the component sends after each answer.
 
 use crate::actions;
+use crate::apply_edits;
 use crate::bases::Bases;
 use crate::browse;
 use crate::decorations;
@@ -16,9 +17,10 @@ use crate::editor;
 use crate::extend::{self, Extensions, NoContributors, Slots};
 use crate::find;
 use crate::image;
-use crate::limits::{Limits, OnDiskChange};
+use crate::limits::Limits;
 use crate::links;
 use crate::owners;
+use crate::plugin_util::{editor_options, notice, relay, search_handler, take_folder, workspace_host_path};
 use crate::proposals::{self, Proposals};
 use crate::quick::{self, FileList};
 use crate::read;
@@ -26,12 +28,12 @@ use crate::rg::{Budget, Programs, RunOutput};
 use crate::root::{self, WORKING_FOLDER, WORKTREE_GONE};
 use crate::save;
 use crate::search;
+use crate::symbols;
 use crate::tools::tools;
 use crate::trash::{NoTrash, Trash, Undos};
 use crate::workspace::Workspace;
 use papote_plugin_sdk::{Args, Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
-use std::borrow::Cow;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -155,6 +157,16 @@ impl Files {
                 let r = self.extensions.extend(self.slots.as_mut(), &ws.folder, params);
                 self.contributors(r, out)
             }
+            "editor.applyEdits" => {
+                let r = apply_edits::apply_edits(ws, params);
+                if let Ok(v) = &r {
+                    for w in v["written"].as_array().into_iter().flatten() {
+                        out.event("disk", notice(&ws.folder, json!({ "path": w["path"] })));
+                    }
+                }
+                r
+            }
+            "symbols.search" => symbols::search(self.slots.as_mut(), params),
             "tree.decorations" => Ok(decorations::decorations(self.slots.as_mut())),
             "editor.live" => {
                 let r = self.extensions.live(self.slots.as_mut(), &ws.folder, params, &|| started.elapsed());
@@ -369,43 +381,6 @@ impl Files {
     }
 }
 
-/// The view's `folder` taken out of a handler's `params` (each handler checks its own keys), with
-/// the worktree it names: the one of the handler's name (`wt.s<slug>.`) first, else `folder`'s
-/// slug; none for an absent, `null` or empty `folder`.
-fn take_folder(params: &Value, named: Option<String>) -> Result<(Cow<'_, Value>, Option<String>), String> {
-    let Some(given) = params.get("folder") else {
-        return Ok((Cow::Borrowed(params), named));
-    };
-    let slug = match given {
-        Value::Null => None,
-        Value::String(s) if s.is_empty() => None,
-        Value::String(s) => Some(s.clone()),
-        _ => return Err("folder must be a worktree's name, or null".to_owned()),
-    };
-    let mut rest = params.clone();
-    if let Some(map) = rest.as_object_mut() {
-        map.remove("folder");
-    }
-    Ok((Cow::Owned(rest), named.or(slug)))
-}
-
-/// A notice to the view about a file of the root `folder` ([`Workspace::folder`]): with that
-/// `folder` when it is not the workspace folder, so that a view acts on it only while it shows
-/// that root.
-fn notice(folder: &str, mut data: Value) -> Value {
-    if !folder.is_empty() {
-        data["folder"] = json!(folder);
-    }
-    data
-}
-
-/// The workspace folder's host path: `rg` names back the path the runner put in place of
-/// `${workspace}` ([`root::probe_args`]).
-fn workspace_host_path(ws: &Workspace, programs: &mut dyn Programs) -> Result<String, String> {
-    let out = programs.run(&ws.root, "rg", &root::probe_args(), Some(10_000))?;
-    root::parse_probe(&String::from_utf8_lossy(&out.stderr)).ok_or_else(|| "rg did not name the workspace folder back".to_owned())
-}
-
 impl Plugin for Files {
     const NAME: &'static str = "files";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -436,60 +411,16 @@ impl Plugin for Files {
         if changed.iter().any(|k| matches!(*k, "exclude" | "respectGitignore")) {
             self.files.drop_list();
         }
-        if changed
-            .iter()
-            .any(|k| matches!(*k, "liveDebounceMs" | "liveMaxKB" | "autoSave" | "autoSaveDelayMs" | "onDiskChange"))
-        {
+        if changed.iter().any(|k| {
+            matches!(
+                *k,
+                "liveDebounceMs" | "liveMaxKB" | "inlayHints" | "autoSave" | "autoSaveDelayMs" | "onDiskChange"
+            )
+        }) {
             out.event("options", editor_options(&self.limits));
         }
         if !changed.is_empty() {
             eprintln!("files: settings now in use: {changed:?}");
         }
     }
-}
-
-/// The editor's options from Files' settings, for the view: the widget's live options
-/// (`EditorOptions`), the view's own auto save (`autoSave`, `autoSaveDelayMs`), and
-/// `onDiskChange`, which the view reads for the words of a clash (`editor.changes` acts on it).
-fn editor_options(limits: &Limits) -> Value {
-    json!({
-        "liveDebounceMs": limits.live_debounce_ms,
-        "liveMaxKB": limits.live_max_kb,
-        "autoSave": limits.auto_save,
-        "autoSaveDelayMs": limits.auto_save_delay_ms,
-        "onDiskChange": match limits.on_disk_change {
-            OnDiskChange::Merge => "merge",
-            OnDiskChange::Ask => "ask",
-        },
-    })
-}
-
-/// Sends the view the action a menu item or command asked for.
-fn relay(result: Result<Value, String>, out: &mut Outbox) -> Result<Value, String> {
-    out.event("action", result?);
-    Ok(json!({}))
-}
-
-/// The Search side of the Files tab: `search.run { query, regex?, caseSensitive? }` counts per
-/// file over the workspace, `search.file { path, query, … }` the matching lines of one file. The
-/// agent's search, so the same skips (decision 12) and the same bounds.
-fn search_handler(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, params: &Value, one: bool) -> Result<Value, String> {
-    let given = Args::new(params);
-    given.only_for(
-        if one {
-            &["path", "query", "regex", "caseSensitive"]
-        } else {
-            &["query", "regex", "caseSensitive"]
-        },
-        "this tool",
-    )?;
-    let mut args = json!({
-        "query": given.string("query")?,
-        "regex": given.flag("regex")?,
-        "caseSensitive": given.flag("caseSensitive")?,
-    });
-    if one {
-        args["path"] = json!(given.string("path")?);
-    }
-    search::search_value(ws, limits, programs, &Args::new(&args))
 }

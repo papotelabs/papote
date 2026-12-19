@@ -85,6 +85,7 @@ fn first_answer() -> CardAnswer {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     }
 }

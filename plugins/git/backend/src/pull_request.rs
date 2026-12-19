@@ -49,9 +49,9 @@ pub const PUSH_MS: u32 = 60_000;
 /// How long reading the head's branch on the remote (`git ls-remote`) may take.
 pub const LIST_MS: u32 = 20_000;
 /// The longest title GitHub takes, in characters.
-const MAX_TITLE: usize = 256;
+pub(crate) const MAX_TITLE: usize = 256;
 /// The longest body taken, in bytes (GitHub takes 65,536 characters, the reference included).
-const MAX_BODY: usize = 60_000;
+pub(crate) const MAX_BODY: usize = 60_000;
 
 /// What `create_pull_request` is asked.
 pub struct PullArgs<'a> {

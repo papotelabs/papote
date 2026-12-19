@@ -17,6 +17,16 @@ use std::sync::atomic::Ordering;
 pub(super) struct Attachments {
     images: BTreeMap<AttachmentId, (Attachment, Vec<u8>)>,
     files: BTreeMap<AttachmentId, FileAttachment>,
+    faults: BTreeMap<AttachmentId, BytesFault>,
+}
+
+/// How reading an attachment's bytes goes wrong, for the tests of what the engine does then.
+#[derive(Debug, Clone, Copy)]
+pub enum BytesFault {
+    /// The read fails with a backend error.
+    Fail,
+    /// The read works, then the attachment is gone, as if removed right after.
+    VanishAfter,
 }
 
 impl Attachments {
@@ -86,6 +96,14 @@ impl MemoryStore {
         let mut t = lock(&self.tables);
         t.attachments.images.remove(id);
         t.attachments.files.remove(id);
+    }
+
+    /// Makes the reads of the bytes of `id` go wrong as `fault` says.
+    pub fn fault_bytes(&self, id: &AttachmentId, fault: BytesFault) {
+        lock(&self.tables)
+            .attachments
+            .faults
+            .insert(id.clone(), fault);
     }
 }
 
@@ -192,11 +210,16 @@ impl AttachmentStore for MemoryStore {
     }
 
     async fn attachment_bytes(&self, id: &AttachmentId) -> Result<Option<Vec<u8>>, StoreError> {
-        Ok(lock(&self.tables)
-            .attachments
-            .images
-            .get(id)
-            .map(|(_, b)| b.clone()))
+        let mut t = lock(&self.tables);
+        let fault = t.attachments.faults.get(id).copied();
+        if let Some(BytesFault::Fail) = fault {
+            return Err(StoreError::Backend(format!("cannot read attachment {id}")));
+        }
+        let bytes = t.attachments.images.get(id).map(|(_, b)| b.clone());
+        if let Some(BytesFault::VanishAfter) = fault {
+            t.attachments.images.remove(id);
+        }
+        Ok(bytes)
     }
 
     async fn add_file_attachment(&self, attachment: FileAttachment) -> Result<(), StoreError> {

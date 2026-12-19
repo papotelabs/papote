@@ -100,7 +100,10 @@ impl Engine {
     ) -> Result<(CardStatus, Option<CardOutcome>), EngineError> {
         match (&card.body, answer) {
             (CardBody::Question(data), CardAnswer::Question { answers }) => {
-                question_outcome(data, answers)
+                let outcome = question_outcome(data, answers)?;
+                self.check_answer_images(&card.conversation_id, answers)
+                    .await?;
+                Ok(outcome)
             }
             (
                 CardBody::Confirmation(data),
@@ -227,14 +230,17 @@ impl Engine {
             return Ok((CardStatus::Expired, None));
         }
         let settings = self.settings_of(conv).await?;
-        // A cap set to 0 (no cap) since the pause lifts the turn's allowance: 0 is no cap too.
+        // One more cap's worth on top of what has been spent: by the pool the turn leads or
+        // draws on ([`Engine::pool_spend_of`]), else by the turn alone. A cap set to 0 (no cap)
+        // since the pause lifts the turn's allowance: 0 is no cap too.
+        let spent = self.pool_spend_of(turn).await?;
         match data.cap {
             Some(TurnCap::Cost) => {
                 let cap = usd_to_micros(settings.max_cost_per_turn);
                 turn.cost_allowance_micros = if cap == 0 {
                     0
                 } else {
-                    turn.cost_micros.saturating_add(cap)
+                    spent.cost_micros.saturating_add(cap)
                 };
             }
             _ => {
@@ -242,7 +248,7 @@ impl Engine {
                 turn.step_allowance = if cap == 0 {
                     0
                 } else {
-                    turn.steps.saturating_add(cap)
+                    spent.steps.saturating_add(cap)
                 };
             }
         }
@@ -265,7 +271,7 @@ impl Engine {
         let resumes = card.status != Some(CardStatus::Expired);
         // A nested run's card: its callers waited with it and go on either way, the top one
         // driven (its pending call takes the nested run up again, or reads that it stopped).
-        let callers: Vec<_> = self
+        let mut callers: Vec<_> = self
             .callers_of(&turn)
             .await?
             .into_iter()
@@ -274,6 +280,11 @@ impl Engine {
                 t
             })
             .collect();
+        if resumes {
+            // Paused by the pool its top turn shares: Continue once raises that turn's ceiling.
+            self.raise_pool_ceiling(&card, &turn, &conv, &mut callers)
+                .await?;
+        }
         // A top-level turn ends here (a failed turn dismissed, a budget stop): a folder the
         // call `conversation.end` answered removed is cleared, as in `end_stopped`.
         let ends_top = !resumes && !turn.is_nested();

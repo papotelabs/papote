@@ -185,6 +185,7 @@ fn turn(n: u8, status: TurnStatus, parent: Option<u8>) -> Turn {
         }),
         handed_from: Vec::new(),
         unattended: false,
+        pool: None,
     }
 }
 

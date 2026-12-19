@@ -164,6 +164,19 @@ fn menu_items_and_commands_are_relayed_to_the_view() {
 }
 
 #[test]
+fn the_editor_commands_are_relayed_like_the_others() {
+    let mut ws = Ws::new("editor-commands", &[]);
+    for command in ["go-to-symbol", "go-back", "go-forward", "format-document", "rename-symbol", "quick-fix"] {
+        let relayed = ws.handler(
+            "command.run",
+            json!({ "workspace": "dev", "command": command, "context": { "route": "/w/dev/files/a.rs" } }),
+        );
+        assert_eq!(relayed.unwrap(), json!({}), "{command}");
+        assert_eq!(ws.notes().remove(0)["params"]["data"], json!({ "action": command }));
+    }
+}
+
+#[test]
 fn a_command_from_another_tab_routes_to_the_files_tab_with_a_hint() {
     let mut ws = Ws::new("command-route", &[]);
     for (here, command) in [

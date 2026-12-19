@@ -57,6 +57,8 @@ impl Core for FakeCore {
                 }
                 json!({ "name": name })
             }
+            "terminal.write" => json!({ "reason": "sent", "cursor": 0 }),
+            "terminal.read" => json!({ "text": "", "from": 0, "cursor": 0, "state": "running", "header": "t_1" }),
             "terminal.share" => json!({ "share": p["share"] }),
             "terminal.hold" => json!({ "held": true }),
             "terminal.release" => json!({ "held": false }),

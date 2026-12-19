@@ -1,5 +1,6 @@
-// The panel's polling, slower than the tab's (shared/poller.ts): the panel may stay open on the
-// Dashboard all day, so it reads what a glance needs and no more.
+// The Dashboard panels' polling (health, cpu, memory, disk, alerts), slower than the tab's
+// (shared/poller.ts): a panel may stay open on the Dashboard all day, so it reads what a glance
+// needs and no more. Each panel runs its own poller in its own worker.
 //
 // - `alerts` every 10 s (`ALERTS_MS`): the alert line is the panel's news, and reading it costs the
 //   backend nothing (it does not mark the sampler watched).
@@ -48,6 +49,9 @@ export function sourcesFor(rows: readonly RowId[]): PanelSource[] {
   return PANEL_SOURCES.filter(needed);
 }
 
+/** The alerts panel's sources: `alerts`, and `processes` for the footer's count of processes. */
+export const ALERTS_PANEL_SOURCES: readonly PanelSource[] = ["processes", "alerts"];
+
 /** The wait before reading `source` again. */
 export function panelEvery(source: PanelSource, s: PanelState): number {
   if (source === "alerts") return ALERTS_MS;
@@ -88,7 +92,7 @@ export class PanelPoller {
     if (range === this.state.range) return;
     this.state.range = range;
     this.state.history = null;
-    for (const s of ["processes", "history"] as const) this.store.invalidate(s);
+    for (const s of ["processes", "history"] as const) if (this.store.wants(s)) this.store.invalidate(s);
   }
 
   pause(): void {

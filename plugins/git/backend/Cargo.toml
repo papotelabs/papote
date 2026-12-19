@@ -7,7 +7,7 @@
 # repositories (git must be on PATH).
 [package]
 name = "papote-plugin-git"
-version = "0.4.3"
+version = "0.5.1"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"

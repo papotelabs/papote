@@ -183,18 +183,53 @@ export function groupNotes(notes: string[]): NoteLine[] {
   return lines;
 }
 
-/** The notes that start with a scanner's label and ": " go to that scanner, without it; the rest are left over. */
+/** How the backend's note that a scanner's result is out of date goes on after its label; the tab says it from the state. */
+const STALE_NOTE = "'s findings are of an older commit";
+
+/**
+ * The notes that name a scanner go to it: those that start with its label and ": " without it,
+ * those that start with its label and a space or "'s" whole (but the out-of-date one, which the
+ * tab says from the scanner's state); the rest are left over.
+ */
 export function splitNotes(notes: string[], scans: ScanState[]): { byScan: Map<string, string[]>; rest: string[] } {
   const byScan = new Map<string, string[]>();
   const rest: string[] = [];
   const longestFirst = [...scans].sort((a, b) => b.label.length - a.label.length);
+  const add = (id: string, note: string): void => {
+    byScan.set(id, [...(byScan.get(id) ?? []), note]);
+  };
   for (const note of notes) {
-    const owner = longestFirst.find((s) => note.startsWith(`${s.label}: `));
-    if (!owner) {
-      rest.push(note);
+    const prefixed = longestFirst.find((s) => note.startsWith(`${s.label}: `));
+    if (prefixed) {
+      add(prefixed.id, note.slice(prefixed.label.length + 2));
       continue;
     }
-    byScan.set(owner.id, [...(byScan.get(owner.id) ?? []), note.slice(owner.label.length + 2)]);
+    const named = longestFirst.find((s) => note.startsWith(`${s.label} `) || note.startsWith(`${s.label}'s `));
+    if (!named) rest.push(note);
+    else if (!note.startsWith(`${named.label}${STALE_NOTE}`)) add(named.id, note);
   }
   return { byScan, rest };
 }
+
+/** The list's row for every scanner, and the source the built-in checks' findings name in `foundBy`. */
+export const ALL = "all";
+export const BUILTIN = "plugin";
+
+/** Whether `finding` is shown while `scope` (ALL, BUILTIN or a scanner's id) is selected. */
+export function inScope(finding: Finding, scope: string): boolean {
+  return scope === ALL || finding.foundBy.includes(scope);
+}
+
+/** The findings not marked safe, counted by what found them, and under ALL in all. */
+export function openCounts(findings: Finding[]): Map<string, number> {
+  const counts = new Map<string, number>([[ALL, 0]]);
+  for (const f of findings) {
+    if (f.accepted) continue;
+    counts.set(ALL, (counts.get(ALL) ?? 0) + 1);
+    for (const source of new Set(f.foundBy)) counts.set(source, (counts.get(source) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Whether a scanner is queued or running. */
+export const isActive = (scan: ScanState): boolean => scan.state === "running" || scan.state === "queued";
