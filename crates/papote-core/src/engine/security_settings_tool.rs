@@ -1,8 +1,9 @@
 //! `papote.get_security_settings` and `papote.set_security_settings`
 //! ([`crate::security_settings_tool`]): the read, and the change, which is never applied
-//! without the person. Each area the change touches is judged by the turn's level as the act
-//! `settings.change:<area>`, always large: a Deny refuses the call at once, and anything else,
-//! Allow included, holds it on the gate's card, at every level.
+//! without the person but on a level that never asks. Each area the change touches is judged by
+//! the turn's level as the act `settings.change:<area>`, always large: a Deny refuses the call
+//! at once, and anything else, Allow included, holds it on the gate's card, at every level but
+//! one that never asks, where it is applied at once.
 //!
 //! The approval levels read and changed are the conversation's workspace's own, or with
 //! `target: "template"` the template new workspaces are given.
@@ -63,8 +64,8 @@ impl Engine {
         };
         match self.security_now(ws, target).await {
             Ok(now) => {
-                let level = run.choice.approval_mode.as_str();
-                done(read::listed(&now, level, &sections))
+                let level = run.approval_mode();
+                done(read::listed(&now, level.as_str(), &sections))
             }
             Err(e) => failed(e),
         }
@@ -73,7 +74,8 @@ impl Engine {
     /// `papote.set_security_settings`: refused with the valid names when it names something
     /// unknown, then judged by the level, one act per area the change touches
     /// ([`Area::act`]): refused when one is denied, else held on the gate's card whatever the
-    /// level answers (a confirmed card runs [`Engine::apply_security_settings_call`]).
+    /// level answers (a confirmed card runs [`Engine::apply_security_settings_call`]), but on a
+    /// level that never asks, where it is applied at once.
     pub(super) async fn set_security_settings_tool(
         &self,
         run: &Run,
@@ -81,7 +83,13 @@ impl Engine {
         id: &ToolCallId,
         input: &Value,
     ) -> ToolStep {
-        let (plan, _) = match self.plan_security_settings(ws, input).await {
+        // Held from the read to the last write when it is applied now, as a confirmed card's.
+        let held = if self.never_asks(run) {
+            Some(self.edit_security().await)
+        } else {
+            None
+        };
+        let (plan, target) = match self.plan_security_settings(ws, input).await {
             Ok(plan) => plan,
             Err(e) => return failed(e),
         };
@@ -91,7 +99,12 @@ impl Engine {
         if let Some(refused) = self.security_denied(run, &plan) {
             return refused;
         }
-        // Allow asks too: no level lets an agent change these without the person.
+        if held.is_some() {
+            let scope = scope_of(ws, target);
+            return self.apply_security_settings(&scope, &plan, false).await;
+        }
+        // Allow asks too: no level that asks at all lets an agent change these without the
+        // person.
         let data = card::confirmation(&plan);
         self.show_settings_card(run, id, data, card::plan_lines(&plan))
     }
@@ -127,7 +140,7 @@ impl Engine {
         if let Some(again) = self.reconfirm(run, id, card, fresh, card::plan_lines(&plan)) {
             return again;
         }
-        self.apply_security_settings(&scope_of(ws, target), &plan)
+        self.apply_security_settings(&scope_of(ws, target), &plan, true)
             .await
     }
 
@@ -191,14 +204,20 @@ impl Engine {
     }
 
     /// Applies the plan's steps in order, a level's to `scope`. A step that is refused ends the
-    /// call with an error that says what was changed before it: that stays changed.
-    async fn apply_security_settings(&self, scope: &LevelScope, plan: &Plan) -> ToolStep {
+    /// call with an error that says what was changed before it: that stays changed. `asked`:
+    /// the person confirmed it on the card (else the conversation never asks).
+    async fn apply_security_settings(
+        &self,
+        scope: &LevelScope,
+        plan: &Plan,
+        asked: bool,
+    ) -> ToolStep {
         for (at, step) in plan.steps.iter().enumerate() {
             if let Err(e) = self.apply_security_step(scope, &step.op).await {
                 return failed(card::failed_text(plan, at, &e));
             }
         }
-        done(card::changed_text(plan))
+        done(card::changed_text(plan, asked))
     }
 
     /// One step, the security settings held by the caller ([`super::security_hold`]).

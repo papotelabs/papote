@@ -105,12 +105,13 @@ const section = (label: "br.localLabel" | "br.remoteLabel" | "br.lockedLabel"): 
 const allOptions = (): Option[] => shell.all("ui-listbox").flatMap(options);
 
 describe("the branch switcher", () => {
-  it("draws the chip with the counts and its tooltip, and opens the dropdown reading the list again", async () => {
+  it("draws the chip with its tooltip, the counts on the quick buttons, and opens the dropdown reading the list again", async () => {
     await start({ branches: () => list() });
-    expect(chip().props).toMatchObject({ label: "main", mono: true, dashed: false, maxWidth: 16, icon: "git-branch" });
-    expect(shell.textOf(chip())).toBe("↑3 ↓1");
+    expect(chip().props).toMatchObject({ label: "main", mono: true, dashed: false, maxWidth: 22, icon: "git-branch" });
+    // ↑3 ↓1 are on the Pull and Push buttons after the chip, not in it twice.
+    expect(shell.textOf(chip())).toBe("");
     expect(shell.one("ui-text-field", { labelHidden: true }).props.placeholder).toBe("Filter branches");
-    expect(shell.one("ui-tooltip").props.text).toContain("tracks origin/main");
+    expect(shell.one("ui-tooltip", { for: chip().id }).props.text).toContain("tracks origin/main");
     expect(shell.one("ui-popover").props.open).toBe(false);
     await openIt();
     expect(shell.one("ui-popover").props.open).toBe(true);
@@ -160,7 +161,8 @@ describe("the branch switcher", () => {
     await act(section("br.localLabel"), "change", { value: "local:release/0.4" });
     expect(shell.one("ui-popover").props.open).toBe(false);
     expect(chip().props.label).toBe("release/0.4");
-    expect(shell.textOf(chip())).toBe("↓2");
+    expect(shell.textOf(chip())).toBe("");
+    expect(shell.one("ui-button", { icon: "arrow-down" }).props.label).toBe("Pull 2 commits from origin/main (fast-forward only)");
     expect(shell.state.get("branch.recent")).toEqual(["local:release/0.4"]);
   });
 
@@ -214,8 +216,10 @@ describe("the branch switcher", () => {
     expect(shell.textOf(chip())).toBe("");
     shell.post({ t: "init", api: 1, slot: "shell.status", context: { id: "branch" }, theme: { mode: "light", tokens: {} }, locale: "en", size: "regular" });
     await shell.settle();
-    expect(chip().props.maxWidth).toBe(16);
-    expect(shell.textOf(chip())).toBe("↑3 ↓1");
+    expect(chip().props.maxWidth).toBe(22);
+    // The buttons carry the counts from regular width.
+    expect(shell.textOf(chip())).toBe("");
+    expect(shell.all("ui-button").map((b) => shell.textOf(b))).toEqual(["1", "3"]);
   });
 
   it("shows only the branch and the warning icon of a rebase at phone width, the step in the tooltip", async () => {

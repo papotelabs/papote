@@ -2,8 +2,8 @@
 
 /**
  * The approval level of a conversation (wiki: Permissions and approval levels › 4), by its id:
- * chosen per conversation in the PAME panel, saved with it, applied from the next turn as the
- * PAME values are. The id of a built-in level is the id of the fixed mode it replaces
+ * chosen per conversation in the PAME panel, saved with it, and taken at once by a turn
+ * running then, from its next gate decision ([`crate::choice_switch`]). The id of a built-in level is the id of the fixed mode it replaces
  * (`ask-every`, `ask-large`, `important-only`, `never`), so a conversation saved before levels
  * reads as the same level. An id no level has any more (a deleted custom level) is read as the
  * default, [`ApprovalMode::ImportantOnly`], where the level is looked up

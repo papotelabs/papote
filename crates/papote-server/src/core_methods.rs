@@ -100,11 +100,12 @@ impl App {
 
     async fn choose(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationChooseParams = parse_params(params)?;
-        let conversation = self.engine.choose(&p.conversation, &p.choice).await?;
-        let effort_ignored = self.engine.effort_ignored(&conversation);
+        let chosen = self.engine.choose_live(&p.conversation, &p.choice).await?;
+        let effort_ignored = self.engine.effort_ignored(&chosen.conversation);
         to_json(ConversationChooseResult {
-            conversation,
+            conversation: chosen.conversation,
             effort_ignored,
+            next_turn: chosen.next_turn,
         })
     }
 

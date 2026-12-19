@@ -18,11 +18,19 @@ fn rule(text: &str, size: SizeCondition, state: State, once: bool) -> Rule {
     }
 }
 
-fn level(rules: Vec<Rule>, everything_else: State) -> ApprovalLevel {
+/// A level of these `rules`, then a row that asks about an act no test names: a level that asks
+/// at all, so the locked rows answer as they do on every such level.
+fn level(mut rules: Vec<Rule>, everything_else: State) -> ApprovalLevel {
+    rules.push(rule(
+        "capability:terminal",
+        SizeCondition::Any,
+        State::Ask,
+        false,
+    ));
     ApprovalLevel {
         rules,
         everything_else,
-        ..ApprovalLevel::preset(Preset::NeverAsk)
+        ..ApprovalLevel::preset(Preset::OnlyMostImportant)
     }
 }
 
@@ -132,6 +140,11 @@ fn a_size_change_is_judged_by_what_each_level_answers() {
         ("Asks".to_owned(), asks_large),
         ("Allows".to_owned(), allows_large),
         (
+            "Only most important".to_owned(),
+            ApprovalLevel::preset(Preset::OnlyMostImportant),
+        ),
+        // It never asks: no locked row, so the size of a grant changes nothing there.
+        (
             "Never ask".to_owned(),
             ApprovalLevel::preset(Preset::NeverAsk),
         ),
@@ -153,7 +166,7 @@ fn a_size_change_is_judged_by_what_each_level_answers() {
             "Narrows: `program:bash`: large → small; Allows: allow → deny",
             // Granting it is judged at its size too, past the locked `plugin.grant:*` · large.
             "Widens: `program:bash`: large → small; `plugin.grant:*:program:bash`, large → \
-             small: Asks: ask → allow, Never ask: ask → allow",
+             small: Asks: ask → allow, Only most important: ask → allow",
             "Narrows: `program:bash`: large → small; `plugin.grant:*:program:bash`, large → \
              small: Allows: ask → deny",
         ]

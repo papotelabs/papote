@@ -8,6 +8,7 @@ import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import { generalDefaultParams } from "./agentDefaultEdit";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
+import type { ChoiceField } from "@bindings/ChoiceField";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { AgentOption } from "@bindings/AgentOption";
 import type { TiersView } from "@bindings/TiersView";
@@ -78,9 +79,15 @@ export function agentsOf(workspace: string | null): readonly AgentOption[] | und
   return (workspace === null ? undefined : workspaceAgents[workspace]) ?? choices.options?.agents;
 }
 
-/** Changes a conversation's agent, provider, model or effort; applies from its next turn. */
-export async function chooseFor(conversation: string, choice: ChoicePatch): Promise<void> {
-  await connection.request("conversation.choose", { conversation, choice });
+/**
+ * Changes a conversation's agent, provider, model, effort or approval level. A turn running then
+ * takes the level from its next action, and a model or effort from its next model call on
+ * Papote's own loop; answers the fields it keeps until the next turn (`nextTurn`, empty when no
+ * turn runs or it takes them all).
+ */
+export async function chooseFor(conversation: string, choice: ChoicePatch): Promise<ChoiceField[]> {
+  const result = await connection.request("conversation.choose", { conversation, choice });
+  return result.nextTurn;
 }
 
 /** Settings › Agents for a workspace: each agent's default there and what it resolves to now. */

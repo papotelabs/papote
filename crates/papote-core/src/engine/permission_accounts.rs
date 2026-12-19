@@ -145,12 +145,13 @@ pub(super) fn account_outcome(
     };
     let standing = standing_with_scopes(item, scopes, &lists, scopes_of);
     let size = run.sizes.size_of_account(item, scopes);
+    let here = run.level_here();
     outcome_at(
         owner,
         item,
         standing,
         size,
-        (&run.level, run.always_deny.as_slice()),
+        (&here.level, here.always_deny.as_slice()),
     )
     .map_err(|e| e.to_string())
 }

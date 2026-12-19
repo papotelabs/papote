@@ -6,7 +6,7 @@ Papote does not tie a conversation to one vendor: each conversation runs on a pr
 
 - **Providers that run today:** Anthropic's API (needs an `ANTHROPIC_API_KEY` in the environment) and Claude Code (the `claude` program, signed in on a Claude subscription). Without either, Papote starts on a **demo** provider that only echoes, and says so. Detect also looks for Ollama, Codex and an OpenAI key, but none of those runs turns yet.
 - Settings › Agents › Providers & models has the **Detect** button and the person's default provider.
-- A conversation's head has a chip for agent, provider, model and effort (low, medium, high or max; a model that takes none ignores it). A change applies from the next turn, and the conversation keeps its history, so it may move to another provider midway.
+- A conversation's head has a chip for agent, provider, model and effort (low, medium, high or max; a model that takes none ignores it). A change of provider or agent applies from the next turn; the conversation keeps its history, so it may move to another provider midway. A change of model or effort made while a turn runs applies from the next model call on an API provider, and from the next turn on an outside agent (Claude Code, Codex, Gemini CLI). The chip says which fields wait for the next turn, from the `nextTurn` list `conversation.choose` answers ([[Approval levels#Changing the level mid-turn]]).
 - **Tiers.** An agent file can ask for a tier (fast, balanced or best). Settings › Agents › Model tiers maps each tier to a model per provider; by default the newest Haiku, Sonnet and Opus. An unmapped tier uses the nearest mapped one.
 
 ## What to expect

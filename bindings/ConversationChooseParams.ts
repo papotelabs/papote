@@ -3,8 +3,11 @@ import type { ChoicePatch } from "./ChoicePatch";
 import type { ConversationId } from "./ConversationId";
 
 /**
- * `conversation.choose` params: a change of any of a conversation's agent, provider, model
- * and effort, applied from its next turn. An unknown agent, a provider not configured or a
+ * `conversation.choose` params: a change of any of a conversation's agent, provider, model,
+ * effort and approval level. A turn running then takes the level from its next tool call,
+ * program, host or grant, and a model or effort of the same agent and provider from its next
+ * model call on Papote's own loop; the rest applies from its next turn, as the result's
+ * `nextTurn` says. An unknown agent, a provider not configured or a
  * model the provider does not offer is refused (`-32602`, the message lists what is
  * available). Allowed at any time; `-32003` (retry) only while a send or a card answer is
  * being saved.

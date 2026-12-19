@@ -62,6 +62,7 @@ async fn create_with_a_choice_then_change_it_and_every_view_follows() {
         "{chose}"
     );
     assert_eq!(chose["result"]["effortIgnored"], true);
+    assert_eq!(chose["result"]["nextTurn"], json!([]), "no turn runs");
     let p = c.patch().await;
     assert_eq!(p["ops"][0]["path"], json!(["conversation"]));
     assert_eq!(p["ops"][0]["value"]["model"], "fake-small");

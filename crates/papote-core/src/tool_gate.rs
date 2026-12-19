@@ -2,8 +2,8 @@
 //! confirmation gate, "Core tools through the gate"). A plugin's or a link's tool is judged as
 //! `tool:<name>` at its size, and so is `papote.restart_plugin`; the other core tools are not:
 //! most are judged by an act of their own that the call's arguments name
-//! (`papote.set_settings` is `settings.change:<setting>`), four always show the person's own
-//! card, and the rest are not judged at all. What the Tools list, the request card and adding
+//! (`papote.set_settings` is `settings.change:<setting>`), four show the person's own card on
+//! every level but one that never asks, and the rest are not judged at all. What the Tools list, the request card and adding
 //! a tool say of a tool's calls follows this, so they describe the check that runs.
 
 use crate::add_plugin_source::ADD_PLUGIN_SOURCE;
@@ -33,12 +33,14 @@ pub enum CallGate {
     /// level answers depends on the call.
     Act(&'static str),
     /// As a large act its arguments name, of the kind of this glob, and never without the
-    /// person: a level that denies it refuses the call, and any other answer, Allow included,
-    /// asks on the gate's card (`papote.set_security_settings`).
+    /// person but on a level that never asks: a level that denies it refuses the call, one that
+    /// never asks lets it through, and any other answer, Allow included, asks on the gate's
+    /// card (`papote.set_security_settings`).
     AskAct(&'static str),
-    /// On the person's own card, whatever the level (`papote.propose_plugin`,
-    /// `papote.send_message`, which sends with no card only to a conversation the caller
-    /// started).
+    /// On the person's own card at every level but one that never asks, where it goes ahead
+    /// unless a Deny of `tool:<name>` refuses it (`papote.propose_plugin`,
+    /// `papote.send_message`, which also sends with no card to a conversation the caller
+    /// started; `papote.link_mcp`, whose card the person fills in, always shows).
     Card,
     /// Not at all: the level is not asked (`papote.get_settings`, `papote.ask`).
     None,
@@ -70,8 +72,8 @@ pub fn call_gate(name: &str) -> CallGate {
         // Which level the conversation runs on (`settings.change:approvalLevels`, always
         // large); a move to a level that lets more through asks whatever the answer.
         SET_CONVERSATION_LEVEL => CallGate::Act("settings.change:*"),
-        // The security settings, by area (`settings.change:riskSizes`): always large, and
-        // always the person's to confirm.
+        // The security settings, by area (`settings.change:riskSizes`): always large, and the
+        // person's to confirm on every level that asks at all.
         SET_SECURITY_SETTINGS => CallGate::AskAct("settings.change:*"),
         // Modes `nested`, `handoff` and `start` (`agent.call:<way>:<agent>`); a `new`
         // conversation is not judged.
@@ -79,7 +81,7 @@ pub fn call_gate(name: &str) -> CallGate {
         RUN_TRIMMED => CallGate::Act("program:*"),
         REQUEST_PERMISSION => CallGate::Act("plugin.grant:*"),
         REQUEST_TOOL => CallGate::Act("tool.add:*"),
-        // A locked row: it always asks.
+        // A locked row: it asks on every level that asks at all.
         DELETE_WORKSPACE => CallGate::Act("workspace.delete:*"),
         ADD_PLUGIN_SOURCE | PROPOSE_PLUGIN | LINK_MCP | SEND_MESSAGE => CallGate::Card,
         _ if name.split_once('.').is_some_and(|(o, _)| o == CORE_OWNER) => CallGate::None,

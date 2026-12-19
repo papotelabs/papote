@@ -135,11 +135,11 @@ fn a_nested_run_in_a_started_conversation_is_refused_once_the_others_spent_the_p
 
 #[test]
 fn a_message_to_a_started_conversation_on_another_level_than_the_senders_asks_first() {
-    let (w, starter) = world("boss", "never");
+    let (w, starter) = world("boss", "important-only");
     let (_, child) = started_and_done(&w, &starter);
     // The person made the child stricter than its parent since the start.
     let patch = ChoicePatch {
-        approval_mode: Some(ApprovalMode::ImportantOnly),
+        approval_mode: Some(ApprovalMode::AskLarge),
         ..Default::default()
     };
     block_on(w.engine.choose(&child, &patch)).unwrap();

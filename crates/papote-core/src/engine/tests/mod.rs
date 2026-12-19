@@ -51,6 +51,7 @@ mod grant_hold_account;
 mod handoff_bound;
 mod holds;
 mod home;
+mod hot_switch;
 mod housekeeping;
 mod images;
 mod instructions;
@@ -70,6 +71,7 @@ mod memory;
 mod model_notice;
 mod needs_you;
 mod nested_stack;
+mod never_ask;
 mod next_message;
 mod origin_gate;
 mod outside;
@@ -227,6 +229,33 @@ pub(super) fn world() -> World {
     }
 }
 
+/// The levels the worlds' engines read: Papote's, but for the default level, *Only most
+/// important*, kept as it was before it became what *Never ask* was (it asked before tools,
+/// agents, settings, plugins, pages and hosts), in the template and in `dev`. The tests of the
+/// gates and cards run on the default level and need one that asks; the shipped presets are
+/// tested apart, each on a store of its own (`MemoryLevels::default()`: Papote's rows).
+pub(super) fn asking_default() -> Arc<crate::approval_levels::MemoryLevels> {
+    use crate::approval_levels::{LevelScope, LevelStore, MemoryLevels};
+    let store = Arc::new(MemoryLevels::default());
+    let former = crate::permission_items::former::former_presets()
+        .into_iter()
+        .find(|l| l.id == crate::permission_items::Preset::OnlyMostImportant.id())
+        .unwrap();
+    for scope in [LevelScope::Template, dev_scope()] {
+        block_on(store.save_level(&scope, &former)).unwrap();
+    }
+    store
+}
+
+/// [`world`] whose engine reads Papote's own levels as shipped (no edited copy): for the tests
+/// of what *Only most important* and *Never ask* do now.
+pub(super) fn shipped() -> World {
+    let mut w = world();
+    let levels = Arc::new(crate::approval_levels::MemoryLevels::default());
+    w.engine = w.restarted().with_levels(levels);
+    w
+}
+
 fn engine_over(
     store: &Arc<MemoryStore>,
     provider: &Arc<ScriptedProvider>,
@@ -246,6 +275,7 @@ fn engine_over(
         },
         config(),
     )
+    .with_levels(asking_default())
     // Its own ids, so the bell never shifts the ids the other tests expect.
     .with_notifications(Arc::new(crate::notification::Notifications::new(
         Arc::new(crate::notification::fake::MemoryNotificationStore::default()),

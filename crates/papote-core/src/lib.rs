@@ -23,6 +23,7 @@ pub mod card;
 pub mod card_answer;
 pub mod card_text;
 pub mod choice;
+pub mod choice_switch;
 pub mod claude_limits;
 pub mod command;
 pub mod confirm;

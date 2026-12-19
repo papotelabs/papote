@@ -5,11 +5,11 @@
 //!
 //! A level is a list of rules over items, which no sentence words whole: the move is read on a
 //! fixed set of representative acts ([`PROBES`]), each judged by both levels as a turn would
-//! judge it, with the person's Risk sizes. The locked rows, which ask at every level, and the
-//! tools that always show the person's own card are said apart. Pure: the engine reads the two
-//! levels (with the workspace's changes) and the sizes.
+//! judge it, with the person's Risk sizes. The locked rows and the tools that show the person's
+//! own card, which ask at every level but one that never asks, are said apart. Pure: the engine
+//! reads the two levels (with the workspace's changes) and the sizes.
 
-use crate::permission_items::{ApprovalLevel, Item, Kind, RiskSizes, Size, State, locked_rules};
+use crate::permission_items::{ApprovalLevel, Item, RiskSizes, Size, State};
 use serde_json::{Value, json};
 
 /// The act the approval level judges a change of approval level by: which level a conversation
@@ -21,7 +21,7 @@ pub const LEVEL_ACT: &str = "settings.change:approvalLevels";
 
 /// Representative acts, each with a fixed size (`None`: the person's Risk sizes give it) and
 /// how the person reads it. The order is the card's.
-const PROBES: [(&str, Option<Size>, &str); 12] = [
+const PROBES: [(&str, Option<Size>, &str); 13] = [
     (
         "program:bash",
         None,
@@ -50,15 +50,55 @@ const PROBES: [(&str, Option<Size>, &str); 12] = [
         "adding a small or medium tool to a conversation",
     ),
     ("page:https://probe.example", None, "opening a web page"),
+    (
+        "network:https://probe.example",
+        None,
+        "a command reaching a host no rule names",
+    ),
 ];
 
-/// What always shows the person's own card, whatever the level: tools whose card no level
-/// answers ([`crate::tool_gate::CallGate::Card`] and `AskAct`), and a plugin's own question.
-const ALWAYS_CARDS: [&str; 5] = [
-    "adding or proposing a plugin",
+/// What asks at every level that asks at all, whatever its rules say: the locked rows, then the
+/// tools whose card no rule answers ([`crate::tool_gate::CallGate::Card`] and `AskAct`). A level
+/// that never asks ([`ApprovalLevel::never_asks`]) has none of them, and judges each by the act
+/// its call is judged by there (the order of [`crate::permission_items::locked_rules`] first).
+const ASKING: [(&str, Size, &str); 6] = [
+    (
+        "plugin.grant:probe:program:bash",
+        Size::Large,
+        "giving a plugin a large permission",
+    ),
+    (
+        "workspace.delete:probe",
+        Size::Large,
+        "deleting a workspace",
+    ),
+    (
+        "tool.add:probe.large",
+        Size::Large,
+        "adding a large tool to a conversation",
+    ),
+    (
+        "tool:papote.propose_plugin",
+        Size::Small,
+        "adding or proposing a plugin",
+    ),
+    (
+        "tool:papote.send_message",
+        Size::Large,
+        "sending a message into another conversation",
+    ),
+    (
+        "settings.change:riskSizes",
+        Size::Large,
+        "changing the security settings (level rules, risk sizes, Papote's permissions, secrets)",
+    ),
+];
+
+/// What shows the person's own card at every level, one that never asks included: cards where
+/// the person fills in or picks what is done, not only allows it.
+const ALWAYS_CARDS: [&str; 3] = [
+    "installing a plugin from a Marketplace source",
     "linking an MCP server",
-    "sending a message into another conversation",
-    "changing the security settings (level rules, risk sizes, Papote's permissions, secrets)",
     "a plugin's own confirmation",
 ];
 
@@ -99,7 +139,8 @@ pub struct LevelMove {
     pub now_refused: Vec<String>,
     /// Acts `after` asks about (its own rules: not the locked rows).
     pub level_asks: Vec<String>,
-    /// What asks at every level: the locked rows, then the person's own cards.
+    /// What asks whatever `after`'s rules say: the locked rows, then the person's own cards
+    /// (only the cards where the person fills in or picks, when `after` never asks).
     pub always_asks: Vec<String>,
     /// Some act is judged more leniently after: something asked or refused goes ahead, or
     /// something refused is asked.
@@ -136,7 +177,7 @@ impl LevelMove {
             starts_asking: Vec::new(),
             now_refused: Vec::new(),
             level_asks: Vec::new(),
-            always_asks: always_asks(),
+            always_asks: always_asks(after.never_asks()),
             widens: false,
         };
         for (text, size, words) in PROBES {
@@ -148,19 +189,34 @@ impl LevelMove {
             let size = size.unwrap_or_else(|| sizes.size_of(&item));
             let was = before.decide_item(&item, always_deny, size).state;
             let now = after.decide_item(&item, always_deny, size).state;
-            let words = words.to_owned();
             if now == State::Ask {
-                out.level_asks.push(words.clone());
+                out.level_asks.push(words.to_owned());
             }
-            out.widens |= leniency(now) > leniency(was);
-            match (was, now) {
-                (a, b) if a == b => {}
-                (_, State::Allow) => out.stops_asking.push(words),
-                (_, State::Ask) => out.starts_asking.push(words),
-                (_, State::Deny) => out.now_refused.push(words),
-            }
+            out.note(was, now, words);
+        }
+        // What asks at every level that asks at all: said apart, in `always_asks`, unless one
+        // of the two levels never asks, where the level judges it and it may change.
+        for (i, (text, size, words)) in ASKING.iter().enumerate() {
+            let Ok(item) = Item::parse(text) else {
+                continue;
+            };
+            let was = asking_state(before, i, &item, *size, always_deny);
+            let now = asking_state(after, i, &item, *size, always_deny);
+            out.note(was, now, words);
         }
         out
+    }
+
+    /// Notes an act judged `was` before and `now` after, in the person's `words`.
+    fn note(&mut self, was: State, now: State, words: &str) {
+        self.widens |= leniency(now) > leniency(was);
+        let words = words.to_owned();
+        match (was, now) {
+            (a, b) if a == b => {}
+            (_, State::Allow) => self.stops_asking.push(words),
+            (_, State::Ask) => self.starts_asking.push(words),
+            (_, State::Deny) => self.now_refused.push(words),
+        }
     }
 
     /// Whether the two levels are the same one.
@@ -214,20 +270,30 @@ impl LevelMove {
     }
 }
 
-/// The locked rows in words, then the person's own cards.
-fn always_asks() -> Vec<String> {
-    let locked = locked_rules().into_iter().map(|rule| {
-        match rule.item.kind() {
-            Kind::PluginGrant => "giving a plugin a large permission",
-            Kind::WorkspaceDelete => "deleting a workspace",
-            Kind::ToolAdd => "adding a large tool to a conversation",
-            _ => return format!("`{}`", rule.item),
-        }
-        .to_owned()
-    });
-    locked
-        .chain(ALWAYS_CARDS.iter().map(|s| (*s).to_owned()))
-        .collect()
+/// How `level` answers the `i`th entry of [`ASKING`]. On a level that never asks, as its rows
+/// and the Always deny list answer the act. On any other: a locked row asks whatever comes
+/// after it; a proposal or a message always shows its card; a security setting shows its card
+/// unless the level denies it.
+fn asking_state(
+    level: &ApprovalLevel,
+    i: usize,
+    item: &Item,
+    size: Size,
+    always_deny: &[Item],
+) -> State {
+    let judged = level.decide_item(item, always_deny, size).state;
+    match i {
+        _ if level.never_asks() => judged,
+        5 if judged == State::Deny => State::Deny,
+        _ => State::Ask,
+    }
+}
+
+/// What still asks whatever the level's rules say, on a level that never asks (`quiet`) or
+/// one that does.
+fn always_asks(quiet: bool) -> Vec<String> {
+    let asking = ASKING.iter().filter(|_| !quiet).map(|(_, _, w)| *w);
+    asking.chain(ALWAYS_CARDS).map(str::to_owned).collect()
 }
 
 #[cfg(test)]

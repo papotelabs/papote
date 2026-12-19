@@ -44,8 +44,8 @@ impl Effort {
 }
 
 /// The approval level of a conversation (wiki: Permissions and approval levels › 4), by its id:
-/// chosen per conversation in the PAME panel, saved with it, applied from the next turn as the
-/// PAME values are. The id of a built-in level is the id of the fixed mode it replaces
+/// chosen per conversation in the PAME panel, saved with it, and taken at once by a turn
+/// running then, from its next gate decision ([`crate::choice_switch`]). The id of a built-in level is the id of the fixed mode it replaces
 /// (`ask-every`, `ask-large`, `important-only`, `never`), so a conversation saved before levels
 /// reads as the same level. An id no level has any more (a deleted custom level) is read as the
 /// default, [`ApprovalMode::ImportantOnly`], where the level is looked up
@@ -76,10 +76,11 @@ impl ApprovalMode {
     pub const AskEvery: Self = Self(std::borrow::Cow::Borrowed("ask-every"));
     /// Asks before a shell or an interpreter, and before the most important acts.
     pub const AskLarge: Self = Self(std::borrow::Cow::Borrowed("ask-large"));
-    /// Asks only before the most important acts. The default.
+    /// Asks only before the most important acts: adding a large permission to a plugin, adding
+    /// a large tool and deleting a workspace (the locked rows), a host of a command no rule
+    /// names, and the person's own cards. The default.
     pub const ImportantOnly: Self = Self(std::borrow::Cow::Borrowed("important-only"));
-    /// Never asks, but for adding a large permission to a plugin, adding a large tool and
-    /// deleting a workspace (the locked rows).
+    /// Never asks: only a deny refuses.
     pub const Never: Self = Self(std::borrow::Cow::Borrowed("never"));
 
     /// The level with id `id`, which must be well formed (it may name no level).

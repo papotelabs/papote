@@ -1,11 +1,13 @@
 // The agent chip's panel (wiki: Agent protocol, The agent chip): Agent, Provider, Model and
 // Effort sections, the Approval entry and the Tools entry (an open conversation's: when Papote asks
-// before a command, and the tools it has; not part of PAME, so not in the New-conversation form), then the link to the workspace's defaults
+// before a command, and the tools it has; not part of PAME, so not in the New-conversation form), the
+// note on what a running turn keeps until the next (state/nextTurn.ts), then the link to the workspace's defaults
 // in Settings › Agents. Disabled states
 // live here: a model that takes no effort, the Assistant alone outside a workspace, a model its
 // provider no longer offers (shown current but greyed). A right-click on it offers Copy name, as
 // on the chip.
 
+import type { ChoiceField } from "@bindings/ChoiceField";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { Conversation } from "@bindings/Conversation";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
@@ -14,6 +16,8 @@ import { Show, createEffect, createSignal, on } from "solid-js";
 import { agentsOf, choices, loadChoices } from "../../state/choices";
 import { messageOf } from "../../state/client";
 import { levelChoices, levelLine, loadLevels } from "../../state/levels";
+import { nextTurnNote } from "../../state/nextTurn";
+import { pm } from "../../state/pameStrings";
 import type { ApprovalMode } from "@bindings/ApprovalMode";
 import {
   DEFAULT_APPROVAL,
@@ -51,6 +55,8 @@ export function AgentPanel(props: {
   conversation?: Conversation;
   /** The plan's usage on an outside agent (null: none reported yet); undefined where it does not apply. */
   plan?: PlanUsage | null;
+  /** The fields a running turn keeps until the next (state/nextTurn.ts): a note names them; none when no turn runs. */
+  nextTurn?: readonly ChoiceField[];
   onChoose: (patch: ChoicePatch) => Promise<void>;
   /** The panel's link was followed: the chip closes. */
   onLeave: () => void;
@@ -135,8 +141,11 @@ export function AgentPanel(props: {
         </Show>
       </Show>
       <Show when={error()}>{(m) => <><p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert" data-pp-error>{m()}</p><InvestigateError class={L.PP_INVESTIGATE} surface="conversation-panel" area="Agent section" message={m()} /></>}</Show>
+      <Show when={nextTurnNote(props.nextTurn ?? [])}>
+        {(note) => <p class={L.PP_CACHE} role="status" data-pp="next-turn">{note()}</p>}
+      </Show>
       <Show when={props.hasMessages}>
-        <p class={L.PP_CACHE} data-pp="cache-note">Changing this makes the next turn reread the conversation at full price.</p>
+        <p class={L.PP_CACHE} data-pp="cache-note">{pm("cache.note")}</p>
       </Show>
       <div class={L.PP_FOOT} data-pp="defaults">
         <Show
@@ -249,7 +258,7 @@ function ApprovalSection(props: { id: string; mode: ApprovalMode; workspace: str
         onChange={(mode) => { if (levelChoices().some((l) => l.id === mode)) props.onChoose(mode); }}
       />
       <p class={L.PP_WHY} id={`${props.id}-approval-line`} data-pp="approval-line">
-        {levelLine(props.mode)} From the next turn.
+        {levelLine(props.mode)} {pm("approval.applies")}
       </p>
       <Show when={props.outside}>
         <p class={L.PP_WHY}>Commands run only in a workspace: this applies once the conversation is moved into one.</p>
