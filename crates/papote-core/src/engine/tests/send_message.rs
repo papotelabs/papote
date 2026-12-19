@@ -132,8 +132,9 @@ pub(super) fn send_card(w: &World) -> (Card, String, String) {
 
 #[test]
 fn a_confirmed_message_starts_a_turn_in_an_idle_conversation() {
-    // *Never ask* still asks: the card is the person's, whatever the level.
-    let (mut w, started) = world_of("sender", "never");
+    // *Only most important* lets every everyday act through, and still asks: the card is the
+    // person's at every level that asks at all.
+    let (mut w, started) = world_of("sender", "important-only");
     let target = idle_target(&mut w);
     let before = messages_of(&w, &target).len();
     w.provider

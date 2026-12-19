@@ -30,8 +30,8 @@ const EN = {
   "delete.uses": "{conversations} and {defaults} use it. They move to Only most important.",
   // The rules table
   "rules.label": "Rules of {level}, first match wins",
-  "locked.words": "{words}: always asks, whatever is below.",
-  "locked.wordsLarge": "{words}, when it is large: always asks, whatever is below.",
+  "locked.words": "{words}: asks on every level that asks at all, whatever is below.",
+  "locked.wordsLarge": "{words}, when it is large: asks on every level that asks at all, whatever is below.",
   "locked.tag": "Locked",
   "locked.state": "Ask",
   "rule.drag": "Drag to move this rule",
@@ -91,8 +91,9 @@ const EN = {
   "sizes.toolsFailed": "The tools of {plugins} could not be read.",
   // The locked rows, above everything (LockedRows.tsx)
   "lockedRows.title": "Locked rows",
-  "lockedRows.intro": "These always ask, before Always deny and every level: no row can make them allow.",
+  "lockedRows.intro": "A level that asks at all answers these first, before Always deny and its own rules: no row can make them allow. A level with no Ask row never asks, so they do not apply to it.",
   "lockedRows.none": "The locked rows show once a level is read.",
+  "lockedRows.neverAsks": "This level never asks: none of its rows is Ask, so the locked rows do not apply to it. Only a deny refuses.",
   // Always deny (AlwaysDeny.tsx)
   "deny.title": "Always deny",
   "deny.intro": "Refused at once, with no card, whatever the level says. A Never on a command's card adds its program or host here.",

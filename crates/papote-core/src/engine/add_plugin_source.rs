@@ -1,9 +1,10 @@
 //! `papote.add_plugin_source` and `papote.reload_plugin_source`
 //! ([`crate::add_plugin_source`]): the folder and its `plugin.json` read through
-//! [`FolderSources`], each refusal an error result before any card. Adding is always held on the
-//! gate's `confirmation` card, whatever the approval mode; once confirmed, every check is made
-//! again and the source is added. Reloading shows no card and grants nothing: its result says,
-//! item by item, how what a plugin now asks for is granted ([`Engine::grant_gaps`]).
+//! [`FolderSources`], each refusal an error result before any card. Adding is held on the gate's
+//! `confirmation` card at every approval level but one that never asks; once confirmed (or at
+//! once on such a level), every check is made again and the source is added. Reloading shows
+//! no card and grants nothing: its result says, item by item, how what a plugin now asks for is
+//! granted ([`Engine::grant_gaps`]).
 //!
 //! Both judge the slots the plugin lends to against the plugins found
 //! ([`crate::plugin::lent_slots`]): a slot its owner does not offer, or an entry the offer
@@ -13,6 +14,7 @@
 use super::Engine;
 use super::drive::Run;
 use super::tools::ToolStep;
+use super::unasked::{not_asked, tool_act};
 use crate::add_plugin_source::{
     ADD_PLUGIN_SOURCE, AddPlan, DEFAULT_FOLDER, NO_FOLDER, already_a_source, bad_manifest,
     confirmation, inside, missing, no_default_source, no_manifest, not_a_folder, not_local,
@@ -43,9 +45,10 @@ impl Engine {
         self
     }
 
-    /// `papote.add_plugin_source` in the workspace `ws`: the gate's card, in every approval
-    /// mode. Refused before any card: bad params, no workspace folder, a folder missing,
-    /// outside the workspace or already a source, a `plugin.json` missing or invalid.
+    /// `papote.add_plugin_source` in the workspace `ws`: the gate's card, at every approval
+    /// level but one that never asks, where it is added at once. Refused before any card: bad
+    /// params, no workspace folder, a folder missing, outside the workspace or already a
+    /// source, a `plugin.json` missing or invalid.
     pub(super) async fn add_plugin_source_tool(
         &self,
         run: &Run,
@@ -57,6 +60,11 @@ impl Engine {
             Ok(planned) => planned,
             Err(e) => return ToolStep::error(e),
         };
+        match self.unasked(run, &[tool_act(ADD_PLUGIN_SOURCE)]) {
+            Some(Ok(())) => return not_asked(self.apply_add_plugin_source_call(run, input).await),
+            Some(Err(refused)) => return ToolStep::error(refused),
+            None => {}
+        }
         let data = confirmation(&plan);
         let text = confirm::fallback(&data);
         let card = self.new_card(

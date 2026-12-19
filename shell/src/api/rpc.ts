@@ -244,7 +244,11 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.export": { params: ConversationIdParams; result: ConversationExportResult };
   /** What the agent chip offers: the agents (a workspace's loaded ones, given it; else the Assistant), the configured providers (the default first) and their models. */
   "conversation.choices": { params: ConversationChoicesParams; result: ChoiceOptions };
-  /** Changes a conversation's agent, provider, model or effort, from its next turn. */
+  /**
+   * Changes a conversation's agent, provider, model, effort or approval level. A running turn takes
+   * the level from its next action, a model or effort from its next model call on Papote's own
+   * loop; `nextTurn` answers the fields it keeps until the next turn.
+   */
   "conversation.choose": { params: ConversationChooseParams; result: ConversationChooseResult };
   /** Settings › Providers & models: the last detection's rows, the default first. Runs nothing. */
   "providers.list": { params: Record<string, never>; result: ProvidersView };

@@ -110,8 +110,8 @@ const LARGE_PROGRAMS: [&str; 24] = [
 /// conversations is small, said here so the table shows it: it reads titles, tags and dates,
 /// never a message. Reading other conversations is medium; the tools that change settings,
 /// plugins, links or workspaces, and the one that sends a message into another conversation,
-/// are large, so adding one to a conversation always asks (the locked row `tool.add:*` ·
-/// large). `papote.tag` has no row: small, even naming another conversation of the workspace,
+/// are large, so adding one to a conversation asks on every level that asks at all (the locked
+/// row `tool.add:*` · large). `papote.tag` has no row: small, even naming another conversation of the workspace,
 /// since a tag is a label the person sees on the list and takes off in one click, and the
 /// conversation's messages are neither read nor changed.
 ///

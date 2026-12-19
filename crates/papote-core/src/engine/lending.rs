@@ -2,7 +2,9 @@
 //! and cards › `permission-refused`: Allow once "lends the target for the rest of the current
 //! turn").
 //!
-//! A lend belongs to a turn (**Allow once**) or to a conversation set to never ask. The core's
+//! A lend belongs to a turn (**Allow once**) or to a conversation set to never ask: one whose
+//! level asks nothing of everyday acts ([`super::Engine::asks_nothing`]: *Only most important*
+//! and *Never ask* as Papote ships them). The core's
 //! command tool reads its lends per turn ([`Permits::core_lent`]). A plugin's runner is shared
 //! by the whole workspace, so it is lent nothing between calls: each plugin call holds a
 //! [`CallLend`] while it runs, and the runner is told the lends of the calls under way only,

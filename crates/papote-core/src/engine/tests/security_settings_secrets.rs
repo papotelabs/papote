@@ -85,7 +85,7 @@ impl SecretStore for Unlisted {
     }
 }
 
-/// A world on Never ask whose store holds GitHub's `token`, over `store`.
+/// A world on Only most important whose store holds GitHub's `token`, over `store`.
 fn world_over(store: Arc<Unlisted>) -> (World, Arc<SecretService>) {
     let mut w = world();
     let manifest = json!({ "id": "github", "name": "GitHub", "version": "1.0.0", "api": 1,
@@ -104,7 +104,7 @@ fn world_over(store: Arc<Unlisted>) -> (World, Arc<SecretService>) {
     block_on(secrets.set("github", "token", &SecretText::new("ghp_SECRETVALUE"))).unwrap();
     w.engine = w.restarted().with_secret_names(secrets.clone());
     let patch = ChoicePatch {
-        approval_mode: Some(ApprovalMode::new("never").unwrap()),
+        approval_mode: Some(ApprovalMode::new("important-only").unwrap()),
         ..Default::default()
     };
     block_on(w.engine.choose(&w.conv, &patch)).unwrap();

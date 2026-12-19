@@ -171,11 +171,31 @@ fn deny_rows(always_deny: &[Item]) -> Vec<Rule> {
 }
 
 impl ApprovalLevel {
-    /// Whether this level asks nothing of an agent beyond adding a permission to a plugin: a
-    /// large tool, a large program, a call of another agent, a change of a setting, adding a
-    /// plugin and opening a page all go ahead. A conversation on such a level is "set to never
-    /// ask": a gate that only asks to be safe (a plugin tool's first use, `papote.confirm`)
-    /// lets it through. The level's own rows alone: an Always deny list refuses, it never asks.
+    /// Whether no row of this level asks: none of its rules is Ask, nor is its Everything else
+    /// (*Never ask* as Papote ships it). Such a level truly never asks: the locked rows do not
+    /// apply to it ([`ApprovalLevel::decide_item`]), and the cards Papote shows on every other
+    /// level (adding a plugin's source, a security setting, a looser level, a message into
+    /// another conversation…) go ahead without the person. Only a Deny refuses: one of its rows,
+    /// the workspace's Always deny list, a plugin's Blocked list. Told from its rows alone, so a
+    /// copy or an edit of it keeps the behaviour until an Ask row is added.
+    pub fn never_asks(&self) -> bool {
+        self.everything_else != State::Ask && self.rules.iter().all(|r| r.state != State::Ask)
+    }
+
+    /// The locked rows as this level answers from them: none on a level that never asks
+    /// ([`ApprovalLevel::never_asks`]), else all three.
+    fn locked(&self) -> &'static [Rule] {
+        if self.never_asks() { &[] } else { &LOCKED[..] }
+    }
+
+    /// Whether this level lets every everyday act of an agent go ahead: a large tool, a large
+    /// program, a call of another agent, a change of a setting, adding a plugin and opening a
+    /// page (*Only most important* and *Never ask* as Papote ships them). A gate that only asks
+    /// to be safe (a plugin tool's first use, `papote.confirm`) lets a conversation on such a
+    /// level through, and programs and hosts are lent to it. Weaker than
+    /// [`ApprovalLevel::never_asks`]: the locked rows, a host no rule allows and the person's own
+    /// cards may still ask. The level's own rows alone: an Always deny list refuses, it never
+    /// asks.
     pub fn asks_nothing(&self, sizes: &RiskSizes) -> bool {
         [
             ("tool:probe.large", Some(Size::Large)),
@@ -196,9 +216,10 @@ impl ApprovalLevel {
         })
     }
 
-    /// The first row that matches `act`, sized by `sizes`: the locked rows, then the
-    /// workspace's `always_deny` items (Deny, any size), then the rules in order, then
-    /// Everything else, so every act gets an answer.
+    /// The first row that matches `act`, sized by `sizes`: the locked rows (none on a level
+    /// that never asks, [`ApprovalLevel::never_asks`]), then the workspace's `always_deny`
+    /// items (Deny, any size), then the rules in order, then Everything else, so every act gets
+    /// an answer.
     pub fn decide(&self, act: &Act, always_deny: &[Item], sizes: &RiskSizes) -> Verdict {
         self.decide_item(act.item(), always_deny, sizes.size_of(act.item()))
     }
@@ -223,7 +244,8 @@ impl ApprovalLevel {
     /// deny item, answers it when its item covers all of it.
     pub fn decide_item(&self, item: &Item, always_deny: &[Item], size: Size) -> Verdict {
         let denied = deny_rows(always_deny);
-        let rows = LOCKED
+        let rows = self
+            .locked()
             .iter()
             .enumerate()
             .map(|(i, r)| (Matched::Locked(i), r))
@@ -265,7 +287,8 @@ impl ApprovalLevel {
         let denied = deny_rows(always_deny);
         let mut out = Vec::new();
         for (j, rule) in self.rules.iter().enumerate() {
-            let above = LOCKED
+            let above = self
+                .locked()
                 .iter()
                 .enumerate()
                 .map(|(i, r)| (Matched::Locked(i), r))
@@ -300,8 +323,9 @@ impl ApprovalLevel {
     }
 
     /// The built-in level `preset`, as the wiki's table lists it. Every level whose Everything
-    /// else allows ends with `network:*` → Ask, so a host of `papote.run_trimmed` the level
-    /// does not name raises a card; an allow row **Always allow** puts first still wins.
+    /// else allows and that asks at all ends with `network:*` → Ask, so a host of
+    /// `papote.run_trimmed` the level does not name raises a card; an allow row **Always allow**
+    /// puts first still wins. *Never ask* has no Ask row: it never asks.
     pub fn preset(preset: Preset) -> Self {
         use SizeCondition::{Any, Large, MediumOrLarge};
         use State::Ask;
@@ -320,34 +344,34 @@ impl ApprovalLevel {
                 ],
                 State::Allow,
             ),
-            Preset::OnlyMostImportant => (
-                &[
-                    ("tool:*", MediumOrLarge, false),
-                    ("agent.call:*", Any, false),
-                    ("settings.change:*", Any, false),
-                    ("plugin.add:*", Any, false),
-                    ("tool.add:*", Any, false),
-                    ("plugin.grant:*", Any, false),
-                    ("page:*", Any, false),
-                    ("network:*", Any, false),
-                ],
-                State::Allow,
-            ),
-            // A large grant still asks: the locked row answers it before any rule. A host of
-            // `papote.run_trimmed` asks too, as it did when Papote kept a grant of its own.
-            Preset::NeverAsk => (&[("network:*", Any, false)], State::Allow),
+            // A large grant, a large tool and deleting a workspace still ask: the locked rows
+            // answer them before any rule. A host of `papote.run_trimmed` asks too.
+            Preset::OnlyMostImportant => (&[("network:*", Any, false)], State::Allow),
+            // No Ask row, so no locked row either: only a Deny refuses.
+            Preset::NeverAsk => (&[], State::Allow),
         };
+        Self::built(preset, preset.description(), rules, everything_else)
+    }
+
+    /// A built-in level described by `description`, with these Ask `rules` (item, size, once a
+    /// turn).
+    pub(super) fn built(
+        preset: Preset,
+        description: &str,
+        rules: &[(&str, SizeCondition, bool)],
+        everything_else: State,
+    ) -> Self {
         Self {
             id: preset.id().to_owned(),
             name: preset.name().to_owned(),
-            description: preset.description().to_owned(),
+            description: description.to_owned(),
             rules: rules
                 .iter()
                 .filter_map(|(text, size, once)| {
                     Item::parse(text).ok().map(|item| Rule {
                         item,
                         size: *size,
-                        state: Ask,
+                        state: State::Ask,
                         once_a_turn: *once,
                     })
                 })
@@ -366,12 +390,14 @@ pub enum Preset {
     /// Asks before shells and interpreters, marked tools, agents, settings and plugins.
     #[serde(rename = "ask-large")]
     AskForShells,
-    /// Asks only about the most important. The default.
+    /// Asks only about the most important: the locked rows (a large permission for a plugin, a
+    /// large tool, deleting a workspace), a host of `papote.run_trimmed` no rule allows, and the
+    /// person's own cards. The default.
     #[default]
     #[serde(rename = "important-only")]
     OnlyMostImportant,
-    /// Never asks, but for the locked rows (a large permission for a plugin, a large tool,
-    /// deleting a workspace) and a host of `papote.run_trimmed` no rule allows.
+    /// Never asks: no row asks, so neither the locked rows nor the person's own cards do. Only
+    /// a Deny refuses.
     #[serde(rename = "never")]
     NeverAsk,
 }
@@ -417,11 +443,11 @@ impl Preset {
             Preset::AskForShells => {
                 "Asks before a shell or an interpreter, and before the most important acts."
             }
-            Preset::OnlyMostImportant => "Asks only before the most important acts.",
-            Preset::NeverAsk => {
+            Preset::OnlyMostImportant => {
                 "Never asks, except before giving a plugin a large permission or letting a \
                  command reach a host."
             }
+            Preset::NeverAsk => "Never asks: only a deny refuses.",
         }
     }
 }
