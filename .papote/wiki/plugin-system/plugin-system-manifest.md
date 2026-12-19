@@ -28,6 +28,7 @@ The reader is strict: an unknown key is refused at the top level and inside ever
 | Key | Rule |
 |---|---|
 | `permissions` | A list of items `kind:target`, or objects (`item` with `version`, `optional`, `label`, `why`): `files.read`, `files.write`, `files.cache`, `program`, `network`, `embed`, `secret`, `capability`. The add card lists each; what they mean is in [[Plugin grants]] |
+| `capability:<name>` | The host capabilities ([host.rs](file:crates/papote-core/src/plugin/host.rs), `HostCapability`): `capture.window`, `capture.screen`, `clipboard.write`, `globalKey`, `browser`, `browser.person`, `terminal`, `terminal.person`, `run`, `run.person`, `automation`, `reveal` and `conversations.read`. Large, except `clipboard.write`, `capture.window` and `conversations.read` (small): that one lets the backend send `conversation.list` and the views hear `conversations.changed`, and reads the workspace's conversation list, never what is said in it ([[Plugin system › Runtime#Protocol]]) |
 | `programs` | Extra facts about granted programs, such as `homes` |
 | `tools` | The agent tools by bare name, each `{ "size": "small" \| "medium" \| "large" }` (small by default). The real list comes from the backend's `tools/list`; a tool's full name is `<plugin>__<tool>`, the tool part at most 38 characters |
 | `confirm` | The older map from a tool to the reason the gate's card gives; the `tools` sizes now make it, and an entry here can still change the reason |
@@ -43,7 +44,7 @@ The reader is strict: an unknown key is refused at the top level and inside ever
 
 | Key | Rule |
 |---|---|
-| `contribute` | A map from slot id to a list of entries. The twelve core slots are typed and read strictly ([[Plugin system › Core slots]]); any other key is another plugin's slot, kept as written. A lent entry may also name plugin ids in `before`, `after` and `conflicts`: adding is refused when a conflicting plugin is in the same add or already added ([added.rs](file:crates/papote-core/src/plugin/added.rs)) |
+| `contribute` | A map from slot id to a list of entries. The twelve core slots are typed and read strictly ([[Plugin system › Core slots]]); any other key is another plugin's slot, kept as written. A lent entry may also name plugin ids in `before`, `after` and `conflicts`: adding is refused when a conflicting plugin is in the same add or already added ([added.rs](file:crates/papote-core/src/plugin/added.rs)). An entry lent to another plugin's view slot, such as a `dashboard.panel`, may set `actsForPerson: true` (see the rules below) |
 | `offer` | The slots the plugin lets others fill, by bare name, each with a `kind` and an `accepts`; the full id is `<plugin id>.<name>`. Naming, kinds and context are in [[UI guidelines › Slots]]; the code is [offer.rs](file:crates/papote-core/src/plugin/offer.rs) |
 | `requires` | Plugin id to semver range. Adding a plugin adds the ones it requires that are missing; removing one is refused while another added plugin requires it |
 
@@ -59,5 +60,6 @@ The reader is strict: an unknown key is refused at the top level and inside ever
 
 - A `handler` in `contribute` needs a `backend`.
 - A `global` command needs `permissions.host` `globalKey`; a menu item with `copy` needs `clipboard.write`; a view marked `actsForPerson` needs a `person` host capability (`browser.person`, `terminal.person` or `run.person`), and each of those needs its base capability too.
+- `actsForPerson` on a lent entry needs a `view` on it and must be a boolean ([contribute_parse.rs](file:crates/papote-core/src/plugin/contribute_parse.rs)). It is the lending plugin's flag, judged against the lending plugin's grant as for its own tab; the slot's owner gains nothing from it ([view_ref.rs](file:crates/papote-core/src/plugin/view_ref.rs)). An update that gains an acting view is left for the person ([install_powers.rs](file:crates/papote-core/src/plugin/install_powers.rs)). Terminal's and Runner's dashboard panels use it ([[Dashboard plugin#Acting for the person]]).
 - A view path is relative, `/`-separated, without `..`, and the file must exist.
 - A native `run` whose first element is a bare program needs `program:<name>` in `permissions`.

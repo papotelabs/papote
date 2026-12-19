@@ -23,8 +23,10 @@ An item is `kind:target`: a value (`network:https://ghcr.io`) or a glob (`networ
 | `files.write` | A folder to write | Medium in the workspace, `${data}` and `${cache}`; large elsewhere |
 | `network`, `page`, `embed` | Connecting to an origin; opening its pages; showing it in a frame | Small for one origin; large for a glob |
 | `secret` | One of the plugin's own secrets ([[Secrets]]) | Medium |
-| `capability` | A host capability (`terminal`, `run`, `browser`…) | Large; small for `clipboard.write` and `capture.window` |
+| `capability` | A host capability (`terminal`, `run`, `browser`…) | Large; small for `clipboard.write`, `capture.window` and `conversations.read` |
 | `tool` | A call of a plugin's tool | Small unless the plugin declares more; judged by the agent's approval level, never granted to a plugin |
+
+`capability:conversations.read` lets a plugin ask the core for the workspace's conversation list (titles, states, tags, agents, dates and costs, never what is said) and hear when it changes ([[Plugin system › Runtime#Protocol]]). The host reads the grant at each request, so removing the item stops the answers at once.
 
 Sizes come from the Risk sizes table, which Papote ships and the person may edit ([size.rs](file:crates/papote-core/src/permission_items/size.rs)).
 
