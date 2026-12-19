@@ -15,6 +15,7 @@
 //! component sends through `host.notify` ([`ACTIVITY`] is reserved), and the host sets
 //! `workspace` and `plugin` from the process it read the line from, never from the line.
 
+use super::activity_model::ModelPurpose;
 use super::names::{GrantOwner, PluginId};
 use crate::ids::WorkspaceSlug;
 use serde::{Deserialize, Serialize};
@@ -82,6 +83,43 @@ pub struct Activity {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub in_tool_call: bool,
+    /// For a model request only ([`ActivityInterface::Model`], [`super::activity_model`]): the
+    /// provider's id (`anthropic`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub provider: Option<String>,
+    /// For a model request: the model id at that provider (also the `target`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub model: Option<String>,
+    /// For a model request: input tokens billed at the base rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number", optional)]
+    pub input_tokens: Option<u64>,
+    /// For a model request: output tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number", optional)]
+    pub output_tokens: Option<u64>,
+    /// For a model request: input tokens read from the prompt cache.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number", optional)]
+    pub cache_read_tokens: Option<u64>,
+    /// For a model request: input tokens written to the prompt cache.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number", optional)]
+    pub cache_write_tokens: Option<u64>,
+    /// For a model request: its cost in millionths of a US dollar, at the provider's prices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number", optional)]
+    pub cost_micros: Option<u64>,
+    /// For a model request: the conversation it was made for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub conversation: Option<String>,
+    /// For a model request: what it was for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub purpose: Option<ModelPurpose>,
 }
 
 fn one() -> u64 {
@@ -141,6 +179,10 @@ pub enum ActivityInterface {
     /// an unattended run was refused because the approval level would have asked the person:
     /// `target` is the tool (`git.push`), `reason` says so.
     Automation,
+    /// Not a use of the machine by a plugin: one request to a model (a step of a turn, or a
+    /// side call), logged by the core under `papote` for usage and cost
+    /// ([`super::activity_model`]). `target` is the model id, `reason` why it failed.
+    Model,
 }
 
 /// How a use ended.
@@ -188,19 +230,21 @@ impl Activity {
             in_tool_call: bool,
         }
         let p: Params = serde_json::from_value(params).map_err(|e| e.to_string())?;
-        Ok(Self {
-            workspace: workspace.clone(),
-            plugin: plugin.into(),
-            interface: p.interface,
-            target: cut(p.target),
-            outcome: p.outcome,
-            bytes: p.bytes,
-            reason: p.reason.map(cut),
-            access: p.access,
-            count: p.count.max(1),
-            not_granted: p.not_granted,
-            in_tool_call: p.in_tool_call,
-        })
+        // A runner reports no model request: those fields stay absent.
+        let mut activity = Self::one(
+            workspace.clone(),
+            plugin,
+            p.interface,
+            p.target,
+            p.outcome,
+            p.bytes,
+            p.reason,
+        );
+        activity.access = p.access;
+        activity.count = p.count.max(1);
+        activity.not_granted = p.not_granted;
+        activity.in_tool_call = p.in_tool_call;
+        Ok(activity)
     }
 
     /// One use of `interface`, not a file's: no `access`, a `count` of 1. `target` and `reason`
@@ -226,6 +270,15 @@ impl Activity {
             count: 1,
             not_granted: false,
             in_tool_call: false,
+            provider: None,
+            model: None,
+            input_tokens: None,
+            output_tokens: None,
+            cache_read_tokens: None,
+            cache_write_tokens: None,
+            cost_micros: None,
+            conversation: None,
+            purpose: None,
         }
     }
 

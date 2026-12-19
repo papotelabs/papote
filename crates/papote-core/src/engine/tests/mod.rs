@@ -62,6 +62,7 @@ mod link_mcp;
 mod links;
 mod mcp_servers_flag;
 mod memory;
+mod model_activity;
 mod model_notice;
 mod needs_you;
 mod nested_stack;

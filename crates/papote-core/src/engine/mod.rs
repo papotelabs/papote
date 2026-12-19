@@ -58,6 +58,7 @@ mod lifecycle;
 mod link_call;
 mod link_mcp;
 mod links;
+mod model_log;
 mod model_notice;
 mod needs_you;
 mod notify_tools;

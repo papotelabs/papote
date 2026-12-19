@@ -231,6 +231,8 @@ impl Engine {
             None => return Ok(StepEnd::Stopped),
             Some(Ok(stream)) => stream,
             Some(Err(e)) => {
+                let why = Some(e.to_string());
+                self.log_step(run, provider.as_ref(), Usage::default(), why);
                 self.fail(run, e).await?;
                 return Ok(StepEnd::Failed);
             }
@@ -258,6 +260,7 @@ impl Engine {
             let Some(next) = race(stop, stream.next_event()).await else {
                 drop(stream);
                 self.add_cost(run, &usage);
+                self.log_step(run, provider.as_ref(), usage, None);
                 return Ok(StepEnd::Stopped);
             };
             let Some(item) = next else { break };
@@ -272,6 +275,8 @@ impl Engine {
             }
         }
         self.add_cost(run, &usage);
+        let why = failure.as_ref().map(ToString::to_string);
+        self.log_step(run, provider.as_ref(), usage, why);
         if failure.is_some() {
             // A cut-off answer keeps no text, as after a stop or a restart; the `set` below
             // replaces the blocks the shell streamed with none.

@@ -10,6 +10,7 @@
 //! tree. The next segment resumes the agent's session with a note of what it missed.
 
 use super::drive::{Driven, Flow, Run, cap_reached};
+use super::model_log::model_use;
 use super::outside_prompt::{PromptPlan, new_messages_of, segment_prompt};
 use super::signal::{Flag, race};
 use super::{Engine, EngineError};
@@ -17,6 +18,7 @@ use crate::card::TurnCap;
 use crate::ids::MessageId;
 use crate::message::{Message, MessageStatus, Role};
 use crate::outside::{SegmentInbox, SegmentRequest, SegmentStream, ToolRequest};
+use crate::plugin::activity_model::ModelPurpose;
 use crate::provider::{Provider, ProviderError, ProviderErrorKind, Usage};
 use crate::store::ChangeSet;
 use std::collections::VecDeque;
@@ -307,7 +309,7 @@ impl Engine {
         seg: &mut Segment,
         provider: &dyn Provider,
     ) -> Result<(), EngineError> {
-        self.count_step(run, seg, provider);
+        self.count_step(run, seg, provider, None);
         let Some(mut msg) = seg.msg.take() else {
             return Ok(());
         };
@@ -335,8 +337,9 @@ impl Engine {
         run: &mut Run,
         seg: &mut Segment,
         provider: &dyn Provider,
+        failure: &ProviderError,
     ) -> Result<(), EngineError> {
-        self.count_step(run, seg, provider);
+        self.count_step(run, seg, provider, Some(failure.to_string()));
         let Some(mut msg) = seg.msg.take() else {
             return Ok(());
         };
@@ -364,9 +367,22 @@ impl Engine {
 
     /// Adds the open step's usage, at the price of the model that ran, to the turn and the
     /// conversation; once (the usage is then cleared).
-    pub(super) fn count_step(&self, run: &mut Run, seg: &mut Segment, provider: &dyn Provider) {
+    /// A step that was open or used tokens also has its Activity entry (one for each step of
+    /// the agent): `failure` is the error that cut it off.
+    pub(super) fn count_step(
+        &self,
+        run: &mut Run,
+        seg: &mut Segment,
+        provider: &dyn Provider,
+        failure: Option<String>,
+    ) {
         let usage = std::mem::take(&mut seg.usage);
         let cost = provider.price(&seg.model).cost_micros(&usage);
+        if seg.msg.is_some() || usage != Usage::default() {
+            let purpose = ModelPurpose::Turn;
+            let used = model_use(provider, &run.conv, purpose, &seg.model, usage);
+            self.log_model(&run.conv, used, failure);
+        }
         run.turn.cost_micros = run.turn.cost_micros.saturating_add(cost);
         run.conv.cost_micros = run.conv.cost_micros.saturating_add(cost);
         let context = usage.context_tokens();

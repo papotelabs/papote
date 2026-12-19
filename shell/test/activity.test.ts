@@ -2,7 +2,7 @@ import type { ActivityEntry } from "@bindings/ActivityEntry";
 import type { ActivitySnapshot } from "@bindings/ActivitySnapshot";
 import { describe, expect, it } from "vitest";
 import { Topics } from "../src/api/topics";
-import { countOutcome, formatBytes, matches, metaParts, newestFirst, pluginsSeen } from "../src/state/activity";
+import { countOutcome, formatBytes, formatClock, formatCost, formatTokens, matches, metaParts, newestFirst, pluginsSeen, rowMeta } from "../src/state/activity";
 import { parseActivityPlugin, parseRightPane, searchWithActivityPlugin, searchWithRightPane } from "../src/state/routes";
 import { FakeTransport, settle } from "./fakes";
 
@@ -101,6 +101,45 @@ describe("activity filters and labels", () => {
     expect(formatBytes(0)).toBe("");
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
+  });
+});
+
+describe("dense row formatting", () => {
+  it("formats tokens, cost and the clock compactly", () => {
+    expect(formatTokens(340)).toBe("340");
+    expect(formatTokens(1200)).toBe("1.2k");
+    expect(formatTokens(1000)).toBe("1k");
+    expect(formatTokens(12_345)).toBe("12k");
+    expect(formatTokens(2_500_000)).toBe("2.5M");
+    expect(formatTokens(-1)).toBe("0");
+    expect(formatCost(4200)).toBe("$0.0042");
+    expect(formatCost(1_250_000)).toBe("$1.25");
+    expect(formatCost(0)).toBe("$0");
+    expect(formatCost(40)).toBe("<$0.0001");
+    expect(formatCost(-5)).toBe("");
+    expect(formatClock(new Date(2026, 0, 2, 3, 4, 5).getTime())).toBe("03:04:05");
+  });
+
+  it("says a model request as Model · purpose · tokens · cost, leaving out what is absent", () => {
+    const m = entry(1, { interface: "model", plugin: "papote", target: "claude-x", purpose: "title", inputTokens: 1200, outputTokens: 340, costMicros: 4200 });
+    expect(metaParts(m)).toEqual(["Model", "title", "1.2k in / 340 out", "$0.0042"]);
+    expect(metaParts(entry(2, { interface: "model", inputTokens: 5 }))).toEqual(["Model", "5 in"]);
+    expect(metaParts(entry(3, { interface: "model", outputTokens: 7 }))).toEqual(["Model", "7 out"]);
+    expect(metaParts(entry(4, { interface: "model" }))).toEqual(["Model"]);
+    expect(rowMeta(m, "papote").plugin).toBeNull();
+  });
+
+  it("warns only for a refusal, a failure or a non-zero exit", () => {
+    const run = (over: Partial<ActivityEntry>) => rowMeta(entry(1, { interface: "process", ...over }), "Runner");
+    expect(run({ reason: "exit 0" })).toMatchObject({ plugin: "Runner", detail: "exit 0", warn: false });
+    expect(run({ reason: "started" }).warn).toBe(false);
+    expect(run({ reason: "exit 0" }).warn).toBe(false);
+    expect(run({ reason: "exit 2" }).warn).toBe(true);
+    expect(run({ reason: "exit 10" }).warn).toBe(true);
+    expect(run({ outcome: "refused", reason: "not granted" })).toMatchObject({ detail: "not granted", warn: true });
+    expect(run({ outcome: "failed" })).toMatchObject({ detail: "", warn: true });
+    expect(run({})).toMatchObject({ detail: "", warn: false });
+    expect(rowMeta(entry(2, { interface: "grant", reason: "network", outcome: "revoked" }), "x")).toMatchObject({ detail: "", warn: false });
   });
 });
 

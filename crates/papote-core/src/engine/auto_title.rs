@@ -146,6 +146,7 @@ impl Engine {
             max_tokens: self.config.max_tokens.min(TITLE_MAX_TOKENS),
             budget_micros: TITLE_BUDGET_MICROS,
             turn: turn.clone(),
+            purpose: crate::plugin::activity_model::ModelPurpose::Title,
             what: "the title",
             no_tools: "no tools while writing a title",
         };
