@@ -33,7 +33,7 @@
     "@papote/plugin": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "22.20.5",
-    "typescript": "6.0.3"
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
   }
 }
