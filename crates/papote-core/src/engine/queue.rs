@@ -283,7 +283,9 @@ impl Engine {
         ) {
             return Ok(None);
         }
-        match self.start_turn(conv, "", &[]).await {
+        // Messages agents sent to a started conversation stay on the pool they were sent on.
+        let pool = self.queued_pool(&queued).await?;
+        match self.start_turn_in(conv, "", &[], pool.as_ref()).await {
             Ok(run) => Ok(Some(run)),
             // Read meanwhile by a send, or taken back.
             Err(EngineError::Conflict(_)) => Ok(None),

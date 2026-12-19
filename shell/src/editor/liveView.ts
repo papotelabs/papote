@@ -14,8 +14,13 @@ export function isLive(view: EditorView): boolean {
   return !retired.has(view);
 }
 
+/** Marks `view` retired without destroying it (a merge view destroys its two views itself). */
+export function markRetired(view: EditorView): void {
+  retired.add(view);
+}
+
 /** Destroys `view` and marks it retired, so nothing that answers late acts on it. */
 export function retireView(view: EditorView): void {
-  retired.add(view);
+  markRetired(view);
   view.destroy();
 }

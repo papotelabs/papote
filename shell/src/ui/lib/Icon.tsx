@@ -17,6 +17,7 @@ import { FORM_ICONS } from "./formIcons";
 import { LOG_ICONS } from "./logIcons";
 import { LINK_ICONS } from "./linkIcons";
 import { SETTINGS_ICONS } from "./settingsIcons";
+import { MONITOR_ICONS } from "./monitorIcons";
 
 const ICONS: Record<string, () => JSX.Element> = {
   dices: () => (
@@ -97,6 +98,8 @@ const ICONS: Record<string, () => JSX.Element> = {
       <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" />
     </>
   ),
+  // The code editor's quick-fix mark in the gutter.
+  lightbulb: () => <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4" />,
   // The Updates strip's count (Marketplace).
   zap: () => <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />,
   ellipsis: () => (
@@ -186,7 +189,7 @@ const ICONS: Record<string, () => JSX.Element> = {
       <path d="M4 12h16" /><path d="M4 6h16" /><path d="M4 18h16" />
     </>
   ),
-  ...ZOOM_ICONS, ...STATUS_ICONS, ...FILE_ICONS, ...ROLE_ICON_DRAWINGS, ...PLUGIN_ICON_DRAWINGS, ...FORM_ICONS, ...LOG_ICONS, ...LINK_ICONS, ...SETTINGS_ICONS, // own files, for this file's length
+  ...ZOOM_ICONS, ...STATUS_ICONS, ...FILE_ICONS, ...ROLE_ICON_DRAWINGS, ...PLUGIN_ICON_DRAWINGS, ...FORM_ICONS, ...LOG_ICONS, ...LINK_ICONS, ...SETTINGS_ICONS, ...MONITOR_ICONS, // own files, for this file's length
   "arrow-right": () => (
     <>
       <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />

@@ -13,7 +13,7 @@
       { "tone": "ground", "points": [[6, 6], [10, 6], [10, 10], [6, 10]] }
     ]
   },
-  "version": "0.0.15",
+  "version": "0.0.16",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -92,32 +92,103 @@
   "contribute": {
     "files.editor.definition": [
       {
-        "handler": "definition"
+        "handler": "definition",
+        "live": true
       }
     ],
     "files.editor.type-definition": [
       {
-        "handler": "typeDefinition"
+        "handler": "typeDefinition",
+        "live": true
       }
     ],
     "files.editor.implementation": [
       {
-        "handler": "implementation"
+        "handler": "implementation",
+        "live": true
       }
     ],
     "files.editor.references": [
       {
-        "handler": "references"
+        "handler": "references",
+        "live": true
       }
     ],
     "files.editor.hover": [
       {
-        "handler": "hover"
+        "handler": "hover",
+        "live": true
       }
     ],
     "files.editor.diagnostics": [
       {
-        "handler": "diagnostics"
+        "handler": "diagnostics",
+        "live": true
+      }
+    ],
+    "files.editor.completion": [
+      {
+        "handler": "completion",
+        "live": true
+      }
+    ],
+    "files.editor.signature": [
+      {
+        "handler": "signature",
+        "live": true
+      }
+    ],
+    "files.editor.rename": [
+      {
+        "handler": "rename",
+        "live": true
+      }
+    ],
+    "files.editor.actions": [
+      {
+        "handler": "actions",
+        "live": true
+      }
+    ],
+    "files.editor.symbols": [
+      {
+        "handler": "symbols",
+        "live": true
+      }
+    ],
+    "files.editor.highlights": [
+      {
+        "handler": "highlights",
+        "live": true
+      }
+    ],
+    "files.editor.format": [
+      {
+        "handler": "format",
+        "live": true
+      }
+    ],
+    "files.editor.inlay-hints": [
+      {
+        "handler": "inlayHints",
+        "live": true
+      }
+    ],
+    "files.editor.folding": [
+      {
+        "handler": "folding",
+        "live": true
+      }
+    ],
+    "files.save.transform": [
+      {
+        "handler": "formatOnSave",
+        "for": { "language": ["rust"] }
+      }
+    ],
+    "files.symbols": [
+      {
+        "handler": "workspaceSymbols"
       }
     ]
   },

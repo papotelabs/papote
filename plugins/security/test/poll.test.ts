@@ -89,7 +89,8 @@ describe("the Security tab while a scanner runs", () => {
     await poll();
 
     expect(calls).toEqual(["findings", "scans"]);
-    expect(shell.text()).toContain("Now: the tests.");
+    // What runs is a spinner's line: the shell draws its label.
+    expect(shell.all("ui-spinner").map((n) => n.props.label)).toContain("Semgrep: Running. Now: the tests.");
     expect(chips()).toEqual(before);
   });
 

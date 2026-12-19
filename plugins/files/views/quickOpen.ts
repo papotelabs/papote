@@ -4,32 +4,42 @@
 // it is a path among the results, else the first; pressed before that text's results came back, it
 // waits for them, and with no match it leaves the dialog open. A click or Enter in the list opens
 // that one. `main.rs:12` opens line 12. The names are those search sees: excluded and .gitignored files
-// are left out (decision 12).
+// are left out (decision 12). A `#` first turns it into Go to symbol in workspace (Ctrl T opens it so):
+// the text after it is asked of Files' `symbols.search` as the person types, an answer for text typed
+// since dropped, and a choice opens the symbol's file at its line.
 
-import { el, send, setProp, setText, text, type ChoiceOption, type ElementNode } from "@papote/plugin/view";
+import { el, send, setProp, setText, text, type ChoiceOption, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { isFound } from "../shared/types.ts";
 import { dirOf, iconOf, nameOf } from "./address.ts";
 import { call } from "./root.ts";
 import type { Strings } from "./strings.ts";
+import { KIND_ICON, readWorkspaceSymbols } from "./symbolsModel.ts";
 import { reason } from "./util.ts";
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 /** The pause after a letter before the backend is asked. */
 const TYPING_PAUSE_MS = 60;
 /** Names shown at most. */
 const SHOWN = 50;
 
-/** A file chosen, with the line a `name:12` query named. */
+/** A file chosen, with the line a `name:12` query named; or a symbol's place (`#name`: its line and column). */
 export interface Pick {
   path: string;
   line?: number;
+  col?: number;
 }
 
-const valueOf = (p: Pick) => (p.line === undefined ? p.path : `${p.path}\n${p.line}`);
+const valueOf = (p: Pick) => (p.line === undefined ? p.path : p.col === undefined ? `${p.path}\n${p.line}` : `${p.path}\n${p.line}\n${p.col}`);
 
 function pickOf(value: string): Pick {
-  const [path = "", line] = value.split("\n");
-  return line === undefined ? { path } : { path, line: Number(line) };
+  const [path = "", line, col] = value.split("\n");
+  if (line === undefined) return { path };
+  return col === undefined ? { path, line: Number(line) } : { path, line: Number(line), col: Number(col) };
 }
+
+/** `#` before the text asks for the symbols of the workspace, not the files. */
+export const SYMBOL_PREFIX = "#";
 
 /** What Enter opens among the results for `query`: the file it names when it is one of them, else the first. */
 export function bestPick(query: string, picks: readonly Pick[]): Pick | undefined {
@@ -57,6 +67,8 @@ export class QuickOpen {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private fresh = true;
   private isOpen = false;
+  /** Whether the text asks for symbols (`#`): the dialog says so in its words. */
+  private symbolMode = false;
 
   private readonly strings: () => Strings;
   private readonly chosen: (pick: Pick) => unknown;
@@ -77,15 +89,35 @@ export class QuickOpen {
     });
   }
 
-  open(): void {
-    if (this.isOpen) return;
+  /** Opens the picker, with `initial` typed (`#` for symbols: Ctrl T). Open already: its text becomes `initial`. */
+  open(initial = ""): void {
+    if (this.isOpen) {
+      if (initial !== "" && this.query !== initial) {
+        send(setProp(this.field, "value", initial));
+        this.typed(initial);
+      }
+      return;
+    }
     this.isOpen = true;
     this.fresh = true;
     this.picks = [];
     this.shown = null;
     this.enter = null;
-    send(setProp(this.field, "value", ""), setProp(this.list, "options", []), setText(this.note, ""), setProp(this.node, "open", true));
-    this.typed("");
+    this.symbolMode = false;
+    send(setProp(this.field, "value", initial), setProp(this.list, "options", []), setText(this.note, ""), setProp(this.node, "open", true), ...this.words());
+    this.typed(initial);
+  }
+
+  /** The dialog's words for files or for symbols, as the text asks. */
+  private words(): MutationRecord[] {
+    const s = this.strings();
+    const sym = this.symbolMode;
+    return [
+      setProp(this.node, "title", s.t(sym ? "symbolsTitle" : "quickTitle")),
+      setProp(this.field, "label", s.t(sym ? "symbolsLabel" : "quickLabel")),
+      setProp(this.field, "placeholder", s.t(sym ? "symbolsHint" : "quickHint")),
+      setProp(this.list, "label", s.t(sym ? "symbolsResults" : "quickResults")),
+    ];
   }
 
   /** Closes the picker when open, its results dropped (the tab shows another root). */
@@ -98,17 +130,16 @@ export class QuickOpen {
   }
 
   relabel(): void {
-    const s = this.strings();
-    send(
-      setProp(this.node, "title", s.t("quickTitle")),
-      setProp(this.field, "label", s.t("quickLabel")),
-      setProp(this.field, "placeholder", s.t("quickHint")),
-      setProp(this.list, "label", s.t("quickResults")),
-    );
+    send(...this.words());
   }
 
   private typed(query: string): void {
     this.query = query;
+    const sym = query.startsWith(SYMBOL_PREFIX);
+    if (sym !== this.symbolMode) {
+      this.symbolMode = sym;
+      send(...this.words());
+    }
     // An `input` for the text Enter was just pressed on (the field echoing it) keeps that Enter.
     if (query !== this.enter) this.enter = null;
     clearTimeout(this.timer);
@@ -116,7 +147,50 @@ export class QuickOpen {
     this.timer = setTimeout(() => void this.ask(query, seq), TYPING_PAUSE_MS);
   }
 
+  /**
+   * The symbols of the workspace matching `term` (`#term`), from Files' `symbols.search`; the answer of
+   * a text typed since is dropped. Nothing is asked for an empty term.
+   */
+  private async askSymbols(query: string, term: string, seq: number): Promise<void> {
+    const s = this.strings();
+    let answer: unknown;
+    if (term !== "") {
+      try {
+        answer = await call<unknown>("symbols.search", { query: term, limit: SHOWN });
+      } catch (error) {
+        if (seq === this.seq) {
+          this.enter = null;
+          send(setText(this.note, s.t("symbolsFailed", { reason: reason(error) })));
+        }
+        return;
+      }
+      if (seq !== this.seq || !this.isOpen) return;
+    }
+    const hits = term === "" ? [] : readWorkspaceSymbols(answer);
+    if (hits === null) {
+      this.enter = null;
+      return;
+    }
+    this.picks = hits.map((h) => ({ path: h.path, line: h.line, ...(h.col === undefined ? {} : { col: h.col }) }));
+    const options: ChoiceOption[] = hits.map((h) => {
+      const where = h.container === undefined ? s.t("symbolsAt", { path: h.path, line: h.line }) : s.t("symbolsIn", { container: h.container, path: h.path, line: h.line });
+      return { value: valueOf({ path: h.path, line: h.line, ...(h.col === undefined ? {} : { col: h.col }) }), label: h.name, detail: where, icon: KIND_ICON[h.kind] };
+    });
+    const failed = isRecord(answer) && Array.isArray(answer.errors) ? answer.errors.length : 0;
+    let note = "";
+    if (term === "") note = s.t("symbolsHint");
+    else if (hits.length === 0) note = s.t("symbolsNone");
+    else if (failed > 0) note = s.plural("symbolsPartial", failed);
+    send(setProp(this.list, "options", options), setText(this.note, note));
+    this.shown = query;
+    if (this.enter === query) {
+      this.enter = null;
+      this.openBest(query);
+    }
+  }
+
   private async ask(query: string, seq: number): Promise<void> {
+    if (query.startsWith(SYMBOL_PREFIX)) return this.askSymbols(query, query.slice(SYMBOL_PREFIX.length).trim(), seq);
     let answer: unknown;
     try {
       answer = await call<unknown>("files.find", { query, limit: SHOWN, fresh: this.fresh });
@@ -170,7 +244,7 @@ export class QuickOpen {
 
   /** Opens the best result for `query`; with none the dialog stays open, its note saying so. */
   private openBest(query: string): void {
-    const pick = bestPick(query, this.picks);
+    const pick = query.startsWith(SYMBOL_PREFIX) ? this.picks[0] : bestPick(query, this.picks);
     if (pick) this.choose(pick);
   }
 

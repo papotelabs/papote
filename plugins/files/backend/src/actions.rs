@@ -30,7 +30,18 @@ pub const MENU_ITEMS: [&str; 12] = [
     "tab-reveal",
 ];
 /// The `shell.command`s whose handler is `command.run`, by their manifest id.
-pub const COMMANDS: [&str; 4] = ["quick-open", "search-files", "new-file", "new-folder"];
+pub const COMMANDS: [&str; 10] = [
+    "quick-open",
+    "search-files",
+    "new-file",
+    "new-folder",
+    "go-to-symbol",
+    "go-back",
+    "go-forward",
+    "format-document",
+    "rename-symbol",
+    "quick-fix",
+];
 
 /// A name the Explorer and a creating `write` refuse: one that cannot be a single entry on every
 /// disk (a Windows device, an alternate data stream after `:`, a trailing dot or space).

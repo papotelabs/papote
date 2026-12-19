@@ -5,7 +5,7 @@
   "description": "Runs your project's scripts, a dev server, a build, a test, and keeps what they print.",
   "category": "Development",
   "icon": "play",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "api": 1,
   "publisher": {
     "name": "Papote",

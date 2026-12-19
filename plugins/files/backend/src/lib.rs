@@ -20,6 +20,7 @@
 //! `program:rg` permission ([`rg`]).
 
 pub mod actions;
+pub mod apply_edits;
 pub mod bases;
 pub mod browse;
 pub mod decorations;
@@ -38,6 +39,7 @@ pub mod links;
 pub mod owners;
 pub mod pattern;
 pub mod plugin;
+mod plugin_util;
 pub mod proposals;
 pub mod quick;
 pub mod read;
@@ -45,6 +47,7 @@ pub mod rg;
 pub mod root;
 pub mod save;
 pub mod search;
+pub mod symbols;
 pub mod textdiff;
 pub mod tools;
 pub mod trash;

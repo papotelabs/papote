@@ -26,11 +26,13 @@ import {
   endRequest,
   endValues,
   endedToast,
+  endSettledOf,
   fetchEndPlan,
   finishCardOf,
   openEnd,
   pendingEndCard,
   runEnd,
+  settleEnd,
   validEdits,
   type EndRequest,
   type EndValues,
@@ -47,6 +49,7 @@ import { FORM_ERROR } from "../look";
 import { CONFIRM_WARNINGS } from "../cards/look";
 import { cx } from "../lib/native";
 import { MarkdownView } from "../settings/MarkdownView";
+import { EndSettledView } from "./EndSettled";
 
 /** What keeps the button off: a box like the warnings', in the danger tone. */
 const BLOCKERS = cx(
@@ -80,7 +83,8 @@ export function EndDialog() {
 
 /**
  * The end form inside the conversation, under the plugin card whose button opened it (Git's
- * finish card): the same plan, fields and buttons as the dialog, with no modal.
+ * finish card): the same plan, fields and buttons as the dialog, with no modal. Once an end it ran
+ * returned a link (a pull request opened), it shows that result in its place (EndSettled.tsx).
  */
 export function InlineEnd(props: { card: string }) {
   const here = () => {
@@ -89,7 +93,7 @@ export function InlineEnd(props: { card: string }) {
   };
   const [shown, setShown] = createSignal<EndAction | null>(null);
   return (
-    <Show when={here()} keyed>
+    <Show when={here()} keyed fallback={<Show when={endSettledOf(props.card)}>{(s) => <EndSettledView settled={s()} />}</Show>}>
       {(r) => (
         <section
           class="flex flex-col gap-2 rounded-md border border-border bg-bg px-3 py-2"
@@ -165,7 +169,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
     setBusy(true);
     setError(null);
     runEnd(r, values()).then(
-      (result) => { if (endRequest() === r) closeEnd(); endedToast(result); },
+      (result) => { settleEnd(r, result); if (endRequest() === r) closeEnd(); endedToast(result); },
       (err: unknown) => { if (endRequest() !== r) return; setError(endRefusalText(err)); setBusy(false); },
     );
   };

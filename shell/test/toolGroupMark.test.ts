@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+// A tool group's mark (ui/dock/ToolGroup.tsx): ✓ when every call succeeded, ⚠ in the warning colour
+// when only some failed, ✕ in the failure colour when all did; the failed count takes the mark's colour.
+
+import type { Message } from "@bindings/Message";
+import { createComponent } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ToolResult } from "../src/state/command";
+import { ToolGroup, type ToolsView } from "../src/ui/dock/ToolGroup";
+import type { TurnView } from "../src/ui/dock/TurnLines";
+
+let dispose: (() => void) | undefined;
+afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; });
+
+const turn = { agent: () => "Claude", isHead: () => false, live: () => ({ kind: "idle" }), done: () => undefined } as unknown as TurnView;
+
+/** A group of one reply's calls, each failed or not, as `ToolGroup` draws it. */
+function group(failures: boolean[]): HTMLElement {
+  const message = { blocks: failures.map((_, i) => ({ type: "toolCall", id: `call_${i}`, name: "files.read", input: {} })) } as unknown as Message;
+  const tools: ToolsView = {
+    parts: () => undefined,
+    members: () => failures.map((_, i) => ({ message: "m_1", block: i })),
+    hidden: () => false,
+  };
+  const resultOf = (id: string): ToolResult => ({ type: "toolResult", toolCallId: id, content: "", isError: failures[Number(id.slice(5))] === true });
+  const host = document.createElement("div");
+  document.body.append(host);
+  dispose = render(() => createComponent(ToolGroup, { group: "g:m_1:0", tools, messageOf: () => message, conversation: "c_1", resultOf, turn }), host);
+  return host;
+}
+
+const mark = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-group-state]");
+const failedCount = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-part="tool-group-failed"]');
+
+describe("a tool group's mark", () => {
+  it("is ✓ with no failed count when every call succeeded", () => {
+    const host = group([false, false]);
+    expect(mark(host)?.dataset.groupState).toBe("done");
+    expect(mark(host)?.textContent).toBe("✓");
+    expect(failedCount(host)).toBeNull();
+  });
+
+  it("is a warning ⚠ when some calls failed and others did not", () => {
+    const host = group([false, true, false]);
+    expect(mark(host)?.dataset.groupState).toBe("partial");
+    expect(mark(host)?.textContent).toBe("⚠");
+    expect(mark(host)?.className).toContain("text-pending-text");
+    expect(failedCount(host)?.textContent).toBe("· 1 failed");
+    expect(failedCount(host)?.className).toContain("text-pending-text");
+    expect(host.querySelector(".sr-only")?.textContent).toBe("Some failed");
+  });
+
+  it("is a failure ✕ when every call failed", () => {
+    const host = group([true, true]);
+    expect(mark(host)?.dataset.groupState).toBe("failed");
+    expect(mark(host)?.textContent).toBe("✕");
+    expect(failedCount(host)?.className).toContain("text-bad-text");
+  });
+});
