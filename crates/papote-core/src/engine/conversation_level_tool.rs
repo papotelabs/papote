@@ -1,7 +1,7 @@
 //! `papote.set_conversation_level` ([`crate::conversation_level_tool`]): the change of the
 //! conversation's approval level, held on the gate's card or applied at once as the turn's
 //! level says, and applied through [`Engine::choose`] as the PAME panel's is, so it is saved
-//! and published the same way and the running turn keeps the level it started with.
+//! and published the same way and the running turn judges its next act by the new level.
 
 use super::core_tools::{done, failed};
 use super::drive::Run;
@@ -31,7 +31,8 @@ struct Planned {
 impl Engine {
     /// `papote.set_conversation_level`: refused with the valid ids when it names no level, then
     /// judged by the level as [`LEVEL_ACT`]: refused, applied at once (an Allow, for a level
-    /// that lets nothing more through), or held on the gate's card (a confirmed card runs
+    /// that lets nothing more through, or any move on a level that never asks), or held on the
+    /// gate's card (a confirmed card runs
     /// [`Engine::apply_conversation_level_call`]).
     pub(super) async fn set_conversation_level_tool(
         &self,
@@ -48,11 +49,12 @@ impl Engine {
         }
         match self.judge(run, LEVEL_ACT).state {
             State::Deny => failed(LEVEL_DENIED),
-            State::Allow if !planned.change.widens => {
+            // A level that never asks lets any move through, a looser one included.
+            State::Allow if !planned.change.widens || self.never_asks(run) => {
                 self.apply_conversation_level(run, &planned, false).await
             }
-            // A level that lets more through always asks: an agent never loosens its own
-            // conversation's level without the person.
+            // A level that lets more through asks on every level that asks at all: an agent
+            // never loosens its own conversation's level without the person.
             State::Allow | State::Ask => {
                 let data = tool::confirmation(&planned.change);
                 let lines = details_lines(&data.details);
@@ -138,7 +140,8 @@ impl Engine {
         self.known_level(run.conv.workspace.as_ref(), &to).await?;
         let from = run
             .signals
-            .latest_choice()
+            .choice
+            .latest()
             .map_or_else(|| run.conv.approval_mode.clone(), |c| c.approval_mode);
         let change = self
             .level_move(run.conv.workspace.as_ref(), &from, &to)
@@ -146,8 +149,9 @@ impl Engine {
         Ok(Planned { from, to, change })
     }
 
-    /// Changes the conversation's level from its next turn, as the PAME panel does: the loop
-    /// that drives this turn carries it to the conversation and keeps its own level.
+    /// Changes the conversation's level as the PAME panel does: the loop that drives this turn
+    /// carries it to the conversation, and its next gate decision (this turn's and its nested
+    /// runs') judges by it.
     async fn apply_conversation_level(
         &self,
         run: &Run,

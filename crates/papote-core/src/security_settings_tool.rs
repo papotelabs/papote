@@ -13,13 +13,14 @@
 //! Settings. `papote.list_permissions` already reads the plugins' permissions and the
 //! conversation's level with its rules: the read here does not repeat the first.
 //!
-//! `set_security_settings` never applies without the person: each area it changes is the act
+//! `set_security_settings` never applies without the person but on a level that never asks
+//! ([`crate::permission_items::ApprovalLevel::never_asks`]): each area it changes is the act
 //! `settings.change:<area>`, always large ([`crate::permission_items::ALWAYS_LARGE_SETTINGS`]);
-//! a level that denies one refuses the call at once, and anything else, Allow included, holds
-//! it on the confirmation gate (a `confirmation` card, `source: "gate"`) that says what widens
-//! and what narrows. A change is planned ([`crate::security_settings_plan`]) before anything
-//! is shown, with the checks of the Settings pages, so the person is never asked to confirm
-//! one that would be refused.
+//! a level that denies one refuses the call at once, a level that never asks applies it at
+//! once, and anything else, Allow included, holds it on the confirmation gate (a `confirmation`
+//! card, `source: "gate"`) that says what widens and what narrows. A change is planned
+//! ([`crate::security_settings_plan`]) before anything is shown, with the checks of the
+//! Settings pages, so the person is never asked to confirm one that would be refused.
 
 use crate::permission_items::{Item, Rule, Size, SizeCondition, State};
 use serde_json::{Value, json};
@@ -34,7 +35,8 @@ pub const GET_SECURITY_SETTINGS_DESCRIPTION: &str = "The security settings: what
 plugins may do without asking the person. `sections` narrows the answer (absent: all). \
 `approvalLevels` (Settings › Agents & models › Approval levels), this workspace's own, or with \
 `target: \"template\"` the template new workspaces are given: `conversationLevel`, the id of \
-the level this conversation runs on; `lockedRulesFirst`, the rows no level changes; \
+the level this conversation runs on; `lockedRulesFirst`, the rows no level changes, answered \
+first on every level that asks at all (a level with no ask row never asks, and has none); \
 `alwaysDeny`, items refused with no card, answered right after the locked rows, before any \
 level; `levels`, each with its `rules` (the first that matches an act answers it: allow, ask on \
 a card, deny) and `everythingElse`. `riskSizes` (Settings › Agents & models › Risk sizes, the same in \
@@ -49,8 +51,8 @@ papote__set_security_settings.";
 /// Description of `papote.set_security_settings`.
 pub const SET_SECURITY_SETTINGS_DESCRIPTION: &str = "Changes the security settings; absent \
 fields keep their value. Every call asks the person on a card that says what widens (agents do \
-more without asking) and what narrows, at every approval level; a level that denies the change \
-refuses it at once. `approvalLevels` changes this workspace's levels, or with `target: \
+more without asking) and what narrows, at every approval level that asks at all; a level that \
+denies the change refuses it at once, and one that never asks applies it at once. `approvalLevels` changes this workspace's levels, or with `target: \
 \"template\"` the template new workspaces are given (no workspace made before changes): \
 `levels`, for a level `id`, its `rules` (the whole list, in order) and `everythingElse`, or \
 `reset: true` to take one of Papote's four back to Papote's own rows; `alwaysDeny`, the whole \

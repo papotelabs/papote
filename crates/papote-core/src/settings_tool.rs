@@ -4,7 +4,8 @@
 //! reach and is checked by the server, the avatar is the person's.
 //!
 //! `set_settings` is held on the confirmation gate (a `confirmation` card, `source: "gate"`)
-//! in every approval mode but **Never ask**, where it applies at once. The caps of a turn are
+//! where the level asks about `settings.change:<setting>` (Ask every, Ask for shells), and
+//! applies at once where it allows it (Only most important, Never ask). The caps of a turn are
 //! fixed when it starts, so a new cap applies from the next turn.
 
 use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData};

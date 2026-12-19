@@ -1,11 +1,14 @@
 //! `papote.propose_plugin` in the loop: the call shows an `add-plugin` card, or answers at once
 //! (already added, unknown plugin, not compatible, a rule refuses it); **Add** on the card adds
-//! the plugin through the plugin gateway, exactly as shown. A plugin an enabled source offers
+//! the plugin through the plugin gateway, exactly as shown. On a level that never asks, an
+//! installed plugin is added at once as **Add** would add it, unless the level or the Always
+//! deny list refuses `plugin.add:<id>`. A plugin an enabled source offers
 //! and that is not installed gets a card that installs it first: the shell runs the
 //! Marketplace's install (`plugin.sourcePlan`, its confirmation, `plugin.install`), then
 //! answers **Add** with the add plan the person confirmed.
 
 use super::tools::ToolStep;
+use super::unasked::{not_asked, tool_act};
 use super::{Engine, EngineError};
 use crate::card::{CardBody, CardOutcome, CardStatus};
 use crate::conversation::Conversation;
@@ -15,7 +18,7 @@ use crate::plugin::gateway::GatewayError;
 use crate::plugin::offers::OfferedPlugin;
 use crate::propose::{
     AddChoice, AddDecision, AddPluginData, AddPluginOutcome, PROPOSE_PLUGIN, UNKNOWN_PLUGIN_ID,
-    parse_propose,
+    parse_propose, result_text,
 };
 use serde_json::Value;
 
@@ -80,6 +83,16 @@ impl Engine {
         let Some(data) = data else {
             return ToolStep::error(UNKNOWN_PLUGIN_ID);
         };
+        // On a level that never asks, an installed plugin is added as if **Add** were pressed.
+        // One to install first keeps its card: the install is the shell's Marketplace's.
+        if data.install.is_none() {
+            let acts = [format!("plugin.add:{}", data.id), tool_act(PROPOSE_PLUGIN)];
+            match self.unasked(run, &acts) {
+                Some(Ok(())) => return self.add_unasked(run, &data).await,
+                Some(Err(refused)) => return ToolStep::error(refused),
+                None => {}
+            }
+        }
         let fallback = data.fallback();
         ToolStep::Show(Box::new(self.new_card(
             &run.turn,
@@ -87,6 +100,28 @@ impl Engine {
             CardBody::AddPlugin(Box::new(data)),
             fallback,
         )))
+    }
+
+    /// `data`'s plugin added as **Add** on its card would add it, in a conversation that never
+    /// asks; the result says it was not asked.
+    async fn add_unasked(&self, run: &super::drive::Run, data: &AddPluginData) -> ToolStep {
+        let none = std::collections::BTreeMap::new();
+        let answered = self
+            .answer_add_plugin(&run.conv, data, AddChoice::Add, None, None, &none)
+            .await;
+        match answered {
+            Ok((_, Some(CardOutcome::AddPlugin(outcome)))) => {
+                let (content, is_error) = result_text(data, &outcome);
+                not_asked(ToolStep::Done { content, is_error })
+            }
+            Ok(_) => ToolStep::error(format!("{} was not added", data.id)),
+            Err(EngineError::Busy) => ToolStep::error(format!(
+                "{} was not added: another change of this workspace's plugins is under way. \
+                 Try again.",
+                data.id
+            )),
+            Err(e) => ToolStep::error(format!("install failed: {e}")),
+        }
     }
 
     /// The plugin `id` as an enabled source offers it, when it may be installed from there;

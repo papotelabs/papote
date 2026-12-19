@@ -218,7 +218,8 @@ async function main() {
 
   if (!args.includes("--skip-build")) {
     const filters = ["--filter", "@papote/plugin", ...ids.flatMap((id) => ["--filter", `./plugins/${id}`])];
-    // A release build holds each plugin backend to its own Cargo.lock (build-backend.mjs).
+    // A release build holds each plugin backend to the lockfile of its Cargo workspace (plugins/Cargo.lock; Monitor's
+    // native backend has its own) through `--locked` (build-backend.mjs).
     run("pnpm", [...filters, "-r", "run", "build"], { ...process.env, PAPOTE_CARGO_LOCKED: "1" });
     buildPluginNotices(ids, { pluginsDir });
   }

@@ -4,7 +4,6 @@
 //! per view; Agent protocol, When the backend restarts; Core tools and cards).
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use papote_core::ask::{check_answers, parse_ask};
 use papote_core::card::QuestionAnswer;

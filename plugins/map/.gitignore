@@ -1,0 +1,4 @@
+node_modules/
+# The bundled views and the backend's component: `pnpm build` makes them.
+dist/
+coverage/

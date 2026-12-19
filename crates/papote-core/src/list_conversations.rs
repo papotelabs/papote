@@ -2,8 +2,8 @@
 //! first, as the workspace's list shows them: id, title, tags, state, dates and the working
 //! folder a plugin made for one (the Git plugin's worktree, whose label names its branch).
 //! Read-only, no card: titles and tags only, never a message (reading one is
-//! `papote.read_conversation`'s, offered by name only). It gives the ids `papote.tag` takes to
-//! label another conversation. Filters and pages keep the answer small.
+//! `papote.read_conversation`'s, offered by name only). It gives the ids `papote.edit_conversation`
+//! takes to retitle or tag another conversation. Filters and pages keep the answer small.
 
 use crate::conversation::Conversation;
 use crate::housekeeping::normalize_tag;
@@ -31,8 +31,10 @@ Filter by `tag` and by `query` (words of the title); `limit` (default 50, at mos
 `offset` page through the rest, as `next` says. `startedByThis: true` keeps only the \
 conversations you started with papote__call_agent (mode `start`), directly or through those; \
 each conversation an agent started or prepared shows `startedBy` or `preparedBy`, the id of the \
-conversation that did. Titles and tags only: no messages. To label conversations, list them \
-here, then call papote.tag with each one's id as `conversation`.";
+conversation that did. Titles and tags only: no messages. To retitle or tag other \
+conversations, list them here, then call papote.edit_conversation with each one's id as \
+`conversation` (when your tools have it; papote.tag and papote.rename reach only this \
+conversation and the ones it started).";
 
 /// The `inputSchema` of `papote.list_conversations`.
 pub fn list_conversations_schema() -> Value {

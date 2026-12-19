@@ -23,8 +23,10 @@ An item is `kind:target`: a value (`network:https://ghcr.io`) or a glob (`networ
 | `files.write` | A folder to write | Medium in the workspace, `${data}` and `${cache}`; large elsewhere |
 | `network`, `page`, `embed` | Connecting to an origin; opening its pages; showing it in a frame | Small for one origin; large for a glob |
 | `secret` | One of the plugin's own secrets ([[Secrets]]) | Medium |
-| `capability` | A host capability (`terminal`, `run`, `browser`…) | Large; small for `clipboard.write` and `capture.window` |
+| `capability` | A host capability (`terminal`, `run`, `browser`…) | Large; small for `clipboard.write`, `capture.window` and `conversations.read` |
 | `tool` | A call of a plugin's tool | Small unless the plugin declares more; judged by the agent's approval level, never granted to a plugin |
+
+`capability:conversations.read` lets a plugin ask the core for the workspace's conversation list (titles, states, tags, agents, dates and costs, never what is said) and hear when it changes ([[Plugin system › Runtime#Protocol]]). The host reads the grant at each request, so removing the item stops the answers at once.
 
 Sizes come from the Risk sizes table, which Papote ships and the person may edit ([size.rs](file:crates/papote-core/src/permission_items/size.rs)).
 
@@ -34,7 +36,7 @@ Sizes come from the Risk sizes table, which Papote ships and the person may edit
 |---|---|
 | Manifest | `permissions` lists items the plugin asks for (`program`, `files.*`, `network`, `embed`, `secret`, `capability`; `page` and `tool` cannot be requested). They are granted when the person adds the plugin ([request.rs](file:crates/papote-core/src/permission_items/request.rs)) |
 | Person | **Always allow** on a `permission-refused` card, or a confirmed request |
-| Approval level | `papote__request_permission` from an agent, or a plugin's `grant.ask` during an agent's tool call: the level decides, with no card or on a card. A large item always needs the person's card, at every level (the locked row `plugin.grant:*` · large → Ask, [level.rs](file:crates/papote-core/src/permission_items/level.rs)) |
+| Approval level | `papote__request_permission` from an agent, or a plugin's `grant.ask` during an agent's tool call: the level decides, with no card or on a card. A large item needs the person's card at every level that asks at all; a level with no Ask row (*Never ask*) never asks, so the large item is added at once unless a Deny or the Blocked list refuses it (the locked row `plugin.grant:*` · large → Ask, [level.rs](file:crates/papote-core/src/permission_items/level.rs)) |
 
 `GrantOrigin` records which of the three added an item (`requested`, `person`, `level`).
 

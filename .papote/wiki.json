@@ -1729,6 +1729,18 @@
         {
           "kind": "file",
           "path": "shell/src/state/dockMenuStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/PromptSourcesButton.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/promptSources.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ToolGroup.tsx"
         }
       ],
       "page": "wiki/features/conversations.md"
@@ -1779,6 +1791,10 @@
         {
           "kind": "file",
           "path": "shell/src/state/learn.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/learn/transcript_prompt.rs"
         }
       ],
       "page": "wiki/features/learning-from-conversations.md"
@@ -1804,6 +1820,14 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/agent_default.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/prompt_sources.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/instructions.rs"
         }
       ],
       "page": "wiki/features/agents.md"
@@ -2448,6 +2472,75 @@
       "dir": "wip",
       "sources": [],
       "page": "wiki/wip/roadmap.md"
+    },
+    {
+      "id": "709a39bb-04b4-4de2-bff8-318538e1ccdd",
+      "name": "Dashboard plugin",
+      "description": "The Dashboard plugin's panels: the six it draws itself (Note, Todos and four conversation panels fed by conversation.list) and the panels other plugins lend through dashboard.panel, with what feeds each and which act for the person.",
+      "dir": "",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/CHANGELOG.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/backend/src/conversations.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/views/convViews.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/conversation_list.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/view_ref.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin_authoring.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/rust/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/typescript/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/terminal/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/browser/plugin.json"
+        }
+      ],
+      "page": "wiki/dashboard-plugin.md"
     }
   ]
 }

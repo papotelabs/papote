@@ -9,7 +9,7 @@ import type { Conversation } from "@bindings/Conversation";
 import type { Message } from "@bindings/Message";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { Workspace } from "@bindings/Workspace";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { codes } from "../../api/rpc";
 import { chooseFor, choices } from "../../state/choices";
@@ -50,6 +50,7 @@ import { Veiled } from "./CompactingVeil";
 import { compacting } from "../../state/conversationCompact";
 import { CostEstimate, RunLines } from "./ProviderNotes";
 import { QueuedMessages } from "./QueuedMessages";
+import { ScrollEnds, createFollowEnd } from "./ScrollEnds";
 import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
 import { StopButton } from "./StopButton";
 import { TagList } from "./TagList";
@@ -143,7 +144,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const items = createMemo(() => withToolLines(timeline(recorded(), Object.keys(props.snapshot.cards)), conv().toolChanges));
   /** The person's queued messages, drawn after the turn's content until the agent reads them. */
   const queued = createMemo(() => queuedOf(props.snapshot.messages));
-  /** Whether a change of the chip would make the next turn reread messages in full. */
+  /** Whether a change of the chip would make the next model call, a running turn's too, reread messages in full. */
   const hasMessages = createMemo(() => recorded().length > 0);
   // The results of tool calls, by call: reads each message's role, and the blocks of tool messages
   // only, so text streaming into the agent's message does not recompute it.
@@ -221,35 +222,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const [actionError, setActionError] = createSignal<string | null>(null);
   const [head, setHead] = createSignal<HTMLDivElement>();
   let list: HTMLDivElement | undefined;
-  let stick = true;
-
-  onMount(() => {
-    const el = list;
-    if (!el) return;
-    // Follow the end while text streams in, unless the person scrolled up to read.
-    // A panel shown after being hidden (the phone's other tab; a collapsed one keeps its size) has no height
-    // until then: its size change brings it to the end too.
-    const onScroll = () => {
-      if (el.clientHeight > 0) stick = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-    };
-    let queued = false;
-    const follow = () => {
-      if (!stick || queued) return;
-      queued = true;
-      requestAnimationFrame(() => { queued = false; el.scrollTop = el.scrollHeight; });
-    };
-    const mutations = new MutationObserver(follow);
-    mutations.observe(el, { childList: true, subtree: true, characterData: true });
-    const sizes = new ResizeObserver(follow);
-    sizes.observe(el);
-    el.addEventListener("scroll", onScroll, { passive: true });
-    el.scrollTop = el.scrollHeight;
-    onCleanup(() => {
-      mutations.disconnect();
-      sizes.disconnect();
-      el.removeEventListener("scroll", onScroll);
-    });
-  });
+  // Follow the end while text streams in, unless the person scrolled up to read (ScrollEnds.tsx).
+  const follow = createFollowEnd(() => list);
 
   // `/c/<id>#m_…` lands here with the message id as fragment: bring it into view once.
   createEffect(on(fragment, (target) => {
@@ -259,7 +233,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
       // A message folded into a tool group: open the group so it can be seen.
       const folded = el?.closest("details");
       if (folded) folded.open = true;
-      if (el) { stick = false; el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }
+      if (el) { follow.unstick(); el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }
     });
   }));
 
@@ -321,7 +295,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         tokens={conv().contextTokens}
         messages={
       <Replaceable id="conversation.transcript">
-      <div class={review() ? L.MESSAGES_AWAY : L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0">
+      <div class={review() ? L.MESSAGES_AWAY : L.MESSAGES_FRAME}>
+      <div class={cx(L.MESSAGES, follow.ends().overflows && L.MESSAGES_CLEAR)} ref={list} role="region" aria-label="Messages" tabindex="0">
         <Show when={items().length === 0 && !run()}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
         </Show>
@@ -380,6 +355,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
           <QueuedMessages conversation={conv()} queued={queued()} agent={asker()} />
          </FenceWorkspaceContext.Provider>
         </LinkScopeProvider>
+      </div>
+      <ScrollEnds follow={follow} list={() => list} />
       </div>
       </Replaceable>
         }

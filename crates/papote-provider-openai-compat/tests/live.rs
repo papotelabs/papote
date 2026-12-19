@@ -3,11 +3,10 @@
 //!
 //! ```text
 //! COMPAT_BASE_URL=https://api.example.com/v1 COMPAT_API_KEY=… COMPAT_MODEL=… \
-//!   cargo test -p papote-provider-openai-compat --test live -- --ignored --nocapture
+//!   cargo test -p papote-provider-openai-compat --test integration live:: -- --ignored --nocapture
 //! ```
 
 // A live check panics on a broken setup: that is a failing test.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use papote_core::ids::{ConversationId, MessageId, RunId};
 use papote_core::message::{Block, Message, MessageStatus, Role};

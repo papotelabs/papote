@@ -5,6 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod auto_merge_tests;
 mod branch_tests;
 mod compare_tests;
 mod config_tests;

@@ -4,7 +4,7 @@
 //! scopes; asking for more scopes asks again.
 
 use super::confirm_notify::result_of;
-use super::{World, world};
+use super::{World, shipped};
 use crate::accounts::fake::FakeAccountStore;
 use crate::accounts::{Account, AccountKey, AccountStatus, AccountStore, ProviderId};
 use crate::card::{CardAnswer, CardBody};
@@ -43,9 +43,10 @@ fn account(n: u8, provider: &str, key: &str) -> Account {
     }
 }
 
-/// A world on `mode` with `demo` added, its engine reading `accounts` when given.
+/// A world on `mode`, as Papote ships it, with `demo` added, its engine reading `accounts`
+/// when given.
 fn world_on(mode: ApprovalMode, accounts: Option<&[Account]>) -> World {
-    let mut w = world();
+    let mut w = shipped();
     if let Some(list) = accounts {
         let store = Arc::new(FakeAccountStore::default());
         for a in list {
@@ -108,7 +109,7 @@ fn confirm(w: &World) {
 #[test]
 fn the_one_account_connected_is_shown_on_the_card_and_granted_with_its_scopes() {
     let w = world_on(
-        ApprovalMode::Never,
+        ApprovalMode::ImportantOnly,
         Some(&[account(1, "google", "me@gmail.com")]),
     );
     w.provider.push_tool_call(
@@ -119,7 +120,7 @@ fn the_one_account_connected_is_shown_on_the_card_and_granted_with_its_scopes() 
     w.provider.push_text("Asked.");
     let run = w.send("Read my invoices.");
 
-    // Reading mail is large: even this level asks the person.
+    // Reading mail is large: this level asks the person (the locked row).
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     let card = w.pending_card();
     let CardBody::Confirmation(data) = &card.body else {
@@ -153,7 +154,7 @@ fn the_one_account_connected_is_shown_on_the_card_and_granted_with_its_scopes() 
 #[test]
 fn a_small_account_goes_through_a_level_that_allows_and_more_scopes_ask_again() {
     let w = world_on(
-        ApprovalMode::Never,
+        ApprovalMode::ImportantOnly,
         Some(&[account(1, "google", "me@gmail.com")]),
     );
     w.provider.push_tool_call(
@@ -193,7 +194,7 @@ fn a_meta_account_is_asked_and_sized_by_the_scopes_its_one_token_holds() {
     meta.scopes = ["public_profile", "email", "pages_manage_posts"]
         .map(String::from)
         .to_vec();
-    let w = world_on(ApprovalMode::Never, Some(&[meta]));
+    let w = world_on(ApprovalMode::ImportantOnly, Some(&[meta]));
     w.provider.push_tool_call(
         "toolu_1",
         "papote__request_permission",
@@ -246,7 +247,7 @@ fn an_account_that_cannot_be_resolved_is_refused_with_the_next_step() {
         ),
     ];
     for (accounts, item, says) in cases {
-        let w = world_on(ApprovalMode::Never, accounts);
+        let w = world_on(ApprovalMode::ImportantOnly, accounts);
         w.provider.push_tool_call(
             "toolu_1",
             "papote__request_permission",

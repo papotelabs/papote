@@ -1,5 +1,5 @@
 // A local pre-push check: what CI fails on, for what the branch touched only.
-// Usage: node scripts/prepush.mjs [--base origin/main] [--full] [--coverage] [--plan] [--fail-fast]
+// Usage: node scripts/prepush.mjs [--base origin/main] [--full] [--no-coverage] [--plan] [--fail-fast]
 // See CONTRIBUTING.md ("Before you push").
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -42,7 +42,7 @@ function main() {
   /** @type {import("./prepush/steps.mjs").Context} */
   const ctx = {
     root, base: opts.base, mergeBase: base, changes, diff: diffText(root, base),
-    bindingsBefore: steps.some((s) => s.kind === "bindings") ? bindingsState(root) : "", minCoverage: 80,
+    bindingsBefore: steps.some((s) => s.kind === "bindings") ? bindingsState(root) : "", minCoverage: 80, maxDuplication: 3,
   };
   const rows = [];
   for (const step of steps) {

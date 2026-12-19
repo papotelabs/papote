@@ -1,7 +1,7 @@
 //! One call to the real API, for a manual check. Ignored by default; costs a fraction of a cent:
 //!
 //! ```text
-//! ANTHROPIC_API_KEY=… cargo test -p papote-provider-anthropic --test live -- --ignored --nocapture
+//! ANTHROPIC_API_KEY=… cargo test -p papote-provider-anthropic --test integration live:: -- --ignored --nocapture
 //! ```
 
 use papote_core::ids::{ConversationId, MessageId, RunId};

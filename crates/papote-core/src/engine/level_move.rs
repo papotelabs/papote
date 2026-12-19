@@ -58,9 +58,9 @@ impl Engine {
     }
 
     /// Deletes the person's own level `id` of `scope`. The conversations and defaults that
-    /// name it there ([`Engine::level_uses`]) move to *Only most important*; what is counted is
-    /// what moved, a conversation a turn drives right now excepted (it reads as the default
-    /// from its next turn anyway). A built-in level cannot be deleted: [`EngineError::Invalid`].
+    /// name it there ([`Engine::level_uses`]) move to *Only most important*, a turn running in
+    /// one judging its next act by it; what is counted is what moved, a conversation a short
+    /// action holds at that instant excepted (it reads as the default anyway). A built-in level cannot be deleted: [`EngineError::Invalid`].
     pub async fn delete_level(
         &self,
         scope: &LevelScope,
@@ -101,8 +101,8 @@ impl Engine {
                 ..Default::default()
             };
             match self.choose(&conv.id, &patch).await {
-                // Held by an action or a loop at this instant: it reads as the default at its
-                // next turn, the level being gone. Deleted meanwhile: nothing to move.
+                // Held by a short action at this instant: it reads as the default, the level
+                // being gone. Deleted meanwhile: nothing to move.
                 Ok(_) | Err(EngineError::Busy) | Err(EngineError::NotFound { .. }) => {}
                 Err(e) => return Err(e),
             }

@@ -346,7 +346,7 @@ mod tests {
         let sizes = RiskSizes::shipped();
         let quiet = |p| ApprovalLevel::preset(p).asks_nothing(&sizes);
         assert!(quiet(Preset::NeverAsk));
-        assert!(!quiet(Preset::OnlyMostImportant));
+        assert!(quiet(Preset::OnlyMostImportant));
         assert!(!quiet(Preset::AskForShells));
         assert!(!quiet(Preset::AskEvery));
     }
