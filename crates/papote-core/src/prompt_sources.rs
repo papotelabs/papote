@@ -40,7 +40,8 @@ pub const SHORT_DIGITS: usize = 12;
 /// a checkout must still give the id of the blob committed; a lone `\r` is kept.
 pub fn fingerprint(text: &str) -> String {
     let text = text.replace("\r\n", "\n");
-    let mut hash = Sha1::new();
+    // SHA-1 is git's own object id, not a security measure: the id must match git's to be found.
+    let mut hash = Sha1::new(); // NOSONAR
     hash.update(format!("blob {}\0", text.len()).as_bytes());
     hash.update(text.as_bytes());
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
