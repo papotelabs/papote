@@ -1,7 +1,7 @@
 // The steps to run for a list of changed files: a pure function, so it is tested without a repository.
 // A step is either a command (`kind: "cmd"`, run in `cwd`, a posix path from the root, "" for it)
 // or one of the checks of steps.mjs (`main`, `guard`, `scan`, `cfg`, `bindings`, `gitleaks`,
-// `coverage`, `sonar-scripts`, `tests-nearby`).
+// `coverage`, `duplication`, `sonar-scripts`, `tests-nearby`).
 import { isCoverageSource } from "./coverage.mjs";
 
 /**
@@ -18,11 +18,12 @@ import { isCoverageSource } from "./coverage.mjs";
  */
 export function parseArgs(argv) {
   /** @type {Options} */
-  const o = { full: false, coverage: false, base: "origin/main", failFast: false, plan: false };
+  const o = { full: false, coverage: true, base: "origin/main", failFast: false, plan: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--full") o.full = true;
-    else if (a === "--coverage") o.coverage = true;
+    else if (a === "--coverage") o.coverage = true; // the default, kept so old commands work
+    else if (a === "--no-coverage") o.coverage = false;
     else if (a === "--plan") o.plan = true;
     else if (a === "--fail-fast") o.failFast = true;
     else if (a === "--base") {
@@ -30,7 +31,7 @@ export function parseArgs(argv) {
       if (v === undefined || v.startsWith("--")) throw new Error("--base needs a ref");
       o.base = v;
     } else if (a.startsWith("--base=") && a.length > 7) o.base = a.slice(7);
-    else throw new Error(`unknown argument ${JSON.stringify(a)} (flags: --base <ref> --full --coverage --plan --fail-fast)`);
+    else throw new Error(`unknown argument ${JSON.stringify(a)} (flags: --base <ref> --full --coverage --no-coverage --plan --fail-fast)`);
   }
   return o;
 }
@@ -144,6 +145,7 @@ export function buildPlan(changes, opts, env, mergeBase) {
   }
   steps.push(inline("scan", "scan of the added lines", "scan"), inline("gitleaks", "gitleaks (history)", "gitleaks"));
   const sources = changes.some((c) => c.status !== "D" && isCoverageSource(c.path));
+  if (sources) steps.push(inline("duplication", "duplication of new code (Sonar CPD)", "duplication"));
   if (sources && opts.coverage) {
     steps.push(cmd("coverage-run", "coverage (ts)", "node", ["scripts/coverage.mjs", "ts"]), inline("coverage", "coverage of changed lines", "coverage"));
   } else if (sources) {

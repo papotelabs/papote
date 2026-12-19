@@ -39,14 +39,40 @@ jobs:
       contents: read
       actions: read # the run's workflow details, which the upload reads
       security-events: write # upload the results to code scanning
+      pull-requests: read # the pull request's changed files
     strategy:
       fail-fast: false
       matrix:
         language: [actions, javascript-typescript, rust]
     steps:
+      # The Rust analysis is the slowest (about 20 minutes): on a pull request that changes no
+      # Rust source or manifest it is skipped. Not a required check; main and the weekly run
+      # analyse everything.
+      - id: need
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          LANGUAGE: ${{ matrix.language }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          run=true
+          if [ "$EVENT" = "pull_request" ] && [ "$LANGUAGE" = "rust" ]; then
+            files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+            count="$(printf '%s\n' "$files" | grep -c . || true)"
+            rust="$(printf '%s\n' "$files" | grep -cE '\.rs$|(^|/)Cargo\.(toml|lock)$|^\.github/workflows/codeql\.yml$' || true)"
+            if [ "$count" -gt 0 ] && [ "$count" -lt 3000 ] && [ "$rust" -eq 0 ]; then
+              run=false
+              echo "No Rust file changed in this pull request: the Rust analysis is skipped."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.need.outputs.run == 'true'
 
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: steps.need.outputs.run == 'true'
         with:
           languages: ${{ matrix.language }}
           build-mode: none
@@ -57,5 +83,6 @@ jobs:
               - bindings
 
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: steps.need.outputs.run == 'true'
         with:
           category: /language:${{ matrix.language }}

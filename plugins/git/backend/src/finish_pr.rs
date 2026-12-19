@@ -234,6 +234,7 @@ pub fn end(git: &mut Git, limits: &crate::limits::Limits, facts: &Facts, inputs:
         head: Some(&facts.branch),
         draft: pull.draft,
         conversation: Some(&call.conversation),
+        auto_merge: None,
     };
     let answer = pull_request::create(git, &repo, &args).unwrap_or_else(|refusal| refusal);
     let mut warnings: Vec<String> = answer["warning"].as_str().map(clip).into_iter().collect();

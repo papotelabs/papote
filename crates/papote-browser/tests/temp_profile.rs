@@ -3,9 +3,7 @@
 //! service starts on the same data folder. On Windows a browser must be found; elsewhere a
 //! machine with none skips, saying so.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use papote_browser::{
     Browser, BrowserError, BrowserService, EngineConfig, TEMPORARY_PROFILE_NOTICE,

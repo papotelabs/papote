@@ -4,9 +4,7 @@
 //! the person's page is left alone. On Windows a browser must be found; elsewhere a machine with
 //! none skips, saying so.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use common::{Route, browser_of};
 use papote_browser::{Browser, EngineConfig};

@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { changedLineCoverage, newScriptsCounted, parseLcov, sourcesWithoutTests } from "./coverage.mjs";
+import { cpdExclusions, isDuplicationSource, measureDuplication } from "./duplication.mjs";
 import { run } from "./exec.mjs";
 import { git, mainStatus } from "./git.mjs";
 import { checkLineLimits, knownLong } from "./guard.mjs";
@@ -14,7 +15,7 @@ import { addedLines, cfgLines, scanAdded, wholeFileAsAdded } from "./scan.mjs";
  * @typedef {{
  *   root: string, base: string, mergeBase: string,
  *   changes: { path: string, status: string }[], diff: string, bindingsBefore: string,
- *   minCoverage: number, added?: import("./scan.mjs").Added[],
+ *   minCoverage: number, maxDuplication: number, added?: import("./scan.mjs").Added[],
  * }} Context
  */
 
@@ -109,11 +110,28 @@ function coverage(ctx) {
 }
 
 /** @param {Context} ctx @returns {Result} */
+function duplication(ctx) {
+  const exclusions = cpdExclusions(readText(join(ctx.root, "sonar-project.properties")) ?? "");
+  const listed = git(ctx.root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).stdout.split("\0");
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  for (const path of new Set(listed)) {
+    const text = path !== "" && isDuplicationSource(path, exclusions) ? readText(join(ctx.root, path)) : null;
+    if (text !== null) files.set(path, text);
+  }
+  const changed = ctx.changes.filter((c) => c.status !== "D" && files.has(c.path)).map((c) => c.path);
+  const d = measureDuplication(files, changed, addedOf(ctx));
+  const notes = [`${d.duplicated}/${d.total} new lines duplicated (${d.percent.toFixed(1)}%, needs at most ${ctx.maxDuplication}%)`];
+  for (const b of d.blocks) notes.push(`${b.file}:${b.from}-${b.to} duplicates ${b.twin.file}:${b.twin.from}-${b.twin.to}`);
+  return { status: d.percent > ctx.maxDuplication ? "fail" : d.blocks.length > 0 ? "warn" : "pass", notes };
+}
+
+/** @param {Context} ctx @returns {Result} */
 function testsNearby(ctx) {
   const lone = sourcesWithoutTests(ctx.changes);
   return lone.length === 0
     ? { status: "pass", notes: [] }
-    : { status: "warn", notes: [...lone.map((p) => `no test changed beside ${p}`), "Sonar wants 80% of the new lines covered (--coverage measures it)"] };
+    : { status: "warn", notes: [...lone.map((p) => `no test changed beside ${p}`), "Sonar wants 80% of the new lines covered (run without --no-coverage to measure it)"] };
 }
 
 /** @param {Context} ctx @returns {Result} */
@@ -152,6 +170,7 @@ export function runStep(step, ctx) {
     }
     case "gitleaks": return gitleaks(ctx);
     case "coverage": return coverage(ctx);
+    case "duplication": return duplication(ctx);
     case "tests-nearby": return testsNearby(ctx);
     case "sonar-scripts": return sonarScripts(ctx);
     default: return { status: "fail", notes: [`unknown step kind ${step.kind}`] };

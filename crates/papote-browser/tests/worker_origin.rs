@@ -5,9 +5,7 @@
 //! one a frame of another site starts all run, their allowed request goes, and their refused one
 //! is blocked and logged.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use common::{Route, browser, dead_address};
 use papote_browser::Browser;
