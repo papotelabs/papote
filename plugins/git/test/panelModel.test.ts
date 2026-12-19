@@ -99,9 +99,9 @@ describe("the pull requests", () => {
 
   it("has an empty state for each reason, with the token's link or Try again where they help", () => {
     expect(pullsEmpty(ok([pull()]), w)).toBeNull();
-    expect(pullsEmpty(ok([]), w)).toEqual({ title: "No open pull requests", text: "ada/x has no open pull request.", icon: "arrow-right-left", token: false, retry: false });
+    expect(pullsEmpty(ok([]), w)).toEqual({ title: "No open pull requests", text: "ada/x has no open pull request.", icon: "git-pull-request", token: false, retry: false });
     const of = (state: string) => pullsEmpty({ state: state as "failed", message: "why" }, w);
-    expect(of("no-github")).toEqual({ title: "No GitHub remote", text: "Why", icon: "arrow-right-left", token: false, retry: false });
+    expect(of("no-github")).toEqual({ title: "No GitHub remote", text: "Why", icon: "git-pull-request", token: false, retry: false });
     expect(of("no-token")).toMatchObject({ title: "No Git token", token: true, retry: false });
     expect(of("credentials")).toMatchObject({ title: "GitHub refused the Git token", token: true });
     expect(of("not-found")).toMatchObject({ title: "Repository not found on GitHub", token: false, retry: false });

@@ -174,7 +174,7 @@ describe("the Worktrees panel", () => {
     await start("../views/panels/worktrees.ts", { worktrees: () => trees([wtRow({ slug: null, path: "hand" })]) });
     expect(shell.one("ui-empty").props.title).toBe("No worktrees");
     await start("../views/panels/worktrees.ts", { worktrees: () => ({ state: "git-missing", message: "git is not installed" }) });
-    expect(shell.one("ui-empty").props).toMatchObject({ title: "Git is not installed", icon: "folder" });
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "Git is not installed", icon: "folder-git-2" });
   });
 
   it("reads again for a worktree's change or a branch notice, not for the main checkout's", async () => {

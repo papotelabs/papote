@@ -295,7 +295,7 @@
       {
         "id": "pulls",
         "title": "Pull requests",
-        "icon": "arrow-right-left",
+        "icon": "git-pull-request",
         "description": "The open pull requests on GitHub, with their checks and unresolved review threads.",
         "view": "dist/panels/pulls.js",
         "width": 2,
@@ -304,7 +304,7 @@
       {
         "id": "worktrees",
         "title": "Worktrees",
-        "icon": "folder",
+        "icon": "folder-git-2",
         "description": "Each conversation's worktree: its branch, its uncommitted changes and its conversation.",
         "view": "dist/panels/worktrees.js",
         "width": 2,

@@ -27,11 +27,11 @@ export function tokenLink(): string {
   return `${workspaceLink(["settings", "plugins", "plugin", "git"])}#setting-token`;
 }
 
-/** The icon of the Pull requests panel and its empty states (the shell has no `git-pull-request`). */
-export const PULLS_ICON = "arrow-right-left";
+/** The icon of the Pull requests panel and its empty states. */
+export const PULLS_ICON = "git-pull-request";
 
-/** The icon of the Worktrees panel's rows and empty states (the shell has no `folder-git-2`). */
-export const WORKTREE_ICON = "folder";
+/** The icon of the Worktrees panel's rows and empty states: the worktree selector's own. */
+export { WORKTREE_ICON } from "../worktreeModel.ts";
 
 /**
  * A message git or the backend wrote, shown alone as a sentence: its first letter capitalised
