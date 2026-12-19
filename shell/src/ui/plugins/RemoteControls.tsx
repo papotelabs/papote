@@ -8,6 +8,7 @@ import { createCompact } from "./compactOf";
 import type { Emphasis, Size } from "@papote/plugin";
 import { isRecord } from "../../api/patch";
 import { textOf, toneOf } from "../../plugins/components";
+import type { TreeNode } from "../../plugins/tree";
 import { Button as LibButton, IconButton as LibIconButton } from "../lib/Button";
 import { Checkbox as LibCheckbox, Segmented as LibSegmented, Select as LibSelect, SwitchControl as LibSwitch, TextArea as LibTextArea, type Choice } from "../lib/fields";
 import { Noted, noteAttrs } from "../lib/FieldNote";
@@ -182,8 +183,25 @@ export const SwitchControl: Part = (props) => (
   />
 );
 
+/** The text of nodes `ids` and of what they hold, in order: a cut link's whole text, for its tooltip. */
+export function textUnder(nodes: Readonly<Record<string, TreeNode | undefined>>, ids: readonly string[]): string {
+  return ids.map((id) => {
+    const node = nodes[id];
+    if (node === undefined) return "";
+    return node.kind === "text" ? node.data : textUnder(nodes, node.children);
+  }).join("");
+}
+
 export const Link: Part = (props) => (
-  <LibLink href={textOf(props.node.props.href)} tone={toneOf(props.node.props.tone)} standalone data-node={props.node.id}>
+  <LibLink
+    href={textOf(props.node.props.href)}
+    tone={toneOf(props.node.props.tone)}
+    emphasis={emphasisOf(props.node.props.emphasis)}
+    truncate={flag(props.node.props.truncate)}
+    title={flag(props.node.props.truncate) ? textUnder(props.ctx.rt.tree.nodes, props.node.children).trim() || undefined : undefined}
+    standalone
+    data-node={props.node.id}
+  >
     <RemoteChildren ids={props.node.children} ctx={props.ctx} />
   </LibLink>
 );
