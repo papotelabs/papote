@@ -12,6 +12,7 @@ use crate::agents::{
     ASSISTANT_FILE, ASSISTANT_SOURCE, HOME_FILE, HOME_SOURCE, RULES_SOURCE, TEACHER_FILE,
     TEACHER_SOURCE,
 };
+use crate::automation::unattended::system_block;
 use crate::fakes::block_on;
 use crate::learn::lesson::INSTRUCTIONS_FILE;
 use crate::message::{Message, Role};
@@ -123,6 +124,43 @@ fn the_workspace_instructions_and_an_override_are_named_only_when_written() {
         vec![rules(), permissions(), instructions, agent]
     );
     assert!(system.ends_with("Be brief."), "{system}");
+}
+
+/// An unattended run's layer 4 ends with Papote's block: an agent file with an empty body is
+/// still no source, while one with a body is named.
+#[test]
+fn an_unattended_run_names_its_agent_file_only_when_its_body_is_written() {
+    let (mut w, _) = with_agents();
+    let disk = Arc::new(Disk::default());
+    w.engine = w.restarted().with_agent_files(disk.clone());
+    let path = ".papote/agents/overrides/assistant.md";
+    let put = |text: &str| {
+        disk.0.lock().unwrap().insert(path.into(), text.into());
+    };
+    let sources_of_a_run = |w: &mut World| {
+        w.provider.push_text("Note.");
+        let opened = super::unattended::open(w);
+        super::unattended::run(w, &opened);
+        let system = w.provider.requests().pop().unwrap().system;
+        let block = system_block(&opened.conversation, Some(64));
+        assert!(system.trim_end().ends_with(&block), "{system}");
+        let record = answers(w).pop().unwrap().prompt_sources.unwrap();
+        (record.sources, system)
+    };
+
+    put("---\nname: assistant\ndescription: Mine.\n---\n");
+    let (sources, _) = sources_of_a_run(&mut w);
+    assert_eq!(sources, vec![rules(), permissions()]);
+
+    let own = "---\nname: assistant\ndescription: Mine.\n---\nBe brief.\n";
+    put(own);
+    let (sources, system) = sources_of_a_run(&mut w);
+    let agent = PromptSource::workspace(Kind::Agent, path, own);
+    assert_eq!(sources, vec![rules(), permissions(), agent]);
+    assert!(
+        system.contains("Be brief.\n\n## Unattended run"),
+        "{system}"
+    );
 }
 
 #[test]

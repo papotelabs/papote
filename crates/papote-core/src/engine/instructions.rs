@@ -32,17 +32,22 @@ impl Engine {
             None => None,
             Some(slug) => Some(self.workspace_layer_of(run, slug).await?),
         };
-        let layers = Layers {
+        let mut layers = Layers {
             rules: self.config.system_prompt.clone(),
             workspace,
             // Layer 4: the agent file's body; the Assistant's fixed text for the Assistant.
-            // An unattended run's ends with what Papote tells it of the run.
-            agent: match (run.agent.instructions.clone(), self.unattended_block(run)) {
-                (Some(own), Some(block)) => Some(format!("{own}\n\n{block}")),
-                (own, block) => own.or(block),
-            },
+            agent: run.agent.instructions.clone(),
         };
+        // The files are named from the agent's own text, before the block Papote writes: an
+        // agent file with an empty body is not a source, even when the block follows it.
         let sources = included(&layers, run.agent.source.as_ref());
+        // An unattended run's layer 4 ends with what Papote tells it of the run.
+        if let Some(block) = self.unattended_block(run) {
+            layers.agent = Some(match layers.agent.take() {
+                Some(own) => format!("{own}\n\n{block}"),
+                None => block,
+            });
+        }
         Ok((layers.render(), sources))
     }
 
