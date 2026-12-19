@@ -1,11 +1,11 @@
 // The parts of the Security tab (wiki: Security plugin › The tab; mockup papote/dev#dev-security):
-// the head row, a scanner's row, the checks' line, a finding's row, the section bar and the two
-// dialogs. Each is built from the state the tab hands it (`Ui`) in the locale's words; none keeps
-// state of its own.
+// the head row, a finding's row, the section bar and the two dialogs; the list of scanners is in
+// scanners.ts, the top of the right side in status.ts. Each is built from the state the tab hands
+// it (`Ui`) in the locale's words; none keeps state of its own.
 
-import { LiveProp, el, type Child, type Drawn, type ElementNode, type StatusState, type Tone, type ToolbarItem } from "@papote/plugin/view";
-import { REACH, SECTIONS, folderOf, groupNotes, isRepoPath, placeOf, sectionOf, summaryOf, type ChecksState, type Finding, type ImageState, type NoteLine, type ScanState, type Section } from "./model.ts";
-import { timeOf, type SecurityWords } from "./strings.ts";
+import { LiveProp, el, type Child, type Drawn, type ElementNode, type Tone, type ToolbarItem } from "@papote/plugin/view";
+import { REACH, SECTIONS, folderOf, isActive, isRepoPath, placeOf, sectionOf, type Finding, type ScanState, type Section } from "./model.ts";
+import type { SecurityWords } from "./strings.ts";
 
 export const SETTINGS = "papote:settings/plugins/security";
 
@@ -13,174 +13,25 @@ export const SETTINGS = "papote:settings/plugins/security";
 export interface Ui {
   w: SecurityWords;
   loading: boolean;
-  openScans: ReadonlySet<string>;
+  /** The selected row of the list: ALL, BUILTIN or a scanner's id. */
+  scope: string;
   section: Section;
   showSafe: boolean;
   allNotes: boolean;
+  /** Whether a scanner's notes are unfolded, by `<scope>:<scanner>`, once the person folded or unfolded them. */
+  notesOpen: ReadonlyMap<string, boolean>;
+  select(scope: string): void;
   run(id: string): void;
   stop(ids?: string[]): void;
   runAll(): void;
   scanAgain(): void;
-  toggleScan(id: string): void;
+  setNotesOpen(key: string, open: boolean): void;
   setSection(section: Section): void;
   setShowSafe(show: boolean): void;
   toggleNotes(): void;
   startMark(finding: Finding): void;
   takeBack(finding: Finding): void;
   askConsent(): void;
-}
-
-/** A scanner's state as a badge on the shared vocabulary, in the locale's words. */
-function stateBadge(ui: Ui, scan: ScanState): ElementNode {
-  const { w } = ui;
-  const [label, state]: [string, StatusState] = (() => {
-    switch (scan.state) {
-      case "running":
-        return [w.t("stateRunning"), "running"];
-      case "queued":
-        return [w.t("stateQueued"), "running"];
-      case "done":
-        return scan.fresh ? [w.t("stateDone", { count: scan.findings ?? 0 }), "succeeded"] : [w.t("stateOutOfDate"), "warning"];
-      case "failed":
-        return [w.t("stateFailed"), "failed"];
-      case "interrupted":
-        return [w.t("stateInterrupted"), "warning"];
-      case "stopped":
-        return [w.t("stateStopped"), "stopped"];
-      case "unavailable":
-        return [w.t("stateUnavailable"), "idle"];
-      case "notRun":
-        return [scan.on ? w.t("stateNotRun") : w.t("stateOff"), "idle"];
-      default:
-        return [scan.state, "idle"];
-    }
-  })();
-  return el("ui-status", { state }, [label]);
-}
-
-const isActive = (scan: ScanState): boolean => scan.state === "running" || scan.state === "queued";
-
-/** The label of a scanner's run button. */
-function runLabel(scan: ScanState, w: SecurityWords): string {
-  if (scan.state === "notRun") return w.t("run");
-  return scan.state === "unavailable" ? w.t("tryAgain") : w.t("runAgain");
-}
-
-/** The label of the details button while the details are open. */
-function hideLabel(w: SecurityWords, scan: ScanState): string {
-  return hasLongMessage(scan) ? w.t("hideDetails") : w.t("hideNotes");
-}
-
-/** The label of the details button while the details are closed. */
-function showLabel(w: SecurityWords, scan: ScanState, notes: number): string {
-  return hasLongMessage(scan) ? w.t("showDetails") : w.plural("notes", notes);
-}
-
-/** Whether a scanner's message says more than its one-line summary. */
-function hasLongMessage(scan: ScanState): boolean {
-  return scan.message !== undefined && scan.message.trim() !== summaryOf(scan.message);
-}
-
-/** The buttons and links beside a scanner's name. */
-function scannerActions(ui: Ui, scan: ScanState): Child[] {
-  const { w } = ui;
-  const actions: Child[] = [];
-  if (isActive(scan)) {
-    actions.push(el("ui-button", { size: "small", emphasis: "low", tone: "danger", disabled: ui.loading }, [w.t("stop")], { press: () => ui.stop([scan.id]) }));
-  }
-  if (scan.on && !isActive(scan)) {
-    const quiet = (scan.state === "done" && scan.fresh) || scan.state === "unavailable";
-    const label = runLabel(scan, w);
-    actions.push(el("ui-button", { size: "small", emphasis: quiet ? "low" : "high", disabled: ui.loading }, [label], { press: () => ui.run(scan.id) }));
-  }
-  if (scan.on) return actions;
-  actions.push(
-    scan.id === "trufflehog"
-      ? el("ui-button", { size: "small", emphasis: "low" }, [w.t("turnOn")], { press: () => ui.askConsent() })
-      : el("ui-link", { href: SETTINGS }, [w.t("turnOn")]),
-  );
-  return actions;
-}
-
-/** What a scanner row says under its name, if anything. */
-function scannerDetail(ui: Ui, scan: ScanState): string | undefined {
-  if (scan.state === "running" && scan.step) return ui.w.t("scannerNow", { says: scan.says ?? "", step: scan.step });
-  return scan.message ?? (scan.on ? scan.says : undefined);
-}
-
-/** A list of note lines, small, each with its files in a code block when it groups several. */
-function noteList(ui: Ui, lines: NoteLine[]): ElementNode {
-  const items: Child[] = [];
-  for (const line of lines) {
-    const text = line.files.length > 0 ? ui.w.plural("noteFiles", line.files.length, { message: line.text }) : line.text;
-    items.push(el("ui-text", { size: "small" }, [text]));
-    if (line.files.length > 0) items.push(el("ui-code", {}, [line.files.join("\n")]));
-  }
-  return el("ui-stack", { gap: 1 }, items);
-}
-
-/** The button that opens a scanner's details (its whole message, its notes), and what it shows when open. */
-function detailsSection(ui: Ui, scan: ScanState, noteLines: NoteLine[]): Child[] {
-  const { w } = ui;
-  const open = ui.openScans.has(scan.id);
-  const withMessage = hasLongMessage(scan);
-  const label = open ? hideLabel(w, scan) : showLabel(w, scan, noteLines.length);
-  const out: Child[] = [el("ui-button", { size: "small", emphasis: "low" }, [label], { press: () => ui.toggleScan(scan.id) })];
-  if (!open) return out;
-  if (withMessage && scan.message) out.push(el("ui-code", {}, [scan.message]));
-  if (noteLines.length > 0) out.push(noteList(ui, noteLines));
-  return out;
-}
-
-export function scannerRow(ui: Ui, scan: ScanState, notes: string[]): ElementNode {
-  const lines: Child[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-text", { emphasis: scan.on ? "high" : "low" }, [scan.label]), stateBadge(ui, scan), ...scannerActions(ui, scan)])];
-  const detail = scannerDetail(ui, scan);
-  const noteLines = groupNotes(notes);
-  let hasMore = noteLines.length > 0;
-  if (detail) {
-    const summary = scan.message === undefined ? detail : summaryOf(detail);
-    lines.push(el("ui-text", { size: "small", tone: scan.state === "failed" ? "danger" : "neutral" }, [summary]));
-    hasMore ||= scan.message !== undefined && scan.message.trim() !== summary;
-  }
-  if (scan.via === "docker") lines.push(el("ui-text", { size: "small" }, [ui.w.t("ranInDocker")]));
-  if (hasMore) lines.push(...detailsSection(ui, scan, noteLines));
-  return el("ui-stack", { gap: 1 }, lines);
-}
-
-/** The built-in checks' line, and the history's progress while it is read. */
-export function checksLine(ui: Ui, checks: ChecksState): Child[] {
-  const { w } = ui;
-  const out: Child[] = [];
-  switch (checks.state) {
-    case "running":
-      out.push(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("checksRunning") }), el("ui-text", { size: "small" }, [w.t("checksRunning")])]));
-      break;
-    case "failed":
-      out.push(el("ui-text", { size: "small", tone: "danger" }, [w.t("checksFailed", { message: checks.message ?? "" })]));
-      break;
-    case "interrupted":
-      out.push(el("ui-text", { size: "small", tone: "warning" }, [w.t("checksInterrupted")]));
-      break;
-    case "notRun":
-      out.push(el("ui-text", { size: "small" }, [w.t("checksNotRun")]));
-      break;
-    default:
-      if (checks.finishedAt !== undefined) out.push(el("ui-text", { size: "small" }, [w.t("checksDone", { time: timeOf(checks.finishedAt, w.locale) })]));
-  }
-  if (checks.history) out.push(el("ui-text", { size: "small" }, [w.t("historyProgress", { read: checks.history.read, total: checks.history.total })]));
-  return out;
-}
-
-/** The line about the scanners image: its build under way, or why the last one failed. */
-export function imageLine(ui: Ui, image: ImageState): ElementNode {
-  const { w } = ui;
-  if (image.state === "building") {
-    return el("ui-row", { gap: 2, align: "center" }, [
-      el("ui-spinner", { label: w.t("imageBuilding") }),
-      el("ui-text", { size: "small", tone: "primary" }, [w.t("imageBuildingStep", { step: image.step ?? "" }).trim()]),
-    ]);
-  }
-  return el("ui-text", { size: "small", tone: "danger" }, [w.t("imageFailed", { message: image.message ?? w.t("imageFailedUnknown") })]);
 }
 
 /** The tab's header: Security, the scan actions, and the way to the settings while no scanner is on. */
@@ -198,19 +49,6 @@ export function headRow(ui: Ui, scans: ScanState[]): ElementNode {
   if (startable === 0 && running === 0) children.push(el("ui-page-meta", {}, [el("ui-link", { href: SETTINGS }, [w.t("turnScannersOn")])]));
   children.push(el("ui-page-toolbar", { label: w.t("scansBar"), overflowLabel: w.t("moreScanActions"), items }, [], { press: ({ key }) => actions[key]?.() }));
   return el("ui-page-header", { title: w.t("title"), icon: "shield" }, children);
-}
-
-/** The notes left over after the scanners took theirs: the first few, with a button for the rest. */
-export function notesBlock(ui: Ui, lines: NoteLine[], visibleCount: number): Child[] {
-  if (lines.length === 0) return [];
-  const { w } = ui;
-  const visible = ui.allNotes ? lines : lines.slice(0, visibleCount);
-  const block: Child[] = visible.map((l) => el("ui-text", { size: "small", emphasis: "low" }, [l.files.length > 0 ? w.plural("noteFiles", l.files.length, { message: l.text }) : l.text]));
-  if (lines.length > visibleCount) {
-    const label = ui.allNotes ? w.t("showFewer") : w.t("showMore", { count: lines.length - visibleCount });
-    block.push(el("ui-button", { size: "small", emphasis: "low" }, [label], { press: () => ui.toggleNotes() }));
-  }
-  return [el("ui-stack", { gap: 1 }, block)];
 }
 
 /**

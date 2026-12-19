@@ -14,7 +14,11 @@ fn initialize_sends_the_root_the_options_and_the_capabilities_of_the_kind_of_ser
     assert_eq!(init["params"]["initializationOptions"], json!({ "a": 1 }));
     assert_eq!(
         init["params"]["capabilities"]["workspace"],
-        json!({ "configuration": true })
+        json!({
+            "configuration": true,
+            "symbol": { "symbolKind": { "valueSet": (1..=26).collect::<Vec<u32>>() } },
+            "workspaceEdit": { "documentChanges": true, "resourceOperations": [] },
+        })
     );
     assert_eq!(
         init["params"]["capabilities"]["experimental"]["serverStatusNotification"],
@@ -25,10 +29,18 @@ fn initialize_sends_the_root_the_options_and_the_capabilities_of_the_kind_of_ser
 
     let (_session, wire) = started::<Plain>(HashMap::new(), json!({}));
     let init = sent(&wire, "initialize").remove(0);
+    let kinds = json!({ "valueSet": (1..=26).collect::<Vec<u32>>() });
     assert_eq!(
         init["params"]["capabilities"]["workspace"],
-        json!({ "symbol": {} })
+        json!({ "symbol": { "symbolKind": kinds }, "workspaceEdit": { "documentChanges": true, "resourceOperations": [] } })
     );
+    let text = &init["params"]["capabilities"]["textDocument"];
+    assert_eq!(
+        text["documentSymbol"]["hierarchicalDocumentSymbolSupport"],
+        true
+    );
+    assert_eq!(text["documentSymbol"]["symbolKind"], kinds);
+    assert!(text.get("documentHighlight").is_some());
     assert!(init["params"]["capabilities"].get("experimental").is_none());
 }
 

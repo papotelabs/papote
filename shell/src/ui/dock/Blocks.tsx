@@ -78,8 +78,9 @@ export function stepState(result: ToolResult | undefined): "done" | "failed" | "
   return result.isError ? "failed" : "done";
 }
 
-export const STEP_GLYPH = { done: "✓", failed: "✕", waiting: "·" } as const;
-export const STEP_WORDS = { done: "tool.done", failed: "tool.failed", waiting: "tool.waiting" } as const;
+/** Each mark's glyph and words; `partial` is a group's alone (some of its calls failed). */
+export const STEP_GLYPH = { done: "✓", failed: "✕", waiting: "·", partial: "⚠" } as const;
+export const STEP_WORDS = { done: "tool.done", failed: "tool.failed", waiting: "tool.waiting", partial: "tool.partial" } as const;
 
 /** A tool call that is not running: ✓ once answered, ✕ when its result is a failure, a dot when never answered. */
 function FinishedStep(props: { callId: string; tool: string; input: unknown; result: ToolResult | undefined; conversation: string }) {

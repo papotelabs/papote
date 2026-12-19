@@ -74,10 +74,13 @@ describe("summarize", () => {
     expect(toolsText(s)).toBe("files.search ×2, files.read");
   });
 
-  it("marks a group ✕ on a failure, a dot on a call never answered, else ✓", () => {
+  it("marks a group ✕ when every call failed, ⚠ when some did, a dot on a call never answered, else ✓", () => {
     const done = { name: "a", state: "done" } as const;
+    const failed = { name: "a", state: "failed" } as const;
     expect(groupState(summarize([done, done]))).toBe("done");
     expect(groupState(summarize([done, { name: "a", state: "waiting" }]))).toBe("waiting");
-    expect(groupState(summarize([{ name: "a", state: "waiting" }, { name: "a", state: "failed" }]))).toBe("failed");
+    expect(groupState(summarize([failed, failed]))).toBe("failed");
+    expect(groupState(summarize([done, failed]))).toBe("partial");
+    expect(groupState(summarize([{ name: "a", state: "waiting" }, failed]))).toBe("partial");
   });
 });

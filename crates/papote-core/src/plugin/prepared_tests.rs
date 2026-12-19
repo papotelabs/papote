@@ -253,8 +253,10 @@ fn the_shipped_plugins_still_load() {
         include_str!("../../../../plugins/docker/plugin.json"),
         include_str!("../../../../plugins/files/plugin.json"),
         include_str!("../../../../plugins/git/plugin.json"),
+        include_str!("../../../../plugins/rust/plugin.json"),
         include_str!("../../../../plugins/screenshot/plugin.json"),
         include_str!("../../../../plugins/security/plugin.json"),
+        include_str!("../../../../plugins/typescript/plugin.json"),
         include_str!("../../../../plugins/wiki/plugin.json"),
     ];
     let mut presets = Vec::new();
