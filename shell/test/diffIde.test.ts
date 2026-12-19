@@ -60,9 +60,15 @@ const diff = (b: Record<string, unknown>) => mountPart(DiffView, "ui-diff", {
   b: { source: "side", args: { ref: "worktree" }, label: "Working copy", ...b },
 }, sources);
 
+/** The diff builds its editors once the file's language is imported, which can take a while under load. */
+const LOADED = { timeout: 5000 };
+
+/** Waits until `check` passes: the two editors built, a mark drawn, an event sent. */
+const until = <T>(check: () => T): Promise<T> => vi.waitFor(check, LOADED);
+
 /** The diff's two views once drawn, after what their drawing started has run. */
 async function drawn(m: Mounted): Promise<EditorView[]> {
-  await vi.waitFor(() => { expect(viewsIn(m.host)).toHaveLength(2); });
+  await until(() => { expect(viewsIn(m.host)).toHaveLength(2); });
   await flush();
   return viewsIn(m.host);
 }
@@ -72,7 +78,7 @@ describe("ui-diff's IDE layer on the working copy", () => {
     files({ "files.editor.diagnostics": [DIAGNOSTIC] });
     const m = diff({ extensions: SLOTS, file: "src/a.rs" });
     const [a, b] = await drawn(m);
-    await vi.waitFor(() => { expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
+    await until(() => { expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
     expect(filesCalls.every((c) => c.plugin === "files" && c.workspace === "w")).toBe(true);
     expect(filesCalls.filter((c) => c.handler === "editor.version")[0]?.args).toEqual({ path: "src/a.rs" });
     expect(filesCalls.filter((c) => c.handler === "editor.extend").map((c) => c.args.slot)).toEqual(["files.editor.diagnostics"]);
@@ -90,10 +96,14 @@ describe("ui-diff's IDE layer on the working copy", () => {
     const m = diff({ extensions: SLOTS, file: "src/a.rs" });
     const b = (await drawn(m))[1];
     if (!b) throw new Error("no side b");
-    const actions = languageActionsOf(b);
+    const actions = await until(() => {
+      const found = languageActionsOf(b);
+      expect(found).not.toBeNull();
+      return found;
+    });
     expect(actions?.definition(b, 5)).toBe(true);
     expect(actions?.references(b, 5)).toBe(true);
-    await vi.waitFor(() => { expect(m.events.map(([n]) => n)).toEqual(expect.arrayContaining(["navigate", "references"])); });
+    await until(() => { expect(m.events.map(([n]) => n)).toEqual(expect.arrayContaining(["navigate", "references"])); });
     expect(m.events.find(([n]) => n === "navigate")?.[1]).toEqual({ path: "src/lib.rs", line: 7, col: 4 });
     const found = m.events.find(([n]) => n === "references")?.[1] as { path: string; line: number; items: { path: string; line: number }[] };
     expect(found).toMatchObject({ path: "src/a.rs", line: 2, items: [{ path: "src/a.rs", line: 2 }, { path: "src/b.rs", line: 9 }] });
@@ -112,7 +122,7 @@ describe("ui-diff's IDE layer on the working copy", () => {
     filesAnswers.current = { "editor.version": () => { throw new Error("files is down"); } };
     const m = diff({ extensions: SLOTS, file: "src/a.rs" });
     await drawn(m);
-    await vi.waitFor(() => { expect(m.events.some(([n]) => n === "error")).toBe(true); });
+    await until(() => { expect(m.events.some(([n]) => n === "error")).toBe(true); });
     await flush();
     expect(m.events.filter(([n]) => n === "error")).toHaveLength(1);
     expect(viewsIn(m.host)).toHaveLength(2);
@@ -128,10 +138,10 @@ describe("ui-diff's IDE layer on a followed document", () => {
       "ed.extend": (args) => ({ results: [{ slot: String(args.slot), plugin: "rust", contribution: "x", priority: 1, items: [DIAGNOSTIC] }] }),
       "ed.live": () => ({ results: [] }),
     });
-    await vi.waitFor(() => { expect(editor.host.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
+    await until(() => { expect(editor.host.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
     const m = mountPart(DiffView, "ui-diff", { path: "a.rs", a: { source: "side", args: { ref: "head" }, label: "HEAD" }, b: { doc, label: "Yours" } }, sources);
     const [a, b] = await drawn(m);
-    await vi.waitFor(() => { expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
+    await until(() => { expect(b?.dom.querySelectorAll(".cm-ext-diag")).toHaveLength(1); });
     expect(a?.dom.querySelector(".cm-ext-diag")).toBeNull();
     expect(b ? languageActionsOf(b) : null).not.toBeNull();
     expect(filesCalls).toEqual([]);

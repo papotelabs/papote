@@ -13,6 +13,7 @@ export * from "./terminal.js";
 export * from "./markdown.js";
 export * from "./graph.js";
 export * from "./image.js";
+export * from "./pdf.js";
 export * from "./display.js";
 export * from "./chart.js";
 export * from "./navigation.js";

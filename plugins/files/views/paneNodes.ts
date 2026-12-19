@@ -1,13 +1,13 @@
 // The pure drawings of the file pane (filePane.ts): what the body shows besides the editor, the
-// rendered document and the image (an image too large to preview says so under the binary line),
+// rendered document, the image and the PDF (one too large to preview says so under the binary line),
 // the header's mark, the switch's options (Text | Rendered, Code | Preview for an SVG) and the
 // line over a view of the saved file. They read their arguments only, so the pane keeps the state
 // and these draw it.
 
-import { MAX_IMAGE_BYTES } from "@papote/plugin";
+import { MAX_IMAGE_BYTES, MAX_PDF_BYTES } from "@papote/plugin";
 import { el, type ElementNode, type PageHeaderBadge } from "@papote/plugin/view";
 import { edged } from "./box.ts";
-import { isImageTooLarge, type FileInfo } from "../shared/types.ts";
+import { isImageTooLarge, isPdfTooLarge, type FileInfo } from "../shared/types.ts";
 import type { Mode } from "./mode.ts";
 import type { Strings } from "./strings.ts";
 
@@ -20,6 +20,8 @@ export type Body =
   | { kind: "rendered"; text: string | null }
   /** An image previewed (imagePreview.ts): a raster image, or an SVG shown as Preview. */
   | { kind: "image" }
+  /** A PDF shown (pdfPreview.ts). */
+  | { kind: "pdf" }
   | { kind: "failed"; reason: string };
 
 /** The body that is a line of text or a spinner: every state but the editor and the rendered document. */
@@ -30,8 +32,11 @@ export function messageNode(s: Strings, path: string | null, b: Body): ElementNo
       return edged(el("ui-spinner", { label: s.t("loading") }));
     case "binary": {
       const line = el("ui-text", {}, [b.info.type ? s.t("binary", { type: b.info.type, size: s.size(b.info.size) }) : s.t("binaryNoType", { size: s.size(b.info.size) })]);
-      if (!isImageTooLarge(b.info)) return edged(line);
-      return edged(el("ui-stack", { gap: 1 }, [line, el("ui-text", { emphasis: "low" }, [s.t("imageTooLarge", { limit: s.size(MAX_IMAGE_BYTES) })])]));
+      const why = isImageTooLarge(b.info)
+        ? s.t("imageTooLarge", { limit: s.size(MAX_IMAGE_BYTES) })
+        : isPdfTooLarge(b.info) ? s.t("pdfTooLarge", { limit: s.size(MAX_PDF_BYTES) }) : null;
+      if (why === null) return edged(line);
+      return edged(el("ui-stack", { gap: 1 }, [line, el("ui-text", { emphasis: "low" }, [why])]));
     }
     case "too-large":
       return edged(el("ui-text", {}, [s.t("tooLarge", { size: s.size(b.info.size), limit: s.megabytes(b.info.maxOpenMB) })]));
@@ -41,6 +46,7 @@ export function messageNode(s: Strings, path: string | null, b: Body): ElementNo
       return b.text === null ? edged(el("ui-spinner", { label: s.t("loading") })) : null;
     case "editor":
     case "image":
+    case "pdf":
       return null;
   }
 }
