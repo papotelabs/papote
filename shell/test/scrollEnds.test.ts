@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+// The messages' Go to the top and Go to the latest message (ui/dock/ScrollEnds.tsx): which show
+// where, and what each press does to the scroll and to following the end.
+
+import { createComponent, createRoot } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { EDGE, ScrollEnds, createFollowEnd, endsOf, type FollowEnd } from "../src/ui/dock/ScrollEnds";
+
+describe("where a list stands", () => {
+  it("is at both ends when it does not scroll, or has no height", () => {
+    expect(endsOf({ scrollTop: 0, scrollHeight: 300, clientHeight: 300 })).toEqual({ top: true, end: true, overflows: false });
+    expect(endsOf({ scrollTop: 0, scrollHeight: 900, clientHeight: 0 })).toEqual({ top: true, end: true, overflows: false });
+  });
+
+  it("counts a few pixels from an end as at it, the follow's threshold", () => {
+    expect(endsOf({ scrollTop: EDGE - 1, scrollHeight: 1000, clientHeight: 300 })).toEqual({ top: true, end: false, overflows: true });
+    expect(endsOf({ scrollTop: 400, scrollHeight: 1000, clientHeight: 300 })).toEqual({ top: false, end: false, overflows: true });
+    expect(endsOf({ scrollTop: 700 - EDGE + 1, scrollHeight: 1000, clientHeight: 300 })).toEqual({ top: false, end: true, overflows: true });
+  });
+});
+
+/** A scroller jsdom lays out by hand: its heights set, `scrollTo` moving it at once and firing `scroll`. */
+function scroller(height: { scroll: number; client: number }) {
+  const el = document.createElement("div");
+  el.tabIndex = 0;
+  let top = 0;
+  Object.defineProperties(el, {
+    scrollHeight: { get: () => height.scroll },
+    clientHeight: { get: () => height.client },
+    scrollTop: {
+      get: () => top,
+      set: (v: number) => { top = Math.max(0, Math.min(v, height.scroll - height.client)); },
+    },
+  });
+  const scrollTo = vi.fn((o: ScrollToOptions) => { el.scrollTop = o.top ?? 0; el.dispatchEvent(new Event("scroll")); });
+  el.scrollTo = scrollTo as unknown as HTMLElement["scrollTo"];
+  return { el, glide: scrollTo, height };
+}
+
+const sizes: (() => void)[] = [];
+let dispose: (() => void) | undefined;
+beforeAll(() => {
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly cb: () => void) {}
+    observe(): void { sizes.push(this.cb); }
+    disconnect(): void { /* none */ }
+  });
+});
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  sizes.length = 0;
+  document.body.innerHTML = "";
+});
+
+function mount(height: { scroll: number; client: number }) {
+  const s = scroller(height);
+  document.body.append(s.el);
+  const host = document.createElement("div");
+  document.body.append(host);
+  let follow!: FollowEnd;
+  dispose = render(() => {
+    follow = createFollowEnd(() => s.el);
+    return createComponent(ScrollEnds, { follow, list: () => s.el });
+  }, host);
+  const button = (action: string) => host.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
+  const away = (action: string) => button(action)?.hasAttribute("data-away");
+  const scrollTo = (top: number) => { s.el.scrollTop = top; s.el.dispatchEvent(new Event("scroll")); };
+  return { ...s, follow, button, away, scrollTo };
+}
+
+describe("the buttons", () => {
+  it("are named, with a tooltip, and both away while the messages fit", () => {
+    const m = mount({ scroll: 200, client: 300 });
+    expect(m.button("to-top")?.getAttribute("aria-label")).toBe("Go to the top");
+    expect(m.button("to-top")?.title).toBe("Go to the top");
+    expect(m.button("to-end")?.getAttribute("aria-label")).toBe("Go to the latest message");
+    expect(m.follow.ends().overflows).toBe(false);
+    expect(m.away("to-top")).toBe(true);
+    expect(m.away("to-end")).toBe(true);
+    expect(m.button("to-end")?.className).toContain("invisible");
+  });
+
+  it("opens at the end: only Go to the top shows", () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    expect(m.el.scrollTop).toBe(700);
+    expect(m.away("to-top")).toBe(false);
+    expect(m.away("to-end")).toBe(true);
+  });
+
+  it("shows both midway, and only Go to the latest message at the top", () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.scrollTo(400);
+    expect(m.away("to-top")).toBe(false);
+    expect(m.away("to-end")).toBe(false);
+    expect(m.follow.following()).toBe(false);
+    m.scrollTo(0);
+    expect(m.away("to-top")).toBe(true);
+    expect(m.away("to-end")).toBe(false);
+  });
+
+  it("Go to the top scrolls up and stops following; new text leaves it there", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.button("to-top")?.click();
+    expect(m.glide).toHaveBeenLastCalledWith({ top: 0, behavior: "auto" });
+    expect(m.el.scrollTop).toBe(0);
+    expect(m.follow.following()).toBe(false);
+    expect(document.activeElement).toBe(m.el);
+    m.height.scroll = 1400;
+    m.el.append(document.createElement("p"));
+    // The observer's frame, then this one after it.
+    await new Promise<void>((done) => { queueMicrotask(() => { requestAnimationFrame(() => { done(); }); }); });
+    expect(m.el.scrollTop).toBe(0);
+    expect(m.away("to-end")).toBe(false);
+  });
+
+  it("Go to the latest message scrolls down and follows the end again", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.scrollTo(100);
+    expect(m.follow.following()).toBe(false);
+    m.button("to-end")?.click();
+    expect(m.glide).toHaveBeenLastCalledWith({ top: 1000, behavior: "auto" });
+    expect(m.el.scrollTop).toBe(700);
+    expect(m.follow.following()).toBe(true);
+    expect(m.away("to-end")).toBe(true);
+    m.height.scroll = 1500;
+    m.el.append(document.createElement("p"));
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(1200); });
+    expect(m.away("to-end")).toBe(true);
+  });
+
+  it("keeps following through a glide's own scroll events, until the person scrolls", () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.scrollTo(0);
+    // A glide that has not landed yet: its first step is far from the end.
+    m.glide.mockImplementationOnce(() => { m.el.scrollTop = 200; m.el.dispatchEvent(new Event("scroll")); });
+    m.button("to-end")?.click();
+    expect(m.follow.following()).toBe(true);
+    m.el.dispatchEvent(new Event("wheel"));
+    m.scrollTo(150);
+    expect(m.follow.following()).toBe(false);
+  });
+
+  it("brings a list that grew to its end, though a scroll came before the frame", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.height.scroll = 1600;
+    m.el.append(document.createElement("p"));
+    await Promise.resolve();
+    // The view kept in place while the messages' sizes settle: far from the end now.
+    m.scrollTo(650);
+    expect(m.follow.following()).toBe(false);
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(1300); });
+    expect(m.follow.following()).toBe(true);
+  });
+
+  it("Go to the top wins over a frame already asked to bring it to the end", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.height.scroll = 1600;
+    m.el.append(document.createElement("p"));
+    await Promise.resolve();
+    m.button("to-top")?.click();
+    await new Promise<void>((done) => { requestAnimationFrame(() => { done(); }); });
+    expect(m.el.scrollTop).toBe(0);
+  });
+
+  it("follows a panel shown again, and stops when the page brings a message into view", async () => {
+    const m = mount({ scroll: 1000, client: 0 });
+    expect(m.follow.ends().overflows).toBe(false);
+    m.height.client = 300;
+    for (const cb of sizes) cb();
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(700); });
+    expect(m.follow.ends()).toEqual({ top: false, end: true, overflows: true });
+    m.follow.unstick();
+    expect(m.follow.following()).toBe(false);
+  });
+});
+
+describe("without a list", () => {
+  it("does nothing", () => {
+    createRoot((done) => {
+      const follow = createFollowEnd(() => undefined);
+      follow.toTop();
+      follow.toEnd();
+      expect(follow.ends()).toEqual({ top: true, end: true, overflows: false });
+      done();
+    });
+  });
+});
