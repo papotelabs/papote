@@ -40,8 +40,9 @@ pub fn connect(config: Arc<ClientConfig>, host: &str, port: u16) -> Result<TlsSt
         .collect();
     let tcp = TcpStream::connect(&addresses[..]).map_err(|e| {
         format!(
-            "could not reach {host}:{port} ({e}). If Papote refused it, the person allows \
-             network:tcp://{host}:{port} for the Email plugin."
+            "could not reach {host}:{port} ({e}). If Papote refused it, the person allows {} \
+             for the Email plugin.",
+            crate::preset::tcp_item(host, port)
         )
     })?;
     // Bounds a server that stops answering; a sandbox that cannot set it keeps the call's own limit.
@@ -51,13 +52,15 @@ pub fn connect(config: Arc<ClientConfig>, host: &str, port: u16) -> Result<TlsSt
 }
 
 /// Why a name did not resolve: inside Papote's sandbox, lookups work only once the plugin holds
-/// a `tcp://` grant, so the likely way out is to grant this server.
-fn lookup_words(host: &str, port: u16, error: &str) -> String {
+/// a `tcp://` grant, so the likely way out is to grant this server: that one item, by name
+/// (for Gmail, `network:tcp://imap.gmail.com:993`, which the manifest declares), so one card
+/// covers every address the name resolves to.
+pub(crate) fn lookup_words(host: &str, port: u16, error: &str) -> String {
     format!(
         "could not look up {host} ({error}). Papote lets a plugin look up a mail server's name \
-         only once it holds a tcp:// grant: the agent asks for the item \
-         network:tcp://{host}:{port} with papote.request_permission (plugin email), then calls \
-         again."
+         only once it holds a tcp:// grant: the agent asks for the item {} with \
+         papote.request_permission (plugin email), then calls again.",
+        crate::preset::tcp_item(host, port)
     )
 }
 

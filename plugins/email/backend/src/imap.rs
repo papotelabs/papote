@@ -93,8 +93,8 @@ impl Session {
             .map_err(|e| format!("writing to the server: {e}"))
     }
 
-    /// Signs in. The password is sent as a literal when it is not plain ASCII; an error never
-    /// holds it.
+    /// Signs in. The password is sent as a literal when it is not plain ASCII; an error holds
+    /// the server's words, never the password.
     pub fn login(&mut self, user: &str, password: &str) -> Result<(), String> {
         let parts = [
             Part::Text("LOGIN ".into()),
@@ -102,9 +102,7 @@ impl Session {
             Part::Text(" ".into()),
             astring(password),
         ];
-        self.command(&parts).map(|_| ()).map_err(|e| {
-            format!("signing in as {user} failed ({e}): check the user name and the password")
-        })
+        self.command(&parts).map(|_| ())
     }
 
     /// Ends the session; its answer does not matter.
@@ -256,7 +254,9 @@ pub fn open(host: &mut dyn Host, server: &Server) -> Result<Session, String> {
     })?;
     let stream = host.connect(&server.host, server.port)?;
     let mut session = Session::start(stream)?;
-    session.login(&server.user, &password)?;
+    session
+        .login(&server.user, &password)
+        .map_err(|e| crate::preset::sign_in_words(server, &e))?;
     Ok(session)
 }
 
