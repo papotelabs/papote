@@ -275,8 +275,8 @@ function QuestionFieldset(props: { question: Question; index: number; images: Qu
       </Show>
       <TextArea
         rows={1}
-        aria-label={`Notes on: ${props.question.header}`}
-        placeholder="Notes (optional)"
+        aria-label={cw("question.notesOn", { header: props.question.header })}
+        placeholder={cw("question.notes")}
         value={props.draft.notes}
         onPaste={drop.onPaste}
         onInput={(notes) => { props.onChange({ ...props.draft, notes }); }}
