@@ -7,8 +7,10 @@ updates:
   # runs the whole Windows CI, and twenty of them used up a month of the private repository's
   # free minutes. Minor and patch updates come together, majors in a pull request of their own,
   # so a breaking bump (an API change to port) never holds back the ones that merge as they are.
-  # Note: for a 0.x crate Cargo treats a minor bump as breaking, and Dependabot still counts it
-  # as minor.
+  # A 0.x crate's minor bump (0.41 -> 0.44) is breaking in Cargo, and comes with the majors.
+  # ignore: the majors held back until each is ported in a pull request of its own, with why, in
+  # the wiki's Roadmap ("Dependency majors held back"); their patch and minor updates still come.
+  # Remove an entry when its port starts.
   # directories: the three Cargo workspaces, each with its Cargo.lock: the root, plugins/ (every
   # backend and plugins/shared/language-server), and Monitor's native backend, kept apart.
   - package-ecosystem: cargo
@@ -25,6 +27,41 @@ updates:
         update-types: ["minor", "patch"]
       cargo-major:
         update-types: ["major"]
+    ignore:
+      - dependency-name: "wasmtime*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "wit-bindgen"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "wasip2"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "windows"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "windows-registry"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "global-hotkey"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "tauri-winrt-notification"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "rusqlite"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "ulid"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "jiff"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "toml"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "getrandom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "process-wrap"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "tokio-tungstenite"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "sha1"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "sha2"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dirs"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: "/"
     schedule:
@@ -36,6 +73,15 @@ updates:
         update-types: ["minor", "patch"]
       npm-major:
         update-types: ["major"]
+    ignore:
+      - dependency-name: "solid-js"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "jsdom"
+        update-types: ["version-update:semver-major"]
   # The workflows pin actions to commit SHAs; Dependabot updates the SHA and its version comment.
   - package-ecosystem: github-actions
     directory: "/"
