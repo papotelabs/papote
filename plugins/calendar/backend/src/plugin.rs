@@ -3,8 +3,9 @@
 //! `remove_event`. Each change is written to the file at once and every open view of the plugin
 //! hears `changed` (the tab, the Dashboard panel), then reads again.
 
-use crate::book::Book;
+use crate::book::{Book, Occurrence};
 use crate::event::{self, Event, Fields};
+use crate::repeat::{self, Every, Repeat};
 use crate::store::{Loaded, Store};
 use papote_plugin_sdk::{Args, Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
@@ -33,7 +34,7 @@ impl Calendar {
         Ok(match self.store.load()? {
             Loaded::Missing => json!({ "events": [], "version": "", "problem": null }),
             Loaded::Read { book, version } => {
-                let events: Vec<Value> = book.between(from, to).into_iter().map(Event::to_json).collect();
+                let events: Vec<Value> = book.between(from, to).iter().map(Occurrence::to_json).collect();
                 json!({ "events": events, "version": version, "problem": null })
             }
             Loaded::Unreadable { reason, version } => json!({ "events": [], "version": version, "problem": reason }),
@@ -54,22 +55,39 @@ impl Calendar {
         self.change(out, |book, new_id| book.add(new_id(), fields).map(Event::to_json))
     }
 
+    /// Changes an event and all its repeats, or with `occurrence` only that day of a repeating one.
     fn update(&mut self, params: &Value, out: &mut Outbox) -> Result<Value, String> {
-        let fields = fields(params, &["id"])?;
+        let fields = fields(params, &["id", "occurrence"])?;
         let id = id(params)?;
-        self.change(out, |book, _| book.update(&id, fields).map(Event::to_json))
+        match occurrence(params)? {
+            None => self.change(out, |book, _| book.update(&id, fields).map(Event::to_json)),
+            Some(day) => self.change(out, |book, new_id| book.detach(&id, &day, new_id(), fields).map(Event::to_json)),
+        }
     }
 
+    /// Deletes an event and all its repeats, or with `occurrence` only that day of a repeating one.
     fn remove(&mut self, params: &Value, out: &mut Outbox) -> Result<Value, String> {
-        Args::new(params).only(&["id"])?;
+        Args::new(params).only(&["id", "occurrence"])?;
         let id = id(params)?;
-        self.change(out, |book, _| book.remove(&id).map(|e| e.to_json()))
+        match occurrence(params)? {
+            None => self.change(out, |book, _| book.remove(&id).map(|e| e.to_json())),
+            Some(day) => self.change(out, |book, _| book.skip(&id, &day).map(|e| e.on(&day))),
+        }
     }
 }
 
 /// The id of `params`.
 fn id(params: &Value) -> Result<String, String> {
     Ok(Args::new(params).string("id")?.to_owned())
+}
+
+/// The day of `params`' `occurrence`, if given.
+fn occurrence(params: &Value) -> Result<Option<String>, String> {
+    match Args::new(params).opt_string("occurrence")? {
+        Some(d) if event::is_date(d) => Ok(Some(d.to_owned())),
+        Some(d) => Err(format!("occurrence {d} is not a day written YYYY-MM-DD")),
+        None => Ok(None),
+    }
 }
 
 /// The event's fields of `params`, which may hold `also` besides.
@@ -110,8 +128,13 @@ fn line(e: &Value) -> String {
         _ => "all day".to_owned(),
     };
     let note = s("note").map(|n| format!(" — {n}")).unwrap_or_default();
+    let repeats = e
+        .get("repeat")
+        .and_then(|r| Repeat::read(r, s("first").or(s("date")).unwrap_or("")).ok())
+        .map(|r| format!(", repeats {}", r.describe()))
+        .unwrap_or_default();
     format!(
-        "{} {when}: {} (id {}){note}",
+        "{} {when}: {} (id {}{repeats}){note}",
         s("date").unwrap_or(""),
         s("title").unwrap_or(""),
         s("id").unwrap_or("")
@@ -120,6 +143,22 @@ fn line(e: &Value) -> String {
 
 const DATE: &str = "The day, YYYY-MM-DD.";
 const TIME: &str = "HH:MM, 24-hour; leave out for an all-day event.";
+const OCCURRENCE: &str = "Only for a repeating event: the one day (YYYY-MM-DD, as list_events lists it) to change or delete; the other repeats stay. Leave out to change or delete the event and all its repeats.";
+
+fn repeat_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "Makes the event repeat from its date on; leave out for a one-day event. A monthly repeat on the 31st skips shorter months.",
+        "properties": {
+            "every": { "type": "string", "enum": Every::NAMES },
+            "interval": { "type": "integer", "minimum": 1, "maximum": repeat::MAX_INTERVAL, "description": "Every N days, weeks, months or years; 1 when left out." },
+            "until": { "type": "string", "description": "The last day it may repeat on, YYYY-MM-DD. Not with count." },
+            "count": { "type": "integer", "minimum": 1, "maximum": repeat::MAX_COUNT, "description": "How many times it happens, the first included. Not with until." },
+        },
+        "required": ["every"],
+        "additionalProperties": false,
+    })
+}
 
 fn field_schema(with_id: bool) -> Value {
     let mut props = json!({
@@ -128,10 +167,13 @@ fn field_schema(with_id: bool) -> Value {
         "start": { "type": "string", "description": TIME },
         "end": { "type": "string", "description": "HH:MM, not before start; only with a start." },
         "note": { "type": "string", "maxLength": event::MAX_NOTE },
+        "repeat": repeat_schema(),
     });
     let mut required = vec!["title", "date"];
     if with_id {
         props["id"] = json!({ "type": "string", "description": "The event's id, as list_events gives it." });
+        props["date"] = json!({ "type": "string", "description": "The day, YYYY-MM-DD; for all the repeats of a repeating event, its first day." });
+        props["occurrence"] = json!({ "type": "string", "description": OCCURRENCE });
         required.insert(0, "id");
     }
     json!({ "type": "object", "properties": props, "required": required, "additionalProperties": false })
@@ -145,7 +187,7 @@ impl Plugin for Calendar {
         json!([
             {
                 "name": "list_events",
-                "description": "Lists the events of the workspace's calendar from one day to another, both included, with their ids. Use it when the person asks what is planned.",
+                "description": "Lists the events of the workspace's calendar from one day to another, both included, with their ids; a repeating event is listed on each day it falls on, with the same id. Use it when the person asks what is planned.",
                 "inputSchema": {
                     "type": "object",
                     "properties": { "from": { "type": "string", "description": DATE }, "to": { "type": "string", "description": DATE } },
@@ -155,20 +197,20 @@ impl Plugin for Calendar {
             },
             {
                 "name": "add_event",
-                "description": "Adds an event to the workspace's calendar (.papote/calendar/events.json). Use it when the person asks to plan or note something on a day.",
+                "description": "Adds an event, one-day or repeating, to the workspace's calendar (.papote/calendar/events.json). Use it when the person asks to plan or note something on a day, or something that comes back.",
                 "inputSchema": field_schema(false),
             },
             {
                 "name": "update_event",
-                "description": "Replaces an event's title, day, times and note (fields left out are cleared, except the required ones). Use it when the person asks to move or change an event.",
+                "description": "Replaces an event's title, day, times, note and repeat (fields left out are cleared, except the required ones), for all its repeats or, with occurrence, for that one day. Use it when the person asks to move or change an event.",
                 "inputSchema": field_schema(true),
             },
             {
                 "name": "remove_event",
-                "description": "Removes an event from the workspace's calendar by its id. Use it when the person asks to cancel or delete an event.",
+                "description": "Removes an event from the workspace's calendar by its id, with all its repeats or, with occurrence, only that day. Use it when the person asks to cancel or delete an event.",
                 "inputSchema": {
                     "type": "object",
-                    "properties": { "id": { "type": "string" } },
+                    "properties": { "id": { "type": "string" }, "occurrence": { "type": "string", "description": OCCURRENCE } },
                     "required": ["id"],
                     "additionalProperties": false,
                 },

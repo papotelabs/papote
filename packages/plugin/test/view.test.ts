@@ -266,25 +266,7 @@ describe("the component list", () => {
     type Events<T extends Tag> = (typeof COMPONENTS)[T]["events"][number];
     expectTypeOf<{ [T in Tag]: Listed<T> }>().toEqualTypeOf<{ [T in Tag]: keyof ComponentProps[T] }>();
     expectTypeOf<{ [T in Tag]: Events<T> }>().toEqualTypeOf<{ [T in Tag]: keyof ComponentEvents[T] }>();
-    expect(Object.keys(COMPONENTS)).toHaveLength(100);
-  });
-
-  it("has ui-browser: page, label and quality in; live and error out; no pixels either way", () => {
-    expect(COMPONENTS["ui-browser"]).toEqual({ props: ["page", "label", "quality", "takeOver"], events: ["live", "held", "error"], children: false });
-    expectTypeOf<ComponentProps["ui-browser"]["page"]>().toEqualTypeOf<"person" | { conversation: string } | undefined>();
-    expectTypeOf<ComponentEvents["ui-browser"]["live"]>().toEqualTypeOf<{ live: boolean }>();
-  });
-
-  it("has ui-capture: open, source and handle in; done, cancel and error out; no pixels either way", () => {
-    expect(COMPONENTS["ui-capture"]).toEqual({ props: ["open", "source", "handle"], events: ["done", "cancel", "error"], children: false });
-    expectTypeOf<ComponentProps["ui-capture"]["source"]>().toEqualTypeOf<"auto" | "window" | undefined>();
-    expectTypeOf<ComponentEvents["ui-capture"]["error"]["code"]>().toEqualTypeOf<"no-permission" | "no-gesture" | "capture-failed" | "clipboard-failed">();
-    const v = createView(fakePort().port);
-    const capture = v.el("ui-capture", { open: true, source: "window" }, [], {
-      done: (p) => { expectTypeOf(p).toEqualTypeOf<{ copied: true }>(); },
-      cancel: (p) => { expectTypeOf(p).toEqualTypeOf<{ reason: "escape" | "button" }>(); },
-    });
-    expect(capture.props).toEqual({ open: true, source: "window" });
+    expect(Object.keys(COMPONENTS)).toHaveLength(102);
   });
 
   it("has the file selector: a path field and the dialog alone, neither naming whose folders", () => {

@@ -14,9 +14,13 @@ use std::time::{Duration, Instant};
 /// The event every view hears after a change (`CHANGED` in shared/types.ts). No data: a view
 /// reads the places again, as a list may be larger than an event carries.
 pub const CHANGED: &str = "places";
-/// The largest map drawn, in pixels: its tiles stay well under `ui-image`'s 2.5 MB.
-pub const MAX_WIDTH: u64 = 1024;
-pub const MAX_HEIGHT: u64 = 768;
+/// The largest map drawn, in pixels: at most 8 × 5 tiles (7 × 5 at the tab's widest, 1536 × 864),
+/// which a first draw fetches within [`FETCH_BUDGET`] on a fair connection.
+pub const MAX_WIDTH: u64 = 1600;
+pub const MAX_HEIGHT: u64 = 1024;
+/// The most PNG bytes one map inlines: as base64 in the SVG, about 2.4 MB, under `ui-image`'s
+/// 2.5 MiB. Past it (a map of dense city tiles), the other tiles are drawn grey.
+pub const TILE_BYTES: usize = 1_800_000;
 /// How long a map may spend fetching tiles; past it, only cached tiles are drawn, so the
 /// answer comes within the handler's 15 s.
 pub const FETCH_BUDGET: Duration = Duration::from_secs(8);
@@ -103,12 +107,18 @@ impl Map {
         // Places that cannot be read still leave a map to look at; the list says why.
         let places = self.store.load().unwrap_or_default();
         let started = Instant::now();
+        let mut inlined = 0;
         let tiles = view
             .tiles()
             .into_iter()
             .map(|t| {
                 let online = started.elapsed() < FETCH_BUDGET;
-                (t, self.tiles.get(t.zoom, t.x, t.y, online))
+                let png = self
+                    .tiles
+                    .get(t.zoom, t.x, t.y, online)
+                    .filter(|png| inlined + png.len() <= TILE_BYTES);
+                inlined += png.as_ref().map_or(0, Vec::len);
+                (t, png)
             })
             .collect();
         let pins = places

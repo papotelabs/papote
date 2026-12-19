@@ -30,7 +30,7 @@ function content(): WireElement {
   if (places.length === 0) {
     return el("ui-stack", { gap: 2, align: "start" }, [
       el("ui-text", { emphasis: "low" }, [s.t("panelEmpty")]),
-      el("ui-button", { icon: "map-pin" }, [s.t("openMap")], { press: () => openMap() }),
+      el("ui-button", { icon: "map" }, [s.t("openMap")], { press: () => openMap() }),
     ]);
   }
   const box = mapSize(size, true);

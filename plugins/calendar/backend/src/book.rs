@@ -1,9 +1,10 @@
 //! The content of `.papote/calendar/events.json`: `{ "version": 1, "events": [ … ] }`. `version`
 //! is the file's format, so a later Calendar can change it: a file of a newer format is read by
 //! no older one and never written over. Keys this version does not know, at the top and in each
-//! event, are written back unchanged.
+//! event, are written back unchanged. A repeat rule (`repeat`, `except`) did not need a new
+//! format: an older Calendar keeps them as unknown keys and shows the event on its first day.
 
-use crate::event::{Event, Fields};
+use crate::event::{Event, Fields, MAX_EXCEPT};
 use serde_json::{Map, Value, json};
 
 /// The format this version reads and writes.
@@ -27,15 +28,33 @@ pub struct Book {
     pub extra: Map<String, Value>,
 }
 
+/// One day of an event: its own day, or one of its repeats.
+#[derive(Debug, PartialEq)]
+pub struct Occurrence<'a> {
+    pub event: &'a Event,
+    pub date: String,
+}
+
+impl Occurrence<'_> {
+    /// As the views and the Assistant get it ([`Event::on`]).
+    pub fn to_json(&self) -> Value {
+        self.event.on(&self.date)
+    }
+}
+
 impl Book {
-    /// The events from `from` to `to` (days `YYYY-MM-DD`, both included; either open), in order.
-    pub fn between(&self, from: Option<&str>, to: Option<&str>) -> Vec<&Event> {
-        let mut out: Vec<&Event> = self
-            .events
-            .iter()
-            .filter(|e| from.is_none_or(|f| e.date.as_str() >= f) && to.is_none_or(|t| e.date.as_str() <= t))
-            .collect();
-        out.sort_by(|a, b| a.order_key().cmp(&b.order_key()));
+    /// The days of the events from `from` to `to` (days `YYYY-MM-DD`, both included), in order.
+    /// Either may be open; with no `to`, a repeating event is listed once, on its first day.
+    pub fn between(&self, from: Option<&str>, to: Option<&str>) -> Vec<Occurrence<'_>> {
+        let mut out = Vec::new();
+        for event in &self.events {
+            let days = match to {
+                Some(t) => event.days(from.unwrap_or(&event.date), t),
+                None => from.is_none_or(|f| event.date.as_str() >= f).then(|| event.date.clone()).into_iter().collect(),
+            };
+            out.extend(days.into_iter().map(|date| Occurrence { event, date }));
+        }
+        out.sort_by(|a, b| a.event.order_key(&a.date).cmp(&b.event.order_key(&b.date)));
         out
     }
 
@@ -48,17 +67,47 @@ impl Book {
         Ok(self.events.last().expect("just pushed"))
     }
 
-    /// Changes the event `id`.
+    /// Changes the event `id` (all its repeats).
     pub fn update(&mut self, id: &str, fields: Fields) -> Result<&Event, String> {
         let e = self.events.iter_mut().find(|e| e.id == id).ok_or_else(|| gone(id))?;
         e.set(fields);
         Ok(e)
     }
 
-    /// Removes the event `id`, answering it.
+    /// Removes the event `id` (all its repeats), answering it.
     pub fn remove(&mut self, id: &str) -> Result<Event, String> {
         let at = self.events.iter().position(|e| e.id == id).ok_or_else(|| gone(id))?;
         Ok(self.events.remove(at))
+    }
+
+    /// Skips the day `day` of the repeating event `id`, answering the event.
+    pub fn skip(&mut self, id: &str, day: &str) -> Result<&Event, String> {
+        let e = self.events.iter_mut().find(|e| e.id == id).ok_or_else(|| gone(id))?;
+        if e.repeat.is_none() {
+            return Err(format!("event {id} does not repeat: change or delete the event itself"));
+        }
+        if !e.falls_on(day) {
+            return Err(format!("event {id} does not fall on {day}"));
+        }
+        if e.except.len() >= MAX_EXCEPT {
+            return Err(format!("event {id} already skips {MAX_EXCEPT} days, the most it keeps"));
+        }
+        let at = e.except.partition_point(|d| d.as_str() < day);
+        e.except.insert(at, day.to_owned());
+        Ok(e)
+    }
+
+    /// Changes only the day `day` of the repeating event `id`: that day is skipped and an event of
+    /// its own, `fields` with `new_id`, takes its place. Answers the new event.
+    pub fn detach(&mut self, id: &str, day: &str, new_id: String, fields: Fields) -> Result<&Event, String> {
+        if fields.repeat.is_some() {
+            return Err("a change to one day cannot repeat: change all its repeats instead".into());
+        }
+        if self.events.len() >= MAX_EVENTS {
+            return Err(format!("the calendar already holds {MAX_EVENTS} events, the most it keeps; remove some first"));
+        }
+        self.skip(id, day)?;
+        self.add(new_id, fields)
     }
 
     /// The file's text: pretty JSON ending with a new line, the events in calendar order.
@@ -66,7 +115,7 @@ impl Book {
         let mut m = self.extra.clone();
         m.insert("version".into(), json!(FORMAT));
         let mut events: Vec<&Event> = self.events.iter().collect();
-        events.sort_by(|a, b| a.order_key().cmp(&b.order_key()));
+        events.sort_by(|a, b| a.order_key(&a.date).cmp(&b.order_key(&b.date)));
         m.insert("events".into(), Value::Array(events.into_iter().map(Event::to_json).collect()));
         let mut text = serde_json::to_string_pretty(&Value::Object(m)).expect("a JSON value always serialises");
         text.push('\n');

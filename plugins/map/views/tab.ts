@@ -1,21 +1,25 @@
-// The Map tab: the map (an SVG the backend draws from OpenStreetMap's tiles, shown by `ui-image`),
-// buttons to pan and zoom, the places in a table, and a form to add or edit one. `ui-image` takes
-// no clicks, so a place is added where the cross in the middle stands, or by its coordinates.
-// The address `/w/<ws>/map?place=<id>` (the Dashboard panel's link) centres the map on a place.
-// Bundled into dist/views/tab.js by `pnpm build`.
+// The Map tab: a compact page header (title, the centre as its subtitle, and the map's actions),
+// the map (an SVG the backend draws from OpenStreetMap's tiles, shown by `ui-image`), the places
+// in a table, and a form to add or edit one. On the map, a drag pans, the wheel zooms around the
+// pointer, a click near a pin selects it and a click elsewhere adds a place there; the header's
+// actions do the same from the keyboard (a place is then added where the cross in the middle
+// stands). The address `/w/<ws>/map?place=<id>` (the Dashboard panel's link) centres the map on a
+// place. Bundled into dist/views/tab.js by `pnpm build`.
 
 import {
   ROOT_ID, call, el, insert, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, setText, text, toast,
-  reason, type ElementNode, type MutationRecord, type Tone, type WireElement,
+  reason, type ElementNode, type MutationRecord, type Tone, type ToolbarItem, type WireElement,
 } from "@papote/plugin/view";
 import { CHANGED, PLACE_QUERY, type Place } from "../shared/types.ts";
-import { frame, pan, type Camera } from "./geo.ts";
+import { frame, pan, pinAt, pointAt, zoomAround, type Camera } from "./geo.ts";
 import { coordinateText, imageArgs, mapSize, placesRev, readPlaces, zoomBy } from "./model.ts";
 import { placeForm } from "./placeForm.ts";
 import { strings, type Strings } from "./strings.ts";
 
 const WORLD: Camera = { lat: 30, lon: 0, zoom: 2 };
 const ATTRIBUTION_URL = "https://www.openstreetmap.org/copyright";
+/** How near a pin, in the map's pixels, a click selects it rather than adds a place: a pin's radius and some. */
+const PIN_REACH = 14;
 
 let s: Strings = strings("en");
 let size = "regular";
@@ -31,6 +35,41 @@ let mapFailed = false;
 let toDelete: Place | null = null;
 let page: ReturnType<typeof build> | null = null;
 
+/** The header's actions: the same moves as the pointer's, for the keyboard and screen readers. */
+function toolbarItems(): ToolbarItem[] {
+  return [
+    { key: "zoomIn", label: s.t("zoomIn"), icon: "zoom-in", iconOnly: true },
+    { key: "zoomOut", label: s.t("zoomOut"), icon: "zoom-out", iconOnly: true },
+    { key: "west", label: s.t("panWest"), icon: "arrow-left", iconOnly: true, separator: true, show: "auto" },
+    { key: "north", label: s.t("panNorth"), icon: "arrow-up", iconOnly: true, show: "auto" },
+    { key: "south", label: s.t("panSouth"), icon: "arrow-down", iconOnly: true, show: "auto" },
+    { key: "east", label: s.t("panEast"), icon: "arrow-right", iconOnly: true, show: "auto" },
+    { key: "showAll", label: s.t("showAll"), icon: "scan", show: "auto" },
+    { key: "add", label: s.t("addHere"), icon: "plus", tone: "primary" },
+  ];
+}
+
+function toolbarPress(key: string): void {
+  if (key === "zoomIn" || key === "zoomOut") move(zoomBy(camera, key === "zoomIn" ? 1 : -1));
+  else if (key === "west" || key === "east") panBy(key === "east" ? 0.5 : -0.5, 0);
+  else if (key === "north" || key === "south") panBy(0, key === "south" ? 0.5 : -0.5);
+  else if (key === "showAll") move(frame(places, mapSize(size).width, mapSize(size).height, camera));
+  else if (key === "add") page?.form.openAdd(camera.lat, camera.lon);
+}
+
+/** A click: on a pin, selects its place; elsewhere, opens the form to add a place at that point. */
+function clickMap(x: number, y: number, button: number): void {
+  if (button !== 0) return;
+  const box = mapSize(size);
+  const pin = pinAt(places, camera, box, x, y, PIN_REACH);
+  if (pin) {
+    select(pin.id);
+    return;
+  }
+  const at = pointAt(camera, box, x, y);
+  page?.form.openAdd(at.lat, at.lon);
+}
+
 function build() {
   // Built with the camera's arguments: empty ones would make the shell fetch a map with no centre
   // before the first `drawMap`, and show its refusal under a map drawn fine.
@@ -40,8 +79,19 @@ function build() {
       mapFailed = true;
       say(s.t("mapFailed", { reason: message }), "danger");
     },
+    click: ({ x, y, button }) => clickMap(x, y, button),
+    // The map is drawn again once the drag ends (a map is many tiles to send); meanwhile the
+    // header says where it would stand.
+    drag: ({ dx, dy }) => {
+      if (page) send(setProp(page.header, "meta", centreText(pan(camera, -dx, -dy))));
+    },
+    dragend: ({ dx, dy }) => move(pan(camera, -dx, -dy)),
+    wheel: ({ x, y, deltaY }) => move(zoomAround(camera, mapSize(size), x, y, -deltaY)),
   });
-  const centreLine = text("");
+  const toolbar = el("ui-page-toolbar", { label: s.t("mapActions"), overflowLabel: s.t("moreActions"), items: toolbarItems() }, [], {
+    press: ({ key }) => toolbarPress(key),
+  });
+  const header = el("ui-page-header", { title: s.t("title"), icon: "map", meta: centreText(camera) }, [toolbar]);
   const status = text("");
   const statusLine = el("ui-text", { size: "small" }, [status]);
   const list = el("ui-stack", { gap: 2 }, []);
@@ -50,33 +100,18 @@ function build() {
     confirm: () => void deletePlace(),
     close: () => send(setProp(confirm, "open", false)),
   });
-  const iconButton = (icon: string, label: string, press: () => void) => el("ui-icon-button", { icon, label }, [], { press });
-  const tools = el("ui-row", { gap: 1, wrap: true, align: "center" }, [
-    iconButton("zoom-in", s.t("zoomIn"), () => move(zoomBy(camera, 1))),
-    iconButton("zoom-out", s.t("zoomOut"), () => move(zoomBy(camera, -1))),
-    iconButton("arrow-left", s.t("panWest"), () => panBy(-0.5, 0)),
-    iconButton("arrow-up", s.t("panNorth"), () => panBy(0, -0.5)),
-    iconButton("arrow-down", s.t("panSouth"), () => panBy(0, 0.5)),
-    iconButton("arrow-right", s.t("panEast"), () => panBy(0.5, 0)),
-    el("ui-button", { tone: "primary", icon: "plus" }, [s.t("addHere")], { press: () => form.openAdd(camera.lat, camera.lon) }),
-    el("ui-button", { icon: "scan" }, [s.t("showAll")], { press: () => move(frame(places, mapSize(size).width, mapSize(size).height, camera)) }),
-  ]);
-  const root = el("ui-stack", { gap: 3, pad: 4 }, [
-    el("ui-heading", { level: 1 }, [s.t("title")]),
-    el("ui-text", { emphasis: "low" }, [s.t("intro")]),
-    tools,
+  const body = el("ui-stack", { gap: 3, pad: 3 }, [
     image,
     el("ui-row", { gap: 3, wrap: true, justify: "between" }, [
-      el("ui-text", { size: "small", emphasis: "low" }, [centreLine]),
+      el("ui-text", { size: "small", emphasis: "low" }, [s.t("hint")]),
       el("ui-text", { size: "small" }, [el("ui-link", { href: ATTRIBUTION_URL }, [s.t("attribution")])]),
     ]),
     statusLine,
-    el("ui-heading", { level: 2 }, [s.t("places")]),
+    el("ui-heading", { level: 3 }, [s.t("places")]),
     list,
-    form.node,
-    confirm,
   ]);
-  return { root, image, centreLine, status, statusLine, list, form, confirm, listed: false };
+  const root = el("ui-stack", { gap: 0 }, [header, body, form.node, confirm]);
+  return { root, header, image, status, statusLine, list, form, confirm, listed: false };
 }
 
 function drawPage(): MutationRecord[] {
@@ -90,6 +125,8 @@ function drawPage(): MutationRecord[] {
 function mapArgs() {
   return imageArgs(camera, mapSize(size), { selected, crosshair: true, places: placesRev(places) });
 }
+
+const centreText = (at: Camera): string => s.t("centre", { lat: coordinateText(at.lat), lon: coordinateText(at.lon), zoom: at.zoom });
 
 function drawMap(): void {
   if (!page) return;
@@ -106,7 +143,7 @@ function drawMap(): void {
     setProp(page.image, "args", args),
     setProp(page.image, "rev", rev),
     setProp(page.image, "label", label),
-    setText(page.centreLine, s.t("centre", { lat: coordinateText(camera.lat), lon: coordinateText(camera.lon), zoom: camera.zoom })),
+    setProp(page.header, "meta", centreText(camera)),
   );
 }
 
@@ -164,6 +201,13 @@ function focus(id: string): void {
   }
   selected = id;
   move({ lat: place.lat, lon: place.lon, zoom: Math.max(camera.zoom, 14) });
+  drawList();
+}
+
+/** Marks the place `id` (a pin clicked on the map), leaving the map where it stands. */
+function select(id: string): void {
+  selected = id;
+  drawMap();
   drawList();
 }
 

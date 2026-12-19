@@ -20,8 +20,12 @@ import * as sdk from "../src/index";
 const b64 = (n: number): string => "AAAA".repeat(Math.floor(n / 3)) + (["", "AA==", "AAA="][n % 3] ?? "");
 
 describe("ui-image's entry", () => {
-  it("takes label, source, args, rev, fit and backdrop; sends load and error; holds no children", () => {
-    expect(COMPONENTS["ui-image"]).toEqual({ props: ["label", "source", "args", "rev", "fit", "backdrop"], events: ["load", "error"], children: false });
+  it("takes label, source, args, rev, fit and backdrop; sends load, error and the pointer's events; holds no children", () => {
+    expect(COMPONENTS["ui-image"]).toEqual({
+      props: ["label", "source", "args", "rev", "fit", "backdrop"],
+      events: ["load", "error", "click", "drag", "dragend", "wheel"],
+      children: false,
+    });
     expectTypeOf<ComponentProps["ui-image"]>().toEqualTypeOf<ImageProps>();
     expectTypeOf<ComponentEvents["ui-image"]>().toEqualTypeOf<ImageEvents>();
     expectTypeOf<ImageEvents["load"]>().toEqualTypeOf<{ width: number; height: number }>();

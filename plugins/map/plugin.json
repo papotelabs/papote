@@ -4,7 +4,7 @@
   "name": "Map",
   "description": "A map of OpenStreetMap tiles with the workspace's own places: pins with a name and a note, kept in .papote/map/places.json.",
   "category": "Tools",
-  "icon": "map-pin",
+  "icon": "map",
   "version": "0.1.0",
   "api": 1,
   "publisher": {
@@ -13,7 +13,7 @@
   },
   "license": "BUSL-1.1",
   "keywords": ["map", "places", "pins", "openstreetmap", "geography"],
-  "about": "A **Map** tab drawn from OpenStreetMap's tiles: pan, zoom, and keep places on it, each a pin with a name and an optional note. Add one where the cross in the middle stands, or by its coordinates; edit and remove them from the list, and pick one to centre the map on it.\n\nThe places are saved in the workspace, in `.papote/map/places.json`, so they travel with it (and with git, if you commit them). A **Dashboard panel** shows them on a small map; a place there opens the Map tab on it. Agents get three tools: `list_places`, `add_place` and `remove_place`.\n\nIts backend runs in Papote's sandbox. It reaches `tile.openstreetmap.org` only, sends a User-Agent naming Papote, and keeps the tiles in its own cache folder for a week, as OpenStreetMap's tile usage policy asks. Map data © OpenStreetMap contributors, under the ODbL.",
+  "about": "A **Map** tab drawn from OpenStreetMap's tiles: drag to move it, scroll to zoom, and keep places on it, each a pin with a name and an optional note. Click the map to add one there, or add one where the cross in the middle stands, or by its coordinates; click a pin to pick it; edit and remove them from the list, and pick one to centre the map on it. Every move has a button too, for the keyboard.\n\nThe places are saved in the workspace, in `.papote/map/places.json`, so they travel with it (and with git, if you commit them). A **Dashboard panel** shows them on a small map; a place there opens the Map tab on it. Agents get three tools: `list_places`, `add_place` and `remove_place`.\n\nIts backend runs in Papote's sandbox. It reaches `tile.openstreetmap.org` only, sends a User-Agent naming Papote, and keeps the tiles in its own cache folder for a week, as OpenStreetMap's tile usage policy asks, up to about 50 MB (the tiles used longest ago go first). Map data © OpenStreetMap contributors, under the ODbL.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/map.wasm"
@@ -32,7 +32,7 @@
       {
         "id": "map",
         "title": "Map",
-        "icon": "map-pin",
+        "icon": "map",
         "view": "dist/views/tab.js",
         "after": "dashboard"
       }
@@ -41,7 +41,7 @@
       {
         "id": "places",
         "title": "Places",
-        "icon": "map-pin",
+        "icon": "map",
         "description": "The workspace's places on a small map; a place opens the Map tab on it.",
         "view": "dist/views/panel.js",
         "width": 2,

@@ -8,7 +8,8 @@ All notable changes to the Calendar plugin are listed here. The format follows [
 
 ### Added
 
-- A Calendar tab: a month grid or an agenda, Previous, Today and Next, and events added, edited and deleted (title, day, all day or start and end times, note), in the person's locale and with the week starting on its first day.
+- A Calendar tab: a month grid, a week or an agenda, Previous, Today and Next, and events added, edited and deleted (title, day and times picked with date and time fields, or all day, note), in the person's locale and with the week starting on its first day.
+- Repeating events: daily, weekly, monthly or yearly, every N, until a day or a number of times; one day of them changed or deleted alone, or all of them.
 - The events in `.papote/calendar/events.json`, a file with a format version, written only by the plugin's sandboxed backend.
 - An **Upcoming events** panel for the Dashboard; an event opens the tab on its day.
-- Agent tools: `list_events`, `add_event`, `update_event` and `remove_event`.
+- Agent tools: `list_events`, `add_event`, `update_event` and `remove_event`, repeat rules included.
