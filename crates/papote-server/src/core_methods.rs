@@ -50,6 +50,7 @@ impl App {
             "conversation.delete" => self.delete(params).await,
             "conversation.restore" => self.restore(params).await,
             "conversation.output" => self.conversation_output(params).await,
+            "conversation.promptText" => self.prompt_text(params).await,
             "conversation.export" => self.export(params).await,
             "card.answer" => self.answer(params).await,
             "conversation.rate" | "conversation.unrate" => {
@@ -263,6 +264,13 @@ impl App {
             document,
             suggested_file_name,
         })
+    }
+
+    /// The exact text a reply's instructions name by `fingerprint`, or `null`: not stored.
+    async fn prompt_text(&self, params: Value) -> Result<Value, RpcError> {
+        let p: crate::rpc::ConversationPromptTextParams = parse_params(params)?;
+        let found = self.engine.prompt_text(&p.conversation, &p.fingerprint);
+        to_json(crate::rpc::ConversationPromptTextResult { text: found.await? })
     }
 
     async fn answer(&self, params: Value) -> Result<Value, RpcError> {

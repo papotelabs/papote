@@ -85,6 +85,7 @@ mod plugin_list;
 mod plugin_tags;
 mod prepared_review;
 mod presets;
+mod prompt_texts;
 mod propose;
 mod queue;
 mod recover;

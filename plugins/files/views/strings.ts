@@ -12,6 +12,12 @@ const EN = {
   explorer: "Explorer",
   search: "Search",
   readOnly: "Read-only",
+  sentFile: "{name} · sent",
+  sentFileDated: "{name} · sent {date}",
+  sentWhole: "Whole instructions sent",
+  sentWholeDated: "Whole instructions sent {date}",
+  sentNotStored: "Papote has no text to show here: this reply was made before Papote kept the instructions it sends.",
+  sentUnknown: "The Files tab no longer has this text. Open it again from the reply’s Instructions, in its conversation.",
   unsaved: "Unsaved",
   containsChanges: "Contains changes",
   copyPath: "Copy path",
@@ -204,6 +210,8 @@ export interface Strings {
   megabytes(mb: number): string;
   /** A count in the locale's digits. */
   count(n: number): string;
+  /** A day, from milliseconds since 1970, as the locale writes it: `Dec 20, 2026`. */
+  date(ms: number): string;
   /** The locale's order of names. */
   compare(a: string, b: string): number;
   /** Items joined as the locale does: `3, 8 and 41`. */
@@ -219,6 +227,7 @@ export function strings(locale: string): Strings {
   const rules = new Intl.PluralRules(loc);
   const collator = new Intl.Collator(loc, { numeric: true, sensitivity: "base" });
   const lists = new Intl.ListFormat(loc, { type: "conjunction" });
+  const days = new Intl.DateTimeFormat(loc, { dateStyle: "medium" });
   const fill = fillerFor(loc);
   const format = formats(loc);
   const unit = (value: number, u: (typeof UNITS)[number]) =>
@@ -233,6 +242,7 @@ export function strings(locale: string): Strings {
     size: (bytes) => format.bytes(bytes),
     megabytes: (mb) => unit(mb, "megabyte"),
     count: (n) => number.format(n),
+    date: (ms) => days.format(ms),
     compare: (a, b) => collator.compare(a, b),
     list: (items) => lists.format(items),
   };

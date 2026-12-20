@@ -27,6 +27,7 @@ import { nameOf } from "./address.ts";
 import { atRoot, call, docId, watchPath } from "./root.ts";
 import { DiskWatch } from "./diskWatch.ts";
 import { EDGE } from "./inset.ts";
+import { isSent } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 
 /** The strip under the file's head. */
@@ -119,7 +120,8 @@ export class DiskSync {
     this.note = { kind: "none" };
     this.compare = null;
     this.strip = null;
-    this.watch.watch(path);
+    // A text a reply was sent (sent.ts) is no file: nothing on disk to follow.
+    this.watch.watch(path !== null && isSent(path) ? null : path);
   }
 
   /** The editor's options (`editor.options`, the notice `options`): `onDiskChange` names the words. */

@@ -29,6 +29,7 @@ use crate::rg::{Budget, Programs, RunOutput};
 use crate::root::{self, WORKING_FOLDER, WORKTREE_GONE};
 use crate::save;
 use crate::search;
+use crate::sent::Sent;
 use crate::symbols;
 use crate::tools::tools;
 use crate::trash::{NoTrash, Trash, Undos};
@@ -66,6 +67,8 @@ pub struct Files {
     bases: Bases,
     /// The files with unsaved edits and the agent's edits held for them (decision 13).
     proposals: Proposals,
+    /// The instruction texts a reply was sent, handed by the shell to show read-only.
+    sent: Sent,
     /// A file was created, renamed or moved since `linksChanged` was last sent.
     links_dirty: bool,
     links_sent: Option<Instant>,
@@ -91,6 +94,7 @@ impl Files {
         Files {
             bases: Bases::new(data.join("bases")),
             proposals: Proposals::new(data.join("proposals.json")),
+            sent: Sent::new(data.join("sent")),
             ws,
             limits: Limits::default(),
             save_parts: save::Parts::default(),
@@ -141,6 +145,10 @@ impl Files {
             "editor.proposal" => self.proposals.settle(params),
             "proposal.open" => proposals::source(&mut self.proposals, &self.bases, "open", params),
             "proposal.read" => proposals::source(&mut self.proposals, &self.bases, "read", params),
+            "sent.keep" => self.sent.keep(params),
+            "sent.info" => self.sent.info(params),
+            "sent.open" => self.sent.source("open", params),
+            "sent.read" => self.sent.source("read", params),
             "editor.read" => editor::read(ws, params),
             "editor.find" => find::find(ws, params),
             "editor.save" => {

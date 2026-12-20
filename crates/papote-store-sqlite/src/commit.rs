@@ -1,6 +1,6 @@
 //! Writing a [`ChangeSet`] in one transaction, and the message counts it keeps exact.
 
-use crate::{attachments, backend, encode, tag};
+use crate::{attachments, backend, encode, prompt_texts, tag};
 use papote_core::feedback::feedback_key;
 use papote_core::store::{ChangeSet, StoreError};
 use rusqlite::{Connection, params};
@@ -51,6 +51,7 @@ pub(crate) fn write_all(conn: &mut Connection, changes: &ChangeSet) -> Result<()
         )
         .map_err(backend)?;
     }
+    let losing = prompt_texts::losing_a_record(&tx, changes)?;
     for (conversation, message) in &changes.messages_removed {
         // Its images are unsent again: the same set may tie them to another message.
         tx.execute(
@@ -72,6 +73,7 @@ pub(crate) fn write_all(conn: &mut Connection, changes: &ChangeSet) -> Result<()
         .map_err(backend)?;
     }
     count_messages(&tx, changes)?;
+    prompt_texts::write(&tx, changes, &losing)?;
     for t in &changes.turns {
         tx.execute(
             "INSERT OR REPLACE INTO turns (id, conversation_id, status, body) \

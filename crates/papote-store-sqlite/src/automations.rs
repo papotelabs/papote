@@ -16,6 +16,20 @@ use papote_core::time::Timestamp;
 use rusqlite::{Connection, Row, params};
 use std::collections::BTreeMap;
 
+/// Migration 29 (see [`crate::schema`]): `automation_cleanup`, the runs removed whose hidden
+/// conversations are not yet known gone, with the columns of `automation_runs`.
+pub(crate) const CLEANUP_MIGRATION: &str = "CREATE TABLE automation_cleanup (
+         run TEXT PRIMARY KEY,
+         workspace TEXT NOT NULL,
+         plugin TEXT NOT NULL,
+         key TEXT NOT NULL,
+         conversation TEXT NOT NULL,
+         started_at INTEGER NOT NULL,
+         ended_at INTEGER,
+         ok INTEGER,
+         error TEXT
+     );";
+
 /// A run's columns, in the order [`run_of`] reads them.
 const RUN: &str = "workspace, plugin, key, run, conversation, started_at, ended_at, ok, error";
 /// The rows of one automation, by `?1` workspace, `?2` plugin and `?3` key.

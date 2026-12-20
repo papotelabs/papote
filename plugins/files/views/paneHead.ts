@@ -10,6 +10,7 @@ import { HeadMenu } from "./headMenu.ts";
 import { isMode, type Mode } from "./mode.ts";
 import { markOf, modeLabel, modeOptions } from "./paneNodes.ts";
 import { SaveButton } from "./saveButton.ts";
+import { isSent, sentTitle } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 
 /** What the header shows of the file. */
@@ -74,16 +75,21 @@ export class PaneHead {
   /** The path and its mark, Copy path, Save, Refresh; never the switch. `rebuild`: for new words. */
   records(state: HeadState, s: Strings, rebuild = false): MutationRecord[] {
     const { path } = state;
-    const show = path !== null && state.editing && !state.readOnly;
+    // A text a reply was sent (sent.ts): its title for a path, always read-only, and no path to copy,
+    // file to read again or place of a file's menu.
+    const sent = path !== null && isSent(path);
+    const file = sent ? null : path;
+    const show = file !== null && state.editing && !state.readOnly;
     const save = this.saveButton.records(show, path === null || !state.dirty, s.t("save"), () => this.actions.save(), rebuild);
-    const copy = this.copyBox.show([path, s], () =>
-      path === null ? null : el("ui-copy-button", { text: path, copyLabel: s.t("copyPath"), copiedLabel: s.t("pathCopied"), size: "small" }),
+    const copy = this.copyBox.show([file, s], () =>
+      file === null ? null : el("ui-copy-button", { text: file, copyLabel: s.t("copyPath"), copiedLabel: s.t("pathCopied"), size: "small" }),
     );
-    const items: ToolbarItem[] = path === null ? [] : [{ key: "refresh", label: s.t("refreshFile"), icon: "refresh-cw", iconOnly: true }];
+    const items: ToolbarItem[] = file === null ? [] : [{ key: "refresh", label: s.t("refreshFile"), icon: "refresh-cw", iconOnly: true }];
+    const title = path === null ? s.t("noFile") : sent ? sentTitle(path, s) : path;
     return [
-      ...this.headMenu.update(path),
-      ...this.live.title.set(path ?? s.t("noFile")),
-      ...this.live.badge.set(path === null ? null : markOf(s, state.readOnly, state.dirty)),
+      ...this.headMenu.update(file),
+      ...this.live.title.set(title),
+      ...this.live.badge.set(path === null ? null : markOf(s, state.readOnly || sent, state.dirty)),
       ...this.live.label.set(s.t("fileActions")),
       ...this.live.overflow.set(s.t("moreActions")),
       ...this.live.items.set(items),

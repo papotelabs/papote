@@ -10,7 +10,8 @@
 // reload keeps only the file in the address. One-off hints in the query (address.ts): `line`
 // rings lines, `find` opens the editor's find bar, `search` runs the Search side, `view` shows a
 // Markdown file as Text or Rendered (markdown.ts; its links come back as `followLink`); each is
-// dropped with a `replace` once used. The row menu's items, and the commands (Ctrl P, Ctrl ⇧ F,
+// dropped with a `replace` once used. `sent` in the query, with no file, is a text a reply was sent
+// (sent.ts): a read-only tab of its own, whose address keeps it. The row menu's items, and the commands (Ctrl P, Ctrl ⇧ F,
 // New file, New folder) run while the tab is shown, reach the view as the backend's `action`
 // notice; a command run from another tab comes as the hint `do`. In a `compact` slot the
 // sides stack. With `wt` in the address the tab shows that worktree (root.ts): a banner says so,
@@ -18,7 +19,7 @@
 
 import { ROOT_ID, command, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, send, setProp, toast, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { isAction, isFileInfo, isFolderInfo, type Action } from "../shared/types.ts";
-import { hasHint, moved, readAddress, segmentsOf, within, type Address } from "./address.ts";
+import { hasHint, moved, placeOf, readAddress, segmentsOf, within, type Address } from "./address.ts";
 import { PathDialog, SaveDialog } from "./dialogs.ts";
 import { EditsRun } from "./editsApply.ts";
 import { readEdits } from "./editsModel.ts";
@@ -34,6 +35,7 @@ import { ReferencesSide } from "./referencesSide.ts";
 import { call, noticePath, onGone, rootKey, setWorktree, worktree } from "./root.ts";
 import { savedText } from "./savedText.ts";
 import { SearchSide } from "./searchSide.ts";
+import { isSent, noteSent } from "./sent.ts";
 import { SideTabs, type Side } from "./sideTabs.ts";
 import { strings, type Strings } from "./strings.ts";
 import { Trash } from "./trash.ts";
@@ -102,7 +104,7 @@ const open = new OpenFiles({ strings: words, pane, dialog: saveDialog, views, sh
 
 /** Shows `path` (null: none) as the current tab, the address following (`replace`: no new entry). */
 async function showTab(path: string | null, replace: boolean): Promise<void> {
-  navigate({ path: path === null ? [] : segmentsOf(path), query: {}, replace });
+  navigate({ ...placeOf(path), replace });
   await display(path);
 }
 
@@ -122,7 +124,14 @@ async function display(path: string | null, hints: Hints = {}): Promise<void> {
   }
   await pane.show(path, hints);
   if (pane.current() !== path) return;
-  if (!known) await explorer.reveal(path);
+  // A text a reply was sent (sent.ts) is no file of the tree.
+  if (!known && !isSent(path)) await explorer.reveal(path);
+}
+
+/** The file shown, for what acts on a file of the root: none while a text sent is shown. */
+function fileShown(): string | null {
+  const path = pane.current();
+  return path !== null && isSent(path) ? null : path;
 }
 
 /** Opens `path` (at `line`, or in `view`): into the address, a push, which the tab then follows (`follow`). */
@@ -233,8 +242,11 @@ async function follow(context: Record<string, unknown>): Promise<void> {
   const a: Address = readAddress(context);
   // A hint on the tab's root (a command run from another tab, a search with no file named) keeps
   // the file the tab has open: the hint's address is replaced by that file's.
-  const keep = a.path === "" && hasHint(a) ? pane.current() : null;
-  if (hasHint(a)) navigate({ ...(keep !== null ? { path: segmentsOf(keep) } : {}), query: {}, replace: true });
+  // A text a reply was sent (sent.ts) is the document shown, and its part of the query stays.
+  const sent = a.sent ? noteSent(a.sent) : null;
+  const shown = sent ?? (a.path === "" ? null : a.path);
+  const keep = shown === null && hasHint(a) ? pane.current() : null;
+  if (hasHint(a)) navigate({ ...(keep !== null || sent !== null ? placeOf(keep ?? sent) : { query: {} }), replace: true });
   if (a.search !== undefined) {
     showSide("search");
     void searchSide.search(a.search);
@@ -242,7 +254,7 @@ async function follow(context: Record<string, unknown>): Promise<void> {
   if (a.command !== undefined) act({ action: a.command });
   if (keep !== null) return;
   const hints = { ...(a.line ? { line: a.line } : {}), ...(a.find !== undefined ? { find: a.find } : {}), ...(a.view ? { view: a.view } : {}) };
-  await display(a.path === "" ? null : a.path, hints);
+  await display(shown, hints);
 }
 
 /** A menu item or command, relayed by the backend. */
@@ -254,7 +266,7 @@ function act(a: Action): void {
     case "new-file":
     case "new-folder":
       showSide("explorer");
-      explorer.create(a.action === "new-folder", a.path ?? pane.current());
+      explorer.create(a.action === "new-folder", a.path ?? fileShown());
       return;
     case "copy":
       if (a.path) explorer.copy(a.path);

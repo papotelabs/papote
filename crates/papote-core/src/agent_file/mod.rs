@@ -239,10 +239,10 @@ pub struct Agent {
     /// Papote's own without an override that loads, the body of its shipped file. Empty for a
     /// file not loaded.
     pub instructions: String,
-    /// The file [`Agent::instructions`] were read from, fingerprinted whole: the override when
-    /// one loads, else the agent's own file (Papote's shipped one for its own agents). `None`
-    /// for a file not loaded.
-    pub source: Option<crate::prompt_sources::PromptSource>,
+    /// The file [`Agent::instructions`] were read from, fingerprinted whole, with its text:
+    /// the override when one loads, else the agent's own file (Papote's shipped one for its
+    /// own agents). `None` for a file not loaded.
+    pub source: Option<crate::prompt_texts::SourceText>,
 }
 
 impl Agent {

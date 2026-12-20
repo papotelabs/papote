@@ -6,7 +6,8 @@
 use super::*;
 use crate::agents::{AGENT_WRITER, AGENT_WRITER_FILE};
 use crate::choice::Effort;
-use crate::prompt_sources::{PromptSource, PromptSourceKind};
+use crate::prompt_sources::PromptSourceKind;
+use crate::prompt_texts::SourceText;
 use std::collections::BTreeMap;
 
 /// The workspace's override of the agent writer.
@@ -91,7 +92,7 @@ fn the_settings_agent_is_its_shipped_file_and_an_override_replaces_it() {
     same.entry.override_path = Some(OWN.to_owned());
     // Read from the override, the same text as the shipped file.
     let kind = PromptSourceKind::Agent;
-    same.source = Some(PromptSource::workspace(kind, OWN, SETTINGS_FILE));
+    same.source = Some(SourceText::workspace(kind, OWN, SETTINGS_FILE));
     assert_eq!(seeded[2], same);
     let own = "---\ndescription: Ours.\ntools: [papote.get_settings]\n---\nOur way.\n";
     let agents = assemble_with(Vec::new(), git(), vec![text(OWN, own)]);
@@ -181,11 +182,15 @@ fn the_shipped_file_as_its_override_changes_nothing_and_a_broken_one_leaves_it_r
     let mut same = agent_writer_agent();
     same.entry.override_path = Some(OVERRIDE.to_owned());
     let kind = PromptSourceKind::Agent;
-    same.source = Some(PromptSource::workspace(kind, OVERRIDE, AGENT_WRITER_FILE));
+    same.source = Some(SourceText::workspace(kind, OVERRIDE, AGENT_WRITER_FILE));
     assert_eq!(seeded[1], same);
     let shipped = agent_writer_agent().source.unwrap();
     let read = same.source.as_ref().unwrap();
-    assert_eq!(read.fingerprint, shipped.fingerprint, "the same text");
+    assert_eq!(
+        read.source.fingerprint, shipped.source.fingerprint,
+        "the same text"
+    );
+    assert_eq!(read.text, shipped.text);
 
     let broken = assemble_with(
         Vec::new(),

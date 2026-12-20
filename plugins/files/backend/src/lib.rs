@@ -3,8 +3,9 @@
 //! and save, new file, new folder, rename, quick open, search); and the handlers of the slots Files
 //! fills: `file:` links (`shell.link`), the Ctrl K provider (`shell.search`), its row menu
 //! (`shell.menu`) and commands (`shell.command`); and the editor's stage E3: `editor.changes` for a
-//! rebase, and an agent's edit of a file with unsaved edits held as a proposal (decision 13). It
-//! keeps recent versions' texts and the proposals in its own data folder, `/data`. A WebAssembly component of the
+//! rebase, and an agent's edit of a file with unsaved edits held as a proposal (decision 13); and
+//! the instruction texts a reply was sent, which the shell hands it to show read-only ([`sent`]). It
+//! keeps recent versions' texts, the proposals and those texts in its own data folder, `/data`. A WebAssembly component of the
 //! `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built on
 //! `papote-plugin-sdk`, which speaks the protocol and exports the component. It reaches the
 //! workspace folder as the pre-open `/workspace`, with plain `std::fs`, runs `rg` through
@@ -36,6 +37,7 @@ pub mod ignore;
 pub mod image;
 pub mod index;
 pub mod jsregex;
+pub mod kept_text;
 pub mod kind;
 pub mod limits;
 pub mod links;
@@ -51,6 +53,7 @@ pub mod rg;
 pub mod root;
 pub mod save;
 pub mod search;
+pub mod sent;
 pub mod symbols;
 pub mod textdiff;
 pub mod tools;

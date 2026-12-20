@@ -72,22 +72,28 @@ impl Bases {
 
     /// Drops the oldest texts past [`KEPT`] or [`KEPT_BYTES`].
     fn trim(&self) {
-        let Ok(entries) = std::fs::read_dir(&self.dir) else { return };
-        let mut kept: Vec<(SystemTime, u64, PathBuf)> = entries
-            .filter_map(Result::ok)
-            .filter_map(|e| {
-                let meta = e.metadata().ok()?;
-                meta.is_file()
-                    .then(|| (meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len(), e.path()))
-            })
-            .collect();
-        kept.sort_by(|a, b| b.0.cmp(&a.0));
-        let mut bytes = 0u64;
-        for (i, (_, len, path)) in kept.iter().enumerate() {
-            bytes += len;
-            if i >= KEPT || bytes > KEPT_BYTES {
-                remove(path);
-            }
+        trim_dir(&self.dir, KEPT, KEPT_BYTES);
+    }
+}
+
+/// Drops the oldest files of `dir` (by the time each was last written) past `kept` files or
+/// `kept_bytes` bytes, all together. A folder that cannot be listed keeps what it has.
+pub fn trim_dir(dir: &Path, kept: usize, kept_bytes: u64) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut files: Vec<(SystemTime, u64, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            meta.is_file()
+                .then(|| (meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len(), e.path()))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut bytes = 0u64;
+    for (i, (_, len, path)) in files.iter().enumerate() {
+        bytes += len;
+        if i >= kept || bytes > kept_bytes {
+            remove(path);
         }
     }
 }
