@@ -18,9 +18,21 @@ The toolkit, by job:
 |---|---|
 | Tree | `el`, `text`, `insert`, `remove`, `setText`, `setProp`, `send` (one batch of records) |
 | Backend | `call` (rejects with `CallError`; `onProgress` keeps a long call alive), `ask` (never rejects, answers `{ ok, reason }`), `onViewEvent`, `poller` (never overlaps, stops while hidden) |
-| Life and surroundings | `onInit`, `onContext`, `environment`, `onEnvironmentChange`, `visible`, `onVisibilityChange`, `onDispose`, `fail`, `viewWorkspace`, `settingsRoute` |
-| Asking the shell | `navigate`, `toast`, `announce`, `suggest`, `command` (to `ui-code-editor`, `ui-diff`, `ui-log`), `openExternal` and `copyText` (only within about a second of the person's press), `proposeConversation`, `notify`, `onTurnEnd`, `viewState` (a small store kept per plugin and workspace), the automation calls, `watchPaths`, `revealFolder` |
+| Life and surroundings | `onInit`, `onContext`, `environment`, `onEnvironmentChange`, `visible`, `onVisibilityChange`, `onDispose`, `failView`, `viewWorkspace`, `settingsRoute` |
+| Asking the shell | `navigate`, `toast`, `fail` and `started` (below), `announce`, `suggest`, `command` (to `ui-code-editor`, `ui-diff`, `ui-log`), `openExternal` and `copyText` (only within about a second of the person's press), `proposeConversation`, `notify`, `onTurnEnd`, `viewState` (a small store kept per plugin and workspace), the automation calls, `watchPaths`, `revealFolder` |
 | Helpers | i18n (`catalogue`, `fill`, `pluralKey`; the rules are in [[UI guidelines › Text and i18n]]), `formats` and `byteUnit`, `debounce`, `richText`, `virtualRows`, `logAppender`, `workspaceLink` |
+
+### Failures and starts
+
+**Committed 2026-12-20 on the branch `papote/no-plugins-should-display-error-directly`; not on dev yet.** The plugin authoring guide's rule "Failures and starts go through toasts" ([plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md), section 3) is that a view never draws a failure as text in its layout. The toolkit's helpers for that are in [toasts.ts](file:packages/plugin/src/view/toasts.ts):
+
+| Function | What it does |
+|---|---|
+| `fail(text, { id?, action?, lasting? })` | A toast in the danger tone, signed with the plugin's name; answers its id. The same `id` told again replaces its toast instead of stacking. `action` is its one button, `{ label: "Retry", run }`. `lasting: true` also raises a bell entry through `notify`, once for an id and its text however often it repeats, until a `toast` or `started` with that id says it is over; a text over 120 characters is cut in the entry's title and kept whole in its body; the bell's refusal is dropped. |
+| `started(text, { id? })` | A toast in the neutral tone for something the person launched that keeps running ("Scan started"). The toast of its end (a `toast` or `fail` with the same `id`) replaces it. |
+| `failView(message)` | Gives up: the shell stops the view and shows `message` with **Reload** ([[Plugin system › Remote rendering#A failed view]]). Until this change this function was called `fail`. |
+
+The place that could not load shows a neutral empty state in the muted colour, naming what is missing ("Pull requests not loaded") with a **Retry** button, never the error. What is the view's subject (a program not installed, signed out, a limit reached) is a state, not a failure, and stays on screen.
 
 The `ui-*` components are described by `ComponentProps`, `ComponentEvents` and `COMPONENTS`; what they look like is [[UI guidelines › Component library]].
 

@@ -18,7 +18,8 @@ Every place that loads, can be empty or can fail says so in words, and offers th
 |---|---|---|
 | Loading | A line or `Loader` with a label, `role="status"` or `aria-busy` on the region. | "Opening the conversation…" in [App.tsx](file:shell/src/ui/App.tsx). |
 | Empty | `EmptyState`: a title, one line, the one action that fills the place. | [EmptyState.tsx](file:shell/src/ui/brand/EmptyState.tsx). |
-| Error | What failed and the server's words, `role="alert"`, with **Investigate**, which starts a conversation holding the error. | [InvestigateButton.tsx](file:shell/src/ui/InvestigateButton.tsx), used across cards, dock and settings. |
+| Error, in the shell | What failed and the server's words, `role="alert"`, with **Investigate**, which starts a conversation holding the error. | [InvestigateButton.tsx](file:shell/src/ui/InvestigateButton.tsx), used across cards, dock and settings. |
+| Error, in a plugin view | Never drawn in the view's layout: a danger toast with what failed, the backend's words and **Retry**, and in its place a muted "… not loaded" with **Retry**. See [[UX guidelines › Interaction#Failures in plugin views]]. | The Git plugin's [failures.ts](file:plugins/git/views/failures.ts). |
 | Disconnected | A strip under the top bar; never just quiet. Says what the person sees may be out of date. | [connectionText.ts](file:shell/src/ui/frame/connectionText.ts). |
 | Long-running | Says what runs and for how long; can be stopped. | The compacting veil with its clock ([CompactingVeil.tsx](file:shell/src/ui/dock/CompactingVeil.tsx)); the Stop button ([StopButton.tsx](file:shell/src/ui/dock/StopButton.tsx)). |
 
@@ -44,7 +45,17 @@ Every place that loads, can be empty or can fail says so in words, and offers th
 ## Notifications
 
 - Only for what the person waits on (a card that needs them, a finished turn, a result), never progress ([notify.rs](file:crates/papote-core/src/notify.rs), [[Notifications and the bell]]).
-- A toast stops its timer while the pointer or focus is on it, and an error toast offers Investigate ([Toasts.tsx](file:shell/src/ui/frame/Toasts.tsx)).
+- A toast stops its timer while the pointer or focus is on it, and an error toast offers Investigate, a plugin view's danger toast included ([Toasts.tsx](file:shell/src/ui/frame/Toasts.tsx)).
+
+## Failures in plugin views
+
+**Rule of the plugin authoring guide, committed 2026-12-20 on the branch `papote/no-plugins-should-display-error-directly`; not on dev yet.** The Git plugin follows it on that branch; the other plugins do not yet. The section is "Failures and starts go through toasts" in [plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md), and the helpers are in [[Plugin system › SDK#Failures and starts]].
+
+- **A failure is a toast, never text in the layout**: no red line or banner for a call that failed, a load that timed out, or a save refused. It uses the danger tone and says what failed in the backend's words, with **Retry** when trying again can help. Each failure has its own id, so a refresh that keeps failing replaces the toast instead of stacking another.
+- **Its place shows a neutral empty state**, in the muted colour, naming what is missing ("Pull requests not loaded") with **Retry**.
+- **A failure that lasts gets a bell entry** too (a background job, a load that keeps failing), once however often it repeats.
+- **The view's subject stays on screen**: a program not installed, signed out, a limit reached, or the danger colour of a delete confirmation are states, not failures.
+- **An action that runs on says it started** in a neutral toast ("Fetch of origin started"); the toast of its end, with the same id, replaces it.
 
 ## Small widths
 
@@ -58,6 +69,7 @@ Nothing is hidden when narrow: it moves into a menu or wraps ([[UI guidelines �
 
 - One primary action; the destructive one is undoable or behind a danger confirm.
 - Loading, empty, error and disconnected each reached and each says something useful; errors offer Investigate.
+- In a plugin view: no failure drawn in the layout; a danger toast with Retry, a "… not loaded" state in its place, and a started toast for a long action.
 - Every press shows busy or a result.
 - Palette, Escape and focus return work; every action is reachable by keyboard.
 - Decisions are cards; notifications are only for waits and results.
