@@ -339,18 +339,22 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
       data-state={c().state}
       data-depth={depth() > 0 ? depth() : undefined}
       title={origin()}
-      style={depth() > 0 ? { "margin-inline-start": `${String(depth() * 1.1)}rem` } : undefined}
+      style={depth() > 0 ? { "margin-inline-start": `${String(depth() * L.CROW_STEP_REM)}rem` } : undefined}
     >
-      <Show when={children() > 0}>
-        <IconButton
-          icon={folded() ? "chevron-right" : "chevron-down"}
-          label={folded() ? `Show ${String(props.place?.descendants ?? children())} nested conversations` : "Hide nested conversations"}
-          tabIndex={-1}
-          data-action="toggle-children"
-          aria-expanded={!folded()}
-          onPress={() => { toggleConversationFold(c().id); }}
-        />
-      </Show>
+      <span class={L.CROW_GUTTER} data-part="tree-gutter">
+        <Show when={children() > 0}>
+          <IconButton
+            icon={folded() ? "chevron-right" : "chevron-down"}
+            label={folded() ? `Show ${String(props.place?.descendants ?? children())} nested conversations` : "Hide nested conversations"}
+            size="small"
+            class={L.CROW_CHEVRON}
+            tabIndex={-1}
+            data-action="toggle-children"
+            aria-expanded={!folded()}
+            onPress={() => { toggleConversationFold(c().id); }}
+          />
+        </Show>
+      </span>
       <Show when={origin()}>
         {(text) => <span class="sr-only" data-part="conversation-origin">{text()}{nested() === undefined ? "" : `, ${nested() ?? ""}`}. </span>}
       </Show>
