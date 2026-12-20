@@ -5,10 +5,10 @@
 import { cx } from "../lib/native";
 import type { Conversation } from "@bindings/Conversation";
 import type { Workspace } from "@bindings/Workspace";
-import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { OUTSIDE_LABEL, type ConversationGroup } from "../../state/conversationGroups";
 import { clearListFilters, filterCounts, filterGroups, listAppliedQuery, listFilter, listFiltered, searchGroups } from "../../state/conversationFilter";
-import { clt, listFootText, needsYouText, resultText } from "../../state/conversationListStrings";
+import { clt, foldText, listFootText, needsYouText, resultText } from "../../state/conversationListStrings";
 import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
 import { choices } from "../../state/choices";
 import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
@@ -31,7 +31,8 @@ import { createRowMenu } from "./RowMenu";
 import { StartForm } from "./StartForm";
 import { ListTools } from "./ListTools";
 import { TagList } from "./TagList";
-import { Button, ButtonLink, IconButton, SelectList } from "../lib";
+import { Button, ButtonLink, Chip, SelectList } from "../lib";
+import { MIRROR_RTL } from "../lib/look";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
 import { emptyListEntries } from "./dockMenus";
@@ -288,7 +289,7 @@ export function ConversationList(props: {
             onSortChange={(next) => { chooseConversationSort(next, props.list.groups); }}
             onReorder={filtering() ? undefined : reorder}
           >
-            {(c) => <RowContent conversation={c} place={places().get(c.id)} parent={parents().get(c.preparedBy?.conversation ?? "")} />}
+            {(c, row) => <RowContent conversation={c} place={places().get(c.id)} parent={parents().get(c.preparedBy?.conversation ?? "")} focused={row.focused()} />}
           </SelectList>
           {menu.view}
         </Match>
@@ -314,12 +315,21 @@ export function ConversationList(props: {
   );
 }
 
-/** A row's content, inside the list's row (SelectList): its face, title, time, meta, state and cost. */
-function RowContent(props: { conversation: Conversation; place?: TreePlace; parent?: Conversation }) {
+/**
+ * A row's content, inside the list's row (SelectList): its face, title, time, meta, state and cost.
+ * A nested row is indented one step a level and draws the guide line of each level above it; a
+ * parent's fold toggle follows its title (mockup: conversations, indent fix). `focused`: the row is
+ * the list's tab stop, so its toggle is one too (Tab from the row), and no other row's is.
+ */
+function RowContent(props: { conversation: Conversation; place?: TreePlace; parent?: Conversation; focused?: boolean }) {
   const c = () => props.conversation;
   const depth = () => Math.min(props.place?.depth ?? 0, MAX_INDENT);
   const children = () => props.place?.children ?? 0;
+  /** Every row below it, at any level: what its toggle hides, so what the toggle counts. */
+  const below = () => props.place?.descendants ?? children();
   const folded = () => foldedConversations().has(c().id);
+  /** Each guide line's place from the row's start, nearest level first. */
+  const guides = () => Array.from({ length: depth() }, (_, level) => L.CROW_GUIDE_REM - (level + 1) * L.CROW_STEP_REM);
   /** Who started or prepared it, when the parent is listed: the tooltip says it, and screen readers read it. */
   const origin = () => {
     const by = c().preparedBy;
@@ -332,6 +342,8 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
     const workspace = c().workspace;
     return rowMeta(c(), choices.options, (id) => levelNameIn(workspace, id));
   };
+  /** A click on the toggle is the toggle's alone: it neither selects nor opens the row. */
+  const keep = (e: Event) => { e.stopPropagation(); };
   return (
     <span
       class={L.CROW}
@@ -341,20 +353,9 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
       title={origin()}
       style={depth() > 0 ? { "margin-inline-start": `${String(depth() * L.CROW_STEP_REM)}rem` } : undefined}
     >
-      <span class={L.CROW_GUTTER} data-part="tree-gutter">
-        <Show when={children() > 0}>
-          <IconButton
-            icon={folded() ? "chevron-right" : "chevron-down"}
-            label={folded() ? `Show ${String(props.place?.descendants ?? children())} nested conversations` : "Hide nested conversations"}
-            size="small"
-            class={L.CROW_CHEVRON}
-            tabIndex={-1}
-            data-action="toggle-children"
-            aria-expanded={!folded()}
-            onPress={() => { toggleConversationFold(c().id); }}
-          />
-        </Show>
-      </span>
+      <For each={guides()}>
+        {(at) => <span class={L.CROW_GUIDE} data-part="tree-guide" aria-hidden="true" style={{ "inset-inline-start": `${String(at)}rem` }} />}
+      </For>
       <Show when={origin()}>
         {(text) => <span class="sr-only" data-part="conversation-origin">{text()}{nested() === undefined ? "" : `, ${nested() ?? ""}`}. </span>}
       </Show>
@@ -362,6 +363,22 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
       <span class={L.CROW_MAIN}>
         <span class={L.CROW_TOP}>
           <span class={c().state === "ended" ? L.CROW_TITLE_ENDED : L.CROW_TITLE}>{titleOrUntitled(c().title)}</span>
+          <Show when={children() > 0}>
+            <span class={L.CROW_FOLD} onClick={keep} onDblClick={keep}>
+              <Chip
+                tone="primary"
+                aria-label={foldText(below(), folded())}
+                title={foldText(below(), folded())}
+                aria-expanded={!folded()}
+                tabIndex={props.focused === true ? 0 : -1}
+                data-action="toggle-children"
+                onPress={() => { toggleConversationFold(c().id); }}
+              >
+                <span class={folded() ? MIRROR_RTL : undefined} aria-hidden="true">{folded() ? "▸" : "▾"}</span>
+                <span data-part="children-count">{below()}</span>
+              </Chip>
+            </span>
+          </Show>
           <span class={L.CROW_WHEN}>{formatWhen(c().updatedAt)}</span>
         </span>
         <span class={L.CROW_META} title={meta()} data-part="row-meta">{meta()}<TagList conversation={c()} /></span>
