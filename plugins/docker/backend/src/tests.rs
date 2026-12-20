@@ -485,6 +485,7 @@ fn an_unknown_call_is_no_method() {
     assert_eq!(setup.call("images", json!({})).unwrap_err(), "no-method:images");
 }
 
+mod activity;
 mod budget;
 mod hostile;
 mod security;

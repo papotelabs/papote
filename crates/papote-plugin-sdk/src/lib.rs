@@ -56,6 +56,7 @@
 
 pub mod accounts;
 pub mod args;
+pub mod background;
 #[cfg(feature = "http")]
 pub mod http;
 pub mod ids;
@@ -72,6 +73,7 @@ pub mod version;
 pub mod component;
 
 pub use args::Args;
+pub use background::{BackgroundActivity, BackgroundBegin};
 pub use outbox::{Outbox, TimerChange};
 pub use progress::ProgressToken;
 pub use rpc::RpcError;

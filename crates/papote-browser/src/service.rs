@@ -6,10 +6,11 @@ use crate::choose::Choice;
 use crate::launch::{Engine, EngineInfo, launch};
 use crate::lookup::find;
 use crate::profile::{self, temp_profiles_dir};
+use papote_core::background::{BackgroundBegin, BackgroundRegistry, PapotePart};
 use papote_core::process_owners::{ProcessOwner, ProcessOwners};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -135,6 +136,8 @@ struct Inner {
     last_used: Mutex<Instant>,
     /// How many holds ([`BrowserService::hold`]) keep the engine from its idle stop.
     holds: AtomicUsize,
+    /// Where a start shows while it lasts ([`BrowserService::with_background`]); unset: nowhere.
+    background: OnceLock<Arc<BackgroundRegistry>>,
 }
 
 #[derive(Debug, Default)]
@@ -160,8 +163,17 @@ impl BrowserService {
                 state: tokio::sync::Mutex::new(State::default()),
                 last_used: Mutex::new(Instant::now()),
                 holds: AtomicUsize::new(0),
+                background: OnceLock::new(),
             }),
         }
+    }
+
+    /// Shows each start of the engine in `background` (the status bar's tray) while it lasts:
+    /// a cold start takes seconds, and the person waiting on a page sees nothing else of it.
+    /// Set once; a second call changes nothing.
+    pub fn with_background(self, background: Arc<BackgroundRegistry>) -> Self {
+        let _ = self.inner.background.set(background);
+        self
     }
 
     /// The service's configuration.
@@ -186,6 +198,8 @@ impl BrowserService {
             state.engine = None;
         }
         let config = &self.inner.config;
+        let shown = BackgroundBegin::papote(PapotePart::Server, "Starting the browser");
+        let _shown = self.inner.background.get().map(|b| b.scope(shown));
         let choice = find(config.choice.current().or_else(|| config.browser.clone())).await?;
         let mut engine = launch_on_a_profile(config, choice).await?;
         let owners = &self.inner.owners;

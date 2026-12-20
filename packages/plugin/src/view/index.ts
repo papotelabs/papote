@@ -13,6 +13,7 @@ import type { NodeProps, Tag } from "../components.js";
 import type { CommandTag, WidgetCommands } from "../diff.js";
 import { createLogAppender, type LogAppender, type LogAppenderOptions } from "./logAppender.js";
 import { askWith, type Outcome } from "./ask.js";
+import { createBackground, type Background } from "./background.js";
 import { createHost, type Host } from "./host.js";
 import { createPoller, type Poller, type PollerOptions } from "./poller.js";
 import type { InitMessage, MutationRecord, SuggestItem, ViewWorkspace, WireElement, WireText } from "../protocol.js";
@@ -71,6 +72,7 @@ export * from "../hostActs.js";
 export * from "../viewAsks.js";
 export * from "../viewState.js";
 export * from "../automation.js";
+export * from "../background.js";
 export * from "../editor.js";
 export * from "../diff.js";
 export * from "../log.js";
@@ -87,6 +89,7 @@ export * from "./folders.js";
 export { askWith, type Caller, type Outcome } from "./ask.js";
 export { createPoller, type Poller, type PollerOptions, type PollTimers } from "./poller.js";
 export { createHost, FS_CHANGED, WATCH_MAX_PATHS, WATCH_MAX_WATCHES, type Host, type HostLink, type PathWatch } from "./host.js";
+export { createBackground, type Background, type BackgroundLink, type BackgroundTask } from "./background.js";
 
 let current: View | null = null;
 
@@ -459,3 +462,19 @@ export const watchPaths: Host["watch"] = (id, paths, onChange) => host.watch(id,
 
 /** Shows a folder in the computer's file manager (`papote:reveal`); needs `permissions.host: ["reveal"]`. See {@link Host.reveal}. */
 export const revealFolder: Host["reveal"] = (path) => host.reveal(path);
+
+const background = createBackground({ call: (handler, args) => call(handler, args) });
+
+/**
+ * Shows work that takes more than a second or two in the tray at the end of the status bar, under
+ * `label` (a few plain words: "Indexing the wiki"), until the task's `end()`; `update` changes its
+ * label, detail, estimate or progress. At most 4 at once per view; no permission needed. The shell
+ * ends them when the view goes. See {@link Background.begin}. Needs a running view (`onInit` or later).
+ */
+export const beginBackground: Background["begin"] = (label, options) => background.begin(label, options);
+
+/**
+ * Runs `work` with `label` shown in the status bar's tray while it runs, ended when it settles:
+ * `await trackBackground("Fetching origin", () => call("fetch"))`. See {@link Background.track}.
+ */
+export const trackBackground: Background["track"] = (label, work, options) => background.track(label, work, options);

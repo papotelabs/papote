@@ -11,6 +11,7 @@
 //! speaks the protocol and exports it. Never print to stdout:
 //! `eprintln!` is the log.
 
+pub mod activity;
 pub mod auto_merge;
 pub mod blame;
 pub mod branches;
