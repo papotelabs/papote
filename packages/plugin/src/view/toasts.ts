@@ -4,7 +4,7 @@
 // launched runs on. The shell signs each with the plugin's name.
 
 import { httpsHref } from "../hostActs.js";
-import type { ToastMessage, WorkerMessage } from "../protocol.js";
+import { freshToastId, type ToastMessage, type WorkerMessage } from "../protocol.js";
 import { ASK_TITLE_MAX, NOTIFY_BODY_MAX, type NotifyOptions } from "../viewAsks.js";
 import type { FailOptions, StartedOptions, ToastOptions } from "./viewTypes.js";
 
@@ -37,7 +37,7 @@ export function createToasts(deps: ToastsDeps): Toasts {
   const raised = new Map<string, string>();
 
   function show(text: string, options: ToastOptions): string {
-    const id = options.id ?? `toast-${++lastToast}`;
+    const id = options.id ?? freshToastId(++lastToast);
     const message: ToastMessage = { t: "toast", id, text };
     if (options.tone !== undefined) message.tone = options.tone;
     if (options.timeoutMs !== undefined) message.timeoutMs = options.timeoutMs;

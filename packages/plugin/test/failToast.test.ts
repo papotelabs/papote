@@ -2,6 +2,7 @@
 // too, raised once however often the failure repeats; a start is a neutral toast its end replaces.
 
 import { describe, expect, it, vi } from "vitest";
+import { freshToastId, isFreshToastId } from "../src/protocol";
 import { ASK_TITLE_MAX, NOTIFY_BODY_MAX, notifyProblem, type NotifyMessage } from "../src/viewAsks";
 import { createView } from "../src/view/view";
 import { fakePort } from "./fakePort";
@@ -23,6 +24,14 @@ describe("fail", () => {
     expect(posted).toEqual([{ t: "toast", id, text: "Could not list the pull requests", tone: "danger" }]);
     expect(v.fail("Could not save")).not.toBe(id);
     expect(notified()).toEqual([]);
+  });
+
+  it("makes fresh ids the shell tells from an author's: those stay the view's own", () => {
+    const { v } = running();
+    expect(v.fail("Could not save")).toBe(freshToastId(1));
+    expect(v.toast("Saved")).toBe(freshToastId(2));
+    expect(isFreshToastId(freshToastId(2))).toBe(true);
+    for (const own of ["pulls", "toast-", "toast-1a", "my-toast-1", "toast-load"]) expect(isFreshToastId(own)).toBe(false);
   });
 
   it("replaces the toast of the same failure by its id", () => {

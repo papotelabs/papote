@@ -6,6 +6,7 @@ import type { PluginPermissions } from "@bindings/PluginPermissions";
 import type { PluginReloadResult } from "@bindings/PluginReloadResult";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { SettingsPage } from "@bindings/SettingsPage";
+import { isFreshToastId } from "@papote/plugin";
 import { createMemo, type Accessor } from "solid-js";
 import type { TopicState } from "../api/topics";
 import { closePluginDocuments } from "../editor/session";
@@ -232,6 +233,8 @@ function spawnWorker(source: string, name: string): WorkerLike {
 export function viewDeps(workspace: string, plugin: string, path: string, view: string, pluginName: string = plugin): RuntimeDeps {
   /** The view's toasts are told apart from other views' by this. */
   const owner = {};
+  /** What a toast's id is shared in: the plugin's views in this workspace (as JSON, so no two pairs make the same text). */
+  const toastScope = JSON.stringify([workspace, plugin]);
   /** The calls to Papote itself (`papote:watch`, `papote:reveal`), apart from the plugin's handlers. */
   const host = new HostCalls(
     {
@@ -251,7 +254,12 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
       const params = { workspace, plugin, view, handler, args };
       return (await (onProgress ? connection.request("plugin.call", { ...params, progress: true }, { onProgress }) : connection.request("plugin.call", params))).value;
     },
-    toast: (toast, act) => { toasts.pushView(owner, toast.id ?? null, pluginName, toast, act); },
+    // An id the author gave replaces the toast any view of the plugin shows under it (a tab and its pane failing on
+    // one read: one toast); one the toolkit made (`toast-1`, counted in each view) stays this view's.
+    toast: (toast, act) => {
+      const key = toast.id ?? null;
+      toasts.pushView(owner, key, pluginName, toast, act, key === null || isFreshToastId(key) ? {} : { scope: toastScope });
+    },
     endToasts: () => { toasts.endOwner(owner); host.end(); },
     workspace,
     asks: viewAskDeps(workspace, plugin),
