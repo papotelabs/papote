@@ -1,11 +1,12 @@
 //! What the end actions do once the checks passed (`finish.rs`): discard and push, and the
 //! steps every action shares: the "commit first" of the uncommitted files, the removal of the
-//! folder and the branch, and the record's tombstone. The merge itself is `merge.rs`.
+//! folder and the branch, and the record's tombstone. The merge itself is `merge.rs`; the pull
+//! request, which pushes as push does, `finish_pr.rs`.
 
 use serde_json::{Value, json};
 
 use crate::edit::{self, CommitArgs, Targets};
-use crate::finish::{Facts, Inputs, commit_of, ignored, in_folder, lost_commits};
+use crate::finish::{Facts, Inputs, commit_of, hidden_edits, ignored, in_folder, lost_commits};
 use crate::git::{Git, WORKSPACE, open_repo, short};
 use crate::limits::Limits;
 use crate::network;
@@ -25,6 +26,18 @@ pub fn commit_first(git: &mut Git, limits: &Limits, facts: &Facts, message: &str
             Ok(_) => edit::commit(git, &repo, limits, &CommitArgs { message, amend: false, conversation: None }).unwrap_or_else(|refusal| refusal),
             Err(refusal) => refusal,
         };
+        // A file git status lists whose content git add finds unchanged (only its line endings
+        // or stat differ): nothing to commit, and nothing lost, as long as the branch is still at
+        // the tip the end request recorded: another git process may have committed the files.
+        if answer["reason"] == "nothing-staged" {
+            if commit_of(git, "HEAD")? != facts.tip {
+                return Err(refusal(
+                    "tip-changed",
+                    "the branch moved while the end was prepared (the uncommitted files were committed elsewhere), so nothing was done: press the action again",
+                ));
+            }
+            return Ok(None);
+        }
         if answer["ok"] != json!(true) {
             let reason = answer["reason"].as_str().unwrap_or("failed");
             let said = answer["message"].as_str().unwrap_or_default();
@@ -199,7 +212,7 @@ pub fn done(message: String, warnings: Vec<String>) -> Value {
 /// Whether discarding loses anything: a commit no other ref holds, an uncommitted file, or an
 /// ignored file the folder takes with it.
 pub fn discard_loses(git: &mut Git, facts: &Facts) -> Result<bool, Value> {
-    Ok(lost_commits(git, facts)?.1 > 0 || !facts.dirty().is_empty() || ignored(git, facts)?.1 > 0)
+    Ok(facts.stray || lost_commits(git, facts)?.1 > 0 || !facts.dirty().is_empty() || ignored(git, facts)?.1 > 0 || hidden_edits(git, facts)?)
 }
 
 pub fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
@@ -217,26 +230,40 @@ pub fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<Value, V
     Ok(done(message, warnings))
 }
 
-pub fn push(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
+/// The remote the end pushes to, and the uncommitted files committed first: refused before
+/// anything is done when there is no remote or the commit message is empty.
+pub fn commit_for_push(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs) -> Result<(String, Option<String>), Value> {
     let Some(remote) = inputs.remote.clone() else { return Err(refusal("no-remote", "this repository has no remote to push to")) };
-    let urls = network::urls(git, &remote, true).map_err(|m| not_run(git, m))?;
     if !facts.dirty().is_empty() && inputs.commit_message.trim().is_empty() {
         return Err(refusal("empty-message", "the commit message of the uncommitted files is empty: say what the change does"));
     }
     let committed = commit_first(git, limits, facts, &inputs.commit_message)?;
-    let refspec = format!("refs/heads/{}:refs/heads/{}", facts.branch, inputs.name);
-    let command = ["-c", "push.followTags=false", "push", "--porcelain", "--no-verify", "--recurse-submodules=no", "-u", "--end-of-options", &remote, &refspec];
-    git.set_timeout(edit::PUSH_TOOL_MS);
+    Ok((remote, committed))
+}
+
+/// Pushes the worktree's branch to `remote` as `name`, never forced, and sets it as the branch's
+/// upstream; `committed` is the "commit first" a refusal names. Waits `timeout_ms` at most.
+pub fn push_branch(git: &mut Git, facts: &Facts, remote: &str, name: &str, committed: Option<&str>, timeout_ms: u32) -> Result<(), Value> {
+    let urls = network::urls(git, remote, true).map_err(|m| after_commit(not_run(git, m), facts, committed))?;
+    let refspec = format!("refs/heads/{}:refs/heads/{name}", facts.branch);
+    let command = ["-c", "push.followTags=false", "push", "--porcelain", "--no-verify", "--recurse-submodules=no", "-u", "--end-of-options", remote, &refspec];
+    git.set_timeout(timeout_ms);
     let output = match network::run(git, &urls, true, &command) {
         Ok(output) => output,
         Err(message) if git.refused == Some(crate::git::Kind::Timeout) => {
-            return Err(after_commit(edit::push_timed_out(&message, &remote, &facts.branch), facts, committed.as_deref()));
+            return Err(after_commit(edit::push_timed_out(&message, remote, &facts.branch), facts, committed));
         }
-        Err(message) => return Err(after_commit(not_run(git, message), facts, committed.as_deref())),
+        Err(message) => return Err(after_commit(not_run(git, message), facts, committed)),
     };
     if output.exit_code != Some(0) {
-        return Err(after_commit(network::failed("push", &output, &remote), facts, committed.as_deref()));
+        return Err(after_commit(network::failed("push", &output, remote), facts, committed));
     }
+    Ok(())
+}
+
+pub fn push(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
+    let (remote, committed) = commit_for_push(git, limits, facts, inputs)?;
+    push_branch(git, facts, &remote, &inputs.name, committed.as_deref(), edit::PUSH_TOOL_MS)?;
     let pushed = format!("Pushed {} to {remote}/{}", facts.branch, inputs.name);
     remove_folder(git, facts, false).map_err(|refusal| {
         let mut refusal = refusal;

@@ -12,7 +12,7 @@ import type { ActivityEntry } from "@bindings/ActivityEntry";
 import type { ActivityOutcome } from "@bindings/ActivityOutcome";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
-import { OUTCOME_LABEL, countOutcome, formatAt, grantText, isGrant, matches, metaParts, newestFirst, pluginsSeen, type OutcomeFilter } from "../../state/activity";
+import { OUTCOME_LABEL, countOutcome, formatClock, grantText, isGrant, matches, newestFirst, pluginsSeen, rowMeta, type OutcomeFilter } from "../../state/activity";
 import { createOlderActivity, mergeNewestFirst } from "../../state/activityPaging";
 import { listActivity, messageOf, useActivity } from "../../state/client";
 import { activityPluginParam, followLink, navigate, withActivityPlugin } from "../../state/router";
@@ -28,22 +28,23 @@ import { Icon } from "../lib/Icon";
 import { EmptyState } from "../brand/EmptyState";
 import { et } from "../../state/emptyStrings";
 import { DOCK, DOCK_HEAD, TOOL_LINK } from "../dock/look";
-import { BADGE, BADGE_BAD, LOADING_LINE, NMAIN, NMETA, NOTICE_BAD } from "../look";
+import { BADGE_BAD, LOADING_LINE, NMETA, NOTICE_BAD } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 
 /**
  * A row, like the panes' `.srow`; a refusal on the error colour. Off-screen rows are not laid out
  * (the log holds up to 1000); the size is a one-line row's guess.
  */
 const ROW = cx(
-  "flex items-start gap-2 rounded-sm px-2 py-[0.45rem] [content-visibility:auto] [contain-intrinsic-size:auto_3.2rem] hover:bg-bg",
+  "flex items-center gap-2 rounded-sm px-2 py-[0.15rem] [content-visibility:auto] [contain-intrinsic-size:auto_1.6rem] hover:bg-bg",
   "data-[outcome=refused]:bg-bad-bg data-[outcome=refused]:hover:bg-bad-bg data-[outcome=refused]:hover:shadow-[inset_0_0_0_1px_var(--bad-border)]",
 );
 
-/** The outcome's mark at the start of a row: ✓, ⊘ or !. */
+/** The outcome's small glyph at the start of a row: ✓ (muted), ⊘ (red), ! (amber), a key for a grant. */
 const MARK = cx(
-  "mbs-px grid block-[1.3rem] inline-[1.3rem] flex-none place-items-center rounded-pill bg-surface-2 text-[0.7rem] font-extrabold text-ok-text",
-  "data-[outcome=refused]:bg-bad-border data-[outcome=refused]:text-white",
-  "data-[outcome=failed]:border data-[outcome=failed]:border-pending-border data-[outcome=failed]:bg-pending-bg data-[outcome=failed]:text-pending-text",
+  "grid block-[1rem] inline-[1rem] flex-none place-items-center text-[0.7rem] font-bold text-muted",
+  "data-[outcome=refused]:text-bad-text",
+  "data-[outcome=failed]:text-pending-text data-[outcome=revoked]:text-pending-text",
 );
 
 const OUTCOME_CHOICES: readonly { value: OutcomeFilter; label: string }[] = [
@@ -159,6 +160,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
             <div class={NOTICE_BAD} role="alert" data-view-error="activity">
               The activity could not be loaded: {topic().error ?? "unknown error"}.
             </div>
+            <InvestigateError surface="workspace" area="Activity pane" message={`The activity could not be loaded: ${topic().error ?? "unknown error"}.`} />
           </Match>
           <Match when={topic().status === "loading"}>
             <output class={cx(LOADING_LINE, "block")}>Loading the activity…</output>
@@ -223,7 +225,7 @@ function LoadOlder(props: {
   return (
     <div class="flex flex-col items-center gap-2 px-1 py-3 empty:hidden [&_p]:m-0 [&_p]:text-center" data-activity-older="">
       <Show when={props.error}>
-        {(m) => <p class="text-xs text-bad-text" role="alert">Older entries could not be loaded: {m()}</p>}
+        {(m) => <><p class="text-xs text-bad-text" role="alert">Older entries could not be loaded: {m()}</p><InvestigateError surface="workspace" area="Activity pane: older entries" message={`Older entries could not be loaded: ${m()}`} /></>}
       </Show>
       <Show when={props.canLoad}>
         <Button
@@ -258,7 +260,7 @@ function loadOlderLabel(loading: boolean, error: string | null): string {
 function OutcomeMark(props: { outcome: ActivityOutcome; grant: boolean }) {
   return (
     <span class={MARK} data-outcome={props.outcome} aria-hidden="true">
-      <Show when={!props.grant} fallback={<Icon name="key-round" class="inline-[0.8rem] block-[0.8rem]" />}>
+      <Show when={!props.grant} fallback={<Icon name="key-round" class="inline-[0.75rem] block-[0.75rem]" />}>
         {outcomeGlyph(props.outcome)}
       </Show>
     </span>
@@ -267,34 +269,23 @@ function OutcomeMark(props: { outcome: ActivityOutcome; grant: boolean }) {
 
 function ActivityRow(props: { entry: ActivityEntry; pluginName: string; menu: (entry: ActivityEntry) => MenuEntry[] }) {
   const at = () => new Date(props.entry.at);
+  const meta = () => rowMeta(props.entry, props.pluginName);
+  const text = () => (isGrant(props.entry) ? grantText(props.entry) : props.entry.target);
+  const prefix = () => [meta().plugin, ...meta().parts].filter((p): p is string => p !== null).join(" · ");
   return (
     <li ref={(el) => { contextMenu(el, () => props.menu(props.entry)); }} class={ROW} data-activity-entry={props.entry.number} data-outcome={props.entry.outcome}>
       <OutcomeMark outcome={props.entry.outcome} grant={isGrant(props.entry)} />
-      <div class={NMAIN}>
-        <div class="flex min-inline-0 items-baseline gap-2">
-          <span class="line-clamp-2 min-inline-0 flex-1 font-mono text-xs text-text [overflow-wrap:anywhere]" title={props.entry.target}>
-            {isGrant(props.entry) ? grantText(props.entry) : props.entry.target}
-          </span>
-          <time class="flex-none text-xs whitespace-nowrap text-muted tabular-nums" datetime={at().toISOString()} title={at().toLocaleString()}>
-            {formatAt(props.entry.at)}
-          </time>
-        </div>
-        <span class={NMETA}>
-          <b class="font-semibold text-text-2">{props.pluginName}</b>
-          <For each={metaParts(props.entry)}>{(part) => <> · {part}</>}</For>
-        </span>
-        <Show when={isGrant(props.entry) ? undefined : props.entry.reason}>
-          {(reason) => <span class="text-xs text-bad-text [overflow-wrap:anywhere]">{reason()}</span>}
+      <span class="min-inline-0 flex-[1_1_0] truncate font-mono text-xs text-text" title={text()}>{text()}</span>
+      <span class="min-inline-0 max-inline-[55%] flex-[0_1_auto] truncate text-[0.7rem] text-muted" data-activity-meta="" title={[prefix(), meta().detail].filter((p) => p !== "").join(" · ")}>
+        {prefix()}
+        <Show when={meta().detail !== ""}>
+          <span class={meta().warn ? "text-bad-text" : undefined} data-activity-detail={meta().warn ? "warn" : "info"}> · {meta().detail}</span>
         </Show>
-      </div>
-      <Show
-        when={props.entry.outcome !== "allowed" && !isGrant(props.entry)}
-        fallback={<Show when={!isGrant(props.entry)}><span class="sr-only">{OUTCOME_LABEL.allowed}</span></Show>}
-      >
-        <span class={cx(props.entry.outcome === "refused" ? BADGE_BAD : BADGE, "flex-none self-center")}>
-          {OUTCOME_LABEL[props.entry.outcome]}
-        </span>
-      </Show>
+      </span>
+      <time class="flex-none text-[0.7rem] whitespace-nowrap text-muted tabular-nums" datetime={at().toISOString()} title={at().toLocaleString()}>
+        {formatClock(props.entry.at)}
+      </time>
+      <Show when={!isGrant(props.entry)}><span class="sr-only">{OUTCOME_LABEL[props.entry.outcome]}</span></Show>
     </li>
   );
 }

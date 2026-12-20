@@ -4,17 +4,14 @@
 //! [`ProviderError`] of the right kind, never a hang or a panic, and never with the key in it.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use papote_core::ids::{ConversationId, MessageId, RunId};
 use papote_core::message::{Block, Message, MessageStatus, Role};
 use papote_core::provider::{
-    LayeredProvider, ModelRequest, Provider, ProviderError, ProviderErrorKind, ProviderEvent,
+    ModelRequest, Provider, ProviderError, ProviderErrorKind, ProviderEvent,
 };
 use papote_core::time::Timestamp;
-use papote_provider_anthropic::{
-    AnthropicNetwork, AnthropicParsing, AnthropicPresentation, NetworkConfig, prices,
-};
+use papote_provider_anthropic::{AnthropicNetwork, AnthropicProvider, KeySource, NetworkConfig};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -91,18 +88,12 @@ async fn write_in_pieces(sock: &mut TcpStream, response: &[u8], pieces: usize) {
 fn provider(base_url: String) -> impl Provider {
     let network = AnthropicNetwork::new(NetworkConfig {
         base_url,
-        api_key: Some(KEY.into()),
+        key: KeySource::env_only(Some(KEY.into())),
         max_retries: 1,
         first_backoff: Duration::from_millis(5),
     })
     .unwrap();
-    LayeredProvider::new(
-        "anthropic",
-        prices(),
-        AnthropicPresentation,
-        network,
-        AnthropicParsing,
-    )
+    AnthropicProvider::new(network)
 }
 
 fn request() -> ModelRequest {
@@ -117,6 +108,7 @@ fn request() -> ModelRequest {
             status: MessageStatus::Complete,
             created_at: Timestamp(0),
             blocks: vec![Block::Text { text: "Hi".into() }],
+            prompt_sources: None,
         }],
         tools: vec![],
         max_tokens: 64,
@@ -362,6 +354,7 @@ async fn http_failures_map_to_kinds_with_their_wait() {
             None,
             1,
         ),
+        // A rate limit is tried again (max_retries 1); a date is not a wait it reads.
         (
             http(
                 "429 Too Many Requests",
@@ -370,16 +363,17 @@ async fn http_failures_map_to_kinds_with_their_wait() {
             ),
             ProviderErrorKind::RateLimit,
             None,
-            1,
+            2,
         ),
+        // A wait longer than a minute is the person's: not waited for, said.
         (
             http(
                 "429 Too Many Requests",
-                "retry-after:   12  \r\n",
+                "retry-after:   120  \r\n",
                 "not json",
             ),
             ProviderErrorKind::RateLimit,
-            Some(12),
+            Some(120),
             1,
         ),
         (
@@ -390,7 +384,7 @@ async fn http_failures_map_to_kinds_with_their_wait() {
         ),
     ];
     for (response, kind, wait, calls) in cases {
-        let (url, count) = serve(vec![response], 1).await;
+        let (url, count) = serve(vec![response.clone(), response], 1).await;
         let (events, err) = drain(&provider(url)).await;
         assert!(events.is_empty());
         let err = err.expect("an error");

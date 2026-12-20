@@ -8,8 +8,12 @@
 //! - [`RiskSizes`]: the table of sizes, and [`Size`].
 //! - [`ApprovalLevel`]: rules, the locked rows, the [`Preset`]s.
 //! - [`Item::words`]: the sentence for the person.
+//! - [`account`]: the `account` kind's scopes, their sizes and words, and where a request with
+//!   scopes stands.
 
+pub mod account;
 mod cover;
+pub mod former;
 mod item;
 pub mod legacy;
 mod level;
@@ -20,7 +24,15 @@ mod target;
 mod words;
 
 #[cfg(test)]
+mod deny_tests;
+#[cfg(test)]
 mod level_tests;
+#[cfg(test)]
+mod never_ask_tests;
+#[cfg(test)]
+mod permissions_tests;
+#[cfg(test)]
+mod preset_tests;
 #[cfg(test)]
 mod size_tests;
 #[cfg(test)]
@@ -32,8 +44,7 @@ pub use cover::{Precision, host_glob_covers, network_exceptions};
 pub(crate) use cover::{globs_meet, text_covers};
 pub use item::{Act, Item, ItemError, Kind};
 pub use level::{
-    ApprovalLevel, LevelOverride, Matched, NeverUsed, Preset, Rule, SizeCondition, State,
-    StateOverride, Verdict, locked_rules,
+    ApprovalLevel, Matched, NeverUsed, Preset, Rule, SizeCondition, State, Verdict, locked_rules,
 };
 pub use list::{Decision, Permissions};
 pub(crate) use size::sized_core_tools;

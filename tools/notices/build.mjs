@@ -53,7 +53,10 @@ export function appNotices(env = process.env) {
     config: path.join(checkout, "about.toml"),
     manifests: ["papote-app", "papote-server", "papote-plugin-runner"].map((c) => path.join(checkout, "crates", c, "Cargo.toml")),
   });
-  const shell = pnpmNotices({ pnpm, cwd: checkout, filter: "papote-shell", exclude: [/^@types\//] });
+  // @napi-rs/canvas: pdf.js's optional dependency, loaded with a runtime require under Node only
+  // (pdfjs-dist's node_utils.js): the shell's bundle never holds it, and its platform packages ship
+  // no licence file.
+  const shell = pnpmNotices({ pnpm, cwd: checkout, filter: "papote-shell", exclude: [/^@types\//, /^@napi-rs\/canvas(-|$)/] });
   const bundledTools = pnpmNotices({ pnpm, cwd: checkout, filter: "papote-shell", dev: true, only: ["tailwindcss", "vite"] });
 
   const axe = path.join(checkout, "crates", "papote-browser", "vendor", "axe-core");

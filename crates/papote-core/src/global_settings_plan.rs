@@ -343,6 +343,12 @@ fn notes(steps: &[Step]) -> Vec<String> {
             "Turning MCP servers off disconnects every MCP link; the links stay saved.".to_owned(),
         );
     }
+    if sets(ExperimentalFlag::ConnectedAccounts, false) {
+        notes.push(
+            "Turning connected accounts off ends any sign-in under way; the accounts stay saved."
+                .to_owned(),
+        );
+    }
     if steps.iter().any(|s| s.area == Area::Providers) {
         notes.push(
             "New conversations start with the provider changes; those already started keep \

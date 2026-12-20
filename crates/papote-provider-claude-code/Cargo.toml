@@ -6,10 +6,18 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+# The integration tests are one binary (tests/main.rs declares each file as a module): a binary
+# per file compiled and linked the dependency graph once per file.
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"
 
 [dependencies]
 papote-core.workspace = true
 papote-process.workspace = true
+papote-provider-cli-common.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 bytes.workspace = true

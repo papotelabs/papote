@@ -1,0 +1,20 @@
+# The Mammouth plugin's backend: a WebAssembly component of the `papote:plugin@0.1.0` world
+# (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
+# (scripts/build-backend.mjs) into dist/backend/mammouth.wasm, which plugin.json names. Its own
+# workspace, not part of Papote's; built on papote-plugin-sdk. `cargo test` runs its logic natively.
+[package]
+name = "papote-plugin-mammouth"
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.90"
+license = "BUSL-1.1"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry and the bindings (`provider.status`). No `http`: the plugin
+# reaches no network itself.
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+serde_json = "1.0"

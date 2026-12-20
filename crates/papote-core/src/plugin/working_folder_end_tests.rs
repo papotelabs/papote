@@ -34,6 +34,24 @@ fn a_plan_is_read_with_its_fields() {
     // Only `summary` is needed.
     let bare = plan_of(&json!({ "summary": "Removes the folder." })).unwrap();
     assert!(bare.warnings.is_empty() && bare.blockers.is_empty() && bare.options.is_empty());
+    assert_eq!(bare.loses, None);
+    assert!(serde_json::to_value(&bare).unwrap().get("loses").is_none());
+}
+
+#[test]
+fn a_plan_says_whether_it_loses_work() {
+    for (given, read) in [
+        (json!(false), Some(false)),
+        (json!(true), Some(true)),
+        (Value::Null, None),
+    ] {
+        let p = plan_of(&json!({ "summary": "s", "loses": given })).unwrap();
+        assert_eq!(p.loses, read, "{given}");
+    }
+    let wire = serde_json::to_value(plan_of(&json!({ "summary": "s", "loses": false })).unwrap());
+    assert_eq!(wire.unwrap()["loses"], json!(false));
+    let e = plan_of(&json!({ "summary": "s", "loses": "no" })).unwrap_err();
+    assert!(e.contains("loses"), "{e}");
 }
 
 #[test]
@@ -104,6 +122,26 @@ fn an_end_answer_is_done_or_refused_and_checked() {
     assert!(done.removed);
     assert_eq!(done.message.as_deref(), Some("Merged into develop"));
     assert_eq!(done.warnings.len(), 1);
+    assert_eq!(done.link, None);
+
+    let pr = json!({ "title": "Pull request #42", "url": "https://github.com/o/r/pull/42" });
+    let with_link = done_of(&json!({ "ok": true, "removed": true, "link": pr }))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        with_link.link.map(|l| (l.title, l.url)),
+        Some((
+            "Pull request #42".into(),
+            "https://github.com/o/r/pull/42".into()
+        ))
+    );
+    let bad_link = json!({ "title": "PR", "url": "javascript:alert(1)" });
+    let dropped =
+        done_of(&json!({ "ok": true, "removed": false, "message": "Pushed", "link": bad_link }))
+            .unwrap()
+            .expect("a bad link does not fail an end that happened");
+    assert_eq!(dropped.link, None);
+    assert_eq!(dropped.message.as_deref(), Some("Pushed"));
 
     let refused = done_of(&json!({ "ok": false, "reason": "conflicts", "message": "a.rs" }))
         .unwrap()

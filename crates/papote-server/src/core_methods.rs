@@ -46,6 +46,7 @@ impl App {
             "conversation.end" => self.end(params).await,
             "conversation.rename" => self.conversation_rename(params).await,
             "conversation.compact" => self.compact(params).await,
+            "card.explain" => self.explain(params).await,
             "conversation.delete" => self.delete(params).await,
             "conversation.restore" => self.restore(params).await,
             "conversation.output" => self.conversation_output(params).await,
@@ -80,9 +81,6 @@ impl App {
             "settings.generalAgentDefault" => self.general_agent_default(params).await,
             "settings.setGeneralAgentDefault" => self.set_general_agent_default(params).await,
             "settings.agentFile" => self.agent_file(params).await,
-            "settings.coreGrant" => self.core_grant(params).await,
-            "settings.changeCoreGrant" => self.change_core_grant(params).await,
-            "settings.corePermissions" => self.core_permissions(params).await,
             _ => return self.call_levels_method(method, params).await,
         })
     }
@@ -102,11 +100,12 @@ impl App {
 
     async fn choose(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationChooseParams = parse_params(params)?;
-        let conversation = self.engine.choose(&p.conversation, &p.choice).await?;
-        let effort_ignored = self.engine.effort_ignored(&conversation);
+        let chosen = self.engine.choose_live(&p.conversation, &p.choice).await?;
+        let effort_ignored = self.engine.effort_ignored(&chosen.conversation);
         to_json(ConversationChooseResult {
-            conversation,
+            conversation: chosen.conversation,
             effort_ignored,
+            next_turn: chosen.next_turn,
         })
     }
 
@@ -189,14 +188,15 @@ impl App {
     async fn end(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationEndParams = parse_params(params)?;
         if let Some(card) = &p.card {
-            let conversation = self
+            let (conversation, warnings) = self
                 .engine
                 .end_through_card(&p.conversation, &p.action, p.options.as_ref(), card)
                 .await?;
             return to_json(ConversationEndResult {
                 conversation,
                 message: None,
-                warnings: Vec::new(),
+                warnings,
+                link: None,
             });
         }
         let (conversation, done) = self
@@ -207,6 +207,7 @@ impl App {
             conversation,
             message: done.message,
             warnings: done.warnings,
+            link: done.link,
         })
     }
 
@@ -218,6 +219,22 @@ impl App {
         });
         let conversation = self.engine.compact(&p.conversation, with).await?;
         to_json(crate::rpc::ConversationCompactResult { conversation })
+    }
+
+    async fn explain(&self, params: Value) -> Result<Value, RpcError> {
+        let p: crate::rpc::CardExplainParams = parse_params(params)?;
+        let chars = p.card.chars().count();
+        if p.card.trim().is_empty() || chars > crate::rpc::CARD_EXPLAIN_MAX_CHARS {
+            return Err(RpcError::new(
+                crate::rpc::codes::INVALID_PARAMS,
+                format!(
+                    "card must hold 1 to {} characters",
+                    crate::rpc::CARD_EXPLAIN_MAX_CHARS
+                ),
+            ));
+        }
+        let text = self.engine.explain_card(&p.conversation, &p.card).await?;
+        to_json(crate::rpc::CardExplainResult { text })
     }
 
     async fn delete(&self, params: Value) -> Result<Value, RpcError> {

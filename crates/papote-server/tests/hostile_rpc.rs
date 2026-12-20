@@ -222,6 +222,24 @@ async fn params_of_the_wrong_shape_are_invalid_params() {
             json!({ "card": "k_01J00000000000000000000000" }),
         ),
         (
+            "card.explain",
+            json!({ "conversation": "c_x", "card": "A" }),
+        ),
+        ("card.explain", json!({ "conversation": conv, "card": "" })),
+        (
+            "card.explain",
+            json!({ "conversation": conv, "card": " \n" }),
+        ),
+        (
+            "card.explain",
+            json!({ "conversation": conv, "card": "x".repeat(16_001) }),
+        ),
+        ("card.explain", json!({ "conversation": conv })),
+        (
+            "card.explain",
+            json!({ "conversation": conv, "card": "A", "extra": 1 }),
+        ),
+        (
             "settings.set",
             json!({ "workspace": "default", "settings": { "maxStepsPerTurn": -1 } }),
         ),
@@ -231,7 +249,7 @@ async fn params_of_the_wrong_shape_are_invalid_params() {
         ),
         (
             "settings.set",
-            json!({ "workspace": "default", "settings": { "maxCostPerTurn": 0 } }),
+            json!({ "workspace": "default", "settings": { "maxCostPerTurn": 0.0000001 } }),
         ),
         (
             "settings.set",
@@ -285,6 +303,10 @@ async fn params_of_the_wrong_shape_are_invalid_params() {
         (
             "conversation.send",
             json!({ "conversation": NO_CONV, "text": "x" }),
+        ),
+        (
+            "card.explain",
+            json!({ "conversation": NO_CONV, "card": "A card" }),
         ),
         (
             "card.answer",

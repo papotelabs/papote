@@ -42,9 +42,15 @@ impl Timer for TestTimer {
     }
 }
 
+/// A conversation of `agent` on *Only most important*, which still asks before each send, over
+/// an engine whose waits the returned timer bounds.
 fn waiting_world(agent: &str) -> (World, Arc<Started>, Arc<TestTimer>) {
+    waiting_world_on(agent, "important-only")
+}
+
+fn waiting_world_on(agent: &str, mode: &str) -> (World, Arc<Started>, Arc<TestTimer>) {
     let timer = Arc::new(TestTimer::default());
-    let (w, started) = world_timed(agent, "never", Some(timer.clone()));
+    let (w, started) = world_timed(agent, mode, Some(timer.clone()));
     (w, started, timer)
 }
 
@@ -144,6 +150,36 @@ fn the_answer_of_the_turn_the_message_starts_comes_back() {
 }
 
 #[test]
+fn on_a_level_that_never_asks_the_call_waits_with_no_card() {
+    let (mut w, started, timer) = waiting_world_on("sender", "never");
+    let target = idle_target(&mut w);
+    w.provider
+        .push_tool_call("t1", "papote__send_message", wait_for(&target));
+    // The turn there answers first, then the sender reads it.
+    w.provider.push_text("Index rebuilt: 42 pages.");
+    w.provider.push_text("Got it.");
+    let run = block_on(w.engine.send(&w.conv, "Ask the docs conversation.")).unwrap();
+    let (sender, there) = both(w.engine.drive(&run), async {
+        until(|| !started.turns().is_empty()).await;
+        let turn = started.turns()[0].clone();
+        w.engine.drive(&turn).await
+    });
+    sender.unwrap();
+    there.unwrap();
+
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    assert!(w.cards().is_empty(), "no card on Never ask");
+    let (text, is_error) = result_in(&w, &w.conv, "t1");
+    assert!(!is_error, "{text}");
+    assert!(
+        text.contains(&format!("]\nIndex rebuilt: 42 pages.\n{ANSWER_CLOSE}")),
+        "{text}"
+    );
+    assert!(text.ends_with(crate::engine::unasked::NOT_ASKED), "{text}");
+    assert_eq!(*timer.asked.lock().unwrap(), [Duration::from_secs(600)]);
+}
+
+#[test]
 fn a_message_queued_in_a_turn_in_progress_is_answered_by_the_turn_that_reads_it() {
     let (mut w, started, _) = waiting_world("sender");
     // The target's turn waits on a question.
@@ -174,6 +210,7 @@ fn a_message_queued_in_a_turn_in_progress_is_answered_by_the_turn_that_reads_it(
             other: None,
             notes: None,
             dismissed: false,
+            attachments: Vec::new(),
         }],
     };
     let queued = || {

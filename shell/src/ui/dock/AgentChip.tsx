@@ -4,12 +4,14 @@
 // New-conversation form and Home's prompt use it; `onChoose` is what a change does in each. A
 // right-click on the chip or its panel offers Copy name (dockMenus.ts).
 
+import type { ChoiceField } from "@bindings/ChoiceField";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { Conversation } from "@bindings/Conversation";
 import type { PlanUsage } from "@bindings/PlanUsage";
 import { Show, createEffect, createSignal, on } from "solid-js";
 import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
-import { agentLabel, chipApproval, chipEffort, chipTitle, modelLabel, providerDot, providerLabel, type Pame } from "../../state/pame";
+import { mergeNextTurn, nextTurnOf, turnRunning } from "../../state/nextTurn";
+import { agentLabel, chipApproval, chipEffort, chipTitle, providerDot, providerLabel, shownModel, type Pame } from "../../state/pame";
 import { AgentAvatar } from "../brand/Avatar";
 import { Chip, Popover } from "../lib";
 import { AgentPanel } from "./AgentPanel";
@@ -26,21 +28,32 @@ export function AgentChip(props: {
   panelId: string;
   /** Leave out the agent's avatar: the conversation's header shows it already, beside the chip. */
   noAvatar?: boolean;
-  /** An open conversation that has messages: a change makes the next turn reread it in full. */
+  /** An open conversation that has messages: a change makes the next model call reread it in full, in a running turn too. */
   hasMessages?: boolean;
-  /** The open conversation: its panel gets the Tools entry. */
+  /** The open conversation: its panel gets the Tools entry, and the note on what a running turn keeps. */
   conversation?: Conversation;
   /**
    * The plan's usage, shown in the panel, for a conversation on an outside agent (null: none
    * reported yet); left out where it does not apply.
    */
   plan?: PlanUsage | null;
-  /** Applies a change; a throw is shown in the panel. */
-  onChoose: (patch: ChoicePatch) => Promise<void>;
+  /**
+   * Applies a change; a throw is shown in the panel. An open conversation's answers the fields its
+   * running turn keeps until the next (`chooseFor`); elsewhere it answers nothing.
+   */
+  onChoose: (patch: ChoicePatch) => Promise<unknown>;
 }) {
   const [open, setOpen] = createSignal(false);
   const [chip, setChip] = createSignal<HTMLElement>();
   const options = () => choices.options;
+  // The fields the running turn keeps until the next, gathered from each change made while it runs.
+  const [waiting, setWaiting] = createSignal<readonly ChoiceField[]>([]);
+  const running = () => props.conversation !== undefined && turnRunning(props.conversation.state);
+  createEffect(on(running, (now) => { if (!now) setWaiting([]); }));
+  const choose = async (patch: ChoicePatch): Promise<void> => {
+    const kept = nextTurnOf(await props.onChoose(patch));
+    if (running()) setWaiting((before) => mergeNextTurn(before, kept));
+  };
   // The workspace's agent files are offered too: listed when the chip is shown there, and again
   // each time its panel opens, so a file added since is there.
   createEffect(on([() => props.workspace, open], ([workspace, isOpen], before) => {
@@ -50,7 +63,7 @@ export function AgentChip(props: {
   const effort = () => chipEffort(options(), props.value);
   const demo = () => demoNotice(options(), props.value.provider) !== null;
   const provider = () => providerLabel(options(), props.value.provider);
-  const model = () => modelLabel(options(), props.value.provider, props.value.model);
+  const model = () => shownModel(options(), props.value);
   // The approval mode, only when it is not the default (wiki: The agent chip, Approval).
   const approval = () => chipApproval(props.value);
   const approvalSuffix = () => {
@@ -104,7 +117,8 @@ export function AgentChip(props: {
           hasMessages={props.hasMessages ?? false}
           conversation={props.conversation}
           plan={props.plan}
-          onChoose={props.onChoose}
+          nextTurn={running() ? waiting() : []}
+          onChoose={choose}
           onLeave={() => setOpen(false)}
         />
       </Popover>

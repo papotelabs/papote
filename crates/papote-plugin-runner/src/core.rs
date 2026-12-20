@@ -1,7 +1,7 @@
 //! The runner's side of the channel to the core, beyond relaying: its own requests (a secret's
 //! value, [`SECRET_READ`]; the plugin's settings, [`SETTINGS_GET`]; its slot calls,
 //! [`SLOT_CALL`], and slot lists, [`SLOT_LIST`]; the Claude Code provider's status,
-//! [`CLAUDE_STATUS`]; the core's browser, [`BROWSER_PREFIX`], terminals, [`TERMINAL_PREFIX`],
+//! [`CLAUDE_STATUS`]; its own provider's, [`PROVIDER_STATUS`]; where the Anthropic API key is, [`ANTHROPIC_STATUS`]; the core's browser, [`BROWSER_PREFIX`], terminals, [`TERMINAL_PREFIX`],
 //! runs, [`RUN_PREFIX`], and automations, [`AUTOMATION_PREFIX`]) and its `activity`
 //! notifications.
 //!
@@ -19,12 +19,14 @@ use std::time::Duration;
 
 use papote_core::automation::AUTOMATION_PREFIX;
 use papote_core::plugin::activity::{ACTIVITY, Activity};
+use papote_core::plugin::anthropic_status::ANTHROPIC_STATUS;
 use papote_core::plugin::browser::{BROWSER_PREFIX, RelayedRequest};
 use papote_core::plugin::claude_status::CLAUDE_STATUS;
 use papote_core::plugin::confirm_ask::CONFIRM_PREFIX;
 use papote_core::plugin::conversation_tags::CONVERSATION_PREFIX;
 use papote_core::plugin::grant_desk::{GRANT_ASK, GrantAskAnswer};
 use papote_core::plugin::live_grant::{GRANT_UPDATE, LiveGrant};
+use papote_core::plugin::provider_status::PROVIDER_STATUS;
 use papote_core::plugin::run::RUN_PREFIX;
 use papote_core::plugin::sandbox::TOOL_CALL_MS;
 use papote_core::plugin::secrets::SECRET_READ;
@@ -254,6 +256,18 @@ impl Core {
         self.object_request(CLAUDE_STATUS, params).await
     }
 
+    /// Relays the plugin's `provider.status` ([`PROVIDER_STATUS`]); `params` must be a JSON
+    /// object as text. The core checks that the provider is the plugin's own, and `refresh`.
+    pub async fn provider_status(&self, params: &str) -> Result<Value, String> {
+        self.object_request(PROVIDER_STATUS, params).await
+    }
+
+    /// Relays the plugin's `anthropic.status` ([`ANTHROPIC_STATUS`]); `params` must be a JSON
+    /// object as text.
+    pub async fn anthropic_status(&self, params: &str) -> Result<Value, String> {
+        self.object_request(ANTHROPIC_STATUS, params).await
+    }
+
     /// Relays the plugin's `browser.*` request `method` ([`BROWSER_PREFIX`]); `params` must
     /// be a JSON object as text. `serving` is the id of the core's message the runner serves
     /// now, which the core turns into whose page it is: the runner fills it, never the plugin
@@ -449,6 +463,9 @@ fn grant_update(message: &Value) -> Option<Result<LiveGrant, String>> {
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     Some(serde_json::from_value(params).map_err(|e| e.to_string()))
 }
+
+#[path = "core_accounts.rs"]
+mod accounts;
 
 #[cfg(test)]
 #[path = "core_tests.rs"]

@@ -1,0 +1,20 @@
+# The plugin backends: one Cargo workspace, so a dependency resolves once (plugins/Cargo.lock) and
+# compiles once per target. Built for wasm32-wasip2 by each plugin's `pnpm build`
+# (packages/plugin-common/src/build-backend.mjs, `-p <crate>`), tested natively by `cargo test -p <crate>`.
+#
+# Apart on purpose, each its own workspace and lockfile:
+# - monitor/backend: a native program (sysinfo, ureq), not a component; built for the host.
+# - browser/e2e and terminal/e2e: end-to-end tests that run from the repository's root, on the
+#   root's lockfile.
+# plugins/examples and plugins/shared/* hold no backend of their own; shared/language-server is a
+# member because the Rust and TypeScript backends depend on it.
+[workspace]
+resolver = "3"
+members = ["*/backend", "shared/language-server"]
+exclude = ["monitor/backend", "browser/e2e", "terminal/e2e"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

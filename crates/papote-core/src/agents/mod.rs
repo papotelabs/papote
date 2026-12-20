@@ -408,6 +408,7 @@ mod tests {
             Kind::Page,
             Kind::Embed,
             Kind::Secret,
+            Kind::Account,
             Kind::Capability,
             Kind::Tool,
         ] {
@@ -437,6 +438,11 @@ mod tests {
             "Never work around a refusal",
             "When another agent called you",
             "only when the request was refused by your level or the item is blocked",
+            "Papote itself has no permissions",
+            "Always deny",
+            "Autonomy: your approval level also says how much autonomy the person wants.",
+            "This spares the person cards, not questions",
+            "It is never a way around a refusal",
         ] {
             assert!(PERMISSIONS.contains(said), "{said}");
         }
@@ -475,6 +481,7 @@ mod tests {
             ("capability:browser", Size::Large),
             ("capability:clipboard.write", Size::Small),
             ("capability:capture.window", Size::Small),
+            ("capability:conversations.read", Size::Small),
             ("tool:git.push", Size::Small),
         ] {
             let parsed = Item::parse(item).unwrap_or_else(|e| panic!("{item}: {e}"));

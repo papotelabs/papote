@@ -1,6 +1,6 @@
 //! The saved output of `papote.run_trimmed` and its companions over the fake command ports:
-//! compaction with and without `rtk`, what stops a program, Settings changing the grant, and
-//! reading an output back. The core's grant and its card: `command`.
+//! compaction with and without `rtk`, what stops a program, and reading an output back. What
+//! the level answers: `command`.
 
 use super::World;
 use super::command::cmd_world;
@@ -10,8 +10,6 @@ use crate::command::runner::{CommandError, CommandFinished, CompactError};
 use crate::fakes::block_on;
 use crate::message::{Block, Role};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 fn meta_of(w: &World, id: &str) -> Option<Value> {
     w.messages()
@@ -31,7 +29,7 @@ fn meta_of(w: &World, id: &str) -> Option<Value> {
 #[test]
 fn the_output_is_saved_first_then_compacted_and_read_back() {
     let c = cmd_world();
-    c.grant(&["cargo"], &[]);
+    c.on_path(&["cargo"]);
     let raw: String = (1..=212).map(|n| format!("line {n}\n")).collect();
     c.fake.push_exit(1, &raw);
     c.fake.set_rtk(Ok("FAILED a\n".repeat(18)));
@@ -83,7 +81,7 @@ fn the_output_is_saved_first_then_compacted_and_read_back() {
 #[test]
 fn without_rtk_the_raw_output_is_shown_and_marked() {
     let c = cmd_world();
-    c.grant(&["cargo"], &[]);
+    c.on_path(&["cargo"]);
     c.fake.push_exit(0, "a\nb\n");
     c.call("t1", json!({ "argv": ["cargo", "test"] }));
     c.w.provider.push_text("Fine.");
@@ -120,7 +118,7 @@ fn without_rtk_the_raw_output_is_shown_and_marked() {
 #[test]
 fn what_stops_a_program_running_is_an_error() {
     let c = cmd_world();
-    c.grant(&["cargo"], &[]);
+    c.on_path(&["cargo"]);
     c.fake.push(RunScript::Ends(Ok(CommandFinished {
         exit_code: None,
         timed_out: true,
@@ -161,43 +159,9 @@ fn what_stops_a_program_running_is_an_error() {
 }
 
 #[test]
-fn settings_change_the_core_grant_and_refuse_bad_entries_whole() {
-    let c = cmd_world();
-    c.w.plugins.set_programs(BTreeMap::from([(
-        "pnpm".to_owned(),
-        PathBuf::from("/tools/pnpm"),
-    )]));
-    let change = crate::command::grant::CoreGrantChange {
-        add_programs: vec!["pnpm".into(), "nowhere".into()],
-        add_network: vec!["https://registry.npmjs.org".into()],
-        ..Default::default()
-    };
-    let view = block_on(c.w.engine.change_core_grant(&c.w.slug, &change)).unwrap();
-    assert_eq!(view.programs.len(), 2);
-    assert_eq!(view.programs[1].path, None);
-    let bad = crate::command::grant::CoreGrantChange {
-        add_programs: vec!["/bin/sh".into()],
-        remove_network: vec!["https://registry.npmjs.org".into()],
-        ..Default::default()
-    };
-    assert!(block_on(c.w.engine.change_core_grant(&c.w.slug, &bad)).is_err());
-    let view = block_on(c.w.engine.core_grant(&c.w.slug)).unwrap();
-    assert_eq!(view.network, ["https://registry.npmjs.org"]);
-
-    // A granted name found nowhere: not found, nothing runs.
-    c.call("t1", json!({ "argv": ["nowhere"] }));
-    c.w.provider.push_text("Hm.");
-    c.w.send("Go.");
-    assert_eq!(
-        result_of(&c.w, "t1"),
-        ("program not found: nowhere".into(), true)
-    );
-}
-
-#[test]
 fn the_panel_reads_a_saved_output_by_page() {
     let c = cmd_world();
-    c.grant(&["cargo"], &[]);
+    c.on_path(&["cargo"]);
     c.fake.push_exit(0, "a\nb\nc\n");
     c.call("t1", json!({ "argv": ["cargo", "build"] }));
     c.w.provider.push_text("Built.");
@@ -213,7 +177,7 @@ fn the_panel_reads_a_saved_output_by_page() {
 #[test]
 fn an_empty_output_read_from_a_huge_line_is_an_empty_page() {
     let c = cmd_world();
-    c.grant(&["cargo"], &[]);
+    c.on_path(&["cargo"]);
     c.fake.push_exit(0, "");
     c.call("t1", json!({ "argv": ["cargo", "build"] }));
     c.w.provider.push_text("Built.");

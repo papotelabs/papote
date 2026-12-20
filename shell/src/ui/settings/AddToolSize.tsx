@@ -8,6 +8,7 @@ import type { Size } from "@bindings/Size";
 import type { ToolView } from "@bindings/ToolView";
 import type { SizeRow } from "../../api/levelWire";
 import { Show, createMemo, createResource, createSignal } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { SIZES, readPluginTools, toolItem, type ToolOwner } from "../../state/riskSizes";
 import { Button, Segmented, Select, type Choice } from "../lib";
 import { lv } from "./levelStrings";
@@ -82,6 +83,7 @@ export function AddToolSize(props: {
         <p class="m-0 basis-full text-xs text-bad-text" role="alert" data-part="tool-pick-failed">
           {lv("sizes.toolsFailed", { plugins: failed().join(", ") })}
         </p>
+        <InvestigateError surface="settings" area="Risk sizes: add a tool" message={lv("sizes.toolsFailed", { plugins: failed().join(", ") })} />
       </Show>
     </form>
   );

@@ -18,7 +18,7 @@
 // cargo, pnpm and git are found on PATH only (release-common/which.mjs); release.mjs puts rustup's
 // folder on PATH first when PATH has no cargo but that folder does (putCargoOnPath).
 //
-// After it: bundle.mjs's checks (exactly the 16 plugins, no demo or dice-faces), the
+// After it: bundle.mjs's checks (exactly the listed plugins, no demo or dice-faces), the
 // installer's signature, the export's root naming the repository's keys, the root embedded in
 // papote-server.exe. Then the installer, its .sig and the 16 packages are copied beside the
 // repository for `publish`, with build-<version>.json recording the commit built and the hashes.
@@ -31,6 +31,7 @@ import { loadList, targetDir } from "../release-plugins/list.mjs";
 import { checkout, fail, workspaceVersion } from "../release-common/common.mjs";
 import { minisignPublicKey, samePublicKey, verifyMinisign } from "../release-common/keys.mjs";
 import { NO_BUILD_HOOK, appDir, checkBuildTools, releaseDir, takeInstaller, tauriCli } from "../release-common/tauri-build.mjs";
+import { launch } from "../release-common/launch.mjs";
 import { pathOnlyEnv, tool } from "../release-common/which.mjs";
 import { updateKeyPassword } from "./password.mjs";
 import { latestRootPath } from "./metadata.mjs";
@@ -78,7 +79,8 @@ export function compileEnv(env, root) {
 export function requireCleanTree(dir = checkout, env = process.env) {
   const git = (/** @type {string[]} */ args) => {
     const { command, shell } = tool("git", env);
-    const r = spawnSync(command, ["-C", dir, ...args], { encoding: "utf8", shell, windowsHide: true, env: pathOnlyEnv(env) });
+    const l = launch(command, ["-C", dir, ...args], shell);
+    const r = spawnSync(l.file, l.args, { encoding: "utf8", windowsHide: true, windowsVerbatimArguments: l.windowsVerbatimArguments, env: pathOnlyEnv(env) });
     if (r.error) fail(`could not start git: ${r.error.message}`);
     if (r.status !== 0) fail(`git ${args[0]} failed in ${dir}: ${r.stderr.trim()}`);
     return r.stdout;
@@ -131,7 +133,8 @@ export function buildSteps({ env, root, tuf, key, password }) {
 function runStep(s) {
   console.log(`\n== ${s.what} ==`);
   const { command, shell } = tool(s.command, s.env);
-  const r = spawnSync(command, s.args, { cwd: s.cwd, stdio: "inherit", shell, windowsHide: true, env: pathOnlyEnv(s.env) });
+  const l = launch(command, s.args, shell);
+  const r = spawnSync(l.file, l.args, { cwd: s.cwd, stdio: "inherit", windowsHide: true, windowsVerbatimArguments: l.windowsVerbatimArguments, env: pathOnlyEnv(s.env) });
   if (r.error) fail(`could not start ${s.what}: ${r.error.message}`);
   if (r.status !== 0) fail(`${s.what} failed (exit ${r.status})`);
 }

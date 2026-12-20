@@ -6,6 +6,13 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+# The integration tests are one binary (tests/main.rs declares each file as a module): a binary
+# per file compiled and linked the dependency graph once per file.
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"
 
 [dependencies]
 # process-session: a terminal's program leads a session of its own (Unix).
@@ -19,7 +26,8 @@ libc = { workspace = true }
 [target.'cfg(windows)'.dependencies]
 # ToolHelp: what runs in front of a terminal's program (pty::PtyProbe).
 # ProcessStatus: the commit charge of a tree's processes (MemoryMeter).
-windows = { workspace = true, features = ["Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_ProcessStatus"] }
+# Diagnostics_Debug: the error mode children inherit (quiet_error_boxes).
+windows = { workspace = true, features = ["Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_ProcessStatus"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["process", "rt", "macros", "time"] }

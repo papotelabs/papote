@@ -39,6 +39,7 @@ impl Size {
         match kind {
             Kind::Program
             | Kind::Secret
+            | Kind::Account
             | Kind::AgentCall
             | Kind::SettingsChange
             | Kind::PluginAdd => Size::Medium,
@@ -109,20 +110,28 @@ const LARGE_PROGRAMS: [&str; 24] = [
 /// conversations is small, said here so the table shows it: it reads titles, tags and dates,
 /// never a message. Reading other conversations is medium; the tools that change settings,
 /// plugins, links or workspaces, and the one that sends a message into another conversation,
-/// are large, so adding one to a conversation always asks (the locked row `tool.add:*` ·
-/// large). `papote.tag` has no row: small, even naming another conversation of the workspace,
-/// since a tag is a label the person sees on the list and takes off in one click, and the
-/// conversation's messages are neither read nor changed.
+/// are large, so adding one to a conversation asks on every level that asks at all (the locked
+/// row `tool.add:*` · large). `papote.tag` and `papote.rename` have no row: small, since they
+/// change the calling conversation and the ones it started, and a tag or a title is a label the
+/// person sees on the list and changes again in one click. Changing the title or the tags of any
+/// other conversation is a permission of its own, `papote.edit_conversation`, medium.
 ///
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 14] = [
+const CORE_TOOL_SIZES: [(&str, Size); 19] = [
     ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
+    ("edit_conversation", Size::Medium),
+    // Control of a conversation the caller started: waiting reads, stopping and closing change
+    // it. Judged by no act of their own; the size is what adding one to a conversation asks at.
+    ("wait_conversation", Size::Small),
+    ("stop_conversation", Size::Medium),
+    ("close_conversation", Size::Medium),
     ("send_message", Size::Large),
     ("set_settings", Size::Large),
     ("set_agent_defaults", Size::Large),
+    ("set_conversation_level", Size::Large),
     ("set_global_settings", Size::Large),
     ("set_security_settings", Size::Large),
     ("propose_plugin", Size::Large),
@@ -135,16 +144,13 @@ const CORE_TOOL_SIZES: [(&str, Size); 14] = [
 ];
 
 /// The settings whose change is large whatever the table says: the security settings an agent
-/// changes with `papote.set_security_settings` (the approval levels, this table, Papote's own
-/// permissions, the secrets), each the target of a `settings.change` act. No row makes one
-/// smaller, so a level's rule on large acts always reaches them, and an agent cannot shrink
-/// the size of the act that changes the sizes.
-pub const ALWAYS_LARGE_SETTINGS: [&str; 4] = [
-    "approvalLevels",
-    "riskSizes",
-    "papotePermissions",
-    "secrets",
-];
+/// changes with `papote.set_security_settings` (the approval levels with Always deny, this
+/// table, the secrets), each the target of a `settings.change` act. No row makes one smaller,
+/// so a level's rule on large acts always reaches them, and an agent cannot shrink the size of
+/// the act that changes the sizes. `approvalLevels` is also the act of moving a conversation,
+/// an agent's default or the workspace's general default to another level
+/// ([`crate::level_change::LEVEL_ACT`]).
+pub const ALWAYS_LARGE_SETTINGS: [&str; 3] = ["approvalLevels", "riskSizes", "secrets"];
 
 impl RiskSizes {
     /// The table Papote ships, read for this build's OS.
@@ -163,7 +169,9 @@ impl RiskSizes {
             )
             .chain(["network:*", "page:*", "embed:*"].map(|i| (i.to_owned(), Size::Large)))
             .chain(
-                ["clipboard.write", "capture.window"]
+                // Reading the conversations' titles, states and costs is small, as
+                // `papote.list_conversations` is: no message is read.
+                ["clipboard.write", "capture.window", "conversations.read"]
                     .map(|c| (format!("capability:{c}"), Size::Small)),
             )
             .chain(
@@ -254,6 +262,22 @@ impl RiskSizes {
     /// stands when no row does (wiki: Permissions and approval levels › 3, Manifest).
     pub fn size_of_declared(&self, item: &Item, declared: Size) -> Size {
         self.row_size(item).unwrap_or(declared)
+    }
+
+    /// The size of the `account` item `item` granted with `scopes` (design: Connected
+    /// accounts › 5.2): a row of this table that covers it gives it (the person's choice);
+    /// otherwise the largest size among the scopes, as the catalogue sizes them (a scope it
+    /// does not list, or a provider it does not have, is large), and the kind's size (medium)
+    /// when there are none. Any other item: [`RiskSizes::size_of`].
+    pub fn size_of_account(&self, item: &Item, scopes: &[String]) -> Size {
+        if item.kind() != Kind::Account {
+            return self.size_of(item);
+        }
+        if let Some(size) = self.row_size(item) {
+            return size;
+        }
+        let provider = item.account_parts().map(|(p, _)| p).unwrap_or_default();
+        super::account::scopes_size(provider, scopes).unwrap_or(Size::of_kind(Kind::Account))
     }
 
     /// The size of the most specific row that covers `item`, if any. A kind's bare `*` row

@@ -214,6 +214,107 @@ fn a_card_cannot_act_for_the_person() {
     assert!(refused.is_err());
 }
 
+/// A Terminal plugin lending two Dashboard panels, `sessions` marked `actsForPerson` as
+/// `acts` says, `plain` never, its manifest asking for `host`.
+fn lending(acts: Value, host: Value) -> Result<Manifest, String> {
+    let text = json!({ "id": "terminal", "name": "Terminal", "version": "0.1.0", "api": 1,
+        "contribute": { "dashboard.panel": [
+            { "id": "sessions", "view": "dist/sessions.js", "actsForPerson": acts },
+            { "id": "plain", "view": "dist/plain.js" }
+        ] },
+        "permissions": { "host": host } })
+    .to_string();
+    parse(&text).map_err(|e| e.to_string())
+}
+
+#[test]
+fn a_lent_panel_marked_acts_for_the_person_with_the_grant() -> Result<(), String> {
+    let m = lending(json!(true), json!(["terminal", "terminal.person"]))?;
+    let acts = |text: &str| m.contribute.acts_for_person(&view(text)?);
+    assert_eq!(acts("dashboard.panel:sessions"), Ok(true));
+    assert_eq!(acts("dashboard.panel:plain"), Ok(false));
+    assert_eq!(
+        m.contribute.first_acting_for_person().as_deref(),
+        Some("dashboard.panel:sessions")
+    );
+    // Own tabs are unchanged, and come first.
+    let mut v = views();
+    v["dash.panel"] = json!([{ "id": "clock", "view": "dist/clock.js", "actsForPerson": true }]);
+    let m = manifest(v)?;
+    assert_eq!(
+        m.contribute.acting_views(),
+        [
+            "shell.tab:browser",
+            "shell.pane:side",
+            "shell.status:dot",
+            "dash.panel:clock"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_lent_panel_marked_without_a_person_grant_is_refused() {
+    let why = lending(json!(true), json!(["terminal"]))
+        .err()
+        .unwrap_or_default();
+    assert!(
+        why.contains("dashboard.panel:sessions is `actsForPerson`")
+            && why.contains("\"terminal.person\""),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_lent_panel_not_marked_does_not_act_for_the_person() -> Result<(), String> {
+    for flag in [json!(false), Value::Null] {
+        let mut m = lending(json!(false), json!(["terminal"]))?;
+        if flag.is_null() {
+            m.contribute.other.values_mut().flatten().for_each(|e| {
+                e.as_object_mut().map(|o| o.remove("actsForPerson"));
+            });
+        }
+        let acts = m
+            .contribute
+            .acts_for_person(&view("dashboard.panel:sessions")?);
+        assert_eq!(acts, Ok(false), "{flag}");
+        assert_eq!(m.contribute.first_acting_for_person(), None);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_lent_flag_must_be_a_boolean_on_a_view() {
+    let why = lending(json!("yes"), json!(["terminal", "terminal.person"]))
+        .err()
+        .unwrap_or_default();
+    assert!(why.contains("`actsForPerson` must be a boolean"), "{why}");
+    let text = json!({ "id": "terminal", "name": "Terminal", "version": "0.1.0", "api": 1,
+        "contribute": { "dashboard.feed": [{ "id": "f", "actsForPerson": true }] },
+        "permissions": { "host": ["terminal", "terminal.person"] } })
+    .to_string();
+    let why = parse(&text)
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(why.contains("`actsForPerson` needs a `view`"), "{why}");
+}
+
+#[test]
+fn the_slots_owner_gains_nothing_from_a_lent_flag() -> Result<(), String> {
+    // The Dashboard offers the slot and holds every person grant; the panel is the Terminal's.
+    let text = json!({ "id": "dashboard", "name": "Dashboard", "version": "0.1.0", "api": 1,
+        "offer": { "panel": { "kind": "many", "accepts": "view" } },
+        "contribute": { "shell.tab": [{ "id": "dash", "title": "Dash", "view": "dist/tab.js" }] },
+        "permissions": { "host": ["terminal", "terminal.person"] } })
+    .to_string();
+    let owner = parse(&text).map_err(|e| e.to_string())?;
+    let lent = view("dashboard.panel:sessions")?;
+    assert!(owner.contribute.acts_for_person(&lent).is_err());
+    assert!(!owner.contribute.acts_for_person(&view("shell.tab:dash")?)?);
+    Ok(())
+}
+
 #[test]
 fn the_field_is_left_out_of_json_when_false() -> Result<(), String> {
     let m = manifest(views())?;

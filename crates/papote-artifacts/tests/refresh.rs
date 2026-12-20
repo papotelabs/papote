@@ -5,11 +5,8 @@
 //! throwaway Ed25519 keys made here, outside the repository.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
-// Shared with the other test files; this one uses only the key helper.
-#[allow(dead_code)]
-mod common;
+use crate::common;
 
 use common::make_key;
 use jiff::{SignedDuration, Timestamp};

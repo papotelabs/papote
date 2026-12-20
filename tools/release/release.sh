@@ -7,6 +7,14 @@
 #   tools/release/release.sh --only <step>     run one step
 #   tools/release/release.sh --skip-build      the same as --from publish
 #
+# The channel comes from the version in Cargo.toml, which is printed: x.y.z-beta.N (0.2.0-beta.1)
+# is a beta, built from `dev` (HEAD must be on origin/dev); x.y.z (0.2.0) is stable, built from
+# `main` (HEAD must be on origin/main: merge dev into main by a pull request first). Any other
+# version is refused. Stable, the main channel every install follows, needs a y on its own
+# question. A beta is published on updater/beta/latest.json (only installs following beta are
+# offered it, stable installs are not) and is a GitHub pre-release, never the latest release, so
+# papotelabs.com/download does not offer it. A resumed run (--from, --only) derives the same channel.
+#
 # Steps: build, publish, github, pages, verify. Each can be run again. github comes before pages:
 # the installer must be on GitHub Releases before the feed that names it goes live.
 #
@@ -38,7 +46,7 @@ while [ $# -gt 0 ]; do
     --only) [ $# -ge 2 ] || die "--only needs a step ($STEPS)"; only=$2; shift ;;
     --only=*) only=${1#--only=} ;;
     --skip-build) from=publish ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,${/^#/!q;p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -85,6 +93,15 @@ notes="$release_dir/notes-$version.md"
 
 # ---- Checks, before anything starts ----
 [ -n "$version" ] || die "no version under [workspace.package] in Cargo.toml"
+# The channel and the branch it is released from, both from the version: nothing is asked.
+if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]; then
+  channel=beta; branch=dev
+elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  channel=stable; branch=main
+else
+  die "Cargo.toml's version $version is neither x.y.z (stable) nor x.y.z-beta.N (beta)"
+fi
+echo "Papote $version is on the $channel channel (released from $branch)"
 if runs build; then
   command -v cargo >/dev/null 2>&1 || die "cargo is not on PATH, nor in \$CARGO_HOME/bin or ~/.cargo/bin: install Rust with rustup, or add cargo's folder to PATH"
 fi
@@ -95,8 +112,13 @@ if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
   die "the checkout has $dirty_count uncommitted changes or untracked files: commit or remove them first, so the release is a commit. If they are another conversation's work, have it committed there or wait for it; never stash or discard work that is not yours"
 fi
 if runs build || runs github; then
-  git fetch -q origin main || die "git fetch origin main failed: is the network up?"
-  git merge-base --is-ancestor HEAD origin/main || die "HEAD ($(git rev-parse --short HEAD)) is not on origin/main: git push origin main first"
+  git fetch -q origin "$branch" || die "git fetch origin $branch failed: is the network up?"
+  if ! git merge-base --is-ancestor HEAD "origin/$branch"; then
+    if [ "$channel" = stable ]; then
+      die "HEAD ($(git rev-parse --short HEAD)) is not on origin/main: a stable release is built from main. Merge dev into main by a pull request, then git checkout main and git pull"
+    fi
+    die "HEAD ($(git rev-parse --short HEAD)) is not on origin/dev: a beta is built from dev. git checkout dev and git push origin dev first"
+  fi
 fi
 if runs build || runs publish; then
   [ -d "$PAPOTE_RELEASE_KEYS" ] || die "no keys' folder at $PAPOTE_RELEASE_KEYS: set PAPOTE_RELEASE_KEYS (a Windows path, C:/...)"
@@ -113,7 +135,13 @@ if runs publish || runs pages; then
     || die "git ls-remote origin main failed in $PAPOTE_RELEASE_PAGES: reaching papotelabs/releases must work without a question ($pages_setup)"
 fi
 
-echo "Releasing Papote $version (stable) from $(git rev-parse --short HEAD)"
+# Stable needs its own y.
+if [ "$channel" = stable ]; then
+  read -rp "Release Papote $version on stable, the main channel every installed Papote follows? [y/N] " ok
+  [ "$ok" = y ] || [ "$ok" = Y ] || { echo "Stopped: nothing released on stable."; exit 1; }
+fi
+
+echo "Releasing Papote $version ($channel) from $(git rev-parse --short HEAD)"
 echo "  steps:$selected"
 echo "  notes: $notes"
 echo "  keys:  $PAPOTE_RELEASE_KEYS    Pages clone: $PAPOTE_RELEASE_PAGES    release folder: $release_dir"
@@ -137,7 +165,7 @@ fi
 if runs publish; then
   current=publish
   step "publish"
-  r publish --notes-file "$notes"
+  r publish --channel "$channel" --notes-file "$notes"
 fi
 
 if runs github; then
@@ -147,21 +175,23 @@ if runs github; then
   read -rsp 'GitHub token: ' PAPOTE_GITHUB_TOKEN; echo
   [ -n "$PAPOTE_GITHUB_TOKEN" ] || die "no token given"
   export PAPOTE_GITHUB_TOKEN
-  r github --draft
+  r github --channel "$channel" --draft
   echo
   echo "Check the draft on $REPO_PAGE: its title, notes and three assets (installer, .sig, SHA256SUMS)."
-  read -rp "Publish it (tag v$version, made the latest release)? [y/N] " ok
+  if [ "$channel" = beta ]; then publish_what="a pre-release, not the latest"; else publish_what="made the latest release"; fi
+  read -rp "Publish it (tag v$version, $publish_what)? [y/N] " ok
   if [ "$ok" != y ] && [ "$ok" != Y ]; then
     unset PAPOTE_GITHUB_TOKEN
     die "the draft stays a draft. To publish it later: tools/release/release.sh --from github"
   fi
-  r github
+  r github --channel "$channel"
   unset PAPOTE_GITHUB_TOKEN
 fi
 
 if runs pages; then
   current=pages
-  step "pages: from here, every installed Papote is offered $version"
+  if [ "$channel" = beta ]; then who="every installed Papote that follows beta is"; else who="every installed Papote is"; fi
+  step "pages: from here, $who offered $version"
   r pages
   step "status --remote"
   r status --remote
@@ -170,14 +200,23 @@ fi
 if runs verify; then
   current=verify
   step "verify"
-  r verify
+  r verify --channel "$channel"
 fi
 current=
 
-step "Papote $version: done ($selected )"
-cat <<EOF
+step "Papote $version ($channel): done ($selected )"
+if [ "$channel" = beta ]; then
+  cat <<EOF
+Live: https://papotelabs.github.io/releases/updater/beta/latest.json and
+$REPO_PAGE/tag/v$version (a pre-release, not the latest: papotelabs.com/download/ does not offer it).
+Left to check by hand: an installed earlier Papote that follows beta updates itself
+(Settings > General > Check now, or wait for its own check), and the new version starts.
+EOF
+else
+  cat <<EOF
 Live: https://papotelabs.github.io/releases/updater/stable/latest.json and
 $REPO_PAGE/tag/v$version (papotelabs.com/download/ takes GitHub's latest release).
 Left to check by hand: an installed earlier Papote updates itself
 (Settings > General > Check now, or wait for its own check), and the new version starts.
 EOF
+fi

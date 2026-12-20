@@ -6,11 +6,11 @@ import type { WorkspaceAvatar } from "./WorkspaceAvatar";
  */
 export type SettingsPatch = { 
 /**
- * New max steps per turn, at least 1.
+ * New max steps per turn; 0: no cap.
  */
 maxStepsPerTurn?: number, 
 /**
- * New max cost per turn in USD, above 0.
+ * New max cost per turn in USD, 0 or more, finite; 0: no cap.
  */
 maxCostPerTurn?: number, 
 /**

@@ -1,6 +1,6 @@
 // Which menu a right-click opens (contextMenu.ts says the rules): from the element under the
 // pointer outwards, the first that answers: a declared menu, a text field or contenteditable
-// root's edit menu, a link's. Selected text under the pointer adds its Copy group in front.
+// root's edit menu, a link's. Selected text anywhere in the window adds its Copy group in front.
 
 import { SEPARATOR, providerOf, tidy, type MenuEntry, type MenuFacts } from "./contextMenu";
 import { editableMenu, fieldMenu, isEditableRoot, isTextField, linkEntries, selectionEntries } from "./textMenu";
@@ -29,11 +29,22 @@ export function noSelectionCopy(el: Pick<Element, "closest">): boolean {
   return el.closest("[data-no-selection-copy]") !== null;
 }
 
-/** The selected text the event is on, or "". */
-function selectionOn(target: Element): string {
+function elementOf(node: Node | null): Element | null {
+  if (!node) return null;
+  return node instanceof Element ? node : node.parentElement;
+}
+
+/**
+ * The window's selected text, or "": wherever the right-click is, not only on the selection. Empty
+ * when the selection lives in a field or contenteditable (their own menu copies it) or under
+ * `data-no-selection-copy`: its ends are checked, not the click.
+ */
+export function selectedText(): string {
   const sel = window.getSelection();
-  if (!sel || sel.isCollapsed || inEditable(target) || noSelectionCopy(target)) return "";
-  if (!sel.containsNode(target, true)) return "";
+  if (!sel || sel.isCollapsed) return "";
+  for (const end of [elementOf(sel.anchorNode), elementOf(sel.focusNode)]) {
+    if (end && (inEditable(end) || noSelectionCopy(end))) return "";
+  }
   return sel.toString();
 }
 
@@ -44,7 +55,7 @@ export function withSelection(selection: readonly MenuEntry[], found: readonly M
 
 /** The menu for a right-click on `target`, or none. */
 export function resolveMenu(target: Element, via: MenuFacts["via"], at: MenuFacts["at"]): MenuEntry[] {
-  const selection = selectionOn(target);
+  const selection = selectedText();
   const facts: MenuFacts = { target, via, at, selection };
   let found: MenuEntry[] | null = null;
   for (let el: Element | null = target; el && found === null; el = el.parentElement) found = menuAt(el, facts);

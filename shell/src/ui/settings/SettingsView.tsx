@@ -12,13 +12,13 @@ import { ring } from "../../state/links";
 import { pluginList, usePlugins } from "../../state/plugins";
 import { followLink, fragment, navigate, searchParam, settingsHref, settingsRouteHref, showAddedParam, workspaceParam } from "../../state/router";
 import { SETTINGS_ROOT, anchorSelector } from "../../state/settingsAnchor";
-import { DEFAULT_PAGE, MARKETPLACE_PAGE, MCP_PAGE, categoryOfPage, isCategory, pageIdOf } from "../../state/settingsCategories";
+import { ACCOUNTS_PAGE, DEFAULT_PAGE, MARKETPLACE_PAGE, MCP_PAGE, categoryOfPage, isCategory, pageIdOf } from "../../state/settingsCategories";
 import { PageColumn } from "../frame/Layout";
 import { WorkspaceView } from "../frame/WorkspaceView";
 import { GearIcon } from "../icons";
 import { SETTINGS_PAGES, settingsCategory } from "./categories";
 import { LAYOUT_SIDE, PAGE, PAGE_CRUMB, SETTINGS_COL, SETTINGS_MAIN } from "./look";
-import { experimental, mcpServersOn, remoteOn } from "../../state/experimental";
+import { connectedAccountsOn, experimental, mcpServersOn, pageGates, remoteOn } from "../../state/experimental";
 import { sourcesState } from "../../state/pluginSources";
 import { isOnThisComputer } from "../../state/sourceRows";
 import { xp } from "../../state/experimentalStrings";
@@ -116,7 +116,7 @@ function SettingsPage(props: Place & { snapshot: WorkspaceSnapshot }) {
     const c = category();
     if (c === null || under()) return null;
     const added = pluginList(plugins().data).filter((p) => p.added !== null).length;
-    return subCount(c, mcpServersOn(), added) > 1 ? settingsCategory(c).label : null;
+    return subCount(c, pageGates(), added) > 1 ? settingsCategory(c).label : null;
   };
   // `#<anchor>` in the address: that part of the page, once drawn, is brought into view and ringed
   // (state/settingsAnchor.ts). Again when the page or the fragment changes.
@@ -172,6 +172,15 @@ function SettingsPage(props: Place & { snapshot: WorkspaceSnapshot }) {
             </Match>
             <Match when={pageId() === MCP_PAGE}>
               <McpServers page={props.mcp} snapshot={props.snapshot} />
+            </Match>
+            {/* Connected accounts too: off, the line saying so; the saved accounts stay. */}
+            <Match when={pageId() === ACCOUNTS_PAGE && experimental.load.status === "loading"}>
+              <output class={LOADING_LINE}>{xp("list.loading")}</output>
+            </Match>
+            <Match when={pageId() === ACCOUNTS_PAGE && !connectedAccountsOn()}>
+              <div class={SETTINGS_MAIN} data-settings-page="accounts-off">
+                <ExperimentalNote text={xp("off.connectedAccounts")} workspace={slug()} flag="connectedAccounts" />
+              </div>
             </Match>
             <Match when={current()}>
               {(c) => <Dynamic component={c().page} snapshot={props.snapshot} />}

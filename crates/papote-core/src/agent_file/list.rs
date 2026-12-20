@@ -15,6 +15,7 @@ use super::{
 };
 use crate::agents::{AGENT_WRITER, SETTINGS_AGENT};
 use crate::choice::ASSISTANT;
+use crate::prompt_sources::{PromptSource, PromptSourceKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// An entry of `name` with nothing read from a file yet.
@@ -37,13 +38,15 @@ fn blank_entry(name: String, origin: AgentOrigin, path: Option<String>) -> Agent
     }
 }
 
-/// One of Papote's own agents, named `name`, as its shipped file ([`crate::agents`]) says.
-fn own_agent(name: &str, file: &ParsedAgent) -> Agent {
+/// One of Papote's own agents, named `name`, as its shipped file ([`crate::agents`]) says:
+/// `file` parsed from `text`, which is at `source` in Papote's repository.
+fn own_agent(name: &str, file: &ParsedAgent, text: &str, source: &str) -> Agent {
     let mut entry = blank_entry(name.to_owned(), AgentOrigin::Papote, None);
     let instructions = entry.take_parsed(file.clone());
     Agent {
         entry,
         instructions,
+        source: Some(PromptSource::papote(PromptSourceKind::Agent, source, text)),
     }
 }
 
@@ -51,7 +54,8 @@ fn own_agent(name: &str, file: &ParsedAgent) -> Agent {
 /// ([`crate::agents::ASSISTANT_FILE`]) says: its description, its model and tools if it names
 /// any, and its body as instructions. What runs where no workspace overrides it.
 pub fn assistant_agent() -> Agent {
-    own_agent(ASSISTANT, crate::agents::assistant())
+    use crate::agents::{ASSISTANT_FILE, ASSISTANT_SOURCE, assistant};
+    own_agent(ASSISTANT, assistant(), ASSISTANT_FILE, ASSISTANT_SOURCE)
 }
 
 /// Papote's own agent writer ([`AGENT_WRITER`]), second in every workspace's list, as its
@@ -59,21 +63,34 @@ pub fn assistant_agent() -> Agent {
 /// body, and its `tools`, which are its filter ([`Agent::filter`]) as a workspace agent's are.
 /// What runs where no workspace overrides it.
 pub fn agent_writer_agent() -> Agent {
-    own_agent(AGENT_WRITER, crate::agents::agent_writer())
+    use crate::agents::{AGENT_WRITER_FILE, AGENT_WRITER_SOURCE, agent_writer};
+    own_agent(
+        AGENT_WRITER,
+        agent_writer(),
+        AGENT_WRITER_FILE,
+        AGENT_WRITER_SOURCE,
+    )
 }
 
 /// Papote's own Settings agent ([`SETTINGS_AGENT`]), third in every workspace's list, as its
 /// shipped file ([`crate::agents::SETTINGS_FILE`]) says: its description, tier, effort and
 /// body, and its `tools` as its filter. What runs where no workspace overrides it.
 pub fn settings_agent() -> Agent {
-    own_agent(SETTINGS_AGENT, crate::agents::settings())
+    use crate::agents::{SETTINGS_FILE, SETTINGS_SOURCE, settings};
+    own_agent(SETTINGS_AGENT, settings(), SETTINGS_FILE, SETTINGS_SOURCE)
 }
 
 /// The Teacher, as its shipped file ([`crate::agents::TEACHER_FILE`]) says: its tier and its
 /// built-in instructions. Listed nowhere (only `conversation.learn` starts it), and run with
 /// [`crate::learn::teacher_filter`], never with this entry's tools.
 pub fn teacher_agent() -> Agent {
-    own_agent(crate::learn::TEACHER, crate::agents::teacher())
+    use crate::agents::{TEACHER_FILE, TEACHER_SOURCE, teacher};
+    own_agent(
+        crate::learn::TEACHER,
+        teacher(),
+        TEACHER_FILE,
+        TEACHER_SOURCE,
+    )
 }
 
 /// The Assistant's entry in Settings › Agents, without an override.
@@ -169,15 +186,19 @@ fn overridden(mut agent: Agent, file: Option<AgentText>) -> Agent {
     let Some(file) = file else {
         return agent;
     };
-    agent.entry.override_path = Some(file.path);
     let parsed = file
         .text
         .map_err(|e| AgentProblem::file(format!("The file could not be read: {e}")))
-        .and_then(|text| parse_override(&text));
+        .and_then(|text| parse_override(&text).map(|p| (p, text)));
     match parsed {
         Err(problem) => agent.entry.override_problem = Some(problem),
-        Ok(p) => agent.instructions = agent.entry.take_parsed(p),
+        Ok((p, text)) => {
+            agent.instructions = agent.entry.take_parsed(p);
+            let kind = PromptSourceKind::Agent;
+            agent.source = Some(PromptSource::workspace(kind, &file.path, &text));
+        }
     }
+    agent.entry.override_path = Some(file.path);
     agent
 }
 
@@ -217,16 +238,22 @@ fn one(
     let parsed = file
         .text
         .map_err(|e| AgentProblem::file(format!("The file could not be read: {e}")))
-        .and_then(|text| parse(&text));
-    let parsed = match parsed {
-        Ok(p) => p,
+        .and_then(|text| parse(&text).map(|p| (p, text)));
+    let (parsed, text) = match parsed {
+        Ok(read) => read,
         Err(problem) => {
             entry.problem = Some(problem);
             return Agent {
                 entry,
                 instructions: String::new(),
+                source: None,
             };
         }
+    };
+    let kind = PromptSourceKind::Agent;
+    let source = match plugin {
+        Some(p) => PromptSource::plugin(kind, p, &file.path, &text),
+        None => PromptSource::workspace(kind, &file.path, &text),
     };
     entry.name = full(&parsed.name);
     let instructions = entry.take_parsed(parsed);
@@ -242,12 +269,14 @@ fn one(
         return Agent {
             entry,
             instructions: String::new(),
+            source: None,
         };
     }
     taken.insert(entry.name.clone(), Some(file.path));
     Agent {
         entry,
         instructions,
+        source: Some(source),
     }
 }
 

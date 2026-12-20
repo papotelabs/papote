@@ -4,14 +4,11 @@
 # workspace, not part of Papote's. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-files"
-version = "0.15.2"
+version = "0.15.5"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
 publish = false
-
-[workspace]
-resolver = "3"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -26,9 +23,3 @@ regex = { version = "1.13.1", default-features = false, features = ["std", "unic
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen = { version = "0.46", default-features = false, features = ["macros", "realloc"] }
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true
-codegen-units = 1

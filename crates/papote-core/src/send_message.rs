@@ -5,10 +5,16 @@
 //!
 //! The tool is **large** and offered **by name only** ([`crate::tools::BY_NAME_ONLY`]): an agent
 //! has it when its file names it or the conversation added it (`papote.request_tool`, the
-//! person), never through `papote.*` or a file with no `tools`. Each call is held on the gate's
-//! `confirmation` card whatever the approval level ([`crate::tool_gate::CallGate::Card`]): the
-//! message runs in the other conversation under **its** agent, tools and approval level, so the
-//! person decides each time.
+//! person), never through `papote.*` or a file with no `tools`; and an agent that may call
+//! `papote.call_agent` is served it once it has started a conversation
+//! ([`crate::tools::STARTED_ONLY`]), for the conversations it started. Each call is held on the
+//! gate's `confirmation` card at every approval level but one that never asks
+//! ([`crate::tool_gate::CallGate::Card`]): the message runs in the other conversation under
+//! **its** agent, tools and approval level, so the person decides each time, unless they set
+//! the sending conversation to never ask. The other exception is a conversation the caller
+//! started (`papote.call_agent` mode `start`, directly or through the ones it started): the
+//! person allowed the start, the conversation runs on the caller's level and budget, so the
+//! message is delivered with no card.
 //!
 //! The message is stored there as a `user` message, since that is what starts a turn and what
 //! a running turn reads from its queue, but between two markers that name the sending
@@ -49,7 +55,10 @@ const STEMS: [&str; 2] = [OPEN_STEM, "[end of message from another conversation"
 pub const SEND_MESSAGE_DESCRIPTION: &str = "Sends a message into another conversation of this \
 workspace, as a request from you to the agent there. `conversation` is its id (c_...); `message` \
 is Markdown. The person is asked first, on a card that shows the conversation's title and the \
-message, at every approval level; a decline is an error with their reason. Once confirmed: an \
+message, at every approval level but one that never asks (where it is sent at once); a decline \
+is an error with their reason. Not asked when the conversation is one you started with \
+papote__call_agent (mode `start`, or one it started): the message is delivered at once, and a \
+turn it starts there draws on your budget pool. Once confirmed, or when not asked: an \
 idle conversation starts a turn with the message; one with a turn in progress reads it as it \
 reads a message the person queued, at that turn's next step or in its next turn. The message is \
 marked there as coming from this conversation and its agent, not from the person, and the \
@@ -114,7 +123,17 @@ pub fn send_message_tool() -> ToolSpec {
 pub trait TurnStarter: Send + Sync {
     /// Drives `turn`, saved `running`, to its end.
     fn start(&self, turn: RunId);
+
+    /// A future ready after `ms` milliseconds: the timeout of `papote.wait_conversation` (the
+    /// core has no timer of its own). `None`, the default, when the starter has none: a wait
+    /// then lasts until the conversation lets go, or the person stops the turn that waits.
+    fn sleep(&self, _ms: u64) -> Option<Sleep> {
+        None
+    }
 }
+
+/// What [`TurnStarter::sleep`] returns.
+pub type Sleep = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 
 /// A checked `papote.send_message` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -223,6 +242,13 @@ pub fn incoming_text(from: &Sender<'_>, message: &str) -> String {
     format!("{}\n{body}\n{INCOMING_CLOSE}", incoming_open(from))
 }
 
+/// Whether `text` is a message stored by [`incoming_text`]: one an agent sent, not the person.
+/// Any marker inside a sent message is defused, so the person's own text starts with it only
+/// by typing it, which leaves the message on the pool, never off it.
+pub fn from_agent(text: &str) -> bool {
+    text.starts_with(OPEN_STEM)
+}
+
 /// The text a title is made from when `text` is a turn's first message: the message itself
 /// when it came through the tool, never its marker line; `text` otherwise.
 pub fn title_source(text: &str) -> &str {
@@ -313,6 +339,7 @@ pub fn confirmation(target: &Conversation, message: &str, wait: Option<u32>) -> 
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 

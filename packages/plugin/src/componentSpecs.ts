@@ -49,7 +49,7 @@ export const COMPONENTS = {
   "ui-chip": { props: ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "maxWidth"], events: ["press"], children: true },
   "ui-button": { props: ["tone", "size", "emphasis", "icon", "disabled", "label", "keys"], events: ["press", ...KEY_EVENTS], children: true },
   "ui-icon-button": { props: ["icon", "label", "tone", "size", "disabled", "keys"], events: ["press", ...KEY_EVENTS], children: false },
-  "ui-link": { props: ["href", "tone"], events: [], children: true },
+  "ui-link": { props: ["href", "tone", "emphasis", "truncate"], events: [], children: true },
   "ui-text-field": { props: ["label", "labelHidden", "placeholder", "value", "disabled", "search", "keyHint", "autoFocus", "maxLength", "keys", "hint", "error"], events: ["input", "submit", "pick", ...KEY_EVENTS], children: false },
   "ui-spinner": { props: ["label"], events: [], children: false },
   "ui-text-area": { props: ["label", "placeholder", "value", "disabled", "rows", "keys", "hint", "error"], events: ["input", "submit", ...KEY_EVENTS], children: false },
@@ -57,7 +57,7 @@ export const COMPONENTS = {
   "ui-select": { props: ["value", "options", "label", "placeholder", "disabled", "hint", "error"], events: ["change"], children: false },
   "ui-checkbox": { props: ["checked", "indeterminate", "label", "disabled", "detail", "badge"], events: ["change"], children: false },
   "ui-radio-group": { props: ["value", "options", "label", "disabled"], events: ["change"], children: false },
-  "ui-listbox": { props: ["value", "options", "label", "disabled", "mono", "check", "groups"], events: ["change"], children: false },
+  "ui-listbox": { props: ["value", "options", "label", "disabled", "mono", "check", "groups"], events: ["change", "toggle"], children: false },
   "ui-switch": { props: ["checked", "label", "disabled"], events: ["change"], children: false },
   "ui-tabs": { props: ["label", "reorderable", "collapse", "keys", "scope"], events: ["select", "close", "reorder", "activate", "rename", "renamecancel", ...KEY_EVENTS], children: true, only: ["ui-tab"] },
   "ui-tab": {
@@ -91,10 +91,10 @@ export const COMPONENTS = {
   "ui-slot": { props: ["slot", "contribution", "context", "layout", "fallback"], events: ["config"], children: false },
   "ui-code-editor": {
     props: ["doc", "path", "source", "language", "readOnly", "mode", "options", "ring", "extensions", "menu"],
-    events: ["ready", "dirty", "change", "selection", "save", "saved", "scroll", "find", "conflict", "merged", "resolved", "proposal", "error", "navigate", "action", "references"],
+    events: ["ready", "dirty", "change", "selection", "save", "saved", "scroll", "find", "conflict", "merged", "resolved", "proposal", "error", "navigate", "action", "references", "edits", "symbols", "history"],
     children: false,
   },
-  "ui-diff": { props: ["path", "language", "layout", "a", "b", "mode", "whitespace"], events: ["hunks", "hunk", "error"], children: false },
+  "ui-diff": { props: ["path", "language", "layout", "a", "b", "mode", "whitespace"], events: ["hunks", "hunk", "error", "navigate", "references", "action", "edits"], children: false },
   "ui-log": {
     props: ["log", "label", "feed", "timestamps", "wrap", "lineNumbers", "follow", "ansi", "detectLevel", "maxLines", "density", "toolbar", "cwd", "placeholder", "announce"],
     events: ["ready", "follow", "scroll", "dropped", "cleared", "error", "link", "find", "filter", "options", "selection"],
@@ -108,6 +108,7 @@ export const COMPONENTS = {
   "ui-markdown": { props: ["text", "path", "wikiLinks", "httpLinks", "scrollTo"], events: ["link", "scroll"], children: false },
   "ui-svg": { props: ["svg", "label", "fit", "zoom"], events: [], children: false },
   "ui-image": { props: ["label", "source", "args", "rev", "fit", "backdrop"], events: ["load", "error"], children: false },
+  "ui-pdf": { props: ["label", "source", "args", "rev"], events: ["load", "error"], children: false },
   "ui-graph": { props: ["label", "nodes", "edges", "groups", "direction", "selected", "fit", "empty", "edgeLabels", "focus", "minimap", "legend"], events: ["select", "contextmenu", "toggle"], children: false },
   "ui-list": { props: [...LIST_PROPS, "reorderable"], events: [...LIST_EVENTS, "reorder"], children: true, only: ["ui-list-item"] },
   "ui-tree": { props: [...LIST_PROPS], events: [...LIST_EVENTS], children: true, only: ["ui-list-item"] },

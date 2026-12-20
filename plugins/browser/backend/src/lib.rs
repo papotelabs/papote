@@ -1,6 +1,7 @@
 //! The Browser plugin's backend (wiki: Browser plugin, piece 8): the agent's twelve browser tools,
 //! each one request of the core's `browser.*` family sent through the SDK's `browser` import; the
-//! Browser tab's calls (`page.*`); and the `browser:` links' resolver (links.rs). The engine, the
+//! Browser tab's calls (`page.*`); the URL check panel's (`url.*`, check.rs); and the `browser:`
+//! links' resolver (links.rs). The engine, the
 //! pages, the origin rules and the screenshots' files are the core's (decision 11); the plugin
 //! names the tools and shapes their results. A WebAssembly component of the `papote:plugin@0.1.0`
 //! world, built on `papote-plugin-sdk`, which speaks the protocol. No file, no program, no network
@@ -10,6 +11,7 @@
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.
 
+pub mod check;
 pub mod links;
 pub mod plugin;
 pub mod tools;
@@ -45,7 +47,12 @@ impl Plugin for Browser {
             // The `browser:` links (piece 14): no page is touched, so no grant is needed.
             return Ok(links::resolve(params));
         }
-        self.view_call(method, params)
+        // The URL check panel (check.rs): any view of the plugin; the core checks the grant.
+        match method {
+            "url.check" => self.check(params),
+            "url.thumbnail" => self.thumbnail(params),
+            _ => self.view_call(method, params),
+        }
     }
 }
 

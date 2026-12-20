@@ -380,6 +380,7 @@ fn said(w: &World, role: Role, blocks: Vec<Block>) -> Message {
         status: crate::message::MessageStatus::Complete,
         created_at: last.created_at,
         blocks,
+        prompt_sources: None,
     }
 }
 

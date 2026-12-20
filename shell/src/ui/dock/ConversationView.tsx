@@ -5,17 +5,19 @@
 // read from `conversation/<id>` alone, so one no list holds opens too: a hidden automated run,
 // which is drawn read only under its banner (AutomatedRun.tsx).
 
-import type { Conversation } from "@bindings/Conversation";
 import type { Message } from "@bindings/Message";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { Workspace } from "@bindings/Workspace";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { codes } from "../../api/rpc";
 import { chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
-import { formatCost, formatTokens, timeline } from "../../state/format";
+import { timeline } from "../../state/format";
+import { createPromptViews } from "../../state/promptSources";
+import { CostAndContext } from "./CostAndContext";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { AskerContext } from "../cards/askerContext";
@@ -47,8 +49,9 @@ import { ToolChangeLine } from "./ToolChangeLine";
 import { withToolLines } from "../../state/conversationTools";
 import { Veiled } from "./CompactingVeil";
 import { compacting } from "../../state/conversationCompact";
-import { CostEstimate, RunLines } from "./ProviderNotes";
+import { RunLines } from "./ProviderNotes";
 import { QueuedMessages } from "./QueuedMessages";
+import { ScrollEnds, createFollowEnd } from "./ScrollEnds";
 import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
 import { StopButton } from "./StopButton";
 import { TagList } from "./TagList";
@@ -142,13 +145,15 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const items = createMemo(() => withToolLines(timeline(recorded(), Object.keys(props.snapshot.cards)), conv().toolChanges));
   /** The person's queued messages, drawn after the turn's content until the agent reads them. */
   const queued = createMemo(() => queuedOf(props.snapshot.messages));
-  /** Whether a change of the chip would make the next turn reread messages in full. */
+  /** Whether a change of the chip would make the next model call, a running turn's too, reread messages in full. */
   const hasMessages = createMemo(() => recorded().length > 0);
   // The results of tool calls, by call: reads each message's role, and the blocks of tool messages
   // only, so text streaming into the agent's message does not recompute it.
   const results = createMemo(() => resultsByCall(presentMessages(props.snapshot.messages)));
   const resultOf = (call: string) => results().get(call);
   const turn = createTurnView(() => props.snapshot, items, (call) => results().has(call));
+  /** The instructions each reply's model call was given, and what changed from the call before (PromptSourcesButton.tsx). */
+  const promptOf = createPromptViews(() => props.snapshot.messages, () => props.snapshot.turns, items);
   // Tool calls in a row, folded into one group, across replies and around their text. Reads each
   // message's role, status and block types; the text of complete replies only (an empty one is
   // folded), so streaming does not recompute it.
@@ -220,35 +225,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const [actionError, setActionError] = createSignal<string | null>(null);
   const [head, setHead] = createSignal<HTMLDivElement>();
   let list: HTMLDivElement | undefined;
-  let stick = true;
-
-  onMount(() => {
-    const el = list;
-    if (!el) return;
-    // Follow the end while text streams in, unless the person scrolled up to read.
-    // A panel shown after being hidden (the phone's other tab; a collapsed one keeps its size) has no height
-    // until then: its size change brings it to the end too.
-    const onScroll = () => {
-      if (el.clientHeight > 0) stick = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-    };
-    let queued = false;
-    const follow = () => {
-      if (!stick || queued) return;
-      queued = true;
-      requestAnimationFrame(() => { queued = false; el.scrollTop = el.scrollHeight; });
-    };
-    const mutations = new MutationObserver(follow);
-    mutations.observe(el, { childList: true, subtree: true, characterData: true });
-    const sizes = new ResizeObserver(follow);
-    sizes.observe(el);
-    el.addEventListener("scroll", onScroll, { passive: true });
-    el.scrollTop = el.scrollHeight;
-    onCleanup(() => {
-      mutations.disconnect();
-      sizes.disconnect();
-      el.removeEventListener("scroll", onScroll);
-    });
-  });
+  // Follow the end while text streams in, unless the person scrolled up to read (ScrollEnds.tsx).
+  const follow = createFollowEnd(() => list);
 
   // `/c/<id>#m_…` lands here with the message id as fragment: bring it into view once.
   createEffect(on(fragment, (target) => {
@@ -258,7 +236,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
       // A message folded into a tool group: open the group so it can be seen.
       const folded = el?.closest("details");
       if (folded) folded.open = true;
-      if (el) { stick = false; el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }
+      if (el) { follow.unstick(); el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }
     });
   }));
 
@@ -311,7 +289,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
       <Show when={run()}>{(r) => <RunBanner conversation={conv()} run={r()} />}</Show>
       <RunLines conversation={conv()} />
       <Show when={actionError()}>
-        {(m) => <p class={cx(FORM_ERROR, L.STOP_ERROR)} role="alert" data-stop-error>{m()}</p>}
+        {(m) => <><p class={cx(FORM_ERROR, L.STOP_ERROR)} role="alert" data-stop-error>{m()}</p><InvestigateError surface="conversation-panel" area="Stop button" message={m()} /></>}
       </Show>
       <AskerContext.Provider value={asker}>
       {/* The messages and the composer, under the veil while the conversation is compacted; the head above stays out of it. */}
@@ -320,7 +298,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         tokens={conv().contextTokens}
         messages={
       <Replaceable id="conversation.transcript">
-      <div class={review() ? L.MESSAGES_AWAY : L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0">
+      <div class={review() ? L.MESSAGES_AWAY : L.MESSAGES_FRAME}>
+      <div class={cx(L.MESSAGES, follow.ends().overflows && L.MESSAGES_CLEAR)} ref={list} role="region" aria-label="Messages" tabindex="0">
         <Show when={items().length === 0 && !run()}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
         </Show>
@@ -340,6 +319,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                           tools={tools}
                           messageOf={(id) => props.snapshot.messages[id]}
                           task={run ? label(run.caller) : undefined}
+                          prompt={promptOf}
                         />
                         <For each={(conv().compactions ?? []).filter((c) => c.upTo === m().id)}>
                           {(c) => <CompactedHere compaction={c} />}
@@ -379,6 +359,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
           <QueuedMessages conversation={conv()} queued={queued()} agent={asker()} />
          </FenceWorkspaceContext.Provider>
         </LinkScopeProvider>
+      </div>
+      <ScrollEnds follow={follow} list={() => list} />
       </div>
       </Replaceable>
         }
@@ -445,54 +427,4 @@ function createTurnView(snapshot: () => ConversationSnapshot, items: () => reado
 function pendingReply(turn: TurnView) {
   const l = turn.live();
   return l.kind === "thinking" && l.at === null ? l : false;
-}
-
-/**
- * "12% context": the context's size after the latest model call as a share of the model's
- * window; "84k tokens" while no provider has reported the window; nothing before the first call.
- */
-function ContextSize(props: { tokens: number; window: number | undefined }) {
-  const exact = () => props.tokens.toLocaleString("en-US");
-  return (
-    <Show
-      when={props.window}
-      fallback={
-        <span class={L.CONTEXT_SIZE} data-context-tokens={props.tokens} title={`Context: ${exact()} tokens after the latest model call`}>
-          {formatTokens(props.tokens)} tokens
-        </span>
-      }
-    >
-      {(w) => (
-        <span
-          class={L.CONTEXT_SIZE}
-          data-context-tokens={props.tokens}
-          data-context-window={w()}
-          title={`Context: ${exact()} of ${w().toLocaleString("en-US")} tokens after the latest model call`}
-        >
-          {formatShare(props.tokens, w())} context
-        </span>
-      )}
-    </Show>
-  );
-}
-
-/** "<1%", "8%", "100%": whole percents, never 0% for a context that holds something. */
-function formatShare(tokens: number, window: number): string {
-  const share = (tokens / window) * 100;
-  return share < 1 ? "<1%" : `${Math.round(share)}%`;
-}
-
-/**
- * "· <cost> · <context>", after the chip: "est." after an outside agent's cost, then the
- * context's size once a model call has reported it.
- */
-function CostAndContext(props: { conversation: Conversation }) {
-  return (
-    <>
-      · {formatCost(props.conversation.costMicros)}<CostEstimate conversation={props.conversation} />
-      <Show when={props.conversation.contextTokens}>
-        {(tokens) => <>{" "}· <ContextSize tokens={tokens()} window={props.conversation.contextWindow} /></>}
-      </Show>
-    </>
-  );
 }

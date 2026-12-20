@@ -109,6 +109,7 @@ async fn removing_the_plugin_from_the_workspace_ends_its_terminals() {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: TerminalLink::new(terminals.clone()),
         run: Default::default(),

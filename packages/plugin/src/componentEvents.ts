@@ -14,6 +14,7 @@ import type { CalloutEvents, ConfirmEvents, DisclosureEvents, ErrorStateEvents, 
 import type { GridEvents } from "./display.js";
 import type { GraphEvents } from "./graph.js";
 import type { ImageEvents } from "./image.js";
+import type { PdfEvents } from "./pdf.js";
 import type { DiffEvents } from "./diff.js";
 import type { BlameEvents, CommitListEvents, ConflictEvents } from "./git.js";
 import type { ComboboxEvents, IconPickerEvents, KvEditorEvents, MultiPickerEvents, NumberFieldEvents, RangeSliderEvents, SliderEvents, TagInputEvents } from "./forms.js";
@@ -50,7 +51,8 @@ export interface ComponentEvents {
   "ui-select": { change: { value: string } };
   "ui-checkbox": { change: { checked: boolean } };
   "ui-radio-group": { change: { value: string } };
-  "ui-listbox": { change: { value: string } };
+  /** `toggle`: an option's toggle button was pressed; `pressed` is the state asked for. */
+  "ui-listbox": { change: { value: string }; toggle: { value: string; pressed: boolean } };
   "ui-switch": { change: { checked: boolean } };
   /**
    * `to`: the tab's new index in the strip. `activate`: a double-click on the tab. `rename`: the
@@ -87,6 +89,8 @@ export interface ComponentEvents {
   "ui-svg": Record<never, never>;
   /** `load`: the natural size of each image drawn; `error`: none could be (see `ImageErrorCode`). */
   "ui-image": ImageEvents;
+  /** `load`: the number of pages of each document opened; `error`: none could be (see `PdfErrorCode`). */
+  "ui-pdf": PdfEvents;
   /** `select`: a node was pressed (or Enter on it): its `id`. */
   "ui-graph": GraphEvents;
   "ui-list": FlatListEvents;

@@ -8,6 +8,7 @@
 //! through the [`Outbox`], which the component sends after each answer.
 
 use crate::actions;
+use crate::apply_edits;
 use crate::bases::Bases;
 use crate::browse;
 use crate::decorations;
@@ -16,8 +17,11 @@ use crate::editor;
 use crate::extend::{self, Extensions, NoContributors, Slots};
 use crate::find;
 use crate::image;
-use crate::limits::{Limits, OnDiskChange};
+use crate::limits::Limits;
 use crate::links;
+use crate::owners;
+use crate::pdf;
+use crate::plugin_util::{editor_options, notice, relay, search_handler, take_folder, workspace_host_path};
 use crate::proposals::{self, Proposals};
 use crate::quick::{self, FileList};
 use crate::read;
@@ -25,12 +29,12 @@ use crate::rg::{Budget, Programs, RunOutput};
 use crate::root::{self, WORKING_FOLDER, WORKTREE_GONE};
 use crate::save;
 use crate::search;
+use crate::symbols;
 use crate::tools::tools;
 use crate::trash::{NoTrash, Trash, Undos};
 use crate::workspace::Workspace;
 use papote_plugin_sdk::{Args, Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
-use std::borrow::Cow;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -103,7 +107,7 @@ impl Files {
     }
 
     /// Runs a handler; `None` for a name that is none. Most fail with a message alone; `file.image`
-    /// adds the reason a view acts on (`too-large`, `not-image`).
+    /// and `file.pdf` add the reason a view acts on (`too-large`, `not-image`, `not-pdf`).
     fn dispatch(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Option<Result<Value, RpcError>> {
         let (method, folder) = root::split_worktree(method);
         let (params, folder) = match take_folder(params, folder) {
@@ -128,6 +132,7 @@ impl Files {
             "tree.list" => browse::list(ws, limits, params),
             "file.info" => browse::info(ws, limits, params),
             "file.image" => return Some(image::image(ws, params)),
+            "file.pdf" => return Some(pdf::pdf(ws, params)),
             "editor.open" => editor::open(ws, limits, &self.bases, params),
             "editor.changes" => editor::changes(ws, limits, &self.bases, params),
             "editor.version" => editor::version(ws, params),
@@ -154,6 +159,16 @@ impl Files {
                 let r = self.extensions.extend(self.slots.as_mut(), &ws.folder, params);
                 self.contributors(r, out)
             }
+            "editor.applyEdits" => {
+                let r = apply_edits::apply_edits(ws, params);
+                if let Ok(v) = &r {
+                    for w in v["written"].as_array().into_iter().flatten() {
+                        out.event("disk", notice(&ws.folder, json!({ "path": w["path"] })));
+                    }
+                }
+                r
+            }
+            "symbols.search" => symbols::search(self.slots.as_mut(), params),
             "tree.decorations" => Ok(decorations::decorations(self.slots.as_mut())),
             "editor.live" => {
                 let r = self.extensions.live(self.slots.as_mut(), &ws.folder, params, &|| started.elapsed());
@@ -278,7 +293,7 @@ impl Files {
             "read" => read::read(&ws, &self.limits, &args),
             "search" => search::search(&ws, &self.limits, &mut Budget::new(self.programs.as_mut(), TOOL_PROGRAMS_MS), &args),
             name @ ("edit" | "write") => {
-                let written = self.write_tool(&ws, name, &args, out);
+                let written = self.write_tool(&ws, name, &args, owners::conversation_of(call.meta), out);
                 if written.as_ref().is_ok_and(|v| v["created"] == true) {
                     self.files.drop_list();
                     self.links_dirty = true;
@@ -290,6 +305,9 @@ impl Files {
                 let dirty = |rel: &str| proposals.is_dirty(&ws.folder, rel);
                 let (answer, token) = edit::delete(&ws, &args, dirty, self.trash.as_mut(), &mut self.undos)?;
                 self.proposals.gone(&ws.folder, answer["path"].as_str().unwrap_or_default());
+                if let Some(store) = owners::Store::open(&self.ws.root) {
+                    store.forget(&ws.folder, answer["path"].as_str().unwrap_or_default());
+                }
                 self.files.drop_list();
                 self.links_dirty = true;
                 // The Files tab closes the file's tab, lists its folder again and offers Undo.
@@ -325,13 +343,28 @@ impl Files {
     /// written is told to the view as `disk`, so an open editor brings the change in without
     /// waiting for its next look. The file is dirty whichever root the tab shows it from (a
     /// worktree's, or the workspace folder's `.papote/work/<slug>/…`): the proposal goes to that one.
-    fn write_tool(&mut self, ws: &Workspace, name: &str, args: &Args, out: &mut Outbox) -> Result<Value, String> {
+    /// A file written for a conversation (`who`) records the lines it changed ([`owners`]).
+    fn write_tool(&mut self, ws: &Workspace, name: &str, args: &Args, who: Option<&str>, out: &mut Outbox) -> Result<Value, String> {
         let (proposals, bases) = (&mut self.proposals, &self.bases);
+        let store = who.and_then(|_| owners::Store::open(&self.ws.root));
         let mut event: Option<(&str, String, String)> = None;
         let mut decide = |p: Planned| {
             let (kind, (folder, path), answer) = match proposals.dirty_in(&ws.folder, &p.rel) {
                 Some(at) => ("proposal", at.clone(), proposals.hold((&at.0, &at.1), p, bases)),
-                None => ("disk", (ws.folder.clone(), p.rel.clone()), p.commit()),
+                None => {
+                    let key = (ws.folder.clone(), p.rel.clone());
+                    let hunk = store
+                        .as_ref()
+                        .and_then(|_| owners::hunk_of(&String::from_utf8_lossy(&p.before), &String::from_utf8_lossy(&p.after)));
+                    let answer = p.commit();
+                    if let (Ok(_), Some(store), Some(who), Some(hunk)) = (&answer, &store, who, hunk)
+                        && let Err(why) = store.record(&key.0, &key.1, hunk, who, owners::now_secs())
+                    {
+                        // The write is done: a record that fails never fails it.
+                        eprintln!("files: the line owners were not saved: {why}");
+                    }
+                    ("disk", key, answer)
+                }
             };
             if answer.is_ok() {
                 event = Some((kind, folder, path));
@@ -348,43 +381,6 @@ impl Files {
         }
         answer
     }
-}
-
-/// The view's `folder` taken out of a handler's `params` (each handler checks its own keys), with
-/// the worktree it names: the one of the handler's name (`wt.s<slug>.`) first, else `folder`'s
-/// slug; none for an absent, `null` or empty `folder`.
-fn take_folder(params: &Value, named: Option<String>) -> Result<(Cow<'_, Value>, Option<String>), String> {
-    let Some(given) = params.get("folder") else {
-        return Ok((Cow::Borrowed(params), named));
-    };
-    let slug = match given {
-        Value::Null => None,
-        Value::String(s) if s.is_empty() => None,
-        Value::String(s) => Some(s.clone()),
-        _ => return Err("folder must be a worktree's name, or null".to_owned()),
-    };
-    let mut rest = params.clone();
-    if let Some(map) = rest.as_object_mut() {
-        map.remove("folder");
-    }
-    Ok((Cow::Owned(rest), named.or(slug)))
-}
-
-/// A notice to the view about a file of the root `folder` ([`Workspace::folder`]): with that
-/// `folder` when it is not the workspace folder, so that a view acts on it only while it shows
-/// that root.
-fn notice(folder: &str, mut data: Value) -> Value {
-    if !folder.is_empty() {
-        data["folder"] = json!(folder);
-    }
-    data
-}
-
-/// The workspace folder's host path: `rg` names back the path the runner put in place of
-/// `${workspace}` ([`root::probe_args`]).
-fn workspace_host_path(ws: &Workspace, programs: &mut dyn Programs) -> Result<String, String> {
-    let out = programs.run(&ws.root, "rg", &root::probe_args(), Some(10_000))?;
-    root::parse_probe(&String::from_utf8_lossy(&out.stderr)).ok_or_else(|| "rg did not name the workspace folder back".to_owned())
 }
 
 impl Plugin for Files {
@@ -417,60 +413,16 @@ impl Plugin for Files {
         if changed.iter().any(|k| matches!(*k, "exclude" | "respectGitignore")) {
             self.files.drop_list();
         }
-        if changed
-            .iter()
-            .any(|k| matches!(*k, "liveDebounceMs" | "liveMaxKB" | "autoSave" | "autoSaveDelayMs" | "onDiskChange"))
-        {
+        if changed.iter().any(|k| {
+            matches!(
+                *k,
+                "liveDebounceMs" | "liveMaxKB" | "inlayHints" | "autoSave" | "autoSaveDelayMs" | "onDiskChange"
+            )
+        }) {
             out.event("options", editor_options(&self.limits));
         }
         if !changed.is_empty() {
             eprintln!("files: settings now in use: {changed:?}");
         }
     }
-}
-
-/// The editor's options from Files' settings, for the view: the widget's live options
-/// (`EditorOptions`), the view's own auto save (`autoSave`, `autoSaveDelayMs`), and
-/// `onDiskChange`, which the view reads for the words of a clash (`editor.changes` acts on it).
-fn editor_options(limits: &Limits) -> Value {
-    json!({
-        "liveDebounceMs": limits.live_debounce_ms,
-        "liveMaxKB": limits.live_max_kb,
-        "autoSave": limits.auto_save,
-        "autoSaveDelayMs": limits.auto_save_delay_ms,
-        "onDiskChange": match limits.on_disk_change {
-            OnDiskChange::Merge => "merge",
-            OnDiskChange::Ask => "ask",
-        },
-    })
-}
-
-/// Sends the view the action a menu item or command asked for.
-fn relay(result: Result<Value, String>, out: &mut Outbox) -> Result<Value, String> {
-    out.event("action", result?);
-    Ok(json!({}))
-}
-
-/// The Search side of the Files tab: `search.run { query, regex?, caseSensitive? }` counts per
-/// file over the workspace, `search.file { path, query, … }` the matching lines of one file. The
-/// agent's search, so the same skips (decision 12) and the same bounds.
-fn search_handler(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, params: &Value, one: bool) -> Result<Value, String> {
-    let given = Args::new(params);
-    given.only_for(
-        if one {
-            &["path", "query", "regex", "caseSensitive"]
-        } else {
-            &["query", "regex", "caseSensitive"]
-        },
-        "this tool",
-    )?;
-    let mut args = json!({
-        "query": given.string("query")?,
-        "regex": given.flag("regex")?,
-        "caseSensitive": given.flag("caseSensitive")?,
-    });
-    if one {
-        args["path"] = json!(given.string("path")?);
-    }
-    search::search_value(ws, limits, programs, &Args::new(&args))
 }

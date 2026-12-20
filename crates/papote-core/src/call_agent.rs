@@ -9,9 +9,14 @@
 //! - **`new`**: a new conversation with the called agent, the task waiting in it unsent for
 //!   the person to read and send. Nothing runs. With `workingFolder: "caller"` it works in the
 //!   caller's working folder, which it shares and never owns ([`WorkingFolderOf`]).
+//! - **`start`**: like `new`, but the task is sent at once and the conversation's turn runs in
+//!   the background; the call returns with its id. Its turns draw on the caller's budget pool
+//!   ([`crate::conversation::Turn::pool`]) and the caller controls it
+//!   ([`crate::start_tools`]).
 //!
-//! `nested` and `handoff` are held on the gate's card as the conversation's approval mode
-//! says (every mode but **Never ask**); `new` runs nothing, so it asks nothing.
+//! `nested`, `handoff` and `start` are judged by the approval level (`agent.call:<way>:<agent>`):
+//! a card where it asks (Ask every and Ask for shells), no card where it allows (Only most
+//! important and Never ask); `new` runs nothing, so it asks nothing.
 //!
 //! The called agent may get its own model and effort, never its own approval level: a nested
 //! run and a handoff keep the caller's, and `new` gives it to the conversation it prepares.
@@ -34,12 +39,21 @@ whole) and at most your tools; you wait, and its last message is this call's res
 `Outcome: completed` or `Outcome: stopped`. mode `handoff`: it takes this conversation over in the \
 same turn, sees everything so far and goes on with `task`; you stop once this call returns. mode \
 `new`: a new conversation with it, holding `task` unsent for the person to read and send; nothing \
-runs. With mode `new` only, `workingFolder: \"caller\"` makes that conversation work in this \
-conversation's working folder, on the same files, instead of a folder of its own (in the \
-workspace folder when this conversation has none of its own); it shares the folder and cannot \
-end it. The person may be asked first, as the conversation's approval mode says. In every mode \
-the called agent keeps your approval level. A called agent cannot hand off; calls nest at most \
-3 deep.";
+runs. mode `start`: a new conversation with it that runs at once, in the background, on `task`; \
+this call returns its id (c_...) and link, and you go on. Its cost and steps count against this \
+turn's cap, as a nested run's do: this turn and every turn of the conversations it started share \
+one budget, and when it is spent the turns drawing on it pause. You control a conversation you \
+started, and only those, without the person being asked: papote__wait_conversation waits for its \
+turn to end or to need the person's answer and gives its last message, papote__send_message sends \
+it a request (its turn draws on the same budget), papote__read_conversation and \
+papote__list_conversations (`startedBy`) show it, papote__stop_conversation stops its turn and \
+papote__close_conversation closes it. With mode `new` or `start`, `workingFolder: \"caller\"` makes \
+that conversation work in this conversation's working folder, on the same files, instead of a \
+folder of its own (in the workspace folder when this conversation has none of its own); it shares \
+the folder and cannot end it. The person may be asked first, as the conversation's approval level \
+says (for `start`, no card where it allows it). In every mode the called agent keeps your approval \
+level. A called agent cannot hand off; calls nest at most 3 deep, and so do started conversations \
+(a started conversation's agent may start one too).";
 
 /// Most characters of `task`.
 pub const TASK_MAX: usize = 20_000;
@@ -64,12 +78,12 @@ pub fn call_agent_schema() -> Value {
             },
             "mode": {
                 "type": "string",
-                "enum": ["nested", "handoff", "new"]
+                "enum": ["nested", "handoff", "new", "start"]
             },
             "workingFolder": {
                 "type": "string",
                 "enum": ["caller"],
-                "description": "Only with mode `new`. `caller`: the new conversation works in your conversation's working folder instead of one of its own."
+                "description": "Only with mode `new` or `start`. `caller`: the new conversation works in your conversation's working folder instead of one of its own."
             }
         },
         "required": ["agent", "task", "mode"],
@@ -87,6 +101,9 @@ pub enum Mode {
     Handoff,
     /// In a new conversation, unsent.
     New,
+    /// In a new conversation, sent at once and run in the background, on the caller's budget
+    /// pool.
+    Start,
 }
 
 /// A checked call.
@@ -99,7 +116,7 @@ pub struct CallPlan {
     pub task: String,
     /// How it runs.
     pub mode: Mode,
-    /// `workingFolder`, with [`Mode::New`] only: whose working folder the prepared conversation
+    /// `workingFolder`, with [`Mode::New`] or [`Mode::Start`] only: whose working folder the prepared conversation
     /// works in. `None`: as any new conversation (a folder of its own when the workspace's
     /// setting says so, else the workspace folder).
     #[serde(default, rename = "workingFolder")]
@@ -123,10 +140,10 @@ pub fn parse_call(input: &Value) -> Result<CallPlan, String> {
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     plan.agent = plan.agent.trim().to_owned();
     plan.task = plan.task.trim().to_owned();
-    if plan.working_folder.is_some() && plan.mode != Mode::New {
+    if plan.working_folder.is_some() && !matches!(plan.mode, Mode::New | Mode::Start) {
         return Err(
-            "invalid params: `workingFolder` goes with mode `new` only: a nested run and a \
-             handoff already work in this conversation's folder"
+            "invalid params: `workingFolder` goes with mode `new` or `start` only: a nested run \
+             and a handoff already work in this conversation's folder"
                 .into(),
         );
     }
@@ -148,6 +165,7 @@ pub fn parse_call(input: &Value) -> Result<CallPlan, String> {
 pub fn confirmation(plan: &CallPlan) -> ConfirmationData {
     let action = match plan.mode {
         Mode::Handoff => format!("Hand this conversation over to {}", plan.agent),
+        Mode::Start => format!("Start a conversation with {}", plan.agent),
         _ => format!("Run {} on a task", plan.agent),
     };
     let details = format!("{}\n\n{}", what_happens(plan), quoted(&plan.task));
@@ -165,6 +183,7 @@ pub fn confirmation(plan: &CallPlan) -> ConfirmationData {
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 
@@ -173,6 +192,12 @@ fn what_happens(plan: &CallPlan) -> String {
         Mode::Handoff => format!(
             "**{}** becomes this conversation's agent and goes on with this task, seeing \
              everything so far:",
+            plan.agent
+        ),
+        Mode::Start => format!(
+            "A new conversation with **{}** starts at once and runs in the background, on this \
+             conversation's approval level, its cost counted against this turn's cap. It gets \
+             this task:",
             plan.agent
         ),
         _ => format!(
@@ -223,6 +248,16 @@ pub fn prepared_text(agent: &str, title: &str, link: &str) -> String {
     format!(
         "Prepared a conversation with {agent}, not sent: [{title}]({link}). The task waits \
          there for the person to read and send."
+    )
+}
+
+/// The result of `start`: where the running conversation is.
+pub fn started_text(agent: &str, title: &str, id: &ConversationId, link: &str) -> String {
+    format!(
+        "Started a conversation with {agent} on your task, running in the background: \
+         [{title}]({link}) (id {id}). Its cost counts against this turn's cap. Wait for it with \
+         papote__wait_conversation, send it a request with papote__send_message, stop it with \
+         papote__stop_conversation or close it with papote__close_conversation."
     )
 }
 
@@ -328,158 +363,5 @@ fn clip_line(text: &str, max: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_prepared_notification_opens_the_conversation_on_one_clipped_line() {
-        let data = prepared_notification("reviewer", "Review\nmain.rs", "/w/dev?c=c1");
-        assert_eq!(data.title, "Conversation prepared with reviewer");
-        assert_eq!(data.body.as_deref(), Some("Review main.rs"));
-        assert_eq!(
-            data.action,
-            Some(NotifyAction::Link {
-                label: "Open conversation".into(),
-                link: "/w/dev?c=c1".into()
-            })
-        );
-        let long = prepared_notification(&"a".repeat(500), &"b".repeat(BODY_MAX + 5), "/w/d?c=1");
-        assert_eq!(long.title.chars().count(), TITLE_MAX);
-        assert_eq!(long.body.unwrap().chars().count(), BODY_MAX);
-    }
-
-    #[test]
-    fn parse_needs_agent_task_and_mode() {
-        let p =
-            parse_call(&json!({ "agent": " reviewer ", "task": " Review it. ", "mode": "nested" }))
-                .unwrap();
-        assert_eq!(p.agent, "reviewer");
-        assert_eq!(p.task, "Review it.");
-        assert_eq!(p.mode, Mode::Nested);
-        assert!(
-            parse_call(&json!({ "agent": "r", "task": "t" })).is_err(),
-            "no mode"
-        );
-        assert!(parse_call(&json!({ "agent": "r", "task": "  ", "mode": "new" })).is_err());
-        assert!(parse_call(&json!({ "agent": "", "task": "t", "mode": "new" })).is_err());
-        assert!(parse_call(&json!({ "agent": "r", "task": "t", "mode": "later" })).is_err());
-        assert!(
-            parse_call(&json!({ "agent": "r", "task": "t", "mode": "new", "review": true }))
-                .is_err()
-        );
-        let long = "x".repeat(TASK_MAX + 1);
-        assert!(parse_call(&json!({ "agent": "r", "task": long, "mode": "new" })).is_err());
-    }
-
-    #[test]
-    fn the_callers_working_folder_is_asked_for_only_with_mode_new() {
-        let call = |mode: &str, folder: Value| {
-            parse_call(&json!({ "agent": "r", "task": "t", "mode": mode, "workingFolder": folder }))
-        };
-        let plan = call("new", json!("caller")).unwrap();
-        assert_eq!(plan.working_folder, Some(WorkingFolderOf::Caller));
-        let plain = parse_call(&json!({ "agent": "r", "task": "t", "mode": "new" })).unwrap();
-        assert_eq!(
-            plain.working_folder, None,
-            "not asked: as any new conversation"
-        );
-        for mode in ["nested", "handoff"] {
-            let refused = call(mode, json!("caller")).unwrap_err();
-            assert!(
-                refused.contains("`workingFolder` goes with mode `new` only"),
-                "{mode}: {refused}"
-            );
-        }
-        // Nothing but `caller`: no path, no flag.
-        for bad in [
-            json!("own"),
-            json!(".papote/work/a"),
-            json!(true),
-            json!(""),
-        ] {
-            assert!(call("new", bad.clone()).is_err(), "{bad}");
-        }
-        // The schema offers what the parser takes.
-        let schema = call_agent_schema();
-        assert_eq!(
-            schema["properties"]["workingFolder"]["enum"],
-            json!(["caller"])
-        );
-        assert!(CALL_AGENT_DESCRIPTION.contains("`workingFolder: \"caller\"`"));
-    }
-
-    #[test]
-    fn the_result_says_where_a_conversation_sharing_the_callers_folder_works() {
-        let shared = shared_folder_text(Some(".papote/work/a"));
-        assert!(shared.contains("`.papote/work/a`") && shared.contains("cannot end it"));
-        assert!(shared_folder_text(None).contains("works in the workspace folder"));
-    }
-
-    #[test]
-    fn the_card_says_what_runs_and_quotes_the_task() {
-        let plan = CallPlan {
-            agent: "mockups.designer".into(),
-            task: "Draw the Files tab.\nIn ui kind.".into(),
-            mode: Mode::Handoff,
-            working_folder: None,
-        };
-        let data = confirmation(&plan);
-        assert_eq!(data.source, ConfirmSource::Gate);
-        assert_eq!(data.tool.as_deref(), Some(CALL_AGENT));
-        assert_eq!(
-            data.action,
-            "Hand this conversation over to mockups.designer"
-        );
-        assert!(
-            data.details
-                .contains("> Draw the Files tab.\n> In ui kind."),
-            "{}",
-            data.details
-        );
-    }
-
-    #[test]
-    fn the_agent_call_card_reads_as_a_line_and_round_trips() {
-        let plan = CallPlan {
-            agent: "reviewer".into(),
-            task: "\nReview main.rs.\nLook at errors.".into(),
-            mode: Mode::Nested,
-            working_folder: None,
-        };
-        let run = RunId::parse("r_01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
-        let data = agent_call_data(&plan, run);
-        assert_eq!(
-            agent_call_fallback(&data),
-            "Called reviewer: Review main.rs."
-        );
-        let long = AgentCallData {
-            task: "x".repeat(500),
-            ..data.clone()
-        };
-        assert_eq!(
-            agent_call_fallback(&long).chars().count(),
-            "Called reviewer: ".len() + FALLBACK_TASK_MAX
-        );
-        let json = serde_json::to_value(&data).unwrap();
-        assert_eq!(
-            json,
-            json!({ "agent": "reviewer", "task": plan.task, "run": "r_01ARZ3NDEKTSV4RRFFQ69G5FAV" })
-        );
-        assert_eq!(serde_json::from_value::<AgentCallData>(json).unwrap(), data);
-        let outcome = serde_json::to_value(AgentCallOutcome {
-            outcome: AgentCallEnd::Interrupted,
-        })
-        .unwrap();
-        assert_eq!(outcome, json!({ "outcome": "interrupted" }));
-    }
-
-    #[test]
-    fn results_lead_with_the_outcome() {
-        assert_eq!(
-            completed_text("r", Some(" Done. ")),
-            "Outcome: completed\n\nDone."
-        );
-        assert!(completed_text("r", None).contains("ended without a message"));
-        assert!(stopped_text("r").starts_with("Outcome: stopped"));
-    }
-}
+#[path = "call_agent_tests.rs"]
+mod tests;

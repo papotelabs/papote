@@ -227,6 +227,15 @@ export function onVisibilityChange(fn: (visible: boolean) => unknown): void {
 }
 
 /**
+ * Runs `fn()` when the view's pane or tab comes back in front (the person switched back to it, or
+ * the window regained the focus while it shows): read again what may have changed meanwhile. It
+ * can fire twice in quick succession, so debounce costly work. A throw fails the view, as in `onInit`.
+ */
+export function onFocus(fn: () => unknown): void {
+  view().onFocus(fn);
+}
+
+/**
  * Answers a text field's `input` of `seq` (the handler's second argument) with suggestions,
  * shown by the shell in a popup under the field: at most 20, each `{ value, label?, detail? }`;
  * an empty list closes it. Answer every input: the list shown stays until the next answer. The

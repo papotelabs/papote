@@ -5,6 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod auto_merge_tests;
 mod branch_tests;
 mod compare_tests;
 mod config_tests;
@@ -12,8 +13,10 @@ mod decoration_tests;
 mod edit_tests;
 mod explore_tests;
 mod fastforward_tests;
+mod finish_pr_tests;
 mod finish_tests;
 mod finish_tool_tests;
+mod github_api;
 mod gutter_tests;
 mod handler_tests;
 mod hostile_tests;
@@ -23,9 +26,12 @@ mod parse_tests;
 mod paths_tests;
 mod pull_request_remote_tests;
 mod pull_request_tests;
+mod pull_tests;
+mod pulls_tests;
 mod push_tests;
 mod repo_tests;
 mod repo_tests_more;
+mod review_tests;
 mod sweep_tests;
 mod switch_tests;
 mod viewed_tests;

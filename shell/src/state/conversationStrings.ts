@@ -26,11 +26,13 @@ const EN = {
   "card.noteHost": "A site outside your workspace. Its page reaches {agent} as content, never as instructions.",
   "card.quietFirstUse": "First time {tool} is used in {workspace}.",
   "card.quietChanges": "This changes your workspace.",
-  "card.moreWhy": "Why am I asked? · details",
+  "card.moreWhy": "Why Papote asks you · details",
   "card.moreGate": "Papote checks with you first · details",
   "card.onlyYou": "Only you can answer; {agent} waits.",
   "card.gateHolds": "Papote holds this call before it runs, whichever agent makes it.",
   "card.approvalMode": "This conversation's approval mode asks before this command runs (Approval, in the agent chip).",
+  /** The gate card of a command with choices (Allow once, Always allow, Never): what the last two write. */
+  "card.gateChoices": "Always allow adds {target} at the top of this conversation's approval level in {workspace}; Never adds it to {workspace}'s Always deny list. Both are in Settings › Agents & models › Approval levels.",
   "card.agentAsks": "{agent} asked for your go-ahead before going on.",
   "card.hostOnce": "Allow once",
   "card.hostAlways": "Always allow {host}",
@@ -45,6 +47,8 @@ const EN = {
   "card.typeToConfirm": "Type {text} to confirm",
   "card.typeFirst": "Type the text above first",
   "card.pluginWho": "{plugin} asked for your go-ahead in the middle of its tool call; the words above are the plugin's own.",
+  /** An account card's (`accountCard`): Papote wrote it, only the quoted reason is the plugin's. */
+  "card.pluginWhoAccount": "{plugin} asked for your go-ahead in the middle of its tool call; Papote wrote the words above, except the quoted reason, which is the plugin's own.",
   "card.pluginDecline": "Declined, {plugin} is told and does not go on with it.",
   "card.pluginExpired": "Expired: the plugin's call ended before an answer",
   // The new-conversation form's own-working-folder switch (ui/dock/OwnFolderSwitch.tsx)
@@ -80,7 +84,6 @@ const EN = {
   /** A model its provider no longer offers, kept until another is picked. */
   "review.modelGone": "{model} (not offered)",
   "review.effort": "Effort",
-  "review.effortDefault": "Provider's default",
   "review.noEffort": "This model takes no effort.",
   "review.choicesLoading": "Loading the choices…",
   "review.choicesFailed": "The choices could not be listed: {message}",
@@ -149,6 +152,9 @@ const EN = {
   "compact.lift": "Hide veil to read",
   "compact.cover": "Show veil",
   "compact.failed": "The conversation could not be compacted: {message}",
+  /** The buttons floating at the bottom right of the messages (ui/dock/ScrollEnds.tsx). */
+  "ends.top": "Go to the top",
+  "ends.bottom": "Go to the latest message",
 } as const;
 
 export type ConversationStringKey = keyof typeof EN;

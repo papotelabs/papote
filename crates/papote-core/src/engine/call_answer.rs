@@ -31,7 +31,14 @@ impl Engine {
             }
             Some(Ok(())) => self.allowed_call(run, cards, card, id, name, input).await,
             Some(Err(declined)) => ToolStep::error(declined),
-            None => card_result(card),
+            None => match (&card.body, &card.outcome) {
+                (CardBody::Question(data), Some(CardOutcome::Question(o)))
+                    if o.answers.iter().any(|a| !a.attachments.is_empty()) =>
+                {
+                    self.question_result(&run.conv.id, data, o).await
+                }
+                _ => card_result(card),
+            },
         }
     }
 
@@ -62,6 +69,10 @@ impl Engine {
             }
             crate::security_settings_tool::SET_SECURITY_SETTINGS => {
                 self.apply_security_settings_call(run, card, id, input)
+                    .await
+            }
+            crate::conversation_level_tool::SET_CONVERSATION_LEVEL => {
+                self.apply_conversation_level_call(run, card, id, input)
                     .await
             }
             crate::permission_tools::REQUEST_PERMISSION => {

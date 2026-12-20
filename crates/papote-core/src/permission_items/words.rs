@@ -55,6 +55,7 @@ impl Item {
                 }),
             ),
             Kind::Secret => phrase("Uses", "use", secret_object(t)),
+            Kind::Account => phrase("Uses", "use", account_object(self)),
             Kind::Capability => capability(t),
             Kind::Tool => phrase("Uses", "use", tool_object(t, glob)),
             Kind::ToolAdd => phrase(
@@ -113,6 +114,27 @@ fn secret_object(t: &str) -> String {
         "your Git token".to_owned()
     } else {
         format!("the secret `{t}`")
+    }
+}
+
+/// "your Google account `me@gmail.com`", "one of your Google accounts", "any of your Google
+/// accounts": the provider's name from the catalogue, its id when the catalogue lacks it.
+fn account_object(item: &Item) -> String {
+    let Some((id, key)) = item.account_parts() else {
+        return format!("`{}`", item.target());
+    };
+    if id == "*" {
+        return match key {
+            None | Some("*") => "any of your connected accounts".to_owned(),
+            Some(k) => format!("any connected account matching `{k}`"),
+        };
+    }
+    let name = crate::accounts::provider(id).map_or(id, |p| p.name);
+    match key {
+        None => format!("one of your {name} accounts"),
+        Some("*") => format!("any of your {name} accounts"),
+        Some(k) if k.contains('*') => format!("any {name} account matching `{k}`"),
+        Some(k) => format!("your {name} account `{k}`"),
     }
 }
 
@@ -176,6 +198,11 @@ fn capability(t: &str) -> Phrase {
             "agents on their own, on a schedule, paid from your providers",
         ),
         "reveal" => phrase("Shows", "show", "folders in your file manager"),
+        "conversations.read" => phrase(
+            "Sees",
+            "see",
+            "this workspace's conversations, never what is said in them",
+        ),
         other => phrase("Uses", "use", format!("the capability `{other}`")),
     }
 }
@@ -197,12 +224,17 @@ fn agent_call(t: &str) -> Phrase {
             format!("the conversation to {}", agent_of(a)),
         ),
         Some(("nested", a)) => phrase("Calls", "call", format!("{} nested", agent_of(a))),
+        Some(("start", a)) => phrase(
+            "Starts",
+            "start",
+            format!("a conversation running {}", agent_of(a)),
+        ),
         Some((_, a)) => phrase(
             "Calls",
             "call",
-            format!("{}, nested or by handoff", agent_of(a)),
+            format!("{}, nested, by handoff or started", agent_of(a)),
         ),
-        None => phrase("Calls", "call", "any agent, nested or by handoff"),
+        None => phrase("Calls", "call", "any agent, nested, by handoff or started"),
     }
 }
 

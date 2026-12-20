@@ -1,7 +1,5 @@
 //! Against real programs: the platform shell (`cmd` on Windows, `sh` elsewhere).
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
 use papote_process::{Io, Limits, Spec, run, spawn};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};

@@ -13,8 +13,10 @@ use ts_rs::TS;
 #[ts(export)]
 pub struct WorkspaceSettings {
     /// Model calls one turn may make before it pauses on `budget-paused` (`cap: "steps"`).
+    /// **0: no cap**; default 0. A workspace made before that default keeps its stored value.
     pub max_steps_per_turn: u32,
     /// US dollars one turn may spend before it pauses on `budget-paused` (`cap: "cost"`).
+    /// **0: no cap**; default 0. A workspace made before that default keeps its stored value.
     pub max_cost_per_turn: f64,
     /// Days an Activity entry is kept, 1 to 3650 ([`ACTIVITY_KEEP_DAYS_RANGE`]); older ones
     /// are removed. Default 30; rows written before it existed load the default.
@@ -152,6 +154,15 @@ pub const ACTIVITY_KEEP_DAYS_RANGE: std::ops::RangeInclusive<u32> = 1..=3_650;
 /// ([`crate::plugin::activity_log::ACTIVITY_CAPACITY`]) to a million.
 pub const ACTIVITY_MAX_ENTRIES_RANGE: std::ops::RangeInclusive<u32> = 1_000..=1_000_000;
 
+/// Why a [`WorkspaceSettings::max_cost_per_turn`] was refused: the field and its bounds.
+pub const COST_CAP_INVALID: &str = "maxCostPerTurn must be 0 (no cap) or at least 0.000001 USD";
+
+/// Whether `usd` is a valid [`WorkspaceSettings::max_cost_per_turn`]: 0 (no cap) or a finite
+/// amount of at least a millionth of a dollar, so a tiny amount never rounds to "no cap".
+pub fn is_valid_cost_cap(usd: f64) -> bool {
+    usd == 0.0 || (usd.is_finite() && super::usd_to_micros(usd) > 0)
+}
+
 fn default_keep_days() -> u32 {
     30
 }
@@ -163,8 +174,8 @@ fn default_max_entries() -> u32 {
 impl Default for WorkspaceSettings {
     fn default() -> Self {
         Self {
-            max_steps_per_turn: 100,
-            max_cost_per_turn: 5.0,
+            max_steps_per_turn: 0,
+            max_cost_per_turn: 0.0,
             activity_keep_days: default_keep_days(),
             activity_max_entries: default_max_entries(),
             plugin_idle_minutes: default_plugin_idle_minutes(),
@@ -194,11 +205,11 @@ impl Default for WorkspaceSettings {
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 #[ts(export)]
 pub struct SettingsPatch {
-    /// New max steps per turn, at least 1.
+    /// New max steps per turn; 0: no cap.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub max_steps_per_turn: Option<u32>,
-    /// New max cost per turn in USD, above 0.
+    /// New max cost per turn in USD, 0 or more, finite; 0: no cap.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub max_cost_per_turn: Option<f64>,

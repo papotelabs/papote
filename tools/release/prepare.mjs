@@ -5,7 +5,10 @@
 //   node tools/release/prepare.mjs <version> [--dry-run] [--commit] [--date YYYY-MM-DD] [--since <commit>]
 //   node tools/release/prepare.mjs commit      the prepared tree as the two release commits
 //
-// <version> must be above the one in Cargo.toml, and the checkout clean. It:
+// <version> is x.y.z or x.y.z-beta.N, must be above the one in Cargo.toml, and the checkout clean.
+// A beta (0.2.0-beta.1) and a stable release (0.2.0) are prepared on `dev` (a warning when the
+// checkout is on another branch; an urgent stable patch may be on `main`). A beta writes no
+// changelog (step 4 is skipped: [Unreleased] stays, in CHANGELOG.md and the plugins'). It:
 // 1. sets [workspace.package] version in Cargo.toml, then `cargo update -w --offline` (Cargo.lock);
 // 2. raises each plugin of tools/release-plugins/plugins.json by a patch version, in plugin.json,
 //    package.json and backend/Cargo.toml, and a store note "Rebuilt for Papote <old>." to <version>;
@@ -13,17 +16,21 @@
 //    (backends, plugins/shared, the e2e tests, demo and dice-faces), which follow papote-plugin-sdk;
 // 4. moves each [Unreleased] (CHANGELOG.md and the plugins') under a dated version heading, adding
 //    "Rebuilt for Papote <version>." (plugins) or the rebuilt plugins' list (CHANGELOG.md) to Changed;
-// 5. lists the plugins whose files changed since the last release's build commit
-//    (installers/build-<current>.json, or --since), whose entries are to be written by hand.
+// 5. lists the plugins whose files changed since the last release's build commit, whose entries
+//    are to be written by hand (a stable release only): for a stable release, the last STABLE
+//    one's (installers/build-<x.y.z>.json, the newest `## [x.y.z]` of CHANGELOG.md), not a beta's;
+//    for a beta, the last build's (installers/build-<current>.json). --since overrides both.
 //
-// `commit` makes "Release <v>" (Cargo.toml, Cargo.lock, CHANGELOG.md) then "Bump plugins for
-// Papote <v>" (plugins/): the plugins' lockfiles name papote-plugin-sdk at the workspace version.
+// `commit` makes "Release <v>" (Cargo.toml, Cargo.lock, and CHANGELOG.md unless a beta) then "Bump
+// plugins for Papote <v>" (plugins/): the plugins' lockfiles name papote-plugin-sdk at the
+// workspace version. It ends with what to push: a beta, `git push origin dev`; a stable release,
+// push dev, a pull request dev into main, then release.sh from main.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkout, fail, isVersion, option, refuseUnknown, runMain, workspaceVersion } from "../release-common/common.mjs";
+import { checkout, fail, isBeta, isVersion, option, refuseUnknown, runMain, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
 import { findCargo, withFirstOnPath } from "../release-common/which.mjs";
 import { loadList } from "../release-plugins/list.mjs";
 import { bumpPatch, pluginsBullet, rebuiltLine, releaseSection, setCargoVersion, setJsonVersion, setRebuiltNotes } from "./changelog.mjs";
@@ -90,8 +97,9 @@ const read = (root, rel) => fs.readFileSync(path.join(root, rel), "utf8");
  */
 export function plan(root, version, date, ids) {
   const current = workspaceVersion(path.join(root, "Cargo.toml"));
-  if (!isVersion(version)) fail(`${version} is not x.y.z`);
+  if (!isVersion(version)) fail(`${version} is not ${VERSION_FORMS}`);
   if (compareVersions(version, current) <= 0) fail(`${version} is not above the current version ${current}`);
+  const beta = isBeta(version);
   /** @type {Map<string, string>} */
   const files = new Map();
   files.set("Cargo.toml", setWorkspaceVersion(read(root, "Cargo.toml"), current, version));
@@ -112,17 +120,18 @@ export function plan(root, version, date, ids) {
     const crate = fs.existsSync(path.join(root, cargo)) ? read(root, cargo) : undefined;
     if (crate !== undefined) files.set(cargo, setCargoVersion(crate, from, to, cargo));
     const log = `${dir}/CHANGELOG.md`;
-    if (fs.existsSync(path.join(root, log))) files.set(log, releaseSection(read(root, log), to, date, rebuiltLine(version), log).text);
+    // A beta leaves every [Unreleased] as it is: the stable release moves it.
+    if (!beta && fs.existsSync(path.join(root, log))) files.set(log, releaseSection(read(root, log), to, date, rebuiltLine(version), log).text);
     plugins.push({ id, name: typeof doc.name === "string" ? doc.name : id, from, version: to, notes: notes.changed, crate: crate && crateName(crate) });
   }
-  const changelog = releaseSection(read(root, "CHANGELOG.md"), version, date, pluginsBullet(version, plugins), "CHANGELOG.md");
-  files.set("CHANGELOG.md", changelog.text);
+  const changelog = beta ? undefined : releaseSection(read(root, "CHANGELOG.md"), version, date, pluginsBullet(version, plugins), "CHANGELOG.md");
+  if (changelog) files.set("CHANGELOG.md", changelog.text);
   const lockDirs = git(root, ["ls-files", "--", ":(glob)plugins/**/Cargo.lock"])
     .split("\n")
     .filter((f) => f.trim() !== "")
     .map((f) => path.posix.dirname(f))
     .sort();
-  return { current, version, date, files, plugins, lockDirs, changelogHadEntries: changelog.hadEntries };
+  return { current, version, date, files, plugins, lockDirs, changelogHadEntries: changelog?.hadEntries };
 }
 
 /** A Cargo.toml's [package] name. @param {string} text */
@@ -152,8 +161,24 @@ export function changedSince(root, since, ids) {
   };
 }
 
-/** The last release's build commit, from its build record, or undefined. @param {string} installersDir @param {string} current */
+/** The newest `## [x.y.z]` heading of a changelog (a stable release; betas write none), or undefined. @param {string} text */
+export function lastStableVersion(text) {
+  return text.match(/^## \[(\d+\.\d+\.\d+)\]/m)?.[1];
+}
+
+/**
+ * The version whose build commit the plugins' changes are counted from: for a beta, the last
+ * build (the workspace's current version, beta or stable); for a stable release, the last STABLE
+ * one (the newest heading of CHANGELOG.md), not a beta built since.
+ * @param {string} version The release being prepared. @param {string} current Cargo.toml's version. @param {string} changelog CHANGELOG.md's text.
+ */
+export function sinceVersion(version, current, changelog) {
+  return isBeta(version) ? current : lastStableVersion(changelog);
+}
+
+/** The last release's build commit, from its build record, or undefined. @param {string} installersDir @param {string | undefined} current */
 export function lastBuildCommit(installersDir, current) {
+  if (current === undefined) return undefined;
   const file = path.join(installersDir, `build-${current}.json`);
   if (!fs.existsSync(file)) return undefined;
   /** @type {{ commit?: unknown }} */
@@ -194,9 +219,9 @@ export function checkLock(lock, pkg, version, file) {
 /**
  * Prepares the release in `root`: refuses a dirty tree, writes the plan (unless dryRun), runs
  * cargo, and returns what is left to do by hand.
- * @param {{ root: string, version: string, date: string, ids: string[], since?: string, dryRun?: boolean, cargo?: (dir: string) => void, log?: (line: string) => void }} o
+ * @param {{ root: string, version: string, date: string, ids: string[], since?: string, dryRun?: boolean, cargo?: (dir: string) => void, log?: (line: string) => void, branch?: string }} o
  */
-export function prepare({ root, version, date, ids, since, dryRun = false, cargo = cargoUpdate, log = console.log }) {
+export function prepare({ root, version, date, ids, since, dryRun = false, cargo = cargoUpdate, log = console.log, branch = currentBranch(root) }) {
   const dirty = dirtyFiles(root);
   if (dirty.length > 0) fail(dirtyRefusal(dirty));
   const p = plan(root, version, date, ids);
@@ -209,14 +234,18 @@ export function prepare({ root, version, date, ids, since, dryRun = false, cargo
     if (!dryRun) cargoPath();
     else log(`cargo: ${findCargo() ?? `none found (${NO_CARGO})`}`);
   }
-  if (dryRun) log(`\nCHANGELOG.md's new section:\n\n${sectionOf(p.files.get("CHANGELOG.md") ?? "", version)}`);
-  else {
+  if (dryRun) {
+    if (isBeta(version)) log("\nNo changelog is written on a beta: [Unreleased] stays as it is.");
+    else log(`\nCHANGELOG.md's new section:\n\n${sectionOf(p.files.get("CHANGELOG.md") ?? "", version)}`);
+  } else {
     for (const [rel, text] of p.files) fs.writeFileSync(path.join(root, rel), text);
     cargo(root);
     checkLock(read(root, "Cargo.lock"), "papote-plugin-sdk", version, "Cargo.lock");
     for (const dir of p.lockDirs) cargo(path.join(root, dir));
     for (const pl of p.plugins) {
-      const lock = `plugins/${pl.id}/backend/Cargo.lock`;
+      // A backend in the plugins workspace is locked by plugins/Cargo.lock; Monitor's (native) keeps its own.
+      const own = `plugins/${pl.id}/backend/Cargo.lock`;
+      const lock = fs.existsSync(path.join(root, own)) ? own : "plugins/Cargo.lock";
       if (pl.crate && fs.existsSync(path.join(root, lock))) checkLock(read(root, lock), pl.crate, pl.version, lock);
     }
   }
@@ -224,19 +253,53 @@ export function prepare({ root, version, date, ids, since, dryRun = false, cargo
   const short = (since ?? "").slice(0, 8);
   log("");
   log("Left to write by hand:");
-  log(`  - CHANGELOG.md, ## [${version}]: ${p.changelogHadEntries ? "check the entries moved from [Unreleased]" : "[Unreleased] was empty: write the user-facing entries (Added / Changed / Fixed)"}`);
-  if (!changed) log("  - no build record of the last release (and no --since): check each plugin's changes by hand");
-  else {
-    if (changed.shared.length > 0) log(`  - shared plugin code changed since ${short} (${changed.shared.length} files under ${SHARED.join(", ")}): say so in the plugins it affects`);
-    if (changed.plugins.length === 0) log(`  - no plugin's own files changed since ${short}: "Rebuilt for Papote ${version}." is enough`);
-    for (const c of changed.plugins) {
-      const v = p.plugins.find((x) => x.id === c.id)?.version;
-      log(`  - plugins/${c.id}/CHANGELOG.md, ## [${v}]: real entries (${c.files.length} files changed, \`git diff ${short} -- plugins/${c.id}\`), and its plugin.json releaseNotes`);
+  if (isBeta(version)) {
+    log("  - no changelog is written on a beta: [Unreleased] stays as it is, in CHANGELOG.md and in each plugin's CHANGELOG.md (the stable release moves it)");
+  } else {
+    log(`  - CHANGELOG.md, ## [${version}]: ${p.changelogHadEntries ? "check the entries moved from [Unreleased]" : "[Unreleased] was empty: write the user-facing entries (Added / Changed / Fixed)"}`);
+    if (!changed) log("  - no build record of the last stable release (and no --since): check each plugin's changes by hand");
+    else {
+      if (changed.shared.length > 0) log(`  - shared plugin code changed since ${short} (${changed.shared.length} files under ${SHARED.join(", ")}): say so in the plugins it affects`);
+      if (changed.plugins.length === 0) log(`  - no plugin's own files changed since ${short}: "Rebuilt for Papote ${version}." is enough`);
+      for (const c of changed.plugins) {
+        const v = p.plugins.find((x) => x.id === c.id)?.version;
+        log(`  - plugins/${c.id}/CHANGELOG.md, ## [${v}]: real entries (${c.files.length} files changed, \`git diff ${short} -- plugins/${c.id}\`), and its plugin.json releaseNotes`);
+      }
     }
   }
-  log(`  - the release notes: ${path.join(settings([], process.env).root, `notes-${version}.md`)} (a short, user-facing CHANGELOG section)`);
-  if (!dryRun) log("Then: node tools/release/prepare.mjs commit, and git push origin main.");
+  log(`  - the release notes: ${path.join(settings([], process.env).root, `notes-${version}.md`)} (a short, user-facing ${isBeta(version) ? "text: what this beta changes, from [Unreleased]" : "CHANGELOG section"})`);
+  const warning = branchWarning(version, branch);
+  if (warning) log(`warning: ${warning}`);
+  if (!dryRun) log("Then: node tools/release/prepare.mjs commit (its last line says what to push).");
   return { ...p, changed };
+}
+
+/**
+ * Why the checkout's branch is not where this version is prepared, or undefined: a beta is
+ * prepared on `dev`, a stable release on `dev` too (an urgent patch may be on `main`).
+ * @param {string} version @param {string} branch
+ */
+export function branchWarning(version, branch) {
+  const want = isBeta(version) ? ["dev"] : ["dev", "main"];
+  if (want.includes(branch)) return undefined;
+  const where = isBeta(version) ? "a beta is prepared on dev" : "a stable release is prepared on dev (an urgent patch on main)";
+  return `the checkout is on ${branch === "HEAD" ? "no branch (detached HEAD)" : branch}, but ${where}`;
+}
+
+/** The checkout's current branch (`HEAD` when detached). @param {string} root */
+export function currentBranch(root) {
+  return git(root, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+}
+
+/**
+ * What to do after the two commits: push (a beta, or a stable patch prepared on main) or, for a
+ * stable release prepared on dev, push dev, merge it into main by a pull request and release from main.
+ * @param {string} version @param {string} branch
+ */
+export function nextSteps(version, branch) {
+  if (isBeta(version)) return "git push origin dev, then run tools/release/release.sh from dev";
+  if (branch === "main") return "git push origin main, then run tools/release/release.sh from main";
+  return "git push origin dev, open a pull request from dev into main and merge it, then run tools/release/release.sh from main";
 }
 
 /** The `## [<version>]` section of a changelog's text. @param {string} text @param {string} version */
@@ -248,13 +311,13 @@ function sectionOf(text, version) {
 }
 
 /**
- * The prepared tree as two commits: "Release <v>" (Cargo.toml, Cargo.lock, CHANGELOG.md), then
- * "Bump plugins for Papote <v>" (plugins/). Refuses a change anywhere else.
+ * The prepared tree as two commits: "Release <v>" (Cargo.toml, Cargo.lock, and CHANGELOG.md
+ * unless a beta), then "Bump plugins for Papote <v>" (plugins/). Refuses a change anywhere else.
  * @param {string} root
  */
 export function commit(root) {
   const version = workspaceVersion(path.join(root, "Cargo.toml"));
-  const top = ["Cargo.toml", "Cargo.lock", "CHANGELOG.md"];
+  const top = isBeta(version) ? ["Cargo.toml", "Cargo.lock"] : ["Cargo.toml", "Cargo.lock", "CHANGELOG.md"];
   const dirty = dirtyFiles(root);
   const other = dirty.filter((f) => !top.includes(f) && !f.startsWith("plugins/"));
   if (other.length > 0) fail(`changes outside the release's files: ${other.join(", ")}. Commit them apart first`);
@@ -265,7 +328,10 @@ export function commit(root) {
   git(root, ["commit", "-q", "-m", release]);
   git(root, ["add", "-A", "--", "plugins"]);
   git(root, ["commit", "-q", "-m", bump]);
-  console.log(`Committed "${release}" and "${bump}". Next: git push origin main`);
+  const branch = currentBranch(root);
+  const warning = branchWarning(version, branch);
+  if (warning) console.log(`warning: ${warning}`);
+  console.log(`Committed "${release}" and "${bump}". Next: ${nextSteps(version, branch)}`);
 }
 
 async function main() {
@@ -282,7 +348,8 @@ async function main() {
   const dryRun = rest.includes("--dry-run");
   if (dryRun && rest.includes("--commit")) fail("--dry-run and --commit do not go together");
   const current = workspaceVersion();
-  const since = option(rest, "since") ?? lastBuildCommit(settings([], process.env).installersDir, current);
+  const sinceFrom = isVersion(version) ? sinceVersion(version, current, read(checkout, "CHANGELOG.md")) : current;
+  const since = option(rest, "since") ?? lastBuildCommit(settings([], process.env).installersDir, sinceFrom);
   prepare({ root: checkout, version, date, ids: loadList(), since, dryRun });
   if (rest.includes("--commit")) commit(checkout);
 }

@@ -2,9 +2,13 @@
 //! store and a provider to the core. The binary (`main.rs`) only reads its arguments and token.
 
 mod accept_pause;
+mod account_methods;
+pub mod account_views;
+pub mod accounts;
 mod activity_rpc;
 mod activity_writer;
 mod agent_files;
+mod anthropic_key_watch;
 pub(crate) mod atomic_file;
 mod attachment_methods;
 pub mod auth;
@@ -32,6 +36,7 @@ mod error_data;
 pub mod experimental;
 mod experimental_methods;
 mod feedback_methods;
+pub mod file_staging;
 mod folder_probe;
 mod folder_sources;
 mod folder_trash;
@@ -76,7 +81,10 @@ mod process_owners;
 pub mod provider_admin;
 pub mod provider_detect;
 pub mod provider_factory;
+pub mod provider_keyed;
+mod provider_keyed_run;
 mod provider_methods;
+mod provider_status;
 mod pty_input;
 pub mod pty_methods;
 mod pty_rpc;
@@ -103,7 +111,6 @@ mod sources_rpc;
 mod stores;
 mod stream_lanes;
 pub mod system;
-mod tokio_timer;
 mod tools_methods;
 mod updates_methods;
 mod view_state_methods;
@@ -134,7 +141,7 @@ use papote_core::plugin::settings::service::SettingsService;
 use papote_core::secret_store::service::SecretService;
 use papote_core::time::Clock;
 use papote_core::view::EventSink;
-use papote_plugin_host::{BrowserLink, Catalog, ClaudeSource, Host, Sandbox, Secrets, Timeouts};
+use papote_plugin_host::{BrowserLink, Catalog, Host, Sandbox, Secrets, Timeouts};
 use provider_admin::ProviderAdmin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -143,8 +150,8 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 /// Wires the hub as the engine's and the plugin host's event sink, the providers' admin's
-/// replaceable set as the engine's providers, and the host behind the
-/// core's port and plugin gateway, and returns the methods' state. `plugins` are the plugins
+/// replaceable set as the engine's providers, and the host behind the core's port and plugin
+/// gateway, and returns the methods' state. `plugins` are the plugins
 /// found (see [`papote_plugin_host::Catalog::load`]); each runs in a workspace only once it is
 /// added there. Call `app.plugins.load()` before serving, so the host knows what is added, and
 /// `app.settings.load()`, so it knows the approvals of `sensitive` settings.
@@ -185,11 +192,8 @@ pub fn app(
     let mut pages: Arc<dyn BrowserSource> = Arc::new(NoBrowser);
     if let Some(s) = sandbox.as_mut() {
         s.secrets = Secrets(late_secrets.clone());
-        // A runner's `claude.status`: the provider admin's detection, the store's plan reports.
-        s.claude = ClaudeSource(Arc::new(claude_status::ServerClaudeStatus::new(
-            stores.store.clone(),
-            providers.clone(),
-        )));
+        // A runner's `claude.status` and `provider.status`: the admin's detection, the plan reports.
+        provider_status::link(s, stores.store.clone(), &providers);
         // A runner's `browser.*` (the Browser plugin's core requests): one engine for the
         // server, on Papote's own profile under the data folder, started on first use.
         let engine = papote_browser::EngineConfig::new(&s.app_data);
@@ -260,7 +264,6 @@ pub fn app(
             &s.app_data,
         )),
         outputs: stores.outputs.clone(),
-        grants: stores.core_grants.clone(),
         limits: CommandLimits::default(),
     });
     let host = Host::with_sandbox(
@@ -287,6 +290,7 @@ pub fn app(
     host.set_conversations(late_conversations.clone());
     // A plugin's `automation.*`, the person's approvals and what the core tells the plugin.
     let automations = automation_methods::wire(&host, stores.automations.clone());
+    let account_host = host.clone(); // its `account.*` reads the accounts' service, bound below
     let host: Arc<dyn PluginHost> = Arc::new(host);
     let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals)
         .with_folders(stores.local_settings, Arc::new(folder_probe::DiskFolders));
@@ -294,12 +298,15 @@ pub fn app(
         stores.store.clone(),
         stores.view_states,
     );
-    let secrets = Arc::new(SecretService::new(
-        stores.secrets,
-        host.clone(),
-        notices,
-        clock.clone(),
+    // A key saved or removed in the store (or the store locked, unlocked) re-checks where the
+    // Anthropic API key is: Settings › Providers & models follows without a Detect.
+    let key_watch = Arc::new(anthropic_key_watch::AnthropicKeyWatch::new(
+        providers.clone(),
     ));
+    let secrets = Arc::new(
+        SecretService::new(stores.secrets, host.clone(), notices, clock.clone())
+            .with_watcher(key_watch.clone()),
+    );
     late_secrets.bind(secrets.clone());
     let installs = install_pending::PendingInstalls::new(clock.clone(), ids.clone());
     let window_console = Arc::new(papote_core::window_console::WindowConsole::new(
@@ -313,6 +320,10 @@ pub fn app(
         sink: hub.clone(),
         clock: clock.clone(),
     });
+    let account_store = stores.accounts.clone();
+    let account_ids = ids.clone();
+    let account_records = stores.store.clone();
+    let account_plugins = host.clone();
     let late = late_app::LateApp::default();
     // The workspaces' agent files, and the agent files of the plugins the host reads from a
     // folder of a workspace: a lesson may edit those at their source.
@@ -324,7 +335,7 @@ pub fn app(
             plugins: host,
             clock: clock.clone(),
             ids,
-            sink: hub.clone(),
+            sink: plugin_conversations::watched(hub.clone(), account_host.clone()),
         },
         config,
     )
@@ -350,6 +361,7 @@ pub fn app(
     // The `link-mcp` card makes links as `mcp.add` does, over the same ports.
     .with_link_ports(links.methods.admin.ports().clone())
     .with_flag_source(stores.experimental.clone())
+    .with_accounts(account_store.clone()) // `account:<provider>` permissions resolve against them
     // The auto title reads Settings › General at each first message.
     .with_general_source(stores.general.clone())
     .with_plugin_offers(Arc::new(plugin_offers::SourceOffers {
@@ -357,18 +369,15 @@ pub fn app(
         installed: stores.installed.clone(),
         experimental: stores.experimental.clone(),
     }))
+    .with_file_staging(stores.file_staging.clone())
     .with_workspace_folders(Arc::new(workspace_folders::DiskWorkspaceFolders::new(
         stores.general.clone(),
         stores.git.clone(),
-    )))
+    )));
     // `papote.add_plugin_source` adds a local folder source as `plugin.sourceAdd` does, the
     // global settings tools change Papote's own settings, and a turn `papote.send_message`
     // starts is spawned, over the app, bound below once it exists.
-    .with_folder_sources(late.folders.clone())
-    .with_global_settings(late.settings.clone())
-    .with_turn_starter(late.turns.clone())
-    // A `papote.send_message` that waits for its answer waits on Tokio's clock.
-    .with_timer(Arc::new(tokio_timer::TokioTimer));
+    let engine = late.attach(engine);
     let engine = match commands {
         Some(ports) => engine.with_commands(ports),
         None => engine,
@@ -379,10 +388,28 @@ pub fn app(
         None => engine,
     };
     let gateway = engine.plugin_gateway();
+    // Sign-out removes an account's grants through the gateway, as the person's revoke does.
+    let accounts = accounts::wire_accounts(accounts::AccountParts {
+        store: account_store,
+        secrets: secrets.clone(),
+        oauth: stores.account_oauth,
+        grants: Arc::new(gateway.clone()),
+        records: account_records,
+        plugins: account_plugins,
+        sink: hub.clone(),
+        clock: clock.clone(),
+        ids: account_ids,
+    });
+    account_host.set_accounts(Arc::new(accounts::PluginAccounts::new(
+        accounts.service.clone(),
+        stores.experimental.clone(),
+    )));
+    accounts::follow_grants(&accounts, &gateway);
     let keymap = Keymap::new(stores.keys);
     let engine = Arc::new(engine);
     late_conversations.bind(&engine);
     let automation_scheduler = automations.bind(&engine, clock.clone(), stores.general.clone());
+    key_watch.bind(&automation_scheduler);
     agent_files::start(Arc::downgrade(&engine), Arc::downgrade(&hub));
     let app = Arc::new(App {
         automations: automations.service,
@@ -400,6 +427,7 @@ pub fn app(
         notifications: bell,
         secrets,
         links: links.methods,
+        accounts,
         installed: stores.installed,
         sources: stores.sources,
         installs,

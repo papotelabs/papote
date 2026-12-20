@@ -29,6 +29,7 @@
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
 
+use crate::auto_merge;
 use crate::branches;
 use crate::edit::{self, Bound, PushArgs};
 use crate::fetch::pick_for;
@@ -42,15 +43,15 @@ use crate::switch::{check_name, exists, not_run, refusal};
 /// The tool's bare name.
 pub const NAME: &str = "create_pull_request";
 /// Its arguments.
-pub const KEYS: [&str; 5] = ["title", "body", "base", "head", "draft"];
+pub const KEYS: [&str; 6] = ["title", "body", "base", "head", "draft", "autoMerge"];
 /// How long its push may take: the call has 120 s in all, and GitHub is asked after the push.
 pub const PUSH_MS: u32 = 60_000;
 /// How long reading the head's branch on the remote (`git ls-remote`) may take.
 pub const LIST_MS: u32 = 20_000;
 /// The longest title GitHub takes, in characters.
-const MAX_TITLE: usize = 256;
+pub(crate) const MAX_TITLE: usize = 256;
 /// The longest body taken, in bytes (GitHub takes 65,536 characters, the reference included).
-const MAX_BODY: usize = 60_000;
+pub(crate) const MAX_BODY: usize = 60_000;
 
 /// What `create_pull_request` is asked.
 pub struct PullArgs<'a> {
@@ -59,6 +60,8 @@ pub struct PullArgs<'a> {
     pub base: Option<&'a str>,
     pub head: Option<&'a str>,
     pub draft: bool,
+    /// Whether to enable auto-merge (squash); None: yes unless it is a draft.
+    pub auto_merge: Option<bool>,
     /// The id of the conversation whose agent calls (`_meta["papote/conversation"].id`), which
     /// the body then ends with; not an argument.
     pub conversation: Option<&'a str>,
@@ -73,6 +76,7 @@ pub fn args_of<'a>(args: &Args<'a>) -> Result<PullArgs<'a>, String> {
         base: args.opt_string("base")?,
         head: args.opt_string("head")?,
         draft: args.flag("draft")?,
+        auto_merge: args.opt_bool("autoMerge")?,
         conversation: None,
     })
 }
@@ -90,7 +94,9 @@ pub fn schema() -> Value {
                         the person first. Answers the pull request's number and url, its base, head and draft state, commit (the \
                         local commit it should hold) and pushed (whether commits were pushed for it), with a warning when GitHub's \
                         head is at another commit; a refusal says why, and when one is open already from this head into this base, \
-                        its url. outcome-unknown or timeout: it may have been opened; look before trying again.",
+                        its url. outcome-unknown or timeout: it may have been opened; look before trying again. Unless autoMerge is \
+                        false or it is a draft, it then enables GitHub auto-merge (squash); the answer's autoMerge is { enabled: true } \
+                        or { enabled: false, reason }: a refusal of GitHub never fails the tool.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -99,6 +105,7 @@ pub fn schema() -> Value {
                 "base": { "type": "string", "description": "The branch to merge into; default the repository's default branch on GitHub." },
                 "head": { "type": "string", "description": "The local branch to merge; default the current branch (refused when HEAD is detached)." },
                 "draft": { "type": "boolean", "description": "Open it as a draft; default false." },
+                "autoMerge": { "type": "boolean", "description": "Enable GitHub auto-merge (squash) once the pull request is open, so it merges when its checks pass; default true, false for a draft (a draft cannot auto-merge)." },
             },
             "required": ["title"],
             "additionalProperties": false,
@@ -162,7 +169,7 @@ fn after_push(mut answer: Value, pushed: bool, branch: &str, remote: &str) -> Va
     answer
 }
 
-/// `create_pull_request { title, body?, base?, head?, draft? }`.
+/// `create_pull_request { title, body?, base?, head?, draft?, autoMerge? }`.
 pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Value> {
     if repo.unborn {
         return Ok(refusal("no-commits", "there is no commit yet: commit first"));
@@ -246,11 +253,17 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
         pushed = answer["upToDate"] != json!(true);
     }
     let pull = Pull { title, body: args.body, base: &base, head: &head, draft: args.draft, conversation: args.conversation };
-    let outcome = ask(git, &github::create_request(&repository, &pull), true).and_then(|response| github::created(&response, &repository, &pull, &commit));
+    let mut node = None;
+    let outcome = ask(git, &github::create_request(&repository, &pull), true).and_then(|response| {
+        node = auto_merge::node_id(&response);
+        github::created(&response, &repository, &pull, &commit)
+    });
     match outcome {
         Ok(mut answer) => {
             answer["pushed"] = json!(pushed);
             answer["remote"] = json!(remote);
+            let wanted = auto_merge::wanted(args.auto_merge, args.draft);
+            answer["autoMerge"] = auto_merge::enable(git, wanted, answer["draft"] == json!(true), node.as_deref());
             Ok(answer)
         }
         Err(mut answer) => {

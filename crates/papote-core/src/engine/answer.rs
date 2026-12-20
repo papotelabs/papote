@@ -8,7 +8,7 @@ use crate::card::{
     BudgetChoice, BudgetPausedData, Card, CardAnswer, CardBody, CardOutcome, CardStatus, Choice,
     ChoiceOutcome, QuestionAnswer, QuestionData, QuestionOutcome, TurnCap,
 };
-use crate::confirm::{ConfirmDecision, outcome_of};
+use crate::confirm::{ConfirmDecision, ConfirmSource, outcome_of};
 use crate::conversation::{Conversation, ConversationState, Turn, TurnStatus, usd_to_micros};
 use crate::ids::{CardId, RunId};
 use crate::not_found::NotFoundReason;
@@ -42,6 +42,11 @@ impl Engine {
         }
         if matches!(first.body, CardBody::Notification(_)) {
             self.press_notification(first, answer).await?;
+            return Ok(None);
+        }
+        // A runner's question for an account, on the plugin's card: its call is still open.
+        if self.is_account_hold(id) {
+            self.answer_account_hold(id, answer).await?;
             return Ok(None);
         }
         // A plugin's own question: its call is still open in a running turn.
@@ -95,7 +100,10 @@ impl Engine {
     ) -> Result<(CardStatus, Option<CardOutcome>), EngineError> {
         match (&card.body, answer) {
             (CardBody::Question(data), CardAnswer::Question { answers }) => {
-                question_outcome(data, answers)
+                let outcome = question_outcome(data, answers)?;
+                self.check_answer_images(&card.conversation_id, answers)
+                    .await?;
+                Ok(outcome)
             }
             (
                 CardBody::Confirmation(data),
@@ -107,14 +115,31 @@ impl Engine {
                     ..
                 },
             ) => {
-                if pick.is_some() || options.is_some() {
+                if options.is_some() {
                     return Err(EngineError::Invalid(
                         "this card lists no choices to pick from".into(),
                     ));
                 }
-                let outcome =
-                    outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
-                self.answer_origin(conv, data, outcome.decision).await?;
+                // A command's gate card lists its three answers as choices.
+                let outcome = if data.source == ConfirmSource::Gate && !data.choices.is_empty() {
+                    self.answer_command_gate(
+                        conv,
+                        data,
+                        *choice,
+                        reason.as_deref(),
+                        pick.as_deref(),
+                    )
+                    .await?
+                } else if pick.is_some() {
+                    return Err(EngineError::Invalid(
+                        "this card lists no choices to pick from".into(),
+                    ));
+                } else {
+                    let outcome =
+                        outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
+                    self.answer_origin(conv, data, outcome.decision).await?;
+                    outcome
+                };
                 let status = match outcome.decision {
                     ConfirmDecision::Confirmed | ConfirmDecision::AlwaysAllowed => {
                         CardStatus::Answered
@@ -205,14 +230,26 @@ impl Engine {
             return Ok((CardStatus::Expired, None));
         }
         let settings = self.settings_of(conv).await?;
+        // One more cap's worth on top of what has been spent: by the pool the turn leads or
+        // draws on ([`Engine::pool_spend_of`]), else by the turn alone. A cap set to 0 (no cap)
+        // since the pause lifts the turn's allowance: 0 is no cap too.
+        let spent = self.pool_spend_of(turn).await?;
         match data.cap {
             Some(TurnCap::Cost) => {
-                turn.cost_allowance_micros = turn
-                    .cost_micros
-                    .saturating_add(usd_to_micros(settings.max_cost_per_turn));
+                let cap = usd_to_micros(settings.max_cost_per_turn);
+                turn.cost_allowance_micros = if cap == 0 {
+                    0
+                } else {
+                    spent.cost_micros.saturating_add(cap)
+                };
             }
             _ => {
-                turn.step_allowance = turn.steps.saturating_add(settings.max_steps_per_turn);
+                let cap = settings.max_steps_per_turn;
+                turn.step_allowance = if cap == 0 {
+                    0
+                } else {
+                    spent.steps.saturating_add(cap)
+                };
             }
         }
         Ok((
@@ -234,7 +271,7 @@ impl Engine {
         let resumes = card.status != Some(CardStatus::Expired);
         // A nested run's card: its callers waited with it and go on either way, the top one
         // driven (its pending call takes the nested run up again, or reads that it stopped).
-        let callers: Vec<_> = self
+        let mut callers: Vec<_> = self
             .callers_of(&turn)
             .await?
             .into_iter()
@@ -243,6 +280,11 @@ impl Engine {
                 t
             })
             .collect();
+        if resumes {
+            // Paused by the pool its top turn shares: Continue once raises that turn's ceiling.
+            self.raise_pool_ceiling(&card, &turn, &conv, &mut callers)
+                .await?;
+        }
         // A top-level turn ends here (a failed turn dismissed, a budget stop): a folder the
         // call `conversation.end` answered removed is cleared, as in `end_stopped`.
         let ends_top = !resumes && !turn.is_nested();

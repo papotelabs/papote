@@ -80,6 +80,15 @@ export function confirmTone(why: unknown, host: boolean): ConfirmTone {
   return "quiet";
 }
 
+/**
+ * Whether a card's details show in it rather than folded at its foot: a careful card's, since they
+ * say what will happen, and a plugin's that grants reach (the account card, whose details list the
+ * scopes the plugin gets: what the person decides on).
+ */
+export function detailsInView(tone: ConfirmTone, source: unknown, why: unknown): boolean {
+  return tone === "careful" || (source === "plugin" && why === "grants-reach");
+}
+
 /** A careful or notable card's note: the risk in one plain sentence, with its icon; null on a quiet card. */
 export function confirmNote(why: unknown, host: boolean, agent: string): { text: string; icon: string } | null {
   if (why === "hard-to-undo") return { text: cvt("card.noteHardToUndo"), icon: "triangle-alert" };
@@ -87,6 +96,15 @@ export function confirmNote(why: unknown, host: boolean, agent: string): { text:
   if (why === "outside-workspace") return { text: cvt("card.noteOutside"), icon: "globe" };
   if (why === "grants-reach") return { text: cvt("card.noteReach", { agent }), icon: "key" };
   return null;
+}
+
+/**
+ * Who wrote a plugin's card, for "Why Papote asks you": the plugin's own words, except on an account
+ * card (`accountCard`), whose words are Papote's (the scopes come from the catalogue) but for the
+ * quoted reason.
+ */
+export function pluginWhoText(plugin: string, accountCard: boolean | undefined): string {
+  return cvt(accountCard === true ? "card.pluginWhoAccount" : "card.pluginWho", { plugin });
 }
 
 /** A quiet card's one muted line (`first-use`, `changes-workspace`), or null. */

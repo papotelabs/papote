@@ -8,7 +8,8 @@ export const SETTINGS_TREE = [
   { id: "papote", pages: ["general", "updates", "appearance", "notifications", "keyboard-shortcuts"] },
   { id: "workspace", pages: ["folder", "limits", "prepared-conversations"] },
   { id: "agents", pages: ["providers", "model-tiers", "agent-defaults", "approval-levels", "risk-sizes"] },
-  { id: "security", pages: ["permissions", "secrets"] },
+  // `connected-accounts` is listed only while the experimental flag `connectedAccounts` is on.
+  { id: "security", pages: ["secrets", "connected-accounts"] },
   // Then one page per plugin added to the workspace, `/settings/plugins/plugin/<plugin id>`.
   { id: "plugins", pages: ["marketplace"] },
   // `mcp-servers` is listed only while the experimental flag `mcpServers` is on.
@@ -38,6 +39,8 @@ export const MARKETPLACE_PAGE: SettingsPageId = "plugins/marketplace";
 export const PLUGIN_PAGE_SEGMENT = "plugin";
 /** Experimental › MCP servers, under which the add form and a link's page are. */
 export const MCP_PAGE: SettingsPageId = "experimental/mcp-servers";
+/** Security › Connected accounts, beside Secrets: the accounts' tokens are kept in the secret store. */
+export const ACCOUNTS_PAGE: SettingsPageId = "security/connected-accounts";
 
 export function isCategory(id: string): id is SettingsCategoryId {
   return SETTINGS_TREE.some((c) => c.id === id);
@@ -60,11 +63,20 @@ export function categoryOfPage(page: SettingsPageId): SettingsCategoryId {
 export interface PageGates {
   /** The experimental flag `mcpServers`. */
   mcpServers: boolean;
+  /** The experimental flag `connectedAccounts`. */
+  connectedAccounts: boolean;
 }
 
-/** A category's sub-pages as the list shows them: MCP servers only while its flag is on. */
+/** Whether the list shows `page` under `gates`: MCP servers and Connected accounts only while their flag is on. */
+function shown(page: SettingsPageId, gates: PageGates): boolean {
+  if (page === MCP_PAGE) return gates.mcpServers;
+  if (page === ACCOUNTS_PAGE) return gates.connectedAccounts;
+  return true;
+}
+
+/** A category's sub-pages as the list shows them. */
 export function visiblePages(category: SettingsCategoryId, gates: PageGates): SettingsPageId[] {
-  return SETTINGS_PAGE_IDS.filter((p) => categoryOfPage(p) === category && (p !== MCP_PAGE || gates.mcpServers));
+  return SETTINGS_PAGE_IDS.filter((p) => categoryOfPage(p) === category && shown(p, gates));
 }
 
 /** Where a category's own entry leads: its first sub-page. */
@@ -114,7 +126,8 @@ export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, Sett
     "command-limits-section": "workspace/limits",
     "claude-settings": "workspace/limits",
     advanced: "workspace/limits",
-    "core-grant": "security/permissions",
+    // Papote's own permissions are gone: the workspace's levels and Always deny answer now.
+    "core-grant": "agents/approval-levels",
     "workspace-levels": "agents/approval-levels",
   },
   providers: { tiers: "agents/model-tiers" },
@@ -123,6 +136,22 @@ export const MOVED_ANCHORS: Readonly<Record<string, Readonly<Record<string, Sett
     "risk-sizes": "agents/risk-sizes",
   },
 };
+
+/**
+ * Sub-pages of the tree since removed, by the address they had after `/settings/`: each leads to
+ * the page that took over what it showed (`MOVED_PAGES` maps only the flat list's ids).
+ */
+export const REMOVED_PAGES: Readonly<Record<string, SettingsPageId>> = {
+  // Papote's own permissions (the core grant) were folded into the workspace's approval levels.
+  "security/permissions": "agents/approval-levels",
+};
+
+/** Where the removed sub-page `/settings/<category>/<page>` leads now; null for one never removed. */
+export function removedPage(category: string | null, page: string | null): SettingsPageId | null {
+  if (category === null || page === null) return null;
+  const id = `${category}/${page}`;
+  return Object.hasOwn(REMOVED_PAGES, id) ? (REMOVED_PAGES[id] ?? null) : null;
+}
 
 /**
  * Sub-pages that moved to another category, by their old `<category>/<page>`: Approval levels and

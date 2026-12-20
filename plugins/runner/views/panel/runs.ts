@@ -2,7 +2,8 @@
 // The Dashboard panel, mockup runner-plugin#dashboard). The Dashboard hosts it in a `ui-slot`, in
 // its own worker: it draws only its content, never a frame or a heading.
 //
-// - **Read-only.** A lent view is never `actsForPerson`, so there is no Start, Stop or Restart:
+// - **Read-only.** Its entry is not `actsForPerson` (Quick start, quickstart.ts, is), so there is
+//   no Start, Stop or Restart:
 //   a run's name is a link to it in the Runner tab, `runner?script=<name>&run=<id>`, which
 //   shows a live run in Run and an ended one in History. **Open Runner** opens the tab. Links:
 //   they work in a viewer too. A hosted view's `navigate { route }` is also followed now (as a
@@ -49,6 +50,8 @@ let drawn: string | null = null;
 function row(r: PanelRow): ElementNode {
   const lead = [
     el("ui-link", { href: r.href }, [r.script]),
+    // A run in an agent's worktree is told from the workspace's run of the script by its folder.
+    ...(r.worktree === null ? [] : [el("ui-badge", { icon: "git-branch" }, [w.t("worktree.mark", { folder: r.worktree })])]),
     el("ui-status", { state: r.state }, [r.text]),
   ];
   if (narrow(columns, size)) return el("ui-list-item", { key: r.href }, lead);
@@ -66,7 +69,7 @@ function body(rows: PanelRow[]): ElementNode {
   if (problem !== null) {
     return el("ui-error-state", { title: w.t("panel.problem", { reason: problem }), retryLabel: w.t("tryAgain") }, [], { retry: () => { load(); } });
   }
-  if (!read) return el("ui-empty", { title: w.t("panel.reading") }, [el("ui-spinner", { label: w.t("panel.reading") })]);
+  if (!read) return el("ui-empty", { title: w.t("panel.reading") }, [el("ui-spinner", {})]);
   if (rows.length === 0) return el("ui-empty", { title: w.t("panel.emptyTitle"), text: w.t("panel.emptyText"), icon: "play" });
   return list(rows);
 }

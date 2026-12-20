@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 #[test]
 fn the_card_says_plainly_what_widens_and_what_narrows() {
     let input = json!({
-        "approvalLevels": { "levels": [ { "id": "never", "everythingElse": "ask" } ] },
+        "approvalLevels": { "levels": [ { "id": "never", "everythingElse": "ask" } ],
+            "alwaysDeny": ["program:docker"] },
         "riskSizes": { "rows": [ { "item": "program:bash", "size": "small" } ] },
-        "papotePermissions": { "addPrograms": ["bash"] },
         "secrets": { "remove": [ { "plugin": "github", "id": "token" } ] }
     });
     let plan = planned(&now(), input).unwrap();
@@ -27,14 +27,16 @@ fn the_card_says_plainly_what_widens_and_what_narrows() {
         data.details,
         "**Widens**: agents and plugins do more without asking the person. **Narrows**: they \
          do less, or are asked more.\n\
-         \n**Approval level Never ask (`never`), in every workspace**\n\n\
+         \n**Approval level Never ask (`never`), in this workspace only**\n\n\
          - **Narrows**: Everything else: allow → ask\n\
+         - **Narrows**: a row asks again: giving a plugin a large permission, adding a large \
+         tool, deleting a workspace and the person's own cards ask again\n\
+         \n**Always deny, in this workspace only**\n\n\
+         - **Narrows**: `program:docker`: always denied, with no card, whatever the level says\n\
          \n**Risk sizes**\n\n\
          - **Widens**: `program:bash`: large → small; Ask for shells: ask, once a turn → allow\n\
          - **Widens**: `program:bash`: large → small; `plugin.grant:*:program:bash`, large → \
-         small: Mine: ask → allow\n\
-         \n**Papote's own permissions, in this workspace**\n\n\
-         - **Widens**: papote.run_trimmed may run `bash` as the person (large permission)\n\
+         small: Only most important: ask → allow, Mine: ask → allow\n\
          \n**Secret `secret:github/token` (Token) of GitHub**\n\n\
          - **Narrows**: its value is removed, and cannot be put back: GitHub reads it as not \
          set until the person types it again in Settings\n"
@@ -42,7 +44,8 @@ fn the_card_says_plainly_what_widens_and_what_narrows() {
 
     // One way only is said in the action; a secret removed alone is "hard to undo".
     let only = |input: Value| confirmation(&planned(&now(), input).unwrap());
-    let widened = only(json!({ "papotePermissions": { "addPrograms": ["bash"] } }));
+    let widened =
+        only(json!({ "riskSizes": { "rows": [ { "item": "program:bash", "size": "small" } ] } }));
     assert_eq!(
         widened.action,
         "Change security settings: widens what agents may do"
@@ -80,6 +83,7 @@ fn the_card_says_plainly_what_widens_and_what_narrows() {
     assert_eq!(swapped.why, ConfirmWhy::GrantsReach);
 
     // A long list is cut, and counted.
+    // Deny rows only: Never ask still never asks, so every line is a row that narrows.
     let rules: Vec<Value> = (0..40)
         .map(|i| json!({ "item": format!("program:p{i}"), "state": "deny" }))
         .collect();
@@ -96,27 +100,35 @@ fn the_card_says_plainly_what_widens_and_what_narrows() {
 #[test]
 fn the_results_say_what_changed_what_was_refused_and_what_was_not_tried() {
     let input = json!({
-        "approvalLevels": { "levels": [ { "id": "never", "everythingElse": "ask" } ] },
-        "papotePermissions": { "addPrograms": ["bash"] },
+        "approvalLevels": { "levels": [ { "id": "never", "everythingElse": "ask" } ],
+            "alwaysDeny": ["program:docker"] },
         "secrets": { "remove": [ { "plugin": "github", "id": "token" } ] }
     });
     let plan = planned(&now(), input).unwrap();
     assert_eq!(
-        changed_text(&plan),
+        changed_text(&plan, true),
         "Security settings changed, confirmed by the person. Approval level Never ask \
-         (`never`), in every workspace: Everything else: allow → ask (narrows). Papote's own \
-         permissions, in this workspace: papote.run_trimmed may run `bash` as the person \
-         (large permission) (widens). Secret `secret:github/token` (Token) of GitHub: its \
-         value is removed, and cannot be put back: GitHub reads it as not set until the person \
-         types it again in Settings (narrows). A turn running now in another conversation \
-         keeps the level and the sizes it started with."
+         (`never`), in this workspace only: Everything else: allow → ask (narrows); a row asks \
+         again: giving a plugin a large permission, adding a large tool, deleting a workspace \
+         and the person's own cards ask again (narrows). Always \
+         deny, in this workspace only: `program:docker`: always denied, with no card, whatever \
+         the level says (narrows). Secret `secret:github/token` (Token) of GitHub: its value \
+         is removed, and cannot be put back: GitHub reads it as not set until the person types \
+         it again in Settings (narrows). A turn running now in another conversation keeps the \
+         level and the sizes it started with."
     );
     assert_eq!(
         failed_text(&plan, 1, "the store is read-only."),
-        "Papote's own permissions, in this workspace was not changed: the store is read-only. \
-         Changed before it: Approval level Never ask (`never`), in every workspace: Everything \
-         else: allow → ask (narrows). Not tried: Secret `secret:github/token` (Token) of \
-         GitHub."
+        "Always deny, in this workspace only was not changed: the store is read-only. Changed \
+         before it: Approval level Never ask (`never`), in this workspace only: Everything \
+         else: allow → ask (narrows); a row asks again: giving a plugin a large permission, \
+         adding a large tool, deleting a workspace and the person's own cards ask again \
+         (narrows). Not tried: Secret `secret:github/token` (Token) of GitHub."
+    );
+    // Applied on a level that never asks: said, never "confirmed".
+    assert!(
+        changed_text(&plan, false)
+            .starts_with("Security settings changed, not asked: this conversation's approval")
     );
     assert!(failed_text(&plan, 0, "no").contains("Nothing was changed."));
     assert_eq!(

@@ -1,9 +1,11 @@
 // `verify`: after a release, reads back what went public and checks it against the local files.
 //
-// 1. The Pages feed (`<PAGES_URL>/updater/stable/latest.json`) is the local repository's, names
+// `--channel stable|beta` (default stable) picks the feed and the release it reads.
+// 1. The Pages feed (`<PAGES_URL>/updater/<channel>/latest.json`) is the local repository's, names
 //    the version, and its installer address is the GitHub release's asset
-//    (`<INSTALLER_BASE>v<version>/<installer>`, the one GitHub's latest release gives).
-// 2. GitHub's latest release (`/releases/latest`, read without a token) is `v<version>`, public,
+//    (`<INSTALLER_BASE>v<version>/<installer>`, the one GitHub's release gives).
+// 2. GitHub's release (stable: `/releases/latest`; beta: `/releases/tags/v<version>`, which must be
+//    a pre-release; read without a token) is `v<version>`, public,
 //    with exactly the installer, its .sig and SHA256SUMS, each of the size and sha256 of the build
 //    record (installers/build-<v>.json).
 // 3. The installer's download address on GitHub answers 200 with the full size.
@@ -14,7 +16,7 @@
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fail, installerName, isVersion, option, workspaceVersion } from "../release-common/common.mjs";
+import { channelFor, fail, installerName, isVersion, option, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
 import { releaseAssets, repository } from "./github.mjs";
 import { sha256 } from "./metadata.mjs";
 import { INSTALLER_BASE, PAGES_URL } from "./paths.mjs";
@@ -79,16 +81,19 @@ export function feedProblems(got, local, version, installer) {
 }
 
 /**
- * What is wrong with GitHub's latest release (empty when nothing).
- * @param {any} release `/releases/latest`'s JSON. @param {string} version
+ * What is wrong with GitHub's release (empty when nothing): the latest one for stable, the one
+ * of the tag for beta, which must be a pre-release.
+ * @param {any} release `/releases/latest`'s or `/releases/tags/v<version>`'s JSON. @param {string} version
  * @param {{ name: string, size: number, sha256: string }[]} assets The build record's.
+ * @param {"stable" | "beta"} [channel]
  */
-export function releaseProblems(release, version, assets) {
+export function releaseProblems(release, version, assets, channel = "stable") {
   if (!release || typeof release !== "object") return ["no release"];
   const problems = [];
-  if (release.tag_name !== `v${version}`) problems.push(`the latest release is ${String(release.tag_name)}, not v${version}`);
+  if (release.tag_name !== `v${version}`) problems.push(`the ${channel === "beta" ? "release" : "latest release"} is ${String(release.tag_name)}, not v${version}`);
   if (release.draft) problems.push("it is a draft");
-  if (release.prerelease) problems.push("it is a pre-release");
+  if (channel === "beta" && !release.prerelease) problems.push("it is not a pre-release (a beta must never be GitHub's latest release)");
+  if (channel === "stable" && release.prerelease) problems.push("it is a pre-release");
   /** @type {{ name: string, size: number, digest?: string | null, state?: string }[]} */
   const got = Array.isArray(release.assets) ? release.assets : [];
   const names = got.map((a) => a.name).sort();
@@ -112,7 +117,8 @@ export function releaseProblems(release, version, assets) {
  */
 export async function verify(s, args, { fetch = get, repo, base = PAGES_URL, log = console.log } = {}) {
   const version = option(args, "version") ?? workspaceVersion();
-  if (!isVersion(version)) fail(`--version ${version} is not x.y.z`);
+  if (!isVersion(version)) fail(`--version ${version} is not ${VERSION_FORMS}`);
+  const channel = channelFor(version, option(args, "channel"));
   const target = repo ?? repository(args);
   let bad = 0;
   /** @param {string} what @param {string[]} problems */
@@ -125,12 +131,12 @@ export async function verify(s, args, { fetch = get, repo, base = PAGES_URL, log
 
   const exe = installerName(version);
   const installer = `${INSTALLER_BASE}v${version}/${exe}`;
-  const local = fs.readFileSync(path.join(s.repoDir, "updater", "stable", "latest.json"));
-  const feed = `${base}/updater/stable/latest.json`;
+  const local = fs.readFileSync(path.join(s.repoDir, "updater", channel, "latest.json"));
+  const feed = `${base}/updater/${channel}/latest.json`;
   report(feed, await fetch(`${feed}?t=${Date.now()}`).then((g) => feedProblems(g, local, version, installer), why));
 
   const { assets } = releaseAssets(s.installersDir, version);
-  const api = `https://api.github.com/repos/${target}/releases/latest`;
+  const api = `https://api.github.com/repos/${target}/releases/${channel === "beta" ? `tags/v${version}` : "latest"}`;
   /** @type {any} */
   let release = null;
   report(
@@ -138,7 +144,7 @@ export async function verify(s, args, { fetch = get, repo, base = PAGES_URL, log
     await fetch(api, { json: true }).then((g) => {
       if (g.status !== 200) return [`HTTP ${g.status}`];
       release = JSON.parse(g.body.toString("utf8"));
-      return releaseProblems(release, version, assets);
+      return releaseProblems(release, version, assets, channel);
     }, why),
   );
 
@@ -156,6 +162,11 @@ export async function verify(s, args, { fetch = get, repo, base = PAGES_URL, log
 
   log("");
   if (bad > 0) fail(`${bad} check(s) failed for Papote ${version}`);
+  if (channel === "beta") {
+    log(`Papote ${version} is live on the beta channel: the Pages feed, GitHub's pre-release and its download.`);
+    log("Left to check by hand: an installed earlier Papote that follows beta updates itself (Settings › General › Check now). https://papotelabs.com/download/ does not offer a beta.");
+    return;
+  }
   log(`Papote ${version} is live: the Pages feed, GitHub's latest release and its download.`);
   log("Left to check by hand: an installed earlier Papote updates itself (Settings › General › Check now), and https://papotelabs.com/download/ offers it.");
 }

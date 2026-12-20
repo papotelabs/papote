@@ -10,6 +10,7 @@ import {
   MOVED_ANCHORS,
   MOVED_PAGES,
   MOVED_SUBPAGES,
+  REMOVED_PAGES,
   SETTINGS_CATEGORY_IDS,
   SETTINGS_PAGE_IDS,
   SETTINGS_TREE,
@@ -19,6 +20,7 @@ import {
   movedPage,
   movedSubpage,
   pageIdOf,
+  removedPage,
   visiblePages,
 } from "../src/state/settingsCategories";
 
@@ -35,7 +37,7 @@ describe("the tree", () => {
       "papote/general", "papote/updates", "papote/appearance", "papote/notifications", "papote/keyboard-shortcuts",
       "workspace/folder", "workspace/limits", "workspace/prepared-conversations",
       "agents/providers", "agents/model-tiers", "agents/agent-defaults", "agents/approval-levels", "agents/risk-sizes",
-      "security/permissions", "security/secrets",
+      "security/secrets", "security/connected-accounts",
       "plugins/marketplace",
       "experimental/features", "experimental/mcp-servers",
     ]);
@@ -60,20 +62,27 @@ describe("the tree", () => {
     for (const c of SETTINGS_TREE) expect(firstPage(c.id), c.id).toBe(`${c.id}/${c.pages[0]}`);
     expect(lands("/settings/papote", "?ws=dev")).toBe("/settings/papote/general?ws=dev");
     expect(lands("/settings/workspace", "?ws=dev")).toBe("/settings/workspace/folder?ws=dev");
-    expect(lands("/settings/security")).toBe("/settings/security/permissions");
+    expect(lands("/settings/security")).toBe("/settings/security/secrets");
     expect(lands("/settings/plugins", "?ws=dev&show=added")).toBe("/settings/plugins/marketplace?ws=dev&show=added");
   });
 
-  it("shows MCP servers only while its flag is on", () => {
-    expect(visiblePages("experimental", { mcpServers: false })).toEqual(["experimental/features"]);
-    expect(visiblePages("experimental", { mcpServers: true })).toEqual(["experimental/features", "experimental/mcp-servers"]);
+  it("shows MCP servers and Connected accounts only while their flag is on", () => {
+    const off = { mcpServers: false, connectedAccounts: false };
+    const on = { mcpServers: true, connectedAccounts: true };
+    expect(visiblePages("experimental", off)).toEqual(["experimental/features"]);
+    expect(visiblePages("experimental", { ...off, mcpServers: true })).toEqual(["experimental/features", "experimental/mcp-servers"]);
+    // Connected accounts sits after Secrets, its tokens being kept in the secret store.
+    expect(visiblePages("security", off)).toEqual(["security/secrets"]);
+    expect(visiblePages("security", { ...off, connectedAccounts: true })).toEqual(["security/secrets", "security/connected-accounts"]);
+    expect(visiblePages("security", { ...off, mcpServers: true })).toEqual(visiblePages("security", off));
     // No other category is gated.
-    for (const c of SETTINGS_CATEGORY_IDS.filter((id) => id !== "experimental")) {
-      expect(visiblePages(c, { mcpServers: false }), c).toEqual(visiblePages(c, { mcpServers: true }));
-      expect(visiblePages(c, { mcpServers: false }), c).toEqual(SETTINGS_PAGE_IDS.filter((p) => categoryOfPage(p) === c));
+    for (const c of SETTINGS_CATEGORY_IDS.filter((id) => id !== "experimental" && id !== "security")) {
+      expect(visiblePages(c, off), c).toEqual(visiblePages(c, on));
+      expect(visiblePages(c, off), c).toEqual(SETTINGS_PAGE_IDS.filter((p) => categoryOfPage(p) === c));
     }
-    // The page keeps its address while hidden: the frame says the feature is off.
+    // The pages keep their address while hidden: the frame says the feature is off.
     expect(parseRoute("/settings/experimental/mcp-servers")).toEqual({ name: "settings", category: "experimental", page: "mcp-servers", plugin: null });
+    expect(parseRoute("/settings/security/connected-accounts")).toEqual({ name: "settings", category: "security", page: "connected-accounts", plugin: null });
   });
 });
 
@@ -115,7 +124,8 @@ describe("the addresses of the earlier flat list", () => {
     expect(lands("/settings/providers", "", "#providers")).toBe("/settings/agents/providers#providers");
     expect(lands("/settings/general", "", "#papote")).toBe("/settings/papote/updates#papote");
     expect(lands("/settings/general", "", "#logs")).toBe("/settings/papote/general#logs");
-    expect(lands("/settings/this-workspace", "?ws=dev", "#core-grant")).toBe("/settings/security/permissions?ws=dev#core-grant");
+    // Papote's own permissions are gone: their old anchor leads to the workspace's approval levels.
+    expect(lands("/settings/this-workspace", "?ws=dev", "#core-grant")).toBe("/settings/agents/approval-levels?ws=dev#core-grant");
     expect(lands("/settings/this-workspace", "?ws=dev", "#workspace-levels")).toBe("/settings/agents/approval-levels?ws=dev#workspace-levels");
     // The update settings' sections, which went with them to Updates.
     for (const anchor of ["ch", "chk", "inst"]) {
@@ -146,6 +156,23 @@ describe("the addresses of the earlier flat list", () => {
     }
     // `tiers` was on Providers & models, never on Agents.
     expect(lands("/settings/agents", "", "#tiers")).toBe("/settings/agents/agent-defaults#tiers");
+  });
+
+  it("leads a sub-page since removed to the page that took it over, its query and fragment kept", () => {
+    expect(REMOVED_PAGES).toEqual({ "security/permissions": "agents/approval-levels" });
+    expect(parseRoute("/settings/security/permissions")).toEqual({ name: "redirect", to: "/settings/agents/approval-levels", keep: true });
+    expect(lands("/settings/security/permissions", "?ws=dev")).toBe("/settings/agents/approval-levels?ws=dev");
+    expect(lands("/settings/security/permissions", "?ws=dev", "#core-grant")).toBe("/settings/agents/approval-levels?ws=dev#core-grant");
+    expect(removedPage("security", "risk-sizes")).toBeNull();
+    expect(removedPage("security", "toString")).toBeNull();
+    expect(removedPage(null, "permissions")).toBeNull();
+    // A page removed is in no list, and what it leads to is.
+    for (const [old, page] of Object.entries(REMOVED_PAGES)) {
+      expect(SETTINGS_PAGE_IDS, old).not.toContain(old);
+      expect(SETTINGS_PAGE_IDS, old).toContain(page);
+    }
+    // Under it nothing is kept: no page of that name has sub-pages.
+    expect(parseRoute("/settings/security/permissions/x").name).toBe("not-found");
   });
 
   it("leads the sub-pages that moved category to their new address, the query and fragment kept", () => {

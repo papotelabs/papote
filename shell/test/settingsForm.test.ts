@@ -7,6 +7,9 @@ import { describe, expect, it } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
 import { parseRoute, settingsHref } from "../src/state/routes";
 import {
+  DEFAULT_MAX_COST,
+  DEFAULT_MAX_STEPS,
+  capIsSet,
   checkCaps,
   checkRetention,
   costText,
@@ -32,23 +35,36 @@ function recorder() {
   return { sent, request };
 }
 
+describe("the defaults", () => {
+  it("are no cap: 0 steps and $0", () => {
+    expect(DEFAULT_MAX_STEPS).toBe(0);
+    expect(DEFAULT_MAX_COST).toBe(0);
+    expect(capIsSet(0)).toBe(false);
+    expect(capIsSet(1)).toBe(true);
+    expect(capIsSet(0.25)).toBe(true);
+  });
+});
+
 describe("parseSteps", () => {
-  it("accepts whole numbers from 1", () => {
+  it("accepts whole numbers from 0, which is no cap", () => {
+    expect(parseSteps("0")).toEqual({ ok: true, value: 0 });
     expect(parseSteps("1")).toEqual({ ok: true, value: 1 });
     expect(parseSteps(" 250 ")).toEqual({ ok: true, value: 250 });
     expect(parseSteps("4294967295")).toEqual({ ok: true, value: 4_294_967_295 });
   });
 
-  it("refuses empty, zero and fractions", () => {
+  it("refuses empty, negatives and fractions", () => {
     expect(parseSteps("").ok).toBe(false);
-    expect(parseSteps("0")).toEqual({ ok: false, error: "Enter at least 1 step." });
-    expect(parseSteps("1.5").ok).toBe(false);
-    expect(parseSteps("-3")).toEqual({ ok: false, error: "Enter at least 1 step." });
+    expect(parseSteps("1.5")).toEqual({ ok: false, error: "Enter a whole number of steps, 0 or more." });
+    expect(parseSteps("-3")).toEqual({ ok: false, error: "Enter at least 0 steps." });
   });
 });
 
 describe("parseCost", () => {
-  it("accepts amounts above 0, with or without a dollar sign", () => {
+  it("accepts 0 (no cap) and amounts above it, with or without a dollar sign", () => {
+    expect(parseCost("0")).toEqual({ ok: true, value: 0 });
+    expect(parseCost("0.00")).toEqual({ ok: true, value: 0 });
+    expect(parseCost("$0")).toEqual({ ok: true, value: 0 });
     expect(parseCost("5")).toEqual({ ok: true, value: 5 });
     expect(parseCost("2.50")).toEqual({ ok: true, value: 2.5 });
     expect(parseCost(".5")).toEqual({ ok: true, value: 0.5 });
@@ -56,9 +72,9 @@ describe("parseCost", () => {
     expect(parseCost("0.000001")).toEqual({ ok: true, value: 0.000001 });
   });
 
-  it("refuses 0 and empty", () => {
-    expect(parseCost("0")).toEqual({ ok: false, error: "Enter an amount above $0." });
-    expect(parseCost("0.00").ok).toBe(false);
+  it("refuses negatives, an amount that rounds to nothing, and empty", () => {
+    expect(parseCost("-1")).toEqual({ ok: false, error: "Enter 0 or more; 0 means no cap." });
+    expect(parseCost("0.0000001")).toEqual({ ok: false, error: "Enter at least $0.000001, or 0 for no cap." });
     expect(parseCost("  ").ok).toBe(false);
   });
 });
@@ -80,10 +96,16 @@ describe("checkCaps", () => {
   });
 
   it("reports both fields' errors at once", () => {
-    expect(checkCaps({ steps: "0", cost: "-1" }, saved)).toEqual({
+    expect(checkCaps({ steps: "-1", cost: "-1" }, saved)).toEqual({
       ok: false,
-      errors: { steps: "Enter at least 1 step.", cost: "Enter an amount above $0." },
+      errors: { steps: "Enter at least 0 steps.", cost: "Enter 0 or more; 0 means no cap." },
     });
+  });
+
+  it("takes 0 as no cap, and leaves a saved 0 alone", () => {
+    expect(checkCaps({ steps: "0", cost: "0" }, saved)).toEqual({ ok: true, patch: { maxStepsPerTurn: 0, maxCostPerTurn: 0 } });
+    const uncapped = { ...saved, maxStepsPerTurn: 0, maxCostPerTurn: 0 };
+    expect(checkCaps({ steps: "0", cost: "0.00" }, uncapped)).toEqual({ ok: true, patch: {} });
   });
 });
 
@@ -95,6 +117,16 @@ describe("saveCaps", () => {
     expect(sent).toEqual([{ workspace: "dev", patch: { maxStepsPerTurn: 40, maxCostPerTurn: 2.5 } }]);
   });
 
+  it("saves 0, no cap, for either limit", async () => {
+    const { sent, request } = recorder();
+    expect(await saveCaps("dev", { steps: "0", cost: null }, saved, request)).toEqual({ kind: "saved", patch: { maxStepsPerTurn: 0 } });
+    expect(await saveCaps("dev", { steps: null, cost: "0" }, saved, request)).toEqual({ kind: "saved", patch: { maxCostPerTurn: 0 } });
+    expect(sent).toEqual([
+      { workspace: "dev", patch: { maxStepsPerTurn: 0 } },
+      { workspace: "dev", patch: { maxCostPerTurn: 0 } },
+    ]);
+  });
+
   it("sends nothing when invalid or unchanged", async () => {
     const { sent, request } = recorder();
     expect((await saveCaps("dev", { steps: "x", cost: null }, saved, request)).kind).toBe("invalid");
@@ -104,7 +136,7 @@ describe("saveCaps", () => {
   });
 
   it("hands the backend's refusal back for the view to show", async () => {
-    const refusal = new RpcFailure({ code: codes.invalidParams, message: "maxCostPerTurn must be above 0" });
+    const refusal = new RpcFailure({ code: codes.invalidParams, message: "maxCostPerTurn must be 0 or more" });
     const outcome = await saveCaps("dev", { steps: null, cost: "3" }, saved, () => Promise.reject(refusal));
     expect(outcome).toEqual({ kind: "failed", error: refusal });
   });

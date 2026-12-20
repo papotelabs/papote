@@ -1,7 +1,7 @@
 //! One call to the real API, for a manual check. Ignored by default; costs a fraction of a cent:
 //!
 //! ```text
-//! ANTHROPIC_API_KEY=… cargo test -p papote-provider-anthropic --test live -- --ignored --nocapture
+//! ANTHROPIC_API_KEY=… cargo test -p papote-provider-anthropic --test integration live:: -- --ignored --nocapture
 //! ```
 
 use papote_core::ids::{ConversationId, MessageId, RunId};
@@ -15,9 +15,13 @@ async fn streams_a_short_answer() {
     let key = std::env::var("ANTHROPIC_API_KEY").ok();
     assert!(key.is_some(), "set ANTHROPIC_API_KEY");
     let model = std::env::var("PAPOTE_MODEL").unwrap_or_else(|_| "claude-sonnet-5-5".into());
-    let provider =
-        papote_provider_anthropic::provider(key, papote_provider_anthropic::DEFAULT_BASE_URL)
-            .unwrap();
+    let provider = papote_provider_anthropic::provider(
+        papote_provider_anthropic::KeySource::env_only(key),
+        papote_provider_anthropic::DEFAULT_BASE_URL,
+    )
+    .unwrap();
+    let listed = provider.refresh_models().await.unwrap();
+    println!("{listed} models: {:?}", provider.models());
     let request = ModelRequest {
         model,
         system: "Answer in five words or fewer.".into(),
@@ -31,6 +35,7 @@ async fn streams_a_short_answer() {
             blocks: vec![Block::Text {
                 text: "Say hello.".into(),
             }],
+            prompt_sources: None,
         }],
         tools: papote_core::tools::core_tools(),
         max_tokens: 256,

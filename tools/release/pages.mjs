@@ -21,7 +21,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fail, isVersion, option, workspaceVersion } from "../release-common/common.mjs";
+import { fail, isVersion, option, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
 import { tool } from "../release-common/which.mjs";
 import { METADATA_ORDER, adoptTimestamp, sha256 } from "./metadata.mjs";
 import { PAGES_URL } from "./paths.mjs";
@@ -249,7 +249,7 @@ export async function waitForPages(repoDir, base, { fetch = get, timeoutMs = 15 
  */
 export async function pages(s, args) {
   const version = option(args, "version") ?? workspaceVersion();
-  if (!isVersion(version)) fail(`--version ${version} is not x.y.z`);
+  if (!isVersion(version)) fail(`--version ${version} is not ${VERSION_FORMS}`);
   const message = option(args, "message") ?? `Papote ${version}`;
   const pushed = await pushPages(s, { message, signerCommit: builtCommit(s.installersDir, version) });
   if (pushed && !args.includes("--no-wait")) await waitForPages(s.repoDir, PAGES_URL);

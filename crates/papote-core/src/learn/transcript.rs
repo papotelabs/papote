@@ -13,6 +13,9 @@ use crate::message::{Block, Message, Role};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+#[path = "transcript_prompt.rs"]
+mod prompt;
+
 /// Longest tool result kept, in characters; the rest is cut.
 const RESULT_CHARS: usize = 1_500;
 
@@ -93,8 +96,11 @@ pub fn page(
 }
 
 /// What a page reads of a conversation beside each message: the agent of each nested turn,
-/// the last message of each turn, and the cards.
+/// the last message of each turn, the instructions lines, and the cards.
 struct Record<'a> {
+    /// The line of the instructions a model call was given, by message index
+    /// ([`prompt::prompt_lines`]): read over every message, so a page says the same.
+    prompts: BTreeMap<usize, String>,
     /// The agent a nested turn ran, by turn id.
     nested: BTreeMap<&'a str, &'a str>,
     /// The index of the last message of each turn, by turn id.
@@ -125,6 +131,7 @@ impl<'a> Record<'a> {
             .filter_map(|t| Some((t.id.as_str(), t.parent.as_ref()?.agent.as_str())))
             .collect();
         Self {
+            prompts: prompt::prompt_lines(messages),
             nested,
             last_of_turn,
             cards,
@@ -140,6 +147,7 @@ impl<'a> Record<'a> {
             i,
             m,
             self.nested.get(m.turn_id.as_str()).copied(),
+            self.prompts.get(&i).map(String::as_str),
         );
         for card in self.cards.iter().filter(|c| self.goes_after(c, i, m)) {
             card_line(&mut text, card);
@@ -233,7 +241,15 @@ fn head(out: &mut String, conv: &Conversation, turns: &[Turn], count: usize) {
     }
 }
 
-fn message(out: &mut String, i: usize, m: &Message, nested_agent: Option<&str>) {
+/// Message `i`: its header, the line of the instructions its call was given when it has one,
+/// then its blocks.
+fn message(
+    out: &mut String,
+    i: usize,
+    m: &Message,
+    nested_agent: Option<&str>,
+    prompt: Option<&str>,
+) {
     let who = match (m.role, nested_agent) {
         (Role::User, None) => "the person".to_owned(),
         (Role::User, Some(agent)) => format!("task given to {agent}"),
@@ -242,6 +258,9 @@ fn message(out: &mut String, i: usize, m: &Message, nested_agent: Option<&str>) 
         (Role::Tool, _) => "tool results".to_owned(),
     };
     let _ = writeln!(out, "\n## [{i}] {who} · message {}", m.id);
+    if let Some(line) = prompt {
+        let _ = writeln!(out, "{line}");
+    }
     for block in &m.blocks {
         match block {
             Block::Text { text } => {
@@ -251,6 +270,12 @@ fn message(out: &mut String, i: usize, m: &Message, nested_agent: Option<&str>) 
             Block::Thinking { .. } | Block::RedactedThinking { .. } => {}
             Block::Image { width, height, .. } => {
                 let _ = writeln!(out, "[an image, {width}×{height}]");
+            }
+            Block::File {
+                name, path, size, ..
+            } => {
+                let line = crate::attachment::file::attached_text(name, *size, path);
+                let _ = writeln!(out, "{line}");
             }
             Block::ToolCall {
                 id, name, input, ..

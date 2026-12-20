@@ -5,12 +5,12 @@ import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { describe, expect, it } from "vitest";
 import {
-  actionErrorLine, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, kindLabel, modelNames, modelsText,
+  actionErrorLine, adviceLine, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, kindLabel, modelNames, modelsText,
   offersAutomatic, offersMakeDefault, reasonLine, stateLabel, unavailableDefaultLine, type ProvidersDeps,
 } from "../src/state/providers";
 import { pt } from "../src/state/providerStrings";
 
-const model = (label: string) => ({ id: label.toLowerCase(), label, takesEffort: true, takesImages: true });
+const model = (label: string) => ({ id: label.toLowerCase(), label, takesEffort: true, takesImages: true, defaultEffort: null });
 const claude: ProviderStatus = {
   id: "claude-code", label: "Claude Code", kind: "outside-agent", state: "available",
   detail: "claude 2.1.319 at C:\\Users\\me\\.local\\bin\\claude.exe, signed in (claude.ai)",
@@ -195,6 +195,24 @@ describe("the readings of a view", () => {
     expect(reasonLine({ ...claude, defaultReason: claude.detail })).toBeNull();
     expect(reasonLine({ ...demo, defaultReason: "no ANTHROPIC_API_KEY" })).toBeNull();
     expect(reasonLine({ ...demo, isDefault: true, defaultReason: "no ANTHROPIC_API_KEY" })).toBe("no ANTHROPIC_API_KEY");
+  });
+
+  it("advises replacing a refused key, in its variable or its plugin's settings, and nothing for the other problems", () => {
+    const mistral: ProviderStatus = {
+      id: "mistral", label: "Mistral", kind: "api", state: "not-configured",
+      detail: "MISTRAL_API_KEY is set, but Mistral refused the key: authentication failed: 401",
+      models: [], detectedModels: [], isDefault: false, defaultReason: null, problem: "bad-key",
+    };
+    expect(adviceLine(mistral)).toBe(
+      "Replace the refused key with a working one: in MISTRAL_API_KEY, then start Papote again; or, if MISTRAL_API_KEY is not set, in the Mistral plugin's settings, then press Detect.",
+    );
+    expect(adviceLine({ ...mistral, id: "mammouth", label: "Mammouth" })).toContain("in MAMMOUTH_API_KEY, then start Papote again");
+    expect(adviceLine({ ...mistral, id: "someday", label: "Someday" })).toBe(
+      "Replace the refused key with a working one: in its environment variable, then start Papote again; or in the Someday plugin's settings, then press Detect.",
+    );
+    expect(adviceLine({ ...mistral, problem: "no-key" })).toBeNull();
+    expect(adviceLine(anthropic)).toBeNull();
+    expect(adviceLine(claude)).toBeNull();
   });
 
   it("offers Make default on an available row that is not the saved default, and Automatic while one is saved", () => {

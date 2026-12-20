@@ -8,6 +8,9 @@
 //! - [`launch::launch`]: a server started from a request the plugin builds (its program, its
 //!   arguments, its folder, its variables) and initialised within the call's limit.
 //! - [`files`]: the workspace's files read with a size bound.
+//! - [`watch`]: what the Dashboard's Diagnostics panel shows of the server, read as its messages
+//!   pass, without starting it or asking it anything; [`watching::Watching`], the driver with
+//!   the panel's handlers and events on top.
 //! - `component` (WebAssembly only): the runner as a `Host`.
 //! - `testing` (feature `testing`): the fake server and workspace the plugins' tests use.
 //!
@@ -21,6 +24,8 @@ pub mod driver;
 pub mod files;
 pub mod launch;
 pub mod switch;
+pub mod watch;
+pub mod watching;
 
 #[cfg(target_arch = "wasm32")]
 pub mod component;

@@ -8,9 +8,12 @@
 use crate::folder_sources::LateFolderSources;
 use crate::global_settings::LateGlobalSettings;
 use crate::methods::App;
+use papote_core::engine::Engine;
 use papote_core::ids::RunId;
 use papote_core::send_message::TurnStarter;
+use papote_core::time::{Sleep, Timer};
 use std::sync::{Arc, OnceLock, Weak};
+use std::time::Duration;
 
 /// The engine's [`TurnStarter`] over the [`App`]: a turn the engine saved in a conversation no
 /// request is waiting on is driven in a task of its own, as a turn the person's message starts
@@ -30,6 +33,19 @@ impl TurnStarter for LateTurnStarter {
             ),
         }
     }
+
+    /// The timeout of `papote.wait_conversation`.
+    fn sleep(&self, ms: u64) -> Option<papote_core::send_message::Sleep> {
+        Some(Box::pin(tokio::time::sleep(Duration::from_millis(ms))))
+    }
+}
+
+/// The engine's [`Timer`] on the server's runtime, Tokio's clock as above: what bounds a
+/// `papote.send_message` that waits for its answer.
+impl Timer for LateTurnStarter {
+    fn sleep(&self, duration: Duration) -> Sleep {
+        Box::pin(tokio::time::sleep(duration))
+    }
 }
 
 /// The late bindings of one server.
@@ -40,11 +56,21 @@ pub(crate) struct LateApp {
     /// For [`papote_core::engine::Engine::with_global_settings`]: Papote's own settings are
     /// changed by the two tools as by `experimental.set`, `providers.set*` and `general.set`.
     pub(crate) settings: Arc<LateGlobalSettings>,
-    /// For [`papote_core::engine::Engine::with_turn_starter`].
+    /// For [`papote_core::engine::Engine::with_turn_starter`] and, as the clock a
+    /// `papote.send_message` wait is bounded by, [`papote_core::engine::Engine::with_timer`].
     pub(crate) turns: Arc<LateTurnStarter>,
 }
 
 impl LateApp {
+    /// `engine` over all three, before the app they are bound to exists.
+    pub(crate) fn attach(&self, engine: Engine) -> Engine {
+        engine
+            .with_folder_sources(self.folders.clone())
+            .with_global_settings(self.settings.clone())
+            .with_turn_starter(self.turns.clone())
+            .with_timer(self.turns.clone())
+    }
+
     /// Binds `app` to all three; a second call changes nothing.
     pub(crate) fn bind(&self, app: &Arc<App>) {
         self.folders.bind(app);

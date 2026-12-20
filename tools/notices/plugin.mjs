@@ -4,8 +4,8 @@
 //
 // A plugin's sources:
 // - its backend's crates, when it has backend/Cargo.toml: cargo-about on that manifest with the
-//   root about.toml. The backend is its own Cargo workspace, so cargo reads its own Cargo.lock
-//   (`--locked`). Target wasm32-wasip2 for a wasm backend; about.toml's Windows x64 for a native
+//   root about.toml. The backend is a member of the plugins' Cargo workspace (Monitor's is a
+//   workspace of its own), so cargo reads that workspace's Cargo.lock (`--locked`). Target wasm32-wasip2 for a wasm backend; about.toml's Windows x64 for a native
 //   one (Monitor's). The plugin's crate, papote-plugin-sdk, papote-plugin-common and
 //   plugins/shared/* are `publish = false`: about.toml's `private.ignore` leaves them out.
 // - its npm packages: the production dependencies of its package.json (type-only `@types/*`
@@ -39,7 +39,7 @@ export const NPM_LICENCES = { "khroma@2.1.0": "MIT" };
  * (elkjs's GitHub release says "Based on ELK x.y.z"; ELK's tags are vX.Y.Z).
  */
 export const SOURCES = {
-  "elkjs@0.12.1": "Papote distributes elkjs under the EPL-2.0 (one of the licences it offers). Its Source Code is available under the EPL-2.0 at https://github.com/kieler/elkjs/tree/0.12.1, built from Eclipse ELK (release 0.12.1) at https://github.com/eclipse-elk/elk/tree/v0.12.1.",
+  "elkjs@0.12.2": "Papote distributes elkjs under the EPL-2.0 (one of the licences it offers). Its Source Code is available under the EPL-2.0 at https://github.com/kieler/elkjs/tree/0.12.2, built from Eclipse ELK (release 0.12.2) at https://github.com/eclipse-elk/elk/tree/v0.12.2.",
 };
 
 /**

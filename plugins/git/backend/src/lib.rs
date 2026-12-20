@@ -11,6 +11,7 @@
 //! speaks the protocol and exports it. Never print to stdout:
 //! `eprintln!` is the log.
 
+pub mod auto_merge;
 pub mod blame;
 pub mod branches;
 pub mod changes;
@@ -24,6 +25,9 @@ pub mod fetch;
 pub mod finish;
 pub mod finish_end;
 pub mod finish_plan;
+pub mod finish_pr;
+pub mod finish_pr_plan;
+pub mod finish_read;
 pub mod finish_tool;
 pub mod git;
 pub mod github;
@@ -36,10 +40,15 @@ pub mod limits;
 pub mod linechanges;
 pub mod merge;
 pub mod network;
+pub mod owners;
 pub mod paths;
 pub mod plugin;
+pub mod pull;
 pub mod pull_request;
+pub mod pulls;
 pub mod record;
+pub mod review;
+pub mod review_marks;
 pub mod sides;
 pub mod status;
 pub mod sweep;

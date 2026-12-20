@@ -44,6 +44,8 @@ const ownsEscape = (target: EventTarget | null): boolean => target instanceof El
 export function useOverlay(o: OverlayOptions): void {
   const me = {};
   let returnTo: Element | null = null;
+  /** The frame that moves focus in: dropped if the overlay closes or goes before it comes. */
+  let frame = 0;
   const onDown = (e: PointerEvent) => {
     const t = e.target;
     if (!(t instanceof Node)) return;
@@ -60,6 +62,8 @@ export function useOverlay(o: OverlayOptions): void {
     o.close("escape");
   };
   const leave = () => {
+    if (frame !== 0) cancelAnimationFrame(frame);
+    frame = 0;
     const i = stack.indexOf(me);
     if (i >= 0) stack.splice(i, 1);
     document.removeEventListener("pointerdown", onDown, true);
@@ -72,7 +76,9 @@ export function useOverlay(o: OverlayOptions): void {
         stack.push(me);
         document.addEventListener("pointerdown", onDown, true);
         document.addEventListener("keydown", onKey, true);
-        requestAnimationFrame(() => {
+        // Its owner may read a <Show> value that is gone once closed (a submenu's `focus`).
+        frame = requestAnimationFrame(() => {
+          frame = 0;
           const panel = o.panel();
           if (panel && o.open()) o.focusIn(panel);
         });

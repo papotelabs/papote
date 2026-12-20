@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-files",
   "private": true,
-  "version": "0.15.2",
+  "version": "0.15.5",
   "description": "Papote’s Files plugin: the agent’s read, search, edit and write tools and the Files tab (edit, save, quick open, search, file: links), its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
@@ -20,10 +20,10 @@
   },
   "devDependencies": {
     "@papote/plugin-common": "workspace:*",
-    "@types/node": "22.20.5",
-    "@vitest/coverage-v8": "5.1.0",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
     "typescript": "6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

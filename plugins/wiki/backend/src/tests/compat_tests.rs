@@ -86,7 +86,8 @@ fn this_repositorys_wiki_reads_without_a_rewrite() {
 
     assert!(listing.docs.len() >= 40, "{} pages", listing.docs.len());
     assert!(!listing.rewrite, "every entry has its id and page");
-    assert!(listing.docs.iter().any(|stored| stored.doc.name() == "Wiki plugin"));
+    // A page the repository keeps (its wiki is a part of the workspace's own).
+    assert!(listing.docs.iter().any(|stored| stored.doc.name() == "Overview"));
 }
 
 #[test]

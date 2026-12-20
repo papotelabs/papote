@@ -15,7 +15,7 @@ interface Open {
   entries: MenuEntry[];
   at: { x: number; y: number };
   near: HTMLElement | undefined;
-  /** Tells the app the menu closed, for a right-click it holds (nativeMenu.ts). */
+  /** Applies the spelling item chosen, once the menu closed (spelling.ts). */
   done?: (() => void);
 }
 
@@ -32,7 +32,7 @@ export function ContextMenuHost() {
         return;
       }
       const found = resolveMenu(target, via, at);
-      // The WebView's spelling items (nativeMenu.ts) first, as its own menu has them.
+      // The word's spelling items (spelling.ts) first, as the WebView's own menu has them.
       const entries = spelling && spelling.entries.length > 0 ? tidy([...spelling.entries, SEPARATOR, ...found]) : found;
       if (entries.length === 0) {
         spelling?.done();
@@ -48,7 +48,7 @@ export function ContextMenuHost() {
   return (
     <Show when={last()}>
       {(o) => (
-        <Menu open={open()} at={o().at} near={o().near} label={mt("menu.label")} id="context-menu" onClose={() => { setOpen(false); o().done?.(); }}>
+        <Menu open={open()} at={o().at} near={o().near} label={mt("menu.label")} id="context-menu" selectionCopy={false} onClose={() => { setOpen(false); o().done?.(); }}>
           <MenuEntries entries={o().entries} />
         </Menu>
       )}

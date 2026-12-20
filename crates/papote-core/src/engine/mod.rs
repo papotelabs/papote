@@ -4,11 +4,13 @@
 //! return the turn to run; the caller (the server) then awaits [`Engine::drive`] on its runtime.
 //! Everything is saved before it is published, and saved after every message and tool result.
 
+mod accessors;
 mod add_plugin_source;
 mod agent_defaults;
 mod agent_defaults_tool;
 mod agents;
 mod answer;
+mod answer_images;
 mod attachments;
 mod auto_title;
 mod bell;
@@ -16,6 +18,7 @@ mod beside;
 mod call_agent;
 mod call_answer;
 mod call_card;
+mod call_nested;
 mod call_new;
 mod call_start;
 mod choose;
@@ -25,19 +28,24 @@ mod command_run;
 mod command_words;
 mod compact;
 mod compact_title;
+mod conversation_level_tool;
 mod conversation_tools;
 mod core_tools;
 mod create_workspace;
 mod delete_workspace;
 mod drive;
+mod edit_conversation;
 mod end;
 mod error;
+mod explain;
 mod export;
 mod feedback;
+mod file_attachments;
 mod find_place;
 mod gate;
 mod global_settings_tool;
 mod grant_hold;
+mod grant_hold_account;
 mod hold;
 mod home;
 mod images;
@@ -47,13 +55,18 @@ mod learn_answer;
 mod learn_read;
 mod learn_tools;
 mod lending;
+mod level_answer;
 mod level_move;
 mod levels;
 mod lifecycle;
 mod link_call;
 mod link_mcp;
 mod links;
+mod live_choice;
+mod model_log;
 mod model_notice;
+mod needs_you;
+mod new_card;
 mod notify_tools;
 mod origin_gate;
 mod output_retention;
@@ -63,10 +76,12 @@ mod outside_events;
 mod outside_prompt;
 mod outside_queue;
 mod pause;
+mod permission_accounts;
 mod permission_tools;
 mod plugin_asks;
 mod plugin_call;
 mod plugin_confirm;
+mod plugin_list;
 mod plugin_tags;
 mod prepared_review;
 mod presets;
@@ -74,7 +89,9 @@ mod propose;
 mod queue;
 mod recover;
 mod refused;
+mod rename_tools;
 mod restart_plugin;
+mod risk_sizes;
 mod run;
 mod run_gate;
 mod search_plugins;
@@ -91,16 +108,22 @@ mod settings_reconfirm;
 mod shutdown;
 mod side_call;
 mod signal;
+mod start;
+mod start_pool;
+mod start_tools;
 mod stop;
+mod stream_event;
 mod streaming;
 mod tag_tools;
 mod terminal_gate;
 mod tool_images;
 mod tool_list;
 mod tool_requests;
+mod tool_step;
 mod tools;
 mod turn_failed;
 pub mod turn_watch;
+mod unasked;
 mod unattended;
 mod views;
 mod working_folder;
@@ -110,31 +133,28 @@ mod workspaces;
 #[cfg(test)]
 mod tests;
 
+pub use choose::Chosen;
 pub use compact::Summariser;
 pub use error::EngineError;
+pub use file_attachments::FileUpload;
 pub use learn::LearnEstimate;
-pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES, MAX_SIZE_ROWS};
+pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES};
 pub use links::{LINK_FIRST_USE_NOTE, LINK_GATE_NOTE, LinkRefreshHook};
 pub use queue::Sent;
+pub use risk_sizes::MAX_SIZE_ROWS;
 pub use secret_reveal::{RevealError, Revealed};
 pub use unattended::OpenFailed;
 
 use crate::attachment::ImageLimits;
-use crate::card::{CORE_OWNER, Card, CardBody, CardStatus};
 use crate::conversation::{Conversation, Turn, Workspace};
-use crate::ids::{CardId, ConversationId, IdGen, RunId, ToolCallId, WorkspaceSlug};
-use crate::not_found::NotFoundReason;
-use crate::path;
-use crate::plugin::PluginHost;
-use crate::plugin::gateway::PluginGateway;
-use crate::plugin::refused_desk::RefusalDesk;
+use crate::ids::{ConversationId, IdGen, RunId, WorkspaceSlug};
 use crate::plugin::secrets::{NoSecretStore, SecretSource};
-use crate::providers::ProviderSet;
-use crate::store::{ChangeSet, Store};
+use crate::plugin::{PluginHost, gateway::PluginGateway, refused_desk::RefusalDesk};
+use crate::store::Store;
 use crate::time::{Clock, Timestamp};
-use crate::view::{EventSink, PatchOp, Topic};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use crate::view::EventSink;
+use crate::{not_found::NotFoundReason, providers::ProviderSet};
+use std::{collections::HashMap, sync::Arc, sync::Mutex};
 
 /// Papote's rules for every agent: layer 1 of the instructions
 /// ([`crate::instructions::Layers`]), the text of the shipped file `rules.md`
@@ -235,6 +255,11 @@ pub struct Engine {
     undo_window_ms: i64,
     /// What an attached image is held to ([`Engine::with_image_limits`]).
     image_limits: ImageLimits,
+    /// Where attached files wait until placed ([`Engine::with_file_staging`]); none by default,
+    /// so every file is refused.
+    file_staging: Arc<dyn crate::attachment::file::FileStaging>,
+    /// The names being given to files whose record is not saved yet ([`file_attachments`]).
+    file_names: file_attachments::NamesInFlight,
     /// The answers still streaming, as published so far ([`Engine::with_streaming`]).
     streaming: streaming::Streaming,
     /// Raised once by [`Engine::begin_shutdown`]: no conversation is held after it, so no
@@ -293,6 +318,9 @@ pub struct Engine {
     timer: Option<Arc<dyn crate::time::Timer>>,
     /// The `papote.send_message` waits in progress ([`send_message_wait`]). In memory.
     waits: send_message_wait::Waits,
+    /// Which conversations started another ([`start`]). In memory.
+    started: start::StartedCache,
+    accounts: Option<Arc<dyn crate::accounts::AccountStore>>, // [`Engine::with_accounts`]
 }
 
 impl Engine {
@@ -331,6 +359,8 @@ impl Engine {
             folders: Arc::new(crate::create_workspace::NoWorkspaceFolders),
             undo_window_ms: lifecycle::DEFAULT_UNDO_WINDOW_MS,
             image_limits: ImageLimits::default(),
+            file_staging: Arc::new(crate::attachment::file::NoFileStaging),
+            file_names: Default::default(),
             streaming: Default::default(),
             closing: signal::Flag::default(),
             on_release: None,
@@ -353,64 +383,9 @@ impl Engine {
             turn_starter: None,
             timer: None,
             waits: Default::default(),
+            started: Default::default(),
+            accounts: None,
         }
-    }
-
-    /// Where the experimental flags are read; by default the defaults (experimental plugins
-    /// and MCP servers off, so [`Engine::with_links`] alone lends nothing). The server gives
-    /// its live holder, so Settings › Experimental counts from the next step.
-    pub fn with_flag_source(mut self, source: Arc<dyn crate::experimental::FlagSource>) -> Self {
-        self.flag_source = source;
-        self
-    }
-
-    /// Whether Papote runs in its dev loop (the server's `--dev-loop`): `papote.request_restart`
-    /// is then offered to every agent its file allows, and served. Off by default.
-    pub fn with_dev_loop(mut self, on: bool) -> Self {
-        self.dev_loop = on;
-        self
-    }
-
-    /// The plugin gateway over the engine's store and host, for the server's `plugin.*`
-    /// methods. Clones share the per-workspace hold.
-    pub fn plugin_gateway(&self) -> PluginGateway {
-        self.gateway.clone()
-    }
-
-    /// The engine's providers, for Detect and `providers.setDefault` to replace: a new set
-    /// applies to new conversations and the next turns, never to a turn already running.
-    pub fn provider_set(&self) -> ProviderSet {
-        self.ports.providers.clone()
-    }
-
-    /// The desk the plugin host's activities must reach for refusals to raise cards: hand it
-    /// to [`crate::plugin::activity_log::ActivitySink::with_refusals`].
-    pub fn refusal_desk(&self) -> Arc<RefusalDesk> {
-        self.refusals.clone()
-    }
-
-    /// Uses `desk` for what a plugin's code reaches beyond its permissions during a tool call:
-    /// the plugin host (`papote_plugin_host::Host::set_grant_desk`) asks it, this engine's turns
-    /// answer ([`grant_hold`]). Without it nothing is asked.
-    pub fn with_grant_desk(mut self, desk: Arc<crate::plugin::grant_desk::GrantDesk>) -> Self {
-        self.grants = desk;
-        self
-    }
-
-    /// The desk of [`Engine::with_grant_desk`].
-    pub fn grant_desk(&self) -> Arc<crate::plugin::grant_desk::GrantDesk> {
-        self.grants.clone()
-    }
-
-    /// Every workspace.
-    pub async fn workspaces(&self) -> Result<Vec<Workspace>, EngineError> {
-        Ok(self.ports.store.workspaces().await?)
-    }
-
-    /// `Ok` when the workspace exists; [`EngineError::NotFound`] (`unknown-workspace`) when not.
-    /// For the readers that keep nothing of the workspace themselves, such as Activity.
-    pub async fn check_workspace(&self, slug: &WorkspaceSlug) -> Result<(), EngineError> {
-        self.workspace(slug).await.map(|_| ())
     }
 
     async fn workspace(&self, slug: &WorkspaceSlug) -> Result<Workspace, EngineError> {
@@ -435,53 +410,6 @@ impl Engine {
         self.ports.store.turn(id).await?.ok_or_else(|| {
             EngineError::not_found(NotFoundReason::UnknownTurn, format!("turn {id}"))
         })
-    }
-
-    /// Saves `changes` in one transaction, then publishes the turns it saved
-    /// (`set ["turns", id]` on their conversation's topic): every turn saved reaches the
-    /// views here, so no caller can forget to. The other records are published by the callers.
-    async fn commit(&self, changes: ChangeSet) -> Result<(), EngineError> {
-        let turns = changes.turns.clone();
-        self.ports.store.commit(changes).await?;
-        for turn in &turns {
-            self.ports.sink.publish(
-                &Topic::Conversation(turn.conversation_id.clone()),
-                vec![PatchOp::set(path!["turns", turn.id.to_string()], turn)],
-            );
-        }
-        Ok(())
-    }
-
-    /// A pending card the core raises (no tool call) or a tool's card. A `confirmation`'s
-    /// action, details and plain text are made [`crate::card_text::visible`] here, whichever
-    /// gate built them, so no hidden character reaches the card the person judges.
-    fn new_card(
-        &self,
-        turn: &Turn,
-        call: Option<ToolCallId>,
-        body: CardBody,
-        fallback: String,
-    ) -> Card {
-        let (body, fallback) = match body {
-            CardBody::Confirmation(data) => (
-                CardBody::Confirmation(crate::card_text::shown(data)),
-                crate::card_text::visible(&fallback),
-            ),
-            other => (other, fallback),
-        };
-        Card {
-            id: CardId::generate(self.ports.ids.as_ref()),
-            conversation_id: turn.conversation_id.clone(),
-            owner: CORE_OWNER.to_owned(),
-            tool_call_id: call,
-            turn_id: turn.id.clone(),
-            created_at: self.ports.clock.now(),
-            settled_at: None,
-            body,
-            fallback,
-            status: Some(CardStatus::Pending),
-            outcome: None,
-        }
     }
 }
 

@@ -4,7 +4,6 @@
 //! that is not its own, or break every turn.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use papote_core::plugin::manifest::{ManifestError, parse};
 use papote_core::plugin::mcp::{MAX_CARD_DATA, MAX_FALLBACK, tool_outcome, tool_page};

@@ -9,7 +9,7 @@ through `papote.propose_plugin`, adds what is wanted.
 
 ## The set
 
-`plugins.json` is the one place that lists them (16: files, git, wiki, claude, diagrams, mockups,
+`plugins.json` is the one place that lists them (21: files, git, wiki, claude, mistral, mammouth, anthropic, gemini, ollama, diagrams, mockups,
 screenshot, dashboard, browser, security, rust, typescript, docker, terminal, monitor, runner). `demo` and `dice-faces` are
 test plugins: `list.mjs` refuses a list that names them, and `tools/release-plugins/bundle.mjs`
 fails a bundle that holds them.
@@ -26,7 +26,8 @@ instead: `--build-only` with no key in the environment, then `--skip-build --req
 --publish <exe>` with the TUF keys' paths only. It:
 
 1. builds each plugin for release with `pnpm … run build` (the wasm backend with
-   `cargo build --release --locked --target wasm32-wasip2`, held to the backend's own `Cargo.lock`
+   `cargo build --release --locked --target wasm32-wasip2`, held to `plugins/Cargo.lock`, the
+   lockfile of the plugins' one Cargo workspace (Monitor's native backend has its own),
    through `PAPOTE_CARGO_LOCKED=1`, the views with esbuild; needs Rust with the `wasm32-wasip2`
    target), then writes its third-party notices (below) into
    `../papote-target/builtin-plugins-work/notices/<id>-<version>.txt`; `--build-only` stops here;
@@ -55,7 +56,7 @@ so a plugin installed or updated apart from the app (from the catalogue, a zip) 
 licences of what it bundles. `tools/notices/plugin.mjs` makes it from:
 
 - the backend's crates, when the plugin has `backend/Cargo.toml`: cargo-about 0.9.3 with the root
-  `about.toml`, on the backend's own `Cargo.lock`, for `wasm32-wasip2` (Monitor's native backend:
+  `about.toml`, on `plugins/Cargo.lock` (Monitor's: its own), for `wasm32-wasip2` (Monitor's native backend:
   Windows x64). Papote's own crates (`publish = false`: the plugin's, `papote-plugin-sdk`,
   `papote-plugin-common`, `plugins/shared/*`) are left out;
 - the production npm packages of the plugin's `package.json` (`@types/*` left out), and esbuild

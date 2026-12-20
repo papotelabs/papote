@@ -14,6 +14,7 @@ import type { PreparedPreset } from "@bindings/PreparedPreset";
 import type { PresetEdit } from "@bindings/PresetEdit";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { pluginList, usePlugins } from "../../state/plugins";
 import { OWN } from "../../state/preparedMenu";
@@ -159,7 +160,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                 </Show>
               </fieldset>
             </Show>
-            <Show when={error()}>{(m) => <p class={PC_ERR} role="alert" data-save-error="">{pst("busy.error", { message: m() })}</p>}</Show>
+            <Show when={error()}>{(m) => <><p class={PC_ERR} role="alert" data-save-error="">{pst("busy.error", { message: m() })}</p><InvestigateError surface="settings" area="Prepared conversations" message={pst("busy.error", { message: m() })} /></>}</Show>
             <Show when={notice()}>{(m) => <output class={`${PC_NOTE} block`} data-part="preset-gone">{m()}</output>}</Show>
 
             <section class={PC_LIST} aria-label={pst("list.label", { workspace: ws().name })} aria-busy={busy()}>
@@ -171,6 +172,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                   <div class={NOTICE_BAD} role="alert" data-view-error="prepared-presets">
                     {pst("error", { message: list()?.error ?? "" })}{" "}
                     <Button onPress={() => { askPresetsAgain(ws().slug); }}>{pst("retry")}</Button>
+                    <InvestigateError surface="settings" area="Prepared conversations" message={pst("error", { message: list()?.error ?? "" })} details={{ Workspace: ws().slug }} />
                   </div>
                 </Match>
                 <Match when={presets().length === 0 && (list()?.gone.length ?? 0) === 0}>

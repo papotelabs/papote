@@ -55,6 +55,7 @@ pub(crate) async fn server(tmp: &Path) -> Server {
         proxy: None,
         secrets: Default::default(),
         claude: Default::default(),
+        providers: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),

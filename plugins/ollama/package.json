@@ -1,0 +1,28 @@
+{
+  "name": "papote-plugin-ollama",
+  "private": true,
+  "version": "0.1.3",
+  "description": "Papote's Ollama plugin: whether the local Ollama server runs, its version, its models and the models loaded now, read from http://127.0.0.1:11434, on a tab and as a Dashboard panel; its backend a WebAssembly component in Rust.",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm run build:views && pnpm run build:backend",
+    "build:views": "esbuild views/ollama.ts views/panel.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "build:backend": "node scripts/build-backend.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",
+    "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary",
+    "lint": "cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings"
+  },
+  "dependencies": {
+    "@papote/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

@@ -185,15 +185,8 @@ fn session_of(headers: &HeaderMap) -> Result<Option<String>, Fault> {
 }
 
 /// The body, failing past `max` bytes.
-pub(crate) async fn read_capped(mut response: Response, max: usize) -> Result<Vec<u8>, Fault> {
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| send_fault(&e))? {
-        if body.len() + chunk.len() > max {
-            return Err(Fault::TooLarge(max));
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+pub(crate) async fn read_capped(response: Response, max: usize) -> Result<Vec<u8>, Fault> {
+    Ok(papote_oauth::pinned::read_capped(response, max).await?)
 }
 
 /// A header the caller adds; a name or value that cannot be a header fails the request.

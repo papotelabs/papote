@@ -1,0 +1,283 @@
+// The Browser plugin's Dashboard panel URL check (`dashboard.panel` `urlcheck`, `browser.urlcheck`):
+// whether one address answers, checked by the core's `browser.check` in a throwaway page of no
+// owner, never the person's page nor an agent's. The Dashboard hosts it in a `ui-slot`, in its own
+// worker: it draws only its content, never a frame or a heading.
+//
+// - **Its settings** are the address and the interval (`{ url, minutes }`, 5 min by default, 1 at
+//   least), in the panel's `config`, saved with `saveConfig` on its dashboard and read back,
+//   untrusted, from the context (urlModel.ts). No address: an empty state with Set the URL.
+// - **Checks** through the backend's `url.check` (check.rs) at once, then every interval, only
+//   while the panel is shown (`onVisibilityChange`), plus Check now. A host neither local nor in
+//   the plugin's `allowedHosts` is refused by the core at once: the panel says so, with the way to
+//   the setting. "Another check runs now" (a second URL check panel) is tried again quietly.
+// - **Shows** up or down, the HTTP status, the response time, the page's title, the problems the
+//   page logged, when it was checked, and its thumbnail (`ui-image` fed by `url.thumbnail`), which
+//   opens the address in the Browser tab's bar (`?open=`, the address `browser:` links use).
+// Bundled into dist/views/panel/urlcheck.js by `pnpm build`.
+
+import {
+  ROOT_ID, call, el, insert, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, remove, saveConfig, send, settingsRoute,
+  visible, workspaceLink, type ElementNode, type StatusState,
+} from "@papote/plugin/view";
+import {
+  DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES, MAX_URL, Schedule, addressOf, asChecked, failureOf, healthOf, minutesOf, openHref, problemTotal, readConfig,
+  type Checked, type Failure, type Health, type Outcome, type Problems, type UrlConfig,
+} from "./urlModel.ts";
+import { words, type Words } from "./urlWords.ts";
+
+let w: Words = words("en");
+let size = "regular";
+let columns = 1;
+let config: UrlConfig = { url: "", minutes: DEFAULT_MINUTES };
+/** The last answer, for `config.url`, and when it came. */
+let last: { checked: Checked; at: number } | null = null;
+/** The last check's failure (never "busy"), and when. */
+let failure: { why: Failure; at: number } | null = null;
+let checking = false;
+/** Whether the panel is shown, as the shell last said. */
+let shown = true;
+/** The settings being edited, while the form is open. */
+let draft: { url: string; minutes: number; error: string | null } | null = null;
+let saving = false;
+let saveError: string | null = null;
+let drawn: string | null = null;
+
+const narrow = () => columns <= 1 || size === "compact";
+
+const schedule = new Schedule(() => check(), () => config.minutes * 60_000);
+
+// ---- drawing ---------------------------------------------------------------------------------
+
+const STATE: Record<Health, StatusState> = { up: "succeeded", down: "failed", unknown: "warning" };
+
+function healthBadge(health: Health, detail?: string): ElementNode {
+  return el("ui-status", { state: STATE[health], ...(detail ? { detail } : {}) }, [w.t(health)]);
+}
+
+/** The settings form: the address and the interval, Save and Cancel. */
+function form(d: NonNullable<typeof draft>): ElementNode {
+  const url = el("ui-text-field", { label: w.t("url"), value: d.url, placeholder: "http://localhost:5173", maxLength: MAX_URL, hint: w.t("urlHint"), ...(d.error ? { error: d.error } : {}), autoFocus: true }, [], {
+    input: ({ value }) => { d.url = value; },
+    submit: ({ value }) => { d.url = value; void save(); },
+  });
+  const minutes = el("ui-number-field", { label: w.t("minutes"), value: d.minutes, min: MIN_MINUTES, max: MAX_MINUTES, step: 1, unit: w.t("minutesUnit") }, [], {
+    change: ({ value }) => { d.minutes = minutesOf(value); },
+  });
+  return el("ui-stack", { gap: 2 }, [
+    url,
+    minutes,
+    ...(saveError ? [el("ui-callout", { tone: "danger" }, [saveError])] : []),
+    el("ui-row", { gap: 2 }, [
+      el("ui-button", { tone: "primary", size: "small", disabled: saving }, [w.t(saving ? "saving" : "save")], { press: () => void save() }),
+      el("ui-button", { size: "small", emphasis: "low", disabled: saving }, [w.t("cancel")], { press: () => closeForm() }),
+    ]),
+  ]);
+}
+
+/** Check now, and the settings button. */
+function tools(): ElementNode {
+  const label = w.t(checking ? "checking" : "checkNow");
+  const now = narrow()
+    ? el("ui-icon-button", { icon: "refresh-cw", size: "small", label, disabled: checking }, [], { press: () => void schedule.now() })
+    : el("ui-button", { icon: "refresh-cw", size: "small", emphasis: "low", label, disabled: checking }, [label], { press: () => void schedule.now() });
+  return el("ui-row", { gap: 1, align: "center" }, [now, el("ui-icon-button", { icon: "settings", size: "small", label: w.t("settings") }, [], { press: () => openForm() })]);
+}
+
+function problemsText(p: Problems): string {
+  if (problemTotal(p) === 0) return w.t("noProblems");
+  const parts: string[] = [];
+  if (p.consoleErrors > 0) parts.push(w.plural("consoleErrors", p.consoleErrors));
+  if (p.exceptions > 0) parts.push(w.plural("exceptions", p.exceptions));
+  if (p.failedRequests > 0) parts.push(w.plural("failedRequests", p.failedRequests));
+  if (p.blockedRequests > 0) parts.push(w.plural("blockedRequests", p.blockedRequests));
+  return parts.join(", ");
+}
+
+/** The facts of an answer, and when it came. */
+function facts(c: Checked, at: number): ElementNode {
+  const items = [
+    el("ui-kv-item", { label: w.t("status") }, [c.status === null ? w.t("noStatus") : String(c.status)]),
+    el("ui-kv-item", { label: w.t("time") }, [w.t("ms", { ms: c.elapsedMs })]),
+    el("ui-kv-item", { label: w.t("title") }, [el("ui-text", { truncate: true }, [c.title.trim() === "" ? w.t("untitled") : c.title])]),
+    ...(c.url === config.url ? [] : [el("ui-kv-item", { label: w.t("landed") }, [el("ui-text", { truncate: true }, [c.url])])]),
+    el("ui-kv-item", { label: w.t("problems") }, [el("ui-text", problemTotal(c.problems) > 0 ? { tone: "warning" } : {}, [problemsText(c.problems)])]),
+    el("ui-kv-item", { label: w.t("checked") }, [el("ui-time", { at })]),
+  ];
+  return el("ui-kv", { label: config.url, layout: narrow() ? "stacked" : "inline" }, items);
+}
+
+/** The thumbnail, a link that puts the address in the Browser tab's bar. */
+function picture(c: Checked): ElementNode[] {
+  if (!c.thumbnail) return [];
+  return [el("ui-link", { href: openHref(config.url) }, [
+    el("ui-image", { label: w.t("thumbnail", { url: config.url }), source: "url.thumbnail", args: { url: config.url }, rev: c.thumbnail.rev, fit: "contain" }),
+  ])];
+}
+
+/** Why the last check failed: the host not allowed (and how to allow it), or down with the core's words. */
+function failed(f: NonNullable<typeof failure>): ElementNode[] {
+  const when = el("ui-text", { size: "small", emphasis: "low" }, [w.t("checked"), " ", el("ui-time", { at: f.at })]);
+  if (f.why.kind === "host") {
+    const href = settingsRoute("allowedHosts") ?? workspaceLink(["settings", "plugins", "plugin", "browser"]);
+    return [el("ui-callout", { tone: "warning", title: w.t("hostTitle"), icon: "shield" }, [w.t("hostText"), " ", el("ui-link", { href }, [w.t("hostLink")])]), when];
+  }
+  return [
+    el("ui-row", { gap: 2, align: "center" }, [healthBadge("down")]),
+    el("ui-callout", { tone: "danger", title: w.t(f.why.kind === "timeout" ? "timeout" : "failed") }, [f.why.message]),
+    when,
+  ];
+}
+
+function body(): ElementNode[] {
+  if (draft !== null) return [form(draft)];
+  if (config.url === "") {
+    return [el("ui-empty", { title: w.t("emptyTitle"), text: w.t("emptyText"), icon: "globe" }, [
+      el("ui-button", { tone: "primary", icon: "settings" }, [w.t("setUrl")], { press: () => openForm() }),
+    ])];
+  }
+  const head = el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [
+    el("ui-text", { size: "small", truncate: true }, [config.url]),
+    tools(),
+  ]);
+  if (failure) return [head, ...failed(failure)];
+  if (!last) {
+    const waiting = checking || shown ? el("ui-spinner", { label: w.t("first") }) : el("ui-text", { emphasis: "low" }, [w.t("hidden")]);
+    // The spinner's label is its visible text: "Checking for the first time…" once.
+    return [head, el("ui-row", { gap: 2, align: "center" }, [waiting])];
+  }
+  const { checked, at } = last;
+  const badge = el("ui-row", { gap: 2, align: "center" }, [
+    healthBadge(healthOf(checked), checked.status === null ? undefined : String(checked.status)),
+    el("ui-text", { size: "small", emphasis: "low" }, [w.t("every", { minutes: config.minutes })]),
+  ]);
+  const thumb = picture(checked);
+  if (narrow() || thumb.length === 0) return [head, badge, facts(checked, at), ...thumb];
+  return [head, badge, el("ui-row", { gap: 3, align: "start" }, [el("ui-stack", { gap: 2 }, [facts(checked, at)]), ...thumb])];
+}
+
+/** Draws the panel again when what it shows changed. */
+function draw(): void {
+  // The form's typing is not in it: the fields own their values until Save.
+  const sig = JSON.stringify([w.locale, narrow(), config, last, failure, checking, shown, draft === null ? null : ["form", draft.error], saving, saveError]);
+  if (sig === drawn) return;
+  const records = drawn === null ? [] : [remove(ROOT_ID, 0)];
+  drawn = sig;
+  records.push(insert(ROOT_ID, 0, el("ui-stack", { gap: 2 }, body())));
+  send(...records);
+}
+
+// ---- checking and settings -------------------------------------------------------------------
+
+/** One check of the address set: what the panel shows next, or "busy" to try again soon. */
+async function check(): Promise<Outcome> {
+  const url = config.url;
+  if (url === "") return "done";
+  checking = true;
+  draw();
+  try {
+    const got = asChecked(await call<unknown>("url.check", { url }));
+    if (url !== config.url) return "done";
+    if (got) {
+      last = { checked: got, at: Date.now() };
+      failure = null;
+    } else {
+      failure = { why: { kind: "failed", message: w.t("badAnswer") }, at: Date.now() };
+    }
+    return "done";
+  } catch (e) {
+    const why = failureOf(e);
+    if (why.kind === "busy") return "busy";
+    if (url === config.url) failure = { why, at: Date.now() };
+    return "done";
+  } finally {
+    checking = false;
+    draw();
+  }
+}
+
+/** Takes new settings: a new address drops what was shown of the old one and is checked at once. */
+function useConfig(next: UrlConfig): void {
+  const addressChanged = next.url !== config.url;
+  const changed = addressChanged || next.minutes !== config.minutes;
+  config = next;
+  if (addressChanged) {
+    last = null;
+    failure = null;
+  }
+  if (changed) schedule.reset(addressChanged);
+}
+
+function openForm(): void {
+  draft = { url: config.url, minutes: config.minutes, error: null };
+  saveError = null;
+  draw();
+}
+
+function closeForm(): void {
+  draft = null;
+  saveError = null;
+  draw();
+}
+
+/** Saves the form as the panel's config; the dashboard sends it back in the context. */
+async function save(): Promise<void> {
+  const d = draft;
+  if (d === null || saving) return;
+  const url = addressOf(d.url);
+  if (url === null) {
+    d.error = w.t("urlInvalid");
+    draw();
+    return;
+  }
+  const next = { url, minutes: minutesOf(d.minutes) };
+  saving = true;
+  saveError = null;
+  draw();
+  try {
+    await saveConfig({ ...next });
+    draft = null;
+    useConfig(next);
+  } catch (e) {
+    saveError = w.t("saveFailed", { reason: failureOf(e).message });
+  }
+  saving = false;
+  draw();
+}
+
+// ---- the shell -------------------------------------------------------------------------------
+
+function useContext(context: Record<string, unknown>): void {
+  columns = typeof context.columns === "number" && Number.isFinite(context.columns) ? context.columns : 1;
+  useConfig(readConfig(context.config));
+}
+
+onInit((context, init) => {
+  w = words(init.locale);
+  size = init.size;
+  useContext(context);
+  shown = visible();
+  schedule.setVisible(shown);
+  draw();
+  schedule.start();
+});
+
+onContext((context) => {
+  useContext(context);
+  draw();
+});
+
+onEnvironmentChange((environment) => {
+  w = words(environment.locale);
+  size = environment.size;
+  draw();
+});
+
+onVisibilityChange((visibleNow) => {
+  shown = visibleNow;
+  schedule.setVisible(visibleNow);
+  draw();
+});
+
+onDispose(() => {
+  schedule.stop();
+});

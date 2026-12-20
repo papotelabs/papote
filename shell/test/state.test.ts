@@ -21,13 +21,35 @@ const data: QuestionData = {
 };
 
 describe("question form", () => {
-  it("needs every question answered or dismissed", () => {
-    let drafts = emptyDrafts(data);
-    expect(canSubmit(drafts)).toBe(false);
-    drafts = [choose(at(drafts, 0), "Violet", false), at(drafts, 1)];
-    expect(canSubmit(drafts)).toBe(false);
-    drafts = [at(drafts, 0), { ...at(drafts, 1), dismissed: true }];
-    expect(canSubmit(drafts)).toBe(true);
+  it("submits once any question says something, the rest unanswered", () => {
+    const d = emptyDrafts(data);
+    expect(canSubmit(d)).toBe(false);
+    expect(canSubmit([])).toBe(false);
+    expect(canSubmit([choose(at(d, 0), "Violet", false), at(d, 1)])).toBe(true);
+    expect(canSubmit([at(d, 0), { ...at(d, 1), dismissed: true }])).toBe(true);
+    expect(canSubmit([at(d, 0), { ...at(d, 1), notes: "why two?" }])).toBe(true);
+    expect(canSubmit([at(d, 0), { ...at(d, 1), notes: "   " }])).toBe(false);
+    expect(canSubmit([{ ...chooseOther(at(d, 0), false), otherText: "Orange" }, at(d, 1)])).toBe(true);
+    expect(canSubmit([{ ...chooseOther(at(d, 0), false), otherText: " " }, at(d, 1)])).toBe(false); // Other with no text
+    expect(canSubmit([{ ...at(d, 0), otherText: "typed then left" }, at(d, 1)])).toBe(false); // Other not chosen
+  });
+
+  it("sends a blank question as not answered, with its notes", () => {
+    const d = emptyDrafts(data);
+    const answer = toAnswer([{ ...at(d, 0), notes: " can it be both? " }, choose(at(d, 1), "Race", true)]);
+    expect(answer).toEqual({
+      kind: "question",
+      answers: [
+        { index: 0, selected: [], other: null, notes: "can it be both?", dismissed: false },
+        { index: 1, selected: ["Race"], other: null, notes: null, dismissed: false },
+      ],
+    });
+    if (answer.kind !== "question") throw new Error("kind");
+    expect(describeAnswers(data, answer.answers)).toBe("Colour: note “can it be both?” · Tests: Race");
+    const blank = toAnswer([at(d, 0), choose(at(d, 1), "Race", true)]);
+    if (blank.kind !== "question") throw new Error("kind");
+    expect(blank.answers[0]).toEqual({ index: 0, selected: [], other: null, notes: null, dismissed: false });
+    expect(describeAnswers(data, blank.answers)).toBe("Colour: not answered · Tests: Race");
   });
 
   it("keeps one choice for a single question and toggles several", () => {
@@ -38,7 +60,7 @@ describe("question form", () => {
     expect(multi.selected).toEqual(["Crash"]);
     const other = chooseOther(single, false);
     expect(other.selected).toEqual([]);
-    expect(canSubmit([other, { ...at(d, 1), dismissed: true }])).toBe(false); // Other with no text
+    expect(other.otherOn).toBe(true);
   });
 
   it("builds the answer with Other, notes and dismissals", () => {

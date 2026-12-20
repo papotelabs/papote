@@ -8,6 +8,7 @@
 import type { EditorView } from "@codemirror/view";
 import { CODE_EDITOR_COMMANDS, type EditorOptions } from "@papote/plugin";
 import { createEffect, createMemo, createRenderEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import { InvestigateError } from "../ui/InvestigateButton";
 import { textOf } from "../plugins/components";
 import { currentLocale } from "../state/locale";
 import { flag, type Part } from "../ui/plugins/remoteCtx";
@@ -15,6 +16,8 @@ import type { SetStoreFunction } from "solid-js/store";
 import { createFindModel, openFindFrom, type FindModel } from "./find";
 import type { EditorDocument } from "./document";
 import { EditorSurface } from "./EditorSurface";
+import { formatActionsOf } from "./codeFormat";
+import { refactorActionsOf } from "./codeRefactor";
 import { extensionClientOf, LIVE_DEBOUNCE_MS, LIVE_MAX_KB } from "./extensionClient";
 import { focusForEditorView, num, reveal, revealArgs, selectArgs, selectForView } from "./reveal";
 import { closeDocument, docKey, documentLeft, loadDocument, openDocument } from "./session";
@@ -64,7 +67,7 @@ function optionsOf(value: unknown): EditorOptions {
 
 /** A list of slot ids, as `extensions` and `extend.refresh`'s `slots` give it; others are left out. */
 function idsOf(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.length <= 256).slice(0, 16) : [];
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.length <= 256).slice(0, 32) : [];
 }
 
 const finite = (v: unknown, fallback: number): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
@@ -189,6 +192,15 @@ export const CodeEditor: Part = (props) => {
       case "focus":
         focusForEditorView(v, props.ctx.root());
         return;
+      case "format.run":
+        formatActionsOf(v)?.run(v, args.selection === true);
+        return;
+      case "rename.run":
+        refactorActionsOf(v)?.rename(v, v.state.selection.main.head);
+        return;
+      case "actions.run":
+        refactorActionsOf(v)?.actions(v, args.only === "quickfix" || args.only === "refactor" ? args.only : undefined);
+        return;
     }
     // Edits from outside: they need the loaded text, not the view.
     const d = doc();
@@ -268,6 +280,7 @@ export const CodeEditor: Part = (props) => {
             <div class={ED_STATE} role="alert">
               <span>{t("editor.failed", { path: path(), message: failed().message })}</span>
               <Button onPress={() => { const d = doc(); if (d) void loadDocument(d); }}>{t("editor.retry")}</Button>
+              <InvestigateError surface="editor" area="File editor" message={t("editor.failed", { path: path(), message: failed().message })} details={{ Path: path() }} />
             </div>
           )}
         </Match>
@@ -289,6 +302,7 @@ export const CodeEditor: Part = (props) => {
                   setFind={model()[1]}
                   locale={currentLocale()}
                   emit={emit}
+                  listens={(name) => props.ctx.rt.tree.listens(id(), name)}
                   onSave={save}
                   onView={shown}
                   place={place()}

@@ -87,6 +87,7 @@ fn base(title: &str) -> ChangeSet {
             parent: None,
             handed_from: Vec::new(),
             unattended: false,
+            pool: None,
         }],
         ..Default::default()
     }
@@ -101,6 +102,7 @@ fn message(n: u32, text: &str) -> Message {
         status: MessageStatus::Complete,
         created_at: Timestamp(n.into()),
         blocks: vec![Block::Text { text: text.into() }],
+        prompt_sources: None,
     }
 }
 

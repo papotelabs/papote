@@ -27,6 +27,14 @@ export const DIFF_HOST = cx(
   "flex min-block-0 min-inline-0 flex-1 flex-col",
   "[&_.cm-mergeView]:min-block-0 [&_.cm-mergeView]:flex-1 [&_.cm-mergeView]:overflow-auto",
 );
+/** The host and the change map side by side: the map is the thin strip next to the scroll bar. */
+export const DIFF_BODY = "flex min-block-0 min-inline-0 flex-1";
+/** The change map: one button per hunk, placed by its line in the file. */
+export const DIFF_MAP = "relative flex-none inline-[6px] border-s border-border bg-surface-2";
+const DIFF_MARK = "absolute inset-x-0 min-block-[3px] cursor-pointer border-0 p-0 rounded-[1px]";
+export const DIFF_MARK_ADDED = cx(DIFF_MARK, "bg-ok-text");
+export const DIFF_MARK_REMOVED = cx(DIFF_MARK, "bg-bad-text");
+export const DIFF_MARK_MODIFIED = cx(DIFF_MARK, "bg-accent");
 export const DIFF_STATE = "m-0 flex flex-col items-start gap-2 p-4 text-sm text-muted [overflow-wrap:anywhere]";
 
 /** `@codemirror/merge`'s marks in the theme's tones: removed in the bad tone, added in the ok tone. */

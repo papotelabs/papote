@@ -5,7 +5,8 @@
 
 import { fileLink, workspaceLink, type ComponentProps, type DiffLayout, type DiffSide, type Tone, type ViewSize } from "@papote/plugin/view";
 import type { BlameRun, ChangeRow, ChangesOk, DiffSideName, FileDiff, HistoryCommit } from "../shared/types.ts";
-import { withFolder } from "./folder.ts";
+import { viewedFolder, withFolder } from "./folder.ts";
+import { readTarget, type ReviewTarget } from "./reviewModel.ts";
 
 // The git family's row types are not exported by @papote/plugin/view: taken from the props.
 type CommitRow = ComponentProps["ui-commit-list"]["commits"][number];
@@ -20,7 +21,7 @@ export type WhitespaceName = (typeof WHITESPACE)[number];
  * the resolver); or `compare`, the comparison of two refs (`&base=<ref>&head=<ref>`), its list of
  * files without a path, one file's diff with one.
  */
-export type PlaceView = "diff" | "blame" | "compare";
+export type PlaceView = "diff" | "blame" | "compare" | "review";
 
 /** What the tab's address asks for. */
 export interface Place {
@@ -30,10 +31,12 @@ export interface Place {
   /** The comparison's refs (`?view=compare&base=…&head=…`), as the address gives them; "" when missing. */
   base?: string;
   head?: string;
+  /** The Review panel's source (`?view=review&kind=…`); null when the address names none. */
+  review?: ReviewTarget | null;
 }
 
 function viewOf(v: unknown): PlaceView | null {
-  return v === "diff" || v === "blame" || v === "compare" ? v : null;
+  return v === "diff" || v === "blame" || v === "compare" || v === "review" ? v : null;
 }
 
 function text(v: unknown): string {
@@ -57,13 +60,15 @@ export function readPlace(context: Record<string, unknown>): Place {
   const query = queryOf(context.query);
   const place: Place = { path: strings(context.path).join("/"), side: sideOf(query.side), view: viewOf(query.view) };
   if (place.view === "compare") return { ...place, side: null, base: text(query.base), head: text(query.head) };
+  if (place.view === "review") return { ...place, side: null, review: readTarget(query) };
   return place;
 }
 
 /** A pane's context: the work area's route, a place when it shows the Git tab (not a comparison, whose files are not changes). */
 export function routePlace(context: Record<string, unknown>): Place | null {
   const route = queryOf(context.route);
-  if (route.tab !== "git" || viewOf(queryOf(route.query).view) === "compare") return null;
+  const view = viewOf(queryOf(route.query).view);
+  if (route.tab !== "git" || view === "compare" || view === "review") return null;
   return { path: strings(route.path).join("/"), side: sideOf(queryOf(route.query).side) };
 }
 
@@ -90,9 +95,9 @@ export function overviewHref(): string {
   return workspaceLink(["git"]);
 }
 
-/** The file in Files' tab (`/w/<ws>/files/<path>`). */
-export function editorHref(path: string): string {
-  return fileLink(path);
+/** The file in Files' tab (`/w/<ws>/files/<path>`), at `line` (a place the diff's `navigate` found). */
+export function editorHref(path: string, line?: number): string {
+  return fileLink(path, line);
 }
 
 export { splitPath } from "@papote/plugin/view";
@@ -143,13 +148,45 @@ export function isWhitespace(v: string): v is WhitespaceName {
   return (WHITESPACE as readonly string[]).includes(v);
 }
 
-/** The two sides `ui-diff` reads through the backend's `side.open` and `side.read`. */
+/**
+ * The slots side b asks when it shows the working copy: the hover, the places (definition, type
+ * definition, implementations, references) and the marks. Not `changes`: the diff draws them.
+ */
+export const DIFF_EXTENSIONS = [
+  "files.editor.hover",
+  "files.editor.definition",
+  "files.editor.type-definition",
+  "files.editor.implementation",
+  "files.editor.references",
+  "files.editor.diagnostics",
+  "files.editor.gutter",
+  "files.editor.lens",
+  "files.editor.completion",
+  "files.editor.signature",
+  "files.editor.rename",
+  "files.editor.actions",
+  "files.editor.symbols",
+  "files.editor.highlights",
+  "files.editor.inlay-hints",
+  "files.editor.folding",
+] as const;
+
+/**
+ * The two sides `ui-diff` reads through the backend's `side.open` and `side.read`. Side b, when it
+ * is the working copy of the main checkout, also names the file and the slots to ask, so the
+ * diff has the editor's hover, definition and references there; a commit's or the index's blob has
+ * none (Files' backend answers about the file on disk, and a worktree's file is not at that path).
+ */
 export function diffSides(file: FileDiff, labels: { a: string; b: string }): { a: DiffSide; b: DiffSide } {
   // The texts are read as they are: ui-diff applies the whitespace option itself.
   // `ui-diff` calls the handlers itself: the sides name the folder looked at too.
   const side = (s: FileDiff["a"], label: string): DiffSide => ({ label, source: "side", args: withFolder({ path: s.path, ref: s.ref }) });
-  return { a: side(file.a, labels.a), b: side(file.b, labels.b) };
+  const b = side(file.b, labels.b);
+  if (file.b.ref === "worktree" && viewedFolder() === null && "source" in b) return { a: side(file.a, labels.a), b: { ...b, extensions: [...DIFF_EXTENSIONS], file: file.b.path } };
+  return { a: side(file.a, labels.a), b };
 }
+
+
 
 /** The log's commits as `ui-commit-list` rows: a merge marked, each ref as its kind. */
 export function commitRows(commits: readonly HistoryCommit[]): CommitRow[] {

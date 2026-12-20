@@ -9,17 +9,21 @@ fn item(text: &str) -> Item {
     Item::parse(text).unwrap_or_else(|e| panic!("{text}: {e}"))
 }
 
-/// A level of the person's own: Papote's *Never ask* with a `plugin.grant:*` row set to
-/// `state`, so it adds or refuses a small or medium permission by itself.
+/// A level of the person's own: Papote's *Only most important* with a `plugin.grant:*` row set
+/// to `state` first, so it adds or refuses a small or medium permission by itself and, asking
+/// before a host, keeps the locked rows.
 fn custom(state: State) -> ApprovalLevel {
-    let mut level = ApprovalLevel::preset(Preset::NeverAsk);
+    let mut level = ApprovalLevel::preset(Preset::OnlyMostImportant);
     level.id = "custom".into();
-    level.rules = vec![Rule {
-        item: item("plugin.grant:*"),
-        size: SizeCondition::Any,
-        state,
-        once_a_turn: false,
-    }];
+    level.rules.insert(
+        0,
+        Rule {
+            item: item("plugin.grant:*"),
+            size: SizeCondition::Any,
+            state,
+            once_a_turn: false,
+        },
+    );
     level
 }
 
@@ -31,7 +35,7 @@ fn at(level: &ApprovalLevel, text: &str, granted: &[&str], blocked: &[&str]) -> 
         &item(text),
         &granted,
         &blocked,
-        level,
+        (level, &[]),
         &RiskSizes::shipped(),
     )
     .unwrap()
@@ -41,18 +45,19 @@ const SMALL: &str = "embed:http://localhost:8766";
 const MEDIUM: &str = "program:cargo";
 const LARGE: &str = "program:bash";
 
-/// What the permissions text tells every agent of the shipped levels: Ask every, Ask for shells
-/// and Only most important ask on a card before adding an item of any size; Never ask adds a
-/// small or medium one at once and asks for a large one (the locked row). None refuses one.
+/// What the permissions text tells every agent of the shipped levels: Ask every and Ask for
+/// shells ask on a card before adding an item of any size; Only most important adds a small or
+/// medium one at once and asks for a large one (the locked row); Never ask adds every one at
+/// once. None refuses one.
 #[test]
-fn the_shipped_levels_ask_on_a_card_but_never_ask_adds_small_and_medium() {
+fn the_shipped_levels_ask_on_a_card_but_the_two_most_permissive_add_at_once() {
     for preset in Preset::ALL {
         let level = ApprovalLevel::preset(preset);
         for text in [SMALL, MEDIUM, LARGE] {
-            let expected = if preset == Preset::NeverAsk && text != LARGE {
-                Outcome::AtOnce
-            } else {
-                Outcome::Card
+            let expected = match preset {
+                Preset::NeverAsk => Outcome::AtOnce,
+                Preset::OnlyMostImportant if text != LARGE => Outcome::AtOnce,
+                _ => Outcome::Card,
             };
             assert_eq!(at(&level, text, &[], &[]), expected, "{preset:?} {text}");
         }
@@ -93,8 +98,9 @@ fn a_request_that_cannot_be_made_is_an_error() {
     let level = custom(State::Allow);
     let sizes = RiskSizes::shipped();
     let wrapped = item("plugin.grant:demo:program:git");
-    assert!(outcome("demo", &wrapped, &[], &[], &level, &sizes).is_err());
-    assert!(outcome("Not An Id", &item(SMALL), &[], &[], &level, &sizes).is_err());
+    let judged = (&level, &[][..]);
+    assert!(outcome("demo", &wrapped, &[], &[], judged, &sizes).is_err());
+    assert!(outcome("Not An Id", &item(SMALL), &[], &[], judged, &sizes).is_err());
 }
 
 #[test]
@@ -116,11 +122,11 @@ fn each_outcome_names_the_tool_or_who_alone_can_act() {
         said(Outcome::Blocked),
         "blocked by the person; only they can unblock it, in the plugin's settings"
     );
-    // Papote's own permissions are the workspace's, not a plugin's.
+    // Papote has no lists of its own: the workspace's approval levels answer for it.
     assert!(
         Outcome::Blocked
             .next_step("papote")
-            .ends_with("in Settings › This workspace › Permissions")
+            .ends_with("in Settings › Agents & models › Approval levels")
     );
     // Only the two outcomes the agent cannot act on send it to the person's settings.
     for o in [Outcome::AtOnce, Outcome::Card, Outcome::Granted] {
@@ -141,7 +147,7 @@ fn the_gaps_are_what_the_manifest_asks_that_the_lists_do_not_grant() {
         &requested,
         &[item(MEDIUM)],
         &[item("network:https://x.example")],
-        &custom(State::Allow),
+        (&custom(State::Allow), &[]),
         &RiskSizes::shipped(),
     );
     let seen: Vec<(String, Size, Outcome)> = found
@@ -183,7 +189,7 @@ fn a_file_gap_says_when_it_applies_and_a_long_list_is_counted() {
         &[item("files.write:${workspace}/out")],
         &[],
         &[],
-        &level,
+        (&level, &[]),
         &sizes,
     );
     let text = gaps_text("demo", &files).unwrap();
@@ -197,7 +203,7 @@ fn a_file_gap_says_when_it_applies_and_a_long_list_is_counted() {
         &[item("files.write:${workspace}/out")],
         &[],
         &[item("files.write:${workspace}/out")],
-        &level,
+        (&level, &[]),
         &sizes,
     );
     assert!(!gaps_text("demo", &blocked).unwrap().contains("restarts"));
@@ -205,7 +211,8 @@ fn a_file_gap_says_when_it_applies_and_a_long_list_is_counted() {
     let many: Vec<Item> = (0..MAX_GAPS + 3)
         .map(|i| item(&format!("network:https://h{i}.example")))
         .collect();
-    let text = gaps_text("demo", &gaps("demo", &many, &[], &[], &level, &sizes)).unwrap();
+    let found = gaps("demo", &many, &[], &[], (&level, &[]), &sizes);
+    let text = gaps_text("demo", &found).unwrap();
     assert_eq!(
         text.lines().filter(|l| l.starts_with("- ")).count(),
         MAX_GAPS

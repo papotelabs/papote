@@ -31,7 +31,7 @@ pub mod tmp;
 pub mod usage;
 
 use async_trait::async_trait;
-use papote_core::choice::{ModelOption, ProviderKind};
+use papote_core::choice::{Effort, ModelOption, ProviderKind};
 use papote_core::ids::ConversationId;
 use papote_core::outside::{
     CompactRequest, NativeCompaction, OutsideAgent, SegmentRequest, SegmentStream,
@@ -52,6 +52,13 @@ pub const LABEL: &str = "Claude Code";
 
 /// The model of new conversations: the plan's default (no `--model`).
 pub const DEFAULT_MODEL: &str = "default";
+
+/// The effort a segment runs at when its conversation sets none. Claude Code's own default
+/// depends on the plan and the model and is reported nowhere (not in `--help`, the stream's
+/// `init` line nor the debug log, 2.1.319), so Papote always passes `--effort` for a model it lists:
+/// this one when none is set (a model not listed takes no effort and gets no flag). Every model's [`ModelOption::default_effort`] is this, so the shell shows what
+/// is sent.
+pub const DEFAULT_EFFORT: Effort = Effort::High;
 
 /// The prefix Claude Code gives the tools of Papote's MCP server (`mcp__papote__files__read`).
 pub(crate) const TOOL_PREFIX: &str = "mcp__papote__";
@@ -106,7 +113,7 @@ impl Shared {
     /// The MCP endpoint, started on the first segment.
     pub async fn endpoint(&self) -> Result<Arc<mcp::Endpoint>, ProviderError> {
         self.endpoint
-            .get_or_try_init(mcp::Endpoint::start)
+            .get_or_try_init(<mcp::Endpoint as mcp::Start>::start)
             .await
             .cloned()
             .map_err(|e| {
@@ -162,7 +169,7 @@ impl ClaudeCodeProvider {
 /// The models offered: the plan's default, the aliases `claude` resolves to the latest of each
 /// (`fable`, `opus`, `sonnet` and `haiku`; `claude --help` names the first three), then the full names of the current
 /// models, which stay put when an alias moves on. Each takes an effort (`--effort`; `haiku`
-/// was checked to accept it on 2.1.319).
+/// was checked to accept it on 2.1.319), [`DEFAULT_EFFORT`] when none is set.
 pub fn models() -> Vec<ModelOption> {
     [
         (DEFAULT_MODEL, "Default"),
@@ -175,12 +182,12 @@ pub fn models() -> Vec<ModelOption> {
         ("claude-sonnet-5-5", "Sonnet 5.5"),
     ]
     .into_iter()
-    .map(|(id, label)| ModelOption {
-        id: id.to_owned(),
-        label: label.to_owned(),
-        takes_effort: true,
-        // The CLI takes a base64 image in a `stream-json` user line (tried 2026-11-19).
-        takes_images: true,
+    .map(|(id, label)| {
+        ModelOption::new(id, label)
+            .with_takes_effort(true)
+            // The CLI takes a base64 image in a `stream-json` user line (tried 2026-11-19).
+            .with_takes_images(true)
+            .with_default_effort(Some(DEFAULT_EFFORT))
     })
     .collect()
 }

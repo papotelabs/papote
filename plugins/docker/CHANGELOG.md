@@ -6,6 +6,18 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.0.16] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
+## [0.0.15] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.16.
+
 ## [0.0.14] - 2026-12-17
 
 ### Changed

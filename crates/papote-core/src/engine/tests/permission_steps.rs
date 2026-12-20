@@ -70,21 +70,25 @@ pub(super) fn choose(w: &World, mode: ApprovalMode) {
     block_on(w.engine.choose(&w.conv, &patch)).unwrap();
 }
 
-/// The person's levels holding one of their own, `custom`: Papote's *Never ask* with its
-/// `plugin.grant:*` row set to `state`, so it can ask, add or refuse a small or medium
-/// permission whatever the shipped *Never ask* does.
+/// The person's levels holding one of their own, `custom`: Papote's *Only most important* with
+/// a `plugin.grant:*` row set to `state` first, so it can ask, add or refuse a small or medium
+/// permission whatever the shipped levels do; it still asks before a host, so the locked rows
+/// answer a large one.
 pub(super) fn levels_with_custom(state: State) -> Arc<MemoryLevels> {
     let store = Arc::new(MemoryLevels::default());
-    let mut level = ApprovalLevel::preset(Preset::NeverAsk);
+    let mut level = ApprovalLevel::preset(Preset::OnlyMostImportant);
     level.id = "custom".into();
     level.name = "Custom".into();
-    level.rules = vec![Rule {
-        item: item("plugin.grant:*"),
-        size: SizeCondition::Any,
-        state,
-        once_a_turn: false,
-    }];
-    block_on(store.save_level(&level)).unwrap();
+    level.rules.insert(
+        0,
+        Rule {
+            item: item("plugin.grant:*"),
+            size: SizeCondition::Any,
+            state,
+            once_a_turn: false,
+        },
+    );
+    block_on(store.save_level(&super::dev_scope(), &level)).unwrap();
     store
 }
 
@@ -184,12 +188,9 @@ fn a_reload_says_what_a_request_would_do_with_a_small_a_large_and_a_blocked_item
 
 #[test]
 fn at_a_shipped_level_a_small_item_needs_the_persons_card_and_the_reload_says_so() {
-    // Never ask adds a small item at once: only the three levels that ask are checked here.
-    for mode in [
-        ApprovalMode::AskEvery,
-        ApprovalMode::AskLarge,
-        ApprovalMode::ImportantOnly,
-    ] {
+    // Only most important and Never ask add a small item at once: only the levels that ask
+    // before one are checked here.
+    for mode in [ApprovalMode::AskEvery, ApprovalMode::AskLarge] {
         let w = changed_world(None, &[SMALL], &[]);
         choose(&w, mode.clone());
         let text = reload(&w, "toolu_1");

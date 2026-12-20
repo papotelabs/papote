@@ -53,9 +53,12 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", (line)
     case "echo":
       return answer(id, params);
     case "stderr_flood": {
+      // ~3.6 MB, far over any pipe's buffer, answered once the last write is in the pipe
+      // (callbacks run in order): a host that stopped reading stderr would never get it.
       const line = "noise ".repeat(30) + "\n";
-      for (let i = 0; i < 20000; i++) process.stderr.write(line);
-      return answer(id, { flooded: true });
+      for (let i = 1; i < 20000; i++) process.stderr.write(line);
+      process.stderr.write(line, () => answer(id, { flooded: true }));
+      return;
     }
     case "crash_endless": {
       // 16 MiB of stderr with no newline, then a last line and an exit.

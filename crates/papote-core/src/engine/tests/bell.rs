@@ -112,6 +112,7 @@ fn sqlite_answer() -> CardAnswer {
             other: Some("with WAL".into()),
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     }
 }

@@ -15,7 +15,7 @@ use crate::permission_items::{
 use crate::plugin::permissions::HostOs;
 use crate::provider::ToolSpec;
 use crate::tool_gate::{CallGate, call_gate};
-use crate::tools::{core_tools_for, dotted_name, offered_to};
+use crate::tools::{STARTED_ONLY, core_tools_for, dotted_name, offered_to};
 
 /// What a level answers for a tool: each call of it, by the act the engine judges it by
 /// ([`call_gate`]: `tool:<tool>` at the tool's size for a plugin's or a link's tool, a core
@@ -53,9 +53,22 @@ impl Engine {
     pub(super) async fn tools_split(&self, run: &Run) -> (Vec<ToolSpec>, Vec<ToolSpec>) {
         let tools = self.tools_here(run).await;
         let filter = run.tool_filter();
-        tools
+        let (mut offered, mut rest): (Vec<_>, Vec<_>) = tools
             .into_iter()
-            .partition(|t| offered_to(&filter, &dotted_name(&t.name)))
+            .partition(|t| offered_to(&filter, &dotted_name(&t.name)));
+        // An agent that has started a conversation is served the tools offered by name only
+        // that act on it, `papote.send_message` and `papote.read_conversation`: they refuse any
+        // other conversation unless its file names them.
+        let started_only = |t: &ToolSpec| {
+            let name = dotted_name(&t.name);
+            STARTED_ONLY.contains(&name.as_str()) && !filter.denies(&name)
+        };
+        if rest.iter().any(started_only) && self.serves_started_only(run, &filter).await {
+            let (served, kept) = rest.into_iter().partition(started_only);
+            offered.extend(served);
+            rest = kept;
+        }
+        (offered, rest)
     }
 
     /// Every tool conversation `conv`, run by `agent`, could have: the core's for its place,
@@ -86,7 +99,7 @@ impl Engine {
         if self.dev_loop {
             tools.push(crate::tools::request_restart_tool());
         }
-        // The command tools run in a workspace's folder, under its core grant.
+        // The command tools run in a workspace's folder, judged by its approval levels.
         if in_workspace && self.commands.is_some() {
             tools.extend(crate::command::command_tools());
         }
@@ -134,29 +147,42 @@ impl Engine {
         }
     }
 
-    /// What `level` answers for the tool `name` ([`ToolStanding`]). A name that is no act asks.
+    /// What `level`, with its workspace's Always deny list, answers for the tool `name`
+    /// ([`ToolStanding`]). A name that is no act asks.
     pub(super) fn tool_standing(
         &self,
-        level: &ApprovalLevel,
+        (level, always_deny): (&ApprovalLevel, &[Item]),
         sizes: &RiskSizes,
         links: Option<&LinkSnapshot>,
         name: &str,
     ) -> ToolStanding {
         let size = self.tool_size(sizes, links, name);
         let state = |text: String| match Act::parse(&text) {
-            Ok(act) => level.decide_item(act.item(), size).state,
+            Ok(act) => level.decide_item(act.item(), always_deny, size).state,
             Err(_) => State::Ask,
         };
+        let judged = (level, always_deny);
         let gate = call_gate(name);
+        // A level that never asks lets every card through: only a Deny refuses.
+        let quiet = level.never_asks();
         let call = match gate {
             CallGate::Tool => state(format!("tool:{name}")),
-            CallGate::Act(glob) => act_state(level, sizes, glob, None),
-            // Large whatever the table says, and never without the person: Allow asks too.
-            CallGate::AskAct(glob) => match act_state(level, sizes, glob, Some(Size::Large)) {
+            CallGate::Act(glob) => act_state(judged, sizes, glob, None),
+            // Large whatever the table says, and never without the person but on a level that
+            // never asks: Allow asks too.
+            CallGate::AskAct(glob) => match act_state(judged, sizes, glob, Some(Size::Large)) {
                 State::Deny => State::Deny,
+                State::Allow | State::Ask if quiet => State::Allow,
                 State::Allow | State::Ask => State::Ask,
             },
-            // The person's own card, at every level.
+            // The person's own card, at every level but one that never asks; linking an MCP
+            // server always shows its card, which the person fills in.
+            CallGate::Card if quiet && name != crate::link_mcp::LINK_MCP => {
+                match state(format!("tool:{name}")) {
+                    State::Deny => State::Deny,
+                    _ => State::Allow,
+                }
+            }
             CallGate::Card => State::Ask,
             CallGate::None => State::Allow,
         };
@@ -171,7 +197,13 @@ impl Engine {
     /// [`Engine::tool_standing`] at `run`'s level, with the links its turn took.
     pub(super) fn run_tool_standing(&self, run: &Run, name: &str) -> ToolStanding {
         let links = self.frozen_links(&run.turn.id);
-        self.tool_standing(&run.level, &run.sizes, links.as_deref(), name)
+        let here = run.level_here();
+        self.tool_standing(
+            (&here.level, &here.always_deny),
+            &run.sizes,
+            links.as_deref(),
+            name,
+        )
     }
 }
 
@@ -180,17 +212,23 @@ impl Engine {
 /// for a tool whose acts all have one. A Deny counts only when every call is denied: a row
 /// above it of the same kind that does not deny (a narrower rule, a locked row of another
 /// size) lets some calls through, so they are said to ask.
-fn act_state(level: &ApprovalLevel, sizes: &RiskSizes, glob: &str, size: Option<Size>) -> State {
+fn act_state(
+    (level, always_deny): (&ApprovalLevel, &[Item]),
+    sizes: &RiskSizes,
+    glob: &str,
+    size: Option<Size>,
+) -> State {
     let Ok(item) = Item::parse(glob) else {
         return State::Ask;
     };
     let size = size.unwrap_or_else(|| sizes.size_of(&item));
-    let verdict = level.decide_item(&item, size);
+    let verdict = level.decide_item(&item, always_deny, size);
     if verdict.state != State::Deny {
         return verdict.state;
     }
     let above = match verdict.matched {
-        Matched::Locked(_) => 0,
+        // Only the locked rows come before an Always deny item.
+        Matched::Locked(_) | Matched::AlwaysDeny(_) => 0,
         Matched::Rule(i) => i,
         Matched::EverythingElse => level.rules.len(),
     };

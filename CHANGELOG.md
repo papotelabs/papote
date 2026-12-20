@@ -6,6 +6,65 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-18
+
+### Added
+
+- Five new providers. **Anthropic API** (an API key billed per token, with thinking, prompt caching, the models the API lists and retries on overload), **Mistral** and **Mammouth** (API keys, models listed with their prices) run in Papote itself; the **Gemini CLI** and the **OpenAI Codex CLI** run as Claude Code does, with Papote's tools and approval levels. Gemini and Codex were built from their documentation and not yet tried against the real CLIs.
+- Four new bundled plugins, a tab and a Dashboard panel each: **Anthropic API** (where the key is, models, rate limits, API status; its tab is hidden until turned on, and placed after Claude's), **Gemini** (the CLI's version, sign-in and Google Cloud's status), **Mistral** and **Mammouth** (state, key, models, prices), each with its API key setting kept in Papote's secret store.
+- **Explain** under every card and every finished tool call: a fast model says in plain words what it is about, what each choice would do and its risk, or what the call did. Its cost counts in the conversation.
+- **Investigate** on error messages (toasts, bell notices, failed cards and tool calls, plugin views, settings pages): it starts a conversation that sends the error with where it showed.
+- **Ask about these lines** in the Files editor's and the Git diff's right-click menu: it opens the conversation that wrote the selected lines with a prepared, unsent question, or drafts a new one.
+- Git: a **Review** pane (a pull request, two branches or a folder against a branch, file by file, with Reviewed marks), a change map beside the diff's scroll bar, and **Compact folders** in the Changes tree.
+- A fourth way to end a conversation's worktree: **End, push and open a pull request**, for a remote on github.com.
+- Runner: a script that needs your OK can be allowed from a card in the conversation, and an agent may allow one itself when the approval level lets it.
+- Terminal: agents can type into a session and read what it prints (`terminal.write`, `terminal.read`); writing asks as a shell does.
+- **Copy** at the top of every right-click menu while text is selected.
+- Connected accounts, behind Settings › Experimental: sign in to Google, Microsoft or Meta once in Settings › Security › Connected accounts, and grant a plugin an account's scopes; plugins never hold the token.
+
+### Changed
+
+- A conversation's worktree item in its menus now reads **Switch to branch**, and **Back to main** once the tabs show it.
+- The provider plugins Anthropic API, Codex, Gemini, Mammouth, Mistral and Ollama are now experimental: the Marketplace lists them only while "Experimental plugins" is on in Settings › Experimental. A workspace that already added one keeps it.
+- Terminal is no longer experimental: the Marketplace lists it for everyone.
+- When Git's branch chip cannot read the branch, it says **Branch not read**, with the reason and **Refresh** in its dropdown.
+- A plugin tab's scroll bar sits at its pane's edge (the Wiki page and tree, Mockups, the Runner's list).
+- The 21 bundled plugins are rebuilt for Papote 0.1.17: Anthropic API 0.1.1, Browser 0.1.15, Claude 0.1.15, Dashboard 0.1.18, Diagrams 0.1.15, Docker 0.0.16, Files 0.15.4, Gemini 0.1.1, Git 0.5.1, Mammouth 0.1.1, Mistral 0.1.1, Mockups 0.1.15, Monitor 0.1.14, Ollama 0.1.2, Runner 0.1.14, Rust 0.0.16, Screenshot 1.0.15, Security 0.0.16, Terminal 0.1.14, TypeScript 0.0.16 and Wiki 0.3.15.
+
+### Fixed
+
+- A card left waiting after a refused plugin call or program now puts the conversation to "needs you" and rings the bell once, instead of showing it "working" until the turn ends.
+- Git's branch chip no longer says "Branch unknown" while a conversation's worktree is shown in the tabs.
+
+## [0.1.16] - 2026-12-18
+
+### Added
+
+- Any file can be attached to a message, not only images: with the paperclip, Ctrl+V (files copied in Explorer) or a drop, up to 50 MB. The agent gets its path under `.papote/attachments/`; the sent message shows a file chip.
+- A new bundled **Ollama** plugin: a tab and a Dashboard panel showing whether the local Ollama server runs, its version, the local models and the ones loaded now. It reads only http://127.0.0.1:11434.
+- Right-click in a text field shows spelling suggestions from the Windows spell checker, and **Add to dictionary**.
+- A conversation with its own worktree has **Show its worktree in the tabs** in its menus, so Files, Git, Wiki and the other tabs show its work; **Show the main checkout in the tabs** goes back.
+- The Git branch chip: Favorites and the 5 most recent branches at the top of its dropdown, and a right-click menu with Fetch, Pull, Push (or Publish branch), New branch… and Refresh.
+- A Dashboard panel can be moved to another dashboard from its menu.
+- A Runner script can be marked **Runs in the agent's worktree**: an agent working in its own worktree then runs it there, as a run of its own. Those runs are stopped when the worktree ends.
+- The Settings agent can change a conversation's approval level, or an agent's default one, on a single card that lists what stops asking.
+
+### Changed
+
+- **Approval levels belong to each workspace.** Each workspace has its own copy, made from a template when it is created, plus an **Always deny** list. Papote's own permissions (the programs and hosts `papote.run_trimmed` may reach) are now judged by the approval level: their card offers Allow once, Always allow and Never. Settings › Security › Permissions is gone; its address leads to Approval levels. Each workspace's existing changes and blocked items carry over.
+- New workspaces have no per-turn cap on steps or cost (0 means no cap). Existing workspaces keep theirs.
+- Conversation rows show the agent, model, effort, approval level and, in its own worktree, the branch, with real values instead of "default". Claude Code's "default" model is named by the model that actually ran.
+- **End and discard** reads **End and clean up**, not in red, when it would lose nothing (every commit is on another branch or remote and no file is uncommitted).
+- The end form of Git's finish card opens under the card, in the conversation, instead of in a dialog.
+- The Dashboard's switcher in its header is drawn as a segmented control, and a panel's move handle shows a grip.
+- The 17 bundled plugins are rebuilt for Papote 0.1.16: Browser 0.1.14, Claude 0.1.14, Dashboard 0.1.17, Diagrams 0.1.14, Docker 0.0.15, Files 0.15.3, Git 0.4.3, Mockups 0.1.14, Monitor 0.1.13, Ollama 0.1.1, Runner 0.1.12, Rust 0.0.15, Screenshot 1.0.14, Security 0.0.15, Terminal 0.1.13, TypeScript 0.0.15 and Wiki 0.3.14.
+
+### Fixed
+
+- A permission card raised while a plugin's tool runs now puts the conversation to "needs you" and rings the bell, instead of leaving it "working" while it waits.
+- On Windows, a program Papote starts that fails to start no longer shows a blocking "Application Error" box.
+- Ending a worktree no longer stops with "nothing is staged" when the only change Git lists is a file's line endings.
+
 ## [0.1.15] - 2026-12-17
 
 ### Added

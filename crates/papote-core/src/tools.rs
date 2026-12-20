@@ -16,11 +16,17 @@ use crate::agents_tool::{LIST_AGENTS, LIST_AGENTS_DESCRIPTION, list_agents_schem
 use crate::ask::{ASK, ASK_DESCRIPTION, ask_schema};
 use crate::call_agent::{CALL_AGENT, CALL_AGENT_DESCRIPTION, call_agent_schema};
 use crate::confirm::{CONFIRM, CONFIRM_DESCRIPTION, confirm_schema};
+use crate::conversation_level_tool::{
+    SET_CONVERSATION_LEVEL, SET_CONVERSATION_LEVEL_DESCRIPTION, set_conversation_level_schema,
+};
 use crate::create_workspace::{
     CREATE_WORKSPACE, CREATE_WORKSPACE_DESCRIPTION, create_workspace_schema,
 };
 use crate::delete_workspace::{
     DELETE_WORKSPACE, DELETE_WORKSPACE_DESCRIPTION, delete_workspace_schema,
+};
+use crate::edit_conversation::{
+    EDIT_CONVERSATION, EDIT_CONVERSATION_DESCRIPTION, edit_conversation_schema,
 };
 use crate::find_place::{FIND_PLACE, FIND_PLACE_DESCRIPTION, find_place_schema};
 use crate::global_settings_tool::{
@@ -57,6 +63,11 @@ use crate::settings_tool::{
     get_settings_schema, set_settings_schema,
 };
 use crate::show_secret::{SHOW_SECRET, SHOW_SECRET_DESCRIPTION, show_secret_schema};
+use crate::start_tools::{
+    CLOSE_CONVERSATION, CLOSE_CONVERSATION_DESCRIPTION, STOP_CONVERSATION,
+    STOP_CONVERSATION_DESCRIPTION, WAIT_CONVERSATION, WAIT_CONVERSATION_DESCRIPTION,
+    control_schema, wait_conversation_schema,
+};
 use crate::window_console_tool::{
     WINDOW_CONSOLE, WINDOW_CONSOLE_DESCRIPTION, window_console_schema,
 };
@@ -125,6 +136,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
         ),
         tool(TAG, TAG_DESCRIPTION, tag_schema()),
         tool(RENAME, RENAME_DESCRIPTION, rename_schema()),
+        tool(
+            EDIT_CONVERSATION,
+            EDIT_CONVERSATION_DESCRIPTION,
+            edit_conversation_schema(),
+        ),
         tool(CLOSE, CLOSE_DESCRIPTION, close_schema()),
         tool(
             GET_SETTINGS,
@@ -167,6 +183,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
             set_security_settings_schema(),
         ),
         tool(
+            SET_CONVERSATION_LEVEL,
+            SET_CONVERSATION_LEVEL_DESCRIPTION,
+            set_conversation_level_schema(),
+        ),
+        tool(
             LIST_PERMISSIONS,
             LIST_PERMISSIONS_DESCRIPTION,
             list_permissions_schema(),
@@ -183,6 +204,21 @@ pub fn core_tools() -> Vec<ToolSpec> {
         ),
         tool(LIST_AGENTS, LIST_AGENTS_DESCRIPTION, list_agents_schema()),
         tool(CALL_AGENT, CALL_AGENT_DESCRIPTION, call_agent_schema()),
+        tool(
+            WAIT_CONVERSATION,
+            WAIT_CONVERSATION_DESCRIPTION,
+            wait_conversation_schema(),
+        ),
+        tool(
+            STOP_CONVERSATION,
+            STOP_CONVERSATION_DESCRIPTION,
+            control_schema(),
+        ),
+        tool(
+            CLOSE_CONVERSATION,
+            CLOSE_CONVERSATION_DESCRIPTION,
+            control_schema(),
+        ),
         tool(
             CREATE_WORKSPACE,
             CREATE_WORKSPACE_DESCRIPTION,
@@ -216,8 +252,12 @@ pub fn request_restart_tool() -> ToolSpec {
 /// conversations lists a workspace's.
 pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     LIST_CONVERSATIONS,
+    EDIT_CONVERSATION,
     SHOW_SECRET,
     CALL_AGENT,
+    WAIT_CONVERSATION,
+    STOP_CONVERSATION,
+    CLOSE_CONVERSATION,
     GUIDE,
     PROPOSE_PLUGIN,
     SEARCH_PLUGINS,
@@ -246,6 +286,10 @@ pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
         return filter.allows(name) && filter.names(name);
     }
     filter.allows(name)
+        || (FOLLOW_CALL_AGENT.contains(&name)
+            && filter.allows(CALL_AGENT)
+            && !filter.denies(name)
+            && !filter.denies(CALL_AGENT))
         || (FOLLOW_PROPOSE_PLUGIN.contains(&name)
             && filter.allows(PROPOSE_PLUGIN)
             && !filter.denies(name))
@@ -254,11 +298,36 @@ pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
 /// The core's tools offered only where the agent's file or the conversation names them, never
 /// through a glob (`papote.*`, or no `tools` at all): reading another conversation is the
 /// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`), and so
-/// is sending a message into one ([`crate::send_message`]). A called agent has one only when
-/// its caller has it too ([`crate::agent_file::ToolFilter::names`]).
+/// is sending a message into one ([`crate::send_message`]), and so is changing the title and
+/// tags of one the caller did not start ([`crate::edit_conversation`]). A called agent has one
+/// only when its caller has it too ([`crate::agent_file::ToolFilter::names`]).
 pub const BY_NAME_ONLY: &[&str] = &[
     crate::learn::READ_CONVERSATION,
     crate::send_message::SEND_MESSAGE,
+    EDIT_CONVERSATION,
+];
+
+/// The core's tools an agent is offered wherever it may call `papote.call_agent`
+/// ([`offered_to`]): listing the conversations, and the tools that control a conversation it
+/// started in mode `start` (which refuse any other). The two controls offered by name only
+/// ([`BY_NAME_ONLY`]), `papote.send_message` and `papote.read_conversation`, are not here: an
+/// agent that may call `papote.call_agent` is served them once it has started a conversation,
+/// for the conversations it started ([`STARTED_ONLY`]).
+pub const FOLLOW_CALL_AGENT: &[&str] = &[
+    LIST_CONVERSATIONS,
+    WAIT_CONVERSATION,
+    STOP_CONVERSATION,
+    CLOSE_CONVERSATION,
+];
+
+/// The tools offered by name only that an agent which may call `papote.call_agent` and has
+/// started a conversation is served anyway, and may call on a conversation it started alone:
+/// `papote.send_message` there needs no card, `papote.read_conversation` there needs no
+/// adding. Any other target is refused, unless the agent's file or the conversation names the
+/// tool ([`crate::agent_file::ToolFilter::names`]), whose usual rules then stand.
+pub const STARTED_ONLY: &[&str] = &[
+    crate::send_message::SEND_MESSAGE,
+    crate::learn::READ_CONVERSATION,
 ];
 
 /// The core's tools an agent is offered wherever it may call `papote.propose_plugin`
@@ -286,12 +355,40 @@ pub fn core_tools_for(in_workspace: bool) -> Vec<ToolSpec> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn names_round_trip() {
         assert_eq!(wire_name("papote.ask"), "papote__ask");
         assert_eq!(dotted_name("papote__ask"), "papote.ask");
         assert_eq!(dotted_name("git__push_tags"), "git.push_tags");
+    }
+
+    #[test]
+    fn an_agent_that_may_call_agents_is_offered_the_tools_that_control_what_it_starts() {
+        use crate::agent_file::ToolFilter;
+        let file = |tools: &[&str], deny: &[&str]| {
+            ToolFilter::new(
+                Some(tools.iter().map(|t| (*t).to_owned()).collect()),
+                deny.iter().map(|t| (*t).to_owned()).collect(),
+            )
+        };
+        let caller = file(&["papote.call_agent"], &[]);
+        for name in FOLLOW_CALL_AGENT {
+            assert!(offered_to(&caller, name), "{name}");
+            assert!(!offered_to(&file(&["files.read"], &[]), name), "{name}");
+        }
+        // A tool the file denies by name stays out, and so does one offered by name only.
+        let denied = file(&["papote.call_agent"], &[STOP_CONVERSATION]);
+        assert!(!offered_to(&denied, STOP_CONVERSATION) && offered_to(&denied, WAIT_CONVERSATION));
+        for name in STARTED_ONLY {
+            assert!(
+                BY_NAME_ONLY.contains(name) && !offered_to(&caller, name),
+                "{name}"
+            );
+        }
+        let modes = call_agent_schema()["properties"]["mode"]["enum"].clone();
+        assert_eq!(modes, json!(["nested", "handoff", "new", "start"]));
     }
 
     #[test]
@@ -310,6 +407,7 @@ mod tests {
                 "papote__close",
                 "papote__get_global_settings",
                 "papote__set_global_settings",
+                "papote__set_conversation_level",
                 "papote__create_workspace",
                 "papote__delete_workspace"
             ]
@@ -317,8 +415,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            31,
-            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            36,
+            "the ten, the three that control a started conversation, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, edit_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);
@@ -333,6 +431,6 @@ mod tests {
             assert!(!inside.contains(&wire_name(name)), "{name}");
         }
         // Every core tool is offered on one side or the other.
-        assert_eq!(inside.len() + outside.len(), core_tools().len() + 11);
+        assert_eq!(inside.len() + outside.len(), core_tools().len() + 12);
     }
 }

@@ -4,14 +4,11 @@
 # workspace, not part of Papote's; built on papote-plugin-sdk. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-claude"
-version = "0.1.13"
+version = "0.1.16"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
 publish = false
-
-[workspace]
-resolver = "3"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -20,9 +17,3 @@ crate-type = ["cdylib", "rlib"]
 # The protocol, the component entry and the bindings; `http`: the GET of the status page.
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["http"] }
 serde_json = "1.0"
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true
-codegen-units = 1

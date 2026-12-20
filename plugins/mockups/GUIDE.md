@@ -59,7 +59,7 @@ Components and their props (those marked *leaf* hold no children):
 | `ui-chip` | `icon`, `tone`, `selected`, `disabled`, `caret`, `size`, `label`, `mono`, `dashed` | A filter or picker pill. |
 | `ui-button` | `tone`, `size`, `emphasis`, `icon`, `disabled`, `label` | Children are its text. `emphasis: "low"` for a quiet one. |
 | `ui-icon-button` | `icon`, `label`, `tone`, `size`, `disabled` | *leaf*; `label` is its name. |
-| `ui-link` | `tone` | Children are its text. |
+| `ui-link` | `tone`, `emphasis`, `truncate` | Children are its text. `emphasis: "low"` for a quiet one (muted, underlined on hover); `truncate: true` for one line with an ellipsis. |
 | `ui-text-field` | `label`, `labelHidden`, `placeholder`, `value`, `disabled`, `search`, `keyHint` | *leaf*. |
 | `ui-text-area` | `label`, `placeholder`, `value`, `disabled`, `rows` | *leaf*. |
 | `ui-select` | `label`, `options`, `value`, `placeholder`, `disabled` | *leaf*. |

@@ -6,6 +6,44 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- **Quick start**, a second Dashboard panel: the scripts you pick in its settings (kept with the panel on its dashboard), each with its state (running, or how its last run ended) and **Start**, or **Stop** and **Restart** while it runs. It acts for you (its entry is marked `actsForPerson`, under the Runner's `run.person` grant): a run started there is yours, as from the Runner tab, and goes through the same checks. A script that needs your OK, or cannot run as written, shows so with a link to it in the Runner tab, where Allow and Edit are: the panel never allows. A picked script no longer in the scripts file shows as missing, with **Remove**. A script's name opens it in the Runner tab. Needs a Papote that honours `actsForPerson` on a lent panel.
+
+### Changed
+
+- The store page no longer says the Dashboard only shows runs.
+
+## [0.1.14] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
+## [0.1.13] - 2026-12-18
+
+### Added
+
+- **Allow from the conversation.** An agent's `ask_allow` shows a card in the conversation with what a script that needs your OK runs (the program and each argument, the folder, the environment, the worktree mark, who saved it, the line you allowed before beside the new one), **Allow** and a link to the script in the Runner tab. Allow sends the line the card shows: one changed since is refused, never allowed unseen. Drawn again later, the card says whether the script is allowed, changed or gone.
+- `start` and `restart` of a script that needs your OK answer `started: false` with the same card, rather than an error.
+- `allow_script` lets an agent allow a script itself. It is a large tool, so the workspace's approval level judges each call (you confirm it at the shipped levels); given the `digest` `list_scripts` now gives, a script changed since is refused. The Runner tab shows such a script as "allowed by an agent", with its conversation.
+
+## [0.1.12] - 2026-12-18
+
+### Added
+
+- **Runs in the agent's worktree**: a script can be marked so (a checkbox of the form, `"worktree": true` in `runner.json`, `save_script`'s `worktree`). An agent working in a folder of its own inside the workspace (a Git worktree) that starts or restarts it runs it there, its folder taken inside that one, as a run of its own: the workspace's run of the script and other worktrees' runs are left alone. Started from the Runner tab, or by a conversation without its own folder, it runs in the workspace folder as before.
+- A worktree's runs show under their script, marked with their folder: the live ones under its head with their log and Stop, all of them in its History, and on the Dashboard's Runs panel. The agents' tools say each run's `worktree` (`start`, `restart`, `list_runs`, `read_run`, and `list_scripts`'s `worktreeRuns`); `list_runs`' `script` matches them too.
+- A run Papote stopped because its worktree's conversation ended says so: "Stopped: worktree ended" in History, on the Runs panel and at the end of its log, and `stoppedBy: "worktree-end"` in the agents' tools.
+- Worktree runs need a Papote that names the workspace folder on each tool call (`papote/workspaceFolder`); with an older one, an agent's start of a marked script is refused and nothing runs.
+
+### Changed
+
+- The mark is part of what you allow: adding it to a script, or taking it away, needs your Allow again. A script without it keeps its approval.
+- Rebuilt for Papote 0.1.16.
+
 ## [0.1.11] - 2026-12-17
 
 ### Changed

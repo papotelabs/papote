@@ -5,16 +5,16 @@
   "description": "Real terminals in the workspace: several shell sessions at once, each of the shells found on your computer (PowerShell, Command Prompt, Git Bash, WSL, zsh…).",
   "category": "Development",
   "icon": "terminal",
-  "version": "0.1.12",
+  "version": "0.2.1",
   "api": 1,
-  "experimental": true,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
   "keywords": ["terminal", "shell", "console", "powershell", "bash", "wsl", "pty"],
-  "about": "A **Terminal** tab with real terminals: several shell sessions at once, each of a shell found on your computer (PowerShell 7, Windows PowerShell, Command Prompt, Git Bash, each WSL distribution, the Visual Studio developer shells, or the shells of `/etc/shells`).\n\n**Sessions belong to Papote, not to this plugin:** a running dev server survives the plugin's Reload and its idle stop. They end when Papote quits or the plugin is removed from the workspace; the tab then remembers each one's shell, name and folder, never its output.\n\n**It runs shells as you.** A session has your whole environment and reaches every program, file and network address you can, outside Papote's proxy and allowlist.\n\nThis release has the tab: its sessions, the shells to start, the terminal itself, renaming a session (F2, or right-click a tab), duplicating it, and putting the tabs in your order (drag them, Ctrl+Shift+← →, or Move left and Move right); the order is kept. After Papote restarts, the tabs come back ended, each with Restart (same shell, folder and name, in the same place); Close all ended clears them. Your own custom profiles (a program, its arguments, a folder, environment additions, an icon) are made in the + menu's Custom profiles…; they are kept in Terminal's own data for this workspace, never in the repository, and only you start them.\n\nAgents can list the shells and the sessions (never their output), open a session of their own conversation and close it; your approval mode decides whether they ask first, and they never see or start your custom profiles. Typing into a session and reading it, and the Dashboard panels, come in later releases.",
+  "releaseNotes": "A **Terminals** panel for the Dashboard: the workspace's terminal sessions, each with its name, shell, state (running, exited with its code, or ended when Papote restarted), busy or at the prompt, who opened it (you, or an agent's conversation) and how long ago it last printed, never its output. A session opens the Terminal tab on it; with none, **Open Terminal**. It shows at most 8 and counts the rest. No new permission: it acts for you with the `terminal.person` grant the tab already uses. Rebuilt for Papote 0.1.17.",
+  "about": "A **Terminal** tab with real terminals: several shell sessions at once, each of a shell found on your computer (PowerShell 7, Windows PowerShell, Command Prompt, Git Bash, each WSL distribution, the Visual Studio developer shells, or the shells of `/etc/shells`).\n\n**Sessions belong to Papote, not to this plugin:** a running dev server survives the plugin's Reload and its idle stop. They end when Papote quits or the plugin is removed from the workspace; the tab then remembers each one's shell, name and folder, never its output.\n\n**It runs shells as you.** A session has your whole environment and reaches every program, file and network address you can, outside Papote's proxy and allowlist.\n\nThis release has the tab: its sessions, the shells to start, the terminal itself, renaming a session (F2, or right-click a tab), duplicating it, and putting the tabs in your order (drag them, Ctrl+Shift+← →, or Move left and Move right); the order is kept. After Papote restarts, the tabs come back ended, each with Restart (same shell, folder and name, in the same place); Close all ended clears them. Your own custom profiles (a program, its arguments, a folder, environment additions, an icon) are made in the + menu's Custom profiles…; they are kept in Terminal's own data for this workspace, never in the repository, and only you start them.\n\nAgents can list the shells and the sessions, open a session of their own conversation, type into it and read its output or screen, and close it. They read and type only in their own sessions and in those you share, never while you have taken a session over; typing is a large action, so your approval mode asks first as it does for a shell. They never see or start your custom profiles.\n\n**On the Dashboard,** with the Dashboard plugin, the **Terminals** panel lists the workspace's sessions: each one's name, shell, state (running, exited with its code, or ended when Papote restarted), whether a program is running or it waits at the prompt, who opened it (you, or an agent's conversation) and how long ago it last printed. Never its output. A session opens the Terminal tab on it. It reads again when a session starts, ends or closes, when shown, and once a minute while shown; it starts, types into and closes nothing.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/terminal.wasm"
@@ -23,7 +23,7 @@
     "capability:terminal",
     "capability:terminal.person"
   ],
-  "tools": { "list_profiles": {}, "list_sessions": {}, "create_session": {}, "close": {} },
+  "tools": { "list_profiles": {}, "list_sessions": {}, "create_session": {}, "close": {}, "write": { "size": "large" }, "read": {} },
   "settings": {
     "defaultProfile": {
       "type": "string",
@@ -288,6 +288,18 @@
         "title": "Terminal",
         "icon": "terminal",
         "view": "dist/views/tab.js",
+        "actsForPerson": true
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "sessions",
+        "title": "Terminals",
+        "icon": "terminal",
+        "description": "The workspace's terminal sessions: shell, state, busy or idle, who opened them and when they last printed.",
+        "view": "dist/views/panel/sessions.js",
+        "width": 2,
+        "height": "fit",
         "actsForPerson": true
       }
     ],

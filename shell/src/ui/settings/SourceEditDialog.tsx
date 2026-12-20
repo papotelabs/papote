@@ -10,6 +10,7 @@
 
 import type { SourceView } from "@bindings/SourceView";
 import { Show, createMemo, createSignal, untrack } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { createStore } from "solid-js/store";
 import { editSource, sourcesState } from "../../state/pluginSources";
 import {
@@ -152,7 +153,7 @@ export function SourceEditDialog(props: { view: SourceView; onClose: () => void 
       </Show>
 
       <Show when={refused.form}>
-        {(text) => <p class={`m-0 ${ADD_ERR}`} role="alert" data-error="form">{text()}</p>}
+        {(text) => <><p class={`m-0 ${ADD_ERR}`} role="alert" data-error="form">{text()}</p><InvestigateError surface="settings" area="Marketplace sources: edit a source" message={text()} /></>}
       </Show>
 
       <div class="flex flex-wrap items-center gap-2">

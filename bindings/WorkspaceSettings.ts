@@ -7,10 +7,12 @@
 export type WorkspaceSettings = { 
 /**
  * Model calls one turn may make before it pauses on `budget-paused` (`cap: "steps"`).
+ * **0: no cap**; default 0. A workspace made before that default keeps its stored value.
  */
 maxStepsPerTurn: number, 
 /**
  * US dollars one turn may spend before it pauses on `budget-paused` (`cap: "cost"`).
+ * **0: no cap**; default 0. A workspace made before that default keeps its stored value.
  */
 maxCostPerTurn: number, 
 /**

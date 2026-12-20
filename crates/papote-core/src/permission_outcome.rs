@@ -33,9 +33,9 @@ pub enum Outcome {
 }
 
 /// What asking to add `item` (a value or a glob) to `owner`'s Granted list would come to:
-/// `owner`'s lists answer first (granted already, or blocked by the person), then `level` judges
-/// the act `plugin.grant:<owner>:<item>` at the size `sizes` gives the item, as step ③ of an
-/// access does. `owner` is a plugin id or `papote`.
+/// `owner`'s lists answer first (granted already, or blocked by the person), then `level`, with
+/// its workspace's `always_deny` list, judges the act `plugin.grant:<owner>:<item>` at the size
+/// `sizes` gives the item, as step ③ of an access does. `owner` is a plugin id or `papote`.
 ///
 /// # Errors
 /// [`ItemError`] when `owner` is not an id or `item` is itself a `plugin.grant`: no such request
@@ -45,29 +45,50 @@ pub fn outcome(
     item: &Item,
     granted: &[Item],
     blocked: &[Item],
-    level: &ApprovalLevel,
+    (level, always_deny): (&ApprovalLevel, &[Item]),
     sizes: &RiskSizes,
 ) -> Result<Outcome, ItemError> {
-    match standing(item, granted, blocked) {
+    outcome_at(
+        owner,
+        item,
+        standing(item, granted, blocked),
+        sizes.size_of(item),
+        (level, always_deny),
+    )
+}
+
+/// [`outcome`] once the item's `standing` and `size` are known: what an account request comes
+/// to, whose standing and size depend on its scopes
+/// ([`crate::permission_items::account::standing_with_scopes`],
+/// [`RiskSizes::size_of_account`]).
+///
+/// # Errors
+/// As [`outcome`].
+pub fn outcome_at(
+    owner: &str,
+    item: &Item,
+    standing: Standing,
+    size: Size,
+    (level, always_deny): (&ApprovalLevel, &[Item]),
+) -> Result<Outcome, ItemError> {
+    match standing {
         Standing::Granted => return Ok(Outcome::Granted),
         Standing::Blocked => return Ok(Outcome::Blocked),
         Standing::Open => {}
     }
     let wrapped = Item::grant(owner, item)?;
-    Ok(
-        match level.decide_item(&wrapped, sizes.size_of(item)).state {
-            State::Allow => Outcome::AtOnce,
-            State::Ask => Outcome::Card,
-            State::Deny => Outcome::Refused,
-        },
-    )
+    Ok(match level.decide_item(&wrapped, always_deny, size).state {
+        State::Allow => Outcome::AtOnce,
+        State::Ask => Outcome::Card,
+        State::Deny => Outcome::Refused,
+    })
 }
 
-/// Where the person changes `owner`'s lists themselves: a plugin's page, or the workspace's
-/// settings for Papote's own permissions.
+/// Where the person changes what answers for `owner`: a plugin's page, or for Papote's own tools
+/// (which have no lists of their own) the workspace's approval levels and Always deny list.
 pub fn settings_place(owner: &str) -> &'static str {
     if owner == CORE_ID {
-        "Settings › This workspace › Permissions"
+        "Settings › Agents & models › Approval levels"
     } else {
         "the plugin's settings"
     }
@@ -199,6 +220,9 @@ pub struct Gap {
     pub size: Size,
     /// What asking for it would come to: never [`Outcome::Granted`].
     pub outcome: Outcome,
+    /// For an account: the scopes the manifest declares, which the request names. Empty
+    /// otherwise.
+    pub scopes: Vec<String>,
 }
 
 /// The items of `requested` (what a manifest asks for) that `owner`'s lists do not grant, in
@@ -209,19 +233,20 @@ pub fn gaps(
     requested: &[Item],
     granted: &[Item],
     blocked: &[Item],
-    level: &ApprovalLevel,
+    judged: (&ApprovalLevel, &[Item]),
     sizes: &RiskSizes,
 ) -> Vec<Gap> {
     requested
         .iter()
         .filter(|item| !granted.contains(item))
         .filter_map(
-            |item| match outcome(owner, item, granted, blocked, level, sizes) {
+            |item| match outcome(owner, item, granted, blocked, judged, sizes) {
                 Ok(Outcome::Granted) | Err(_) => None,
                 Ok(outcome) => Some(Gap {
                     item: item.clone(),
                     size: sizes.size_of(item),
                     outcome,
+                    scopes: Vec::new(),
                 }),
             },
         )
@@ -240,8 +265,13 @@ pub fn gaps_text(plugin: &str, gaps: &[Gap]) -> Option<String> {
          until then:"
     );
     for gap in gaps.iter().take(MAX_GAPS) {
+        let scopes = if gap.scopes.is_empty() {
+            String::new()
+        } else {
+            format!(" with the scopes {}", gap.scopes.join(", "))
+        };
         text.push_str(&format!(
-            "\n- {} ({}): {}.",
+            "\n- {}{scopes} ({}): {}.",
             gap.item,
             gap.size,
             gap.outcome.next_step(plugin)

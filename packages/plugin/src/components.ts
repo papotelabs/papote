@@ -30,11 +30,12 @@ import type { LogProps } from "./log.js";
 import type { MarkdownProps } from "./markdown.js";
 import type { GraphProps } from "./graph.js";
 import type { ImageProps } from "./image.js";
+import type { PdfProps } from "./pdf.js";
 import type { SlotProps } from "./slot.js";
 import type { TerminalProps } from "./terminal.js";
 import type { Align, Gap, Emphasis, Inset, Justify, Keyed, Look, MenuProps, Placement, Scoped, SharedProps, Size } from "./componentShared.js";
 
-export type { ChoiceOption, ListboxGroup, ListboxProps, PathMode, PathPicking, SelectOption } from "./choices.js";
+export type { ChoiceOption, ChoiceToggle, ListboxGroup, ListboxProps, PathMode, PathPicking, SelectOption } from "./choices.js";
 export type * from "./componentShared.js";
 export type { ComponentEvents } from "./componentEvents.js";
 export type { ComponentSpec } from "./componentSpecs.js";
@@ -89,9 +90,12 @@ export interface ComponentProps {
    * an `https://` address, or a link of a plugin's scheme (`file:src/main.rs`), resolved by its
    * owner in the view's workspace. Anything else is drawn as text. Children are the text. Inside
    * a `ui-text` or `ui-heading` it takes that text's size (a `size: "small"` line); standing
-   * alone in a row or a stack, the body text's, as a `ui-text`.
+   * alone in a row or a stack, the body text's, as a `ui-text`. `emphasis` `low`: a quiet link
+   * (a compact panel's footer, a list of titles), in the muted text colour with no underline
+   * until hovered or focused; absent, it is underlined in the accent colour. `truncate`: one line,
+   * cut with an ellipsis where its box ends, the whole text as its tooltip and its accessible name.
    */
-  "ui-link": { href: string; tone?: Tone };
+  "ui-link": { href: string; tone?: Tone; emphasis?: "low"; truncate?: boolean };
   /**
    * The shell owns the value: see `seq` on `input` events. `label` is drawn above the field;
    * with `labelHidden` it is its accessible name only, and the `placeholder` stands in the field
@@ -283,6 +287,13 @@ export interface ComponentProps {
    * {@link ImageProps}, {@link ImageAnswer} and `MAX_IMAGE_BYTES`.
    */
   "ui-image": ImageProps;
+  /**
+   * A PDF document, its pages one under another in a vertical scroll, fitted to the width: view and
+   * scroll only. The shell reads it itself through the plugin's handler `source`, in slices of
+   * `{ ...args, offset, length }` (again when `rev` changes), so no bytes cross the worker, and draws
+   * it with no script nor link. See {@link PdfProps}, {@link PdfChunk} and `MAX_PDF_BYTES`.
+   */
+  "ui-pdf": PdfProps;
   /**
    * Boxes and arrows the shell lays out and draws (wiki: Graph widget): services and who calls
    * whom, a pipeline, dependencies. Laid out in layers along `direction`, with zoom, pan and

@@ -65,6 +65,7 @@ pub(crate) fn records() -> ChangeSet {
         parent: None,
         handed_from: Vec::new(),
         unattended: false,
+        pool: Some(run.clone()),
     };
     let messages = (3..5)
         .map(|n| Message {
@@ -77,6 +78,7 @@ pub(crate) fn records() -> ChangeSet {
             blocks: vec![Block::Text {
                 text: format!("text {n}"),
             }],
+            prompt_sources: None,
         })
         .collect();
     let card = Card {
@@ -239,6 +241,7 @@ async fn who_prepared_a_conversation_is_kept_in_its_row() {
         conversation: ConversationId::parse(&format!("c_{}", id(9))).unwrap(),
         agent: "assistant".into(),
         shared_folder: true,
+        started: false,
     });
     store.commit(changes.clone()).await.unwrap();
     let conv = &changes.conversations[0];
@@ -259,6 +262,30 @@ async fn who_prepared_a_conversation_is_kept_in_its_row() {
     let old = store.conversation(&conv.id).await.unwrap().unwrap();
     assert_eq!(old.prepared_by, None);
     assert_eq!(old.title, conv.title);
+}
+
+#[tokio::test]
+async fn the_pool_a_turn_draws_on_is_kept_and_a_row_from_before_loads_none() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let changes = records();
+    let turn = &changes.turns[0];
+    assert!(turn.pool.is_some(), "the records draw on a pool");
+    store.commit(changes.clone()).await.unwrap();
+    let kept = store.turn(&turn.id).await.unwrap().unwrap();
+    assert_eq!(kept.pool, turn.pool);
+    // The record is the JSON `body`: a row written before the field existed loads none.
+    store
+        .conn
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE turns SET body = json_remove(body, '$.pool') WHERE id = ?1",
+            [turn.id.as_str()],
+        )
+        .unwrap();
+    let old = store.turn(&turn.id).await.unwrap().unwrap();
+    assert_eq!(old.pool, None);
+    assert_eq!(old.steps, turn.steps);
 }
 
 #[tokio::test]

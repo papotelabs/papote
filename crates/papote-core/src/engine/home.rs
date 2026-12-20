@@ -14,7 +14,7 @@ use crate::view::ConversationsSnapshot;
 
 impl Engine {
     /// The per-turn cap a conversation runs under: its workspace's settings, or the defaults
-    /// outside any workspace (100 steps, $5; not editable there for now).
+    /// outside any workspace (no cap on steps or cost; not editable there for now).
     pub(super) async fn settings_of(
         &self,
         conv: &Conversation,

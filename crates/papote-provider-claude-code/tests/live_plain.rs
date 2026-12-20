@@ -2,7 +2,7 @@
 //! segment starts under the spawn path its memory cap takes (on Windows, `papote-process`'s own
 //! `CreateProcessW` in a Job object with a memory limit), says `init`, answers, and ends.
 //! Ignored by default (it costs real usage); run with
-//! `cargo test -p papote-provider-claude-code --test live_plain -- --ignored`.
+//! `cargo test -p papote-provider-claude-code --test integration live_plain:: -- --ignored`.
 
 use papote_core::claude_limits::SegmentLimits;
 use papote_core::fakes::CountingIds;
@@ -49,7 +49,7 @@ async fn a_plain_prompt_starts_answers_and_ends_under_the_memory_cap() {
         session: SessionStart::New(provider.new_session_id()),
         working_folder: None,
         tools: Vec::new(),
-        budget_micros: 200_000,
+        budget_micros: Some(200_000),
         limits,
     };
     let began = Instant::now();

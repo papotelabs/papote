@@ -4,6 +4,7 @@
 //! The connection is synchronous, so every call runs on tokio's blocking pool. A [`ChangeSet`]
 //! is written in one transaction.
 
+mod accounts;
 mod activity;
 mod attachments;
 mod automations;
@@ -13,10 +14,12 @@ mod deletions;
 mod file_mode;
 mod key_bindings;
 mod levels;
+mod levels_migration;
 mod links;
 mod notifications;
 mod plugin_rows;
 mod prepared_presets;
+mod presets_migration;
 mod provider_default;
 mod schema;
 mod setting_approvals;
@@ -448,9 +451,13 @@ impl Store for SqliteStore {
 }
 
 #[cfg(test)]
+mod activity_model_tests;
+#[cfg(test)]
 mod activity_tests;
 #[cfg(test)]
 mod migration_tests;
+#[cfg(test)]
+mod prompt_sources_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
