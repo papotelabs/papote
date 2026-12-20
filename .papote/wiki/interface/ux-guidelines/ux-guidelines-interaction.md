@@ -33,7 +33,7 @@ Every place that loads, can be empty or can fail says so in words, and offers th
 - **Ctrl K** (Cmd K on a Mac) opens the palette from anywhere: arrows choose, Enter runs, Escape closes ([Palette.tsx](file:shell/src/ui/keys/Palette.tsx), [[Command palette and shortcuts]]).
 - A command worth a key has one in the keymap, so the person can rebind it.
 - **Escape closes** the topmost dialog, menu, popover or tooltip, and **focus returns** to what had it ([Dialog.tsx](file:shell/src/ui/lib/Dialog.tsx)).
-- Lists and tab rows move with arrows, Home and End ([roving.ts](file:shell/src/ui/lib/roving.ts)); see [[UX guidelines › Accessibility]].
+- Lists and tab rows move with arrows, Home and End ([roving.ts](file:shell/src/ui/lib/roving.ts)).
 
 ## Cards and questions
 

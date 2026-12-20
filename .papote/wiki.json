@@ -2808,70 +2808,9 @@
       "page": "wiki/interface/ux-guidelines/ux-guidelines-wording.md"
     },
     {
-      "id": "6207316d-6729-46df-941c-ce754664a53f",
-      "name": "UX guidelines › Accessibility",
-      "description": "The accessibility rules for Papote's screens: the WCAG 2.2 AA target, keyboard reach, visible focus, accessible names, contrast in both themes, reduced motion, screen-reader announcements for streaming and status changes, and no meaning carried by colour alone. Draft of 2026-12-20.",
-      "dir": "interface/ux-guidelines",
-      "sources": [
-        {
-          "kind": "file",
-          "path": "shell/src/styles/base.css"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/lib/Dialog.tsx"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/lib/roving.ts"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/lib/heldDisabled.ts"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/frame/Toasts.tsx"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/frame/connectionText.ts"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/dock/MessageView.tsx"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/dock/CompactingVeil.tsx"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/state/format.ts"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/log/contrast.ts"
-        },
-        {
-          "kind": "file",
-          "path": "shell/test/terminalTokens.test.ts"
-        },
-        {
-          "kind": "file",
-          "path": "shell/test/logTokens.test.ts"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/frame/BellEntry.tsx"
-        }
-      ],
-      "page": "wiki/interface/ux-guidelines/ux-guidelines-accessibility.md"
-    },
-    {
       "id": "42db0dd2-03e9-473d-adb6-1ea22481932f",
       "name": "UX guidelines",
-      "description": "Entry page for what a good experience is in Papote, the yardstick screens are reviewed against (by the ux-designer agent among others): principles, interaction, wording and accessibility, one page each. Draft of 2026-12-20.",
+      "description": "Entry page for what a good experience is in Papote, the yardstick screens are reviewed against (by the ux-designer agent among others): principles, interaction and wording, one page each. Draft of 2026-12-20.",
       "dir": "interface",
       "sources": [
         {

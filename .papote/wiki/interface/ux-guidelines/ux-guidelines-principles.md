@@ -2,7 +2,7 @@
 
 # UX guidelines › Principles
 
-Papote is for one person who works alongside AI agents and plugins on their own machine: a developer or a knowledgeable user who hands work over but stays responsible for it. These principles say what every screen must achieve for that person; [[UX guidelines › Interaction]], [[UX guidelines › Wording]] and [[UX guidelines › Accessibility]] turn them into rules. Part of [[UX guidelines]].
+Papote is for one person who works alongside AI agents and plugins on their own machine: a developer or a knowledgeable user who hands work over but stays responsible for it. These principles say what every screen must achieve for that person; [[UX guidelines › Interaction]] and [[UX guidelines › Wording]] turn them into rules. Part of [[UX guidelines]].
 
 ## The principles
 

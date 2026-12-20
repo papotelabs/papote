@@ -7,7 +7,6 @@ What the experience of Papote must be, for anyone who designs, builds or reviews
 - [[UX guidelines › Principles]]: who Papote is for; the person stays in control, provenance and state are readable, nothing is lost, calm by default.
 - [[UX guidelines › Interaction]]: main and destructive actions, loading, empty, error, disconnected and long-running states, feedback, keyboard paths, cards, notifications, small widths.
 - [[UX guidelines › Wording]]: plain words in the person's terms, buttons that name the act, useful errors, the third person in cards and questions, one term per thing.
-- [[UX guidelines › Accessibility]]: the WCAG 2.2 AA target, keyboard, focus, names, contrast, motion, announcements, colour.
 
 Each page gives rules, says for each where Papote already does it (a file link) or that it is a target not met yet, and ends with a checklist.
 
