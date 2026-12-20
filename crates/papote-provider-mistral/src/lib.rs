@@ -7,6 +7,9 @@
 //! plugin's secret [`KEY_SECRET`] in Papote's secret store. It is sent as `Authorization:
 //! Bearer`, removed from any error text, never logged.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 use papote_core::agent_file::Tier;
 use papote_core::choice::ModelOption;
 use papote_core::provider::{ModelPrice, PriceTable, ProviderError};

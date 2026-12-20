@@ -129,11 +129,13 @@ export interface Known {
   refused: { reason: string; message: string } | undefined;
   /** Why the core takes no automation of the plugin at all (the grant is missing). */
   unavailable: string | null;
+  /** Asking the states failed (told in a toast): a note without a state is not loaded, with Retry. */
+  unread?: boolean;
   /** This page saw it approved, or it ran here: unapproved now, it changed rather than never ran here. */
   wasApproved: boolean;
 }
 
-export type StatusKind = "checking" | "never" | "running" | "done" | "failed" | "skipped" | "not-here" | "changed" | "cannot";
+export type StatusKind = "checking" | "unread" | "never" | "running" | "done" | "failed" | "skipped" | "not-here" | "changed" | "cannot";
 
 /** One panel's status line (wiki: › Panel states): its mark, its sentence and what can be done. */
 export interface Status {
@@ -157,6 +159,7 @@ export interface Status {
 
 const MARKS: Record<StatusKind, { state: StatusState; word: Key }> = {
   checking: { state: "pending", word: "wordChecking" },
+  unread: { state: "idle", word: "wordNotLoaded" },
   never: { state: "idle", word: "wordNever" },
   running: { state: "running", word: "wordRunning" },
   done: { state: "succeeded", word: "wordDone" },
@@ -201,6 +204,7 @@ export function statusOf(w: Words, a: Automation, known: Known, now: number): St
   const s = known.state;
   if (!s) {
     if (!known.ready) return make("checking", w.t("stChecking"));
+    if (known.unread) return make("unread", w.t("stNotLoaded"));
     if (known.unavailable !== null) return make("cannot", w.t("blUnavailable", { reason: sentence(known.unavailable) }), { link: { href: settings("plugins", "dashboard"), label: w.t("linkGrant") } });
     if (known.refused) {
       const link = known.refused.reason === "unknown-agent" ? { link: { href: settings("agents"), label: w.t("linkAgents") } } : {};

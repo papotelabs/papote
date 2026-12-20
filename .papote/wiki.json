@@ -419,12 +419,16 @@
     {
       "id": "4fdacdbb-bf2a-4939-ab9f-b124e003a5f0",
       "name": "Backend › Topics and notifications",
-      "description": "The nine topics a view can subscribe to, the server notifications that are events rather than state, and the bell (saved notification entries, their kinds, retention and read state).",
+      "description": "The eleven topics a view can subscribe to (including the instance-wide `background` topic and its `background.*` methods), the server notifications that are events rather than state, and the bell (saved notification entries, their kinds, retention and read state).",
       "dir": "backend/design",
       "sources": [
         {
           "kind": "file",
           "path": "crates/papote-core/src/view.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/view/topic.rs"
         },
         {
           "kind": "file",
@@ -449,6 +453,18 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/plugin/activity_log.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/background/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/background/wire.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/background_methods.rs"
         }
       ],
       "page": "wiki/backend/design/backend-topics-and-notifications.md"
@@ -2823,6 +2839,75 @@
         }
       ],
       "page": "wiki/interface/ux-guidelines.md"
+    },
+    {
+      "id": "810b1624-675d-4b0b-9d98-653ee9c838f5",
+      "name": "Background activities",
+      "description": "The background tray at the right end of the status bar: what counts as a background activity, who declares one (core, server, plugin host, shell, plugin backends and views), the limits, how activities end, and which ones Papote and its plugins declare. Checked against the code on 2026-12-20.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/background/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/background/registry.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/background/wire.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/background/plugin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/background_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/background.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-sdk/src/background.rs"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/background.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/view/background.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/viewBackground.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/background.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/backgroundTrack.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/backgroundOwn.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/BackgroundTray.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/StatusBar.tsx"
+        }
+      ],
+      "page": "wiki/features/background-activities.md"
     }
   ]
 }

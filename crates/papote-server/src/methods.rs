@@ -37,6 +37,10 @@ pub struct App {
     /// Writes [`App::activity`] to its store in batches and answers `activity.list` from it.
     /// Started by [`crate::activity_writer::ActivityWriter::start`] before plugins run.
     pub activity_writer: Arc<crate::activity_writer::ActivityWriter>,
+    /// The background activities running now: the topic `background` and the `background.*`
+    /// methods. The plugin host declares into the same, and so does the server's own long work
+    /// ([`App::in_background`]).
+    pub background: Arc<papote_core::background::BackgroundRegistry>,
     /// The person's own key bindings, for the `keys.*` methods. Instance-wide: the same in
     /// every workspace.
     pub keymap: papote_core::keymap::Keymap,
@@ -204,6 +208,7 @@ impl App {
             "windowConsole" => self.call_window_console_method(method, p).await,
             "activity" => self.call_activity_method(method, p).await,
             "automation" => self.call_automation_method(method, p).await,
+            "background" => self.call_background_method(method, conn, p).await,
             "keys" => self.call_keys_method(method, p).await,
             "prepared" => self.call_prepared_method(method, p).await,
             "providers" => self.call_provider_method(method, p).await,
@@ -333,6 +338,7 @@ impl App {
             Topic::Secrets => to_json(self.secrets.snapshot().await),
             Topic::McpLinks => to_json(self.links.admin.list().await?),
             Topic::Accounts => to_json(self.accounts.snapshot().await?),
+            Topic::Background => to_json(self.background.snapshot()),
         }
     }
 }

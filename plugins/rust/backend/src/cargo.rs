@@ -16,11 +16,13 @@
 //! runs are the project's own build, in its folder, with its configuration: they run its build
 //! scripts and tests, which is what the tools are for. Nothing here starts rust-analyzer.
 
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use papote_plugin_common::host::Host;
 use papote_plugin_common::paths::{WORKSPACE, relative};
 use papote_plugin_sdk::Args;
+use papote_plugin_sdk::background::BackgroundBegin;
 use papote_plugin_sdk::programs::{Request, RunOutput};
 use serde_json::{Value, json};
 
@@ -144,6 +146,16 @@ fn windows_env(host: &dyn Host, root: &str) -> Vec<(String, String)> {
 #[derive(Default)]
 pub struct Cargo {
     project: Option<Project>,
+    /// How long each run took the last time it ended (its arguments, joined), in milliseconds,
+    /// while the component lives: the next one's estimate.
+    took: BTreeMap<String, u64>,
+}
+
+/// What narrows a run, for the tray's second line: its packages and test filter, the flags left
+/// out; None for a run of the whole workspace.
+fn narrowed(args: &[String]) -> Option<String> {
+    let words: Vec<&str> = args.iter().skip(1).map(String::as_str).filter(|arg| !arg.starts_with('-')).collect();
+    (!words.is_empty()).then(|| words.join(", "))
 }
 
 impl Cargo {
@@ -172,8 +184,21 @@ impl Cargo {
         }
         let left = deadline.saturating_duration_since(Instant::now()).as_millis();
         let timeout_ms = u32::try_from(u128::from(timeout_s(&args)?) * 1000).unwrap_or(u32::MAX).min(u32::try_from(left).unwrap_or(u32::MAX));
+        // Shown in the status bar's tray while cargo runs, a failure included (dropped on `?`),
+        // with how long the same run took the last time as its estimate.
+        let key = wanted.args.join(" ");
+        let mut shown = BackgroundBegin::new(format!("Running cargo {}", wanted.command));
+        if let Some(what) = narrowed(&wanted.args) {
+            shown = shown.detail(what);
+        }
+        if let Some(ms) = self.took.get(&key) {
+            shown = shown.expected_ms(*ms);
+        }
         let (request, added) = request(&project, wanted.args, &wanted.after, timeout_ms);
+        let (shown, started) = (shown.start(), Instant::now());
         let output = run(host, &request)?;
+        self.took.insert(key, u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
+        drop(shown);
         Ok(match name {
             "build" => build_answer(&output, &wanted.command, &added, &project),
             _ => test_answer(&output, &added),

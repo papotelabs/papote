@@ -11,6 +11,9 @@
 //! Mammouth also answers `GET https://api.mammouth.ai/key/info` (the credits a key spent); it
 //! is not read here.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 use papote_core::agent_file::Tier;
 use papote_core::choice::ModelOption;
 use papote_core::provider::{ModelPrice, PriceTable, ProviderError};

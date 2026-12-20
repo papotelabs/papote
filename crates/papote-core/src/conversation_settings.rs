@@ -104,6 +104,12 @@ pub struct WorkspaceSettings {
     /// Past it the tree is killed and the turn fails.
     #[serde(default = "crate::claude_limits::default_max_memory_mb")]
     pub claude_max_memory_mb: u32,
+    /// Minutes a `papote.send_message` call with `wait` waits for the other conversation's
+    /// answer when the call gives no `timeoutMinutes`, 1 to 240
+    /// ([`crate::send_message_wait::MESSAGE_WAIT_MINUTES_RANGE`]); default 10. Rows written
+    /// before it existed load the default.
+    #[serde(default = "crate::send_message_wait::default_wait_minutes")]
+    pub message_wait_minutes: u32,
 }
 
 fn default_own_working_folder() -> bool {
@@ -189,6 +195,7 @@ impl Default for WorkspaceSettings {
             claude_idle_minutes: crate::claude_limits::default_idle_minutes(),
             claude_max_processes: crate::claude_limits::default_max_processes(),
             claude_max_memory_mb: crate::claude_limits::default_max_memory_mb(),
+            message_wait_minutes: crate::send_message_wait::default_wait_minutes(),
         }
     }
 }
@@ -285,6 +292,10 @@ pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub claude_max_memory_mb: Option<u32>,
+    /// New [`WorkspaceSettings::message_wait_minutes`] (1 to 240).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub message_wait_minutes: Option<u32>,
     /// The workspace's folder ([`Workspace::folder`]): absent keeps it, `null` clears it, a
     /// path sets it. The server checks that a path is absolute and an existing folder before
     /// the engine sees it (the core does no IO).

@@ -17,6 +17,9 @@
 //! version order, the feed) are in [`names`], [`record`] and [`feed`]; [`repo`] does the files
 //! and the signing. Keys are read from paths the person gives and never written anywhere.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod atomic;
 pub mod client;
 pub mod feed;

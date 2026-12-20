@@ -13,6 +13,9 @@ All notable changes to the Calendar plugin are listed here. The format follows [
 
 - The event dialog picks the day and the times with date and time fields, shown in the person's locale.
 - Lighter day cells in the month grid.
+- What fails is told in a toast, never drawn in the tab or the **Upcoming events** panel: events that could not be read (the backend not answering, or `events.json` not readable) say "Events not loaded" in their place, with **Retry** (on the toast too), and the events read before stay shown. A read the tab or the panel makes again by itself tells the same failure once.
+- A field of the event form that is wrong, an event not saved or not deleted says why in a toast; the form stays open with what was typed, with no red line of its own.
+- A change that takes over a second says so ("Saving …", "Deleting …"), then how it ended, in the same toast.
 - A calendar too full to show at once no longer stops the tab or fails to read: a read answers the first 5,000 days of events (2 MiB at most) and counts the later ones, a list shows its first 500 rows (500 kB at most), and a day of the week its first 20 events. The tab, the **Upcoming events** panel and `list_events` say how many events they do not show.
 
 ## [0.1.0] - 2026-12-19

@@ -4,6 +4,9 @@
 //! answers `{ faces: [string | null] }`, one entry per value, `null` where it has no picture.
 //! No permission is needed: it reads and writes nothing.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 use papote_plugin_sdk::{Outbox, Plugin, RpcError};
 use serde_json::{Value, json};
 

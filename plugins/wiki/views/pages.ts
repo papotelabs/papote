@@ -2,10 +2,12 @@
 // the folder tree (folders open and close, the open page marked, a right-click on a page or a folder opens the
 // place `wiki.page` with its facts), a search field that lists the
 // matching pages, and New page. A pane does not know its workspace's address, so every way into the
-// tab is a `papote:wiki/…` link, which the shell opens in the pane's own workspace.
+// tab is a `papote:wiki/…` link, which the shell opens in the pane's own workspace. A read or a
+// search that fails is told in a toast with Retry (views/failures.ts); its place says what is not loaded.
 
 import {
   ROOT_ID,
+  ReadTeller,
   el,
   insert,
   navigate,
@@ -31,6 +33,7 @@ import {
 } from "@papote/plugin/view";
 import type { Listing, SearchResults } from "../shared/types.ts";
 import { Backend } from "./data.ts";
+import { TOAST, again, notLoaded } from "./failures.ts";
 import { FOLDER_SETTING, PAGE_MENU, folderHref, pageHref, pageMenu } from "./listing.ts";
 import { docTree, findDoc, routeOf, type Folder } from "./model.ts";
 import { words, type Words } from "./strings.ts";
@@ -58,10 +61,14 @@ class PagesPane {
   private w: Words;
   private backend: Backend;
   private listing: Listing | null = null;
-  private error: string | null = null;
+  /** Whether the last read of the listing failed: with no listing, its place says so. */
+  private unread = false;
+  private readonly listRead = new ReadTeller(TOAST.paneList);
   private query = "";
   private results: SearchResults | null = null;
-  private searchError: string | null = null;
+  /** Whether the search shown failed: its place says so. */
+  private unsearched = false;
+  private readonly searchRead = new ReadTeller(TOAST.search);
   /** Which folders are open (by row key), and the nodes it flattens: set by `flatten`. */
   private readonly tree = new TreeRows<Omit<TreeRow, "key" | "depth" | "expanded">>(() => this.roots);
   private roots: TreeItem<Omit<TreeRow, "key" | "depth" | "expanded">>[] = [];
@@ -109,10 +116,12 @@ class PagesPane {
     names.forEach((_, i) => this.tree.setOpen(FOLDER_KEY + names.slice(0, i + 1).join("/"), true));
   }
 
-  async load(): Promise<void> {
+  /** Reads the listing, keeping the one read before when it fails. `asked`: by the person (Retry), so a failure is told even when it is the same as the last. */
+  async load(asked = false): Promise<void> {
     const listed = await this.backend.list();
-    this.listing = listed.ok ? listed.value : this.listing;
-    this.error = listed.ok ? null : listed.reason;
+    if (listed.ok) this.listing = listed.value;
+    this.unread = !listed.ok;
+    this.listRead.end(listed.ok ? null : this.w.t("loadFailed", { reason: listed.reason }), asked, again(this.w, () => void this.load(true)));
     this.place();
     if (this.query.trim() !== "") await this.search(this.query, false);
     this.render();
@@ -153,12 +162,14 @@ class PagesPane {
    * Searches for `query` and draws, unless `draw` is false: the caller draws once it has more to show.
    * One search at a time: each reads every page, and the plugin answers its calls one by one, so
    * keys typed while one is asked only change the query, which is asked once that one answers.
+   * A search the person asked for (typed, Retry) tells its failure each time; one asked again with
+   * the listing (`draw` false) only a new one.
    */
   private async search(query: string, draw = true): Promise<void> {
     this.query = query;
     if (query.trim() === "") {
       this.results = null;
-      this.searchError = null;
+      this.unsearched = false;
       if (draw) this.render();
       return;
     }
@@ -175,7 +186,8 @@ class PagesPane {
       // An answer to a query since changed is dropped: the loop asks the new one, or it was cleared.
       if (this.query !== asked) continue;
       this.results = found.ok ? found.value : null;
-      this.searchError = found.ok ? null : found.reason;
+      this.unsearched = !found.ok;
+      this.searchRead.end(found.ok ? null : this.w.t("searchFailed", { reason: found.reason }), this.drawAfterSearch, again(this.w, () => void this.search(this.query)));
     } while (this.searchAgain && this.query.trim() !== "");
     this.searching = false;
     if (this.drawAfterSearch) this.render();
@@ -194,7 +206,7 @@ class PagesPane {
 
   private draw(): ElementNode[] {
     const w = this.w;
-    if (this.listing === null) return this.error === null ? [el("ui-spinner", { label: w.t("loading") })] : [el("ui-text", { tone: "danger" }, [w.t("loadFailed", { reason: this.error })])];
+    if (this.listing === null) return [this.unread ? notLoaded(w, "wikiNotLoaded", () => void this.load(true)) : el("ui-spinner", { label: w.t("loading") })];
     if (this.listing.state === "no-folder") {
       return [el("ui-text", { emphasis: "low" }, [w.t("noFolderTitle")]), el("ui-text", { size: "small" }, [el("ui-link", { href: FOLDER_SETTING }, [w.t("noFolderChoose")])])];
     }
@@ -279,7 +291,7 @@ class PagesPane {
 
   private drawResults(): ElementNode[] {
     const w = this.w;
-    if (this.searchError !== null) return [el("ui-text", { tone: "danger" }, [w.t("searchFailed", { reason: this.searchError })])];
+    if (this.unsearched) return [notLoaded(w, "resultsNotLoaded", () => void this.search(this.query))];
     const results = this.results;
     if (results === null) return [el("ui-spinner", { label: w.t("loading") })];
     if (results.total === 0) return [el("ui-text", { emphasis: "low" }, [w.t("noMatch", { query: this.query.trim() })])];

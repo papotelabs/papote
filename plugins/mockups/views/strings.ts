@@ -8,7 +8,9 @@ const EN = {
   loading: "Reading the mockups…",
   loadFailed: "Could not read the mockups: {reason}",
   answerUnreadable: "the Mockups backend answered something this view cannot read",
-  tryAgain: "Try again",
+  retry: "Retry",
+  mockupsNotLoaded: "Mockups not loaded",
+  mockupNotLoaded: "Mockup not loaded",
   noFolderTitle: "This workspace has no folder",
   noFolderText: "Mockups are kept in the workspace's folder, under .papote/mockups.",
   emptyTitle: "No mockups yet",
@@ -41,7 +43,7 @@ const EN = {
   noSuchMockup: "There is no mockup {id}.",
   noSuchFolder: "There is no folder {name}.",
   backToAll: "All mockups",
-  mockupFailed: "Could not read the mockup: {reason}",
+  mockupFailed: "Could not read {name}: {reason}",
   showAs: "Show as",
   live: "Live",
   picture: "Picture",
@@ -76,6 +78,13 @@ const EN = {
   "kindDetail.html": "A page in HTML and CSS. No script runs; nothing is loaded.",
   openInMockups: "Open in Mockups",
   cardUnreadable: "This mockup card cannot be read.",
+  // The toasts (views/failures.ts): a write's start once it runs on, and why a change was not made.
+  creating: "Making {name}…",
+  createFailed: "Could not make {name}: {reason}",
+  saving: "Saving {name}…",
+  saveFailed: "Could not save {name}: {reason}",
+  deleting: "Deleting {name}…",
+  deleteFailed: "Could not delete {name}: {reason}",
 } as const;
 
 export type Key = keyof typeof EN;

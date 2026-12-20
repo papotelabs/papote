@@ -26,6 +26,9 @@
 //! The key is sent as `Authorization: Bearer <key>`, removed from any error text, never logged.
 //! Cancelling a call is dropping its stream: the connection closes with it.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod config;
 mod errors;
 mod models;

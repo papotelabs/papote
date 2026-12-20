@@ -147,6 +147,39 @@ describe("the comparison in the Git tab", () => {
     expect(diff.props.a).toEqual({ label: "Nothing", source: "side", args: { path: "src/a.rs", ref: "empty" } });
   });
 
+  it("follows the view's width with the diff until Unified or Split is picked, which it keeps", async () => {
+    const b = backend();
+    await startTab(b, ["src", "a.rs"], QUERY, "compact");
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    shell.init(["src", "a.rs"], "wide", QUERY);
+    await shell.settle();
+    expect(shell.one("ui-diff").props.layout).toBe("split");
+    await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "inline" });
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    shell.init(["src", "a.rs"], "compact", QUERY);
+    await shell.settle();
+    shell.init(["src", "a.rs"], "wide", QUERY);
+    await shell.settle();
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "split" });
+    expect(shell.one("ui-diff").props.layout).toBe("split");
+    expect(shell.refused).toEqual([]);
+  });
+
+  it("says a change of whitespace alone under the option chosen, and reads it all on Show all", async () => {
+    const b = backend();
+    const file = b.compareFiles.get("src/a.rs") as object;
+    await startTab(b, ["src", "a.rs"]);
+    b.compareFiles.set("src/a.rs", { ...file, noChange: true });
+    await act(shell.one("ui-select", { label: "Whitespace" }), "change", { value: "ignore-change" });
+    expect(shell.text()).toContain("Only whitespace changed in src/a.rs: nothing is left once whitespace is ignored (Ignore changes in whitespace).");
+    expect(shell.all("ui-diff")).toEqual([]);
+    b.compareFiles.set("src/a.rs", file);
+    await act(shell.byText("ui-button", "Show all"), "press");
+    expect(b.compareCalls.at(-1)).toMatchObject({ handler: "compare.file", whitespace: "all" });
+    expect(shell.one("ui-diff").props.whitespace).toBe("all");
+  });
+
   it("says a ref that is not in the repository, with the advice to fetch it", async () => {
     const b = backend();
     await startTab(b, [], { view: "compare", base: "main", head: "pr/42" });

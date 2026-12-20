@@ -32,6 +32,7 @@ export * from "./callError.js";
 export * from "./viewAsks.js";
 export * from "./viewState.js";
 export * from "./automation.js";
+export * from "./background.js";
 export * from "./slot.js";
 export * from "./frame.js";
 export * from "./links.js";

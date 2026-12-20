@@ -159,6 +159,9 @@ pub(crate) struct Inner {
     /// Where the `account.*` requests read the person's accounts and their tokens
     /// ([`Host::set_accounts`]); none until the server binds its service.
     pub accounts: RwLock<Arc<dyn PluginAccountSource>>,
+    /// Where background activities are shown ([`Host::set_background`]); a registry that
+    /// records nothing until the server binds its own.
+    pub background: RwLock<Arc<papote_core::background::BackgroundRegistry>>,
 }
 
 /// The plugin host. Cheap to clone. Implements the core's
@@ -220,6 +223,7 @@ impl Host {
             confirms: RwLock::default(),
             automations: RwLock::new(Arc::new(NoAutomations)),
             accounts: RwLock::new(Arc::new(NoAccounts)),
+            background: RwLock::new(papote_core::background::BackgroundRegistry::detached()),
         });
         crate::settings_watch::start(Arc::downgrade(&inner));
         if let Some(root) = inner.dev_root() {

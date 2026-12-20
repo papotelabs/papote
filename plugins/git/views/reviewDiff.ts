@@ -4,12 +4,13 @@
 // file's state. Its sides are read through `side.open`: a commit's blob, the working folder's file
 // (a Folder source), or nothing.
 
-import { el, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
+import { el, type DiffSide, type ElementNode, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { ReviewFile, ReviewRefused, ReviewSide } from "../shared/review.ts";
 import { Backend, inFolder, type Outcome } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
+import { FileDiff } from "./fileDiff.ts";
 import { withFolder } from "./folder.ts";
-import { WHITESPACE, defaultLayout, isWhitespace, type Place } from "./model.ts";
+import type { Place } from "./model.ts";
 import { pageHead, type HeadBar, type Page } from "./parts.ts";
 import type { ReviewTarget } from "./reviewModel.ts";
 import type { Words } from "./strings.ts";
@@ -28,13 +29,12 @@ export class ReviewSection {
   private place: Place = { path: "", side: null };
   private file: Outcome<ReviewFile | ReviewRefused> | null = null;
   private loads = 0;
-  private whitespace: string | null = null;
-  private layout: DiffLayout | null = null;
-  private readonly forced = new Set<string>();
-  private diff: ElementNode<"ui-diff"> | null = null;
+  /** The file's diff: the person's choices, its controls and the `ui-diff` (fileDiff.ts). */
+  private readonly diff: FileDiff;
 
   constructor(host: ReviewHost) {
     this.host = host;
+    this.diff = new FileDiff({ size: () => host.size(), redraw: () => host.redraw(), reread: () => void this.reread() });
   }
 
   /** Another folder is looked at: drops the file and invalidates the reads under way. */
@@ -59,7 +59,7 @@ export class ReviewSection {
     const target = this.target();
     if (target === null || this.place.path === "") return;
     // The folder a Folder source names; the others read the folder the tab looks at (`withFolder`).
-    const read = await this.host.backend().reviewFile(target.source, target.folder, this.place.path, undefined, this.whitespace);
+    const read = await this.host.backend().reviewFile(target.source, target.folder, this.place.path, undefined, this.diff.whitespace);
     if (seq !== this.loads) return;
     this.file = read;
     const w = this.host.words();
@@ -69,17 +69,17 @@ export class ReviewSection {
 
   /** The page is being redrawn: the diff drawn before is gone from the tree, so it is no longer written to. */
   forget(): void {
-    this.diff = null;
+    this.diff.forget();
   }
 
   /** The view's width changed: the diff follows it until the person picks a layout. */
   resized(): void {
-    if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(this.host.size())));
+    this.diff.resized();
   }
 
   draw(): Page {
     const w = this.host.words();
-    this.diff = null;
+    this.diff.forget();
     const target = this.target();
     const title = { title: this.place.path === "" ? w.t("rv.diff.title") : this.place.path, truncate: "middle" as const };
     if (target === null || this.place.path === "") return { head: pageHead(title), body: [el("ui-text", {}, [w.t("rv.diff.needSource")])] };
@@ -87,7 +87,7 @@ export class ReviewSection {
       label: w.t("actionsLabel"),
       overflowLabel: w.t("moreActions"),
       items: [{ key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true } satisfies ToolbarItem],
-      controls: this.controls(w),
+      controls: this.diff.controls(w, this.loaded()?.whitespace),
       press: () => this.host.reload(),
     };
     const facts: ElementNode[] = [el("ui-text", { emphasis: "low" }, [this.what(w, target)])];
@@ -109,26 +109,6 @@ export class ReviewSection {
     return this.file?.ok && "a" in this.file.value ? this.file.value : null;
   }
 
-  private controls(w: Words): ElementNode[] {
-    const file = this.loaded();
-    const chosen = this.whitespace ?? file?.whitespace ?? "all";
-    return [
-      el("ui-segmented", { label: w.t("layout"), collapse: true, value: this.layout ?? defaultLayout(this.host.size()), options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
-        change: ({ value }) => {
-          this.layout = value === "inline" ? "inline" : "split";
-          if (this.diff) send(setProp(this.diff, "layout", this.layout));
-        },
-      }),
-      el("ui-select", { label: w.t("whitespace"), value: chosen, options: WHITESPACE.map((v) => ({ value: v, label: w.t(`ws.${v}`) })) }, [], {
-        change: ({ value }) => {
-          if (!isWhitespace(value)) return;
-          this.whitespace = value;
-          void this.reread();
-        },
-      }),
-    ];
-  }
-
   private async reread(): Promise<void> {
     const seq = ++this.loads;
     this.file = null;
@@ -138,42 +118,17 @@ export class ReviewSection {
   }
 
   private body(w: Words): ElementNode[] {
-    const path = this.place.path;
     if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
     // The failure was told in a toast (read): here, what is missing.
     if (!this.file.ok || failureOf(w, this.file) !== null) return [notLoaded(w, "missing.diff", () => void this.reread())];
     const f = this.file.value;
     if (!("a" in f)) return [el("ui-text", { tone: "warning" }, [w.maybe(`rv.state.${f.state}`, f.message)]), el("ui-text", { size: "small" }, [f.message])];
-    if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];
-    if (f.binary) return [el("ui-text", { emphasis: "low" }, [w.t("binaryFile", { path })])];
-    if (f.noChange) {
-      const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
-      return [
-        el("ui-text", {}, [w.t("noChangeWs", { path, option })]),
-        el("ui-row", {}, [el("ui-button", { size: "small" }, [w.t("showAll")], {
-            press: () => {
-              this.whitespace = "all";
-              void this.reread();
-            },
-          })]),
-      ];
-    }
-    if (f.tooLarge && !this.forced.has(path)) {
-      return [
-        el("ui-text", {}, [w.t("tooLarge", { path, limit: f.maxDiffKB })]),
-        el("ui-row", {}, [el("ui-button", { size: "small" }, [w.t("loadDiff")], {
-            press: () => {
-              this.forced.add(path);
-              this.host.redraw();
-            },
-          })]),
-      ];
-    }
+    const instead = this.diff.instead(w, this.place.path, f);
+    if (instead !== null) return instead;
     const target = this.target();
     const a = this.side(f.a, w.t("rv.diff.label.base", { short: (f.a.commit ?? "").slice(0, 7) }), target, w);
     const b = this.side(f.b, f.b.ref === "worktree" ? w.t("rv.diff.label.worktree") : w.t("rv.diff.label.head", { ref: this.headName(target) }), target, w);
-    this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.host.size()), a, b, mode: "view", whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" });
-    return [this.diff];
+    return this.diff.draw(f, a, b);
   }
 
   private headName(t: ReviewTarget | null): string {

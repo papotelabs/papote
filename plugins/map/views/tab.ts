@@ -4,13 +4,15 @@
 // pointer, a click near a pin selects it and a click elsewhere adds a place there; the header's
 // actions do the same from the keyboard (a place is then added where the cross in the middle
 // stands). The address `/w/<ws>/map?place=<id>` (the Dashboard panel's link) centres the map on a
-// place. Bundled into dist/views/tab.js by `pnpm build`.
+// place. What fails (the places or the map not read, a place not saved or deleted) is told in a
+// toast, never drawn here (failures.ts). Bundled into dist/views/tab.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, setText, text, toast,
+  ROOT_ID, ReadTeller, call, el, insert, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, setText, tellWrite, text, toast,
   reason, type ElementNode, type MutationRecord, type Tone, type ToolbarItem, type WireElement,
 } from "@papote/plugin/view";
 import { CHANGED, PLACE_QUERY, type Place } from "../shared/types.ts";
+import { TOAST, again, notLoadedPage } from "./failures.ts";
 import { frame, pan, panStep, pinAt, pointAt, zoomAround, type Camera } from "./geo.ts";
 import { coordinateText, imageArgs, mapSize, placesRev, readPlaces, zoomBy } from "./model.ts";
 import { placeForm } from "./placeForm.ts";
@@ -30,10 +32,16 @@ let selected: string | null = null;
 /** The place the address asks for, until the places are read. */
 let wanted: string | null = null;
 let loaded = false;
-/** The status line shows the image's last failure. */
-let mapFailed = false;
+/** The places were never read and the last read failed: their place says so. */
+let unread = false;
+/** How many times the person asked for the map again (Retry): a part of the image's `rev`. */
+let mapAsks = 0;
+/** The map now asked for is the person's Retry: its failure is told again. */
+let mapAsked = false;
 let toDelete: Place | null = null;
 let page: ReturnType<typeof build> | null = null;
+const placesRead = new ReadTeller(TOAST.places);
+const mapRead = new ReadTeller(TOAST.image);
 
 /** The header's actions: the same moves as the pointer's, for the keyboard and screen readers. */
 function toolbarItems(): ToolbarItem[] {
@@ -75,10 +83,8 @@ function build() {
   // before the first `drawMap`, and show its refusal under a map drawn fine.
   const { args, rev } = mapArgs();
   const image = el("ui-image", { label: s.t("title"), source: "image", args, rev, fit: "contain" }, [], {
-    error: ({ message }) => {
-      mapFailed = true;
-      say(s.t("mapFailed", { reason: message }), "danger");
-    },
+    load: () => mapEnded(null),
+    error: ({ message }) => mapEnded(s.t("mapFailed", { reason: message })),
     click: ({ x, y, button }) => clickMap(x, y, button),
     // The map is drawn again once the drag ends (a map is many tiles to send); meanwhile the
     // header says where it would stand.
@@ -111,7 +117,7 @@ function build() {
     list,
   ]);
   const root = el("ui-stack", { gap: 0 }, [header, body, form.node, confirm]);
-  return { root, header, image, status, statusLine, list, form, confirm, listed: false };
+  return { root, header, image, status, statusLine, list, form, confirm, listed: 0 };
 }
 
 function drawPage(): MutationRecord[] {
@@ -121,9 +127,22 @@ function drawPage(): MutationRecord[] {
   return out;
 }
 
-/** The map's props for the camera, the places and the selection. */
+/** The map's props for the camera, the places and the selection; a Retry changes `rev` alone, so the same map is asked for again. */
 function mapArgs() {
-  return imageArgs(camera, mapSize(size), { selected, crosshair: true, places: placesRev(places) });
+  const { args, rev } = imageArgs(camera, mapSize(size), { selected, crosshair: true, places: placesRev(places) });
+  return { args, rev: `${rev}|${mapAsks}` };
+}
+
+/** The map asked for came (null), or could not be drawn: told when the failure is new, or when the person asked again. */
+function mapEnded(failure: string | null): void {
+  mapRead.end(failure, mapAsked, again(s, retryMap));
+  mapAsked = false;
+}
+
+function retryMap(): void {
+  mapAsks += 1;
+  mapAsked = true;
+  drawMap();
 }
 
 const centreText = (at: Camera): string => s.t("centre", { lat: coordinateText(at.lat), lon: coordinateText(at.lon), zoom: at.zoom });
@@ -131,11 +150,6 @@ const centreText = (at: Camera): string => s.t("centre", { lat: coordinateText(a
 function drawMap(): void {
   if (!page) return;
   const { args, rev } = mapArgs();
-  // A new map is asked for: the last one's failure no longer stands.
-  if (mapFailed) {
-    mapFailed = false;
-    say("");
-  }
   const label = s.t("mapLabel", {
     lat: coordinateText(camera.lat), lon: coordinateText(camera.lon), zoom: camera.zoom, places: s.plural("placesCount", places.length),
   });
@@ -155,10 +169,9 @@ function placeRow(p: Place): WireElement {
   return el("ui-table-row", { key: p.id }, [p.name, p.note, `${coordinateText(p.lat)}, ${coordinateText(p.lon)}`, actions]);
 }
 
-/** The list of places: a table, or an empty state. */
-function drawList(): void {
-  if (!page) return;
-  const out: MutationRecord[] = page.listed ? [remove(page.list, 1), remove(page.list, 0)] : [];
+/** What stands under "Places": a table or an empty state, with the file they are saved in; "Places not loaded" when they could not be read; nothing while the first read runs. */
+function listParts(): WireElement[] {
+  if (!loaded) return unread ? [notLoadedPage(s, "placesNotLoaded", () => void refresh(true))] : [];
   const note = el("ui-text", { size: "small", emphasis: "low" }, [s.t("savedIn", { file })]);
   const body = places.length === 0
     ? el("ui-empty", { title: s.t("emptyTitle"), text: s.t("emptyText"), icon: "map-pin" })
@@ -173,9 +186,19 @@ function drawList(): void {
         { label: s.t("colActions"), align: "end" },
       ],
     }, places.map(placeRow), { select: ({ key }) => focus(key) });
-  out.push(insert(page.list, 0, body), insert(page.list, 1, note));
-  page.listed = true;
-  send(...out);
+  return [body, note];
+}
+
+/** Draws the list of places again. */
+function drawList(): void {
+  if (!page) return;
+  const list = page.list;
+  const out: MutationRecord[] = [];
+  for (let i = page.listed - 1; i >= 0; i -= 1) out.push(remove(list, i));
+  const parts = listParts();
+  parts.forEach((part, i) => out.push(insert(list, i, part)));
+  page.listed = parts.length;
+  if (out.length > 0) send(...out);
 }
 
 function say(line: string, tone: Tone | null = null): void {
@@ -206,40 +229,61 @@ function select(id: string): void {
   drawList();
 }
 
-async function refresh(): Promise<void> {
+/** The backend's places, checked; or why they could not be read, as the toast says it. */
+async function readNow(): Promise<{ file: string; places: Place[] } | string> {
   try {
-    const answer = readPlaces(await call("places"));
-    if (!answer) throw new Error(s.t("unreadable"));
-    places = answer.places;
-    file = answer.file;
-    if (selected && !places.some((p) => p.id === selected)) selected = null;
-    if (!loaded) {
-      loaded = true;
-      camera = frame(places, mapSize(size).width, mapSize(size).height, WORLD);
-    }
-    drawList();
-    if (wanted) {
-      const id = wanted;
-      wanted = null;
-      focus(id);
-    } else {
-      drawMap();
-    }
+    return readPlaces(await call("places")) ?? s.t("readFailed", { reason: s.t("unreadable") });
   } catch (error) {
-    say(s.t("readFailed", { reason: reason(error) }), "danger");
+    return s.t("readFailed", { reason: reason(error) });
+  }
+}
+
+/** Reads the places, then draws. `asked`: by the person (Retry), so a failure is told again. */
+async function refresh(asked = false): Promise<void> {
+  const answer = await readNow();
+  const failure = typeof answer === "string" ? answer : null;
+  placesRead.end(failure, asked, again(s, () => void refresh(true)));
+  if (typeof answer === "string") {
+    // The places read before stay; with none, their place says they are not loaded.
+    unread = !loaded;
+    if (unread) drawList();
+    drawMap();
+    return;
+  }
+  unread = false;
+  places = answer.places;
+  file = answer.file;
+  if (selected && !places.some((p) => p.id === selected)) selected = null;
+  if (!loaded) {
+    loaded = true;
+    camera = frame(places, mapSize(size).width, mapSize(size).height, WORLD);
+  }
+  drawList();
+  if (wanted) {
+    const id = wanted;
+    wanted = null;
+    focus(id);
+  } else {
     drawMap();
   }
 }
 
-async function savePlace(fields: { name: string; note: string; lat: number; lon: number }, id: string | null): Promise<string | null> {
+/** Adds or changes a place; answers whether it was saved. Not saved, the toast says why and the form stays. */
+async function savePlace(fields: { name: string; note: string; lat: number; lon: number }, id: string | null): Promise<boolean> {
+  const telling = tellWrite(TOAST.save, s.t("saving", { name: fields.name }));
   try {
     const answer = await call<Place>(id === null ? "add" : "update", id === null ? fields : { id, ...fields });
     selected = answer.id;
-    say(s.t(id === null ? "added" : "saved", { name: fields.name }), "success");
+    const done = s.t(id === null ? "added" : "saved", { name: fields.name });
+    telling.done(done);
+    say(done, "success");
     // The backend's `places` event redraws the list and the map.
-    return null;
+    return true;
   } catch (error) {
-    return s.t("changeFailed", { reason: reason(error) });
+    // What an earlier change came to is no longer said.
+    say("");
+    telling.failed(s.t("saveFailed", { name: fields.name, reason: reason(error) }));
+    return false;
   }
 }
 
@@ -258,11 +302,15 @@ async function deletePlace(): Promise<void> {
   if (!page || !place) return;
   const confirm = page.confirm;
   send(setProp(confirm, "busy", true));
+  const telling = tellWrite(TOAST.remove, s.t("deleting", { name: place.name }));
   try {
     await call("remove", { id: place.id });
-    toast(s.t("deleted", { name: place.name }));
+    const done = s.t("deleted", { name: place.name });
+    // Said in a toast either way: in the place of its start's when that was told.
+    if (!telling.done(done)) toast(done, { id: TOAST.remove });
   } catch (error) {
-    say(s.t("changeFailed", { reason: reason(error) }), "danger");
+    say("");
+    telling.failed(s.t("deleteFailed", { name: place.name, reason: reason(error) }));
   } finally {
     send(setProp(confirm, "busy", null), setProp(confirm, "open", false));
     toDelete = null;

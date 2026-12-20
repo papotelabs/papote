@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
-    coverage: { include: ["views/**/*.ts", "shared/**/*.ts"] },
+    // The tellers bound to a plugin's words are shared with the other plugins, in @papote/plugin-common: counted here (test/wordedTellers.test.ts).
+    coverage: { include: ["views/**/*.ts", "shared/**/*.ts", "../../packages/plugin-common/src/failures/**/*.ts"], allowExternal: true },
   },
 });

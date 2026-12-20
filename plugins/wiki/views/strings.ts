@@ -3,13 +3,16 @@
 // without its own falls back to `en`; numbers, plurals and sorting follow the view's locale. Names,
 // descriptions, paths and the backend's messages are data, shown as they are.
 
-import { fillerFor, supported } from "@papote/plugin/view";
+import { catalogue, type PluralBase, type Words as CatalogueWords } from "@papote/plugin/view";
 
 const EN = {
   loading: "Reading the wiki…",
   loadFailed: "Could not read the wiki: {reason}",
   answerUnreadable: "the Wiki's backend answered something this view cannot read",
-  tryAgain: "Try again",
+  retry: "Retry",
+  wikiNotLoaded: "Wiki not loaded",
+  pageNotLoaded: "Page not loaded",
+  resultsNotLoaded: "Results not loaded",
   noFolderTitle: "This workspace has no folder",
   noFolderText: "The wiki is kept in the workspace's folder. Choose a folder for the workspace to keep one.",
   noFolderChoose: "Choose a folder…",
@@ -49,7 +52,7 @@ const EN = {
   noSuchPage: "No page is named “{ref}” in this workspace's wiki.",
   noHeading: "{page} has no heading “{heading}”.",
   backToAll: "All pages",
-  pageFailed: "Could not open the page: {reason}",
+  pageFailed: "Could not open {name}: {reason}",
   name: "Name",
   folder: "Folder",
   folderHint: "Top level; or a folder like backend/api",
@@ -100,33 +103,27 @@ const EN = {
   menuNewHere: "New page here",
   menuOpenFile: "Open file",
   menuDelete: "Delete…",
+  // The toasts (views/failures.ts): a write's start once it runs on, and why a change was not made.
+  creating: "Adding {name}…",
+  createFailed: "Could not add {name}: {reason}",
+  saving: "Saving {name}…",
+  saveFailed: "Could not save {name}: {reason}",
+  deleting: "Deleting {name}…",
+  deleteFailed: "Could not delete {name}: {reason}",
+  adopting: "Adding {path} to the wiki…",
+  adoptFailed: "Could not add {path} to the wiki: {reason}",
+  savingSources: "Saving the sources of {name}…",
+  sourcesSaved: "Sources of {name} saved.",
+  sourceAddFailed: "Could not add the source: {reason}",
+  sourceRemoveFailed: "Could not remove the source {name}: {reason}",
 } as const;
 
 export type Key = keyof typeof EN;
-type Plural<K> = K extends `${infer B}.other` ? B : never;
-export type PluralKey = Plural<Key>;
+export type PluralKey = PluralBase<Key>;
 
-const CATALOGUES: Record<string, Record<Key, string>> = { en: EN };
+/** The Wiki's words in one locale. */
+export type Words = CatalogueWords<Key>;
 
-export interface Words {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  plural(key: PluralKey, count: number, vars?: Record<string, string | number>): string;
-}
-
-export function words(locale: string): Words {
-  const loc = supported(locale);
-  const text = CATALOGUES[loc.split("-")[0] ?? "en"] ?? EN;
-  const rules = new Intl.PluralRules(loc);
-  const fill = fillerFor(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(text[key], vars),
-    plural: (key, count, vars) => {
-      const form = `${key}.${rules.select(count)}`;
-      const s = form in text ? text[form as Key] : text[`${key}.other` as Key];
-      return fill(s, { count, ...vars });
-    },
-  };
-}
+/** The Wiki's words in a locale. */
+export const words = catalogue(EN);
 

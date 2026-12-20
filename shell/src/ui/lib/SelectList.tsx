@@ -24,7 +24,7 @@
 //   move together when the row is one of them. The caller applies the move; a live region says it.
 
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, splitProps, type JSX } from "solid-js";
-import { applyMove, dropTarget, focusTarget, groupSlices, pageOf, pageWindow, sortItems, stepTarget, type ReorderTarget, type SortOption, type SortState } from "./listOrder";
+import { applyMove, compareOf, dropTarget, focusTarget, groupSlices, pageOf, pageWindow, sortItems, stepTarget, type ReorderTarget, type SortOption, type SortState } from "./listOrder";
 import { ltCount } from "./listStrings";
 import { FOCUS_INSET, TOUCH } from "./look";
 import { classes, cx, inControl, type Native } from "./native";
@@ -134,12 +134,12 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
 
   const [innerSort, setInnerSort] = createSignal<SortState | null>(null);
   const sort = () => (own.sort !== undefined ? own.sort : innerSort());
-  const compare = createMemo(() => {
+  const sortOption = createMemo(() => {
     const s = sort();
-    return s === null ? undefined : own.sortOptions?.find((o) => o.id === s.id)?.compare;
+    return s === null ? undefined : own.sortOptions?.find((o) => o.id === s.id);
   });
   const ordered = (items: readonly T[]) => {
-    const sorted = sortItems(items, compare(), sort()?.direction ?? "ascending");
+    const sorted = sortItems(items, compareOf(sortOption(), items), sort()?.direction ?? "ascending");
     return own.arrange ? own.arrange(sorted) : sorted;
   };
   /** Each group with its items, in the order shown; null when not grouped. */

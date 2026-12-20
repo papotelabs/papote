@@ -13,10 +13,11 @@
 import { OWNED_SLOT_CONTEXT_MAX_BYTES, command, el, insert, remove, setProp, setText, text, workspaceLink, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
 import { ConvBody } from "./convBody.ts";
 import type { Data } from "./data.ts";
+import { notLoaded } from "./failures.ts";
 import type { Local } from "./local.ts";
 import { pluginName, removeOnly, type PanelState } from "./model.ts";
 import { NoteBody } from "./note.ts";
-import type { Words } from "./strings.ts";
+import type { Key, Words } from "./strings.ts";
 import { TodosBody } from "./todos.ts";
 import type { PanelData } from "../shared/types.ts";
 import type { Placed } from "../shared/layout.ts";
@@ -29,13 +30,19 @@ export interface PanelHost {
   readonly local: Local;
   /** Reads the file again and draws it (an automation changed since it was shown). */
   reload(): void;
+  /** Asks again which plugins lend panels, for the person (Retry). */
+  relist(): void;
   readonly dashboardId: () => string;
   /** Opens the size-and-place menu of `panel`: by the pencil (`anchor`) or at a point. */
   openMenu(panel: PanelData, where: { anchor: string } | { at: { x: number; y: number } }): void;
-  /** Saves the panel's config (and title); answers why not, or that it is saved, with its automation's hash if it has one. */
-  savePanel(id: string, change: { config: Record<string, unknown>; title?: string }): Promise<Saved>;
-  /** One todo operation; answers why not, or `null`. */
-  todo(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<string | null>;
+  /**
+   * Saves the panel's config (and title); answers why not, or that it is saved, with its automation's
+   * hash if it has one. A refusal is told by the page in a toast, the backend's words after those of
+   * `what` (the layout's when left out); `null`: not told, the caller answers who asked (a lent panel).
+   */
+  savePanel(id: string, change: { config: Record<string, unknown>; title?: string }, what?: Key | null): Promise<Saved>;
+  /** One todo operation; answers whether it was done (why not is told by the page in a toast). */
+  todo(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<boolean>;
 }
 
 /** How a panel's save ended: why not, or saved, with the approval hash of the automation it saved (the one to approve). */
@@ -158,7 +165,8 @@ export class Frame {
       case "loading":
         return still(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("loadingPanel", { title: p.title }) })]));
       case "list-failed":
-        return still(el("ui-text", { tone: "warning" }, [w.t("listFailed", { reason: state.reason })]));
+        // Why the lent panels could not be asked is the page's toast: here, what is missing.
+        return still(notLoaded(w, "missingPanel", () => this.host.relist()));
       case "failed":
         return this.stateBody(w.t("pluginFailed", { plugin: state.name, message: state.message }));
       case "not-added":
@@ -265,6 +273,7 @@ class LentBody implements Body {
   /**
    * The panel asked to save its settings: checked against the plugin's limit and against what the
    * shell lets a lent panel's `context` weigh (the config with the other fields), saved, answered.
+   * A refusal goes to the panel that asked, which tells it: the Dashboard adds no toast of its own.
    */
   private async save(request: string, config: unknown): Promise<void> {
     if (typeof config !== "object" || config === null || Array.isArray(config)) {
@@ -276,7 +285,7 @@ class LentBody implements Body {
     const saved: Saved =
       bytes > OWNED_SLOT_CONTEXT_MAX_BYTES
         ? { ok: false, why: this.host.w.t("contextTooLarge", { size: this.host.w.bytes(bytes), max: this.host.w.bytes(OWNED_SLOT_CONTEXT_MAX_BYTES) }) }
-        : await this.host.savePanel(this.panel.id, { config: next });
+        : await this.host.savePanel(this.panel.id, { config: next }, null);
     const why = saved.ok ? null : saved.why;
     if (this.gone) return;
     command(this.node, "config-result", why === null ? { request } : { request, error: why });

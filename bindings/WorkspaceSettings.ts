@@ -119,4 +119,11 @@ claudeMaxProcesses: number,
  * hold, 512 to 32768 ([`crate::claude_limits::CLAUDE_MAX_MEMORY_MB_RANGE`]); default 4096.
  * Past it the tree is killed and the turn fails.
  */
-claudeMaxMemoryMb: number, };
+claudeMaxMemoryMb: number, 
+/**
+ * Minutes a `papote.send_message` call with `wait` waits for the other conversation's
+ * answer when the call gives no `timeoutMinutes`, 1 to 240
+ * ([`crate::send_message_wait::MESSAGE_WAIT_MINUTES_RANGE`]); default 10. Rows written
+ * before it existed load the default.
+ */
+messageWaitMinutes: number, };

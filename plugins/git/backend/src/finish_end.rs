@@ -72,6 +72,7 @@ pub fn after_commit(mut answer: Value, facts: &Facts, commit: Option<&str>) -> V
 /// `remove-failed`, naming the file a program holds open when that is what stops it.
 pub fn remove_folder(git: &mut Git, facts: &Facts, force: bool) -> Result<(), Value> {
     let folder = worktree::folder(&facts.slug);
+    let work = crate::activity::begin("worktree-remove", format!("Removing the worktree {}", facts.slug));
     let mut git_said = None;
     if facts.folder.is_some() {
         let mut args = vec!["worktree", "remove"];
@@ -97,6 +98,7 @@ pub fn remove_folder(git: &mut Git, facts: &Facts, force: bool) -> Result<(), Va
     if let Err(message) = git.ok(&["worktree", "prune"]) {
         eprintln!("git: worktree prune after ending {}: {message}", facts.slug);
     }
+    work.done();
     Ok(())
 }
 
@@ -248,6 +250,7 @@ pub fn push_branch(git: &mut Git, facts: &Facts, remote: &str, name: &str, commi
     let refspec = format!("refs/heads/{}:refs/heads/{name}", facts.branch);
     let command = ["-c", "push.followTags=false", "push", "--porcelain", "--no-verify", "--recurse-submodules=no", "-u", "--end-of-options", remote, &refspec];
     git.set_timeout(timeout_ms);
+    let work = crate::activity::begin(&format!("push:{remote}"), format!("Pushing {} to {remote}", facts.branch));
     let output = match network::run(git, &urls, true, &command) {
         Ok(output) => output,
         Err(message) if git.refused == Some(crate::git::Kind::Timeout) => {
@@ -258,6 +261,7 @@ pub fn push_branch(git: &mut Git, facts: &Facts, remote: &str, name: &str, commi
     if output.exit_code != Some(0) {
         return Err(after_commit(network::failed("push", &output, remote), facts, committed));
     }
+    work.done();
     Ok(())
 }
 

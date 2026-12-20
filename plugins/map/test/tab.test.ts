@@ -1,5 +1,6 @@
 // The Map tab (views/tab.ts) against a stand-in shell and backend: the map it asks for, panning and
 // zooming, the places table, adding, editing and deleting a place, and the address's `?place=`.
+// What it does when something fails: test/failures.test.ts.
 
 import { describe, expect, it, vi } from "vitest";
 import type { Place } from "../shared/types.ts";
@@ -77,7 +78,7 @@ describe("the Map tab", () => {
       expect(fetched).toMatchObject({ lat: expect.any(Number), lon: expect.any(Number), zoom: expect.any(Number) });
     }
     expect(shell.imageFetches[0]).toMatchObject({ lat: 30, lon: 0, zoom: 2 });
-    expect(shell.text()).not.toContain("could not be drawn");
+    expect(shell.toasts()).toEqual([]);
   });
 
   it("sizes the map by the size class", async () => {
@@ -210,8 +211,6 @@ describe("the Map tab", () => {
     expect(dialog().props).toMatchObject({ open: true, title: "Add a place", submitLabel: "Add" });
     expect(field("Latitude").props.value).toBe("30");
     expect(field("Longitude").props.value).toBe("0");
-    await act(dialog(), "submit");
-    expect(dialog().props.error).toBe("Give the place a name.");
     await type("Name", "Lighthouse");
     await type("Note", "Open on Sundays");
     await type("Latitude", "47,5");
@@ -223,16 +222,13 @@ describe("the Map tab", () => {
     expect(args().selected).toBe("p_1");
   });
 
-  it("edits a place, and keeps the dialog open with the backend's reason when it refuses", async () => {
+  it("edits a place", async () => {
     await start();
     await act(iconButton("Edit Office"), "press");
     expect(dialog().props).toMatchObject({ open: true, title: "Edit Office", submitLabel: "Save" });
     expect(field("Name").props.value).toBe("Office");
     expect(field("Note").props.value).toBe("Third floor");
     await type("Name", "Head office");
-    backend.refuse = "Could not write .papote/map/places.json: denied.";
-    await act(dialog(), "submit");
-    expect(dialog().props).toMatchObject({ open: true, error: "Not saved: Could not write .papote/map/places.json: denied." });
     await act(dialog(), "submit");
     expect(backend.places[0]?.name).toBe("Head office");
     expect(dialog().props.open).toBe(false);
@@ -256,32 +252,9 @@ describe("the Map tab", () => {
     await act(iconButton("Delete Harbour"), "press");
     await act(shell.one("ui-confirm"), "confirm");
     expect(backend.places.map((p) => p.id)).toEqual(["p_a"]);
-    expect(shell.toasts).toEqual(["Deleted Harbour."]);
+    expect(shell.told()).toEqual(["Deleted Harbour."]);
     expect(shell.one("ui-confirm").props.open).toBe(false);
     expect(shell.all("ui-table-row")).toHaveLength(1);
-  });
-
-  it("says why a delete failed", async () => {
-    await start();
-    await act(iconButton("Delete Office"), "press");
-    backend.refuse = "No place has the id p_a";
-    await act(shell.one("ui-confirm"), "confirm");
-    expect(shell.text()).toContain("Not saved: No place has the id p_a");
-  });
-
-  it("says why the places or the map could not be read", async () => {
-    backend = new FakeBackend();
-    shell = new FakeShell({ ...backend.handlers(), places: () => ({ nope: true }) });
-    shell.install();
-    vi.resetModules();
-    await import("../views/tab.ts");
-    shell.init(SLOT, { tab: "map", path: [], query: {} });
-    await shell.settle();
-    expect(shell.text()).toContain("Could not read the places: the backend answered something else");
-    await act(image(), "error", { code: "decode", message: "broken" });
-    expect(shell.text()).toContain("The map could not be drawn: broken");
-    await press("zoomIn");
-    expect(shell.text()).not.toContain("could not be drawn");
   });
 
   it("is drawn again in another language, and follows a new size", async () => {

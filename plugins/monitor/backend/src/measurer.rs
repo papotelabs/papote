@@ -28,15 +28,18 @@ const FIRST_SAMPLE_WAIT: Duration = Duration::from_secs(10);
 /// each is a whole walk, and tool calls may show several workspaces in a row.
 pub const MIN_GAP: Duration = Duration::from_secs(60);
 
-/// Measures forever; `unix_now` gives the time.
+/// Measures forever; `unix_now` gives the time. Each walk worth it is shown in the status
+/// bar's tray (`walking.rs`).
 pub fn measure_forever(shared: &Shared, unix_now: fn() -> u64) {
     let bases = Bases::here();
     let slug = std::env::var("PAPOTE_WORKSPACE").ok();
     let mut sys = System::new();
     let mut disks = Disks::new();
     first_sample(shared);
+    let mut last = None;
     loop {
         let started = Instant::now();
+        let shown = crate::walking::begin(last);
         let measured = round(shared, || {
             let places = locate(&mut sys, shared, &bases, slug.as_deref())?;
             let mut m = measure(&places, unix_now());
@@ -44,6 +47,8 @@ pub fn measure_forever(shared: &Shared, unix_now: fn() -> u64) {
             m.volume = volume(&disks, &places.data_folder);
             Some(m)
         });
+        drop(shown);
+        last = Some(started.elapsed());
         if !measured {
             eprintln!("monitor: cannot find Papote's data folder; disk sizes are not measured");
             return;

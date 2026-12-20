@@ -65,7 +65,8 @@ describe("adding a repeating event", () => {
     await pick("ui-select", "Stops", "until");
     expect(labelled("ui-date-field", "Last day").props.min).toBe("2026-12-19");
     await act(dialog(), "submit");
-    expect(dialog().props.error).toBe("Pick the last day it repeats on.");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "calendar-save", tone: "danger", text: "Pick the last day it repeats on." })]);
+    expect(shell.reds()).toEqual([]);
     await pick("ui-date-field", "Last day", "2027-01-31");
     await pick("ui-select", "Stops", "count");
     expect(shell.all("ui-date-field").map((n) => n.props.label)).toEqual(["Day"]);

@@ -1,6 +1,6 @@
 //! Typed, prefixed, ULID-style ids: `c_…` conversation, `m_…` message, `r_…` run, `k_…` card,
 //! `a_…` attachment, `n_…` notification, `t_…` terminal session, `x_…` script run, `i_…` install
-//! plan, `ac_…` connected account.
+//! plan, `ac_…` connected account, `bg_…` background activity.
 //!
 //! An id is `<prefix>_<26 Crockford base32 chars>`: sortable by creation time and opaque.
 //! The core never makes the random part itself (that needs the OS); it asks an [`IdGen`].
@@ -157,6 +157,13 @@ prefixed_id!(
     /// it expires. Never stored, never in a URL.
     InstallPlanId,
     "i"
+);
+
+prefixed_id!(
+    /// A background activity (`bg_…`, [`crate::background`]): one piece of work shown in the
+    /// status bar's tray while it runs. Never stored, never in a URL.
+    BackgroundId,
+    "bg"
 );
 
 /// The id of a tool call, as the provider gave it (e.g. Anthropic's `toolu_…`).
