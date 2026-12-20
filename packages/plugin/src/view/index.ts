@@ -26,8 +26,10 @@ import {
   type EnvironmentChange,
   type EventHandlers,
   type AnnounceOptions,
+  type FailOptions,
   type NavigateOptions,
   type Parent,
+  type StartedOptions,
   type ToastOptions,
   type View,
   type ViewEnvironment,
@@ -43,9 +45,11 @@ export {
   type ViewEnvironment,
   type EventHandlers,
   type AnnounceOptions,
+  type FailOptions,
   type NavigateOptions,
   type Parent,
   type Port,
+  type StartedOptions,
   type ToastOptions,
   type View,
 } from "./view.js";
@@ -262,6 +266,28 @@ export function toast(text: string, options?: ToastOptions): string {
 }
 
 /**
+ * Tells the person something failed (a call that failed, a load that timed out, a save refused):
+ * a toast in the danger tone; answers its id. Never draw a failure as text in the view's layout:
+ * call this, and show a neutral empty state where the content could not load ("Pull requests not
+ * loaded", with a Retry button). Options: `id`, the failure's own, so a repeat replaces its toast
+ * rather than adding one; `action`, the toast's one button (`{ label: "Retry", run }`);
+ * `lasting: true`, which also raises a bell entry through `notify`, once for an id and its text,
+ * for a failure the person must still find later. See {@link View.fail}.
+ */
+export function fail(text: string, options?: FailOptions): string {
+  return view().fail(text, options);
+}
+
+/**
+ * Tells the person that what they launched runs on (a scan, a run, a fetch, a build): a toast in
+ * the neutral tone, "Scan started"; answers its id. With `id`, the toast of its end (a `toast` or
+ * a `fail` of that id) replaces it. See {@link View.started}.
+ */
+export function started(text: string, options?: StartedOptions): string {
+  return view().started(text, options);
+}
+
+/**
  * Opens `url`, an `https:` address, in the system's browser, from an event handler: honoured only
  * within about a second of the person's press that reached this view, one address per press.
  * Rejects with a `CallError`: `not-https`, `no-gesture`, `open-failed`, `disposed`. See
@@ -389,9 +415,9 @@ export function onDispose(fn: () => unknown): void {
   view().onDispose(fn);
 }
 
-/** Gives up: the shell stops the view and shows `message`. */
-export function fail(message: string): void {
-  view().fail(message);
+/** Gives up: the shell stops the view and shows `message` with Reload. For a failure the view survives, {@link fail}. */
+export function failView(message: string): void {
+  view().failView(message);
 }
 
 /**

@@ -6,6 +6,15 @@ import { FakeShell as CommonFakeShell, type Message } from "@papote/plugin-commo
 
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
+/** A toast as a view sends it. */
+export interface Toast {
+  t: "toast";
+  id: string;
+  text: string;
+  tone?: string;
+  action?: { label: string };
+}
+
 /**
  * Loads the views once while the test file is read, so that no test pays for it. A test starts a view
  * with `vi.resetModules()` and `import()`: after the first time this only runs the modules again, but
@@ -60,6 +69,21 @@ export class FakeShell extends CommonFakeShell {
 
   reviewContext(path: string[], query: Record<string, string> = {}): void {
     this.sendContext({ pane: "review", tab: "git", route: { tab: "git", path, query } });
+  }
+
+  /** The toasts the view sent, in order: a failure is in the danger tone, a start neutral; one with the `id` of an earlier one replaces it on screen. */
+  toasts(): Toast[] {
+    return this.sent("toast") as unknown as Toast[];
+  }
+
+  /** The texts of the toasts in `tone` (every toast when left out), in order. */
+  told(tone?: string): string[] {
+    return this.toasts().filter((t) => tone === undefined || t.tone === tone).map((t) => t.text);
+  }
+
+  /** The person presses the button of the toast `id` (its Retry), as the shell's `toast-action`. */
+  pressToast(id: string): void {
+    this.post({ t: "toast-action", id });
   }
 
   /** The pane or tab is in front again: the shell's `focus`. */

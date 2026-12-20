@@ -9,6 +9,7 @@
 import { el, navigate, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { Compare, CompareFile, CompareOk, CompareRow, CompareSide } from "../shared/compare.ts";
 import type { Backend, Outcome } from "./data.ts";
+import { failureOf, notLoaded, tell } from "./failures.ts";
 import { withFolder } from "./folder.ts";
 import { WHITESPACE, compareHref, defaultLayout, isWhitespace, letterTone, type Place } from "./model.ts";
 import { letterBadge, letterMeaning, pageHead, type HeadBar, type Page } from "./parts.ts";
@@ -67,6 +68,9 @@ export class CompareSection {
     const list = await this.host.backend().compare(base, head);
     if (seq !== this.loads) return;
     this.list = list;
+    const w = this.host.words();
+    const why = failureOf(w, list);
+    if (why !== null) tell(w, "git-compare", w.t("cmp.failed", { reason: why }), () => this.host.reload());
     await this.loadFile(seq);
   }
 
@@ -77,6 +81,8 @@ export class CompareSection {
     const read = await this.host.backend().compareFile(compared.mergeBase, compared.head.commit, row.path, row.from, this.whitespace);
     if (seq !== this.loads) return;
     this.file = read;
+    const w = this.host.words();
+    if (!read.ok) tell(w, "git-compare-file", w.t("fileFailed", { path: row.path, reason: read.reason }), () => void this.rereadFile());
   }
 
   private compared(): CompareOk | null {
@@ -103,11 +109,13 @@ export class CompareSection {
     this.diff = null;
     if (this.missing) return { head: this.listHead(w), body: [el("ui-text", {}, [w.t("cmp.needRefs")])] };
     if (this.list === null) return { head: this.listHead(w), body: [el("ui-spinner", { label: w.t("cmp.loading") })] };
-    if (!this.list.ok) return { head: this.listHead(w), body: [el("ui-text", { tone: "danger" }, [w.t("cmp.failed", { reason: this.list.reason })])] };
+    // The failure was told in a toast (load): here, what is missing.
+    if (!this.list.ok || failureOf(w, this.list) !== null) return { head: this.listHead(w), body: [notLoaded(w, "missing.compare", () => this.host.reload())] };
     const answer = this.list.value;
     if (answer.state !== "ok") {
+      // What the address names is not there to compare: a state of the page, not a failed read.
       const what = w.maybe(`cmp.state.${answer.state}`, w.maybe(`state.${answer.state}`, answer.state));
-      const tone = answer.state === "bad-ref" || answer.state === "failed" ? "danger" : "neutral";
+      const tone = answer.state === "bad-ref" ? "warning" : "neutral";
       return { head: this.listHead(w), body: [el("ui-text", { emphasis: "high", tone }, [what]), el("ui-text", { size: "small" }, [answer.message])] };
     }
     if (this.place.path === "") {
@@ -221,7 +229,7 @@ export class CompareSection {
   private body(w: Words, c: CompareOk): ElementNode[] {
     const path = this.place.path;
     if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.file.ok) return [el("ui-text", { tone: "danger" }, [w.t("fileFailed", { path, reason: this.file.reason })])];
+    if (!this.file.ok) return [notLoaded(w, "missing.diff", () => void this.rereadFile())];
     const f = this.file.value;
     if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];
     if (f.binary) return [el("ui-text", { emphasis: "low" }, [w.t("binaryFile", { path })])];

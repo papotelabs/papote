@@ -15,7 +15,7 @@ export const BRANCH_ICON = "git-branch";
  */
 export const CHIP_REM = 22;
 export const CHIP_REM_COMPACT = 9.5;
-/** The most files of a refused switch listed in the box; the rest are counted. */
+/** The most files of a refused switch kept in its parts (`refusalBox`); the rest are counted. */
 export const FILES_SHOWN = 8;
 
 /** What the closed chip shows. */
@@ -209,7 +209,30 @@ export function fetchedWords(w: Words, f: Fetched): string {
 /** Which write was refused, and on what. */
 export type Action = { kind: "switch" | "create" | "track" | "pull" | "push"; target: string } | { kind: "fetch"; target: string };
 
-/** A refusal as the box shows it. */
+/** The most files of a refused switch named in its toast; the rest are counted. */
+export const FILES_TOLD = 3;
+
+/** A refusal in one line, for its toast: what was refused, why, the first files in the way, and git's own sentence. */
+export function refusalWords(w: Words, action: Action, r: Refusal): string {
+  const box = refusalBox(w, action, r);
+  const parts = [`${box.title}.`, box.text];
+  if (box.files.length > 0) {
+    const named = box.files.slice(0, FILES_TOLD);
+    const rest = box.more + box.files.length - named.length;
+    parts.push(`${named.join(", ")}${rest > 0 ? ` ${w.t("br.moreFiles", { count: rest })}` : ""}.`);
+  }
+  if (box.end) parts.push(box.end);
+  if (box.detail) parts.push(box.detail);
+  return parts.join(" ");
+}
+
+/** What a write says when it starts: a fetch names its remote, the others the branch (a create and a track switch to it). */
+export function startedWords(w: Words, action: Action): string {
+  const kind = action.kind === "create" || action.kind === "track" ? "switch" : action.kind;
+  return w.t(`br.started.${kind}`, { branch: action.target, remote: action.target });
+}
+
+/** A refusal in its parts: its title, its sentences, the files in the way. */
 export interface RefusalBox {
   title: string;
   /** The plain sentence; for an overwrite, the line before the files. */
@@ -220,7 +243,7 @@ export interface RefusalBox {
   end: string | null;
   /** Git's own sentence, when the plain one does not say it all. */
   detail: string | null;
-  /** Offer "Open them in Git › Changes". */
+  /** Offer the way to Git › Changes. */
   changes: boolean;
 }
 

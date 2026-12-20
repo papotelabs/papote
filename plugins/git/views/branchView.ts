@@ -9,19 +9,21 @@
 // is looked at the chip is accent with its branch (its conversation in the tooltip), the dropdown starts with Back
 // to the main checkout, and Switch, Create and Track are off. Its reads are branchRead.ts's, its
 // panels and Fetch row branchPanels.ts's, its right-click menu branchMenu.ts's, the quick Pull and
-// Push buttons after the chip branchQuick.ts's.
+// Push buttons after the chip branchQuick.ts's. What a write came to, why git refused it and why
+// the list was not read are toasts (branchTell.ts), never drawn in the dropdown.
 
-import { ROOT_ID, call, el, insert, refill, remove, send, setProp, setText, text, toast, type ElementNode, type ViewSize, type WireText } from "@papote/plugin/view";
-import { asFetched, asPulled, asSwitched, type Branches, type BranchesOk, type Fetched, type Refusal } from "../shared/branches.ts";
+import { ROOT_ID, call, el, insert, refill, remove, send, setProp, setText, text, type ElementNode, type ViewSize, type WireText } from "@papote/plugin/view";
+import { asFetched, asPulled, asSwitched, type Branches, type BranchesOk, type Refusal } from "../shared/branches.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import { BRANCH_ICON, CHIP_REM, CHIP_REM_COMPACT, chipFace, fetchRemote, fetchedWords, localValue, parseValue, type Action } from "./branchModel.ts";
 import { ListsDrawer } from "./branchLists.ts";
 import { chipMenu } from "./branchMenu.ts";
-import { asPushedList, busyPanel, failurePanel, fetchRow, pulledWords, pushedWords, refusalPanel, small, type PullMode } from "./branchPanels.ts";
+import { asPushedList, busyPanel, fetchRow, notReadPanel, pulledWords, pushedWords, small, type PullMode } from "./branchPanels.ts";
 import { quickButtons, quickNodes } from "./branchQuick.ts";
 import { Picks } from "./branchPicks.ts";
 import { readBranches, readWorktrees } from "./branchRead.ts";
 import { lists } from "./branchSections.ts";
+import { tellNotRead, tellWrite } from "./branchTell.ts";
 import { words, type Words } from "./strings.ts";
 import { fallBack, goneFolder, lookAt, viewedFolder, withFolder } from "./folder.ts";
 import { MAIN_VALUE, parseWorktreeValue, rowOf, worktreeFace, worktreeValue } from "./worktreeModel.ts";
@@ -45,8 +47,6 @@ export class BranchSwitcher {
   private filter = "";
   private creating = false;
   private newName = "";
-  private refusal: { action: Action; refusal: Refusal } | null = null;
-  private fetched: string | null = null;
   private warning: string | null = null;
   private readonly sizes = new Map<string, number>();
 
@@ -150,6 +150,7 @@ export class BranchSwitcher {
     if (answer || !this.list) this.list = answer;
     this.failure = failure;
     this.worktrees = worktrees;
+    if (failure !== null) tellNotRead(this.w, failure, () => this.refresh());
     this.drawAll();
   }
 
@@ -182,8 +183,6 @@ export class BranchSwitcher {
     this.open = false;
     this.allTrees = null;
     this.creating = false;
-    this.refusal = null;
-    this.fetched = null;
     this.warning = null;
     send(setProp(this.popover, "open", false));
     this.drawAll();
@@ -261,13 +260,12 @@ export class BranchSwitcher {
     const nodes: ElementNode[] = [];
     const b = this.ok();
     if (b?.operation) nodes.push(busyPanel(this.w, b));
+    // Not read (why is a toast): what is missing, with Retry. Else what the folder is, as a state.
+    else if (this.failure !== null) nodes.push(notReadPanel(this.w, () => this.refresh()));
     else if (this.list && this.list.state !== "ok") {
       const state = this.w.maybe(`state.${this.list.state}`, this.list.state);
-      nodes.push(el("ui-text", { tone: "danger" }, [`${state}: ${this.list.message}`]));
+      nodes.push(el("ui-text", { emphasis: "low" }, [`${state}: ${this.list.message}`]));
     }
-    else if (this.failure !== null) nodes.push(failurePanel(this.w, this.failure, () => this.refresh()));
-    if (this.refusal) nodes.push(refusalPanel(this.w, this.refusal.action, this.refusal.refusal, () => { this.refusal = null; this.drawNotices(); }));
-    if (this.fetched) nodes.push(el("ui-text", { size: "small", tone: "success" }, [this.fetched]));
     if (this.warning) nodes.push(el("ui-text", { size: "small", tone: "warning" }, [this.warning]));
     const gone = goneFolder();
     if (viewedFolder() === null && gone !== null) nodes.push(el("ui-text", { size: "small", tone: "warning" }, [this.w.t("wt.wentBack", { slug: gone })]));
@@ -350,19 +348,22 @@ export class BranchSwitcher {
     this.drawCreate();
   }
 
-  /** Runs a write; its answer replaces the list, a refusal shows in the box. */
+  /**
+   * Runs a write; its answer replaces the list. Its start, then `said` of its answer or why git
+   * refused it, are toasts (branchTell.ts): the dropdown draws neither.
+   */
   private async write<T extends { ok: true; list: Branches | null }>(
     kind: "write" | "fetch",
     action: Action,
     handler: string,
     args: Record<string, unknown>,
     check: (v: unknown) => T | Refusal | null,
+    said: (done: T) => string,
   ): Promise<T | null> {
     this.working = kind;
-    this.refusal = null;
-    this.fetched = null;
     this.warning = null;
     this.drawAll();
+    const telling = tellWrite(this.w, action);
     let answer: T | Refusal | null = null;
     try {
       answer = check(await call(handler, withFolder(args)));
@@ -374,31 +375,34 @@ export class BranchSwitcher {
     if (answer.ok) {
       if (answer.list) this.list = answer.list;
       this.asked++;
+      telling.done(said(answer));
     } else {
-      this.refusal = { action, refusal: answer };
+      telling.refused(answer);
     }
     this.drawAll();
     return answer.ok ? answer : null;
   }
 
+  private readonly switched = (done: { branch: string }): string => this.w.t("br.switched", { branch: done.branch });
+
   private async switchTo(branch: string): Promise<void> {
     const b = this.ok();
     if (!b || this.working) return;
     if (branch === b.branch) return this.close();
-    const done = await this.write("write", { kind: "switch", target: branch }, "branch.switch", { branch }, asSwitched);
+    const done = await this.write("write", { kind: "switch", target: branch }, "branch.switch", { branch }, asSwitched, this.switched);
     this.finish(done);
   }
 
   private async track(ref: string): Promise<void> {
     if (this.working) return;
-    const done = await this.write("write", { kind: "track", target: ref }, "branch.track", { ref }, asSwitched);
+    const done = await this.write("write", { kind: "track", target: ref }, "branch.track", { ref }, asSwitched, this.switched);
     this.finish(done);
   }
 
   private async create(): Promise<void> {
     const name = this.newName.trim();
     if (this.working || name === "") return;
-    const done = await this.write("write", { kind: "create", target: name }, "branch.create", { name }, asSwitched);
+    const done = await this.write("write", { kind: "create", target: name }, "branch.create", { name }, asSwitched, this.switched);
     this.finish(done);
   }
 
@@ -419,17 +423,11 @@ export class BranchSwitcher {
     this.close();
   }
 
-  /** `fromMenu`: the dropdown is closed, so what came of it is a toast, or the dropdown opens on its refusal. */
-  private async fetch(fromMenu = false): Promise<void> {
+  private async fetch(): Promise<void> {
     const b = this.ok();
     const remote = b ? fetchRemote(b) : null;
     if (this.working || !remote) return;
-    const done: Fetched | null = await this.write("fetch", { kind: "fetch", target: remote.name }, "fetch", {}, asFetched);
-    if (fromMenu) return this.report(done ? fetchedWords(this.w, done) : null);
-    if (done) {
-      this.fetched = fetchedWords(this.w, done);
-      this.drawNotices();
-    }
+    await this.write("fetch", { kind: "fetch", target: remote.name }, "fetch", {}, asFetched, (done) => fetchedWords(this.w, done));
   }
 
   /** The chip's right-click menu (one at a time), at `at` in the view. */
@@ -440,7 +438,7 @@ export class BranchSwitcher {
     const b = this.ok();
     send(insert(ROOT_ID, 3, chipMenu(this.w, at, { b, idle: this.working === null, canCreate: b !== null && !this.off(b) }, {
       close: () => this.closeMenu(),
-      fetch: () => void this.fetch(true),
+      fetch: () => void this.fetch(),
       pull: (mode) => void this.pull(mode),
       push: (publish) => void this.push(publish),
       create: () => this.openCreate(),
@@ -457,27 +455,13 @@ export class BranchSwitcher {
   private async pull(mode: PullMode): Promise<void> {
     const b = this.ok();
     if (!b || this.working) return;
-    const done = await this.write("write", { kind: "pull", target: b.branch ?? "HEAD" }, "pull", { mode }, asPulled);
-    this.report(done ? pulledWords(this.w, done) : null);
+    await this.write("write", { kind: "pull", target: b.branch ?? "HEAD" }, "pull", { mode }, asPulled, (done) => pulledWords(this.w, done));
   }
 
   private async push(publish: boolean): Promise<void> {
     const b = this.ok();
     if (!b || this.working) return;
-    const done = await this.write("write", { kind: "push", target: b.branch ?? "HEAD" }, "push", publish ? { setUpstream: true } : {}, asPushedList);
-    this.report(done ? pushedWords(this.w, done) : null);
-  }
-
-  /** What a menu action came to: a toast when it worked; else the dropdown opens on its refusal. */
-  private report(done: string | null): void {
-    if (done !== null) {
-      toast(done);
-      return;
-    }
-    if (this.open) return;
-    this.open = true;
-    send(setProp(this.popover, "open", true));
-    this.drawAll();
+    await this.write("write", { kind: "push", target: b.branch ?? "HEAD" }, "push", publish ? { setUpstream: true } : {}, asPushedList, (done) => pushedWords(this.w, done));
   }
 
   /** New branch… of the menu: the dropdown, open on its name field. */
