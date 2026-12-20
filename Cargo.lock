@@ -3783,7 +3783,7 @@ dependencies = [
 
 [[package]]
 name = "papote-accounts"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "bytes",
@@ -3799,7 +3799,7 @@ dependencies = [
 
 [[package]]
 name = "papote-app"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3833,7 +3833,7 @@ dependencies = [
 
 [[package]]
 name = "papote-artifacts"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -3857,7 +3857,7 @@ dependencies = [
 
 [[package]]
 name = "papote-browser"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3874,7 +3874,7 @@ dependencies = [
 
 [[package]]
 name = "papote-core"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3892,7 +3892,7 @@ dependencies = [
 
 [[package]]
 name = "papote-guards"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
@@ -3900,7 +3900,7 @@ dependencies = [
 
 [[package]]
 name = "papote-mcp-client"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3919,7 +3919,7 @@ dependencies = [
 
 [[package]]
 name = "papote-oauth"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3935,7 +3935,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-common"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -3943,7 +3943,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-host"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3964,7 +3964,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-runner"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3993,7 +3993,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-sdk"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -4003,7 +4003,7 @@ dependencies = [
 
 [[package]]
 name = "papote-process"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "libc",
  "process-wrap",
@@ -4015,7 +4015,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-anthropic"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4029,7 +4029,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-claude-code"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4050,7 +4050,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-cli-common"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -4065,7 +4065,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-codex"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4084,7 +4084,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-gemini-cli"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "getrandom 0.3.4",
@@ -4099,7 +4099,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-mammouth"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "papote-core",
  "papote-provider-openai-compat",
@@ -4109,7 +4109,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-mistral"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "papote-core",
  "papote-provider-openai-compat",
@@ -4119,7 +4119,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-openai-compat"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4133,7 +4133,7 @@ dependencies = [
 
 [[package]]
 name = "papote-proxy"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.3.4",
@@ -4144,7 +4144,7 @@ dependencies = [
 
 [[package]]
 name = "papote-runs"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "papote-core",
  "papote-process",
@@ -4157,7 +4157,7 @@ dependencies = [
 
 [[package]]
 name = "papote-secret-store"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "argon2",
  "async-trait",
@@ -4175,7 +4175,7 @@ dependencies = [
 
 [[package]]
 name = "papote-server"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4219,7 +4219,7 @@ dependencies = [
 
 [[package]]
 name = "papote-store-sqlite"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "jiff 0.2.46",
@@ -4234,7 +4234,7 @@ dependencies = [
 
 [[package]]
 name = "papote-terminal"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "alacritty_terminal",
  "async-trait",
