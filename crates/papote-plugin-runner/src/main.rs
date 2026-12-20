@@ -36,6 +36,9 @@
 //! **Compile-only mode,** `--compile <component> <cache folder>`: fills the compiled-code cache
 //! and exits ([`compile_only`]); the host runs it ahead of a plugin's first start.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod answer;
 mod broker;
 mod child;

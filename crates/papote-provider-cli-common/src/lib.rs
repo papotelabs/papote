@@ -7,6 +7,9 @@
 //! its stream ([`mcp::Dialect`]), the variables it may inherit and its default model
 //! ([`command`]). The MCP config format and the flags stay in each provider.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod command;
 pub mod mcp;
 pub mod running;

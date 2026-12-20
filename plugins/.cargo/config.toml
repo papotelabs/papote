@@ -6,5 +6,8 @@
 # plugins/): the crates they share (papote-plugin-sdk, wit-bindgen, serde) compile once, and the
 # tree scanners walk holds no build output. Run from the repository's root instead, cargo uses
 # the root's `../papote-target`, which works as well.
+# That folder is shared by the worktrees as the root's is: the root config's `[env] PAPOTE_CHECKOUT`
+# reaches the builds here too (do not set it again in this file: `relative` would then name
+# plugins/), and each crate's root reads it, so a checkout never reuses another's build.
 [build]
 target-dir = "../../papote-target/plugins"

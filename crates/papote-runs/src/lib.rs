@@ -12,6 +12,9 @@
 //! The host capability `run` that lends this to the plugin, and who may do what, are not here
 //! (build step 3). This crate never spawns a process except through `papote-process`.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod decode;
 mod env;
 mod place;

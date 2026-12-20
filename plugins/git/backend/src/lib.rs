@@ -11,6 +11,9 @@
 //! speaks the protocol and exports it. Never print to stdout:
 //! `eprintln!` is the log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod activity;
 pub mod auto_merge;
 pub mod blame;

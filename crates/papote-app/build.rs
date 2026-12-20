@@ -71,7 +71,12 @@ fn vet_release_overrides() {
     }
 }
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 fn main() {
+    // Another checkout's run of this script, in a shared target folder, is not this one's.
+    println!("cargo:rerun-if-env-changed=PAPOTE_CHECKOUT");
     println!("cargo:rerun-if-env-changed=PAPOTE_RELEASE_URL");
     println!("cargo:rerun-if-env-changed=PAPOTE_RELEASE_INSTALLERS_URL");
     vet_release_overrides();

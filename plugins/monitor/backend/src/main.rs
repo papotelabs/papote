@@ -11,6 +11,9 @@
 //! Read-only: it never stops or signals a process and never deletes a file. Stdout carries
 //! the protocol only; the log is stderr.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod alerting;
 mod alerts;
 mod asked;
