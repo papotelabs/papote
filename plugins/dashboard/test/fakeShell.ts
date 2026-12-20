@@ -10,6 +10,15 @@ export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 /** How an act on an automation is answered: its value, or the error the view's promise rejects with. */
 export type ActAnswer = { ok: true; value: unknown } | { ok: false; error: { code: string | number; message: string } };
 
+/** A toast as the view sends it. */
+export interface Toast {
+  t: "toast";
+  id: string;
+  text: string;
+  tone?: string;
+  action?: { label: string };
+}
+
 export class FakeShell extends CommonFakeShell {
   /** The stand-in core: answers an act the press allows. Without one, the common fake's answer. */
   acts: ((act: unknown, key: unknown, hash: unknown) => ActAnswer) | null = null;
@@ -32,6 +41,26 @@ export class FakeShell extends CommonFakeShell {
    */
   holdCalls(on: boolean): void {
     this.settleWaitsForCalls = !on;
+  }
+
+  /** The toasts the view sent, in order: a failure is in the danger tone, a start neutral; one with the `id` of an earlier one replaces it on screen. */
+  toasts(): Toast[] {
+    return this.sent("toast") as unknown as Toast[];
+  }
+
+  /** The texts of the toasts in `tone` (every toast when left out), in order. */
+  told(tone?: string): string[] {
+    return this.toasts().filter((t) => tone === undefined || t.tone === tone).map((t) => t.text);
+  }
+
+  /** The person presses the button of the toast `id` (its Retry), as the shell's `toast-action`. */
+  pressToast(id: string): void {
+    this.post({ t: "toast-action", id });
+  }
+
+  /** The red text in the tree: a failure drawn in the layout, which the view never does. */
+  reds(): Node[] {
+    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-error-state"), ...this.all("ui-callout", { tone: "danger" })];
   }
 
   /** An event of the person's: a new press, with one act on an automation. */

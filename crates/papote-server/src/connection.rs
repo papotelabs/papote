@@ -133,6 +133,8 @@ pub async fn serve(
     app.screencasts.release(conn);
     // Its terminal streams too, giving their seats up (the hold, flow control).
     app.pty.release(conn);
+    // What it declared in the tray ends with it: no spinner outlives its window.
+    app.release_background(conn);
     // Let the requests in flight finish (each is bounded by its own timeouts), so that a `sub`
     // that attaches late is detached below and nothing keeps the outbox open.
     while let Some(done) = requests.join_next().await {
@@ -147,6 +149,8 @@ pub async fn serve(
     app.plugins.release_views(conn);
     // Again: an `fs.watch` in flight above has started since.
     app.watches.release(conn);
+    // Again: a `background.begin` in flight above has begun since.
+    app.release_background(conn);
     drop(outbox);
     let _ = writer.await;
 }

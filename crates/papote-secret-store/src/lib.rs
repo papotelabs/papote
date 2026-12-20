@@ -17,6 +17,9 @@
 //!   file and memory apart.
 //! - Nothing here logs; errors carry no value, key or password.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod change;
 pub mod envelope;
 mod file;

@@ -248,6 +248,7 @@ impl App {
             hub: self.hub.clone(),
             installed: self.installed.clone(),
             clock: self.clock.clone(),
+            background: self.background.clone(),
         }
     }
 

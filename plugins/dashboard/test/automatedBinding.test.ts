@@ -67,7 +67,7 @@ describe("an act names the automation the panel shows", () => {
     await press(button("Run now"));
     expect(acts()).toEqual([{ act: "run", key: "p_n", hash: hashOf(AUTO) }]);
     expect(backend.states.p_n).toEqual({ key: "p_n", approved: false, hash: hashOf(CHANGED) });
-    expect(cell()).toContain("The automation changed since it was shown: nothing was approved.");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-automation-p_n", tone: "danger", text: expect.stringContaining("The automation changed since it was shown: nothing was approved.") })]);
     // Drawn again from the file: the press now approves what it shows.
     expect(cell()).toContain("Prompt Recap the sports news.");
     await press(button("Run here"));
@@ -87,7 +87,8 @@ describe("an act names the automation the panel shows", () => {
     const saved = { prompt: "Recap the news.", agent: "assistant", trigger: { kind: "manual" } };
     expect(acts()).toEqual([{ act: "approve", key: "p_n", hash: hashOf(saved) }]);
     expect(backend.states.p_n).toMatchObject({ approved: false, hash: hashOf(CHANGED) });
-    expect(cell()).toContain("Saved, but not approved in the same press.");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-automation-p_n", tone: "warning", text: expect.stringContaining("Saved, but not approved in the same press.") })]);
+    expect(cell()).not.toContain("Saved, but not approved");
   });
 });
 
@@ -123,7 +124,7 @@ describe("late answers", () => {
     // The note is automated now: its Save keeps the draft and writes no text it would not show.
     const saves = shell.calls.filter((c) => c.handler === "dashboard.save").length;
     await press(button("Save"));
-    expect(cell()).toContain("Not saved: this note was automated since you opened it");
+    expect(shell.told("danger")).toEqual([expect.stringContaining("Not saved: this note was automated since you opened it")]);
     expect(shell.calls.filter((c) => c.handler === "dashboard.save").length).toBe(saves);
     expect(backend.dashboards[0]?.panels[0]?.config).not.toHaveProperty("text");
     expect(shell.all("ui-text-area", { label: "Text, in Markdown" })).toHaveLength(1);
@@ -188,7 +189,10 @@ describe("late answers", () => {
     await import("../views/dashboard.ts");
     shell.init();
     await shell.settle();
-    expect(cell()).toContain("The last output on this computer cannot be read");
+    // Why is a toast; in its place, what is missing, never the file said unreadable.
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-outputs", tone: "danger", text: "Could not read the automated notes' outputs: the backend is restarting", action: { label: "Retry" } })]);
+    expect(cell()).toContain("Output not loaded");
+    expect(cell()).not.toContain("cannot be read");
     shell.context([]);
     await shell.settle();
     expect(shell.one("ui-markdown").props.text).toBe("Kept");
@@ -222,6 +226,10 @@ describe("late answers", () => {
     await import("../views/dashboard.ts");
     shell.init();
     await shell.settle();
+    // Why is a toast; each note says its state is not loaded, with Retry.
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-automation-states", tone: "danger", text: "Could not read the automated notes' states: the backend is restarting", action: { label: "Retry" } })]);
+    expect(cell("p_a")).toContain("Not loaded Its state on this computer is not loaded. Retry");
+    expect(shell.text()).not.toContain("restarting");
     // An event for `p_b` alone says nothing of `p_a`.
     shell.viewEvent("automation", { states: [b.states.p_b] });
     await shell.settle();

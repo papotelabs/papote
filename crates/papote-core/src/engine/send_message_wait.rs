@@ -1,0 +1,326 @@
+//! `papote.send_message` with `wait: true` ([`crate::send_message_wait`]): once the message is
+//! delivered, the sending call waits for the end of the turn that reads it in the other
+//! conversation, and returns how it ended.
+//!
+//! - **Which turn.** The one the message started in an idle conversation; otherwise the turn
+//!   that reads it from the queue, the one in progress or the next, which [`Engine::read_copy`]
+//!   notes here for the conversations a wait follows ([`Waits::note_read`]).
+//! - **When it is looked at.** Each time any conversation is let go ([`Waits::moved`], bumped
+//!   by every hold's release): a turn's end, its pause on a card, a close or a deletion all let
+//!   their conversation go. The wait ends on the timer's limit, or on the waiting turn's Stop.
+//! - **Cycles.** A waiting turn reads no message until its wait ends, so a wait on a
+//!   conversation that waits, directly or down a chain, on the caller would never end: it is
+//!   refused before the card and again, under the same lock as its registration, at delivery.
+
+use super::drive::Run;
+use super::signal::{Pulse, Raced, race_pulse};
+use super::{Engine, EngineError, wire};
+use crate::card::{Card, CardBody, CardStatus};
+use crate::conversation::{ConversationState, TurnStatus};
+use crate::ids::{ConversationId, MessageId, RunId};
+use crate::message::{Block, MessageStatus, Role};
+use crate::send_message::Outgoing;
+use crate::send_message_wait::WaitEnd;
+use crate::time::{Sleep, Timer};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+/// The waits in progress, in memory: a restart ends them all (their turns are cut off).
+#[derive(Debug, Default)]
+pub(super) struct Waits {
+    /// Each conversation whose turn waits for an answer, and the conversation it waits on.
+    waiting: Mutex<HashMap<ConversationId, ConversationId>>,
+    /// How many waits follow each conversation's queue, and the turn that read each of its
+    /// queued messages since.
+    reads: Mutex<Followed>,
+    /// Bumped each time a conversation is let go: a waiter looks at its answer again.
+    pub moved: Pulse,
+}
+
+#[derive(Debug, Default)]
+struct Followed {
+    count: HashMap<ConversationId, usize>,
+    read: HashMap<MessageId, (ConversationId, RunId)>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    // The maps stay valid even if a holder panicked.
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+impl Waits {
+    /// The chain that would close a cycle if `from` waited on `to`: `to`, then each
+    /// conversation the previous one waits on, the last waiting on `from`. `None`: no cycle.
+    fn cycle_in(
+        waiting: &HashMap<ConversationId, ConversationId>,
+        from: &ConversationId,
+        to: &ConversationId,
+    ) -> Option<Vec<ConversationId>> {
+        let mut chain = vec![to.clone()];
+        let mut at = to;
+        while let Some(next) = waiting.get(at) {
+            if next == from {
+                return Some(chain);
+            }
+            // A loop that does not pass through `from`: never made, since each wait is checked.
+            if chain.contains(next) {
+                return None;
+            }
+            chain.push(next.clone());
+            at = next;
+        }
+        None
+    }
+
+    /// [`Waits::cycle_in`] of the waits now.
+    pub fn cycle(&self, from: &ConversationId, to: &ConversationId) -> Option<Vec<ConversationId>> {
+        Self::cycle_in(&lock(&self.waiting), from, to)
+    }
+
+    /// Registers that `from` waits on `to` and follows `to`'s queue, unless that closes a
+    /// cycle (its chain). Undone when the guard drops.
+    pub fn begin(
+        &self,
+        from: &ConversationId,
+        to: &ConversationId,
+    ) -> Result<WaitGuard<'_>, Vec<ConversationId>> {
+        let mut waiting = lock(&self.waiting);
+        if let Some(chain) = Self::cycle_in(&waiting, from, to) {
+            return Err(chain);
+        }
+        waiting.insert(from.clone(), to.clone());
+        *lock(&self.reads).count.entry(to.clone()).or_default() += 1;
+        Ok(WaitGuard {
+            waits: self,
+            from: from.clone(),
+            to: to.clone(),
+        })
+    }
+
+    /// The queued message `m` of `conv` is read by `turn`: kept while a wait follows `conv`.
+    pub fn note_read(&self, conv: &ConversationId, m: &MessageId, turn: &RunId) {
+        let mut reads = lock(&self.reads);
+        if reads.count.contains_key(conv) {
+            reads.read.insert(m.clone(), (conv.clone(), turn.clone()));
+        }
+    }
+
+    /// The turn that read the queued message `m`, once one did.
+    fn read_by(&self, m: &MessageId) -> Option<RunId> {
+        lock(&self.reads).read.get(m).map(|(_, turn)| turn.clone())
+    }
+}
+
+/// A wait registered by [`Waits::begin`].
+pub(super) struct WaitGuard<'a> {
+    waits: &'a Waits,
+    from: ConversationId,
+    to: ConversationId,
+}
+
+impl Drop for WaitGuard<'_> {
+    fn drop(&mut self) {
+        lock(&self.waits.waiting).remove(&self.from);
+        let mut reads = lock(&self.waits.reads);
+        let left = match reads.count.get_mut(&self.to) {
+            Some(n) => {
+                *n = n.saturating_sub(1);
+                *n
+            }
+            None => 0,
+        };
+        if left == 0 {
+            reads.count.remove(&self.to);
+            let to = &self.to;
+            reads.read.retain(|_, (conv, _)| conv != to);
+        }
+    }
+}
+
+/// What the delivery made of the message.
+pub(super) enum Delivered {
+    /// It started this turn.
+    Turn(RunId),
+    /// It waits queued under this id.
+    Queued(MessageId),
+}
+
+impl Engine {
+    /// Bounds the waits of `papote.send_message` with `timer`. Without one, `wait: true` is
+    /// refused: a wait with no limit could hold its turn for good.
+    pub fn with_timer(mut self, timer: Arc<dyn Timer>) -> Self {
+        self.timer = Some(timer);
+        self
+    }
+
+    /// The minutes a call of `run` waits for its answer: `None` when it does not wait; the
+    /// call's own, else the workspace's setting.
+    pub(super) async fn wait_minutes(&self, run: &Run, out: &Outgoing) -> Option<u32> {
+        if !out.wait {
+            return None;
+        }
+        let setting = match self.settings_of(&run.conv).await {
+            Ok(s) => s.message_wait_minutes,
+            Err(_) => crate::send_message_wait::default_wait_minutes(),
+        };
+        Some(out.timeout_minutes.unwrap_or(setting))
+    }
+
+    /// Waits until the turn that reads `delivered` in `target` ends, `sleep` runs out or the
+    /// waiting turn is stopped.
+    pub(super) async fn wait_answer(
+        &self,
+        run: &Run,
+        target: &ConversationId,
+        delivered: &Delivered,
+        mut sleep: Sleep,
+        minutes: u32,
+    ) -> WaitEnd {
+        loop {
+            // Read before looking, so a release in between is not missed.
+            let seen = self.waits.moved.count();
+            match self.answer_state(target, delivered).await {
+                Ok(Some(end)) => return end,
+                Ok(None) => {}
+                Err(e) => return WaitEnd::Unreadable(e.to_string()),
+            }
+            match race_pulse(&run.signals.stop, &self.waits.moved, seen, &mut sleep).await {
+                Raced::Done(()) => return WaitEnd::TimedOut { minutes },
+                Raced::Raised if run.signals.interrupt.is_raised() => {
+                    return WaitEnd::ShuttingDown;
+                }
+                Raced::Raised => return WaitEnd::WaitStopped,
+                Raced::Pulsed => {}
+            }
+        }
+    }
+
+    /// How the wait stands: `None` while the turn that reads the message has not ended.
+    async fn answer_state(
+        &self,
+        target: &ConversationId,
+        delivered: &Delivered,
+    ) -> Result<Option<WaitEnd>, EngineError> {
+        let Some(conv) = self.ports.store.conversation(target).await? else {
+            return Ok(Some(WaitEnd::Gone));
+        };
+        let turn_id = match delivered {
+            Delivered::Turn(turn) => turn.clone(),
+            Delivered::Queued(m) => match self.waits.read_by(m) {
+                Some(turn) => turn,
+                None => {
+                    let queued = self.queued_messages(target).await?;
+                    let waits = queued.iter().any(|q| &q.id == m);
+                    return Ok(match (waits, conv.state) {
+                        (true, ConversationState::Ended) => Some(WaitEnd::Closed),
+                        (true, _) => None,
+                        (false, _) => Some(WaitEnd::TakenBack),
+                    });
+                }
+            },
+        };
+        let Some(turn) = self.ports.store.turn(&turn_id).await? else {
+            return Ok(Some(WaitEnd::Gone));
+        };
+        let cards: Vec<Card> = match turn.status {
+            TurnStatus::Waiting | TurnStatus::Stopped => {
+                let all = self.ports.store.cards(target).await?;
+                all.into_iter().filter(|c| c.turn_id == turn.id).collect()
+            }
+            TurnStatus::Running | TurnStatus::Completed => Vec::new(),
+        };
+        Ok(match turn.status {
+            TurnStatus::Running => None,
+            TurnStatus::Waiting => cards.iter().find_map(|c| match &c.body {
+                CardBody::TurnFailed(data) if c.status == Some(CardStatus::Pending) => {
+                    Some(WaitEnd::Failed {
+                        reason: wire(&data.reason),
+                        message: data.message.clone(),
+                    })
+                }
+                _ => None,
+            }),
+            TurnStatus::Stopped => {
+                let failed = cards.iter().find_map(|c| match &c.body {
+                    CardBody::TurnFailed(data) => Some(WaitEnd::Failed {
+                        reason: wire(&data.reason),
+                        message: data.message.clone(),
+                    }),
+                    _ => None,
+                });
+                let capped = cards
+                    .iter()
+                    .any(|c| matches!(c.body, CardBody::BudgetPaused(_)));
+                Some(match failed {
+                    Some(failed) => failed,
+                    None if capped => WaitEnd::Capped,
+                    None if conv.state == ConversationState::Ended => WaitEnd::Closed,
+                    None => WaitEnd::Stopped,
+                })
+            }
+            TurnStatus::Completed => {
+                let messages = self.ports.store.messages(target).await?;
+                let last = messages.iter().rev().find(|m| {
+                    m.turn_id == turn.id
+                        && m.role == Role::Assistant
+                        && m.status == MessageStatus::Complete
+                });
+                let text = last.map(|m| {
+                    m.blocks
+                        .iter()
+                        .filter_map(|b| match b {
+                            Block::Text { text } => Some(text.as_str()),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n\n")
+                });
+                Some(WaitEnd::Answered {
+                    agent: conv.agent.clone(),
+                    text,
+                })
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)] // a broken test setup panics: that is a failing test
+mod tests {
+    use super::*;
+
+    fn id(n: u8) -> ConversationId {
+        ConversationId::parse(&format!("c_{n:026}")).unwrap()
+    }
+
+    #[test]
+    fn a_wait_that_closes_a_chain_back_to_its_caller_is_refused() {
+        let waits = Waits::default();
+        let (a, b, c) = (id(1), id(2), id(3));
+        let _ab = waits.begin(&a, &b).unwrap();
+        // b waiting on a: a waits on b.
+        assert_eq!(waits.cycle(&b, &a), Some(vec![a.clone()]));
+        let bc = waits.begin(&b, &c).unwrap();
+        // c waiting on a: a waits on b, b on c.
+        assert_eq!(waits.begin(&c, &a).err(), Some(vec![a.clone(), b.clone()]));
+        // Once b's wait ends, the chain is open again.
+        drop(bc);
+        assert_eq!(waits.cycle(&c, &a), None);
+        assert!(waits.begin(&c, &a).is_ok());
+    }
+
+    #[test]
+    fn reads_are_kept_only_while_a_wait_follows_the_conversation() {
+        let waits = Waits::default();
+        let (a, b) = (id(1), id(2));
+        let m = MessageId::parse(&format!("m_{:026}", 9)).unwrap();
+        let turn = RunId::parse(&format!("r_{:026}", 9)).unwrap();
+        waits.note_read(&b, &m, &turn);
+        assert_eq!(waits.read_by(&m), None, "nobody follows b");
+        let guard = waits.begin(&a, &b).unwrap();
+        waits.note_read(&b, &m, &turn);
+        assert_eq!(waits.read_by(&m), Some(turn));
+        drop(guard);
+        assert_eq!(waits.read_by(&m), None, "forgotten with the wait");
+    }
+}

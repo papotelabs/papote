@@ -11,6 +11,9 @@
 //! The logic is in plain modules, tested natively (`cargo test`) through [`host::Host`]; only the
 //! entry below is compiled for the component. Never print to stdout: `eprintln!` is the log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod decode;
 pub mod fence;
 pub mod gmail;

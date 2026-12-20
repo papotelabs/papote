@@ -20,6 +20,9 @@
 //! binary ([`read`]); (d) answers kept small by Files ([`search`]). `rg` is an optional
 //! `program:rg` permission ([`rg`]).
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod actions;
 pub mod apply_edits;
 pub mod bases;

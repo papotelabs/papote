@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::actions::Kind;
+use crate::activity::Shown;
 use crate::configured::{self, Link, Source};
 use crate::containers::{self, Container, Listing};
 use crate::engine;
@@ -36,6 +37,8 @@ pub struct DockerPlugin {
     engine_state: Option<String>,
     /// The workspace's Docker files, kept between polls.
     pub files: FilesCache,
+    /// The running jobs in the status bar's tray (`activity.rs`).
+    shown: Shown,
 }
 
 #[derive(Deserialize)]
@@ -93,7 +96,15 @@ fn to_value(value: impl serde::Serialize) -> Result<Value, String> {
 
 impl DockerPlugin {
     pub fn new(host: Box<dyn Host>) -> Self {
-        Self { host, settings: json!({}), jobs: Jobs::default(), security: Security::default(), engine_state: None, files: FilesCache::default() }
+        Self {
+            host,
+            settings: json!({}),
+            jobs: Jobs::default(),
+            security: Security::default(),
+            engine_state: None,
+            files: FilesCache::default(),
+            shown: Shown::default(),
+        }
     }
 
     fn program(&self) -> String {
@@ -125,6 +136,11 @@ impl DockerPlugin {
         self.host.set_deadline(Some(deadline));
         let answer = self.answer(method, params);
         self.host.set_deadline(None);
+        if method == "containers" && answer.as_ref().is_ok_and(|listed| listed["state"] == "available") {
+            self.shown.engine_answers(self.host.as_mut());
+        }
+        let program = self.program();
+        self.shown.sync(&self.jobs, self.host.as_mut(), &program);
         answer
     }
 
@@ -356,11 +372,19 @@ impl DockerPlugin {
 
     /// Follows the jobs once: what the timer does.
     pub fn tick(&mut self) {
-        let _ = self.jobs.tick(self.host.as_mut());
+        let _ = self.ticked();
+    }
+
+    /// Follows the jobs once and brings the tray in line; answers the actions that failed now.
+    fn ticked(&mut self) -> Vec<crate::actions::Action> {
+        let failed = self.jobs.tick(self.host.as_mut());
+        let program = self.program();
+        self.shown.sync(&self.jobs, self.host.as_mut(), &program);
+        failed
     }
 
     fn timer_for_jobs(&self, out: &mut Outbox) {
-        if self.jobs.is_running() {
+        if self.jobs.is_running() || self.shown.booting() {
             out.every(jobs::TIMER, jobs::TICK_MS);
         } else {
             out.stop_timer(jobs::TIMER);
@@ -388,7 +412,7 @@ impl Plugin for DockerPlugin {
     fn timer(&mut self, id: &str, out: &mut Outbox) {
         if id == jobs::TIMER {
             let running: Vec<String> = self.jobs.ups.values().filter(|u| u.state == jobs::State::Running).map(|u| u.file.clone()).collect();
-            for action in self.jobs.tick(self.host.as_mut()) {
+            for action in self.ticked() {
                 out.notice(action.kind.failed_title(), action.message.as_deref());
             }
             for up in self.jobs.ups.values().filter(|u| u.state == jobs::State::Failed && running.contains(&u.file)) {

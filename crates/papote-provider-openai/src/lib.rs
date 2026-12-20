@@ -11,6 +11,9 @@
 //! The models, prices and tiers are as known in 2026-12 (platform.openai.com); they were not
 //! checked against the live API when written.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 use papote_core::agent_file::Tier;
 use papote_core::choice::ModelOption;
 use papote_core::provider::{ModelPrice, PriceTable, ProviderError};

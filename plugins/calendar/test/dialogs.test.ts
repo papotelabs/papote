@@ -1,5 +1,6 @@
 // The Calendar tab's dialogs (views/eventForm.ts) against a stand-in shell and backend: adding an
-// event (and what the form refuses), editing one, deleting one, and failures from the backend.
+// event (and what the form refuses), editing one, deleting one, and failures from the backend,
+// told in toasts (a change that runs on: test/failures.test.ts).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../views/model.ts";
@@ -43,6 +44,8 @@ const dialog = () => shell.one("ui-form-dialog");
 const timeFields = () => shell.all("ui-time-field");
 const rows = () => shell.all("ui-list-item").map((n) => n.props.label);
 const iconButton = (label: string) => shell.find("ui-icon-button", (n) => n.props.label === label);
+/** What the last danger toast says. */
+const refused = () => shell.told("danger").at(-1);
 
 describe("adding an event", () => {
   it("opens on the picked day, refuses what the backend would, then adds and closes", async () => {
@@ -57,12 +60,14 @@ describe("adding an event", () => {
     expect(labelled("ui-select", "Repeats").props.value).toBe("");
     expect(shell.all("ui-number-field")).toEqual([]);
 
+    // What the form refuses is told in a toast, in the place of the one before; the dialog draws no line of it.
     await act(dialog(), "submit");
-    expect(dialog().props.error).toBe("Give the event a title.");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "calendar-save", tone: "danger", text: "Give the event a title." })]);
+    expect(shell.toasts()[0]?.action).toBeUndefined();
     await type("Title", "Call Ana");
     await pick("ui-date-field", "Day", "");
     await act(dialog(), "submit");
-    expect(dialog().props.error).toBe("Pick the event's day.");
+    expect(refused()).toBe("Pick the event's day.");
     await pick("ui-date-field", "Day", "2026-12-19");
     await act(shell.one("ui-checkbox"), "change", { checked: false });
     // The two times side by side, alike: neither carries a hint that would push it out of line.
@@ -77,14 +82,19 @@ describe("adding an event", () => {
     expect(labelled("ui-time-field", "Starts").props.value).toBe("07:00");
     await pick("ui-time-field", "Starts", "");
     await act(dialog(), "submit");
-    expect(dialog().props.error).toBe("Give a start time, or tick All day.");
+    expect(refused()).toBe("Give a start time, or tick All day.");
     await pick("ui-time-field", "Starts", "18:00");
     await pick("ui-time-field", "Ends", "17:00");
     await act(dialog(), "submit");
-    expect(dialog().props.error).toBe("The event ends before it starts.");
+    expect(refused()).toBe("The event ends before it starts.");
+    expect(shell.toasts().map((t) => t.id)).toEqual(["calendar-save", "calendar-save", "calendar-save", "calendar-save"]);
+    expect(shell.calls.some((c) => c.handler === "add")).toBe(false);
+    expect(shell.reds()).toEqual([]);
     await pick("ui-time-field", "Ends", "18:30");
     await act(shell.one("ui-text-area"), "input", { value: "About the trip" });
     await act(dialog(), "submit");
+    // Saved at once: no toast says so.
+    expect(shell.toasts()).toHaveLength(4);
 
     expect(shell.calls.find((c) => c.handler === "add")?.args).toEqual({
       title: "Call Ana", date: "2026-12-19", start: "18:00", end: "18:30", note: "About the trip",
@@ -93,13 +103,23 @@ describe("adding an event", () => {
     expect(rows()).toEqual(["Dentist", "Call Ana"]);
   });
 
-  it("keeps the dialog open with the backend's reason when the save fails", async () => {
+  it("tells a save the backend refuses in a toast, and keeps the dialog open with what was typed", async () => {
     await start();
     backend.failing.add = "the calendar already holds 5000 events";
     await act(shell.one("ui-page-toolbar"), "press", { key: "add" });
-    await type("Title", "One more");
+    await type("Title", " One more ");
     await act(dialog(), "submit");
-    expect(dialog().props).toMatchObject({ error: "Not saved: the calendar already holds 5000 events", busy: null });
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "calendar-save", tone: "danger", text: "Could not save One more: the calendar already holds 5000 events" })]);
+    expect(shell.toasts()[0]?.action).toBeUndefined();
+    expect(dialog().props).toMatchObject({ open: true, busy: null });
+    expect(shell.text()).not.toContain("5000 events");
+    expect(shell.reds()).toEqual([]);
+    // Done again, it is saved, and no toast says so.
+    delete backend.failing.add;
+    await act(dialog(), "submit");
+    expect(shell.all("ui-form-dialog")).toEqual([]);
+    expect(rows()).toEqual(["One more", "Dentist"]);
+    expect(shell.toasts()).toHaveLength(1);
   });
 
   it("closes on cancel, and a second dialog replaces the first", async () => {
@@ -159,12 +179,16 @@ describe("editing and deleting", () => {
     expect(built(shell.one("ui-confirm"))).toEqual([(first[0] as number) + 1]);
   });
 
-  it("says why a delete failed, and cancelling deletes nothing", async () => {
+  it("tells a delete that failed in a toast, and cancelling deletes nothing", async () => {
     await start();
     backend.failing.remove = "there is no event b";
     await act(iconButton("Delete Dentist"), "press");
     await act(shell.one("ui-confirm"), "confirm");
-    expect(shell.text()).toContain("Not deleted: there is no event b");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "calendar-delete", tone: "danger", text: "Could not delete Dentist: there is no event b" })]);
+    expect(shell.toasts()[0]?.action).toBeUndefined();
+    expect(shell.all("ui-confirm")).toEqual([]);
+    expect(shell.text()).not.toContain("there is no event");
+    expect(shell.reds()).toEqual([]);
     await act(iconButton("Delete Dentist"), "press");
     await act(shell.one("ui-confirm"), "close", { reason: "button" });
     expect(shell.all("ui-confirm")).toEqual([]);

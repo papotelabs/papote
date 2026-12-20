@@ -8,6 +8,8 @@
 
 import { For, Match, Show, Switch, onCleanup } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
+import { bg } from "../../state/backgroundStrings";
+import { trackBackground } from "../../state/backgroundTrack";
 import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
 import { pt } from "../../state/providerStrings";
@@ -26,7 +28,8 @@ const FORCED_NOTE_ID = "providers-forced";
 export function Providers() {
   const page = createProvidersPage({
     list: () => connection.request("providers.list", {}),
-    detect: () => connection.request("providers.detect", {}),
+    // Each provider's program is run: told in the status bar's tray, for whoever leaves the page meanwhile.
+    detect: () => trackBackground(bg("own.detectProviders"), () => connection.request("providers.detect", {})),
     setDefault: (provider) => connection.request("providers.setDefault", { provider }),
     changed: loadChoices,
     messageOf,

@@ -17,6 +17,9 @@
 //! - **Advisory.** A program may ignore the variables and connect directly: an accepted risk
 //!   (wiki: Threat model › Accepted risks for the MVP).
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod dial;
 mod http;
 mod io;

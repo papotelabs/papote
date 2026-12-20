@@ -6,6 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- What fails is told in a toast, never drawn in the tab or the Pages pane: a wiki, a page or search results that could not be read say "… not loaded" in their place, with **Retry** (on the toast too), and what was read before stays shown. A read the Wiki makes again by itself tells the same failure once.
+- A page not added, settings or sources not saved, a page or an unlisted file not deleted or not added to the wiki say why in a toast; the New page form, the Settings and the Add source dialogs stay open with what was typed, with no red line of their own.
+- A change that takes over a second says so ("Saving …", "Deleting …"), then how it ended, in the same toast.
+
 ### Fixed
 
 - In a workspace with no folder, the Wiki tab's "This workspace has no folder" and the Pages pane's line now offer **Choose a folder…**, a link to the workspace's folder in Settings › This workspace. They said why there was no wiki and gave no way forward.

@@ -12,6 +12,9 @@
 //! still running ([`running`]). The files a segment writes are swept once, before the first
 //! segment ([`files`]), in case a crash left some.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod command;
 mod compact;
 mod compact_run;

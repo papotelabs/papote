@@ -106,14 +106,14 @@ export function ToolGroup(props: {
       <details class={L.TOOL_GROUP} data-tool-group={props.group} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary class={L.TOOL_GROUP_SUMMARY} title={toolsText(summary())}>
           <span class={L.TOOL_GROUP_CHEVRON} aria-hidden="true">›</span>
-          <span class={L.STEP_MARK[state()]} aria-hidden="true" data-group-state={state()}>
+          <span class={`${L.STEP_MARK[state()]} ${L.TOOL_GROUP_FIXED}`} aria-hidden="true" data-group-state={state()}>
             {STEP_GLYPH[state()]}
           </span>
           <span class="sr-only">{tt(STEP_WORDS[state()])}</span>
-          <span>{summary().total} tool calls</span>
-          <span class={L.TOOL_GROUP_TOOLS}>· {toolsText(summary())}</span>
+          <span class={L.TOOL_GROUP_FIXED} data-part="tool-group-count">{summary().total} tool calls</span>
+          <span class={L.TOOL_GROUP_TOOLS} data-part="tool-group-tools">· {toolsText(summary())}</span>
           <Show when={summary().failed > 0}>
-            <span class={L.STEP_MARK[state()]} data-part="tool-group-failed">· {summary().failed} failed</span>
+            <span class={`${L.STEP_MARK[state()]} ${L.TOOL_GROUP_FIXED}`} data-part="tool-group-failed">· {summary().failed} failed</span>
           </Show>
         </summary>
         <div class={L.TOOL_GROUP_BODY}>

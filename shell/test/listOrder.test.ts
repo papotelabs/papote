@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyMove, dropTarget, focusTarget, groupSlices, pageOf, pageWindow, sortItems, stepTarget } from "../src/ui/lib/listOrder";
+import { applyMove, compareOf, dropTarget, focusTarget, groupSlices, pageOf, pageWindow, sortItems, stepTarget } from "../src/ui/lib/listOrder";
 
 const byNumber = (a: number, b: number) => a - b;
 
@@ -13,6 +13,15 @@ describe("sorting a SelectList", () => {
     const items = [{ k: "a", n: 1 }, { k: "b", n: 0 }, { k: "c", n: 1 }];
     expect(sortItems(items, (x, y) => x.n - y.n, "ascending").map((i) => i.k)).toEqual(["b", "a", "c"]);
     expect(sortItems(items, undefined, "descending")).toBe(items);
+  });
+
+  it("compares by an option's compareIn over the items when it has one, else by its compare", () => {
+    const plain = { id: "n", label: "N", compare: byNumber };
+    expect(compareOf(plain, [1, 2])).toBe(byNumber);
+    expect(compareOf(undefined, [1, 2])).toBeUndefined();
+    // Distance to the items' largest: a compare that needs the items sorted together.
+    const far = { ...plain, compareIn: (items: readonly number[]) => (a: number, b: number) => (Math.max(...items) - a) - (Math.max(...items) - b) };
+    expect(sortItems([3, 1, 2], compareOf(far, [3, 1, 2]), "ascending")).toEqual([3, 2, 1]);
   });
 });
 

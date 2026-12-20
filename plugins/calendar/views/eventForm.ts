@@ -3,11 +3,13 @@
 // edited or deleted alone (the backend skips that day; an edit makes it an event of its own) or
 // with all its repeats. Each dialog is inserted into the tab's dialog host when it opens and
 // removed when it closes, so the page under it is never drawn again for it. The form checks the
-// draft as the backend will (model.ts) and shows what is wrong in the dialog; the backend's own
-// refusal shows there too. A saved change comes back to the tab as `changed`.
+// draft as the backend will (model.ts); what is wrong, and the backend's own refusal of a save or
+// a delete, are told in a toast (failures.ts), never drawn in the dialog: the form stays open with
+// what was typed. A saved change comes back to the tab as `changed`.
 
-import { call, el, insert, reason, remove, send, setProp, type ElementNode } from "@papote/plugin/view";
+import { call, el, insert, reason, remove, send, setProp, tellWrite, type ElementNode } from "@papote/plugin/view";
 import type { Day } from "./dates.ts";
+import { TOAST, tell } from "./failures.ts";
 import { checkDraft, draftOf, emptyDraft, type CalendarEvent, type Draft } from "./model.ts";
 import { repeatFields, slot } from "./repeatForm.ts";
 import type { Strings } from "./strings.ts";
@@ -116,17 +118,21 @@ export function openForm(s: Strings, host: DialogHost, day: Day, event?: Calenda
         if (busy) return;
         const checked = checkDraft(draft, scope === "all");
         if ("problem" in checked) {
-          send(setProp(dialog, "error", s.problem(checked.problem)));
+          tell(s, TOAST.save, s.problem(checked.problem));
           return;
         }
         busy = true;
-        send(setProp(dialog, "busy", true), setProp(dialog, "error", null));
+        send(setProp(dialog, "busy", true));
         const which = event && scope === "one" ? { id: event.id, occurrence: event.date } : event ? { id: event.id } : {};
+        const title = draft.title.trim();
+        const telling = tellWrite(TOAST.save, s.t("saving", { title }));
         try {
           await call(event ? "update" : "add", { ...which, ...checked.fields });
+          telling.done(s.t("saved", { title }));
           if (dialogIs(dialog)) closeDialog();
         } catch (error) {
-          if (dialogIs(dialog)) send(setProp(dialog, "busy", null), setProp(dialog, "error", s.t("saveFailed", { reason: reason(error) })));
+          telling.failed(s.t("saveFailed", { title, reason: reason(error) }));
+          if (dialogIs(dialog)) send(setProp(dialog, "busy", null));
         } finally {
           busy = false;
         }
@@ -139,8 +145,8 @@ export function openForm(s: Strings, host: DialogHost, day: Day, event?: Calenda
   show(host, dialog);
 }
 
-/** Asks before deleting `event` (a repeating one: only this day, or all of it); `onError` says why a delete failed. */
-export function confirmRemove(s: Strings, host: DialogHost, event: CalendarEvent, onError: (text: string) => void): void {
+/** Asks before deleting `event` (a repeating one: only this day, or all of it); a delete that fails is told in a toast. */
+export function confirmRemove(s: Strings, host: DialogHost, event: CalendarEvent): void {
   let scope: Scope = "one";
   // Built only for a repeating event, whose dialog shows it (see the form's scope).
   const choice = () => el("ui-radio-group", {
@@ -162,10 +168,12 @@ export function confirmRemove(s: Strings, host: DialogHost, event: CalendarEvent
     {
       confirm: async () => {
         send(setProp(node, "busy", true));
+        const telling = tellWrite(TOAST.remove, s.t("deleting", { title: event.title }));
         try {
           await call("remove", event.repeat && scope === "one" ? { id: event.id, occurrence: event.date } : { id: event.id });
+          telling.done(s.t("removed", { title: event.title }));
         } catch (error) {
-          onError(s.t("removeFailed", { reason: reason(error) }));
+          telling.failed(s.t("removeFailed", { title: event.title, reason: reason(error) }));
         }
         if (dialogIs(node)) closeDialog();
       },

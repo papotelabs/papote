@@ -120,11 +120,16 @@ describe("the tab with more events than it may show", () => {
     shell.viewEvent("changed", {});
     await shell.settle();
     expect(shell.text()).toContain("1 later event is not shown: there are too many to read at once.");
-    // A read that fails has left nothing out.
+    // A later read that fails keeps the events read, and their count with them.
     backend.failing.list = "stopped";
     shell.viewEvent("changed", {});
     await shell.settle();
-    expect(shell.text()).toContain("Could not read the calendar: stopped");
+    expect(shell.told("danger")).toEqual(["Could not read the calendar: stopped"]);
+    expect(shell.text()).toContain("1 later event is not shown");
+    // Weeks that could not be read have left nothing out.
+    shell.event(shell.one("ui-page-toolbar"), "press", { key: "next" });
+    await shell.settle();
+    expect(shell.one("ui-empty").props.title).toBe("Events not loaded");
     expect(shell.text()).not.toContain("not shown");
   });
 });
@@ -140,9 +145,12 @@ describe("the panel with more events than it may show", () => {
     shell.viewEvent("changed", {});
     await shell.settle();
     expect(shell.text()).toContain("3,400 later events are not shown: there are too many to read at once.");
+    // A later read that fails keeps the events read, and their count with them.
     backend.failing.list = "stopped";
     shell.viewEvent("changed", {});
     await shell.settle();
-    expect(shell.text()).not.toContain("not shown");
+    expect(shell.told("danger")).toEqual(["Could not read the calendar: stopped"]);
+    expect(rows()).toHaveLength(8);
+    expect(shell.text()).toContain("3,400 later events are not shown");
   });
 });

@@ -22,6 +22,9 @@
 //! [`HttpMcpClient::begin_sign_in`] and [`HttpMcpClient::finish_sign_in`], served to the core's
 //! sign-in port, with the loopback listener the browser comes back to, by [`oauth::HttpSignIn`].
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod auth;
 mod conn;
 mod era;
