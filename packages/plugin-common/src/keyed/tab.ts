@@ -208,7 +208,7 @@ export function startTab(plugin: KeyedProvider): void {
     const poll = poller<void>({
       read: async () => { if (!tab.detecting) await take(readStatus(plugin, false)); },
       onAnswer: () => undefined,
-      onError: (e) => { console.error(`${plugin.id}: the read failed`, e); },
+      onError: (e) => { console.error("%s: the read failed", plugin.id, e); },
       everyMs: EVERY_MS,
       readOnStart: false,
     });

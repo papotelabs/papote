@@ -7,10 +7,11 @@
 # - browser/e2e and terminal/e2e: end-to-end tests that run from the repository's root, on the
 #   root's lockfile.
 # plugins/examples and plugins/shared/* hold no backend of their own; shared/language-server is a
-# member because the Rust and TypeScript backends depend on it.
+# member because the Rust and TypeScript backends depend on it, shared/keyed-provider because the
+# OpenAI, Mistral and Mammouth backends do.
 [workspace]
 resolver = "3"
-members = ["*/backend", "shared/language-server"]
+members = ["*/backend", "shared/language-server", "shared/keyed-provider"]
 exclude = ["monitor/backend", "browser/e2e", "terminal/e2e"]
 
 [profile.release]

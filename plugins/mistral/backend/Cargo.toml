@@ -17,4 +17,10 @@ crate-type = ["cdylib", "rlib"]
 # The protocol, the component entry and the bindings (`provider.status`). No `http`: the plugin
 # reaches no network itself.
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+# What it shares with the other keyed providers' plugins (OpenAI, Mammouth): the `status.read`
+# handler, the check of the core's answer and the component's import (plugins/shared/keyed-provider).
+papote-keyed-provider-plugin = { path = "../../shared/keyed-provider" }
 serde_json = "1.0"
+
+[dev-dependencies]
+papote-keyed-provider-plugin = { path = "../../shared/keyed-provider", features = ["testing"] }

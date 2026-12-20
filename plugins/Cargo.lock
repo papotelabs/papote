@@ -635,6 +635,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-keyed-provider-plugin"
+version = "0.0.1"
+dependencies = [
+ "papote-plugin-sdk",
+ "serde_json",
+]
+
+[[package]]
 name = "papote-language-server-plugin"
 version = "0.0.1"
 dependencies = [
@@ -766,6 +774,7 @@ dependencies = [
 name = "papote-plugin-mammouth"
 version = "0.1.2"
 dependencies = [
+ "papote-keyed-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
@@ -783,6 +792,7 @@ dependencies = [
 name = "papote-plugin-mistral"
 version = "0.1.2"
 dependencies = [
+ "papote-keyed-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
@@ -807,6 +817,7 @@ dependencies = [
 name = "papote-plugin-openai"
 version = "0.1.0"
 dependencies = [
+ "papote-keyed-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]

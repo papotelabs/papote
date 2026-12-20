@@ -91,7 +91,7 @@ export function startPanel(plugin: KeyedProvider): void {
     poller<void>({
       read: () => take(readStatus(plugin, false)),
       onAnswer: () => undefined,
-      onError: (e) => { console.error(`${plugin.id}: the read failed`, e); },
+      onError: (e) => { console.error("%s: the read failed", plugin.id, e); },
       everyMs: EVERY_MS,
       readOnStart: false,
     }).start();

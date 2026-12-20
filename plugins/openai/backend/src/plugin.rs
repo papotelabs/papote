@@ -4,18 +4,16 @@
 //! - `status.read { refresh? }`: the core's `provider.status` for the `openai` provider
 //!   (`refresh: true` runs the providers' Detect first, at most one per 10 s), answering
 //!   `{ status }`. The answer never holds the key: only where it was found.
+//!
+//! The handler and the check are the ones every keyed provider's plugin has
+//! (`papote-keyed-provider-plugin`, plugins/shared/keyed-provider), given this plugin's provider.
 
-use papote_plugin_sdk::{Args, Outbox, RpcError};
-use serde_json::{Value, json};
+pub use papote_keyed_provider_plugin::Host;
+use papote_plugin_sdk::{Outbox, RpcError};
+use serde_json::Value;
 
 /// The provider this plugin shows, which is also its own id (the core answers no other).
 pub const PROVIDER: &str = "openai";
-
-/// What the plugin asks of Papote: the component's import, or a test's stand-in.
-pub trait Host {
-    /// `papote:plugin/provider`.`status`: the core's answer as JSON text, or why not, as text.
-    fn provider_status(&mut self, params: &str) -> Result<String, String>;
-}
 
 pub struct OpenAi {
     host: Box<dyn Host>,
@@ -25,42 +23,11 @@ impl OpenAi {
     pub fn new(host: Box<dyn Host>) -> Self {
         OpenAi { host }
     }
-
-    fn status(&mut self, params: &Value) -> Result<Value, RpcError> {
-        let args = Args::new(params);
-        args.only(&["refresh"]).map_err(RpcError::invalid_params)?;
-        let refresh = args.flag("refresh").map_err(RpcError::invalid_params)?;
-        let asked = if refresh {
-            json!({ "refresh": true })
-        } else {
-            json!({})
-        };
-        let answer = self.host.provider_status(&asked.to_string())?;
-        let status: Value =
-            serde_json::from_str(&answer).map_err(|e| format!("Papote answered no JSON ({e})"))?;
-        check(&status)?;
-        Ok(json!({ "status": status }))
-    }
 }
 
 /// The parts of the core's answer the views cannot do without; the rest they check themselves.
 pub fn check(status: &Value) -> Result<(), String> {
-    if !status.is_object() {
-        return Err("Papote's answer is not an object".into());
-    }
-    if status["provider"] != PROVIDER {
-        return Err(format!(
-            "Papote answered for another provider ({})",
-            status["provider"]
-        ));
-    }
-    if !status["key"].is_object() {
-        return Err("Papote's answer says nothing of the API key".into());
-    }
-    if !status["models"].is_array() || !status["tiers"].is_array() {
-        return Err("Papote's answer has no models or no tiers".into());
-    }
-    Ok(())
+    papote_keyed_provider_plugin::check(status, PROVIDER)
 }
 
 impl papote_plugin_sdk::Plugin for OpenAi {
@@ -73,9 +40,6 @@ impl papote_plugin_sdk::Plugin for OpenAi {
         params: &Value,
         _out: &mut Outbox,
     ) -> Result<Value, RpcError> {
-        match method {
-            "status.read" => self.status(params),
-            _ => Err(RpcError::no_method(method)),
-        }
+        papote_keyed_provider_plugin::handle(self.host.as_mut(), PROVIDER, method, params)
     }
 }
