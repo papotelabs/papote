@@ -14,6 +14,9 @@ All notable changes to the Map plugin are listed here. The format follows [Keep 
 - The header's east and west buttons move the map by half its width, and by a quarter of the world at most, so they still move a map zoomed all the way out.
 - The tile cache is capped at about 50 MB: the tiles used longest ago are removed first. A larger cache left by an earlier version is cut down at the first map drawn.
 - The plugin, its tab and its panel use the `map` icon.
+- What fails is told in a toast, never drawn in the tab or the **Places** panel: places that could not be read say "Places not loaded" in their place, with **Retry** (on the toast too), and the places read before stay shown. A map that could not be drawn is told the same way, with **Retry**. A read the tab or the panel makes again by itself tells the same failure once.
+- A field of the place form that is wrong, a place not saved or not deleted says why in a toast; the form stays open with what was typed, with no red line of its own.
+- A change that takes over a second says so ("Saving …", "Deleting …"), then how it ended, in the same toast.
 
 ### Fixed
 

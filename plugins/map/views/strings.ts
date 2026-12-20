@@ -2,7 +2,7 @@
 // locale's numbers and plurals (wiki: UI component guidelines › 1. Text: i18n). English only
 // until Papote gives plugins catalogues: a locale without its own falls back to `en`.
 
-import { fillerFor, supported } from "@papote/plugin/view";
+import { catalogue, type Words } from "@papote/plugin/view";
 
 const EN = {
   title: "Map",
@@ -55,8 +55,13 @@ const EN = {
   saved: "Saved {name}.",
   deleted: "Deleted {name}.",
   readFailed: "Could not read the places: {reason}",
-  changeFailed: "Not saved: {reason}",
+  saveFailed: "Could not save {name}: {reason}",
+  deleteFailed: "Could not delete {name}: {reason}",
   mapFailed: "The map could not be drawn: {reason}",
+  retry: "Retry",
+  placesNotLoaded: "Places not loaded",
+  saving: "Saving {name}…",
+  deleting: "Deleting {name}…",
   unreadable: "the backend answered something else",
   missingPlace: "That place is no longer on the map.",
   panelEmpty: "No place yet: add some in the Map tab.",
@@ -67,30 +72,9 @@ const EN = {
 } as const;
 
 export type Key = keyof typeof EN;
-type Plural = Key extends infer K ? (K extends `${infer B}.other` ? B : never) : never;
 
-const CATALOGUES: Record<string, Partial<Record<Key, string>>> = { en: EN };
+/** The words and formats of one locale: `t`, and `plural` for a plural key (`placesCount`) by `count`, which also fills `{count}`. */
+export type Strings = Words<Key>;
 
-/** The words and formats of one locale. */
-export interface Strings {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  /** A plural key (`placesCount`), by `count`, which also fills `{count}`. */
-  plural(key: Plural, count: number, vars?: Record<string, string | number>): string;
-}
-
-export function strings(locale: string): Strings {
-  const loc = supported(locale);
-  const words: Record<Key, string> = { ...EN, ...CATALOGUES[loc.split("-")[0] ?? "en"] };
-  const rules = new Intl.PluralRules(loc);
-  const fill = fillerFor(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(words[key], vars),
-    plural: (key, count, vars) => {
-      const form = `${key}.${rules.select(count)}`;
-      const text = form in words ? words[form as Key] : words[`${key}.other`];
-      return fill(text, { count, ...vars });
-    },
-  };
-}
+/** The Map's words in a locale. */
+export const strings = catalogue(EN);

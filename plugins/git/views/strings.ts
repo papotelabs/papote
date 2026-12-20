@@ -3,7 +3,7 @@
 // without its own falls back to `en`; numbers and plurals follow the view's locale. Paths, branch
 // names and the backend's messages are data, shown as they are.
 
-import { fillerFor, supported } from "@papote/plugin/view";
+import { catalogue, type PluralBase, type Words as CatalogueWords } from "@papote/plugin/view";
 
 const EN = {
   changes: "Changes",
@@ -416,33 +416,17 @@ const EN = {
 } as const;
 
 export type Key = keyof typeof EN;
-type Plural<K> = K extends `${infer B}.other` ? B : never;
-export type PluralKey = Plural<Key>;
+export type PluralKey = PluralBase<Key>;
 
-const CATALOGUES: Record<string, Record<Key, string>> = { en: EN };
+const catalogued = catalogue(EN);
 
-export interface Words {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  plural(key: PluralKey, count: number, vars?: Record<string, string | number>): string;
+export interface Words extends CatalogueWords<Key> {
   /** The words of a key built from data (`state.<kind>`), or `fallback` when there is none. */
   maybe(key: string, fallback: string, vars?: Record<string, string | number>): string;
 }
 
 export function words(locale: string): Words {
-  const loc = supported(locale);
-  const text = CATALOGUES[loc.split("-")[0] ?? "en"] ?? EN;
-  const rules = new Intl.PluralRules(loc);
-  const fill = fillerFor(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(text[key], vars),
-    plural: (key, count, vars) => {
-      const form = `${key}.${rules.select(count)}`;
-      const s = form in text ? text[form as Key] : text[`${key}.other` as Key];
-      return fill(s, { count, ...vars });
-    },
-    maybe: (key, fallback, vars) => (Object.hasOwn(text, key) ? fill(text[key as Key], vars) : fallback),
-  };
+  const w = catalogued(locale);
+  return { ...w, maybe: (key, fallback, vars) => (Object.hasOwn(EN, key) ? w.t(key as Key, vars) : fallback) };
 }
 

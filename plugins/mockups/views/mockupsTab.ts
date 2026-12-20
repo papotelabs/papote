@@ -2,20 +2,23 @@
 // mockups as cards), or one mockup open as a view: drawn **live** with Papote's own components (the
 // `ui` kind), as the **picture** every Markdown document shows, or as its **source** with the block
 // that embeds it. Its address is the view's part of `/w/<ws>/mockups/…`: nothing for the top,
-// `~folder/<a>/<b>` for a folder, the mockup's id for a mockup; `?new=1` opens New mockup.
+// `~folder/<a>/<b>` for a folder, the mockup's id for a mockup; `?new=1` opens New mockup. What
+// fails is told in a toast (views/failures.ts): a read's place says what is not loaded, a dialog
+// refused stays open.
 
-import { ROOT_ID, allFolders, announce, countFolderItems, crumbs, el, fileLink, findFolder, folderPath, insert, navigate, remove, send, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { ROOT_ID, ReadTeller, allFolders, announce, countFolderItems, crumbs, el, fileLink, findFolder, folderPath, insert, navigate, remove, send, tellWrite, type ElementNode, type MutationRecord, type Telling, type ToolbarItem } from "@papote/plugin/view";
 import { FENCE_LANGS, fence, fenceOf, markdownLink, parseUi, type Kind } from "../shared/format.ts";
 import type { Listing, MockupRecord, MockupSummary } from "../shared/types.ts";
 import { Backend } from "./data.ts";
+import { TOAST, again, notLoadedPage, tell } from "./failures.ts";
 import { moveDialog, newDialog, type MoveForm, type NewForm } from "./forms.ts";
 import { liveElement } from "./live.ts";
 import { KIND_ICONS, MOCKUP_MENU, findMockup, folderHref, menuContextOf, mockupHref, mockupPath, mockupTree, routeOf, type Folder, type MockupsRoute } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
 type Mode = "live" | "picture" | "source";
-type Notice = { text: string; tone: "success" | "danger" };
-type Opened = { id: string; record: MockupRecord | null; error: string | null };
+/** The mockup open: `record` is its last read that worked; `failed`: its last read did not. */
+type Opened = { id: string; record: MockupRecord | null; failed: boolean };
 
 /** The language a source is shown in as code: never a fence another plugin draws. */
 const CODE_LANG: Readonly<Record<Kind, string>> = { ui: "json", wireframe: "text", html: "html" };
@@ -30,13 +33,17 @@ export class MockupsTab {
   private backend: Backend;
   private route: MockupsRoute = { kind: "listing", folder: "" };
   private listing: Listing | null = null;
-  private loadError: string | null = null;
+  /** Whether the last read of the listing failed: with no listing, its place says so. */
+  private unread = false;
+  private readonly listRead = new ReadTeller(TOAST.list);
+  private readonly mockupRead = new ReadTeller(TOAST.mockup);
   private opened: Opened | null = null;
   private mode: Mode | null = null;
   private newForm: NewForm | null = null;
   private moveForm: MoveForm | null = null;
   private confirming: string | null = null;
-  private notice: Notice | null = null;
+  /** What the last action came to, said above the listing or the mockup. */
+  private notice: string | null = null;
   private root: ElementNode<"ui-stack"> | null = null;
   private shown = false;
   /** The number of the last load started: an answer of an earlier one is dropped. */
@@ -62,7 +69,7 @@ export class MockupsTab {
     }
     this.route = route;
     if (query.new === "1") {
-      this.newForm = { name: "", dir: route.kind === "listing" ? route.folder : "", kind: "ui", error: null };
+      this.newForm = { name: "", dir: route.kind === "listing" ? route.folder : "", kind: "ui" };
       navigate({ query: {}, replace: true });
     }
   }
@@ -78,25 +85,35 @@ export class MockupsTab {
   /**
    * Reads the listing, then the mockup the route names, and draws. Loads overlap (a navigation
    * during a write's reload): each is numbered, and one overtaken by a later load draws nothing,
-   * so an older answer never replaces a newer one.
+   * so an older answer never replaces a newer one. A read that fails keeps what was read before,
+   * and is told in a toast with Retry. `asked`: by the person (Retry, Refresh), so a failure is
+   * told even when it is the same as the last.
    */
-  async load(): Promise<void> {
+  async load(asked = false): Promise<void> {
     const mine = ++this.loads;
+    const retry = () => void this.load(true);
     const listed = await this.backend.list();
     if (mine !== this.loads) return;
-    this.listing = listed.ok ? listed.value : this.listing;
-    this.loadError = listed.ok ? null : listed.reason;
-    const opened = await this.openMockup();
+    if (listed.ok) this.listing = listed.value;
+    this.unread = !listed.ok;
+    this.listRead.end(listed.ok ? null : this.w.t("loadFailed", { reason: listed.reason }), asked, again(this.w, retry));
+    await this.openMockup(mine, asked, retry);
     if (mine !== this.loads) return;
-    this.opened = opened;
     this.render();
   }
 
-  private async openMockup(): Promise<Opened | null> {
+  private async openMockup(mine: number, asked: boolean, retry: () => void): Promise<void> {
     const found = this.route.kind === "mockup" ? findMockup(this.mockups(), this.route.id) : undefined;
-    if (!found) return null;
+    if (!found) {
+      this.opened = null;
+      this.mockupRead.forget();
+      return;
+    }
     const got = await this.backend.get(found.id);
-    return { id: found.id, record: got.ok ? got.value : null, error: got.ok ? null : got.reason };
+    if (mine !== this.loads) return;
+    const before = this.opened?.id === found.id ? this.opened.record : null;
+    this.opened = { id: found.id, record: got.ok ? got.value : before, failed: !got.ok };
+    this.mockupRead.end(got.ok ? null : this.w.t("mockupFailed", { name: found.name, reason: got.reason }), asked, again(this.w, retry));
   }
 
   mount(): void {
@@ -119,24 +136,19 @@ export class MockupsTab {
   private draw(liveBox: ElementNode | null): ElementNode[] {
     const w = this.w;
     const listing = this.listing;
-    if (listing === null) return framed(this.plainHeader(), [this.loadError === null ? el("ui-spinner", { label: w.t("loading") }) : this.failure(w.t("loadFailed", { reason: this.loadError }))]);
+    if (listing === null) return framed(this.plainHeader(), [this.unread ? notLoadedPage(w, "mockupsNotLoaded", () => void this.refresh()) : el("ui-spinner", { label: w.t("loading") })]);
     if (listing.state === "no-folder") return framed(this.plainHeader(), [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })]);
     const notes: ElementNode[] = [];
-    if (this.loadError !== null) notes.push(this.failure(w.t("loadFailed", { reason: this.loadError })));
-    if (this.notice) notes.push(el("ui-callout", { tone: this.notice.tone }, [this.notice.text]));
+    if (this.notice !== null) notes.push(el("ui-callout", { tone: "success" }, [this.notice]));
     const tree = mockupTree(listing.mockups, w.locale);
     const dialogs = this.dialogs(allFolders(tree));
     if (this.route.kind === "mockup") return this.drawMockup(this.route.id, liveBox, notes, dialogs);
     return this.drawListing(tree, this.route.folder, notes, dialogs);
   }
 
-  /** The header while nothing is listed (loading, failed, no folder): Mockups, no actions. */
+  /** The header while nothing is listed (loading, not loaded, no folder): Mockups, no actions. */
   private plainHeader(): ElementNode {
     return el("ui-page-header", { title: this.w.t("mockups"), icon: "palette" });
-  }
-
-  private failure(text: string): ElementNode {
-    return el("ui-error-state", { title: text, retryLabel: this.w.t("tryAgain") }, [], { retry: () => void this.refresh() });
   }
 
   private breadcrumb(folder: string, current: boolean): ElementNode {
@@ -274,7 +286,7 @@ export class MockupsTab {
     const opened = this.opened?.id === found.id ? this.opened : null;
     if (!opened?.record) {
       const head = el("ui-page-header", { title: found.name, icon: KIND_ICONS[found.kind] });
-      return framed(head, [...notes, ...(opened?.error ? [this.failure(w.t("mockupFailed", { reason: opened.error })), this.allLink()] : [el("ui-spinner", { label: w.t("loading") })]), ...dialogs]);
+      return framed(head, [...notes, opened?.failed ? notLoadedPage(w, "mockupNotLoaded", () => void this.refresh(), { more: [this.allLink()] }) : el("ui-spinner", { label: w.t("loading") }), ...dialogs]);
     }
     const m = opened.record;
     const mode = this.modeOf(m.kind);
@@ -286,7 +298,12 @@ export class MockupsTab {
     return [el("ui-stack", { gap: 0, ...this.menuOf(m) }, framed(this.mockupHeader(m, mode), [...body, ...dialogs]))];
   }
 
-  /** The box the live mockup is put in, by a record of its own (`render`), or why it cannot be drawn. */
+  /**
+   * The box the live mockup is put in, by a record of its own (`render`), or why it cannot be
+   * drawn: what the mockup's source is (not valid for the `ui` kind), with the reader's words to
+   * fix it by. A state of the view's subject, not a failed call: it stays on screen, and no read
+   * made again changes it.
+   */
   private liveFrame(m: MockupRecord, liveBox: ElementNode | null): ElementNode {
     const parsed = parseUi(m.source);
     if (!parsed.ok) return el("ui-panel", { tone: "danger" }, [el("ui-text", {}, [this.w.t("liveFailed", { reason: parsed.message })])]);
@@ -320,7 +337,7 @@ export class MockupsTab {
     this.render();
   }
 
-  // Dialogs and actions.
+  // Dialogs and actions. Each write tells its start once it runs on, then its end in the same toast (`tellWrite`).
 
   private dialogs(folders: string[]): ElementNode[] {
     const out: ElementNode[] = [];
@@ -346,49 +363,51 @@ export class MockupsTab {
 
   async refresh(): Promise<void> {
     this.notice = null;
-    await this.load();
+    await this.load(true);
   }
 
   openNew(): void {
-    this.newForm = { name: "", dir: this.route.kind === "listing" ? this.route.folder : "", kind: "ui", error: null };
+    this.newForm = { name: "", dir: this.route.kind === "listing" ? this.route.folder : "", kind: "ui" };
     this.render();
   }
 
-  private refuse(form: { error: string | null }, reason: string): void {
-    form.error = reason;
-    announce(reason, { assertive: true });
-    this.render();
-  }
-
-  private done(text: string): void {
-    this.notice = { text, tone: "success" };
-    announce(text);
+  /** A write worked: said above the listing or the mockup, and in the place of its start's toast when that was told. */
+  private done(telling: Telling, text: string): void {
+    this.notice = text;
+    // A toast is read out by itself.
+    if (!telling.done(text)) announce(text);
   }
 
   private async submitNew(): Promise<void> {
     const form = this.newForm;
     if (!form) return;
-    if (form.name.trim() === "") return this.refuse(form, this.w.t("nameRequired"));
-    const made = await this.backend.create(form.name.trim(), form.dir.trim(), form.kind);
-    if (!made.ok) return this.refuse(form, made.reason);
+    const w = this.w;
+    const name = form.name.trim();
+    // Refused: the dialog stays as it is, with what was typed.
+    if (name === "") return tell(w, TOAST.create, w.t("nameRequired"));
+    const telling = tellWrite(TOAST.create, w.t("creating", { name }));
+    const made = await this.backend.create(name, form.dir.trim(), form.kind);
+    if (!made.ok) return telling.failed(w.t("createFailed", { name, reason: made.reason }));
     this.newForm = null;
-    this.done(this.w.t("created", { name: made.value.name, file: made.value.path }));
+    this.done(telling, w.t("created", { name: made.value.name, file: made.value.path }));
     navigate({ path: mockupPath(made.value.id) });
   }
 
   private openMove(m: MockupSummary): void {
-    this.moveForm = { id: m.id, original: m.name, name: m.name, dir: m.dir, error: null };
+    this.moveForm = { id: m.id, original: m.name, name: m.name, dir: m.dir };
     this.render();
   }
 
   private async submitMove(): Promise<void> {
     const form = this.moveForm;
     if (!form) return;
-    if (form.name.trim() === "") return this.refuse(form, this.w.t("nameRequired"));
+    const w = this.w;
+    if (form.name.trim() === "") return tell(w, TOAST.move, w.t("nameRequired"));
+    const telling = tellWrite(TOAST.move, w.t("saving", { name: form.original }));
     const moved = await this.backend.move(form.id, form.name.trim(), form.dir.trim());
-    if (!moved.ok) return this.refuse(form, moved.reason);
+    if (!moved.ok) return telling.failed(w.t("saveFailed", { name: form.original, reason: moved.reason }));
     this.moveForm = null;
-    this.done(this.w.t("moved", { file: moved.value.path }));
+    this.done(telling, w.t("moved", { file: moved.value.path }));
     if (this.route.kind === "mockup") navigate({ path: mockupPath(moved.value.id), replace: true });
     await this.load();
   }
@@ -399,12 +418,17 @@ export class MockupsTab {
   }
 
   private async confirmDelete(m: MockupSummary): Promise<void> {
+    const w = this.w;
+    const telling = tellWrite(TOAST.remove, w.t("deleting", { name: m.name }));
     const removed = await this.backend.remove(m.id);
     this.confirming = null;
-    if (!removed.ok) this.notice = { text: removed.reason, tone: "danger" };
-    else {
-      this.done(this.w.t("deleted", { name: m.name }));
+    if (removed.ok) {
+      this.done(telling, w.t("deleted", { name: m.name }));
       if (this.route.kind === "mockup") navigate({ path: folderPath(m.dir) });
+    } else {
+      // Not done: why, in its toast; what an earlier action came to is no longer said.
+      this.notice = null;
+      telling.failed(w.t("deleteFailed", { name: m.name, reason: removed.reason }));
     }
     await this.load();
   }

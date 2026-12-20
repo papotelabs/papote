@@ -1,16 +1,16 @@
 // The Todos panel (wiki: Dashboard plugin › Todos): a box to add, a checkbox and a delete button
 // per item, "3 of 5 done" and Clear done. The list is the panel's own (`config.items`); each change
 // is one of the backend's todo operations, applied to the file as it is now. The box and its text
-// stay when the list changes; only the list is drawn again.
+// stay when the list changes; only the list is drawn again. An operation that failed is told by
+// the page in a toast (views/failures.ts): the list stays as it was.
 
-import { el, insert, remove, send, setProp, setText, text, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { todoItems, type PanelData, type TodoItem } from "../shared/types.ts";
 import type { PanelHost } from "./frame.ts";
 
 export class TodosBody {
   readonly node: ElementNode<"ui-stack">;
   private readonly field: ElementNode<"ui-text-field">;
-  private readonly error: WireText;
   private list: ElementNode<"ui-stack">;
   private typed = "";
   private shownItems = "";
@@ -27,11 +27,9 @@ export class TodosBody {
       input: (p) => { this.typed = p.value; },
       submit: () => void this.add(),
     });
-    this.error = text("");
     this.list = this.buildList();
     this.node = el("ui-stack", { gap: 2 }, [
       el("ui-row", { gap: 2, align: "end", wrap: true }, [this.field, el("ui-button", {}, [w.t("add")], { press: () => void this.add() })]),
-      el("ui-text", { tone: "danger" }, [this.error]),
       this.list,
     ]);
   }
@@ -45,9 +43,9 @@ export class TodosBody {
     if (panel.title !== this.panel.title) out.push(setProp(this.field, "label", this.host.w.t("newTodo", { title: panel.title })));
     this.panel = panel;
     if (JSON.stringify(todoItems(panel.config)) === this.shownItems) return out;
-    out.push(remove(this.node, 2));
+    out.push(remove(this.node, 1));
     this.list = this.buildList();
-    out.push(insert(this.node, 2, this.list));
+    out.push(insert(this.node, 1, this.list));
     return out;
   }
 
@@ -92,11 +90,8 @@ export class TodosBody {
     if (!(await this.run("set", { todo: item.id, done })) && !this.gone && this.list === list) send(setProp(box, "checked", item.done));
   }
 
-  /** Runs one operation; shows why it failed, keeping the list as it was. */
-  private async run(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<boolean> {
-    const why = await this.host.todo(op, { instance: this.panel.id, ...args });
-    if (this.gone) return why === null;
-    send(setText(this.error, why === null ? "" : this.host.w.t("todosFailed", { reason: why })));
-    return why === null;
+  /** Runs one operation; answers whether it was done (why not is the page's toast). */
+  private run(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<boolean> {
+    return this.host.todo(op, { instance: this.panel.id, ...args });
   }
 }

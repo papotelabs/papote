@@ -19,6 +19,15 @@ export class Data {
   readError: string | null = null;
   /** The lent panels; `null` while asked; `{ error }` when asking failed. */
   list: SlotList | null | { error: string } = null;
+  /**
+   * Told when a read gave nothing to draw: the file's (`read`: the backend did not answer;
+   * `unreadable`: the file is not one of dashboards) or the lent panels' list's (`list`). Only
+   * when the failure is new or the person asked for the read: the reads the page makes by itself
+   * (an event, the tab shown again) do not tell the same failure twice.
+   */
+  onFailure: ((what: "read" | "unreadable" | "list", reason: string) => void) | null = null;
+  private problem: string | null = null;
+  private listProblem: string | null = null;
 
   get version(): string {
     return this.answer?.version ?? "";
@@ -42,7 +51,13 @@ export class Data {
     return this.answer !== null && this.answer.state !== "unreadable";
   }
 
-  async read(): Promise<void> {
+  /** Whether the file, though read, is not one of dashboards: nothing of it is drawn or saved over. */
+  get unreadable(): boolean {
+    return this.answer?.state === "unreadable";
+  }
+
+  /** Reads the file; `asked`: by the person (Retry), so a failure is told even when it is the same. */
+  async read(asked = false): Promise<void> {
     try {
       const a = asReadAnswer(await call("dashboards.read"));
       this.answer = a;
@@ -50,15 +65,23 @@ export class Data {
     } catch (e) {
       this.readError = reasonOf(e);
     }
+    const unreadable = this.readError === null && this.unreadable;
+    const problem = this.readError ?? (unreadable ? (this.answer?.reason ?? "") : null);
+    if (problem !== null && (asked || problem !== this.problem)) this.onFailure?.(unreadable ? "unreadable" : "read", problem);
+    this.problem = problem;
   }
 
-  async readList(): Promise<void> {
+  /** Asks the lent panels; `asked`: as {@link read}. */
+  async readList(asked = false): Promise<void> {
     try {
       const l = asSlotList(await call("contributions.list"));
       this.list = l ?? { error: "the core answered something else than a list" };
     } catch (e) {
       this.list = { error: reasonOf(e) };
     }
+    const problem = "error" in this.list ? this.list.error : null;
+    if (problem !== null && (asked || problem !== this.listProblem)) this.onFailure?.("list", problem);
+    this.listProblem = problem;
   }
 
   /** Sends a change made with the version read; reads the file again after it, whatever happened. */

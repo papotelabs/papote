@@ -1,7 +1,8 @@
 // The tab's forms (wiki: Wiki plugin › The tab): New page (at the top of the
 // listing), a page's Settings (a dialog: title, excerpt, folder) and Add source
 // (a dialog: a kind, then its fields). Each keeps what is typed in its state object, so a redraw
-// keeps it; Escape cancels; a refusal keeps the form open with the backend's reason.
+// keeps it; Escape cancels; a refusal keeps the form open, and why is told in a toast
+// (views/failures.ts), never drawn in the form.
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import type { Source } from "../shared/types.ts";
@@ -11,7 +12,6 @@ export interface PageForm {
   name: string;
   dir: string;
   description: string;
-  error: string | null;
 }
 
 export interface SettingsForm extends PageForm {
@@ -26,7 +26,6 @@ export interface SourceForm {
   url: string;
   title: string;
   text: string;
-  error: string | null;
 }
 
 /** The source a filled form adds. */
@@ -37,7 +36,7 @@ export function sourceOf(form: SourceForm): Source {
 }
 
 export function emptySource(): SourceForm {
-  return { kind: "file", path: "", url: "", title: "", text: "", error: null };
+  return { kind: "file", path: "", url: "", title: "", text: "" };
 }
 
 interface FormActions {
@@ -79,10 +78,6 @@ function folderField(w: Words, form: PageForm, folders: readonly string[], on: F
   );
 }
 
-function errorLine(error: string | null): ElementNode[] {
-  return error === null ? [] : [el("ui-text", { tone: "danger" }, [error])];
-}
-
 function buttons(w: Words, confirm: string, on: FormActions): ElementNode {
   return el("ui-row", { gap: 2, wrap: true }, [el("ui-button", { tone: "primary" }, [confirm], { press: () => on.submit() }), el("ui-button", {}, [w.t("cancel")], { press: () => on.cancel() })]);
 }
@@ -98,7 +93,6 @@ export function newPageForm(w: Words, form: PageForm, folders: readonly string[]
         field(form, "name", w.t("name"), on),
         folderField(w, form, folders, on),
         area(form, "description", w.t("description"), on),
-        ...errorLine(form.error),
         buttons(w, w.t("addPage"), on),
         el("ui-text", { emphasis: "low", size: "small" }, [w.t("newPageHint")]),
       ],
@@ -113,7 +107,7 @@ export function settingsDialog(w: Words, form: SettingsForm, folders: readonly s
   const hint = rewriteLinks && renamed ? w.t("renameHint", { from: form.original, to: form.name.trim() }) : undefined;
   return el(
     "ui-form-dialog",
-    { open: true, title: w.t("settingsOf", { name: form.original }), submitLabel: w.t("save"), cancelLabel: w.t("cancel"), ...(form.error === null ? {} : { error: form.error }) },
+    { open: true, title: w.t("settingsOf", { name: form.original }), submitLabel: w.t("save"), cancelLabel: w.t("cancel") },
     [el("ui-stack", { gap: 2 }, [field(form, "name", w.t("title"), on, { hint }), area(form, "description", w.t("excerpt"), on), folderField(w, form, folders, on)])],
     { submit: () => on.submit(), close: () => on.cancel() },
   );
@@ -132,7 +126,7 @@ export function sourceDialog(w: Words, form: SourceForm, on: FormActions & { kin
   ];
   return el(
     "ui-form-dialog",
-    { open: true, title: w.t("addSource"), submitLabel: w.t("add"), cancelLabel: w.t("cancel"), ...(form.error === null ? {} : { error: form.error }) },
+    { open: true, title: w.t("addSource"), submitLabel: w.t("add"), cancelLabel: w.t("cancel") },
     [
       el("ui-stack", { gap: 2 }, [
         el("ui-segmented", { label: w.t("sourceKind"), value: form.kind, options }, [], { change: ({ value }) => on.kind(value as SourceForm["kind"]) }),

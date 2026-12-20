@@ -1,0 +1,100 @@
+// What the two pages that show one file's diff share (compare.ts: a file of a comparison;
+// reviewDiff.ts: a file of the Review panel): the person's choices (Unified | Split, the whitespace
+// option, a diff too large loaded anyway), the controls that make them, what stands in place of a
+// diff that is not drawn (a submodule, a binary file, no change under the whitespace option, a diff
+// too large), and the `ui-diff` itself, whose layout follows the view's width until the person
+// picks one. Each page reads its file and names the two sides.
+
+import { el, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ViewSize } from "@papote/plugin/view";
+import { WHITESPACE, defaultLayout, isWhitespace } from "./model.ts";
+import type { Words } from "./strings.ts";
+
+/** What the diff needs from its page. */
+export interface FileDiffHost {
+  size(): ViewSize;
+  redraw(): void;
+  /** Reads the file again, under the whitespace option chosen (`whitespace`). */
+  reread(): void;
+}
+
+/** What `compare.file` and `review.file` both say of a file's diff. */
+export interface DiffFacts {
+  path: string;
+  binary: boolean;
+  submodule: boolean;
+  tooLarge: boolean;
+  maxDiffKB: number;
+  whitespace: string;
+  noChange: boolean;
+}
+
+export class FileDiff {
+  /** The whitespace option the person chose, asked of the backend; null: the setting. */
+  whitespace: string | null = null;
+  /** The layout the person chose; null: the view's width decides. */
+  private layout: DiffLayout | null = null;
+  /** The files whose diff, too large, the person asked for anyway. */
+  private readonly forced = new Set<string>();
+  private diff: ElementNode<"ui-diff"> | null = null;
+  private readonly host: FileDiffHost;
+
+  constructor(host: FileDiffHost) {
+    this.host = host;
+  }
+
+  /** The page is being redrawn: the diff drawn before is gone from the tree, so it is no longer written to. */
+  forget(): void {
+    this.diff = null;
+  }
+
+  /** The view's width changed: the diff follows it until the person picks a layout. */
+  resized(): void {
+    if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(this.host.size())));
+  }
+
+  /** The diff's controls: Unified | Split and the whitespace option; `read`: the option of the file read, when one was. */
+  controls(w: Words, read: string | undefined): ElementNode[] {
+    const chosen = this.whitespace ?? read ?? "all";
+    return [
+      el("ui-segmented", { label: w.t("layout"), collapse: true, value: this.layout ?? defaultLayout(this.host.size()), options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
+        change: ({ value }) => {
+          this.layout = value === "inline" ? "inline" : "split";
+          if (this.diff) send(setProp(this.diff, "layout", this.layout));
+        },
+      }),
+      el("ui-select", { label: w.t("whitespace"), value: chosen, options: WHITESPACE.map((v) => ({ value: v, label: w.t(`ws.${v}`) })) }, [], {
+        change: ({ value }) => {
+          if (!isWhitespace(value)) return;
+          this.whitespace = value;
+          this.host.reread();
+        },
+      }),
+    ];
+  }
+
+  /** What stands in place of the diff of the file `f` read at `path`; null when its diff is to be drawn (`draw`). */
+  instead(w: Words, path: string, f: DiffFacts): ElementNode[] | null {
+    if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];
+    if (f.binary) return [el("ui-text", { emphasis: "low" }, [w.t("binaryFile", { path })])];
+    if (f.noChange) {
+      const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
+      const showAll = () => {
+        this.whitespace = "all";
+        this.host.reread();
+      };
+      return [el("ui-text", {}, [w.t("noChangeWs", { path, option })]), el("ui-row", {}, [el("ui-button", { size: "small" }, [w.t("showAll")], { press: showAll })])];
+    }
+    if (!f.tooLarge || this.forced.has(path)) return null;
+    const load = () => {
+      this.forced.add(path);
+      this.host.redraw();
+    };
+    return [el("ui-text", {}, [w.t("tooLarge", { path, limit: f.maxDiffKB })]), el("ui-row", {}, [el("ui-button", { size: "small" }, [w.t("loadDiff")], { press: load })])];
+  }
+
+  /** The diff of `f` between the sides `a` and `b`, kept so that its layout can follow. */
+  draw(f: DiffFacts, a: DiffSide, b: DiffSide): ElementNode[] {
+    this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.host.size()), a, b, mode: "view", whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" });
+    return [this.diff];
+  }
+}

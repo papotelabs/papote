@@ -6,6 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- What fails is told in a toast, never drawn in the tab or the Mockups pane: mockups or a mockup that could not be read say "… not loaded" in their place, with **Retry** (on the toast too), and what was read before stays shown. A read the tab or the pane makes again by itself tells the same failure once.
+- A mockup not made, not renamed or moved, or not deleted says why in a toast; the New mockup and Rename or move dialogs stay open with what was typed, with no red line of their own.
+- A change that takes over a second says so ("Saving …", "Deleting …"), then how it ended, in the same toast.
+
 ## [0.1.15] - 2026-12-18
 
 ### Changed

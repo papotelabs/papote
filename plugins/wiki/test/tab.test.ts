@@ -2,7 +2,8 @@
 // listing, a folder and its breadcrumb, New page, a page's settings refusing a duplicate title,
 // the delete asked in place, the menus (the shell's Settings and Delete done in place or after going
 // to the page, a folder card's and an unlisted page's), sources added and removed, unlisted pages, the `~folder` and
-// `<id>/<heading>` addresses, and the states (loading, failed with Try again, no pages, no folder).
+// `<id>/<heading>` addresses, and the states (no pages, no folder). What it does when something
+// fails is in failures.test.ts.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
@@ -124,7 +125,8 @@ describe("New page", () => {
     expect(shell.one("ui-page-header", { title: "New page" })).toBeTruthy();
     await type("Name", "restarts");
     await act(shell.byText("ui-button", "Add page"));
-    expect(shell.text()).toContain("A page named “Restarts” already exists.");
+    expect(shell.told("danger")).toEqual(["A page named “Restarts” already exists."]);
+    expect(shell.text()).not.toContain("already exists");
     expect(backend.docs).toHaveLength(4);
 
     await type("Name", "Restart grace period");
@@ -349,7 +351,8 @@ describe("a page", () => {
     await act(shell.one("ui-segmented"), "change", { value: "url" });
     await type("Address", "example.com");
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(shell.one("ui-form-dialog").props.error).toContain("a URL must start with http:// or https:// and name a host");
+    expect(shell.toasts().at(-1)).toMatchObject({ id: "wiki-sources", tone: "danger", text: "Could not add the source: source 4 (url) is not valid: a URL must start with http:// or https:// and name a host" });
+    expect(shell.one("ui-form-dialog").props.error).toBeUndefined();
     await type("Address", "https://example.com/doc");
     await act(shell.one("ui-form-dialog"), "submit");
     expect(backend.docs[0]?.sources.at(-1)).toEqual({ kind: "url", url: "https://example.com/doc", title: "" });
@@ -385,7 +388,8 @@ describe("a page", () => {
     expect(shell.one("ui-form-dialog").props.title).toBe("Settings of Restarts");
     await type("Title", "design PRINCIPLES");
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(shell.one("ui-form-dialog").props.error).toBe("A page named “Design principles” already exists.");
+    expect(shell.toasts().at(-1)).toMatchObject({ id: "wiki-settings", tone: "danger", text: "A page named “Design principles” already exists." });
+    expect(shell.one("ui-form-dialog").props.error).toBeUndefined();
 
     await type("Title", "Restarting a run");
     await act(shell.one("ui-form-dialog"), "submit");
@@ -434,16 +438,6 @@ describe("the states", () => {
     await shell.settle();
     expect(shell.byText("ui-link", "Written by an agent")).toBeTruthy();
     expect(shell.all("ui-spinner")).toEqual([]);
-  });
-
-  it("says the wiki is loading, then fails with Try again", async () => {
-    const b = sample();
-    b.failList = "the disk is gone";
-    await start(b);
-    expect(shell.one("ui-error-state").props).toMatchObject({ title: "Could not read the wiki: the disk is gone", retryLabel: "Try again" });
-    b.failList = null;
-    await act(shell.one("ui-error-state"), "retry");
-    expect(shell.byText("ui-link", "Design principles")).toBeTruthy();
   });
 
   it("says there are no pages yet, and that a workspace without a folder has no wiki", async () => {

@@ -1,6 +1,7 @@
 // The Calendar's Dashboard panel (views/panel.ts) against a stand-in shell and backend: the
-// upcoming events, the small month grid when wide, opening the tab on a day, and failures.
-// Today is Saturday 19 December 2026 (the clock is set; the timers are real).
+// upcoming events, the small month grid when wide, and opening the tab on a day (a read that
+// fails: test/failures.test.ts). Today is Saturday 19 December 2026 (the clock is set; the timers
+// are real).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../views/model.ts";
@@ -109,20 +110,8 @@ describe("the Upcoming events panel", () => {
     expect(shell.calls.length).toBe(calls + 1);
   });
 
-  it("says why it cannot read, and redraws in a new language", async () => {
+  it("redraws in a new language", async () => {
     await start();
-    backend.problem = "it is not UTF-8 text";
-    shell.viewEvent("changed", {});
-    await shell.settle();
-    expect(shell.text()).toContain("cannot be read, so the Calendar leaves it as it is: it is not UTF-8 text");
-    backend.failing.list = "stopped";
-    shell.viewEvent("changed", {});
-    await shell.settle();
-    expect(shell.text()).toContain("Could not read the calendar: stopped");
-    shell.handlers.list = () => 42;
-    shell.viewEvent("changed", {});
-    await shell.settle();
-    expect(shell.text()).toContain("the backend answered something else");
     shell.environment(SLOT, ctx(2), "regular", "fr-FR");
     await shell.settle();
     expect(shell.refused).toEqual([]);
