@@ -18,6 +18,7 @@ use crate::card::CardBody;
 use crate::confirm::{self, CONFIRM, parse_confirm};
 use crate::conversation_level_tool::SET_CONVERSATION_LEVEL;
 use crate::create_workspace::CREATE_WORKSPACE;
+use crate::delete_conversation::DELETE_CONVERSATION;
 use crate::delete_workspace::DELETE_WORKSPACE;
 use crate::edit_conversation::EDIT_CONVERSATION;
 use crate::find_place::FIND_PLACE;
@@ -40,6 +41,7 @@ use crate::restart_plugin::RESTART_PLUGIN;
 use crate::search_plugins::SEARCH_PLUGINS;
 use crate::security_settings_tool::{GET_SECURITY_SETTINGS, SET_SECURITY_SETTINGS};
 use crate::send_message::SEND_MESSAGE;
+use crate::set_conversation_state::SET_CONVERSATION_STATE;
 use crate::settings_tool::{self, GET_SETTINGS, SET_SETTINGS};
 use crate::show_secret::{
     self, LOCKED, NOT_SET, SHOW_SECRET, SecretRef, UNKNOWN_REFERENCE, parse_show_secret,
@@ -141,6 +143,8 @@ impl Engine {
             | RESTART_PLUGIN
             | LIST_CONVERSATIONS
             | EDIT_CONVERSATION
+            | SET_CONVERSATION_STATE
+            | DELETE_CONVERSATION
             | WAIT_CONVERSATION
             | STOP_CONVERSATION
             | CLOSE_CONVERSATION
@@ -210,6 +214,10 @@ impl Engine {
             // Offered by name only: the permission to change conversations the caller did not
             // start.
             EDIT_CONVERSATION => self.edit_conversation_tool(run, ws, input).await,
+            // Offered by name only too, each a permission of its own: the state of another
+            // conversation, and its deletion. Never the calling conversation.
+            SET_CONVERSATION_STATE => self.set_conversation_state_tool(run, ws, input).await,
+            DELETE_CONVERSATION => self.delete_conversation_tool(run, ws, input).await,
             // Only the conversations this one started; no card.
             WAIT_CONVERSATION => self.wait_conversation_tool(run, input).await,
             STOP_CONVERSATION => self.stop_conversation_tool(run, input).await,

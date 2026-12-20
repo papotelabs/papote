@@ -32,6 +32,7 @@ mod conversation_level_tool;
 mod conversation_tools;
 mod core_tools;
 mod create_workspace;
+mod delete_conversation;
 mod delete_workspace;
 mod drive;
 mod edit_conversation;
@@ -102,6 +103,7 @@ mod security_settings_tool;
 mod send;
 mod send_message;
 mod send_message_wait;
+mod set_conversation_state;
 mod settings;
 mod settings_claude;
 mod settings_command;
@@ -140,6 +142,7 @@ pub use error::EngineError;
 pub use file_attachments::FileUpload;
 pub use learn::LearnEstimate;
 pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES};
+pub use lifecycle::PurgeTimer;
 pub use links::{LINK_FIRST_USE_NOTE, LINK_GATE_NOTE, LinkRefreshHook};
 pub use queue::Sent;
 pub use risk_sizes::MAX_SIZE_ROWS;
@@ -254,6 +257,8 @@ pub struct Engine {
     folders: Arc<dyn crate::create_workspace::WorkspaceFolders>,
     /// How long a deletion may be undone, in milliseconds ([`Engine::with_undo_window`]).
     undo_window_ms: i64,
+    /// Told of every deletion, to purge it when its window ends ([`Engine::with_purge_timer`]).
+    purge_timer: Option<Arc<dyn lifecycle::PurgeTimer>>,
     /// What an attached image is held to ([`Engine::with_image_limits`]).
     image_limits: ImageLimits,
     /// Where attached files wait until placed ([`Engine::with_file_staging`]); none by default,
@@ -362,6 +367,7 @@ impl Engine {
             agent_files: Arc::new(crate::agent_file::NoAgentFiles),
             folders: Arc::new(crate::create_workspace::NoWorkspaceFolders),
             undo_window_ms: lifecycle::DEFAULT_UNDO_WINDOW_MS,
+            purge_timer: None,
             image_limits: ImageLimits::default(),
             file_staging: Arc::new(crate::attachment::file::NoFileStaging),
             file_names: Default::default(),

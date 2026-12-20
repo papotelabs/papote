@@ -51,12 +51,14 @@ pub enum ConversationState {
     /// A turn waits on a card the person must answer.
     NeedsYou,
     /// The person marked it done (`conversation.setState`): nothing is left for them. Only
-    /// the person sets it for now, never the engine. A message sent to it resumes it like one
+    /// the person sets it, or an agent given `papote.set_conversation_state` for another
+    /// conversation; never the engine by itself. A message sent to it resumes it like one
     /// sent on `your-turn`.
     Done,
-    /// Closed: by `papote.close` when the turn that called it completed, or by the person
-    /// (`conversation.setState`). Nothing is sent to it until the person reopens it (back to
-    /// `your-turn`).
+    /// Closed: by `papote.close` when the turn that called it completed, by the person
+    /// (`conversation.setState`), or by an agent for another conversation
+    /// (`papote.close_conversation`, `papote.set_conversation_state`). Nothing is sent to it
+    /// until it is reopened (back to `your-turn`).
     Ended,
 }
 

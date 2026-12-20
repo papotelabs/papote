@@ -1,7 +1,9 @@
 //! The housekeeping tools on the conversation itself, with no card: `papote.tag` and
 //! `papote.rename` (which may also name a conversation the caller started; any other is
-//! `papote.edit_conversation`'s, [`crate::edit_conversation`]), `papote.close`; and
-//! `papote.guide`, a plugin's full guide. Schemas, checks and result texts; the engine applies
+//! `papote.edit_conversation`'s, [`crate::edit_conversation`]), `papote.close` (the calling
+//! conversation alone: another one's state is `papote.set_conversation_state`'s,
+//! [`crate::set_conversation_state`], and its deletion `papote.delete_conversation`'s,
+//! [`crate::delete_conversation`]); and `papote.guide`, a plugin's full guide. Schemas, checks and result texts; the engine applies
 //! them.
 
 use crate::ids::ConversationId;

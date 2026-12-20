@@ -22,6 +22,9 @@ use crate::conversation_level_tool::{
 use crate::create_workspace::{
     CREATE_WORKSPACE, CREATE_WORKSPACE_DESCRIPTION, create_workspace_schema,
 };
+use crate::delete_conversation::{
+    DELETE_CONVERSATION, DELETE_CONVERSATION_DESCRIPTION, delete_conversation_schema,
+};
 use crate::delete_workspace::{
     DELETE_WORKSPACE, DELETE_WORKSPACE_DESCRIPTION, delete_workspace_schema,
 };
@@ -57,6 +60,9 @@ use crate::search_plugins::{SEARCH_PLUGINS, SEARCH_PLUGINS_DESCRIPTION, search_p
 use crate::security_settings_tool::{
     GET_SECURITY_SETTINGS, GET_SECURITY_SETTINGS_DESCRIPTION, SET_SECURITY_SETTINGS,
     SET_SECURITY_SETTINGS_DESCRIPTION, get_security_settings_schema, set_security_settings_schema,
+};
+use crate::set_conversation_state::{
+    SET_CONVERSATION_STATE, SET_CONVERSATION_STATE_DESCRIPTION, set_conversation_state_schema,
 };
 use crate::settings_tool::{
     GET_SETTINGS, GET_SETTINGS_DESCRIPTION, SET_SETTINGS, SET_SETTINGS_DESCRIPTION,
@@ -140,6 +146,16 @@ pub fn core_tools() -> Vec<ToolSpec> {
             EDIT_CONVERSATION,
             EDIT_CONVERSATION_DESCRIPTION,
             edit_conversation_schema(),
+        ),
+        tool(
+            SET_CONVERSATION_STATE,
+            SET_CONVERSATION_STATE_DESCRIPTION,
+            set_conversation_state_schema(),
+        ),
+        tool(
+            DELETE_CONVERSATION,
+            DELETE_CONVERSATION_DESCRIPTION,
+            delete_conversation_schema(),
         ),
         tool(CLOSE, CLOSE_DESCRIPTION, close_schema()),
         tool(
@@ -249,10 +265,13 @@ pub fn request_restart_tool() -> ToolSpec {
 /// from, or read again in, a workspace's folder, and a plugin's process runs in a workspace.
 /// The security settings tools read and change a workspace's own part too (its changes of a
 /// level, Papote's permissions in it), so they are a workspace's as well, and listing the
-/// conversations lists a workspace's.
+/// conversations lists a workspace's, as changing or deleting another conversation reaches
+/// only a workspace's.
 pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     LIST_CONVERSATIONS,
     EDIT_CONVERSATION,
+    SET_CONVERSATION_STATE,
+    DELETE_CONVERSATION,
     SHOW_SECRET,
     CALL_AGENT,
     WAIT_CONVERSATION,
@@ -299,12 +318,16 @@ pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
 /// through a glob (`papote.*`, or no `tools` at all): reading another conversation is the
 /// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`), and so
 /// is sending a message into one ([`crate::send_message`]), and so is changing the title and
-/// tags of one the caller did not start ([`crate::edit_conversation`]). A called agent has one
-/// only when its caller has it too ([`crate::agent_file::ToolFilter::names`]).
+/// tags of one the caller did not start ([`crate::edit_conversation`]), its state
+/// ([`crate::set_conversation_state`]), or deleting it ([`crate::delete_conversation`]). A
+/// called agent has one only when its caller has it too
+/// ([`crate::agent_file::ToolFilter::names`]).
 pub const BY_NAME_ONLY: &[&str] = &[
     crate::learn::READ_CONVERSATION,
     crate::send_message::SEND_MESSAGE,
     EDIT_CONVERSATION,
+    SET_CONVERSATION_STATE,
+    DELETE_CONVERSATION,
 ];
 
 /// The core's tools an agent is offered wherever it may call `papote.call_agent`
@@ -415,8 +438,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            36,
-            "the ten, the three that control a started conversation, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, edit_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            38,
+            "the ten, the three that control a started conversation, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, edit_conversation, set_conversation_state, delete_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);
