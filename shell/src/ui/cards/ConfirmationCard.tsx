@@ -52,6 +52,7 @@ import {
   REASON_FORM,
 } from "./look";
 import { AnswerError, Settled, createAnswer } from "./parts";
+import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
 import { Button, Glyph, TextField } from "../lib";
 import { SEPARATOR, contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
@@ -194,8 +195,11 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
       <Show when={plugin()}>
         <PluginAsks data={data()} agent={asker()} />
       </Show>
-      <div class={CONFIRM_TITLE} id={titleId}>
-        {host() ? cvt("card.hostTitle", { agent: asker(), host: host() ?? "" }) : data().action}
+      <div class="flex items-start gap-2">
+        <div class={cx(CONFIRM_TITLE, "min-inline-0 flex-1")} id={titleId}>
+          {host() ? cvt("card.hostTitle", { agent: asker(), host: host() ?? "" }) : data().action}
+        </div>
+        <ExplainHere class={EXPLAIN_IN_ROW} />
       </div>
       <Show when={plugin()} fallback={
         <p class={cx(LINE_MUTED, "m-0")}>

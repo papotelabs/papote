@@ -4,7 +4,6 @@
 import { catalogue } from "./catalog";
 
 const EN = {
-  "button": "Explain",
   "button.hide": "Hide explanation",
   "button.title": "Explain this in plain words",
   "block.label": "Explanation",

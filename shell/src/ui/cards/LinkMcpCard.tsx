@@ -26,6 +26,7 @@ import { LinkMark, lockedOpensPrompt } from "../settings/mcp/McpParts";
 import { RichText } from "../settings/WithPart";
 import { useAskerName } from "./askerContext";
 import { ACTIONS, LINE, REQ, REQ_TITLE } from "./look";
+import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
 import { lmc, lmcCount } from "./linkMcpWords";
 import { AddressRows, ContactNote, LocalConfirm, SignIn, ToolsBlock } from "./LinkMcpParts";
 import { LinkedOauth } from "./LinkMcpSignIn";
@@ -137,6 +138,7 @@ function Pending(props: { card: LinkMcpRecord; workspaceName: string }) {
         </span>
         <span class="flex-1" />
         <span class={BADGE_CORE}>{lmc("badge")}</span>
+        <ExplainHere class={EXPLAIN_IN_ROW} />
       </div>
       <p class={cx(LINE, "m-0 [overflow-wrap:anywhere]")}>
         <span class="text-muted">{lmc("reason", { agent: asker() })}</span> “{escapeHidden(data().reason)}”

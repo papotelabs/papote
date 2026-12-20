@@ -1,4 +1,5 @@
-// Parts every core card shares: the title row, the settled line, sending an answer.
+// Parts every core card shares: the title row, the settled line, sending an answer. The title
+// row and the settled line hold the card's Explain "?" (ExplainButton.tsx).
 
 import type { CardAnswer } from "@bindings/CardAnswer";
 import type { CardStatus } from "@bindings/CardStatus";
@@ -7,6 +8,7 @@ import { answerCard, messageOf } from "../../state/client";
 import { REQ_TITLE, SETTLED_TONE, SETTLED_WHEN } from "./look";
 import { BADGE_CORE, PLUG_ICO } from "../look";
 import { InvestigateError } from "../InvestigateButton";
+import { EXPLAIN_IN_LINE, EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
 
 /** The title row every core card shares: icon, words, then the kind and owner (`owner={false}`: the kind alone). */
 export function CardTitle(props: { icon: JSX.Element; kind: string; owner?: boolean; children: JSX.Element }) {
@@ -16,16 +18,18 @@ export function CardTitle(props: { icon: JSX.Element; kind: string; owner?: bool
       {props.children}
       <span class="flex-1" />
       <span class={BADGE_CORE}>{props.owner === false ? props.kind : `${props.kind} · Papote`}</span>
+      <ExplainHere class={EXPLAIN_IN_ROW} />
     </div>
   );
 }
 
-/** What a card collapses to once settled: one line saying what the person chose. */
+/** What a card collapses to once settled: one line saying what the person chose, Explain's "?" at its end. */
 export function Settled(props: { tone: "ok" | "no" | "bad"; children: JSX.Element }) {
   return (
     <output class={SETTLED_TONE[props.tone]} data-settled="true">
       <span class={SETTLED_WHEN}>Settled</span>
       {props.children}
+      <ExplainHere class={EXPLAIN_IN_LINE} />
     </output>
   );
 }

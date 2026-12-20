@@ -23,6 +23,7 @@ import { folderOf, liveUnusable, unusableList } from "../../state/unusable";
 import { GrantList } from "../plugins/GrantList";
 import { PluginLogo } from "../settings/PluginLogo";
 import { ACTIONS, LINE, LINE_MUTED, REQ, REQ_TITLE } from "./look";
+import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
 import { AnswerError, Settled, createAnswer } from "./parts";
 import { useAskerName } from "./askerContext";
 import { cw } from "./cardWords";
@@ -173,6 +174,7 @@ function Pending(props: {
         <span class={BADGE}>{data().version}</span>
         <span class="flex-1" />
         <span class={BADGE_CORE}>add-plugin · Papote</span>
+        <ExplainHere class={EXPLAIN_IN_ROW} />
       </div>
       <Show when={data().description.trim()}>{(d) => <p class={LINE}>{d()}</p>}</Show>
       <p class={LINE}>
