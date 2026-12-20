@@ -51,6 +51,24 @@ describe("a tool group's mark", () => {
     expect(host.querySelector(".sr-only")?.textContent).toBe("Some failed");
   });
 
+  it("keeps its mark and counts on one line, and lets only the list of tools be cut", () => {
+    const host = group([false, true, false]);
+    const summary = host.querySelector("summary");
+    const fixed = [mark(host), host.querySelector('[data-part="tool-group-count"]'), failedCount(host)];
+    for (const el of fixed) {
+      expect(el?.classList.contains("shrink-0")).toBe(true);
+      expect(el?.classList.contains("whitespace-nowrap")).toBe(true);
+    }
+    expect(summary?.firstElementChild?.classList.contains("shrink-0")).toBe(true);
+    const tools = host.querySelector('[data-part="tool-group-tools"]');
+    expect(tools?.classList.contains("truncate")).toBe(true);
+    expect(tools?.classList.contains("min-inline-0")).toBe(true);
+    expect(tools?.classList.contains("shrink-0")).toBe(false);
+    expect(summary?.classList.contains("flex")).toBe(true);
+    expect(summary?.classList.contains("flex-wrap")).toBe(false);
+    expect(summary?.getAttribute("title")).toBe("files.read ×3");
+  });
+
   it("is a failure ✕ when every call failed", () => {
     const host = group([true, true]);
     expect(mark(host)?.dataset.groupState).toBe("failed");
