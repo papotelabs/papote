@@ -9,7 +9,7 @@ import { FieldFrame, noteAttrs, type Notes } from "./FieldNote";
 import { addTags } from "./formModel";
 import { FORM_EN } from "./formStrings";
 import { Icon } from "./Icon";
-import { DISABLED, FOCUS_INSET, TOUCH } from "./look";
+import { DISABLED, FOCUS_INSET, TAG_PILL, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 
 const BOX = cx(
@@ -18,7 +18,7 @@ const BOX = cx(
   "data-[disabled=true]:opacity-60",
   TOUCH,
 );
-const TAG = "ui-tag inline-flex max-inline-full items-center gap-1 rounded-pill bg-surface-2 py-[0.1rem] ps-2 pe-1 text-xs text-text";
+const TAG = cx(TAG_PILL, "gap-1 py-[0.1rem] ps-2 pe-1");
 const TAG_REMOVE = cx("inline-flex flex-none cursor-pointer items-center rounded-pill border-0 bg-transparent p-[0.1rem] text-muted hover:text-text", FOCUS_INSET, DISABLED);
 
 export interface TagInputProps extends Notes, Omit<Native<HTMLFieldSetElement>, "onInput"> {
