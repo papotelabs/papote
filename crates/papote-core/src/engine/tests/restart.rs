@@ -57,6 +57,7 @@ fn crash_mid_step(
         status,
         created_at: crate::time::Timestamp(0),
         blocks,
+        prompt_sources: None,
     };
     block_on(w.store.commit(ChangeSet {
         messages: vec![msg],

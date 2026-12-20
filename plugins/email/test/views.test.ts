@@ -47,10 +47,31 @@ describe("the Email tab", () => {
     await start({ overview: () => ({ accounts: [] }) });
     expect(shell.one("ui-empty").props.title).toBe("No mailbox yet");
     expect(hrefs()).toEqual([
+      "https://myaccount.google.com/signinoptions/two-step-verification",
+      "https://myaccount.google.com/apppasswords",
+      "papote:settings/plugins/plugin/email",
       "papote:settings/security/connected-accounts",
       "papote:settings/experimental",
       "papote:settings/plugins/plugin/email",
     ]);
+  });
+
+  it("says how to read Gmail with an app password, in three steps, before the other ways", async () => {
+    await start({ overview: () => ({ accounts: [] }) });
+    const headings = shell.all("ui-heading").map((h) => shell.textOf(h));
+    expect(headings).toEqual(["Mailboxes", "Read Gmail", "Connect a mailbox"]);
+    const panel = shell.one("ui-panel", { label: "Read Gmail" });
+    const words = shell.textOf(panel).replace(/\s+/g, " ");
+    expect(words).toContain("1. Turn on 2-Step Verification on your Google account.");
+    expect(words).toContain("2. Create an app password at myaccount.google.com/apppasswords .");
+    expect(words).toContain("3. In the Email plugin's settings , pick Gmail as an IMAP server's provider, type your Gmail address and paste the app password.");
+    expect(words).not.toMatch(/[{}]/);
+  });
+
+  it("still shows the Gmail steps when the mailboxes could not be read", async () => {
+    await start({ overview: () => { throw new Error("stopping"); } });
+    expect(shell.all("ui-error-state")).toHaveLength(1);
+    expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Read Gmail", "Connect a mailbox"]);
   });
 
   it("says in one plain sentence that connected accounts are off, with a link, and still lists the IMAP servers", async () => {
@@ -58,11 +79,11 @@ describe("the Email tab", () => {
     await start({ overview: () => ({ accounts: [OVERVIEW.accounts[2]], problem, problemCode: "accounts-off" }) });
     const callout = shell.one("ui-callout");
     // textOf joins the text and the link's words with spaces.
-    expect(shell.textOf(callout).replace(/\s+/g, " ")).toBe("Gmail and Microsoft need connected accounts, an experimental feature that is off. Turn it on in Settings › Experimental .");
+    expect(shell.textOf(callout).replace(/\s+/g, " ")).toBe("Gmail through Google's API and Microsoft need connected accounts, an experimental feature that is off. Turn it on in Settings › Experimental . Gmail with an app password does not need it.");
     expect(shell.text()).not.toContain("refused by the Papote sandbox");
-    // The callout's link first, then the "Connect a mailbox" card's.
+    // The callout's link first, then the "Read Gmail" and "Connect a mailbox" cards'.
     expect(hrefs()[0]).toBe("papote:settings/experimental");
-    expect(hrefs()).toHaveLength(4);
+    expect(hrefs()).toHaveLength(7);
     expect(rows()).toEqual(["Home mail.example.org:993 IMAP imap/1 Password in the secret store"]);
   });
 

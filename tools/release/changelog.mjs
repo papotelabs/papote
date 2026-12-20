@@ -7,7 +7,7 @@ import { fail } from "../release-common/common.mjs";
 /** `x.y.z` with z raised by one. @param {string} v */
 export function bumpPatch(v) {
   const m = v.match(/^(\d+)\.(\d+)\.(\d+)$/);
-  if (!m) fail(`${v} is not x.y.z`);
+  if (!m) fail(`${v} is not x.y.z (a plugin's version is a plain one)`);
   return `${m[1]}.${m[2]}.${Number(m[3]) + 1}`;
 }
 

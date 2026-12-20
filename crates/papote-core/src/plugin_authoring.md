@@ -118,6 +118,12 @@ A native backend is a program that speaks JSON-RPC 2.0 with Papote: **one JSON m
 - A refusal is a JSON-RPC error whose message ends with a code after `; `: `account-not-granted`, `account-missing` (not connected, or signed out), `needs-sign-in` (the person reconnects it), `missing-scopes: <names>`, `store-locked`, `host-not-allowed`, `unavailable` (try later). Say it to the person in your words.
 - Papote sends the notification `account.changed` `{ "account", "status" }` when a granted account changes; `status` is `missing` once the person signed it out.
 
+**The workspace's conversations**, for a dashboard: declare `capability:conversations.read` (small: read only, never what is said in a conversation) and ask on the same channel `{ "jsonrpc": "2.0", "id": "c-1", "method": "conversation.list", "params": { "states"?: ["needs-you", "working"], "tag"?: "pr-ready", "since"?: <ms since the epoch>, "limit"?: 50 } }`, from any message (a view's call, a timer):
+- It answers `{ "conversations": [...], "total", "caps": { "maxStepsPerTurn", "maxCostPerTurn" } }`, this workspace's conversations only, last active first, at most `limit` (1 to 200, 50 by default); `total` counts every match. `states` are `your-turn`, `working`, `needs-you`, `done`, `ended`; `tag` is written as tags are kept (lower case, spaces as `-`); `since` keeps those active since then.
+- Each row: `{ id, title, state, tags, agent, createdAt, lastActiveAt, costMicros, turn?, waitingOn?, spend? }`. Times are milliseconds since the epoch, costs millionths of a US dollar. `turn` (a turn in progress): `{ status: "running" | "waiting", startedAt, steps, stepAllowance, costMicros, costAllowanceMicros }`, an allowance of 0 meaning no cap. `waitingOn` (needs-you only): `approval`, `question`, `cap` or `other`. `spend` (with `since` only): `[{ startedAt, costMicros }]`, the conversation's turns started since, to sum by day or week. Never a message, a prompt, a tool's input or output, or a card's content.
+- Refused `-32001` without the grant (logged in Activity), `-32602` for bad params.
+- After the list changes (a state, a title, a tag, a cost, a conversation made or deleted), every view of the plugin hears `ctx.on("event")` with `{ name: "conversations.changed", data: null }`, at most about once a second: list again then, rather than poll. The backend is not told.
+
 A wasm (sandboxed) plugin never gets a token: it writes `Bearer account:google/me@gmail.com` in its request's `Authorization` header (`Get::account` in the SDK) and Papote puts the token in, only over https to that provider's API hosts.
 
 **The smallest backend** (`backend.mjs`, run as `node backend.mjs`): a new workspace plugin starts with this, so code can be added later without changing the backend's kind.
@@ -170,7 +176,7 @@ Permissions to declare: `program:node` (or your program; the reader requires it)
 | `shell.widget` | `id`, `view`, `props` (`{ "<name>": "string" }`…) | `title`, `icon`, `when` | A view other plugins' worker views may place. Rarely needed. |
 | `conversation.workingFolder` | `handler` (a prefix) | `end` | At most one entry: gives each new conversation a folder of its own. Papote calls `<handler>.create { conversation, title, workspaceFolder }` → `{ path, label, details? }` (`path` relative to the workspace folder) and `<handler>.resolve { conversation }` → `{ path, label }` or `{ gone: true }`. `end`: at most 5 ways to end it (`{ id, title, icon?, danger?, safeTitle?, safeIcon? }`), each through `<handler>.endPlan` (→ `{ summary, warnings, blockers, options, loses? }`) and `<handler>.end` (→ `{ ok: true, removed, message?, warnings?, link? }` or `{ ok: false, reason, message }`); an action with a `safeTitle` shows it, not red, when its plan answers `loses: false`. `message` (≤ 500 characters) and `warnings` (≤ 5) make the end's toast; `link: { title, url }` adds one clickable link to what the action made (a pull request): `title` one line, cut to 120 characters, `url` an `https:` address with a host and no credentials, ≤ 2,000 characters. A link out of shape is dropped and the end still succeeds. |
 
-`actsForPerson` is for views that drive the person's browser page, terminals or runs, with matching `capability:` items; you will rarely need it.
+`actsForPerson` is for views that drive the person's browser page, terminals or runs, with matching `capability:` items (`permissions.host` `"browser.person"`, `"terminal.person"` or `"run.person"`, each beside its family's own); you will rarely need it. An entry lent to another plugin's view slot (a `dashboard.panel`) may set it too: it is the lending plugin's flag, judged against the lending plugin's grant exactly as for its own tab, and the slot's owner gains nothing from it.
 
 ### Lending to another plugin's slot
 
@@ -182,6 +188,7 @@ A plugin may offer a slot of its own; other plugins lend entries to it under the
 |---|---|
 | `id` | Required; outside the plugin the panel is `<plugin id>.<id>`. |
 | `view` | Required; a page view works (`"runtime": "page"`). |
+| `actsForPerson` | `true`: the panel's calls act for the person, as the plugin's own tab marked so does (a Runner Start button, a Terminal session list); needs the plugin's `*.person` grant. |
 | `title`, `icon` | The panel's name in the Dashboard's chooser and its frame. |
 | `description` | One sentence in the chooser. |
 | `width` | Columns when added: 1 to 4. |

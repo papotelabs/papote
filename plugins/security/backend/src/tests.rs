@@ -14,6 +14,7 @@ mod hardening;
 mod hostile;
 mod limits;
 mod paging;
+mod panel;
 mod tab;
 
 use papote_plugin_sdk::Server;

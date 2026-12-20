@@ -3,8 +3,9 @@
 //   node tools/release-test/release.mjs versions                  prints N and N+1
 //   node tools/release-test/release.mjs init                      makes the TUF repository
 //   node tools/release-test/release.mjs build [--version V|next]  a signed installer (default N)
-//   node tools/release-test/release.mjs publish --version V|next [--channel stable]
+//   node tools/release-test/release.mjs publish --version V|next [--channel C]
 //                                                                 add-release, then feed
+//                                                                 (the channel follows the version: x.y.z-beta.N is beta)
 //
 // Keys are given by PATH in environment variables and never read here (see README.md):
 //   TAURI_SIGNING_PRIVATE_KEY           Papote's update key file (tauri signer generate -w)
@@ -20,7 +21,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fail, installerName, isVersion, option, runMain, workspaceVersion } from "../release-common/common.mjs";
+import { channelFor, fail, installerName, isVersion, option, runMain, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
 import { ROLES, keyArgs, keyFile, minisignPublicKey } from "../release-common/keys.mjs";
 import { papotePublish } from "../release-common/publish.mjs";
 import { tauriBuild } from "../release-common/tauri-build.mjs";
@@ -31,11 +32,11 @@ const outside = [
   { dir: repoDir, what: "the release repository" },
 ];
 
-/** N+1: N with its patch number raised. */
+/** N+1: N with its patch number raised, or its beta number for an x.y.z-beta.N. */
 function nextVersion() {
-  const m = workspaceVersion().match(/^(\d+)\.(\d+)\.(\d+)$/);
-  if (!m) fail(`cannot raise ${workspaceVersion()}: not a plain x.y.z version`);
-  return `${m[1]}.${m[2]}.${Number(m[3]) + 1}`;
+  const m = workspaceVersion().match(/^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/);
+  if (!m) fail(`cannot raise ${workspaceVersion()}: not ${VERSION_FORMS}`);
+  return m[4] === undefined ? `${m[1]}.${m[2]}.${Number(m[3]) + 1}` : `${m[1]}.${m[2]}.${m[3]}-beta.${Number(m[4]) + 1}`;
 }
 
 /** @param {string[]} args @param {string} [fallback] */
@@ -43,7 +44,7 @@ function versionArg(args, fallback) {
   const v = option(args, "version") ?? fallback;
   if (v === undefined) fail("give --version <x.y.z> or --version next");
   if (v === "next") return nextVersion();
-  if (!isVersion(v)) fail(`--version ${v} is not x.y.z`);
+  if (!isVersion(v)) fail(`--version ${v} is not ${VERSION_FORMS}`);
   return v;
 }
 
@@ -111,7 +112,7 @@ function build(args) {
 /** @param {string[]} args */
 function publishRelease(args) {
   const version = versionArg(args);
-  const channel = option(args, "channel") ?? "stable";
+  const channel = channelFor(version, option(args, "channel"));
   const installer = path.join(installersDir, installerName(version));
   if (!fs.existsSync(installer) || !fs.existsSync(`${installer}.sig`)) {
     fail(`${installer} or its .sig is missing: run \`release.mjs build --version ${version}\``);

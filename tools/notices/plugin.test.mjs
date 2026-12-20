@@ -22,10 +22,10 @@ test("a wasm backend's crates are listed for wasm32-wasip2, a native one's for a
 });
 
 test("elkjs's source statement names the EPL, elkjs's tag and ELK's", () => {
-  const s = SOURCES["elkjs@0.12.1"];
+  const s = SOURCES["elkjs@0.12.2"];
   assert.match(s, /available under the EPL-2\.0/);
-  assert.match(s, /github\.com\/kieler\/elkjs\/tree\/0\.12\.1/);
-  assert.match(s, /github\.com\/eclipse-elk\/elk\/tree\/v0\.12\.1/);
+  assert.match(s, /github\.com\/kieler\/elkjs\/tree\/0\.12\.2/);
+  assert.match(s, /github\.com\/eclipse-elk\/elk\/tree\/v0\.12\.2/);
 });
 
 /**

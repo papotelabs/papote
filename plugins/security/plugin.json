@@ -14,7 +14,7 @@
       { "tone": "ink", "points": [[8.5, 9], [15.5, 9], [8.5, 16]] }
     ]
   },
-  "version": "0.0.16",
+  "version": "0.1.1",
   "api": 1,
   "offer": {
     "container": { "kind": "one", "accepts": "data", "context": { "op": "string" } },
@@ -25,6 +25,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
+  "releaseNotes": "A **Security** panel for the Dashboard: the open findings (not marked safe) counted by section (Secrets, Dependencies, Code, Infrastructure) with the worst severity in each, and the scanners that are on but have not looked at the current commit (not run, running, out of date, failed). It says when there is no open finding, when every scanner is off (with a link to the settings) and while the scanners image is built; each section opens the Security tab. It reads only what the last scans kept, never starts one, and never receives a finding or a secret's value. No new permission. Rebuilt for Papote 0.1.17.",
   "keywords": [
     "security",
     "secrets",
@@ -32,7 +33,7 @@
     "vulnerabilities",
     "audit"
   ],
-  "about": "Security finds what in the workspace’s repository could leak a secret or be attacked: credential files and dumps, tokens committed, staged, on disk or left in the history, secrets in Dockerfiles, compose files and CI workflows, remotes whose URL holds a password; and, with scanners you turn on, deeper secret scans (Gitleaks, TruffleHog), dependency advisories (cargo audit, pnpm audit, npm audit, OSV-Scanner), misconfigurations and vulnerable images (Trivy) and code flaws (Semgrep).\n\nThe **Security** tab lists the scanners and the findings in four sections (Secrets, Dependencies, Code, Infrastructure). The built-in checks and the history are read in the background when the tab opens and on Scan again; scanners run in the background for minutes and their results are kept. Agents get eight tools (`scan`, `run_all`, `stop`, `allow`, `revoke`, `allowlist`, `setup`, `prepare`) and an investigator agent.\n\nA finding that is not a real secret, or cannot leak, is marked safe with a reason, by you or by an agent; the marks are kept in `.papote/security-allow.json`, committed with the project. A secret’s value is never shown.\n\nNeeds a workspace folder that is the top of a Git repository, and git 2.38 or newer. A repository whose own git config names a program (a filter, a diff driver, an fsmonitor hook…) or changes git's connections is refused, naming the key. Each scanner is off until you turn it on, and runs its program from the PATH, else in Docker: every scanner runs from one image, `papote-security-scanners`, which Security builds through the Docker plugin (add it to the workspace for that) the first time it is needed (about 1.5 GB, several minutes) and builds again when the plugin's Dockerfile changes.",
+  "about": "Security finds what in the workspace’s repository could leak a secret or be attacked: credential files and dumps, tokens committed, staged, on disk or left in the history, secrets in Dockerfiles, compose files and CI workflows, remotes whose URL holds a password; and, with scanners you turn on, deeper secret scans (Gitleaks, TruffleHog), dependency advisories (cargo audit, pnpm audit, npm audit, OSV-Scanner), misconfigurations and vulnerable images (Trivy) and code flaws (Semgrep).\n\nThe **Security** tab lists the scanners and the findings in four sections (Secrets, Dependencies, Code, Infrastructure). The built-in checks and the history are read in the background when the tab opens and on Scan again; scanners run in the background for minutes and their results are kept. Agents get eight tools (`scan`, `run_all`, `stop`, `allow`, `revoke`, `allowlist`, `setup`, `prepare`) and an investigator agent.\n\nA finding that is not a real secret, or cannot leak, is marked safe with a reason, by you or by an agent; the marks are kept in `.papote/security-allow.json`, committed with the project. A secret’s value is never shown.\n\n**On the Dashboard,** with the Dashboard plugin, the **Security** panel counts the open findings of each section with the worst severity in each, and lists the scanners that are on but have not looked at the current commit (not run, running, out of date, failed), and the leak checks when they have not read the repository yet; each section opens the Security tab. It shows only what the last scans kept: it never starts a scan or reads the history, and it reads again when shown and when a scan ends or a finding is marked safe.\n\nNeeds a workspace folder that is the top of a Git repository, and git 2.38 or newer. A repository whose own git config names a program (a filter, a diff driver, an fsmonitor hook…) or changes git's connections is refused, naming the key. Each scanner is off until you turn it on, and runs its program from the PATH, else in Docker: every scanner runs from one image, `papote-security-scanners`, which Security builds through the Docker plugin (add it to the workspace for that) the first time it is needed (about 1.5 GB, several minutes) and builds again when the plugin's Dockerfile changes.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/security.wasm"
@@ -126,6 +127,17 @@
         "icon": "shield-check",
         "view": "dist/views/tab.js",
         "when": { "workspaceHas": [".git/"] }
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "findings",
+        "title": "Security",
+        "icon": "shield",
+        "description": "The open findings by section with their worst severity, and the scanners that have not looked at the current commit.",
+        "view": "dist/views/panel/findings.js",
+        "width": 1,
+        "height": "fit"
       }
     ],
     "shell.menu": [

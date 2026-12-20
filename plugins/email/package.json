@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-email",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Papote's Email plugin: reads the person's mail from Gmail, Microsoft 365 and Outlook, and IMAP servers, read only, and lends tools to agents; a tab lists the mailboxes; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
@@ -19,10 +19,10 @@
   },
   "devDependencies": {
     "@papote/plugin-common": "workspace:*",
-    "@types/node": "22.20.5",
-    "@vitest/coverage-v8": "5.1.0",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
     "typescript": "6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

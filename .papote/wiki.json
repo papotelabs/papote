@@ -2541,6 +2541,288 @@
         }
       ],
       "page": "wiki/dashboard-plugin.md"
+    },
+    {
+      "id": "6ba8742f-2d02-4186-8960-7aa3f5edc836",
+      "name": "Version numbering",
+      "description": "How Papote's versions are written (x.y.z, x.y.z-beta.N), what each part means and when it changes, the dev and main branches they are prepared and built from, how the release tools handle a beta and a stable release, and how the two update channels order them. Checked against the code on 2026-12-20.",
+      "dir": "release",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "Cargo.toml"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/RELEASING.md"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/prepare.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/release.sh"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/status.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release-common/common.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/github.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/feed.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/feed_hostile.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/update_settings.rs"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/ci.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/main-guard.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/dependabot.yml"
+        },
+        {
+          "kind": "file",
+          "path": "scripts/prepush/plan.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/worktree.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/pull_request.rs"
+        }
+      ],
+      "page": "wiki/release/version-numbering.md"
+    },
+    {
+      "id": "455dd640-4fc4-4319-97f3-568da3e88ded",
+      "name": "Branches and pull requests",
+      "description": "How a change reaches Papote's dev and main branches: where pull requests go, the merge method and GitHub rulesets of each branch, outside contributors, CI per branch, prepush, merging with gh, and Papote's own worktrees. GitHub settings read on 2026-12-20.",
+      "dir": "release",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/ci.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/main-guard.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/cla.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/dependabot.yml"
+        },
+        {
+          "kind": "file",
+          "path": "scripts/prepush/plan.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "CONTRIBUTING.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/instructions.md"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/RELEASING.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/worktree.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/pull_request.rs"
+        },
+        {
+          "kind": "text",
+          "text": "GitHub settings (default branch dev, merge methods, rulesets on dev and main, Actions approval for fork pull requests) read back through GitHub's API on 2026-12-20."
+        }
+      ],
+      "page": "wiki/release/branches-and-pull-requests.md"
+    },
+    {
+      "id": "8ab4019d-4cc5-4d5c-aea2-d56f02d6bd4e",
+      "name": "UX guidelines › Principles",
+      "description": "Who Papote is for and what its experience must achieve: the person stays in control of agents, provenance and state are always readable, nothing is lost, calm by default. Each principle says where the shell already does it or that it is a target. Draft of 2026-12-20.",
+      "dir": "interface/ux-guidelines",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/rules.md"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/consent/ConsentLayer.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/ConfirmationCard.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/format.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/look.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/ConnectionBanner.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationDelete.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/look.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/styles/base.css"
+        }
+      ],
+      "page": "wiki/interface/ux-guidelines/ux-guidelines-principles.md"
+    },
+    {
+      "id": "ed23a5b5-4ae7-424b-a52b-4a35b8d0b020",
+      "name": "UX guidelines › Interaction",
+      "description": "How screens behave: an obvious main action and a guarded or undoable destructive one, useful loading, empty, error, disconnected and long-running states, prompt feedback, keyboard paths, cards, notifications and small widths. Draft of 2026-12-20.",
+      "dir": "interface/ux-guidelines",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/Dialog.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/keys/Palette.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/brand/EmptyState.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/ConnectionBanner.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/connectionText.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/Toasts.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/InvestigateButton.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/heldDisabled.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/ConfirmationCard.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/QuestionCard.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationDelete.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/CompactingVeil.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/notify.rs"
+        }
+      ],
+      "page": "wiki/interface/ux-guidelines/ux-guidelines-interaction.md"
+    },
+    {
+      "id": "6537942a-2490-4f56-9eac-eb15aaf2783d",
+      "name": "UX guidelines › Wording",
+      "description": "How Papote's screens and cards are worded: plain words in the person's terms, buttons that name the action, errors that say what happened and what to do, the third person in agent-written cards and questions, and one term per thing across screens. Draft of 2026-12-20.",
+      "dir": "interface/ux-guidelines",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/rules.md"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/cardWords.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/ConfirmationCard.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/connectionText.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/format.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/keys/Palette.tsx"
+        }
+      ],
+      "page": "wiki/interface/ux-guidelines/ux-guidelines-wording.md"
+    },
+    {
+      "id": "42db0dd2-03e9-473d-adb6-1ea22481932f",
+      "name": "UX guidelines",
+      "description": "Entry page for what a good experience is in Papote, the yardstick screens are reviewed against (by the ux-designer agent among others): principles, interaction and wording, one page each. Draft of 2026-12-20.",
+      "dir": "interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/agents/ux-designer.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/rules.md"
+        }
+      ],
+      "page": "wiki/interface/ux-guidelines.md"
     }
   ]
 }

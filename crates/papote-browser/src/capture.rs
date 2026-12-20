@@ -65,9 +65,10 @@ pub(crate) fn fit(region: Region) -> Option<(Region, f64, bool)> {
 
 /// One encoded image.
 pub(crate) struct Shot {
-    mime: ImageMime,
-    data: String,
-    bytes: Vec<u8>,
+    pub(crate) mime: ImageMime,
+    /// The image, base64, as the browser sent it.
+    pub(crate) data: String,
+    pub(crate) bytes: Vec<u8>,
 }
 
 impl Page {

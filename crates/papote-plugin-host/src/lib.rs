@@ -84,6 +84,7 @@ mod requests_account;
 mod requests_account_ensure;
 mod requests_automation;
 mod requests_browser;
+mod requests_browser_check;
 mod requests_confirm;
 mod requests_conversation;
 mod requests_grant;

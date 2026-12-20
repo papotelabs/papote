@@ -1,8 +1,29 @@
 # Releasing Papote
 
-The whole release, from `main` to an installed Papote updating itself. Each command's details are
-in [README.md](README.md); this page is the order and the pitfalls. The example is 0.1.13: put the
-version you release in place of it.
+The whole release, from `dev` or `main` to an installed Papote updating itself. Each command's
+details are in [README.md](README.md); this page is the order and the pitfalls. The examples are
+0.1.13 (stable) and 0.2.0-beta.1 (beta): put the version you release in place of them.
+
+## Beta and stable
+
+Every pull request goes to `dev`. The version names the channel; nothing asks for it.
+
+| Version | Channel | Prepared on | Built from | Changelog |
+|---|---|---|---|---|
+| `0.2.0-beta.1` (`x.y.z-beta.N`, N from 1) | beta | `dev` | `dev` (HEAD on `origin/dev`) | `[Unreleased]` stays, in CHANGELOG.md and each plugin's; no `## [0.2.0-beta.1]` section |
+| `0.2.0` (`x.y.z`) | stable | `dev` | `main` (HEAD on `origin/main`) | `[Unreleased]` moves under `## [0.2.0]` |
+
+Nothing else is a version (no `-rc`, no build metadata). Order: 0.1.18 < 0.2.0-beta.1 <
+0.2.0-beta.2 < 0.2.0-beta.10 < 0.2.0 < 0.2.1. Plugins are still raised by a patch version on every
+build, beta or stable (published packages are immutable).
+
+- **A beta:** `prepare.mjs 0.2.0-beta.1` and `prepare.mjs commit` on `dev`, `git push origin dev`,
+  then `tools/release/release.sh` from `dev`.
+- **A stable release:** `prepare.mjs 0.2.0` and `prepare.mjs commit` on `dev`, `git push origin
+  dev`, open a pull request from `dev` into `main` and merge it, then `git checkout main`, `git
+  pull` and `tools/release/release.sh` from `main`.
+- **An urgent patch:** `prepare.mjs 0.2.1` may be run on `main` directly: push `main`, then
+  `release.sh`.
 
 | Step | Who | Command | Goes public |
 |---|---|---|---|
@@ -12,19 +33,29 @@ version you release in place of it.
 
 ## 0. Prepare (an agent can do all of it)
 
-Ask an agent, in a Papote conversation:
+Ask an agent, in a Papote conversation (a stable release, here 0.1.13):
 
 > Prepare Papote 0.1.13 for release. First run `git status`: if anything is uncommitted, stop and
 > tell me what and where (by folder), without stashing, discarding or committing it. Otherwise run
 > `node tools/release/prepare.mjs 0.1.13 --dry-run`, then
 > `node tools/release/prepare.mjs 0.1.13`. Write the CHANGELOG.md entries of `## [0.1.13]` (Keep a
-> Changelog, user-facing) from the commits since the last release's build commit, and real entries
-> for each plugin it lists as changed (its CHANGELOG.md section, and its `releaseNotes` in
+> Changelog, user-facing) from the commits since the last stable release's build commit, and real
+> entries for each plugin it lists as changed (its CHANGELOG.md section, and its `releaseNotes` in
 > plugin.json). Write the release notes, a shorter user-facing version of that section, to
 > `%LOCALAPPDATA%\papote-release\notes-0.1.13.md` (look at notes-0.1.12.md there). Then run
-> `node tools/release/prepare.mjs commit` and `git push origin main`.
+> `node tools/release/prepare.mjs commit` and push as it says.
 
-What `prepare.mjs 0.1.13` does (it refuses a dirty checkout or a version not above Cargo.toml's):
+For a beta (`0.2.0-beta.1`) the same, except: no CHANGELOG.md entry is written (prepare.mjs says so
+and touches no changelog); write only the notes, `notes-0.2.0-beta.1.md`, a short text of what the
+beta changes, taken from `[Unreleased]`.
+
+prepare.mjs warns, and goes on, when the checkout is not on `dev` (a beta; a stable release too,
+unless an urgent patch on `main`). `commit` ends with what to push: `git push origin dev` for a
+beta; for a stable release, push `dev`, a pull request from `dev` into `main`, then `release.sh`
+from `main`.
+
+What `prepare.mjs 0.1.13` does (it refuses a dirty checkout, a version that is neither `x.y.z` nor
+`x.y.z-beta.N`, or one not above Cargo.toml's):
 
 - `[workspace.package] version` in Cargo.toml, and Cargo.lock (`cargo update -w --offline`).
 - Each of the plugins of `tools/release-plugins/plugins.json` raised by a patch version in
@@ -35,18 +66,21 @@ What `prepare.mjs 0.1.13` does (it refuses a dirty checkout or a version not abo
   backend, and the browser and terminal e2e tests.
 - Each CHANGELOG.md's `[Unreleased]` moved under `## [<version>] - <today>`, with "Rebuilt for
   Papote 0.1.13." in each plugin's Changed, and the list of the 16 rebuilt plugins in Papote's.
+  **Not on a beta:** every `[Unreleased]` stays as it is.
 - It then lists what is left to write by hand: Papote's entries when `[Unreleased]` was empty,
-  the plugins whose files changed since the build commit of 0.1.12 (from
-  `installers\build-0.1.12.json`; `--since <commit>` names another), shared plugin code that
-  changed, and the notes file.
+  the plugins whose files changed since the build commit of the last **stable** release (the
+  newest `## [x.y.z]` of CHANGELOG.md, here 0.1.12, from `installers\build-0.1.12.json`, never a
+  beta's; `--since <commit>` names another), shared plugin code that changed, and the notes file.
+  On a beta it lists no entries, only the notes file.
 
 `--dry-run` shows all this and writes nothing. `--date YYYY-MM-DD` sets the date. `commit` makes
-"Release 0.1.13" (Cargo.toml, Cargo.lock, CHANGELOG.md), then "Bump plugins for Papote 0.1.13"
-(`plugins/`), in that order: the plugins' lockfiles name papote-plugin-sdk at the workspace
-version. It refuses changes outside those files. `--commit` on the first run commits right away,
-for when the entries were already written under `[Unreleased]`. It never pushes.
+"Release 0.1.13" (Cargo.toml, Cargo.lock, and CHANGELOG.md unless a beta), then "Bump plugins for
+Papote 0.1.13" (`plugins/`), in that order: the plugins' lockfiles name papote-plugin-sdk at the
+workspace version. It refuses changes outside those files. `--commit` on the first run commits
+right away, for when the entries were already written under `[Unreleased]`. It never pushes.
 
-Before the release, check that `git push origin main` was done and `git status` is clean.
+Before the release, check that the push was done (`dev` for a beta; `main`, through the pull
+request, for a stable release) and `git status` is clean.
 
 ## 1. The release, one command (Git Bash)
 
@@ -54,15 +88,22 @@ Before the release, check that `git push origin main` was done and `git status` 
 tools/release/release.sh
 ```
 
-That is all. It checks first, before asking anything: the notes file exists, the checkout is clean,
-HEAD is on `origin/main` (it fetches), the keys' folder has its six files (`C:/projects/keys/release`
-unless `PAPOTE_RELEASE_KEYS` says otherwise), and the clone of papotelabs/releases
-(`C:/projects/papotelabs-releases` unless `PAPOTE_RELEASE_PAGES` says otherwise) is clean and
-reaches GitHub without a question. Then it asks for the channel, `stable` or `beta` (there is no
-default; it asks again until one of them is typed). On `stable`, the main channel every installed
-Papote follows, it asks a second time, y/N, before going on. A `beta` is offered only to installs
-that follow beta and is a GitHub pre-release, never the latest, so the download page keeps the
-stable one. Then it shows the version, channel, steps and folders and asks to go on.
+That is all. It reads the version in Cargo.toml and prints its channel (`Papote 0.2.0-beta.1 is on
+the beta channel (released from dev)`); a version that is neither `x.y.z` nor `x.y.z-beta.N` stops
+it. It checks first, before asking anything: the notes file exists, the checkout is clean, HEAD is
+on `origin/dev` for a beta and on `origin/main` for a stable release (it fetches that branch), the
+keys' folder has its six files (`C:/projects/keys/release` unless `PAPOTE_RELEASE_KEYS` says
+otherwise), and the clone of papotelabs/releases (`C:/projects/papotelabs-releases` unless
+`PAPOTE_RELEASE_PAGES` says otherwise) is clean and reaches GitHub without a question. It never asks
+for the channel. On a stable release, the main channel every installed Papote follows, it asks y/N
+before going on. A beta is offered only to installs that follow beta and is a GitHub pre-release,
+never the latest, so the download page keeps the stable one. Then it shows the version, channel,
+steps and folders and asks to go on. GitHub's latest release is the newest stable one, whatever
+betas stand above it (a 0.1.19 patch after 0.2.0-beta.1 is still made the latest).
+
+The `release.mjs` commands take the channel from the version too. `--channel` is optional and is
+refused when it contradicts the version (`--channel stable` with `0.2.0-beta.1`, or `--channel beta`
+with `0.2.0`).
 
 papotelabs/releases must exist, serve Pages from Actions and hold the secret `TUF_TIMESTAMP_KEY`
 (README.md, The Pages repository): all done on 2026-12-13, so 0.1.13 is the first release to fill it.
@@ -99,7 +140,7 @@ tools/release/release.sh --from pages     # a push refused, or Pages slow to dep
 tools/release/release.sh --only verify    # GitHub or Pages' cache was slow: read back again
 ```
 
-A resumed run asks for the channel again: answer the one the release started on.
+A resumed run derives the same channel from the version: nothing to answer.
 
 - **Keys path.** Git Bash does not convert paths in environment variables: with
   `PAPOTE_RELEASE_KEYS=/c/projects/keys/release`, Node read `C:\c\projects\...` and refused (0.1.12).
@@ -118,8 +159,10 @@ A resumed run asks for the channel again: answer the one the release started on.
   refusal counts them by folder. Have that conversation commit and push it (it then ships in the
   release), or wait for it. Never stash or discard it to release: the conversation may still be
   writing those files.
-- **"HEAD is not on origin/main".** `git push origin main`. GitHub's tag goes on the commit in the
-  build record, which must be on GitHub.
+- **"HEAD is not on origin/dev" (a beta).** `git checkout dev`, `git push origin dev`. GitHub's tag
+  goes on the commit in the build record, which must be on GitHub.
+- **"HEAD is not on origin/main" (a stable release).** The release is built from `main`: merge `dev`
+  into `main` by a pull request, then `git checkout main` and `git pull`.
 - **Build failed.** Nothing is public. Fix it, commit, push, `release.sh` again (it rebuilds).
 - **Publish says a plugin is already published with other bytes.** A plugin was not bumped:
   prepare.mjs bumps all 16, so this means its version was changed back. Raise it, commit, rebuild.

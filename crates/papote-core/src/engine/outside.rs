@@ -10,6 +10,7 @@
 //! tree. The next segment resumes the agent's session with a note of what it missed.
 
 use super::drive::{Driven, Flow, Run, cap_reached};
+use super::model_log::model_use;
 use super::outside_prompt::{PromptPlan, new_messages_of, segment_prompt};
 use super::signal::{Flag, race};
 use super::{Engine, EngineError};
@@ -17,6 +18,8 @@ use crate::card::TurnCap;
 use crate::ids::MessageId;
 use crate::message::{Message, MessageStatus, Role};
 use crate::outside::{SegmentInbox, SegmentRequest, SegmentStream, ToolRequest};
+use crate::plugin::activity_model::ModelPurpose;
+use crate::prompt_sources::PromptSources;
 use crate::provider::{Provider, ProviderError, ProviderErrorKind, Usage};
 use crate::store::ChangeSet;
 use std::collections::VecDeque;
@@ -79,6 +82,9 @@ pub(super) struct Segment {
     pub(super) handed: VecDeque<MessageId>,
     /// The count of the run's queue pulse last looked at ([`super::signal::Pulse`]).
     pub(super) seen: u64,
+    /// The instructions the segment was started with, put on its first step's answer and
+    /// taken then: the agent is given them once per segment.
+    pub(super) prompt_sources: Option<PromptSources>,
 }
 
 impl Engine {
@@ -190,15 +196,15 @@ impl Engine {
             images.extend(self.segment_images(&run.choice, &mut history[u]).await?);
         }
         let prompt = segment_prompt(&history, &plan);
+        let (system, sources) = self.system_prompt_for(run).await?;
+        let system = format!("{system}\n\n{TOOL_NAMES_NOTE}");
+        let prompt_sources = Some(PromptSources::new(&system, sources));
         let request = SegmentRequest {
             run: run.turn.id.clone(),
             conversation: run.conv.id.clone(),
             model: run.choice.model.clone(),
             effort: self.effort_sent(&run.choice),
-            system: format!(
-                "{}\n\n{TOOL_NAMES_NOTE}",
-                self.system_prompt_for(run).await?
-            ),
+            system,
             prompt,
             images,
             session,
@@ -241,6 +247,7 @@ impl Engine {
             inbox,
             handed: VecDeque::new(),
             seen,
+            prompt_sources,
         };
         let end = self.read_segment(run, &mut seg, provider, stop).await;
         // Handed but never read: they wait again, for the next segment or turn.
@@ -267,6 +274,7 @@ impl Engine {
             status: MessageStatus::Streaming,
             created_at: self.ports.clock.now(),
             blocks: Vec::new(),
+            prompt_sources: seg.prompt_sources.take(),
         };
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         self.commit(ChangeSet {
@@ -307,7 +315,7 @@ impl Engine {
         seg: &mut Segment,
         provider: &dyn Provider,
     ) -> Result<(), EngineError> {
-        self.count_step(run, seg, provider);
+        self.count_step(run, seg, provider, None);
         let Some(mut msg) = seg.msg.take() else {
             return Ok(());
         };
@@ -335,8 +343,9 @@ impl Engine {
         run: &mut Run,
         seg: &mut Segment,
         provider: &dyn Provider,
+        failure: &ProviderError,
     ) -> Result<(), EngineError> {
-        self.count_step(run, seg, provider);
+        self.count_step(run, seg, provider, Some(failure.to_string()));
         let Some(mut msg) = seg.msg.take() else {
             return Ok(());
         };
@@ -364,9 +373,22 @@ impl Engine {
 
     /// Adds the open step's usage, at the price of the model that ran, to the turn and the
     /// conversation; once (the usage is then cleared).
-    pub(super) fn count_step(&self, run: &mut Run, seg: &mut Segment, provider: &dyn Provider) {
+    /// A step that was open or used tokens also has its Activity entry (one for each step of
+    /// the agent): `failure` is the error that cut it off.
+    pub(super) fn count_step(
+        &self,
+        run: &mut Run,
+        seg: &mut Segment,
+        provider: &dyn Provider,
+        failure: Option<String>,
+    ) {
         let usage = std::mem::take(&mut seg.usage);
         let cost = provider.price(&seg.model).cost_micros(&usage);
+        if seg.msg.is_some() || usage != Usage::default() {
+            let purpose = ModelPurpose::Turn;
+            let used = model_use(provider, &run.conv, purpose, &seg.model, usage);
+            self.log_model(&run.conv, used, failure);
+        }
         run.turn.cost_micros = run.turn.cost_micros.saturating_add(cost);
         run.conv.cost_micros = run.conv.cost_micros.saturating_add(cost);
         let context = usage.context_tokens();

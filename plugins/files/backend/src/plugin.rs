@@ -20,6 +20,7 @@ use crate::image;
 use crate::limits::Limits;
 use crate::links;
 use crate::owners;
+use crate::pdf;
 use crate::plugin_util::{editor_options, notice, relay, search_handler, take_folder, workspace_host_path};
 use crate::proposals::{self, Proposals};
 use crate::quick::{self, FileList};
@@ -106,7 +107,7 @@ impl Files {
     }
 
     /// Runs a handler; `None` for a name that is none. Most fail with a message alone; `file.image`
-    /// adds the reason a view acts on (`too-large`, `not-image`).
+    /// and `file.pdf` add the reason a view acts on (`too-large`, `not-image`, `not-pdf`).
     fn dispatch(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Option<Result<Value, RpcError>> {
         let (method, folder) = root::split_worktree(method);
         let (params, folder) = match take_folder(params, folder) {
@@ -131,6 +132,7 @@ impl Files {
             "tree.list" => browse::list(ws, limits, params),
             "file.info" => browse::info(ws, limits, params),
             "file.image" => return Some(image::image(ws, params)),
+            "file.pdf" => return Some(pdf::pdf(ws, params)),
             "editor.open" => editor::open(ws, limits, &self.bases, params),
             "editor.changes" => editor::changes(ws, limits, &self.bases, params),
             "editor.version" => editor::version(ws, params),

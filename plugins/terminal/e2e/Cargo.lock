@@ -201,7 +201,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -581,7 +581,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "papote-core"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -590,6 +590,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml_ng",
+ "sha1",
  "sha2",
  "thiserror",
  "ts-rs",
@@ -598,7 +599,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-host"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
  "libc",
@@ -630,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "papote-process"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "libc",
  "process-wrap",
@@ -641,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "papote-proxy"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.3.4",
@@ -652,7 +653,7 @@ dependencies = [
 
 [[package]]
 name = "papote-runs"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "papote-core",
  "papote-process",
@@ -663,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "papote-terminal"
-version = "0.1.17"
+version = "0.2.0-beta.1"
 dependencies = [
  "alacritty_terminal",
  "async-trait",
@@ -836,7 +837,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -922,6 +923,17 @@ dependencies = [
  "ryu",
  "serde",
  "unsafe-libyaml",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]
@@ -1023,10 +1035,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1259,7 +1271,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

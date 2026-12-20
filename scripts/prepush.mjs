@@ -1,5 +1,5 @@
 // A local pre-push check: what CI fails on, for what the branch touched only.
-// Usage: node scripts/prepush.mjs [--base origin/main] [--full] [--no-coverage] [--plan] [--fail-fast]
+// Usage: node scripts/prepush.mjs [--base origin/dev] [--full] [--no-coverage] [--plan] [--fail-fast]
 // See CONTRIBUTING.md ("Before you push").
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

@@ -102,6 +102,7 @@ fn message(n: u32, text: &str) -> Message {
         status: MessageStatus::Complete,
         created_at: Timestamp(n.into()),
         blocks: vec![Block::Text { text: text.into() }],
+        prompt_sources: None,
     }
 }
 

@@ -86,11 +86,19 @@ pub enum HostCapability {
     /// runs on their computer; it never runs, opens or reads anything in it. Not large.
     #[serde(rename = "reveal")]
     Reveal,
+    /// The backend may send the core's `conversation.list` (wiki: Plugin runtime › Protocol,
+    /// `conversation.*`), and the plugin's views hear `conversations.changed`: the
+    /// conversations of its own workspace, their states, tags, agents, dates and costs, never
+    /// a message, a prompt or a tool's input or output. Not large: read only, and what the
+    /// workspace's list already shows the person (`papote.list_conversations` is small too).
+    /// The host answers only when the recorded grant holds it, read at each request.
+    #[serde(rename = "conversations.read")]
+    ConversationsRead,
 }
 
 impl HostCapability {
     /// Every capability, in the order the add card lists them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::CaptureWindow,
         Self::CaptureScreen,
         Self::ClipboardWrite,
@@ -103,6 +111,7 @@ impl HostCapability {
         Self::RunPerson,
         Self::Automation,
         Self::Reveal,
+        Self::ConversationsRead,
     ];
 
     /// The value as the manifest writes it.
@@ -120,6 +129,7 @@ impl HostCapability {
             Self::RunPerson => "run.person",
             Self::Automation => "automation",
             Self::Reveal => "reveal",
+            Self::ConversationsRead => "conversations.read",
         }
     }
 
@@ -179,6 +189,10 @@ impl HostCapability {
                  and pays for it from your providers"
             }
             Self::Reveal => "Can show a folder in your file manager when you press a button",
+            Self::ConversationsRead => {
+                "Sees this workspace's conversations: their titles, states, tags, agents and \
+                 costs, never what is said in them"
+            }
         }
     }
 }
@@ -260,7 +274,7 @@ mod tests {
         assert_eq!(
             large,
             [
-                false, true, false, true, true, true, true, true, true, true, true, false
+                false, true, false, true, true, true, true, true, true, true, true, false, false
             ]
         );
         assert_eq!(
@@ -341,6 +355,15 @@ mod tests {
             serde_json::to_value(host_flags(&[HostCapability::Automation])).unwrap(),
             serde_json::json!([{ "capability": "automation", "large": true }])
         );
+    }
+
+    #[test]
+    fn reading_conversations_is_not_large_and_says_no_content_is_read() {
+        let c = HostCapability::ConversationsRead;
+        assert_eq!(serde_json::to_value(c).unwrap(), "conversations.read");
+        assert!(!c.large());
+        assert!(c.label().ends_with("never what is said in them"));
+        assert!(!c.label().contains("  "));
     }
 
     #[test]

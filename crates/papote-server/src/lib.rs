@@ -335,7 +335,7 @@ pub fn app(
             plugins: host,
             clock: clock.clone(),
             ids,
-            sink: hub.clone(),
+            sink: plugin_conversations::watched(hub.clone(), account_host.clone()),
         },
         config,
     )

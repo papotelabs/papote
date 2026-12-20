@@ -99,7 +99,7 @@ export function confirmNote(why: unknown, host: boolean, agent: string): { text:
 }
 
 /**
- * Who wrote a plugin's card, for "Why am I asked?": the plugin's own words, except on an account
+ * Who wrote a plugin's card, for "Why Papote asks you": the plugin's own words, except on an account
  * card (`accountCard`), whose words are Papote's (the scopes come from the catalogue) but for the
  * quoted reason.
  */

@@ -9,7 +9,8 @@ send code.
 
 | Mailbox | Through | Scope or sign-in | Read only because |
 |---|---|---|---|
-| Gmail | Gmail REST API (`users.labels.list`, `users.messages.list`, `users.messages.get`) | `account:google` with `gmail.readonly` | the scope allows nothing else; only GETs are sent |
+| Gmail, the easy way | IMAP at `imap.gmail.com:993`, the provider **Gmail** of an IMAP server in the settings | the Gmail address and a Google **app password** (2-Step Verification on, made at https://myaccount.google.com/apppasswords); `network:tcp://imap.gmail.com:993` | as any IMAP server, below |
+| Gmail through Google's API | Gmail REST API (`users.labels.list`, `users.messages.list`, `users.messages.get`) | `account:google` with `gmail.readonly`, for a person with their own Google client (the scope is restricted: Papote ships no client for it) | the scope allows nothing else; only GETs are sent |
 | Outlook, Microsoft 365 | Microsoft Graph (`/me/mailFolders`, `/me/mailFolders/{id}/messages`, `/me/messages/{id}`, its `attachments` with `$select=name,contentType,size`) | `account:microsoft` with `Mail.Read` | the scope allows nothing else; only GETs are sent |
 | Any IMAP server | IMAP4rev1 over implicit TLS (port 993), `LOGIN` | host, port and user in the settings; the password as the plugin's own secret `imap<n>Password` | folders are opened with `EXAMINE`, never `SELECT`; messages fetched with `BODY.PEEK`; no `STORE`, `COPY`, `MOVE`, `EXPUNGE` or `APPEND` is ever written |
 
@@ -26,12 +27,21 @@ connect-and-allow card the first time. Connected accounts are behind the experim
 `connectedAccounts`.
 
 **IMAP.** TLS runs inside the component (rustls with the pure-Rust `rustls-rustcrypto` provider
-and `webpki-roots`), over a TCP socket from `wasi:sockets`. No `tcp://` item is declared: the
-runner asks the core about each new server's address (`network:tcp://<ip>:<port>`), and the person
-answers on a card. The component resolves the server's name only once the plugin holds a `tcp://`
-grant, so an agent's first call may answer that the name could not be looked up, naming the item
-to request with `papote.request_permission`. Up to three servers can be set (settings
-`imap1…`–`imap3…`; slots 2 and 3 under **Advanced**).
+and `webpki-roots`), over a TCP socket from `wasi:sockets`. Up to three servers can be set (settings
+`imap1…`–`imap3…`; slots 2 and 3 under **Advanced**). Each slot's `imap<n>Provider` is a select
+(`oneOf`): `custom` (the default) reads the host and port, `gmail` sets `imap.gmail.com:993` and
+ignores them, so the person types only the Gmail address and pastes an app password
+(`preset.rs`). When Gmail refuses the sign-in (`AUTHENTICATIONFAILED`, or its message about
+application-specific passwords), the tool answers how to make an app password and where to set it.
+
+The runner allows a connection when a `tcp://` item names a host that resolves to the address now,
+and the component may resolve a name only while the plugin holds a `tcp://` grant. The manifest
+declares one, `network:tcp://imap.gmail.com:993` (a `network:` item cannot be `optional`), so
+adding the plugin grants Gmail by name: one answer covers all of Gmail's addresses. In a workspace
+that added the plugin before 0.2.0 and holds no `tcp://` grant, an agent's first call answers that
+the name could not be looked up, naming that item for `papote.request_permission`. Any other
+server is asked of the person per address (`network:tcp://<ip>:<port>`, by the runner) once a
+`tcp://` grant is held; with none, the first call names `network:tcp://<host>:<port>` the same way.
 
 ## Agent tools
 
@@ -50,8 +60,10 @@ so it can never carry the account's token elsewhere.
 
 ## The tab
 
-**Email** lists the mailboxes the plugin can read, with their state, and how to connect one (links
-to Settings › Security › Connected accounts, Settings › Experimental and the plugin's settings). It
+**Email** lists the mailboxes the plugin can read, with their state, the three steps to read Gmail
+with an app password (**Read Gmail**: 2-Step Verification, an app password, then the plugin's
+settings), and how to connect another (links to Settings › Security › Connected accounts,
+Settings › Experimental and the plugin's settings). It
 shows no message. It sits right after the Browser plugin's tabs (`"after": "browser"`), beside the
 other tab that reaches outside sources for agents. Like every bundled plugin, it shows only once the
 person adds the plugin to a workspace; once added it is visible, and the person may hide it.
@@ -60,7 +72,7 @@ person adds the plugin to a workspace; once added it is visible, and the person 
 
 - `backend/`: the Rust crate (`wasm32-wasip2` component). `host.rs` is what Papote gives, behind a
   trait so `gmail.rs`, `graph.rs`, `imap.rs` and `plugin.rs` are tested natively against a fake;
-  `imap_parse.rs` the IMAP grammar, `tls.rs` the server's TLS connection (its live tests run with
+  `imap_parse.rs` the IMAP grammar, `preset.rs` Gmail's server and sign-in words, `tls.rs` the server's TLS connection (its live tests run with
   `cargo test -- --ignored`), `mime.rs` the message parser, `decode.rs` base64,
   quoted-printable, charsets and encoded words, `text.rs` HTML to text, `fence.rs` the untrusted
   markers.
