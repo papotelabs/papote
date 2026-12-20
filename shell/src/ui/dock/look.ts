@@ -288,7 +288,10 @@ export const TOOL_GROUP_SUMMARY = cx(
   STEP,
   "cursor-pointer list-none select-none hover:text-text [&::-webkit-details-marker]:hidden",
 );
-export const TOOL_GROUP_CHEVRON = "inline-block transition-transform duration-150 group-open/tools:rotate-90 motion-reduce:transition-none";
+export const TOOL_GROUP_CHEVRON = "inline-block shrink-0 transition-transform duration-150 group-open/tools:rotate-90 motion-reduce:transition-none";
+/** Its mark, its count and its failed count: one line each, never narrowed by a long list of tools. */
+export const TOOL_GROUP_FIXED = "shrink-0 whitespace-nowrap";
+/** Which tools, how many times: the one part that gives way, cut with an ellipsis (the title has it whole). */
 export const TOOL_GROUP_TOOLS = "min-inline-0 truncate";
 /** The calls, under the summary. */
 export const TOOL_GROUP_BODY = "flex flex-col gap-2 pbs-2 ps-3";
