@@ -6,6 +6,6 @@
 export type TopicParams = { 
 /**
  * `workspaces`, `conversations`, `workspace/<slug>`, `workspace/<slug>/plugins`,
- * `workspace/<slug>/activity`, `conversation/<id>` or `secrets`.
+ * `workspace/<slug>/activity`, `conversation/<id>`, `secrets` or `background`.
  */
 topic: string, };

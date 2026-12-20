@@ -11,7 +11,7 @@ The core features of Papote: what Papote itself does for the person, whatever pl
 - **Safety** is built in: each act of an agent is allowed, asked or denied by an approval level, each plugin reaches only what it was granted, secret values never reach an agent, and safe mode recovers from a broken plugin.
 - **Workspaces** gather the plugins a person added, each conversation can work in its own folder, plugins come from a marketplace, and outside MCP servers can be linked.
 - **Providers and cost:** the person picks provider, model and effort per conversation and sees what each turn costs, with caps that pause a turn before it runs away.
-- **The interface** keeps the person informed (bell, toasts, Activity), lets an agent point at any place on screen, and offers a command palette, shortcuts and searchable settings.
+- **The interface** keeps the person informed (bell, toasts, Activity, the background tray), lets an agent point at any place on screen, and offers a command palette, shortcuts and searchable settings.
 
 ## Conversations
 
@@ -65,5 +65,6 @@ The core features of Papote: what Papote itself does for the person, whatever pl
 | [[Notifications and the bell]] | Bell entries, toasts, sounds and desktop notices, and what reaches the person |
 | [[Show links]] | An agent answers "where is it" with a link that opens the page and rings the element |
 | [[Activity]] | The log of what plugins reached or were refused |
+| [[Background activities]] | The status bar's tray: work Papote and plugins do that no screen shows, with its progress |
 | [[Command palette and shortcuts]] | Search and run commands; the person's keyboard shortcuts |
 | [[Settings]] | The settings pages, their search and the experimental flags |

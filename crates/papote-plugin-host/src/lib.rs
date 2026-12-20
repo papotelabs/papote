@@ -56,6 +56,7 @@ mod added;
 mod api;
 mod assets;
 mod automation_backend;
+mod background;
 mod callers;
 mod calls;
 pub mod catalog;

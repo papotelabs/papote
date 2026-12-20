@@ -17,6 +17,7 @@ pub mod approval_levels;
 pub mod ask;
 pub mod attachment;
 pub mod automation;
+pub mod background;
 pub mod boot;
 pub mod call_agent;
 pub mod card;

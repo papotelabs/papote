@@ -88,6 +88,9 @@ impl Checks {
         self.due = true;
         self.reading = history;
         self.failed = None;
+        if !history {
+            crate::activity::history(None);
+        }
     }
 
     /// Keeps the checks a `scan` just ran, so the tab shows them.
@@ -101,6 +104,8 @@ impl Checks {
         self.due = false;
         self.reading = false;
         self.failed = Some(why.to_owned());
+        // Nothing reads the history on: it is no longer shown as being read.
+        crate::activity::history(None);
     }
 
     /// One tick's work: the built-in checks when due, else the history until `until`. `store` is

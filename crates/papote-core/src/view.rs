@@ -340,6 +340,9 @@ mod tests {
         assert_eq!(Topic::McpLinks.to_string(), "mcpLinks");
         assert_eq!(Topic::parse("accounts").unwrap(), Topic::Accounts);
         assert_eq!(Topic::Accounts.to_string(), "accounts");
+        assert_eq!(Topic::parse("background").unwrap(), Topic::Background);
+        assert_eq!(Topic::Background.to_string(), "background");
+        assert!(Topic::parse("background/dev").is_err());
         assert_eq!(Topic::Workspaces.to_string(), "workspaces");
         assert_eq!(Topic::Conversations.to_string(), "conversations");
         assert!(Topic::parse("conversations/x").is_err());

@@ -21,6 +21,7 @@ use papote_core::automation::{
     Automation, AutomationRef, AutomationRun, AutomationStore, OpenedRun, RunLauncher, RunOpened,
     RunOutcome, RunStopper,
 };
+use papote_core::background::{BackgroundBegin, PapotePart};
 use papote_core::engine::{Engine, EngineError};
 use papote_core::ids::ConversationId;
 use papote_core::time::{Clock, Timestamp};
@@ -179,7 +180,13 @@ impl RunLauncher for EngineRuns {
             }
             return failed("the run could not be recorded as started");
         }
+        // Its conversation is hidden from the lists: the tray is where the person sees it run.
+        let shown = BackgroundBegin::papote(PapotePart::Core, "Running an automation")
+            .in_workspace(Some(at.workspace.clone()))
+            .with_detail(automation.title.clone());
+        let shown = engine.background().scope(shown);
         let outcome = engine.run_unattended(&run).await;
+        drop(shown);
         abandon.armed = false;
         outcome
     }

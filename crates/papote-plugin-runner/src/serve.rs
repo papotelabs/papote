@@ -6,10 +6,11 @@
 
 use std::time::{Duration, Instant};
 
+use papote_core::background::plugin::BACKGROUND_RESET;
 use papote_core::plugin::handler_limit::{LIMIT_META, take_limit};
 use papote_core::plugin::handler_progress::{HANDLER_PROGRESS_CAP, PROGRESS_TOKEN};
 use papote_core::plugin::sandbox::RunnerLimits;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::answer::{self, Relay, failure};
@@ -141,6 +142,11 @@ fn relay(lines: &Lines, id: Option<Value>, method: &str, outcome: Outcome) -> an
         },
         Outcome::Failed { reason, detail } => {
             eprintln!("runner: {method} ended ({reason}), component restarted: {detail}");
+            // The instance that would have ended its background activities is gone: the core
+            // ends them, so none stays in the tray.
+            lines.send(
+                &json!({ "jsonrpc": "2.0", "method": BACKGROUND_RESET, "params": {} }).to_string(),
+            )?;
             // A request gets an answer; a notification that failed is only logged.
             if let Some(id) = id {
                 lines.send(&failure(id, reason).to_string())?;
@@ -202,6 +208,37 @@ mod tests {
             Duration::from_secs(15)
         );
         assert!(!call.line.contains("papote/limitMs"), "{}", call.line);
+    }
+
+    #[test]
+    fn a_component_started_again_has_its_background_activities_ended() {
+        let (lines, sent) = Lines::captured();
+        let failed = Outcome::Failed {
+            reason: "timeout",
+            detail: "took too long".into(),
+        };
+        relay(&lines, Some(json!(3)), "tools/call", failed).unwrap();
+        let sent: Vec<Value> = sent
+            .lines()
+            .iter()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        // The reset first, then the call's failure.
+        assert_eq!(sent.len(), 2, "{sent:?}");
+        assert_eq!(sent[0]["method"], "background.reset");
+        assert_eq!(sent[0].get("id"), None);
+        assert_eq!(sent[1]["id"], 3);
+        // An answer resets nothing.
+        let (lines, sent) = Lines::captured();
+        let answer = json!({ "jsonrpc": "2.0", "id": 4, "result": {} }).to_string();
+        relay(
+            &lines,
+            Some(json!(4)),
+            "status",
+            Outcome::Answer(Some(answer)),
+        )
+        .unwrap();
+        assert_eq!(sent.lines().len(), 1);
     }
 
     #[test]
