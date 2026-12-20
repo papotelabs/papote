@@ -69,6 +69,22 @@ describe("the conversation list's tree", () => {
     expect(shown()).toEqual(["a", "b", "c", "d"]);
   });
 
+  it("gives every row the chevron's gutter and indents each level one step further", () => {
+    const { row } = mount();
+    for (const id of ["a", "b", "c", "d"]) {
+      const content = row(id).querySelector<HTMLElement>("[data-conversation]");
+      // The gutter comes first on every row, a parent's and a childless one's alike, so their faces line up.
+      expect(content?.firstElementChild?.getAttribute("data-part")).toBe("tree-gutter");
+    }
+    expect(row("a").querySelector('[data-part="tree-gutter"] [data-action="toggle-children"]')).not.toBeNull();
+    expect(row("d").querySelector('[data-part="tree-gutter"]')?.childElementCount).toBe(0);
+    const indent = (id: string) => parseFloat(row(id).querySelector<HTMLElement>("[data-conversation]")?.style.marginInlineStart || "0");
+    expect(indent("a")).toBe(0);
+    expect(indent("d")).toBe(0);
+    expect(indent("b")).toBeGreaterThan(0);
+    expect(indent("c")).toBeCloseTo(indent("b") * 2);
+  });
+
   it("tells screen readers who started a row and what it is nested under", () => {
     const { row } = mount();
     const hint = row("b").querySelector('[data-part="conversation-origin"]');
