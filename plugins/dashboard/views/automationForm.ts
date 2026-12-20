@@ -2,39 +2,39 @@
 // text is: Title, Prompt, Agent (the shell's agent chip), Trigger (a select, with the hours or the
 // time of the periodic ones), the line saying where it runs, and Make it a manual note (on a note
 // already automated), Cancel and Save. Save checks the draft here; its caller checks the size, saves
-// and approves.
+// and approves. A draft that cannot be saved is said in a toast (views/failures.ts), never under
+// the fields.
 
-import { agentChipValueOf, el, insert, remove, send, setProp, setText, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { agentChipValueOf, el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { MAX_HOURS, MAX_PROMPT, characters, draftOf, draftProblem, type Automation, type Draft } from "./automation.ts";
+import { tellSave } from "./failures.ts";
 import type { Words } from "./strings.ts";
 
-/** What the form's buttons do; `save` and `manual` answer why not, or `null` once done (the form is then gone). */
+/** What the form's buttons do; `save` and `manual` end once done (the form is then gone) or refused (told in a toast; the form stays). */
 export interface FormActions {
-  save(draft: Draft): Promise<string | null>;
+  save(draft: Draft): Promise<void>;
   cancel(): void;
   /** Make it a manual note; `null` on a note that is not automated yet. */
-  manual: (() => Promise<string | null>) | null;
+  manual: (() => Promise<void>) | null;
 }
 
 const KINDS = ["manual", "every", "start", "daily"] as const;
 
 export function automationForm(w: Words, title: string, automation: Automation | null, act: FormActions): ElementNode {
   const draft = draftOf(title, automation);
-  const error = text("");
   let busy = false;
-  /** One act at a time; a refusal is said under the fields, which are still there. */
-  const run = async (what: () => Promise<string | null>) => {
+  /** One act at a time. */
+  const run = async (what: () => Promise<void>) => {
     if (busy) return;
     busy = true;
-    const why = await what();
+    await what();
     busy = false;
-    if (why !== null) send(setText(error, why));
   };
   const save = () => {
     const problem = draftProblem(draft);
     if (problem === null) return run(() => act.save(draft));
     const vars = Object.fromEntries(Object.entries(problem.vars ?? {}).map(([k, v]) => [k, typeof v === "number" ? w.count(v) : v]));
-    send(setText(error, w.t(problem.key, vars)));
+    tellSave(w.t(problem.key, vars));
     return Promise.resolve();
   };
   const count = () => w.t("promptCount", { count: w.count(characters(draft.prompt)), max: w.count(MAX_PROMPT) });
@@ -88,7 +88,6 @@ export function automationForm(w: Words, title: string, automation: Automation |
     }),
     trigger,
     el("ui-text", { size: "small", emphasis: "low" }, [w.t("automationLocal")]),
-    el("ui-text", { tone: "danger" }, [error]),
     el("ui-row", { gap: 2, justify: "between", align: "center", wrap: true }, [
       el("ui-row", {}, manual ? [el("ui-button", { emphasis: "low" }, [w.t("makeManual")], { press: () => void run(manual) })] : []),
       el("ui-row", { gap: 2 }, [

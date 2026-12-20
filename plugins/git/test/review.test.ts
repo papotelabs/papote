@@ -351,6 +351,25 @@ describe("a reviewed file's diff in the Git tab", () => {
     expect(shell.refused).toEqual([]);
   });
 
+  it("follows the view's width with the diff, and says a change of whitespace alone with Show all", async () => {
+    const b = backend();
+    const query = { view: "review", kind: "branches", base: "main", head: "feature/x" };
+    b.reviewFiles.set("src/a.rs", sides);
+    await startTab(b, query);
+    expect(shell.one("ui-diff").props.layout).toBe("split");
+    shell.init(["src", "a.rs"], "compact", query);
+    await shell.settle();
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    b.reviewFiles.set("src/a.rs", { ...sides, noChange: true });
+    await act(shell.one("ui-select", { label: "Whitespace" }), "change", { value: "ignore-all" });
+    expect(shell.text()).toContain("Only whitespace changed in src/a.rs: nothing is left once whitespace is ignored (Ignore all whitespace).");
+    expect(shell.all("ui-diff")).toEqual([]);
+    b.reviewFiles.set("src/a.rs", sides);
+    await act(shell.byText("ui-button", "Show all"), "press");
+    expect(b.reviewCalls.at(-1)).toMatchObject({ handler: "review.file", whitespace: "all" });
+    expect(shell.one("ui-diff").props).toMatchObject({ layout: "inline", whitespace: "all" });
+  });
+
   it("reads a working folder's file from the worktree the source names", async () => {
     const b = backend();
     b.reviewFiles.set("src/a.rs", { ...sides, b: { ref: "worktree", path: "src/a.rs", size: 12 } });

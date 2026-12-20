@@ -4,6 +4,11 @@
 // core says `conversations.changed` (coalesced by the core, about once a second) and when the tab
 // is shown again. No timer: a change heard while the tab is hidden is read once it is shown.
 // One read per query at a time; a change heard during a read asks for one more after it.
+//
+// A read that failed is never drawn (plugin authoring guide › Failures and starts go through
+// toasts): `onFailure` tells it. The reads go on by themselves, so it is told when the failure is
+// new or the person pressed Retry, and once more, for the bell, when the next read fails too;
+// after that a failure that repeats says nothing more. The grant missing is a state, not told.
 
 import { call, isObject } from "@papote/plugin/view";
 import { asConversationList, type ConvList } from "./convModel.ts";
@@ -20,6 +25,11 @@ interface Entry {
   watchers: Set<() => void>;
   reading: boolean;
   again: boolean;
+  /** The last failure told, the reads that failed in a row, whether the person asked for the next answer, and whether the bell has the failure. */
+  problem: string | null;
+  failures: number;
+  asked: boolean;
+  rung: boolean;
 }
 
 function reasonOf(e: unknown): string {
@@ -32,6 +42,8 @@ export class ConversationFeed {
   private hidden = false;
   /** A change was heard while hidden. */
   private stale = false;
+  /** Tells a read that failed: why (`""`: the answer was not a list), and `lasting` when it keeps failing. */
+  onFailure: ((reason: string, lasting: boolean) => void) | null = null;
 
   /**
    * Follows query `key`, asked with `params()` at each read: `changed` runs after each answer.
@@ -39,7 +51,7 @@ export class ConversationFeed {
    */
   watch(key: string, params: () => Record<string, unknown>, changed: () => void): () => void {
     const known = this.entries.get(key);
-    const kept: Entry = known ?? { params, answer: null, watchers: new Set(), reading: false, again: false };
+    const kept: Entry = known ?? { params, answer: null, watchers: new Set(), reading: false, again: false, problem: null, failures: 0, asked: false, rung: false };
     kept.watchers.add(changed);
     if (!known) {
       this.entries.set(key, kept);
@@ -56,9 +68,16 @@ export class ConversationFeed {
     return this.entries.get(key)?.answer ?? null;
   }
 
-  /** Reads `key` again now (Try again). */
+  /** Reads `key` again now, for the person (Retry): a failure is told even when it is the same. */
   retry(key: string): void {
+    const entry = this.entries.get(key);
+    if (entry) entry.asked = true;
     void this.read(key);
+  }
+
+  /** Retry of the failure's toast: every query whose last read failed is read again. */
+  again(): void {
+    for (const [key, entry] of this.entries) if (entry.answer?.ok === false && !entry.answer.denied) this.retry(key);
   }
 
   /** The core says the list changed: every query watched is read again, or once shown. */
@@ -97,11 +116,27 @@ export class ConversationFeed {
     }
     entry.reading = false;
     entry.answer = answer;
+    this.judge(entry, answer);
     for (const changed of [...entry.watchers]) changed();
     if (entry.again && this.entries.get(key) === entry) {
       entry.again = false;
       await this.read(key);
     }
+  }
+  /** Tells an answer that is a failure, when new or asked for, and once for the bell when it repeats. */
+  private judge(entry: Entry, answer: Answer): void {
+    if (answer.ok || answer.denied) {
+      entry.problem = null;
+      entry.failures = 0;
+      entry.rung = false;
+    } else {
+      entry.failures += 1;
+      const ring = !entry.asked && entry.failures >= 2 && !entry.rung;
+      if (answer.reason !== entry.problem || entry.asked || ring) this.onFailure?.(answer.reason, ring);
+      entry.rung ||= ring;
+      entry.problem = answer.reason;
+    }
+    entry.asked = false;
   }
 }
 

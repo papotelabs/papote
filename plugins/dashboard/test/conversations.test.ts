@@ -152,22 +152,24 @@ describe("reading again", () => {
     expect(reads()).toHaveLength(5);
   });
 
-  it("says why the list could not be read, with the way to the grant, and tries again", async () => {
+  it("says the missing grant as the panel's state, with the way to it; a read that failed in a toast, with Retry in its place", async () => {
     await start([panel("p_n", "needs-you", 1, 1)], [conv("c_1", "needs-you")]);
     mode = "denied";
     shell.viewEvent("conversations.changed");
     await shell.settle();
-    const failed = shell.one("ui-error-state");
-    expect(failed.props).toMatchObject({ title: "Could not read the conversations", retryLabel: "Try again" });
-    expect(failed.props.text).toContain("grant it “Sees this workspace's conversations”");
+    expect(shell.text()).toContain("No access The Dashboard may not see this workspace's conversations: grant it “Sees this workspace's conversations”");
     expect(shell.one("ui-link").props.href).toBe("papote:settings/plugins/dashboard");
+    expect(shell.toasts()).toEqual([]);
 
     mode = "garbage";
-    await act(failed, "retry");
-    expect(shell.one("ui-error-state").props.text).toBe("The answer was not a list of conversations.");
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-conversations", tone: "danger", text: "Could not read the conversations: the answer was not a list of conversations", action: { label: "Retry" } })]);
+    expect(shell.text()).toContain("Conversations not loaded");
+    expect(shell.reds()).toEqual([]);
 
     mode = "ok";
-    await act(shell.one("ui-error-state"), "retry");
+    await act(shell.byText("ui-button", "Retry"));
     expect(keys()).toEqual(["c_1"]);
   });
 });
@@ -204,11 +206,12 @@ describe("Spend", () => {
     expect(shell.textOf(shell.one("ui-list-item", { key: "agent:assistant" }))).toBe("assistant $1.52 · today $1.52");
     expect(shell.one("ui-item-list").props.label).toBe("Spent most over the last 7 days, by agent");
 
-    // A choice not saved puts the toggle back and says why.
+    // A choice not saved puts the toggle back and says why, in a toast.
     backend.failNext = "disk full";
     await act(shell.one("ui-segmented"), "change", { value: "conversation" });
     expect(shell.one("ui-segmented").props.value).toBe("agent");
-    expect(shell.text()).toContain("Could not save the choice: disk full");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-save", tone: "danger", text: "Could not save the choice: disk full" })]);
+    expect(shell.text()).not.toContain("disk full");
   });
 
   it("says when nothing was spent, when there is no cap, and when it counts only the latest", async () => {
@@ -261,11 +264,12 @@ describe("By tag", () => {
     expect(shell.one("ui-empty").props.title).toBe("No open conversation is tagged nothing-here");
     expect(reads().at(-1)?.args.tag).toBe("nothing-here");
 
-    // A tag not saved stays in its field, with why.
+    // A tag not saved stays in its field; why is a toast.
     await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
     backend.failNext = "disk full";
     await act(shell.one("ui-text-field"), "submit", { value: "y" });
-    expect(shell.text()).toContain("Could not save the tag: disk full");
+    expect(shell.told("danger")).toEqual(["Could not save the tag: disk full"]);
+    expect(shell.reds()).toEqual([]);
     expect(shell.all("ui-text-field")).toHaveLength(1);
   });
 });

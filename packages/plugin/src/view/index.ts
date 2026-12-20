@@ -84,6 +84,7 @@ export * from "./i18n.js";
 export * from "./format.js";
 export * from "./util.js";
 export * from "./redraw.js";
+export * from "./tellers.js";
 export * from "./treeModel.js";
 export * from "./folders.js";
 export { askWith, type Caller, type Outcome } from "./ask.js";

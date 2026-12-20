@@ -1,7 +1,8 @@
 // The Calendar tab (views/tab.ts, month.ts, eventForm.ts) against a stand-in shell and backend:
 // the month grid, moving between months, the agenda, the address, and adding, editing and
 // deleting events through the dialogs. Today is Saturday 19 December 2026 (the clock is set; the
-// timers are real, so the shell's messages flow).
+// timers are real, so the shell's messages flow). What it does when a read fails:
+// test/failures.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../views/model.ts";
@@ -226,26 +227,3 @@ describe("the week", () => {
   });
 });
 
-describe("reading the calendar", () => {
-  it("says when the file cannot be read", async () => {
-    backend = new FakeBackend();
-    await start();
-    backend.problem = "it is not valid JSON (line 1)";
-    shell.viewEvent("changed", {});
-    await shell.settle();
-    expect(shell.text()).toContain(".papote/calendar/events.json cannot be read, so the Calendar leaves it as it is: it is not valid JSON (line 1)");
-  });
-
-  it("says when the backend fails or answers something else", async () => {
-    await start();
-    backend.failing.list = "no backend";
-    shell.viewEvent("changed", {});
-    await shell.settle();
-    expect(shell.text()).toContain("Could not read the calendar: no backend");
-    delete backend.failing.list;
-    shell.handlers.list = () => ({ nothing: true });
-    shell.viewEvent("changed", {});
-    await shell.settle();
-    expect(shell.text()).toContain("the backend answered something else");
-  });
-});

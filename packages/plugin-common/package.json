@@ -2,7 +2,7 @@
   "name": "@papote/plugin-common",
   "version": "0.1.0",
   "private": true,
-  "description": "What Papote's plugins share: the backend build helper, the FakeShell test double, the Dashboard's Diagnostics panel the language-server plugins bundle into their views, and the tab and panel of the key-based provider plugins. No build step: the exports point at sources.",
+  "description": "What Papote's plugins share: the backend build helper, the FakeShell test double, the Dashboard's Diagnostics panel the language-server plugins bundle into their views, the failure tellers bound to a plugin's words, and the tab and panel of the key-based provider plugins. No build step: the exports point at sources.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -21,6 +21,10 @@
     "./diagnostics": {
       "types": "./src/diagnostics/index.ts",
       "default": "./src/diagnostics/index.ts"
+    },
+    "./failures": {
+      "types": "./src/failures/index.ts",
+      "default": "./src/failures/index.ts"
     },
     "./keyed": {
       "types": "./src/keyed/index.ts",

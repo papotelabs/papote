@@ -5,7 +5,7 @@
 // row asks the tab to open a menu there (drawn by the helpers here). Pure drawing: the tab holds the
 // state and acts.
 
-import { countFolderItems, crumbs, el, folderPath, navigate, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { countFolderItems, crumbs, el, folderPath, navigate, workspaceLink, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import type { DocSummary, Orphan } from "../shared/types.ts";
 import type { Folder } from "./model.ts";
 import type { Words } from "./strings.ts";
@@ -66,6 +66,24 @@ export function breadcrumb(w: Words, folder: string, current: boolean): ElementN
 export function folderCounts(w: Words, folder: Folder): string {
   const pages = w.plural("pages", countFolderItems(folder));
   return folder.folders.length === 0 ? pages : w.t("both", { first: pages, second: w.plural("folders", folder.folders.length) });
+}
+
+/** The tab's header while nothing is listed (loading, not loaded, no folder): Wiki, no actions. */
+export function plainHeader(w: Words): ElementNode {
+  return el("ui-page-header", { title: w.t("wiki"), icon: "book-open" });
+}
+
+/** A listing's header: the folder's name (Wiki at the top), its counts, Refresh and New page. */
+export function listingHeader(w: Words, path: string, folder: Folder | null, act: { refresh(): void; newPage(): void }): ElementNode {
+  const title = path === "" ? w.t("wiki") : (path.split("/").pop() ?? path);
+  const items: ToolbarItem[] = [
+    { key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true, show: "auto" },
+    { key: "new", label: w.t("newPage"), icon: "plus", tone: "primary" },
+  ];
+  const toolbar = el("ui-page-toolbar", { label: w.t("wikiActions"), overflowLabel: w.t("moreActions"), items }, [], {
+    press: ({ key }) => (key === "new" ? act.newPage() : act.refresh()),
+  });
+  return el("ui-page-header", { title, icon: path === "" ? "book-open" : "folder", ...(folder ? { meta: folderCounts(w, folder) } : {}) }, [toolbar]);
 }
 
 function folderCard(w: Words, folder: Folder, actions: ListingActions): ElementNode {

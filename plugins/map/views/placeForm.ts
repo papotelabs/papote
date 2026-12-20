@@ -1,14 +1,17 @@
 // The Map tab's place form: one `ui-form-dialog` that adds a place (at the point clicked on
 // the map, or its centre) or edits one. Built once and opened again: the shell owns the fields' values, so the
-// form keeps what the person typed from their `input` events and sets them when it opens.
+// form keeps what the person typed from their `input` events and sets them when it opens. A field
+// that is wrong is told in a toast (failures.ts), as a save the backend refuses is by `save`: the
+// dialog stays open with what was typed, and draws no line about it.
 
 import { el, send, setProp, type ElementNode } from "@papote/plugin/view";
 import type { Place } from "../shared/types.ts";
+import { TOAST, tell } from "./failures.ts";
 import { coordinateText, readForm, type FormText } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
-/** What the form saves: a new place, or the place `id` changed. */
-export type FormSave = (fields: { name: string; note: string; lat: number; lon: number }, id: string | null) => Promise<string | null>;
+/** What the form saves: a new place, or the place `id` changed. Answers whether it was saved; it tells its own failure. */
+export type FormSave = (fields: { name: string; note: string; lat: number; lon: number }, id: string | null) => Promise<boolean>;
 
 export interface PlaceForm {
   node: ElementNode<"ui-form-dialog">;
@@ -41,21 +44,20 @@ export function placeForm(s: Strings, save: FormSave): PlaceForm {
     [name, note, el("ui-row", { gap: 2, wrap: true }, [lat, lon])],
     {
       submit: () => void submit(),
-      close: () => send(setProp(dialog, "open", false), setProp(dialog, "error", null)),
+      close: () => send(setProp(dialog, "open", false)),
     },
   );
 
   async function submit(): Promise<void> {
     const read = readForm(text);
     if (!read.ok) {
-      send(setProp(dialog, "error", s.t(read.problem)));
+      tell(s, TOAST.save, s.t(read.problem));
       return;
     }
-    send(setProp(dialog, "busy", true), setProp(dialog, "error", null));
-    const problem = await save(read.fields, editing);
+    send(setProp(dialog, "busy", true));
+    const saved = await save(read.fields, editing);
     send(setProp(dialog, "busy", null));
-    if (problem === null) send(setProp(dialog, "open", false));
-    else send(setProp(dialog, "error", problem));
+    if (saved) send(setProp(dialog, "open", false));
   }
 
   function open(next: FormText, title: string, submitLabel: string): void {
@@ -67,7 +69,6 @@ export function placeForm(s: Strings, save: FormSave): PlaceForm {
       setProp(lon, "value", next.lon),
       setProp(dialog, "title", title),
       setProp(dialog, "submitLabel", submitLabel),
-      setProp(dialog, "error", null),
       setProp(dialog, "open", true),
     );
   }
