@@ -2614,6 +2614,59 @@
         }
       ],
       "page": "wiki/release/version-numbering.md"
+    },
+    {
+      "id": "455dd640-4fc4-4319-97f3-568da3e88ded",
+      "name": "Branches and pull requests",
+      "description": "How a change reaches Papote's dev and main branches: where pull requests go, the merge method and GitHub rulesets of each branch, outside contributors, CI per branch, prepush, merging with gh, and Papote's own worktrees. GitHub settings read on 2026-12-20.",
+      "dir": "release",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/ci.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/main-guard.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/cla.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/dependabot.yml"
+        },
+        {
+          "kind": "file",
+          "path": "scripts/prepush/plan.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "CONTRIBUTING.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/instructions.md"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/RELEASING.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/worktree.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/pull_request.rs"
+        },
+        {
+          "kind": "text",
+          "text": "GitHub settings (default branch dev, merge methods, rulesets on dev and main, Actions approval for fork pull requests) read back through GitHub's API on 2026-12-20."
+        }
+      ],
+      "page": "wiki/release/branches-and-pull-requests.md"
     }
   ]
 }

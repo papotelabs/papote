@@ -17,24 +17,11 @@ The Git tag is `v` and the version: `v0.2.0-beta.1`, `v0.2.0`. The channel follo
 
 ## Branches
 
-```mermaid
-flowchart LR
-  PR[pull requests] --> dev
-  dev -- "beta build" --> B["0.2.0-beta.N (beta channel)"]
-  dev -- "pull request when the beta is ready" --> main
-  main -- "release build" --> R["0.2.0 (stable channel)"]
-  fix[urgent fix] --> main
-  main -- "merge back after a patch" --> dev
-```
-
-- **`dev`** is the default branch. Every pull request goes there, Dependabot's included (`target-branch: dev`); `pnpm prepush` compares with `origin/dev`. CI, CodeQL, Security and Sonar run on pushes to `dev` and `main`; only `dev`'s CI runs write the build cache, which every branch can read.
-- **`main`** takes `dev` through a pull request from `dev` into `main` when a beta is ready to become the release, and the stable release is built from it. The workflow Main guard (`.github/workflows/main-guard.yml`) moves to `dev`, with a comment, any pull request into `main` opened by someone who is not the owner, a member or a collaborator.
-- **A fix that cannot wait** goes to `main` (`pnpm prepush --base origin/main`), ships as a patch (`0.2.1`), then `main` is merged into `dev`.
-- **Papote's own worktrees** start from the branch the main checkout is on, and "End and merge" merges into that branch: keep the main checkout on `dev`. A pull request a conversation opens goes to GitHub's default branch unless it names a base.
+Every pull request goes to `dev`, the default branch, and betas are built from it. `main` takes `dev` when a beta is ready to become the stable release; an urgent fix may go to `main` and is merged back into `dev`. Merge methods, GitHub rulesets, outside contributors and CI per branch are on [[Branches and pull requests]].
 
 ## Releasing
 
-The steps are in `tools/release/RELEASING.md`; what decides each one:
+The steps are in `tools/release/RELEASING.md`; how the pull request from `dev` into `main` is merged is on [[Branches and pull requests]]. What decides each step:
 
 - **A beta.** On `dev`: `prepare.mjs 0.2.0-beta.1`, `prepare.mjs commit`, `git push origin dev`, then `release.sh`. `prepare.mjs` writes no changelog: `[Unreleased]` stays as it is in CHANGELOG.md and in each plugin's, to be moved by the stable release. The release notes are the `notes-0.2.0-beta.1.md` file alone.
 - **A stable release.** On `dev`: `prepare.mjs 0.2.0` moves `[Unreleased]` under `## [0.2.0]`, and lists the plugins changed since the last **stable** build (the newest `## [x.y.z]` of CHANGELOG.md), not since the last beta. Then `prepare.mjs commit`, push `dev`, a pull request from `dev` into `main`, and `release.sh` from `main`.
