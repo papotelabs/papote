@@ -2,9 +2,10 @@
 //! that was never edited can be told from one the person changed. A workspace is given every
 //! level whole when it is made, so a release that changes a preset would otherwise leave every
 //! existing workspace on the old rows: the store's migration replaces a copy equal to a former
-//! preset with today's ([`super::ApprovalLevel::preset`]) and keeps any other as it is.
+//! preset, or one with only **Always allow**'s rows added on top ([`upgraded`]), with today's
+//! ([`super::ApprovalLevel::preset`]) and keeps any other as it is.
 
-use super::level::{ApprovalLevel, Preset, SizeCondition, State};
+use super::level::{ApprovalLevel, Preset, Rule, SizeCondition, State};
 
 /// Every former version of Papote's built-in levels that a later release changed, oldest
 /// first. Today's presets are not among them.
@@ -39,19 +40,74 @@ pub fn former_presets() -> Vec<ApprovalLevel> {
     ]
 }
 
-/// Today's preset for `level` when it is a former version of one, word for word: its id, name,
-/// description, rules and Everything else. `None` for an edited copy, a level of the person's
-/// own and a preset already current.
+/// Today's preset for `level` when it is a former version of one: its id, name, description
+/// and Everything else word for word, and its rules either word for word or behind Allow rows
+/// added on top. Those rows are what **Always allow** on a card writes (a row at the top of
+/// the level), so a level that holds them was answered, never edited: most people who ever
+/// pressed the button are in that state. The rows are the person's and are kept on top of
+/// today's rules, where they still win; they are left out where today's preset allows
+/// everything (*Never ask*: no rule, Everything else Allow), since an Allow row changes no
+/// answer there and the level would no longer equal the preset.
+///
+/// `None` for an edited copy (a row added that is Ask or Deny, or below the top; a row
+/// removed, changed or moved; a changed field), a level of the person's own and a preset
+/// already current, with or without such rows.
 pub fn upgraded(level: &ApprovalLevel) -> Option<ApprovalLevel> {
     let preset = Preset::from_id(&level.id)?;
-    let current = ApprovalLevel::preset(preset);
-    (*level != current && former_presets().contains(level)).then_some(current)
+    let mut current = ApprovalLevel::preset(preset);
+    if *level == current {
+        return None;
+    }
+    let added = former_presets()
+        .iter()
+        .find_map(|former| added_allows(level, former))?;
+    if !allows_everything(&current) {
+        current.rules.splice(0..0, added.iter().cloned());
+    }
+    Some(current)
+}
+
+/// The rows of `level` above those of `former`, when `level` is `former` with only Allow rows
+/// added on top (none: `former` itself). `None` when it differs in any other way.
+fn added_allows<'a>(level: &'a ApprovalLevel, former: &ApprovalLevel) -> Option<&'a [Rule]> {
+    let same_fields = level.id == former.id
+        && level.name == former.name
+        && level.description == former.description
+        && level.everything_else == former.everything_else;
+    let (added, kept) = level
+        .rules
+        .split_at_checked(level.rules.len().checked_sub(former.rules.len())?)?;
+    (same_fields && kept == former.rules && added.iter().all(|r| r.state == State::Allow))
+        .then_some(added)
+}
+
+/// Whether every row of `level` allows: no act gets another answer from it, whatever Allow
+/// rows are added.
+fn allows_everything(level: &ApprovalLevel) -> bool {
+    level.everything_else == State::Allow && level.rules.iter().all(|r| r.state == State::Allow)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)] // a broken test setup panics: that is a failing test
 mod tests {
+    use super::super::item::Item;
     use super::*;
+
+    /// `former` with a row of `state` for each of `hosts` added on top, as **Always allow**
+    /// adds one (Allow).
+    fn with_on_top(former: &ApprovalLevel, hosts: &[&str], state: State) -> ApprovalLevel {
+        let mut level = former.clone();
+        let rows = hosts.iter().map(|host| Rule {
+            item: Item::parse(&format!("network:{host}")).unwrap(),
+            size: SizeCondition::Any,
+            state,
+            once_a_turn: false,
+        });
+        level.rules.splice(0..0, rows);
+        level
+    }
+
+    const HOSTS: [&str; 2] = ["https://index.crates.io", "https://github.com"];
 
     #[test]
     fn a_former_preset_is_upgraded_and_an_edited_one_is_kept() {
@@ -65,6 +121,50 @@ mod tests {
         }
         for preset in Preset::ALL {
             assert_eq!(upgraded(&ApprovalLevel::preset(preset)), None);
+        }
+    }
+
+    #[test]
+    fn a_former_never_ask_with_allow_rows_on_top_becomes_todays_without_them() {
+        let former_never = former_presets().pop().unwrap();
+        let answered = with_on_top(&former_never, &HOSTS, State::Allow);
+        let today = upgraded(&answered).unwrap();
+        assert_eq!(today, ApprovalLevel::preset(Preset::NeverAsk));
+        assert!(today.never_asks());
+    }
+
+    #[test]
+    fn a_former_only_most_important_keeps_its_allow_rows_on_top_of_todays() {
+        let former = former_presets().remove(0);
+        let today = upgraded(&with_on_top(&former, &HOSTS, State::Allow)).unwrap();
+        let preset = ApprovalLevel::preset(Preset::OnlyMostImportant);
+        assert_eq!(today, with_on_top(&preset, &HOSTS, State::Allow));
+        // Already current: a second pass leaves it alone.
+        assert_eq!(upgraded(&today), None);
+    }
+
+    #[test]
+    fn a_row_added_that_is_not_an_allow_on_top_means_edited() {
+        for former in former_presets() {
+            for state in [State::Ask, State::Deny] {
+                let edited = with_on_top(&former, &HOSTS[..1], state);
+                assert_eq!(upgraded(&edited), None, "{} {state:?}", former.id);
+                // Below an Allow row too: every added row must allow.
+                let mixed = with_on_top(&edited, &HOSTS[1..], State::Allow);
+                assert_eq!(upgraded(&mixed), None, "{} {state:?}", former.id);
+            }
+            let mut below = with_on_top(&former, &HOSTS[..1], State::Allow);
+            below.rules.rotate_left(1);
+            assert_eq!(upgraded(&below), None, "{}: added at the end", former.id);
+            let mut renamed = with_on_top(&former, &HOSTS, State::Allow);
+            renamed.name.push('!');
+            assert_eq!(upgraded(&renamed), None, "{}: renamed", former.id);
+            let mut other_else = with_on_top(&former, &HOSTS, State::Allow);
+            other_else.everything_else = State::Ask;
+            assert_eq!(upgraded(&other_else), None, "{}", former.id);
+            let mut shorter = with_on_top(&former, &HOSTS, State::Allow);
+            shorter.rules.pop();
+            assert_eq!(upgraded(&shorter), None, "{}: a row removed", former.id);
         }
     }
 

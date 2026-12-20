@@ -434,6 +434,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // level stored as a former preset, never edited, becomes today's
     // ([`crate::presets_migration::current_presets`], run after this empty script).
     "-- 34: code only",
+    // 35: the same again, now also for a former preset with only **Always allow**'s Allow rows
+    // on top, which 34 took for an edited copy and kept: *Never ask* still asked about hosts.
+    "-- 35: code only",
 ];
 
 /// What a step does that its script cannot: run right after it, in its transaction.
@@ -443,6 +446,7 @@ type CodeStep = fn(&Connection) -> rusqlite::Result<()>;
 const CODE_STEPS: &[(usize, CodeStep)] = &[
     (30, crate::levels_migration::per_workspace),
     (34, crate::presets_migration::current_presets),
+    (35, crate::presets_migration::current_presets),
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].
