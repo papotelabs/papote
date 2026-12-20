@@ -28,6 +28,8 @@ import type { ConversationIdParams } from "@bindings/ConversationIdParams";
 import type { ConversationMoveParams } from "@bindings/ConversationMoveParams";
 import type { ConversationMoveResult } from "@bindings/ConversationMoveResult";
 import type { ConversationOutputParams } from "@bindings/ConversationOutputParams";
+import type { ConversationPromptTextParams } from "@bindings/ConversationPromptTextParams";
+import type { ConversationPromptTextResult } from "@bindings/ConversationPromptTextResult";
 import type { ConversationRenameParams } from "@bindings/ConversationRenameParams";
 import type { ConversationRenameResult } from "@bindings/ConversationRenameResult";
 import type { ConversationRestoreResult } from "@bindings/ConversationRestoreResult";
@@ -163,6 +165,7 @@ import type { AccountsMethods } from "./accountsWire";
 import type { WindowConsoleMethods } from "./windowConsoleWire";
 import type { PluginAsksMethods } from "./pluginAsksWire";
 import type { ReviewMethods } from "./reviewWire";
+import type { BackgroundMethods } from "./backgroundWire";
 /** The API version this shell speaks, sent in `hello`. */
 export const API_VERSION = 1;
 
@@ -192,7 +195,7 @@ export const codes = {
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
-export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, AccountsMethods, WindowConsoleMethods, PluginAsksMethods, ReviewMethods {
+export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, AccountsMethods, WindowConsoleMethods, PluginAsksMethods, ReviewMethods, BackgroundMethods {
   hello: { params: HelloParams; result: HelloResult };
   sub: { params: TopicParams; result: SubResult };
   unsub: { params: TopicParams; result: unknown };
@@ -232,6 +235,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   /** A new title (trimmed, 1 to 60 characters, one line): `-32602` for a refused one, `-32002` while `working` or `needs-you`. */
   "conversation.rename": { params: ConversationRenameParams; result: ConversationRenameResult };
   "conversation.compact": { params: ConversationCompactParams; result: ConversationCompactResult };
+  /** The exact text behind a fingerprint of a reply's instructions (`Message.promptSources`); `text` null when it is not stored (an older reply). `-32602` for a malformed fingerprint. */
+  "conversation.promptText": { params: ConversationPromptTextParams; result: ConversationPromptTextResult };
   /** A card in plain words, by a hidden model call (`card` is its Markdown, at most 16000 characters); `-32602` for bad params. No generated binding yet. */
   "card.explain": { params: { conversation: string; card: string }; result: { text: string } };
   /** The tools a conversation has and those of its workspace it lacks (wiki: Conversations and agents › Tools of a conversation). */

@@ -52,8 +52,9 @@ tokio = { workspace = true, features = ["io-util", "sync", "time", "macros"] }
 reqwest-updater = { package = "reqwest", version = "0.13.5", default-features = false }
 
 # Giving the window icons at the sizes Windows draws them (`window_icon`), which tauri 2.11
-# does not, copying the screen under the mouse for the Screenshot plugin (`screen_capture`), and
-# noting how the main window's close arrived (`close_source`).
+# does not, copying the screen under the mouse for the Screenshot plugin (`screen_capture`),
+# noting how the main window's close arrived (`close_source`), and reading the main window's
+# restore rectangle (`window_placement`).
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # Registering a dev build's AppUserModelID for its notifications (`flavour`).

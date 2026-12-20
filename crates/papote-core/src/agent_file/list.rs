@@ -15,7 +15,8 @@ use super::{
 };
 use crate::agents::{AGENT_WRITER, SETTINGS_AGENT};
 use crate::choice::ASSISTANT;
-use crate::prompt_sources::{PromptSource, PromptSourceKind};
+use crate::prompt_sources::PromptSourceKind;
+use crate::prompt_texts::SourceText;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// An entry of `name` with nothing read from a file yet.
@@ -46,7 +47,7 @@ fn own_agent(name: &str, file: &ParsedAgent, text: &str, source: &str) -> Agent 
     Agent {
         entry,
         instructions,
-        source: Some(PromptSource::papote(PromptSourceKind::Agent, source, text)),
+        source: Some(SourceText::papote(PromptSourceKind::Agent, source, text)),
     }
 }
 
@@ -195,7 +196,7 @@ fn overridden(mut agent: Agent, file: Option<AgentText>) -> Agent {
         Ok((p, text)) => {
             agent.instructions = agent.entry.take_parsed(p);
             let kind = PromptSourceKind::Agent;
-            agent.source = Some(PromptSource::workspace(kind, &file.path, &text));
+            agent.source = Some(SourceText::workspace(kind, &file.path, &text));
         }
     }
     agent.entry.override_path = Some(file.path);
@@ -252,8 +253,8 @@ fn one(
     };
     let kind = PromptSourceKind::Agent;
     let source = match plugin {
-        Some(p) => PromptSource::plugin(kind, p, &file.path, &text),
-        None => PromptSource::workspace(kind, &file.path, &text),
+        Some(p) => SourceText::plugin(kind, p, &file.path, &text),
+        None => SourceText::workspace(kind, &file.path, &text),
     };
     entry.name = full(&parsed.name);
     let instructions = entry.take_parsed(parsed);

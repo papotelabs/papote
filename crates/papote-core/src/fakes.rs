@@ -20,6 +20,8 @@ use std::task::{Context, Poll, Wake, Waker};
 mod attachments;
 #[path = "fakes_presets.rs"]
 mod presets;
+#[path = "fakes_prompt_texts.rs"]
+mod prompt_texts;
 #[path = "fakes_provider.rs"]
 mod provider;
 #[path = "fakes_sink.rs"]
@@ -108,6 +110,8 @@ struct Tables {
     deleted: BTreeMap<ConversationId, Timestamp>,
     /// Attachments, with their bytes.
     attachments: attachments::Attachments,
+    /// The instruction texts kept, by fingerprint.
+    prompt_texts: BTreeMap<String, Arc<str>>,
 }
 
 impl Tables {
@@ -301,6 +305,10 @@ impl Store for MemoryStore {
         for id in touched {
             t.count_messages(&id);
         }
+        t.keep_prompt_texts(changes.prompt_texts);
+        if !removed.is_empty() {
+            t.sweep_prompt_texts();
+        }
         for r in changes.turns {
             t.turns.insert(r.id.clone(), r);
         }
@@ -439,6 +447,7 @@ impl Store for MemoryStore {
         t.cards.retain(|_, k| &k.conversation_id != id);
         t.feedback.retain(|(c, _), _| c != id);
         t.attachments.purge_conversation(id);
+        t.sweep_prompt_texts();
         self.commits.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }

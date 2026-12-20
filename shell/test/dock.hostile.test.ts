@@ -9,7 +9,7 @@ import type { Conversation } from "@bindings/Conversation";
 import { describe, expect, it } from "vitest";
 import { ViewTree } from "../src/plugins/tree";
 import { parseRecord } from "../src/plugins/protocol";
-import { filterCounts, filterGroups, foldText, queryWords, searchGroups } from "../src/state/conversationFilter";
+import { filterByStates, foldText, queryWords, searchGroups, stateCounts } from "../src/state/conversationFilter";
 import { groupConversations } from "../src/state/conversationGroups";
 import { layoutTools, summarize, toolsText, type Unit } from "../src/state/toolGroups";
 import { focusedTabOf } from "../src/ui/plugins/focusedTab";
@@ -38,10 +38,11 @@ describe("the conversation list: ten thousand rows", () => {
     expect(groups[0]?.rows[0]?.updatedAt).toBe(9_999);
     const found = searchGroups(groups, "title 77", () => "Assistant");
     expect(found[0]?.rows.length).toBeGreaterThan(0);
-    const counts = filterCounts(groups[0]?.rows ?? []);
+    const counts = stateCounts(groups[0]?.rows ?? []);
     expect(counts.all).toBe(10_000);
     expect(counts["needs-you"] + counts.done + counts.ended).toBe(10_000);
-    expect(filterGroups(groups, "ended")[0]?.rows.every((c) => c.state === "ended")).toBe(true);
+    expect(filterByStates(groups, ["ended"])[0]?.rows.every((c) => c.state === "ended")).toBe(true);
+    expect(searchGroups(groups, "*7 status:done,ended", () => "Assistant")[0]?.rows.length).toBeGreaterThan(0);
     expect(performance.now() - started).toBeLessThan(3000);
   });
 
@@ -76,7 +77,7 @@ describe("the conversation list: ten thousand rows", () => {
 
   it("counts a state it does not know in `all` only", () => {
     const rows = [conversation(1, { state: "__proto__" as Conversation["state"] }), conversation(2, { state: "weird" as Conversation["state"] })];
-    expect(filterCounts(rows)).toEqual({ all: 2, "needs-you": 0, done: 0, ended: 0 });
+    expect(stateCounts(rows)).toEqual({ all: 2, "needs-you": 0, "your-turn": 0, working: 0, done: 0, ended: 0 });
   });
 });
 

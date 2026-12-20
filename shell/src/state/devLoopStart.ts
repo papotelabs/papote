@@ -3,10 +3,13 @@
 // at boot the failed rebuild's toast, once per launch, with Open log.
 //
 // The toast's detail is the log's first compiler error (`firstError`, from the app), else the
-// log's path; Open log asks the app to open the log (`dev_open_build_log`, main window only).
+// log's path; Open log asks the app to open the log (`dev_open_build_log`, main window only), as
+// the DEV pill's menu does (ui/frame/DevPill.tsx). It also keeps when this launch began, which
+// tells the pill whether a restart an agent asked for is still to do.
 
 import { createEffect, createRoot, on } from "solid-js";
 import { buildFailedDetail, createBuildFailedNotice, createDevLoop, rejectionText } from "./devLoop";
+import { launchTime } from "./devPill";
 import { dl } from "./devLoopStrings";
 import { isTauri } from "./external";
 import { readStored, tabStorage, writeStored } from "./browserStorage";
@@ -21,6 +24,15 @@ export const devLoop = createDevLoop(isTauri() ? tauriBridge : null);
 const OWNER = {};
 /** The tab's memory of the failed rebuild already told, by its log's path. */
 const TOLD_KEY = "papote.devLoop.buildFailedTold";
+/** The tab's memory of when this launch's page first loaded. */
+const LAUNCH_KEY = "papote.devLoop.launchedAt";
+
+/**
+ * When this launch began, as the page can tell: its first load in the tab's session, which a
+ * reload of the window keeps and the next launch starts anew. A restart asked since then is one
+ * this build has not answered (state/devPill.ts).
+ */
+export const launchedAt = launchTime(readStored(LAUNCH_KEY, tabStorage()), Date.now(), (at) => { writeStored(LAUNCH_KEY, at, tabStorage()); });
 
 let started = false;
 
@@ -57,11 +69,17 @@ function showBuildFailed(log: string, firstError: string | undefined): void {
       tone: "danger",
       action: dl("failed.open"),
     },
-    () => { void openLog(); },
+    () => { void openBuildLog(); },
   );
 }
 
-async function openLog(): Promise<void> {
+/** Loads the page again, in the same launch: the DEV pill's Reload window. Nothing is rebuilt. */
+export function reloadWindow(): void {
+  window.location.reload();
+}
+
+/** Asks the app to open the failed rebuild's log; a refusal is told in a toast. The toast's Open log and the DEV pill's menu. */
+export async function openBuildLog(): Promise<void> {
   try {
     await (await tauriBridge()).invoke<null>("dev_open_build_log");
   } catch (err) {

@@ -49,9 +49,9 @@ Every place that loads, can be empty or can fail says so in words, and offers th
 
 ## Failures in plugin views
 
-**Rule of the plugin authoring guide, committed 2026-12-20 on the branch `papote/no-plugins-should-display-error-directly`; not on dev yet.** The Git plugin follows it on that branch; the other plugins do not yet. The section is "Failures and starts go through toasts" in [plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md), and the helpers are in [[Plugin system › SDK#Failures and starts]].
+**Rule of the plugin authoring guide, built 2026-12-20.** The Git, Dashboard, Wiki, Mockups, Map and Calendar views follow it, each through its own `views/failures.ts`. The section is "Failures and starts go through toasts" in [plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md), and the helpers are in [[Plugin system › SDK#Failures and starts]].
 
-- **A failure is a toast, never text in the layout**: no red line or banner for a call that failed, a load that timed out, or a save refused. It uses the danger tone and says what failed in the backend's words, with **Retry** when trying again can help. Each failure has its own id, so a refresh that keeps failing replaces the toast instead of stacking another.
+- **A failure is a toast, never text in the layout**: no red line or banner for a call that failed, a load that timed out, or a save refused. It uses the danger tone and says what failed in the backend's words, with **Retry** when trying again can help. Each failure has its own id, so a refresh that keeps failing replaces the toast instead of stacking another. The same is true when two views of one plugin (a tab and its pane) report the same failure.
 - **Its place shows a neutral empty state**, in the muted colour, naming what is missing ("Pull requests not loaded") with **Retry**.
 - **A failure that lasts gets a bell entry** too (a background job, a load that keeps failing), once however often it repeats.
 - **The view's subject stays on screen**: a program not installed, signed out, a limit reached, or the danger colour of a delete confirmation are states, not failures.

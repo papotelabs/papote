@@ -1,10 +1,12 @@
 // The Mockups pane, lent to the Mockups tab's rail (`bar: tab:mockups`), as the Wiki's Pages pane
 // is to its tab: the folder tree (folders open and close, the open mockup marked), a filter on the
 // mockups' names, and New mockup. A pane does not know its workspace's address, so every way into
-// the tab is a `papote:mockups/…` link, which the shell opens in the pane's own workspace.
+// the tab is a `papote:mockups/…` link, which the shell opens in the pane's own workspace. A read
+// that fails is told in a toast with Retry (views/failures.ts); its place says what is not loaded.
 
 import {
   ROOT_ID,
+  ReadTeller,
   TreeRows,
   countFolderItems,
   el,
@@ -31,6 +33,7 @@ import {
 } from "@papote/plugin/view";
 import type { Listing, MockupSummary } from "../shared/types.ts";
 import { Backend } from "./data.ts";
+import { TOAST, again, notLoaded } from "./failures.ts";
 import { KIND_ICONS, MOCKUP_MENU, TAB, folderHref, matches, menuContextOf, mockupHref, mockupTree, routeOf } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
@@ -55,7 +58,9 @@ class MockupsPane {
   private w: Words;
   private backend: Backend;
   private listing: Listing | null = null;
-  private error: string | null = null;
+  /** Whether the last read of the listing failed: with no listing, its place says so. */
+  private unread = false;
+  private readonly listRead = new ReadTeller(TOAST.paneList);
   private query = "";
   /** Which folders are open (by row key), and the nodes it flattens: set by `rowsOf`. */
   private readonly tree = new TreeRows<RowValue>(() => this.roots);
@@ -90,10 +95,12 @@ class MockupsPane {
     names.forEach((_, i) => this.tree.setOpen(FOLDER_KEY + names.slice(0, i + 1).join("/"), true));
   }
 
-  async load(): Promise<void> {
+  /** Reads the listing, keeping the one read before when it fails. `asked`: by the person (Retry), so a failure is told even when it is the same as the last. */
+  async load(asked = false): Promise<void> {
     const listed = await this.backend.list();
-    this.listing = listed.ok ? listed.value : this.listing;
-    this.error = listed.ok ? null : listed.reason;
+    if (listed.ok) this.listing = listed.value;
+    this.unread = !listed.ok;
+    this.listRead.end(listed.ok ? null : this.w.t("loadFailed", { reason: listed.reason }), asked, again(this.w, () => void this.load(true)));
     this.render();
   }
 
@@ -154,7 +161,7 @@ class MockupsPane {
 
   private draw(): ElementNode[] {
     const w = this.w;
-    if (this.listing === null) return this.error === null ? [el("ui-spinner", { label: w.t("loading") })] : [el("ui-text", { tone: "danger" }, [w.t("loadFailed", { reason: this.error })])];
+    if (this.listing === null) return [this.unread ? notLoaded(w, "mockupsNotLoaded", () => void this.load(true)) : el("ui-spinner", { label: w.t("loading") })];
     if (this.listing.state === "no-folder") return [el("ui-text", { emphasis: "low" }, [w.t("noFolderTitle")])];
     if (this.query.trim() !== "") {
       const found = this.listing.mockups.filter((m) => matches(m, this.query)).slice(0, MAX_RESULTS);

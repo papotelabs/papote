@@ -20,6 +20,7 @@ mod read_tests;
 mod rebase_tests;
 mod review_tests;
 mod search_tests;
+mod sent_tests;
 mod slot_tests;
 mod symbol_tests;
 mod tab_tests;

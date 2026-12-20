@@ -27,6 +27,7 @@ mod kept;
 mod plan;
 mod read;
 mod run;
+mod shown;
 mod state;
 mod steps;
 
@@ -80,6 +81,8 @@ pub struct Running {
     ran: usize,
     /// How many of its steps gave a result: none, and the job read nothing, so it failed.
     read: usize,
+    /// The job in the status bar's tray, until the job is dropped.
+    shown: shown::Shown,
 }
 
 /// What a scanner's start needs besides git: the repository, its folders, the settings.
@@ -405,6 +408,7 @@ impl Jobs {
             timeout_ms,
             ran: 0,
             read: 0,
+            shown: shown::begin(scanner, self.kept(scope.store, scanner).as_ref()),
         };
         if let Err(error) = crate::store::write_json(&job_path(scope.store, scanner), &JobFile { commit, started_at }) {
             eprintln!("security: the job file of {} could not be written: {error}", scanner.id());
@@ -424,7 +428,7 @@ impl Jobs {
                 continue;
             }
             match start_next(host, job, &mut self.engine, &mut free) {
-                Next::Started | Next::Waiting => {}
+                Next::Started | Next::Waiting => shown::step(job),
                 Next::Finished => finished.push((index, None)),
                 Next::Failed(message) => finished.push((index, Some(message))),
             }

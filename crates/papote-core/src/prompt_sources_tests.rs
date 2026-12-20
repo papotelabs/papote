@@ -176,7 +176,12 @@ fn each_agent_carries_the_file_its_instructions_came_from() {
     );
     let source_of = |name: &str| {
         let agent = agents.iter().find(|a| a.entry.name.starts_with(name));
-        agent.unwrap().source.clone()
+        let file = agent.unwrap().source.clone();
+        // Carried with the text its fingerprint was taken from.
+        if let Some(file) = &file {
+            assert_eq!(file.source.fingerprint, fingerprint(&file.text));
+        }
+        file.map(|f| f.source)
     };
     use PromptSourceKind::Agent;
     assert_eq!(

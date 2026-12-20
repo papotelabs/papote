@@ -37,7 +37,7 @@ import { Region, command, el, send, toast, type ElementNode, type MutationRecord
 import { AutoSave } from "./autoSave.ts";
 import { isFileInfo, isFolderInfo } from "../shared/types.ts";
 import { DiskSync } from "./diskSync.ts";
-import { editorEvents, type EditorHost } from "./editorEvents.ts";
+import type { EditorHost } from "./editorEvents.ts";
 import { EditorExtensions } from "./editorExtensions.ts";
 import { previewOf } from "./imagePreview.ts";
 import { PanePreview } from "./panePreview.ts";
@@ -45,14 +45,16 @@ import { pdfOf } from "./pdfPreview.ts";
 import { DEFAULT_MODE, isMarkdown, modeFor, SVG_DEFAULT_MODE } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { EDGE } from "./inset.ts";
+import { editorNode } from "./paneEditor.ts";
 import { PaneHead } from "./paneHead.ts";
 import type { Hints, PaneHooks } from "./paneHooks.ts";
 import { renderedNode } from "./paneRendered.ts";
 import { PaneMarks } from "./paneMarks.ts";
 import { SaveRun } from "./paneSave.ts";
 import { messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
-import { call, docId, editorSource } from "./root.ts";
+import { call } from "./root.ts";
 import { savedText } from "./savedText.ts";
+import { infoOf, isAbsent, isSent } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
 import { Restorer } from "./viewState.ts";
@@ -161,7 +163,8 @@ export class FilePane {
   /** The mode of a Markdown file or an SVG just opened: the hints, else the session's, else the default. */
   private chooseMode(path: string, hints: Hints): void {
     if (!isMarkdown(path) && !this.previews.image) return;
-    this.mode = modeFor(hints, this.marks.modes.get(path), this.previews.image ? SVG_DEFAULT_MODE : DEFAULT_MODE);
+    // An SVG opens as its code, and a text a reply was sent (sent.ts) as its exact text.
+    this.mode = modeFor(hints, this.marks.modes.get(path), this.previews.image || isSent(path) ? SVG_DEFAULT_MODE : DEFAULT_MODE);
     this.marks.modes.set(path, this.mode);
   }
 
@@ -170,7 +173,7 @@ export class FilePane {
    * the editor is there (both need Text, which they choose for a Markdown file).
    */
   async show(path: string | null, hints: Hints = {}, again = false): Promise<void> {
-    const refused = again || ["failed", "binary", "too-large"].includes(this.shown.kind); // opened again, not just hinted
+    const refused = again || ["failed", "binary", "too-large", "absent"].includes(this.shown.kind); // opened again, not just hinted
     if (path !== null && path === this.path && !refused) {
       if (this.mode !== null) this.setMode(modeFor(hints, this.mode));
       this.apply(hints);
@@ -185,8 +188,9 @@ export class FilePane {
     const ticket = ++this.ticket;
     this.draw({ kind: "loading" });
     try {
-      const info = await call<unknown>("file.info", { path });
+      const info = await infoOf(path);
       if (ticket !== this.ticket) return;
+      if (isAbsent(info)) return this.draw({ kind: "absent", why: info.absent });
       if (isFolderInfo(info)) {
         this.path = null;
         this.draw({ kind: "none" });
@@ -452,17 +456,10 @@ export class FilePane {
 
   private editorNode(path: string): ElementNode<"ui-code-editor"> {
     // A clean document was closed when left: it opens at the top unless sent back. An unsaved one
-    // kept its place in the shell's store. `menu` names the selection's place (the prepared
-    // conversations of plugin.json): the shell gives its facts, the selected text included.
+    // kept its place in the shell's store.
     this.restorer.arm(this.dirty.has(path) ? null : path);
-    const node: ElementNode<"ui-code-editor"> = el(
-      "ui-code-editor",
-      { doc: docId(path), path, source: editorSource(), menu: "files.editor-selection", ...this.extensions.props() },
-      [],
-      editorEvents(this.host, path, () => node),
-    );
-    this.editor = node;
-    return node;
+    this.editor = editorNode(this.host, path, this.extensions.props());
+    return this.editor;
   }
 
   /** `path` opened read-only (`locked`): its tab keeps the lock; a file not UTF-8 says so once. */

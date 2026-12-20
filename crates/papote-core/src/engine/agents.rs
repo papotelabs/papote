@@ -23,7 +23,8 @@ use crate::choice::{ASSISTANT, AgentOption, ChoiceOptions};
 use crate::conversation_tools::LiveTools;
 use crate::ids::WorkspaceSlug;
 use crate::learn::{TEACHER, teacher_filter, teacher_instructions, teacher_override_body};
-use crate::prompt_sources::{PromptSource, PromptSourceKind};
+use crate::prompt_sources::PromptSourceKind;
+use crate::prompt_texts::SourceText;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -42,9 +43,9 @@ const SETTINGS_LABEL: &str = "Settings";
 pub(super) struct RunAgent {
     /// Layer 4.
     pub instructions: Option<String>,
-    /// The file [`RunAgent::instructions`] were read from, for the call's record
+    /// The file [`RunAgent::instructions`] were read from and its text, for the call's record
     /// ([`crate::prompt_sources`]); `None` when they come from no file (an agent not found).
-    pub source: Option<PromptSource>,
+    pub source: Option<SourceText>,
     /// The tools its own file gives. What a step may use is [`RunAgent::effective`], with the
     /// conversation's live changes and the bounds below.
     pub own: ToolFilter,
@@ -289,7 +290,7 @@ impl Engine {
                 use crate::agents::{HOME_FILE, HOME_SOURCE};
                 return Ok(RunAgent {
                     instructions: Some(crate::agents::home().body.clone()),
-                    source: Some(PromptSource::papote(
+                    source: Some(SourceText::papote(
                         PromptSourceKind::Agent,
                         HOME_SOURCE,
                         HOME_FILE,
@@ -361,16 +362,16 @@ impl Engine {
 
     /// [`Engine::teacher_instructions`] and the file they were read from: the override, or
     /// the Teacher's shipped file.
-    async fn teacher_with_source(&self, slug: Option<&WorkspaceSlug>) -> (String, PromptSource) {
+    async fn teacher_with_source(&self, slug: Option<&WorkspaceSlug>) -> (String, SourceText) {
         let path = override_path(TEACHER);
         if let Some(text) = self.teacher_override_text(slug).await
             && let Some(body) = teacher_override_body(&text)
         {
-            let source = PromptSource::workspace(PromptSourceKind::Agent, &path, &text);
+            let source = SourceText::workspace(PromptSourceKind::Agent, &path, &text);
             return (body, source);
         }
         use crate::agents::{TEACHER_FILE, TEACHER_SOURCE};
-        let shipped = PromptSource::papote(PromptSourceKind::Agent, TEACHER_SOURCE, TEACHER_FILE);
+        let shipped = SourceText::papote(PromptSourceKind::Agent, TEACHER_SOURCE, TEACHER_FILE);
         (teacher_instructions().to_owned(), shipped)
     }
 

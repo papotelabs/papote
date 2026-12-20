@@ -202,7 +202,7 @@ export function PluginChangeDialog(props: {
         </Button>
         <Button
           size="large"
-          tone="primary"
+          tone={change.mode === "remove" ? "danger" : "primary"}
           disabled={!canConfirm()}
           data-action={change.mode === "add" ? "confirm-add" : "confirm-remove"}
           onPress={() => void confirm()}

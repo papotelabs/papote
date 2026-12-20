@@ -133,7 +133,7 @@ describe("instructions changed inside a folded tool group", () => {
 });
 
 describe("foldedChanges", () => {
-  const view = (changed: boolean): PromptView => ({ sources: A, changes: changed ? [] : null });
+  const view = (changed: boolean): PromptView => ({ sources: A, at: 0, beforeAt: null, changes: changed ? [] : null });
   const views: Record<string, PromptView> = { m_1: view(true), m_2: view(true), m_3: view(false), m_4: view(true) };
   const prompt = (id: string) => views[id];
 

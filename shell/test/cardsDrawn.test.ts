@@ -106,6 +106,16 @@ describe("the per-card timers", () => {
 });
 
 describe("the turn-failed card", () => {
+  it("offers Try again, as the rest of the shell says it, and sends the retry", () => {
+    answerCard.mockClear();
+    const host = mount(card("turn-failed", { reason: "other", provider: "p", model: "m", message: "boom" }));
+    const again = host.querySelector<HTMLButtonElement>('[data-action="retry"]');
+    expect(again?.textContent).toBe("Try again");
+    expect(host.textContent).not.toContain("Retry");
+    again?.click();
+    expect(answerCard).toHaveBeenCalledWith("k1", { kind: "turn-failed", choice: "retry" });
+  });
+
   it("links to the provider's settings on an authentication failure", () => {
     const host = mount(card("turn-failed", { reason: "authentication", provider: "p", model: "m", message: "401" }));
     const link = host.querySelector<HTMLAnchorElement>("[data-authentication] a[data-link=providers]");

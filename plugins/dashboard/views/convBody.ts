@@ -7,9 +7,10 @@
 //
 // The body is its head (those settings; none for the other two) and its content, which alone is
 // drawn again when an answer comes, and only when what it shows changed: a field being typed in
-// keeps its focus.
+// keeps its focus. A setting that was not saved is told by the page in a toast (views/failures.ts):
+// the toggle goes back, the field stays open.
 
-import { el, insert, remove, send, setProp, setText, text, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { BY_TAG, SPEND, type ConversationPanel, type PanelData } from "../shared/types.ts";
 import { feed, type Answer } from "./convFeed.ts";
 import { MAX_TAG, dayStart, normalTag, panelTag, paramsOf, queryKey, spendBy, type SpendBy } from "./convModel.ts";
@@ -32,7 +33,6 @@ export class ConvBody {
   private editing = false;
   private typed = "";
   private segmented: ElementNode<"ui-segmented"> | null = null;
-  private error: WireText = text("");
   private gone = false;
 
   constructor(host: PanelHost, panel: PanelData, kind: ConversationPanel) {
@@ -123,15 +123,13 @@ export class ConvBody {
 
   private buildHead(): ElementNode[] {
     const w = this.host.w;
-    this.error = text("");
-    const error = el("ui-text", { tone: "danger" }, [this.error]);
     if (this.kind === SPEND) {
       const options = [
         { value: "conversation", label: w.t("spendByConversation") },
         { value: "agent", label: w.t("spendByAgent") },
       ];
       this.segmented = el("ui-segmented", { label: w.t("spendByField"), value: spendBy(this.panel.config), options }, [], { change: (p) => void this.saveBy(p.value === "agent" ? "agent" : "conversation") });
-      return [el("ui-row", { gap: 2, align: "center", wrap: true }, [this.segmented, error])];
+      return [el("ui-row", { gap: 2, align: "center", wrap: true }, [this.segmented])];
     }
     if (this.kind !== BY_TAG) return [];
     const tag = panelTag(this.panel.config);
@@ -145,7 +143,7 @@ export class ConvBody {
     });
     const buttons = [el("ui-button", { tone: "primary" }, [w.t("tagShow")], { press: () => void this.saveTag(this.typed) })];
     if (tag !== "") buttons.push(el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.edit(false) }));
-    return [el("ui-stack", { gap: 1 }, [el("ui-row", { gap: 2, align: "end", wrap: true }, [field, ...buttons]), error])];
+    return [el("ui-row", { gap: 2, align: "end", wrap: true }, [field, ...buttons])];
   }
 
   /** Opens (or closes) the field on the tag set. */
@@ -159,12 +157,9 @@ export class ConvBody {
     const tag = normalTag(raw);
     if (tag === "") return;
     if (tag !== panelTag(this.panel.config)) {
-      const saved = await this.host.savePanel(this.panel.id, { config: { ...this.panel.config, tag } });
-      if (this.gone) return;
-      if (!saved.ok) {
-        send(setText(this.error, this.host.w.t("tagSaveFailed", { reason: saved.why })));
-        return;
-      }
+      const saved = await this.host.savePanel(this.panel.id, { config: { ...this.panel.config, tag } }, "tagSaveFailed");
+      // Not saved: the field stays open on what was typed.
+      if (this.gone || !saved.ok) return;
     }
     this.editing = false;
     this.typed = "";
@@ -173,10 +168,8 @@ export class ConvBody {
 
   private async saveBy(by: SpendBy): Promise<void> {
     if (by === spendBy(this.panel.config)) return;
-    const saved = await this.host.savePanel(this.panel.id, { config: { ...this.panel.config, by } });
-    if (this.gone || saved.ok) return;
-    const out: MutationRecord[] = [setText(this.error, this.host.w.t("spendSaveFailed", { reason: saved.why }))];
-    if (this.segmented) out.push(setProp(this.segmented, "value", spendBy(this.panel.config)));
-    send(...out);
+    const saved = await this.host.savePanel(this.panel.id, { config: { ...this.panel.config, by } }, "spendSaveFailed");
+    // Not saved: the toggle goes back to the saved choice.
+    if (!this.gone && !saved.ok && this.segmented) send(setProp(this.segmented, "value", spendBy(this.panel.config)));
   }
 }

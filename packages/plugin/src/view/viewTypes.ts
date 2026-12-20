@@ -31,7 +31,11 @@ export type EventHandlers<T extends Tag> = {
 
 /** How a toast looks and what its one action does (see {@link View.toast}). */
 export interface ToastOptions {
-  /** Replaces the toast of that id if it is still shown; a fresh id otherwise. */
+  /**
+   * Replaces the toast of that id if it is still shown, whichever view of the plugin showed it: an
+   * id is the plugin's, so two views give one id only to the same message. A fresh id otherwise,
+   * the view's own.
+   */
   id?: string;
   tone?: Tone;
   /**
@@ -43,6 +47,31 @@ export interface ToastOptions {
   action?: { label: string; run?: () => unknown; open?: string };
   /** How long it stays; the shell's default otherwise (6 s, 10 s with an action). */
   timeoutMs?: number;
+}
+
+/** How a failure is told (see {@link View.fail}). */
+export interface FailOptions {
+  /**
+   * The failure's own id (`"pulls-load"`): the same failure told again, as on each refresh of a
+   * load that keeps failing, replaces its toast rather than adding one. So does the same failure
+   * told by another view of the plugin (a tab and its pane on one read): one toast, whose action
+   * is the last view's. A fresh id otherwise.
+   */
+  id?: string;
+  /** The toast's one button, as a toast's: `{ label: "Retry", run }`. */
+  action?: ToastOptions["action"];
+  /**
+   * Also raises a bell entry (`notify`), for a failure the person must still find later: a
+   * background job, a load that keeps failing. Once for an `id` and its text (without an `id`, for
+   * the text), until a `toast` or `started` of that `id` says it is over.
+   */
+  lasting?: boolean;
+}
+
+/** How a start is told (see {@link View.started}). */
+export interface StartedOptions {
+  /** The run's own id: its end (a `toast` or a `fail` of that id) then replaces this toast. A fresh id otherwise. */
+  id?: string;
 }
 
 /**
@@ -194,6 +223,23 @@ export interface View {
    */
   toast(text: string, options?: ToastOptions): string;
   /**
+   * Tells the person something failed (a call that failed, a load that timed out, a save refused):
+   * a toast in the danger tone, signed with the plugin's name; answers its id. A view never draws
+   * a failure as text in its layout: it calls this, and the place that could not load shows a
+   * neutral empty state. `options.id` replaces the toast of the same failure, `options.action` is
+   * its one button (**Retry**). With `options.lasting`, a bell entry "<Plugin>: <text>" is raised
+   * too, through {@link View.notify}, once for an id and its text however often the failure
+   * repeats; a text over 120 characters is cut in the entry's title and whole in its body. The
+   * bell's own refusal (five a minute, no workspace) is dropped: the toast was shown.
+   */
+  fail(text: string, options?: FailOptions): string;
+  /**
+   * Tells the person that what they launched runs on ("Scan started", "Fetching origin"): a toast
+   * in the neutral tone; answers its id. With `options.id`, the toast of the run's end (a `toast`
+   * or a `fail` of that id) replaces it.
+   */
+  started(text: string, options?: StartedOptions): string;
+  /**
    * Says `text` to a screen reader, without showing it: the result of something the view did
    * for the person that the screen does not say by itself ("Runs moved to place 2"). Polite (read
    * when the reader is idle) unless `assertive`. One line, cut to 300 characters; at most one each
@@ -308,7 +354,7 @@ export interface View {
   revokeAutomation(key: string): Promise<void>;
   /** Runs `fn` when the view goes away; the worker is stopped a second later. */
   onDispose(fn: () => unknown): void;
-  /** Gives up: the shell stops the view and shows `message` with Reload. */
-  fail(message: string): void;
+  /** Gives up: the shell stops the view and shows `message` with Reload. Named `fail` before that became the failure toast. */
+  failView(message: string): void;
 }
 

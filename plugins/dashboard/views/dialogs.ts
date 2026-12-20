@@ -2,32 +2,23 @@
 // Dashboards, › Todos, › Layout): the details dialog (name and icon), a confirmation (delete a
 // dashboard, remove a panel holding what the person wrote), and a panel's size-and-place menu.
 
-import { el, send, setProp, type ElementNode } from "@papote/plugin/view";
+import { el, type ElementNode } from "@papote/plugin/view";
 import type { Height } from "../shared/layout.ts";
 import type { DashboardData, PanelData } from "../shared/types.ts";
+import { tellSave } from "./failures.ts";
 import { HEIGHTS, ICON_WORDS, heightWord, widthWord } from "./model.ts";
 import type { Words } from "./strings.ts";
 
-/** The details dialog: `save` answers why not, or `null` once saved. */
-export function detailsDialog(w: Words, d: DashboardData, save: (name: string, icon: string) => Promise<string | null>, close: () => void): ElementNode {
+/** The details dialog: `save` answers whether it saved; refused (its caller tells why in a toast), the dialog stays open. */
+export function detailsDialog(w: Words, d: DashboardData, save: (name: string, icon: string) => Promise<boolean>, close: () => void): ElementNode {
   let name = d.name;
   let icon = d.icon;
-  // The dialog's own error line: set when a try is refused, cleared on the next one.
-  let dialog: ElementNode<"ui-form-dialog"> | null = null;
-  const say = (message: string | null) => {
-    if (dialog) send(setProp(dialog, "error", message));
-  };
   const submit = async () => {
-    if (name.trim() === "") {
-      say(w.t("nameEmpty"));
-      return;
-    }
-    const why = await save(name.trim(), icon);
-    if (why === null) close();
-    else say(why);
+    if (name.trim() === "") tellSave(w.t("nameEmpty"));
+    else if (await save(name.trim(), icon)) close();
   };
   const labels = Object.fromEntries(Object.entries(ICON_WORDS).map(([name, key]) => [name, w.t(key)]));
-  dialog = el(
+  return el(
     "ui-form-dialog",
     { open: true, title: w.t("detailsTitle"), size: "small", submitLabel: w.t("save"), cancelLabel: w.t("cancel") },
     [
@@ -38,7 +29,6 @@ export function detailsDialog(w: Words, d: DashboardData, save: (name: string, i
     ],
     { submit: () => void submit(), close },
   );
-  return dialog;
 }
 
 /** A yes-or-no question with a dangerous yes. */

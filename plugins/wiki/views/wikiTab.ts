@@ -3,27 +3,32 @@
 // view's own part of `/w/<ws>/wiki/…`: nothing for the top listing, `~folder/<a>/<b>` for a folder,
 // `<id or name>[/<heading>]` for a page; the hint `?new=1` opens the New page form. It also draws the
 // menus a right-click opens on a folder's card or an unlisted page, and does the Settings and Delete
-// the shell's menu on a page asks for (`menuAction`).
+// the shell's menu on a page asks for (`menuAction`). What fails is told in a toast
+// (views/failures.ts): a read's place says what is not loaded, a form refused stays open.
 
-import { ROOT_ID, allFolders, announce, el, findFolder, folderPath, insert, navigate, remove, send, fileLink, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { ROOT_ID, ReadTeller, allFolders, announce, el, findFolder, folderPath, insert, navigate, remove, send, tellWrite, fileLink, type ElementNode, type MutationRecord, type Telling } from "@papote/plugin/view";
 import type { DocRecord, Listing, Orphan, Source } from "../shared/types.ts";
 import { Backend, type Outcome } from "./data.ts";
+import { TOAST, again, notLoadedPage, tell } from "./failures.ts";
 import { emptySource, newPageForm, settingsDialog, sourceDialog, sourceOf, type PageForm, type SettingsForm, type SourceForm } from "./forms.ts";
-import { breadcrumb, folderCounts, folderMenuNode, listingBody, orphanMenuNode, pageMenu, type MenuAt } from "./listing.ts";
-import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sameSource, type Folder, type WikiRoute } from "./model.ts";
+import { FOLDER_SETTING, breadcrumb, folderMenuNode, listingBody, listingHeader, orphanMenuNode, pageMenu, plainHeader, type MenuAt } from "./listing.ts";
+import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sameSource, sourceName, type WikiRoute } from "./model.ts";
 import { pageBody, pageHeader, type PageActions } from "./pageView.ts";
 import { headingSlug } from "./slug.ts";
 import { words, type Words } from "./strings.ts";
 
-type Notice = { text: string; tone: "success" | "warning" | "danger" };
-type Opened = { id: string; record: DocRecord | null; error: string | null };
+/** The page open: `record` is its last read that worked; `failed`: its last read did not. */
+type Opened = { id: string; record: DocRecord | null; failed: boolean };
 
 export class WikiTab implements PageActions {
   private w: Words;
   private backend: Backend;
   private route: WikiRoute = { kind: "listing", folder: "" };
   private listing: Listing | null = null;
-  private loadError: string | null = null;
+  /** Whether the last read of the listing failed: with no listing, its place says so. */
+  private unread = false;
+  private readonly listRead = new ReadTeller(TOAST.list);
+  private readonly pageRead = new ReadTeller(TOAST.page);
   private opened: Opened | null = null;
   private newForm: PageForm | null = null;
   private settings: SettingsForm | null = null;
@@ -36,7 +41,8 @@ export class WikiTab implements PageActions {
   private pending: { action: "settings" | "delete"; id: string } | null = null;
   private sourcesOpen = false;
   private scrollSeq = 0;
-  private notice: Notice | null = null;
+  /** What the last action came to, said above the listing or the page. */
+  private notice: string | null = null;
   private root: ElementNode<"ui-stack"> | null = null;
   private shown = false;
   /** The last load asked: an older one that answers late is dropped. */
@@ -73,20 +79,26 @@ export class WikiTab implements PageActions {
       this.pending = null;
     }
     if (query.new === "1") {
-      this.newForm = { name: "", dir: route.kind === "listing" ? route.folder : "", description: "", error: null };
+      this.newForm = { name: "", dir: route.kind === "listing" ? route.folder : "", description: "" };
       navigate({ query: {}, replace: true });
     }
   }
 
-  /** Reads the listing, and the page the address names, then draws. */
-  async load(): Promise<void> {
+  /**
+   * Reads the listing, and the page the address names, then draws. A read that fails keeps what was
+   * read before, and is told in a toast with Retry. `asked`: by the person (Retry, Refresh), so a
+   * failure is told even when it is the same as the last.
+   */
+  async load(asked = false): Promise<void> {
     const seq = ++this.asked;
+    const retry = () => void this.load(true);
     const listed = await this.backend.list();
     // A newer load was asked while this one waited: its answer is the one to show.
     if (seq !== this.asked) return;
-    this.listing = listed.ok ? listed.value : this.listing;
-    this.loadError = listed.ok ? null : listed.reason;
-    await this.openPage(seq);
+    if (listed.ok) this.listing = listed.value;
+    this.unread = !listed.ok;
+    this.listRead.end(listed.ok ? null : this.w.t("loadFailed", { reason: listed.reason }), asked, again(this.w, retry));
+    await this.openPage(seq, asked, retry);
     if (seq !== this.asked) return;
     this.render();
   }
@@ -95,23 +107,22 @@ export class WikiTab implements PageActions {
     return this.listing?.state === "ok" ? this.listing.docs : [];
   }
 
-  private async openPage(seq: number): Promise<void> {
-    if (this.route.kind !== "page") {
-      this.opened = null;
-      return;
-    }
-    const doc = findDoc(this.docs(), this.route.ref);
+  private async openPage(seq: number, asked: boolean, retry: () => void): Promise<void> {
+    const doc = this.route.kind === "page" ? findDoc(this.docs(), this.route.ref) : undefined;
     if (!doc) {
       this.opened = null;
+      this.pageRead.forget();
       return;
     }
     const got = await this.backend.get(doc.id);
     if (seq !== this.asked) return;
-    this.opened = { id: doc.id, record: got.ok ? got.value : null, error: got.ok ? null : got.reason };
+    const before = this.opened?.id === doc.id ? this.opened.record : null;
+    this.opened = { id: doc.id, record: got.ok ? got.value : before, failed: !got.ok };
+    this.pageRead.end(got.ok ? null : this.w.t("pageFailed", { name: doc.name, reason: got.reason }), asked, again(this.w, retry));
   }
 
   mount(): void {
-    this.root = el("ui-stack", { gap: 0 }, this.framed(this.plainHeader(), [el("ui-spinner", { label: this.w.t("loading") })]));
+    this.root = el("ui-stack", { gap: 0 }, this.framed(plainHeader(this.w), [el("ui-spinner", { label: this.w.t("loading") })]));
     send(insert(ROOT_ID, 0, this.root));
   }
 
@@ -132,19 +143,18 @@ export class WikiTab implements PageActions {
   private draw(): ElementNode[] {
     const w = this.w;
     const listing = this.listing;
-    if (listing === null) {
-      if (this.loadError === null) return this.framed(this.plainHeader(), [el("ui-spinner", { label: w.t("loading") })]);
-      return this.framed(this.plainHeader(), [this.failure(w.t("loadFailed", { reason: this.loadError }))]);
+    if (listing === null) return this.framed(plainHeader(w), [this.unread ? notLoadedPage(w, "wikiNotLoaded", () => void this.refresh()) : el("ui-spinner", { label: w.t("loading") })]);
+    if (listing.state === "no-folder") {
+      const choose = el("ui-link", { href: FOLDER_SETTING }, [w.t("noFolderChoose")]);
+      return this.framed(plainHeader(w), [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" }, [choose])]);
     }
-    if (listing.state === "no-folder") return this.framed(this.plainHeader(), [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })]);
     const out: ElementNode[] = [];
-    if (this.loadError !== null) out.push(this.failure(w.t("loadFailed", { reason: this.loadError })));
-    if (this.notice) out.push(el("ui-callout", { tone: this.notice.tone }, [this.notice.text]));
+    if (this.notice !== null) out.push(el("ui-callout", { tone: "success" }, [this.notice]));
     const tree = docTree(listing.docs, w.locale);
     const folders = allFolders(tree);
     if (this.route.kind === "page") return this.drawPage(this.route, listing.file, folders, out);
     const folder = findFolder(tree, this.route.folder);
-    const header = this.header(this.route.folder, folder ?? null);
+    const header = listingHeader(w, this.route.folder, folder ?? null, { refresh: () => void this.refresh(), newPage: () => this.openNew() });
     if (this.newForm) out.push(newPageForm(w, this.newForm, folders, { submit: () => void this.submitNew(), cancel: () => this.closeNew() }));
     if (!folder) {
       out.push(el("ui-empty", { title: w.t("noSuchFolder", { name: this.route.folder }), icon: "folder" }, [this.allPagesLink()]));
@@ -222,25 +232,6 @@ export class WikiTab implements PageActions {
     navigate({ path: pagePath(id) });
   }
 
-  /** The header while nothing is listed (loading, failed, no folder): Wiki, no actions. */
-  private plainHeader(): ElementNode {
-    return el("ui-page-header", { title: this.w.t("wiki"), icon: "book-open" });
-  }
-
-  /** A listing's header: the folder's name (Wiki at the top), its counts, Refresh and New page. */
-  private header(path: string, folder: Folder | null): ElementNode {
-    const w = this.w;
-    const title = path === "" ? w.t("wiki") : (path.split("/").pop() ?? path);
-    const items: ToolbarItem[] = [
-      { key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true, show: "auto" },
-      { key: "new", label: w.t("newPage"), icon: "plus", tone: "primary" },
-    ];
-    const toolbar = el("ui-page-toolbar", { label: w.t("wikiActions"), overflowLabel: w.t("moreActions"), items }, [], {
-      press: ({ key }) => (key === "new" ? this.openNew() : void this.refresh()),
-    });
-    return el("ui-page-header", { title, icon: path === "" ? "book-open" : "folder", ...(folder ? { meta: folderCounts(w, folder) } : {}) }, [toolbar]);
-  }
-
   private newPageButton(): ElementNode {
     return el("ui-button", { tone: "primary", icon: "plus" }, [this.w.t("newPage")], { press: () => this.openNew() });
   }
@@ -249,20 +240,15 @@ export class WikiTab implements PageActions {
     return el("ui-button", {}, [this.w.t("backToAll")], { press: () => navigate({ path: [] }) });
   }
 
-  private failure(text: string): ElementNode {
-    return el("ui-error-state", { title: text, retryLabel: this.w.t("tryAgain") }, [], { retry: () => void this.refresh() });
-  }
-
-  /** A page: `notes` (a failed read, the last action's outcome) above its body, under its header. */
+  /** A page: `notes` (the last action's outcome) above its body, under its header. */
   private drawPage(route: Extract<WikiRoute, { kind: "page" }>, file: string, folders: string[], notes: ElementNode[]): ElementNode[] {
     const w = this.w;
     const doc = findDoc(this.docs(), route.ref);
-    if (!doc) return this.framed(this.plainHeader(), [...notes, el("ui-empty", { title: w.t("noSuchPage", { ref: route.ref }), icon: "file-text" }, [this.allPagesLink()])]);
+    if (!doc) return this.framed(plainHeader(w), [...notes, el("ui-empty", { title: w.t("noSuchPage", { ref: route.ref }), icon: "file-text" }, [this.allPagesLink()])]);
     const opened = this.opened?.id === doc.id ? this.opened : null;
     if (!opened?.record) {
       const head = el("ui-page-header", { title: doc.name, icon: "file-text" });
-      if (opened?.error) return this.framed(head, [...notes, this.failure(w.t("pageFailed", { reason: opened.error })), this.allPagesLink()]);
-      return this.framed(head, [...notes, el("ui-spinner", { label: w.t("loading") })]);
+      return this.framed(head, [...notes, opened?.failed ? notLoadedPage(w, "pageNotLoaded", () => void this.refresh(), { more: [this.allPagesLink()] }) : el("ui-spinner", { label: w.t("loading") })]);
     }
     const record = opened.record;
     // The address may hold the heading's text (`The restart button`) or its anchor: both give the anchor.
@@ -284,7 +270,6 @@ export class WikiTab implements PageActions {
           cancel: () => this.closeSource(),
           kind: (kind) => {
             form.kind = kind;
-            form.error = null;
             this.render();
           },
         }),
@@ -293,22 +278,22 @@ export class WikiTab implements PageActions {
     return out;
   }
 
-  // The actions.
+  // The actions. Each write tells its start once it runs on, then its end in the same toast (`tellWrite`).
 
   async refresh(): Promise<void> {
     this.notice = null;
-    await this.load();
+    await this.load(true);
   }
 
   openNew(): void {
-    this.newForm = { name: "", dir: this.route.kind === "listing" ? this.route.folder : "", description: "", error: null };
+    this.newForm = { name: "", dir: this.route.kind === "listing" ? this.route.folder : "", description: "" };
     if (this.route.kind !== "listing") navigate({ path: folderPath(this.newForm.dir) });
     this.render();
   }
 
   /** The New page form with its folder set to `dir`, in the listing shown. */
   private openNewIn(dir: string): void {
-    this.newForm = { name: "", dir, description: "", error: null };
+    this.newForm = { name: "", dir, description: "" };
     this.render();
   }
 
@@ -317,35 +302,46 @@ export class WikiTab implements PageActions {
     this.render();
   }
 
+  /** Why `name` cannot be a page's (`except`: the page that has it already); null when it can. */
+  private nameProblem(name: string, except?: string): string | null {
+    if (name.trim() === "") return this.w.t("nameRequired");
+    const taken = nameTaken(this.docs(), name, except);
+    return taken ? this.w.t("nameTaken", { name: taken.name }) : null;
+  }
+
   private async submitNew(): Promise<void> {
     const form = this.newForm;
     if (!form) return;
     const w = this.w;
-    if (form.name.trim() === "") return this.refuse(form, w.t("nameRequired"));
-    const taken = nameTaken(this.docs(), form.name);
-    if (taken) return this.refuse(form, w.t("nameTaken", { name: taken.name }));
+    const problem = this.nameProblem(form.name);
+    if (problem !== null) return tell(w, TOAST.newPage, problem);
+    const name = form.name.trim();
+    const telling = tellWrite(TOAST.newPage, w.t("creating", { name }));
     const created = await this.backend.create({ name: form.name, dir: form.dir, description: form.description });
-    if (!created.ok) return this.refuse(form, created.reason);
+    // Refused: the form stays as it is, with what was typed.
+    if (!created.ok) return telling.failed(w.t("createFailed", { name, reason: created.reason }));
     this.newForm = null;
-    this.done(w.t("created", { name: created.value.name, file: created.value.page }));
+    this.done(telling, w.t("created", { name: created.value.name, file: created.value.page }));
     await this.load();
   }
 
-  private refuse(form: { error: string | null }, reason: string): void {
-    form.error = reason;
-    announce(reason, { assertive: true });
-    this.render();
+  /** A write worked: said above the listing or the page, and in the place of its start's toast when that was told. */
+  private done(telling: Telling, text: string): void {
+    this.notice = text;
+    // A toast is read out by itself.
+    if (!telling.done(text)) announce(text);
   }
 
-  private done(text: string): void {
-    this.notice = { text, tone: "success" };
-    announce(text);
+  /** A write asked outside a form was not done: why, in its toast; what an earlier one came to is no longer said. */
+  private undone(telling: Telling, text: string): void {
+    this.notice = null;
+    telling.failed(text);
   }
 
   openSettings(id: string): void {
     const doc = this.docs().find((d) => d.id === id);
     if (!doc) return;
-    this.settings = { id, original: doc.name, name: doc.name, description: doc.description, dir: doc.dir, error: null };
+    this.settings = { id, original: doc.name, name: doc.name, description: doc.description, dir: doc.dir };
     this.render();
   }
 
@@ -358,13 +354,13 @@ export class WikiTab implements PageActions {
     const form = this.settings;
     if (!form) return;
     const w = this.w;
-    if (form.name.trim() === "") return this.refuse(form, w.t("nameRequired"));
-    const taken = nameTaken(this.docs(), form.name, form.id);
-    if (taken) return this.refuse(form, w.t("nameTaken", { name: taken.name }));
+    const problem = this.nameProblem(form.name, form.id);
+    if (problem !== null) return tell(w, TOAST.settings, problem);
+    const telling = tellWrite(TOAST.settings, w.t("saving", { name: form.original }));
     const saved = await this.backend.update(form.id, { name: form.name, description: form.description, dir: form.dir });
-    if (!saved.ok) return this.refuse(form, saved.reason);
+    if (!saved.ok) return telling.failed(w.t("saveFailed", { name: form.original, reason: saved.reason }));
     this.settings = null;
-    this.done(w.t("saved", { file: saved.value.page }));
+    this.done(telling, w.t("saved", { file: saved.value.page }));
     if (this.route.kind === "page") navigate({ path: pagePath(form.id), replace: true });
     await this.load();
   }
@@ -375,22 +371,25 @@ export class WikiTab implements PageActions {
   }
 
   async confirmDelete(id: string): Promise<void> {
+    const w = this.w;
     const doc = this.docs().find((d) => d.id === id);
+    const name = doc?.name ?? id;
+    const telling = tellWrite(TOAST.remove, w.t("deleting", { name }));
     const removed = await this.backend.remove(id);
     this.confirming = null;
-    if (!removed.ok) {
-      this.notice = { text: removed.reason, tone: "danger" };
-    } else {
-      this.done(this.w.t("deleted", { name: doc?.name ?? id }));
+    if (removed.ok) {
+      this.done(telling, w.t("deleted", { name }));
       if (this.route.kind === "page") navigate({ path: folderPath(doc?.dir ?? "") });
-    }
+    } else this.undone(telling, w.t("deleteFailed", { name, reason: removed.reason }));
     await this.load();
   }
 
   async adopt(path: string): Promise<void> {
+    const w = this.w;
+    const telling = tellWrite(TOAST.adopt, w.t("adopting", { path }));
     const adopted = await this.backend.adopt(path);
-    if (!adopted.ok) this.notice = { text: adopted.reason, tone: "danger" };
-    else this.done(this.w.t("adopted", { name: adopted.value.name, folder: adopted.value.dir === "" ? this.w.t("topLevel") : adopted.value.dir, file: adopted.value.page }));
+    if (adopted.ok) this.done(telling, w.t("adopted", { name: adopted.value.name, folder: adopted.value.dir === "" ? w.t("topLevel") : adopted.value.dir, file: adopted.value.page }));
+    else this.undone(telling, w.t("adoptFailed", { path, reason: adopted.reason }));
     await this.load();
   }
 
@@ -400,10 +399,12 @@ export class WikiTab implements PageActions {
   }
 
   async confirmDeleteOrphan(path: string): Promise<void> {
+    const w = this.w;
+    const telling = tellWrite(TOAST.removeUnlisted, w.t("deleting", { name: path }));
     const deleted = await this.backend.deleteOrphan(path);
     this.confirmingOrphan = null;
-    if (!deleted.ok) this.notice = { text: deleted.reason, tone: "danger" };
-    else this.done(this.w.t("orphanDeleted", { path }));
+    if (deleted.ok) this.done(telling, w.t("orphanDeleted", { path }));
+    else this.undone(telling, w.t("deleteFailed", { name: path, reason: deleted.reason }));
     await this.load();
   }
 
@@ -423,25 +424,27 @@ export class WikiTab implements PageActions {
   }
 
   /**
-   * The page's sources as they are now: `update` replaces the whole list, so it is built from a
-   * fresh read rather than the copy read when the page opened, which misses what an agent added since.
+   * Saves the sources of the page `id` as `change` makes them. `update` replaces the whole list, so
+   * it is built from a fresh read rather than the copy read when the page opened, which misses what
+   * an agent added since.
    */
-  private async currentSources(id: string): Promise<Outcome<Source[]>> {
+  private async changeSources(id: string, change: (sources: Source[]) => Source[]): Promise<Outcome<unknown>> {
     const fresh = await this.backend.get(id);
-    return fresh.ok ? { ok: true, value: fresh.value.sources } : fresh;
+    return fresh.ok ? this.backend.update(id, { sources: change(fresh.value.sources) }) : fresh;
   }
 
   private async saveSource(): Promise<void> {
     const form = this.source;
     const record = this.opened?.record;
     if (!form || !record) return;
+    const w = this.w;
     const added = sourceOf(form);
-    const sources = await this.currentSources(record.id);
-    if (!sources.ok) return this.refuse(form, sources.reason);
-    const saved = await this.backend.update(record.id, { sources: [...sources.value, added] });
-    if (!saved.ok) return this.refuse(form, saved.reason);
+    const telling = tellWrite(TOAST.sources, w.t("savingSources", { name: record.name }));
+    const saved = await this.changeSources(record.id, (sources) => [...sources, added]);
+    if (!saved.ok) return telling.failed(w.t("sourceAddFailed", { reason: saved.reason }));
     this.source = null;
     this.sourcesOpen = true;
+    telling.done(w.t("sourcesSaved", { name: record.name }));
     await this.load();
   }
 
@@ -450,9 +453,11 @@ export class WikiTab implements PageActions {
     const record = this.opened?.record;
     const removed = record?.sources[index];
     if (!record || !removed) return;
-    const sources = await this.currentSources(record.id);
-    const saved = sources.ok ? await this.backend.update(record.id, { sources: sources.value.filter((s) => !sameSource(s, removed)) }) : sources;
-    if (!saved.ok) this.notice = { text: saved.reason, tone: "danger" };
+    const w = this.w;
+    const telling = tellWrite(TOAST.sources, w.t("savingSources", { name: record.name }));
+    const saved = await this.changeSources(record.id, (sources) => sources.filter((s) => !sameSource(s, removed)));
+    if (saved.ok) telling.done(w.t("sourcesSaved", { name: record.name }));
+    else this.undone(telling, w.t("sourceRemoveFailed", { name: sourceName(removed, 40), reason: saved.reason }));
     await this.load();
   }
 

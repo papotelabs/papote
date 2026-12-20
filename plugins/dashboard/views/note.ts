@@ -8,13 +8,14 @@
 // the panel, then approves the automation on this computer in the same press: the save is a call to
 // the backend, the approval the press's one act (`approveAutomation`), of the hash the save answered
 // for what it saved. A save that outlasts the press leaves the note saved and not approved, and the
-// panel offers Run here.
+// panel offers Run here. A save refused is a toast (views/failures.ts), and the editor stays open.
 
-import { el, insert, remove, send, setProp, setText, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { el, insert, remove, send, setProp, setText, text, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { configBytes, noteText, type PanelData } from "../shared/types.ts";
 import { AutomatedBody } from "./automated.ts";
 import { automationFrom, automationOf, type Draft } from "./automation.ts";
 import { automationForm } from "./automationForm.ts";
+import { automationToast, tellSave } from "./failures.ts";
 import type { PanelHost } from "./frame.ts";
 
 /** What the person has open in the panel: nothing (the note is shown), its text, or the automation form. */
@@ -32,8 +33,6 @@ export class NoteBody {
   /** A manual note's Edit text and Automate…, kept while the head holds them: a form disables them. */
   private manual: ElementNode<"ui-button">[] | null = null;
   private headCount: number;
-  /** What the next automated body says first (a save that was not approved). */
-  private notice: string | null = null;
   private gone = false;
   /**
    * Counts the editors opened and closed: a save or a switch to manual that ends after its editor
@@ -133,8 +132,7 @@ export class NoteBody {
     const body = noteText(this.panel.config);
     if (this.mode === "shown") {
       if (automation) {
-        this.auto = new AutomatedBody(this.host, this.panel, automation, this.notice);
-        this.notice = null;
+        this.auto = new AutomatedBody(this.host, this.panel, automation);
         return this.auto.node;
       }
       return body.trim() === "" ? el("ui-text", { emphasis: "low" }, [w.t("noteEmpty")]) : el("ui-markdown", { text: body, wikiLinks: true, httpLinks: true });
@@ -142,49 +140,44 @@ export class NoteBody {
     this.draft = { title: this.panel.title, text: body };
     const max = w.bytes(this.host.data.limits.maxConfigKB * 1024);
     const size = text(w.t("noteSize", { size: w.bytes(configBytes({ text: body })), max }));
-    const error = text("");
-    const errorLine = el("ui-text", { tone: "danger" }, [error]);
     const title = el("ui-text-field", { label: w.t("titleField"), value: this.draft.title }, [], { input: (p) => { this.draft.title = p.value; } });
     const area = el("ui-text-area", { label: w.t("textField"), value: body, rows: 8 }, [], {
       input: (p) => {
         this.draft.text = p.value;
         send(setText(size, w.t("noteSize", { size: w.bytes(configBytes({ text: p.value })), max })));
       },
-      submit: () => void this.save(error),
+      submit: () => void this.save(),
     });
     const actions = el("ui-row", { gap: 2, justify: "between", align: "center", wrap: true }, [
       el("ui-text", { size: "small", emphasis: "low" }, [size]),
       el("ui-row", { gap: 2 }, [
         el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.open("shown") }),
-        el("ui-button", { tone: "primary" }, [w.t("save")], { press: () => void this.save(error) }),
+        el("ui-button", { tone: "primary" }, [w.t("save")], { press: () => void this.save() }),
       ]),
     ]);
-    return el("ui-stack", { gap: 2 }, [title, area, errorLine, actions, el("ui-text", { size: "small", emphasis: "low" }, [w.t("noteSecret")])]);
+    return el("ui-stack", { gap: 2 }, [title, area, actions, el("ui-text", { size: "small", emphasis: "low" }, [w.t("noteSecret")])]);
   }
 
-  private async save(error: ReturnType<typeof text>): Promise<void> {
+  /** The text editor's Save: a refusal is a toast, and the editor stays with its draft. */
+  private async save(): Promise<void> {
     const w = this.host.w;
     // Automated since this editor opened (a form's save that ended late): its text would not be
     // shown. Nothing is saved, and the draft stays for the person to keep elsewhere.
     if (automationOf(this.panel.config) !== null) {
-      send(setText(error, w.t("noteAutomatedSince")));
+      tellSave(w.t("noteAutomatedSince"));
       return;
     }
     const config = { ...this.panel.config, text: this.draft.text };
     const max = this.host.data.limits.maxConfigKB;
     const bytes = configBytes(config);
     if (bytes > max * 1024) {
-      send(setText(error, w.t("noteTooLarge", { size: w.bytes(bytes), max: w.bytes(max * 1024) })));
+      tellSave(w.t("noteTooLarge", { size: w.bytes(bytes), max: w.bytes(max * 1024) }));
       return;
     }
     const title = this.draft.title.trim() || this.panel.title;
     const editor = this.generation;
-    const saved = await this.host.savePanel(this.panel.id, { config, title });
-    if (!this.still(editor)) return;
-    if (!saved.ok) {
-      send(setText(error, saved.why));
-      return;
-    }
+    const saved = await this.host.savePanel(this.panel.id, { config, title }, "noteSaveFailed");
+    if (!this.still(editor) || !saved.ok) return;
     this.panel = { ...this.panel, config, title };
     this.open("shown");
   }
@@ -192,39 +185,38 @@ export class NoteBody {
   /**
    * The form's Save, within its press: checks the size, saves the panel with its automation (a
    * manual note's text leaves the config: the backend moves it to this computer's output), then
-   * approves here the hash the save answered, the automation just saved. Answers why it was not
-   * saved, or `null`. Ended after its form was closed, it changes nothing more of the panel.
+   * approves here the hash the save answered, the automation just saved. A refusal is a toast, and
+   * the form stays. Ended after its form was closed, it changes nothing more of the panel.
    */
-  private async saveAutomation(draft: Draft): Promise<string | null> {
+  private async saveAutomation(draft: Draft): Promise<void> {
     const w = this.host.w;
     const id = this.panel.id;
     const config: Record<string, unknown> = { ...this.panel.config, automation: automationFrom(draft) };
     if (automationOf(this.panel.config) === null) delete config.text;
     const max = this.host.data.limits.maxConfigKB * 1024;
     const bytes = configBytes(config);
-    if (bytes > max) return w.t("automationTooLarge", { size: w.bytes(bytes), max: w.bytes(max) });
+    if (bytes > max) {
+      tellSave(w.t("automationTooLarge", { size: w.bytes(bytes), max: w.bytes(max) }));
+      return;
+    }
     const editor = this.generation;
-    const saved = await this.host.savePanel(id, { config, title: draft.title.trim() || this.panel.title });
-    if (!this.still(editor)) return null;
-    if (!saved.ok) return saved.why;
+    const saved = await this.host.savePanel(id, { config, title: draft.title.trim() || this.panel.title }, "noteSaveFailed");
+    if (!this.still(editor) || !saved.ok) return;
     const approved = await this.host.local.approveSaved(id, saved.hash);
-    if (!this.still(editor)) return null;
-    this.notice = approved === false ? w.t("savedNotApproved") : null;
+    if (!this.still(editor)) return;
+    // Saved, yet the press had passed: said once, and the panel offers Run here.
+    if (approved === false) toast(w.t("savedNotApproved"), { id: automationToast(id), tone: "warning" });
     this.open("shown");
-    return null;
   }
 
   /** Make it a manual note: the automation leaves the config, and the backend makes this computer's last output its text. */
-  private async makeManual(): Promise<string | null> {
+  private async makeManual(): Promise<void> {
     const config = { ...this.panel.config };
     delete config.automation;
     const id = this.panel.id;
     const editor = this.generation;
-    const saved = await this.host.savePanel(id, { config });
+    const saved = await this.host.savePanel(id, { config }, "noteSaveFailed");
     if (saved.ok) this.host.local.forget(id);
-    if (!this.still(editor)) return null;
-    if (!saved.ok) return saved.why;
-    this.open("shown");
-    return null;
+    if (this.still(editor) && saved.ok) this.open("shown");
   }
 }

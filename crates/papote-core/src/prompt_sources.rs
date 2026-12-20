@@ -75,6 +75,13 @@ impl PromptSources {
             sources,
         }
     }
+
+    /// Every fingerprint the record names: the whole prompt's, then each file's. What a store
+    /// keeps a text for ([`crate::prompt_texts`]).
+    pub fn fingerprints(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.fingerprint.as_str())
+            .chain(self.sources.iter().map(|s| s.fingerprint.as_str()))
+    }
 }
 
 /// What part of the instructions a file is.

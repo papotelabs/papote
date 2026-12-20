@@ -196,7 +196,10 @@ describe("the tab with malformed answers", () => {
 
   it("survives a failing backend and a failing list", async () => {
     const shell = await start({ "dashboards.read": () => { throw new Error("down"); }, "contributions.list": () => { throw new Error("down"); } });
-    expect(shell.text()).toContain("down");
+    // Told in toasts, never drawn: the page says what is missing.
+    expect(shell.sent("toast").map((t) => [t.id, t.text])).toEqual(expect.arrayContaining([["dashboard-read", expect.stringContaining("down")], ["dashboard-list", expect.stringContaining("down")]]));
+    expect(shell.text()).not.toContain("down");
+    expect(shell.one("ui-empty").props.title).toBe("Dashboards not loaded");
   });
 
   it("draws a dashboard named `__proto__` with panels of every state", async () => {

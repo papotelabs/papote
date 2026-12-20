@@ -19,22 +19,37 @@ The toolkit, by job:
 | Tree | `el`, `text`, `insert`, `remove`, `setText`, `setProp`, `send` (one batch of records) |
 | Backend | `call` (rejects with `CallError`; `onProgress` keeps a long call alive), `ask` (never rejects, answers `{ ok, reason }`), `onViewEvent`, `poller` (never overlaps, stops while hidden) |
 | Life and surroundings | `onInit`, `onContext`, `environment`, `onEnvironmentChange`, `visible`, `onVisibilityChange`, `onDispose`, `failView`, `viewWorkspace`, `settingsRoute` |
-| Asking the shell | `navigate`, `toast`, `fail` and `started` (below), `announce`, `suggest`, `command` (to `ui-code-editor`, `ui-diff`, `ui-log`), `openExternal` and `copyText` (only within about a second of the person's press), `proposeConversation`, `notify`, `onTurnEnd`, `viewState` (a small store kept per plugin and workspace), the automation calls, `watchPaths`, `revealFolder` |
-| Helpers | i18n (`catalogue`, `fill`, `pluralKey`; the rules are in [[UI guidelines › Text and i18n]]), `formats` and `byteUnit`, `debounce`, `richText`, `virtualRows`, `logAppender`, `workspaceLink` |
+| Asking the shell | `navigate`, `toast`, `fail` and `started` (below), `announce`, `suggest`, `command` (to `ui-code-editor`, `ui-diff`, `ui-log`), `openExternal` and `copyText` (only within about a second of the person's press), `proposeConversation`, `notify`, `onTurnEnd`, `viewState` (a small store kept per plugin and workspace), the automation calls, `watchPaths`, `revealFolder`, `beginBackground` and `trackBackground` (below) |
+| Helpers | i18n (`catalogue`, `fill`, `pluralKey`; the rules are in [[UI guidelines › Text and i18n]]), `formats` and `byteUnit`, `debounce`, `richText`, `virtualRows`, `logAppender`, `workspaceLink`, the failure tellers (below) |
 
 ### Failures and starts
 
-**Committed 2026-12-20 on the branch `papote/no-plugins-should-display-error-directly`; not on dev yet.** The plugin authoring guide's rule "Failures and starts go through toasts" ([plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md), section 3) is that a view never draws a failure as text in its layout. The toolkit's helpers for that are in [toasts.ts](file:packages/plugin/src/view/toasts.ts):
+**Built 2026-12-20.** The plugin authoring guide's rule "Failures and starts go through toasts" ([plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md), section 3) is that a view never draws a failure as text in its layout. The toasts are in [toasts.ts](file:packages/plugin/src/view/toasts.ts):
 
 | Function | What it does |
 |---|---|
 | `fail(text, { id?, action?, lasting? })` | A toast in the danger tone, signed with the plugin's name; answers its id. The same `id` told again replaces its toast instead of stacking. `action` is its one button, `{ label: "Retry", run }`. `lasting: true` also raises a bell entry through `notify`, once for an id and its text however often it repeats, until a `toast` or `started` with that id says it is over; a text over 120 characters is cut in the entry's title and kept whole in its body; the bell's refusal is dropped. |
 | `started(text, { id? })` | A toast in the neutral tone for something the person launched that keeps running ("Scan started"). The toast of its end (a `toast` or `fail` with the same `id`) replaces it. |
-| `failView(message)` | Gives up: the shell stops the view and shows `message` with **Reload** ([[Plugin system › Remote rendering#A failed view]]). Until this change this function was called `fail`. |
+| `failView(message)` | Gives up: the shell stops the view and shows `message` with **Reload** ([[Plugin system › Remote rendering#A failed view]]). This function used to be called `fail`. |
 
-The place that could not load shows a neutral empty state in the muted colour, naming what is missing ("Pull requests not loaded") with a **Retry** button, never the error. What is the view's subject (a program not installed, signed out, a limit reached) is a state, not a failure, and stays on screen.
+A toast `id` belongs to the plugin, not the view. When two views of one plugin fail on the same read (a tab and its pane) and use the same `id`, the person sees one toast, and its action is the last view's.
+
+The helpers built on them are in [tellers.ts](file:packages/plugin/src/view/tellers.ts). They take texts that are already worded, plus `RetryAction` (`{ label, run }`):
+
+| Helper | What it does |
+|---|---|
+| `new ReadTeller(id)` | For a read the view repeats on its own: `end(failure, asked, retry)` tells a failure only when it is new or the person asked; `forget()` when the view moves to something else |
+| `tellWrite(id, starting)` | Shows the write's start only once it has run for `SLOW_MS` (1 s); answers `{ done(text), failed(text) }`, whose toast takes the start's place |
+| `notLoaded(what, retry)` | A place in a pane or panel that could not load: `what` in the muted colour, and Retry |
+| `notLoadedPage(what, retry, { hint?, more? })` | The same for a page or a whole view, as an empty state; `hint` suggests what may help, never the error |
+
+A plugin with its own words by key binds them once with `wordedTellers(retryKey)` of `@papote/plugin-common/failures` ([index.ts](file:packages/plugin-common/src/failures/index.ts)), in its `views/failures.ts`.
+
+What the view is about (a program not installed, signed out, a limit reached) is a state, not a failure, and stays on screen.
 
 The `ui-*` components are described by `ComponentProps`, `ComponentEvents` and `COMPONENTS`; what they look like is [[UI guidelines › Component library]].
+
+**Background activities** ([background.ts](file:packages/plugin/src/view/background.ts)). `beginBackground(label, { detail?, estimate?, progress? })` shows work in the status bar's tray and resolves with a task (`shown`, `update`, `end`); `trackBackground(label, work)` shows it while `work` runs and ends it when it settles. Neither breaks the work: a begin the shell refuses gives a task not `shown`, and a failed update or end is dropped. They go over the view's `call` as the handlers `papote:background.begin`, `.update` and `.end`, which the shell answers itself ([viewBackground.ts](file:shell/src/plugins/viewBackground.ts)): it checks the fields again, signs the activity with the view's own plugin and workspace (never what the worker sent), allows 4 at once per view, paces updates, and ends what the view left when it goes. See [[Background activities]].
 
 ## Backends: Rust crates
 
@@ -42,10 +57,12 @@ A backend is a Rust crate built as a WebAssembly component ([[Plugin system › 
 
 | Crate | What it holds |
 |---|---|
-| [papote-plugin-sdk](file:crates/papote-plugin-sdk/src/lib.rs) | The `Plugin` trait (`NAME`, `VERSION`, `tools`, `call_tool`, `handle` for handlers, `notification`, `timer`, `settings`); `Server` (the JSON-RPC and MCP dispatch, also run natively in tests with `Server::new(plugin).handle(json)`); `export_plugin!`, the component's entry; `Args` (checked parameters); `ToolResult` (`text`, `json`, `error`, `with_card`, `with_image`); `Outbox` (status values, view events up to 64 KiB, bell entries, timers of at least 50 ms); `RpcError`; features `http` (`wasi:http` requests) and `version` (`version_of`, a content's short SHA-256) |
+| [papote-plugin-sdk](file:crates/papote-plugin-sdk/src/lib.rs) | The `Plugin` trait (`NAME`, `VERSION`, `tools`, `call_tool`, `handle` for handlers, `notification`, `timer`, `settings`); `Server` (the JSON-RPC and MCP dispatch, also run natively in tests with `Server::new(plugin).handle(json)`); `export_plugin!`, the component's entry; `Args` (checked parameters); `ToolResult` (`text`, `json`, `error`, `with_card`, `with_image`); `Outbox` (status values, view events up to 64 KiB, bell entries, timers of at least 50 ms); `BackgroundActivity` and `BackgroundBegin` (below); `RpcError`; features `http` (`wasi:http` requests) and `version` (`version_of`, a content's short SHA-256) |
 | [papote-plugin-common](file:crates/papote-plugin-common/src/lib.rs) | What plugins that drive a language server over LSP share: framing, a `Session`, the agent's six tools and Files' editor slots over a session, and the `Host` and `Pipe` traits so the logic runs natively against a fake server. The [Rust](file:plugins/rust/backend/Cargo.toml) and [TypeScript](file:plugins/typescript/backend/Cargo.toml) plugins use it |
 
 The SDK runs `wit-bindgen` itself on [plugin.wit](file:crates/papote-plugin-runner/wit/plugin.wit), so a plugin does not depend on it. The `plugin` world imports the host (`notify`), timers, programs, secrets, settings, slot calls, the Claude status, and the core's browser, terminal, run, conversation, confirm and automation requests, the trash and WASI 0.2, and exports `rpc.handle`. Never print to stdout from a backend: `eprintln!` is its log.
+
+**Background activities** ([background.rs](file:crates/papote-plugin-sdk/src/background.rs)). `BackgroundBegin::new(label)` with `key`, `detail`, `expected_ms`, `expected_end_at` and `progress`, then `start()`, gives a `BackgroundActivity` (`BackgroundActivity::begin(label)` for short), which sends the `background.*` notifications of [[Plugin system › Runtime#Background activities]]: `set_label`, `set_detail`, `set_progress`, `clear_progress`, `set_expected_ms`, and the end when it is dropped, so work that returns early leaves nothing in the tray. A component sends each change at once through `host.notify`; a native backend calls `background::send_on_stdout()` once when it starts. Natively without a sender (a test), changes are queued and `take_sent()` reads them.
 
 ## Build and check
 

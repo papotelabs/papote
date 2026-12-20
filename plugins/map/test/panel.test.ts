@@ -1,10 +1,11 @@
 // The Map's Dashboard panel (views/panel.ts) against a stand-in shell and backend: the small map,
-// the places as links to the Map tab, and what it says when there is none or the read fails.
+// the places as links to the Map tab, and what it says when there is none (a read that fails:
+// test/failures.test.ts).
 
 import { describe, expect, it, vi } from "vitest";
 import type { Place } from "../shared/types.ts";
 import { FakeBackend } from "./backend.ts";
-import { FakeShell, type Handler } from "./fakeShell.ts";
+import { FakeShell } from "./fakeShell.ts";
 
 const SLOT = "dashboard.panel";
 const ctx = { instance: "p_1", dashboard: "d_first", columns: 2, rows: "fit", config: {} };
@@ -14,9 +15,9 @@ let backend: FakeBackend;
 
 const placeAt = (i: number): Place => ({ id: `p_${i}`, name: `Place ${i}`, note: "", lat: 40 + i, lon: i });
 
-async function start(places: Place[], override: Record<string, Handler> = {}, size = "regular"): Promise<void> {
+async function start(places: Place[], size = "regular"): Promise<void> {
   backend = new FakeBackend(places);
-  shell = new FakeShell({ ...backend.handlers(), ...override });
+  shell = new FakeShell(backend.handlers());
   backend.shell = shell;
   shell.install();
   vi.resetModules();
@@ -37,7 +38,7 @@ describe("the Places panel", () => {
   });
 
   it("is smaller when narrow", async () => {
-    await start([placeAt(1)], {}, "compact");
+    await start([placeAt(1)], "compact");
     expect(shell.one("ui-image").props.args).toMatchObject({ width: 320, height: 192 });
   });
 
@@ -65,11 +66,6 @@ describe("the Places panel", () => {
     await shell.settle();
     expect(shell.refused).toEqual([]);
     expect(shell.all("ui-image")).toHaveLength(1);
-  });
-
-  it("says why the places could not be read", async () => {
-    await start([], { places: () => { throw new Error("denied"); } });
-    expect(shell.text()).toContain("Could not read the places: denied");
   });
 
   it("is drawn again in another language", async () => {

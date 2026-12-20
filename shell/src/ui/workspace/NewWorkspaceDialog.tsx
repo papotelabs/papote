@@ -1,8 +1,9 @@
 // Home's New workspace dialog: a Name (required) and an optional Folder, an existing folder on
 // this computer as a full path, typed or chosen with Browse… (Papote's own folder browser, as
 // Settings › This workspace › Folder has: wiki, File selector). `workspace.create` derives the
-// slug; its refusal (an empty name, a bad folder) is said as it is. On success the new workspace
-// opens.
+// slug; its refusal (a bad folder) is said as it is, with Investigate. A name left empty is the
+// dialog's own check: said without Investigate, and the focus goes to the Name field. On success
+// the new workspace opens.
 
 import { Show, createEffect, createSignal, on } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
@@ -21,8 +22,11 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
   const [name, setName] = createSignal("");
   const [folder, setFolder] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
+  /** The error is the server's answer, which Investigate can look into; not the dialog's own check of a field. */
+  const [answered, setAnswered] = createSignal(false);
   const [creating, setCreating] = createSignal(false);
   const browser = shellBrowser();
+  let nameField: HTMLInputElement | undefined;
   // Each opening starts empty.
   createEffect(on(() => props.open, (open) => {
     if (!open) return;
@@ -36,7 +40,10 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
     const outcome = await submitCreate(name(), folder(), createWorkspace, messageOf);
     setCreating(false);
     if (outcome.kind !== "done") {
+      setAnswered(outcome.kind === "failed");
       setError(outcome.error);
+      // A name the dialog itself refused: the focus goes where it is typed.
+      if (outcome.kind === "invalid") nameField?.focus();
       return;
     }
     props.onClose();
@@ -54,6 +61,7 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
           autocomplete="off"
           aria-invalid={error() !== null ? "true" : undefined}
           data-field="workspace-name"
+          ref={(el: HTMLInputElement) => { nameField = el; }}
           onInput={(value) => { setName(value); setError(null); }}
         />
         <PathField
@@ -70,7 +78,7 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
           onChange={(pick) => { if (pick.kind !== null) { setFolder(pick.path); setError(null); } }}
         />
         <p class={DIALOG_NOTE} id="ws-new-folder-hint">{wt("new.folderHint")}</p>
-        <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p><InvestigateError surface="workspace" area="New workspace dialog" message={m()} /></>}</Show>
+        <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p><Show when={answered()}><InvestigateError surface="workspace" area="New workspace dialog" message={m()} /></Show></>}</Show>
         <div class={DIALOG_ACTIONS}>
           <Button size="large" disabled={creating()} data-action="cancel-new-workspace" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
           <Button size="large" type="submit" tone="primary" disabled={creating()} data-action="create-workspace">

@@ -3,14 +3,17 @@
 // month with its days that hold events marked. Picking an event opens the Calendar tab on its day
 // (`?day=`). The Dashboard draws the frame and the title: this draws only the content. It reads
 // with the backend's `list` and again on `changed` (a change anywhere), and when shown again
-// (`onVisibilityChange`), in case the day turned. Bundled into dist/views/panel.js by `pnpm build`.
+// (`onVisibilityChange`), in case the day turned; never on a timer. A read that fails is told in a
+// toast (failures.ts), once for the same failure: the panel keeps the events it read, or says they
+// are not loaded. Bundled into dist/views/panel.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, onVisibilityChange, reason, remove, send, workspaceLink,
+  ROOT_ID, ReadTeller, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, onVisibilityChange, remove, send, workspaceLink,
   type ElementNode, type MutationRecord,
 } from "@papote/plugin/view";
 import { addDays, firstOf, lastOf, monthGrid, monthOf, today, weekStart, type Day } from "./dates.ts";
-import { byDay, CHANGED, occurrenceKey, readListed, TAB_ID, type CalendarEvent } from "./model.ts";
+import { TOAST, again, notLoaded, readEvents } from "./failures.ts";
+import { byDay, CHANGED, occurrenceKey, TAB_ID, type CalendarEvent } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 /** How many days the panel looks ahead, today included. */
@@ -24,8 +27,11 @@ let columns = 1;
 let compact = false;
 let shown = false;
 let reads = 0;
-/** The last read: its day, its events, how many later ones the backend left out, and why it failed. */
-let last: { day: Day; events: CalendarEvent[]; more: number; problem: string | null } | null = null;
+/** The last read that worked: the day it is, its events, and how many later ones the backend left out. */
+let last: { day: Day; events: CalendarEvent[]; more: number } | null = null;
+/** The last read failed with no events read before: their place says they are not loaded. */
+let unread = false;
+const eventsRead = new ReadTeller(TOAST.panelEvents);
 
 /** The panel's width in columns, from the Dashboard's context (untrusted: anything else is 1). */
 function columnsOf(context: Record<string, unknown>): number {
@@ -80,12 +86,13 @@ function upcoming(now: Day, events: CalendarEvent[]): ElementNode[] {
 }
 
 function content(): ElementNode<"ui-stack"> {
+  const link = el("ui-link", { href: workspaceLink([TAB_ID]) }, [s.t("panelOpen")]);
+  if (unread) return el("ui-stack", { gap: 2 }, [notLoaded(s, "eventsNotLoaded", () => void refresh(true)), link]);
   const now = last?.day ?? today();
   const parts: ElementNode[] = [];
-  if (last?.problem) parts.push(el("ui-text", { tone: "danger", size: "small" }, [last.problem]));
   if (last && last.more > 0) parts.push(el("ui-text", { tone: "warning", size: "small" }, [s.plural("readMore", last.more)]));
   const events = last?.events ?? [];
-  const list = el("ui-stack", { gap: 2 }, [...upcoming(now, events), el("ui-link", { href: workspaceLink([TAB_ID]) }, [s.t("panelOpen")])]);
+  const list = el("ui-stack", { gap: 2 }, [...upcoming(now, events), link]);
   if (columns >= 2 && !compact) {
     parts.push(el("ui-grid", { columns: 2, gap: 3, fold: false }, [list, miniMonth(now, byDay(events))]));
   } else {
@@ -101,22 +108,20 @@ function draw(): void {
   send(...out);
 }
 
-/** Reads this month and the days ahead, then draws. */
-async function refresh(): Promise<void> {
+/** Reads this month and the days ahead, then draws. `asked`: by the person (Retry), so a failure is told again. */
+async function refresh(asked = false): Promise<void> {
   const seq = ++reads;
   const now = today();
   const ahead = addDays(now, UPCOMING_DAYS - 1);
   const to = ahead > lastOf(monthOf(now)) ? ahead : lastOf(monthOf(now));
-  try {
-    const answer = readListed(await call<unknown>("list", { from: firstOf(monthOf(now)), to }));
-    if (seq !== reads) return;
-    if (!answer) throw new Error(s.t("backendOther"));
-    const problem = answer.problem === null ? null : s.t("unreadable", { file: ".papote/calendar/events.json", reason: answer.problem });
-    last = { day: now, events: answer.events, more: answer.more, problem };
-  } catch (error) {
-    if (seq !== reads) return;
-    last = { day: now, events: [], more: 0, problem: s.t("readFailed", { reason: reason(error) }) };
-  }
+  const read = await readEvents(s, firstOf(monthOf(now)), to);
+  if (seq !== reads) return;
+  const failure = typeof read === "string" ? read : null;
+  eventsRead.end(failure, asked, again(s, () => void refresh(true)));
+  // Not read: the events read before stay, on the day it is now.
+  if (typeof read !== "string") last = { day: now, events: read.events, more: read.more };
+  else if (last) last = { ...last, day: now };
+  unread = failure !== null && last === null;
   draw();
 }
 

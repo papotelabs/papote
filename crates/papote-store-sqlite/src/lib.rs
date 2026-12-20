@@ -4,6 +4,9 @@
 //! The connection is synchronous, so every call runs on tokio's blocking pool. A [`ChangeSet`]
 //! is written in one transaction.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod accounts;
 mod activity;
 mod attachments;
@@ -20,6 +23,7 @@ mod notifications;
 mod plugin_rows;
 mod prepared_presets;
 mod presets_migration;
+mod prompt_texts;
 mod provider_default;
 mod schema;
 mod setting_approvals;

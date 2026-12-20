@@ -100,6 +100,67 @@ describe("the Review panel's source", () => {
     expect(shell.all("ui-listbox")).toEqual([]);
   });
 
+  it("says pull requests that could not be listed in a toast, and Pull requests not loaded with Retry in the pane", async () => {
+    const b = backend();
+    let fail = true;
+    const pulls = b.handlers()["review.pulls"]!;
+    shell = new FakeShell({ ...b.handlers(), "review.pulls": (args) => { if (fail) throw new Error("plugin timed out: review.pulls got no answer within 15 s"); return pulls(args); } });
+    shell.install();
+    vi.resetModules();
+    await import("../views/review.ts");
+    shell.initReview();
+    await shell.settle();
+    const why = "Could not list the pull requests: plugin timed out: review.pulls got no answer within 15 s";
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-review-pulls", tone: "danger", text: why, action: { label: "Retry" } })]);
+    // The pane says what is missing in the muted colour, never the error, and nothing in red.
+    expect(texts()).toContain("Pull requests not loaded");
+    expect(shell.text()).not.toContain("timed out");
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    expect(shell.all("ui-text").find((n) => shell.textOf(n) === "Pull requests not loaded")?.props).toMatchObject({ emphasis: "low" });
+    // Failing again, it replaces its toast; then Retry lists them.
+    await act(shell.one("ui-icon-button", { label: "Refresh the pull requests" }), "press");
+    expect(shell.toasts().map((t) => t.id)).toEqual(["git-review-pulls", "git-review-pulls"]);
+    fail = false;
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.one("ui-listbox").props.options).toHaveLength(1);
+    expect(shell.text()).not.toContain("Pull requests not loaded");
+  });
+
+  it("says a review that could not be read, and a mark not kept, in toasts", async () => {
+    const b = backend();
+    let fail = true;
+    let refuse = false;
+    const handlers = b.handlers();
+    shell = new FakeShell({
+      ...handlers,
+      "review.open": (args) => { if (fail) throw new Error("git diff failed"); return handlers["review.open"]!(args); },
+      "review.mark": (args) => { if (refuse) return { state: "refused", message: "src/a.rs changed since it was listed" }; throw new Error(`no mark of ${String(args.path)}`); },
+    });
+    shell.state.set("review.source", { source: PR_12, folder: null });
+    shell.install();
+    vi.resetModules();
+    await import("../views/review.ts");
+    shell.initReview();
+    await shell.settle();
+    expect(shell.told("danger")).toEqual(["Could not read the review: git diff failed"]);
+    expect(texts()).toContain("Review not loaded");
+    expect(shell.all("ui-tree")).toEqual([]);
+    fail = false;
+    shell.pressToast("git-review");
+    await shell.settle();
+    await showRows();
+    const tick = (): Node => within(rowOf("file:unstaged:src/a.rs"), "ui-icon-button")[0] as Node;
+    await act(tick(), "press");
+    expect(shell.toasts().at(-1)).toMatchObject({ id: "git-review-mark", tone: "danger", text: "Could not mark src/a.rs: no mark of src/a.rs" });
+    refuse = true;
+    await showRows();
+    await act(tick(), "press");
+    expect(shell.told("danger").at(-1)).toBe("Could not mark src/a.rs: src/a.rs changed since it was listed");
+    // The counts stay as the backend last said them, and nothing is drawn in red.
+    expect(texts()).toContain("1 of 3 reviewed");
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+  });
+
   it("reviews two branches picked in the base and head pickers", async () => {
     const b = backend();
     await startPane(b, { source: BRANCHES, folder: null });
@@ -264,6 +325,19 @@ describe("a reviewed file's diff in the Git tab", () => {
     expect(shell.all("ui-page-header")[0]?.props.badge).toEqual({ label: "Modified", tone: "warning" });
   });
 
+  it("says a file's diff that could not be read in a toast, and Diff not loaded with Retry in its place", async () => {
+    const b = backend();
+    // The stand-in backend throws for a file it has no sides of.
+    await startTab(b, { view: "review", kind: "branches", base: "main", head: "feature/x" });
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-review-file", tone: "danger", text: "Could not read the diff of src/a.rs: no file src/a.rs", action: { label: "Retry" } })]);
+    expect(shell.text()).toContain("Diff not loaded");
+    expect(shell.text()).not.toContain("no file");
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    b.reviewFiles.set("src/a.rs", sides);
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.all("ui-diff")).toHaveLength(1);
+  });
+
   it("does not write to a review diff that another page replaced when the view is resized", async () => {
     const b = backend();
     b.reviewFiles.set("src/a.rs", sides);
@@ -275,6 +349,25 @@ describe("a reviewed file's diff in the Git tab", () => {
     shell.init([], "compact", {});
     await shell.settle();
     expect(shell.refused).toEqual([]);
+  });
+
+  it("follows the view's width with the diff, and says a change of whitespace alone with Show all", async () => {
+    const b = backend();
+    const query = { view: "review", kind: "branches", base: "main", head: "feature/x" };
+    b.reviewFiles.set("src/a.rs", sides);
+    await startTab(b, query);
+    expect(shell.one("ui-diff").props.layout).toBe("split");
+    shell.init(["src", "a.rs"], "compact", query);
+    await shell.settle();
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    b.reviewFiles.set("src/a.rs", { ...sides, noChange: true });
+    await act(shell.one("ui-select", { label: "Whitespace" }), "change", { value: "ignore-all" });
+    expect(shell.text()).toContain("Only whitespace changed in src/a.rs: nothing is left once whitespace is ignored (Ignore all whitespace).");
+    expect(shell.all("ui-diff")).toEqual([]);
+    b.reviewFiles.set("src/a.rs", sides);
+    await act(shell.byText("ui-button", "Show all"), "press");
+    expect(b.reviewCalls.at(-1)).toMatchObject({ handler: "review.file", whitespace: "all" });
+    expect(shell.one("ui-diff").props).toMatchObject({ layout: "inline", whitespace: "all" });
   });
 
   it("reads a working folder's file from the worktree the source names", async () => {

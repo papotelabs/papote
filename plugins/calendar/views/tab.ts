@@ -5,17 +5,19 @@
 // Edit and Delete; the form and the confirmation are dialogs (eventForm.ts). The events come from
 // the backend (`list`, a repeating event once per day it falls on), which reads
 // `.papote/calendar/events.json`; after any change, the tab's or the Assistant's, the backend
-// sends `changed` and the tab reads again. The picked day and the view are in the tab's address
-// (`?day=2026-12-19&view=week`), so the Dashboard panel opens the tab on a day.
-// Bundled into dist/views/tab.js by `pnpm build`.
+// sends `changed` and the tab reads again. A read that fails is told in a toast (failures.ts): the
+// tab keeps the events it read of those weeks, or says they are not loaded. The picked day and the
+// view are in the tab's address (`?day=2026-12-19&view=week`), so the Dashboard panel opens the
+// tab on a day. Bundled into dist/views/tab.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, reason, remove, send, setProp,
+  ROOT_ID, ReadTeller, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp,
   type ElementNode, type MutationRecord, type ToolbarItem,
 } from "@papote/plugin/view";
 import { addDays, addMonths, isDay, monthGrid as gridDays, monthOf, sameDayIn, today, weekOf, weekStart, type Day } from "./dates.ts";
 import { confirmRemove, forgetDialog, openForm, type DialogHost } from "./eventForm.ts";
-import { byDay, CHANGED, readListed, type CalendarEvent } from "./model.ts";
+import { TOAST, again, notLoadedPage, readEvents } from "./failures.ts";
+import { byDay, CHANGED, type CalendarEvent } from "./model.ts";
 import { eventList, monthGrid, weekGrid } from "./month.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -31,11 +33,16 @@ let mode: Mode = "month";
 let events: CalendarEvent[] = [];
 /** How many later events of the weeks read the backend left out of `events`. */
 let more = 0;
-/** Why the file cannot be read, or why the last call failed. */
-let problem: string | null = null;
+/** The weeks `events` are the events of (`from|to`); null when none were read. */
+let held: string | null = null;
+/** The weeks last asked for: a read of other weeks is another read, its failure told as a new one. */
+let wanted: string | null = null;
+/** The last read failed with no events of its weeks read before: the page says they are not loaded. */
+let unread = false;
 /** Each read's number: an answer that is not the latest one is dropped. */
 let reads = 0;
 let page: ReturnType<typeof build> | null = null;
+const eventsRead = new ReadTeller(TOAST.events);
 
 const month = () => monthOf(selected);
 const week = () => weekOf(selected, firstDay);
@@ -100,18 +107,18 @@ function list(items: CalendarEvent[], label: string, empty: string, withDay: boo
     events: items,
     withDay,
     edit: (e) => dialogs && openForm(s, dialogs, e.date, e),
-    remove: (e) => dialogs && confirmRemove(s, dialogs, e, (text) => say(text)),
+    remove: (e) => dialogs && confirmRemove(s, dialogs, e),
     select: withDay ? (e) => go(e.date, mode) : undefined,
   });
 }
 
 /** What the body shows now. */
 function content(): ElementNode<"ui-stack"> {
+  if (unread) return el("ui-stack", { gap: 3 }, [notLoadedPage(s, "eventsNotLoaded", () => void load(true))]);
   const now = today();
   const days = gridDays(month(), firstDay);
   const inGrid = byDay(events);
   const parts: ElementNode[] = [];
-  if (problem) parts.push(el("ui-text", { tone: "danger" }, [problem]));
   if (more > 0) parts.push(el("ui-text", { tone: "warning" }, [s.plural("readMore", more)]));
   parts.push(modeSwitch());
   if (mode !== "agenda") {
@@ -142,28 +149,30 @@ function draw(): void {
   send(...out);
 }
 
-function say(text: string): void {
-  problem = text;
-  draw();
-}
-
-/** Reads the events of the grid's weeks, then draws. */
-async function load(): Promise<void> {
+/** Reads the events of the grid's weeks, then draws. `asked`: by the person (Retry), so a failure is told again. */
+async function load(asked = false): Promise<void> {
   const seq = ++reads;
   const days = gridDays(month(), firstDay);
-  try {
-    const answer = readListed(await call<unknown>("list", { from: days[0], to: days[days.length - 1] }));
-    if (seq !== reads) return;
-    if (!answer) throw new Error(s.t("backendOther"));
-    events = answer.events;
-    more = answer.more;
-    problem = answer.problem === null ? null : s.t("unreadable", { file: ".papote/calendar/events.json", reason: answer.problem });
-  } catch (error) {
-    if (seq !== reads) return;
+  const weeks = `${days[0]}|${days[days.length - 1]}`;
+  if (weeks !== wanted) {
+    wanted = weeks;
+    eventsRead.forget();
+  }
+  const read = await readEvents(s, days[0], days[days.length - 1]);
+  if (seq !== reads) return;
+  const failure = typeof read === "string" ? read : null;
+  eventsRead.end(failure, asked, again(s, () => void load(true)));
+  if (typeof read !== "string") {
+    events = read.events;
+    more = read.more;
+    held = weeks;
+  } else if (held !== weeks) {
+    // The events held are other weeks': these are not loaded. Those of these weeks stay.
     events = [];
     more = 0;
-    problem = s.t("readFailed", { reason: reason(error) });
+    held = null;
   }
+  unread = failure !== null && held === null;
   draw();
 }
 

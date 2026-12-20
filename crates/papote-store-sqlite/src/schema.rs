@@ -380,17 +380,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // `automation_runs` rows were: written in the transaction that removes those rows, and
     // dropped once the conversation is purged, so a cleanup cut off is tried again. Not kept
     // per workspace: it outlives the workspace it names.
-    "CREATE TABLE automation_cleanup (
-         run TEXT PRIMARY KEY,
-         workspace TEXT NOT NULL,
-         plugin TEXT NOT NULL,
-         key TEXT NOT NULL,
-         conversation TEXT NOT NULL,
-         started_at INTEGER NOT NULL,
-         ended_at INTEGER,
-         ok INTEGER,
-         error TEXT
-     );",
+    crate::automations::CLEANUP_MIGRATION,
     // 30: approval levels per workspace (spec: Approval levels per workspace). A workspace
     // owns its whole set of levels, `workspace_levels` (the `ApprovalLevel` JSON as `body`,
     // `position` the order made), and its Always deny list, `workspace_always_deny` (one item
@@ -437,6 +427,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // 35: the same again, now also for a former preset with only **Always allow**'s Allow rows
     // on top, which 34 took for an edited copy and kept: *Never ask* still asked about hosts.
     "-- 35: code only",
+    // 36: the exact texts of the instructions model calls were given, kept once under their
+    // fingerprint, and the conversations naming each (the Instructions details of a reply).
+    crate::prompt_texts::MIGRATION,
 ];
 
 /// What a step does that its script cannot: run right after it, in its transaction.

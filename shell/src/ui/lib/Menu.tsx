@@ -30,6 +30,13 @@ const MENU_ITEM = cx(
   DISABLED,
   TOUCH,
 );
+/** The check mark's column, at the start of a check item. */
+const MENU_CHECK = "ui-menu-check inline-[0.9rem] flex-none text-center text-accent-text";
+/**
+ * A plain item's same column, empty: kept only in a panel that holds a check item, so every label
+ * of that menu starts at the same place. A submenu is a panel of its own, beside its parent's.
+ */
+const MENU_CHECK_KEPT = cx(MENU_CHECK, "hidden [.ui-menu:has([role=menuitemcheckbox])_&]:block");
 /** What an item adds to its label (why it is disabled, how many it fits): a quieter second line. */
 const MENU_DETAIL = "ui-menu-detail block truncate text-xs text-muted";
 /** Keys and the submenu mark, at the end of the row. */
@@ -177,9 +184,7 @@ export function MenuItem(props: MenuItemProps) {
         own.onSelect?.(e.currentTarget);
       }}
     >
-      <Show when={check()}>
-        <span class="ui-menu-check inline-[0.9rem] flex-none text-center text-accent-text" aria-hidden="true">{own.checked === true ? "✓" : ""}</span>
-      </Show>
+      <span class={check() ? MENU_CHECK : MENU_CHECK_KEPT} aria-hidden="true">{own.checked === true ? "✓" : ""}</span>
       <Icon name={own.icon ?? null} />
       <span class="flex-1 min-inline-0">
         <span class="block truncate">{own.label}</span>

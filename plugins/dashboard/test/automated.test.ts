@@ -114,12 +114,14 @@ describe("the automation form", () => {
     expect(has("Make it a manual note")).toBe(false);
     expect([button("Edit text").props.disabled, button("Automate…").props.disabled]).toEqual([true, true]);
 
+    // Each refusal is a toast, the same one (its id), and nothing of it is drawn under the fields.
+    const refused = () => shell.toasts().at(-1);
     await press(button("Save"));
-    expect(cell()).toContain("Not saved: write the prompt");
+    expect(refused()).toMatchObject({ id: "dashboard-save", tone: "danger", text: expect.stringContaining("Not saved: write the prompt") });
     const area = shell.one("ui-text-area", { label: "Prompt" });
     type(area, "x".repeat(4001));
     await press(button("Save"));
-    expect(cell()).toContain("Not saved: the prompt is 4,001 characters, and 4,000 are allowed at most.");
+    expect(refused()?.text).toBe("Not saved: the prompt is 4,001 characters, and 4,000 are allowed at most.");
     expect(area.props.hint).toBe("4,001 of 4,000 characters");
     type(area, "x".repeat(2000), 2);
 
@@ -128,16 +130,19 @@ describe("the automation form", () => {
     expect(hours.props).toMatchObject({ value: 24, min: 1, max: 168 });
     await press(hours, "change", { value: null });
     await press(button("Save"));
-    expect(cell()).toContain("Not saved: the hours are a whole number from 1 to 168.");
+    expect(refused()?.text).toBe("Not saved: the hours are a whole number from 1 to 168.");
 
     await press(select, "change", { value: "daily" });
     expect(shell.all("ui-number-field")).toHaveLength(0);
     type(shell.one("ui-text-field", { label: TIME }), "7:30");
     await press(button("Save"));
-    expect(cell()).toContain("Not saved: the time is written HH:MM, from 00:00 to 23:59.");
+    expect(refused()?.text).toBe("Not saved: the time is written HH:MM, from 00:00 to 23:59.");
     type(shell.one("ui-text-field", { label: TIME }), "07:30", 2);
     await press(button("Save"));
-    expect(cell()).toMatch(/Not saved: the settings are .*, and a panel keeps 1\skB at most\./);
+    expect(refused()?.text).toMatch(/Not saved: the settings are .*, and a panel keeps 1\skB at most\./);
+    expect(shell.toasts().map((t) => `${t.id}:${t.tone}`)).toEqual(new Array(5).fill("dashboard-save:danger"));
+    expect(cell()).not.toContain("Not saved");
+    expect(shell.reds()).toEqual([]);
     expect(calls("dashboard.save")).toHaveLength(0);
     expect(acts()).toEqual([]);
 
@@ -183,7 +188,7 @@ describe("the automation form", () => {
     await press(button("Save"));
     expect(backend.states.p_n).toMatchObject({ approved: false });
     expect(cell()).toContain("Not running on this computer.");
-    expect(cell()).toContain("Saved, but not approved in the same press. Press Run here to run it on this computer.");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-automation-p_n", tone: "warning", text: "Saved, but not approved in the same press. Press Run here to run it on this computer." })]);
     shell.pressPassed = false;
     await press(button("Run here"));
     expect(acts().map((a) => a.act)).toEqual(["approve", "approve"]);
@@ -320,20 +325,23 @@ describe("the person's presses", () => {
     raw(button("Run now"));
     await shell.settle();
     expect(backend.states.p_n).toMatchObject({ approved: false });
-    expect(cell()).toContain("Papote took no press for this: press again.");
+    const refusal = expect.objectContaining({ id: "dashboard-automation-p_n", tone: "danger", text: "Papote took no press for this: press again." });
+    expect(shell.toasts()).toEqual([refusal]);
     await press(button("Run here"));
     expect(backend.states.p_n).toMatchObject({ approved: true });
     // The same press has done its one act.
     raw(button("Run now"));
     await shell.settle();
     expect(backend.states.p_n?.running).toBeUndefined();
-    expect(cell()).toContain("Papote took no press for this: press again.");
+    expect(shell.toasts()).toEqual([refusal, refusal]);
 
     await press(button("Run now"));
     expect(acts().at(-1)).toEqual({ act: "run", key: "p_n", hash: hashOf(AUTO) });
     expect(backend.states.p_n?.running).toEqual({ startedAt: NOW, conversation: "c_run1" });
     expect(mark()).toEqual(["running", "Running"]);
     expect(button(`Running since ${w.time(NOW)}`).props.disabled).toBe(true);
+    // The run's start takes the place of the refusal's toast (the note's own id).
+    expect(shell.toasts().at(-1)).toMatchObject({ id: "dashboard-automation-p_n", tone: "neutral", text: "Markets: run started" });
     expect(cell()).not.toContain("press again");
     expect(shell.refused).toEqual([]);
   });
@@ -347,7 +355,7 @@ describe("the person's presses", () => {
     backend.states.p_n = { key: "p_n", approved: false, hash: hashOf(changed) };
     await press(button("Run now"));
     expect(backend.states.p_n).toEqual({ key: "p_n", approved: false, hash: hashOf(changed) });
-    expect(cell()).toContain("The automation changed since it was shown: nothing was approved.");
+    expect(shell.told("danger")).toEqual(["The automation changed since it was shown: nothing was approved. Check it, then press again."]);
     expect(calls("automation.state").at(-1)?.args).toEqual({ keys: ["p_n"] });
     expect(cell()).toContain("Prompt Recap the sports news.");
     await press(button("Run now"));

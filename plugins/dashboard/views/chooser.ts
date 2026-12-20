@@ -2,11 +2,13 @@
 // the panels grouped by the plugin that lends them (the Dashboard's own first, then the order the
 // plugins were added), a list of cards each, with its sentence and the size it gets there, capped
 // to the slot's width. One loading state for the whole
-// list, since `slot.list` answers once for every plugin; a plugin that failed shows its reason.
+// list, since `slot.list` answers once for every plugin; a plugin that failed shows its reason (its
+// state). A list that could not be asked is the page's toast: here, what is missing, with Retry.
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import { widthInSlot, type EmptySlot } from "../shared/layout.ts";
 import type { SlotList } from "../shared/types.ts";
+import { notLoaded } from "./failures.ts";
 import { chooserGroups, sizeWords, type Choice } from "./model.ts";
 import type { Words } from "./strings.ts";
 
@@ -17,6 +19,8 @@ export interface ChooserView {
   list: SlotList | null | { error: string };
   /** The dashboard holds the most panels it may: say so instead of listing. */
   full: number | null;
+  /** Asks the list again (Retry of a list that could not be asked). */
+  relist: () => void;
 }
 
 type Group = ReturnType<typeof chooserGroups>[number];
@@ -53,10 +57,10 @@ export function chooser(w: Words, view: ChooserView, choose: (c: Choice) => void
     body.push(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("chooserLoading") })]));
   } else {
     const list = "error" in view.list ? { contributions: [], unavailable: [], errors: [], plugins: [], withheld: [], notAdded: [] } : view.list;
-    if ("error" in view.list) body.push(el("ui-text", { tone: "warning" }, [w.t("listFailed", { reason: view.list.error })]));
     for (const g of chooserGroups(w, list)) {
       body.push(groupNode(w, g, columns, choose));
     }
+    if ("error" in view.list) body.push(notLoaded(w, "missingPanels", view.relist));
   }
   // The header pads itself; the groups sit in the padded body under it.
   return el("ui-popover", { open: true, anchor: view.anchor, placement: "bottom-start", label }, [el("ui-page-header", { title: label, icon: "plus" }), el("ui-stack", { gap: 3, pad: 2 }, body)], { close });

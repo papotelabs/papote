@@ -8,6 +8,7 @@ import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import { BY_TAG, NEEDS_YOU, SPEND, WORKING, type ConversationPanel } from "../shared/types.ts";
 import type { Answer } from "./convFeed.ts";
 import { rowsOf, spendOf, type ConvList, type ConvState, type Listed, type SpendBy, type SpendLine } from "./convModel.ts";
+import { notLoaded } from "./failures.ts";
 import type { Key, Words } from "./strings.ts";
 
 /** The link that opens conversation `id` in this workspace. */
@@ -97,14 +98,20 @@ function byTag(w: Words, list: ConvList, tag: string): ElementNode {
   return listed(w, w.t("byTagLabel", { tag }), items, more);
 }
 
-/** What a panel shows of its query's answer. `retry`: Try again of an answer that failed. */
+/**
+ * What a panel shows of its query's answer. One that failed is the feed's toast: here, what is
+ * missing, with `retry`. The grant missing is the panel's state: said, with the way to grant it.
+ */
 export function contentOf(w: Words, panel: ConversationPanel, answer: Answer | null, settings: { by: SpendBy; tag: string; now: number }, retry: () => void): ElementNode {
   if (answer === null) return el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("convLoading") })]);
-  if (!answer.ok) {
-    const text = answer.denied ? w.t("convDenied") : answer.reason === "" ? w.t("convUnreadable") : answer.reason;
-    const grant = answer.denied ? [el("ui-link", { href: workspaceLink(["settings", "plugins", "dashboard"]) }, [w.t("linkGrant")])] : [];
-    return el("ui-error-state", { title: w.t("convFailed"), text, retryLabel: w.t("convTryAgain") }, grant, { retry });
+  if (!answer.ok && answer.denied) {
+    return el("ui-stack", { gap: 2 }, [
+      el("ui-row", {}, [el("ui-badge", { icon: "lock" }, [w.t("convDeniedWord")])]),
+      el("ui-text", { emphasis: "low" }, [w.t("convDenied")]),
+      el("ui-row", {}, [el("ui-link", { href: workspaceLink(["settings", "plugins", "dashboard"]) }, [w.t("linkGrant")])]),
+    ]);
   }
+  if (!answer.ok) return notLoaded(w, "missingConversations", retry);
   switch (panel) {
     case NEEDS_YOU:
       return needsYou(w, answer.list);

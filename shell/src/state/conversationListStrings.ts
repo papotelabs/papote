@@ -9,12 +9,23 @@ const EN = {
   "sort.created": "Created",
   "search.label": "Search conversations",
   "search.placeholder": "Search conversations…",
-  "search.hint": "Matches titles, tags, agents, models and workspaces",
+  "search.hint": "Words match titles, tags, agents, models and workspaces. A * stands for any run of characters and makes a pattern for the whole title (*pill*). Fields: title:, tag:, agent:, status:",
   "filter.group": "Show",
   "filter.all": "All · {count}",
   "filter.needs-you": "⏸ Needs you · {count}",
+  "filter.your-turn": "↩ Your turn · {count}",
+  "filter.working": "◐ Working · {count}",
   "filter.done": "✓ Done · {count}",
   "filter.ended": "– Ended · {count}",
+  "filter.clear": "Clear",
+  "filter.clearHint": "Clear the search, the states and the tags",
+  "filter.shown": "{count} of {total} shown",
+  "tags.label": "Tags",
+  "tags.summary": "Tags · {count}",
+  "tags.find": "Find a tag",
+  "tags.option": "{tag} · {count}",
+  "tags.hint": "Keeps the conversations that carry every tag picked",
+  "tag.pick": "Show only the conversations tagged {tag}",
   "result.one": "{count} conversation shown of {total}",
   "result.other": "{count} conversations shown of {total}",
   "needsYou.one": "⏸ {count} needs you",
@@ -23,9 +34,13 @@ const EN = {
   "foot.done": "{count} done",
   "foot.ended": "{count} ended",
   "foot.join": " · ",
+  "children.show.one": "Show {count} sub-conversation",
+  "children.show.other": "Show {count} sub-conversations",
+  "children.hide.one": "Hide {count} sub-conversation",
+  "children.hide.other": "Hide {count} sub-conversations",
   "none.title": "No conversation matches",
-  "none.query": "Nothing has “{query}” in its title, tags, agent, model or workspace.",
-  "none.filter": "None is in this state.",
+  "none.query": "Nothing matches “{query}”.",
+  "none.filter": "None is in the states picked and carries every tag picked.",
   "none.showAll": "Show all",
 } as const;
 
@@ -42,6 +57,11 @@ export function resultText(count: number, total: number): string {
 /** The dock header's badge: `⏸ 1 needs you`, `⏸ 3 need you`. */
 export function needsYouText(count: number): string {
   return strings.count("needsYou", count);
+}
+
+/** A parent's fold toggle: `Hide 6 sub-conversations` while they show, `Show 6 sub-conversations` once folded. */
+export function foldText(count: number, folded: boolean): string {
+  return strings.count(folded ? "children.show" : "children.hide", count);
 }
 
 /**

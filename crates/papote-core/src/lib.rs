@@ -5,6 +5,9 @@
 //! traits, implemented by adapter crates and faked in tests (feature `fakes`); so are plugins
 //! ([`plugin::PluginHost`]).
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod accounts;
 pub mod add_plugin_source;
 pub mod agent_default;
@@ -17,6 +20,7 @@ pub mod approval_levels;
 pub mod ask;
 pub mod attachment;
 pub mod automation;
+pub mod background;
 pub mod boot;
 pub mod call_agent;
 pub mod card;
@@ -70,6 +74,7 @@ pub(crate) mod present;
 pub mod presets;
 pub mod process_owners;
 pub mod prompt_sources;
+pub mod prompt_texts;
 pub mod propose;
 pub mod provider;
 pub mod provider_list;
@@ -92,6 +97,7 @@ mod security_settings_reach;
 pub mod security_settings_read;
 pub mod security_settings_tool;
 pub mod send_message;
+pub mod send_message_wait;
 pub mod settings_tool;
 pub mod show_link;
 pub mod show_secret;

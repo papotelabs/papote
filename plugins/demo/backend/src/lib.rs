@@ -10,6 +10,9 @@
 //! compiled for the component. Never print to stdout: the runner sends it to stderr anyway, and
 //! `eprintln!` is the log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod dice;
 pub mod faces;
 pub mod journal;

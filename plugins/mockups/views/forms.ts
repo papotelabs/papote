@@ -1,6 +1,7 @@
 // The tab's dialogs: New mockup (a name, a folder, a kind; the backend writes a starter the person
 // or the agent then fills) and Rename or move. Each keeps what is typed in its state object, so a
-// redraw keeps it; Escape cancels; a refusal keeps it open with the backend's reason.
+// redraw keeps it; Escape cancels; a refusal keeps it open, and why is told in a toast
+// (views/failures.ts), never drawn in the dialog.
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import { KINDS, type Kind } from "../shared/format.ts";
@@ -10,7 +11,6 @@ export interface NewForm {
   name: string;
   dir: string;
   kind: Kind;
-  error: string | null;
 }
 
 export interface MoveForm {
@@ -18,7 +18,6 @@ export interface MoveForm {
   original: string;
   name: string;
   dir: string;
-  error: string | null;
 }
 
 interface FormActions {
@@ -56,11 +55,11 @@ function folderField<F extends { name: string; dir: string }>(w: Words, form: F,
   );
 }
 
-/** A form dialog: the fields, the error line, and the submit and cancel buttons the library draws. */
-function formDialog(w: Words, title: string, form: { error: string | null }, submitLabel: string, fields: ElementNode[], on: FormActions): ElementNode {
+/** A form dialog: the fields, and the submit and cancel buttons the library draws. */
+function formDialog(w: Words, title: string, submitLabel: string, fields: ElementNode[], on: FormActions): ElementNode {
   return el(
     "ui-form-dialog",
-    { open: true, title, submitLabel, cancelLabel: w.t("cancel"), ...(form.error === null ? {} : { error: form.error }) },
+    { open: true, title, submitLabel, cancelLabel: w.t("cancel") },
     [el("ui-stack", { gap: 2 }, fields)],
     { submit: () => on.submit(), close: () => on.cancel() },
   );
@@ -68,7 +67,7 @@ function formDialog(w: Words, title: string, form: { error: string | null }, sub
 
 export function newDialog(w: Words, form: NewForm, folders: readonly string[], on: FormActions & { kind: (kind: Kind) => unknown }): ElementNode {
   const options = KINDS.map((kind) => ({ value: kind, label: w.kind(kind), detail: w.kindDetail(kind) }));
-  return formDialog(w, w.t("newTitle"), form, w.t("create"), [
+  return formDialog(w, w.t("newTitle"), w.t("create"), [
     nameField(form, w.t("name"), on),
     folderField(w, form, folders, on),
     el("ui-radio-group", { label: w.t("kind"), value: form.kind, options }, [], { change: ({ value }) => on.kind(value as Kind) }),
@@ -76,5 +75,5 @@ export function newDialog(w: Words, form: NewForm, folders: readonly string[], o
 }
 
 export function moveDialog(w: Words, form: MoveForm, folders: readonly string[], on: FormActions): ElementNode {
-  return formDialog(w, w.t("moveTitle", { name: form.original }), form, w.t("save"), [nameField(form, w.t("name"), on), folderField(w, form, folders, on)], on);
+  return formDialog(w, w.t("moveTitle", { name: form.original }), w.t("save"), [nameField(form, w.t("name"), on), folderField(w, form, folders, on)], on);
 }

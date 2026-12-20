@@ -12,6 +12,8 @@
 //! `boot_status`, `boot_retry` and `boot_open_logs` commands ([`boot_status`]); the server's
 //! log and the start-up lines are kept in `papote.log` ([`log_file`]).
 //!
+//! The window opens as it was left, maximised or not, at its size and place ([`window_keeper`]).
+//!
 //! The Screenshot plugin's screen capture and system-wide keys are [`screenshot_commands`].
 //!
 //! Started by its dev script, a debug build runs in the dev loop ([`dev_loop`]): the shell can
@@ -19,6 +21,9 @@
 //! (`--dev-loop`) so agents may ask the person for that restart.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 mod app_events;
 mod app_logger;
@@ -64,6 +69,10 @@ mod update_state;
 mod updater;
 #[cfg(windows)]
 mod window_icon;
+mod window_keeper;
+mod window_memory;
+#[cfg(windows)]
+mod window_placement;
 
 use anyhow::Context;
 use boot_status::{BootFailure, Tracker};
@@ -301,15 +310,16 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
     app.manage(tracker);
     app.manage::<boot_commands::Logs>(logs);
 
+    // As the window was left: maximised or not, its size and place (`window_memory`).
+    let opening = window_keeper::start(app, &data_dir);
     #[cfg(windows)]
     let in_front = quiet_open::foreground();
     let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title(flavour::Flavour::current().title())
-        .inner_size(1280.0, 800.0)
-        .min_inner_size(720.0, 480.0)
-        .maximized(true)
+        .min_inner_size(window_memory::MIN_SIZE.0, window_memory::MIN_SIZE.1)
         // Opens behind the app the person is using; see `quiet_open` for Windows.
         .focused(false);
+    builder = window_keeper::place(builder, &opening);
     #[cfg(windows)]
     {
         builder = builder.additional_browser_args(BROWSER_ARGS);
@@ -327,6 +337,7 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
         })
         .build()
         .context("opening the window")?;
+    window_keeper::settle(&window, &opening);
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
         quiet_open::give_back(in_front, windows::Win32::Foundation::HWND(hwnd.0));
@@ -340,8 +351,6 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
     if let Err(e) = close_source::install(&window) {
         eprintln!("papote-app: the close hook could not be put in place: {e:#}");
     }
-    #[cfg(not(windows))]
-    let _ = window;
     Ok(())
 }
 

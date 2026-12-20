@@ -4,13 +4,15 @@
 //! conversation the caller started on its level (sent at once, on the caller's budget pool),
 //! and once the person confirms every check is made again and the message is delivered as one the person sends is ([`Engine::send_with`]): it starts a
 //! turn in an idle conversation, handed to the [`TurnStarter`] to drive, and waits in the queue
-//! of one whose turn is in progress ([`super::queue`]).
+//! of one whose turn is in progress ([`super::queue`]). With `wait`, the call then waits for the
+//! answer ([`super::send_message_wait`]).
 //!
 //! The sending turn holds its own conversation only: the target is held for the delivery
 //! alone, as for a send of the person's.
 
 use super::drive::Run;
 use super::queue::Sent;
+use super::send_message_wait::Delivered;
 use super::tools::{ToolStep, unknown};
 use super::unasked::{not_asked, tool_act};
 use super::{Engine, EngineError};
@@ -22,8 +24,10 @@ use crate::send_message::{
     Outgoing, SELF_REFUSED, SEND_MESSAGE, Sender, TurnStarter, busy, closed, confirmation,
     incoming_text, not_here, parse_send_message, sent_text,
 };
+use crate::send_message_wait::{NO_TIMER, Target, cycle_refused, wait_text};
 use serde_json::Value;
 use std::sync::Arc;
+use std::time::Duration;
 
 impl Engine {
     /// Drives the turns `papote.send_message` starts in idle conversations with `starter` (the
@@ -35,8 +39,9 @@ impl Engine {
     }
 
     /// `papote.send_message` in the workspace `ws`: refused before any card for bad params and
-    /// a target the call may not reach; otherwise the gate's card, which shows the target's
-    /// title and the message, or on a level that never asks the message sent at once.
+    /// a target the call may not reach, or may not wait on; otherwise the gate's card, which
+    /// shows the target's title, the message and how long the agent waits, or on a level that
+    /// never asks the message sent at once.
     pub(super) async fn send_message_tool(
         &self,
         run: &Run,
@@ -57,6 +62,16 @@ impl Engine {
         if let Some(Err(refused)) = unasked {
             return ToolStep::error(refused);
         }
+        // A wait that cannot be bounded or would never end is refused before any card or
+        // delivery; the delivery checks the cycle again, under the lock that registers it.
+        if out.wait {
+            if self.timer.is_none() {
+                return ToolStep::error(NO_TIMER);
+            }
+            if let Some(chain) = self.waits.cycle(&run.conv.id, &target.id) {
+                return ToolStep::error(cycle_refused(&chain));
+            }
+        }
         // A conversation this one started, still on the approval level the sender runs under
         // now (the person may have changed either since the start, during this turn too): no
         // card, the message is delivered at once and the turn it starts draws on the sender's
@@ -72,7 +87,8 @@ impl Engine {
         if unasked.is_some() {
             return not_asked(self.deliver_message(run, &out, &target, false).await);
         }
-        let data = confirmation(&target, &out.message);
+        let minutes = self.wait_minutes(run, &out).await;
+        let data = confirmation(&target, &out.message, minutes);
         let text = confirm::fallback(&data);
         let card = self.new_card(
             &run.turn,
@@ -84,7 +100,8 @@ impl Engine {
     }
 
     /// Runs a `papote.send_message` call the person confirmed on the gate's card. The checks
-    /// are made again: the target may have been closed, deleted or moved while the card waited.
+    /// are made again: the target may have been closed, deleted or moved while the card waited,
+    /// and a wait may close a cycle now.
     pub(super) async fn apply_send_message_call(&self, run: &Run, input: &Value) -> ToolStep {
         let Some(ws) = &run.conv.workspace else {
             return unknown(SEND_MESSAGE);
@@ -96,9 +113,10 @@ impl Engine {
         self.deliver_message(run, &out, &target, false).await
     }
 
-    /// Delivers `out` to `target` as one the person sends is. `pooled`: the target is a
-    /// conversation the caller started, so a turn the message starts there draws on the
-    /// caller's budget pool ([`Engine::pool_of`]); any other target's turn has its own cap.
+    /// Delivers `out` to `target` as one the person sends is, then with `wait` waits for its
+    /// answer. `pooled`: the target is a conversation the caller started, so a turn the message
+    /// starts there draws on the caller's budget pool ([`Engine::pool_of`]); any other target's
+    /// turn has its own cap.
     async fn deliver_message(
         &self,
         run: &Run,
@@ -108,6 +126,19 @@ impl Engine {
     ) -> ToolStep {
         let Some(starter) = &self.turn_starter else {
             return unknown(SEND_MESSAGE);
+        };
+        let (minutes, timer) = match (self.wait_minutes(run, out).await, &self.timer) {
+            (None, _) => (None, None),
+            (Some(_), None) => return ToolStep::error(NO_TIMER),
+            (Some(m), Some(timer)) => (Some(m), Some(timer)),
+        };
+        // Registered before the delivery: the turn it starts may answer with a wait of its own.
+        let guard = match minutes {
+            Some(_) => match self.waits.begin(&run.conv.id, &target.id) {
+                Ok(guard) => Some(guard),
+                Err(chain) => return ToolStep::error(cycle_refused(&chain)),
+            },
+            None => None,
         };
         let from = Sender {
             conversation: &run.conv.id,
@@ -123,17 +154,33 @@ impl Engine {
         } else {
             self.send_with(&target.id, &text, &[]).await
         };
-        match sent {
+        let delivered = match sent {
             Ok(Sent::Turn(turn)) => {
-                starter.start(turn);
-                ToolStep::ok(sent_text(target, true))
+                starter.start(turn.clone());
+                Delivered::Turn(turn)
             }
-            Ok(Sent::Queued(_)) => ToolStep::ok(sent_text(target, false)),
+            Ok(Sent::Queued(m)) => Delivered::Queued(m),
             // Closed between the check and the delivery.
-            Err(EngineError::Ended) => ToolStep::error(closed(&target.id)),
-            Err(EngineError::Busy) => ToolStep::error(busy(&target.id)),
-            Err(e) => ToolStep::error(format!("the message was not sent: {e}")),
-        }
+            Err(EngineError::Ended) => return ToolStep::error(closed(&target.id)),
+            Err(EngineError::Busy) => return ToolStep::error(busy(&target.id)),
+            Err(e) => return ToolStep::error(format!("the message was not sent: {e}")),
+        };
+        let (Some(minutes), Some(timer)) = (minutes, timer) else {
+            let started = matches!(delivered, Delivered::Turn(_));
+            return ToolStep::ok(sent_text(target, started));
+        };
+        let sleep = timer.sleep(Duration::from_secs(u64::from(minutes) * 60));
+        let end = self
+            .wait_answer(run, &target.id, &delivered, sleep, minutes)
+            .await;
+        drop(guard);
+        // Named as it stands now: a title may have come with the turn.
+        let now = match self.ports.store.conversation(&target.id).await {
+            Ok(Some(conv)) => conv,
+            _ => target.clone(),
+        };
+        let (content, is_error) = wait_text(Target::from(&now), &end);
+        ToolStep::Done { content, is_error }
     }
 
     /// The call's parameters and the conversation they name, when the call may reach it: one

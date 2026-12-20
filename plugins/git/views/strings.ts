@@ -3,7 +3,7 @@
 // without its own falls back to `en`; numbers and plurals follow the view's locale. Paths, branch
 // names and the backend's messages are data, shown as they are.
 
-import { fillerFor, supported } from "@papote/plugin/view";
+import { catalogue, type PluralBase, type Words as CatalogueWords } from "@papote/plugin/view";
 
 const EN = {
   changes: "Changes",
@@ -15,7 +15,17 @@ const EN = {
   actionsLabel: "File actions",
   repoActions: "Repository actions",
   moreActions: "More actions",
-  tryAgain: "Try again",
+  // A failure is a toast with the backend's words; its place says what is missing (views/failures.ts).
+  retry: "Retry",
+  stateFailed: "{state}: {message}",
+  "missing.repository": "Repository not loaded",
+  "missing.diff": "Diff not loaded",
+  "missing.history": "History not loaded",
+  "missing.blame": "Blame not loaded",
+  "missing.conflict": "Conflicts not loaded",
+  "missing.compare": "Comparison not loaded",
+  "missing.pulls": "Pull requests not loaded",
+  "missing.review": "Review not loaded",
   "group.conflict": "Conflicts",
   "group.staged": "Staged",
   "group.unstaged": "Changes",
@@ -292,8 +302,12 @@ const EN = {
   "br.fetched.gone.other": "{count} branches gone",
   "br.fetched.behind": "{branch} ↓{count}",
   "br.working": "Working…",
-  "br.dismiss": "Dismiss",
-  "br.openChanges": "Open them in Git › Changes",
+  // A write's toasts (views/branchTell.ts): its start, then its end or why git refused it.
+  "br.started.fetch": "Fetch of {remote} started",
+  "br.started.pull": "Pull into {branch} started",
+  "br.started.push": "Push of {branch} started",
+  "br.started.switch": "Switch to {branch} started",
+  "br.switched": "Switched to {branch}",
   "br.refused.switch": "Can't switch to {branch}",
   "br.refused.create": "Can't create {branch}",
   "br.refused.track": "Can't check out {branch}",
@@ -402,33 +416,17 @@ const EN = {
 } as const;
 
 export type Key = keyof typeof EN;
-type Plural<K> = K extends `${infer B}.other` ? B : never;
-export type PluralKey = Plural<Key>;
+export type PluralKey = PluralBase<Key>;
 
-const CATALOGUES: Record<string, Record<Key, string>> = { en: EN };
+const catalogued = catalogue(EN);
 
-export interface Words {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  plural(key: PluralKey, count: number, vars?: Record<string, string | number>): string;
+export interface Words extends CatalogueWords<Key> {
   /** The words of a key built from data (`state.<kind>`), or `fallback` when there is none. */
   maybe(key: string, fallback: string, vars?: Record<string, string | number>): string;
 }
 
 export function words(locale: string): Words {
-  const loc = supported(locale);
-  const text = CATALOGUES[loc.split("-")[0] ?? "en"] ?? EN;
-  const rules = new Intl.PluralRules(loc);
-  const fill = fillerFor(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(text[key], vars),
-    plural: (key, count, vars) => {
-      const form = `${key}.${rules.select(count)}`;
-      const s = form in text ? text[form as Key] : text[`${key}.other` as Key];
-      return fill(s, { count, ...vars });
-    },
-    maybe: (key, fallback, vars) => (Object.hasOwn(text, key) ? fill(text[key as Key], vars) : fallback),
-  };
+  const w = catalogued(locale);
+  return { ...w, maybe: (key, fallback, vars) => (Object.hasOwn(EN, key) ? w.t(key as Key, vars) : fallback) };
 }
 

@@ -20,7 +20,7 @@ import { learnable } from "../../state/learnOffers";
 import { conversationHref, navigate } from "../../state/router";
 import { dmt } from "../../state/dockMenuStrings";
 import { Menu, MenuDivider, MenuItem } from "../lib";
-import { copyText } from "../lib/textMenu";
+import { copyOfConversation } from "./conversationCopy";
 import { conversationLink } from "./dockMenus";
 import { cx } from "../lib/native";
 import { FORM_ERROR } from "../look";
@@ -153,8 +153,8 @@ export function createRowMenu(props: {
               onError={setError}
             />
             <MenuDivider />
-            <MenuItem icon="link" label={dmt("copy.link")} data-action="copy-link" onSelect={() => void copyText(conversationLink(location.origin, c().id))} />
-            <MenuItem icon="copy" label={dmt("copy.id")} data-action="copy-id" onSelect={() => void copyText(c().id)} />
+            <MenuItem icon="link" label={dmt("copy.link")} data-action="copy-link" onSelect={() => void copyOfConversation(conversationLink(location.origin, c().id), "link", c().title)} />
+            <MenuItem icon="copy" label={dmt("copy.id")} data-action="copy-id" onSelect={() => void copyOfConversation(c().id, "id", c().title)} />
           </Menu>
           <MovePopover id="cv-row-move" open={view() === "move"} conversation={c()} near={target()?.row} placement="bottom-start" onClose={close} />
           <CompactPopover id="cv-row-compact" open={view() === "compact"} conversation={c()} near={target()?.row} placement="bottom-start" onClose={close} />

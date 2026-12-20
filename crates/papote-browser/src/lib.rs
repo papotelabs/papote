@@ -25,6 +25,9 @@
 //! Every process goes through `papote-process`: the browser's whole tree lives in a Job object
 //! (Windows) or process group (Unix) and dies with the service.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod audit;
 mod capture;
 mod cdp;

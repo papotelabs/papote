@@ -53,13 +53,17 @@ export type MutationRecord =
  * A transient message at the bottom of the window, with at most one action (**Undo**). The
  * shell shows three at once at most; it closes one after `timeoutMs` (default 6 s, 10 s with an
  * action; kept between 2 and 30 s), and while the pointer or focus is on it the time stops. A
- * toast with the `id` of one of this view's still shown replaces it. An action needs an `id`:
- * pressing it sends `toast-action` with that id. A toast with an action goes when its view
- * does; one without stays until its time is up. Not saved, not shown again after a reload.
+ * toast with the `id` of one still shown replaces it, whichever view of the plugin (in the same
+ * workspace) showed that one: two views that tell the same failure under one id show one toast,
+ * which is then the last view's. An id the toolkit made ({@link freshToastId}) or no id is the
+ * view's own: it replaces no other view's toast. An action needs an `id`: pressing it sends
+ * `toast-action` with that id to the view that showed the toast last. A toast with an action
+ * goes when that view does; one without stays until its time is up. Not saved, not shown again
+ * after a reload.
  */
 export interface ToastMessage {
   t: "toast";
-  /** The view's own id, at most 64 characters. */
+  /** The toast's id, at most 64 characters: the author's, shared by the plugin's views, or the toolkit's own. */
   id?: string;
   /** One line, at most 200 characters (longer is cut). */
   text: string;
@@ -72,6 +76,16 @@ export interface ToastMessage {
   action?: { label: string; open?: string };
   timeoutMs?: number;
 }
+
+/**
+ * The id the toolkit gives a toast whose author gave none: `toast-1`, `toast-2`…, counted in
+ * each view. Two views of a plugin make the same ones for unrelated toasts, so the shell keeps
+ * such an id the view's own ({@link isFreshToastId}).
+ */
+export const freshToastId = (n: number): string => `toast-${n}`;
+
+/** Whether `id` is one {@link freshToastId} makes, which replaces a toast of its own view only. */
+export const isFreshToastId = (id: string): boolean => /^toast-\d+$/.test(id);
 
 /**
  * A view changes the address (wiki: URL format, "A plugin's part of the address"). In a tab,

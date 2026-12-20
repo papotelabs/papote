@@ -2,7 +2,8 @@
 // `.edtabs`): one `ui-tab` per open file, its icon and name (with its folder when two open files
 // share a name), a dot while it has unsaved edits, a lock when read-only, a ✕, and the
 // owner-named menu `files.editor-tab` on a right-click. Drawn from a TabList (tabList.ts): the
-// strip says what the person did (`select`, `close`); a drag reorders it here.
+// strip says what the person did (`select`, `close`); a drag reorders it here. A text a reply was
+// sent (sent.ts) has a tab too: its title, a lock, a ✕, no menu.
 //
 // A tab's node is kept while its file stays at its place, its props set when they change, so the
 // focus stays on it; a tab that moves is drawn anew (a removed node cannot be inserted again). The
@@ -10,6 +11,7 @@
 
 import { el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { iconOf, nameOf } from "./address.ts";
+import { isSent, sentTitle } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 import type { TabList } from "./tabList.ts";
 
@@ -35,8 +37,9 @@ type TabProps = {
   lock: boolean;
   closable: true;
   current: boolean;
-  menu: string;
-  menuContext: { path: string; dirty: boolean; others: boolean; right: boolean };
+  /** The tab's menu and its facts: a file's only (a text a reply was sent, sent.ts, has none). */
+  menu?: string;
+  menuContext?: { path: string; dirty: boolean; others: boolean; right: boolean };
 };
 
 interface Drawn {
@@ -49,6 +52,7 @@ interface Drawn {
 function same(name: keyof TabProps, a: TabProps, b: TabProps): boolean {
   if (name !== "menuContext") return a[name] === b[name];
   const [x, y] = [a.menuContext, b.menuContext];
+  if (x === undefined || y === undefined) return x === y;
   return x.path === y.path && x.dirty === y.dirty && x.others === y.others && x.right === y.right;
 }
 
@@ -143,6 +147,9 @@ export class EditorTabs {
 
   private propsOf(path: string): TabProps {
     const s = this.hooks.strings();
+    const current = path === this.tabs.current;
+    // A text a reply was sent: its title, always locked, closed by its ✕ (a file's menu acts on a path).
+    if (isSent(path)) return { key: path, label: sentTitle(path, s, true), icon: iconOf(path, false), dot: false, lock: true, closable: true, current };
     const folder = this.tabs.folderShown(path);
     const name = nameOf(path);
     const dirty = this.hooks.dirty(path);
@@ -153,7 +160,7 @@ export class EditorTabs {
       dot: dirty,
       lock: this.hooks.readOnly(path),
       closable: true,
-      current: path === this.tabs.current,
+      current,
       menu: TAB_MENU,
       menuContext: { path, dirty, others: this.tabs.paths.length > 1, right: this.tabs.rightOf(path).length > 0 },
     };

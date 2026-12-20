@@ -12,6 +12,9 @@
 //! Plain Rust over the SDK: no file, no program, no network. Never print to stdout from here:
 //! `eprintln!` is the component's log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 use papote_plugin_sdk::{Args, RpcError};
 use serde_json::{Value, json};
 

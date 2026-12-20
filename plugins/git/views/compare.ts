@@ -6,11 +6,13 @@
 // `side.open` with `ref: "commit"`). Read-only; a ref the repository lacks is said with the advice to
 // fetch it, never fetched. The backend checks and resolves the refs (`compare.rs`).
 
-import { el, navigate, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
+import { el, navigate, type DiffSide, type ElementNode, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { Compare, CompareFile, CompareOk, CompareRow, CompareSide } from "../shared/compare.ts";
 import type { Backend, Outcome } from "./data.ts";
+import { failureOf, notLoaded, tell } from "./failures.ts";
+import { FileDiff } from "./fileDiff.ts";
 import { withFolder } from "./folder.ts";
-import { WHITESPACE, compareHref, defaultLayout, isWhitespace, letterTone, type Place } from "./model.ts";
+import { compareHref, letterTone, type Place } from "./model.ts";
 import { letterBadge, letterMeaning, pageHead, type HeadBar, type Page } from "./parts.ts";
 import type { Words } from "./strings.ts";
 
@@ -35,14 +37,12 @@ export class CompareSection {
   private missing = false;
   private loads = 0;
   private place: Place = { path: "", side: null };
-  /** The person's choices; null: the default (the setting, the view's width). */
-  private whitespace: string | null = null;
-  private layout: DiffLayout | null = null;
-  private readonly forced = new Set<string>();
-  private diff: ElementNode<"ui-diff"> | null = null;
+  /** The file's diff: the person's choices, its controls and the `ui-diff` (fileDiff.ts). */
+  private readonly diff: FileDiff;
 
   constructor(host: CompareHost) {
     this.host = host;
+    this.diff = new FileDiff({ size: () => host.size(), redraw: () => host.redraw(), reread: () => void this.rereadFile() });
   }
 
   /** Another folder is looked at: drops the old comparison and invalidates its reads under way. */
@@ -67,6 +67,9 @@ export class CompareSection {
     const list = await this.host.backend().compare(base, head);
     if (seq !== this.loads) return;
     this.list = list;
+    const w = this.host.words();
+    const why = failureOf(w, list);
+    if (why !== null) tell(w, "git-compare", w.t("cmp.failed", { reason: why }), () => this.host.reload());
     await this.loadFile(seq);
   }
 
@@ -74,9 +77,11 @@ export class CompareSection {
     const compared = this.compared();
     const row = this.row();
     if (compared === null || row === null) return;
-    const read = await this.host.backend().compareFile(compared.mergeBase, compared.head.commit, row.path, row.from, this.whitespace);
+    const read = await this.host.backend().compareFile(compared.mergeBase, compared.head.commit, row.path, row.from, this.diff.whitespace);
     if (seq !== this.loads) return;
     this.file = read;
+    const w = this.host.words();
+    if (!read.ok) tell(w, "git-compare-file", w.t("fileFailed", { path: row.path, reason: read.reason }), () => void this.rereadFile());
   }
 
   private compared(): CompareOk | null {
@@ -88,26 +93,28 @@ export class CompareSection {
     return this.compared()?.files.find((f) => f.path === this.place.path) ?? null;
   }
 
-  /** The view's width changed: the diff follows it until the person picks a layout. */
   /** The page is being redrawn: the diff drawn before is gone from the tree, so it is no longer written to. */
   forget(): void {
-    this.diff = null;
+    this.diff.forget();
   }
 
+  /** The view's width changed: the diff follows it until the person picks a layout. */
   resized(): void {
-    if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(this.host.size())));
+    this.diff.resized();
   }
 
   draw(): Page {
     const w = this.host.words();
-    this.diff = null;
+    this.diff.forget();
     if (this.missing) return { head: this.listHead(w), body: [el("ui-text", {}, [w.t("cmp.needRefs")])] };
     if (this.list === null) return { head: this.listHead(w), body: [el("ui-spinner", { label: w.t("cmp.loading") })] };
-    if (!this.list.ok) return { head: this.listHead(w), body: [el("ui-text", { tone: "danger" }, [w.t("cmp.failed", { reason: this.list.reason })])] };
+    // The failure was told in a toast (load): here, what is missing.
+    if (!this.list.ok || failureOf(w, this.list) !== null) return { head: this.listHead(w), body: [notLoaded(w, "missing.compare", () => this.host.reload())] };
     const answer = this.list.value;
     if (answer.state !== "ok") {
+      // What the address names is not there to compare: a state of the page, not a failed read.
       const what = w.maybe(`cmp.state.${answer.state}`, w.maybe(`state.${answer.state}`, answer.state));
-      const tone = answer.state === "bad-ref" || answer.state === "failed" ? "danger" : "neutral";
+      const tone = answer.state === "bad-ref" ? "warning" : "neutral";
       return { head: this.listHead(w), body: [el("ui-text", { emphasis: "high", tone }, [what]), el("ui-text", { size: "small" }, [answer.message])] };
     }
     if (this.place.path === "") {
@@ -186,28 +193,8 @@ export class CompareSection {
       { key: "list", label: w.t("cmp.backToList"), icon: "list", show: "auto" },
       { key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true },
     ];
-    const head = pageHead({ ...title, badge: { label: row.letter, tone: letterTone(row.letter, "staged") }, meta: letterMeaning(w, row.letter) }, facts, this.bar(w, w.t("actionsLabel"), items, this.controls(w)));
+    const head = pageHead({ ...title, badge: { label: row.letter, tone: letterTone(row.letter, "staged") }, meta: letterMeaning(w, row.letter) }, facts, this.bar(w, w.t("actionsLabel"), items, this.diff.controls(w, this.file?.ok ? this.file.value.whitespace : undefined)));
     return { head, body: [this.range(w, c), ...this.body(w, c)] };
-  }
-
-  /** The diff's controls: Unified | Split and the whitespace option. */
-  private controls(w: Words): ElementNode[] {
-    const chosen = this.whitespace ?? (this.file?.ok ? this.file.value.whitespace : "all");
-    return [
-      el("ui-segmented", { label: w.t("layout"), collapse: true, value: this.layout ?? defaultLayout(this.host.size()), options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
-        change: ({ value }) => {
-          this.layout = value === "inline" ? "inline" : "split";
-          if (this.diff) send(setProp(this.diff, "layout", this.layout));
-        },
-      }),
-      el("ui-select", { label: w.t("whitespace"), value: chosen, options: WHITESPACE.map((v) => ({ value: v, label: w.t(`ws.${v}`) })) }, [], {
-        change: ({ value }) => {
-          if (!isWhitespace(value)) return;
-          this.whitespace = value;
-          void this.rereadFile();
-        },
-      }),
-    ];
   }
 
   private async rereadFile(): Promise<void> {
@@ -219,39 +206,14 @@ export class CompareSection {
   }
 
   private body(w: Words, c: CompareOk): ElementNode[] {
-    const path = this.place.path;
     if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.file.ok) return [el("ui-text", { tone: "danger" }, [w.t("fileFailed", { path, reason: this.file.reason })])];
+    if (!this.file.ok) return [notLoaded(w, "missing.diff", () => void this.rereadFile())];
     const f = this.file.value;
-    if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];
-    if (f.binary) return [el("ui-text", { emphasis: "low" }, [w.t("binaryFile", { path })])];
-    if (f.noChange) {
-      const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
-      return [
-        el("ui-text", {}, [w.t("noChangeWs", { path, option })]),
-        el("ui-row", {}, [el("ui-button", { size: "small" }, [w.t("showAll")], {
-            press: () => {
-              this.whitespace = "all";
-              void this.rereadFile();
-            },
-          })]),
-      ];
-    }
-    if (f.tooLarge && !this.forced.has(path)) {
-      return [
-        el("ui-text", {}, [w.t("tooLarge", { path, limit: f.maxDiffKB })]),
-        el("ui-row", {}, [el("ui-button", { size: "small" }, [w.t("loadDiff")], {
-            press: () => {
-              this.forced.add(path);
-              this.host.redraw();
-            },
-          })]),
-      ];
-    }
+    const instead = this.diff.instead(w, this.place.path, f);
+    if (instead !== null) return instead;
     const a = compareSide(f.a, w.t("cmp.label.base", { short: c.mergeBase.slice(0, 7) }), w);
     const b = compareSide(f.b, w.t("cmp.label.head", { ref: c.head.ref, short: c.head.short }), w);
-    this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.host.size()), a, b, mode: "view", whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" });
-    return [this.diff];
+    return this.diff.draw(f, a, b);
   }
 }
 

@@ -26,13 +26,18 @@
 //!
 //! A call that runs past its limit (the tool-call limit for `tools/call`, for anything else the
 //! limit the core gave in its `params._meta`, else the handler limit) or traps is answered with `-32005` (`data.reason` `timeout` or `unavailable`)
-//! and the component is instantiated again, its in-memory state lost. An answer off the
+//! and the component is instantiated again, its in-memory state lost. A call that waited its
+//! turn for longer than the core waits for its answer is answered `-32005` (`timeout`) without
+//! being run, the component kept ([`incoming`]). An answer off the
 //! protocol (another id, not JSON, a request, none to a request) is answered `-32005`
 //! (`protocol`) instead, the component kept ([`answer::check`]). The runner ends when stdin
 //! closes.
 //!
 //! **Compile-only mode,** `--compile <component> <cache folder>`: fills the compiled-code cache
 //! and exits ([`compile_only`]); the host runs it ahead of a plugin's first start.
+
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 mod answer;
 mod broker;
@@ -43,6 +48,7 @@ mod core;
 mod file_report;
 mod files;
 mod held;
+mod incoming;
 mod limits;
 mod lines;
 mod lookups;

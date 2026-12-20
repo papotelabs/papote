@@ -19,9 +19,10 @@
 use crate::bases::Bases;
 use crate::edit::Planned;
 use crate::editor::editor_text;
+use crate::kept_text;
 use crate::save::Change;
 use crate::textdiff;
-use crate::workspace::{opt_usize, version_of};
+use crate::workspace::version_of;
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -394,31 +395,11 @@ pub fn source(proposals: &mut Proposals, bases: &Bases, method: &str, params: &V
     let version = p.after.clone();
     if method == "open" {
         args.only_for(&["id"], "this tool")?;
-        let lines = text.split('\n').count();
-        let mut answer =
-            json!({ "version": version, "size": text.len(), "lines": lines, "eol": "\n", "encoding": "utf-8", "mode": "buffer", "readOnly": true });
-        if text.len() as u64 <= crate::editor::INLINE_BYTES {
-            answer["text"] = json!(text);
-        }
-        return Ok(answer);
+        return Ok(kept_text::open(&version, &text, "\n"));
     }
     args.only_for(&["id", "version", "from", "to"], "this tool")?;
     if args.string("version")? != version {
         return Err(format!("changed: proposal {id} is another text now"));
     }
-    let from = opt_usize(&args, "from", 1)?.ok_or("from is required")?;
-    let to = opt_usize(&args, "to", 1)?.ok_or("to is required")?;
-    let mut out = String::new();
-    let mut last = from - 1;
-    for (i, line) in text.split('\n').enumerate().skip(from - 1).take(to.saturating_sub(from) + 1) {
-        if i + 1 > from && out.len() + line.len() + 1 > crate::editor::PART_BYTES {
-            break;
-        }
-        if i + 1 > from {
-            out.push('\n');
-        }
-        out.push_str(line);
-        last = i + 1;
-    }
-    Ok(json!({ "version": version, "from": from, "to": last, "text": out }))
+    kept_text::read(&version, &text, &args)
 }

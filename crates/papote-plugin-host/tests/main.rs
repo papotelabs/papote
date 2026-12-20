@@ -18,6 +18,7 @@ mod host_capabilities;
 mod hostile_catalog;
 mod hostile_plugins;
 mod idle_stop;
+mod native_background;
 mod native_confirm;
 mod native_conversations;
 mod native_progress;

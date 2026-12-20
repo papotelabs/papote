@@ -1,5 +1,5 @@
 // The `turn-failed` card. Reason `interrupted` (Papote restarted mid-turn): Resume / Stop. Other
-// reasons: Retry (greyed through a `retryAfterSeconds` countdown; not on context-full or
+// reasons: Try again (greyed through a `retryAfterSeconds` countdown; not on context-full or
 // no-tier-mapped), Switch model (a picker over the agent chip's options) and Stop. No-tier-mapped
 // and authentication also link to Settings › Providers & models. Compact and retry waits for its backend method.
 
@@ -53,7 +53,7 @@ const REASON: Record<TurnFailedReason, string> = {
 function turnFailedContext(card: TurnFailedRecord): ErrorContext {
   const d = card.data;
   const details: Record<string, string> = { Provider: d.provider, Model: d.model, "Card kind": card.kind };
-  if (d.retryAfterSeconds !== undefined) details["Retry after (s)"] = String(d.retryAfterSeconds);
+  if (d.retryAfterSeconds !== undefined) details["Try again after (s)"] = String(d.retryAfterSeconds);
   return {
     surface: "turn-failed",
     message: d.message === "" ? `The turn stopped: ${REASON[d.reason]}` : d.message,
@@ -145,7 +145,7 @@ function Pending(props: { card: TurnFailedRecord }) {
                 data-action="retry"
                 onPress={() => void answer.send({ kind: "turn-failed", choice: "retry" })}
               >
-                Retry
+                {tfs("retry")}
               </Button>
             </Show>
             <Show when={shown().switchModel}>
