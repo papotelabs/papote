@@ -1,6 +1,7 @@
 // `ui-picker`: a chip that opens a popover holding a list box (and a filter field when there are
 // many options). The chip shows the chosen option's label. Choosing closes the popover and calls
 // `onChange`; the caller owns `value`. Escape and a press outside close it (Menu.tsx's Popover).
+// A filter that matches no option says so under the field, as `ui-multi-picker` does.
 // `ui-tabs` with `collapse` draws its tabs through this when the view is narrow.
 
 import { Show, createMemo, createSignal, splitProps } from "solid-js";
@@ -11,6 +12,7 @@ import { Popover } from "../Menu";
 import { classes, type Native } from "../native";
 import type { FullChoice } from "../RadioGroup";
 import { TextField } from "../fields";
+import { FORM_EN } from "../formStrings";
 import { filterOptions } from "./navModel";
 import { navWords } from "./navStrings";
 
@@ -72,6 +74,9 @@ export function Picker(props: PickerProps) {
               autoFocus
               onInput={(v) => { setQuery(v); }}
             />
+            <Show when={shown().length === 0}>
+              <p class="m-0 text-xs text-muted" data-part="picker-no-match">{FORM_EN.noMatch}</p>
+            </Show>
           </Show>
           <Listbox
             label={own.label}

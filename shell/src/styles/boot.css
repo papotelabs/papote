@@ -18,7 +18,7 @@
 .boot-status > span { position: absolute; inset: 0; animation: boot-in 0.3s ease-out; }
 @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* Taking longer: the step it is stuck on, a hint, Show details; couldn't start: a reason, Retry and Open logs */
+/* Taking longer: the step it is stuck on, a hint, Show details; couldn't start: a reason, Try again and Open logs */
 .boot-slow, .boot-fail { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); inline-size: 100%; margin-block-start: var(--space-2); }
 .boot-now { font-size: var(--fs-sm); color: var(--muted); }
 .boot-hint { font-size: var(--fs-sm); color: var(--text); }

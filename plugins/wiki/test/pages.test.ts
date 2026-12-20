@@ -51,6 +51,15 @@ describe("the Pages pane", () => {
     expect(shell.byText("ui-link", "New page").props.href).toBe("papote:wiki?new=1");
   });
 
+  it("says a workspace without a folder has none, with a link to where one is chosen", async () => {
+    const b = new FakeBackend();
+    b.noFolder = true;
+    await start(b);
+    expect(shell.text()).toContain("This workspace has no folder");
+    expect(shell.all("ui-tree")).toEqual([]);
+    expect(shell.byText("ui-link", "Choose a folder…").props.href).toBe("papote:settings/this-workspace#workspace-folder");
+  });
+
   it("opens the folders of the page shown and marks it; a folder opens and closes", async () => {
     await start(sample(), ["d4"]);
     expect(await labels()).toEqual(["All pages", "plugins", "specs", "Wiki plugin", "runner", "Design principles"]);

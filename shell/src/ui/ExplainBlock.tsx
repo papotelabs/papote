@@ -1,7 +1,7 @@
 // Explain, on a card or a tool call of a conversation: its "?" button (ExplainButton.tsx), inside the
 // card's or step's row, asks the server for the thing in plain words (state/explain.ts), and the
 // collapsible block here shows it in place, right under the card or step: a loader while it runs,
-// Markdown when done, and on failure the message with Retry and Investigate. Open after the first
+// Markdown when done, and on failure the message with Try again and Investigate. Open after the first
 // press; hiding it keeps the cached answer, so showing it again asks nothing.
 
 import { Match, Show, Switch } from "solid-js";

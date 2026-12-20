@@ -19,9 +19,9 @@ describe("settledLine", () => {
   it("names the model switched to", () => {
     expect(settledLine(card("answered", { choice: "switched", model: "m1" }), options)?.text).toContain("Model One");
   });
-  it("reads resumed and retried", () => {
+  it("reads resumed, and retried in the button's words", () => {
     expect(settledLine(card("answered", { choice: "resumed" }), options)?.text).toContain("resumed");
-    expect(settledLine(card("answered", { choice: "retried" }), options)?.text).toContain("retried");
+    expect(settledLine(card("answered", { choice: "retried" }), options)?.text).toBe("✓ You tried again · the turn went on");
   });
   it("shows a plain expiry as expired, not stopped", () => {
     const line = settledLine(card("expired", null), options);

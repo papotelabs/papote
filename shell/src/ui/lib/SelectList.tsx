@@ -110,13 +110,19 @@ export interface SelectListProps<T, G = never> extends Omit<Native<HTMLDivElemen
   onReorder?: (keys: string[], to: ReorderTarget) => void;
   /** With groups: whether rows may move into another group. Off by default. */
   reorderAcrossGroups?: boolean;
+  /**
+   * The order with no sort is the person's own ("Manual order" in the sort menu) rather than the
+   * caller's ("Default order"). Left out: whether `onReorder` is given. For a caller that takes
+   * `onReorder` away for a while (a filter) though the order stays the person's.
+   */
+  manualOrder?: boolean;
 }
 
 export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   const [own, rest] = splitProps(props, [
     "label", "items", "groups", "groupItems", "groupLabel", "itemKey", "children", "multiple", "selected",
     "onSelectionChange", "onActivate", "current", "onMenu", "onKeyDown", "class",
-    "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups",
+    "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder",
   ]);
   const uid = createUniqueId();
   const listId = () => rest.id ?? `${uid}-list`;
@@ -448,7 +454,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     <Show when={framed()} fallback={listbox(own.class)}>
       <div class={classes(FRAME, own.class)}>
         <Show when={(own.sortOptions?.length ?? 0) > 0}>
-          <SortMenu options={own.sortOptions ?? []} sort={sort()} onChange={changeSort} controls={listId()} />
+          <SortMenu options={own.sortOptions ?? []} sort={sort()} onChange={changeSort} controls={listId()} manualOrder={own.manualOrder ?? own.onReorder !== undefined} />
         </Show>
         {listbox(LIST_IN_FRAME)}
         <Show when={own.pageSize !== undefined}>

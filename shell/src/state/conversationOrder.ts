@@ -1,6 +1,6 @@
 // The conversation list's sort and the person's own order (wiki: App shell and workspace, The
 // panel), kept per machine in localStorage. The sorts (State, Last activity, Created) order each
-// group within it, as SelectList does. The own order, SelectList's "The list's own order", is the
+// group within it, as SelectList does. The own order, SelectList's "Manual order", is the
 // one the person dragged, kept per group by conversation id: a conversation it does not hold yet
 // (a new one) comes first; an id no longer listed is dropped at the group's next write. A
 // first-time person sees Last activity, newest first; choosing the own order for the first time

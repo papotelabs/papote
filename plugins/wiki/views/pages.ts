@@ -31,7 +31,7 @@ import {
 } from "@papote/plugin/view";
 import type { Listing, SearchResults } from "../shared/types.ts";
 import { Backend } from "./data.ts";
-import { PAGE_MENU, folderHref, pageHref, pageMenu } from "./listing.ts";
+import { FOLDER_SETTING, PAGE_MENU, folderHref, pageHref, pageMenu } from "./listing.ts";
 import { docTree, findDoc, routeOf, type Folder } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
@@ -195,7 +195,9 @@ class PagesPane {
   private draw(): ElementNode[] {
     const w = this.w;
     if (this.listing === null) return this.error === null ? [el("ui-spinner", { label: w.t("loading") })] : [el("ui-text", { tone: "danger" }, [w.t("loadFailed", { reason: this.error })])];
-    if (this.listing.state === "no-folder") return [el("ui-text", { emphasis: "low" }, [w.t("noFolderTitle")])];
+    if (this.listing.state === "no-folder") {
+      return [el("ui-text", { emphasis: "low" }, [w.t("noFolderTitle")]), el("ui-text", { size: "small" }, [el("ui-link", { href: FOLDER_SETTING }, [w.t("noFolderChoose")])])];
+    }
     if (this.query.trim() !== "") return this.drawResults();
     const facts = this.treeFacts();
     if (facts === null) return [];

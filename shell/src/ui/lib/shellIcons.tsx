@@ -1,0 +1,31 @@
+// Lucide icons the shell's own screens name: a conversation's Compact (`shrink`) and Learn
+// (`graduation-cap`) in its menus (ui/dock/dockMenus.ts), and a pane's (`panel-right`, and
+// `panel-left` for a plugin's pane that names none). Spread into Icon.tsx's table;
+// test/shellIconsUsed.test.ts holds every name the shell's code names drawn.
+
+import type { JSX } from "solid-js";
+
+export const SHELL_ICONS: Record<string, () => JSX.Element> = {
+  shrink: () => (
+    <>
+      <path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8" /><path d="M9 19.8V15m0 0H4.2M9 15l-6 6" />
+      <path d="M15 4.2V9m0 0h4.8M15 9l6-6" /><path d="M9 4.2V9m0 0H4.2M9 9 3 3" />
+    </>
+  ),
+  "graduation-cap": () => (
+    <>
+      <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+      <path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
+    </>
+  ),
+  "panel-left": () => (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" />
+    </>
+  ),
+  "panel-right": () => (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" />
+    </>
+  ),
+};
