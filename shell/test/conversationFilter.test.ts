@@ -1,22 +1,34 @@
-// Home's list search and filter chips (state/conversationFilter.ts): what the search matches,
-// what each chip keeps, the counts, and the shared state's reset.
+// Home's list search and filters (state/conversationFilter.ts): what the search matches, what the
+// state chips and the tags picked keep, the counts, and the shared state's reset. The query's own
+// reading (patterns, fields) is in conversationQuery.test.ts.
 
 import type { Conversation } from "@bindings/Conversation";
 import { describe, expect, it } from "vitest";
 import {
+  CONVERSATION_STATES,
+  MAX_TAG_OPTIONS,
+  addListTag,
   clearListFilters,
-  filterCounts,
-  filterGroups,
+  clearListStates,
+  filterByStates,
+  filterByTags,
   foldText,
   listAppliedQuery,
-  listFilter,
   listFiltered,
   listQuery,
+  listStates,
+  listTags,
+  matchesStates,
+  matchesTags,
   queryWords,
   searchGroups,
-  setListFilter,
   setListQuery,
+  setListTags,
   applyListQuery,
+  stateCounts,
+  tagOptions,
+  toggleListState,
+  toggledState,
 } from "../src/state/conversationFilter";
 import { OUTSIDE_LABEL, type ConversationGroup } from "../src/state/conversationGroups";
 import { listFootText, resultText } from "../src/state/conversationListStrings";
@@ -95,12 +107,27 @@ describe("the search", () => {
 });
 
 describe("the chips", () => {
-  it("keep one state, or all", () => {
-    expect(ids(filterGroups(groups, "all"))).toEqual(["a", "b", "c"]);
-    expect(ids(filterGroups(groups, "needs-you"))).toEqual(["a"]);
-    expect(ids(filterGroups(groups, "ended"))).toEqual(["c"]);
+  it("keep the states picked, any number of them, or all", () => {
+    expect(ids(filterByStates(groups, []))).toEqual(["a", "b", "c"]);
+    expect(ids(filterByStates(groups, ["needs-you"]))).toEqual(["a"]);
+    expect(ids(filterByStates(groups, ["ended"]))).toEqual(["c"]);
+    expect(ids(filterByStates(groups, ["needs-you", "ended"]))).toEqual(["a", "c"]);
+    expect(ids(filterByStates(groups, ["your-turn", "working"]))).toEqual(["b"]);
+    expect(ids(filterByStates(groups, ["working"]))).toEqual([]);
+    expect(filterByStates(groups, ["needs-you", "ended"]).map((g) => g.slug)).toEqual([null, "diet"]);
     const withDone: ConversationGroup[] = groups.map((g) => ({ ...g, rows: [...g.rows, conv("d", { state: "done" })] })).slice(0, 1);
-    expect(ids(filterGroups(withDone, "done"))).toEqual(["d"]);
+    expect(ids(filterByStates(withDone, ["done"]))).toEqual(["d"]);
+    expect(matchesStates(conv("x", { state: "working" }), [])).toBe(true);
+    expect(matchesStates(conv("x", { state: "working" }), ["done", "working"])).toBe(true);
+    expect(matchesStates(conv("x", { state: "working" }), ["done"])).toBe(false);
+  });
+
+  it("are every state a conversation has, and a press adds or takes out one, in their order", () => {
+    expect([...CONVERSATION_STATES].sort()).toEqual(["done", "ended", "needs-you", "working", "your-turn"]);
+    expect(toggledState([], "done")).toEqual(["done"]);
+    expect(toggledState(["done"], "needs-you")).toEqual(["needs-you", "done"]);
+    expect(toggledState(["needs-you", "done"], "done")).toEqual(["needs-you"]);
+    expect(toggledState(["done"], "done")).toEqual([]);
   });
 
   it("say the footer with each count apart, zeros left out", () => {
@@ -110,10 +137,10 @@ describe("the chips", () => {
     expect(listFootText(0, 0, 0)).toBe("0 open");
   });
 
-  it("count the rows they would show", () => {
-    expect(filterCounts(groups.flatMap((g) => g.rows))).toEqual({ all: 3, "needs-you": 1, done: 0, ended: 1 });
-    expect(filterCounts([])).toEqual({ all: 0, "needs-you": 0, done: 0, ended: 0 });
-    expect(filterCounts([conv("d", { state: "done" })]).done).toBe(1);
+  it("count the rows each would show", () => {
+    expect(stateCounts(groups.flatMap((g) => g.rows))).toEqual({ all: 3, "needs-you": 1, "your-turn": 1, working: 0, done: 0, ended: 1 });
+    expect(stateCounts([])).toEqual({ all: 0, "needs-you": 0, "your-turn": 0, working: 0, done: 0, ended: 0 });
+    expect(stateCounts([conv("d", { state: "done" }), conv("w", { state: "working" }), conv("v", { state: "working" })])).toMatchObject({ all: 3, done: 1, working: 2 });
   });
 
   it("say how many rows are shown", () => {
@@ -122,16 +149,83 @@ describe("the chips", () => {
   });
 });
 
+describe("the tags picked", () => {
+  const tagged: ConversationGroup[] = [
+    { slug: null, name: OUTSIDE_LABEL, rows: [conv("p", { tags: ["bug", "ui"] }), conv("q", { tags: ["ui"], state: "done" })] },
+    { slug: "diet", name: "Diet plan", rows: [conv("r", { tags: ["Bug", "ui", "urgent"] }), conv("s")] },
+  ];
+  const rows = tagged.flatMap((g) => g.rows);
+
+  it("keep the conversations that carry every one, as written", () => {
+    expect(ids(filterByTags(tagged, []))).toEqual(["p", "q", "r", "s"]);
+    expect(ids(filterByTags(tagged, ["ui"]))).toEqual(["p", "q", "r"]);
+    expect(ids(filterByTags(tagged, ["ui", "bug"]))).toEqual(["p"]);
+    expect(ids(filterByTags(tagged, ["ui", "urgent"]))).toEqual(["r"]);
+    expect(ids(filterByTags(tagged, ["bug", "urgent"]))).toEqual([]);
+    expect(filterByTags(tagged, ["urgent"]).map((g) => g.slug)).toEqual(["diet"]);
+    expect(matchesTags(conv("x", { tags: ["a", "b"] }), ["b", "a"])).toBe(true);
+    expect(matchesTags(conv("x", { tags: ["a"] }), ["a", "b"])).toBe(false);
+    expect(matchesTags(conv("x"), [])).toBe(true);
+  });
+
+  it("are offered by name, each with how many of the rows shown carry it", () => {
+    expect(tagOptions(rows, rows, [])).toEqual([{ tag: "Bug", count: 1 }, { tag: "bug", count: 1 }, { tag: "ui", count: 3 }, { tag: "urgent", count: 1 }]);
+    // With ui picked the rows shown are p, q and r: a count says what picking that tag too leaves.
+    const shown = rows.filter((c) => matchesTags(c, ["ui"]));
+    expect(tagOptions(rows, shown, ["ui"]).find((o) => o.tag === "bug")).toEqual({ tag: "bug", count: 1 });
+    expect(tagOptions(rows, [], ["ui"]).map((o) => o.count)).toEqual([0, 0, 0, 0]);
+    expect(tagOptions([], [], [])).toEqual([]);
+  });
+
+  it("keep a picked tag no conversation carries any more, and count a tag written twice once", () => {
+    expect(tagOptions(rows, rows, ["gone"]).map((o) => o.tag)).toEqual(["Bug", "bug", "gone", "ui", "urgent"]);
+    expect(tagOptions([conv("x", { tags: ["a", "a"] })], [conv("x", { tags: ["a", "a"] })], [])).toEqual([{ tag: "a", count: 1 }]);
+  });
+
+  it("are cut to the picked ones and the most carried when there are too many, and take a tag named like Object's properties", () => {
+    const many = Array.from({ length: MAX_TAG_OPTIONS + 50 }, (_, i) => conv(`m${String(i)}`, { tags: [`t${String(i).padStart(4, "0")}`] }));
+    const twice = [conv("y", { tags: ["common", "__proto__"] }), conv("z", { tags: ["common", "constructor"] })];
+    const options = tagOptions([...many, ...twice], twice, ["t0249"]);
+    expect(options).toHaveLength(MAX_TAG_OPTIONS);
+    expect(options.find((o) => o.tag === "common")).toEqual({ tag: "common", count: 2 });
+    expect(options.some((o) => o.tag === "t0249")).toBe(true);
+    expect(tagOptions(twice, twice, []).map((o) => o.tag)).toEqual(["__proto__", "common", "constructor"]);
+  });
+});
+
 describe("the shared state", () => {
-  it("is filtered by an applied query or a chip, and Show all clears both", () => {
+  it("is filtered by an applied query, a chip or a tag, and Clear resets them all", () => {
     clearListFilters();
     expect(listFiltered()).toBe(false);
     setListQuery("diet");
     expect(listFiltered()).toBe(false);
     applyListQuery("diet");
     expect(listFiltered()).toBe(true);
-    setListFilter("ended");
+    applyListQuery("  # ");
+    expect(listFiltered()).toBe(false);
+    for (const query of ["*pill*", "tag:ui", "status:done", "title:x", "agent:x"]) {
+      applyListQuery(query);
+      expect(listFiltered()).toBe(true);
+    }
+    applyListQuery("");
+    toggleListState("ended");
+    toggleListState("needs-you");
+    expect(listStates()).toEqual(["needs-you", "ended"]);
+    expect(listFiltered()).toBe(true);
+    toggleListState("ended");
+    expect(listStates()).toEqual(["needs-you"]);
+    clearListStates();
+    expect([listStates(), listFiltered()]).toEqual([[], false]);
+    setListTags(["ui", "bug", "ui"]);
+    expect(listTags()).toEqual(["ui", "bug"]);
+    expect(listFiltered()).toBe(true);
+    addListTag("bug");
+    addListTag("urgent");
+    expect(listTags()).toEqual(["ui", "bug", "urgent"]);
+    setListQuery("diet");
+    applyListQuery("diet");
+    toggleListState("done");
     clearListFilters();
-    expect([listQuery(), listAppliedQuery(), listFilter(), listFiltered()]).toEqual(["", "", "all", false]);
+    expect([listQuery(), listAppliedQuery(), listStates(), listTags(), listFiltered()]).toEqual(["", "", [], [], false]);
   });
 });

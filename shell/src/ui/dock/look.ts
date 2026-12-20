@@ -88,6 +88,8 @@ export const CROW_TITLE = "min-inline-0 line-clamp-2 text-sm font-semibold break
 export const CROW_TITLE_ENDED = "min-inline-0 line-clamp-2 text-sm font-medium break-words";
 export const CROW_WHEN = "ms-auto flex-none text-xs whitespace-nowrap text-muted";
 export const CROW_META = "truncate text-xs text-muted";
+/** A row's tags (TagList.tsx): one line of pills under the meta text; those that do not fit wrap out of sight. */
+export const CROW_TAGS = "mbs-[2px] flex max-block-[1.25rem] min-inline-0 flex-wrap gap-1 overflow-hidden";
 /** The row's state chip, words and mark, over its cost; a very narrow panel keeps the mark alone. */
 export const CROW_SIDE = "flex flex-none flex-col items-end gap-[4px] @max-[20rem]/dock:[&_.st-l]:sr-only";
 export const COST = "text-xs text-muted tabular-nums";
@@ -102,6 +104,8 @@ export const LIST_SEARCH = cx(
   "[&_.ui-text-field]:bg-transparent [&_.ui-text-field]:p-0 [&_.ui-text-field]:[font:inherit] [&_.ui-text-field]:outline-none",
 );
 export const LIST_CHIPS = "flex flex-wrap gap-1";
+/** While the list is filtered: how many rows are left, then Clear at the line's end. */
+export const LIST_FILTERED = "flex min-inline-0 items-center justify-between gap-2 text-xs text-muted";
 export const CLIST_FOOT ="flex flex-none items-center gap-2 border-bs border-border bg-bg px-3 py-2";
 
 /* ---------- Popovers and menus ---------- */

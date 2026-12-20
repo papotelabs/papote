@@ -52,6 +52,12 @@ export const TONE_FILL: Record<Tone, string> = {
   danger: "bg-bad-bg text-bad-text",
 };
 
+/**
+ * A tag's pill (`ui-tag`): the tag input's chips, a conversation's tags in the list. Its user adds
+ * the padding; the text inside is a `min-inline-0 truncate` span, so a long tag ends in an ellipsis.
+ */
+export const TAG_PILL = "ui-tag inline-flex max-inline-full items-center rounded-pill bg-surface-2 text-xs text-text";
+
 /** `gap` 0 to 6: a step of the spacing tokens (`--space-*`). */
 export const GAP: Record<Gap, string> = { 0: "gap-0", 1: "gap-1", 2: "gap-2", 3: "gap-3", 4: "gap-4", 5: "gap-5", 6: "gap-6" };
 
