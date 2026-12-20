@@ -26,6 +26,12 @@ pub const FOLDER: &str = "folder";
 /// row of the worktree looked at, and each row's counts cost a `git status` of its folder (about
 /// half a second each, 12 s for 26 worktrees: past a view call's deadline once queued behind others).
 pub const ONLY: &str = "only";
+/// The time the counts of a whole list's rows share: once it is spent the later rows answer
+/// `ahead` and `changed` as null, which the views draw as not known, and the list is whole all
+/// the same. The backend answers one call at a time and a view's call has 15 s from when it is
+/// sent, so a list that took the call's whole time (69 worktrees: 10.5 to 12 s) made every call
+/// sent behind it time out. A list of one (`only`) keeps the call's time.
+pub const COUNTS_MS: u64 = 3_000;
 
 /// The `only` of a `worktrees` call: a worktree's slug, or None to list them all.
 pub fn only_arg(params: &Value) -> Result<Option<&str>, String> {
@@ -109,7 +115,8 @@ fn is_hash(text: &str) -> bool {
 
 /// The `worktrees` handler's answer: `{ state, main, worktrees, total }`, at most
 /// `worktreesListed` worktrees, or only the worktree `only` names (none when there is no such
-/// worktree nor record). `repo` is the main checkout's.
+/// worktree nor record). `repo` is the main checkout's. The counts of a whole list's rows share
+/// [`COUNTS_MS`].
 pub fn worktrees(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, only: Option<&str>) -> Result<Value, String> {
     let wanted = |slug: Option<&str>| only.is_none() || slug == only;
     let raw = git.ok(&["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=no"])?;
@@ -138,7 +145,12 @@ pub fn worktrees(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, o
     }));
     let total = rows.len();
     rows.truncate(limits.worktrees_listed);
+    let call = git.deadline();
+    if only.is_none() {
+        git.set_deadline(Some(git.sooner(COUNTS_MS)));
+    }
     let worktrees: Vec<Value> = rows.iter().map(|row| row_json(git, workspace, repo.head.as_deref(), row)).collect();
+    git.set_deadline(call);
     Ok(json!({
         "state": "ok",
         "main": {
@@ -156,7 +168,8 @@ pub fn worktrees(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, o
 fn row_json(git: &mut Git, workspace: &str, main_head: Option<&str>, row: &Row) -> Value {
     let text = |key: &str| row.entry[key].as_str().map(str::to_owned);
     let branch = row.branch.as_deref().map(|full| full.strip_prefix("refs/heads/").unwrap_or(full).to_owned());
-    let (ahead, changed) = if row.gone { (None, None) } else { counts(git, workspace, main_head, row) };
+    // Out of time ([`COUNTS_MS`], or the call's): the row is listed without its counts.
+    let (ahead, changed) = if row.gone || git.spent() { (None, None) } else { counts(git, workspace, main_head, row) };
     json!({
         "slug": row.slug,
         "path": row.path,

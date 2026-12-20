@@ -120,4 +120,9 @@ pub trait Host {
     fn http(&mut self, _request: &HttpRequest) -> Result<HttpResponse, String> {
         Err("this host cannot reach the network".to_owned())
     }
+    /// The time a call's deadline is measured against (`git.rs`). The clock's own, but for a test
+    /// that makes time pass without waiting.
+    fn now(&self) -> std::time::Instant {
+        std::time::Instant::now()
+    }
 }

@@ -65,13 +65,22 @@ class ReviewPane {
     return null;
   }
 
-  /** The kept source, the branches and the worktrees; then the review of the source, when there is one. */
+  /** The kept source and what its mode picks from; then the review of the source, when there is one. */
   async start(): Promise<void> {
     this.mount();
     await this.restore();
-    await Promise.all([this.readLists(), this.mode === "pr" ? this.loadPulls() : Promise.resolve()]);
+    await this.readSources();
     this.defaults();
     await this.load();
+  }
+
+  /**
+   * What the mode picks from. The backend answers one call at a time and a call has 15 s from when it
+   * is sent, so the order is the pane's: the pull requests first in that mode (the list it shows),
+   * then the branches, then the worktrees, the slowest, which only the Folder picker reads.
+   */
+  private async readSources(): Promise<void> {
+    await Promise.all([this.mode === "pr" ? this.loadPulls() : Promise.resolve(), this.readLists()]);
   }
 
   private async restore(): Promise<void> {
@@ -92,8 +101,13 @@ class ReviewPane {
   }
 
   private async readLists(): Promise<void> {
-    const [branches, trees] = await Promise.all([this.backend.branches(), this.backend.worktrees()]);
+    const [branches] = await Promise.all([this.backend.branches(), this.mode === "folder" ? this.readTrees() : Promise.resolve()]);
     this.branches = branches.ok && branches.value.state === "ok" ? branches.value : this.branches;
+  }
+
+  /** The worktrees the Folder picker offers; the list read before stays when this read fails. */
+  private async readTrees(): Promise<void> {
+    const trees = await this.backend.worktrees();
     this.trees = trees.ok && trees.value.state === "ok" ? trees.value : this.trees;
   }
 
@@ -200,15 +214,17 @@ class ReviewPane {
         this.mode = mode;
         if (mode === "pr" && this.pulls === null) void this.loadPulls();
         this.picked();
+        // After the review's own read: the picker's list is the slower one.
+        if (mode === "folder" && this.trees === null) void this.readTrees().then(() => { this.render(); });
       },
     });
     const refresh = el("ui-icon-button", { icon: "refresh-cw", label: w.t("rv.refresh"), size: "small" }, [], { press: () => void this.refresh() });
     return el("ui-stack", { gap: 1 }, [el("ui-row", { gap: 1, align: "center", justify: "between" }, [modes, refresh]), this.picker()]);
   }
 
-  /** Refresh: the pull requests too, in that mode, and the branches. */
+  /** Refresh: what the mode picks from (the pull requests, the branches, the worktrees), then the review. */
   private async refresh(): Promise<void> {
-    await Promise.all([this.readLists(), this.mode === "pr" ? this.loadPulls() : Promise.resolve()]);
+    await this.readSources();
     await this.load();
   }
 
