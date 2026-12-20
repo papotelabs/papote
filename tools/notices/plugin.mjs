@@ -39,7 +39,7 @@ export const NPM_LICENCES = { "khroma@2.1.0": "MIT" };
  * (elkjs's GitHub release says "Based on ELK x.y.z"; ELK's tags are vX.Y.Z).
  */
 export const SOURCES = {
-  "elkjs@0.12.1": "Papote distributes elkjs under the EPL-2.0 (one of the licences it offers). Its Source Code is available under the EPL-2.0 at https://github.com/kieler/elkjs/tree/0.12.1, built from Eclipse ELK (release 0.12.1) at https://github.com/eclipse-elk/elk/tree/v0.12.1.",
+  "elkjs@0.12.2": "Papote distributes elkjs under the EPL-2.0 (one of the licences it offers). Its Source Code is available under the EPL-2.0 at https://github.com/kieler/elkjs/tree/0.12.2, built from Eclipse ELK (release 0.12.2) at https://github.com/eclipse-elk/elk/tree/v0.12.2.",
 };
 
 /**
