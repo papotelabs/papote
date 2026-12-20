@@ -377,13 +377,11 @@ pub fn app(
     .with_workspace_folders(Arc::new(
         workspace_folders::DiskWorkspaceFolders::new(stores.general.clone(), stores.git.clone())
             .with_background(background.clone()),
-    ))
+    ));
     // `papote.add_plugin_source` adds a local folder source as `plugin.sourceAdd` does, the
     // global settings tools change Papote's own settings, and a turn `papote.send_message`
     // starts is spawned, over the app, bound below once it exists.
-    .with_folder_sources(late.folders.clone())
-    .with_global_settings(late.settings.clone())
-    .with_turn_starter(late.turns.clone());
+    let engine = late.attach(engine);
     let engine = match commands {
         Some(ports) => engine.with_commands(ports),
         None => engine,

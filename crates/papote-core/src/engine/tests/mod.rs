@@ -121,6 +121,7 @@ mod security_settings_tool;
 mod send_message;
 mod send_message_gate;
 mod send_message_offer;
+mod send_message_wait;
 mod settings;
 mod settings_agent;
 mod settings_hostile;
