@@ -36,8 +36,11 @@ async function act(node: Node, name: string, payload: unknown = null): Promise<v
 
 const field = (label: string) => shell.find("ui-text-field", (n) => n.props.label === label);
 const type = (label: string, value: string) => act(field(label), "input", { value });
+const labelled = (tag: string, label: string) => shell.find(tag, (n) => n.props.label === label);
+/** Picks `value` in the date, time, number or select field labelled `label`. */
+const pick = (tag: string, label: string, value: unknown) => act(labelled(tag, label), "change", { value });
 const dialog = () => shell.one("ui-form-dialog");
-const timeFields = () => shell.all("ui-text-field").filter((n) => n.props.label === "Starts" || n.props.label === "Ends");
+const timeFields = () => shell.all("ui-time-field");
 const rows = () => shell.all("ui-list-item").map((n) => n.props.label);
 const iconButton = (label: string) => shell.find("ui-icon-button", (n) => n.props.label === label);
 
@@ -46,32 +49,40 @@ describe("adding an event", () => {
     await start();
     await act(shell.one("ui-page-toolbar"), "press", { key: "add" });
     expect(dialog().props).toMatchObject({ open: true, title: "Add an event", submitLabel: "Save" });
-    expect(field("Day").props.value).toBe("2026-12-19");
-    // All day: no time fields at all.
+    // The day is a date field (its picker, the locale's format); no text field for it.
+    expect(labelled("ui-date-field", "Day").props.value).toBe("2026-12-19");
+    expect(shell.all("ui-text-field").map((n) => n.props.label)).toEqual(["Title"]);
+    // All day: no time fields at all; it does not repeat.
     expect(timeFields()).toEqual([]);
+    expect(labelled("ui-select", "Repeats").props.value).toBe("");
+    expect(shell.all("ui-number-field")).toEqual([]);
 
     await act(dialog(), "submit");
     expect(dialog().props.error).toBe("Give the event a title.");
     await type("Title", "Call Ana");
+    await pick("ui-date-field", "Day", "");
+    await act(dialog(), "submit");
+    expect(dialog().props.error).toBe("Pick the event's day.");
+    await pick("ui-date-field", "Day", "2026-12-19");
     await act(shell.one("ui-checkbox"), "change", { checked: false });
     // The two times side by side, alike: neither carries a hint that would push it out of line.
     const [starts, ends] = timeFields();
     expect([starts?.props.label, ends?.props.label]).toEqual(["Starts", "Ends"]);
     expect([starts?.props.hint, ends?.props.hint]).toEqual([undefined, undefined]);
-    expect(shell.text(dialog())).toContain("HH:MM, 24-hour.");
-    await type("Starts", "07:00");
+    expect(shell.text(dialog())).toContain("The end may be left empty.");
+    await pick("ui-time-field", "Starts", "07:00");
     await act(shell.one("ui-checkbox"), "change", { checked: true });
     expect(timeFields()).toEqual([]);
     await act(shell.one("ui-checkbox"), "change", { checked: false });
-    expect(field("Starts").props.value).toBe("07:00");
-    await type("Starts", "");
+    expect(labelled("ui-time-field", "Starts").props.value).toBe("07:00");
+    await pick("ui-time-field", "Starts", "");
     await act(dialog(), "submit");
     expect(dialog().props.error).toBe("Give a start time, or tick All day.");
-    await type("Starts", "18:00");
-    await type("Ends", "17:00");
+    await pick("ui-time-field", "Starts", "18:00");
+    await pick("ui-time-field", "Ends", "17:00");
     await act(dialog(), "submit");
     expect(dialog().props.error).toBe("The event ends before it starts.");
-    await type("Ends", "18:30");
+    await pick("ui-time-field", "Ends", "18:30");
     await act(shell.one("ui-text-area"), "input", { value: "About the trip" });
     await act(dialog(), "submit");
 
@@ -108,9 +119,11 @@ describe("editing and deleting", () => {
     await act(iconButton("Edit Dentist"), "press");
     expect(dialog().props.title).toBe("Edit the event");
     expect(field("Title").props.value).toBe("Dentist");
-    expect(field("Starts").props.value).toBe("09:00");
+    expect(labelled("ui-time-field", "Starts").props.value).toBe("09:00");
+    // Not repeating: no choice between one day and all.
+    expect(shell.all("ui-segmented").map((n) => n.props.label)).toEqual(["View"]);
     await act(shell.one("ui-checkbox"), "change", { checked: true });
-    await type("Day", "2026-12-21");
+    await pick("ui-date-field", "Day", "2026-12-21");
     await act(dialog(), "submit");
     expect(shell.calls.find((c) => c.handler === "update")?.args).toEqual({ id: "b", title: "Dentist", date: "2026-12-21", note: "Bring the card" });
     expect(rows()).toEqual([]);
@@ -125,6 +138,25 @@ describe("editing and deleting", () => {
     expect(shell.calls.find((c) => c.handler === "remove")?.args).toEqual({ id: "b" });
     expect(shell.all("ui-confirm")).toEqual([]);
     expect(rows()).toEqual([]);
+  });
+
+  it("builds no node the dialogs of an event without repeats do not show", async () => {
+    // A node built and never inserted keeps its handler for good: only what a removed dialog held
+    // is forgotten. The view numbers each node it builds, so the numbers tell.
+    const built = (node: Node) => [...shell.walk(node.id)].map((n) => Number(n.id.slice(1))).sort((a, b) => a - b);
+    await start();
+    await act(iconButton("Edit Dentist"), "press");
+    // Every number from the form's first node to its last is a node of the form: no choice of scope built aside.
+    const form = built(dialog());
+    expect(form).toHaveLength((form.at(-1) as number) - (form[0] as number) + 1);
+    await act(dialog(), "close", { reason: "escape" });
+    await act(iconButton("Delete Dentist"), "press");
+    const first = built(shell.one("ui-confirm"));
+    await act(shell.one("ui-confirm"), "close", { reason: "button" });
+    await act(iconButton("Delete Dentist"), "press");
+    // The confirmation is one node, and the next node built is the next confirmation.
+    expect(first).toHaveLength(1);
+    expect(built(shell.one("ui-confirm"))).toEqual([(first[0] as number) + 1]);
   });
 
   it("says why a delete failed, and cancelling deletes nothing", async () => {

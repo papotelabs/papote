@@ -7,6 +7,11 @@ use crate::geo::{TILE, TileAt, View};
 
 /// The attribution OpenStreetMap's licence asks of every map drawn from its tiles.
 pub const ATTRIBUTION: &str = "© OpenStreetMap contributors";
+/// The most bytes of SVG `ui-image` draws (`MAX_IMAGE_BYTES` in packages/plugin/src/image.ts):
+/// a larger answer is refused whole, and the map cleared.
+pub const MAX_BYTES: usize = 2_621_440;
+/// How a tile's `<image>` ends, after its base64.
+const IMAGE_END: &str = "\"/>";
 
 /// A place to draw, in the view's pixels.
 pub struct Pin<'a> {
@@ -37,10 +42,11 @@ pub fn svg(scene: &Scene<'_>) -> String {
     for (tile, png) in &scene.tiles {
         let (x, y) = (tile.left, tile.top);
         match png {
-            Some(bytes) => out.push_str(&format!(
-                "<image x=\"{x}\" y=\"{y}\" width=\"{TILE}\" height=\"{TILE}\" href=\"data:image/png;base64,{}\"/>",
-                base64(bytes)
-            )),
+            Some(bytes) => {
+                out.push_str(&image_start(tile));
+                out.push_str(&base64(bytes));
+                out.push_str(IMAGE_END);
+            }
             None => out.push_str(&format!(
                 "<rect x=\"{x}\" y=\"{y}\" width=\"{TILE}\" height=\"{TILE}\" fill=\"#cfd5dc\" stroke=\"#bcc3cb\"/>"
             )),
@@ -71,6 +77,20 @@ pub fn svg(scene: &Scene<'_>) -> String {
         f64::from(h) - 4.0
     ));
     out
+}
+
+/// A tile's `<image>` up to its base64.
+fn image_start(tile: &TileAt) -> String {
+    let (x, y) = (tile.left, tile.top);
+    format!(
+        "<image x=\"{x}\" y=\"{y}\" width=\"{TILE}\" height=\"{TILE}\" href=\"data:image/png;base64,"
+    )
+}
+
+/// The bytes `tile` adds to the SVG when drawn from a PNG of `png` bytes: what [`svg`] writes
+/// for it, base64 included.
+pub fn image_len(tile: &TileAt, png: usize) -> usize {
+    image_start(tile).len() + png.div_ceil(3) * 4 + IMAGE_END.len()
 }
 
 fn draw_pin(out: &mut String, pin: &Pin<'_>, labels: bool) {

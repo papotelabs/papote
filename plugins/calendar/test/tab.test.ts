@@ -50,6 +50,8 @@ const field = (label: string) => shell.find("ui-text-field", (n) => n.props.labe
 const lists = () => shell.all("ui-item-list");
 const rows = () => shell.all("ui-list-item").map((n) => n.props.label);
 const lastList = () => shell.calls.filter((c) => c.handler === "list").at(-1)?.args;
+/** The header's subtitle, Intl's thin spaces as plain ones. */
+const meta = () => String(shell.one("ui-page-header").props.meta).replace(/\s/gu, " ");
 
 describe("the month", () => {
   it("draws this month's weeks from the locale's first day, today's events listed under the grid", async () => {
@@ -61,8 +63,11 @@ describe("the month", () => {
     expect(grid.children).toHaveLength(7 + 35);
     expect(shell.textOf(shell.all("ui-text")[0] as Node)).toBe("Sun");
     const todayButton = day("Saturday, December 19, 2026");
-    expect(todayButton.props).toMatchObject({ label: "Saturday, December 19, 2026, today, 2 events", tone: "primary", emphasis: "high" });
-    expect(day("Sunday, November 29, 2026").props.emphasis).toBe("low");
+    // Today, picked: the filled button.
+    expect(todayButton.props).toMatchObject({ label: "Saturday, December 19, 2026, today, 2 events", tone: "primary" });
+    expect(todayButton.props.emphasis).toBeUndefined();
+    expect(day("Sunday, November 29, 2026").props).toMatchObject({ emphasis: "low" });
+    expect(day("Sunday, November 29, 2026").props.tone).toBeUndefined();
     expect(shell.text()).toContain("9:00 AM Dentist");
     expect(rows()).toEqual(["Market", "Dentist"]);
     expect(shell.find("ui-list-item", (n) => n.props.label === "Dentist").props).toMatchObject({ detail: "9:00 AM – 9:30 AM · Bring the card", icon: "clock" });
@@ -93,17 +98,27 @@ describe("the month", () => {
     expect(rows()).toEqual(["Market", "Dentist"]);
   });
 
-  it("draws a day's events inside its framed cell, with its number", async () => {
+  it("draws a day's events inside its one light frame, with its number", async () => {
     await start();
     const grid = shell.one("ui-grid");
     const cells = shell.all("ui-panel");
-    expect(cells).toHaveLength(35);
+    // The 31 days of December framed; the days of November and January not.
+    expect(cells).toHaveLength(31);
     // Each day is one framed cell of the grid: the cell grows with its titles, never spills under it.
     expect(cells.every((c) => grid.children.includes(c.id))).toBe(true);
     const dentist = cells.filter((c) => shell.text(c).includes("9:00 AM Dentist"));
     expect(dentist).toHaveLength(1);
     expect(shell.text(dentist[0] as Node)).toMatch(/^19/);
     expect(shell.text(dentist[0] as Node)).toContain("Market");
+    // The frame is the day's only border: the day buttons draw none (low), but the picked day's.
+    const buttons = shell.all("ui-button");
+    expect(buttons).toHaveLength(35);
+    expect(buttons.filter((b) => b.props.emphasis !== "low").map((b) => b.props.label)).toEqual(["Saturday, December 19, 2026, today, 2 events"]);
+    await act(day("Friday, December 25, 2026"), "press");
+    // Today, not picked: its number in the accent colour, no border.
+    expect(day("Saturday, December 19, 2026").props).toMatchObject({ emphasis: "low", tone: "primary" });
+    expect(day("Friday, December 25, 2026").props).toMatchObject({ tone: "primary" });
+    expect(day("Friday, December 25, 2026").props.emphasis).toBeUndefined();
   });
 
   it("shows more than three events of a day as a count", async () => {
@@ -140,7 +155,8 @@ describe("the agenda and the address", () => {
     expect(shell.all("ui-grid")).toEqual([]);
     expect(rows()).toEqual(["Market", "Dentist", "Holiday"]);
     expect(shell.find("ui-list-item", (n) => n.props.label === "Holiday").props.detail).toBe("Fri, Dec 25 · All day");
-    await act(shell.one("ui-item-list"), "select", { key: "c", selected: ["c"] });
+    const key = shell.find("ui-list-item", (n) => n.props.label === "Holiday").props.key;
+    await act(shell.one("ui-item-list"), "select", { key, selected: [key] });
     expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-25", view: "agenda" }));
     await act(shell.one("ui-segmented"), "change", { value: "nonsense" });
     expect(shell.all("ui-grid")).toEqual([]);
@@ -166,6 +182,46 @@ describe("the agenda and the address", () => {
 
   it("ignores a day in the address that is not one", async () => {
     await start({ day: "2026-02-30" });
+    expect(shell.one("ui-page-header").props.meta).toBe("December 2026");
+  });
+});
+
+describe("the week", () => {
+  it("shows the picked day's week from the locale's first day, each day's events in order", async () => {
+    const events = [...EVENTS, { id: "e", title: "Early", date: "2026-12-19", start: "07:00" }, { id: "s", title: "Sunday", date: "2026-12-13" }];
+    await start({}, "regular", events);
+    await act(shell.one("ui-segmented"), "change", { value: "week" });
+    expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-19", view: "week" }));
+    expect(meta()).toBe("Dec 13 – 19, 2026");
+    const grid = shell.one("ui-grid");
+    expect(grid.props).toMatchObject({ columns: 7, fold: true });
+    expect(String(grid.props.label).replace(/\s/gu, " ")).toBe("Days of the week Dec 13 – 19, 2026");
+    const cells = shell.all("ui-panel");
+    expect(cells.map((c) => shell.text(c).slice(0, 10))).toEqual([
+      "Sun, Dec 1", "Mon, Dec 1", "Tue, Dec 1", "Wed, Dec 1", "Thu, Dec 1", "Fri, Dec 1", "Sat, Dec 1",
+    ]);
+    // All-day first, then by start time; no "+N more" for so few (test/limits.test.ts has the many).
+    expect(shell.text(cells[6] as Node)).toBe("Sat, Dec 19 Market 7:00 AM Early 9:00 AM Dentist");
+    expect(shell.text(cells[0] as Node)).toContain("Sunday");
+    expect(rows()).toEqual(["Market", "Early", "Dentist"]);
+  });
+
+  it("moves by week, across months, and keeps the view in the address", async () => {
+    await start({ day: "2026-12-25", view: "week" });
+    expect(shell.find("ui-page-toolbar").props.items).toMatchObject([{ label: "Previous week" }, {}, { label: "Next week" }, {}]);
+    expect(rows()).toEqual(["Holiday"]);
+    await toolbar("next");
+    expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2027-01-01", view: "week" }));
+    expect(meta()).toBe("Dec 27, 2026 – Jan 2, 2027");
+    expect(lastList()).toEqual({ from: "2026-12-27", to: "2027-02-06" });
+    expect(rows()).toEqual(["New year"]);
+    await toolbar("previous");
+    await toolbar("previous");
+    expect(meta()).toBe("Dec 13 – 19, 2026");
+    await act(day("Monday, December 14, 2026"), "press");
+    expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-14", view: "week" }));
+    await act(shell.one("ui-segmented"), "change", { value: "month" });
+    expect(shell.find("ui-page-toolbar").props.items).toMatchObject([{ label: "Previous month" }, {}, { label: "Next month" }, {}]);
     expect(shell.one("ui-page-header").props.meta).toBe("December 2026");
   });
 });
