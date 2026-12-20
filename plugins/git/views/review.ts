@@ -12,6 +12,7 @@ import type { PullsOk, Review, ReviewOk, ReviewRefused, ReviewRow } from "../sha
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import { fileKey, type TreeRow } from "./changeTree.ts";
 import { Backend, type Outcome } from "./data.ts";
+import { failureOf, notLoaded, tell } from "./failures.ts";
 import { setViewedFolder, worktreeOf } from "./folder.ts";
 import { letterTone } from "./model.ts";
 import { letterBadge, readOnNotices } from "./parts.ts";
@@ -41,7 +42,6 @@ class ReviewPane {
   private branches: BranchesOk | null = null;
   private trees: WorktreesOk | null = null;
   private review: Outcome<Review> | "loading" | null = null;
-  private markError: string | null = null;
   private opened: ReviewTarget | null = null;
   private current: { target: ReviewTarget | null; path: string } = { target: null, path: "" };
   private readonly collapsed = new Set<string>();
@@ -110,6 +110,8 @@ class ReviewPane {
     this.render();
     const read = await this.backend.reviewPulls();
     this.pulls = read;
+    const why = failureOf(this.w, read);
+    if (why !== null) tell(this.w, "git-review-pulls", this.w.t("rv.pulls.failed", { reason: why }), () => void this.loadPulls());
     this.render();
   }
 
@@ -125,7 +127,6 @@ class ReviewPane {
   async load(): Promise<void> {
     const target = this.target();
     const seq = ++this.asked;
-    this.markError = null;
     if (target === null) {
       this.opened = null;
       this.review = null;
@@ -140,6 +141,8 @@ class ReviewPane {
     const read = await this.backend.reviewOpen(target.source, target.folder).finally(() => (this.reading -= 1));
     if (seq !== this.asked) return;
     this.review = read;
+    const why = failureOf(this.w, read);
+    if (why !== null) tell(this.w, "git-review", this.w.t("rv.failed", { reason: why }), () => void this.load());
     this.render();
   }
 
@@ -251,7 +254,8 @@ class ReviewPane {
   private pullList(): ElementNode[] {
     const w = this.w;
     if (this.pulls === null || this.pulls === "loading") return [el("ui-spinner", { label: w.t("rv.pulls.loading") })];
-    if (!this.pulls.ok) return [el("ui-text", { tone: "danger", size: "small" }, [w.t("rv.pulls.failed", { reason: this.pulls.reason })])];
+    // The failure was told in a toast (loadPulls): here, what is missing.
+    if (!this.pulls.ok || failureOf(w, this.pulls) !== null) return [notLoaded(w, "missing.pulls", () => void this.loadPulls())];
     const answer = this.pulls.value;
     if (answer.state !== "ok") return [el("ui-text", { tone: "warning", size: "small" }, [w.maybe(`rv.refused.${answer.reason ?? ""}`, answer.message)])];
     if (answer.pulls.length === 0) return [el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.pulls.none")])];
@@ -276,7 +280,7 @@ class ReviewPane {
     const review = this.review;
     if (review === null) return [el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.pick")])];
     if (review === "loading") return [el("ui-spinner", { label: w.t("rv.loading") })];
-    if (!review.ok) return [el("ui-text", { tone: "danger", size: "small" }, [w.t("rv.failed", { reason: review.reason })])];
+    if (!review.ok || failureOf(w, review) !== null) return [notLoaded(w, "missing.review", () => void this.load())];
     const answer = review.value;
     if (answer.state !== "ok") return [el("ui-text", { tone: "warning", size: "small" }, [w.maybe(`rv.state.${answer.state}`, answer.message)]), el("ui-text", { emphasis: "low", size: "small" }, [answer.message])];
     return this.files(answer);
@@ -288,7 +292,6 @@ class ReviewPane {
     const facts: ElementNode[] = [el("ui-text", { emphasis: "high", size: "small" }, [w.t("rv.progress", { reviewed: p.reviewed, total: p.total })])];
     if (p.modified > 0) facts.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.modified", { count: p.modified })]));
     const out: ElementNode[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, facts)];
-    if (this.markError !== null) out.push(el("ui-text", { tone: "danger", size: "small" }, [this.markError]));
     if (r.files.length === 0) return [...out, el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.none")])];
     if (r.truncated) out.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.truncated", { listed: r.files.length, total: r.total })]));
     out.push(this.tree(r));
@@ -370,11 +373,11 @@ class ReviewPane {
     // Another source opened meanwhile: the answer is about the old one.
     if (seq !== this.asked || this.review !== review) return;
     const state = review.value;
-    if (!done.ok) this.markError = this.w.t("rv.markFailed", { path, reason: done.reason });
-    else if (done.value.state !== "ok") this.markError = this.w.t("rv.markFailed", { path, reason: done.value.message });
+    // The mark not kept is told in a toast; the row stays as the backend last said it.
+    if (!done.ok) tell(this.w, "git-review-mark", this.w.t("rv.markFailed", { path, reason: done.reason }));
+    else if (done.value.state !== "ok") tell(this.w, "git-review-mark", this.w.t("rv.markFailed", { path, reason: done.value.message }));
     else {
       const next = done.value.review;
-      this.markError = null;
       const row = state.files.find((f) => f.path === path);
       if (row !== undefined) {
         state.counts = recount(state.counts, row.review, next);

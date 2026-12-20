@@ -1,18 +1,20 @@
 // The Changes pane (wiki: Git plugin › The tab and the panes), in the Git tab's rail (`bar:
 // tab:git`): the branch, a commit box (message, Amend, Commit, Push), then the tree of the changed
 // files (changeList.ts): its rows, its selection of several files and its right-click menu. One
-// write runs at a time (stage, unstage, commit, push): the buttons are off meanwhile, and the
-// answer is said under the commit box. At most `maxStatusFiles` files are listed; above it the
+// write runs at a time (stage, unstage, commit, push): the buttons are off meanwhile, and a commit
+// made is said under the commit box. A write or a read that failed is a toast (failures.ts), as are
+// a push's start and its end. At most `maxStatusFiles` files are listed; above it the
 // pane says how many there are and offers a filter. A pane does not know its workspace's address,
 // so a file opens through `navigate` with a `papote:git/…` link. It reads the repository when it
 // starts, on Refresh, after a write, and when another of Git's views read something new (the
 // notice `changes`) or a branch moved (`branch`); it watches no file itself.
 
-import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type Tone } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, setProp, started, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { Changes, ChangesOk, EditRefusal } from "../shared/types.ts";
 import { ChangeList } from "./changeList.ts";
 import { fileKey } from "./changeTree.ts";
 import { Backend, type EditTarget } from "./data.ts";
+import { failedState, failureOf, notLoadedPage, repositoryNotLoaded, tell } from "./failures.ts";
 import { fallBack, setViewedFolder, worktreeOf } from "./folder.ts";
 import { changesOf, pickChange, routePlace, type Place } from "./model.ts";
 import { branchLine, readOnNotices, stateNotice } from "./parts.ts";
@@ -21,9 +23,12 @@ import { words, type Words } from "./strings.ts";
 /** How long the filter waits after a key before it reads the repository again. */
 const FILTER_DELAY_MS = 250;
 
-/** What the last write said, under the commit box; `publish`: offer to publish the branch. */
+/** The toast of a push: its start, then its end or its failure in its place. */
+const PUSH_TOAST = "git-push";
+
+/** What the last write came to, under the commit box (a failure is a toast); `publish`: offer to publish the branch. */
 interface Note {
-  tone: Tone;
+  tone: "success" | "warning";
   text: string;
   publish?: boolean;
 }
@@ -49,7 +54,8 @@ class ChangesPane {
   private w: Words;
   private backend: Backend;
   private changes: Changes | null = null;
-  private error: string | null = null;
+  /** The last read failed (told in a toast): with no changes read before, the pane says so. */
+  private readFailed = false;
   private filter = "";
   private place: Place | null = null;
   private root: ElementNode<"ui-stack"> | null = null;
@@ -103,7 +109,7 @@ class ChangesPane {
     this.asked += 1;
     this.folders += 1;
     this.changes = null;
-    this.error = null;
+    this.readFailed = false;
     this.note = null;
     this.clearBox = false;
     this.render();
@@ -117,7 +123,9 @@ class ChangesPane {
     if (seq !== this.asked) return;
     if (read.ok && read.value.state === "worktree-gone") fallBack();
     this.changes = read.ok ? read.value : this.changes;
-    this.error = read.ok ? null : read.reason;
+    this.readFailed = !read.ok;
+    const why = failureOf(this.w, read);
+    if (why !== null) tell(this.w, "git-pane-changes", this.w.t("loadFailed", { reason: why }), () => void this.load());
     this.render();
   }
 
@@ -177,9 +185,11 @@ class ChangesPane {
     this.ui = null;
     this.list.leave();
     if (this.changes === null) {
-      if (this.error === null) return [el("ui-spinner", { label: w.t("loading") })];
-      return [el("ui-error-state", { title: w.t("loadFailed", { reason: this.error }), retryLabel: w.t("tryAgain") }, [], { retry: () => void this.load() })];
+      if (!this.readFailed) return [el("ui-spinner", { label: w.t("loading") })];
+      return [notLoadedPage(w, "missing.repository", () => void this.load())];
     }
+    // git itself failed (told in a toast): what is missing; else what the folder is, with Refresh.
+    if (failedState(this.changes.state)) return [repositoryNotLoaded(w, this.changes.state, () => void this.load())];
     if (this.changes.state !== "ok") return [...stateNotice(w, this.changes), el("ui-row", {}, [el("ui-button", { size: "small", icon: "refresh-cw" }, [w.t("refresh")], { press: () => void this.load() })])];
     const changes = this.changes;
     const head = this.head(changes);
@@ -216,7 +226,6 @@ class ChangesPane {
   private head(changes: ChangesOk): ElementNode<"ui-stack"> {
     const w = this.w;
     const nodes: ElementNode[] = [el("ui-row", { gap: 1, align: "center", justify: "between" }, [branchLine(w, changes), this.refreshButton()])];
-    if (this.error !== null) nodes.push(el("ui-text", { tone: "danger", size: "small" }, [w.t("loadFailed", { reason: this.error })]));
     if (changes.operation) nodes.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("operation", { operation: changes.operation })]));
     nodes.push(...this.counts(changes));
     return el("ui-stack", { gap: 1 }, nodes);
@@ -279,7 +288,7 @@ class ChangesPane {
     return el("ui-row", { gap: 1 }, [el("ui-button", { size: "small", icon: "arrow-up", disabled: this.busy }, [label], { press: () => void this.push(false) })]);
   }
 
-  /** What the last write said, or that one is running; Publish branch when push found no upstream. */
+  /** What the last write came to, or that one is running; Publish branch when push found no upstream. */
   private feedback(): ElementNode<"ui-stack"> {
     const w = this.w;
     const nodes: ElementNode[] = [];
@@ -310,20 +319,23 @@ class ChangesPane {
     else this.render();
   }
 
-  /** The words of a refused write: ours for the reasons that need a setting, else the backend's. */
-  private refused(refusal: EditRefusal): Note {
-    return { tone: "danger", text: this.w.maybe(`edit.${refusal.reason}`, refusal.message) };
+  /** A refused write, told in the toast `id`: our words for the reasons that need a setting, else the backend's. No note under the box. */
+  private refused(id: string, refusal: EditRefusal): null {
+    tell(this.w, id, this.w.maybe(`edit.${refusal.reason}`, refusal.message));
+    return null;
   }
 
-  private failed(reason: string): Note {
-    return { tone: "danger", text: this.w.t("editFailed", { reason }) };
+  /** A write whose call failed, told in the toast `id`. */
+  private failed(id: string, reason: string): null {
+    tell(this.w, id, this.w.t("editFailed", { reason }));
+    return null;
   }
 
   private async stageOrUnstage(stage: boolean, target: EditTarget): Promise<void> {
     await this.write(async () => {
       const done = await (stage ? this.backend.stage(target) : this.backend.unstage(target));
-      if (!done.ok) return this.failed(done.reason);
-      return done.value.ok ? null : this.refused(done.value);
+      if (!done.ok) return this.failed("git-stage", done.reason);
+      return done.value.ok ? null : this.refused("git-stage", done.value);
     });
   }
 
@@ -333,8 +345,8 @@ class ChangesPane {
     const folder = this.folders;
     await this.write(async () => {
       const done = await this.backend.commit(this.message, this.amend);
-      if (!done.ok) return this.failed(done.reason);
-      if (!done.value.ok) return this.refused(done.value);
+      if (!done.ok) return this.failed("git-commit", done.reason);
+      if (!done.value.ok) return this.refused("git-commit", done.value);
       // Another folder looked at meanwhile: the draft in the box is its own, not the one committed.
       if (folder === this.folders) {
         this.message = "";
@@ -345,18 +357,25 @@ class ChangesPane {
     });
   }
 
+  /** A push reaches the remote and runs on: its start is a toast, which its end or its failure replaces. */
   private async push(setUpstream: boolean): Promise<void> {
+    const branch = this.changes?.state === "ok" ? (this.changes.branch ?? "HEAD") : "HEAD";
     await this.write(async () => {
+      started(this.w.t("br.started.push", { branch }), { id: PUSH_TOAST });
       const done = await this.backend.push(setUpstream);
-      if (!done.ok) return this.failed(done.reason);
+      if (!done.ok) return this.failed(PUSH_TOAST, done.reason);
       const answer = done.value;
       if (!answer.ok) {
-        if (answer.reason !== "no-upstream") return this.refused(answer);
-        return { tone: "warning", text: this.w.t("noUpstream", { branch: answer.branch ?? "", remote: answer.remote ?? "origin" }), publish: true };
+        if (answer.reason !== "no-upstream") return this.refused(PUSH_TOAST, answer);
+        // Not pushed for what the branch is, not a failure: said with Publish branch under the box.
+        const text = this.w.t("noUpstream", { branch: answer.branch ?? "", remote: answer.remote ?? "origin" });
+        toast(text, { id: PUSH_TOAST, tone: "warning" });
+        return { tone: "warning", text, publish: true };
       }
       const upstream = answer.upstream ?? `${answer.remote}/${answer.branch}`;
-      if (answer.upToDate) return { tone: "success", text: this.w.t("upToDate") };
-      return { tone: "success", text: this.w.t(answer.newBranch ? "published" : "pushed", { branch: answer.branch, upstream }) };
+      const text = answer.upToDate ? this.w.t("upToDate") : this.w.t(answer.newBranch ? "published" : "pushed", { branch: answer.branch, upstream });
+      toast(text, { id: PUSH_TOAST, tone: "success" });
+      return null;
     });
   }
 

@@ -59,8 +59,10 @@ const rows = (): Node[] => shell.all("ui-list-item").sort((a, b) => Number(a.pro
 const keys = (): unknown[] => rows().map((n) => n.props.key);
 const rowOf = (key: string): Node => shell.one("ui-list-item", { key });
 const button = (label: string): Node => shell.one("ui-icon-button", { label });
-/** The sentences in danger tone: a write's refusal (the rows' removed counts are danger too). */
-const dangers = (): string[] => shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n)).filter((t) => !t.startsWith("−"));
+/** The failures told: the danger toasts, in order. */
+const dangers = (): string[] => shell.told("danger");
+/** The sentences drawn in danger tone: none for a failure (the rows' removed counts stay danger). */
+const drawnDangers = (): string[] => shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n)).filter((t) => !t.startsWith("−"));
 const clickRow = (key: string): Promise<void> => act(shell.one("ui-tree"), "select", { key, index: 0, via: "click", mods: {}, selected: [key] });
 
 describe("the Changes pane's tree", () => {
@@ -193,13 +195,14 @@ describe("Stage and Unstage in the Changes pane", () => {
     expect(written(b, "stage").at(-1)).toEqual({ all: true });
   });
 
-  it("says why a stage was refused", async () => {
+  it("says why a stage was refused in a toast, not in the pane", async () => {
     const b = busy();
     b.queued.stage = [{ ok: false, reason: "locked", message: "another git is writing in this repository" }];
     await startPane(b);
     await showRows();
     await act(button("Stage old.txt"), "press");
     expect(dangers()).toEqual(["another git is writing in this repository"]);
+    expect(drawnDangers()).toEqual([]);
   });
 });
 
@@ -245,33 +248,36 @@ describe("the commit box", () => {
     expect(shell.one("ui-checkbox").props.checked).toBe(false);
   });
 
-  it("says a refusal in danger tone, and keeps the message", async () => {
+  it("says a refusal in a danger toast, and keeps the message", async () => {
     const b = busy();
     b.queued.commit = [{ ok: false, reason: "no-identity", message: "Git does not know who is committing", missing: ["userName"] }];
     await startPane(b);
     await act(shell.one("ui-text-area"), "input", { value: "Fix it" });
     await act(commitButton(), "press");
-    const [said] = shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n));
+    const [said] = dangers();
     expect(said).toContain("Commit author name");
     expect(said).toContain("Git plugin's settings");
     // The field is not emptied (the shell owns its text) and Commit is still on.
     expect(commitButton().props.disabled).toBe(false);
     b.queued.commit = [{ ok: false, reason: "nothing-staged", message: "nothing is staged: stage the files to commit first" }];
     await act(commitButton(), "press");
-    expect(shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["nothing is staged: stage the files to commit first"]);
+    expect(dangers().at(-1)).toBe("nothing is staged: stage the files to commit first");
+    // The same failure told again replaces its toast; the pane draws none of it.
+    expect(new Set(shell.toasts().map((t) => t.id))).toEqual(new Set(["git-commit"]));
+    expect(drawnDangers()).toEqual([]);
   });
 });
 
 describe("Push in the Changes pane", () => {
-  it("pushes and says where, with the commits ahead on the button", async () => {
+  it("says a push started, then where it pushed in the same toast, with the commits ahead on the button", async () => {
     const b = busy();
     await startPane(b);
     await act(shell.byText("ui-button", "Push ↑2"), "press");
     expect(b.writes("push")).toEqual([{}]);
-    expect(shell.text()).toContain("Pushed to origin/main");
+    expect(shell.toasts().map((t) => [t.id, t.tone, t.text])).toEqual([["git-push", "neutral", "Push of main started"], ["git-push", "success", "Pushed to origin/main"]]);
     b.queued.push = [{ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: true, newBranch: false, upstream: "origin/main", upstreamSet: false, list: null }];
     await act(shell.byText("ui-button", "Push ↑2"), "press");
-    expect(shell.text()).toContain("Already up to date");
+    expect(shell.told().slice(2)).toEqual(["Push of main started", "Already up to date"]);
   });
 
   it("has no Push without a branch to push", async () => {
@@ -288,23 +294,29 @@ describe("Push in the Changes pane", () => {
     b.queued.push = [{ ok: false, reason: "no-upstream", message: "main has no upstream branch", branch: "main", remote: "origin" }];
     await startPane(b);
     await act(shell.byText("ui-button", "Push"), "press");
+    // What the branch is, not a failure: said in the pane with its button, and in place of the start's toast.
     expect(shell.text()).toContain("main has no upstream branch yet: publish it to origin");
+    expect(shell.toasts().at(-1)).toMatchObject({ id: "git-push", tone: "warning" });
+    expect(dangers()).toEqual([]);
     b.queued.push = [{ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: true, upstream: "origin/main", upstreamSet: true, list: null }];
     await act(shell.byText("ui-button", "Publish branch"), "press");
     expect(b.writes("push")).toEqual([{}, { setUpstream: true }]);
-    expect(shell.text()).toContain("Published main to origin/main");
+    expect(shell.told("success")).toEqual(["Published main to origin/main"]);
     expect(shell.all("ui-button").map((n) => shell.textOf(n))).not.toContain("Publish branch");
   });
 
-  it("tells to set the Git token when the remote asks to sign in", async () => {
+  it("tells to set the Git token when the remote asks to sign in, in the toast of the push", async () => {
     const b = busy();
     b.queued.push = [{ ok: false, reason: "credentials", message: "the remote asks for credentials. remote: Authentication failed", remote: "origin" }];
     await startPane(b);
     await act(shell.byText("ui-button", "Push ↑2"), "press");
-    expect(shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n))[0]).toContain("Git token");
+    expect(dangers()[0]).toContain("Git token");
     b.queued.push = [{ ok: false, reason: "rejected", message: "the remote has commits this branch does not" }];
     await act(shell.byText("ui-button", "Push ↑2"), "press");
-    expect(shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["the remote has commits this branch does not"]);
+    expect(dangers().at(-1)).toBe("the remote has commits this branch does not");
+    // Each failure took the place of its push's start.
+    expect(shell.toasts().map((t) => `${t.id} ${String(t.tone)}`)).toEqual(["git-push neutral", "git-push danger", "git-push neutral", "git-push danger"]);
+    expect(drawnDangers()).toEqual([]);
   });
 });
 

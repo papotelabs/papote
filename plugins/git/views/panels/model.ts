@@ -2,7 +2,7 @@
 // (`changes` and `history`), the Pull requests panel's rows and empty states (`pulls.summary`) and
 // the Worktrees panel's rows (`worktrees`). Pure, so it is tested without a shell.
 
-import { workspaceLink, type StatusState } from "@papote/plugin/view";
+import { workspaceLink, type Outcome, type StatusState } from "@papote/plugin/view";
 import type { ChecksState, PullSummary, PullsSummary } from "../../shared/pulls.ts";
 import type { ChangesOk, HistoryCommit } from "../../shared/types.ts";
 import type { WorktreeRow, WorktreesOk } from "../../shared/worktrees.ts";
@@ -25,6 +25,19 @@ export function gitLink(slug: string | null = null): string {
 /** The Git plugin's settings page, at the Git token. */
 export function tokenLink(): string {
   return `${workspaceLink(["settings", "plugins", "plugin", "git"])}#setting-token`;
+}
+
+/** The states of an answer that say the read itself failed (git timed out or failed, GitHub was not reached), not what the repository is. */
+const FAILED: ReadonlySet<string> = new Set(["timeout", "failed", "unreachable"]);
+
+/**
+ * An answer that says the read itself failed, as a read that failed: its sentence is the reason.
+ * A panel tells it in a toast and says what is missing (panel.ts), rather than draw it.
+ */
+export function orFailure<T extends { state: string }>(read: Outcome<T>): Outcome<T> {
+  if (!read.ok || !FAILED.has(read.value.state)) return read;
+  const message = (read.value as { message?: unknown }).message;
+  return { ok: false, reason: typeof message === "string" ? message : read.value.state };
 }
 
 /** The icon of the Pull requests panel and its empty states. */
@@ -166,8 +179,6 @@ export interface PullsEmpty {
   icon: string;
   /** Offer the link to the Git token's setting. */
   token: boolean;
-  /** Offer Try again. */
-  retry: boolean;
 }
 
 const EMPTY_ICON: Readonly<Record<string, string>> = {
@@ -175,23 +186,25 @@ const EMPTY_ICON: Readonly<Record<string, string>> = {
   "no-token": "key-round",
   credentials: "key-round",
   "not-found": "circle-help",
-  unreachable: "cloud",
 };
 
-/** The empty state of an answer that lists nothing; null when it lists pull requests. */
+/**
+ * The empty state of an answer that lists nothing; null when it lists pull requests. GitHub not
+ * reached or failing never comes here: the panel takes it as a read that failed (`orFailure`),
+ * told in a toast.
+ */
 export function pullsEmpty(answer: PullsSummary, w: PanelWords): PullsEmpty | null {
   if (answer.state === "ok") {
     if (answer.pulls.length > 0) return null;
-    return { title: w.t("empty.none"), text: w.t("empty.noneText", { repository: answer.repository }), icon: PULLS_ICON, token: false, retry: false };
+    return { title: w.t("empty.none"), text: w.t("empty.noneText", { repository: answer.repository }), icon: PULLS_ICON, token: false };
   }
-  const known = ["no-github", "no-token", "credentials", "not-found", "unreachable"].includes(answer.state);
+  const known = ["no-github", "no-token", "credentials", "not-found"].includes(answer.state);
   const key = known ? (`empty.${answer.state}` as const) : "empty.failed";
   return {
     title: w.t(key as Parameters<PanelWords["t"]>[0]),
     text: sentence(answer.message),
     icon: EMPTY_ICON[answer.state] ?? "circle-alert",
     token: answer.state === "no-token" || answer.state === "credentials",
-    retry: answer.state === "unreachable" || answer.state === "failed" || answer.state === "timeout",
   };
 }
 

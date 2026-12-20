@@ -1,6 +1,7 @@
 // The Dashboard panels Branch, Pull requests and Worktrees (views/panels/*.ts) against a stand-in
-// shell: what each draws from its answers, its links, its empty and error states, and when it
-// reads again (shown again, the plugin's own events, Try again), never for its own notice.
+// shell: what each draws from its answers, its links, its empty states, a read that failed (a
+// toast, and what is missing in the panel), and when it reads again (shown again, the plugin's
+// own events, Retry), never for its own notice.
 
 import { describe, expect, it, vi } from "vitest";
 import type { PullsSummary } from "../shared/pulls.ts";
@@ -83,9 +84,10 @@ describe("the Branch panel", () => {
     expect(count("changes")).toBe(2);
   });
 
-  it("says a repository it cannot read, and a failed read with Try again", async () => {
+  it("says a repository it cannot read, and a failed read in a toast with Branch not loaded and Retry", async () => {
     await start("../views/panels/branch.ts", handlers({ state: "not-repository", message: "the repository's git directory is outside this workspace's folder" }));
     expect(shell.one("ui-empty").props.title).toBe("The repository's git directory is outside this workspace's folder");
+    expect(shell.toasts()).toEqual([]);
     let fail = true;
     await start("../views/panels/branch.ts", {
       changes: () => {
@@ -94,12 +96,52 @@ describe("the Branch panel", () => {
       },
       history: () => { throw new Error("no history"); },
     });
-    const error = shell.one("ui-error-state");
-    expect(error.props.title).toContain("git timed out");
+    // Why is a toast; the panel says what is missing, never the error.
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-panel-branch", tone: "danger", text: "Branch not loaded: git timed out", action: { label: "Retry" } })]);
+    expect(shell.sent("notify")).toEqual([]);
+    expect(shell.all("ui-error-state")).toEqual([]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "Branch not loaded" });
+    expect(shell.text()).not.toContain("git timed out");
     fail = false;
-    await act(error, "retry");
+    await act(shell.byText("ui-button", "Retry"), "press");
     expect(shell.text()).toContain("detached at 4e1c2a9");
     expect(shell.all("ui-item-list")).toHaveLength(0);
+  });
+
+  it("takes git timing out as a read that failed", async () => {
+    await start("../views/panels/branch.ts", handlers({ state: "timeout", message: "git status ran over 10 s" }));
+    expect(shell.told("danger")).toEqual(["Branch not loaded: git status ran over 10 s"]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "Branch not loaded" });
+  });
+});
+
+describe("a panel whose read keeps failing", () => {
+  it("tells it once more with a bell entry, then says nothing until the reason changes or Retry is pressed", async () => {
+    let reason = "git timed out";
+    await start("../views/panels/worktrees.ts", { worktrees: () => { throw new Error(reason); } });
+    expect(shell.told("danger")).toEqual(["Worktrees not loaded: git timed out"]);
+    expect(shell.sent("notify")).toEqual([]);
+    // The next read (a notice) fails too: told once more, and in the bell.
+    await viewEvent("branch", { method: "worktree.create" });
+    expect(shell.toasts()).toHaveLength(2);
+    expect(shell.sent("notify").map((m) => m.title)).toEqual(["Worktrees not loaded: git timed out"]);
+    // Failing the same way again says nothing more.
+    await viewEvent("branch", { method: "worktree.create" });
+    expect(shell.toasts()).toHaveLength(2);
+    // Another reason is told, and so is the read the person asked for.
+    reason = "git is gone";
+    await viewEvent("branch", { method: "worktree.create" });
+    expect(shell.told("danger").at(-1)).toBe("Worktrees not loaded: git is gone");
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.toasts()).toHaveLength(4);
+    // One toast on screen (each took the place of the one before), one bell entry.
+    expect(new Set(shell.toasts().map((t) => t.id))).toEqual(new Set(["git-panel-worktrees"]));
+    expect(shell.sent("notify")).toHaveLength(1);
+    // The toast's own Retry reads again.
+    const reads = count("worktrees");
+    shell.pressToast("git-panel-worktrees");
+    await shell.settle();
+    expect(count("worktrees")).toBe(reads + 1);
   });
 });
 
@@ -133,10 +175,11 @@ describe("the Pull requests panel", () => {
     expect(shell.all("ui-button")).toHaveLength(0);
   });
 
-  it("offers Try again when GitHub could not be reached", async () => {
+  it("says GitHub could not be reached in a toast, with Pull requests not loaded and Retry in the panel", async () => {
     let answer: unknown = { state: "unreachable", message: "GitHub's API could not be reached" };
     await start("../views/panels/pulls.ts", { "pulls.summary": () => answer });
-    expect(shell.one("ui-empty").props.title).toBe("GitHub could not be reached");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-panel-pulls", tone: "danger", text: "Pull requests not loaded: GitHub's API could not be reached" })]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "Pull requests not loaded" });
     answer = ok();
     await act(shell.one("ui-button"), "press");
     expect(shell.all("ui-status")).toHaveLength(2);
