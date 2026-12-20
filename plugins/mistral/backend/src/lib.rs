@@ -16,16 +16,8 @@ mod tests;
 
 #[cfg(target_arch = "wasm32")]
 mod component {
-    use crate::plugin::{Host, Mistral};
-    use papote_plugin_sdk::component::provider;
-
-    struct Imports;
-
-    impl Host for Imports {
-        fn provider_status(&mut self, params: &str) -> Result<String, String> {
-            provider::status(params)
-        }
-    }
+    use crate::plugin::Mistral;
+    use papote_keyed_provider_plugin::component::Imports;
 
     papote_plugin_sdk::export_plugin!(Mistral => Mistral::new(Box::new(Imports)));
 }

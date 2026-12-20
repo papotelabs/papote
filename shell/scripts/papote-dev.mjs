@@ -2,15 +2,16 @@
 //
 // 1. Starts Vite on 127.0.0.1:1420 at once, so the page can show the boot screen while the
 //    server starts (and compiles, the first time).
-// 2. Makes a per-launch token (64 lowercase hex characters) and starts `cargo run -p
-//    papote-server` with the demo provider (no API key), allowing the Vite page's origins,
+// 2. Builds papote-server and papote-plugin-runner (`cargo build`; dev-server-command.mjs says
+//    why both), then makes a per-launch token (64 lowercase hex characters) and starts `cargo
+//    run -p papote-server` with the demo provider (no API key), allowing the Vite page's origins,
 //    writes the token to its stdin and keeps stdin open (the server exits when it closes).
 // 3. Reads its start-up lines (crates/papote-core/src/boot.rs) up to `{"event":"ready",...}`
 //    into a boot status (dev-boot.mjs), served at `GET /__papote/boot` in the app's
 //    `BootStatus` shape. Once ready, PAPOTE_DEV_PORT and PAPOTE_DEV_TOKEN are set, the
 //    dev-only launch module (vite.config.ts, src/api/launch.ts) is invalidated and the page
 //    reloads with them.
-// 4. If the server cannot start, or stops, the status says why and nothing restarts by itself:
+// 4. If the server cannot be built or start, or stops, the status says why and nothing restarts by itself:
 //    `POST /__papote/boot/retry` starts it again (new token, reload once ready);
 //    `POST /__papote/boot/open-logs` opens the log file with the system's default program.
 //    Both need the header `X-Papote-Dev: 1`.
@@ -23,8 +24,8 @@
 // in cargo's target folder (../papote-target, beside the repository) is removed and each Cargo target folder there capped at PAPOTE_TARGET_MAX_GB
 // (default 30, 0 for no cap) (scripts/clean-target.mjs); PAPOTE_SKIP_CLEANUP=1 skips that.
 // For a caller that built the server itself (tools/dev/worktree-preview.mjs): --server-exe <path>
-// runs that executable instead of `cargo run -p papote-server` (papote-plugin-runner must sit
-// beside it), --plugins-dir <dir> is passed to the server, and --exit-on-stdin-close stops all of
+// runs that executable instead of the cargo build and `cargo run -p papote-server`
+// (papote-plugin-runner must sit beside it), --plugins-dir <dir> is passed to the server, and --exit-on-stdin-close stops all of
 // it when this script's stdin closes (its caller died). None of them is used by default.
 
 import { spawn } from "node:child_process";
@@ -36,6 +37,7 @@ import { createServer } from "vite";
 import { cargoTargetDir } from "../../tools/cargo-target-dir.mjs";
 import { cleanTarget } from "./clean-target.mjs";
 import { DevBoot, MAX_LINE } from "./dev-boot.mjs";
+import { SERVER_PACKAGES, serverCommands } from "./dev-server-command.mjs";
 
 /** @typedef {import("node:child_process").ChildProcessWithoutNullStreams} Child */
 /** @typedef {import("../../bindings/BootFailure").BootFailure} BootFailure */
@@ -95,13 +97,20 @@ const serverArgs = [
   "--allow-origin", `http://localhost:${VITE_PORT}`,
   ...(pluginsDir ? ["--plugins-dir", pluginsDir] : []),
 ];
-const [command, args] = serverExe
-  ? [serverExe, serverArgs]
-  : ["cargo", ["run", "-q", "-p", "papote-server", "--", ...serverArgs]];
+const plan = serverCommands(serverExe, serverArgs);
 
 /** @type {Child | null} */
 let server = null;
+/** The cargo build before the server, while it runs. */
+/** @type {import("node:child_process").ChildProcess | null} */
+let building = null;
 let stopping = false;
+
+/** A child's stderr: to this terminal and to the log file. */
+function passStderr(/** @type {Buffer} */ chunk) {
+  process.stderr.write(chunk);
+  for (const line of chunk.toString("utf8").split(/\r?\n/)) if (line) writeLog(Date.now(), "stderr", line);
+}
 
 /** @param {BootFailure} failure */
 function fail(failure) {
@@ -110,20 +119,46 @@ function fail(failure) {
   console.error(`papote dev: Papote couldn't start: ${failure.reason} Retry from the page, or Ctrl+C.`);
 }
 
-/** Starts the server, reading its start-up lines into `boot`. */
+/**
+ * A new attempt: builds what the server needs (unless the caller gave its executable), then
+ * starts it. The boot status says "starting" all along, with a log line for the build.
+ */
 function startServer() {
   boot.attemptBegins();
   delete process.env.PAPOTE_DEV_PORT;
   delete process.env.PAPOTE_DEV_TOKEN;
+  if (plan.build === null) return void runServer();
+  const [command, args] = plan.build;
+  const shown = [command, ...args].join(" ");
+  const what = SERVER_PACKAGES.join(" and ");
+  console.log(`papote dev: building ${what} (${shown})…`);
+  boot.add("app", "info", `building ${what}`);
+  const child = spawn(command, args, { cwd: repoDir, stdio: ["ignore", "inherit", "pipe"] });
+  building = child;
+  child.stderr.on("data", passStderr);
+  child.on("error", (error) => {
+    if (building === child) building = null;
+    fail({ kind: "could-not-start", reason: `the system could not build its server (${shown}: ${error.message}).` });
+  });
+  child.on("exit", (code, signal) => {
+    if (building !== child) return; // it never started: said above
+    building = null;
+    if (stopping) return;
+    if (code === 0) return void runServer();
+    const how = code !== null ? `exit code: ${code}` : `signal ${signal ?? "?"}`;
+    fail({ kind: "could-not-start", reason: `its server did not build (${shown}: ${how}).` });
+  });
+}
+
+/** Starts the server, reading its start-up lines into `boot`. */
+function runServer() {
+  const [command, args] = plan.run;
   const token = randomBytes(32).toString("hex");
   console.log(`papote dev: starting papote-server (provider ${provider}, data ${dataDir})…`);
   const child = spawn(command, args, { cwd: repoDir, stdio: ["pipe", "pipe", "pipe"] });
   server = child;
   child.stdin.write(`${token}\n`);
-  child.stderr.on("data", (/** @type {Buffer} */ chunk) => {
-    process.stderr.write(chunk);
-    for (const line of chunk.toString("utf8").split(/\r?\n/)) if (line) writeLog(Date.now(), "stderr", line);
-  });
+  child.stderr.on("data", passStderr);
 
   let pending = Buffer.alloc(0);
   let reading = true;
@@ -207,7 +242,7 @@ function bootEndpoints() {
         if (req.method !== "POST") return void send(405, { error: "Method not allowed." });
         if (req.headers["x-papote-dev"] !== "1") return void send(403, { error: "Missing X-Papote-Dev." });
         if (path === "/retry") {
-          if (boot.phase.kind === "failed" && server === null) startServer();
+          if (boot.phase.kind === "failed" && server === null && building === null) startServer();
           return void send(200, boot.status());
         }
         if (path === "/open-logs") {
@@ -235,6 +270,7 @@ async function stop(code = 0) {
   if (stopping) return;
   stopping = true;
   server?.stdin.end(); // the server exits when its stdin closes
+  building?.kill();
   await (await viteReady.catch(() => null))?.close();
   setTimeout(() => {
     if (server && server.exitCode === null) server.kill();

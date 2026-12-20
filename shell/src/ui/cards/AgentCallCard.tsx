@@ -13,6 +13,7 @@ import { choices } from "../../state/choices";
 import { acs, agentCallFigures, agentCallState, firstLine, isFolded, isLive, toggleFold } from "../../state/agentCall";
 import { agentLabel } from "../../state/pame";
 import { KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
+import { EXPLAIN_IN_LINE, ExplainHere } from "../ExplainButton";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE } from "../look";
 import { createTicker } from "./ticker";
@@ -54,6 +55,7 @@ export function AgentCallCard(props: { card: AgentCallRecord; turns: Record<stri
           {folded() ? acs("show") : acs("hide")}
         </Button>
         <span class={BADGE_CORE}>agent-call · Papote</span>
+        <ExplainHere class={EXPLAIN_IN_LINE} />
       </fieldset>
       <Show when={folded()}><p class={LINE_MUTED}>{acs("folded")}</p></Show>
     </div>

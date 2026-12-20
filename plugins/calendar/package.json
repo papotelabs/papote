@@ -2,7 +2,7 @@
   "name": "papote-plugin-calendar",
   "private": true,
   "version": "0.1.1",
-  "description": "Papote's Calendar plugin: a month and agenda tab, a Dashboard panel of upcoming events and tools for agents, the events kept in .papote/calendar/events.json in the workspace folder; its backend a WebAssembly component in Rust.",
+  "description": "Papote's Calendar plugin: a month, week and agenda tab with repeating events, a Dashboard panel of upcoming events and tools for agents, the events kept in .papote/calendar/events.json in the workspace folder; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {

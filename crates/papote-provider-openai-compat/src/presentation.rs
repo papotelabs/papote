@@ -9,6 +9,7 @@ use crate::config::CompatConfig;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use papote_core::attachment::{ImageMime, not_sent};
+use papote_core::choice::Effort;
 use papote_core::ids::AttachmentId;
 use papote_core::message::{Block, Message, Role, ToolImage};
 use papote_core::provider::{ModelRequest, Presentation, ProviderError};
@@ -16,26 +17,41 @@ use papote_core::tools::wire_name;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-/// Builds `POST /chat/completions` bodies, streaming. The effort is not sent: the field and
-/// its values differ by service, and a provider whose models take one says so on top.
+/// Builds `POST /chat/completions` bodies, streaming. The effort is sent, as
+/// `reasoning_effort`, only for a service whose config gives its words
+/// ([`CompatConfig::reasoning_efforts`]): most refuse the field.
 #[derive(Debug, Clone)]
 pub struct CompatPresentation {
     include_usage: bool,
     max_tokens_field: String,
+    reasoning_efforts: Option<[&'static str; 4]>,
 }
 
 impl CompatPresentation {
-    /// The presentation `config` asks for: whether to ask for usage, and the output cap's field.
+    /// The presentation `config` asks for: whether to ask for usage, the output cap's field, and
+    /// the effort's words.
     pub fn new(config: &CompatConfig) -> Self {
         Self {
             include_usage: config.include_usage,
             max_tokens_field: config.max_tokens_field.clone(),
+            reasoning_efforts: config.reasoning_efforts,
         }
+    }
+
+    /// The service's word for `effort`; `None` when it takes none.
+    fn effort_word(&self, effort: Effort) -> Option<&'static str> {
+        let [low, medium, high, max] = self.reasoning_efforts?;
+        Some(match effort {
+            Effort::Low => low,
+            Effort::Medium => medium,
+            Effort::High => high,
+            Effort::Max => max,
+        })
     }
 }
 
 impl Default for CompatPresentation {
-    /// Usage asked for, `max_tokens`.
+    /// Usage asked for, `max_tokens`, no effort.
     fn default() -> Self {
         Self::new(&CompatConfig::new(String::new(), None))
     }
@@ -78,6 +94,9 @@ impl Presentation for CompatPresentation {
         }
         if self.include_usage {
             body.insert("stream_options".into(), json!({ "include_usage": true }));
+        }
+        if let Some(word) = request.effort.and_then(|e| self.effort_word(e)) {
+            body.insert("reasoning_effort".into(), json!(word));
         }
         Ok(Value::Object(body))
     }

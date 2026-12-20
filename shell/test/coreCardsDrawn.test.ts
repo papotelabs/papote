@@ -45,12 +45,12 @@ const button = (host: HTMLElement, action: string) => host.querySelector<HTMLBut
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("the working-folder-failed card", () => {
-  it("draws the failure with Retry and Work in the workspace folder, not the fallback", () => {
+  it("draws the failure with Try again and Work in the workspace folder, not the fallback", () => {
     const host = mount(wfCard());
     expect(host.textContent).toContain("Couldn't make this conversation's working folder");
     expect(host.textContent).toContain("fatal: 'fix/x' is already checked out");
     expect(host.textContent).toContain("The turn hasn't started.");
-    expect(button(host, "retry")?.textContent).toBe("Retry");
+    expect(button(host, "retry")?.textContent).toBe("Try again");
     expect(button(host, "workspace-folder")?.textContent).toBe("Work in the workspace folder");
   });
 
@@ -60,17 +60,17 @@ describe("the working-folder-failed card", () => {
     expect(answerCard).toHaveBeenCalledWith("w1", { kind: "working-folder-failed", choice: "workspace-folder" });
   });
 
-  it("says Retry makes a new folder when the folder is gone", () => {
+  it("says Try again makes a new folder when the folder is gone", () => {
     const host = mount(wfCard({ data: { plugin: "git", message: "The folder no longer exists", gone: true } }));
     expect(host.textContent).toContain("This conversation's working folder is gone");
-    expect(host.textContent).toContain("Retry makes a new folder.");
+    expect(host.textContent).toContain("Try again makes a new folder.");
   });
 
   it("settles to one line for each outcome, and to the fallback for one it cannot read", () => {
     const answered = (outcome: unknown, status = "answered") => mount(wfCard({ status, outcome })).textContent;
     expect(answered({ choice: "workspace-folder" })).toContain("You chose the workspace folder");
     dispose?.();
-    expect(answered({ choice: "retried" })).toContain("You retried making the working folder");
+    expect(answered({ choice: "retried" })).toContain("You tried again to make the working folder");
     dispose?.();
     expect(answered(null, "expired")).toContain("The turn was stopped before the working folder was made");
     dispose?.();

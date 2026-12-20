@@ -8,4 +8,6 @@ Goes with Papote's Mistral provider (crate `papote-provider-mistral`), which run
 
 The backend (`backend/`, a wasm component on `papote-plugin-sdk`) has one handler, `status.read { refresh? }`, which passes on the core's `provider.status`; the core answers it only to the plugin whose id is `mistral`. No network, file, program or tool.
 
+The views are thin: `views/plugin.ts` says what the plugin is (its id, its key's variable, its links and its own words), and the tab and the panel themselves are the ones the key-based provider plugins share, `@papote/plugin-common/keyed` (`packages/plugin-common/src/keyed`), bundled into `dist/views` by esbuild and tested here.
+
 Build: `pnpm build` here (views with esbuild, then `scripts/build-backend.mjs`); tests: `pnpm test` (vitest, then `cargo fmt --check` and `cargo test` of the backend).

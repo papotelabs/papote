@@ -44,7 +44,7 @@ Each needs one rule, written on the page that owns it.
 - A development process for a huge task: a project-owner agent writes specs, splits them into stories, then dev, then test ([[Agents]]).
 - Rename another conversation of the workspace over MCP; `papote.tag` can name another one, `papote.rename` renames only its own ([[Conversations]]).
 - Automatic compaction between steps past a threshold, **Compact and retry** on a `context-full` card, summaries in chunks; compaction is by hand only ([[Compaction]]).
-- Providers: an OpenAI-compatible adapter for any URL and an Ollama adapter (OpenAI and Ollama are detected today, not supported; Codex, Gemini, Mistral and Mammouth are), **Add provider** with a key, a rate-limit choice (wait, retry once, keep retrying), and on a budget stop the choices to raise the budget or switch model ([[Providers and models]], [[Usage and caps]]).
+- Providers: an OpenAI-compatible adapter for any URL and an Ollama adapter (Ollama is detected today, not supported; Codex, Gemini, OpenAI, Mistral and Mammouth are), **Add provider** with a key, a rate-limit choice (wait, retry once, keep retrying), and on a budget stop the choices to raise the budget or switch model ([[Providers and models]], [[Usage and caps]]).
 - `call_agent` running several at once (one after another today) and a `review` flag that leaves the call pending ([[Agent calls]]).
 - Skills, agent memory and todo tools; personal agents in `~/.papote/agents/` ([[Agents]]).
 - Customisation as a loop: ask, one change as a plugin-shaped folder, preview, **Keep** or **Discard**, with history, Undo and **Share to catalogue**; none of it exists yet.

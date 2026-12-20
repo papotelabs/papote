@@ -20,6 +20,7 @@ import { reasonOf } from "../plugins/runtimeErrors";
 import { isRecord } from "../api/patch";
 import { nativeAttachShadow } from "../api/guard";
 import { preludeUrl, withPrelude } from "../plugins/workerPrelude";
+import { backgroundTracker } from "./backgroundTrack";
 import { connection, useTopic } from "./client";
 import { forgetAssets } from "./pluginDetails";
 import { createPromiseCache } from "./promiseCache";
@@ -232,7 +233,7 @@ function spawnWorker(source: string, name: string): WorkerLike {
 export function viewDeps(workspace: string, plugin: string, path: string, view: string, pluginName: string = plugin): RuntimeDeps {
   /** The view's toasts are told apart from other views' by this. */
   const owner = {};
-  /** The calls to Papote itself (`papote:watch`, `papote:reveal`), apart from the plugin's handlers. */
+  /** The calls to Papote itself (`papote:watch`, `papote:reveal`, `papote:background.*`), apart from the plugin's handlers. */
   const host = new HostCalls(
     {
       watch: (params) => connection.request("fs.watch", params),
@@ -241,6 +242,7 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
     },
     workspace,
     plugin,
+    backgroundTracker,
   );
   return {
     load: () => loadView(workspace, plugin, path),

@@ -1,7 +1,7 @@
 //! The real providers for a decision: Anthropic with the key saved in Papote or the
 //! environment's, Claude Code on the `claude` Detect found, Codex CLI on the `codex` it found,
-//! Gemini CLI on the `gemini` it found, Mistral and Mammouth with the models Detect listed
-//! (their key read at each turn), the demo. A provider made before is reused while it would be
+//! Gemini CLI on the `gemini` it found, OpenAI, Mistral and Mammouth with the models Detect
+//! listed (their key read at each turn), the demo. A provider made before is reused while it would be
 //! made the same: Claude Code, Codex CLI and Gemini CLI keep their tool endpoints across
 //! Detects.
 
@@ -31,14 +31,16 @@ pub struct RealFactory {
     pub anthropic_base_url: String,
     /// The app's data folder, absolute: Claude Code's configs and scratch folder go in it.
     pub data_dir: PathBuf,
+    /// OpenAI, at its address.
+    pub openai: KeyedApi,
     /// Mistral, at its address.
     pub mistral: KeyedApi,
     /// Mammouth, at its address.
     pub mammouth: KeyedApi,
     /// Where Claude Code's processes are registered as their conversations'.
     owners: Arc<ProcessOwners>,
-    /// Where the Anthropic key, and Mistral's and Mammouth's, may be saved; `None`: the
-    /// environment's only.
+    /// Where the Anthropic key, and OpenAI's, Mistral's and Mammouth's, may be saved; `None`:
+    /// the environment's only.
     secrets: Option<Arc<dyn SecretStore>>,
     made: Mutex<Made>,
 }
@@ -47,20 +49,21 @@ pub struct RealFactory {
 struct Made {
     anthropic: Option<Arc<dyn Provider>>,
     claude: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
-    /// Mistral and Mammouth by id, with the models each was made with.
+    /// OpenAI, Mistral and Mammouth by id, with the models each was made with.
     keyed: BTreeMap<&'static str, (Vec<ModelOption>, Arc<dyn Provider>)>,
     codex: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
     gemini: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
 }
 
 impl RealFactory {
-    /// A factory with nothing made yet and no secret store (Mistral's and Mammouth's keys from
-    /// the environment only).
+    /// A factory with nothing made yet and no secret store (OpenAI's, Mistral's and Mammouth's
+    /// keys from the environment only).
     pub fn new(model: Option<String>, anthropic_base_url: String, data_dir: PathBuf) -> Self {
         Self {
             model,
             anthropic_base_url,
             data_dir,
+            openai: KeyedApi::openai(papote_provider_openai::DEFAULT_BASE_URL),
             mistral: KeyedApi::mistral(papote_provider_mistral::DEFAULT_BASE_URL),
             mammouth: KeyedApi::mammouth(papote_provider_mammouth::DEFAULT_BASE_URL),
             owners: ProcessOwners::detached(),
@@ -76,7 +79,7 @@ impl RealFactory {
     }
 
     /// The same, the Anthropic key read from `secrets` first (`secret:anthropic/apiKey`), and
-    /// Mistral's and Mammouth's keys when their variable is not set.
+    /// OpenAI's, Mistral's and Mammouth's keys when their variable is not set.
     pub fn with_secrets(mut self, secrets: Arc<dyn SecretStore>) -> Self {
         self.secrets = Some(secrets);
         self
@@ -131,8 +134,8 @@ impl RealFactory {
             .unwrap_or_else(|| Arc::new(papote_core::secret_store::NoStore))
     }
 
-    /// Mistral or Mammouth offering what `detection` listed (else its built-in models), and
-    /// the model of new conversations on it.
+    /// OpenAI, Mistral or Mammouth offering what `detection` listed (else its built-in models),
+    /// and the model of new conversations on it.
     fn keyed(
         &self,
         made: &mut Made,
@@ -199,6 +202,7 @@ impl ProviderFactory for RealFactory {
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
         let mut make = |p: Picked| -> Result<(Arc<dyn Provider>, String), BuildError> {
             let provider: Arc<dyn Provider> = match p {
+                Picked::OpenAi => return self.keyed(&mut made, &self.openai, detection),
                 Picked::Mistral => return self.keyed(&mut made, &self.mistral, detection),
                 Picked::Mammouth => return self.keyed(&mut made, &self.mammouth, detection),
                 Picked::Anthropic => self.anthropic(&mut made)?,

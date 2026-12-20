@@ -39,10 +39,10 @@ export function pluginList(snapshot: PluginsSnapshot | undefined): PluginView[] 
 }
 
 /**
- * The plugins that show a provider Papote runs conversations on (Claude Code, Gemini CLI, Mistral, Mammouth): their
- * tabs sit together. Known by id, for no manifest field says a plugin is one.
+ * The plugins that show a provider Papote runs conversations on (Claude Code, Gemini CLI, Mistral, Mammouth, OpenAI):
+ * their tabs sit together. Known by id, for no manifest field says a plugin is one.
  */
-export const PROVIDER_PLUGINS: ReadonlySet<string> = new Set(["claude", "gemini", "mammouth", "mistral"]);
+export const PROVIDER_PLUGINS: ReadonlySet<string> = new Set(["claude", "gemini", "mammouth", "mistral", "openai"]);
 
 /**
  * Plugins in tab order: by id, but the provider plugins all at the first one's place, by id

@@ -4,13 +4,12 @@
 import { catalogue } from "./catalog";
 
 const EN = {
-  "button": "Explain",
   "button.hide": "Hide explanation",
   "button.title": "Explain this in plain words",
   "block.label": "Explanation",
   "block.loading": "Explaining…",
   "block.failed": "Could not explain it: {message}",
-  "block.retry": "Retry",
+  "block.retry": "Try again",
   "block.hide": "Hide",
   "msg.card": "Card",
   "msg.toolCall": "Tool call",

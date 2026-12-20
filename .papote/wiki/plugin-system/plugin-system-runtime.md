@@ -9,7 +9,7 @@ A plugin's backend is one process per plugin per workspace, started when somethi
 | Found | The catalogue reads `<dir>/<plugin>/plugin.json` of each plugin folder (in development the repository's `plugins/`) and the installed plugins of `<app data>/plugins/<id>/<version>/`; a local plugin shadows an installed one of the same id. A refused manifest stays in the list as failed, with its reason |
 | Installed | A package is unpacked into the app data folder, recorded in `installed.json`; the update policy below can replace it |
 | Added | A plugin does nothing in a workspace until it is added there. The grant (version, permissions, backend kind) is kept in the person's store, never in the workspace folder, so a cloned repository cannot add or grant anything. Adding also adds the plugins it `requires` ([added.rs](file:crates/papote-core/src/plugin/added.rs)) |
-| Started | On the first tool call, handler call or status item on screen. The host spawns it from a copy of its files, with an empty environment but an allow-list plus `PAPOTE_WORKSPACE` and `PAPOTE_PLUGIN`; a wasm plugin runs as `papote-plugin-runner`, a native one as its own argv ([start.rs](file:crates/papote-plugin-host/src/start.rs)) |
+| Started | On the first tool call, handler call or status item on screen. The host spawns it from a copy of its files, with an empty environment but an allow-list plus `PAPOTE_WORKSPACE` and `PAPOTE_PLUGIN`; a wasm plugin runs as `papote-plugin-runner`, a native one as its own argv ([start.rs](file:crates/papote-plugin-host/src/start.rs)). Compiling the component and starting the plugin each show in the status bar's tray ([[Background activities]]) |
 | Idle stop | See below |
 | Failed | A plugin that cannot start, or exits on its own, is marked failed with its exit and the end of its stderr; the others run on. It stays failed until `plugin.restart` tries again |
 
@@ -19,7 +19,7 @@ States ([view.rs](file:crates/papote-core/src/plugin/view.rs), `PluginState`): `
 
 ## The idle stop
 
-A process is idle while none of these is under way: a call to it (tool, handler, status refresh, `slot.call`), an open view of it in the shell, a program its runner started that has not ended. After the workspace's delay (`pluginIdleMinutes`, 10 minutes by default, never when 0) it is stopped and shown as `stopped-idle`: not a failure, its tool list is still offered and its status values kept, and the next call starts it again. A step's tool list alone does not. `backend.keepAlive: true` exempts it. What a plugin pushes itself (`status.changed`, `view.event`) is not use, so a backend keeps its state in files, not in memory ([lifecycle.rs](file:crates/papote-plugin-host/src/lifecycle.rs)).
+A process is idle while none of these is under way: a call to it (tool, handler, status refresh, `slot.call`), an open view of it in the shell, a program its runner started that has not ended. After the workspace's delay (`pluginIdleMinutes`, 10 minutes by default, never when 0) it is stopped and shown as `stopped-idle`: not a failure, its tool list is still offered and its status values kept, and the next call starts it again. A step's tool list alone does not. `backend.keepAlive: true` exempts it. What a plugin pushes itself (`status.changed`, `view.event`, `background.*`) is not use, so a backend keeps its state in files, not in memory ([lifecycle.rs](file:crates/papote-plugin-host/src/lifecycle.rs)).
 
 ## Protocol
 
@@ -50,11 +50,16 @@ sequenceDiagram
 | Plugin | `status.changed` `{ id, value }` | A status item's new value |
 | Plugin | `view.event` `{ name, data }` | Tells every open view; relayed as the server's `plugin.event`; data up to 64 KiB, nothing stored |
 | Plugin | `notify` `{ title, body? }` | A bell entry for the person |
+| Plugin | `background.begin` `{ id, label, detail?, estimate?, progress? }`, `background.update` `{ id, label?, detail?, estimate?, progress? }`, `background.end` `{ id }` | Long work shown in the status bar's tray; see below |
 | Plugin | `slot.call`, `slot.list`, `secret.read`, `settings.get` | Requests to the core; a slot only by its owner ([[Calls between agents and plugins]]) |
 | Plugin | `browser.check` `{ url, thumbnail?, timeoutMs? }` | Whether a URL answers, from a view of the plugin; see below |
 | Plugin | `conversation.list` `{ states?, tag?, since?, limit? }` | The workspace's conversations, never their content; see below |
 
-Pushes beyond 60 a second are dropped ([push_rate.rs](file:crates/papote-plugin-host/src/push_rate.rs)). Time limits ([host.rs](file:crates/papote-plugin-host/src/host.rs)): `initialize` plus `tools/list` 20 s; a tool call 120 s; a handler call 15 s, which a view's progress reports restart, up to 10 minutes. How a call crosses the parts is in [[Backend › Calls between the parts]]; how a value reaches a plugin without an agent seeing it, in [[Secrets]].
+Pushes beyond 60 a second are dropped ([push_rate.rs](file:crates/papote-plugin-host/src/push_rate.rs)); `background.begin` and `background.update` have a bucket of their own, and an end is never dropped. Time limits ([host.rs](file:crates/papote-plugin-host/src/host.rs)): `initialize` plus `tools/list` 20 s; a tool call 120 s; a handler call 15 s, which a view's progress reports restart, up to 10 minutes. How a call crosses the parts is in [[Backend › Calls between the parts]]; how a value reaches a plugin without an agent seeing it, in [[Secrets]].
+
+### Background activities
+
+A backend tells the person of long work (a fetch, an index, a sync) with three notifications, under an `id` of its own (at most 64 bytes) ([plugin.rs](file:crates/papote-core/src/background/plugin.rs), [background.rs](file:crates/papote-plugin-host/src/background.rs)). A begin with an `id` still running replaces it; `estimate` is `{ "remainingMs": n }` or `{ "endAt": <ms since the epoch> }`, `progress` 0 to 1, and `null` in an update clears a field. No permission is needed. Being notifications, nothing is answered: a begin refused (no label, more than 8 of the plugin at once in the workspace) is written to the plugin's log, and an update or end of an `id` not running is dropped. The host fills the source and the workspace from the process the line came from, and ends that process's activities when it stops however it stops (exit, crash, idle stop, reload, removal). A wasm runner that starts its component again sends `background.reset` itself, which ends them too. The tray and the limits are in [[Background activities]].
 
 ### Two requests for dashboards
 

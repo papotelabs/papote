@@ -48,10 +48,15 @@ describe("readForm", () => {
 
 describe("the map's size and arguments", () => {
   it("sizes the map by the size class", () => {
-    expect(mapSize("compact")).toEqual({ width: 384, height: 384 });
-    expect(mapSize("regular")).toEqual({ width: 768, height: 512 });
-    expect(mapSize("wide")).toEqual({ width: 1024, height: 640 });
-    expect(mapSize(undefined)).toEqual({ width: 768, height: 512 });
+    expect(mapSize("compact")).toEqual({ width: 640, height: 640 });
+    expect(mapSize("regular")).toEqual({ width: 1024, height: 640 });
+    expect(mapSize("wide")).toEqual({ width: 1536, height: 864 });
+    expect(mapSize(undefined)).toEqual({ width: 1024, height: 640 });
+    // Within the backend's largest map (plugin.rs MAX_WIDTH, MAX_HEIGHT).
+    for (const size of ["compact", "regular", "wide"]) {
+      expect(mapSize(size).width).toBeLessThanOrEqual(1600);
+      expect(mapSize(size).height).toBeLessThanOrEqual(1024);
+    }
     expect(mapSize("compact", true)).toEqual({ width: 320, height: 192 });
     expect(mapSize("wide", true)).toEqual({ width: 512, height: 256 });
   });

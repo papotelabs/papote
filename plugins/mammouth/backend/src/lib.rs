@@ -16,16 +16,8 @@ mod tests;
 
 #[cfg(target_arch = "wasm32")]
 mod component {
-    use crate::plugin::{Host, Mammouth};
-    use papote_plugin_sdk::component::provider;
-
-    struct Imports;
-
-    impl Host for Imports {
-        fn provider_status(&mut self, params: &str) -> Result<String, String> {
-            provider::status(params)
-        }
-    }
+    use crate::plugin::Mammouth;
+    use papote_keyed_provider_plugin::component::Imports;
 
     papote_plugin_sdk::export_plugin!(Mammouth => Mammouth::new(Box::new(Imports)));
 }

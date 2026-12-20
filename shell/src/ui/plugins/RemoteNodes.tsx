@@ -40,7 +40,7 @@ import { Chart, Legend } from "./RemoteChart";
 import { Gauge, Meter, Status, StatusDot, Time } from "./RemoteMeters";
 import { Card, FileIcon, Findings, ItemList, Kv, Stat } from "./RemoteData";
 import { Breadcrumb, PageHeader, PageToolbar, Picker, SplitButton, Toolbar } from "./RemoteNav";
-import { Combobox, IconPicker, KvEditor, MultiPicker, NumberField, RangeSlider, Slider, TagInput } from "./RemoteForms";
+import { Combobox, DateField, IconPicker, KvEditor, MultiPicker, NumberField, RangeSlider, Slider, TagInput, TimeField } from "./RemoteForms";
 import { Blame, CommitList, Conflict } from "./RemoteGit";
 import { RemoteAgentChip } from "./RemoteAgentChip";
 import { NodeSwitch } from "./NodeSwitch";
@@ -295,6 +295,8 @@ function partFor(tag: string): Part {
     "ui-multi-picker": MultiPicker,
     "ui-tag-input": TagInput,
     "ui-kv-editor": KvEditor,
+    "ui-date-field": DateField,
+    "ui-time-field": TimeField,
     "ui-icon-picker": IconPicker,
     "ui-agent-chip": RemoteAgentChip,
     "ui-commit-list": CommitList,

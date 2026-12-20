@@ -7,6 +7,7 @@
 import { el, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { ReviewFile, ReviewRefused, ReviewSide } from "../shared/review.ts";
 import { Backend, inFolder, type Outcome } from "./data.ts";
+import { failureOf, notLoaded, tell } from "./failures.ts";
 import { withFolder } from "./folder.ts";
 import { WHITESPACE, defaultLayout, isWhitespace, type Place } from "./model.ts";
 import { pageHead, type HeadBar, type Page } from "./parts.ts";
@@ -61,6 +62,9 @@ export class ReviewSection {
     const read = await this.host.backend().reviewFile(target.source, target.folder, this.place.path, undefined, this.whitespace);
     if (seq !== this.loads) return;
     this.file = read;
+    const w = this.host.words();
+    const why = failureOf(w, read);
+    if (why !== null) tell(w, "git-review-file", w.t("fileFailed", { path: this.place.path, reason: why }), () => void this.reread());
   }
 
   /** The page is being redrawn: the diff drawn before is gone from the tree, so it is no longer written to. */
@@ -136,7 +140,8 @@ export class ReviewSection {
   private body(w: Words): ElementNode[] {
     const path = this.place.path;
     if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.file.ok) return [el("ui-text", { tone: "danger" }, [w.t("fileFailed", { path, reason: this.file.reason })])];
+    // The failure was told in a toast (read): here, what is missing.
+    if (!this.file.ok || failureOf(w, this.file) !== null) return [notLoaded(w, "missing.diff", () => void this.reread())];
     const f = this.file.value;
     if (!("a" in f)) return [el("ui-text", { tone: "warning" }, [w.maybe(`rv.state.${f.state}`, f.message)]), el("ui-text", { size: "small" }, [f.message])];
     if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];

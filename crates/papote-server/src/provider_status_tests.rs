@@ -15,7 +15,7 @@ use papote_core::providers::Providers;
 use papote_core::secret_store::fake::MemorySecretStore;
 use papote_core::secret_store::{SecretKey, SecretStore, SecretText};
 use papote_store_sqlite::SqliteStore;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -344,7 +344,7 @@ async fn an_id_that_is_no_key_based_provider_is_refused() {
         MemorySecretStore::new(true),
     )
     .await;
-    for other in ["claude-code", "anthropic", "demo", "openai", "", "Mistral"] {
+    for other in ["claude-code", "anthropic", "demo", "ollama", "", "Mistral"] {
         let refused = source.status(other, true).await;
         let Err(ProviderStatusUnavailable(why)) = refused else {
             panic!("{other:?} was answered");
@@ -390,6 +390,33 @@ async fn refresh_runs_the_detect_at_most_once_per_ten_seconds() {
             .await
             .map(|s| s.check.key),
         Some(KeyFound::Env)
+    );
+    // OpenAI's plugin is answered too: no key here, so its built-in models and their tiers.
+    let openai = wire(&source, "openai", false).await;
+    assert_eq!(
+        (&openai["provider"], &openai["label"], &openai["state"]),
+        (&json!("openai"), &json!("OpenAI"), &json!("not-configured"))
+    );
+    assert_eq!(openai["problem"], "no-key");
+    assert_eq!(
+        openai["key"],
+        json!({ "found": "none", "variable": "OPENAI_API_KEY", "secret": "apiKey" })
+    );
+    assert_eq!(
+        ids(&openai["models"]),
+        ["gpt-5.2", "gpt-5.1", "gpt-5-mini", "gpt-5-nano"]
+    );
+    assert_eq!(
+        openai["models"][1]["price"],
+        json!({ "input": 1.25, "output": 10.0 })
+    );
+    assert_eq!(
+        tier_models(&openai["tiers"]),
+        [
+            ("fast", Some("gpt-5-mini")),
+            ("balanced", Some("gpt-5.1")),
+            ("best", Some("gpt-5.2")),
+        ]
     );
     assert_eq!(
         source

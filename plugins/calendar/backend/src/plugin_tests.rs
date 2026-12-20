@@ -68,7 +68,7 @@ impl Fixture {
 #[test]
 fn the_views_add_list_update_and_remove_events() {
     let mut f = fixture();
-    assert_eq!(f.ok("list", json!({})), json!({ "events": [], "version": "", "problem": null }));
+    assert_eq!(f.ok("list", json!({})), json!({ "events": [], "more": 0, "version": "", "problem": null }));
     let added = f.ok("add", json!({ "title": "Dentist", "date": "2026-12-21", "start": "09:00", "end": "09:30" }));
     assert_eq!(
         added,
@@ -173,6 +173,79 @@ fn the_assistant_has_four_tools() {
 }
 
 #[test]
+fn a_repeating_event_is_listed_on_each_day_and_changed_by_day_or_whole() {
+    let mut f = fixture();
+    let repeat = json!({ "every": "weekly", "until": "2027-01-04" });
+    f.ok("add", json!({ "title": "Standup", "date": "2026-12-14", "start": "09:00", "repeat": repeat }));
+    let days = |f: &mut Fixture| -> Vec<String> {
+        let listed = f.ok("list", json!({ "from": "2026-12-01", "to": "2027-01-31" }));
+        listed["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| format!("{} {}", e["id"].as_str().unwrap(), e["date"].as_str().unwrap()))
+            .collect()
+    };
+    assert_eq!(days(&mut f), ["ev_1 2026-12-14", "ev_1 2026-12-21", "ev_1 2026-12-28", "ev_1 2027-01-04"]);
+    let listed = f.ok("list", json!({ "from": "2026-12-21", "to": "2026-12-21" }));
+    assert_eq!(listed["events"][0]["first"], "2026-12-14");
+    assert_eq!(listed["events"][0]["repeat"], repeat);
+
+    // Only one day: skipped, and another event takes its place.
+    let moved = f.ok(
+        "update",
+        json!({ "id": "ev_1", "occurrence": "2026-12-21", "title": "Standup", "date": "2026-12-22", "start": "10:00" }),
+    );
+    assert_eq!(moved["id"], "ev_2");
+    let removed = f.ok("remove", json!({ "id": "ev_1", "occurrence": "2026-12-28" }));
+    assert_eq!(removed["date"], "2026-12-28");
+    assert_eq!(days(&mut f), ["ev_1 2026-12-14", "ev_2 2026-12-22", "ev_1 2027-01-04"]);
+    assert!(
+        f.error("remove", json!({ "id": "ev_1", "occurrence": "2026-12-28" }))
+            .1
+            .contains("does not fall on")
+    );
+    assert!(f.error("remove", json!({ "id": "ev_1", "occurrence": "someday" })).1.contains("not a day"));
+
+    // The whole series: a new rule; deleting it leaves the day moved out of it.
+    f.ok(
+        "update",
+        json!({ "id": "ev_1", "title": "Standup", "date": "2026-12-14", "repeat": { "every": "daily", "count": 2 } }),
+    );
+    assert_eq!(days(&mut f), ["ev_1 2026-12-14", "ev_1 2026-12-15", "ev_2 2026-12-22"]);
+    f.ok("remove", json!({ "id": "ev_1" }));
+    assert_eq!(days(&mut f), ["ev_2 2026-12-22"]);
+}
+
+#[test]
+fn the_assistant_plans_repeating_events() {
+    let mut f = fixture();
+    let tools = f.ok("tools/list", json!({}));
+    assert_eq!(tools["tools"][1]["inputSchema"]["properties"]["repeat"]["required"], json!(["every"]));
+    assert!(tools["tools"][2]["inputSchema"]["properties"]["occurrence"].is_object());
+    let (failed, text) = f.tool(
+        "add_event",
+        json!({ "title": "Rent", "date": "2026-12-31", "repeat": { "every": "monthly", "count": 3 } }),
+    );
+    assert!(!failed, "{text}");
+    assert_eq!(text, "Added: 2026-12-31 all day: Rent (id ev_1, repeats monthly, 3 times)");
+    let (_, text) = f.tool("list_events", json!({ "from": "2027-01-01", "to": "2027-12-31" }));
+    assert_eq!(
+        text,
+        "2027-01-31 all day: Rent (id ev_1, repeats monthly, 3 times)\n2027-03-31 all day: Rent (id ev_1, repeats monthly, 3 times)"
+    );
+    let (_, text) = f.tool("remove_event", json!({ "id": "ev_1", "occurrence": "2027-01-31" }));
+    assert!(text.starts_with("Removed: 2027-01-31 all day: Rent"), "{text}");
+    let (failed, text) = f.tool(
+        "update_event",
+        json!({ "id": "ev_1", "occurrence": "2027-03-31", "title": "Rent", "date": "2027-03-30", "repeat": { "every": "daily" } }),
+    );
+    assert!(failed && text.contains("cannot repeat"), "{text}");
+    let (failed, text) = f.tool("add_event", json!({ "title": "X", "date": "2026-12-31", "repeat": { "every": "hourly" } }));
+    assert!(failed && text.contains("every must be"), "{text}");
+}
+
+#[test]
 fn a_long_list_is_cut_for_the_assistant() {
     let mut f = fixture();
     let mut book = Book::default();
@@ -183,6 +256,7 @@ fn a_long_list_is_cut_for_the_assistant() {
             start: None,
             end: None,
             note: None,
+            repeat: None,
         };
         book.add(format!("e{i}"), fields).unwrap();
     }
@@ -190,4 +264,60 @@ fn a_long_list_is_cut_for_the_assistant() {
     let (_, text) = f.tool("list_events", json!({ "from": "2026-12-19", "to": "2026-12-19" }));
     assert_eq!(text.lines().count(), MAX_LISTED + 1);
     assert!(text.ends_with("…and 3 more: ask for a shorter range."));
+}
+
+/// Writes a calendar of `series` events repeating every day from 2026-11-29, each with `note`.
+fn write_daily(f: &Fixture, series: usize, note: Option<&str>) {
+    let mut book = Book::default();
+    for i in 0..series {
+        let fields = Fields {
+            title: format!("Daily {i:03}"),
+            date: "2026-11-29".into(),
+            start: None,
+            end: None,
+            note: note.map(str::to_owned),
+            repeat: Some(Repeat::read(&json!({ "every": "daily" }), "2026-11-29").unwrap()),
+        };
+        book.add(format!("d{i}"), fields).unwrap();
+    }
+    std::fs::write(f.dir.join(crate::store::FILE), book.to_text()).unwrap();
+}
+
+/// The six weeks the Calendar tab reads for December 2026: 42 days.
+const SIX_WEEKS: (&str, &str) = ("2026-11-29", "2027-01-09");
+
+#[test]
+fn a_list_holds_at_most_max_occurrences_and_counts_the_later_ones() {
+    let mut f = fixture();
+    write_daily(&f, 200, None);
+    let listed = f.ok("list", json!({ "from": SIX_WEEKS.0, "to": SIX_WEEKS.1 }));
+    let events = listed["events"].as_array().unwrap();
+    assert_eq!(events.len(), MAX_OCCURRENCES);
+    assert_eq!(listed["more"], json!(200 * 42 - MAX_OCCURRENCES));
+    // The first days are kept, whole: 25 days of 200 events.
+    assert_eq!(events[0]["date"], "2026-11-29");
+    assert_eq!(events[MAX_OCCURRENCES - 1]["date"], "2026-12-23");
+    // A range that fits is whole, and says so.
+    let listed = f.ok("list", json!({ "from": "2026-12-01", "to": "2026-12-07" }));
+    assert_eq!((listed["events"].as_array().unwrap().len(), &listed["more"]), (1400, &json!(0)));
+    // The Assistant is told of all it does not see.
+    let (failed, text) = f.tool("list_events", json!({ "from": SIX_WEEKS.0, "to": SIX_WEEKS.1 }));
+    assert!(!failed);
+    assert_eq!(text.lines().count(), MAX_LISTED + 1);
+    assert!(text.ends_with(&format!("…and {} more: ask for a shorter range.", 200 * 42 - MAX_LISTED)));
+}
+
+#[test]
+fn a_list_of_long_notes_stays_well_under_the_answer_limit() {
+    let mut f = fixture();
+    // 50 series of 2,000-character notes over 42 days: 4.4 MB if every day carried its note.
+    write_daily(&f, 50, Some(&"n".repeat(event::MAX_NOTE)));
+    let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "list", "params": { "from": SIX_WEEKS.0, "to": SIX_WEEKS.1 } }).to_string();
+    let answer = f.server.handle(&line).unwrap();
+    assert!(answer.len() <= MAX_LIST_BYTES + 1024, "{} bytes", answer.len());
+    let listed: Value = serde_json::from_str(&answer).unwrap();
+    let (events, more) = (listed["result"]["events"].as_array().unwrap(), listed["result"]["more"].as_u64().unwrap());
+    assert!(more > 0 && events.len() > 900, "{} listed, {more} more", events.len());
+    assert_eq!(events.len() as u64 + more, 50 * 42);
+    assert_eq!(events[0]["note"].as_str().unwrap().len(), event::MAX_NOTE);
 }

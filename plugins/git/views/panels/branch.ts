@@ -8,7 +8,7 @@
 
 import { ask, el, type ElementNode, type Outcome } from "@papote/plugin/view";
 import { asChanges, asHistory, type Changes } from "../../shared/types.ts";
-import { branchLines, COMMITS_SHOWN, commitLines, gitLink, sentence, type CommitLine } from "./model.ts";
+import { branchLines, COMMITS_SHOWN, commitLines, gitLink, orFailure, sentence, type CommitLine } from "./model.ts";
 import { startPanel, type Frame } from "./panel.ts";
 import type { PanelWords } from "./strings.ts";
 
@@ -23,10 +23,12 @@ interface BranchRead {
 
 async function read(w: PanelWords): Promise<Outcome<BranchRead>> {
   const unreadable = w.t("unreadable");
-  const [changes, history] = await Promise.all([
+  const [read, history] = await Promise.all([
     ask("changes", {}, asChanges, unreadable),
     ask("history", { skip: 0, limit: COMMITS_SHOWN }, asHistory, unreadable),
   ]);
+  // git timing out or failing is a read that failed, as the call failing is.
+  const changes = orFailure(read);
   if (!changes.ok) return changes;
   return { ok: true, value: { changes: changes.value, commits: history.ok ? commitLines(history.value.commits) : null } };
 }
@@ -68,4 +70,4 @@ function wanted(name: string, data: unknown, last: BranchRead | null): boolean {
   return !(last !== null && last.changes.state === "ok" && notice.fingerprint === last.changes.fingerprint);
 }
 
-startPanel<BranchRead>({ read, everyMs: READ_MS, events: ["changes", "branch"], wanted, loading: "reading", body });
+startPanel<BranchRead>({ id: "branch", missing: "missing.branch", read, everyMs: READ_MS, events: ["changes", "branch"], wanted, loading: "reading", body });

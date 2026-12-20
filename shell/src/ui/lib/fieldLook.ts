@@ -14,9 +14,13 @@ export const FIELD_BOX = cx(
   TOUCH,
 );
 
+/** A value or a placeholder longer than its field ends with an ellipsis, rather than cut mid-word. */
+export const FIELD_CLIP = "text-ellipsis placeholder:text-ellipsis";
+
 /** The input in the box: no border, fill or ring of its own; 16 px text on a phone, so it does not zoom. */
 export const FIELD_BARE = cx(
   "ui-text-field min-inline-0 flex-1 border-0 bg-transparent px-0 py-[0.4rem] text-sm font-normal text-text outline-none focus-visible:outline-none",
+  FIELD_CLIP,
   "max-regular:text-[16px]",
   DISABLED,
 );

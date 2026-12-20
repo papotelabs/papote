@@ -17,12 +17,17 @@ export function readPlaces(v: unknown): PlacesAnswer | null {
   return v.places.every(isPlace) ? { file: v.file, places: v.places } : null;
 }
 
-/** The pixel size of the map for a view's size class. */
+/**
+ * The pixel size of the map for a view's size class. A view is told its class, never its pixels,
+ * so the tab's map is as wide as the class's slots mostly are (compact under 768 px, regular to
+ * 1200, wide past it): `ui-image`'s `contain` shrinks it to a narrower slot, never stretches it.
+ * Each stays within the backend's 1600 × 1024 (at most 7 × 5 tiles a map).
+ */
 export function mapSize(size: string | undefined, panel = false): { width: number; height: number } {
   if (panel) return size === "compact" ? { width: 320, height: 192 } : { width: 512, height: 256 };
-  if (size === "compact") return { width: 384, height: 384 };
-  if (size === "wide") return { width: 1024, height: 640 };
-  return { width: 768, height: 512 };
+  if (size === "compact") return { width: 640, height: 640 };
+  if (size === "wide") return { width: 1536, height: 864 };
+  return { width: 1024, height: 640 };
 }
 
 /** What `ui-image` passes the backend's `image`; `rev` changes whenever the picture would. */

@@ -33,6 +33,7 @@ mod sampler;
 mod series;
 mod tree;
 mod walk;
+mod walking;
 mod words;
 
 use plugin::{Monitor, Shared};
@@ -43,6 +44,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn main() {
+    // The background activities (the disk walk's, `walking.rs`) are lines of stdout, written
+    // under its lock as `send` writes its own.
+    papote_plugin_sdk::background::send_on_stdout();
     let shared = Arc::new(Shared::default());
     shared.lock().workspace = std::env::var("PAPOTE_WORKSPACE").ok();
     let sampling = Arc::clone(&shared);

@@ -7,6 +7,7 @@
     "claude",
     "mistral",
     "mammouth",
+    "openai",
     "anthropic",
     "gemini",
     "ollama",

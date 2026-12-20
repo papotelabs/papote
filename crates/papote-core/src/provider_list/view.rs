@@ -1,6 +1,6 @@
-//! The page's rows: the default first, then Anthropic, Claude Code, Codex, Gemini CLI, Mistral,
-//! Mammouth, the unsupported ones Detect found (OpenAI, Ollama), the demo last, and only when it is
-//! offered.
+//! The page's rows: the default first, then Anthropic, Claude Code, Codex, Gemini CLI, OpenAI,
+//! Mistral, Mammouth, the unsupported one Detect found (Ollama), the demo last, and only when it
+//! is offered.
 
 use super::decide::key_names;
 use super::{
@@ -66,16 +66,8 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
             d.gemini.line(),
         ),
     ];
-    for keyed in [Picked::Mistral, Picked::Mammouth] {
+    for keyed in [Picked::OpenAi, Picked::Mistral, Picked::Mammouth] {
         rows.push(row(listing, keyed, state_of(keyed), keyed_detail(keyed, d)));
-    }
-    if d.openai_key {
-        rows.push(unsupported(
-            "openai",
-            "OpenAI",
-            ProviderKind::Api,
-            "OPENAI_API_KEY is set (not checked)".to_owned(),
-        ));
     }
     if let Some(models) = &d.ollama {
         let mut ollama = unsupported(
@@ -149,7 +141,7 @@ fn problem(p: Picked, state: ProviderState, d: &Detection) -> Option<ProviderPro
         Picked::ClaudeCode => d.claude.problem_kind(),
         Picked::Codex => d.codex.problem_kind(),
         Picked::GeminiCli => d.gemini.problem_kind(),
-        Picked::Mistral | Picked::Mammouth => d.keyed(p).and_then(|c| {
+        Picked::OpenAi | Picked::Mistral | Picked::Mammouth => d.keyed(p).and_then(|c| {
             if !c.key.is_set() {
                 Some(ProviderProblem::NoKey)
             } else if c.key_refused {
@@ -168,6 +160,7 @@ fn row(listing: &Listing<'_>, p: Picked, state: ProviderState, detail: String) -
         Picked::ClaudeCode => ("Claude Code", ProviderKind::OutsideAgent),
         Picked::Codex => ("Codex CLI", ProviderKind::OutsideAgent),
         Picked::GeminiCli => ("Gemini CLI", ProviderKind::OutsideAgent),
+        Picked::OpenAi => ("OpenAI", ProviderKind::Api),
         Picked::Mistral => ("Mistral", ProviderKind::Api),
         Picked::Mammouth => ("Mammouth", ProviderKind::Api),
         Picked::Demo => ("Demo", ProviderKind::Demo),

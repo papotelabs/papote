@@ -1,7 +1,8 @@
 //! The order that picks the default provider: a force › the saved default, if available now ›
 //! an Anthropic API key (saved in Papote, or `ANTHROPIC_API_KEY`) › a usable `claude` › a
-//! usable `codex` › a signed-in `gemini` › a Mistral key › a Mammouth key › the demo. Made at the
-//! sidecar's start, after each Detect and after each change of the saved default.
+//! usable `codex` › a signed-in `gemini` › an OpenAI key › a Mistral key › a Mammouth key › the
+//! demo. Made at the sidecar's start, after each Detect and after each change of the saved
+//! default.
 
 use super::{ApiKeyFound, Detection, Force, ForcedBy, KeyFound};
 use crate::provider_pick::Picked;
@@ -28,6 +29,7 @@ pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool)
         Picked::ClaudeCode => detection.claude.usable(),
         Picked::Codex => detection.codex.usable(),
         Picked::GeminiCli => detection.gemini.usable(),
+        Picked::OpenAi => detection.openai.usable(),
         Picked::Mistral => detection.mistral.usable(),
         Picked::Mammouth => detection.mammouth.usable(),
         Picked::Demo => debug_demo,
@@ -38,6 +40,7 @@ pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool)
 /// name of its plugin, whose secret `apiKey` holds the key otherwise.
 pub(super) fn key_names(provider: Picked) -> Option<(&'static str, &'static str)> {
     match provider {
+        Picked::OpenAi => Some(("OPENAI_API_KEY", "OpenAI")),
         Picked::Mistral => Some(("MISTRAL_API_KEY", "Mistral")),
         Picked::Mammouth => Some(("MAMMOUTH_API_KEY", "Mammouth")),
         Picked::Anthropic
@@ -94,7 +97,10 @@ pub fn decide(
         (Picked::Codex, detection.codex.line())
     } else if detection.gemini.usable() {
         (Picked::GeminiCli, detection.gemini.line())
-    } else if let Some(found) = keyed(Picked::Mistral).or_else(|| keyed(Picked::Mammouth)) {
+    } else if let Some(found) = keyed(Picked::OpenAi)
+        .or_else(|| keyed(Picked::Mistral))
+        .or_else(|| keyed(Picked::Mammouth))
+    {
         found
     } else {
         (

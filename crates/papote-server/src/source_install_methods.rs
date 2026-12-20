@@ -41,6 +41,7 @@ use papote_artifacts::client::SourceRequest;
 use papote_artifacts::client::download::{DownloadError, Opened};
 use papote_artifacts::client::index::IndexedVersion;
 use papote_artifacts::client::problem::SourceError;
+use papote_core::background::{BackgroundBegin, PapotePart};
 use papote_core::plugin::install::InstallOrigin;
 use papote_core::plugin::install_package::{InstallRefusalData, PackageRefusal};
 use papote_core::plugin::source_install::{
@@ -115,6 +116,11 @@ impl App {
             .clone()
             .ok_or_else(|| RpcError::new(codes::INTERNAL, "this server has no plugin sources"))?;
         let (source, view) = installable(&sources, &p.source, &p.plugin).await?;
+        // In the tray while the package is fetched, verified and planned.
+        let _shown = self.in_background(
+            BackgroundBegin::papote(PapotePart::Server, "Downloading a plugin")
+                .with_detail(format!("{} from {}", p.plugin, view.name)),
+        );
         if is_problem(view.state) {
             self.recheck(&sources, &source.id).await?;
         }

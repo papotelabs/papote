@@ -57,7 +57,12 @@ async fn a_handler_call_without_a_limit_keeps_the_handler_limit() {
     let (_lab, mut r) = runner().await;
     let started = Instant::now();
     ask_runs(&mut r, None).await;
-    // Never answered: the runner ends the call at its handler limit and the slack.
+    // Never answered: the runner ends the call at its handler limit and the slack. Its
+    // component is started again, so it first has the core end what that instance left in the
+    // tray; then the call's failure.
+    let reset = r.next_value().await;
+    assert_eq!(reset["method"], "background.reset", "{reset}");
+    assert!(reset.get("id").is_none(), "a notification: {reset}");
     let answered = r.next_value().await;
     let took = started.elapsed();
     assert_eq!(answered["id"], 900, "{answered}");

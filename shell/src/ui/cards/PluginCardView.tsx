@@ -13,6 +13,7 @@ import { cardViewOf, usePlugins } from "../../state/plugins";
 import { RemoteView } from "../plugins/RemoteView";
 import { goToRoute } from "../plugins/viewHelpers";
 import { REQ, REQ_TITLE } from "./look";
+import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
 import { LinkedText } from "../links/LinkedText";
 import { BADGE_CORE, BADGE_PLUG, PLUG_ICO } from "../look";
 import { Glyph } from "../lib";
@@ -93,6 +94,7 @@ export function FallbackCard(props: { card: Card }) {
         <span><LinkedText text={props.card.fallback || "A card this version of Papote cannot draw."} /></span>
         <span class="flex-1" />
         <span class={BADGE_CORE}>{props.card.kind} · {props.card.owner}</span>
+        <ExplainHere class={EXPLAIN_IN_ROW} />
       </div>
     </fieldset>
   );

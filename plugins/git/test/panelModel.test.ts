@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { asPullsSummary, type PullSummary, type PullsSummaryOk } from "../shared/pulls.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import {
-  branchLines, columnsOf, commitLines, conversationLink, gitLink, pullLines, pullsEmpty, sentence, tokenLink, worktreeLines,
+  branchLines, columnsOf, commitLines, conversationLink, gitLink, orFailure, pullLines, pullsEmpty, sentence, tokenLink, worktreeLines,
 } from "../views/panels/model.ts";
 import { panelWords } from "../views/panels/strings.ts";
 import { changes, commit, pull, rows, wtRow } from "./panelFixtures.ts";
@@ -97,18 +97,24 @@ describe("the pull requests", () => {
     ]);
   });
 
-  it("has an empty state for each reason, with the token's link or Try again where they help", () => {
+  it("has an empty state for each reason the repository gives, with the token's link where it helps", () => {
     expect(pullsEmpty(ok([pull()]), w)).toBeNull();
-    expect(pullsEmpty(ok([]), w)).toEqual({ title: "No open pull requests", text: "ada/x has no open pull request.", icon: "git-pull-request", token: false, retry: false });
+    expect(pullsEmpty(ok([]), w)).toEqual({ title: "No open pull requests", text: "ada/x has no open pull request.", icon: "git-pull-request", token: false });
     const of = (state: string) => pullsEmpty({ state: state as "failed", message: "why" }, w);
-    expect(of("no-github")).toEqual({ title: "No GitHub remote", text: "Why", icon: "git-pull-request", token: false, retry: false });
-    expect(of("no-token")).toMatchObject({ title: "No Git token", token: true, retry: false });
+    expect(of("no-github")).toEqual({ title: "No GitHub remote", text: "Why", icon: "git-pull-request", token: false });
+    expect(of("no-token")).toMatchObject({ title: "No Git token", token: true });
     expect(of("credentials")).toMatchObject({ title: "GitHub refused the Git token", token: true });
-    expect(of("not-found")).toMatchObject({ title: "Repository not found on GitHub", token: false, retry: false });
-    expect(of("unreachable")).toMatchObject({ title: "GitHub could not be reached", icon: "cloud", retry: true });
-    expect(of("failed")).toMatchObject({ title: "Pull requests not read", icon: "circle-alert", retry: true });
-    expect(of("timeout")).toMatchObject({ title: "Pull requests not read", retry: true });
-    expect(of("not-repository")).toMatchObject({ title: "Pull requests not read", text: "Why", retry: false });
+    expect(of("not-found")).toMatchObject({ title: "Repository not found on GitHub", token: false });
+    // A state the panel does not know; GitHub not reached or failing is a read that failed (panels.test.ts).
+    expect(of("not-repository")).toEqual({ title: "Pull requests not read", text: "Why", icon: "circle-alert", token: false });
+  });
+
+  it("takes an answer that says the read failed as a read that failed, with its sentence as the reason", () => {
+    const failed = (state: string) => orFailure({ ok: true, value: { state, message: "git said" } });
+    expect(["timeout", "failed", "unreachable"].map(failed)).toEqual(Array.from({ length: 3 }, () => ({ ok: false, reason: "git said" })));
+    expect(failed("no-token")).toEqual({ ok: true, value: { state: "no-token", message: "git said" } });
+    expect(orFailure({ ok: true, value: { state: "failed" } })).toEqual({ ok: false, reason: "failed" });
+    expect(orFailure({ ok: false, reason: "boom" })).toEqual({ ok: false, reason: "boom" });
   });
 });
 

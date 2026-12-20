@@ -51,6 +51,9 @@ export function pageHref(id: string, heading?: string): string {
   return workspaceLink(heading ? ["wiki", id, heading] : ["wiki", id]);
 }
 
+/** Settings › This workspace, at its folder (the shell rings the row a fragment names): the way out of "no folder". */
+export const FOLDER_SETTING = `${workspaceLink(["settings", "this-workspace"])}#workspace-folder`;
+
 /** The breadcrumb from All pages down to `folder`, each a link but the last when `current`. */
 export function breadcrumb(w: Words, folder: string, current: boolean): ElementNode {
   const items = [{ key: "", label: w.t("allPages") }, ...crumbs(folder).map((part) => ({ key: part.path, label: part.name }))];

@@ -3,11 +3,12 @@
 // call's deadline (15 s) counts the time it waits in line behind the others. A full `worktrees`
 // runs `git status` in every worktree (about 12 s for 26), so the chip sends `branches` first and
 // reads the whole list only for its open dropdown; its face needs the row of the worktree looked
-// at alone (`only`). A failed read says why, in the chip's tooltip and the dropdown.
+// at alone (`only`). A failed read says why, in the chip's tooltip and a toast (branchTell.ts).
 
 import { CallError, call } from "@papote/plugin/view";
 import { asBranches, type Branches } from "../shared/branches.ts";
 import { asWorktrees, type WorktreesOk } from "../shared/worktrees.ts";
+import { failureOf } from "./failures.ts";
 import { withFolder } from "./folder.ts";
 import type { Words } from "./strings.ts";
 
@@ -27,7 +28,10 @@ export function callFailure(w: Words, e: unknown): string {
 export async function readBranches(w: Words): Promise<BranchRead> {
   try {
     const answer = asBranches(await call("branches", withFolder({})));
-    return answer === null ? { answer, failure: w.t("br.listUnreadable") } : { answer, failure: null };
+    if (answer === null) return { answer, failure: w.t("br.listUnreadable") };
+    // git itself failed (`timeout`, `failed`): no list, as for a call that failed.
+    const why = failureOf(w, { ok: true, value: answer });
+    return why === null ? { answer, failure: null } : { answer: null, failure: why };
   } catch (e) {
     console.error("git: branches", e);
     return { answer: null, failure: callFailure(w, e) };

@@ -10,11 +10,19 @@
 
 use papote_plugin_common::host::Host;
 use papote_plugin_common::server::Server;
+use papote_plugin_sdk::background::{BackgroundActivity, BackgroundBegin};
 use papote_plugin_sdk::{Outbox, RpcError};
 use serde_json::{Value, json};
 
 use crate::driver::Driver;
 use crate::watch::{PANEL, START, Watch};
+
+/// The busy server in the tray at the end of Papote's status bar, and what was last said of it.
+struct Shown {
+    activity: BackgroundActivity,
+    detail: Option<String>,
+    progress: Option<f64>,
+}
 
 /// A driver whose server the Diagnostics panel watches.
 pub struct Watching<S: Server> {
@@ -22,6 +30,8 @@ pub struct Watching<S: Server> {
     watch: Watch,
     /// The plugin's own reasons for "the server is not installed" (a probe that found none).
     missing: &'static [&'static str],
+    /// The server while it is busy (indexing, loading a project), in the status bar's tray.
+    shown: Option<Shown>,
 }
 
 impl<S: Server> Watching<S> {
@@ -29,7 +39,44 @@ impl<S: Server> Watching<S> {
     /// reasons a call fails with when the server is not installed, besides a program not found.
     pub fn new(host: Box<dyn Host>, restart_on: &'static [&'static str], missing: &'static [&'static str]) -> Self {
         let (host, watch) = Watch::host(host, S::SERVER_STATUS);
-        Self { driver: Driver::new(Box::new(host), restart_on), watch, missing }
+        Self { driver: Driver::new(Box::new(host), restart_on), watch, missing, shown: None }
+    }
+
+    /// Brings the tray in line with what was seen of the server: shown while it is busy, with
+    /// what it says it works on and how far it is, and no longer once it is idle or stopped.
+    /// The server's messages are read during calls and at the driver's ticks, so this follows
+    /// each of them. No estimate: a server says how far it is, never how long it will take.
+    fn show(&mut self) {
+        let Some((detail, progress)) = self.watch.working() else {
+            self.shown = None;
+            return;
+        };
+        match &mut self.shown {
+            Some(shown) => {
+                if shown.detail != detail {
+                    shown.activity.set_detail(detail.as_deref());
+                    shown.detail = detail;
+                }
+                if shown.progress != progress {
+                    // Work that gives no figure after work that gave one: the old one goes.
+                    match progress {
+                        Some(fraction) => shown.activity.set_progress(fraction),
+                        None => shown.activity.clear_progress(),
+                    }
+                    shown.progress = progress;
+                }
+            }
+            None => {
+                let mut begin = BackgroundBegin::new(format!("{}: {}", S::NAME, S::BUSY));
+                if let Some(detail) = &detail {
+                    begin = begin.detail(detail.as_str());
+                }
+                if let Some(fraction) = progress {
+                    begin = begin.progress(fraction);
+                }
+                self.shown = Some(Shown { activity: begin.start(), detail, progress });
+            }
+        }
     }
 
     /// The host, for the plugin's own tools that never start the server.
@@ -42,9 +89,10 @@ impl<S: Server> Watching<S> {
         self.watch.panel(S::NAME, S::BUSY)
     }
 
-    /// Tells the views the panel's answer when it changed.
-    fn tell(&self, out: &mut Outbox) {
+    /// Tells the views the panel's answer when it changed, and the tray whether the server is busy.
+    fn tell(&mut self, out: &mut Outbox) {
         self.watch.tell(out, S::NAME, S::BUSY);
+        self.show();
     }
 
     /// Notes what a call that may have started the server answered.

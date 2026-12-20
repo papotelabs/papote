@@ -2,7 +2,7 @@
 // and date formats (views/strings.ts).
 
 import { describe, expect, it } from "vitest";
-import { byDay, checkDraft, draftOf, emptyDraft, isEvent, readListed, type Draft } from "../views/model.ts";
+import { byDay, checkDraft, draftOf, emptyDraft, isEvent, isRepeat, occurrenceKey, readListed, type CalendarEvent, type Draft } from "../views/model.ts";
 import { strings } from "../views/strings.ts";
 
 const draft = (over: Partial<Draft> = {}): Draft => ({ ...emptyDraft("2026-12-19"), title: "Dentist", ...over });
@@ -14,8 +14,11 @@ describe("answers from the backend", () => {
     expect(isEvent({ id: "a", title: "A", date: "2026-12-19", note: 3 })).toBe(false);
     expect(isEvent(null)).toBe(false);
     const listed = readListed({ events: [{ id: "a", title: "A", date: "2026-12-19" }, { junk: true }], problem: null });
-    expect(listed).toEqual({ events: [{ id: "a", title: "A", date: "2026-12-19" }], problem: null });
+    expect(listed).toEqual({ events: [{ id: "a", title: "A", date: "2026-12-19" }], more: 0, problem: null });
     expect(readListed({ events: [], problem: "bad" })?.problem).toBe("bad");
+    // How many later events the backend left out; anything else is none.
+    expect(readListed({ events: [], more: 12 })?.more).toBe(12);
+    for (const more of [-1, 1.5, "3", null, Infinity]) expect(readListed({ events: [], more })?.more).toBe(0);
     expect(readListed({ events: {} })).toBeNull();
     expect(readListed("x")).toBeNull();
   });
@@ -50,9 +53,75 @@ describe("the event form", () => {
 
   it("drafts an existing event", () => {
     expect(draftOf({ id: "a", title: "A", date: "2026-12-19", start: "09:00" })).toEqual({
-      title: "A", date: "2026-12-19", allDay: false, start: "09:00", end: "", note: "",
+      title: "A", date: "2026-12-19", allDay: false, start: "09:00", end: "", note: "", every: "", interval: 1, ends: "never", until: "", count: null,
     });
     expect(draftOf({ id: "a", title: "A", date: "2026-12-19", note: "n" }).allDay).toBe(true);
+    // A day of a repeating event drafts the whole event: its first day and its rule.
+    const weekly = { id: "w", title: "W", date: "2026-12-21", first: "2026-12-07", repeat: { every: "weekly", interval: 2, until: "2027-03-01" } } as const;
+    expect(draftOf(weekly)).toMatchObject({ date: "2026-12-07", every: "weekly", interval: 2, ends: "until", until: "2027-03-01", count: null });
+    expect(draftOf({ ...weekly, repeat: { every: "daily", count: 3 } })).toMatchObject({ every: "daily", interval: 1, ends: "count", count: 3 });
+    expect(draftOf({ ...weekly, repeat: { every: "yearly" } })).toMatchObject({ ends: "never" });
+  });
+});
+
+describe("repeating events", () => {
+  it("reads a rule from the backend, and keys each day apart", () => {
+    const e: CalendarEvent = { id: "w", title: "W", date: "2026-12-21", first: "2026-12-07", repeat: { every: "weekly", count: 3 } };
+    expect(isEvent(e)).toBe(true);
+    expect(occurrenceKey(e)).toBe('["w","2026-12-21"]');
+    expect(occurrenceKey({ id: "a", title: "A", date: "2026-12-21" })).toBe('["a",null]');
+    // No id spells another event's key, whatever it holds.
+    for (const id of ["w@2026-12-21", '["w","2026-12-21"]', 'w","2026-12-21']) {
+      expect(occurrenceKey({ id, title: "Other", date: "2026-12-21" })).not.toBe(occurrenceKey(e));
+    }
+    expect(isEvent({ ...e, first: "soon" })).toBe(false);
+    for (const repeat of [{ every: "hourly" }, { every: "daily", interval: 0 }, { every: "daily", count: 1.5 }, { every: "daily", until: "x" }, "daily", null]) {
+      expect(isRepeat(repeat)).toBe(false);
+    }
+    expect(isRepeat({ every: "yearly", interval: 99, until: "2030-01-01" })).toBe(true);
+  });
+
+  it("sends the rule, or what is wrong with it; one day alone sends none", () => {
+    const base = { fields: { title: "Dentist", date: "2026-12-19" } };
+    expect(checkDraft(draft({ every: "weekly" }))).toEqual({ fields: { ...base.fields, repeat: { every: "weekly" } } });
+    expect(checkDraft(draft({ every: "weekly" }), false)).toEqual(base);
+    expect(checkDraft(draft({ every: "monthly", interval: 2, ends: "until", until: "2027-06-19" }))).toEqual({
+      fields: { ...base.fields, repeat: { every: "monthly", interval: 2, until: "2027-06-19" } },
+    });
+    expect(checkDraft(draft({ every: "daily", ends: "count", count: 5, until: "2027-01-01" }))).toEqual({
+      fields: { ...base.fields, repeat: { every: "daily", count: 5 } },
+    });
+    const problem = (d: Draft) => {
+      const c = checkDraft(d);
+      return "problem" in c ? c.problem.key : null;
+    };
+    expect(problem(draft({ every: "daily", interval: null }))).toBe("intervalBad");
+    expect(problem(draft({ every: "daily", interval: 100 }))).toBe("intervalBad");
+    expect(problem(draft({ every: "daily", ends: "until", until: "" }))).toBe("untilBad");
+    expect(problem(draft({ every: "daily", ends: "until", until: "2026-12-18" }))).toBe("untilBefore");
+    expect(problem(draft({ every: "daily", ends: "count", count: null }))).toBe("countBad");
+    expect(problem(draft({ every: "daily", ends: "count", count: 1000 }))).toBe("countBad");
+  });
+
+  it("says how an event repeats, and a range of days", () => {
+    const s = strings("en-US");
+    expect(s.repeat({ every: "weekly" })).toBe("Every week");
+    expect(s.repeat({ every: "weekly", interval: 2, until: "2027-01-02" })).toBe("Every 2 weeks, until Sat, Jan 2");
+    expect(s.repeat({ every: "monthly", count: 1 })).toBe("Every month, once");
+    expect(s.repeat({ every: "yearly", count: 4 })).toBe("Every year, 4 times");
+    expect(s.problem({ key: "countBad", max: 999 })).toBe("Give a number of times from 1 to 999.");
+    // Intl puts thin spaces around the dash: compared with plain spaces.
+    const range = (a: string, b: string) => s.dayRange(a, b).replace(/\s/gu, " ");
+    expect(range("2026-12-13", "2026-12-19")).toBe("Dec 13 – 19, 2026");
+    expect(range("2026-12-27", "2027-01-02")).toBe("Dec 27, 2026 – Jan 2, 2027");
+    // A runtime without formatRange joins the two days.
+    const plain = Intl.DateTimeFormat.prototype.formatRange;
+    Object.defineProperty(Intl.DateTimeFormat.prototype, "formatRange", { value: undefined, configurable: true, writable: true });
+    try {
+      expect(strings("en-US").dayRange("2026-12-13", "2026-12-19")).toBe("Dec 13, 2026 – Dec 19, 2026");
+    } finally {
+      Object.defineProperty(Intl.DateTimeFormat.prototype, "formatRange", { value: plain, configurable: true, writable: true });
+    }
   });
 });
 
@@ -77,7 +146,7 @@ describe("words and dates", () => {
     expect(s.when({ id: "a", title: "A", date: "2026-12-19" })).toBe("All day");
     expect(s.when({ id: "a", title: "A", date: "2026-12-19", start: "09:00" })).toBe("9:00");
     expect(s.when({ id: "a", title: "A", date: "2026-12-19", start: "09:00", end: "10:30" })).toBe("9:00 – 10:30");
-    expect(s.problem({ key: "timeBad", time: "9h" })).toBe("9h is not a time written HH:MM, from 00:00 to 23:59.");
+    expect(s.problem({ key: "timeBad", time: "9h" })).toBe("9h is not a time of day.");
     expect(s.plural("dayEvents", 1, { date: "D" })).toBe("D, 1 event");
     expect(s.plural("dayEvents", 2, { date: "D" })).toBe("D, 2 events");
   });

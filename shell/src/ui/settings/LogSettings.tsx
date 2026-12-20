@@ -82,17 +82,17 @@ export function LogSettings() {
             <span class={NMETA} id="log-memory-hint">{lt("memory.hint", { min: LOG_MIB.min, max: LOG_MIB.max })}</span>
           </div>
           <div class={WS_FIELD}>
-            <span class={WS_UNIT}>
-              <Select
-                name="logMaxMib"
-                data-setting="logMaxMib"
-                aria-labelledby="log-memory-label"
-                aria-describedby="log-memory-hint"
-                value={String(logPrefs().maxMib)}
-                options={memoryChoices()}
-                onChange={(v) => { save({ ...logPrefs(), maxMib: Number(v) }); }}
-              />
-            </span>
+            {/* Not in WS_UNIT, a number field's width: the select is as wide as its longest option. */}
+            <Select
+              class="max-inline-full"
+              name="logMaxMib"
+              data-setting="logMaxMib"
+              aria-labelledby="log-memory-label"
+              aria-describedby="log-memory-hint"
+              value={String(logPrefs().maxMib)}
+              options={memoryChoices()}
+              onChange={(v) => { save({ ...logPrefs(), maxMib: Number(v) }); }}
+            />
           </div>
         </div>
       </div>

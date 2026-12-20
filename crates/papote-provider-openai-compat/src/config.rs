@@ -26,6 +26,10 @@ pub struct CompatConfig {
     /// The body field carrying the output cap: `max_tokens` by default; some services want
     /// `max_completion_tokens` for some models.
     pub max_tokens_field: String,
+    /// The `reasoning_effort` word sent for each of Papote's efforts, in the order low, medium,
+    /// high, max. `None` by default: the effort is never sent, as most services refuse the
+    /// field. The engine gives a request an effort only for a model whose option takes one.
+    pub reasoning_efforts: Option<[&'static str; 4]>,
     /// The error text when no key is set, naming where the person sets it (`no API key: set
     /// EXAMPLE_API_KEY before starting Papote`).
     pub missing_key_message: String,
@@ -36,8 +40,8 @@ pub struct CompatConfig {
 }
 
 impl CompatConfig {
-    /// A config with the defaults: usage asked for, `max_tokens`, two retries a second apart,
-    /// no extra header.
+    /// A config with the defaults: usage asked for, `max_tokens`, no effort sent, two retries a
+    /// second apart, no extra header.
     pub fn new(base_url: impl Into<String>, api_key: Option<String>) -> Self {
         Self {
             base_url: base_url.into(),
@@ -45,6 +49,7 @@ impl CompatConfig {
             extra_headers: BTreeMap::new(),
             include_usage: true,
             max_tokens_field: "max_tokens".to_owned(),
+            reasoning_efforts: None,
             missing_key_message: "no API key is set for this provider".to_owned(),
             max_retries: 2,
             first_backoff: Duration::from_secs(1),
@@ -74,6 +79,7 @@ impl std::fmt::Debug for CompatConfig {
             )
             .field("include_usage", &self.include_usage)
             .field("max_tokens_field", &self.max_tokens_field)
+            .field("reasoning_efforts", &self.reasoning_efforts)
             .field("max_retries", &self.max_retries)
             .finish()
     }

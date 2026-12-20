@@ -7,6 +7,8 @@ import type { ProgramCheck } from "@bindings/ProgramCheck";
 import type { ProgramPermissions } from "@bindings/ProgramPermissions";
 import type { ProgramState } from "@bindings/ProgramState";
 import { createStore } from "solid-js/store";
+import { bg } from "./backgroundStrings";
+import { trackBackground } from "./backgroundTrack";
 import { connection } from "./client";
 import { pl, type PluginLifeKey } from "./pluginLifeStrings";
 
@@ -22,7 +24,8 @@ const keyOf = (workspace: string, plugin: string) => `${workspace}\n${plugin}`;
 
 /** Detect again: answers the programs as found now, and keeps them for the page. */
 export async function detectPrograms(workspace: string, plugin: string): Promise<ProgramCheck[]> {
-  const result = await connection.request("plugin.detectPrograms", { workspace, plugin });
+  // Each program is run for its version: told in the status bar's tray while it lasts.
+  const result = await trackBackground(bg("own.detectPrograms"), () => connection.request("plugin.detectPrograms", { workspace, plugin }), { workspace });
   setDetected(keyOf(workspace, plugin), { checks: result.programs, at: Date.now() });
   return result.programs;
 }

@@ -9,8 +9,9 @@ import type { NotifyAction } from "@bindings/NotifyAction";
 import { createMemo, type Accessor } from "solid-js";
 import { notifyTarget, type NotifyTarget } from "../../state/cardOutcomes";
 import { keepConversation } from "../../state/links";
+import { restartBlock } from "../../state/devLoop";
 import { devLoop } from "../../state/devLoopStart";
-import { dl } from "../../state/devLoopStrings";
+import { restartBlockText } from "../../state/devLoopStrings";
 import { nt } from "../../state/notificationStrings";
 import { commandList, usePlugins, useWorkFacts } from "../../state/plugins";
 import { currentSearch, navigate } from "../../state/router";
@@ -48,10 +49,7 @@ export function useNotifyRun(workspace: Accessor<string | null>, action: Accesso
     const t = target();
     if (t === null) return null;
     if (t.kind === "unsupported") return t.why;
-    if (t.kind === "app") {
-      if (!devLoop.state.active) return dl("act.inactive");
-      return devLoop.state.phase === "restarting" ? dl("act.restarting") : null;
-    }
+    if (t.kind === "app") return restartBlockText(restartBlock(devLoop.state));
     if (t.kind === "command" && command() === null) {
       return plugins().status === "ready" || workspace() === null
         ? nt("act.unavailable", { command: t.command })

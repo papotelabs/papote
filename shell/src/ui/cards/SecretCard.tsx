@@ -17,6 +17,7 @@ import { revealSecret, useSecrets } from "../../state/secrets";
 import { secx } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
 import { KSECRET, LINE_MUTED, XCARD, XCARD_BODY, XCARD_FOOT, XCARD_HEAD } from "./look";
+import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE, PLUG_ICO } from "../look";
 import { InvestigateError } from "../InvestigateButton";
@@ -104,6 +105,7 @@ export function SecretCard(props: { card: SecretRecord }) {
         <span class="font-mono text-xs text-muted [overflow-wrap:anywhere]">{data().secret}</span>
         <span class="flex-1" />
         <span class={BADGE_CORE}>{secx("card.badge")}</span>
+        <ExplainHere class={EXPLAIN_IN_ROW} />
       </div>
       <div class={XCARD_BODY}>
         <Show when={locked() && !shown()}>

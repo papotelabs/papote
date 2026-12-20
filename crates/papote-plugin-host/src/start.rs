@@ -106,8 +106,7 @@ impl Inner {
 
     /// What answers a runner's requests for `slot`, started on `grant`: its secrets,
     /// `claude.status`, its own `provider.status`, `browser.*`, `terminal.*`, `run.*`, settings
-    /// and slots, `automation.*`,
-    /// then `grant.ask`. `callers` tells each request who the message being served is for.
+    /// and slots, `automation.*`, then `grant.ask`. `callers` says who each message served is for.
     fn runner_requests(
         &self,
         slot: &Slot,
@@ -268,6 +267,7 @@ impl Inner {
             st.generation
         };
         self.set_phase(slot, PluginState::Starting, None);
+        let _shown = self.starting(slot); // in the tray until the start ends, either way
         match self.launch(slot, generation, waited).await {
             Ok((client, tools)) => {
                 let current = {

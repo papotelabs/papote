@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // The conversation list's tree (ui/dock/Dock.tsx ConversationList): a started conversation nests
-// under its parent, the fold button hides every level below it (aria-expanded, a count of all of
-// them), is no tab stop, a folded row leaves the selection, and screen readers get who started it.
+// under its parent behind guide lines, with no gutter before a top-level row's face; the fold pill
+// after a parent's title hides every level below it (aria-expanded, a count of all of them), is a
+// tab stop only on the focused row, a folded row leaves the selection, and screen readers get who
+// started it.
 
 import type { Conversation } from "@bindings/Conversation";
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { foldText } from "../src/state/conversationListStrings";
 import { foldedConversations, unfoldConversations } from "../src/state/conversationTree";
 
 const { ConversationList } = await import("../src/ui/dock/Dock");
@@ -56,17 +59,84 @@ describe("the conversation list's tree", () => {
     const { shown, fold } = mount();
     expect(shown()).toEqual(["a", "b", "c", "d"]);
     const button = fold("a");
+    expect(button?.tagName).toBe("BUTTON");
     expect(button?.getAttribute("aria-expanded")).toBe("true");
-    expect(button?.tabIndex).toBe(-1);
+    // Two levels hide below a, not one: the pill counts them, and its name says what a press does.
+    expect(button?.getAttribute("aria-label")).toBe("Hide 2 sub-conversations");
+    expect(button?.textContent).toBe("▾2");
     button?.click();
     await settle();
     expect(shown()).toEqual(["a", "d"]);
     expect(fold("a")?.getAttribute("aria-expanded")).toBe("false");
-    // Two levels hide below a, not one.
-    expect(fold("a")?.getAttribute("aria-label") ?? fold("a")?.textContent).toContain("Show 2 nested conversations");
+    expect(fold("a")?.getAttribute("aria-label")).toBe("Show 2 sub-conversations");
+    expect(fold("a")?.textContent).toBe("▸2");
     fold("a")?.click();
     await settle();
     expect(shown()).toEqual(["a", "b", "c", "d"]);
+    expect(fold("b")?.getAttribute("aria-label")).toBe("Hide 1 sub-conversation");
+  });
+
+  it("words the toggle by what it does and how many rows it holds", () => {
+    expect(foldText(6, false)).toBe("Hide 6 sub-conversations");
+    expect(foldText(6, true)).toBe("Show 6 sub-conversations");
+    expect(foldText(1, true)).toBe("Show 1 sub-conversation");
+  });
+
+  it("keeps a press of the toggle from selecting or opening its row", async () => {
+    const { row, fold } = mount();
+    fold("a")?.click();
+    fold("a")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await settle();
+    expect(row("a").getAttribute("aria-selected")).toBe("false");
+    expect(row("a").getAttribute("aria-current")).toBeNull();
+    expect(fold("a")?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("makes the toggle of the row with the list's focus a tab stop, and no other", async () => {
+    const { row, fold } = mount();
+    // The first row is the list's tab stop until another takes the focus.
+    expect(fold("a")?.tabIndex).toBe(0);
+    expect(fold("b")?.tabIndex).toBe(-1);
+    row("b").focus();
+    await settle();
+    expect(fold("a")?.tabIndex).toBe(-1);
+    expect(fold("b")?.tabIndex).toBe(0);
+  });
+
+  it("reserves no gutter: a parent's face and a childless row's start at the same edge", () => {
+    const { row, fold } = mount();
+    const content = (id: string) => {
+      const el = row(id).querySelector<HTMLElement>("[data-conversation]");
+      if (!el) throw new Error(`no content in row ${id}`);
+      return el;
+    };
+    for (const id of ["a", "b", "c", "d"]) expect(content(id).querySelector('[data-part="tree-gutter"]')).toBeNull();
+    // Top-level rows start with the face, the parent's as the childless one's; the toggle is in the title's line.
+    expect(content("a").firstElementChild?.className).toBe(content("d").firstElementChild?.className);
+    expect(content("a").firstElementChild?.contains(fold("a") ?? null)).toBe(false);
+    expect(fold("a")?.parentElement?.previousElementSibling?.textContent).toBe("T-a");
+    expect(fold("d")).toBeNull();
+    const indent = (id: string) => parseFloat(content(id).style.marginInlineStart || "0");
+    expect(indent("a")).toBe(0);
+    expect(indent("d")).toBe(0);
+    expect(indent("b")).toBeGreaterThan(0);
+    expect(indent("c")).toBeCloseTo(indent("b") * 2);
+  });
+
+  it("draws a nested row one guide line per level above it, each under that level's face", () => {
+    const { row } = mount();
+    const guides = (id: string) => [...row(id).querySelectorAll<HTMLElement>('[data-part="tree-guide"]')];
+    expect(guides("a")).toHaveLength(0);
+    expect(guides("d")).toHaveLength(0);
+    expect(guides("b")).toHaveLength(1);
+    expect(guides("c")).toHaveLength(2);
+    const at = (el: HTMLElement | undefined) => parseFloat(el?.style.getPropertyValue("inset-inline-start") ?? "");
+    const step = parseFloat(row("b").querySelector<HTMLElement>("[data-conversation]")?.style.getPropertyValue("margin-inline-start") ?? "");
+    // The nearest line stands left of the row's content, inside its parent's face (half a step in).
+    expect(at(guides("b")[0])).toBeCloseTo(-step / 2);
+    expect(at(guides("c")[0])).toBeCloseTo(-step / 2);
+    expect(at(guides("c")[1])).toBeCloseTo(-step * 1.5);
+    for (const line of guides("c")) expect(line.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("tells screen readers who started a row and what it is nested under", () => {

@@ -23,6 +23,10 @@ const EN = {
   "foot.done": "{count} done",
   "foot.ended": "{count} ended",
   "foot.join": " · ",
+  "children.show.one": "Show {count} sub-conversation",
+  "children.show.other": "Show {count} sub-conversations",
+  "children.hide.one": "Hide {count} sub-conversation",
+  "children.hide.other": "Hide {count} sub-conversations",
   "none.title": "No conversation matches",
   "none.query": "Nothing has “{query}” in its title, tags, agent, model or workspace.",
   "none.filter": "None is in this state.",
@@ -42,6 +46,11 @@ export function resultText(count: number, total: number): string {
 /** The dock header's badge: `⏸ 1 needs you`, `⏸ 3 need you`. */
 export function needsYouText(count: number): string {
   return strings.count("needsYou", count);
+}
+
+/** A parent's fold toggle: `Hide 6 sub-conversations` while they show, `Show 6 sub-conversations` once folded. */
+export function foldText(count: number, folded: boolean): string {
+  return strings.count(folded ? "children.show" : "children.hide", count);
 }
 
 /**

@@ -18,6 +18,7 @@ const tsDirs = [
   "plugins/security", "plugins/wiki", "plugins/docker", "plugins/monitor", "plugins/runner", "plugins/terminal",
   "plugins/mistral",
   "plugins/mammouth",
+  "plugins/openai",
   "plugins/email",
   "plugins/rust",
   "plugins/typescript",

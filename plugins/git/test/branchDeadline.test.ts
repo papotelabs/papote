@@ -134,32 +134,56 @@ describe("the chip on a worktree, behind other calls", () => {
 });
 
 describe("the branch list not read", () => {
-  it("says the call's code and message, with Refresh and Back to the main checkout", async () => {
+  it("says the call's code and message in a toast, with Retry and Back to the main checkout in the dropdown", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let fail = true;
     await startChip({ branches: () => { if (fail) throw timeout("branches"); return BRANCHES; }, worktrees: () => TREES }, "fix-runner");
     const why = "Git's backend did not give the branch list (timeout): branches got no answer within 15 s";
     expect(chip().props.label).toBe("Branch not read");
     expect(shell.one("ui-tooltip").props.text).toBe(why);
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-branches", tone: "danger", text: why, action: { label: "Retry" } })]);
     await act(chip(), "press");
-    const callout = shell.one("ui-callout", { title: "The branch list was not read" });
-    expect(callout.props.tone).toBe("danger");
-    expect(shell.textOf(callout)).toContain(why);
-    expect(shell.text()).not.toContain("cannot read");
+    // The dropdown says what is missing, never why: no callout, no red line.
+    expect(shell.all("ui-callout")).toEqual([]);
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    expect(shell.text()).toContain("The branch list was not read");
+    expect(shell.text()).not.toContain("no answer within 15 s");
     expect(shell.byText("ui-button", "Back to the main checkout")).toBeDefined();
+    // Told again (the dropdown read it again), the failure took its own toast's place.
+    expect(new Set(shell.toasts().map((t) => t.id))).toEqual(new Set(["git-branches"]));
     fail = false;
-    await act(shell.byText("ui-button", "Refresh"), "press");
-    expect(shell.all("ui-callout", { title: "The branch list was not read" })).toHaveLength(0);
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.text()).not.toContain("The branch list was not read");
     expect(chip().props.label).toBe("papote/fix-runner");
   });
 
-  it("says the list could not be read when the answer does not parse", async () => {
-    await startChip({ branches: () => ({ state: "ok", branch: 3 }), worktrees: () => TREES }, null);
+  it("says the list could not be read when the answer does not parse, and reads it again from the toast", async () => {
+    let answer: unknown = { state: "ok", branch: 3 };
+    await startChip({ branches: () => answer, worktrees: () => TREES }, null);
     expect(chip().props.label).toBe("Branch not read");
+    expect(shell.told("danger")).toEqual(["The branch list could not be read: Git's backend answered something this view does not understand."]);
     await act(chip(), "press");
-    expect(shell.textOf(shell.one("ui-callout", { title: "The branch list was not read" }))).toContain("The branch list could not be read");
-    expect(shell.byText("ui-button", "Refresh")).toBeDefined();
+    expect(shell.text()).toContain("The branch list was not read");
+    expect(shell.byText("ui-button", "Retry")).toBeDefined();
     // On the main checkout there is no worktree to go back from.
     expect(shell.text()).not.toContain("Back to the main checkout");
+    answer = BRANCHES;
+    shell.pressToast("git-branches");
+    await shell.settle();
+    expect(chip().props.label).toBe("papote/fix-runner");
+  });
+
+  it("takes git timing out as a list not read, not as a folder that is no repository", async () => {
+    let answer: unknown = { state: "timeout", message: "git branch ran over 10 s" };
+    await startChip({ branches: () => answer, worktrees: () => TREES }, null);
+    expect(chip().props.label).toBe("Branch not read");
+    expect(shell.told("danger")).toEqual(["git took too long: git branch ran over 10 s"]);
+    // What the folder is stays in the dropdown, as a state, in no danger tone.
+    answer = { state: "not-repository", message: "C:/notes is not a Git repository" };
+    await act(chip(), "press");
+    expect(chip().props.label).toBe("No repository");
+    expect(shell.text()).toContain("This folder is not a Git repository: C:/notes is not a Git repository");
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    expect(shell.toasts()).toHaveLength(1);
   });
 });

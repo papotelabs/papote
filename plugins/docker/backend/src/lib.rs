@@ -6,6 +6,7 @@
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.
 
 pub mod actions;
+pub mod activity;
 pub mod configured;
 pub mod containers;
 pub mod engine;
