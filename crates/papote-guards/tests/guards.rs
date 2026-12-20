@@ -8,8 +8,9 @@ mod support;
 
 use std::collections::BTreeSet;
 use support::{
-    closure_of, declared_mods, direct_dependencies, is_plugin_test, root, rust_files, shown,
-    spawns_in, std_io_in, undeclared_test_files, workspace_sources,
+    CHECKOUT_LINE, closure_of, crate_roots, declared_mods, direct_dependencies, is_plugin_test,
+    local_crates, reads_checkout, root, rust_files, shown, spawns_in, std_io_in,
+    undeclared_test_files, workspace_sources,
 };
 
 /// Crates that do IO (network, files, SQLite, processes, OS randomness, async runtimes, the
@@ -249,6 +250,131 @@ fn a_module_is_declared_whatever_its_visibility_and_attributes() {
     assert_eq!(
         undeclared_test_files(krate.path(), &manifest),
         [format!("crates/{name}/tests/lost.rs")]
+    );
+}
+
+/// Worktrees share one target folder, where cargo names a local crate alike in every checkout:
+/// only a tracked input that differs keeps one from reusing another's build. The plugins' crates
+/// build into a shared folder of their own (plugins/.cargo/config.toml) and are checked too:
+/// cargo reads the root's config, so its `[env]`, from their folders as well.
+#[test]
+fn every_workspace_crate_reads_the_checkout_that_builds_it() {
+    let config =
+        std::fs::read_to_string(root().join(".cargo/config.toml")).expect("cargo's config");
+    let config: toml::Table = toml::from_str(&config).expect("TOML");
+    let var = config.get("env").and_then(|e| e.get("PAPOTE_CHECKOUT"));
+    assert_eq!(
+        var.and_then(|v| v.get("relative")?.as_bool()),
+        Some(true),
+        ".cargo/config.toml sets PAPOTE_CHECKOUT to its checkout: {var:?}"
+    );
+    let crates = local_crates(&root());
+    let of_plugins = crates
+        .iter()
+        .filter(|c| c.starts_with(root().join("plugins")));
+    let of_plugins = of_plugins.count();
+    assert!(
+        crates.len() - of_plugins > 10 && of_plugins > 10,
+        "crates found: {}, {of_plugins} of them under plugins/",
+        crates.len()
+    );
+    let mut missing = Vec::new();
+    for krate in crates {
+        let text = std::fs::read_to_string(krate.join("Cargo.toml")).expect("Cargo.toml");
+        let manifest: toml::Table = toml::from_str(&text).expect("Cargo.toml is TOML");
+        for file in crate_roots(&krate, &manifest) {
+            // A root that cannot be read is reported too: it was not checked.
+            if !reads_checkout(&std::fs::read_to_string(&file).unwrap_or_default()) {
+                missing.push(shown(&file));
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "add `{CHECKOUT_LINE}` at the top level (.cargo/config.toml says why) of: {missing:?}"
+    );
+}
+
+#[test]
+fn the_checkout_line_counts_at_the_top_level_and_roots_follow_the_manifest() {
+    assert!(reads_checkout(&format!(
+        "//! Docs.\r\n\r\n{CHECKOUT_LINE}\r\nmod a;\r\n"
+    )));
+    assert!(!reads_checkout(&format!("// {CHECKOUT_LINE}\n")));
+    assert!(!reads_checkout(&format!(
+        "mod a {{\n    {CHECKOUT_LINE}\n}}\n"
+    )));
+    assert!(!reads_checkout("mod a;\n"));
+    let krate = tempfile::tempdir().expect("a folder");
+    let at = |file: &str| krate.path().join(file);
+    std::fs::create_dir(at("src")).expect("src/");
+    for file in ["src/main.rs", "src/tool.rs", "build.rs"] {
+        std::fs::write(at(file), "").expect("a file");
+    }
+    let plain: toml::Table = toml::from_str("[package]\nname = \"x\"\n").expect("TOML");
+    let named: toml::Table = toml::from_str(
+        "[package]\nname = \"x\"\n[[bin]]\nname = \"tool\"\npath = \"src/tool.rs\"\n",
+    )
+    .expect("TOML");
+    assert_eq!(
+        crate_roots(krate.path(), &plain),
+        [at("src/main.rs"), at("build.rs")]
+    );
+    assert_eq!(
+        crate_roots(krate.path(), &named),
+        [at("src/tool.rs"), at("build.rs")]
+    );
+    std::fs::write(at("src/lib.rs"), "").expect("a file");
+    assert_eq!(
+        crate_roots(krate.path(), &named),
+        [at("src/lib.rs"), at("build.rs")]
+    );
+}
+
+#[test]
+fn a_crate_of_tests_alone_is_read_at_each_test_and_local_crates_are_found_by_their_manifest() {
+    let repo = tempfile::tempdir().expect("a folder");
+    let at = |file: &str| repo.path().join(file);
+    for (folder, manifest) in [
+        ("crates/a/src", "crates/a/Cargo.toml"),
+        ("crates/a/nested/src", "crates/a/nested/Cargo.toml"),
+        ("plugins/p/backend/src", "plugins/p/backend/Cargo.toml"),
+        ("plugins/p/e2e/tests/data", "plugins/p/e2e/Cargo.toml"),
+        ("plugins/shared/s/src", "plugins/shared/s/Cargo.toml"),
+        ("plugins/p/views", "plugins/Cargo.toml"),
+        (
+            "plugins/node_modules/n",
+            "plugins/node_modules/n/Cargo.toml",
+        ),
+    ] {
+        std::fs::create_dir_all(at(folder)).expect("a folder");
+        std::fs::write(at(manifest), "[package]\nname = \"x\"\n").expect("a manifest");
+    }
+    assert_eq!(
+        local_crates(repo.path()),
+        [
+            "crates/a",
+            "plugins/p/backend",
+            "plugins/p/e2e",
+            "plugins/shared/s"
+        ]
+        .map(at)
+    );
+    let plain: toml::Table = toml::from_str("[package]\nname = \"x\"\n").expect("TOML");
+    let e2e = at("plugins/p/e2e");
+    // Neither a library, a program nor a test: the root it lacks is answered, so it is reported.
+    assert_eq!(crate_roots(&e2e, &plain), [e2e.join("src/main.rs")]);
+    for file in [
+        "tests/b.rs",
+        "tests/a.rs",
+        "tests/notes.md",
+        "tests/data/c.rs",
+    ] {
+        std::fs::write(e2e.join(file), "").expect("a file");
+    }
+    assert_eq!(
+        crate_roots(&e2e, &plain),
+        [e2e.join("tests/a.rs"), e2e.join("tests/b.rs")]
     );
 }
 

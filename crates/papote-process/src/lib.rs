@@ -22,6 +22,9 @@
 //!
 //! The guard test in `papote-guards` refuses raw process spawns anywhere else.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod child;
 #[cfg_attr(
     windows,

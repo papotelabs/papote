@@ -1,6 +1,9 @@
 //! The Papote sidecar: one WebSocket on 127.0.0.1 speaking JSON-RPC 2.0, wiring the SQLite
 //! store and a provider to the core. The binary (`main.rs`) only reads its arguments and token.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod accept_pause;
 mod account_methods;
 pub mod account_views;

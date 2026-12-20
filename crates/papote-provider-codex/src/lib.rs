@@ -14,6 +14,9 @@
 //! segment runs, its own compaction, and token counts per model call (the run's counts come
 //! once, at its end). Images are not sent yet.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod command;
 pub mod detect;
 mod mcp;

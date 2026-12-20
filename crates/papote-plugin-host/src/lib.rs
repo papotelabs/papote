@@ -51,6 +51,9 @@
 //!   **Detect again** ([`papote_core::plugin::PluginHost::locate_programs`]), their
 //!   `--version` read ([`versions`]); the grant records the paths and the checks.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod account_changed;
 mod added;
 mod api;

@@ -6,6 +6,9 @@
 //! first (declared by the `anthropic` plugin), then `ANTHROPIC_API_KEY`. It is sent in a
 //! header, removed from any error text, never logged.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod errors;
 pub mod key;
 pub mod models;
