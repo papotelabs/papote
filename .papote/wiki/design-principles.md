@@ -1,6 +1,6 @@
 # Design principles
 
-Rules for how the Papote shell looks and moves, for anyone drawing a screen or a component. Component rules (text, slots, width) are in [[UI component guidelines]]; speed rules in [[Frontend performance principles]].
+Rules for how the Papote shell looks and moves, for anyone drawing a screen or a component. Component rules (text, slots, width) are in [[UI component guidelines]]; speed rules in [[Frontend performance principles]]; what the experience must be (interaction, wording, accessibility) in [[UX guidelines]].
 
 **Checked against the code on 2026-12-18.**
 

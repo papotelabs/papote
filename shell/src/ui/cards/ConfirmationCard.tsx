@@ -4,7 +4,7 @@
 // by `why` (confirmTone): a careful card (`hard-to-undo`) gets the pending edge and the risk in a
 // box, a notable one (outside the workspace, granting reach, a host) a stronger border and a plain
 // note, a quiet one at most one muted line. Why Papote asks, the held tool and the details fold
-// into "Why am I asked? · details" at the foot; a careful card keeps its details in view, since
+// into "Why Papote asks you · details" at the foot; a careful card keeps its details in view, since
 // they say what will happen, and so does a plugin's card that grants reach (the account card: its
 // details list the scopes, all or none, so it has no checkboxes). Once answered it collapses to one line: confirmed, declined (with the
 // reason) or expired. A right-click on the waiting card offers Copy text first, then Confirm and
