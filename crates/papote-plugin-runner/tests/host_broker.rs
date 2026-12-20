@@ -1,7 +1,6 @@
 //! The broker through the plugin host, as the server wires it: the host answers the runner's
 //! `secret.read` from its secret source, `settings.get` with the plugin's settings, `slot.call`
-//! through the core's rules, `claude.status` from its Claude source and `providers.status` from
-//! its providers' source, hands each `activity` to the core's sink, and issues
+//! through the core's rules and `claude.status` from its Claude source, hands each `activity` to the core's sink, and issues
 //! the runner a proxy credential that its programs get in `HTTPS_PROXY` and that the core
 //! proxy accepts for this plugin's allowlist only.
 
@@ -15,14 +14,17 @@ use base64::Engine as _;
 use host_lab::{Lab, built_runner, id, slow_timeouts, ws};
 use papote_core::plugin::PluginHost;
 use papote_core::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
+use papote_core::plugin::anthropic_status::AnthropicStatus;
 use papote_core::plugin::claude_status::{
     ClaudeCli, ClaudeStatus, ClaudeStatusSource, ClaudeStatusUnavailable,
 };
 use papote_core::plugin::names::PluginId;
-use papote_core::plugin::provider_status::{ProvidersStatusSource, ProvidersStatusUnavailable};
+use papote_core::plugin::provider_status::{
+    ModelsFrom, ProviderKey, ProviderPluginStatus, ProviderStatusSource, ProviderStatusUnavailable,
+};
 use papote_core::plugin::secrets::SecretSource;
-use papote_core::provider_list::{ProviderState, ProviderStatus, ProvidersView};
-use papote_plugin_host::{ClaudeSource, ProvidersSource, Sandbox, Secrets};
+use papote_core::provider_list::{ApiKeyFound, KeyFound, ProviderState};
+use papote_plugin_host::{ClaudeSource, ProviderSource, Sandbox, Secrets};
 use papote_proxy::{Proxy, Report};
 use serde_json::json;
 use std::path::PathBuf;
@@ -58,32 +60,41 @@ impl ClaudeStatusSource for SaysRefresh {
         cli.problem = Some(format!("refresh={refresh}"));
         Ok(ClaudeStatus { cli, plan: None })
     }
+
+    async fn anthropic_status(&self) -> Result<AnthropicStatus, ClaudeStatusUnavailable> {
+        Ok(AnthropicStatus {
+            api_key: ApiKeyFound::Stored,
+        })
+    }
 }
 
-/// Lists one OpenAI row, saying in its `detail` whether it was asked to refresh.
-struct OneRow;
+/// Answers any provider asked, saying the id and whether it was asked to refresh in `detail`.
+struct SaysProvider;
 
 #[async_trait]
-impl ProvidersStatusSource for OneRow {
-    async fn list(&self, refresh: bool) -> Result<ProvidersView, ProvidersStatusUnavailable> {
-        let row = ProviderStatus {
-            id: "openai".into(),
-            label: "OpenAI API".into(),
-            kind: Default::default(),
+impl ProviderStatusSource for SaysProvider {
+    async fn status(
+        &self,
+        provider: &str,
+        refresh: bool,
+    ) -> Result<ProviderPluginStatus, ProviderStatusUnavailable> {
+        Ok(ProviderPluginStatus {
+            provider: provider.to_owned(),
+            label: provider.to_owned(),
             state: ProviderState::NotConfigured,
             detail: format!("refresh={refresh}"),
-            models: Vec::new(),
-            detected_models: Vec::new(),
-            is_default: false,
-            default_reason: None,
             problem: None,
-            key: None,
-        };
-        Ok(ProvidersView {
-            providers: vec![row],
+            is_default: false,
+            key: ProviderKey {
+                found: KeyFound::None,
+                variable: "X_API_KEY".into(),
+                secret: "apiKey".into(),
+            },
+            models: Vec::new(),
+            models_from: ModelsFrom::BuiltIn,
+            list_failed: None,
+            tiers: Vec::new(),
             detected_at: None,
-            forced_by: None,
-            saved_default: None,
         })
     }
 }
@@ -159,7 +170,7 @@ async fn the_host_answers_secrets_records_activity_and_issues_the_proxy_credenti
         proxy: Some(proxy.handle()),
         secrets: Secrets(Arc::new(OneSecret)),
         claude: ClaudeSource(Arc::new(SaysRefresh)),
-        providers: ProvidersSource(Arc::new(OneRow)),
+        providers: ProviderSource(Arc::new(SaysProvider)),
         browser: Default::default(),
         terminal: Default::default(),
         run: Default::default(),
@@ -196,32 +207,42 @@ async fn the_host_answers_secrets_records_activity_and_issues_the_proxy_credenti
         .await
         .unwrap();
     assert!(bad.is_error && bad.content.contains("boolean"), "{bad:?}");
-    // `papote:plugin/providers`: relayed as `providers.status`, the row picked by the core.
-    let row = host
+    // `papote:plugin/provider`: relayed as `provider.status`, for the plugin's own id only.
+    let own = host
         .call_tool(
             &ws(),
             &id(),
-            "providers",
-            &claude(json!({ "id": "openai" })),
+            "provider",
+            &claude(json!({ "refresh": true })),
         )
         .await
         .unwrap();
-    assert!(!row.is_error, "{row:?}");
+    assert!(!own.is_error, "{own:?}");
     assert!(
-        row.content.contains(r#""detail":"refresh=false""#),
-        "{row:?}"
+        own.content.contains(r#""provider":"sandboxed""#)
+            && own.content.contains(r#""detail":"refresh=true""#),
+        "{own:?}"
     );
-    let params = json!({ "id": "mistral", "refresh": true });
-    let none = host
-        .call_tool(&ws(), &id(), "providers", &claude(params))
+    let other = host
+        .call_tool(
+            &ws(),
+            &id(),
+            "provider",
+            &claude(json!({ "provider": "mistral" })),
+        )
         .await
         .unwrap();
-    assert_eq!(none.content, r#"{"provider":null}"#, "{none:?}");
-    let bad = host
-        .call_tool(&ws(), &id(), "providers", &claude(json!({})))
+    assert!(
+        other.is_error && other.content.contains("reads only"),
+        "{other:?}"
+    );
+    // `papote:plugin/anthropic`: relayed as `anthropic.status`, answered by the same source.
+    let anthropic = host
+        .call_tool(&ws(), &id(), "anthropic", &claude(json!({})))
         .await
         .unwrap();
-    assert!(bad.is_error && bad.content.contains("id"), "{bad:?}");
+    assert!(!anthropic.is_error, "{anthropic:?}");
+    assert_eq!(anthropic.content, r#"{"apiKey":"stored"}"#, "{anthropic:?}");
     // `papote:plugin/slots`: relayed as `slot.call`, judged by the core; this plugin offers no
     // slot, and another's is refused before anything is called.
     let ask = |slot: &str| json!({ "params": { "slot": slot, "args": {} } });

@@ -1,0 +1,165 @@
+// The branch chip while a conversation's worktree is looked at, against the backend as Papote runs
+// it: the runner answers one message at a time (crates/papote-plugin-runner/src/serve.rs) and a
+// view call's 15 s deadline starts when the call is sent (crates/papote-plugin-host/src/client.rs),
+// so a call waits out every call sent before it. `queued` stands in for that line, with the costs
+// measured on this repository's 26 worktrees: a full `worktrees` 11.7 s, `branches` 1.8 s. Then
+// what the chip says when the branch list is not read: why, Refresh, and Back.
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BranchesOk } from "../shared/branches.ts";
+import type { WorktreesOk } from "../shared/worktrees.ts";
+import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+
+const DEADLINE_MS = 15_000;
+/** What each call costs the backend, in ms: `worktrees` with `only` reads one folder's status. */
+const COST: Record<string, (args: Record<string, unknown>) => number> = {
+  worktrees: (args) => (typeof args.only === "string" ? 500 : 11_700),
+  branches: () => 1_800,
+  changes: () => 1_500,
+};
+
+const BRANCHES: BranchesOk = {
+  state: "ok", branch: "papote/fix-runner", detached: false, unborn: false, head: "4e1c2a9", upstream: null, ahead: null, behind: null, dirty: false, operation: null,
+  local: [{ name: "papote/fix-runner", current: true, head: "4e1c2a9", date: "2026-11-27T10:00:00Z", upstream: null, upstreamGone: false, ahead: null, behind: null, worktree: null }],
+  localTotal: 1, remote: [], remoteTotal: 0, remotes: [],
+};
+
+const TREES: WorktreesOk = {
+  state: "ok",
+  main: { branch: "main", detached: false, head: "1a2b3c4", ahead: 0, behind: 0 },
+  worktrees: [{ slug: "fix-runner", path: ".papote/work/fix-runner", conversation: "c_1", title: "Fix runner restart", branch: "papote/fix-runner", ahead: 3, changed: 5, gone: false }],
+  total: 1,
+};
+
+/** What the line answers; `changes` stands for the Git tab's read, whose answer the chip never sees. */
+const ANSWERS: Record<string, () => unknown> = { branches: () => BRANCHES, worktrees: () => TREES, changes: () => null };
+
+const timeout = (handler: string): Error => Object.assign(new Error(`${handler} got no answer within 15 s`), { code: "timeout" });
+
+/**
+ * The backend's line: every call is sent at `line.now`, starts when the calls before it are done,
+ * and fails with `timeout` once its answer comes later than the deadline after it was sent. The
+ * runner still serves a call the core gave up on, so it keeps the line busy all the same.
+ */
+function queued(line: { free: number; now: number }): Record<string, Handler> {
+  const handlers: Record<string, Handler> = {};
+  for (const [name, answer] of Object.entries(ANSWERS)) {
+    handlers[name] = (args) => {
+      line.free = Math.max(line.free, line.now) + COST[name]!(args);
+      if (line.free - line.now > DEADLINE_MS) throw timeout(name);
+      return answer();
+    };
+  }
+  return handlers;
+}
+
+let shell: FakeShell;
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+async function startChip(handlers: Record<string, Handler>, worktree: string | null): Promise<void> {
+  shell = new FakeShell(handlers);
+  shell.install();
+  vi.resetModules();
+  await import("../views/branch.ts");
+  shell.post({ t: "init", api: 1, slot: "shell.status", context: { id: "branch" }, theme: { mode: "light", tokens: {} }, locale: "en", size: "regular", worktree });
+  await shell.settle();
+}
+
+async function act(n: Node, name: string, payload: unknown = null): Promise<void> {
+  shell.event(n, name, payload);
+  await shell.settle();
+}
+
+const chip = (): Node => shell.one("ui-chip");
+const calls = (handler: string): Record<string, unknown>[] => shell.calls.filter((c) => c.handler === handler).map((c) => c.args);
+
+describe("the chip on a worktree, behind other calls", () => {
+  it("timed out when the chip and the Git tab sent the whole worktree list first", () => {
+    // What the views sent when a worktree was shown: the Git tab its list then its changes, the
+    // chip its list then its branches. The chip's branches came 26.7 s after it asked.
+    const backend = queued({ free: 0, now: 0 });
+    const fate = (handler: string, args: Record<string, unknown> = {}): string => {
+      try {
+        backend[handler]!(args);
+        return "answered";
+      } catch (e) {
+        return (e as Error).message;
+      }
+    };
+    expect([fate("worktrees"), fate("changes"), fate("worktrees"), fate("branches")]).toEqual([
+      "answered",
+      "answered",
+      "worktrees got no answer within 15 s",
+      "branches got no answer within 15 s",
+    ]);
+    // Even alone in the line, the chip's branches came 13.5 s after it asked: little else in line pushed them out.
+    const alone = { free: 0, now: 0 };
+    queued(alone).worktrees!({});
+    queued(alone).branches!({});
+    expect(alone.free).toBe(13_500);
+    // As the views send now, every answer comes within 4.3 s.
+    const now = { free: 0, now: 0 };
+    const line = queued(now);
+    for (const [handler, args] of [["changes", {}], ["worktrees", { only: "fix-runner" }], ["branches", {}], ["worktrees", { only: "fix-runner" }]] as const) line[handler]!(args);
+    expect(now.free).toBe(4_300);
+  });
+
+  it("sends its branches first and reads the row of its worktree alone", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await startChip(queued({ free: 11_700, now: 0 }), "fix-runner");
+    // `papote:watch` is the host's, not the backend's.
+    expect(shell.calls.map((c) => c.handler).filter((h) => h in COST)).toEqual(["branches", "worktrees"]);
+    expect(calls("branches")).toEqual([{ folder: "fix-runner" }]);
+    expect(calls("worktrees")).toEqual([{ only: "fix-runner" }]);
+    expect(chip().props).toMatchObject({ label: "papote/fix-runner", tone: "primary" });
+  });
+
+  it("reads every worktree once per opening of its dropdown", async () => {
+    await startChip({ branches: () => BRANCHES, worktrees: () => TREES }, "fix-runner");
+    await act(chip(), "press");
+    expect(calls("worktrees")).toEqual([{ only: "fix-runner" }, {}]);
+    // A notice while the dropdown is open reads the branches again, and keeps the list it read.
+    shell.viewEvent("branch", null);
+    await shell.settle();
+    expect([calls("branches").length, calls("worktrees").length]).toEqual([3, 2]);
+    // Closed, the chip reads its own row again; opened again, the whole list.
+    await act(chip(), "press");
+    shell.viewEvent("branch", null);
+    await shell.settle();
+    expect(calls("worktrees").at(-1)).toEqual({ only: "fix-runner" });
+    await act(chip(), "press");
+    expect(calls("worktrees").at(-1)).toEqual({});
+  });
+});
+
+describe("the branch list not read", () => {
+  it("says the call's code and message, with Refresh and Back to the main checkout", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let fail = true;
+    await startChip({ branches: () => { if (fail) throw timeout("branches"); return BRANCHES; }, worktrees: () => TREES }, "fix-runner");
+    const why = "Git's backend did not give the branch list (timeout): branches got no answer within 15 s";
+    expect(chip().props.label).toBe("Branch not read");
+    expect(shell.one("ui-tooltip").props.text).toBe(why);
+    await act(chip(), "press");
+    const callout = shell.one("ui-callout", { title: "The branch list was not read" });
+    expect(callout.props.tone).toBe("danger");
+    expect(shell.textOf(callout)).toContain(why);
+    expect(shell.text()).not.toContain("cannot read");
+    expect(shell.byText("ui-button", "Back to the main checkout")).toBeDefined();
+    fail = false;
+    await act(shell.byText("ui-button", "Refresh"), "press");
+    expect(shell.all("ui-callout", { title: "The branch list was not read" })).toHaveLength(0);
+    expect(chip().props.label).toBe("papote/fix-runner");
+  });
+
+  it("says the list could not be read when the answer does not parse", async () => {
+    await startChip({ branches: () => ({ state: "ok", branch: 3 }), worktrees: () => TREES }, null);
+    expect(chip().props.label).toBe("Branch not read");
+    await act(chip(), "press");
+    expect(shell.textOf(shell.one("ui-callout", { title: "The branch list was not read" }))).toContain("The branch list could not be read");
+    expect(shell.byText("ui-button", "Refresh")).toBeDefined();
+    // On the main checkout there is no worktree to go back from.
+    expect(shell.text()).not.toContain("Back to the main checkout");
+  });
+});

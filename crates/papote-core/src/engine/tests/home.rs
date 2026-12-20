@@ -119,7 +119,7 @@ fn outside_a_workspace_the_step_offers_core_tools_only_on_the_home_file_and_defa
         turn.step_allowance,
         WorkspaceSettings::default().max_steps_per_turn
     );
-    assert_eq!(turn.cost_allowance_micros, 5_000_000);
+    assert_eq!(turn.cost_allowance_micros, 0, "no cost cap by default");
 }
 
 #[test]
@@ -181,6 +181,8 @@ fn move_carries_everything_over_and_the_workspace_applies_from_the_next_step() {
         .map(|t| t.name)
         // Offered only by an engine with link ports, which this one has not.
         .filter(|n| n != "papote__link_mcp")
+        // Offered by name only: the Assistant's file does not name it.
+        .filter(|n| n != "papote__edit_conversation")
         .collect();
     expected.push("demo__roll_dice".into());
     assert_eq!(names, expected);

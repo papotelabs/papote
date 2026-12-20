@@ -250,10 +250,16 @@ impl App {
         Some(match method {
             "secrets.status" => to_json(&s.status().await),
             "secrets.unlock" => self.unlock(params).await,
-            "secrets.lock" => match s.lock().await {
-                Ok(status) => to_json(&status),
-                Err(e) => Err(e.into()),
-            },
+            "secrets.lock" => {
+                let locked = s.lock().await;
+                // A locked store serves no token: the connected accounts' cached ones go too,
+                // even when the lock failed half way (forgetting costs a read, not a secret).
+                self.accounts.service.forget_tokens();
+                match locked {
+                    Ok(status) => to_json(&status),
+                    Err(e) => Err(e.into()),
+                }
+            }
             "secrets.setPassword" => self.set_password(params).await,
             "secrets.useVault" => self.use_vault(params).await,
             "secrets.list" => self.list_secrets(params).await,
@@ -267,10 +273,7 @@ impl App {
 
     async fn unlock(&self, params: Value) -> Result<Value, RpcError> {
         let p: SecretsUnlockParams = parse_params(params)?;
-        let status = self.secrets.unlock(&p.password).await?;
-        // The providers' keys saved in the store count as unknown while it is locked.
-        self.providers.detect_after_unlock();
-        to_json(&status)
+        to_json(&self.secrets.unlock(&p.password).await?)
     }
 
     async fn set_password(&self, params: Value) -> Result<Value, RpcError> {
@@ -284,12 +287,7 @@ impl App {
 
     async fn use_vault(&self, params: Value) -> Result<Value, RpcError> {
         let p: SecretsUseVaultParams = parse_params(params)?;
-        let status = self.secrets.use_vault(p.password.as_ref()).await?;
-        // A password given here unlocks a locked store too.
-        if p.password.is_some() && !status.locked {
-            self.providers.detect_after_unlock();
-        }
-        to_json(&status)
+        to_json(&self.secrets.use_vault(p.password.as_ref()).await?)
     }
 
     async fn list_secrets(&self, params: Value) -> Result<Value, RpcError> {

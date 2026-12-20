@@ -6,12 +6,14 @@
 //! own, in a new session that touches neither the conversation's session nor its record; only
 //! the last step's answer counts, and a tool it asks for is refused.
 
+use super::model_log::model_use;
 use super::{Engine, EngineError};
 use crate::choice::Effort;
 use crate::conversation::Conversation;
 use crate::ids::{MessageId, RunId};
 use crate::message::{Block, Message, MessageStatus, Role};
 use crate::outside::{SegmentEvent, SegmentRequest, SessionStart, ToolAnswer};
+use crate::plugin::activity_model::ModelPurpose;
 use crate::provider::{ModelRequest, Provider, ProviderEvent, Usage};
 
 /// One call beside the turns.
@@ -30,20 +32,54 @@ pub(super) struct SideCall {
     pub budget_micros: u64,
     /// The turn the message is filed under; it is never saved.
     pub turn: RunId,
+    /// What the call is for, in its Activity entry.
+    pub purpose: ModelPurpose,
     /// What is being written, for a failure's words (`the summary`).
     pub what: &'static str,
     /// What an outside agent is answered when it asks for a tool.
     pub no_tools: &'static str,
 }
 
+/// What a side call used, kept as it goes so a failure still logs what it spent.
+struct Spent {
+    /// The model that ran.
+    model: String,
+    /// The tokens, summed over an outside agent's steps.
+    usage: Usage,
+    /// The cost in millionths of a US dollar.
+    cost: u64,
+}
+
 impl Engine {
     /// The answer of `call` by `provider` for `conv`, as the model gave it, and its cost in
     /// millionths of a US dollar. Nothing is saved or published: the caller counts the cost.
+    /// One Activity entry for the call, whatever its end (an outside agent's steps are
+    /// totalled in it).
     pub(super) async fn side_call(
         &self,
         conv: &Conversation,
         provider: &dyn Provider,
         call: SideCall,
+    ) -> Result<(String, u64), EngineError> {
+        let purpose = call.purpose;
+        let mut spent = Spent {
+            model: call.model.clone(),
+            usage: Usage::default(),
+            cost: 0,
+        };
+        let result = self.side_call_run(conv, provider, call, &mut spent).await;
+        let mut used = model_use(provider, conv, purpose, &spent.model, spent.usage);
+        used.cost_micros = spent.cost;
+        self.log_model(conv, used, result.as_ref().err().map(ToString::to_string));
+        result
+    }
+
+    async fn side_call_run(
+        &self,
+        conv: &Conversation,
+        provider: &dyn Provider,
+        call: SideCall,
+        spent: &mut Spent,
     ) -> Result<(String, u64), EngineError> {
         let Some(agent) = provider.outside() else {
             let request = ModelRequest {
@@ -57,6 +93,7 @@ impl Engine {
                     status: MessageStatus::Complete,
                     created_at: self.ports.clock.now(),
                     blocks: vec![Block::Text { text: call.prompt }],
+                    prompt_sources: None,
                 }],
                 tools: Vec::new(),
                 max_tokens: call.max_tokens,
@@ -65,15 +102,18 @@ impl Engine {
             };
             let mut stream = provider.stream(&request).await?;
             let mut text = String::new();
-            let mut usage = Usage::default();
             while let Some(event) = stream.next_event().await {
-                match event? {
-                    ProviderEvent::TextDelta(d) => text.push_str(&d),
-                    ProviderEvent::Usage(u) => usage = u,
-                    _ => {}
+                match event {
+                    Ok(ProviderEvent::TextDelta(d)) => text.push_str(&d),
+                    Ok(ProviderEvent::Usage(u)) => {
+                        spent.usage = u;
+                        spent.cost = provider.price(&call.model).cost_micros(&u);
+                    }
+                    Ok(_) => {}
+                    Err(e) => return Err(e.into()),
                 }
             }
-            return Ok((text, provider.price(&call.model).cost_micros(&usage)));
+            return Ok((text, spent.cost));
         };
         let request = SegmentRequest {
             run: RunId::generate(self.ports.ids.as_ref()),
@@ -86,21 +126,27 @@ impl Engine {
             session: SessionStart::New(agent.new_session_id()),
             working_folder: None,
             tools: Vec::new(),
-            budget_micros: call.budget_micros,
+            budget_micros: Some(call.budget_micros),
             limits: self.segment_limits(conv).await?,
         };
         let mut stream = agent.start(request).await?;
         let mut text = String::new();
-        let mut ran = call.model;
-        let mut cost = 0u64;
         while let Some(event) = stream.next_event().await {
             match event? {
-                SegmentEvent::Started { model, .. } => ran = model,
+                SegmentEvent::Started { model, .. } => spent.model = model,
                 // Only the last step's answer counts.
                 SegmentEvent::StepStarted => text.clear(),
                 SegmentEvent::Model(ProviderEvent::TextDelta(d)) => text.push_str(&d),
                 SegmentEvent::Model(ProviderEvent::Usage(u)) => {
-                    cost = cost.saturating_add(provider.price(&ran).cost_micros(&u));
+                    let cost = provider.price(&spent.model).cost_micros(&u);
+                    spent.cost = spent.cost.saturating_add(cost);
+                    let sum = &mut spent.usage;
+                    sum.input_tokens = sum.input_tokens.saturating_add(u.input_tokens);
+                    sum.output_tokens = sum.output_tokens.saturating_add(u.output_tokens);
+                    sum.cache_read_tokens =
+                        sum.cache_read_tokens.saturating_add(u.cache_read_tokens);
+                    sum.cache_write_tokens =
+                        sum.cache_write_tokens.saturating_add(u.cache_write_tokens);
                 }
                 SegmentEvent::ToolRequest(r) => {
                     r.reply.send(ToolAnswer::text(call.no_tools, true));
@@ -121,6 +167,6 @@ impl Engine {
                 _ => {}
             }
         }
-        Ok((text, cost))
+        Ok((text, spent.cost))
     }
 }

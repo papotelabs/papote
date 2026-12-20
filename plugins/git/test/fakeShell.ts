@@ -2,11 +2,48 @@
 // in a test: the common FakeShell (@papote/plugin-common/testing) with how those two views are
 // `init`ed and given their context.
 
-import { FakeShell as CommonFakeShell } from "@papote/plugin-common/testing";
+import { FakeShell as CommonFakeShell, type Message } from "@papote/plugin-common/testing";
 
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
+/**
+ * Loads the views once while the test file is read, so that no test pays for it. A test starts a view
+ * with `vi.resetModules()` and `import()`: after the first time this only runs the modules again, but
+ * the first `import` also reads and compiles every module the view imports. Under load (vitest's
+ * workers all compiling at once, other packages' builds alongside) that alone took 1-2 s, and it made
+ * the first test of a file time out on Windows CI. Loading here happens before any test's time limit
+ * starts. `load` holds the `import()`s, written in the test file so their paths resolve from there.
+ */
+export async function preload(load: () => Promise<unknown>): Promise<void> {
+  // A view starts when its module is imported: a shell must be in place first.
+  const shell = new FakeShell();
+  shell.install();
+  await load();
+  await shell.settle();
+}
+
 export class FakeShell extends CommonFakeShell {
+  /** The views' own store (`viewState`), as Papote keeps it for the plugin in the workspace. */
+  readonly state = new Map<string, unknown>();
+
+  /** Answers `state-get` and `state-set` from `state`; a value goes as its JSON, as the shell's does. */
+  protected override onMessage(message: Message): boolean {
+    const m = message as unknown as { t: string; id: number; keys?: string[]; key?: string; value?: unknown };
+    if (m.t === "state-get") {
+      const keys = m.keys ?? [...this.state.keys()];
+      const values = Object.fromEntries(keys.filter((k) => this.state.has(k)).map((k) => [k, JSON.parse(JSON.stringify(this.state.get(k))) as unknown]));
+      this.post({ t: "result", id: m.id, ok: true, value: { values } });
+      return true;
+    }
+    if (m.t === "state-set" && typeof m.key === "string") {
+      if (m.value === null) this.state.delete(m.key);
+      else this.state.set(m.key, m.value);
+      this.post({ t: "result", id: m.id, ok: true, value: null });
+      return true;
+    }
+    return false;
+  }
+
   init(path: string[] = [], size = "wide", query: Record<string, string> = {}): void {
     this.initView("shell.tab", { tab: "git", path, query }, size);
   }
@@ -16,9 +53,30 @@ export class FakeShell extends CommonFakeShell {
     this.initView("shell.pane", { pane: "changes", tab: "git", route: { tab: "git", path, query } }, size);
   }
 
+  /** `init` of the Review pane, the work area at `path` with `query`. */
+  initReview(path: string[] = [], query: Record<string, string> = {}): void {
+    this.initView("shell.pane", { pane: "review", tab: "git", route: { tab: "git", path, query } }, "compact");
+  }
+
+  reviewContext(path: string[], query: Record<string, string> = {}): void {
+    this.sendContext({ pane: "review", tab: "git", route: { tab: "git", path, query } });
+  }
+
+  /** The pane or tab is in front again: the shell's `focus`. */
+  focus(): void {
+    this.post({ t: "focus" });
+  }
+
   /** `init` sent again with another locale, as the shell does when the person changes it. */
   relocale(locale: string, path: string[] = [], size = "wide", query: Record<string, string> = {}): void {
     this.initView("shell.tab", { tab: "git", path, query }, size, locale);
+  }
+
+  /** A failed call keeps its error's own `code` when it has one (`timeout`), as the host's does. */
+  protected override failure(e: unknown): { code: string | number; message: string } {
+    const base = super.failure(e);
+    const code = typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined;
+    return typeof code === "string" || typeof code === "number" ? { ...base, code } : base;
   }
 
   /** `settle` stops waiting for answers still out: a test holds one to answer it later. */

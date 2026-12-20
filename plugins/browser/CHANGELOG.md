@@ -6,6 +6,25 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- The **URL check** Dashboard panel (`browser.urlcheck`, 1 column, fit), lent to the Dashboard plugin's `dashboard.panel`: one address, set with an interval (5 min by default, 1 at least) in the panel's settings (its `config`), checked by the core's `browser.check` in a throwaway page of no owner, at once, then every interval while the panel is shown, and on **Check now**. It shows up (a status below 400), down (400 or more, a timeout, a failed load) or no HTTP status, the status, the response time, the page's title, where a redirect landed, the problems the page logged (console errors, exceptions, failed and blocked requests), when it was checked, and a thumbnail (at most 320 px a side, kept in the backend's memory only) that opens the address in the Browser tab's bar through `?open=`, as `browser:` links do. A host neither local nor in `allowedHosts` is refused at once, never on a card: the panel says the host is not allowed and links to that setting. "Another check runs now" is tried again quietly after 5 s. With no address, an empty state with **Set the URL**. No new permission: `browser.check` is answered under `capability:browser`, for any view of the plugin.
+- Backend handlers `url.check { url }` (the core's answer, its thumbnail replaced by `{ width, height, rev }`; a refusal's `data` is `{ kind, message }` with `kind` `host`, `busy`, `timeout` or `failed`) and `url.thumbnail { url }` (`ui-image`'s `{ mime, data }`).
+
+## [0.1.15] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
+## [0.1.14] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.16.
+
 ## [0.1.13] - 2026-12-17
 
 ### Changed

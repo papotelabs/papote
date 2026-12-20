@@ -1,10 +1,12 @@
-//! A conversation's agent, provider, model and effort (PAME): set when it is created, changed
-//! at any time with [`Engine::choose`], applied from the next turn.
+//! A conversation's agent, provider, model and effort (PAME) and its approval level: set when
+//! it is created, changed at any time with [`Engine::choose`].
 //!
 //! A change while no loop drives the conversation is saved at once. While the loop drives a
-//! turn, the change is handed to it ([`super::signal::RunSignals::change_choice`]): the turn
-//! keeps the PAME it started with, every save of the loop carries the change, and the loop's
-//! last act before letting go is to save one made after its last save.
+//! turn, the change is handed to it ([`super::live_choice`]): every save of the loop carries
+//! it, and the loop's last act before letting go is to save one made after its last save. The
+//! running turn takes what it can at once ([`crate::choice_switch`]): the level from its next
+//! gate decision, the model and effort from its next model call on Papote's own loop; the rest
+//! applies from the next turn, as [`Chosen::next_turn`] says.
 
 use super::agents::file_choice_in;
 use super::drive::Run;
@@ -12,11 +14,25 @@ use super::signal::RunSignals;
 use super::{Engine, EngineError};
 use crate::agent_file::Agent;
 use crate::choice::{ASSISTANT, AgentOption, Choice, ChoiceOptions, ChoicePatch, Effort};
+use crate::choice_switch::{ChoiceField, waits_for_next_turn};
 use crate::conversation::{Conversation, ConversationState};
 use crate::ids::{ConversationId, WorkspaceSlug};
 use crate::path;
 use crate::store::ChangeSet;
 use crate::view::{PatchOp, Topic};
+use std::sync::Arc;
+
+/// What [`Engine::choose_live`] did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chosen {
+    /// The conversation with its new values.
+    pub conversation: Conversation,
+    /// The fields of the change that the turn running now keeps until the conversation's next
+    /// turn (a change of agent or provider, a model or an effort on an outside agent); empty
+    /// when no turn runs or it takes them all. The approval level is never in it: a running
+    /// turn always takes it.
+    pub next_turn: Vec<ChoiceField>,
+}
 
 impl From<crate::choice::ChoiceError> for EngineError {
     fn from(e: crate::choice::ChoiceError) -> Self {
@@ -104,7 +120,8 @@ impl Engine {
     ) -> Result<(Conversation, Option<crate::conversation::Workspace>), EngineError> {
         let agent = choice.agent.as_deref().unwrap_or(ASSISTANT);
         if let Some(mode) = &choice.approval_mode {
-            self.ensure_level(mode).await?;
+            let scope = crate::approval_levels::LevelScope::of(slug);
+            self.ensure_level(&scope, mode).await?;
         }
         let (ws, agent_default, general) = match slug {
             Some(slug) => (
@@ -166,27 +183,41 @@ impl Engine {
         }
     }
 
-    /// Changes any of a conversation's agent, provider, model and effort, from its next turn.
+    /// [`Engine::choose_live`], the conversation alone.
+    pub async fn choose(
+        &self,
+        id: &ConversationId,
+        patch: &ChoicePatch,
+    ) -> Result<Conversation, EngineError> {
+        Ok(self.choose_live(id, patch).await?.conversation)
+    }
+
+    /// Changes any of a conversation's agent, provider, model, effort and approval level.
     /// A change of agent also gives the new agent's model and effort (see `with_agent_choice`),
     /// except the ones the person set on this conversation.
     /// Each value named is checked: an unknown agent, a provider not configured or a model its
     /// provider does not offer is [`EngineError::Invalid`]. Published on the conversation's
     /// topics before it returns.
     ///
-    /// While a turn is driven, the returned conversation's other fields (state, cost) are as
-    /// last saved; the loop publishes newer ones. [`EngineError::Busy`] when a short action
-    /// (a send, a card answer) holds the conversation, or in the instant a loop lets go of it.
-    /// [`EngineError::Conflict`] for an automation's hidden run, which is read only.
-    pub async fn choose(
+    /// A turn running now takes the level from its next gate decision and, on Papote's own
+    /// loop, a model or effort of the same agent and provider from its next model call; what
+    /// it keeps until the next turn is [`Chosen::next_turn`] ([`crate::choice_switch`]). A card
+    /// already shown is not judged again. While a turn is driven, the returned conversation's
+    /// other fields (state, cost) are as last saved; the loop publishes newer ones.
+    /// [`EngineError::Busy`] when a short action (a send, a card answer) holds the
+    /// conversation, or in the instant a loop lets go of it. [`EngineError::Conflict`] for an
+    /// automation's hidden run, which is read only.
+    pub async fn choose_live(
         &self,
         id: &ConversationId,
         patch: &ChoicePatch,
-    ) -> Result<Conversation, EngineError> {
+    ) -> Result<Chosen, EngineError> {
         // An automation's run is read only: its PAME is the automation's.
         self.refuse_hidden(id).await?;
-        let mut conv = self.conversation(id).await?;
+        let conv = self.conversation(id).await?;
         if let Some(mode) = &patch.approval_mode {
-            self.ensure_level(mode).await?;
+            let scope = crate::approval_levels::LevelScope::of(conv.workspace.as_ref());
+            self.ensure_level(&scope, mode).await?;
         }
         let mode_before = conv.approval_mode.clone();
         // The workspace's agents are read only when the agent changes.
@@ -206,18 +237,9 @@ impl Engine {
             }
         };
         if let Some(signals) = driven {
-            let saved = conv.choice();
-            let next = signals
-                .change_choice(|latest| {
-                    let mut next = options.apply(latest.unwrap_or(&saved), &full)?;
-                    next.mark_chosen(patch);
-                    Ok::<_, crate::choice::ChoiceError>(next)
-                })
-                .ok_or(EngineError::Busy)??;
-            conv.set_choice(next);
-            self.mode_changed(&conv, &mode_before);
-            self.publish_choice(&conv);
-            return Ok(conv);
+            return self
+                .choose_driven(conv, patch, (&full, &options), &signals, &mode_before)
+                .await;
         }
         let _hold = self.hold(id)?;
         let mut conv = self.conversation(id).await?;
@@ -234,7 +256,56 @@ impl Engine {
             .await?;
             self.publish_conversation(&conv);
         }
-        Ok(conv)
+        Ok(Chosen {
+            conversation: conv,
+            next_turn: Vec::new(),
+        })
+    }
+
+    /// [`Engine::choose_live`] while the loop drives a turn: the change is handed to it, with
+    /// the level it names, read first, so the turn's gates judge by it from their next
+    /// decision.
+    async fn choose_driven(
+        &self,
+        mut conv: Conversation,
+        patch: &ChoicePatch,
+        (full, options): (&ChoicePatch, &ChoiceOptions),
+        signals: &RunSignals,
+        mode_before: &crate::choice::ApprovalMode,
+    ) -> Result<Chosen, EngineError> {
+        let level = match &patch.approval_mode {
+            Some(mode) => Some(Arc::new(
+                self.level_for(conv.workspace.as_ref(), mode).await,
+            )),
+            None => None,
+        };
+        let saved = conv.choice();
+        let next = signals
+            .choice
+            .change(
+                |latest| {
+                    let mut next = options.apply(latest.unwrap_or(&saved), full)?;
+                    next.mark_chosen(patch);
+                    Ok::<_, crate::choice::ChoiceError>(next)
+                },
+                level,
+            )
+            .ok_or(EngineError::Busy)??;
+        // Before the run is built, the drive runs on the conversation as saved.
+        let running = signals.choice.running().unwrap_or(saved);
+        let outside = self
+            .ports
+            .providers
+            .get(&running.provider)
+            .is_none_or(|p| p.outside().is_some());
+        let next_turn = waits_for_next_turn(&running, &next, outside);
+        conv.set_choice(next);
+        self.mode_changed(&conv, mode_before);
+        self.publish_choice(&conv);
+        Ok(Chosen {
+            conversation: conv,
+            next_turn,
+        })
     }
 
     /// What never-ask lent `conv` goes when its approval mode is no longer `before`: a mode
@@ -323,7 +394,7 @@ impl Engine {
         signals: &RunSignals,
         id: &ConversationId,
     ) -> Result<(), EngineError> {
-        let Some(latest) = signals.close_choice() else {
+        let Some(latest) = signals.choice.close() else {
             return Ok(());
         };
         let mut conv = self.conversation(id).await?;

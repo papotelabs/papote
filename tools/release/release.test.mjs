@@ -232,6 +232,16 @@ test("versions are ordered part by part, as numbers", () => {
   assert.equal(compareVersions("1.0.0", "1.0.0"), 0);
 });
 
+test("a beta is below its plain version, and betas are ordered by their number", () => {
+  const order = ["0.1.18", "0.2.0-beta.1", "0.2.0-beta.2", "0.2.0-beta.10", "0.2.0", "0.2.1", "0.2.1-beta.1"];
+  const sorted = ["0.2.1", "0.2.0-beta.10", "0.1.18", "0.2.0", "0.2.0-beta.2", "0.2.0-beta.1"].sort(compareVersions);
+  assert.deepEqual(sorted, order.slice(0, 6));
+  for (let i = 0; i < order.length - 2; i++) assert.ok(compareVersions(order[i], order[i + 1]) < 0 && compareVersions(order[i + 1], order[i]) > 0, `${order[i]} < ${order[i + 1]}`);
+  assert.ok(compareVersions("0.2.1-beta.1", "0.2.1") < 0);
+  assert.ok(compareVersions("0.2.1-beta.1", "0.2.0") > 0);
+  assert.equal(compareVersions("0.2.0-beta.3", "0.2.0-beta.3"), 0);
+});
+
 test("publish skips what is already published and tells a changed package apart", () =>
   inTemp((dir) => {
     const target = path.join(dir, "targets", "plugins", "git", "1.0.0");

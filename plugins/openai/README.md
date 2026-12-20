@@ -1,7 +1,14 @@
 # OpenAI plugin
 
-Shows the state of Papote's OpenAI provider and of OpenAI's services. Its OpenAI tab has three sections: OpenAI provider (its state, whether an API key is set and where it comes from, never the key), Models, and Service status (from status.openai.com, the plugin's one network grant). A **Status** panel for the Dashboard shows the services that are not operational and the provider's state.
+Goes with Papote's OpenAI provider (crate `papote-provider-openai`), which runs conversations on OpenAI's API.
 
-The provider's part comes from the runner's `providers.status` import (`papote:plugin@0.1.0`, open to every plugin, no permission item): the backend asks `{ "id": "openai" }`, or `{ "id": "openai", "refresh": true }` on **Look again** (Papote runs its providers' Detect first, at most every 10 s), and reads `{ "provider": <the OpenAI row of providers.list, or null> }` (see `backend/src/provider.rs`). When the answer is `null`, the tab says Papote lists no OpenAI provider and points to Settings › Providers & models. Only `id`, `label`, `state`, `detail`, `problem`, `models[].id`/`label` and `key.variable`/`variableSet`/`saved` reach the views.
+- **API key**: the plugin declares the secret `apiKey` (`secret:openai/apiKey`) as a `"type": "secret"` setting, so the person types the key in the plugin's settings; the provider reads `OPENAI_API_KEY` first, else that secret. The plugin never reads the key.
+- **OpenAI tab**: the provider's state, detail and problem, where the key was found (or where to set it), a key OpenAI refused (`problem: "bad-key"`) apart from a missing one with where to replace it, the models (from OpenAI's API or the built-in list, which also stands in when the list could not be read) with their prices in US dollars per million tokens (Not known where Papote has none), the tier mapping, when it was last detected, **Refresh** (the providers' Detect, at most one per 10 s), and a link to status.openai.com.
+- **Tab place**: the shell groups the provider plugins' tabs where the first of them sorts and orders them by plugin id, so OpenAI sits just after Mistral. A new workspace gets no bundled plugin, so the tab shows only once the person adds the plugin (it is experimental: the Marketplace lists it while "Experimental plugins" is on).
+- **Dashboard panel** `openai.status`: state, key found, refused or missing (with where to set or replace it), model count, default model (the balanced tier's).
 
-Build with `pnpm build` in this folder; test with `pnpm test` (vitest, then `cargo fmt --check` and `cargo test` on `backend/`).
+The backend (`backend/`, a wasm component on `papote-plugin-sdk`) has one handler, `status.read { refresh? }`, which passes on the core's `provider.status`; the core answers it only to the plugin whose id is `openai`. No network, file, program or tool.
+
+The views are thin: `views/plugin.ts` says what the plugin is (its id, its key's variable, its links and its own words), and the tab and the panel themselves are the ones the key-based provider plugins share, `@papote/plugin-common/keyed` (`packages/plugin-common/src/keyed`), bundled into `dist/views` by esbuild and tested here.
+
+Build: `pnpm build` here (views with esbuild, then `scripts/build-backend.mjs`); tests: `pnpm test` (vitest, then `cargo fmt --check` and `cargo test` of the backend).

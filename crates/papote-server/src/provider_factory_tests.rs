@@ -100,44 +100,183 @@ fn a_provider_is_reused_while_it_would_be_made_the_same() {
 }
 
 #[test]
-fn openai_is_made_once_with_its_models_and_tiers() {
-    let (_dir, factory) = factory(None);
-    let factory = factory.with_openai_base_url("http://127.0.0.1:9/v1".into());
-    let openai_first = Decision {
-        default: Picked::OpenAi,
-        reason: "OPENAI_API_KEY is set".into(),
-        offered: vec![Picked::OpenAi, Picked::Demo],
-    };
-    let first = factory.build(&openai_first, &found(None)).unwrap();
-    let again = factory.build(&openai_first, &found(None)).unwrap();
-    assert!(Arc::ptr_eq(
-        first.iter().next().unwrap(),
-        again.iter().next().unwrap()
-    ));
-    let option = &first.options()[0];
-    assert_eq!(
-        (option.id.as_str(), option.label.as_str()),
-        ("openai", "OpenAI")
-    );
-    assert_eq!(option.default_model, default_model(Picked::OpenAi));
-    assert!(option.models.iter().any(|m| m.id == option.default_model));
-    let tiers = papote_core::tiers::TierTable::new(&first.options(), &[]).provider("openai");
+fn mistral_and_mammouth_offer_what_detect_listed_with_their_tiers() {
     use papote_core::agent_file::Tier;
-    assert_eq!(tiers.mapped(Tier::Fast), Some("gpt-5-mini"));
-    assert_eq!(tiers.mapped(Tier::Balanced), Some("gpt-5.1"));
-    assert_eq!(tiers.mapped(Tier::Best), Some("gpt-5.2"));
+    use papote_core::choice::ModelOption;
+    use papote_core::provider_list::{KeyFound, KeyedCheck};
+    let (_dir, factory) = factory(None);
+    let keyed = Decision {
+        default: Picked::Mistral,
+        reason: "MISTRAL_API_KEY is set".into(),
+        offered: vec![Picked::Mistral, Picked::Mammouth],
+    };
+    let listed = |ids: &[&str]| KeyedCheck {
+        key: KeyFound::Env,
+        listed: Some(
+            ids.iter()
+                .map(|id| ModelOption::unnamed(*id, false))
+                .collect(),
+        ),
+        list_failed: None,
+        key_refused: false,
+    };
+    let detection = Detection {
+        mistral: listed(&["mistral-small-latest", "mistral-large-2411"]),
+        mammouth: KeyedCheck {
+            key: KeyFound::Secret,
+            ..KeyedCheck::default()
+        },
+        ..Detection::default()
+    };
+    let set = factory.build(&keyed, &detection).unwrap();
+    let options = set.options();
+    let ids: Vec<&str> = options.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(ids, ["mistral", "mammouth"]);
+    let mistral = &options[0];
+    assert_eq!(mistral.models.len(), 2, "what Detect listed");
+    assert_eq!(
+        mistral.default_model, "mistral-small-latest",
+        "medium not listed: the first"
+    );
+    assert_eq!(
+        mistral.tier_defaults.get(&Tier::Best).map(String::as_str),
+        Some("mistral-large-2411")
+    );
+    let mammouth = &options[1];
+    assert_eq!(
+        mammouth.models,
+        papote_provider_mammouth::models(),
+        "built-in"
+    );
+    assert_eq!(
+        mammouth.default_model,
+        papote_provider_mammouth::DEFAULT_MODEL
+    );
+    let tiers = papote_core::tiers::TierTable::new(&options, &[]);
+    assert_eq!(
+        tiers.provider("mammouth").mapped(Tier::Fast),
+        Some("claude-haiku-5-5")
+    );
+    assert_eq!(
+        tiers.provider("mistral").resolve(Tier::Balanced),
+        Some((Tier::Best, "mistral-large-2411")),
+        "the tier above stands in"
+    );
+
+    let again = factory.build(&keyed, &detection).unwrap();
+    assert!(Arc::ptr_eq(
+        set.get("mistral").unwrap(),
+        again.get("mistral").unwrap()
+    ));
+    let relisted = Detection {
+        mistral: listed(&["mistral-medium-latest"]),
+        ..detection
+    };
+    let changed = factory.build(&keyed, &relisted).unwrap();
+    assert!(!Arc::ptr_eq(
+        set.get("mistral").unwrap(),
+        changed.get("mistral").unwrap()
+    ));
+    assert_eq!(changed.options()[0].default_model, "mistral-medium-latest");
 }
 
 #[test]
-fn one_model_list_read_at_a_time_and_none_once_read() {
-    let list = Arc::new(ModelList::default());
-    let reading = list.start().unwrap();
-    assert!(list.start().is_none(), "one under way");
-    drop(reading);
-    let reading = list.start().expect("a failed read lets the next build try");
-    reading.succeeded();
-    drop(reading);
-    assert!(list.start().is_none(), "read once: never again");
+fn openai_offers_its_builtin_models_with_effort_and_its_own_tiers() {
+    use papote_core::agent_file::Tier;
+    use papote_core::provider_list::{KeyFound, KeyedCheck};
+    let (_dir, factory) = factory(None);
+    let decision = Decision {
+        default: Picked::OpenAi,
+        reason: "OPENAI_API_KEY is set".into(),
+        offered: vec![Picked::OpenAi],
+    };
+    let detection = Detection {
+        openai: KeyedCheck {
+            key: KeyFound::Env,
+            ..KeyedCheck::default()
+        },
+        ..Detection::default()
+    };
+    let set = factory.build(&decision, &detection).unwrap();
+    let options = set.options();
+    let openai = &options[0];
+    assert_eq!(
+        (openai.id.as_str(), openai.label.as_str()),
+        ("openai", "OpenAI")
+    );
+    assert_eq!(openai.models, papote_provider_openai::models(), "built-in");
+    assert_eq!(openai.default_model, papote_provider_openai::DEFAULT_MODEL);
+    assert!(openai.models.iter().all(|m| m.takes_effort));
+    let tiers = papote_core::tiers::TierTable::new(&options, &[]);
+    assert_eq!(
+        tiers.provider("openai").mapped(Tier::Fast),
+        Some("gpt-5-mini")
+    );
+    assert_eq!(tiers.provider("openai").mapped(Tier::Best), Some("gpt-5.2"));
+    let again = factory.build(&decision, &detection).unwrap();
+    assert!(Arc::ptr_eq(
+        set.get("openai").unwrap(),
+        again.get("openai").unwrap()
+    ));
+}
+
+#[test]
+fn codex_is_made_on_the_codex_found_and_kept_while_it_stays() {
+    let (_dir, factory) = factory(None);
+    let only = Decision {
+        default: Picked::Codex,
+        reason: String::new(),
+        offered: vec![Picked::Codex],
+    };
+    let at = |path: &str| Detection {
+        codex: papote_core::provider_list::CodexCheck {
+            path: Some(PathBuf::from(path)),
+            sign_in: Some("ChatGPT".into()),
+            ..Default::default()
+        },
+        ..Detection::default()
+    };
+    let first = factory.build(&only, &at("/bin/codex")).unwrap();
+    let options = first.options();
+    assert_eq!(options[0].id, papote_provider_codex::PROVIDER);
+    assert_eq!(
+        options[0].default_model,
+        papote_provider_codex::DEFAULT_MODEL
+    );
+    let again = factory.build(&only, &at("/bin/codex")).unwrap();
+    let moved = factory.build(&only, &at("/opt/codex")).unwrap();
+    let one = |set: &Providers| set.iter().next().cloned().unwrap();
+    assert!(Arc::ptr_eq(&one(&first), &one(&again)));
+    assert!(!Arc::ptr_eq(&one(&first), &one(&moved)));
+}
+
+#[test]
+fn gemini_cli_is_made_on_the_gemini_found_and_kept_while_it_stays() {
+    let (_dir, factory) = factory(None);
+    let only = Decision {
+        default: Picked::GeminiCli,
+        reason: String::new(),
+        offered: vec![Picked::GeminiCli],
+    };
+    let at = |path: &str| Detection {
+        gemini: papote_core::provider_list::GeminiCheck {
+            path: Some(PathBuf::from(path)),
+            sign_in: Some("Google account".into()),
+        },
+        ..Detection::default()
+    };
+    let first = factory.build(&only, &at("/bin/gemini")).unwrap();
+    let options = first.options();
+    assert_eq!(options[0].id, papote_provider_gemini_cli::PROVIDER);
+    assert_eq!(
+        options[0].default_model,
+        papote_provider_gemini_cli::DEFAULT_MODEL
+    );
+    let again = factory.build(&only, &at("/bin/gemini")).unwrap();
+    let moved = factory.build(&only, &at("/opt/gemini")).unwrap();
+    let one = |set: &Providers| set.iter().next().cloned().unwrap();
+    assert!(Arc::ptr_eq(&one(&first), &one(&again)));
+    assert!(!Arc::ptr_eq(&one(&first), &one(&moved)));
 }
 
 #[test]

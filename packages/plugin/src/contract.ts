@@ -28,8 +28,26 @@ export type { ClaudeStatus } from "../../../bindings/ClaudeStatus.js";
 export type { ClaudeCli } from "../../../bindings/ClaudeCli.js";
 export type { PlanUsage } from "../../../bindings/PlanUsage.js";
 export type { PlanWindow } from "../../../bindings/PlanWindow.js";
-// The answer of the core request `providers.status` (WIT `papote:plugin/providers`.`status`), for
-// a provider's plugin that passes its row on to its views: never the key, only where it comes from.
-export type { ProvidersStatusAnswer } from "../../../bindings/ProvidersStatusAnswer.js";
-export type { ProviderStatus } from "../../../bindings/ProviderStatus.js";
-export type { ProviderKeyStatus } from "../../../bindings/ProviderKeyStatus.js";
+// The answer of the core request `provider.status` (WIT `papote:plugin/provider`.`status`, params
+// `{ provider?: string, refresh?: boolean }`, the provider being the calling plugin's own id), for a
+// key-based provider's plugin that passes its row, key, models and tiers on to its views.
+export type { ProviderPluginStatus } from "../../../bindings/ProviderPluginStatus.js";
+export type { ProviderKey } from "../../../bindings/ProviderKey.js";
+export type { KeyFound } from "../../../bindings/KeyFound.js";
+export type { ProviderModel } from "../../../bindings/ProviderModel.js";
+export type { ModelPriceUsd } from "../../../bindings/ModelPriceUsd.js";
+export type { ModelsFrom } from "../../../bindings/ModelsFrom.js";
+export type { ProviderState } from "../../../bindings/ProviderState.js";
+export type { ProviderProblem } from "../../../bindings/ProviderProblem.js";
+export type { TierRow } from "../../../bindings/TierRow.js";
+export type { Tier } from "../../../bindings/Tier.js";
+// The core request `conversation.list` (WIT `papote:plugin/conversation`.`request`, a native
+// backend on its channel), for a plugin granted `capability:conversations.read`: its params, and
+// its answer, which a backend passes on to its views. The views hear `conversations.changed`.
+export type { ConversationListParams } from "../../../bindings/ConversationListParams.js";
+export type { ConversationList } from "../../../bindings/ConversationList.js";
+export type { ListedConversation } from "../../../bindings/ListedConversation.js";
+export type { TurnNow } from "../../../bindings/TurnNow.js";
+export type { TurnSpend } from "../../../bindings/TurnSpend.js";
+export type { TurnCaps } from "../../../bindings/TurnCaps.js";
+export type { WaitingOn } from "../../../bindings/WaitingOn.js";

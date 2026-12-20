@@ -3,6 +3,7 @@ import type { Block } from "./Block";
 import type { ConversationId } from "./ConversationId";
 import type { MessageId } from "./MessageId";
 import type { MessageStatus } from "./MessageStatus";
+import type { PromptSources } from "./PromptSources";
 import type { Role } from "./Role";
 import type { RunId } from "./RunId";
 import type { Timestamp } from "./Timestamp";
@@ -38,4 +39,11 @@ createdAt: Timestamp,
 /**
  * Its parts, in order.
  */
-blocks: Array<Block>, };
+blocks: Array<Block>, 
+/**
+ * On an assistant message a model call produced: which instruction files that call was
+ * given, with their fingerprints ([`crate::prompt_sources`]). For an outside agent's
+ * session, on the first message of each segment only. Absent on every other message and
+ * on those saved before it was recorded.
+ */
+promptSources?: PromptSources, };

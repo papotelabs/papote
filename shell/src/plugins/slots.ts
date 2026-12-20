@@ -39,60 +39,104 @@ export function pluginList(snapshot: PluginsSnapshot | undefined): PluginView[] 
 }
 
 /**
- * Plugins whose tabs sit together by default, each group where its first id would sort: the
- * model providers follow Claude's tab rather than land among the others by id. The person's
- * own order (state/tabOrder) still wins over this one.
+ * The plugins that show a provider Papote runs conversations on (Claude Code, Gemini CLI, Mistral, Mammouth, OpenAI):
+ * their tabs sit together. Known by id, for no manifest field says a plugin is one.
  */
-const TAB_GROUPS: readonly (readonly string[])[] = [["claude", "openai", "ollama", "mistral"]];
+export const PROVIDER_PLUGINS: ReadonlySet<string> = new Set(["claude", "gemini", "mammouth", "mistral", "openai"]);
 
-/** Where `id`'s tabs sort by default: its group's first id and its place there, else its own id. */
-function tabRank(id: string): [string, number] {
-  for (const group of TAB_GROUPS) {
-    const at = group.indexOf(id);
-    if (at >= 0) return [group[0] ?? id, at];
-  }
-  return [id, 0];
-}
-
-/** Plugins in their tabs' default order: by id, a group's members after its first. */
-function tabOrder(a: PluginView, b: PluginView): number {
-  const [ka, ia] = tabRank(a.id);
-  const [kb, ib] = tabRank(b.id);
-  return compareIds(ka, kb) || ia - ib || compareIds(a.id, b.id);
+/**
+ * Plugins in tab order: by id, but the provider plugins all at the first one's place, by id
+ * among them; the others keep their order.
+ */
+export function tabPluginOrder(plugins: readonly PluginView[]): PluginView[] {
+  const providers = plugins.filter((p) => PROVIDER_PLUGINS.has(p.id));
+  const at = plugins.findIndex((p) => PROVIDER_PLUGINS.has(p.id));
+  if (at < 0) return [...plugins];
+  // Every plugin before `at` is not a provider plugin, so `others` starts with them.
+  const others = plugins.filter((p) => !PROVIDER_PLUGINS.has(p.id));
+  return [...others.slice(0, at), ...providers, ...others.slice(at)];
 }
 
 /**
- * The header tabs plugins lend, in plugin then manifest order, plugins by id but grouped
- * (TAB_GROUPS). A tab is addressed by its bare id (`/w/dev/dice`); when two plugins lend the
- * same id, the first by id keeps it and the other is left out (see the report: an open
- * question). A tab whose `when` does not hold for `facts` is left out too, keeping its id from
- * a later plugin; `null` lists every tab, `when` aside.
+ * The header tabs plugins lend, in plugin (`tabPluginOrder`) then manifest order, each tab with
+ * an `after` moved behind the plugin it names (see `followed`). A tab is addressed by its bare
+ * id (`/w/dev/dice`); when two plugins lend the same id, the first keeps it and the other is
+ * left out (see the report: an open question). A tab whose `when` does not hold for `facts` is
+ * left out too, once placed, keeping its id from a later plugin; `null` lists every tab, `when`
+ * aside.
  */
 export function pluginTabs(snapshot: PluginsSnapshot | undefined, facts: ShellFacts | null = NO_FACTS): PluginTab[] {
   const taken = new Set<string>();
   const tabs: PluginTab[] = [];
-  for (const plugin of pluginList(snapshot)) {
+  for (const plugin of tabPluginOrder(pluginList(snapshot))) {
     for (const tab of plugin.tabs) {
       const segment = tab.id.toLowerCase();
       if (RESERVED.has(segment) || taken.has(segment)) continue;
       taken.add(segment);
-      if (facts !== null && !whenHolds(tab.when, plugin, facts)) continue;
       tabs.push({ plugin, tab, segment });
     }
   }
-  // A stable sort: a plugin's tabs keep their manifest order.
-  return tabs.sort((a, b) => tabOrder(a.plugin, b.plugin));
+  const placed = followed(tabs);
+  return facts === null ? placed : placed.filter((t) => whenHolds(t.tab.when, t.plugin, facts));
 }
 
 /**
- * The tab the address names; `/w/<ws>` alone is the first tab of the first plugin by id, as
- * before TAB_GROUPS: grouping moves tabs in the strip, not the tab a workspace opens on.
+ * `tabs` (in id order) with each tab whose `after` names another plugin with tabs here moved
+ * just behind that plugin's last tab, after those already moved there, in id order. A tab whose
+ * `after` names its own plugin or one without tabs, or whose references lead back to it (a
+ * cycle), keeps its place.
  */
-export function tabAt(tabs: readonly PluginTab[], segment: string | null): PluginTab | null {
-  if (segment === null) {
-    // `tabs` is stable within a plugin: the first of the lowest id is its first in manifest order.
-    return tabs.reduce<PluginTab | null>((first, t) => (first === null || compareIds(t.plugin.id, first.plugin.id) < 0 ? t : first), null);
+function followed(tabs: readonly PluginTab[]): PluginTab[] {
+  const byPlugin = new Map<string, PluginTab[]>();
+  for (const t of tabs) byPlugin.set(t.plugin.id, [...(byPlugin.get(t.plugin.id) ?? []), t]);
+  const target = (t: PluginTab): string | null => {
+    const after = t.tab.after;
+    return after !== undefined && after !== t.plugin.id && byPlugin.has(after) ? after : null;
+  };
+  /** The tabs whose place `t`'s depends on: its target's own tabs that move too. */
+  const deps = (t: PluginTab): PluginTab[] => {
+    const after = target(t);
+    return after === null ? [] : (byPlugin.get(after) ?? []).filter((u) => target(u) !== null);
+  };
+  const inCycle = (start: PluginTab): boolean => {
+    const seen = new Set<PluginTab>();
+    const stack = deps(start);
+    for (let u = stack.pop(); u !== undefined; u = stack.pop()) {
+      if (u === start) return true;
+      if (seen.has(u)) continue;
+      seen.add(u);
+      stack.push(...deps(u));
+    }
+    return false;
+  };
+  const moving = new Set(tabs.filter((t) => target(t) !== null && !inCycle(t)));
+  const list = tabs.filter((t) => !moving.has(t));
+  const behind = new Map<string, PluginTab>();
+  const done = new Set<PluginTab>();
+  const place = (t: PluginTab, after: string): void => {
+    if (done.has(t)) return;
+    done.add(t);
+    // What `t` follows is placed first; none of it is in a cycle, so this ends.
+    for (const u of byPlugin.get(after) ?? []) {
+      const next = target(u);
+      if (next !== null && moving.has(u)) place(u, next);
+    }
+    const lastOwn = list.reduce((last, u, i) => (u.plugin.id === after ? i : last), -1);
+    const previous = behind.get(after);
+    const at = Math.max(lastOwn, previous === undefined ? -1 : list.indexOf(previous));
+    list.splice(at + 1, 0, t);
+    behind.set(after, t);
+  };
+  for (const t of tabs) {
+    const after = target(t);
+    if (after !== null && moving.has(t)) place(t, after);
   }
+  return list;
+}
+
+/** The tab the address names; `/w/<ws>` alone is the first tab. */
+export function tabAt(tabs: readonly PluginTab[], segment: string | null): PluginTab | null {
+  if (segment === null) return tabs[0] ?? null;
   return tabs.find((t) => t.segment === segment) ?? null;
 }
 

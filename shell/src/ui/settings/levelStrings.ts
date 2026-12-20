@@ -1,5 +1,5 @@
-// The words of Settings › Agents › Approval levels and Risk sizes (ApprovalLevels.tsx, LevelRules.tsx,
-// RiskSizes.tsx, SizeChip.tsx) and of This workspace › Approval levels (WorkspaceLevels.tsx), as the
+// The words of Settings › Agents & models › Approval levels and Risk sizes (ApprovalLevels.tsx, LevelRules.tsx,
+// LockedRows.tsx, AlwaysDeny.tsx, RiskSizes.tsx, SizeChip.tsx), as the
 // other `*Strings.ts`: the shell's English catalogue for them, values put in by name, numbers in
 // the locale, plurals by the locale's rules (state/catalog.ts). Items (`program:bash`) and level
 // names are shown as they are.
@@ -8,7 +8,8 @@ import { catalogue } from "../../state/catalog";
 
 const EN = {
   title: "Approval levels",
-  intro: "A level says what an agent may do without asking, what it asks about and what is refused. Each conversation picks one in its agent chip; they are the same in every workspace, and a workspace may change one for itself, in the card below.",
+  intro: "A level says what an agent may do without asking, what it asks about and what is refused. Each conversation picks one in its agent chip. Always Allow on a command's card adds a row at the top of the conversation's level, here.",
+  introTemplate: "The levels a workspace created later is given. Reset puts a built-in level back to Papote's rows, here only.",
   loading: "Loading the levels…",
   "new.button": "New level",
   "new.name": "Name of the new level",
@@ -29,8 +30,8 @@ const EN = {
   "delete.uses": "{conversations} and {defaults} use it. They move to Only most important.",
   // The rules table
   "rules.label": "Rules of {level}, first match wins",
-  "locked.words": "{words}: always asks, whatever is below.",
-  "locked.wordsLarge": "{words}, when it is large: always asks, whatever is below.",
+  "locked.words": "{words}: asks on every level that asks at all, whatever is below.",
+  "locked.wordsLarge": "{words}, when it is large: asks on every level that asks at all, whatever is below.",
   "locked.tag": "Locked",
   "locked.state": "Ask",
   "rule.drag": "Drag to move this rule",
@@ -88,28 +89,23 @@ const EN = {
   "sizes.toolsLoading": "Reading the plugins' tools…",
   "sizes.noTools": "No plugin added to this workspace has a tool.",
   "sizes.toolsFailed": "The tools of {plugins} could not be read.",
-  // Settings › This workspace › Approval levels (WorkspaceLevels.tsx)
-  "ws.title": "In {workspace}",
-  "ws.intro": "Each level is the same in every workspace. {workspace} may add rows to one and change the state of a row it inherits; the rest is edited in the card above.",
-  "ws.level": "Level",
-  "ws.revertAll": "Revert all",
-  "ws.loading": "Loading the level…",
-  "ws.retry": "Try again",
-  "ws.rows": "{level} in {workspace}",
-  "ws.addedHere": "Added here",
-  "ws.overridden": "Overridden",
-  "ws.inherited": "Inherited",
-  "ws.rowState": "What {item} does here",
-  "ws.removeAdded": "Remove {item} from here",
-  "ws.revert": "Revert",
-  "ws.revertLabel": "Revert {item}",
-  "ws.elseState": "What everything else does here",
-  "ws.wordsWhen": "{words} · {condition}",
-  "ws.when.medium-or-large": "medium or large",
-  "ws.when.large": "large only",
-  "ws.add": "Add a row here",
-  "ws.addState": "What the new row does",
-  "ws.taken": "{item} is added here already: change its state above.",
+  // The locked rows, above everything (LockedRows.tsx)
+  "lockedRows.title": "Locked rows",
+  "lockedRows.intro": "A level that asks at all answers these first, before Always deny and its own rules: no row can make them allow. A level with no Ask row never asks, so they do not apply to it.",
+  "lockedRows.none": "The locked rows show once a level is read.",
+  "lockedRows.neverAsks": "This level never asks: none of its rows is Ask, so the locked rows do not apply to it. Only a deny refuses.",
+  // Always deny (AlwaysDeny.tsx)
+  "deny.title": "Always deny",
+  "deny.intro": "Refused at once, with no card, whatever the level says. A Never on a command's card adds its program or host here.",
+  "deny.introTemplate": "Refused at once, with no card, whatever the level says. A workspace created later starts with this list.",
+  "deny.label": "Always deny, checked in order",
+  "deny.loading": "Loading the list…",
+  "deny.empty": "Nothing is always denied.",
+  "deny.add": "Always deny",
+  "deny.state": "Deny",
+  "deny.remove": "Remove {item} from Always deny",
+  "deny.taken": "{item} is always denied already.",
+  "deny.retry": "Try again",
 } as const;
 
 export type LevelKey = keyof typeof EN;

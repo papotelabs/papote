@@ -3,14 +3,15 @@ import type { LevelEntry } from "./LevelEntry";
 import type { NeverUsed } from "./NeverUsed";
 
 /**
- * A level as a workspace sees it, with the rules that can never match.
+ * A level of a workspace (or of the template), with the rules that can never match.
  */
 export type LevelView = { 
 /**
- * The level, a workspace's changes applied.
+ * The level.
  */
 level: LevelEntry, 
 /**
- * Rules a rule above covers, for the editor's "Never used" warning.
+ * Rules a row above covers (a locked row, an Always deny item, a rule), for the editor's
+ * "Never used" warning.
  */
 neverUsed: Array<NeverUsed>, };

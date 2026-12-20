@@ -6,6 +6,26 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-18
+
+### Added
+
+- A Dashboard panel, **Security** (`security.findings`, 1 column, fit height), lent to the Dashboard plugin's `dashboard.panel`: the open findings (not marked safe) counted by section (Secrets, Dependencies, Code, Infrastructure) with the worst severity in each, and the scanners that are on but have not looked at the current commit (not run, starting, running, out of date, failed, stopped, interrupted, unavailable), with the leak checks when they have not read the repository. It says when there is no open finding, when every scanner is off (with a link to the plugin's settings) and while the scanners image is built or after its build failed. Each section opens the Security tab, which has no section in its address yet.
+- The handler `summary`, which the panel reads: counts and states only, from what is kept (the last checks, the history's kept state, the scanners' results, the allowlist). It starts no check or scanner, reads no history and probes no program, and answers no finding, path or value.
+- The view event `findings.changed` (`data.why`: `scans` or `allowlist`), sent when a scanner, the checks or the image change state, after an agent's `scan` or `run_all`, after a mark is made or taken back (by the person or an agent), and when the settings change. The panel reads again on it, and when it is shown again; otherwise only every 10 minutes.
+
+## [0.0.16] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.17.
+
+## [0.0.15] - 2026-12-18
+
+### Changed
+
+- Rebuilt for Papote 0.1.16.
+
 ## [0.0.14] - 2026-12-17
 
 ### Changed

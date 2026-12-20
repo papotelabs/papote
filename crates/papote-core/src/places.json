@@ -72,14 +72,6 @@
     "anchor": "workspace-folder"
   },
   {
-    "id": "shell.settings-this-workspace.core-grant",
-    "title": "Papote's permissions",
-    "description": "The programs and network hosts Papote's own command tool may use in this workspace, granted and blocked; grant, block or remove one.",
-    "where": "Settings › Security › Permissions",
-    "route": "/settings/security/permissions?ws={ws}",
-    "anchor": "core-grant"
-  },
-  {
     "id": "shell.settings-providers.providers",
     "title": "Providers found",
     "description": "The AI providers found on this computer, Detect to look again, and the default provider and model for new conversations.",
@@ -98,10 +90,18 @@
   {
     "id": "shell.settings-agents.approval-levels",
     "title": "Approval levels",
-    "description": "What agents may do without asking: each level's rules, Allow, Ask or Deny, and making or changing a level.",
+    "description": "What agents may do without asking in this workspace: its own levels and their rules (Papote's commands included), its Always deny list, and the template new workspaces get.",
     "where": "Settings › Agents & models › Approval levels",
     "route": "/settings/agents/approval-levels?ws={ws}",
     "anchor": "approval-levels"
+  },
+  {
+    "id": "shell.settings-agents.always-deny",
+    "title": "Always deny",
+    "description": "What this workspace refuses for good, with no card, whatever the level says: programs, hosts or any other item; add or remove one.",
+    "where": "Settings › Agents & models › Approval levels › Always deny",
+    "route": "/settings/agents/approval-levels?ws={ws}",
+    "anchor": "always-deny"
   },
   {
     "id": "shell.settings-agents.risk-sizes",
@@ -134,6 +134,13 @@
     "where": "Settings › Security › Secrets",
     "route": "/settings/security/secrets",
     "anchor": "secrets-kept"
+  },
+  {
+    "id": "shell.settings-accounts",
+    "title": "Connected accounts",
+    "description": "The Google, Microsoft and Meta accounts plugins may use: connect, reconnect, sign out, own OAuth client; there only while Connected accounts is on in Experimental › Features.",
+    "where": "Settings › Security › Connected accounts",
+    "route": "/settings/security/connected-accounts"
   },
   {
     "id": "shell.settings-notifications.notifications-kinds",
@@ -178,7 +185,7 @@
   {
     "id": "shell.settings-experimental.experimental-flags",
     "title": "Experimental features",
-    "description": "Features not finished, each off until turned on: remote marketplace, updates, experimental plugins, MCP servers.",
+    "description": "Features not finished, each off until turned on: remote marketplace, updates, experimental plugins, MCP servers, connected accounts.",
     "where": "Settings › Experimental › Features",
     "route": "/settings/experimental/features",
     "anchor": "experimental-flags"

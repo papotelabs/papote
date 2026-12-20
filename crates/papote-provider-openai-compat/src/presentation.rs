@@ -1,250 +1,257 @@
-//! Presentation: the neutral request as a Chat Completions body.
+//! Presentation: the neutral request as a chat-completions body.
 //!
-//! Papote's history maps to the API's roles: the system prompt first, a user message per run of
-//! user text and images, an assistant message with its text and `tool_calls`, then one `tool`
-//! message per result. A `tool` message holds text only, so the images a tool returned follow
-//! the results in a user message, once every result of that call has been given (the API wants
-//! the results right after the call). Reasoning blocks are not sent back: this API has no
-//! signed reasoning to return.
+//! The system prompt is the first message (`role: system`). An assistant turn carries its text
+//! and its `tool_calls` (arguments as a JSON string); each tool result is a `role: tool`
+//! message. Results' images cannot ride in a tool message, so they follow the results in a
+//! user message naming the call. Reasoning is not sent back: the format has no place for it.
 
+use crate::config::CompatConfig;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use papote_core::attachment::{ImageMime, not_sent};
 use papote_core::choice::Effort;
 use papote_core::ids::AttachmentId;
-use papote_core::message::{Block, Message, Role};
+use papote_core::message::{Block, Message, Role, ToolImage};
 use papote_core::provider::{ModelRequest, Presentation, ProviderError};
 use papote_core::tools::wire_name;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-/// What differs between OpenAI-compatible servers in the request body.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Dialect {
-    /// The output cap's field: OpenAI's reasoning models take only `max_completion_tokens`;
-    /// most other servers know `max_tokens` alone.
-    pub max_tokens_field: &'static str,
-    /// Sends `stream_options: {include_usage: true}`, so the last chunk carries the usage.
-    pub stream_usage: bool,
-    /// The `reasoning_effort` word for each of Papote's efforts (low, medium, high, max);
-    /// `None`: never sent. Only sent for a model whose option takes an effort.
-    pub efforts: Option<[&'static str; 4]>,
+/// Builds `POST /chat/completions` bodies, streaming. The effort is sent, as
+/// `reasoning_effort`, only for a service whose config gives its words
+/// ([`CompatConfig::reasoning_efforts`]): most refuse the field.
+#[derive(Debug, Clone)]
+pub struct CompatPresentation {
+    include_usage: bool,
+    max_tokens_field: String,
+    reasoning_efforts: Option<[&'static str; 4]>,
 }
 
-impl Dialect {
-    /// OpenAI's own API.
-    pub const OPENAI: Dialect = Dialect {
-        max_tokens_field: "max_completion_tokens",
-        stream_usage: true,
-        // `xhigh` exists on some models only: `max` asks for `high`, which every reasoning
-        // model takes (platform.openai.com, as known 2026-12).
-        efforts: Some(["low", "medium", "high", "high"]),
-    };
+impl CompatPresentation {
+    /// The presentation `config` asks for: whether to ask for usage, the output cap's field, and
+    /// the effort's words.
+    pub fn new(config: &CompatConfig) -> Self {
+        Self {
+            include_usage: config.include_usage,
+            max_tokens_field: config.max_tokens_field.clone(),
+            reasoning_efforts: config.reasoning_efforts,
+        }
+    }
 
-    /// The common subset other servers (Ollama, Mistral…) take.
-    pub const PLAIN: Dialect = Dialect {
-        max_tokens_field: "max_tokens",
-        stream_usage: true,
-        efforts: None,
-    };
-
-    fn effort(&self, effort: Effort) -> Option<&'static str> {
-        let words = self.efforts?;
+    /// The service's word for `effort`; `None` when it takes none.
+    fn effort_word(&self, effort: Effort) -> Option<&'static str> {
+        let [low, medium, high, max] = self.reasoning_efforts?;
         Some(match effort {
-            Effort::Low => words[0],
-            Effort::Medium => words[1],
-            Effort::High => words[2],
-            Effort::Max => words[3],
+            Effort::Low => low,
+            Effort::Medium => medium,
+            Effort::High => high,
+            Effort::Max => max,
         })
     }
 }
 
-/// Builds `POST <base>/chat/completions` bodies, streaming.
-#[derive(Debug, Clone)]
-pub struct CompatPresentation {
-    /// The server's dialect.
-    pub dialect: Dialect,
+impl Default for CompatPresentation {
+    /// Usage asked for, `max_tokens`, no effort.
+    fn default() -> Self {
+        Self::new(&CompatConfig::new(String::new(), None))
+    }
+}
+
+/// A message before it is written out; consecutive user ones are merged.
+enum Wire {
+    User(Vec<Value>),
+    Assistant { text: String, calls: Vec<Value> },
+    Tool { id: String, content: String },
 }
 
 impl Presentation for CompatPresentation {
     fn present(&self, request: &ModelRequest) -> Result<Value, ProviderError> {
-        let mut out = Messages::default();
-        if !request.system.is_empty() {
-            out.messages
-                .push(json!({ "role": "system", "content": request.system }));
-        }
+        let mut wire: Vec<Wire> = Vec::new();
         for msg in &request.messages {
-            match msg.role {
-                Role::Assistant => out.assistant(msg),
-                Role::User | Role::Tool => out.user_or_tool(msg, &request.attachments),
-            }
+            add(&mut wire, msg, &request.attachments);
         }
-        out.flush();
-        let mut body = json!({
-            "model": request.model,
-            "messages": out.messages,
-            "stream": true,
-        });
-        body[self.dialect.max_tokens_field] = json!(request.max_tokens);
-        if self.dialect.stream_usage {
-            body["stream_options"] = json!({ "include_usage": true });
+        let mut messages = Vec::with_capacity(wire.len() + 1);
+        if !request.system.is_empty() {
+            messages.push(json!({ "role": "system", "content": request.system }));
         }
+        messages.extend(wire.into_iter().map(render));
+        let mut body = Map::new();
+        body.insert("model".into(), json!(request.model));
+        body.insert("stream".into(), json!(true));
+        body.insert("messages".into(), Value::Array(messages));
+        body.insert(self.max_tokens_field.clone(), json!(request.max_tokens));
         if !request.tools.is_empty() {
-            body["tools"] = request
+            let tools = request
                 .tools
                 .iter()
                 .map(|t| {
-                    json!({
-                        "type": "function",
-                        "function": {
-                            "name": t.name,
-                            "description": t.description,
-                            "parameters": t.input_schema,
-                        },
-                    })
+                    json!({ "type": "function", "function": {
+                        "name": t.name, "description": t.description, "parameters": t.input_schema,
+                    } })
                 })
                 .collect();
+            body.insert("tools".into(), Value::Array(tools));
         }
-        if let Some(word) = request.effort.and_then(|e| self.dialect.effort(e)) {
-            body["reasoning_effort"] = json!(word);
+        if self.include_usage {
+            body.insert("stream_options".into(), json!({ "include_usage": true }));
         }
-        Ok(body)
+        if let Some(word) = request.effort.and_then(|e| self.effort_word(e)) {
+            body.insert("reasoning_effort".into(), json!(word));
+        }
+        Ok(Value::Object(body))
     }
 }
 
-/// The messages built so far, and the user parts held back until the tool results end.
-#[derive(Default)]
-struct Messages {
-    messages: Vec<Value>,
-    pending: Vec<Value>,
+/// Adds `parts` as a user message, merged into the last one when it is a user's too.
+fn push_user(wire: &mut Vec<Wire>, parts: Vec<Value>) {
+    if parts.is_empty() {
+        return;
+    }
+    match wire.last_mut() {
+        Some(Wire::User(last)) => last.extend(parts),
+        _ => wire.push(Wire::User(parts)),
+    }
 }
 
-impl Messages {
-    /// The parts held back, as one user message.
-    fn flush(&mut self) {
-        if self.pending.is_empty() {
-            return;
-        }
-        let parts = std::mem::take(&mut self.pending);
-        let content = match parts.as_slice() {
-            [only] if only["type"] == "text" => only["text"].clone(),
-            _ => Value::Array(parts),
-        };
-        self.messages
-            .push(json!({ "role": "user", "content": content }));
-    }
+fn text_part(text: &str) -> Value {
+    json!({ "type": "text", "text": text })
+}
 
-    /// An assistant message: its text, and its tool calls with their arguments as JSON text.
-    /// Nothing when it has neither.
-    fn assistant(&mut self, msg: &Message) {
-        self.flush();
-        let mut text = String::new();
-        let mut calls = Vec::new();
-        for block in &msg.blocks {
-            match block {
-                Block::Text { text: t } => text.push_str(t),
-                Block::ToolCall {
-                    id, name, input, ..
-                } => calls.push(json!({
-                    "id": id.0,
-                    "type": "function",
-                    "function": { "name": wire_name(name), "arguments": input.to_string() },
-                })),
-                _ => {}
+/// The messages of `msg`, in its blocks' order (a sent message holds its images first).
+fn add(wire: &mut Vec<Wire>, msg: &Message, images: &BTreeMap<AttachmentId, Vec<u8>>) {
+    match msg.role {
+        Role::Assistant => {
+            let mut texts = Vec::new();
+            let mut calls = Vec::new();
+            for block in &msg.blocks {
+                match block {
+                    Block::Text { text } if !text.is_empty() => texts.push(text.as_str()),
+                    Block::ToolCall {
+                        id, name, input, ..
+                    } => calls.push(json!({
+                        "id": id.0, "type": "function",
+                        "function": { "name": wire_name(name), "arguments": input.to_string() },
+                    })),
+                    _ => {}
+                }
+            }
+            if !texts.is_empty() || !calls.is_empty() {
+                let text = texts.join("\n\n");
+                wire.push(Wire::Assistant { text, calls });
             }
         }
-        if text.is_empty() && calls.is_empty() {
-            return;
-        }
-        let mut message = Map::new();
-        message.insert("role".into(), json!("assistant"));
-        message.insert(
-            "content".into(),
-            if text.is_empty() {
-                Value::Null
-            } else {
-                Value::String(text)
-            },
-        );
-        if !calls.is_empty() {
-            message.insert("tool_calls".into(), Value::Array(calls));
-        }
-        self.messages.push(Value::Object(message));
-    }
-
-    /// Tool results as `tool` messages at once; text and images held back for the user
-    /// message that follows them.
-    fn user_or_tool(&mut self, msg: &Message, images: &BTreeMap<AttachmentId, Vec<u8>>) {
-        for block in &msg.blocks {
-            match block {
-                Block::Text { text } if !text.is_empty() => {
-                    self.pending.push(json!({ "type": "text", "text": text }));
-                }
-                Block::Image {
-                    attachment,
-                    mime,
-                    width,
-                    height,
-                    ..
-                } => self
-                    .pending
-                    .push(image(attachment, *mime, images).unwrap_or_else(
+        Role::User | Role::Tool => {
+            // A user's text and images; for a tool message, what follows its results.
+            let mut parts = Vec::new();
+            for block in &msg.blocks {
+                match block {
+                    Block::Text { text } if !text.is_empty() => parts.push(text_part(text)),
+                    Block::Image {
+                        attachment,
+                        mime,
+                        width,
+                        height,
+                        ..
+                    } => parts.push(image(attachment, *mime, images).unwrap_or_else(
                         // No bytes: the engine loads none for a model that reads no image.
-                        || json!({ "type": "text", "text": not_sent(*mime, *width, *height) }),
+                        || text_part(&not_sent(*mime, *width, *height)),
                     )),
-                Block::ToolResult {
-                    tool_call_id,
-                    content,
-                    is_error,
-                    images: shots,
-                    ..
-                } => {
-                    let mut text = if *is_error {
-                        format!("Error: {content}")
-                    } else {
-                        content.clone()
-                    };
-                    if text.is_empty() {
-                        text = "(no output)".to_owned();
-                    }
-                    self.messages.push(json!({
-                        "role": "tool",
-                        "tool_call_id": tool_call_id.0,
-                        "content": text,
-                    }));
-                    if !shots.is_empty() {
-                        self.pending.push(json!({
-                            "type": "text",
-                            "text": format!("The images tool call {} returned:", tool_call_id.0),
-                        }));
-                        for shot in shots {
-                            self.pending.push(
-                                image(&shot.attachment, shot.mime, images).unwrap_or_else(
-                                    || json!({ "type": "text", "text": shot.not_sent(None) }),
-                                ),
+                    Block::ToolResult {
+                        tool_call_id,
+                        content,
+                        is_error,
+                        images: shots,
+                        ..
+                    } => {
+                        let (content, sent) = result(content, *is_error, shots, images);
+                        if !sent.is_empty() {
+                            let lead = format!(
+                                "The images of the result of tool call {}:",
+                                tool_call_id.0
                             );
+                            parts.push(text_part(&lead));
+                            parts.extend(sent);
                         }
+                        let id = tool_call_id.0.clone();
+                        wire.push(Wire::Tool { id, content });
                     }
+                    _ => {}
                 }
-                _ => {}
             }
+            push_user(wire, parts);
         }
     }
 }
 
-/// The `image_url` part of `attachment`, as a data URL; `None` when the request holds no bytes
-/// for it.
+/// A tool result's text (`Error: ` first on a failure, which the format cannot flag) and the
+/// image parts of its images that have bytes; one without bytes is named in the text.
+fn result(
+    content: &str,
+    is_error: bool,
+    shots: &[ToolImage],
+    images: &BTreeMap<AttachmentId, Vec<u8>>,
+) -> (String, Vec<Value>) {
+    let mut text = if is_error {
+        format!("Error: {content}")
+    } else {
+        content.to_owned()
+    };
+    let mut sent = Vec::new();
+    for shot in shots {
+        match image(&shot.attachment, shot.mime, images) {
+            Some(part) => sent.push(part),
+            None => {
+                if !text.is_empty() {
+                    text.push('\n');
+                }
+                text.push_str(&shot.not_sent(None));
+            }
+        }
+    }
+    (text, sent)
+}
+
+/// The `image_url` part of `attachment`, as a base64 data URL; `None` when the request holds
+/// no bytes for it.
 fn image(
     attachment: &AttachmentId,
     mime: ImageMime,
     images: &BTreeMap<AttachmentId, Vec<u8>>,
 ) -> Option<Value> {
     images.get(attachment).map(|bytes| {
-        json!({
-            "type": "image_url",
-            "image_url": { "url": format!("data:{};base64,{}", mime.as_str(), STANDARD.encode(bytes)) },
-        })
+        let url = format!("data:{};base64,{}", mime.as_str(), STANDARD.encode(bytes));
+        json!({ "type": "image_url", "image_url": { "url": url } })
     })
+}
+
+/// A message as the API takes it. A user's content is a string when it is all text, else a
+/// list of parts; an assistant's text is left out when it only calls tools.
+fn render(w: Wire) -> Value {
+    match w {
+        Wire::User(parts) => {
+            let all_text = parts.iter().all(|p| p["type"] == "text");
+            let content = if all_text {
+                let texts: Vec<&str> = parts.iter().filter_map(|p| p["text"].as_str()).collect();
+                Value::String(texts.join("\n\n"))
+            } else {
+                Value::Array(parts)
+            };
+            json!({ "role": "user", "content": content })
+        }
+        Wire::Assistant { text, calls } => {
+            let mut m = json!({ "role": "assistant" });
+            if !text.is_empty() {
+                m["content"] = Value::String(text);
+            }
+            if !calls.is_empty() {
+                m["tool_calls"] = Value::Array(calls);
+            }
+            m
+        }
+        Wire::Tool { id, content } => {
+            json!({ "role": "tool", "tool_call_id": id, "content": content })
+        }
+    }
 }
 
 #[cfg(test)]

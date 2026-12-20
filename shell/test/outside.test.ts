@@ -8,7 +8,7 @@ import {
 import { pt, ptParts } from "../src/state/providerStrings";
 
 const EN = "en-US";
-const model = (id: string) => ({ id, label: id, takesEffort: false, takesImages: false });
+const model = (id: string) => ({ id, label: id, takesEffort: false, takesImages: false, defaultEffort: null });
 const demoOnly: ChoiceOptions = {
   agents: [],
   providers: [{

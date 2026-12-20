@@ -72,7 +72,7 @@ export const CONFIRM_NOTE_TONE = {
   notable: cx(CONFIRM_NOTE, "text-text"),
   careful: cx(CONFIRM_NOTE, "rounded-sm bg-pending-bg px-[0.5rem] py-[0.35rem] text-pending-text"),
 } as const;
-/** "Why am I asked? · details", folded at the card's foot. */
+/** "Why Papote asks you · details", folded at the card's foot. */
 export const CONFIRM_MORE = "group/more";
 export const CONFIRM_MORE_SUMMARY = cx(
   "inline-flex cursor-pointer list-none items-center gap-[0.3rem] text-xs text-muted select-none hover:text-text",

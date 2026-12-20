@@ -255,13 +255,8 @@ export const GU_RUN = "flex items-center gap-3 border-bs border-border py-2 text
 /** ../look.ts's CHOICE, its button column 13rem wide from 26rem (its CHOICES is the container). */
 export const GU_CHOICE = cx(CHOICE, "@min-[26rem]/choices:grid-cols-[13rem_minmax(0,1fr)]");
 
-/* ---------- This workspace › Commands: the core's grant (CoreGrant) ---------- */
+/* ---------- A list setting's add field (SettingLists.tsx) ---------- */
 
-/** The granted programs or hosts, one row each. */
-export const GRANT_LIST = "m-0 flex list-none flex-col p-0";
-/** A row: the entry, its labels and where it runs from, then its remove button. */
-export const GRANT_ROW = "flex items-center gap-2 border-bs border-border py-[0.4rem] first:border-bs-0";
-export const GRANT_ROW_MAIN = "flex min-inline-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-[0.2rem] text-xs";
 /** The field to add one, and its button; the error drops under them. */
 export const GRANT_ADD = cx(
   "flex flex-wrap items-center gap-2",
@@ -297,12 +292,6 @@ export const PV_DETAIL = "font-mono text-xs text-muted [overflow-wrap:anywhere]"
 export const PV_LINE = "text-xs text-muted [&_b]:font-semibold [&_b]:text-text";
 /** The default for new conversations, and Automatic beside it. */
 export const PV_CHOICE = "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-border bg-surface-2 px-3 py-2 text-sm";
-/** An API row's key (ProviderKey.tsx): where it comes from, the locked store's advice, the field and its buttons. */
-export const PV_KEY = "flex flex-col gap-1 mbs-1";
-/** The field then Save and Remove, which wrap under it on a narrow page. */
-export const PV_KEY_FORM = "flex flex-wrap items-center gap-2 [&_.ui-text-field]:inline-[18rem] [&_.ui-text-field]:max-inline-full";
-export const PV_KEY_ADVICE = "m-0 flex flex-wrap items-center gap-2 rounded-sm border border-pending-border bg-pending-bg px-2 py-1 text-xs text-pending-text";
-export const PV_KEY_ERROR = "m-0 text-xs text-bad-text";
 
 /** The Settings pages' workspace picker (WorkspaceScope.tsx): its popover, as wide as the header's list. */
 export const SCOPE_POP = "inline-[min(24rem,calc(100vw-1rem))]";

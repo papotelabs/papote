@@ -202,10 +202,10 @@ pub trait Provider: Send + Sync {
     /// (a [`LayeredProvider`] over an empty price table): a provider does not know its default
     /// model, so [`crate::providers::Providers::options`] adds that one when it is missing.
     fn models(&self) -> Vec<ModelOption>;
-    /// Papote's default model of each tier on it, for a provider whose model ids carry no
-    /// family name the tier table knows (`haiku`, `sonnet`, `opus`): OpenAI's `gpt-5-mini`.
-    /// A tier left out, or mapped to a model it does not offer, falls back to the family
-    /// match ([`crate::tiers::suggested_model`]). None unless the provider says.
+    /// Papote's default model for each tier it names, when its ids carry no `haiku`, `sonnet`
+    /// or `opus` for [`crate::tiers`] to find (Mistral's `mistral-small-latest`). A tier left
+    /// out, or naming a model it does not offer, falls back to those family names. None unless
+    /// it says.
     fn tier_defaults(&self) -> BTreeMap<Tier, String> {
         BTreeMap::new()
     }
@@ -220,17 +220,6 @@ pub trait Provider: Send + Sync {
     }
     /// Starts one model call.
     async fn stream(&self, request: &ModelRequest) -> Result<Box<dyn EventStream>, ProviderError>;
-}
-
-/// Where an API provider reads the key the person saved in Papote, at each call, when no
-/// environment variable gives one (the variable wins). Read per call, so a key saved, changed or
-/// removed in Settings applies from the next turn without a restart. Implemented over the
-/// secret store by the server.
-#[async_trait]
-pub trait StoredKey: Send + Sync {
-    /// The key saved now, `None` when there is none. A locked or unreadable store is an
-    /// [`ProviderErrorKind::Authentication`] error saying what to do; never the key in it.
-    async fn read(&self) -> Result<Option<String>, ProviderError>;
 }
 
 /// Presentation layer: builds the provider's request body from a neutral request. Pure.

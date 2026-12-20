@@ -1,7 +1,6 @@
 use super::*;
-use papote_core::attachment::ImageMime;
 use papote_core::ids::{ConversationId, MessageId, RunId, ToolCallId};
-use papote_core::message::{MessageStatus, ToolImage};
+use papote_core::message::MessageStatus;
 use papote_core::provider::ToolSpec;
 use papote_core::time::Timestamp;
 
@@ -14,6 +13,7 @@ fn msg(n: u8, role: Role, blocks: Vec<Block>) -> Message {
         status: MessageStatus::Complete,
         created_at: Timestamp(0),
         blocks,
+        prompt_sources: None,
     }
 }
 
@@ -21,9 +21,18 @@ fn text(t: &str) -> Block {
     Block::Text { text: t.into() }
 }
 
-fn result(call: &ToolCallId, content: &str, is_error: bool, images: Vec<ToolImage>) -> Block {
+fn call(id: &str, name: &str, input: Value) -> Block {
+    Block::ToolCall {
+        id: ToolCallId(id.into()),
+        name: name.into(),
+        input,
+        started_at: None,
+    }
+}
+
+fn result(id: &str, content: &str, is_error: bool, images: Vec<ToolImage>) -> Block {
     Block::ToolResult {
-        tool_call_id: call.clone(),
+        tool_call_id: ToolCallId(id.into()),
         content: content.into(),
         is_error,
         command: None,
@@ -34,7 +43,7 @@ fn result(call: &ToolCallId, content: &str, is_error: bool, images: Vec<ToolImag
 
 fn request(messages: Vec<Message>) -> ModelRequest {
     ModelRequest {
-        model: "gpt-5.1".into(),
+        model: "model-a".into(),
         system: "Be brief.".into(),
         messages,
         tools: vec![ToolSpec {
@@ -48,17 +57,9 @@ fn request(messages: Vec<Message>) -> ModelRequest {
     }
 }
 
-fn openai() -> CompatPresentation {
-    CompatPresentation {
-        dialect: Dialect::OPENAI,
-    }
-}
-
 #[test]
-fn maps_roles_tool_calls_and_results() {
-    let a = ToolCallId("call_a".into());
-    let b = ToolCallId("call_b".into());
-    let body = openai()
+fn maps_system_roles_tool_calls_and_results() {
+    let body = CompatPresentation::default()
         .present(&request(vec![
             msg(1, Role::User, vec![text("Pick.")]),
             msg(
@@ -69,37 +70,31 @@ fn maps_roles_tool_calls_and_results() {
                         text: "hmm".into(),
                         signature: Some("sig".into()),
                     },
-                    text("Asking."),
-                    Block::ToolCall {
-                        id: a.clone(),
-                        name: "papote.ask".into(),
-                        input: json!({ "q": 1 }),
-                        started_at: None,
-                    },
-                    Block::ToolCall {
-                        id: b.clone(),
-                        name: "files.read".into(),
-                        input: json!({}),
-                        started_at: None,
-                    },
+                    text("Two calls."),
+                    call("call_1", "papote.ask", json!({ "q": 1 })),
+                    call("call_2", "files.read", json!({})),
                 ],
             ),
             msg(
                 3,
                 Role::Tool,
                 vec![
-                    result(&a, "SQLite", false, Vec::new()),
-                    result(&b, "no such file", true, Vec::new()),
+                    result("call_1", "SQLite", false, Vec::new()),
+                    result("call_2", "no such file", true, Vec::new()),
                 ],
             ),
             msg(4, Role::User, vec![text("Go on.")]),
+            msg(
+                5,
+                Role::Assistant,
+                vec![call("call_3", "papote.ask", json!({}))],
+            ),
         ]))
         .unwrap();
     assert_eq!(body["stream"], true);
-    assert_eq!(body["max_completion_tokens"], 1024);
-    assert!(body.get("max_tokens").is_none());
+    assert_eq!(body["model"], "model-a");
+    assert_eq!(body["max_tokens"], 1024);
     assert_eq!(body["stream_options"], json!({ "include_usage": true }));
-    assert!(body.get("reasoning_effort").is_none(), "no effort asked");
     assert_eq!(
         body["tools"][0],
         json!({ "type": "function", "function": {
@@ -107,165 +102,162 @@ fn maps_roles_tool_calls_and_results() {
         } })
     );
     let msgs = body["messages"].as_array().unwrap();
-    assert_eq!(msgs.len(), 6, "{msgs:#?}");
     assert_eq!(msgs[0], json!({ "role": "system", "content": "Be brief." }));
     assert_eq!(msgs[1], json!({ "role": "user", "content": "Pick." }));
-    assert_eq!(msgs[2]["content"], "Asking.", "reasoning is not sent back");
     assert_eq!(
-        msgs[2]["tool_calls"][0],
-        json!({ "id": "call_a", "type": "function",
-            "function": { "name": "papote__ask", "arguments": "{\"q\":1}" } })
+        msgs[2],
+        json!({ "role": "assistant", "content": "Two calls.", "tool_calls": [
+            { "id": "call_1", "type": "function",
+              "function": { "name": "papote__ask", "arguments": "{\"q\":1}" } },
+            { "id": "call_2", "type": "function",
+              "function": { "name": "files__read", "arguments": "{}" } },
+        ] }),
+        "reasoning dropped, names in wire form, arguments as a string"
     );
-    assert_eq!(msgs[2]["tool_calls"][1]["function"]["name"], "files__read");
     assert_eq!(
         msgs[3],
-        json!({ "role": "tool", "tool_call_id": "call_a", "content": "SQLite" })
+        json!({ "role": "tool", "tool_call_id": "call_1", "content": "SQLite" })
     );
     assert_eq!(msgs[4]["content"], "Error: no such file");
     assert_eq!(msgs[5], json!({ "role": "user", "content": "Go on." }));
-}
-
-#[test]
-fn an_assistant_turn_of_calls_alone_has_null_content_and_an_empty_one_is_dropped() {
-    let a = ToolCallId("call_a".into());
-    let body = openai()
-        .present(&request(vec![
-            msg(1, Role::User, vec![text("Hi")]),
-            msg(
-                2,
-                Role::Assistant,
-                vec![Block::Thinking {
-                    text: "only thoughts".into(),
-                    signature: None,
-                }],
-            ),
-            msg(
-                3,
-                Role::Assistant,
-                vec![Block::ToolCall {
-                    id: a.clone(),
-                    name: "papote.ask".into(),
-                    input: json!({}),
-                    started_at: None,
-                }],
-            ),
-            msg(4, Role::Tool, vec![result(&a, "", false, Vec::new())]),
-        ]))
-        .unwrap();
-    let msgs = body["messages"].as_array().unwrap();
-    assert_eq!(msgs.len(), 4, "{msgs:#?}");
-    assert_eq!(msgs[2]["content"], Value::Null);
-    assert_eq!(msgs[3]["content"], "(no output)");
-}
-
-#[test]
-fn the_effort_and_the_cap_follow_the_dialect() {
-    let mut r = request(vec![msg(1, Role::User, vec![text("Hi")])]);
-    r.effort = Some(Effort::Max);
-    r.tools.clear();
-    r.system.clear();
-    let body = openai().present(&r).unwrap();
-    assert_eq!(body["reasoning_effort"], "high");
-    assert!(body.get("tools").is_none());
     assert_eq!(
-        body["messages"].as_array().unwrap().len(),
-        1,
-        "no empty system"
+        msgs[6],
+        json!({ "role": "assistant", "tool_calls": [
+            { "id": "call_3", "type": "function",
+              "function": { "name": "papote__ask", "arguments": "{}" } },
+        ] }),
+        "no content when it only calls tools"
     );
-    r.effort = Some(Effort::Low);
-    assert_eq!(openai().present(&r).unwrap()["reasoning_effort"], "low");
-    let plain = CompatPresentation {
-        dialect: Dialect::PLAIN,
-    }
-    .present(&r)
-    .unwrap();
-    assert_eq!(plain["max_tokens"], 1024);
-    assert!(plain.get("max_completion_tokens").is_none());
+    assert_eq!(msgs.len(), 7);
+}
+
+#[test]
+fn the_config_names_the_cap_field_and_may_leave_usage_out() {
+    let mut config = CompatConfig::new("u", None);
+    config.include_usage = false;
+    config.max_tokens_field = "max_completion_tokens".into();
+    let mut req = request(vec![msg(1, Role::User, vec![text("Hi")])]);
+    req.system = String::new();
+    req.tools.clear();
+    let body = CompatPresentation::new(&config).present(&req).unwrap();
+    assert!(body.get("stream_options").is_none());
+    assert!(body.get("max_tokens").is_none());
+    assert!(body.get("tools").is_none());
+    assert_eq!(body["max_completion_tokens"], 1024);
+    assert_eq!(
+        body["messages"][0]["role"], "user",
+        "no empty system message"
+    );
+}
+
+#[test]
+fn the_effort_is_sent_only_in_the_words_the_config_gives() {
+    let mut req = request(vec![msg(1, Role::User, vec![text("Hi")])]);
+    req.effort = Some(Effort::Max);
+    let plain = CompatPresentation::default().present(&req).unwrap();
     assert!(
         plain.get("reasoning_effort").is_none(),
-        "this server takes none"
+        "most services refuse the field"
+    );
+    let mut config = CompatConfig::new("u", None);
+    config.reasoning_efforts = Some(["low", "medium", "high", "xhigh"]);
+    let presentation = CompatPresentation::new(&config);
+    for (effort, word) in [
+        (Effort::Low, "low"),
+        (Effort::Medium, "medium"),
+        (Effort::High, "high"),
+        (Effort::Max, "xhigh"),
+    ] {
+        req.effort = Some(effort);
+        let body = presentation.present(&req).unwrap();
+        assert_eq!(body["reasoning_effort"], word);
+    }
+    req.effort = None;
+    let body = presentation.present(&req).unwrap();
+    assert!(
+        body.get("reasoning_effort").is_none(),
+        "a model that takes no effort is sent none"
     );
 }
 
-fn shot(id: &AttachmentId) -> ToolImage {
-    ToolImage {
-        attachment: id.clone(),
+fn png(n: u8) -> AttachmentId {
+    AttachmentId::parse(&format!("a_{n:026}")).unwrap()
+}
+
+#[test]
+fn a_persons_image_goes_as_a_data_url_before_its_text_or_is_named() {
+    let blocks = vec![
+        Block::Image {
+            attachment: png(7),
+            mime: ImageMime::Png,
+            width: 1280,
+            height: 720,
+            size: 10,
+        },
+        text("What is this?"),
+    ];
+    let mut req = request(vec![msg(1, Role::User, blocks)]);
+    req.attachments.insert(png(7), b"PNG-bytes".to_vec());
+    let body = CompatPresentation::default().present(&req).unwrap();
+    let url = format!("data:image/png;base64,{}", STANDARD.encode(b"PNG-bytes"));
+    assert_eq!(
+        body["messages"][1]["content"],
+        json!([
+            { "type": "image_url", "image_url": { "url": url } },
+            { "type": "text", "text": "What is this?" },
+        ])
+    );
+    req.attachments.clear();
+    let body = CompatPresentation::default().present(&req).unwrap();
+    assert_eq!(
+        body["messages"][1]["content"],
+        "[image 1280×720 PNG: not sent, this model cannot read images]\n\nWhat is this?"
+    );
+}
+
+#[test]
+fn a_results_images_follow_the_results_in_a_user_message() {
+    let shot = ToolImage {
+        attachment: png(8),
         mime: ImageMime::Png,
         width: 1280,
         height: 720,
         size: 10,
         path: Some("C:/shots/page.png".into()),
-    }
-}
-
-#[test]
-fn images_go_as_data_urls_and_a_tools_images_follow_every_result() {
-    let photo = AttachmentId::parse(&format!("a_{:026}", 7)).unwrap();
-    let page = AttachmentId::parse(&format!("a_{:026}", 8)).unwrap();
-    let (a, b) = (ToolCallId("call_a".into()), ToolCallId("call_b".into()));
-    let call = |id: &ToolCallId| Block::ToolCall {
-        id: id.clone(),
-        name: "browser.screenshot".into(),
-        input: json!({}),
-        started_at: None,
     };
-    let mut r = request(vec![
+    let mut req = request(vec![
         msg(
             1,
-            Role::User,
-            vec![
-                Block::Image {
-                    attachment: photo.clone(),
-                    mime: ImageMime::Jpeg,
-                    width: 10,
-                    height: 10,
-                    size: 3,
-                },
-                text("What is this?"),
-            ],
+            Role::Assistant,
+            vec![call("call_9", "browser.screenshot", json!({}))],
         ),
-        msg(2, Role::Assistant, vec![call(&a), call(&b)]),
         msg(
-            3,
+            2,
             Role::Tool,
-            vec![result(&a, "The page.", false, vec![shot(&page)])],
+            vec![result("call_9", "The page.", false, vec![shot])],
         ),
-        msg(4, Role::Tool, vec![result(&b, "Again.", false, Vec::new())]),
+        msg(3, Role::User, vec![text("And now?")]),
     ]);
-    r.attachments = BTreeMap::from([
-        (photo, b"jpg".to_vec()),
-        (page.clone(), b"PNG-shot".to_vec()),
-    ]);
-    let body = openai().present(&r).unwrap();
+    req.attachments.insert(png(8), b"PNG-shot".to_vec());
+    let body = CompatPresentation::default().present(&req).unwrap();
     let msgs = body["messages"].as_array().unwrap();
+    assert_eq!(msgs[2]["content"], "The page.");
+    let url = format!("data:image/png;base64,{}", STANDARD.encode(b"PNG-shot"));
     assert_eq!(
-        msgs[1]["content"],
-        json!([
-            { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{}", STANDARD.encode(b"jpg")) } },
-            { "type": "text", "text": "What is this?" },
-        ])
+        msgs[3],
+        json!({ "role": "user", "content": [
+            { "type": "text", "text": "The images of the result of tool call call_9:" },
+            { "type": "image_url", "image_url": { "url": url } },
+            { "type": "text", "text": "And now?" },
+        ] }),
+        "the next user message is merged into the images' one"
     );
-    let roles: Vec<&str> = msgs.iter().map(|m| m["role"].as_str().unwrap()).collect();
+    // Without bytes, the image is named inside the result, without the unlabelled path.
+    req.attachments.clear();
+    let body = CompatPresentation::default().present(&req).unwrap();
     assert_eq!(
-        roles,
-        ["system", "user", "assistant", "tool", "tool", "user"],
-        "the image waits until both results are given"
+        body["messages"][2]["content"],
+        "The page.\n[image 1280×720 PNG: not sent, this model cannot read images]"
     );
-    assert_eq!(
-        msgs[5]["content"][1]["image_url"]["url"],
-        format!("data:image/png;base64,{}", STANDARD.encode(b"PNG-shot"))
-    );
-
-    // A model that reads no image: each is named in text, without the saved file's path.
-    r.attachments.clear();
-    let body = openai().present(&r).unwrap();
-    assert_eq!(
-        body["messages"][1]["content"][0]["text"],
-        "[image 10×10 JPEG: not sent, this model cannot read images]"
-    );
-    assert_eq!(
-        body["messages"][5]["content"][1]["text"],
-        "[image 1280×720 PNG: not sent, this model cannot read images]"
-    );
-    assert!(!body.to_string().contains("image_url"));
+    assert_eq!(body["messages"][3]["content"], "And now?");
 }

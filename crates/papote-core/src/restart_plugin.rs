@@ -153,6 +153,7 @@ pub fn confirmation(plugin: &PluginId, before: Option<PluginState>) -> Confirmat
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 
@@ -241,7 +242,11 @@ mod tests {
         let act = Act::parse(RESTART_PLUGIN_ACT).unwrap();
         let sizes = RiskSizes::shipped();
         assert_eq!(sizes.size_of(act.item()), Size::Small);
-        let state = |preset| ApprovalLevel::preset(preset).decide(&act, &sizes).state;
+        let state = |preset| {
+            ApprovalLevel::preset(preset)
+                .decide(&act, &[], &sizes)
+                .state
+        };
         assert_eq!(state(Preset::AskEvery), State::Ask);
         assert_eq!(state(Preset::AskForShells), State::Allow);
         assert_eq!(state(Preset::OnlyMostImportant), State::Allow);
@@ -250,9 +255,13 @@ mod tests {
         // Sized medium by the person, the levels that ask before marked tools ask too.
         let mut sized = RiskSizes::shipped();
         sized.set(act.item().clone(), Size::Medium);
-        let state = |preset| ApprovalLevel::preset(preset).decide(&act, &sized).state;
+        let state = |preset| {
+            ApprovalLevel::preset(preset)
+                .decide(&act, &[], &sized)
+                .state
+        };
         assert_eq!(state(Preset::AskForShells), State::Ask);
-        assert_eq!(state(Preset::OnlyMostImportant), State::Ask);
+        assert_eq!(state(Preset::OnlyMostImportant), State::Allow);
         assert_eq!(state(Preset::NeverAsk), State::Allow);
     }
 

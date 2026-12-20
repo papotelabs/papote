@@ -14,39 +14,8 @@ fn provider(id: &str, models: &[&str]) -> ProviderOption {
             .iter()
             .map(|m| ModelOption::unnamed(*m, true))
             .collect(),
-        tier_defaults: BTreeMap::new(),
+        tier_defaults: Default::default(),
     }
-}
-
-#[test]
-fn a_providers_own_defaults_win_while_it_offers_them() {
-    let mut p = provider("openai", &["gpt-5-mini", "gpt-5.1", "gpt-5.2"]);
-    p.tier_defaults = BTreeMap::from([
-        (Tier::Fast, "gpt-5-mini".to_owned()),
-        (Tier::Best, "gpt-5.2".to_owned()),
-        (Tier::Balanced, "gpt-gone".to_owned()),
-    ]);
-    assert_eq!(suggested_for(&p, Tier::Fast).as_deref(), Some("gpt-5-mini"));
-    assert_eq!(suggested_for(&p, Tier::Best).as_deref(), Some("gpt-5.2"));
-    assert_eq!(
-        suggested_for(&p, Tier::Balanced),
-        None,
-        "a default it does not offer is not suggested"
-    );
-    let map = ProviderTierMap::new(&p, &[saved("openai", Tier::Best, "gpt-5.1")]);
-    assert_eq!(
-        map.mapped(Tier::Best),
-        Some("gpt-5.1"),
-        "the person's choice wins"
-    );
-    assert_eq!(map.resolve(Tier::Balanced), Some((Tier::Best, "gpt-5.1")));
-    let view = tiers_view(&[p], &[]);
-    let suggested: Vec<_> = view.providers[0]
-        .tiers
-        .iter()
-        .map(|t| t.suggested.as_deref())
-        .collect();
-    assert_eq!(suggested, [Some("gpt-5-mini"), None, Some("gpt-5.2")]);
 }
 
 fn saved(provider: &str, tier: Tier, model: &str) -> SavedTier {
@@ -76,6 +45,27 @@ fn with_tier_replaces_or_removes_one_choice_and_keeps_the_others() {
     let cleared = with_tier(&before, "gone", Tier::Best, None);
     assert_eq!(cleared, before[..2]);
     assert_eq!(with_tier(&before, "a", Tier::Balanced, None), before);
+}
+
+#[test]
+fn openai_ids_map_mini_to_fast_max_to_best_and_plain_codex_to_balanced() {
+    let codex = provider(
+        "codex",
+        &[
+            "default",
+            "gpt-5.3-codex",
+            "gpt-5.2-codex",
+            "gpt-5.1-codex-max",
+            "gpt-5.2",
+            "gpt-5.1-codex-mini",
+        ],
+    );
+    let tier = |t| suggested_model(&codex.models, t);
+    assert_eq!(tier(Tier::Fast).as_deref(), Some("gpt-5.1-codex-mini"));
+    assert_eq!(tier(Tier::Balanced).as_deref(), Some("gpt-5.3-codex"));
+    assert_eq!(tier(Tier::Best).as_deref(), Some("gpt-5.1-codex-max"));
+    assert_eq!(tier_of("gpt-5.2"), None);
+    assert_eq!(tier_of("claude-opus-5-5"), Some(Tier::Best));
 }
 
 #[test]
@@ -123,6 +113,80 @@ fn claude_codes_aliases_map_and_ollama_has_no_default() {
     }
     // A word inside another is not the family: "magnum-opus-x" would be, "opusx" is not.
     let near = provider("x", &["opusx", "sonnets"]).models;
+    assert_eq!(suggested_model(&near, Tier::Best), None);
+    assert_eq!(suggested_model(&near, Tier::Balanced), None);
+}
+
+#[test]
+fn a_provider_named_default_wins_while_offered_then_the_family_names_apply() {
+    let mut mistral = provider(
+        "mistral",
+        &["mistral-small-latest", "mistral-medium-latest", "codestral"],
+    );
+    mistral.tier_defaults = [
+        (Tier::Fast, "mistral-small-latest".to_owned()),
+        (Tier::Balanced, "mistral-medium-latest".to_owned()),
+        (Tier::Best, "mistral-large-latest".to_owned()),
+    ]
+    .into();
+    assert_eq!(
+        provider_default(&mistral, Tier::Fast).as_deref(),
+        Some("mistral-small-latest")
+    );
+    // Not offered (the listing lacked it): no default, the nearest mapped tier stands in.
+    assert_eq!(provider_default(&mistral, Tier::Best), None);
+    let map = ProviderTierMap::new(&mistral, &[]);
+    assert_eq!(
+        map.resolve(Tier::Best),
+        Some((Tier::Balanced, "mistral-medium-latest"))
+    );
+    let view = tiers_view(&[mistral], &[]);
+    assert_eq!(
+        view.providers[0].tiers[1].suggested.as_deref(),
+        Some("mistral-medium-latest")
+    );
+    // A provider naming none keeps the family names.
+    let mut named = provider("mammouth", &["claude-haiku-5-5", "claude-opus-5-5"]);
+    assert_eq!(
+        provider_default(&named, Tier::Best).as_deref(),
+        Some("claude-opus-5-5")
+    );
+    named.tier_defaults = [(Tier::Best, "gone".to_owned())].into();
+    assert_eq!(
+        provider_default(&named, Tier::Best).as_deref(),
+        Some("claude-opus-5-5")
+    );
+}
+
+#[test]
+fn gemini_maps_flash_lite_flash_and_pro_newest_first() {
+    let gemini = provider(
+        "gemini-cli",
+        &[
+            "default",
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+            "gemini-3-flash-preview",
+            "gemini-3-pro-preview",
+        ],
+    )
+    .models;
+    assert_eq!(
+        suggested_model(&gemini, Tier::Fast).as_deref(),
+        Some("gemini-2.5-flash-lite"),
+        "flash-lite names both flash and lite: the cheaper tier wins"
+    );
+    assert_eq!(
+        suggested_model(&gemini, Tier::Balanced).as_deref(),
+        Some("gemini-3-flash-preview")
+    );
+    assert_eq!(
+        suggested_model(&gemini, Tier::Best).as_deref(),
+        Some("gemini-3-pro-preview")
+    );
+    // A word inside another is not the family: "prod" and "flashy" are not.
+    let near = provider("x", &["prod-model", "flashy"]).models;
     assert_eq!(suggested_model(&near, Tier::Best), None);
     assert_eq!(suggested_model(&near, Tier::Balanced), None);
 }

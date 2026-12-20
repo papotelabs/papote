@@ -14,6 +14,7 @@ import type { ItemsChange } from "@bindings/ItemsChange";
 import type { PermissionsView } from "@bindings/PermissionsView";
 import type { PluginGrant } from "@bindings/PluginGrant";
 import { Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { connection } from "../../state/client";
 import { loadLevels } from "../../state/levels";
 import { ANYTHING_ELSE } from "../../state/permissionWords";
@@ -67,7 +68,7 @@ export function PluginGrants(props: {
   const key = () => JSON.stringify([props.grant.items, props.grant.permissions]);
   createEffect(on([() => props.workspace, () => props.plugin, key, () => props.refresh], () => { read(); }));
   // The origin line names the level that added an item.
-  createEffect(on(() => props.plugin, () => { void loadLevels(); }));
+  createEffect(on(() => props.workspace, (ws) => { void loadLevels(ws); }));
   onCleanup(() => { asked += 1; });
 
   const change = (c: ItemsChange) => {
@@ -112,6 +113,7 @@ export function PluginGrants(props: {
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="m-0 text-xs text-bad-text" role="alert" data-grants-error="">{state.message}</p>
                   <Button data-action="grants-retry" onPress={() => { read(); }}>{st("touch.retry")}</Button>
+                  <InvestigateError surface="settings" area="Plugin settings: permissions" message={state.message} plugin={props.plugin} />
                 </div>
               );
             }
@@ -121,7 +123,7 @@ export function PluginGrants(props: {
         </Match>
       </Switch>
       <Show when={failure()}>
-        {(m) => <p class="m-0 text-xs text-bad-text" role="alert" data-revoke-error="">{m()}</p>}
+        {(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-revoke-error="">{m()}</p><InvestigateError surface="settings" area="Plugin settings: permissions" message={m()} plugin={props.plugin} /></>}
       </Show>
       <output class={`block ${PP_NOTE}`} data-revoked="">{said() ?? ""}</output>
       <p class={PP_NOTE} data-part="anything-else">{ANYTHING_ELSE}</p>

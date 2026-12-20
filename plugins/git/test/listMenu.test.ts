@@ -4,7 +4,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, ok } from "./fakeBackend.ts";
-import { FakeShell, type Node } from "./fakeShell.ts";
+import { FakeShell, preload, type Node } from "./fakeShell.ts";
+
+await preload(() => import("../views/pane.ts"));
 
 let shell: FakeShell;
 let backend: FakeBackend;

@@ -29,18 +29,25 @@ pub(in crate::plugin) fn check_end_actions(actions: &[EndAction]) -> Result<(), 
         if !seen.insert(a.id.as_str()) {
             return Err(format!("end: {:?} appears twice", a.id));
         }
-        let title = a.title.trim();
-        if title.is_empty() || title.chars().count() > MAX_END_TITLE || title.contains(['\n', '\r'])
-        {
-            return Err(format!(
-                "end: the title of {:?} must be one line of 1 to {MAX_END_TITLE} characters",
-                a.id
-            ));
+        let titles = std::iter::once(("title", a.title.as_str()))
+            .chain(a.safe_title.as_deref().map(|t| ("safeTitle", t)));
+        for (field, title) in titles {
+            if title.trim().is_empty()
+                || title.chars().count() > MAX_END_TITLE
+                || title.contains(['\n', '\r'])
+            {
+                return Err(format!(
+                    "end: the {field} of {:?} must be one line of 1 to {MAX_END_TITLE} characters",
+                    a.id
+                ));
+            }
         }
-        a.icon
-            .as_deref()
-            .map_or(Ok(()), check_icon)
-            .map_err(|e| format!("end: {e}"))?;
+        if a.safe_icon.is_some() && a.safe_title.is_none() {
+            return Err(format!("end: {:?} has a safeIcon but no safeTitle", a.id));
+        }
+        for icon in [&a.icon, &a.safe_icon].into_iter().flatten() {
+            check_icon(icon).map_err(|e| format!("end: {e}"))?;
+        }
     }
     Ok(())
 }

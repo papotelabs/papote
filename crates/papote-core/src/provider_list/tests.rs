@@ -15,10 +15,22 @@ fn claude_ok() -> ClaudeCheck {
 fn nothing() -> Detection {
     Detection {
         claude: ClaudeCheck::not_found(),
-        anthropic_key: KeyCheck::NONE,
-        openai_key: KeyCheck::NONE,
+        gemini: GeminiCheck::default(),
+        anthropic_key: ApiKeyFound::Missing,
+        openai: KeyedCheck::default(),
         ollama: None,
-        codex: None,
+        codex: CodexCheck::default(),
+        mistral: KeyedCheck::default(),
+        mammouth: KeyedCheck::default(),
+    }
+}
+
+fn codex_ok() -> CodexCheck {
+    CodexCheck {
+        path: Some(PathBuf::from("C:\\x\\codex.exe")),
+        version: Some("0.98.0".into()),
+        sign_in: Some("ChatGPT".into()),
+        failure: None,
     }
 }
 
@@ -31,7 +43,7 @@ fn with_claude() -> Detection {
 
 fn with_key_and_claude() -> Detection {
     Detection {
-        anthropic_key: KeyCheck::VARIABLE,
+        anthropic_key: ApiKeyFound::Env,
         ..with_claude()
     }
 }
@@ -132,31 +144,11 @@ fn then_the_key_then_claude_then_the_demo() {
         decide(None, None, &with_claude(), false).default,
         Picked::ClaudeCode
     );
-    let openai = Detection {
-        openai_key: KeyCheck::VARIABLE,
-        ..nothing()
-    };
-    let d = decide(None, None, &openai, false);
-    assert_eq!(
-        (d.default, d.reason.as_str()),
-        (Picked::OpenAi, "OPENAI_API_KEY is set")
-    );
-    let both = Detection {
-        openai_key: KeyCheck::SAVED,
-        ..with_claude()
-    };
-    let d = decide(None, None, &both, false);
-    assert_eq!(
-        d.default,
-        Picked::ClaudeCode,
-        "OpenAI comes after Claude Code"
-    );
-    assert_eq!(d.offered, vec![Picked::ClaudeCode, Picked::OpenAi]);
     let d = decide(None, None, &nothing(), false);
     assert_eq!(d.default, Picked::Demo);
     assert_eq!(
         d.reason,
-        "no Anthropic key, no usable claude (not found) and no OpenAI key"
+        "no Anthropic API key, no usable claude (not found), no usable codex (not found) and no usable gemini (not found)"
     );
     assert_eq!(
         decide(None, None, &with_claude(), true).offered,
@@ -166,23 +158,49 @@ fn then_the_key_then_claude_then_the_demo() {
 }
 
 #[test]
+fn a_stored_key_counts_as_the_variable_does_and_a_locked_store_does_not() {
+    let stored = Detection {
+        anthropic_key: ApiKeyFound::Stored,
+        ..with_claude()
+    };
+    let d = decide(None, None, &stored, false);
+    assert_eq!(
+        (d.default, d.reason.as_str()),
+        (Picked::Anthropic, "an Anthropic API key is saved in Papote")
+    );
+    let row = |found: ApiKeyFound| {
+        let det = Detection {
+            anthropic_key: found,
+            ..nothing()
+        };
+        let listed = view_of(&det, &decide(None, None, &det, false), None);
+        let row = listed.providers.into_iter().find(|p| p.id == "anthropic");
+        row.map(|r| (r.state, r.detail, r.problem))
+    };
+    assert_eq!(
+        row(ApiKeyFound::Stored),
+        Some((
+            ProviderState::Available,
+            "an API key is saved in Papote's secret store (not checked)".into(),
+            None
+        ))
+    );
+    assert_eq!(
+        row(ApiKeyFound::Locked),
+        Some((
+            ProviderState::NotConfigured,
+            "the secret store is locked and ANTHROPIC_API_KEY is not set".into(),
+            Some(ProviderProblem::NoKey)
+        ))
+    );
+    assert!(!ApiKeyFound::Locked.is_set() && !ApiKeyFound::Missing.is_set());
+}
+
+#[test]
 fn only_an_available_provider_can_be_made_the_default() {
     let d = with_claude();
     assert!(can_be_default(Picked::ClaudeCode, &d, false));
     assert!(!can_be_default(Picked::Anthropic, &d, false));
-    assert!(!can_be_default(Picked::OpenAi, &d, false));
-    let keyed = Detection {
-        openai_key: KeyCheck::SAVED,
-        ..nothing()
-    };
-    assert!(can_be_default(Picked::OpenAi, &keyed, false));
-    let locked = Detection {
-        openai_key: KeyCheck::LOCKED,
-        ..nothing()
-    };
-    assert!(!can_be_default(Picked::OpenAi, &locked, false));
-    let saved = decide(None, None, &keyed, false);
-    assert_eq!(saved.reason, "an OpenAI key is saved in Papote");
     assert!(!can_be_default(Picked::Demo, &d, false));
     assert!(can_be_default(Picked::Demo, &d, true));
 }
@@ -213,9 +231,15 @@ fn view_of(d: &Detection, decision: &Decision, force: Option<&Force>) -> Provide
 #[test]
 fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let found = Detection {
-        openai_key: KeyCheck::VARIABLE,
+        openai: KeyedCheck {
+            key: KeyFound::Env,
+            ..KeyedCheck::default()
+        },
         ollama: Some(vec!["llama3.3:70b".into()]),
-        codex: Some(PathBuf::from("C:\\x\\codex.exe")),
+        codex: CodexCheck {
+            sign_in: None,
+            ..codex_ok()
+        },
         ..with_claude()
     };
     let decision = decide(None, None, &found, false);
@@ -230,7 +254,16 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["claude-code", "anthropic", "openai", "ollama", "codex"]
+        [
+            "claude-code",
+            "anthropic",
+            "codex",
+            "gemini-cli",
+            "openai",
+            "mistral",
+            "mammouth",
+            "ollama"
+        ]
     );
     let states: Vec<_> = listed.providers.iter().map(|p| p.state).collect();
     assert_eq!(
@@ -238,13 +271,14 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
         [
             ProviderState::Available,
             ProviderState::NotConfigured,
+            ProviderState::NotConfigured,
+            ProviderState::NotConfigured,
             ProviderState::Available,
-            ProviderState::NotSupportedYet,
+            ProviderState::NotConfigured,
+            ProviderState::NotConfigured,
             ProviderState::NotSupportedYet,
         ]
     );
-    assert_eq!(listed.providers[2].label, "OpenAI API");
-    assert_eq!(listed.providers[2].problem, None);
     let cc = &listed.providers[0];
     assert!(cc.is_default);
     assert_eq!(cc.kind, ProviderKind::OutsideAgent);
@@ -257,28 +291,37 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let anthropic = &listed.providers[1];
     assert_eq!(
         anthropic.detail,
-        "ANTHROPIC_API_KEY is not set and no key is saved"
+        "no API key saved in Papote and ANTHROPIC_API_KEY is not set"
     );
-    assert_eq!(
-        anthropic.key,
-        Some(ProviderKeyStatus {
-            variable: "ANTHROPIC_API_KEY".into(),
-            check: KeyCheck::NONE,
-        })
-    );
-    assert_eq!(cc.key, None, "Claude Code takes no key");
     assert!(anthropic.models.is_empty() && !anthropic.is_default);
     assert_eq!(anthropic.default_reason, None);
+    let codex = &listed.providers[2];
     assert_eq!(
-        listed.providers[2].detail,
-        "OPENAI_API_KEY is set (not checked)"
+        codex.detail,
+        "codex 0.98.0 at C:\\x\\codex.exe: not signed in"
     );
-    assert_eq!(listed.providers[3].detected_models, ["llama3.3:70b"]);
-    assert_eq!(listed.providers[3].detail, "127.0.0.1:11434 answered");
     assert_eq!(
-        listed.providers[4].detail,
-        "codex at C:\\x\\codex.exe (not run)"
+        (codex.label.as_str(), codex.kind),
+        ("Codex CLI", ProviderKind::OutsideAgent)
     );
+    assert_eq!(codex.problem, Some(ProviderProblem::NotSignedIn));
+    let gemini = &listed.providers[3];
+    assert_eq!(gemini.detail, "not found");
+    assert_eq!(gemini.kind, ProviderKind::OutsideAgent);
+    assert_eq!(gemini.label, "Gemini CLI");
+    assert_eq!(gemini.problem, Some(ProviderProblem::NotFound));
+    let openai = &listed.providers[4];
+    assert_eq!(openai.detail, "OPENAI_API_KEY is set (not checked)");
+    assert_eq!(
+        (openai.label.as_str(), openai.kind, openai.problem),
+        ("OpenAI", ProviderKind::Api, None)
+    );
+    assert_eq!(
+        listed.providers[5].detail,
+        "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key"
+    );
+    assert_eq!(listed.providers[7].detected_models, ["llama3.3:70b"]);
+    assert_eq!(listed.providers[7].detail, "127.0.0.1:11434 answered");
     assert_eq!(listed.detected_at, Some(Timestamp(7)));
     assert_eq!(listed.saved_default.as_deref(), Some("anthropic"));
     assert_eq!(listed.forced_by, None);
@@ -293,15 +336,21 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let ids: Vec<_> = listed.providers.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["demo", "anthropic", "claude-code", "openai"],
+        [
+            "demo",
+            "anthropic",
+            "claude-code",
+            "codex",
+            "gemini-cli",
+            "openai",
+            "mistral",
+            "mammouth"
+        ],
         "the demo is listed when offered"
     );
-    assert_eq!(
-        listed.providers[3].detail,
-        "OPENAI_API_KEY is not set and no key is saved"
-    );
-    assert_eq!(listed.providers[3].state, ProviderState::NotConfigured);
-    assert_eq!(listed.providers[3].problem, Some(ProviderProblem::NoKey));
+    assert_eq!(listed.providers[3].problem, Some(ProviderProblem::NotFound));
+    assert_eq!(listed.providers[4].problem, Some(ProviderProblem::NotFound));
+    assert_eq!(listed.providers[5].problem, Some(ProviderProblem::NoKey));
     assert_eq!(listed.providers[2].detail, "not found");
     assert_eq!(listed.forced_by, Some(ForcedBy::ProviderFlag));
 }
@@ -309,8 +358,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
 #[test]
 fn the_view_speaks_the_shells_words_and_never_a_key() {
     let d = Detection {
-        anthropic_key: KeyCheck::VARIABLE,
-        openai_key: KeyCheck::LOCKED,
+        anthropic_key: ApiKeyFound::Env,
         ..nothing()
     };
     let decision = decide(None, None, &d, false);
@@ -326,19 +374,7 @@ fn the_view_speaks_the_shells_words_and_never_a_key() {
         json["providers"][0]["detail"],
         "ANTHROPIC_API_KEY is set (not checked)"
     );
-    assert_eq!(
-        json["providers"][0]["key"],
-        serde_json::json!({ "variable": "ANTHROPIC_API_KEY", "variableSet": true, "saved": false })
-    );
     assert_eq!(json["providers"][1]["state"], "not-configured");
-    assert_eq!(json["providers"][1]["key"], serde_json::Value::Null);
-    let openai = &json["providers"][2];
-    assert_eq!(openai["problem"], "key-locked");
-    assert_eq!(openai["key"]["saved"], serde_json::Value::Null);
-    assert_eq!(
-        openai["detail"],
-        "OPENAI_API_KEY is not set and the secret store is locked"
-    );
     assert_eq!(json["providers"][0]["isDefault"], true);
     assert!(json["providers"][0].get("detectedModels").is_some());
     assert_eq!(json["detectedAt"], serde_json::Value::Null);
@@ -355,71 +391,28 @@ fn problem_of(d: &Detection, id: &str) -> Option<ProviderProblem> {
         .and_then(|p| p.problem)
 }
 
-fn with_claude_check(claude: ClaudeCheck) -> Detection {
-    Detection {
-        claude,
-        ..nothing()
-    }
-}
-
 #[test]
 fn an_available_row_has_no_problem() {
     let d = Detection {
-        openai_key: KeyCheck::VARIABLE,
+        codex: codex_ok(),
+        gemini: gemini_ok(),
         ..with_key_and_claude()
     };
     let listed = view_of(&d, &decide(None, None, &d, true), None);
-    assert!(listed.providers.iter().all(|p| p.problem.is_none()));
-    assert_eq!(listed.providers.last().map(|p| p.id.as_str()), Some("demo"));
-}
-
-#[test]
-fn each_reason_claude_or_the_key_is_not_usable_has_its_problem() {
-    assert_eq!(
-        problem_of(&nothing(), "claude-code"),
-        Some(ProviderProblem::NotFound)
-    );
-    assert_eq!(
-        problem_of(&nothing(), "anthropic"),
-        Some(ProviderProblem::NoKey)
-    );
-    let too_old = ClaudeCheck {
-        version: Some("2.1.200".into()),
-        sign_in: None,
-        problem: Some(ClaudeProblem::TooOld {
-            minimum: "2.1.319".into(),
-        }),
-        ..claude_ok()
-    };
-    assert_eq!(
-        too_old.line(),
-        "claude 2.1.200 at C:\\c\\claude.exe: is older than 2.1.319"
-    );
-    let signed_out = ClaudeCheck {
-        sign_in: None,
-        problem: Some(ClaudeProblem::NotSignedIn),
-        ..claude_ok()
-    };
-    let silent = ClaudeCheck {
-        version: None,
-        sign_in: None,
-        problem: Some(ClaudeProblem::CheckFailed("--version timed out".into())),
-        ..claude_ok()
-    };
-    let auth_failed = ClaudeCheck {
-        sign_in: None,
-        problem: Some(ClaudeProblem::CheckFailed("auth status timed out".into())),
-        ..claude_ok()
-    };
-    for (check, expected) in [
-        (too_old, ProviderProblem::TooOld),
-        (signed_out, ProviderProblem::NotSignedIn),
-        (silent, ProviderProblem::CheckFailed),
-        (auth_failed, ProviderProblem::CheckFailed),
-    ] {
-        let d = with_claude_check(check);
-        assert_eq!(problem_of(&d, "claude-code"), Some(expected));
+    for row in &listed.providers {
+        assert_eq!(
+            row.problem.is_none(),
+            row.state == ProviderState::Available,
+            "{}",
+            row.id
+        );
     }
+    assert_eq!(
+        problem_of(&d, "mistral"),
+        Some(ProviderProblem::NoKey),
+        "no Mistral key"
+    );
+    assert_eq!(listed.providers.last().map(|p| p.id.as_str()), Some("demo"));
 }
 
 #[test]
@@ -437,9 +430,7 @@ fn a_forced_row_that_cannot_run_still_says_why() {
 #[test]
 fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     let d = Detection {
-        openai_key: KeyCheck::VARIABLE,
         ollama: Some(Vec::new()),
-        codex: Some(PathBuf::from("C:\\x\\codex.exe")),
         ..nothing()
     };
     let listed = view_of(&d, &decide(None, None, &d, false), None);
@@ -454,13 +445,18 @@ fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     assert_eq!(wire(ProviderProblem::NotSignedIn), "not-signed-in");
     assert_eq!(wire(ProviderProblem::CheckFailed), "check-failed");
     assert_eq!(wire(ProviderProblem::NoKey), "no-key");
-    assert_eq!(wire(ProviderProblem::KeyLocked), "key-locked");
     let json = serde_json::to_value(&listed).unwrap_or_default();
-    assert_eq!(
-        json["providers"][0]["id"], "openai",
-        "the key makes it the default"
-    );
-    assert_eq!(json["providers"][0]["state"], "available");
+    assert_eq!(json["providers"][0]["id"], "demo");
     assert_eq!(json["providers"][0]["problem"], serde_json::Value::Null);
     assert_eq!(json["providers"][1]["problem"], "no-key");
 }
+fn gemini_ok() -> GeminiCheck {
+    GeminiCheck {
+        path: Some(PathBuf::from("C:\\g\\gemini.cmd")),
+        sign_in: Some("Google account".into()),
+    }
+}
+
+mod claude;
+mod codex;
+mod gemini;

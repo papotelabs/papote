@@ -17,6 +17,8 @@ import { FORM_ICONS } from "./formIcons";
 import { LOG_ICONS } from "./logIcons";
 import { LINK_ICONS } from "./linkIcons";
 import { SETTINGS_ICONS } from "./settingsIcons";
+import { MONITOR_ICONS } from "./monitorIcons";
+import { PLUGIN_VIEW_ICONS } from "./pluginViewIcons";
 
 const ICONS: Record<string, () => JSX.Element> = {
   dices: () => (
@@ -43,6 +45,7 @@ const ICONS: Record<string, () => JSX.Element> = {
     </>
   ),
   check: () => <path d="M20 6 9 17l-5-5" />,
+  brush: () => <path d="m11 10 3 3M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21zM9.969 17.6 21.37 6.238a1 1 0 0 0-1.607-1.577L8.4 14.03" />,
   // Prepared conversations: two-tone, its orange from the theme (wandIcon.tsx).
   wand: WandGlyph,
   // The composer's Attach.
@@ -89,11 +92,15 @@ const ICONS: Record<string, () => JSX.Element> = {
       <rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
     </>
   ),
+  // A list box option's toggle (Git's favourite branches); filled while pressed.
+  star: () => <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" />,
   "shield-check": () => (
     <>
       <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" />
     </>
   ),
+  // The code editor's quick-fix mark in the gutter.
+  lightbulb: () => <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4" />,
   // The Updates strip's count (Marketplace).
   zap: () => <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />,
   ellipsis: () => (
@@ -183,10 +190,21 @@ const ICONS: Record<string, () => JSX.Element> = {
       <path d="M4 12h16" /><path d="M4 6h16" /><path d="M4 18h16" />
     </>
   ),
-  ...ZOOM_ICONS, ...STATUS_ICONS, ...FILE_ICONS, ...ROLE_ICON_DRAWINGS, ...PLUGIN_ICON_DRAWINGS, ...FORM_ICONS, ...LOG_ICONS, ...LINK_ICONS, ...SETTINGS_ICONS, // own files, for this file's length
+  ...ZOOM_ICONS, ...STATUS_ICONS, ...FILE_ICONS, ...ROLE_ICON_DRAWINGS, ...PLUGIN_ICON_DRAWINGS, ...FORM_ICONS, ...LOG_ICONS, ...LINK_ICONS, ...SETTINGS_ICONS, ...MONITOR_ICONS, ...PLUGIN_VIEW_ICONS, // own files, for this file's length
   "arrow-right": () => (
     <>
       <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
+    </>
+  ),
+  "arrow-right-left": () => (
+    <>
+      <path d="m16 3 4 4-4 4" /><path d="M20 7H4" /><path d="m8 21-4-4 4-4" /><path d="M4 17h16" />
+    </>
+  ),
+  "grip-vertical": () => (
+    <>
+      <circle cx="9" cy="12" r="1" /><circle cx="9" cy="5" r="1" /><circle cx="9" cy="19" r="1" />
+      <circle cx="15" cy="12" r="1" /><circle cx="15" cy="5" r="1" /><circle cx="15" cy="19" r="1" />
     </>
   ),
   "arrow-right-to-line": () => (

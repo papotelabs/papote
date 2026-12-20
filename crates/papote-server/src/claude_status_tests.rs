@@ -6,7 +6,7 @@ use crate::provider_admin::{AdminConfig, BuildError, Detector, ProviderFactory};
 use papote_core::conversation::Conversation;
 use papote_core::fakes::{FakeClock, ScriptedProvider};
 use papote_core::outside::{PlanUsage, PlanWindow};
-use papote_core::provider_list::{ClaudeCheck, Decision, Detection};
+use papote_core::provider_list::{ApiKeyFound, ClaudeCheck, Decision, Detection};
 use papote_core::providers::Providers;
 use papote_core::store::ChangeSet;
 use papote_core::time::Timestamp;
@@ -111,8 +111,7 @@ async fn source_with(
     )
     .await
     .unwrap();
-    let detect = Arc::new(PluginDetect::new(Arc::new(admin)));
-    let source = ServerClaudeStatus::with_reader(store, detect, reader.clone());
+    let source = ServerClaudeStatus::with_reader(store, Arc::new(admin), reader.clone());
     (source, detector, reader)
 }
 
@@ -220,6 +219,22 @@ async fn refresh_runs_detect_and_answers_its_result() {
     let status = source.status(false).await.unwrap();
     assert_eq!(detector.0.load(Ordering::SeqCst), 2);
     assert_eq!(status.cli.version.as_deref(), Some("2.1.2"));
+}
+
+#[tokio::test]
+async fn anthropic_status_names_the_keys_place_and_runs_no_detect() {
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let (source, detector) = source(store).await;
+    let status = source.anthropic_status().await.unwrap();
+    assert_eq!(status.api_key, ApiKeyFound::Missing);
+    assert_eq!(
+        serde_json::to_value(status).unwrap(),
+        json!({ "apiKey": "missing" })
+    );
+    assert_eq!(detector.0.load(Ordering::SeqCst), 1, "only the start's");
+    // A source without the admin refuses it, as it does `claude.status`.
+    let none = papote_core::plugin::claude_status::NoClaudeStatus;
+    assert!(none.anthropic_status().await.is_err());
 }
 
 #[tokio::test]

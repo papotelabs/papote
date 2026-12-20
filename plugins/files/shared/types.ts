@@ -1,7 +1,7 @@
 // What the Files tab's handlers answer (backend/src/browse.rs), and the checks the view runs on
 // each answer: a backend of another version may answer another shape.
 
-import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, type ImageMime } from "@papote/plugin";
+import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, MAX_PDF_BYTES, type ImageMime } from "@papote/plugin";
 import { isObject } from "../views/util.ts";
 import { COMMANDS, MENU_ITEMS } from "./ids.ts";
 
@@ -36,12 +36,20 @@ export interface FileInfo {
   image?: boolean;
   /** The image's type; only with `image`. */
   mime?: ImageMime;
-  /** The image's version (as `editor.version`), given while it is within `MAX_IMAGE_BYTES`: `ui-image`'s `rev`. */
+  /**
+   * The file's version (as `editor.version`), given for an image within `MAX_IMAGE_BYTES` and a PDF
+   * within `MAX_PDF_BYTES`: `ui-image`'s or `ui-pdf`'s `rev`.
+   */
   version?: string;
+  /** A PDF document `ui-pdf` draws, from its first bytes (`%PDF-`): `file.pdf` gives its bytes. */
+  pdf?: boolean;
 }
 
 /** The handler `ui-image` calls with `{ path }`: `{ path, mime, data, size, version, width?, height? }`. */
 export const IMAGE_SOURCE = "file.image";
+
+/** The handler `ui-pdf` calls with `{ path, offset, length }`: `{ data, size }`, a slice of the file. */
+export const PDF_SOURCE = "file.pdf";
 
 /** `file.info` of a folder (a `file:` link may name one). */
 export interface FolderInfo {
@@ -91,7 +99,7 @@ export type TabAction = (typeof TAB_ACTIONS)[number];
 
 /** What the backend's `view.event` `action` asks the tab to do (a menu item, a command). */
 export interface Action {
-  action: "open" | "new-file" | "new-folder" | "copy" | "paste" | "rename" | "delete" | "quick-open" | "search-files" | TabAction;
+  action: "open" | "new-file" | "new-folder" | "copy" | "paste" | "rename" | "delete" | "quick-open" | "search-files" | "go-to-symbol" | "go-back" | "go-forward" | "format-document" | "rename-symbol" | "quick-fix" | TabAction;
   path?: string;
 }
 
@@ -133,9 +141,20 @@ export function isFileInfo(v: unknown): v is FileInfo {
     isCount(v.maxOpenMB) &&
     (v.image === undefined || typeof v.image === "boolean") &&
     (v.mime === undefined || (v.image === true && MIMES.has(v.mime))) &&
-    (v.version === undefined || (typeof v.version === "string" && VERSION.test(v.version)))
+    (v.version === undefined || (typeof v.version === "string" && VERSION.test(v.version))) &&
+    (v.pdf === undefined || typeof v.pdf === "boolean")
   );
 }
+
+/** A PDF the pane shows: within `MAX_PDF_BYTES`, with its version. */
+export type PdfInfo = FileInfo & { pdf: true; version: string };
+
+export function isShownPdf(info: FileInfo): info is PdfInfo {
+  return info.pdf === true && info.version !== undefined && info.size <= MAX_PDF_BYTES;
+}
+
+/** A PDF too large to show (over `MAX_PDF_BYTES`). */
+export const isPdfTooLarge = (info: FileInfo): boolean => info.pdf === true && info.size > MAX_PDF_BYTES;
 
 /** A file the pane previews: an image of a known type within `MAX_IMAGE_BYTES`, with its version. */
 export type PreviewInfo = FileInfo & { image: true; mime: ImageMime; version: string };

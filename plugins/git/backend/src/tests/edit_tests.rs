@@ -396,5 +396,6 @@ fn the_manifest_lists_the_tools_confirms_the_writes_and_declares_the_token_and_s
     for key in ["userName", "userEmail"] {
         assert_eq!(manifest["settings"][key]["type"], "string", "{key}");
     }
-    assert_eq!(crate::handlers::NAMES.len(), 24);
+    // `pulls.summary`, the Dashboard's Pull requests panel's, is the 31st.
+    assert_eq!(crate::handlers::NAMES.len(), 31);
 }

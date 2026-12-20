@@ -1,0 +1,17 @@
+//! What the providers that run an outside agent CLI per segment share (Claude Code, Gemini CLI,
+//! and the CLIs to come): the loopback MCP endpoint that gives the CLI Papote's tools
+//! ([`mcp`]), the registry of the segments running now ([`running`]) and the environment a
+//! command is given ([`command`]).
+//!
+//! What differs between the CLIs is a parameter: the CLI's name and how a call is matched to
+//! its stream ([`mcp::Dialect`]), the variables it may inherit and its default model
+//! ([`command`]). The MCP config format and the flags stay in each provider.
+
+pub mod command;
+pub mod mcp;
+pub mod running;
+
+/// Locks `m`, taking the data of a poisoned mutex (nothing here is left half-written).
+pub fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}

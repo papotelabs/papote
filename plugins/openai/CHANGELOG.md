@@ -6,12 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-17
+## [0.1.0] - 2026-12-20
 
 ### Added
 
-- The **OpenAI** tab: Papote's OpenAI provider (its state, whether an API key is set and where it comes from, never the key), its models, and the status of OpenAI's services from status.openai.com with the open incidents. **Refresh** reads everything again; **Look again** asks Papote to look at the provider again.
-- The Dashboard's **Status** panel: the services that are not operational and the provider's state, in one column or two.
-- The setting **Refresh (minutes)**, 1 to 60, 5 by default.
-- The provider's part reads Papote's OpenAI provider through the runner's `providers.status` import, **Look again** with `refresh`; when Papote lists no OpenAI provider, it says so.
-- One permission: `network:https://status.openai.com`.
+- The OpenAI tab: Papote's OpenAI provider's state and detail, where its API key was found (`OPENAI_API_KEY`, Papote's secret store, none, or the store locked) and where to set a missing one, a key OpenAI refused and where to replace it, its models (the chat models of OpenAI's API or Papote's built-in list) with their prices in US dollars per million tokens, its tier mapping, when it was last detected, **Refresh** (detects the providers again) and a link to status.openai.com.
+- The Dashboard panel **OpenAI**: the state, whether a key was found or refused, the model count and the default model.
+- The **OpenAI API key** setting (`secret:openai/apiKey`), read by the provider when `OPENAI_API_KEY` is not set; the plugin never reads it.

@@ -191,8 +191,8 @@ pub fn order_dashboards(book: &mut Book, ids: &[String]) -> Result<(), String> {
 }
 
 fn check_kind(p: &Panel) -> Result<(), String> {
-    if p.plugin == OWN && p.panel != NOTE && p.panel != TODOS {
-        return Err(format!("The Dashboard has no panel {:?}: its own are note and todos.", p.panel));
+    if p.plugin == OWN && !model::is_own_kind(&p.panel) {
+        return Err(format!("The Dashboard has no panel {:?}: {}", p.panel, model::OWN_KINDS));
     }
     Ok(())
 }
@@ -288,6 +288,46 @@ pub fn add_panel(book: &mut Book, dashboard: &str, new: NewPanel, limits: &Limit
     d.panels.push(p.clone());
     apply_cells(d, placed);
     Ok(d.panels.iter().find(|q| q.id == p.id).cloned().unwrap_or(p))
+}
+
+/// Moves panel `id` to dashboard `to` in one write, with its id and config (a Note's text, a Todos
+/// list, a lent panel's settings), on the first empty slot it fits there; the dashboard it leaves
+/// keeps its other panels where they stand. Answers the panel as placed.
+pub fn transfer_panel(book: &mut Book, id: &str, to: &str, limits: &Limits) -> Result<Panel, String> {
+    let (di, pi) = book.locate(id)?;
+    let ti = book
+        .dashboards
+        .iter()
+        .position(|d| d.id == to)
+        .ok_or_else(|| format!("No dashboard {to}: list them with list_dashboards."))?;
+    if ti == di {
+        return Err("The panel is on that dashboard already.".into());
+    }
+    let target = &book.dashboards[ti];
+    if target.panels.len() >= limits.max_panels {
+        return Err(format!(
+            "{} has {} panels, the most it may hold (setting “Most panels on a dashboard”).",
+            target.name,
+            target.panels.len()
+        ));
+    }
+    let mut p = book.dashboards[di].panels[pi].clone();
+    let cells = cells_of(target);
+    let slot = layout::first_slot_for(&cells, p.width);
+    let cell = Cell {
+        id: p.id.clone(),
+        width: p.width,
+        height: p.height,
+        column: slot.column,
+        row: slot.row,
+    };
+    let placed = layout::place(&cells, &cell, slot.row, slot.column, None)?;
+    book.dashboards[di].panels.remove(pi);
+    (p.column, p.row) = (slot.column, slot.row);
+    let t = &mut book.dashboards[ti];
+    t.panels.push(p.clone());
+    apply_cells(t, placed);
+    Ok(t.panels.iter().find(|q| q.id == p.id).cloned().unwrap_or(p))
 }
 
 /// Moves panel `id` to (`column`, `row`); the panels in its way go down. Answers who moved.

@@ -2,19 +2,16 @@
 # `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit) that runs rust-analyzer
 # through the runner's `papote:plugin/process` and speaks LSP to it. Built for wasm32-wasip2 by
 # `pnpm build` (scripts/build-backend.mjs) into dist/backend/rust.wasm, which plugin.json names.
-# Its own workspace, not part of Papote's. `cargo test` runs its logic natively, against a fake
+# In the plugins' workspace (plugins/Cargo.toml), not Papote's. `cargo test` runs its logic natively, against a fake
 # server. Needs Rust 1.90 (the SDK's): where the shell sets an older RUSTUP_TOOLCHAIN, run
 # `cargo +1.90.0 …` or `RUSTUP_TOOLCHAIN=1.90.0 pnpm …`.
 [package]
 name = "papote-plugin-rust"
-version = "0.0.14"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
 publish = false
-
-[workspace]
-resolver = "3"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -35,9 +32,3 @@ toml = { version = "1.2", default-features = false, features = ["std", "parse", 
 
 [dev-dependencies]
 papote-language-server-plugin = { path = "../../shared/language-server", features = ["testing"] }
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true
-codegen-units = 1

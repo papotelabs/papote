@@ -35,17 +35,45 @@ export const folderKey = (side: DiffSideName, dir: string): string => `dir:${sid
 /** The key of a file's row. */
 export const fileKey = (side: DiffSideName, path: string): string => `file:${side}:${path}`;
 
-interface Dir {
+/** A folder of the tree: `label` is its name, or `a/b/c` for a compacted chain; `path` is the deepest folder's. */
+export interface Dir {
   path: string;
+  label: string;
   dirs: Map<string, Dir>;
   files: ChangeRow[];
   paths: string[];
 }
 
-const newDir = (path: string): Dir => ({ path, dirs: new Map(), files: [], paths: [] });
+const newDir = (path: string): Dir => ({ path, label: nameOf(path), dirs: new Map(), files: [], paths: [] });
+
+/**
+ * The tree with each chain of folders that has one folder and no file at each step shown as one
+ * folder (VS Code's compact folders): its label joins the names (`a/b/c`) and its path, files and
+ * paths are the deepest folder's. The root stays as it is; nothing in `dir` is changed.
+ */
+export function compactDirs(dir: Dir): Dir {
+  const dirs = new Map<string, Dir>();
+  for (const sub of dir.dirs.values()) {
+    let deepest = sub;
+    let label = sub.label;
+    for (let next = onlyDir(deepest); next !== null; next = onlyDir(deepest)) {
+      label = `${label}/${next.label}`;
+      deepest = next;
+    }
+    const merged = compactDirs(deepest);
+    dirs.set(label, { ...merged, label });
+  }
+  return { ...dir, dirs };
+}
+
+/** The one folder of a folder that has no file, else null. */
+function onlyDir(dir: Dir): Dir | null {
+  if (dir.files.length > 0 || dir.dirs.size !== 1) return null;
+  return dir.dirs.values().next().value ?? null;
+}
 
 /** The rows' paths as a tree of folders; a `Map` keeps a folder named `__proto__` a folder. */
-function dirsOf(rows: readonly ChangeRow[]): Dir {
+export function dirsOf(rows: readonly ChangeRow[]): Dir {
   const root = newDir("");
   for (const row of rows) {
     const names = row.path.split("/");
@@ -67,14 +95,14 @@ function dirsOf(rows: readonly ChangeRow[]): Dir {
 }
 
 /** The rows of the tree for an answer: `collapsed` holds the keys of the groups and folders closed. */
-export function treeRows(changes: ChangesOk, collapsed: ReadonlySet<string>, labels: Record<DiffSideName, string>, locale: string): TreeRow[] {
+export function treeRows(changes: ChangesOk, collapsed: ReadonlySet<string>, labels: Record<DiffSideName, string>, locale: string, compact = false): TreeRow[] {
   const collator = new Intl.Collator(locale, { numeric: true });
   const out: TreeRow[] = [];
   const walk = (dir: Dir, side: DiffSideName, depth: number): void => {
-    for (const sub of [...dir.dirs.values()].sort((a, b) => collator.compare(nameOf(a.path), nameOf(b.path)))) {
+    for (const sub of [...dir.dirs.values()].sort((a, b) => collator.compare(a.label, b.label))) {
       const key = folderKey(side, sub.path);
       const expanded = !collapsed.has(key);
-      out.push({ key, depth, kind: "folder", side, label: nameOf(sub.path), paths: sub.paths, expanded });
+      out.push({ key, depth, kind: "folder", side, label: sub.label, paths: sub.paths, expanded });
       if (expanded) walk(sub, side, depth + 1);
     }
     for (const change of [...dir.files].sort((a, b) => collator.compare(nameOf(a.path), nameOf(b.path)))) {
@@ -86,7 +114,7 @@ export function treeRows(changes: ChangesOk, collapsed: ReadonlySet<string>, lab
     const key = groupKey(side);
     const expanded = !collapsed.has(key);
     out.push({ key, depth: 0, kind: "group", side, label: labels[side], paths: rows.map((r) => r.path), expanded });
-    if (expanded) walk(dirsOf(rows), side, 1);
+    if (expanded) walk(compact ? compactDirs(dirsOf(rows)) : dirsOf(rows), side, 1);
   }
   return out;
 }

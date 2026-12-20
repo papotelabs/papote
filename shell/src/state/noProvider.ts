@@ -1,8 +1,7 @@
 // "No AI provider found" (mockup generic/no-provider*.html; wiki: Providers): the dialog Home
 // shows after every boot while new conversations would start on the demo because nothing usable
 // was found. Shown when `providers.list` says the default is the demo, nothing forces it
-// (`PAPOTE_PROVIDER`, `--provider`), and none of Claude Code, the Anthropic API and the OpenAI API
-// is available.
+// (`PAPOTE_PROVIDER`, `--provider`), and none of Claude Code, the Anthropic API and Gemini CLI is available.
 // Detect again is the Settings page's `providers.detect` (state/providers.ts). The dialog closes
 // only on the person's word: Continue with the demo, Escape, the Settings link, or Start.
 
@@ -15,32 +14,21 @@ import { pt, type ProviderStringKey } from "./providerStrings";
 import { withoutTrailingDots } from "./trailingDots";
 
 /** The providers the dialog offers, in its order: the easiest first. */
-export const NP_PROVIDERS = ["claude-code", "anthropic", "openai"] as const;
+export const NP_PROVIDERS = ["claude-code", "anthropic", "gemini-cli"] as const;
 export type NpProvider = (typeof NP_PROVIDERS)[number];
 
 /** Each one's official setup guide, opened in the system browser. */
 export const SETUP_GUIDES: Record<NpProvider, string> = {
   "claude-code": "https://docs.claude.com/en/docs/claude-code/setup",
   anthropic: "https://docs.claude.com/en/api/getting-started",
-  openai: "https://platform.openai.com/docs/quickstart",
+  "gemini-cli": "https://github.com/google-gemini/gemini-cli#readme",
 };
-
-/** The variable each API provider's key is read from, when its row does not say it. */
-export const KEY_VARIABLES: Record<Exclude<NpProvider, "claude-code">, string> = {
-  anthropic: "ANTHROPIC_API_KEY",
-  openai: "OPENAI_API_KEY",
-};
-
-/** The variable the setup line of `id`'s row names: the row's own, else the one known for it; "" for Claude Code. */
-export function keyVariable(row: ProviderStatus, id: NpProvider): string {
-  return row.key?.variable ?? (id === "claude-code" ? "" : KEY_VARIABLES[id]);
-}
 
 function isOffered(id: string): id is NpProvider {
   return (NP_PROVIDERS as readonly string[]).includes(id);
 }
 
-/** The dialog's rows: Claude Code, the Anthropic API, then the OpenAI API, those the view lists. */
+/** The dialog's rows: Claude Code, the Anthropic API then Gemini CLI, those the view lists. */
 export function offeredRows(view: ProvidersView): (ProviderStatus & { id: NpProvider })[] {
   return NP_PROVIDERS.flatMap((id) => view.providers.filter((p): p is ProviderStatus & { id: NpProvider } => p.id === id));
 }
@@ -105,14 +93,16 @@ export function serverPlace(input: { sidecar: boolean; host: string | null; hell
 }
 
 /**
- * How to set a provider up, by where the server runs and what is wrong with it. Only Claude Code
- * has several lines; no problem (or one that is not its own) gives its "not found" line.
+ * How to set a provider up, by where the server runs and what is wrong with it. Claude Code and
+ * Gemini CLI have a line per problem they can have; no problem (or one that is not theirs) gives
+ * their "not found" line.
  */
 export function howKey(id: NpProvider, place: ServerPlace, problem: ProviderProblem | null = null): ProviderStringKey {
   const suffix = place.kind === "local" ? "" : ".remote";
   if (id === "claude-code" && (problem === "too-old" || problem === "not-signed-in" || problem === "check-failed")) {
     return `np.how.claude-code.${problem}${suffix}`;
   }
+  if (id === "gemini-cli" && problem === "not-signed-in") return `np.how.gemini-cli.not-signed-in${suffix}`;
   return `np.how.${id}${suffix}`;
 }
 
@@ -140,9 +130,11 @@ export function statusLine(phase: NpPhase, detectedAt: number | null, place: Ser
     case "failed": return pt("detect.failed", { error: withoutTrailingDots(phase.message.trim()) });
     case "again": return pt("np.again", { time });
     case "ready":
-      return phase.provider.id === "claude-code"
-        ? pt("np.found.claude-code", { time })
-        : pt("np.found", { time, provider: phase.provider.label });
+      switch (phase.provider.id) {
+        case "claude-code": return pt("np.found.claude-code", { time });
+        case "gemini-cli": return pt("np.found.gemini-cli", { time });
+        default: return pt("np.found", { time, provider: phase.provider.label });
+      }
     case "first":
       if (detectedAt === null) return pt("np.checkedNever");
       return pt(place.kind === "local" ? "np.checked" : "np.checked.remote", { time });

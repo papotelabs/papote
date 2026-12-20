@@ -234,7 +234,8 @@ pub fn link(engine: &Engine, component: &Component) -> anyhow::Result<PluginPre<
     bindings::papote::plugin::settings::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     bindings::papote::plugin::slots::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     bindings::papote::plugin::claude::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
-    bindings::papote::plugin::providers::add_to_linker::<State, HasSelf<State>>(
+    bindings::papote::plugin::provider::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
+    bindings::papote::plugin::anthropic::add_to_linker::<State, HasSelf<State>>(
         &mut linker,
         |s| s,
     )?;
@@ -251,6 +252,7 @@ pub fn link(engine: &Engine, component: &Component) -> anyhow::Result<PluginPre<
         &mut linker,
         |s| s,
     )?;
+    bindings::papote::plugin::accounts::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     PluginPre::new(linker.instantiate_pre(component)?)
 }
 

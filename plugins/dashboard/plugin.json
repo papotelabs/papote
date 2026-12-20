@@ -2,7 +2,7 @@
   "$schema": "https://papote.dev/schema/plugin/1.json",
   "id": "dashboard",
   "name": "Dashboard",
-  "description": "A page of panels for the workspace: notes, todos and views other plugins lend.",
+  "description": "A page of panels for the workspace: notes, todos, its conversations and views other plugins lend.",
   "category": "Tools",
   "icon": "layout-dashboard",
   "mark": {
@@ -14,28 +14,34 @@
       { "tone": "ink", "points": [[7, 5], [16, 5], [16, 16], [7, 16]] }
     ]
   },
-  "version": "0.1.16",
+  "version": "0.2.1",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "Automated notes: a note an agent writes on a trigger, its output kept on this computer only.",
+  "releaseNotes": "Four built-in conversation panels: Needs you (who waits on you, and why), Working now (running turns, steps and cost against their allowance), Spend (today and the last 7 days, top 5 by conversation or agent, with the cost cap per turn) and By tag (the open conversations carrying a tag). Each title opens its conversation; the panels read again when a conversation changes, never on a timer. New permission: capability:conversations.read (sees this workspace's conversations, never what is said in them). Rebuilt for Papote 0.1.17.",
   "keywords": [
     "dashboard",
     "overview",
     "notes",
-    "todos"
+    "todos",
+    "conversations",
+    "spend"
   ],
-  "about": "The Dashboard gives a workspace a page of **panels** on a grid of four columns: your own **notes** (Markdown) and **todo lists**, and small views that other plugins lend, such as a run list or a branch summary. A workspace may hold several dashboards, each with a name and an icon.\n\nEach panel has a pencil menu to set its width and height, move it earlier or later, or remove it. Empty places on the grid are buttons that add a panel there.\n\nEverything is kept in one file in the workspace folder, `.papote/dashboard/dashboards.json`, so a team can share it through git. A file changed outside the Dashboard (a `git pull`, another editor) is read again when the tab is shown, and a save over it is refused rather than overwriting it. A file that cannot be read (conflict markers, a newer format) is never written over.\n\nA note can be **automated**: it keeps a prompt, an agent and a trigger in that file, and each run's answer replaces its text. Runs happen only on a computer where you approved them, and each computer keeps its own last answer in `.papote/dashboard/local/`, which git ignores.\n\nThe Assistant can read and change dashboards, notes and todos with the Dashboard's tools.\n\nNeeds a workspace folder.",
+  "about": "The Dashboard gives a workspace a page of **panels** on a grid of four columns: your own **notes** (Markdown) and **todo lists**, and small views that other plugins lend, such as a run list or a branch summary. A workspace may hold several dashboards, each with a name and an icon.\n\nFour built-in panels follow the workspace's **conversations**: **Needs you** (who waits on you, and why), **Working now** (the turns running, their steps and cost against their allowance), **Spend** (today and the last 7 days, top 5 by conversation or by agent) and **By tag** (the open conversations carrying a tag you choose). Each title opens its conversation. They see a conversation's title, state, tags, agent and costs, never what is said in it (permission **Sees this workspace's conversations**).\n\nEach panel has a pencil menu to set its width and height, move it earlier or later, or remove it. Empty places on the grid are buttons that add a panel there.\n\nEverything is kept in one file in the workspace folder, `.papote/dashboard/dashboards.json`, so a team can share it through git. A file changed outside the Dashboard (a `git pull`, another editor) is read again when the tab is shown, and a save over it is refused rather than overwriting it. A file that cannot be read (conflict markers, a newer format) is never written over.\n\nA note can be **automated**: it keeps a prompt, an agent and a trigger in that file, and each run's answer replaces its text. Runs happen only on a computer where you approved them, and each computer keeps its own last answer in `.papote/dashboard/local/`, which git ignores.\n\nThe Assistant can read and change dashboards, notes and todos with the Dashboard's tools.\n\nNeeds a workspace folder.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/dashboard.wasm"
   },
   "permissions": [
     "files.write:${workspace}/.papote/dashboard",
-    "capability:automation"
+    "capability:automation",
+    {
+      "item": "capability:conversations.read",
+      "why": "Its panels show which conversations need you, which work now, what they spent and their tags; never what is said in them."
+    }
   ],
   "tools": {
     "list_dashboards": {},

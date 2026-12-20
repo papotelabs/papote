@@ -15,7 +15,7 @@
 //! Step 3 compares through wasmtime's own `metadata-hash` of the pre-open: the hash of the
 //! `(volume or device, file index or inode)` pair under `DefaultHasher::new()` (wasmtime-wasi
 //! 36, `calculate_metadata_hash`), which [`identity_hash`] computes alike. wasmtime-wasi is
-//! pinned exactly (`=36.0.24`); a release that hashes otherwise fails every start, loudly,
+//! pinned exactly (`=36.0.25`); a release that hashes otherwise fails every start, loudly,
 //! rather than letting one through.
 
 use std::fs::File;
@@ -41,6 +41,9 @@ pub struct Opened {
     pub real: PathBuf,
     /// The folder's identity, compared with wasmtime's handle.
     identity: (u64, u64),
+    /// The empty stand-in of a granted folder that did not exist at start ([`stand_in`]), not
+    /// the granted folder: the runner's helpers never reach the grant's path through it.
+    pub stand_in: bool,
 }
 
 impl Opened {
@@ -90,7 +93,37 @@ pub fn open(host: &Path, guest: &str, access: Access) -> anyhow::Result<Opened> 
         access,
         real,
         identity,
+        stand_in: false,
     })
+}
+
+/// Opens `empty`, a folder of the runner's own (created when missing), as the stand-in of the
+/// folder granted as `guest`, which does not exist: the component sees an empty folder there,
+/// so a read under it fails as not found and the plugin still starts. Always read-only,
+/// whatever the grant's access, so nothing written there is lost or shared with another
+/// plugin. Refused when `empty` is a link or holds anything, since it lies under the app
+/// data, which no pre-open may otherwise reach. Blocking.
+pub fn stand_in(empty: &Path, guest: &str) -> anyhow::Result<Opened> {
+    std::fs::create_dir_all(empty).with_context(|| format!("creating {}", empty.display()))?;
+    let meta =
+        std::fs::symlink_metadata(empty).with_context(|| format!("reading {}", empty.display()))?;
+    if crate::workspace_folders::is_link(&meta) || !meta.is_dir() {
+        anyhow::bail!(
+            "the empty folder shown for a missing grant is not a plain folder: {}",
+            empty.display()
+        );
+    }
+    let mut folder = open(empty, guest, Access::Read)?;
+    let mut entries =
+        std::fs::read_dir(&folder.real).with_context(|| format!("listing {}", empty.display()))?;
+    if entries.next().is_some() {
+        anyhow::bail!(
+            "the empty folder shown for a missing grant holds something: {}",
+            empty.display()
+        );
+    }
+    folder.stand_in = true;
+    Ok(folder)
 }
 
 /// `identity` if it can tell this folder from another: a file index (inode) of 0 means the
@@ -280,6 +313,7 @@ mod tests {
                 guest: p.guest.clone(),
                 access: p.access,
                 identity: p.identity,
+                stand_in: false,
             })
             .collect::<Vec<_>>();
         let mut wasi = context(&config(), &swapped, crate::sockets::refuse_all()).unwrap();
@@ -321,6 +355,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let opened = open(dir.path(), "/roots/d", Access::Read).unwrap();
         assert_ne!(opened.identity.1, 0);
+    }
+
+    /// The stand-in lies under the app data: anything found in it, or a link in its place,
+    /// fails the start rather than being shown to the plugin.
+    #[test]
+    fn a_stand_in_must_be_an_empty_plain_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        // Joined level by level: `mklink` takes no `/` in a Windows path.
+        let empty = dir.path().join("app").join("empty-grant");
+        let shown = stand_in(&empty, "/roots/x").unwrap();
+        assert!(shown.stand_in && shown.access == Access::Read);
+        std::fs::write(empty.join("planted"), "x").unwrap();
+        let err = stand_in(&empty, "/roots/x").unwrap_err().to_string();
+        assert!(err.contains("holds something"), "{err}");
+        std::fs::remove_file(empty.join("planted")).unwrap();
+        std::fs::remove_dir(&empty).unwrap();
+        let data = dir.path().join("app").join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        crate::workspace_folders::tests::link_dir(&empty, &data);
+        let err = stand_in(&empty, "/roots/x").unwrap_err().to_string();
+        assert!(err.contains("not a plain folder"), "{err}");
     }
 
     #[test]

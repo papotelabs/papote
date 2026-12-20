@@ -8,6 +8,7 @@ import type { LinkTool } from "@bindings/LinkTool";
 import type { McpLinkView } from "@bindings/McpLinkView";
 import type { Size } from "@bindings/Size";
 import { For, Show, createSignal } from "solid-js";
+import { InvestigateError } from "../../InvestigateButton";
 import { messageOf } from "../../../state/client";
 import { costTokens, unapproved } from "../../../state/mcpLinkRules";
 import { setLinkTool } from "../../../state/mcpLinks";
@@ -133,7 +134,7 @@ export function McpToolRows(props: { link: McpLinkView; notSignedIn?: boolean })
         <p class="m-0 text-xs text-muted" data-mcp-cost="">{mcx("detail.cost", { tokens: costTokens(props.link.tools) })}</p>
       </Show>
       <Show when={error()}>
-        {(m) => <p class="m-0 text-xs text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p>}
+        {(m) => <><p class="m-0 text-xs text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p><InvestigateError surface="settings" area="MCP servers: tools" message={m()} details={{ Link: props.link.id }} /></>}
       </Show>
       <p class={NOTE_LINE}>
         <Glyph name="shield" />

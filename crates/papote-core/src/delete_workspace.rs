@@ -3,9 +3,10 @@
 //! the gate card and the result texts; the engine reads the state and applies them
 //! (`engine/delete_workspace.rs`).
 //!
-//! The call is held on the core's confirmation gate **in every approval mode**, "Never ask"
-//! included: deleting a workspace is hard to undo, and the card is built from the engine's
-//! state (its name, its conversations, its folder), never from the agent's words.
+//! The call is held on the core's confirmation gate at every approval level but one that never
+//! asks (*Never ask*, where it runs at once; a Deny still refuses it): deleting a workspace is
+//! hard to undo, and the card is built from the engine's state (its name, its conversations,
+//! its folder), never from the agent's words.
 
 use crate::card_text::{code_span, cut};
 use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData};
@@ -21,8 +22,8 @@ pub const DELETE_WORKSPACE_DESCRIPTION: &str = "Delete one of the person's works
 ONLY when the person explicitly asked to delete that workspace; never to tidy up on your own. \
 Its conversations move to \"No workspace\", kept whole. Its folder on this computer is kept \
 unless `deleteFolder` is true: set it only when the person asked for the folder to go too, and \
-it is then moved to the Recycle Bin. The person always confirms on a card first; a decline is \
-an error with their reason. It cannot delete the workspace this conversation is in.";
+it is then moved to the Recycle Bin. The person confirms on a card first (not on a level that \
+never asks); a decline is an error with their reason. It cannot delete the workspace this conversation is in.";
 
 /// Most characters of the workspace's name on the card's one-line `action`, so it stays within
 /// [`crate::confirm::ACTION_MAX`] with the words around it.
@@ -150,6 +151,7 @@ pub fn confirmation(plan: &DeletionPlan) -> ConfirmationData {
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 

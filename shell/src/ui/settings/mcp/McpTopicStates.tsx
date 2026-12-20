@@ -4,6 +4,7 @@
 import type { McpLinksSnapshot } from "@bindings/McpLinksSnapshot";
 import { Match, Switch, type Accessor } from "solid-js";
 import type { TopicState } from "../../../api/topics";
+import { InvestigateError } from "../../InvestigateButton";
 import { Button } from "../../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../../look";
 import { mcx } from "./mcpStrings";
@@ -23,6 +24,7 @@ export function TopicStates(props: { topic: LinksTopic }) {
         <div class={NOTICE_BAD} role="alert" data-view-error="mcp-links">
           {mcx("list.failed", { error: s().error ?? "" })}{" "}
           <Button data-action="mcp-retry" onPress={() => { props.topic.retry(); }}>{mcx("list.retry")}</Button>
+          <InvestigateError surface="settings" area="MCP servers" message={mcx("list.failed", { error: s().error ?? "" })} />
         </div>
       </Match>
       <Match when={s().data === undefined}>

@@ -1,13 +1,13 @@
 {
   "name": "papote-plugin-browser",
   "private": true,
-  "version": "0.1.13",
-  "description": "Papote's Browser plugin: the Browser tab (your own page of the headless browser) and the agents' browser tools (open, read, logs, click, type, press, wheel, screenshot, audit…) over the core's headless browser; its backend a WebAssembly component in Rust.",
+  "version": "0.2.1",
+  "description": "Papote's Browser plugin: the Browser tab (your own page of the headless browser), the agents' browser tools (open, read, logs, click, type, press, wheel, screenshot, audit…) over the core's headless browser, and a URL check Dashboard panel; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
     "build": "pnpm run build:views && pnpm run build:backend",
-    "build:views": "esbuild views/tab.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "build:views": "esbuild views/tab.ts views/panel/urlcheck.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
     "build:backend": "node scripts/build-backend.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",
@@ -20,9 +20,9 @@
   },
   "devDependencies": {
     "@papote/plugin-common": "workspace:*",
-    "@vitest/coverage-v8": "5.1.0",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
     "typescript": "6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

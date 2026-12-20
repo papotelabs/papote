@@ -11,6 +11,7 @@
 import type { Workspace } from "@bindings/Workspace";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { For, Show, createEffect, createSignal, on, type Accessor, type JSX } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { messageOf, setSettings } from "../../state/client";
 import type { SaveOutcome, SettingsRequest } from "../../state/settingsForm";
 import { Button, Glyph, TextField } from "../lib";
@@ -172,7 +173,7 @@ export function LimitsActions(props: { action: string; saving: boolean; save: st
         {props.saving ? props.savingText : props.save}
       </Button>
       <Show when={props.failed}>
-        {(m) => <p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p>}
+        {(m) => <><p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Limits" message={m()} /></>}
       </Show>
       <output class="block text-xs text-muted">{props.done ?? ""}</output>
     </div>

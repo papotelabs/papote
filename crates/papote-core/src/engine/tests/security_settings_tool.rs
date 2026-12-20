@@ -1,5 +1,6 @@
 //! `papote.get_security_settings` and `papote.set_security_settings`: a change waits on the
-//! gate's card at every level, Never ask included, and is applied once confirmed, over what
+//! gate's card at every level but Never ask (`never_ask.rs`), Only most important
+//! included, and is applied once confirmed, over what
 //! Settings saves; a decline changes nothing; a level that denies an area refuses it at once;
 //! an unknown name is refused with the valid ones and shows no card; the read lists names and
 //! never a value; an engine without a store says what is not available.
@@ -10,8 +11,6 @@ use super::{World, world};
 use crate::approval_levels::{LevelStore, MemoryLevels};
 use crate::card::{CardAnswer, CardBody};
 use crate::choice::{ApprovalMode, ChoicePatch};
-use crate::command::fake::FakeCommands;
-use crate::command::grant::CoreGrantStore;
 use crate::confirm::{ConfirmChoice, ConfirmSource, ConfirmWhy};
 use crate::conversation::TurnStatus;
 use crate::fakes::block_on;
@@ -28,17 +27,16 @@ use std::sync::Arc;
 const SET: &str = "papote__set_security_settings";
 const GET: &str = "papote__get_security_settings";
 
-/// A world whose engine keeps levels, serves the command tools and reaches a secret store in
-/// which GitHub's `token` is set.
-struct Sec {
-    w: World,
-    levels: Arc<MemoryLevels>,
-    commands: Arc<FakeCommands>,
+/// A world whose engine keeps levels and reaches a secret store in which GitHub's `token` is
+/// set.
+pub(super) struct Sec {
+    pub w: World,
+    pub levels: Arc<MemoryLevels>,
     secrets: Arc<SecretService>,
 }
 
 /// On the level `mode`, with `own` as the person's own levels.
-fn sec_world(mode: &str, own: &[ApprovalLevel]) -> Sec {
+pub(super) fn sec_world(mode: &str, own: &[ApprovalLevel]) -> Sec {
     let mut w = world();
     let manifest = json!({ "id": "github", "name": "GitHub", "version": "1.0.0", "api": 1,
         "permissions": { "secrets": [
@@ -50,9 +48,8 @@ fn sec_world(mode: &str, own: &[ApprovalLevel]) -> Sec {
     });
     let levels = Arc::new(MemoryLevels::default());
     for level in own {
-        block_on(levels.save_level(level)).unwrap();
+        block_on(levels.save_level(&super::dev_scope(), level)).unwrap();
     }
-    let commands = Arc::new(FakeCommands::default());
     let secrets = Arc::new(SecretService::new(
         Arc::new(MemorySecretStore::new(true)),
         w.plugins.clone(),
@@ -63,30 +60,19 @@ fn sec_world(mode: &str, own: &[ApprovalLevel]) -> Sec {
     w.engine = w
         .restarted()
         .with_levels(levels.clone())
-        .with_commands(commands.ports())
         .with_secret_names(secrets.clone());
     let patch = ChoicePatch {
         approval_mode: Some(ApprovalMode::new(mode).unwrap()),
         ..Default::default()
     };
     block_on(w.engine.choose(&w.conv, &patch)).unwrap();
-    Sec {
-        w,
-        levels,
-        commands,
-        secrets,
-    }
+    Sec { w, levels, secrets }
 }
 
 impl Sec {
-    fn token_set(&self) -> Option<bool> {
+    pub fn token_set(&self) -> Option<bool> {
         let listed = block_on(self.secrets.plugin_secrets("github")).unwrap();
         listed.secrets[0].set
-    }
-
-    fn granted(&self) -> Vec<String> {
-        let grant = block_on(self.commands.core_grant(&self.w.slug)).unwrap();
-        grant.programs
     }
 }
 
@@ -105,32 +91,29 @@ fn answer(w: &World, choice: ConfirmChoice, reason: Option<&str>) {
     block_on(w.engine.drive(&run)).unwrap();
 }
 
-/// A change of each of the four areas.
-fn every_area() -> Value {
+/// A change of each of the three areas.
+pub(super) fn every_area() -> Value {
     json!({
         "approvalLevels": {
             "levels": [ { "id": "ask-every", "everythingElse": "allow" } ],
-            "workspaceChanges": [ { "level": "ask-every",
-                "added": [ { "item": "program:bash", "state": "deny" } ] } ] },
+            "alwaysDeny": ["program:bash"] },
         "riskSizes": { "rows": [ { "item": "program:bash", "size": "small" } ] },
-        "papotePermissions": { "addPrograms": ["cargo"], "addHosts": ["https://crates.io"] },
         "secrets": { "remove": [ { "plugin": "github", "id": "token" } ] }
     })
 }
 
 #[test]
-fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed() {
-    let s = sec_world("never", &[]);
+fn a_change_waits_for_the_card_even_on_only_most_important_and_is_applied_once_confirmed() {
+    let s = sec_world("important-only", &[]);
     let w = &s.w;
     w.provider.push_tool_call("toolu_1", SET, every_area());
     w.provider.push_text("Set.");
-    let run = w.send("Loosen Ask every, shrink bash, let cargo run and drop my GitHub token.");
+    let run = w.send("Loosen Ask every, shrink bash and drop my GitHub token.");
 
-    // Never ask lets every other act through; this one waits for the person.
+    // Only most important lets every everyday act through; this one waits for the person.
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
-    assert!(block_on(s.levels.levels()).unwrap().is_empty());
+    assert!(block_on(s.levels.levels(&w.scope())).unwrap().is_empty());
     assert_eq!(block_on(s.levels.risk_sizes()).unwrap(), None);
-    assert!(s.granted().is_empty());
     assert_eq!(s.token_set(), Some(true), "nothing before the answer");
     let card = w.pending_card();
     let CardBody::Confirmation(data) = &card.body else {
@@ -144,13 +127,11 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
         "Change security settings: widens and narrows what agents may do"
     );
     for line in [
-        "**Approval level Ask every (`ask-every`), in every workspace**",
-        "- **Widens**: Everything else: ask → allow",
         "**Approval level Ask every (`ask-every`), in this workspace only**",
-        "- **Narrows**: `program:bash` (large): allow → deny",
+        "- **Widens**: Everything else: ask → allow",
+        "**Always deny, in this workspace only**",
+        "- **Narrows**: `program:bash`: always denied, with no card, whatever the level says",
         "- **Widens**: `program:bash`: large → small",
-        "- **Widens**: papote.run_trimmed may run `cargo` as the person (medium permission)",
-        "- **Widens**: its commands may reach `https://crates.io`",
         "**Secret `secret:github/token` (Token) of GitHub**",
     ] {
         assert!(data.details.contains(line), "{line}: {}", data.details);
@@ -159,22 +140,22 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
 
     answer(w, ConfirmChoice::Confirm, None);
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
-    // Saved where Settings saves each.
-    let saved = block_on(s.levels.levels()).unwrap();
+    // Saved where Settings saves each: the workspace's levels and list, not the template's.
+    let saved = block_on(s.levels.levels(&w.scope())).unwrap();
     assert_eq!(saved.len(), 1);
     assert_eq!(
         (saved[0].id.as_str(), saved[0].everything_else),
         ("ask-every", State::Allow)
     );
-    let overrides = block_on(s.levels.overrides(&w.slug)).unwrap();
-    assert_eq!(overrides.len(), 1);
-    assert_eq!(overrides[0].added[0].item.to_string(), "program:bash");
+    let denied = block_on(s.levels.always_deny(&w.scope())).unwrap();
+    assert_eq!(denied, [Item::parse("program:bash").unwrap()]);
+    let template = crate::approval_levels::LevelScope::Template;
+    assert!(block_on(s.levels.levels(&template)).unwrap().is_empty());
     let sizes = block_on(s.levels.risk_sizes()).unwrap().unwrap();
     assert_eq!(
         sizes.size_of(&Item::parse("program:bash").unwrap()),
         Size::Small
     );
-    assert_eq!(s.granted(), ["cargo"]);
     // The secret is gone, and every window is told on the topic `secrets`, as when the
     // person clears it in Settings.
     assert_eq!(s.token_set(), Some(false));
@@ -182,10 +163,12 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
     assert!(told.iter().any(|(topic, _)| *topic == Topic::Secrets));
     let (text, is_error) = result_of(w, "toolu_1");
     assert!(!is_error, "{text}");
+    // Ask every allowing everything has no Ask row left: it never asks now, and says so.
     assert!(
         text.starts_with(
             "Security settings changed, confirmed by the person. Approval level Ask every \
-             (`ask-every`), in every workspace: Everything else: ask → allow (widens). "
+             (`ask-every`), in this workspace only: Everything else: ask → allow (widens); no \
+             row asks any more, so the level never asks"
         ),
         "{text}"
     );
@@ -201,16 +184,42 @@ fn a_change_waits_for_the_card_even_on_never_ask_and_is_applied_once_confirmed()
 }
 
 #[test]
+fn the_template_is_changed_only_when_named_and_no_workspace_follows() {
+    let s = sec_world("important-only", &[]);
+    let w = &s.w;
+    let input = json!({ "approvalLevels": { "target": "template",
+        "levels": [ { "id": "never", "everythingElse": "ask" } ], "alwaysDeny": ["program:git"] } });
+    w.provider.push_tool_call("t1", SET, input);
+    w.provider.push_text("Set.");
+    w.send("Make new workspaces stricter.");
+    let CardBody::Confirmation(data) = &w.pending_card().body else {
+        panic!("not a confirmation")
+    };
+    assert!(data.details.contains("in the template for new workspaces"));
+    answer(w, ConfirmChoice::Confirm, None);
+    let template = crate::approval_levels::LevelScope::Template;
+    let saved = block_on(s.levels.levels(&template)).unwrap();
+    assert_eq!(saved[0].everything_else, State::Ask);
+    assert_eq!(block_on(s.levels.always_deny(&template)).unwrap().len(), 1);
+    assert!(block_on(s.levels.levels(&w.scope())).unwrap().is_empty());
+    assert!(
+        block_on(s.levels.always_deny(&w.scope()))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn a_decline_changes_nothing() {
     let s = sec_world("important-only", &[]);
     s.w.provider.push_tool_call("toolu_1", SET, every_area());
     s.w.provider.push_text("Left it.");
     s.w.send("Loosen everything.");
     answer(&s.w, ConfirmChoice::Decline, Some("Too much."));
-    assert!(block_on(s.levels.levels()).unwrap().is_empty());
-    assert!(block_on(s.levels.overrides(&s.w.slug)).unwrap().is_empty());
+    assert!(block_on(s.levels.levels(&s.w.scope())).unwrap().is_empty());
+    let denied = block_on(s.levels.always_deny(&s.w.scope())).unwrap();
+    assert!(denied.is_empty());
     assert_eq!(block_on(s.levels.risk_sizes()).unwrap(), None);
-    assert!(s.granted().is_empty());
     assert_eq!(s.token_set(), Some(true));
     assert_eq!(
         result_of(&s.w, "toolu_1"),
@@ -273,7 +282,7 @@ fn a_level_that_denies_an_area_refuses_it_at_once() {
         is_error && text.contains("may not change the secrets security settings"),
         "{text}"
     );
-    // The Tools list says so: denied here, a card on Never ask.
+    // The Tools list says so: denied here, a card on Only most important, none on Never ask.
     let call = |s: &Sec| {
         let tools = block_on(s.w.engine.conversation_tools(&s.w.conv)).unwrap();
         let set = tools
@@ -284,14 +293,18 @@ fn a_level_that_denies_an_area_refuses_it_at_once() {
     };
     assert_eq!(call(&s), Some((Size::Large, State::Deny)));
     assert_eq!(
-        call(&sec_world("never", &[])),
+        call(&sec_world("important-only", &[])),
         Some((Size::Large, State::Ask))
+    );
+    assert_eq!(
+        call(&sec_world("never", &[])),
+        Some((Size::Large, State::Allow))
     );
 }
 
 #[test]
 fn an_unknown_name_is_refused_with_the_valid_ones_and_shows_no_card() {
-    let s = sec_world("never", &[]);
+    let s = sec_world("important-only", &[]);
     let w = &s.w;
     let level =
         |id: &str| json!({ "approvalLevels": { "levels": [ { "id": id, "reset": true } ] } });
@@ -343,9 +356,9 @@ fn an_unknown_name_is_refused_with_the_valid_ones_and_shows_no_card() {
         refused("t3"),
         "github declares no secret \"password\"; its secrets: token (Token), other (Other)"
     );
-    assert_eq!(
-        refused("t4"),
-        "program \"git\" is not granted here; the granted programs: none"
+    assert!(
+        refused("t4").starts_with("invalid params: there is no papotePermissions section"),
+        "Papote keeps no permissions of its own"
     );
     assert!(refused("t5").starts_with("invalid params: "));
     assert!(refused("t6").starts_with("invalid params: "));
@@ -385,14 +398,10 @@ fn the_read_lists_levels_sizes_and_secret_names_never_a_value() {
         read["approvalLevels"]["levels"][4]["rules"][0],
         json!({ "item": "program:bash", "state": "ask" })
     );
-    assert_eq!(read["approvalLevels"]["workspaceChanges"], json!([]));
+    assert_eq!(read["approvalLevels"]["alwaysDeny"], json!([]));
+    assert_eq!(read["approvalLevels"]["target"], "workspace");
     assert_eq!(read["riskSizes"]["rows"][0]["item"], "program:bash");
-    assert!(
-        read["papotePermissions"]
-            .as_str()
-            .unwrap()
-            .contains("papote__list_permissions")
-    );
+    assert!(read.get("papotePermissions").is_none());
     assert_eq!(read["secrets"]["store"]["locked"], false);
     assert_eq!(
         read["secrets"]["plugins"][0]["secrets"],
@@ -406,8 +415,7 @@ fn the_read_lists_levels_sizes_and_secret_names_never_a_value() {
     assert_eq!(
         result_of(w, "t3"),
         (
-            "unknown section \"passwords\"; the sections: approvalLevels, riskSizes, \
-             papotePermissions, secrets"
+            "unknown section \"passwords\"; the sections: approvalLevels, riskSizes, secrets"
                 .into(),
             true
         )
@@ -438,13 +446,10 @@ fn an_engine_without_the_stores_says_what_is_not_available() {
         read["approvalLevels"]["levels"].as_array().unwrap().len(),
         4
     );
-    assert_eq!(
-        result_of(&w, "t2"),
-        (
-            "Papote's own permissions are not available here: papote.run_trimmed is not served"
-                .into(),
-            true
-        )
+    let (text, is_error) = result_of(&w, "t2");
+    assert!(
+        is_error && text.starts_with("invalid params: there is no papotePermissions section"),
+        "{text}"
     );
     assert_eq!(
         result_of(&w, "t3"),
@@ -454,7 +459,7 @@ fn an_engine_without_the_stores_says_what_is_not_available() {
 
 #[test]
 fn outside_any_workspace_the_tools_are_not_served() {
-    let mut s = sec_world("never", &[]);
+    let mut s = sec_world("important-only", &[]);
     s.w.conv = block_on(
         s.w.engine
             .create_conversation(None, &ChoicePatch::default()),

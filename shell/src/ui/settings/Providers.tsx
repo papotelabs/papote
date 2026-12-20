@@ -1,12 +1,13 @@
 // Settings › Agents & models › Providers (`/settings/agents/providers[?ws=<ws>]`; wiki: Providers,
 // "Settings › Providers & models: the provider list and Detect"; mockup generic/providers.html, its
 // Providers card). For this computer, every workspace: the snapshot only picks the frame. The list
-// comes from `providers.list` on open and on each reconnection; Detect, Make default and an API
-// row's Save key / Remove saved key (`providers.setKey`, ProviderKey.tsx) answer the new list, after which the agent chip's options are listed again (state/providers.ts). Advanced,
+// comes from `providers.list` on open and on each reconnection; Detect and Make default answer the
+// new list, after which the agent chip's options are listed again (state/providers.ts). Advanced,
 // Add provider, Who runs on what and Usage & budget are not in this build. The tiers have their own
 // page, Model tiers (Tiers.tsx), which reads them when it opens.
 
 import { For, Match, Show, Switch, onCleanup } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
 import { pt } from "../../state/providerStrings";
@@ -27,7 +28,6 @@ export function Providers() {
     list: () => connection.request("providers.list", {}),
     detect: () => connection.request("providers.detect", {}),
     setDefault: (provider) => connection.request("providers.setDefault", { provider }),
-    setKey: (provider, key) => connection.request("providers.setKey", { provider, key }),
     changed: loadChoices,
     messageOf,
   });
@@ -65,7 +65,7 @@ export function Providers() {
         </div>
 
         <Show when={s.actionError}>
-          {(e) => <p class={NOTICE_BAD} role="alert" data-view-error="providers-action">{actionErrorLine(e())}</p>}
+          {(e) => <><p class={NOTICE_BAD} role="alert" data-view-error="providers-action">{actionErrorLine(e())}</p><InvestigateError surface="settings" area="Providers" message={actionErrorLine(e())} /></>}
         </Show>
 
         <Show when={s.view}>
@@ -97,6 +97,7 @@ export function Providers() {
             <div class={NOTICE_BAD} role="alert" data-view-error="providers">
               {listErrorLine(s.error)}{" "}
               <Button onPress={page.load}>{pt("retry")}</Button>
+              <InvestigateError surface="settings" area="Providers" message={listErrorLine(s.error)} />
             </div>
           </Match>
           <Match when={s.view === null}>
@@ -115,11 +116,7 @@ export function Providers() {
                       view={view()}
                       busy={s.busy}
                       forcedNote={forced() === null ? undefined : FORCED_NOTE_ID}
-                      keyError={s.keyError?.provider === row.id ? s.keyError : null}
-                      keyDone={s.keyDone?.provider === row.id ? s.keyDone : null}
                       onMakeDefault={page.setDefault}
-                      onSetKey={page.setKey}
-                      onUnlocked={page.load}
                       onDetect={page.detect}
                     />
                   )}

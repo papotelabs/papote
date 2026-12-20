@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-mockups",
   "private": true,
-  "version": "0.1.13",
+  "version": "0.1.16",
   "description": "Papote's Mockups plugin: proposed screens kept in .papote/mockups (Papote UI components, Salt wireframes or HTML), its tab, pane, conversation card, mockup: links, the agent's tools and a designer agent, and a render frame that draws mockup fences in every Markdown document; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
@@ -20,10 +20,10 @@
   },
   "devDependencies": {
     "@papote/plugin-common": "workspace:*",
-    "@types/node": "22.20.5",
-    "@vitest/coverage-v8": "5.1.0",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
     "typescript": "6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

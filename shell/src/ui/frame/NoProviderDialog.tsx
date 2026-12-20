@@ -1,6 +1,6 @@
 // "No AI provider found" (mockup generic/no-provider.html, -detecting, -again, -ready): over Home
 // after the boot while new conversations would start on the demo. One row per provider (Claude
-// Code, the easiest, then the Anthropic API and the OpenAI API) with its state, how it was found, how to set it up
+// Code, the easiest, the Anthropic API, then Gemini CLI) with its state, how it was found, how to set it up
 // and its official guide; Detect again; Continue with the demo. Once a provider is found the
 // dialog says so and waits for Start. Mounted once (App.tsx); the logic is state/noProvider.ts,
 // the words state/providerStrings.ts (`np.`). Its setup lines say where to act: this computer,
@@ -12,7 +12,7 @@ import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
 import { isTauri, onExternalClick } from "../../state/external";
 import { SERVER_HOST } from "../../api/launch";
-import { createNoProvider, envKey, howKey, keyVariable, kindLine, offeredRows, serverPlace, serverWords, SETUP_GUIDES, statusLine, type NpPhase, type NpProvider, type ServerPlace } from "../../state/noProvider";
+import { createNoProvider, envKey, howKey, kindLine, offeredRows, serverPlace, serverWords, SETUP_GUIDES, statusLine, type NpPhase, type NpProvider, type ServerPlace } from "../../state/noProvider";
 import { stateLabel } from "../../state/providers";
 import { pt, ptParts, type ProviderStringKey } from "../../state/providerStrings";
 import { currentAddress, settingsHref } from "../../state/router";
@@ -31,7 +31,6 @@ export function NoProviderDialog() {
     list: () => connection.request("providers.list", {}),
     detect: () => connection.request("providers.detect", {}),
     setDefault: (provider) => connection.request("providers.setDefault", { provider }),
-    setKey: (provider, key) => connection.request("providers.setKey", { provider, key }),
     changed: loadChoices,
     messageOf,
   });
@@ -171,7 +170,10 @@ function Row(props: { row: ProviderStatus; id: NpProvider; ready: boolean; place
           <p class={L.NP_HOW} data-np="how">
             <Sentence
               key={howKey(props.id, props.place, props.row.problem)}
-              parts={{ server: () => serverWords(props.place), login: () => <Code>claude auth login</Code>, update: () => <Code>claude update</Code>, version: () => <Code>claude --version</Code>, key: () => <Code>{keyVariable(props.row, props.id)}</Code> }}
+              parts={{
+                server: () => serverWords(props.place), login: () => <Code>claude auth login</Code>, update: () => <Code>claude update</Code>, version: () => <Code>claude --version</Code>, key: () => <Code>ANTHROPIC_API_KEY</Code>,
+                install: () => <Code>npm install -g @google/gemini-cli</Code>, gemini: () => <Code>gemini</Code>, geminiKey: () => <Code>GEMINI_API_KEY</Code>,
+              }}
             />
           </p>
         </Show>

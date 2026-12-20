@@ -6,9 +6,9 @@
 //! [`crate::plugin::folder_sources::FolderSources`] and applies them
 //! (`engine/add_plugin_source.rs`).
 //!
-//! Adding is held on the core's confirmation gate **in every approval mode**, "Never ask"
-//! included: a local folder's plugins can then be added to any workspace, and a power plugin
-//! runs as the person. The card is built from what the engine read (the folder, its
+//! Adding is held on the core's confirmation gate at every approval level but one that never
+//! asks (*Never ask*, where it is added at once): a local folder's plugins can then be added to
+//! any workspace, and a power plugin runs as the person. The card is built from what the engine read (the folder, its
 //! `plugin.json`), never from the agent's words but the source's name. Reloading shows no card:
 //! nothing new is granted, what a manifest asks for beyond its grants is only reported, each
 //! item with the agent's next step ([`crate::permission_outcome`]).
@@ -43,8 +43,8 @@ pub const ADD_PLUGIN_SOURCE_DESCRIPTION: &str = "Add a plugin folder of this wor
 local Marketplace source, so papote__search_plugins finds its plugin and papote__propose_plugin \
 can add it. `path`: a folder inside the workspace's folder, relative to it (default \
 `.papote/plugin`); it must hold a valid plugin.json. Never a URL or a repository: the person adds \
-those in Settings › Marketplace. The person always confirms on a card first; a decline is an \
-error with their reason. Answers the source's id and the plugin it offers: propose that plugin's \
+those in Settings › Marketplace. The person confirms on a card first (not on a level that never \
+asks, where it is added at once); a decline is an error with their reason. Answers the source's id and the plugin it offers: propose that plugin's \
 id next. After you change or rebuild the plugin, read it again with \
 papote__reload_plugin_source.";
 
@@ -291,6 +291,7 @@ pub fn confirmation(plan: &AddPlan) -> ConfirmationData {
         type_to_confirm: None,
         choices: Vec::new(),
         plans: None,
+        account_card: false,
     }
 }
 

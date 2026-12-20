@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.15"
+version = "0.2.0-beta.1"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
@@ -14,16 +14,24 @@ papote-core = { path = "crates/papote-core" }
 papote-store-sqlite = { path = "crates/papote-store-sqlite" }
 papote-provider-anthropic = { path = "crates/papote-provider-anthropic" }
 papote-provider-openai-compat = { path = "crates/papote-provider-openai-compat" }
+papote-provider-openai = { path = "crates/papote-provider-openai" }
+papote-provider-mistral = { path = "crates/papote-provider-mistral" }
+papote-provider-mammouth = { path = "crates/papote-provider-mammouth" }
 papote-process = { path = "crates/papote-process" }
 papote-plugin-host = { path = "crates/papote-plugin-host" }
 papote-proxy = { path = "crates/papote-proxy" }
 papote-provider-claude-code = { path = "crates/papote-provider-claude-code" }
+papote-provider-codex = { path = "crates/papote-provider-codex" }
+papote-provider-gemini-cli = { path = "crates/papote-provider-gemini-cli" }
+papote-provider-cli-common = { path = "crates/papote-provider-cli-common" }
 papote-secret-store = { path = "crates/papote-secret-store" }
 papote-artifacts = { path = "crates/papote-artifacts" }
 papote-browser = { path = "crates/papote-browser" }
 papote-terminal = { path = "crates/papote-terminal" }
 papote-runs = { path = "crates/papote-runs" }
 papote-mcp-client = { path = "crates/papote-mcp-client" }
+papote-oauth = { path = "crates/papote-oauth" }
+papote-accounts = { path = "crates/papote-accounts" }
 
 async-trait = "0.1.89"
 serde = { version = "1.0", features = ["derive"] }
@@ -52,19 +60,19 @@ tauri = { version = "2.12.7", features = [] }
 tauri-build = { version = "2.6.3", features = [] }
 tauri-plugin-dialog = "2.7.3"
 # `~2.5`: held at the line that was current when the workspace was on tauri 2.11; 2.6 and later need tauri 2.12, which the updater now brings, so this can move up.
-tauri-plugin-opener = "~2.5.5"
+tauri-plugin-opener = "~2.7.3"
 # `~2.14`: 2.14.1 is the first on zip 9 (2.12 pulled zip 4.6, which has three advisories) and needs Rust 1.90 (papote-app only).
 tauri-plugin-updater = "~2.14.1"
 # The `log` facade the updater plugin logs through; papote-app installs the logger that feeds papote.log.
 log = "0.4.35"
 # The Screenshot plugin's system-wide key (papote-app only). `~2.3`: 2.4 and later need Rust 1.90.
-tauri-plugin-global-shortcut = "~2.3.2"
+tauri-plugin-global-shortcut = "~2.4.1"
 # Desktop notifications for the bell (papote-app only): replaces the page's `Notification`.
 # `~2.4`: 2.5 and later need tauri 2.12 and Rust 1.90; 2.4 needs tauri ^2.10.
-tauri-plugin-notification = "~2.4.0"
+tauri-plugin-notification = "~2.8.1"
 # One Papote per data folder (papote-app only): a second launch shows the first one's window and exits.
 # `~2.4`: 2.5 and later need tauri 2.12 and Rust 1.90; 2.4 needs tauri ^2.10 (checked on crates.io).
-tauri-plugin-single-instance = "~2.4.0"
+tauri-plugin-single-instance = "~2.5.5"
 # Encodes the captured screen (papote-app only); the 0.18 already in the lock through Tauri's menus (muda).
 png = "0.18.1"
 # The release repository (papote-artifacts only): TUF metadata, edited with tough's editor.
@@ -85,17 +93,18 @@ libc = "0.2.191"
 # The plugin runner (papote-plugin-runner only). 36 is a wasmtime LTS release that builds on
 # Rust 1.86; the workspace is on 1.90 (rust-toolchain.toml) and stays on this LTS line (wiki:
 # Plugin sandbox › Versions to pin). Exact pins: wasmtime and its WASI host move together.
-wasmtime = { version = "=36.0.24", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation"] }
-wasmtime-wasi = { version = "=36.0.24", default-features = false }
+wasmtime = { version = "=36.0.25", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation"] }
+wasmtime-wasi = { version = "=36.0.25", default-features = false }
 # Without its default HTTP client (TLS crates): the runner serves wasi:http itself. hyper is
 # the request type of its send hook, the version it uses (already in the lock through reqwest).
 hyper = { version = "1.8", default-features = false }
-wasmtime-wasi-http = { version = "=36.0.24", default-features = false }
+wasmtime-wasi-http = { version = "=36.0.25", default-features = false }
 # TLS of the runner's own wasi:http client (papote-plugin-runner only), which connects to the
-# address it checked; already in the lock through reqwest. `ring` as the provider, explicitly:
-# the lock enables two, and rustls then picks none by default.
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+# address it checked; already in the lock through reqwest. `aws_lc_rs` as the provider, the
+# one reqwest and papote-artifacts already build (rustls 0.23.48 deprecated `ring`'s: no
+# post-quantum key exchange); the runner names it explicitly, as the lock enables two.
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
 webpki-roots = "1.0.12"
 http-body-util = "0.1.5"
 # The Claude Code provider's loopback MCP endpoint serves HTTP/1.1 with hyper over tokio
@@ -103,6 +112,9 @@ http-body-util = "0.1.5"
 hyper-util = { version = "0.1.21", default-features = false }
 # The compiled-code cache key (papote-plugin-runner only); already in the lock through other crates.
 sha2 = "0.10.9"
+# The fingerprint of an instruction file, its git blob id (papote-core `prompt_sources`). Pure;
+# already in the lock through other crates.
+sha1 = "0.10.7"
 # The system trash (papote-plugin-runner `papote:trash`, papote-server `workspace.delete`): moves a file or folder to the
 # Recycle Bin, the freedesktop trash or the macOS Trash; blocking calls (COM on Windows).
 trash = "5.4.0"

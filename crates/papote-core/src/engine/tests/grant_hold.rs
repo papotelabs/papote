@@ -3,7 +3,7 @@
 //! question reaches the turn, which raises one card; the person's answer settles the held
 //! access, adds to Granted or Blocked, and the tool never sees a refusal that was not theirs.
 
-use super::{World, world};
+use super::{World, shipped, world};
 use crate::card::{Card, CardAnswer, CardBody, CardOutcome};
 use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::conversation::TurnStatus;
@@ -31,7 +31,11 @@ type Answers = Arc<Mutex<Vec<GrantAnswer>>>;
 /// A world whose plugin `demo` is added with nothing granted, offers `fetch`, and asks to reach
 /// `act` during each call, under the approval mode `mode`.
 fn asking_world(act: &str, mode: ApprovalMode) -> (World, Answers) {
-    let w = world();
+    asking_on(world(), act, mode)
+}
+
+/// As [`asking_world`], over `w`.
+fn asking_on(w: World, act: &str, mode: ApprovalMode) -> (World, Answers) {
     block_on(w.engine.choose(
         &w.conv,
         &ChoicePatch {
@@ -215,8 +219,24 @@ fn every_approval_mode_but_never_ask_asks_before_adding_a_permission() {
 }
 
 #[test]
-fn never_ask_adds_a_small_permission_at_once_and_asks_for_a_large_one() {
-    let (w, answers) = asking_world("network:https://quay.io", ApprovalMode::Never);
+fn never_ask_adds_a_small_and_a_large_permission_at_once() {
+    for act in ["network:https://quay.io", "program:bash"] {
+        let (w, answers) = asking_world(act, ApprovalMode::Never);
+        script(&w);
+        send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
+        assert!(refusal_cards(&w).is_empty(), "{act}");
+        assert_eq!(*answers.lock().unwrap(), [GrantAnswer::Granted], "{act}");
+        assert_eq!(stored(&w).granted_items(), [Item::parse(act).unwrap()]);
+    }
+}
+
+#[test]
+fn only_most_important_adds_a_small_permission_at_once_and_asks_for_a_large_one() {
+    let (w, answers) = asking_on(
+        shipped(),
+        "network:https://quay.io",
+        ApprovalMode::ImportantOnly,
+    );
     script(&w);
     send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
     assert!(refusal_cards(&w).is_empty());
@@ -226,8 +246,8 @@ fn never_ask_adds_a_small_permission_at_once_and_asks_for_a_large_one() {
         [Item::parse("network:https://quay.io").unwrap()]
     );
 
-    // The locked row: a large item asks the person at every level.
-    let (w, answers) = asking_world("program:bash", ApprovalMode::Never);
+    // The locked row: a large item asks the person at every level that asks at all.
+    let (w, answers) = asking_on(shipped(), "program:bash", ApprovalMode::ImportantOnly);
     script(&w);
     send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
     assert_eq!(refusal_cards(&w).len(), 1);
@@ -262,6 +282,83 @@ fn a_question_still_held_when_its_call_ends_is_dropped_with_it() {
         "dropped with its call"
     );
     assert!(answers.lock().unwrap().is_empty(), "no answer was made up");
+}
+
+#[test]
+fn a_held_card_needs_the_person_until_it_is_answered() {
+    use crate::conversation::ConversationState;
+    let (w, _answers) = asking_world("network:https://quay.io", ApprovalMode::ImportantOnly);
+    script(&w);
+    let run = block_on(w.engine.send(&w.conv, "Pull it.")).unwrap();
+    let mut pending = None;
+    let mut after_answer = None;
+    {
+        let mut turn = pin!(w.engine.drive(&run));
+        block_on(poll_fn(|cx| {
+            if let Poll::Ready(done) = turn.as_mut().poll(cx) {
+                return Poll::Ready(done);
+            }
+            if pending.is_none()
+                && let Some(card) = refusal_cards(&w).into_iter().next()
+            {
+                pending = Some(w.conversation().state);
+                let answer = CardAnswer::PermissionRefused {
+                    choice: PermissionChoice::KeepRefused,
+                };
+                block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
+                after_answer = Some(w.conversation().state);
+            }
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }))
+        .unwrap();
+    }
+    assert_eq!(pending, Some(ConversationState::NeedsYou));
+    assert_eq!(after_answer, Some(ConversationState::Working));
+}
+
+#[test]
+fn the_conversation_needs_the_person_until_the_last_pending_card_is_settled() {
+    use crate::card::CardStatus;
+    use crate::conversation::ConversationState;
+    use crate::ids::CardId;
+    let (w, _answers) = asking_world("network:https://quay.io", ApprovalMode::ImportantOnly);
+    script(&w);
+    let run = block_on(w.engine.send(&w.conv, "Pull it.")).unwrap();
+    let mut second = None;
+    let mut after_first = None;
+    let mut after_second = None;
+    {
+        let mut turn = pin!(w.engine.drive(&run));
+        block_on(poll_fn(|cx| {
+            if let Poll::Ready(done) = turn.as_mut().poll(cx) {
+                return Poll::Ready(done);
+            }
+            if second.is_none()
+                && let Some(card) = refusal_cards(&w).into_iter().next()
+            {
+                // A second card the person must answer, pending beside the held one.
+                let mut other = card.clone();
+                other.id = CardId::generate(w.engine.ports.ids.as_ref());
+                block_on(w.engine.save_card(&other)).unwrap();
+                second = Some(other);
+                let answer = CardAnswer::PermissionRefused {
+                    choice: PermissionChoice::KeepRefused,
+                };
+                block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
+                after_first = Some(w.conversation().state);
+                let mut other = second.clone().expect("just saved");
+                other.status = Some(CardStatus::Answered);
+                block_on(w.engine.settle_plugin_cards(&w.conv, vec![other])).unwrap();
+                after_second = Some(w.conversation().state);
+            }
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }))
+        .unwrap();
+    }
+    assert_eq!(after_first, Some(ConversationState::NeedsYou));
+    assert_eq!(after_second, Some(ConversationState::Working));
 }
 
 #[test]

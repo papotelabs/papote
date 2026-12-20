@@ -19,6 +19,7 @@
 
 use crate::housekeeping::{TAG_MAX, TAGS_MAX, normalize_tag};
 use crate::ids::{ConversationId, WorkspaceSlug};
+use crate::plugin::conversation_list::{ConversationList, ConversationQuery};
 use crate::plugin::names::PluginId;
 use crate::plugin::plugin_asks::{AskRefusal, PluginNote, Proposal};
 use async_trait::async_trait;
@@ -203,6 +204,20 @@ pub trait PluginConversations: Send + Sync {
         plugin: &PluginId,
         bare: &str,
     ) -> Result<Vec<FoundConversation>, TagRefusal>;
+
+    /// `conversation.list` for a plugin of `ws` ([`crate::plugin::conversation_list`]): the
+    /// conversations of `ws` alone, never their content. The host has checked the plugin's
+    /// `conversations.read` grant. The default lists nothing.
+    async fn list_conversations(
+        &self,
+        ws: &WorkspaceSlug,
+        query: &ConversationQuery,
+    ) -> Result<ConversationList, TagRefusal> {
+        let _ = (ws, query);
+        Err(TagRefusal::Unavailable(
+            "this Papote lists no conversations for plugins".into(),
+        ))
+    }
 
     /// `conversation.propose` by `plugin` in `ws` ([`crate::plugin::plugin_asks`]): the new
     /// conversation's id, its task unsent. The default proposes nothing.

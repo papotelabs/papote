@@ -146,6 +146,7 @@ impl Engine {
             max_tokens: self.config.max_tokens.min(TITLE_MAX_TOKENS),
             budget_micros: TITLE_BUDGET_MICROS,
             turn: turn.clone(),
+            purpose: crate::plugin::activity_model::ModelPurpose::Title,
             what: "the title",
             no_tools: "no tools while writing a title",
         };
@@ -232,6 +233,22 @@ impl Engine {
         }
     }
 
+    /// Counts `cost_micros` of a model call made beside the turns (an explanation) in
+    /// conversation `id`, as [`Engine::auto_title`] counts its own: saved here when no loop
+    /// drives it, else handed to the loop. Nothing when the cost is zero.
+    pub(super) async fn count_side_cost(
+        &self,
+        id: &ConversationId,
+        cost_micros: u64,
+    ) -> Result<(), EngineError> {
+        let job = TitleJob {
+            conversation: id.clone(),
+            placeholder: String::new(),
+            text: String::new(),
+        };
+        self.give_title(&job, None, cost_micros).await.map(|_| ())
+    }
+
     /// Called by the loop, still holding the conversation, once it is done saving: closes the
     /// slot and saves a title or a cost its saves did not carry.
     pub(super) async fn settle_title(
@@ -251,7 +268,7 @@ impl Engine {
     /// Saves and publishes conversation `id` with `offer`'s title, if the offer still stands,
     /// and `cost_micros` more; nothing when neither changes it. The caller holds it. Whether
     /// the title was given.
-    async fn save_title(
+    pub(super) async fn save_title(
         &self,
         id: &ConversationId,
         offer: Option<&TitleOffer>,
@@ -284,7 +301,7 @@ impl Engine {
 
     /// Publishes only the title, on the three topics a header goes to: the rest of a driven
     /// conversation (state, cost) is the loop's to publish.
-    fn publish_title(&self, conv: &Conversation, title: &str) {
+    pub(super) fn publish_title(&self, conv: &Conversation, title: &str) {
         let key = conv.id.to_string();
         self.ports.sink.publish(
             &Topic::Conversation(conv.id.clone()),

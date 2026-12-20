@@ -75,6 +75,8 @@ pub struct Broker {
     /// The identity of each pre-open's folder as opened at start, by its host path
     /// ([`Broker::pin`]): the host-side helpers that reach a pre-open by its path check it.
     pins: OnceLock<Vec<(PathBuf, Pin)>>,
+    /// The `401`s of accounts reported to the core ([`Broker::account_rejected`]).
+    rejections: accounts::RejectionGate,
 }
 
 impl Broker {
@@ -110,18 +112,20 @@ impl Broker {
             held: Held::default(),
             progress: ProgressWindow::default(),
             pins: OnceLock::new(),
+            rejections: accounts::RejectionGate::default(),
         })
     }
 
     /// Records the folders `opened` at start, in the order of the pre-opens, as the only
     /// folders the host-side helpers (trash, a run's folders) may reach by a pre-open's path.
-    /// Set once; until then, and for a pre-open not among them, those helpers refuse.
+    /// Set once; until then, and for a pre-open not among them or shown by an empty stand-in
+    /// (its folder was missing at start), those helpers refuse.
     pub fn pin(&self, opened: &[Opened]) {
         let pins = self
             .preopens
             .iter()
             .filter_map(|p| {
-                let o = opened.iter().find(|o| o.guest == p.guest)?;
+                let o = opened.iter().find(|o| o.guest == p.guest && !o.stand_in)?;
                 Some((p.host.clone(), o.pin()))
             })
             .collect();
@@ -337,11 +341,20 @@ impl Broker {
         self.core.claude_status(params).await.map(|v| v.to_string())
     }
 
-    /// A `providers.status` with `params` (JSON text), asked of the core, its answer as JSON
-    /// text. Not reported, as `claude.status`: it reaches no granted resource.
-    pub async fn providers_status(&self, params: &str) -> Result<String, String> {
+    /// A `provider.status` with `params` (JSON text), asked of the core, its answer as JSON
+    /// text. Not reported, as `claude.status`: the core answers the plugin's own provider only.
+    pub async fn provider_status(&self, params: &str) -> Result<String, String> {
         self.core
-            .providers_status(params)
+            .provider_status(params)
+            .await
+            .map(|v| v.to_string())
+    }
+
+    /// An `anthropic.status` with `params` (JSON text), asked of the core, its answer as JSON
+    /// text. Not reported: it reaches no granted resource and holds no key.
+    pub async fn anthropic_status(&self, params: &str) -> Result<String, String> {
+        self.core
+            .anthropic_status(params)
             .await
             .map(|v| v.to_string())
     }
@@ -473,6 +486,8 @@ pub fn flush_files_every(broker: &Arc<Broker>, window: Duration) {
         }
     });
 }
+
+mod accounts;
 
 #[cfg(test)]
 pub(crate) mod tests;

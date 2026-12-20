@@ -5,6 +5,7 @@
 
 import type { OutputPage } from "@bindings/OutputPage";
 import { Match, Show, Switch, createSignal, onMount } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { RpcFailure, codes } from "../../api/rpc";
 import { connection, messageOf } from "../../state/client";
 import { OUTPUT_PAGE_LINES, commandLine, exitOf, neighbours, pageWords, type LineRange } from "../../state/command";
@@ -72,7 +73,7 @@ export function OutputViewer(props: { conversation: string; output: string; argv
             <output class="flex items-center gap-2 text-xs text-muted"><Loader size={16} decorative /> Loading the output…</output>
           </Match>
           <Match when={failed()}>
-            {(m) => <p class="text-xs text-bad-text" role="alert" data-output-error="">The output could not be read: {m()}</p>}
+            {(m) => <><p class="text-xs text-bad-text" role="alert" data-output-error="">The output could not be read: {m()}</p><InvestigateError surface="conversation-panel" area="Output viewer" message={`The output could not be read: ${m()}`} /></>}
           </Match>
           <Match when={ready()}>
             {(p) => (

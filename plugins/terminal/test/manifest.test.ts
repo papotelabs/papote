@@ -14,10 +14,15 @@ describe("plugin.json", () => {
     expect(manifest.backend).toEqual({ kind: "wasm", component: "dist/backend/terminal.wasm" });
   });
 
-  it("marks the tab as acting for the person, and nothing else does", () => {
+  it("marks the tab and the Dashboard panel as acting for the person, and nothing else does", () => {
     expect(manifest.contribute["shell.tab"]).toEqual([
       { id: "terminal", title: "Terminal", icon: "terminal", view: "dist/views/tab.js", actsForPerson: true },
     ]);
+    expect(manifest.contribute["dashboard.panel"]).toEqual([
+      expect.objectContaining({ id: "sessions", title: "Terminals", view: "dist/views/panel/sessions.js", width: 2, height: "fit", actsForPerson: true }),
+    ]);
+    const acting = Object.entries(manifest.contribute).flatMap(([slot, list]) => (list as { id?: string; actsForPerson?: boolean }[]).filter((e) => e.actsForPerson === true).map((e) => `${slot}:${e.id}`));
+    expect(acting).toEqual(["shell.tab:terminal", "dashboard.panel:sessions"]);
     expect(manifest.contribute["shell.status"][0]).toMatchObject({ id: "sessions", handler: "status" });
     expect(manifest.contribute["shell.command"][0]).toMatchObject({ id: "new", handler: "newTerminal" });
   });

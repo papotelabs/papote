@@ -4,12 +4,13 @@
 //! [`USAGE_EVERY`] (and on `refresh`, at most every [`REFRESH_EVERY`]), with the windows it
 //! lacks filled from the latest plan
 //! reports among the store's conversations; when `/usage` gives nothing, those reports alone.
-//! The host asks it for a wasm plugin's runner ([`papote_plugin_host::ClaudeSource`]).
+//! The host asks it for a wasm plugin's runner ([`papote_plugin_host::ClaudeSource`]), and
+//! for `anthropic.status` too: where the Anthropic API key is, from the same provider admin.
 
 use crate::provider_admin::{AdminError, ProviderAdmin};
-use crate::provider_status::PluginDetect;
 use async_trait::async_trait;
 use papote_core::outside::PlanUsage;
+use papote_core::plugin::anthropic_status::AnthropicStatus;
 use papote_core::plugin::claude_status::{
     ClaudeCli, ClaudeStatus, ClaudeStatusSource, ClaudeStatusUnavailable, latest_plan,
 };
@@ -64,38 +65,46 @@ struct Reading {
 pub struct ServerClaudeStatus {
     store: Arc<dyn Store>,
     providers: Arc<ProviderAdmin>,
-    /// A `refresh`'s Detect, on the timer `providers.status` shares.
-    detect: Arc<PluginDetect>,
     reader: Arc<dyn UsageReader>,
     reading: Mutex<Reading>,
+    /// When a refresh last ran. Held while it runs, so refreshes asked meanwhile wait for it
+    /// and then answer what it found rather than run again.
+    refreshed: Mutex<Option<Instant>>,
 }
 
 impl ServerClaudeStatus {
-    /// Over `store`'s conversations and `detect`'s admin, reading `/usage` from `claude`.
-    pub fn new(store: Arc<dyn Store>, detect: Arc<PluginDetect>) -> Self {
-        Self::with_reader(store, detect, Arc::new(RunClaude))
+    /// Over `store`'s conversations and `providers`' detection, reading `/usage` from `claude`.
+    pub fn new(store: Arc<dyn Store>, providers: Arc<ProviderAdmin>) -> Self {
+        Self::with_reader(store, providers, Arc::new(RunClaude))
     }
 
     /// As [`Self::new`], with another way to read `/usage`.
     pub fn with_reader(
         store: Arc<dyn Store>,
-        detect: Arc<PluginDetect>,
+        providers: Arc<ProviderAdmin>,
         reader: Arc<dyn UsageReader>,
     ) -> Self {
         Self {
             store,
-            providers: detect.providers().clone(),
-            detect,
+            providers,
             reader,
             reading: Mutex::default(),
+            refreshed: Mutex::default(),
         }
     }
 
     /// Runs the provider Detect for a `refresh`, unless one ran less than [`REFRESH_EVERY`]
-    /// ago, for this request or `providers.status` (or while this one waited its turn).
-    /// Answers when it started, if it ran: only then is `/usage` read again too.
+    /// ago (or while this one waited its turn). Answers when it started, if it ran: only then
+    /// is `/usage` read again too.
     async fn refresh(&self) -> Result<Option<Instant>, ClaudeStatusUnavailable> {
-        self.detect.run().await.map_err(detect_failed)
+        let mut refreshed = self.refreshed.lock().await;
+        if refreshed.is_some_and(|t| t.elapsed() < REFRESH_EVERY) {
+            return Ok(None);
+        }
+        let started = Instant::now();
+        *refreshed = Some(started);
+        self.providers.detect().await.map_err(detect_failed)?;
+        Ok(Some(started))
     }
 
     /// The plan `/usage` last gave: read again when the reading is older than [`USAGE_EVERY`],
@@ -168,6 +177,17 @@ impl ClaudeStatusSource for ServerClaudeStatus {
             cli: ClaudeCli::from_check(&check, detected_at),
             plan,
         })
+    }
+
+    /// Checks the key's place now (cheap: the store's names and the environment), applying a
+    /// move as a secret change does.
+    async fn anthropic_status(&self) -> Result<AnthropicStatus, ClaudeStatusUnavailable> {
+        let (api_key, _) = self
+            .providers
+            .refresh_anthropic_key()
+            .await
+            .map_err(detect_failed)?;
+        Ok(AnthropicStatus { api_key })
     }
 }
 

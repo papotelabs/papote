@@ -178,11 +178,18 @@ impl crate::plugin::bindings::papote::plugin::claude::Host for State {
     }
 }
 
-/// The `papote:plugin/providers` import: one provider's row of `providers.list`, asked of the
-/// core.
-impl crate::plugin::bindings::papote::plugin::providers::Host for State {
+/// The `papote:plugin/provider` import: its own key-based provider's status, asked of the core,
+/// which checks that the provider is the plugin's own.
+impl crate::plugin::bindings::papote::plugin::provider::Host for State {
     async fn status(&mut self, params: String) -> Result<String, String> {
-        self.broker.providers_status(&params).await
+        self.broker.provider_status(&params).await
+    }
+}
+
+/// The `papote:plugin/anthropic` import: where the Anthropic API key is, asked of the core.
+impl crate::plugin::bindings::papote::plugin::anthropic::Host for State {
+    async fn status(&mut self, params: String) -> Result<String, String> {
+        self.broker.anthropic_status(&params).await
     }
 }
 
@@ -249,6 +256,14 @@ impl crate::plugin::bindings::papote::plugin::automation::Host for State {
             .automation(&method, serving, &params)
             .await?;
         Ok(answer.to_string())
+    }
+}
+
+/// The `papote:plugin/accounts` import: the person's connected accounts, granted to the plugin
+/// ([`crate::broker::Broker::accounts`]); never a token.
+impl crate::plugin::bindings::papote::plugin::accounts::Host for State {
+    async fn request(&mut self, method: String, params: String) -> Result<String, String> {
+        self.broker.accounts(&method, &params).await
     }
 }
 

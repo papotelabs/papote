@@ -34,17 +34,22 @@ export function roleLines(roles, now) {
 }
 
 /**
- * Orders two x.y.z versions part by part, as numbers: 0.10.0 is above 0.9.0.
+ * Orders two versions (x.y.z or x.y.z-beta.N) as semver does: part by part, as numbers (0.10.0 is
+ * above 0.9.0), a beta below its plain version and betas by their number (beta.10 above beta.2):
+ * 0.1.18 < 0.2.0-beta.1 < 0.2.0-beta.10 < 0.2.0 < 0.2.1.
  * @param {string} a @param {string} b @returns {number} Below 0, 0 or above 0.
  */
 export function compareVersions(a, b) {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
+  const [coreA, preA] = a.split("-", 2);
+  const [coreB, preB] = b.split("-", 2);
+  const pa = coreA.split(".").map(Number);
+  const pb = coreB.split(".").map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const d = (pa[i] ?? 0) - (pb[i] ?? 0);
     if (d !== 0) return d;
   }
-  return 0;
+  if (preA === undefined || preB === undefined) return preA === preB ? 0 : preA === undefined ? 1 : -1;
+  return Number(preA.replace(/^beta\./, "")) - Number(preB.replace(/^beta\./, ""));
 }
 
 /**
@@ -92,7 +97,7 @@ export async function printStatus(s, remote) {
     const bytes = await fetchBytes(fresh);
     if (bytes === null) return console.log(`Pages: ${url} is missing (nothing pushed yet)`);
     const signed = JSON.parse(bytes.toString("utf8")).signed;
-    console.log(`Pages (${url}):`, ...roleLines([{ role: "timestamp", ...signed }], now).map((l) => `\n${l}`));
+    console.log("Pages (%s):", url, ...roleLines([{ role: "timestamp", ...signed }], now).map((l) => `\n${l}`));
   } catch (e) {
     console.log(`Pages: could not read ${url}: ${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : e}`);
   }

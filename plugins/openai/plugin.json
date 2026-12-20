@@ -2,7 +2,7 @@
   "$schema": "https://papote.dev/schema/plugin/1.json",
   "id": "openai",
   "name": "OpenAI",
-  "description": "Papote's OpenAI provider and the status of OpenAI's services, on a page and as a Dashboard panel.",
+  "description": "Papote's OpenAI provider: its API key, where Papote found it, its models and tiers, on a page and as a Dashboard panel.",
   "category": "Tools",
   "icon": "hexagon",
   "mark": {
@@ -19,34 +19,37 @@
   },
   "version": "0.1.0",
   "api": 1,
+  "experimental": true,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "First release: an **OpenAI** tab with the provider, its API key's source, its models and the status of OpenAI's services from status.openai.com, and a **Status** panel for the Dashboard. One permission: `network:https://status.openai.com`.",
+  "releaseNotes": "First version: the OpenAI tab and Dashboard panel, and the API key's setting for Papote's OpenAI provider.",
   "keywords": [
     "openai",
     "gpt",
-    "status",
-    "provider"
+    "provider",
+    "models",
+    "api key"
   ],
-  "about": "The OpenAI plugin shows what Papote's OpenAI provider and OpenAI's services are doing, for when a turn on OpenAI was slow or refused.\n\n- **OpenAI provider**: whether Papote's OpenAI provider can be used, whether an API key is set and where it comes from (the `OPENAI_API_KEY` environment variable or Papote's secret store; never the key itself), and the models it offers. **Look again** has Papote look for its providers again. A Papote that lists no OpenAI provider is told apart.\n- **Service status**: every one of OpenAI's services from status.openai.com, and the open incidents.\n\nWith the Dashboard plugin, a **Status** panel shows the same in small: the services that are not operational and the provider's state.\n\nIt reads status.openai.com, and nothing else on the network. It reads no file, runs no program and holds no key. To set a key, open Settings › Providers & models.",
+  "about": "The OpenAI plugin goes with Papote's OpenAI provider, which runs conversations on OpenAI's API (api.openai.com) with an API key billed per token. It is not the Codex plugin, which shows the OpenAI Codex CLI and the status of OpenAI's services.\n\n- **API key**: the provider reads `OPENAI_API_KEY` first, else the **OpenAI API key** you type in this plugin's settings, kept in Papote's secret store. The plugin never reads nor shows the key: it says only whether one was found, and where.\n- **The OpenAI tab**: the provider's state and what is wrong when it cannot run, where its key comes from (or where to set one, or replace one OpenAI refused), the models it offers (the chat models OpenAI's API listed, or Papote's built-in list) with their prices in US dollars per million tokens where Papote knows them, which model each tier runs, and when Papote last detected it. **Refresh** detects the providers again. A link opens OpenAI's status page, status.openai.com, in your browser.\n- **Dashboard panel**: with the Dashboard plugin, an **OpenAI** panel shows the state, whether a key was found, how many models and the default model.\n\nThe plugin itself reaches no network, reads no file and runs no program. The default provider and the tiers are chosen in Settings › Providers & models.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/openai.wasm"
   },
   "permissions": [
-    "network:https://status.openai.com"
+    {
+      "item": "secret:apiKey",
+      "label": "OpenAI API key",
+      "why": "The key Papote's OpenAI provider sends to OpenAI's API when OPENAI_API_KEY is not set. You type it in the plugin's settings; it is kept in Papote's secret store and read by the provider only: the plugin never sees it."
+    }
   ],
   "settings": {
-    "statusRefreshMinutes": {
-      "type": "integer",
-      "title": "Refresh (minutes)",
-      "description": "How often the tab and the panel read OpenAI's status and the provider's state again.",
-      "minimum": 1,
-      "maximum": 60,
-      "default": 5
+    "apiKey": {
+      "type": "secret",
+      "title": "OpenAI API key",
+      "description": "A key from platform.openai.com, used by Papote's OpenAI provider when the environment variable OPENAI_API_KEY is not set. Kept in Papote's secret store, never in the settings file. After setting it, press Refresh in the OpenAI tab or Detect in Settings › Providers & models."
     }
   },
   "contribute": {
@@ -61,11 +64,11 @@
     "dashboard.panel": [
       {
         "id": "status",
-        "title": "Status",
+        "title": "OpenAI",
         "icon": "hexagon",
-        "description": "OpenAI's service status and the state of Papote's OpenAI provider.",
+        "description": "Papote's OpenAI provider: its state, whether an API key was found, its models and default model.",
         "view": "dist/views/panel.js",
-        "width": 2,
+        "width": 1,
         "height": "fit"
       }
     ]

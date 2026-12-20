@@ -1,7 +1,8 @@
 // One panel's frame (wiki: Dashboard plugin › Frame, › Panel states, › How a panel is drawn): a
 // `ui-grid-cell` holding a `ui-panel` (banded when another plugin lends it, dashed when that panel
 // is missing) with the head (the title as the cell's `ui-grid-handle`, the lending plugin, a Note's
-// own buttons, the pencil), a divider, and the body: the Note, the Todos, the lent view in a
+// own buttons, the pencil), a divider, and the body: the Note, the Todos, a conversation panel
+// (views/convBody.ts), the lent view in a
 // `ui-slot`, or the words of its state. A fixed-height panel scrolls its body in a `ui-scroll`.
 //
 // A frame is kept while its shape holds (its state) and updated in place: a new place or size is a
@@ -10,6 +11,7 @@
 // on its title or grip holds; only its body is built again, in or out of its scroll box.
 
 import { OWNED_SLOT_CONTEXT_MAX_BYTES, command, el, insert, remove, setProp, setText, text, workspaceLink, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { ConvBody } from "./convBody.ts";
 import type { Data } from "./data.ts";
 import type { Local } from "./local.ts";
 import { pluginName, removeOnly, type PanelState } from "./model.ts";
@@ -49,7 +51,7 @@ export function shapeOf(state: PanelState): string {
  * (dashed, without the band: the mockup's `.db-frame.gone`).
  */
 function marks(state: PanelState): { other: boolean; lent: boolean; missing: boolean } {
-  const other = state.kind !== "note" && state.kind !== "todos";
+  const other = state.kind !== "note" && state.kind !== "todos" && state.kind !== "conversations";
   const missing = removeOnly(state);
   return { other, lent: other && !missing, missing };
 }
@@ -149,10 +151,12 @@ export class Frame {
         return new NoteBody(this.host, p, open);
       case "todos":
         return new TodosBody(this.host, p);
+      case "conversations":
+        return new ConvBody(this.host, p, state.panel);
       case "lent":
         return new LentBody(this.host, p);
       case "loading":
-        return still(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("loadingPanel", { title: p.title }) }), el("ui-text", { emphasis: "low" }, [w.t("loadingPanel", { title: p.title })])]));
+        return still(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("loadingPanel", { title: p.title }) })]));
       case "list-failed":
         return still(el("ui-text", { tone: "warning" }, [w.t("listFailed", { reason: state.reason })]));
       case "failed":

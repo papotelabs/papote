@@ -1,90 +1,120 @@
-// What the views work out before drawing: where the provider stands, where its key comes from, the
-// panel's service filter, the status page's looks, and the checks of what the backend answers.
+// The views' model and the check of the backend's answer, without drawing.
 
 import { describe, expect, it } from "vitest";
-import { isStatusRead, providerReadOf, refreshMinutesOf, type ProviderRow } from "../shared/types.ts";
-import { columnsOf, httpsOnly, isoMs, keyFrom, overallLook, overallText, providerLook, providerState, serviceLook, troubled } from "../views/model.ts";
+import { chosenBy, columnsOf, defaultModel, hasKey, keyLook, keyRefused, modelLabel, priceOf, stateLook, statusOf as checked, strings as words } from "@papote/plugin-common/keyed";
+import { PLUGIN } from "../views/plugin.ts";
 
-const ROW: ProviderRow = {
-  id: "openai", label: "OpenAI", state: "available", detail: "Key from OPENAI_API_KEY", problem: null,
-  models: [{ id: "gpt-5.2", label: "GPT-5.2" }], key: { variable: "OPENAI_API_KEY", variableSet: true, saved: null },
+const statusOf = (v: unknown) => checked(v, PLUGIN);
+const strings = (locale: string) => words(PLUGIN, locale);
+
+const RAW = {
+  provider: "openai", label: "OpenAI", state: "available", detail: "Key from OPENAI_API_KEY", problem: null, isDefault: true,
+  key: { found: "env", variable: "OPENAI_API_KEY", secret: "apiKey" },
+  models: [{ id: "gpt-5.2", label: "GPT-5.2", price: { input: 2, output: 6 } }, { id: "o4-mini", label: "", price: null }],
+  modelsFrom: "api", listFailed: null,
+  tiers: [
+    { tier: "best", model: "gpt-5.2", saved: null, suggested: "gpt-5.2", standsIn: null },
+    { tier: "fast", model: null, saved: null, suggested: null, standsIn: "balanced" },
+    { tier: "balanced", model: "gpt-5.1", saved: "gpt-5.1", suggested: "gpt-5.1", standsIn: null },
+  ],
+  detectedAt: 1_765_000_000_000,
 };
-const served = (over: Partial<ProviderRow> = {}) => ({ provider: { ...ROW, ...over } });
 
-describe("the provider's state", () => {
-  it("is absent when Papote lists no OpenAI provider", () => {
-    expect(providerState({ provider: null })).toBe("absent");
-    expect(providerLook("absent")).toEqual({ state: "idle" });
+describe("statusOf", () => {
+  it("reads the core's answer, tiers in their order, prices kept", () => {
+    const st = statusOf(RAW)!;
+    expect(st.tiers.map((t) => t.tier)).toEqual(["fast", "balanced", "best"]);
+    expect(st.models.map((m) => [m.label, m.price])).toEqual([["GPT-5.2", { input: 2, output: 6 }], ["o4-mini", null]]);
+    expect(st.isDefault).toBe(true);
+    expect(st.detectedAt).toBe(1_765_000_000_000);
   });
 
-  it("follows the row's state and problem", () => {
-    expect(providerState(served())).toBe("available");
-    expect(providerState(served({ state: "not-configured", problem: "no-key" }))).toBe("noKey");
-    expect(providerState(served({ state: "not-configured", problem: "key-locked" }))).toBe("keyLocked");
-    expect(providerState(served({ state: "not-configured", problem: "check-failed" }))).toBe("problem");
-    expect(providerState(served({ state: "not-supported-yet" }))).toBe("unsupported");
-    expect(providerLook("available").state).toBe("succeeded");
-    expect(providerLook("noKey").state).toBe("failed");
-    expect(providerLook("keyLocked")).toEqual({ state: "warning", icon: "lock" });
-  });
-});
-
-describe("the key's source", () => {
-  it("is the variable first, then the secret store, never the key", () => {
-    const key = { variable: "OPENAI_API_KEY", variableSet: true, saved: true };
-    expect(keyFrom(key)).toBe("variable");
-    expect(keyFrom({ ...key, variableSet: false })).toBe("saved");
-    expect(keyFrom({ ...key, variableSet: false, saved: null })).toBe("locked");
-    expect(keyFrom({ ...key, variableSet: false, saved: false })).toBe("none");
-  });
-});
-
-describe("the checks of the backend's answers", () => {
-  it("takes a provider read, a row or null, and refuses anything else", () => {
-    expect(providerReadOf({ provider: null })).toEqual({ provider: null });
-    expect(providerReadOf(served())).toEqual(served());
-    expect(providerReadOf({ provider: { ...ROW, models: [{ id: 1 }] } })).toBeUndefined();
-    expect(providerReadOf({ provider: { ...ROW, key: { variable: "X" } } })).toBeUndefined();
-    expect(providerReadOf({ provider: "yes" })).toBeUndefined();
-    expect(providerReadOf({})).toBeUndefined();
-    expect(providerReadOf(null)).toBeUndefined();
+  it("refuses what is not a status, and drops rows that do not read", () => {
+    expect(statusOf(null)).toBeUndefined();
+    expect(statusOf({ ...RAW, state: "on" })).toBeUndefined();
+    expect(statusOf({ ...RAW, key: { found: "disk" } })).toBeUndefined();
+    expect(statusOf({ ...RAW, models: null })).toBeUndefined();
+    const st = statusOf({ ...RAW, models: [{ id: "" }, 3, { id: "a" }], tiers: [{ tier: "slow" }, { tier: "best", standsIn: "x" }], detectedAt: "now" })!;
+    expect(st.models).toEqual([{ id: "a", label: "a", price: null }]);
+    expect(st.tiers).toEqual([{ tier: "best", model: null, saved: null, suggested: null, standsIn: null }]);
+    expect(st.detectedAt).toBeNull();
   });
 
-  it("takes a status read and the refresh interval", () => {
-    const status = { indicator: "none", description: "", url: "https://status.openai.com", updatedAt: null, components: [], incidents: [] };
-    expect(isStatusRead({ readAt: 1, status })).toBe(true);
-    expect(isStatusRead({ readAt: "1", status })).toBe(false);
-    expect(isStatusRead({ readAt: 1, status: { ...status, components: [{ name: "APIs" }] } })).toBe(false);
-    expect(refreshMinutesOf({ refreshMinutes: 10 })).toBe(10);
-    expect(refreshMinutesOf({ refreshMinutes: 0 })).toBeNull();
-    expect(refreshMinutesOf({ refreshMinutes: 2.5 })).toBeNull();
+  it("fills the key's names when an older core leaves them out", () => {
+    const st = statusOf({ ...RAW, key: { found: "none" } })!;
+    expect(st.key).toEqual({ found: "none", variable: "OPENAI_API_KEY", secret: "apiKey" });
+    expect(statusOf({ ...RAW, modelsFrom: "elsewhere" })!.modelsFrom).toBe("built-in");
+  });
+
+  it("keeps the bad-key problem and a failed list's reason", () => {
+    const st = statusOf({ ...RAW, state: "not-configured", problem: "bad-key", modelsFrom: "built-in", listFailed: "timed out" })!;
+    expect(st.problem).toBe("bad-key");
+    expect(st.modelsFrom).toBe("built-in");
+    expect(st.listFailed).toBe("timed out");
   });
 });
 
-describe("the status page", () => {
-  it("lists only the services that are not operational for the panel", () => {
-    const list = [{ name: "APIs", status: "operational" }, { name: "ChatGPT", status: "partial_outage" }];
-    expect(troubled(list)).toEqual([{ name: "ChatGPT", status: "partial_outage" }]);
+describe("priceOf", () => {
+  it("keeps a price of two amounts, and nothing else", () => {
+    expect(priceOf({ input: 0.1, output: 0.3 })).toEqual({ input: 0.1, output: 0.3 });
+    expect(priceOf({ input: 0, output: 0, extra: 1 })).toEqual({ input: 0, output: 0 });
+    expect(priceOf(null)).toBeNull();
+    expect(priceOf({ input: 1 })).toBeNull();
+    expect(priceOf({ input: "1", output: 2 })).toBeNull();
+    expect(priceOf({ input: -1, output: 2 })).toBeNull();
+    expect(priceOf({ input: Number.NaN, output: 2 })).toBeNull();
   });
 
-  it("gives each state and indicator its look, and words", () => {
-    expect(serviceLook("operational").state).toBe("succeeded");
-    expect(serviceLook("degraded_performance").state).toBe("warning");
-    expect(serviceLook("under_maintenance")).toEqual({ state: "idle", icon: "wrench" });
-    expect(serviceLook("major_outage").state).toBe("error");
-    expect(overallLook("none").state).toBe("succeeded");
-    expect(overallLook("critical").state).toBe("error");
-    expect(overallText("none", "All Systems Operational", "All systems operational")).toBe("All systems operational");
-    expect(overallText("minor", "", "x")).toBe("minor");
+  it("is written in US dollars in the locale's way", () => {
+    expect(strings("en").usd(2)).toBe("$2.00");
+    expect(strings("en").usd(0.04)).toBe("$0.04");
+    expect(strings("en").usd(0.075)).toBe("$0.075");
+    expect(strings("fr-FR").usd(1.5)).toMatch(/^1,50\s\$US$/);
+  });
+});
+
+describe("the model", () => {
+  const st = statusOf(RAW)!;
+
+  it("gives the states and the key their looks", () => {
+    expect(stateLook("available").state).toBe("succeeded");
+    expect(stateLook("not-configured").state).toBe("warning");
+    expect(stateLook("not-supported-yet").state).toBe("idle");
+    expect(keyLook("env").state).toBe("succeeded");
+    expect(keyLook("secret").state).toBe("succeeded");
+    expect(keyLook("locked")).toEqual({ state: "warning", icon: "lock" });
+    expect(keyLook("none").state).toBe("failed");
+    expect(keyLook("env", true)).toEqual({ state: "failed", icon: "key-round" });
+    expect(keyLook("secret", true)).toEqual({ state: "failed", icon: "key-round" });
   });
 
-  it("keeps only https links, reads ISO times and the dashboard's columns", () => {
-    expect(httpsOnly("javascript:alert(1)")).toBeNull();
-    expect(httpsOnly("https://status.openai.com")).toBe("https://status.openai.com");
-    expect(isoMs("nope")).toBeNull();
-    expect(isoMs("2026-12-17T10:00:00Z")).toBe(Date.UTC(2026, 11, 17, 10));
+  it("says whether a key was found, and whether OpenAI refused it", () => {
+    expect(keyRefused(st)).toBe(false);
+    expect(keyRefused({ ...st, problem: "bad-key" })).toBe(true);
+    expect(keyRefused({ ...st, problem: "no-key" })).toBe(false);
+    expect(hasKey(st)).toBe(true);
+    expect(hasKey({ ...st, key: { ...st.key, found: "secret" } })).toBe(true);
+    expect(hasKey({ ...st, key: { ...st.key, found: "locked" } })).toBe(false);
+    expect(hasKey({ ...st, key: { ...st.key, found: "none" } })).toBe(false);
+  });
+
+  it("takes the balanced tier's model as the default, and names models by label", () => {
+    expect(defaultModel(st)).toBe("gpt-5.1");
+    expect(defaultModel({ ...st, tiers: [] })).toBeNull();
+    expect(modelLabel(st, "gpt-5.2")).toBe("GPT-5.2");
+    expect(modelLabel(st, "gpt-5.1")).toBe("gpt-5.1");
+  });
+
+  it("says who chose a tier's model", () => {
+    const row = { tier: "best" as const, model: "a", saved: null, suggested: "a", standsIn: null };
+    expect(chosenBy(row)).toBe("papote");
+    expect(chosenBy({ ...row, saved: "a" })).toBe("you");
+    expect(chosenBy({ ...row, saved: "gone" })).toBe("gone");
+  });
+
+  it("reads the Dashboard's columns", () => {
     expect(columnsOf({ columns: 3 })).toBe(3);
-    expect(columnsOf({ columns: 9 })).toBe(2);
-    expect(columnsOf(null)).toBe(2);
+    expect(columnsOf({ columns: 9 })).toBe(1);
+    expect(columnsOf(null)).toBe(1);
   });
 });

@@ -20,6 +20,8 @@ const EN = {
   "wf.settled.workspace": "✓ You chose the workspace folder",
   "wf.settled.expired": "■ The turn was stopped before the working folder was made",
   "question.preview": "Preview of {label}",
+  "question.notes": "Additional notes or question",
+  "question.notesOn": "Additional notes or question on: {header}",
   "budget.continued": "✓ You continued once: another {round} for this turn",
   "budget.stopped": "■ You stopped the turn at its cap",
   "add.reason": "Why {agent} proposes it:",

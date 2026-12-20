@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { CODE_EDITOR_COMMANDS, COMPONENTS, DIFF_COMMANDS } from "../src/index";
+import { CODE_EDITOR_COMMANDS, COMPONENTS, DIFF_COMMANDS, EDITOR_PLACED_SLOTS, EDITOR_PUSHED_SLOTS, EDITOR_SLOT_NAMES, SYMBOL_KINDS, type EditorExtendParams, type EditorOptions, type FileEdit, type HighlightItem, type LineCol, type SymbolItem, type SymbolKind, type WorkspaceSymbol } from "../src/index";
 import type { WorkerMessage } from "../src/protocol";
 import { createView, type Port } from "../src/view/view";
 
@@ -72,10 +72,97 @@ describe("E3: rebase, apply, proposals", () => {
   });
 });
 
+describe("rename and code actions", () => {
+  it("adds the placed slots `rename` and `actions`, and `edits` to the editor's events", () => {
+    expect(EDITOR_SLOT_NAMES).toEqual(expect.arrayContaining(["rename", "actions"]));
+    expect(EDITOR_PLACED_SLOTS).toEqual(expect.arrayContaining(["rename", "actions"]));
+    expect(EDITOR_PUSHED_SLOTS).not.toContain("rename");
+    expect(COMPONENTS["ui-code-editor"].events).toContain("edits");
+  });
+
+  it("types the edits event and the slots' arguments", () => {
+    const { port } = fakePort();
+    const v = createView(port);
+    v.el("ui-code-editor", { doc: "a.rs", path: "src/a.rs", source: "editor" }, [], {
+      edits: (p) => {
+        expectTypeOf(p.label).toEqualTypeOf<string>();
+        expectTypeOf(p.edits).toEqualTypeOf<FileEdit[]>();
+        expectTypeOf(p.partial).toEqualTypeOf<boolean | undefined>();
+      },
+    });
+    expectTypeOf<EditorExtendParams["newName"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<EditorExtendParams["only"]>().toEqualTypeOf<"quickfix" | "refactor" | "source" | undefined>();
+    expectTypeOf<EditorExtendParams["range"]>().toEqualTypeOf<{ from: LineCol; to: LineCol } | undefined>();
+  });
+});
+
+describe("format, inlay hints and folding", () => {
+  it("adds `inlayHints` and `folding` as pushed slots and `format` as a placed one", () => {
+    expect(EDITOR_PUSHED_SLOTS).toEqual(expect.arrayContaining(["inlayHints", "folding"]));
+    expect(EDITOR_PLACED_SLOTS).toContain("format");
+    expect(EDITOR_PUSHED_SLOTS).not.toContain("format");
+    expect(EDITOR_PLACED_SLOTS).not.toContain("folding");
+    expect(EDITOR_SLOT_NAMES).toEqual(expect.arrayContaining(["format", "inlayHints", "folding"]));
+  });
+
+  it("types the format ask with its range and indentation, and the editor option", () => {
+    const ask: EditorExtendParams = { path: "a.ts", version: "v", rev: 1, slot: "files.editor.format", dirty: false, range: { from: { line: 1, col: 0 }, to: { line: 2, col: 0 } }, options: { tabSize: 2, insertSpaces: true } };
+    expect(ask.options?.insertSpaces).toBe(true);
+    const options: EditorOptions = { inlayHints: false };
+    expect(options.inlayHints).toBe(false);
+  });
+
+  it("gives the code editor the commands that format, rename and list actions", () => {
+    expect(CODE_EDITOR_COMMANDS).toEqual(expect.arrayContaining(["format.run", "rename.run", "actions.run"]));
+  });
+});
+
+describe("the symbols", () => {
+  it("adds `symbols` as a pushed slot and `highlights` as a placed one, both editor slots", () => {
+    expect(EDITOR_PUSHED_SLOTS).toContain("symbols");
+    expect(EDITOR_PLACED_SLOTS).toContain("highlights");
+    expect(EDITOR_PUSHED_SLOTS).not.toContain("highlights");
+    expect(EDITOR_PLACED_SLOTS).not.toContain("symbols");
+    expect(EDITOR_SLOT_NAMES).toEqual(expect.arrayContaining(["symbols", "highlights"]));
+    expect(SYMBOL_KINDS).toHaveLength(26);
+    expect(SYMBOL_KINDS).toEqual(expect.arrayContaining(["enumMember", "typeParameter", "class", "function"]));
+  });
+
+  it("gives the code editor the `symbols` and `history` events, typed", () => {
+    expect(COMPONENTS["ui-code-editor"].events).toEqual(expect.arrayContaining(["symbols", "history"]));
+    const { port } = fakePort();
+    const v = createView(port);
+    v.el("ui-code-editor", { doc: "a.rs", path: "src/a.rs", source: "editor" }, [], {
+      symbols: (p) => {
+        expectTypeOf(p.items).toEqualTypeOf<SymbolItem[]>();
+        expectTypeOf(p.items[0]?.kind).toEqualTypeOf<SymbolKind | undefined>();
+        expectTypeOf(p.items[0]?.selection).toEqualTypeOf<{ from: LineCol; to: LineCol } | undefined>();
+      },
+      history: (p) => { expectTypeOf(p.direction).toEqualTypeOf<"back" | "forward">(); },
+    });
+    expectTypeOf<HighlightItem["kind"]>().toEqualTypeOf<"text" | "read" | "write" | undefined>();
+    expectTypeOf<WorkspaceSymbol["col"]>().toEqualTypeOf<number | undefined>();
+  });
+});
+
 describe("ui-diff", () => {
-  it("takes two sides, a layout and a mode; sends hunks, hunk and error", () => {
-    expect(COMPONENTS["ui-diff"]).toEqual({ props: ["path", "language", "layout", "a", "b", "mode", "whitespace"], events: ["hunks", "hunk", "error"], children: false });
+  it("takes two sides, a layout and a mode; sends hunks, hunk, error and the IDE layer's navigate, references and action", () => {
+    expect(COMPONENTS["ui-diff"]).toEqual({ props: ["path", "language", "layout", "a", "b", "mode", "whitespace"], events: ["hunks", "hunk", "error", "navigate", "references", "action", "edits"], children: false });
     expect(DIFF_COMMANDS).toEqual(["next-hunk", "previous-hunk", "use-all"]);
+  });
+
+  it("gives the working-copy side the IDE layer: extensions and file, and the editor's navigate and references events", () => {
+    const { port } = fakePort();
+    const v = createView(port);
+    const diff = v.el("ui-diff", {
+      path: "src/a.rs",
+      a: { label: "HEAD", source: "side", args: { path: "src/a.rs", ref: "head" } },
+      b: { label: "Working copy", source: "side", args: { path: "src/a.rs", ref: "worktree" }, extensions: ["files.editor.hover", "files.editor.definition"], file: "src/a.rs" },
+    }, [], {
+      navigate: (p) => { expectTypeOf(p).toEqualTypeOf<{ path: string; line?: number; col?: number }>(); },
+      references: (p) => { expectTypeOf(p.items[0]?.path).toEqualTypeOf<string | undefined>(); },
+    });
+    expect(diff.props.b).toMatchObject({ extensions: ["files.editor.hover", "files.editor.definition"], file: "src/a.rs" });
   });
 
   it("posts its commands to the node", () => {

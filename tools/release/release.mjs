@@ -2,7 +2,7 @@
 // uses the private keys and the update key's password). See README.md beside it.
 //
 //   node tools/release/release.mjs init                       the repository, with the four role keys
-//   node tools/release/release.mjs build                      the signed installer (+ the 16 plugins)
+//   node tools/release/release.mjs build                      the signed installer (+ the listed plugins)
 //   node tools/release/release.mjs publish [--notes-file F] [--version V] [--channel stable|beta] [--offline]
 //   node tools/release/release.mjs github [--version V] [--channel stable|beta] [--draft] [--repo owner/name]
 //                                                             the release on GitHub's Releases page (github.mjs)
@@ -10,8 +10,8 @@
 //                                                             push to the Pages repository, then read it back (pages.mjs)
 //   node tools/release/release.mjs refresh [--only snapshot|timestamp] [--no-push] [--offline]
 //   node tools/release/release.mjs status [--remote]          versions and expiry of the metadata
-//   node tools/release/release.mjs verify [--version V] [--repo owner/name]
-//                                                             the Pages feed and GitHub's latest release, read back (verify.mjs)
+//   node tools/release/release.mjs verify [--version V] [--channel stable|beta] [--repo owner/name]
+//                                                             the Pages feed and GitHub's release, read back (verify.mjs)
 //   node tools/release/release.mjs timestamp-key              checks the key file is the timestamp key, for the workflow's secret
 //
 // Every command takes `--keys <dir>`. Keys are paths (paths.mjs): never opened, printed or
@@ -21,7 +21,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { fail, installerName, isVersion, option, refuseUnknown, runMain, workspaceVersion } from "../release-common/common.mjs";
+import { channelFor, fail, installerName, isVersion, option, refuseUnknown, runMain, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
 import { keyArgs } from "../release-common/keys.mjs";
 import { papotePublish } from "../release-common/publish.mjs";
 import { putCargoOnPath } from "../release-common/which.mjs";
@@ -34,7 +34,7 @@ import { INSTALLER_BASE, PAGES_URL, hasRepository, releaseRepositories, requireR
 import { printStatus } from "./status.mjs";
 import { verify } from "./verify.mjs";
 
-const USAGE = "give a command: init, build, publish [--notes-file F], github [--version V] [--draft], pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V], timestamp-key";
+const USAGE = "give a command: init, build, publish [--notes-file F] [--channel stable|beta], github [--version V] [--channel stable|beta] [--draft], pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V] [--channel stable|beta], timestamp-key";
 
 /** papote-publish on the release repository, built for release. @param {import("./paths.mjs").Settings} s @param {string[]} args */
 const run = (s, args) => papotePublish(s.repoDir, args, { profile: "release" });
@@ -75,9 +75,8 @@ export function packageOf(zip, ids) {
 async function publish(s, args, env) {
   requireRepository(s);
   const version = option(args, "version") ?? workspaceVersion();
-  if (!isVersion(version)) fail(`--version ${version} is not x.y.z`);
-  const channel = option(args, "channel") ?? "stable";
-  if (channel !== "stable" && channel !== "beta") fail(`--channel ${channel}: stable or beta`);
+  if (!isVersion(version)) fail(`--version ${version} is not ${VERSION_FORMS}`);
+  const channel = channelFor(version, option(args, "channel"));
   const notesFile = option(args, "notes-file");
   if (notesFile && !fs.existsSync(notesFile)) fail(`--notes-file ${notesFile} does not exist`);
   const installer = path.join(s.installersDir, installerName(version));
@@ -141,7 +140,7 @@ async function main() {
     pages: { options: ["keys", "version", "message"], flags: ["no-wait"] },
     refresh: { options: ["keys", "only"], flags: ["no-push", "offline"] },
     status: { options: ["keys"], flags: ["remote"] },
-    verify: { options: ["keys", "version", "repo"] },
+    verify: { options: ["keys", "version", "repo", "channel"] },
     "timestamp-key": { options: ["keys"] },
   };
   if (!command || !(command in known)) fail(USAGE);

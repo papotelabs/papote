@@ -42,6 +42,7 @@ import { cargoTargetDir } from "../cargo-target-dir.mjs";
 import { buildPluginNotices } from "../notices/build.mjs";
 import { NOTICES_FILE } from "../notices/notices.mjs";
 import { ReleaseError, isInside } from "../release-common/common.mjs";
+import { launch } from "../release-common/launch.mjs";
 import { pathOnlyEnv, tool } from "../release-common/which.mjs";
 import { exportedPlugins, bundleDir, loadList, noticesFile, repo, targetDir } from "./list.mjs";
 import { zip } from "./zip.mjs";
@@ -62,7 +63,8 @@ function fail(message) {
  */
 function run(command, args, env = process.env) {
   const { command: program, shell } = isAbsolute(command) ? { command, shell: false } : tool(command, env);
-  const done = spawnSync(program, args, { cwd: repo, stdio: "inherit", shell, windowsHide: true, env: pathOnlyEnv(env) });
+  const l = launch(program, args, shell);
+  const done = spawnSync(l.file, l.args, { cwd: repo, stdio: "inherit", windowsHide: true, windowsVerbatimArguments: l.windowsVerbatimArguments, env: pathOnlyEnv(env) });
   if (done.error) fail(`could not start ${command}: ${done.error.message}`);
   if (done.status !== 0) fail(`${command} ${args.slice(0, 3).join(" ")} failed (exit ${done.status})`);
 }
@@ -216,7 +218,8 @@ async function main() {
 
   if (!args.includes("--skip-build")) {
     const filters = ["--filter", "@papote/plugin", ...ids.flatMap((id) => ["--filter", `./plugins/${id}`])];
-    // A release build holds each plugin backend to its own Cargo.lock (build-backend.mjs).
+    // A release build holds each plugin backend to the lockfile of its Cargo workspace (plugins/Cargo.lock; Monitor's
+    // native backend has its own) through `--locked` (build-backend.mjs).
     run("pnpm", [...filters, "-r", "run", "build"], { ...process.env, PAPOTE_CARGO_LOCKED: "1" });
     buildPluginNotices(ids, { pluginsDir });
   }

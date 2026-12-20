@@ -1,13 +1,15 @@
 //! The end actions of a conversation's worktree (wiki: Git plugin › Ending a conversation; Core
 //! slot handlers › End actions): the core calls `worktree.endPlan` when the end dialog opens or
-//! an option changes, which changes nothing, and `worktree.end` once the person confirms. Three
+//! an option changes, which changes nothing, and `worktree.end` once the person confirms. Four
 //! actions, declared in the manifest's `end` list:
 //! - **discard** removes the worktree and its branch `papote/<slug>` (`--force`): the plan counts
 //!   what is lost and gives the hash that restores the branch, and asks for **I understand**;
 //! - **merge** brings the branch into the main checkout's current branch, whichever it is
 //!   (`merge.rs`), then removes the worktree and the branch;
 //! - **push** pushes the branch to a remote under a name the person picks, sets its upstream and
-//!   removes the worktree; the local branch stays.
+//!   removes the worktree; the local branch stays;
+//! - **pull-request** pushes as push does, then opens a pull request on GitHub through
+//!   `pull_request.rs` (`finish_pr.rs`), and ends only once GitHub has it.
 //!
 //! Uncommitted files of the worktree are committed first, as the person, with a message the plan
 //! drafts from git alone and the person edits; a squash merge takes them into its one commit.
@@ -30,6 +32,8 @@ use papote_plugin_sdk::{Args, RpcError};
 use crate::branches;
 use crate::finish_end;
 use crate::finish_plan;
+use crate::finish_pr::{self, PullInputs};
+pub use crate::finish_read::{ahead, hidden_edits, ignored, listed, lost_commits, subjects};
 use crate::git::{Git, WORKSPACE, open_repo};
 use crate::limits::{Limits, MergeHow};
 use crate::merge;
@@ -62,6 +66,7 @@ pub enum Action {
     Discard,
     Merge,
     Push,
+    PullRequest,
 }
 
 impl Action {
@@ -71,6 +76,7 @@ impl Action {
             "discard" => Some(Self::Discard),
             "merge" => Some(Self::Merge),
             "push" => Some(Self::Push),
+            "pull-request" => Some(Self::PullRequest),
             _ => None,
         }
     }
@@ -90,7 +96,8 @@ pub fn call_of(params: &Value) -> Result<Call, RpcError> {
     let conversation = worktree::conversation_of(&args)?;
     let path = args.string("path").map_err(RpcError::invalid_params)?.to_owned();
     let action = args.string("action").map_err(RpcError::invalid_params)?;
-    let action = Action::parse(action).ok_or_else(|| RpcError::invalid_params(format!("Git has no end action {:?}: discard, merge or push", clip(action))))?;
+    let action = Action::parse(action)
+        .ok_or_else(|| RpcError::invalid_params(format!("Git has no end action {:?}: discard, merge, push or pull-request", clip(action))))?;
     let options = match params.get("options") {
         None | Some(Value::Null) => Map::new(),
         Some(Value::Object(map)) => map.clone(),
@@ -249,6 +256,8 @@ pub struct Inputs {
     pub understand: bool,
     /// The [`TARGET`] the person confirmed, for merge; None when the call sent none.
     pub target: Option<String>,
+    /// The pull request's fields, for pull-request.
+    pub pull: Option<PullInputs>,
 }
 
 fn text(options: &Map<String, Value>, id: &str) -> Option<String> {
@@ -267,6 +276,7 @@ pub fn inputs(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Res
         name: text(&call.options, "branch").unwrap_or_else(|| facts.branch.clone()),
         understand: call.options.get("understand") == Some(&json!(true)),
         target: text(&call.options, TARGET),
+        pull: None,
     };
     let trailer = crate::gutter::conversation_id(&call.conversation);
     if call.action == Action::Merge && how != MergeHow::Rebase {
@@ -291,54 +301,10 @@ pub fn inputs(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Res
             .or_else(|| inputs.remotes.iter().find(|r| *r == "origin").cloned())
             .or_else(|| inputs.remotes.first().cloned());
     }
-    Ok(inputs)
-}
-
-/// The first [`SHOWN`] of `items`, and how many there are.
-pub fn listed(items: &[String]) -> (Vec<String>, usize) {
-    (items.iter().take(SHOWN).cloned().collect(), items.len())
-}
-
-/// The commits of `range` (rev-list arguments), newest first, as `<short hash> <subject>`: the
-/// first [`SHOWN`] and how many there are.
-pub fn subjects(git: &mut Git, range: &[&str]) -> Result<(Vec<String>, usize), Value> {
-    let mut count = vec!["rev-list", "--count"];
-    count.extend(range);
-    let total = git.ok(&count).map_err(|m| not_run(git, m))?;
-    let total: usize = String::from_utf8_lossy(&total).trim().parse().unwrap_or(0);
-    if total == 0 {
-        return Ok((Vec::new(), 0));
+    if call.action == Action::PullRequest {
+        finish_pr::inputs(git, facts, call, &mut inputs)?;
     }
-    let shown = SHOWN.to_string();
-    let mut log = vec!["log", "--format=%h %s", "-n", &shown];
-    log.extend(range);
-    let out = git.ok(&log).map_err(|m| not_run(git, m))?;
-    Ok((String::from_utf8_lossy(&out).lines().map(str::to_owned).collect(), total))
-}
-
-/// The commits of the branch that no other branch, remote branch or tag holds: what a discard loses.
-pub fn lost_commits(git: &mut Git, facts: &Facts) -> Result<(Vec<String>, usize), Value> {
-    let Some(tip) = &facts.tip else { return Ok((Vec::new(), 0)) };
-    let exclude = format!("--exclude={}", facts.branch);
-    subjects(git, &[tip.as_str(), "--not", &exclude, "--branches", "--remotes", "--tags"])
-}
-
-/// The ignored files and folders of the worktree's folder (a folder counted once, as `name/`),
-/// which a discard deletes with it: the first [`SHOWN`] and how many there are.
-pub fn ignored(git: &mut Git, facts: &Facts) -> Result<(Vec<String>, usize), Value> {
-    let Some(folder) = &facts.folder else { return Ok((Vec::new(), 0)) };
-    in_folder(git, &folder.cwd, &folder.host, &facts.workspace, |git| {
-        let out = git.ok(&["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]).map_err(|m| not_run(git, m))?;
-        let all: Vec<String> = String::from_utf8_lossy(&out).split('\0').filter(|p| !p.is_empty()).map(str::to_owned).collect();
-        Ok(listed(&all))
-    })
-}
-
-/// The commits of the branch the target lacks.
-pub fn ahead(git: &mut Git, facts: &Facts) -> Result<usize, Value> {
-    let (Some(target), Some(tip)) = (&facts.target_tip, &facts.tip) else { return Ok(0) };
-    let out = git.ok(&["rev-list", "--count", &format!("{target}..{tip}")]).map_err(|m| not_run(git, m))?;
-    Ok(String::from_utf8_lossy(&out).trim().parse().unwrap_or(0))
+    Ok(inputs)
 }
 
 /// Why `action` cannot run now, in the wiki's order; empty when it can. The plan shows them all,
@@ -376,6 +342,7 @@ pub fn blockers(git: &mut Git, facts: &Facts, action: Action, inputs: &Inputs) -
         Action::Discard => {}
         Action::Merge => merge_blockers(git, facts, inputs, &mut out)?,
         Action::Push => push_blockers(git, inputs, &mut out)?,
+        Action::PullRequest => finish_pr::blockers(git, facts, inputs, &mut out)?,
     }
     Ok(out)
 }
@@ -406,7 +373,9 @@ fn merge_blockers(git: &mut Git, facts: &Facts, inputs: &Inputs, out: &mut Vec<V
     Ok(())
 }
 
-fn push_blockers(git: &mut Git, inputs: &Inputs, out: &mut Vec<Value>) -> Result<(), Value> {
+/// Why the push of `inputs.remote` and `inputs.name` cannot go: no such remote, a URL a push may
+/// not reach, a branch name git refuses.
+pub(crate) fn push_blockers(git: &mut Git, inputs: &Inputs, out: &mut Vec<Value>) -> Result<(), Value> {
     match &inputs.remote {
         None => out.push(refusal("no-remote", "this repository has no remote to push to: add one (git remote add origin <https URL>) first")),
         Some(remote) if !inputs.remotes.contains(remote) => out.push(refusal("no-remote", format!("there is no remote named {}", clip(remote)))),
@@ -459,6 +428,7 @@ fn run(git: &mut Git, workspace: &str, limits: &Limits, call: &Call) -> Value {
             Action::Discard => finish_end::discard(git, &facts, &inputs),
             Action::Merge => merge::merge(git, limits, &facts, &inputs),
             Action::Push => finish_end::push(git, limits, &facts, &inputs),
+            Action::PullRequest => finish_pr::end(git, limits, &facts, &inputs, call),
         }
     })();
     answer.unwrap_or_else(|refusal| refusal)

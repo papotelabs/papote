@@ -1,6 +1,6 @@
 //! Papote's engine driving the real `claude` on the person's subscription: a tool call over
 //! the MCP endpoint, then a second turn that resumes the session. Ignored by default (it costs
-//! real usage); run with `cargo test -p papote-provider-claude-code --test live -- --ignored`.
+//! real usage); run with `cargo test -p papote-provider-claude-code --test integration live:: -- --ignored`.
 
 use papote_core::engine::{DEFAULT_SYSTEM_PROMPT, Engine, EngineConfig, Ports};
 use papote_core::fakes::{CountingIds, FakeClock, MemoryStore, RecordingSink};

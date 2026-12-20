@@ -61,6 +61,17 @@ fn rogue() -> (Host, Arc<RecordingSink>) {
     host("rogue", quick())
 }
 
+/// For calls whose answer is itself the proof (a reply after megabytes of stderr, a crash seen
+/// through the exit): how fast a loaded runner drains a pipe is not what they prove, so their
+/// handler timeout is only a net for a host that would never answer.
+fn patient_rogue() -> (Host, Arc<RecordingSink>) {
+    let patient = Timeouts {
+        handler: Duration::from_secs(60),
+        ..quick()
+    };
+    host("rogue", patient)
+}
+
 /// Polls the snapshot until `ok` holds (at most 10 s).
 async fn until(host: &Host, ok: impl Fn(&PluginsSnapshot) -> bool) -> PluginsSnapshot {
     let start = Instant::now();
@@ -79,7 +90,8 @@ fn state(host: &Host, plugin: &str) -> PluginState {
 }
 
 async fn call(host: &Host, handler: &str, args: Value) -> Result<Value, PluginError> {
-    let limit = Duration::from_secs(20);
+    // Past every handler timeout these tests set (60 s at most).
+    let limit = Duration::from_secs(90);
     tokio::time::timeout(limit, host.call_handler(&ws(), "rogue", handler, args))
         .await
         .expect("the host hung past its own timeouts")
@@ -196,10 +208,12 @@ async fn a_line_over_the_cap_fails_the_plugin() {
 
 #[tokio::test]
 async fn a_stderr_flood_does_not_block_and_a_loud_crash_stays_capped() {
-    let (host, _) = rogue();
-    // ~3.6 MB of stderr: the host drains it while it waits for the answer.
+    let (host, _) = patient_rogue();
+    // ~3.6 MB of stderr, answered only once all of it is in the pipe: the answer comes only
+    // if the host drains stderr while it waits for it.
     let flooded = call(&host, "stderr_flood", json!({})).await.unwrap();
     assert_eq!(flooded, json!({ "flooded": true }));
+    // The crash ends the call through the exit (Unavailable), however long 1 MiB takes to read.
     let crash = call(&host, "crash_loud", json!({})).await;
     assert!(
         matches!(crash, Err(PluginError::Unavailable(_))),
@@ -221,7 +235,8 @@ async fn a_stderr_flood_does_not_block_and_a_loud_crash_stays_capped() {
 /// Stderr with no newline is read through a cap, cut, and the line after it still kept.
 #[tokio::test]
 async fn an_endless_stderr_line_is_cut_and_reading_goes_on() {
-    let (host, _) = rogue();
+    // 16 MiB of stderr before the exit: the exit, not a speed, ends the call.
+    let (host, _) = patient_rogue();
     let crash = call(&host, "crash_endless", json!({})).await;
     assert!(
         matches!(crash, Err(PluginError::Unavailable(_))),
@@ -289,7 +304,7 @@ async fn requests_from_a_plugin_to_the_core_are_refused() {
         ("secrets/get", json!({ "id": "token" })),
         // A wasm plugin's runner only: never a native plugin.
         ("claude.status", json!({})),
-        ("providers.status", json!({ "id": "openai" })),
+        ("provider.status", json!({ "provider": "rogue" })),
         // The person's press, sent by the shell: never a plugin's request.
         (
             "automation.approve",

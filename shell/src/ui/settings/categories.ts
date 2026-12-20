@@ -13,6 +13,7 @@ import {
   type SettingsCategoryId,
   type SettingsPageId,
 } from "../../state/settingsCategories";
+import { ConnectedAccounts } from "./accounts/ConnectedAccounts";
 import { Agents } from "./Agents";
 import { Appearance } from "./Appearance";
 import { Experimental } from "./Experimental";
@@ -25,7 +26,6 @@ import { PreparedConversations } from "./PreparedConversations";
 import { Providers } from "./Providers";
 import { Secrets } from "./Secrets";
 import { ApprovalLevelsPage, RiskSizesPage } from "./AgentsPages";
-import { PermissionsPage } from "./SecurityPages";
 import { categoryLabel, pageLabel } from "./settingsViewStrings";
 import { FolderPage, LimitsPage } from "./ThisWorkspace";
 import { ModelTiers } from "./Tiers";
@@ -74,12 +74,15 @@ const PAGES: Record<SettingsPageId, Pick<SettingsPage, "icon" | "page">> = {
   "agents/providers": { icon: "plug-zap", page: Providers },
   "agents/model-tiers": { icon: "layers", page: ModelTiers },
   "agents/agent-defaults": { icon: "bot", page: Agents },
-  // What agents may do without asking, and what each permission weighs.
+  // What agents may do without asking in the `?ws` workspace (or the template for new ones), and
+  // what each permission weighs everywhere.
   "agents/approval-levels": { icon: "shield-check", page: ApprovalLevelsPage },
   "agents/risk-sizes": { icon: "scale", page: RiskSizesPage },
-  // What the core's tool may reach in the `?ws` workspace, and the secret store.
-  "security/permissions": { icon: "lock", page: PermissionsPage },
+  // The secret store.
   "security/secrets": { icon: "key", page: Secrets },
+  // The accounts at Google, Microsoft and Meta, for every workspace; listed only while the
+  // experimental flag `connectedAccounts` is on.
+  "security/connected-accounts": { icon: "circle-user-round", page: ConnectedAccounts },
   // For the whole Papote: the snapshot names the workspace whose plugins topic lists the
   // catalogue. Its store and install pages are drawn by SettingsView from the route.
   "plugins/marketplace": { icon: "package", page: Marketplace },

@@ -40,6 +40,7 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
     save: () => host.saves.start(self(), path),
     navigate: ({ path: to, line }) => host.hooks.navigate(to, line),
     references: (found) => host.hooks.references(found),
+    edits: (found) => host.hooks.edits(found),
     ready: ({ encoding, lines, mode, version }) => {
       if (live()) host.sync.ready(path, version);
       host.restorer.ready(path, lines, host.hooks.views.get(path), (step) => {
@@ -49,7 +50,16 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
       host.lock(path, notUtf8 || mode === "window", notUtf8 ? encoding : undefined);
     },
     scroll: ({ first, top }) => host.hooks.views.scrolled(path, first, top),
-    selection: ({ anchor, head }) => host.hooks.views.selected(path, anchor, head),
+    selection: ({ anchor, head }) => {
+      host.hooks.views.selected(path, anchor, head);
+      if (live()) host.hooks.cursor(path, head.line, head.col);
+    },
+    symbols: (found) => {
+      if (live()) host.hooks.symbols(found);
+    },
+    history: ({ direction }) => {
+      if (live()) host.hooks.history(direction);
+    },
     dirty: ({ dirty }) => host.setDirty(path, dirty),
     change: () => {
       if (live()) host.autoSave.changed(path);

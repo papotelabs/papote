@@ -6,26 +6,34 @@
 
 import type { AgentDefault } from "@bindings/AgentDefault";
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
+import type { ApprovalMode } from "@bindings/ApprovalMode";
+import type { Effort } from "@bindings/Effort";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
-import { Show, createSignal, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on } from "solid-js";
 import {
-  generalAsDefault, parseApproval, parseEffort, providerOffered, resolvedTakesEffort, withApproval, withEffort, withModel,
-  withProvider,
+  generalAsDefault, generalInheritedEffort, inheritedEffort, parseApproval, parseEffort, providerOffered, resolvedTakesEffort,
+  withApproval, withEffort, withModel, withProvider,
 } from "../../state/agentDefaultEdit";
+import { InvestigateError } from "../InvestigateButton";
 import { at } from "../../state/agentStrings";
 import { choices, setAgentDefault, setGeneralAgentDefault } from "../../state/choices";
 import { messageOf } from "../../state/client";
-import { levelChoices, loadLevels } from "../../state/levels";
-import { EFFORTS, modelOf, providerOf } from "../../state/pame";
+import { levelChoices, levelName, loadLevels } from "../../state/levels";
+import { DEFAULT_APPROVAL, EFFORTS, effortNotSetLabel, modelOf, providerOf } from "../../state/pame";
 import { Button, Glyph, Select, type Choice } from "../lib";
 import { AG_DEF, AG_DEF_NOTE, AG_ERR, AG_LBL, AG_RESET } from "./look";
 
 /** Each select's first option: the next step decides. */
 const notSet = (): Choice => ({ value: "", label: at("notSet") });
-const effortChoices = (): Choice[] => [notSet(), ...EFFORTS.map((x) => ({ value: x, label: x === "max" ? at("max") : x }))];
+/** "Not set" names the level it then runs at: "Not set (high)". */
+const effortChoices = (inherited: Effort | null): Choice[] => [
+  { value: "", label: effortNotSetLabel(inherited) },
+  ...EFFORTS.map((x) => ({ value: x, label: x === "max" ? at("max") : x })),
+];
 const unavailable = (value: string): Choice => ({ value, label: at("unavailableValue", { value }) });
-const approvalChoices = (scope: "agent" | "general"): Choice[] => [
-  { value: "", label: at(scope === "general" ? "general.approval.notSet" : "approval.notSet") },
+/** "Not set" names the level it then follows: the general default's for an agent, Papote's for the general default. */
+const approvalChoices = (scope: "agent" | "general", inherited: ApprovalMode): Choice[] => [
+  { value: "", label: at(scope === "general" ? "general.approval.notSet" : "approval.notSet", { level: levelName(inherited) }) },
   ...levelChoices().map((l) => ({ value: l.id, label: l.name })),
 ];
 
@@ -33,6 +41,10 @@ export function AgentDefaults(props: {
   row: AgentDefaultView;
   workspace: string;
   workspaceName: string;
+  /** The level a new conversation gets when this agent sets none: the general default's. */
+  inheritedApproval: ApprovalMode;
+  /** The effort the next steps give when this default sets none: the agent file's, else the general default's. */
+  fallbackEffort: Effort | null;
   onSaved: (view: AgentDefaultView) => void;
 }) {
   const save = async (next: AgentDefault | null): Promise<void> => {
@@ -41,6 +53,9 @@ export function AgentDefaults(props: {
   return (
     <DefaultFields
       scope="agent"
+      workspace={props.workspace}
+      inheritedApproval={props.inheritedApproval}
+      inheritedEffort={inheritedEffort(choices.options, props.row.resolved, props.row.default, props.fallbackEffort)}
       value={props.row.default}
       takesEffort={resolvedTakesEffort(choices.options, props.row.resolved)}
       unavailable={props.row.defaultUnavailable}
@@ -70,6 +85,9 @@ export function GeneralDefault(props: {
   return (
     <DefaultFields
       scope="general"
+      workspace={props.workspace}
+      inheritedApproval={DEFAULT_APPROVAL}
+      inheritedEffort={generalInheritedEffort(choices.options, value())}
       value={value()}
       takesEffort={takesEffort()}
       unavailable={props.view?.unavailable ?? false}
@@ -81,6 +99,11 @@ export function GeneralDefault(props: {
 
 function DefaultFields(props: {
   scope: "agent" | "general";
+  /** Whose levels the approval select lists. */
+  workspace: string;
+  inheritedApproval: ApprovalMode;
+  /** The level "Not set" then runs at, named in its label; null: not known. */
+  inheritedEffort: Effort | null;
   value: AgentDefault | null;
   takesEffort: boolean;
   unavailable: boolean;
@@ -89,8 +112,8 @@ function DefaultFields(props: {
 }) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  // The approval select lists the person's own levels beside Papote's four.
-  onMount(() => { void loadLevels(); });
+  // The approval select lists the workspace's levels: Papote's four, then the person's own.
+  createEffect(on(() => props.workspace, (ws) => { void loadLevels(ws); }));
   /** Where focus goes once Reset, which then hides, has done its work. */
   let providerSelect: HTMLSelectElement | undefined;
   const options = () => choices.options;
@@ -165,7 +188,7 @@ function DefaultFields(props: {
           title={takesEffort() ? undefined : at("effort.none")}
           disabled={busy() || (!takesEffort() && effort() === "")}
           value={effort()}
-          options={effortChoices()}
+          options={effortChoices(props.inheritedEffort)}
           onChange={(v) => { void save(withEffort(current(), parseEffort(v))); }}
         />
       </label>
@@ -177,7 +200,7 @@ function DefaultFields(props: {
           title={at("approval.title")}
           disabled={busy()}
           value={approval()}
-          options={approvalChoices(props.scope)}
+          options={approvalChoices(props.scope, props.inheritedApproval)}
           onChange={(v) => { void save(withApproval(current(), parseApproval(v))); }}
         />
       </label>
@@ -198,7 +221,7 @@ function DefaultFields(props: {
           <Glyph name="triangle-alert" /> {props.scope === "general" ? at("general.unavailable") : at("defaultUnavailable")}
         </output>
       </Show>
-      <Show when={error()}>{(m) => <p class={AG_ERR} role="alert" data-save-error="">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={AG_ERR} role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Agents: defaults" message={m()} /></>}</Show>
     </div>
   );
 }

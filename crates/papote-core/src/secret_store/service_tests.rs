@@ -228,3 +228,41 @@ fn a_secret_the_plugin_no_longer_declares_is_not_handed_out() {
         assert_eq!(w.service.read(&ws(), &gh(), "app-key").await, Ok(None));
     });
 }
+
+/// Counts the changes it is told of.
+#[derive(Default)]
+struct Counting(std::sync::atomic::AtomicUsize);
+
+impl super::service::SecretsWatcher for Counting {
+    fn secrets_changed(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn a_watcher_is_told_of_each_saved_change_and_of_no_refused_one() {
+    block_on(async {
+        let counting = Arc::new(Counting::default());
+        let w = world(true);
+        let service = SecretService::new(
+            Arc::new(MemorySecretStore::new(true)),
+            w.plugins.clone(),
+            w.sink.clone(),
+            w.clock.clone(),
+        )
+        .with_watcher(counting.clone());
+        let told = || counting.0.load(std::sync::atomic::Ordering::SeqCst);
+        let value = SecretText::new("v");
+        service.set("github", "token", &value).await.unwrap();
+        assert_eq!(told(), 1, "a value saved");
+        assert!(service.set("github", "other", &value).await.is_err());
+        assert_eq!(told(), 1, "a refused set changed nothing");
+        service.clear("github", "token").await.unwrap();
+        assert_eq!(told(), 2, "a value removed");
+        let pw = SecretText::new("a long master password");
+        service.set_password(None, &pw).await.unwrap();
+        service.lock().await.unwrap();
+        service.unlock(&pw).await.unwrap();
+        assert_eq!(told(), 5, "the password set, the store locked and unlocked");
+    });
+}

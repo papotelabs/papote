@@ -4,7 +4,6 @@
 //! per view; Agent protocol, When the backend restarts; Core tools and cards).
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use papote_core::ask::{check_answers, parse_ask};
 use papote_core::card::QuestionAnswer;
@@ -182,6 +181,7 @@ fn msg(n: u8, role: Role, status: MessageStatus, blocks: Vec<Block>) -> Message 
         status,
         created_at: Timestamp(0),
         blocks,
+        prompt_sources: None,
     }
 }
 
@@ -309,6 +309,7 @@ fn answer(index: u32, selected: &[&str]) -> QuestionAnswer {
         other: None,
         notes: None,
         dismissed: false,
+        attachments: vec![],
     }
 }
 

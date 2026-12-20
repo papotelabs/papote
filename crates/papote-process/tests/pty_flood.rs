@@ -2,9 +2,7 @@
 //! nothing deadlocks (Terminal plugin build order, step 2). On both platforms; the program is
 //! this test binary, run as [`flood_helper`].
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod pty_common;
+use crate::pty_common;
 
 use papote_process::Spec;
 use papote_process::pty::{PtySize, spawn};
@@ -47,7 +45,12 @@ fn numbers(text: &str) -> Vec<u32> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_flood_read_slowly_loses_nothing_and_ends() {
     let spec = Spec::new(std::env::current_exe().unwrap())
-        .args(["flood_helper", "--exact", "--ignored", "--nocapture"])
+        .args([
+            "pty_flood::flood_helper",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+        ])
         .env(HELPER, "1");
     let mut pty = spawn(&spec, PtySize { cols: 80, rows: 25 }).unwrap();
     let mut reader = pty.take_reader().unwrap();

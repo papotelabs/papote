@@ -5,7 +5,12 @@
     "git",
     "wiki",
     "claude",
+    "mistral",
+    "mammouth",
     "openai",
+    "anthropic",
+    "gemini",
+    "ollama",
     "diagrams",
     "mockups",
     "screenshot",
@@ -17,6 +22,8 @@
     "docker",
     "terminal",
     "monitor",
-    "runner"
+    "runner",
+    "map",
+    "calendar"
   ]
 }

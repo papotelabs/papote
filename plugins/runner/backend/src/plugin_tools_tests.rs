@@ -70,7 +70,7 @@ fn running(id: &str, script: &str) -> Value {
 }
 
 #[test]
-fn tools_list_names_the_eight_with_closed_schemas_and_none_allows() {
+fn tools_list_names_the_ten_with_closed_schemas_and_only_allow_script_is_large() {
     let lab = Lab::new();
     let tools = lab.runner.tools();
     let tools = tools.as_array().unwrap();
@@ -79,7 +79,7 @@ fn tools_list_names_the_eight_with_closed_schemas_and_none_allows() {
     for t in tools {
         assert_eq!(t["inputSchema"]["additionalProperties"], false, "{}", t["name"]);
     }
-    assert!(!names.iter().any(|n| n.contains("allow")));
+    assert_eq!(names.iter().filter(|n| n.contains("allow")).collect::<Vec<_>>(), [&"ask_allow", &"allow_script"]);
     for name in ["start", "restart", "read_run"] {
         let said = tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap();
         assert!(said.contains("untrusted"), "{name}");
@@ -91,6 +91,10 @@ fn tools_list_names_the_eight_with_closed_schemas_and_none_allows() {
     names.sort_unstable();
     assert_eq!(declared, names);
     assert_eq!(manifest["backend"]["keepAlive"], true);
+    // The approval level judges each allow_script; the card is drawn by the manifest's view.
+    assert_eq!(manifest["tools"]["allow_script"]["size"], "large");
+    assert_eq!(manifest["tools"]["ask_allow"], json!({}));
+    assert_eq!(manifest["contribute"]["conversation.card"], json!([{ "kind": CARD, "view": "dist/views/allowCard.js" }]));
 }
 
 #[test]
@@ -146,12 +150,12 @@ fn an_agents_save_over_an_allowed_script_needs_your_ok_again_even_unchanged() {
     assert_eq!(dev["savedBy"]["by"], "agent");
     let text = std::fs::read_to_string(lab.scripts.join("runner.json")).unwrap();
     assert_eq!(text.matches("\"name\"").count(), 1, "replaced in place, not added: {text}");
-    // The start is refused before the core is asked, saying who can allow it.
+    // Nothing starts and the core is not asked: the answer says so, with the card to allow it.
     lab.asked();
     let (said, failed) = lab.tool("start", json!({ "name": "dev" }));
-    assert!(failed);
-    let said = said.as_str().unwrap();
-    assert!(said.contains("Runner tab") && said.contains("Allow") && said.contains("No tool can allow it"), "{said}");
+    assert!(!failed, "a result, so the card is drawn: {said}");
+    assert_eq!((said["started"].as_bool(), said["reason"].as_str()), (Some(false), Some("needs-ok")));
+    assert!(said["message"].as_str().unwrap().contains("Do not call start again in a loop"), "{said}");
     assert!(!lab.asked().contains(&"run.start".to_owned()));
     // The person's Allow, through the tab, lets it start; the note of the save goes.
     let digest = dev["digest"].as_str().unwrap();

@@ -2,7 +2,7 @@
   "name": "papote-plugin-openai",
   "private": true,
   "version": "0.1.0",
-  "description": "Papote's OpenAI plugin: the state of Papote's OpenAI provider, its key's source and its models, and the status of OpenAI's services, on a tab and as a Dashboard panel; its backend a WebAssembly component in Rust.",
+  "description": "Papote's OpenAI plugin: Papote's OpenAI provider as it detected it (its state, where its API key was found, its models with their prices, and its tiers), on a tab and as a Dashboard panel, and the API key's setting; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
@@ -19,10 +19,10 @@
   },
   "devDependencies": {
     "@papote/plugin-common": "workspace:*",
-    "@types/node": "22.20.5",
-    "@vitest/coverage-v8": "5.1.0",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
     "typescript": "6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

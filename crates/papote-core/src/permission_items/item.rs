@@ -40,6 +40,14 @@ pub enum Kind {
     /// Using one of the person's secrets. Takes no glob.
     #[serde(rename = "secret")]
     Secret,
+    /// Using one of the person's connected accounts (design: Connected accounts › 5.2):
+    /// `account:<provider>/<key>`, one account, granted with the scopes the plugin declared;
+    /// `account:<provider>` is the request a manifest writes, resolved to one account on the
+    /// card. A grant also lets the plugin's requests that carry the account's reference reach
+    /// the provider's API hosts, and those alone. A glob only restricts: Blocked lists and
+    /// size rows (`account:google/*`), never a grant or an act.
+    #[serde(rename = "account")]
+    Account,
     /// A host capability (`terminal`, `run`…). Takes no glob.
     #[serde(rename = "capability")]
     Capability,
@@ -50,7 +58,7 @@ pub enum Kind {
     /// `tool:<plugin>.<tool>` (wiki: Permissions and approval levels › 11).
     #[serde(rename = "tool.add")]
     ToolAdd,
-    /// Calling another agent (`handoff:<agent>` or `nested:<agent>`).
+    /// Calling another agent (`handoff:<agent>`, `nested:<agent>` or `start:<agent>`).
     #[serde(rename = "agent.call")]
     AgentCall,
     /// Changing a setting.
@@ -69,7 +77,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order of the wiki's table.
-    pub const ALL: [Kind; 16] = [
+    pub const ALL: [Kind; 17] = [
         Kind::Program,
         Kind::FilesRead,
         Kind::FilesWrite,
@@ -78,6 +86,7 @@ impl Kind {
         Kind::Page,
         Kind::Embed,
         Kind::Secret,
+        Kind::Account,
         Kind::Capability,
         Kind::Tool,
         Kind::ToolAdd,
@@ -99,6 +108,7 @@ impl Kind {
             Kind::Page => "page",
             Kind::Embed => "embed",
             Kind::Secret => "secret",
+            Kind::Account => "account",
             Kind::Capability => "capability",
             Kind::Tool => "tool",
             Kind::ToolAdd => "tool.add",
@@ -249,6 +259,22 @@ impl Item {
             .flatten()
     }
 
+    /// For an `account` item: the provider (or `*`) and the account key (a value or a glob),
+    /// `None` for the request form `account:<provider>`. `None` for another kind.
+    pub fn account_parts(&self) -> Option<(&str, Option<&str>)> {
+        (self.kind == Kind::Account).then(|| match self.target.split_once('/') {
+            Some((provider, key)) => (provider, Some(key)),
+            None => (self.target.as_str(), None),
+        })
+    }
+
+    /// Whether this is the request form `account:<provider>` (or `account:*`), which names no
+    /// account: what a manifest and `papote.request_permission` write, resolved to one account
+    /// before it is granted. Never in a Granted list, never an act.
+    pub fn is_account_request(&self) -> bool {
+        matches!(self.account_parts(), Some((_, None)))
+    }
+
     /// Whether the target is a glob (contains `*`). An act is never one.
     pub fn is_glob(&self) -> bool {
         self.target.contains('*')
@@ -304,11 +330,16 @@ impl Act {
     /// The act `item`.
     ///
     /// # Errors
-    /// [`ItemError`] when `item` is a glob.
+    /// [`ItemError`] when `item` is a glob, or an account request that names no account.
     pub fn new(item: Item) -> Result<Self, ItemError> {
         if item.is_glob() {
             return Err(ItemError(format!(
                 "{item} is a glob: an act is one value, only a list holds globs"
+            )));
+        }
+        if item.is_account_request() {
+            return Err(ItemError(format!(
+                "{item} names no account: an act uses one, `account:<provider>/<account>`"
             )));
         }
         Ok(Self(item))

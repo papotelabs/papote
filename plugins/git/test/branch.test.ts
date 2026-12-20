@@ -1,46 +1,18 @@
 // The branch switcher: its answers' checks, the chip's face and the dropdown's rows (branchModel),
 // and the view against a stand-in shell: the chip's states, a switch, a refusal with its files, a
-// create, a fetch and its refusals, and an operation in progress.
+// create, a fetch and its refusals, and an operation in progress; the favourites and recent rows
+// (branchPicks), kept in the view's store, and the filter's flat list across every group.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asBranches, asFetched, asSwitched, type BranchesOk, type LocalBranch } from "../shared/branches.ts";
-import { chipFace, fetchNote, localOption, matches, operationTitle, parseValue, refusalBox } from "../views/branchModel.ts";
-import { CHANGES_ROUTE } from "../views/branchView.ts";
-import { words } from "../views/strings.ts";
-import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { asBranches, asFetched, asSwitched, type LocalBranch } from "../shared/branches.ts";
+import { chipFace, fetchNote, localOption, localValue, matches, operationTitle, parseValue, refusalBox } from "../views/branchModel.ts";
+import { CHANGES_ROUTE } from "../views/branchPanels.ts";
+import { HISTORY_MAX, RECENT_SHOWN, recentValues, starred, used, valueList } from "../views/branchPicks.ts";
+import type { WorktreesOk } from "../shared/worktrees.ts";
+import { preload, type FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { NOW, actOn, list, local, startSwitcher, w } from "./branchFixtures.ts";
 
-const w = words("en");
-const NOW = Date.parse("2026-11-27T12:00:00Z");
-
-function local(name: string, more: Partial<LocalBranch> = {}): LocalBranch {
-  return { name, current: false, head: "4e1c2a9", date: "2026-11-27T10:00:00Z", upstream: `origin/${name}`, upstreamGone: false, ahead: 0, behind: 0, worktree: null, ...more };
-}
-
-function list(more: Partial<BranchesOk> = {}): BranchesOk {
-  return {
-    state: "ok",
-    branch: "main",
-    detached: false,
-    unborn: false,
-    head: "4e1c2a9",
-    upstream: "origin/main",
-    ahead: 3,
-    behind: 1,
-    dirty: true,
-    operation: null,
-    local: [
-      local("main", { current: true, ahead: 3, behind: 1 }),
-      local("release/0.4", { behind: 2 }),
-      local("spike/wasm-component-model-async-exports", { upstream: null, ahead: null, behind: null }),
-      local("fix/runner-restart", { ahead: 3, upstream: null, worktree: { path: ".papote/work/fix-runner-restart-race", inWorkspace: true, papote: true, slug: "fix-runner-restart-race" } }),
-    ],
-    localTotal: 4,
-    remote: [{ ref: "origin/fix/ci-cache", remote: "origin", name: "fix/ci-cache", date: "2026-11-27T07:00:00Z" }],
-    remoteTotal: 1,
-    remotes: [{ name: "origin", url: "https://github.com/x/y", lastFetch: "2026-11-27T11:48:00Z" }],
-    ...more,
-  };
-}
+await preload(() => import("../views/branch.ts"));
 
 describe("the answers' checks", () => {
   it("reads a list, and refuses a broken one", () => {
@@ -115,46 +87,52 @@ describe("the chip and the rows", () => {
 // The view, run against the stand-in shell.
 let shell: FakeShell;
 
-async function start(handlers: Record<string, Handler>, size = "regular"): Promise<void> {
-  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
-  shell = new FakeShell(handlers);
-  shell.install();
-  vi.resetModules();
-  await import("../views/branch.ts");
-  shell.post({ t: "init", api: 1, slot: "shell.status", context: { id: "branch" }, theme: { mode: "light", tokens: {} }, locale: "en", size });
-  await shell.settle();
-  expect(shell.refused).toEqual([]);
+async function start(handlers: Record<string, Handler>, size = "regular", kept: ReadonlyMap<string, unknown> = new Map()): Promise<void> {
+  shell = await startSwitcher(handlers, size, kept);
 }
 
-async function act(n: Node, name: string, payload: unknown = null): Promise<void> {
-  shell.event(n, name, payload);
-  await shell.settle();
-  expect(shell.refused).toEqual([]);
-}
+const act = (n: Node, name: string, payload: unknown = null): Promise<void> => actOn(shell, n, name, payload);
 
 afterEach(() => { vi.useRealTimers(); });
 
 const chip = (): Node => shell.one("ui-chip");
 const openIt = (): Promise<void> => act(chip(), "press");
+type Option = { value: string; group?: string; disabled?: boolean; detail?: string; toggle?: { label: string; pressed: boolean } };
+const options = (n: Node): Option[] => n.props.options as Option[];
+const values = (n: Node): string[] => options(n).map((o) => o.value);
+const picks = (): Node => shell.one("ui-listbox", { label: w.t("br.picksLabel") });
+const section = (label: "br.localLabel" | "br.remoteLabel" | "br.lockedLabel"): Node => shell.one("ui-listbox", { label: w.t(label) });
+const allOptions = (): Option[] => shell.all("ui-listbox").flatMap(options);
 
 describe("the branch switcher", () => {
-  it("draws the chip with the counts and its tooltip, and opens the dropdown reading the list again", async () => {
+  it("draws the chip with its tooltip, the counts on the quick buttons, and opens the dropdown reading the list again", async () => {
     await start({ branches: () => list() });
-    expect(chip().props).toMatchObject({ label: "main", mono: true, dashed: false, maxWidth: 16, icon: "git-branch" });
-    expect(shell.textOf(chip())).toBe("↑3 ↓1");
+    expect(chip().props).toMatchObject({ label: "main", mono: true, dashed: false, maxWidth: 22, icon: "git-branch" });
+    // ↑3 ↓1 are on the Pull and Push buttons after the chip, not in it twice.
+    expect(shell.textOf(chip())).toBe("");
     expect(shell.one("ui-text-field", { labelHidden: true }).props.placeholder).toBe("Filter branches");
-    expect(shell.one("ui-tooltip").props.text).toContain("tracks origin/main");
+    expect(shell.one("ui-tooltip", { for: chip().id }).props.text).toContain("tracks origin/main");
     expect(shell.one("ui-popover").props.open).toBe(false);
     await openIt();
     expect(shell.one("ui-popover").props.open).toBe(true);
     expect(shell.calls.filter((c) => c.handler === "branches")).toHaveLength(2);
-    const list_ = shell.one("ui-listbox");
-    expect(list_.props).toMatchObject({ value: "local:main", mono: true, check: "start" });
-    expect(list_.props.groups).toEqual([
-      { key: "local", label: "Local branches", trailing: "4" },
-      { key: "remote", label: "Remote branches", trailing: "without a local one" },
+    // The top list: no favourite yet, the current branch first, then the last committed to.
+    const top = picks();
+    expect(top.props).toMatchObject({ value: "local:main", mono: true, check: "start" });
+    expect(top.props.groups).toEqual([
+      { key: "favorites", label: "Favorites", trailing: "0" },
+      { key: "recent", label: "Recent", trailing: "last used" },
     ]);
-    const remote = (list_.props.options as { group: string; detail: string; icon?: string; trailing?: string }[]).find((o) => o.group === "remote");
+    expect(values(top)).toEqual(["local:main", "local:release/0.4", "local:spike/wasm-component-model-async-exports"]);
+    expect(options(top)[0]).toMatchObject({ group: "recent", toggle: { label: "Add main to favorites", pressed: false } });
+    // The rest in sections, folded, each with its count; the branch held by a worktree in Worktrees.
+    expect(shell.all("ui-disclosure").map((d) => [d.props.label, d.props.detail, d.props.open])).toEqual([
+      ["Local branches", "3", false],
+      ["Worktrees", "1", false],
+      ["Remote branches", "1", false],
+    ]);
+    expect(values(section("br.lockedLabel"))).toEqual(["local:fix/runner-restart"]);
+    const remote = options(section("br.remoteLabel"))[0];
     expect(remote).toMatchObject({ detail: "new local fix/ci-cache, tracking it", icon: "globe" });
     expect(shell.one("ui-popover").props).toMatchObject({ width: 23, compactWidth: "fill" });
     expect(shell.one("ui-text-field", { labelHidden: true }).props).toMatchObject({ search: true, keyHint: "Esc" });
@@ -171,18 +149,21 @@ describe("the branch switcher", () => {
         : { ok: true, branch: args.branch, list: list({ branch: "release/0.4", ahead: 0, behind: 2 }) }),
     });
     await openIt();
-    await act(shell.one("ui-listbox"), "change", { value: "local:release/0.4" });
+    await act(picks(), "change", { value: "local:release/0.4" });
     expect(shell.calls.at(-1)).toEqual({ handler: "branch.switch", args: { branch: "release/0.4" } });
     expect(shell.one("ui-callout", { tone: "danger" }).props.title).toBe("Can't switch to release/0.4");
     expect(shell.text()).toContain("runner.toml");
-    expect(shell.one("ui-listbox").props.value).toBe("local:main");
-    expect(shell.one("ui-callout", { tone: "danger" }).props.title).toBe("Can't switch to release/0.4");
+    expect(picks().props.value).toBe("local:main");
     expect(shell.byText("ui-link", "Open them in Git › Changes").props.href).toBe(CHANGES_ROUTE);
+    // A refused switch is no use.
+    expect(shell.state.has("branch.recent")).toBe(false);
     refuse = false;
-    await act(shell.one("ui-listbox"), "change", { value: "local:release/0.4" });
+    await act(section("br.localLabel"), "change", { value: "local:release/0.4" });
     expect(shell.one("ui-popover").props.open).toBe(false);
     expect(chip().props.label).toBe("release/0.4");
-    expect(shell.textOf(chip())).toBe("↓2");
+    expect(shell.textOf(chip())).toBe("");
+    expect(shell.one("ui-button", { icon: "arrow-down" }).props.label).toBe("Pull 2 commits from origin/main (fast-forward only)");
+    expect(shell.state.get("branch.recent")).toEqual(["local:release/0.4"]);
   });
 
   it("creates a branch from here through its name field", async () => {
@@ -224,8 +205,7 @@ describe("the branch switcher", () => {
 
     expect(shell.one("ui-callout", { tone: "warning" }).props.title).toBe("A rebase is in progress on main");
     expect(shell.text()).toContain("2 of 5 commits applied.");
-    const options = shell.one("ui-listbox").props.options as { value: string; disabled?: boolean }[];
-    expect(options.filter((o) => o.value !== "local:main").every((o) => o.disabled)).toBe(true);
+    expect(allOptions().filter((o) => o.value !== "local:main").every((o) => o.disabled)).toBe(true);
     expect(shell.byText("ui-button", "Create branch from here…").props.disabled).toBe(true);
     expect(shell.byText("ui-button", "Fetch").props.disabled).toBe(false);
   });
@@ -236,8 +216,10 @@ describe("the branch switcher", () => {
     expect(shell.textOf(chip())).toBe("");
     shell.post({ t: "init", api: 1, slot: "shell.status", context: { id: "branch" }, theme: { mode: "light", tokens: {} }, locale: "en", size: "regular" });
     await shell.settle();
-    expect(chip().props.maxWidth).toBe(16);
-    expect(shell.textOf(chip())).toBe("↑3 ↓1");
+    expect(chip().props.maxWidth).toBe(22);
+    // The buttons carry the counts from regular width.
+    expect(shell.textOf(chip())).toBe("");
+    expect(shell.all("ui-button").map((b) => shell.textOf(b))).toEqual(["1", "3"]);
   });
 
   it("shows only the branch and the warning icon of a rebase at phone width, the step in the tooltip", async () => {
@@ -255,10 +237,13 @@ describe("the branch switcher", () => {
     await act(filter, "input", { value: "nothing-like-it" });
     expect(shell.text()).toContain("No branch matches");
     await act(filter, "input", { value: "" });
-    expect(shell.one("ui-listbox").props.options as unknown[]).toHaveLength(5);
-    await act(shell.one("ui-listbox"), "change", { value: "remote:origin/fix/ci-cache" });
+    expect(values(picks())).toHaveLength(3);
+    expect(shell.all("ui-disclosure")).toHaveLength(3);
+    await act(section("br.remoteLabel"), "change", { value: "remote:origin/fix/ci-cache" });
     expect(shell.calls.at(-1)).toEqual({ handler: "branch.track", args: { ref: "origin/fix/ci-cache" } });
     expect(shell.one("ui-popover").props.open).toBe(false);
+    // The new local branch it made is the latest use.
+    expect(shell.state.get("branch.recent")).toEqual(["local:fix/ci-cache"]);
   });
 
   it("reads again on the notices branch and changes", async () => {
@@ -267,5 +252,80 @@ describe("the branch switcher", () => {
     shell.viewEvent("changes", { fingerprint: "x" });
     await shell.settle();
     expect(shell.calls.filter((c) => c.handler === "branches")).toHaveLength(3);
+  });
+});
+
+const SPIKE = "local:spike/wasm-component-model-async-exports";
+
+function trees(): WorktreesOk {
+  const row = { slug: "fix-runner-restart-race", path: ".papote/work/fix-runner-restart-race", conversation: "c_1", title: "Fix runner restart race", branch: "fix/runner-restart", ahead: 3, changed: 0, gone: false };
+  return { state: "ok", main: { branch: "main", detached: false, head: "4e1c2a9", ahead: 3, behind: 1 }, worktrees: [row], total: 1 };
+}
+
+describe("favourites and recent branches", () => {
+  it("keeps the five last used, latest first, never a favourite, a branch gone or one twice", () => {
+    const many = Array.from({ length: 8 }, (_, i) => local(`b${i}`, { date: `2026-11-2${i}T09:00:00Z` }));
+    const b = list({ local: [local("main", { current: true }), ...many], localTotal: 9 });
+    let history: string[] = [];
+    for (const name of ["b1", "b2", "b3", "b4", "b5", "b6"]) history = used(history, localValue(name));
+    expect(history.slice(0, 2)).toEqual(["local:b6", "local:b5"]);
+    expect(recentValues(history, [], b, null)).toEqual(["local:main", "local:b6", "local:b5", "local:b4", "local:b3"]);
+    expect(recentValues(used(history, "local:b2"), [], b, null)).toEqual(["local:main", "local:b2", "local:b6", "local:b5", "local:b4"]);
+    expect(recentValues(history, ["local:b5", "local:main"], b, null)).toEqual(["local:b6", "local:b4", "local:b3", "local:b2", "local:b1"]);
+    expect(recentValues(["local:gone", ...history], [], b, null)).not.toContain("local:gone");
+    // No use yet: the current branch, then the ones last committed to.
+    expect(recentValues([], [], b, null)).toEqual(["local:main", "local:b7", "local:b6", "local:b5", "local:b4"]);
+    expect(recentValues([], [], b, null)).toHaveLength(RECENT_SHOWN);
+    expect(used(Array.from({ length: 30 }, (_, i) => `local:x${i}`), "local:y")).toHaveLength(HISTORY_MAX);
+  });
+
+  it("reads back only the values it can draw, and stars in order", () => {
+    expect(valueList(["local:a", "local:a", 3, "nothing", "wt:x", "remote:origin/b", "main"], 10)).toEqual(["local:a", "wt:x", "remote:origin/b"]);
+    expect(valueList("local:a", 10)).toEqual([]);
+    expect(starred(["local:a"], "local:b", true)).toEqual(["local:a", "local:b"]);
+    expect(starred(["local:a", "local:b"], "local:a", false)).toEqual(["local:b"]);
+  });
+
+  it("stars a branch, keeps it across a restart, and leaves it out of Recent", async () => {
+    await start({ branches: () => list() });
+    await openIt();
+    await act(section("br.localLabel"), "toggle", { value: "local:release/0.4", pressed: true });
+    expect(shell.state.get("branch.favorites")).toEqual(["local:release/0.4"]);
+    expect(options(picks()).map((o) => [o.value, o.group, o.toggle?.pressed])).toEqual([
+      ["local:release/0.4", "favorites", true],
+      ["local:main", "recent", false],
+      [SPIKE, "recent", false],
+    ]);
+    expect(options(section("br.localLabel")).find((o) => o.value === "local:release/0.4")?.toggle).toEqual({ label: "Remove release/0.4 from favorites", pressed: true });
+    // Papote starts again: the view reads its favourites back.
+    await start({ branches: () => list() }, "regular", new Map(shell.state));
+    await openIt();
+    expect(values(picks())).toEqual(["local:release/0.4", "local:main", SPIKE]);
+    // Unstarred from the top list: back among the recent ones.
+    await act(picks(), "toggle", { value: "local:release/0.4", pressed: false });
+    expect(shell.state.get("branch.favorites")).toEqual([]);
+    expect(options(picks()).every((o) => o.group === "recent")).toBe(true);
+  });
+
+  it("searches every branch and worktree in one flat list while a filter is typed", async () => {
+    await start({ branches: () => list(), worktrees: () => trees() }, "regular", new Map([["branch.favorites", ["local:fix/runner-restart"]]]));
+    await openIt();
+    expect(values(picks())[0]).toBe("local:fix/runner-restart");
+    expect(shell.one("ui-listbox", { label: w.t("wt.listLabel") }).props.value).toBe("main");
+    await act(shell.one("ui-text-field", { labelHidden: true }), "input", { value: "fix" });
+    expect(shell.all("ui-disclosure")).toHaveLength(0);
+    expect(shell.all("ui-listbox")).toHaveLength(1);
+    const flat = shell.one("ui-listbox", { label: w.t("br.listLabel") });
+    expect(values(flat)).toEqual(["local:fix/runner-restart", "wt:fix-runner-restart-race", "remote:origin/fix/ci-cache"]);
+    expect(flat.props.groups).toEqual([
+      { key: "local", label: "Local branches", trailing: "1" },
+      { key: "worktrees", label: "Worktrees", trailing: "1" },
+      { key: "remote", label: "Remote branches", trailing: "without a local one" },
+    ]);
+    expect(options(flat)[0]?.toggle?.pressed).toBe(true);
+    // A worktree opened from the list is a use too.
+    await act(flat, "change", { value: "wt:fix-runner-restart-race" });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ worktree: "fix-runner-restart-race" });
+    expect(shell.state.get("branch.recent")).toEqual(["wt:fix-runner-restart-race"]);
   });
 });

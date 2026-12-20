@@ -70,6 +70,17 @@ describe("a row's words and address", () => {
     expect(rowText(lost, w, NOW)).toBe(`ended ${w.when(at, NOW)}, when Papote restarted`);
   });
 
+  it("says Papote stopped a run whose worktree ended, read from the core's stoppedBy", () => {
+    const at = new Date(2026, 11, 6, 9, 50).getTime();
+    const ended = asRun({ id: "x_5", script: "preview", state: "stopped", startedAt: at - MIN, endedAt: at, worktree: ".papote/work/a", stoppedBy: "worktree-end" });
+    expect(ended?.stoppedBy).toBe("worktree-end");
+    if (!ended) throw new Error("not a run");
+    expect(rowText(ended, w, NOW)).toBe(`Stopped ${w.when(at, NOW)}: worktree ended`);
+    expect(rowText(ended, w, NOW, true)).toBe(`stopped ${w.when(at, NOW)}`);
+    // A value this version does not know reads as a plain stop.
+    expect(asRun({ id: "x_6", script: "a", state: "stopped", startedAt: 1, stoppedBy: "later" })?.stoppedBy).toBeNull();
+  });
+
   it("says only the state and time in a brief row", () => {
     const at = new Date(2026, 11, 6, 9, 50).getTime();
     expect(rowText(run({ title: "Storybook for the Button" }), w, NOW, true)).toBe("running");

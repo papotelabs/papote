@@ -23,6 +23,7 @@ use crate::choice::{ASSISTANT, AgentOption, ChoiceOptions};
 use crate::conversation_tools::LiveTools;
 use crate::ids::WorkspaceSlug;
 use crate::learn::{TEACHER, teacher_filter, teacher_instructions, teacher_override_body};
+use crate::prompt_sources::{PromptSource, PromptSourceKind};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -41,6 +42,9 @@ const SETTINGS_LABEL: &str = "Settings";
 pub(super) struct RunAgent {
     /// Layer 4.
     pub instructions: Option<String>,
+    /// The file [`RunAgent::instructions`] were read from, for the call's record
+    /// ([`crate::prompt_sources`]); `None` when they come from no file (an agent not found).
+    pub source: Option<PromptSource>,
     /// The tools its own file gives. What a step may use is [`RunAgent::effective`], with the
     /// conversation's live changes and the bounds below.
     pub own: ToolFilter,
@@ -282,8 +286,14 @@ impl Engine {
         let outside = slug.is_none();
         if agent == ASSISTANT || agent.is_empty() {
             let Some(slug) = slug else {
+                use crate::agents::{HOME_FILE, HOME_SOURCE};
                 return Ok(RunAgent {
                     instructions: Some(crate::agents::home().body.clone()),
+                    source: Some(PromptSource::papote(
+                        PromptSourceKind::Agent,
+                        HOME_SOURCE,
+                        HOME_FILE,
+                    )),
                     own: ToolFilter::default(),
                     handed: Vec::new(),
                     caller: None,
@@ -298,13 +308,16 @@ impl Engine {
                 handed: Vec::new(),
                 caller: None,
                 instructions: Some(a.instructions),
+                source: a.source,
                 outside,
             });
         }
         if agent == TEACHER {
             // The tools are the teacher's whatever its override says.
+            let (instructions, source) = self.teacher_with_source(slug).await;
             return Ok(RunAgent {
-                instructions: Some(self.teacher_instructions(slug).await),
+                instructions: Some(instructions),
+                source: Some(source),
                 own: teacher_filter(),
                 handed: Vec::new(),
                 caller: None,
@@ -321,6 +334,7 @@ impl Engine {
                 handed: Vec::new(),
                 caller: None,
                 instructions: Some(a.instructions),
+                source: a.source,
                 outside,
             },
             None => RunAgent {
@@ -328,6 +342,7 @@ impl Engine {
                     "Your agent file (`{agent}`) is no longer found or no longer loads, so you \
                      have only papote__ask, papote__confirm and papote__notify. Tell the person."
                 )),
+                source: None,
                 own: ToolFilter::always_present_only(),
                 handed: Vec::new(),
                 caller: None,
@@ -341,20 +356,36 @@ impl Engine {
     /// built-in text. Never fails: a missing workspace or a file that cannot be read is the
     /// built-in text.
     pub(super) async fn teacher_instructions(&self, slug: Option<&WorkspaceSlug>) -> String {
-        self.teacher_override(slug)
-            .await
-            .unwrap_or_else(|| teacher_instructions().to_owned())
+        self.teacher_with_source(slug).await.0
+    }
+
+    /// [`Engine::teacher_instructions`] and the file they were read from: the override, or
+    /// the Teacher's shipped file.
+    async fn teacher_with_source(&self, slug: Option<&WorkspaceSlug>) -> (String, PromptSource) {
+        let path = override_path(TEACHER);
+        if let Some(text) = self.teacher_override_text(slug).await
+            && let Some(body) = teacher_override_body(&text)
+        {
+            let source = PromptSource::workspace(PromptSourceKind::Agent, &path, &text);
+            return (body, source);
+        }
+        use crate::agents::{TEACHER_FILE, TEACHER_SOURCE};
+        let shipped = PromptSource::papote(PromptSourceKind::Agent, TEACHER_SOURCE, TEACHER_FILE);
+        (teacher_instructions().to_owned(), shipped)
     }
 
     /// The body of the teacher's override in `slug`, when there is one that loads.
     pub(super) async fn teacher_override(&self, slug: Option<&WorkspaceSlug>) -> Option<String> {
+        teacher_override_body(&self.teacher_override_text(slug).await?)
+    }
+
+    /// The whole text of the teacher's override in `slug`, when it can be read.
+    async fn teacher_override_text(&self, slug: Option<&WorkspaceSlug>) -> Option<String> {
         let folder = self.workspace(slug?).await.ok()?.folder?;
-        let text = self
-            .agent_files
+        self.agent_files
             .read_text(&folder, &override_path(TEACHER))
             .await
-            .ok()??;
-        teacher_override_body(&text)
+            .ok()?
     }
 
     /// The Assistant as workspace `slug` has it (with its override, if any); `None` for a

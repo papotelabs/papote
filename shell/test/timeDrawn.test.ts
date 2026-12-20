@@ -18,7 +18,9 @@ describe("many relative times", () => {
     vi.useFakeTimers();
     const now = Date.UTC(2026, 11, 7, 12, 0, 0);
     vi.setSystemTime(now);
-    const ats = Array.from({ length: 200 }, (_, i) => now - (i + 3) * DAY - 30_000);
+    // Each row 90 s short of its next day: on the shared clock at first, its own timer for the last
+    // 30 s, then the shared clock again. Two minutes of fake time, not a day of 1,440 ticks x 200 rows.
+    const ats = Array.from({ length: 200 }, (_, i) => now - (i + 4) * DAY + 90_000);
     const host = document.createElement("div");
     document.body.append(host);
     dispose = render(() => createComponent(For, {
@@ -28,7 +30,7 @@ describe("many relative times", () => {
     expect(vi.getTimerCount()).toBe(1);
     const first = host.querySelector("time")?.textContent;
     expect(first).toBe("3d ago");
-    vi.advanceTimersByTime(DAY);
+    vi.advanceTimersByTime(2 * 60_000);
     expect(host.querySelector("time")?.textContent).toBe("4d ago");
     expect(vi.getTimerCount()).toBe(1);
   });

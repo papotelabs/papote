@@ -12,7 +12,8 @@ use crate::propose::{AddChoice, AddDecision};
 use crate::store::Store;
 use serde_json::{Value, json};
 
-fn found(w: &World) {
+/// `app` (requiring `git`), `git` and `lonely` are installed.
+pub(super) fn found(w: &World) {
     let m = |id: &str, extra: Value| {
         let mut v = json!({ "id": id, "name": id, "version": "1.0.0", "api": 1,
             "permissions": { "network": [format!("https://{id}.example.com")] } });
@@ -34,7 +35,7 @@ fn found(w: &World) {
     });
 }
 
-fn propose(id: &str) -> Value {
+pub(super) fn propose(id: &str) -> Value {
     json!({ "id": id, "reason": "To build the project." })
 }
 
@@ -54,7 +55,7 @@ fn last_result(w: &World) -> (String, bool) {
     }
 }
 
-fn added(w: &World) -> Vec<String> {
+pub(super) fn added(w: &World) -> Vec<String> {
     block_on(w.store.added_plugins(&w.slug))
         .unwrap()
         .iter()

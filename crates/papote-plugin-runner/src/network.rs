@@ -13,6 +13,12 @@
 //! sent. Connecting (the lookup, TCP, the TLS and HTTP handshakes) shares one budget, the
 //! request's connect timeout: a stalled TLS handshake ends as a connection timeout.
 //!
+//! An account reference (`Bearer account:google/me@gmail.com`) is swapped for the account's
+//! token only over TLS to one of its provider's API hosts, refused before anything else
+//! otherwise, even to loopback; the account grant implies that host for the request, and the
+//! core checks the grant when it gives the token ([`crate::network_accounts`]). A `401` to such
+//! a request is reported (`account.rejected`), so the token is renewed before its next use.
+//!
 //! A refusal reaches the component as `internal-error` with a message it can read (`refused
 //! by the Papote sandbox: …`): `http-request-denied` carries no text, and the prototype showed
 //! a JavaScript plugin then only sees a generic host error.
@@ -24,6 +30,7 @@ use std::task::{Context, Poll};
 
 use http_body_util::BodyExt;
 use hyper::body::{Body, Bytes, Frame};
+use papote_core::plugin::accounts::AccountReference;
 use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome};
 use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::network::{Reach, granting};
@@ -39,6 +46,9 @@ use wasmtime_wasi_http::types::{
 };
 
 use crate::broker::Broker;
+use crate::network_accounts::{
+    account_reference, account_references, check_hosts, implied_entry, report_words,
+};
 
 /// The prefix of a refusal's message, so a plugin (and its SDK) can tell it from a failure.
 pub const REFUSED: &str = "refused by the Papote sandbox: ";
@@ -110,7 +120,11 @@ pub async fn send_checked(
         );
         code
     };
-    // Before the grant is asked for: a request refused anyway raises no card.
+    // Before the grant is asked for: a request refused anyway raises no card. An account goes
+    // only over TLS to one of its provider's API hosts, checked on each hop.
+    let accounts = account_references(request.headers())
+        .and_then(|a| check_hosts(&a, config.use_tls, &host, port).map(|()| a))
+        .map_err(|e| refuse(e.sentence()))?;
     let in_clear_with_secret = !config.use_tls
         && request
             .headers()
@@ -119,7 +133,14 @@ pub async fn send_checked(
     if in_clear_with_secret && !loopback_host(&host) {
         return Err(refuse(clear_refusal(&host, port, None)));
     }
-    let mut granted = granting(&broker.network(), Reach::Request(scheme), &host, port).cloned();
+    // An account grant implies its API host for the requests that carry its reference; the
+    // core refuses the token when the account is not granted, or the person's Blocked list
+    // covers the host (the runner holds the Granted entries only).
+    let mut granted = if accounts.is_empty() {
+        granting(&broker.network(), Reach::Request(scheme), &host, port).cloned()
+    } else {
+        Some(implied_entry(&host))
+    };
     if granted.is_none() {
         // Not listed: the access waits while the agent's approval level and the person answer
         // (wiki: Permissions and approval levels › 5, step ③).
@@ -139,29 +160,7 @@ pub async fn send_checked(
         broker.report_not_granted(ActivityInterface::Http, target.clone(), why.clone());
         return Err(ErrorCode::InternalError(Some(format!("{REFUSED}{why}"))));
     };
-    for value in request.headers_mut().values_mut() {
-        let Ok(text) = value.to_str() else { continue };
-        // A reference alone, or after a scheme word (`Bearer secret:git/token`), which stays.
-        let Some((scheme, reference)) = header_reference(text) else {
-            continue;
-        };
-        // `resolve` reports the secret's own refusal or read.
-        // Not reported again as a refused request: one event, one line.
-        let secret = broker
-            .resolve(reference)
-            .await
-            .map_err(|why| ErrorCode::InternalError(Some(format!("{REFUSED}{why}"))))?;
-        // The value is in no message from here on: a bad one is named, never shown.
-        let resolved = format!("{scheme}{secret}");
-        let mut header = hyper::header::HeaderValue::from_str(&resolved).map_err(|_| {
-            fail(
-                "a secret is not a valid header value".into(),
-                ErrorCode::HttpRequestHeaderSize(None),
-            )
-        })?;
-        header.set_sensitive(true);
-        *value = header;
-    }
+    resolve_headers(broker, request.headers_mut(), &host, &refuse, &fail).await?;
     // One budget from here to a connection ready to send: the grant and the secrets, which may
     // wait on the person, are not in it.
     let deadline = Instant::now() + config.connect_timeout;
@@ -215,18 +214,68 @@ pub async fn send_checked(
             fail(format!("{code:?}"), code)
         })?;
     let (parts, body) = response.into_parts();
+    // The provider refused the token: renewed before its next use (one report per account
+    // every 30 s at most). The SDK retries a GET.
+    if parts.status == hyper::StatusCode::UNAUTHORIZED {
+        for account in &accounts {
+            broker.account_rejected(account.target());
+        }
+    }
     let body = Counted {
         inner: body
             .map_err(wasmtime_wasi_http::hyper_response_error)
             .boxed(),
         bytes: 0,
-        report: Some((broker.clone(), target.clone())),
+        report: Some((broker.clone(), target.clone(), report_words(&accounts))),
     };
     Ok(IncomingResponse {
         resp: hyper::Response::from_parts(parts, body.boxed()),
         worker: Some(worker),
         between_bytes_timeout: config.between_bytes_timeout,
     })
+}
+
+/// Swaps each reference in `headers` for its value, the header then marked sensitive: a secret
+/// (reported by [`Broker::resolve`]), or the token of an account, asked of the core for `host`
+/// (whose scheme and host were checked already; the core checks the grant and the host again).
+/// `refuse` and `fail` report the request and give the component's error. A value is in no
+/// message: one that cannot be a header is named, never shown.
+pub(crate) async fn resolve_headers(
+    broker: &Arc<Broker>,
+    headers: &mut hyper::HeaderMap,
+    host: &str,
+    refuse: &(dyn Fn(String) -> ErrorCode + Sync),
+    fail: &(dyn Fn(String, ErrorCode) -> ErrorCode + Sync),
+) -> Result<(), ErrorCode> {
+    for value in headers.values_mut() {
+        let Ok(text) = value.to_str() else { continue };
+        // A reference alone, or after a scheme word (`Bearer secret:git/token`), which stays.
+        let Some((scheme, reference)) = header_reference(text) else {
+            continue;
+        };
+        let (resolved, what) = if let Some((_, account)) = account_reference(text) {
+            let account = AccountReference::parse(account).map_err(|e| refuse(e.sentence()))?;
+            let token = broker.account_token(&account, host).await.map_err(refuse)?;
+            (format!("{scheme}{token}"), "an account's token")
+        } else {
+            // `resolve` reports the secret's own refusal or read.
+            // Not reported again as a refused request: one event, one line.
+            let secret = broker
+                .resolve(reference)
+                .await
+                .map_err(|why| ErrorCode::InternalError(Some(format!("{REFUSED}{why}"))))?;
+            (format!("{scheme}{secret}"), "a secret")
+        };
+        let mut header = hyper::header::HeaderValue::from_str(&resolved).map_err(|_| {
+            fail(
+                format!("{what} is not a valid header value"),
+                ErrorCode::HttpRequestHeaderSize(None),
+            )
+        })?;
+        header.set_sensitive(true);
+        *value = header;
+    }
+    Ok(())
 }
 
 /// Whether `host`, as the URL writes it, names this machine's loopback: `localhost` or a name
@@ -313,7 +362,7 @@ fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
             let roots = rustls::RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
             let config = rustls::ClientConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()
                 .map_err(|e| e.to_string())?
@@ -325,11 +374,11 @@ fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
 }
 
 /// A response body that counts what the component reads of it and reports the request once
-/// it is dropped (read to its end or abandoned).
+/// it is dropped (read to its end or abandoned), with the accounts it used, if any.
 struct Counted {
     inner: HyperIncomingBody,
     bytes: u64,
-    report: Option<(Arc<Broker>, String)>,
+    report: Option<(Arc<Broker>, String, Option<String>)>,
 }
 
 impl Body for Counted {
@@ -360,13 +409,13 @@ impl Body for Counted {
 
 impl Drop for Counted {
     fn drop(&mut self) {
-        if let Some((broker, target)) = self.report.take() {
+        if let Some((broker, target, accounts)) = self.report.take() {
             broker.report(
                 ActivityInterface::Http,
                 target,
                 ActivityOutcome::Allowed,
                 self.bytes,
-                None,
+                accounts,
             );
         }
     }
@@ -379,3 +428,7 @@ mod tests;
 #[cfg(test)]
 #[path = "network_transport_tests.rs"]
 mod transport_tests;
+
+#[cfg(test)]
+#[path = "network_account_tests.rs"]
+mod account_tests;

@@ -170,7 +170,7 @@ fn a_text_turn_is_one_segment_on_a_new_session_priced_on_the_model_that_ran() {
         "{}",
         req.system
     );
-    assert_eq!(req.budget_micros, 5_000_000);
+    assert_eq!(req.budget_micros, None, "a new workspace has no cost cap");
     let msgs = w.messages();
     assert_eq!(msgs.len(), 2);
     assert_eq!(msgs[1].status, MessageStatus::Complete);
@@ -261,6 +261,7 @@ fn a_card_ends_the_segment_and_the_answer_resumes_the_session_with_a_note() {
             other: None,
             notes: None,
             dismissed: false,
+            attachments: vec![],
         }],
     };
     block_on(w.engine.answer_card(&card.id, &answer)).unwrap();

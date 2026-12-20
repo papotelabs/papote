@@ -3,25 +3,38 @@
 
 use std::fmt;
 
-/// A provider the launch can pick.
+/// A provider the launch can pick (its id on the wire and in `PAPOTE_PROVIDER`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Picked {
     /// Anthropic's API; the key comes from `ANTHROPIC_API_KEY`.
     Anthropic,
     /// Claude Code on the person's own login.
     ClaudeCode,
-    /// OpenAI's API; the key comes from `OPENAI_API_KEY`.
+    /// OpenAI's Codex CLI on the person's own sign-in (ChatGPT or an API key).
+    Codex,
+    /// Google's Gemini CLI on the person's own sign-in (Google account, key or Vertex AI).
+    GeminiCli,
+    /// OpenAI's API; the key comes from `OPENAI_API_KEY`, else the OpenAI plugin's secret.
     OpenAi,
+    /// Mistral's API; the key comes from `MISTRAL_API_KEY`, else the Mistral plugin's secret.
+    Mistral,
+    /// Mammouth's API (mammouth.ai); the key comes from `MAMMOUTH_API_KEY`, else the Mammouth
+    /// plugin's secret.
+    Mammouth,
     /// The local stand-in: echoes, no key, no cost.
     Demo,
 }
 
 impl Picked {
-    /// Every provider, in the order the page and the offered list name them.
-    pub const ALL: [Picked; 4] = [
+    /// Every provider, in the order of the page and of the providers offered.
+    pub const ALL: [Picked; 8] = [
         Picked::Anthropic,
         Picked::ClaudeCode,
+        Picked::Codex,
+        Picked::GeminiCli,
         Picked::OpenAi,
+        Picked::Mistral,
+        Picked::Mammouth,
         Picked::Demo,
     ];
 
@@ -30,7 +43,11 @@ impl Picked {
         match self {
             Picked::Anthropic => "anthropic",
             Picked::ClaudeCode => "claude-code",
+            Picked::Codex => "codex",
+            Picked::GeminiCli => "gemini-cli",
             Picked::OpenAi => "openai",
+            Picked::Mistral => "mistral",
+            Picked::Mammouth => "mammouth",
             Picked::Demo => "demo",
         }
     }
@@ -47,9 +64,11 @@ impl fmt::Display for Picked {
     }
 }
 
-/// `PAPOTE_PROVIDER` holds something other than the providers Papote runs.
+/// `PAPOTE_PROVIDER` holds something other than a provider Papote runs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `openai` or `demo`, not {0:?}")]
+#[error(
+    "PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `codex`, `gemini-cli`, `openai`, `mistral`, `mammouth` or `demo`, not {0:?}"
+)]
 pub struct BadProvider(pub String);
 
 /// The provider `PAPOTE_PROVIDER` forces, if it names one; blank counts as unset.
@@ -67,14 +86,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_variable_names_one_provider_or_nothing() {
+    fn the_variable_names_a_provider_or_nothing() {
         assert_eq!(forced(Some(" claude-code ")), Ok(Some(Picked::ClaudeCode)));
+        assert_eq!(forced(Some("codex")), Ok(Some(Picked::Codex)));
+        assert_eq!(forced(Some("gemini-cli")), Ok(Some(Picked::GeminiCli)));
         assert_eq!(forced(Some("openai")), Ok(Some(Picked::OpenAi)));
+        assert_eq!(forced(Some("mistral")), Ok(Some(Picked::Mistral)));
+        assert_eq!(forced(Some("mammouth")), Ok(Some(Picked::Mammouth)));
         assert_eq!(forced(Some(" ")), Ok(None));
         assert_eq!(forced(None), Ok(None));
-        let err = forced(Some("mistral")).unwrap_err();
-        assert_eq!(err, BadProvider("mistral".into()));
+        let err = forced(Some("ollama")).unwrap_err();
+        assert_eq!(err, BadProvider("ollama".into()));
+        assert!(err.to_string().contains("`mammouth`"));
         assert!(err.to_string().contains("`openai`"));
+        assert!(err.to_string().contains("`claude-code`"));
+        assert!(err.to_string().contains("`codex`"));
+        assert!(err.to_string().contains("`gemini-cli`"));
         for p in Picked::ALL {
             assert_eq!(Picked::parse(p.id()), Some(p));
         }

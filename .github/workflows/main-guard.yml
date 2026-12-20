@@ -1,0 +1,33 @@
+# Keeps main for the maintainers: every pull request goes to dev (CONTRIBUTING.md, Branches), and
+# main only takes dev when a beta is ready, or a maintainer's urgent fix. A pull request into main
+# from anyone else (not the owner, a member or a collaborator) is moved to dev, with a comment that
+# says why. GitHub has no setting for who may open a pull request into a branch; this is it.
+#
+# pull_request_target runs this workflow from the base branch with a token that can write, so it
+# never checks out nor runs the pull request's code: it reads the event and calls the API, nothing
+# else. The author and branch names reach the script as environment variables, never in its text.
+name: Main guard
+
+on:
+  pull_request_target:
+    types: [opened, reopened, edited]
+    branches: [main]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  retarget:
+    if: >-
+      github.event.pull_request.base.ref == 'main' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Move the pull request to dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr edit "$PR" --repo "$REPO" --base dev
+          gh pr comment "$PR" --repo "$REPO" --body "Thanks for the pull request! Every change goes to \`dev\` first: betas are built from it, and \`main\` only takes \`dev\` once a beta is ready. This pull request now targets \`dev\`. If GitHub reports a conflict, merge \`dev\` into your branch. See CONTRIBUTING.md, Branches."

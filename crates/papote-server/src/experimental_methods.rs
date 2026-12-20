@@ -19,6 +19,9 @@
 //!   method but `mcp.list` answers `-32008` ([`crate::mcp_methods`]). On: nothing connects at
 //!   once; as after a start of the server, each link is connected to again at its first use (a
 //!   turn's start in a workspace it is on in, the settings page's **Test**).
+//! - `connectedAccounts` off: every sign-in waiting for the browser ends, saving nothing; the
+//!   accounts stay saved and every `accounts.*` method answers `-32008`
+//!   ([`crate::account_methods`]).
 //!
 //! **The gate** ([`feature_disabled`]): a method of a feature that is off answers `-32008`
 //! with [`FeatureDisabledData`], or an empty answer where that reads naturally (listed in each
@@ -59,6 +62,7 @@ pub(crate) fn feature_disabled(flag: ExperimentalFlag) -> RpcError {
         ExperimentalFlag::Updates => "updates",
         ExperimentalFlag::ExperimentalPlugins => "experimental plugins",
         ExperimentalFlag::McpServers => "MCP servers",
+        ExperimentalFlag::ConnectedAccounts => "connected accounts",
     };
     RpcError {
         code: codes::FEATURE_DISABLED,
@@ -122,6 +126,9 @@ impl App {
         }
         if !before.mcp_servers && after.mcp_servers {
             self.links.admin.reopen();
+        }
+        if before.connected_accounts && !after.connected_accounts {
+            self.accounts.stop_all();
         }
         self.plugin_updates_changed(before, after);
     }

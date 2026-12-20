@@ -9,6 +9,7 @@
 
 use super::Engine;
 use super::drive::Run;
+use super::permission_accounts::account_outcome;
 use super::tools::ToolStep;
 use crate::card::CardBody;
 use crate::confirm;
@@ -17,10 +18,10 @@ use crate::permission_items::{Item, Kind};
 use crate::permission_outcome::{
     Gap, Outcome, gaps, gaps_text, outcome, refusal_result, settings_place,
 };
-use crate::permission_tools::{self as tools, Listed, OwnerLists, PermissionRequest};
+use crate::permission_tools::{self as tools, CORE_JUDGED, Listed, OwnerLists, PermissionRequest};
 use crate::plugin::grant_items::GrantOrigin;
 use crate::plugin::names::CORE_ID;
-use crate::plugin::refused::{Addition, Refusal};
+use crate::plugin::refused::Refusal;
 use serde_json::Value;
 
 /// What `papote.request_permission` answers a request that `outcome` refuses with no card: the
@@ -47,25 +48,15 @@ fn refusal_of(outcome: Outcome, request: &PermissionRequest) -> Option<String> {
 }
 
 impl Engine {
-    /// The Granted and Blocked items of `owner` (a plugin added to `ws`, or `papote`).
-    async fn lists_of(
+    /// The Granted and Blocked items of `owner`, a plugin added to `ws`, each granted account
+    /// with its scopes. Papote itself has no lists ([`CORE_JUDGED`]).
+    pub(super) async fn lists_of(
         &self,
         ws: &WorkspaceSlug,
         owner: &str,
     ) -> Result<(Vec<Listed>, Vec<Item>), String> {
         if owner == CORE_ID {
-            let ports = self.command_ports().map_err(|e| e.to_string())?;
-            let grant = ports
-                .grants
-                .core_grant(ws)
-                .await
-                .map_err(|e| e.to_string())?;
-            let granted = grant
-                .granted_items()
-                .into_iter()
-                .map(|item| Listed { item, origin: None })
-                .collect();
-            return Ok((granted, grant.blocked));
+            return Err(CORE_JUDGED.to_owned());
         }
         let added = self
             .ports
@@ -82,14 +73,20 @@ impl Engine {
             .into_iter()
             .map(|item| {
                 let origin = Some(grant.origin_of(&item));
-                Listed { item, origin }
+                let scopes = grant.account_scopes(&item);
+                Listed {
+                    item,
+                    origin,
+                    scopes,
+                }
             })
             .collect();
         Ok((granted, grant.blocked_items().to_vec()))
     }
 
     /// `papote.list_permissions`: what each plugin (or the one named) may reach, and the
-    /// conversation's level.
+    /// conversation's level. Named `papote`, no plugin is listed: the answer says Papote's own
+    /// tools are judged by the level and Always deny alone, and shows them.
     pub(super) async fn list_permissions_tool(
         &self,
         run: &Run,
@@ -101,17 +98,14 @@ impl Engine {
             Err(e) => return ToolStep::error(e),
         };
         let owners: Vec<String> = match only {
+            Some(owner) if owner == CORE_ID => Vec::new(),
             Some(owner) => vec![owner],
             None => {
                 let added = match self.ports.store.added_plugins(ws).await {
                     Ok(a) => a,
                     Err(e) => return ToolStep::error(e.to_string()),
                 };
-                added
-                    .iter()
-                    .map(|g| g.plugin.as_str().to_owned())
-                    .chain(std::iter::once(CORE_ID.to_owned()))
-                    .collect()
+                added.iter().map(|g| g.plugin.as_str().to_owned()).collect()
             }
         };
         let mut lists = Vec::new();
@@ -122,19 +116,18 @@ impl Engine {
                     granted,
                     blocked,
                 }),
-                // Papote's own, when commands are not available here: nothing to list.
-                Err(_) if owner == CORE_ID => {}
                 Err(e) => return ToolStep::error(e),
             }
         }
-        match tools::listing(&lists, &run.level, &run.sizes) {
+        let here = run.level_here();
+        match tools::listing(&lists, (&here.level, &here.always_deny), &run.sizes) {
             Ok(text) => ToolStep::ok(text),
             Err(e) => ToolStep::error(e),
         }
     }
 
-    /// The Granted and Blocked items of `owner` (a plugin added to `ws`, or `papote`), as the
-    /// plain lists an access, a request and [`Engine::grant_gaps`] are judged against.
+    /// The Granted and Blocked items of `owner` (a plugin added to `ws`), as the plain lists an
+    /// access, a request and [`Engine::grant_gaps`] are judged against.
     async fn item_lists(
         &self,
         ws: &WorkspaceSlug,
@@ -154,16 +147,37 @@ impl Engine {
         input: &Value,
     ) -> Result<(PermissionRequest, Outcome), ToolStep> {
         let request = tools::parse_request(input).map_err(ToolStep::error)?;
+        if request.item.kind() == Kind::Account {
+            let request = self
+                .resolve_account(request)
+                .await
+                .map_err(ToolStep::error)?;
+            let (granted, blocked) = self
+                .lists_of(ws, &request.plugin)
+                .await
+                .map_err(ToolStep::error)?;
+            let outcome = account_outcome(
+                run,
+                &request.plugin,
+                &request.item,
+                &request.scopes,
+                &granted,
+                &blocked,
+            )
+            .map_err(|e| ToolStep::error(format!("invalid params: {e}")))?;
+            return Ok((request, outcome));
+        }
         let (granted, blocked) = self
             .item_lists(ws, &request.plugin)
             .await
             .map_err(ToolStep::error)?;
+        let here = run.level_here();
         let outcome = outcome(
             &request.plugin,
             &request.item,
             &granted,
             &blocked,
-            &run.level,
+            (&here.level, &here.always_deny),
             &run.sizes,
         )
         .map_err(|e| ToolStep::error(format!("invalid params: {e}")))?;
@@ -187,12 +201,13 @@ impl Engine {
         }
         if outcome == Outcome::AtOnce {
             let origin = GrantOrigin::Level {
-                level: run.choice.approval_mode.to_string(),
+                level: run.approval_mode().to_string(),
                 conversation: Some(run.conv.id.to_string()),
             };
             return self.apply_permission(ws, &request, origin, false).await;
         }
-        let data = tools::confirmation(&request, run.sizes.size_of(&request.item));
+        let size = run.sizes.size_of_account(&request.item, &request.scopes);
+        let data = tools::confirmation(&request, size);
         let text = confirm::fallback(&data);
         let card = self.new_card(
             &run.turn,
@@ -230,27 +245,16 @@ impl Engine {
         origin: GrantOrigin,
         asked: bool,
     ) -> ToolStep {
-        if request.plugin == CORE_ID {
-            let name = request.item.target().to_owned();
-            let addition = match request.item.kind() {
-                Kind::Program => Addition::Program(name),
-                Kind::Network => Addition::Network(name),
-                // `parse_request` admits only these two for Papote; kept so a change there
-                // cannot turn another kind into a host.
-                _ => return ToolStep::error("Papote's own permissions are programs and hosts"),
-            };
-            return match self.allow_core_always(ws, &addition).await {
-                Ok(()) => ToolStep::ok(tools::granted_text(request, true, asked)),
-                Err(e) => {
-                    ToolStep::error(format!("cannot add {} to Papote's own: {e}", request.item))
-                }
-            };
-        }
-        match self
-            .gateway
-            .allow_item(ws, &request.plugin, &request.item, origin)
-            .await
-        {
+        let allowed = if request.item.kind() == Kind::Account {
+            self.gateway
+                .allow_account(ws, &request.plugin, &request.item, &request.scopes, origin)
+                .await
+        } else {
+            self.gateway
+                .allow_item(ws, &request.plugin, &request.item, origin)
+                .await
+        };
+        match allowed {
             Ok(changed) => ToolStep::ok(tools::granted_text(request, changed, asked)),
             Err(e) => ToolStep::error(format!(
                 "cannot add {} to {}: {e}",
@@ -268,9 +272,9 @@ impl Engine {
 /// item. A note never fails its call: with the lists unreadable or the manifest not found,
 /// nothing is said.
 impl Engine {
-    /// What asking to add `item` to `owner` (a plugin added to `ws`, or `papote`) would come to
-    /// now, at `run`'s level; `None` when its lists cannot be read or no such request can be
-    /// made.
+    /// What asking to add `item` to `owner` (a plugin added to `ws`) would come to now, at
+    /// `run`'s level; `None` when its lists cannot be read or no such request can be made
+    /// (`papote`, which has none).
     async fn outcome_of(
         &self,
         run: &Run,
@@ -279,7 +283,9 @@ impl Engine {
         item: &Item,
     ) -> Option<Outcome> {
         let (granted, blocked) = self.item_lists(ws, owner).await.ok()?;
-        outcome(owner, item, &granted, &blocked, &run.level, &run.sizes).ok()
+        let here = run.level_here();
+        let judged = (&here.level, here.always_deny.as_slice());
+        outcome(owner, item, &granted, &blocked, judged, &run.sizes).ok()
     }
 
     /// The items `plugin`'s manifest requests, as found now, that its grant in `ws` does not
@@ -287,24 +293,26 @@ impl Engine {
     /// is left out: the add card offered it and the person may have left it unticked, which is
     /// not something to ask them again. Empty when the plugin is not found or not added there.
     pub(super) async fn grant_gaps(&self, run: &Run, ws: &WorkspaceSlug, plugin: &str) -> Vec<Gap> {
-        let requested: Vec<Item> = match self.ports.plugins.found().get(plugin) {
+        let (accounts, requested): (Vec<_>, Vec<_>) = match self.ports.plugins.found().get(plugin) {
             Some(manifest) => manifest
                 .requests
                 .iter()
                 .filter(|r| !r.optional)
-                .map(|r| r.item.clone())
-                .collect(),
+                .map(|r| (r.item.clone(), r.scopes.clone()))
+                .partition(|(item, _)| item.kind() == Kind::Account),
             None => return Vec::new(),
         };
-        if requested.is_empty() {
-            return Vec::new();
+        let requested: Vec<Item> = requested.into_iter().map(|(item, _)| item).collect();
+        let mut out = Vec::new();
+        if !requested.is_empty()
+            && let Ok((granted, blocked)) = self.item_lists(ws, plugin).await
+        {
+            let here = run.level_here();
+            let judged = (&here.level, here.always_deny.as_slice());
+            out = gaps(plugin, &requested, &granted, &blocked, judged, &run.sizes);
         }
-        let Ok((granted, blocked)) = self.item_lists(ws, plugin).await else {
-            return Vec::new();
-        };
-        gaps(
-            plugin, &requested, &granted, &blocked, &run.level, &run.sizes,
-        )
+        out.extend(self.account_gaps(run, ws, plugin, &accounts).await);
+        out
     }
 
     /// [`Engine::grant_gaps`] as the lines a result ends with; `None` when the grant covers

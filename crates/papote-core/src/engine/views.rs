@@ -57,7 +57,20 @@ impl Engine {
     /// Publishes a header on its own topic, on `conversations` (every one), and on its
     /// workspace's topic when it has one. An automation's hidden run
     /// ([`Conversation::automation`]) is published on its own topic alone: no list holds it.
+    /// Its state is the one shown ([`Engine::shown_state`]): a card waiting for the person
+    /// shows it `needs-you` though the copy given says `working`.
     pub(super) fn publish_conversation(&self, conv: &Conversation) {
+        let shown;
+        let conv = match self.shown_state(conv) {
+            state if state == conv.state => conv,
+            state => {
+                shown = Conversation {
+                    state,
+                    ..conv.clone()
+                };
+                &shown
+            }
+        };
         self.ports.sink.publish(
             &Topic::Conversation(conv.id.clone()),
             vec![PatchOp::set(path!["conversation"], conv)],

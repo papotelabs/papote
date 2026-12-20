@@ -46,7 +46,8 @@ function mainOption(w: Words, list: WorktreesOk): ChoiceOption {
   return option;
 }
 
-function rowOption(w: Words, row: WorktreeRow): ChoiceOption {
+/** A worktree's row: its conversation's title, its branch, and whether it changed. */
+export function worktreeOption(w: Words, row: WorktreeRow): ChoiceOption {
   const value = row.slug === null ? `path:${row.path}` : worktreeValue(row.slug);
   const option: ChoiceOption = { value, label: worktreeName(row), group: WORKTREE_GROUP, icon: WORKTREE_ICON };
   const ahead = row.ahead ? ` ${w.t("br.ahead", { count: row.ahead })}` : "";
@@ -69,8 +70,12 @@ function rowOption(w: Words, row: WorktreeRow): ChoiceOption {
 
 /** The Worktrees section's rows: the main checkout, then each worktree whose words match the filter. */
 export function worktreeOptions(w: Words, list: WorktreesOk, filter: string): ChoiceOption[] {
-  const rows = list.worktrees.filter((r) => matches(filter, [worktreeName(r), r.branch ?? "", r.path].join(" ")));
-  return [mainOption(w, list), ...rows.map((r) => rowOption(w, r))];
+  return [mainOption(w, list), ...matchingWorktrees(list, filter).map((r) => worktreeOption(w, r))];
+}
+
+/** The worktrees whose title, branch or folder match the filter. */
+export function matchingWorktrees(list: WorktreesOk, filter: string): WorktreeRow[] {
+  return list.worktrees.filter((r) => matches(filter, [worktreeName(r), r.branch ?? "", r.path].join(" ")));
 }
 
 /** The section's heading: its note, or how many of how many are listed. */
@@ -79,9 +84,11 @@ export function worktreeTrailing(w: Words, list: WorktreesOk): string {
 }
 
 /**
- * The chip while the worktree `slug` is looked at: accent, the worktree icon, its branch and its
- * conversation's title, and the commits ahead of its base. Before the list has it, the branch the
- * folder has checked out (`face`) and the slug.
+ * The chip while the worktree `slug` is looked at: accent, the worktree icon, its branch, and the
+ * commits ahead of its base; its conversation's title and folder in the tooltip. The title is not
+ * in the label: `papote/<slug>` and the title are mostly the same words, so the two together
+ * doubled the label and the chip cut the branch at a third and squeezed the counts. Before the
+ * list has it, the branch the folder has checked out (`face`) and the slug.
  */
 export function worktreeFace(w: Words, face: ChipFace, slug: string, row: WorktreeRow | null): ChipFace {
   const branch = row?.branch ?? face.name;
@@ -92,7 +99,7 @@ export function worktreeFace(w: Words, face: ChipFace, slug: string, row: Worktr
     ...face,
     icon: face.op ? face.icon : WORKTREE_ICON,
     tone: face.op ? face.tone : "primary",
-    name: `${branch} · ${title}`,
+    name: branch,
     counts: face.op ? null : ahead,
     dashed: false,
     tooltip: [w.t("wt.tip", { folder, title, branch }), ...(face.op ? [face.op] : [])].join(" · "),

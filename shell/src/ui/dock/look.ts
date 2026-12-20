@@ -140,12 +140,16 @@ export const FACE_PENDING = "inline-block inline-[1.5rem] block-[1.5rem] flex-no
 
 /** A provider's dot; `prov-dot`: a pressed segment rings it (ui/lib/fields.tsx). */
 const DOT = "prov-dot inline-block inline-[8px] block-[8px] flex-none rounded-[50%]";
-/** By `providerDot`'s name (state/pame.ts), each written whole. */
+/**
+ * By `providerDot`'s name (state/pame.ts), each written whole. One fill for both themes, at 3:1 or
+ * more on `--surface` in the light palette and the dark one (test/providerDots.test.ts).
+ */
 const DOT_FILL: Record<string, string> = {
   "p-anthropic": cx(DOT, "bg-[#d97757]"),
   "p-openai": cx(DOT, "bg-[#10a37f]"),
   "p-ollama": cx(DOT, "bg-[#7a8b2e]"),
-  "p-mistral": cx(DOT, "bg-[#f2a73b]"),
+  "p-mistral": cx(DOT, "bg-[#e0690b]"),
+  "p-mammouth": cx(DOT, "bg-[#d14d8b]"),
   "p-google": cx(DOT, "bg-[#4285f4]"),
   "p-claude-code": cx(DOT, "bg-[#c15f3c]"),
   "p-demo": cx(DOT, "bg-[#8a7fd6]"),
@@ -180,6 +184,8 @@ export const PP_SEGMENTED_OFF = "mx-2 mbe-1 opacity-50";
 export const PP_WHY = "m-0 px-2 pbe-1 text-xs text-muted";
 export const PP_BUTTON = "mx-2 mbe-1 self-start";
 export const PP_ERROR = "mx-2 mbs-1";
+/** Investigate under an error of the panel, inset as the error is. */
+export const PP_INVESTIGATE = "inline-flex flex-wrap items-center gap-2 mx-2 mbs-1";
 export const PP_CACHE = "m-0 mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs text-muted";
 export const PP_FOOT = "mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs";
 export const PP_FOOT_WHY = "m-0 text-xs text-muted";
@@ -257,8 +263,8 @@ export const STEP = "flex inline-fit max-inline-full items-center gap-2 rounded-
 /** A tool that runs: the live turn's mark at its start, its time at its end. */
 export const STEP_LIVE = cx(STEP, "text-text");
 export const STEP_ELAPSED = "ms-1 text-muted tabular-nums";
-/** A finished tool's ✓ or ✕, and an unanswered call's dot. */
-export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted" } as const;
+/** A finished tool's ✓ or ✕, an unanswered call's dot, and a group's ⚠ when only some of its calls failed. */
+export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted", partial: "text-pending-text" } as const;
 /** Tool calls in a row, folded (ToolGroup.tsx): grows open and shrinks closed. */
 export const TOOL_GROUP = cx(DISCLOSURE, "group/tools");
 /** Its summary: a step's chip with a chevron that turns when open. */
@@ -268,7 +274,6 @@ export const TOOL_GROUP_SUMMARY = cx(
 );
 export const TOOL_GROUP_CHEVRON = "inline-block transition-transform duration-150 group-open/tools:rotate-90 motion-reduce:transition-none";
 export const TOOL_GROUP_TOOLS = "min-inline-0 truncate";
-export const TOOL_GROUP_FAILED = "text-bad-text";
 /** The calls, under the summary. */
 export const TOOL_GROUP_BODY = "flex flex-col gap-2 pbs-2 ps-3";
 /** A later reply folded whole: its blocks, spaced as the group's. */
@@ -284,6 +289,25 @@ export const DONE_TAIL = "m-0 text-xs text-muted tabular-nums";
 export const OPENING = "flex flex-1 flex-col items-center justify-center gap-3 p-4 pbe-[3.75rem] text-center";
 export const OPENING_TEXT = "m-0 text-sm font-semibold text-text";
 export const OPENING_COUNT = "-mt-2 m-0 text-xs text-muted tabular-nums";
+
+/* ---------- A reply's instructions (PromptSourcesButton.tsx) ---------- */
+
+/** The line the button sits on: beside the turn's name line, or alone on a reply whose instructions changed. */
+export const MSG_HEAD = "flex flex-wrap items-center gap-x-2 gap-y-1";
+/** Around the button: muted, as the done line; changed, the button's own accent tone. */
+export const PROMPT_PLACE = "inline-flex text-muted";
+/** Its popover's content. */
+export const PROMPT_POP = "flex max-block-[min(28rem,70vh)] flex-col gap-1 overflow-auto p-2 text-sm";
+export const PROMPT_LIST = "m-0 mbe-1 flex list-none flex-col gap-1 p-0";
+export const PROMPT_ROW = "flex flex-col gap-[1px] px-2 py-1 [overflow-wrap:anywhere]";
+export const PROMPT_ROW_TOP = "flex flex-wrap items-center gap-x-2";
+export const PROMPT_KIND = "font-medium";
+export const PROMPT_PATH = "text-xs";
+/** Where it comes from and its fingerprint, under its name. */
+export const PROMPT_META = "flex flex-wrap items-center gap-x-2 text-xs text-muted";
+/** "Added", "Removed", "Changed": a word, so it reads without colour. */
+export const PROMPT_CHANGE = { added: "text-xs font-semibold text-ok-text", removed: "text-xs font-semibold text-bad-text", changed: "text-xs font-semibold text-pending-text" } as const;
+export const PROMPT_NOTE = "m-0 px-2 pbe-1 text-xs text-muted";
 
 /** A message’s Thinking: grows open and shrinks closed. */
 export { DISCLOSURE as THINKING } from "../lib/look";
@@ -390,6 +414,24 @@ export const PREPARED_NOTE_LINES = "m-0 flex min-inline-0 flex-1 flex-col gap-1 
 
 /** The messages' region while the review stands in its place: out of the layout, still in the page, so its scroll following stays attached. */
 export const MESSAGES_AWAY = "hidden";
+
+/* ---------- Go to the top, to the latest message (ScrollEnds.tsx) ---------- */
+
+/** The messages and the buttons floating over their bottom right corner, which do not scroll with them. */
+export const MESSAGES_FRAME = "relative flex min-block-0 flex-1 flex-col";
+/** The messages while the buttons show: room at their end, so the last line never sits under them. */
+export const MESSAGES_CLEAR = "pbe-[3.25rem]! max-regular:pbe-[4rem]!";
+/** The two buttons, side by side, in the corner; the room between them lets clicks through to the messages. */
+export const ENDS = "pointer-events-none absolute inset-be-3 end-4 z-2 flex gap-1 @max-[26rem]/dock:end-3";
+/** A button: a round tile over the text, faded out when there is nowhere to go (never focusable then). */
+const END_BUTTON = cx(
+  "pointer-events-auto rounded-full! border-border! bg-surface! shadow-pop hover:bg-surface-2!",
+  "transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
+);
+export const END: Record<"shown" | "hidden", string> = {
+  shown: cx(END_BUTTON, "visible opacity-100"),
+  hidden: cx(END_BUTTON, "invisible opacity-0"),
+};
 /** The panel: the conversation's body under its head, scrolled when the task is long. */
 export const REVIEW = "flex min-block-0 flex-1 flex-col gap-3 overflow-auto p-4 @max-[26rem]/dock:p-3";
 export const REVIEW_TITLE = "m-0 text-md font-semibold";

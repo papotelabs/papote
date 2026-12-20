@@ -19,6 +19,7 @@ import { askUnlock } from "../../state/unlockPrompt";
 import { KSECRET, LINE_MUTED, XCARD, XCARD_BODY, XCARD_FOOT, XCARD_HEAD } from "./look";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE, PLUG_ICO } from "../look";
+import { InvestigateError } from "../InvestigateButton";
 import { SX_CARD_LOCKED, SX_COPIED, SX_LEFT, SX_LEFT_ON, SX_SHOWN } from "../secrets/look";
 import { createRevealWindow } from "../secrets/revealWindow";
 import { contextMenu } from "../lib/contextMenu";
@@ -131,7 +132,7 @@ export function SecretCard(props: { card: SecretRecord }) {
             {(ended) => <output class={LINE_MUTED}>{ended() === "cleared" ? secx("card.cleared") : secx("card.kept")}</output>}
           </Match>
         </Switch>
-        <Show when={error()}>{(m) => <span class="text-xs text-bad-text" role="alert">{m()}</span>}</Show>
+        <Show when={error()}>{(m) => <><span class="text-xs text-bad-text" role="alert">{m()}</span><InvestigateError surface="card" area="Secret card" message={m()} details={{ Secret: data().secret, Conversation: props.card.conversationId }} /></>}</Show>
         <span class={LINE_MUTED} id={whyId}>{secx("card.rules")} · {secx("card.never")}</span>
       </div>
       <Show when={!locked() || shown()}>

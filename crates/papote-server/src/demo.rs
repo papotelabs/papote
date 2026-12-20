@@ -92,12 +92,8 @@ impl Provider for DemoProvider {
     }
 
     fn models(&self) -> Vec<ModelOption> {
-        vec![ModelOption {
-            id: DEMO_MODEL.to_owned(),
-            label: "Demo".to_owned(),
-            takes_effort: false,
-            takes_images: false,
-        }]
+        // It takes no effort and reads no image.
+        vec![ModelOption::new(DEMO_MODEL, "Demo")]
     }
 
     async fn stream(&self, request: &ModelRequest) -> Result<Box<dyn EventStream>, ProviderError> {
@@ -175,6 +171,7 @@ mod tests {
                 status: MessageStatus::Complete,
                 created_at: FakeClock::default().now(),
                 blocks,
+                prompt_sources: None,
             }],
             tools: tools.into_iter().collect(),
             max_tokens: 100,

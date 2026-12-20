@@ -130,10 +130,7 @@ impl Provider for ScriptedProvider {
     fn models(&self) -> Vec<ModelOption> {
         [("fake-model", true), ("fake-small", false)]
             .into_iter()
-            .map(|(id, reads)| ModelOption {
-                takes_images: reads,
-                ..ModelOption::unnamed(id, reads)
-            })
+            .map(|(id, reads)| ModelOption::unnamed(id, reads).with_takes_images(reads))
             .collect()
     }
 

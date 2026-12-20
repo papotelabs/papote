@@ -25,22 +25,29 @@
 // text, opens in the editor with a Code | Preview switch that works as Markdown's. A change on
 // disk (the disk watch) asks `file.info` again: the image's `rev` and facts follow it.
 //
+// PDFs (pdfPreview.ts): `file.info` says a file is a PDF within `MAX_PDF_BYTES`; it opens straight
+// as `ui-pdf`, which the shell feeds from `file.pdf` a slice at a time. No editor, switch or Save;
+// a change on disk moves its `rev`, as an image's. What is previewed is panePreview.ts's.
+//
 // The pane is its header (paneHead.ts: the path and its mark; Copy path, Save, the switch;
 // Refresh), then three boxes each refilled alone: the notice line, the compare, the body. The
 // editor node stays in the body while its file is shown, so focus stays on it.
 
 import { Region, command, el, send, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { AutoSave } from "./autoSave.ts";
-import { isFileInfo, isFolderInfo, type PreviewInfo } from "../shared/types.ts";
-import type { Lines } from "./address.ts";
+import { isFileInfo, isFolderInfo } from "../shared/types.ts";
 import { DiskSync } from "./diskSync.ts";
 import { editorEvents, type EditorHost } from "./editorEvents.ts";
 import { EditorExtensions } from "./editorExtensions.ts";
-import { ImagePreview, previewOf } from "./imagePreview.ts";
-import { DEFAULT_MODE, isMarkdown, linkTarget, modeFor, SVG_DEFAULT_MODE, type ModeHints } from "./markdown.ts";
+import { previewOf } from "./imagePreview.ts";
+import { PanePreview } from "./panePreview.ts";
+import { pdfOf } from "./pdfPreview.ts";
+import { DEFAULT_MODE, isMarkdown, modeFor, SVG_DEFAULT_MODE } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { EDGE } from "./inset.ts";
 import { PaneHead } from "./paneHead.ts";
+import type { Hints, PaneHooks } from "./paneHooks.ts";
+import { renderedNode } from "./paneRendered.ts";
 import { PaneMarks } from "./paneMarks.ts";
 import { SaveRun } from "./paneSave.ts";
 import { messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
@@ -48,30 +55,9 @@ import { call, docId, editorSource } from "./root.ts";
 import { savedText } from "./savedText.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
-import { renderedScroll, Restorer, textKey, type ViewMemory } from "./viewState.ts";
+import { Restorer } from "./viewState.ts";
 
-/** What the pane needs from the tab. */
-export interface PaneHooks {
-  /** A file's marks changed: its unsaved edits, or its being read-only. */
-  marksChanged(): void;
-  /** The address named a folder: the tree reveals it. */
-  folder(path: string): void;
-  /** A link followed in a rendered document, to a workspace path (`anchor`: its decoded fragment). */
-  link(path: string, anchor?: string): void;
-  /** Go to definition in the editor: open `path` at `line`. */
-  navigate(path: string, line?: number): void;
-  /** Find references in the editor answered (even with none): the References side shows `found`. */
-  references(found: unknown): void;
-  strings(): Strings;
-  /** Where each open file's editor was, to bring a clean one back there (viewState.ts). */
-  views: ViewMemory;
-}
-
-/** What the address asks of the file shown. */
-export interface Hints extends ModeHints {
-  line?: Lines;
-  find?: string;
-}
+export type { Hints, PaneHooks } from "./paneHooks.ts";
 
 export class FilePane {
   /**
@@ -93,10 +79,8 @@ export class FilePane {
   private editor: ElementNode<"ui-code-editor"> | null = null;
   /** How the Markdown or SVG file shown is drawn; null for another file. */
   private mode: Mode | null = null;
-  /** The file shown, while it is an image to preview (a raster image, or an SVG with its switch). */
-  private image: PreviewInfo | null = null;
-  /** The image drawn, while the body shows one. */
-  private preview: ImagePreview | null = null;
+  /** The image or PDF shown, and its preview drawn (panePreview.ts). */
+  private readonly previews = new PanePreview(() => this.s);
   private readOnly = false;
   /** The save running, and who waits on it. */
   private readonly saves = new SaveRun({
@@ -136,7 +120,7 @@ export class FilePane {
       current: () => (this.shown.kind === "editor" ? this.path : null),
       editor: () => this.editor,
       redraw: () => send(...this.noticeRecords(), ...this.compareBox.fill(this.compareNode())),
-      changed: (path) => void this.imageChanged(path),
+      changed: (path) => void this.previewChanged(path),
     });
     this.extensions = new EditorExtensions({ editor: () => this.editor, strings: () => this.s });
     this.host = {
@@ -176,8 +160,8 @@ export class FilePane {
 
   /** The mode of a Markdown file or an SVG just opened: the hints, else the session's, else the default. */
   private chooseMode(path: string, hints: Hints): void {
-    if (!isMarkdown(path) && !this.image) return;
-    this.mode = modeFor(hints, this.marks.modes.get(path), this.image ? SVG_DEFAULT_MODE : DEFAULT_MODE);
+    if (!isMarkdown(path) && !this.previews.image) return;
+    this.mode = modeFor(hints, this.marks.modes.get(path), this.previews.image ? SVG_DEFAULT_MODE : DEFAULT_MODE);
     this.marks.modes.set(path, this.mode);
   }
 
@@ -195,7 +179,7 @@ export class FilePane {
     this.leave();
     this.path = path;
     this.mode = null;
-    this.image = null;
+    this.previews.reset();
     this.sync.shown(path);
     if (path === null) return this.draw({ kind: "none" });
     const ticket = ++this.ticket;
@@ -211,14 +195,20 @@ export class FilePane {
       }
       if (!isFileInfo(info)) throw new Error("the backend answered something else");
       // A file over `maxOpenMB` opens in the editor's window mode, read-only, a page at a time.
-      // A raster image opens straight as its preview; only an SVG, which is text, has the switch.
+      // A raster image or a PDF opens straight as its preview; only an SVG, which is text, has the
+      // switch. A PDF too large to show says so under the binary line, whatever its bytes.
+      const pdf = pdfOf(info);
+      if (pdf) {
+        this.previews.pdf = pdf;
+        return this.draw({ kind: "pdf" });
+      }
       const image = previewOf(path, info);
       if (image && image.mime !== "image/svg+xml") {
-        this.image = image;
+        this.previews.image = image;
         return this.draw({ kind: "image" });
       }
-      if (info.binary) return this.draw({ kind: "binary", info });
-      this.image = image;
+      if (info.binary || info.pdf === true) return this.draw({ kind: "binary", info });
+      this.previews.image = image;
       // A Markdown file opens Rendered, an SVG as its code, unless the address or the session says otherwise.
       this.chooseMode(path, hints);
       this.draw(this.modeBody());
@@ -249,6 +239,27 @@ export class FilePane {
     command(editor, "doc.close");
     this.editor = null;
     this.setDirty(path, false);
+  }
+
+  /** Puts the cursor of the file shown at `line` (1-based) and `col` (0-based), in the middle of the screen. False when no editor shows it. */
+  revealAt(line: number, col: number): boolean {
+    if (this.shown.kind !== "editor" || !this.editor) return false;
+    // A place asked for wins over the one remembered.
+    this.restorer.cancel();
+    command(this.editor, "reveal", { line, col, align: "center" });
+    return true;
+  }
+
+  /** Sends the editor shown a command that acts on its text (`format.run`, `rename.run`, `actions.run`). False when no editor shows a file. */
+  editorCommand(name: "format.run" | "rename.run" | "actions.run", args: Record<string, unknown>): boolean {
+    if (this.shown.kind !== "editor" || !this.editor) return false;
+    command(this.editor, name, args);
+    return true;
+  }
+
+  /** The editor of `path` when it is the file shown in Text (`apply` can be sent to it); else null. */
+  editorOf(path: string): ElementNode<"ui-code-editor"> | null {
+    return this.path === path && this.shown.kind === "editor" ? this.editor : null;
   }
 
   /** The editor of the file shown, in Text; none for a file the editor does not show. */
@@ -286,53 +297,48 @@ export class FilePane {
     );
     if (this.shown.kind === "rendered") void this.render(path);
     // The SVG may have changed while its code was shown: the facts follow the disk.
-    if (this.shown.kind === "image") void this.imageChanged(path);
+    if (this.shown.kind === "image") void this.previewChanged(path);
   }
 
   /** A Markdown file Rendered, an SVG as its Preview (`image` set), else the editor: the body of `this.mode`. */
   private modeBody(): Body {
     if (this.mode !== "rendered") return { kind: "editor" };
-    return this.image ? { kind: "image" } : { kind: "rendered", text: null };
+    return this.previews.image ? { kind: "image" } : { kind: "rendered", text: null };
   }
 
-  /** The words changed: draw the head, the notice and the body again (not the editor, the document nor the image). */
+  /** The words changed: draw the head, the notice and the body again (not the editor, the document nor the preview). */
   relabel(): void {
-    send(...this.fillHead(true), ...this.head.relabelSwitch(this.image !== null, this.s), ...this.noticeRecords(), ...this.compareBox.fill(this.compareNode()));
+    send(...this.fillHead(true), ...this.head.relabelSwitch(this.previews.image !== null, this.s), ...this.noticeRecords(), ...this.compareBox.fill(this.compareNode()));
     const b = this.shown;
-    if (b.kind === "image") send(...(this.preview?.relabel() ?? []));
+    if (b.kind === "image" || b.kind === "pdf") send(...this.previews.relabel());
     else if (b.kind !== "editor" && !(b.kind === "rendered" && b.text !== null)) send(...this.body.fill(this.bodyNode()));
   }
 
   /**
-   * The image shown changed on disk, or its Preview was chosen: `file.info` again, so its `rev`
-   * and facts follow. One that is no longer an image to preview is opened again (in the editor
-   * already shown, the switch only goes).
+   * The image or PDF shown changed on disk, or an SVG's Preview was chosen: `file.info` again, so
+   * its `rev` and facts follow. One that is no longer what it was is opened again (an SVG in the
+   * editor already shown only loses its switch): panePreview.ts's `follow`.
    */
-  private async imageChanged(path: string): Promise<void> {
-    if (this.path !== path || this.image === null) return;
+  private async previewChanged(path: string): Promise<void> {
+    if (this.path !== path || !this.previews.active) return;
     const ticket = this.ticket;
     let info: unknown;
     try {
       info = await call<unknown>("file.info", { path });
     } catch {
-      return; // Gone or unreadable: the next look says so, as for any file shown.
-    }
-    if (ticket !== this.ticket || this.path !== path || this.image === null) return;
-    const next = isFileInfo(info) ? previewOf(path, info) : null;
-    const svg = (i: PreviewInfo) => i.mime === "image/svg+xml";
-    // Now an SVG, or no longer one: it opens again as what it is.
-    if (next !== null && svg(next) !== svg(this.image)) return void this.show(path, {}, true);
-    if (next === null) {
-      if (this.shown.kind === "image") return void this.show(path, {}, true);
-      this.image = null;
-      this.mode = null;
-      send(...this.head.switchRecords(null, false, this.s));
+      // Gone or unreadable: the next look says so, as for any file shown; Refresh asks again.
+      if (ticket === this.ticket && this.path === path) this.previews.stale = true;
       return;
     }
-    this.image = next;
-    if (this.shown.kind === "image" && this.preview) {
+    if (ticket !== this.ticket || this.path !== path || !this.previews.active) return;
+    const next = this.previews.follow(path, info, this.shown.kind);
+    if (next === "reopen") return void this.show(path, {}, true);
+    if (next === "unswitch") {
+      this.mode = null;
+      send(...this.head.switchRecords(null, false, this.s));
+    } else if (next !== null) {
       this.sync.watch.seen(path, next.version);
-      send(...this.preview.update(next));
+      send(...next.records);
     }
   }
 
@@ -368,7 +374,7 @@ export class FilePane {
     this.restorer.cancel();
     if (this.editor && this.path && !this.dirty.has(this.path)) command(this.editor, "doc.close");
     this.editor = null;
-    this.preview = null;
+    this.previews.left();
   }
 
   /** Redraws the pane; an editor still shown is left first, so no field keeps a removed node. */
@@ -378,7 +384,7 @@ export class FilePane {
     this.readOnly = false;
     send(
       ...this.fillHead(),
-      ...this.head.switchRecords(switchable(body) ? this.mode : null, this.image !== null, this.s),
+      ...this.head.switchRecords(switchable(body) ? this.mode : null, this.previews.image !== null, this.s),
       ...this.noticeRecords(),
       ...this.compareBox.fill(this.compareNode()),
       ...this.body.fill(this.bodyNode()),
@@ -399,14 +405,16 @@ export class FilePane {
   /**
    * The Refresh button: the file shown is read from disk again. In the editor or previewed, a look
    * at its version now (`DiskSync.recheck`); a rendered document is read again; a refused or failed
-   * file is opened again.
+   * file is opened again, as is a preview behind the disk or a PDF that could not be read.
    */
   async refresh(): Promise<void> {
     const path = this.path;
     const kind = this.shown.kind;
     if (path === null) return;
-    // An image's change comes back through `imageChanged`, which fetches it again.
-    if (kind === "editor" || kind === "image") await this.sync.recheck(path, () => this.path === path, () => this.dirty.has(path));
+    const preview = kind === "image" || kind === "pdf";
+    if (preview && this.previews.retry) await this.show(path, {}, true);
+    // An image's or a PDF's change comes back through `previewChanged`, which fetches it again.
+    else if (kind === "editor" || preview) await this.sync.recheck(path, () => this.path === path, () => this.dirty.has(path));
     else if (kind === "rendered") await this.render(path);
     else if (kind === "binary" || kind === "too-large" || kind === "failed") await this.show(path);
   }
@@ -428,28 +436,18 @@ export class FilePane {
     const b = this.shown;
     if (path !== null && b.kind === "editor") return this.editorNode(path);
     if (path !== null && b.kind === "rendered" && b.text !== null) return this.renderedNode(path, b.text);
-    if (path !== null && b.kind === "image" && this.image) return this.previewNode(path, this.image);
+    // The image or PDF previewed; its version is the one the disk watch compares with.
+    const preview = path !== null && (b.kind === "image" || b.kind === "pdf") ? this.previews.node(path, b.kind) : null;
+    if (path !== null && preview) {
+      this.sync.watch.seen(path, preview.version);
+      return preview.node;
+    }
     return messageNode(this.s, path, b) as ElementNode;
-  }
-
-  /** The image previewed; its version is the one the disk watch compares with. */
-  private previewNode(path: string, info: PreviewInfo): ElementNode {
-    this.sync.watch.seen(path, info.version);
-    this.preview = new ImagePreview(path, info, () => this.s);
-    return this.preview.node;
   }
 
   /** The rendered document, sent back to where it was last shown Rendered (viewState.ts). */
   private renderedNode(path: string, text: string): ElementNode<"ui-markdown"> {
-    const key = textKey(text);
-    const back = renderedScroll(this.hooks.views.get(path), key);
-    return el("ui-markdown", { text, path, ...(back ? { scrollTo: { ...back, seq: ++this.scrollSeq } } : {}) }, [], {
-      link: (payload) => {
-        const target = linkTarget(payload);
-        if (target.kind === "path") this.hooks.link(target.path, target.anchor);
-      },
-      scroll: (place) => this.hooks.views.renderedScrolled(path, key, place),
-    });
+    return renderedNode(path, text, this.hooks.views, () => ++this.scrollSeq, (p, anchor) => this.hooks.link(p, anchor));
   }
 
   private editorNode(path: string): ElementNode<"ui-code-editor"> {

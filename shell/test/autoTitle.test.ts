@@ -47,7 +47,7 @@ const DEFAULTS: GeneralSettingsView = {
 };
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true });
+const model = (id: string, label: string): ModelOption => ({ id, label, takesEffort: true, takesImages: true, defaultEffort: null });
 const OPTIONS: ChoiceOptions = {
   agents: [],
   providers: [

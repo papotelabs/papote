@@ -10,7 +10,8 @@
 //!   Windows the job handle is held only by this process, so when it dies, even by a crash,
 //!   the OS closes the handle and the job's processes die with it.
 //! - **No console window** on Windows: a GUI app starting a console program would otherwise
-//!   flash one.
+//!   flash one; and, once a binary calls [`quiet_error_boxes`], no modal error box from a
+//!   child that fails to start: it reports an exit code instead.
 //! - **Timeouts and output caps** for programs run to completion ([`run`]).
 //! - **Memory**: a tree's memory is read ([`MemoryMeter`]) and, on Windows, capped by its Job
 //!   object ([`Spec::memory_limit`]).
@@ -22,6 +23,14 @@
 //! The guard test in `papote-guards` refuses raw process spawns anywhere else.
 
 mod child;
+#[cfg_attr(
+    windows,
+    allow(
+        unsafe_code,
+        reason = "GetErrorMode and SetErrorMode have no safe wrapper; each block says why it holds"
+    )
+)]
+mod error_mode;
 mod memory;
 mod pipes;
 pub mod pty;
@@ -43,6 +52,7 @@ pub mod which;
 mod windows;
 
 pub use child::{Supervised, spawn};
+pub use error_mode::quiet_error_boxes;
 pub use memory::MemoryMeter;
 pub use run::{Finished, Limits, OUTPUT_GRACE, run, run_with_input};
 pub use spec::{Flow, Io, MAX_PIPE_FD, Spec};

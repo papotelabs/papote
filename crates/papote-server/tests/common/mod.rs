@@ -122,7 +122,8 @@ pub async fn start_with_secrets(
     start_stores_added(stores, plugins, None).await
 }
 
-async fn start_stores_added(
+/// A server over `stores` with `plugins`, each valid one added to `default`.
+pub async fn start_stores_added(
     stores: papote_server::Stores,
     plugins: Catalog,
     sandbox: Option<Sandbox>,
@@ -453,6 +454,29 @@ impl Client {
             if stop {
                 return seen;
             }
+        }
+    }
+
+    /// Waits until no action holds conversation `conv`, with nothing queued in it. A turn's
+    /// end (`your-turn`) is published under a hold, the loop's or a stop's: until it is let
+    /// go a send is busy or queued in that turn, and an action that holds it (reject,
+    /// setWorkPlace…) is busy. `conversation.sendQueued` answers busy (`-32003`) while an action holds it and,
+    /// nothing being queued, refuses at once otherwise.
+    pub async fn wait_until_let_go(&mut self, conv: &str) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let probe = self
+                .call("conversation.sendQueued", json!({ "conversation": conv }))
+                .await;
+            if probe["error"]["code"] != -32003 {
+                assert!(probe.get("error").is_some(), "nothing was queued: {probe}");
+                return;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "conversation {conv} was never let go"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     }
 }

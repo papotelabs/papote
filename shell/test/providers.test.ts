@@ -1,43 +1,36 @@
-// Settings › Providers & models: the page's state through its four calls (stale answers, busy,
-// failures, the chip's options listed again, a key saved or removed) and the readings of a
-// `ProvidersView`.
+// Settings › Providers & models: the page's state through its three calls (stale answers, busy,
+// failures, the chip's options listed again) and the readings of a `ProvidersView`.
 
 import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { describe, expect, it } from "vitest";
 import {
-  actionErrorLine, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, keyErrorLine, keySourceLine, kindLabel,
-  modelNames, modelsText, offersAutomatic, offersKeyField, offersMakeDefault, reasonLine, stateLabel, unavailableDefaultLine, type ProvidersDeps,
+  actionErrorLine, adviceLine, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, kindLabel, modelNames, modelsText,
+  offersAutomatic, offersMakeDefault, reasonLine, stateLabel, unavailableDefaultLine, type ProvidersDeps,
 } from "../src/state/providers";
 import { pt } from "../src/state/providerStrings";
 
-const model = (label: string) => ({ id: label.toLowerCase(), label, takesEffort: true, takesImages: true });
+const model = (label: string) => ({ id: label.toLowerCase(), label, takesEffort: true, takesImages: true, defaultEffort: null });
 const claude: ProviderStatus = {
   id: "claude-code", label: "Claude Code", kind: "outside-agent", state: "available",
   detail: "claude 2.1.319 at C:\\Users\\me\\.local\\bin\\claude.exe, signed in (claude.ai)",
   models: [model("Default"), model("Opus"), model("Sonnet")], detectedModels: [],
-  isDefault: true, defaultReason: "claude 2.1.319 at C:\\…\\claude.exe, signed in (claude.ai)", problem: null, key: null,
+  isDefault: true, defaultReason: "claude 2.1.319 at C:\\…\\claude.exe, signed in (claude.ai)", problem: null,
 };
 const anthropic: ProviderStatus = {
-  id: "anthropic", label: "Anthropic API", kind: "api", state: "not-configured", detail: "ANTHROPIC_API_KEY is not set and no key is saved",
+  id: "anthropic", label: "Anthropic API", kind: "api", state: "not-configured", detail: "ANTHROPIC_API_KEY is not set",
   models: [], detectedModels: [], isDefault: false, defaultReason: null, problem: "no-key",
-  key: { variable: "ANTHROPIC_API_KEY", variableSet: false, saved: false },
-};
-const openai: ProviderStatus = {
-  id: "openai", label: "OpenAI API", kind: "api", state: "not-configured", detail: "OPENAI_API_KEY is not set and no key is saved",
-  models: [], detectedModels: [], isDefault: false, defaultReason: null, problem: "no-key",
-  key: { variable: "OPENAI_API_KEY", variableSet: false, saved: false },
 };
 const ollama: ProviderStatus = {
   id: "ollama", label: "Ollama", kind: "api", state: "not-supported-yet", detail: "127.0.0.1:11434 answered",
-  models: [], detectedModels: ["ministral-3:latest", "qwen3:4b"], isDefault: false, defaultReason: null, problem: null, key: null,
+  models: [], detectedModels: ["ministral-3:latest", "qwen3:4b"], isDefault: false, defaultReason: null, problem: null,
 };
 const demo: ProviderStatus = {
   id: "demo", label: "Demo", kind: "demo", state: "available", detail: "offered in a debug build",
-  models: [model("Demo")], detectedModels: [], isDefault: false, defaultReason: null, problem: null, key: null,
+  models: [model("Demo")], detectedModels: [], isDefault: false, defaultReason: null, problem: null,
 };
 const view = (over: Partial<ProvidersView> = {}): ProvidersView => ({
-  providers: [claude, anthropic, openai, ollama, demo], detectedAt: 1_763_474_520_000, forcedBy: null, savedDefault: null, ...over,
+  providers: [claude, anthropic, ollama, demo], detectedAt: 1_763_474_520_000, forcedBy: null, savedDefault: null, ...over,
 });
 
 /** A call the test answers when it chooses. */
@@ -50,19 +43,15 @@ function deferred<T>() {
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 function fakeDeps() {
-  const calls: {
-    list: ReturnType<typeof deferred<ProvidersView>>[];
-    detect: ReturnType<typeof deferred<ProvidersView>>[];
-    setDefault: (string | null)[];
-    setKey: { provider: string; key: string | null; answer: ReturnType<typeof deferred<ProvidersView>> }[];
-  } = { list: [], detect: [], setDefault: [], setKey: [] };
+  const calls: { list: ReturnType<typeof deferred<ProvidersView>>[]; detect: ReturnType<typeof deferred<ProvidersView>>[]; setDefault: (string | null)[] } = {
+    list: [], detect: [], setDefault: [],
+  };
   const answers: ReturnType<typeof deferred<ProvidersView>>[] = [];
   let changed = 0;
   const deps: ProvidersDeps = {
     list: () => { const d = deferred<ProvidersView>(); calls.list.push(d); return d.promise; },
     detect: () => { const d = deferred<ProvidersView>(); calls.detect.push(d); return d.promise; },
     setDefault: (provider) => { calls.setDefault.push(provider); const d = deferred<ProvidersView>(); answers.push(d); return d.promise; },
-    setKey: (provider, key) => { const answer = deferred<ProvidersView>(); calls.setKey.push({ provider, key, answer }); return answer.promise; },
     changed: () => { changed += 1; },
     messageOf: (e) => (e instanceof Error ? e.message : String(e)),
   };
@@ -138,75 +127,6 @@ describe("the page's state", () => {
   });
 });
 
-describe("a provider's API key", () => {
-  const saved = view({ providers: [claude, anthropic, { ...openai, state: "available", key: { variable: "OPENAI_API_KEY", variableSet: false, saved: true } }] });
-
-  it("sends the key, takes the new view, notes it on the row, and lists the chip's options again", async () => {
-    const f = fakeDeps();
-    const page = createProvidersPage(f.deps);
-    const done = page.setKey("openai", "sk-proj-1");
-    expect(page.state.busy).toEqual({ kind: "key", provider: "openai", remove: false });
-    expect(f.calls.setKey.map((c) => [c.provider, c.key])).toEqual([["openai", "sk-proj-1"]]);
-    f.calls.setKey[0]?.answer.resolve(saved);
-    expect(await done).toBe(true);
-    expect(page.state.busy).toBeNull();
-    expect(page.state.keyDone).toEqual({ provider: "openai", remove: false });
-    expect(page.state.view?.providers.find((p) => p.id === "openai")?.key?.saved).toBe(true);
-    expect(f.changed()).toBe(1);
-    // The key is passed on, never kept in the page's state.
-    expect(JSON.stringify(page.state)).not.toContain("sk-proj-1");
-  });
-
-  it("removes with null, and says a refusal on the row, not above the list", async () => {
-    const f = fakeDeps();
-    const page = createProvidersPage(f.deps);
-    const done = page.setKey("anthropic", null);
-    expect(page.state.busy).toEqual({ kind: "key", provider: "anthropic", remove: true });
-    f.calls.setKey[0]?.answer.reject(new Error("the secret store is locked."));
-    expect(await done).toBe(false);
-    expect(page.state.keyError).toEqual({ provider: "anthropic", remove: true, message: "the secret store is locked." });
-    expect(page.state.actionError).toBeNull();
-    expect(page.state.keyDone).toBeNull();
-    expect(f.changed()).toBe(0);
-    expect(keyErrorLine({ provider: "anthropic", remove: true, message: "the secret store is locked." })).toBe("The key could not be removed: the secret store is locked.");
-    expect(keyErrorLine({ provider: "openai", remove: false, message: "the key is empty" })).toBe("The key could not be saved: the key is empty.");
-  });
-
-  it("refuses a key while another action runs, and clears the last key's note and error at the next action", async () => {
-    const f = fakeDeps();
-    const page = createProvidersPage(f.deps);
-    page.detect();
-    expect(await page.setKey("openai", "sk-1")).toBe(false);
-    expect(f.calls.setKey).toEqual([]);
-    f.calls.detect[0]?.resolve(view());
-    await settle();
-    const first = page.setKey("openai", "sk-1");
-    f.calls.setKey[0]?.answer.resolve(saved);
-    await first;
-    expect(page.state.keyDone).not.toBeNull();
-    page.detect();
-    expect(page.state.keyDone).toBeNull();
-    expect(page.state.keyError).toBeNull();
-  });
-
-  it("keeps each row the same row when a new view only changes its words", async () => {
-    const f = fakeDeps();
-    const page = createProvidersPage(f.deps);
-    page.load();
-    f.calls.list[0]?.resolve(view());
-    await settle();
-    const before = page.state.view?.providers.find((p) => p.id === "openai");
-    const done = page.setKey("openai", "sk-1");
-    f.calls.setKey[0]?.answer.resolve(view({ providers: [claude, anthropic, { ...openai, detail: "a key is saved in Papote (not checked)" }, ollama, demo] }));
-    await done;
-    const after = page.state.view?.providers.find((p) => p.id === "openai");
-    expect(after).toBe(before);
-    expect(after?.detail).toBe("a key is saved in Papote (not checked)");
-    // The answers given are never written into.
-    expect(openai.detail).toBe("OPENAI_API_KEY is not set and no key is saved");
-  });
-});
-
 describe("a list overlapping an action", () => {
   it("lets the list answer when Detect fails meanwhile, rather than staying on loading", async () => {
     const f = fakeDeps();
@@ -277,6 +197,27 @@ describe("the readings of a view", () => {
     expect(reasonLine({ ...demo, isDefault: true, defaultReason: "no ANTHROPIC_API_KEY" })).toBe("no ANTHROPIC_API_KEY");
   });
 
+  it("advises replacing a refused key, in its variable or its plugin's settings, and nothing for the other problems", () => {
+    const mistral: ProviderStatus = {
+      id: "mistral", label: "Mistral", kind: "api", state: "not-configured",
+      detail: "MISTRAL_API_KEY is set, but Mistral refused the key: authentication failed: 401",
+      models: [], detectedModels: [], isDefault: false, defaultReason: null, problem: "bad-key",
+    };
+    expect(adviceLine(mistral)).toBe(
+      "Replace the refused key with a working one: in MISTRAL_API_KEY, then start Papote again; or, if MISTRAL_API_KEY is not set, in the Mistral plugin's settings, then press Detect.",
+    );
+    expect(adviceLine({ ...mistral, id: "mammouth", label: "Mammouth" })).toContain("in MAMMOUTH_API_KEY, then start Papote again");
+    expect(adviceLine({ ...mistral, id: "openai", label: "OpenAI" })).toBe(
+      "Replace the refused key with a working one: in OPENAI_API_KEY, then start Papote again; or, if OPENAI_API_KEY is not set, in the OpenAI plugin's settings, then press Detect.",
+    );
+    expect(adviceLine({ ...mistral, id: "someday", label: "Someday" })).toBe(
+      "Replace the refused key with a working one: in its environment variable, then start Papote again; or in the Someday plugin's settings, then press Detect.",
+    );
+    expect(adviceLine({ ...mistral, problem: "no-key" })).toBeNull();
+    expect(adviceLine(anthropic)).toBeNull();
+    expect(adviceLine(claude)).toBeNull();
+  });
+
   it("offers Make default on an available row that is not the saved default, and Automatic while one is saved", () => {
     expect(offersMakeDefault(view(), claude)).toBe(true);
     expect(offersMakeDefault(view(), demo)).toBe(true);
@@ -298,8 +239,7 @@ describe("the readings of a view", () => {
 
   it("says when the saved default is not available and which one is used", () => {
     expect(unavailableDefaultLine(view({ savedDefault: "anthropic" }))).toBe("Your default, Anthropic API, is not available now; Claude Code is used.");
-    expect(unavailableDefaultLine(view({ savedDefault: "openai" }))).toBe("Your default, OpenAI API, is not available now; Claude Code is used.");
-    expect(unavailableDefaultLine(view({ savedDefault: "mistral" }))).toBe("Your default, mistral, is not available now; Claude Code is used.");
+    expect(unavailableDefaultLine(view({ savedDefault: "openai" }))).toBe("Your default, openai, is not available now; Claude Code is used.");
     expect(unavailableDefaultLine(view({ savedDefault: "claude-code" }))).toBeNull();
     expect(unavailableDefaultLine(view())).toBeNull();
     expect(unavailableDefaultLine(view({ savedDefault: "anthropic", forcedBy: "--provider" }))).toBeNull();
@@ -317,22 +257,5 @@ describe("the readings of a view", () => {
     expect(actionErrorLine({ kind: "default", message: "boom" })).toBe("The default could not be changed: boom.");
     expect(actionErrorLine({ kind: "detect", message: "Not connected. Try again once it is back." })).toBe("Detect failed: Not connected. Try again once it is back.");
     expect(listErrorLine("Not connected.")).toBe("The providers could not be listed: Not connected.");
-  });
-
-  it("says where a key comes from, the variable first, and never offers the field while the store is locked", () => {
-    const key = (variableSet: boolean, saved: boolean | null) => ({ variable: "OPENAI_API_KEY", variableSet, saved });
-    expect(keySourceLine(key(true, false))).toBe("Key: from OPENAI_API_KEY, in the environment Papote started with.");
-    expect(keySourceLine(key(true, null))).toBe("Key: from OPENAI_API_KEY, in the environment Papote started with.");
-    expect(keySourceLine(key(true, true))).toContain("The key saved in Papote is kept, unused while it is set.");
-    expect(keySourceLine(key(false, true))).toBe("Key: saved in Papote.");
-    expect(keySourceLine(key(false, false))).toBe("Key: none. Save one here, or set OPENAI_API_KEY and start Papote again.");
-    expect(keySourceLine(key(false, null))).toContain("the secret store is locked");
-    expect(offersKeyField(key(false, false))).toBe(true);
-    expect(offersKeyField(key(true, true))).toBe(true);
-    expect(offersKeyField(key(false, null))).toBe(false);
-  });
-
-  it("names OpenAI before the demo in the automatic order", () => {
-    expect(pt("choice.automatic")).toBe("Default for new conversations: automatic. Papote picks the first available of the Anthropic API, Claude Code, the OpenAI API, then the demo.");
   });
 });

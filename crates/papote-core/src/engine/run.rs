@@ -1,13 +1,14 @@
 //! A turn's state while the loop runs it ([`super::drive`]), and what a nested run, a handoff
 //! and an outside agent's session take from it.
 
+use super::levels::LevelHere;
 use super::signal::RunSignals;
 use crate::agent_file::ToolFilter;
-use crate::choice::Choice;
+use crate::choice::{ApprovalMode, Choice};
 use crate::conversation::{Conversation, Turn};
 use crate::conversation_tools::LiveTools;
 use crate::message::Message;
-use crate::permission_items::{ApprovalLevel, RiskSizes};
+use crate::permission_items::RiskSizes;
 use crate::provider::Provider;
 use std::sync::Arc;
 
@@ -17,16 +18,19 @@ pub(in crate::engine) struct Run {
     /// The conversation as saved, with any PAME change made while the loop runs.
     pub conv: Conversation,
     pub history: Vec<Message>,
-    /// The PAME this drive runs on, taken when it started: a change applies from the next.
+    /// The PAME this run uses: taken when the drive started, then, for the top run, the model
+    /// and effort the person changed during the turn ([`Run::take_switch`]). Gates read the
+    /// approval mode of [`Run::approval_mode`], never this one's.
     pub choice: Choice,
-    /// The approval level [`Run::choice`] names, read with the workspace's overrides when the
-    /// drive started ([`super::levels`]): what asks, what goes ahead and what is refused.
-    pub level: ApprovalLevel,
-    /// The Risk sizes table, read when the drive started: what sizes the acts [`Run::level`]
-    /// judges.
+    /// The approval level [`Run::choice`] names and the workspace's Always deny list, read when
+    /// the drive started ([`super::levels`]). Gates read [`Run::level_here`], which a change
+    /// made during the turn replaces.
+    pub here: Arc<LevelHere>,
+    /// The Risk sizes table, read when the drive started: what sizes the acts the level judges.
     pub sizes: RiskSizes,
     /// The provider of [`Run::choice`], resolved once when the drive starts: a Detect that
-    /// replaces the engine's set never changes a turn already running. `None`: not offered.
+    /// replaces the engine's set never changes a turn already running, and a change of provider
+    /// waits for the next turn. `None`: not offered.
     pub provider: Option<Arc<dyn Provider>>,
     /// The agent of [`Run::choice`], read when the drive starts: its instructions and tools.
     pub agent: super::agents::RunAgent,
@@ -38,12 +42,51 @@ pub(in crate::engine) struct Run {
 }
 
 impl Run {
+    /// The level every gate of this run judges by now: the one the person (or
+    /// `papote.set_conversation_level`) chose during the turn, else the drive's start's. Read
+    /// at each decision, so a change applies from the next one; every run of the call tree
+    /// shares it, a nested run having its caller's level.
+    pub fn level_here(&self) -> Arc<LevelHere> {
+        self.signals
+            .choice
+            .level()
+            .unwrap_or_else(|| self.here.clone())
+    }
+
+    /// The conversation's approval mode now: [`Run::level_here`]'s id.
+    pub fn approval_mode(&self) -> ApprovalMode {
+        self.signals
+            .choice
+            .latest()
+            .map_or_else(|| self.choice.approval_mode.clone(), |c| c.approval_mode)
+    }
+
+    /// Puts on the top run, before its next model call, the model and effort the person chose
+    /// during the turn, when it can take them ([`crate::choice_switch::takes_now`]: same agent
+    /// and provider; this is Papote's own loop). A nested run keeps its own agent's. Whether
+    /// the model or the effort changed.
+    pub fn take_switch(&mut self) -> bool {
+        if self.turn.is_nested() {
+            return false;
+        }
+        let Some(latest) = self.signals.choice.latest() else {
+            return false;
+        };
+        if !crate::choice_switch::takes_now(&self.choice, &latest, false) {
+            return false;
+        }
+        let changed = self.choice.model != latest.model || self.choice.effort != latest.effort;
+        self.choice = latest;
+        self.signals.choice.set_running(&self.choice);
+        changed
+    }
+
     /// Puts what was handed to the loop while it runs into `conv` before it is saved: the
     /// latest PAME change, so the loop never writes back the old one, and an auto title
     /// ([`Run::sync_title`]). A nested run's `conv` carries them too: the caller takes its
     /// `conv` back.
     pub fn sync_choice(&mut self) {
-        if let Some(next) = self.signals.latest_choice() {
+        if let Some(next) = self.signals.choice.latest() {
             self.conv.set_choice(next);
         }
         self.sync_title();
@@ -140,7 +183,7 @@ impl Run {
         turn: Turn,
         history: Vec<Message>,
         choice: Choice,
-        level: ApprovalLevel,
+        here: super::levels::LevelHere,
         provider: Option<Arc<dyn Provider>>,
         agent: super::agents::RunAgent,
     ) -> Run {
@@ -149,7 +192,7 @@ impl Run {
             conv: self.conv.clone(),
             history,
             choice,
-            level,
+            here: Arc::new(here),
             sizes: self.sizes.clone(),
             provider,
             agent,
@@ -166,10 +209,11 @@ impl Run {
         &self,
         apply: impl FnOnce(&Choice) -> Result<Choice, E>,
     ) {
-        if self.signals.latest_choice().is_some() {
+        if self.signals.choice.latest().is_some() {
             let changed = self
                 .signals
-                .change_choice(|latest| apply(latest.unwrap_or(&self.choice)));
+                .choice
+                .change(|latest| apply(latest.unwrap_or(&self.choice)), None);
             if let Some(Err(e)) = changed {
                 eprintln!(
                     "papote-core: turn {}: the handoff could not be put on the person's latest  change of agent or model: {e}",

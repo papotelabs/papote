@@ -1,24 +1,30 @@
 // The agent chip's panel (wiki: Agent protocol, The agent chip): Agent, Provider, Model and
 // Effort sections, the Approval entry and the Tools entry (an open conversation's: when Papote asks
-// before a command, and the tools it has; not part of PAME, so not in the New-conversation form), then the link to the workspace's defaults
+// before a command, and the tools it has; not part of PAME, so not in the New-conversation form), the
+// note on what a running turn keeps until the next (state/nextTurn.ts), then the link to the workspace's defaults
 // in Settings › Agents. Disabled states
 // live here: a model that takes no effort, the Assistant alone outside a workspace, a model its
 // provider no longer offers (shown current but greyed). A right-click on it offers Copy name, as
 // on the chip.
 
+import type { ChoiceField } from "@bindings/ChoiceField";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { Conversation } from "@bindings/Conversation";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { PlanUsage } from "@bindings/PlanUsage";
-import { Show, createSignal, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on } from "solid-js";
 import { agentsOf, choices, loadChoices } from "../../state/choices";
 import { messageOf } from "../../state/client";
 import { levelChoices, levelLine, loadLevels } from "../../state/levels";
+import { nextTurnNote } from "../../state/nextTurn";
+import { pm } from "../../state/pameStrings";
 import type { ApprovalMode } from "@bindings/ApprovalMode";
 import {
   DEFAULT_APPROVAL,
   EFFORTS,
   agentsHere,
+  effortNotSetLabel,
+  modelDefaultEffort,
   modelOffered,
   providerDot,
   providerOf,
@@ -34,6 +40,7 @@ import { FORM_ERROR } from "../look";
 import { PlanLine } from "./ProviderNotes";
 import { agentMenu } from "./dockMenuDecls";
 import { ToolsSection } from "./ToolsSection";
+import { InvestigateError } from "../InvestigateButton";
 
 /** The hint under the Effort section's buttons. */
 const MAX_HINT = "max: the most work per answer, and the costliest.";
@@ -48,6 +55,8 @@ export function AgentPanel(props: {
   conversation?: Conversation;
   /** The plan's usage on an outside agent (null: none reported yet); undefined where it does not apply. */
   plan?: PlanUsage | null;
+  /** The fields a running turn keeps until the next (state/nextTurn.ts): a note names them; none when no turn runs. */
+  nextTurn?: readonly ChoiceField[];
   onChoose: (patch: ChoicePatch) => Promise<void>;
   /** The panel's link was followed: the chip closes. */
   onLeave: () => void;
@@ -75,6 +84,7 @@ export function AgentPanel(props: {
         <Show when={options()} fallback={
           <div class={L.PP_SEC}>
             <p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert">The choices could not be listed: {choices.error ?? "unknown error"}.</p>
+            <InvestigateError class={L.PP_INVESTIGATE} surface="conversation-panel" area="Agent section: choices" message={`The choices could not be listed: ${choices.error ?? "unknown error"}.`} />
             <Button class={L.PP_BUTTON} onPress={() => { loadChoices(); }}>Try again</Button>
           </div>
         }>
@@ -118,6 +128,7 @@ export function AgentPanel(props: {
                   <ApprovalSection
                     id={props.id}
                     mode={mode()}
+                    workspace={props.workspace}
                     outside={outside()}
                     busy={busy()}
                     onChoose={(approvalMode) => void choose({ approvalMode })}
@@ -129,9 +140,12 @@ export function AgentPanel(props: {
           )}
         </Show>
       </Show>
-      <Show when={error()}>{(m) => <p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert" data-pp-error>{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <><p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert" data-pp-error>{m()}</p><InvestigateError class={L.PP_INVESTIGATE} surface="conversation-panel" area="Agent section" message={m()} /></>}</Show>
+      <Show when={nextTurnNote(props.nextTurn ?? [])}>
+        {(note) => <p class={L.PP_CACHE} role="status" data-pp="next-turn">{note()}</p>}
+      </Show>
       <Show when={props.hasMessages}>
-        <p class={L.PP_CACHE} data-pp="cache-note">Changing this makes the next turn reread the conversation at full price.</p>
+        <p class={L.PP_CACHE} data-pp="cache-note">{pm("cache.note")}</p>
       </Show>
       <div class={L.PP_FOOT} data-pp="defaults">
         <Show
@@ -201,7 +215,15 @@ function EffortSection(props: { id: string; options: ChoiceOptions; value: Pame;
       />
       <Show
         when={noEffort()}
-        fallback={<p class={L.PP_WHY} data-pp="max-hint">{MAX_HINT}</p>}
+        fallback={
+          <>
+            {/* None pressed: the level it then runs at, "Not set (high)", never "default". */}
+            <Show when={props.value.effort === null ? modelDefaultEffort(props.options, props.value.provider, props.value.model) : null}>
+              {(level) => <p class={L.PP_WHY} data-pp="effort-unset">{effortNotSetLabel(level())}</p>}
+            </Show>
+            <p class={L.PP_WHY} data-pp="max-hint">{MAX_HINT}</p>
+          </>
+        }
       >
         <p class={L.PP_WHY}>
           {modelOffered(props.options, props.value) ? "This model takes no effort." : "Not known for a model the provider no longer offers."}
@@ -220,8 +242,9 @@ const approvalChoices = (): FullChoice[] =>
   }));
 
 /** When Papote asks for a go-ahead: its approval level's rows decide (wiki: Permissions and approval levels). */
-function ApprovalSection(props: { id: string; mode: ApprovalMode; outside: boolean; busy: boolean; onChoose: (mode: ApprovalMode) => void }) {
-  onMount(() => { void loadLevels(); });
+function ApprovalSection(props: { id: string; mode: ApprovalMode; workspace: string | null; outside: boolean; busy: boolean; onChoose: (mode: ApprovalMode) => void }) {
+  // The workspace's own levels (the template's outside any workspace).
+  createEffect(on(() => props.workspace, (ws) => { void loadLevels(ws); }));
   return (
     <div class={L.PP_SEC_NEXT} data-pp="approval">
       <span class={L.POP_LABEL} id={`${props.id}-approval`}>Approval</span>
@@ -235,7 +258,7 @@ function ApprovalSection(props: { id: string; mode: ApprovalMode; outside: boole
         onChange={(mode) => { if (levelChoices().some((l) => l.id === mode)) props.onChoose(mode); }}
       />
       <p class={L.PP_WHY} id={`${props.id}-approval-line`} data-pp="approval-line">
-        {levelLine(props.mode)} From the next turn.
+        {levelLine(props.mode)} {pm("approval.applies")}
       </p>
       <Show when={props.outside}>
         <p class={L.PP_WHY}>Commands run only in a workspace: this applies once the conversation is moved into one.</p>

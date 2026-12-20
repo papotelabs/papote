@@ -105,8 +105,9 @@ impl Inner {
     }
 
     /// What answers a runner's requests for `slot`, started on `grant`: its secrets,
-    /// `claude.status`, `browser.*`, `terminal.*`, `run.*`, settings and slots, `automation.*`,
-    /// `providers.status`, then `grant.ask`. `callers` tells each request who the message being served is for.
+    /// `claude.status`, its own `provider.status`, `browser.*`, `terminal.*`, `run.*`, settings
+    /// and slots, `automation.*`,
+    /// then `grant.ask`. `callers` tells each request who the message being served is for.
     fn runner_requests(
         &self,
         slot: &Slot,
@@ -119,6 +120,7 @@ impl Inner {
         let base = crate::requests::runner(crate::requests::RunnerSources {
             secrets: sandbox.secrets.clone(),
             claude: sandbox.claude.clone(),
+            providers: sandbox.providers.clone(),
             browser: browser::BrowserAccess {
                 link: sandbox.browser.clone(),
                 granted: browser::granted(me.clone(), ws.clone(), plugin.clone()),
@@ -126,7 +128,7 @@ impl Inner {
                 callers: callers.clone(),
                 program: browser::program(me.clone(), ws.clone(), plugin.clone()),
                 rules: browser::rules(me.clone(), ws.clone(), plugin.clone(), &sandbox.browser),
-                served: Default::default(),
+                ..Default::default()
             },
             terminal: self.terminal_access(ws, plugin, callers),
             run: self.run_access(ws, plugin, callers),
@@ -142,8 +144,8 @@ impl Inner {
         let base = crate::requests_confirm::with_confirms(base, confirm, true);
         let automation = self.automation_access(ws, plugin);
         let base = crate::requests_automation::with_automations(base, automation);
-        let providers = sandbox.providers.clone();
-        let base = crate::requests_providers::with_providers(base, providers, plugin.clone());
+        let accounts = self.account_access(ws, plugin, callers, None);
+        let base = crate::requests_account::with_accounts(base, accounts);
         crate::requests_grant::with_grants(
             base,
             crate::requests_grant::GrantAccess {

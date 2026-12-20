@@ -13,6 +13,7 @@ import { secx } from "../../state/secretStrings";
 import { closeUnlock, unlockRequest } from "../../state/unlockPrompt";
 import { Button, Dialog, Glyph, TextField } from "../lib";
 import { TOOL_LINK } from "../dock/look";
+import { InvestigateError } from "../InvestigateButton";
 import { SX_DIALOG_ACTS, SX_ERR, SX_FIELD_WIDE, SX_WHO } from "./look";
 
 export function UnlockPrompt() {
@@ -44,11 +45,9 @@ export function UnlockPrompt() {
       return;
     }
     setBusy(true);
-    const asked = unlockRequest();
     try {
       await unlockStore(password);
       close();
-      asked?.onUnlocked?.();
     } catch (err) {
       if (secretsRefusalOf(err) === "wrongPassword") setWrong(true);
       else setError(secretsErrorText(err, messageOf));
@@ -103,6 +102,10 @@ export function UnlockPrompt() {
         </Show>
         <Show when={error()}>{(m) => <span class={SX_ERR}>{m()}</span>}</Show>
       </div>
+      {/* Not for the empty field: that is the person's to fix. */}
+      <Show when={error() === secx("check.empty") ? null : error()}>
+        {(m) => <InvestigateError surface="settings" area="Unlock prompt" message={m()} plugin={unlockRequest()?.plugin ?? undefined} />}
+      </Show>
       <p class="m-0 text-xs text-muted">
         {secx("unlock.noteStart")}
         <a class={TOOL_LINK} href={secretsHref()} data-link="settings-secrets" onClick={(e) => { close(); followLink(e, secretsHref()); }}>

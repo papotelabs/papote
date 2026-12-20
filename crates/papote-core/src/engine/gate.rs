@@ -37,6 +37,14 @@ pub(super) fn gate_answer(card: &Card) -> Option<Result<(), String>> {
     }
     Some(match o.decision {
         ConfirmDecision::Confirmed | ConfirmDecision::AlwaysAllowed => Ok(()),
+        ConfirmDecision::Declined if o.pick.as_deref() == Some(super::command::PICK_NEVER) => {
+            let item = data.target.as_deref().unwrap_or("it");
+            Err(format!(
+                "The person said Never to {item}: it is on this workspace's Always deny list \
+                 now, refused with no card. Only the person can change it, in {}.",
+                super::command::LEVELS_PLACE
+            ))
+        }
         ConfirmDecision::Declined => {
             let reason = o.reason.as_deref().unwrap_or("no reason given");
             let reason = reason.trim_end_matches('.');
@@ -101,8 +109,8 @@ impl Engine {
     ///
     /// The agent's level judges the act `tool:<plugin>.<tool>`, sized as the manifest says:
     /// **Ask** holds the call on the card, **Deny** refuses it (`Err`, the call's error text).
-    /// A tool that no rule asks about still asks on its first use, unless the conversation is
-    /// set to never ask ([`Engine::never_asks`]).
+    /// A tool that no rule asks about still asks on its first use, unless the conversation's
+    /// level asks nothing of everyday acts ([`Engine::asks_nothing`]).
     ///
     /// `Ok(None)` when the call goes ahead, or no manifest of that id is found (the host then
     /// refuses the call itself).
@@ -131,7 +139,7 @@ impl Engine {
             (State::Ask, None) => (ConfirmWhy::ChangesWorkspace, false),
             (_, Some(_)) => return Ok(None),
             (_, None) => {
-                if self.never_asks(run) {
+                if self.asks_nothing(run) {
                     return Ok(None);
                 }
                 // Outside a workspace no plugin is added; the host refuses the call itself.
@@ -172,6 +180,7 @@ impl Engine {
             type_to_confirm: None,
             choices: Vec::new(),
             plans: None,
+            account_card: false,
         };
         let text = fallback(&data);
         Ok(Some(self.new_card(

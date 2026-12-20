@@ -1,40 +1,51 @@
-//! `papote.run_trimmed` before it runs (wiki: Core tools and cards › `papote.run_trimmed`), and
-//! the two output tools. The checks, in order: a workspace with a folder, the call's shape, the
-//! `cwd` (by default the conversation's working folder, and inside it or the workspace's
-//! folder), **the grant** (the core's own, plus what **Allow once** lent
-//! the turn: a program not granted ends the call `isError` and raises `permission-refused`
-//! with plugin `papote`, the turn does not wait), its recorded path, then **the gate** (the
-//! conversation's approval mode may hold the call on a `confirmation` card). Only then is a
-//! [`CommandPlan`] handed to the loop, which runs it raced against Stop
-//! ([`super::command_run`]).
+//! `papote.run_trimmed` before it runs (wiki: Core tools and cards › `papote.run_trimmed`; spec:
+//! Approval levels per workspace › Cards). The checks, in order: a workspace with a folder, the
+//! call's shape, the `cwd` (by default the conversation's working folder, and inside it or the
+//! workspace's folder), **the level** (the conversation's approval level, with its workspace's
+//! Always deny list, answers `program:<name>`: a deny ends the call `isError` with no card), the
+//! program **found on `PATH`** now, then **the gate** (a level that asks holds the call on a
+//! `confirmation` card offering **Allow once**, **Always allow** and **Never**). Papote keeps no
+//! grant of its own. Only then is a [`CommandPlan`] handed to the loop, which runs it raced
+//! against Stop ([`super::command_run`]).
 
 use super::Engine;
-use super::command_grant::CoreLent;
 use super::command_words::shell_words;
 use super::drive::Run;
 use super::gate::gate_answer;
 use super::tools::ToolStep;
 use crate::card::{Card, CardBody};
 use crate::card_text::{ARGUMENTS_MAX, code_block, code_span, cut};
-use crate::command::grant::CoreGrant;
 use crate::command::input::{
     LogSource, READ_OUTPUT, RUN_TRIMMED, RunInput, TRIM_LOG, parse_read, parse_run, parse_trim,
 };
 use crate::command::output::{read_lines, removed_message};
+use crate::command::reach::NetworkJudge;
 use crate::command::runner::CommandRequest;
 use crate::command::{CommandLimits, CommandPorts, resolve_cwd_or};
-use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData};
+use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData, PluginChoice};
 use crate::conversation::Conversation;
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::message::Role;
+use crate::permission_items::{Matched, State, Verdict};
 use crate::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
 use crate::plugin::large::classify_program;
 use crate::plugin::names::GrantOwner;
 use crate::plugin::permissions::HostOs;
-use crate::plugin::refused::{Refusal, RefusedResource};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+/// Where the person changes what answered a refusal: named in every refusal text.
+pub(super) const LEVELS_PLACE: &str = "Settings › Agents & models › Approval levels";
+
+/// The gate card's answer that runs the call once (`card.answer`'s `pick`).
+pub(crate) const PICK_ALLOW_ONCE: &str = "allow-once";
+/// The gate card's answer that adds an allow row at the top of the conversation's level in its
+/// workspace, then runs the call.
+pub(crate) const PICK_ALWAYS_ALLOW: &str = "always-allow";
+/// The gate card's answer that adds the item to the workspace's Always deny list and refuses
+/// the call.
+pub(crate) const PICK_NEVER: &str = "never";
 
 /// A command the core checked, ready to run.
 pub(super) struct CommandPlan {
@@ -46,23 +57,51 @@ pub(super) struct CommandPlan {
     pub raw: bool,
     /// The workspace's limits as they were when the call was checked.
     pub limits: CommandLimits,
-    /// The program is not granted: it runs because the conversation never asks.
-    pub never_ask: bool,
 }
 
-/// The distinct folders of every granted or lent program, in the order met.
-fn program_dirs(grant: &CoreGrant, lent: &CoreLent) -> Vec<PathBuf> {
+/// The folder of the program found now, then those of the programs already run in the
+/// conversation, each once, in that order.
+fn program_dirs(path: &std::path::Path, earlier: &[(String, PathBuf)]) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
-    let paths = grant
-        .program_paths
-        .values()
-        .chain(lent.programs.iter().filter_map(|(_, p)| p.as_ref()));
+    let paths = std::iter::once(path).chain(earlier.iter().map(|(_, p)| p.as_path()));
     for dir in paths.filter_map(|p| p.parent()) {
         if !dirs.iter().any(|d| d == dir) {
             dirs.push(dir.to_path_buf());
         }
     }
     dirs
+}
+
+/// The error text of `item` (`program:docker`, `network:https://host`) refused by `verdict`'s
+/// row: the workspace's Always deny list, or the level `level` of the workspace. Both say where
+/// the person changes it.
+pub(super) fn refused_text(level: &str, verdict: &Verdict, item: &str) -> String {
+    match verdict.matched {
+        Matched::AlwaysDeny(_) => format!(
+            "refused by this workspace's Always deny list: {item}. Only the person can change \
+             it, in {LEVELS_PLACE}."
+        ),
+        _ => format!(
+            "refused by the approval level {level} of this workspace: {item} is not allowed \
+             here. Only the person can change it, in {LEVELS_PLACE}."
+        ),
+    }
+}
+
+/// The three answers of the gate's card of a command: the first drawn as the primary button,
+/// **Never** in the danger tone; **Decline** stays, shown as Cancel.
+fn gate_choices() -> Vec<PluginChoice> {
+    let choice = |id: &str, title: &str, danger: bool| PluginChoice {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        icon: None,
+        danger,
+    };
+    vec![
+        choice(PICK_ALLOW_ONCE, "Allow once", false),
+        choice(PICK_ALWAYS_ALLOW, "Always allow", false),
+        choice(PICK_NEVER, "Never", true),
+    ]
 }
 
 /// Whether `name` is one of the three command tools.
@@ -156,39 +195,35 @@ impl Engine {
         let (working, root) = place.working_folders(&run.conv)?;
         let cwd = resolve_cwd_or(&working, &root, call.cwd.as_deref(), HostOs::current())
             .map_err(failed)?;
-        let grant = ports
-            .grants
-            .core_grant(slug)
-            .await
-            .map_err(|e| failed(format!("the core's grant could not be read: {e}")))?;
-        let mut lent = self.core_lent(&run.turn.id);
         let program = call.argv[0].clone();
-        self.refuse_by_policy(run, &grant, &program)?;
-        let never_ask = self
-            .lend_when_never_asking(run, slug, &grant, &mut lent, &program)
-            .await?;
-        let lent_path = lent.programs.iter().find(|(n, _)| *n == program);
-        if !grant.grants_program(&program) && lent_path.is_none() {
-            return Err(self.refuse_program(ports, run, id, slug, &program).await);
+        let item = format!("program:{program}");
+        let verdict = self.judge(run, &item);
+        if verdict.state == State::Deny {
+            let text = refused_text(&run.level_here().level.name, &verdict, &item);
+            report_refused(ports, slug, &program, &text);
+            return Err(failed(text));
         }
-        let path = grant
-            .program_paths
-            .get(&program)
-            .cloned()
-            .or_else(|| lent_path.and_then(|(_, p)| p.clone()))
+        let path = self
+            .gateway
+            .locate_program(&program)
+            .await
             .ok_or_else(|| failed(format!("program not found: {program}")))?;
-        if !gate_passed && self.gate_asks(run, cards, &program) {
+        if !gate_passed && gate_asks(run, cards, &program, &verdict) {
             let card = self.gate_card(run, id, &call.argv, &cwd);
             return Ok(ToolStep::Show(Box::new(card)));
         }
-        let program_dirs = program_dirs(&grant, &lent);
-        let mut network = grant.network.clone();
-        network.extend(
-            lent.hosts
-                .iter()
-                .filter(|h| !grant.network.contains(h))
-                .cloned(),
-        );
+        let earlier = self.permits().core_programs(&run.conv.id);
+        let program_dirs = program_dirs(&path, &earlier);
+        self.permits()
+            .core_program_found(&run.conv.id, &program, path.clone());
+        // The level now: this run's hosts are judged by it until the run ends.
+        let here = run.level_here();
+        let hosts = Arc::new(NetworkJudge {
+            level: here.level.clone(),
+            always_deny: here.always_deny.clone(),
+            sizes: run.sizes.clone(),
+            lent: self.core_lent(&run.turn.id).hosts,
+        });
         let limits = place.limits;
         let timeout = call
             .timeout_seconds
@@ -201,134 +236,19 @@ impl Engine {
                 args: call.argv[1..].to_vec(),
                 cwd,
                 program_dirs,
-                network,
-                blocked: grant.blocked.clone(),
+                hosts,
                 timeout,
                 max_output: limits.max_output,
             },
             argv: call.argv,
             raw: call.raw,
             limits,
-            never_ask,
         })))
     }
 
-    /// The agent's level, then Papote's own Blocked list, may refuse `program` outright: the
-    /// call fails with no card, whatever the mode says.
-    fn refuse_by_policy(
-        &self,
-        run: &Run,
-        grant: &CoreGrant,
-        program: &str,
-    ) -> Result<(), ToolStep> {
-        if self.judge(run, &format!("program:{program}")).state
-            == crate::permission_items::State::Deny
-        {
-            return Err(failed(format!(
-                "refused by the agent's approval level: program:{program} is not allowed here"
-            )));
-        }
-        let named = crate::permission_items::Act::parse(&format!("program:{program}"));
-        if named.is_ok_and(|act| grant.decide(&act) == crate::permission_items::Decision::Blocked) {
-            return Err(failed(format!(
-                "blocked by the person: program:{program}. The person said never; it runs only \
-                 once they unblock it in Settings › This workspace."
-            )));
-        }
-        Ok(())
-    }
-
-    /// Never ask: a program not granted runs as if **Allow once** were pressed, for the whole
-    /// conversation, and the grant stays as it is. Adds it to `lent` and says whether it did.
-    async fn lend_when_never_asking(
-        &self,
-        run: &Run,
-        slug: &WorkspaceSlug,
-        grant: &CoreGrant,
-        lent: &mut CoreLent,
-        program: &str,
-    ) -> Result<bool, ToolStep> {
-        let needs_lending = self.never_asks(run)
-            && !grant.grants_program(program)
-            && !lent.programs.iter().any(|(n, _)| n == program);
-        if !needs_lending {
-            return Ok(false);
-        }
-        let owner = GrantOwner::core();
-        let bare = Refusal {
-            plugin: owner.clone(),
-            resource: RefusedResource::Program,
-            target: program.to_owned(),
-            access: None,
-        };
-        if bare.addition().is_err() {
-            return Ok(false);
-        }
-        let kept = self.permits().core_conversation_programs(&run.conv.id);
-        if let Some(found) = kept.into_iter().find(|(n, _)| n == program) {
-            lent.programs.push(found);
-            return Ok(true);
-        }
-        match self.never_ask_lend(run, slug, &owner, program).await {
-            Some(path) => lent.programs.push((program.to_owned(), Some(path))),
-            None => return Err(failed(format!("program not found: {program}"))),
-        }
-        Ok(true)
-    }
-
-    /// The call's error result and its `permission-refused` card (none when one was shown for
-    /// this program in the turn already); the refusal goes to Activity either way.
-    async fn refuse_program(
-        &self,
-        ports: &CommandPorts,
-        run: &Run,
-        id: &ToolCallId,
-        slug: &WorkspaceSlug,
-        program: &str,
-    ) -> ToolStep {
-        let mut activity = Activity::one(
-            slug.clone(),
-            GrantOwner::core(),
-            ActivityInterface::Process,
-            program.to_owned(),
-            ActivityOutcome::Refused,
-            0,
-            Some("not granted to papote.run_trimmed in this workspace".into()),
-        );
-        activity.not_granted = true;
-        activity.in_tool_call = true;
-        ports.runner.report(activity);
-        let refusal = Refusal {
-            plugin: GrantOwner::core(),
-            resource: RefusedResource::Program,
-            target: program.to_owned(),
-            access: None,
-        };
-        let text = refusal.tool_result();
-        match self
-            .refused_cards(run, id, RUN_TRIMMED, vec![refusal])
-            .await
-        {
-            Ok(Some((content, cards))) => ToolStep::Failed { content, cards },
-            Ok(None) => failed(text),
-            Err(e) => failed(format!("{text} ({e})")),
-        }
-    }
-
-    /// Whether the conversation's approval mode asks before `program` runs: on every command,
-    /// never, or (the default) the first time in the turn that a shell or an interpreter runs,
-    /// once per program.
-    fn gate_asks(&self, run: &Run, cards: &[Card], program: &str) -> bool {
-        let verdict = self.judge(run, &format!("program:{program}"));
-        match verdict.state {
-            crate::permission_items::State::Ask => {
-                !(verdict.once_a_turn && confirmed_in_turn(run, cards, program))
-            }
-            _ => false,
-        }
-    }
-
-    /// The gate's `confirmation` card holding call `id`.
+    /// The gate's `confirmation` card holding call `id`: **Allow once**, **Always allow** (an
+    /// allow row at the top of the conversation's level in this workspace) and **Never** (the
+    /// workspace's Always deny list), with **Decline** as Cancel.
     fn gate_card(
         &self,
         run: &Run,
@@ -341,31 +261,33 @@ impl Engine {
         let action = cut(&full, crate::confirm::ACTION_MAX);
         let class = match classify_program(&argv[0]) {
             Some(large) => format!(
-                " **{}** {}: granting it is granting your machine.",
+                " **{}** {}: allowing it is allowing your machine.",
                 argv[0],
                 large.label()
             ),
             None => String::new(),
         };
+        let item = format!("program:{}", argv[0]);
         let details = format!(
-            "{}\nIn {}. It runs as you.{class}",
+            "{}\nIn {}. It runs as you.{class}\n\n**Allow once** runs this call. **Always \
+             allow** adds {} as an allow row at the top of the level {} in this workspace. \
+             **Never** adds it to this workspace's Always deny list. Both are changed in {}.",
             code_block(&line, "", ARGUMENTS_MAX),
-            code_span(&cwd.display().to_string())
+            code_span(&cwd.display().to_string()),
+            code_span(&item),
+            run.level_here().level.name,
+            LEVELS_PLACE,
         );
         let data = ConfirmationData {
-            source: ConfirmSource::Gate,
-            action,
-            details,
-            why: ConfirmWhy::GrantsReach,
             tool: Some(RUN_TRIMMED.to_owned()),
-            host: None,
-            first_use: false,
-            plugin: None,
-            target: None,
-            warnings: Vec::new(),
-            type_to_confirm: None,
-            choices: Vec::new(),
-            plans: None,
+            target: Some(item),
+            choices: gate_choices(),
+            ..ConfirmationData::of(
+                ConfirmSource::Gate,
+                action,
+                details,
+                ConfirmWhy::GrantsReach,
+            )
         };
         let fallback = crate::confirm::fallback(&data);
         self.new_card(
@@ -470,6 +392,27 @@ impl CommandPlace {
         })?;
         Ok((super::working_folder::working_folder_in(conv, &root), root))
     }
+}
+
+/// Whether the level's `verdict` on `program` holds the call on the gate's card: an Ask, unless
+/// it is "once a turn" and a card of this turn was confirmed for the same program.
+fn gate_asks(run: &Run, cards: &[Card], program: &str, verdict: &Verdict) -> bool {
+    verdict.state == State::Ask && !(verdict.once_a_turn && confirmed_in_turn(run, cards, program))
+}
+
+/// Logs `program` refused in `slug` to Activity, under `papote`, with the refusal's text.
+fn report_refused(ports: &CommandPorts, slug: &WorkspaceSlug, program: &str, why: &str) {
+    let mut activity = Activity::one(
+        slug.clone(),
+        GrantOwner::core(),
+        ActivityInterface::Process,
+        program.to_owned(),
+        ActivityOutcome::Refused,
+        0,
+        Some(why.to_owned()),
+    );
+    activity.in_tool_call = true;
+    ports.runner.report(activity);
 }
 
 /// Whether a gate card of this turn was confirmed for a `papote.run_trimmed` call running

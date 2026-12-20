@@ -29,9 +29,13 @@
 //! (axe-core); the page's history, [`BROWSER_HISTORY`] and [`BROWSER_NAVIGATE`]; and
 //! [`BROWSER_PAGES`], the agents' pages open now. The streams to the shell and the person's
 //! input to a page are in [`screencast`].
+//!
+//! Apart from the pages: [`BROWSER_CHECK`], whether a URL answers, for a view of the plugin, in
+//! a throwaway page that no owner has ([`check`], [`BrowserSource::check`]).
 
 mod answer;
 mod capture;
+pub mod check;
 mod desk;
 mod input;
 pub mod origin;
@@ -39,6 +43,7 @@ mod request;
 pub mod screencast;
 mod untrusted;
 
+pub use check::{CHECK_TIMEOUT_MS, CheckParams, Checked, THUMBNAIL_MAX_SIDE, Thumbnail, check_url};
 pub use desk::{Held, HoldTicket, OriginDesk, OriginHold};
 pub use origin::{OriginRules, PageAccess, Verdict, is_local_address};
 pub use untrusted::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN, mark_untrusted};
@@ -108,6 +113,9 @@ pub const BROWSER_HISTORY: &str = "browser.history";
 pub const BROWSER_NAVIGATE: &str = "browser.navigate";
 /// The agents' pages open now, for the person's view only: no params, answered [`AgentPages`].
 pub const BROWSER_PAGES: &str = "browser.pages";
+/// Whether a URL answers, in a throwaway page of no owner, for a view: [`CheckParams`],
+/// answered [`Checked`]. Not a [`BrowserRequest`]: it acts on no owner's page.
+pub const BROWSER_CHECK: &str = "browser.check";
 
 /// A `browser.*` request as a plugin's runner sends it to the host: the plugin's params as it
 /// wrote them, and the JSON-RPC id of the host's message the runner was serving when the plugin
@@ -186,6 +194,21 @@ pub trait BrowserSource: Send + Sync {
     /// stop. Nothing when the owner has no page or no browser runs; it never starts one.
     /// By default nothing, for sources that keep no pages.
     async fn close(&self, _owner: &PageOwner) {}
+
+    /// Loads `params.url` in a throwaway page of no owner, held to `rules` (the plugin's
+    /// `allowedHosts`, nothing lent) as an agent's approved page is, answers what it found and
+    /// closes the page, whether the call ends, fails or is dropped. Every owner's page is left
+    /// as it was. The caller bounds the whole call ([`CheckParams::timeout`]) and checked the
+    /// URL ([`check_url`]); the source checks it again. By default refused: no browser.
+    async fn check(
+        &self,
+        _rules: OriginRules,
+        _params: CheckParams,
+    ) -> Result<Checked, BrowserFailure> {
+        Err(BrowserFailure::Failed(
+            "this Papote has no browser service".into(),
+        ))
+    }
 }
 
 /// No browser service: every `browser.*` request is refused. Tests and a host without a server.

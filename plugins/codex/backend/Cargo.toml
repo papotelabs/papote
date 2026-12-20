@@ -1,0 +1,19 @@
+# The Codex plugin's backend: a WebAssembly component of the `papote:plugin@0.1.0` world
+# (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
+# (scripts/build-backend.mjs) into dist/backend/codex.wasm, which plugin.json names. Its own
+# workspace, not part of Papote's; built on papote-plugin-sdk. `cargo test` runs its logic natively.
+[package]
+name = "papote-plugin-codex"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "BUSL-1.1"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry, the bindings and `programs`; `http`: the GET of the status page.
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["http"] }
+serde_json = "1.0"

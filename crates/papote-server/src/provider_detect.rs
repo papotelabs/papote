@@ -1,14 +1,18 @@
-//! The real Detect: the sidecar's own environment (the app's at launch), the keys saved in the
-//! secret store (their names only), `claude` checked, Ollama asked on loopback, `codex`
-//! located. In parallel, each bounded; nothing goes to the Internet and no program but `claude`
-//! runs. A key's value is read only to see that it is set: it is never kept, logged or
-//! returned.
+//! The real Detect: the sidecar's own environment (the app's at launch), the Anthropic key
+//! saved in the secret store (its name only, never decrypted), `claude` and `codex` checked,
+//! Ollama asked on loopback, `gemini` located (with its sign-in read from the environment and
+//! the presence of its cached sign-in), OpenAI's, Mistral's and Mammouth's keys looked for
+//! (their variable, else their plugin's secret). In parallel, each bounded. Only an OpenAI,
+//! Mistral or Mammouth key found goes to the Internet, to that provider alone, to list its
+//! models; no program but `claude` and `codex` runs (their version and sign-in checks). No key
+//! is kept, logged or returned.
 
 use crate::provider_admin::Detector;
-use papote_core::provider_list::{Detection, KeyCheck};
-use papote_core::secret_store::{SecretKey, SecretStore, SecretStoreError};
+use crate::provider_keyed::{self, KeyedApi};
+use papote_core::provider_list::{ApiKeyFound, Detection};
+use papote_core::secret_store::{NoStore, SecretStore};
+use papote_provider_anthropic::{KeySource, key};
 use papote_provider_claude_code::detect;
-use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,55 +30,78 @@ const OLLAMA_MAX_BODY: usize = 1024 * 1024;
 pub struct EnvDetector {
     /// The `claude` to check instead of looking for one (`--claude-path`).
     pub claude_path: Option<PathBuf>,
-    /// Where the providers' keys are saved; `None`: no key is ever saved.
+    /// Where an Anthropic, OpenAI, Mistral or Mammouth key may be saved
+    /// (`secret:<plugin>/apiKey`); only the Anthropic key's names are read, the others' values
+    /// only to use them. `None`: the environment's keys only.
     pub secrets: Option<Arc<dyn SecretStore>>,
+    /// OpenAI, at its address.
+    pub openai: KeyedApi,
+    /// Mistral, at its address.
+    pub mistral: KeyedApi,
+    /// Mammouth, at its address.
+    pub mammouth: KeyedApi,
+}
+
+impl EnvDetector {
+    /// Detect with `claude_path` and `secrets`, OpenAI, Mistral and Mammouth at their own
+    /// addresses.
+    pub fn new(claude_path: Option<PathBuf>, secrets: Option<Arc<dyn SecretStore>>) -> Self {
+        Self {
+            claude_path,
+            secrets,
+            openai: KeyedApi::openai(papote_provider_openai::DEFAULT_BASE_URL),
+            mistral: KeyedApi::mistral(papote_provider_mistral::DEFAULT_BASE_URL),
+            mammouth: KeyedApi::mammouth(papote_provider_mammouth::DEFAULT_BASE_URL),
+        }
+    }
 }
 
 #[async_trait::async_trait]
 impl Detector for EnvDetector {
     async fn detect(&self) -> Detection {
         let claude = detect::detect(self.claude_path.as_deref(), detect::CHECK_TIMEOUT);
-        let codex = tokio::task::spawn_blocking(|| {
-            detect::locate_program("codex", None, |k| std::env::var_os(k))
+        let codex =
+            papote_provider_codex::detect::detect(papote_provider_codex::detect::CHECK_TIMEOUT);
+        let gemini = tokio::task::spawn_blocking(|| {
+            papote_provider_gemini_cli::detect::detect(|k| std::env::var_os(k))
         });
-        let saved = async {
-            match &self.secrets {
-                Some(store) => store.keys().await,
-                None => Ok(Vec::new()),
-            }
-        };
-        let (claude, ollama, codex, saved) =
-            tokio::join!(claude, ollama_models(OLLAMA_TAGS), codex, saved);
+        let anthropic = KeySource::new(self.secrets.clone(), key::env_key());
+        let env = provider_keyed::process_env;
+        let no_store = NoStore;
+        let store: &dyn SecretStore = self.secrets.as_deref().unwrap_or(&no_store);
+        let openai = provider_keyed::check(&self.openai, &env, store);
+        let mistral = provider_keyed::check(&self.mistral, &env, store);
+        let mammouth = provider_keyed::check(&self.mammouth, &env, store);
+        let (claude, ollama, codex, gemini, anthropic_key, openai, mistral, mammouth) = tokio::join!(
+            claude,
+            ollama_models(OLLAMA_TAGS),
+            codex,
+            gemini,
+            anthropic.found(),
+            openai,
+            mistral,
+            mammouth
+        );
         Detection {
             claude,
-            anthropic_key: key_check(std::env::var_os("ANTHROPIC_API_KEY"), &saved, "anthropic"),
-            openai_key: key_check(std::env::var_os("OPENAI_API_KEY"), &saved, "openai"),
+            gemini: gemini.unwrap_or_default(),
+            anthropic_key,
+            openai,
             ollama,
-            codex: codex.ok().flatten(),
+            codex,
+            mistral,
+            mammouth,
         }
     }
-}
 
-/// Where `provider`'s key would come from: `variable`, set and not blank, and whether the
-/// store's keys (names only) hold one; not known when the store could not list them.
-pub fn key_check(
-    variable: Option<OsString>,
-    saved: &Result<Vec<SecretKey>, SecretStoreError>,
-    provider: &str,
-) -> KeyCheck {
-    let wanted = SecretKey::provider_key(provider);
-    KeyCheck {
-        variable_set: is_set(variable),
-        saved: match saved {
-            Ok(keys) => Some(wanted.is_some_and(|w| keys.contains(&w))),
-            Err(_) => None,
-        },
+    /// The store's names and `ANTHROPIC_API_KEY`, as [`EnvDetector::detect`] reads them.
+    async fn anthropic_key(&self) -> Option<ApiKeyFound> {
+        Some(
+            KeySource::new(self.secrets.clone(), key::env_key())
+                .found()
+                .await,
+        )
     }
-}
-
-/// Set and not blank; the value itself is dropped here.
-fn is_set(value: Option<OsString>) -> bool {
-    value.is_some_and(|v| !v.to_string_lossy().trim().is_empty())
 }
 
 /// The model names Ollama lists at `url`, or `None` when nothing answered in time with a
@@ -118,7 +145,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
-    fn only_the_names_are_read_and_a_blank_key_is_unset() {
+    fn only_the_names_are_read() {
         let body =
             br#"{"models":[{"name":"llama3.3:70b","size":1},{"name":"qwen3-coder:30b"},{"x":1}]}"#;
         assert_eq!(
@@ -130,26 +157,6 @@ mod tests {
         );
         assert_eq!(model_names(b"not json"), None);
         assert_eq!(model_names(br#"{"error":"x"}"#), None);
-        assert!(!is_set(None));
-        assert!(!is_set(Some(" ".into())));
-        assert!(is_set(Some("x".into())));
-    }
-
-    #[test]
-    fn a_key_is_the_variable_or_one_saved_and_unknown_while_locked() {
-        let saved = Ok(SecretKey::provider_key("openai").into_iter().collect());
-        assert_eq!(key_check(None, &saved, "openai"), KeyCheck::SAVED);
-        assert_eq!(key_check(None, &saved, "anthropic"), KeyCheck::NONE);
-        assert_eq!(
-            key_check(Some("sk".into()), &saved, "openai"),
-            KeyCheck {
-                variable_set: true,
-                saved: Some(true)
-            }
-        );
-        let locked = Err(SecretStoreError::Locked);
-        assert_eq!(key_check(None, &locked, "openai"), KeyCheck::LOCKED);
-        assert!(key_check(Some("sk".into()), &locked, "openai").usable());
     }
 
     /// Serves one HTTP answer on 127.0.0.1 and returns its URL.
@@ -191,16 +198,17 @@ mod tests {
     }
 
     /// What Detect finds on this machine, printed (`--ignored --nocapture`). Runs only
-    /// `claude --version` and `claude auth status`, which cost nothing; prints no key.
+    /// `claude --version`, `claude auth status`, `codex --version` and `codex login status`,
+    /// which cost nothing; prints no key.
     #[tokio::test]
-    #[ignore = "reads this machine's environment and runs the real claude"]
+    #[ignore = "reads this machine's environment and runs the real claude and codex"]
     async fn what_detect_finds_here() {
-        let found = EnvDetector {
-            claude_path: None,
-            secrets: None,
-        }
-        .detect()
-        .await;
-        println!("{found:#?}\nclaude: {}", found.claude.line());
+        let found = EnvDetector::new(None, None).detect().await;
+        println!(
+            "{found:#?}\nclaude: {}\ncodex: {}\ngemini: {}",
+            found.claude.line(),
+            found.codex.line(),
+            found.gemini.line()
+        );
     }
 }

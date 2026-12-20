@@ -99,7 +99,7 @@ fn new_gives_a_level_of_the_persons_own_and_fails_once_that_level_is_gone() {
         rules: Vec::new(),
         everything_else: State::Allow,
     };
-    block_on(levels.save_level(&mine)).unwrap();
+    block_on(levels.save_level(&w.scope(), &mine)).unwrap();
     // The same engine (it reads the agents' files), with the store of levels.
     let placeholder = w.restarted();
     let engine = std::mem::replace(&mut w.engine, placeholder);
@@ -117,7 +117,7 @@ fn new_gives_a_level_of_the_persons_own_and_fails_once_that_level_is_gone() {
     assert_eq!(prepared[0].approval_mode.as_str(), "mine");
 
     // Deleted behind the conversation's back: its turns still name it, and run as the default.
-    assert!(block_on(levels.delete_level("mine")).unwrap());
+    assert!(block_on(levels.delete_level(&w.scope(), "mine")).unwrap());
     let (text, is_error) = ask_for_reviewer(&w, "t2");
     assert!(is_error, "{text}");
     assert!(text.contains("`mine` no longer exists"), "{text}");

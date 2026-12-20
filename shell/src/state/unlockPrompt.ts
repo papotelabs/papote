@@ -11,8 +11,6 @@ export interface UnlockRequest {
   secret?: string;
   /** The workspace it was needed in, by name, when known. */
   workspace?: string;
-  /** Called once the store was unlocked from this request (not on Not now). */
-  onUnlocked?: () => void;
 }
 
 const [request, setRequest] = createSignal<UnlockRequest | null>(null);

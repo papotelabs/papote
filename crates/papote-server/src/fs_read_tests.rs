@@ -129,7 +129,7 @@ async fn a_root_that_is_itself_a_link_is_walked_from() {
 /// Makes `dir` (a folder) a link to `target` in its place, as a program with write access to
 /// the grant could between the walk and the read.
 async fn swap_for_link(dir: &Path, target: &Path) {
-    fs::remove_dir_all(dir).unwrap();
+    tokio::fs::remove_dir_all(dir).await.unwrap();
     link_to(dir, target).await;
 }
 

@@ -6,7 +6,6 @@
 //!   declared secret's value, read from the core's secret source and logged (wiki: Plugin
 //!   sandbox › `papote:secrets`; Secrets: "a native backend gets its declared secrets at call
 //!   time"), by one set of rules ([`crate::requests_secret`]);
-//!
 //! - [`SLOT_CALL`], from any plugin: the contributors of a slot it offers, called through the
 //!   core (wiki: Plugin runtime, Calling the contributors of a slot; decision 26), answered by
 //!   [`crate::slot_calls`];
@@ -15,8 +14,10 @@
 //! - [`CLAUDE_STATUS`], from a wasm plugin's runner only, ungated: the Claude Code provider's
 //!   detection and the plan's latest usage report (wiki: Claude plugin › The core request),
 //!   read from [`crate::Sandbox::claude`];
-//! - `providers.status`, from a wasm plugin's runner only, ungated: one provider's row of
-//!   `providers.list`, answered by [`crate::requests_providers`] (a wrapper over these);
+//! - [`PROVIDER_STATUS`], from a wasm plugin's runner only, for its own provider: the key-based
+//!   provider whose id is the plugin's, from [`crate::Sandbox::providers`] ([`crate::requests_provider`]);
+//! - [`ANTHROPIC_STATUS`], from a wasm plugin's runner only, ungated: where the Anthropic API
+//!   key is (secret store, environment, locked, none; never the key), from the same source;
 //! - the `terminal.*` family ([`TERMINAL_PREFIX`]), from a wasm plugin's runner only: the
 //!   core's terminals (wiki: Terminal plugin, Decision 1), answered by
 //!   [`crate::requests_terminal`] from [`crate::Sandbox::terminal`], for a plugin granted
@@ -32,16 +33,17 @@
 //!   code (`error.data.reason`, [`Refusal`]);
 //! - `grant.ask`, from a wasm plugin's runner only: an access its grant does not list, asked of
 //!   the agent's approval level ([`crate::requests_grant::with_grants`]).
-//!
 //! - [`PROCESSES_OWNERS`], from a native plugin only: who owns each process Papote started
 //!   (wiki: Monitor plugin), answered by [`crate::process_owners`] from the server's registry.
 //!
 //! Anything else is answered `-32601`.
 
 use papote_core::ids::WorkspaceSlug;
+use papote_core::plugin::anthropic_status::{ANTHROPIC_STATUS, check_params};
 use papote_core::plugin::browser::BROWSER_PREFIX;
 use papote_core::plugin::claude_status::{CLAUDE_STATUS, refresh_param};
 use papote_core::plugin::names::PluginId;
+use papote_core::plugin::provider_status::PROVIDER_STATUS;
 use papote_core::plugin::run::RUN_PREFIX;
 use papote_core::plugin::secrets::SECRET_READ;
 use papote_core::plugin::settings::SETTINGS_GET;
@@ -59,7 +61,7 @@ use crate::host::{Inner, Slot};
 use crate::process_owners::OwnersNow;
 use crate::requests_conversation::ConversationAccess;
 use crate::requests_secret::NativeSecrets;
-use crate::sandbox::{ClaudeSource, Secrets};
+use crate::sandbox::{ClaudeSource, ProviderSource, Secrets};
 use papote_core::plugin::conversation_tags::CONVERSATION_PREFIX;
 use papote_core::process_owners::PROCESSES_OWNERS;
 
@@ -201,6 +203,10 @@ impl Inner {
         let conversation = self.conversation_access(&slot.ws, &slot.manifest.id, callers);
         let (ws, m) = (&slot.ws, &slot.manifest);
         let confirm = self.confirm_access(ws, &m.id, &m.name, callers);
+        let sink = self.sink.clone();
+        let log: crate::requests_secret::LogActivity =
+            Arc::new(move |activity| sink.plugin_activity(activity));
+        let accounts = self.account_access(ws, &m.id, callers, Some(log));
         let requests = native(
             self.settings_now(slot),
             self.slot_calls(slot),
@@ -208,6 +214,7 @@ impl Inner {
             secrets,
             conversation,
         );
+        let requests = crate::requests_account::with_accounts(requests, accounts);
         crate::requests_confirm::with_confirms(requests, confirm, false)
     }
 }
@@ -256,6 +263,8 @@ pub(crate) struct RunnerSources {
     pub secrets: Secrets,
     /// Where `claude.status` is read.
     pub claude: ClaudeSource,
+    /// Where `provider.status` is read, for `plugin`'s own provider only.
+    pub providers: ProviderSource,
     /// Where `browser.*` is answered, its grant check and the callers it acts for.
     pub browser: crate::requests_browser::BrowserAccess,
     /// Where `terminal.*` is answered, its grant check and the callers it acts for.
@@ -279,12 +288,13 @@ pub(crate) struct RunnerSources {
 }
 
 /// The requests a runner may make: its settings, its `slot.call`s and `slot.list`s,
-/// `claude.status`, `browser.*`, and its `declared` secrets read from `secrets`, each read
-/// answered "locked" counted in `locked`.
+/// `claude.status`, its own `provider.status`, `browser.*`, and its `declared` secrets read from
+/// `secrets`, each read answered "locked" counted in `locked`.
 pub(crate) fn runner(sources: RunnerSources) -> Requests {
     let RunnerSources {
         secrets,
         claude,
+        providers,
         browser,
         terminal,
         run,
@@ -308,6 +318,13 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
         }
         if method == CLAUDE_STATUS {
             return plain(claude_status(claude.clone(), params));
+        }
+        if method == PROVIDER_STATUS {
+            let (source, plugin) = (providers.clone(), plugin.clone());
+            return plain(crate::requests_provider::answer(source, plugin, params));
+        }
+        if method == ANTHROPIC_STATUS {
+            return plain(anthropic_status(claude.clone(), params));
         }
         if method.starts_with(BROWSER_PREFIX) {
             let (access, plugin) = (browser.clone(), plugin.clone());
@@ -360,6 +377,18 @@ async fn claude_status(claude: ClaudeSource, params: Value) -> Answer {
     serde_json::to_value(status).map_err(|e| (REFUSED, e.to_string()))
 }
 
+/// `anthropic.status`: ungated as `claude.status`; the answer names the key's place, never
+/// the key.
+async fn anthropic_status(claude: ClaudeSource, params: Value) -> Answer {
+    check_params(&params).map_err(|e| (INVALID_PARAMS, e))?;
+    let status = claude
+        .0
+        .anthropic_status()
+        .await
+        .map_err(|e| (REFUSED, e.0))?;
+    serde_json::to_value(status).map_err(|e| (REFUSED, e.to_string()))
+}
+
 #[cfg(test)]
 #[path = "requests_claude_tests.rs"]
 mod claude_tests;
@@ -396,6 +425,7 @@ mod tests {
         let requests = plain_requests(runner(RunnerSources {
             secrets: Secrets(Arc::new(OneSecret)),
             claude: ClaudeSource::default(),
+            providers: ProviderSource::default(),
             browser: Default::default(),
             terminal: crate::requests_terminal::TerminalAccess::refusing(
                 WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,

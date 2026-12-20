@@ -3,15 +3,13 @@
 //! ([`papote_core::provider_list::decide`]) and replaces the engine's provider set whole, live.
 //! The sidecar owns this choice; the app only passes a force (`--provider`).
 
-use crate::provider_keys;
 use papote_core::agent_file::Tier;
 use papote_core::provider_list::{
-    ClaudeCheck, Decision, Detection, Force, ForcedBy, Listing, ProviderDefaultStore,
-    ProvidersView, can_be_default, decide, view,
+    ApiKeyFound, ClaudeCheck, Decision, Detection, Force, ForcedBy, KeyedCheck, Listing,
+    ProviderDefaultStore, ProviderStatus, ProvidersView, can_be_default, decide, view,
 };
 use papote_core::provider_pick::{BadProvider, Picked};
 use papote_core::providers::{ProviderSet, Providers};
-use papote_core::secret_store::{SecretStore, SecretStoreError, SecretText};
 use papote_core::store::StoreError;
 use papote_core::tiers::{SavedTier, TiersView, check_tier, tiers_view, with_tier};
 use papote_core::time::{Clock, Timestamp};
@@ -25,6 +23,13 @@ use tokio::sync::Mutex;
 pub trait Detector: Send + Sync {
     /// What is found now.
     async fn detect(&self) -> Detection;
+
+    /// Where the Anthropic API key is now, alone: the store's names and the environment, no
+    /// program run, nothing decrypted. `None`: this detector cannot check it apart (the
+    /// detection held stands).
+    async fn anthropic_key(&self) -> Option<ApiKeyFound> {
+        None
+    }
 }
 
 /// Makes the engine's providers for a decision: the default first, on its model, then the
@@ -52,9 +57,6 @@ pub enum AdminError {
     /// The saved default could not be read or written.
     #[error(transparent)]
     Store(#[from] StoreError),
-    /// The secret store failed to save a key (its words hold no value).
-    #[error("the secret store: {0}")]
-    Secrets(String),
 }
 
 /// The force of a start: `--provider` when given, else `PAPOTE_PROVIDER`. The force is said to
@@ -93,6 +95,20 @@ pub struct AdminConfig {
     pub debug_demo: bool,
 }
 
+/// One key-based provider as the last detection left it ([`ProviderAdmin::keyed`]). Holds no
+/// key: a [`KeyedCheck`] never does.
+#[derive(Debug, Clone)]
+pub struct KeyedState {
+    /// What the last Detect found of it.
+    pub check: KeyedCheck,
+    /// Its row of `providers.list`.
+    pub row: ProviderStatus,
+    /// Every tier choice saved, every provider's.
+    pub saved: Vec<SavedTier>,
+    /// When the last detection finished.
+    pub detected_at: Option<Timestamp>,
+}
+
 struct State {
     detection: Detection,
     decision: Decision,
@@ -115,8 +131,6 @@ pub struct ProviderAdmin {
     detecting: Mutex<()>,
     /// Detections finished so far.
     finished: AtomicU64,
-    /// Where `providers.setKey` saves the API keys; `None`: refused.
-    secrets: Option<Arc<dyn SecretStore>>,
 }
 
 impl ProviderAdmin {
@@ -164,60 +178,8 @@ impl ProviderAdmin {
             state: Mutex::new(state),
             detecting: Mutex::new(()),
             finished: AtomicU64::new(1),
-            secrets: None,
         };
         Ok((admin, said))
-    }
-
-    /// The same, `providers.setKey` saving the keys in `store` (the one Detect and the
-    /// providers read them from).
-    pub fn with_secret_store(mut self, store: Arc<dyn SecretStore>) -> Self {
-        self.secrets = Some(store);
-        self
-    }
-
-    /// `providers.setKey`: saves the API key of `provider` (Anthropic, OpenAI) in the secret
-    /// store, or removes it (`None`), then chooses again as a Detect would: the provider is
-    /// offered from now on when the key makes it available. The environment variable still
-    /// wins over a saved key. The key is never logged nor answered.
-    pub async fn set_key(
-        &self,
-        provider: &str,
-        key: Option<&SecretText>,
-    ) -> Result<ProvidersView, AdminError> {
-        let picked = Picked::parse(provider)
-            .ok_or_else(|| AdminError::Refused(format!("unknown provider {provider:?}")))?;
-        let store_key = provider_keys::store_key(picked)
-            .ok_or_else(|| AdminError::Refused(format!("{provider:?} takes no API key")))?;
-        let store = self
-            .secrets
-            .as_ref()
-            .ok_or_else(|| AdminError::Refused("this Papote has no secret store".into()))?;
-        if let Some(key) = key {
-            provider_keys::check_key(key.expose()).map_err(AdminError::Refused)?;
-        }
-        let value = key.map(|k| SecretText::new(k.expose().trim()));
-        let mut state = self.state.lock().await;
-        store
-            .put(&store_key, value.as_ref())
-            .await
-            .map_err(|e| match e {
-                SecretStoreError::Io(_) | SecretStoreError::Unreadable(_) => {
-                    AdminError::Secrets(e.to_string())
-                }
-                other => AdminError::Refused(other.to_string()),
-            })?;
-        let mut detection = state.detection.clone();
-        if let Some(check) = match picked {
-            Picked::Anthropic => Some(&mut detection.anthropic_key),
-            Picked::OpenAi => Some(&mut detection.openai_key),
-            Picked::ClaudeCode | Picked::Demo => None,
-        } {
-            check.saved = Some(value.is_some());
-        }
-        let (saved, detected_at) = (state.saved.clone(), state.detected_at);
-        self.apply(&mut state, detection, detected_at, saved)?;
-        Ok(self.view(&state))
     }
 
     /// An admin over a set that never changes, for tests and embedders: Detect finds nothing
@@ -255,6 +217,25 @@ impl ProviderAdmin {
         (state.detection.claude.clone(), state.detected_at)
     }
 
+    /// What `provider.status` reads of the key-based `provider`, under one lock: the last
+    /// detection's check of it, its row of `providers.list`, the tier choices saved and when the
+    /// detection finished. Runs nothing. `None` for a provider that is not key-based.
+    pub async fn keyed(&self, provider: Picked) -> Option<KeyedState> {
+        let state = self.state.lock().await;
+        let check = state.detection.keyed(provider)?.clone();
+        let row = self
+            .view(&state)
+            .providers
+            .into_iter()
+            .find(|r| r.id == provider.id())?;
+        Some(KeyedState {
+            check,
+            row,
+            saved: self.saved_tiers(),
+            detected_at: state.detected_at,
+        })
+    }
+
     /// `providers.detect`: runs the checks, then chooses again and replaces the engine's set.
     /// A Detect already running is joined: this one waits for it and answers its result.
     pub async fn detect(&self) -> Result<ProvidersView, AdminError> {
@@ -273,16 +254,28 @@ impl ProviderAdmin {
         Ok(self.view(&state))
     }
 
-    /// Starts a Detect in the background, for the secret store's unlock: while it was locked,
-    /// the keys saved in it could not be listed and counted as unknown, so their providers were
-    /// not offered; unlocked, Detect finds them. A failure is logged; nothing waits on it.
-    pub fn detect_after_unlock(self: &Arc<Self>) {
-        let admin = self.clone();
-        tokio::spawn(async move {
-            if let Err(e) = admin.detect().await {
-                eprintln!("papote-server: Detect after the secret store's unlock failed: {e}");
-            }
-        });
+    /// Checks where the Anthropic API key is again, alone, and when its place changed (a key
+    /// saved or removed in the secret store, the store locked or unlocked), chooses again and
+    /// replaces the engine's set as a Detect does, the rest of the last detection kept. Waits
+    /// for a Detect under way, so its older reading never lands after this one. Answers the
+    /// place now and whether it changed; a detector that cannot check it apart answers the
+    /// place held, unchanged.
+    pub async fn refresh_anthropic_key(&self) -> Result<(ApiKeyFound, bool), AdminError> {
+        let _running = self.detecting.lock().await;
+        let found = self.detector.anthropic_key().await;
+        let mut state = self.state.lock().await;
+        let held = state.detection.anthropic_key;
+        let Some(found) = found.filter(|f| *f != held) else {
+            return Ok((held, false));
+        };
+        let detection = Detection {
+            anthropic_key: found,
+            ..state.detection.clone()
+        };
+        let saved = self.store.provider_default().await?;
+        let detected_at = state.detected_at;
+        self.apply(&mut state, detection, detected_at, saved)?;
+        Ok((found, true))
     }
 
     /// `providers.setDefault`: saves `provider` as the person's default (`None`: automatic)

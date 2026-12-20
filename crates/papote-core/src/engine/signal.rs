@@ -1,7 +1,6 @@
 //! What lets the person stop a turn the loop is running: a one-way flag futures can wait on,
 //! and a race of a future against it. Plain std: the core has no runtime and does no IO.
 
-use crate::choice::Choice;
 use crate::ids::{MessageId, RunId};
 use std::collections::HashSet;
 use std::future::{Future, poll_fn};
@@ -251,8 +250,9 @@ pub(super) struct RunSignals {
     /// Bumped each time the person queues a message while the loop runs: an outside agent's
     /// segment hands it over at once ([`super::Engine::send_with`]).
     pub queued: Pulse,
-    /// The PAME changes made while the loop runs (`conversation.choose`).
-    choice: Mutex<ChoiceSlot>,
+    /// The PAME changes made while the loop runs (`conversation.choose`), which its runs read
+    /// ([`super::live_choice`]).
+    pub choice: super::live_choice::LiveChoice,
     /// The title a model wrote for the conversation while the loop runs
     /// ([`super::auto_title`]).
     title: Mutex<TitleSlot>,
@@ -300,14 +300,6 @@ struct TitleSlot {
     cost_micros: u64,
 }
 
-/// The latest PAME change made while the loop runs. Kept (not taken) by each save of the
-/// loop, so a later change builds on it; closed once the loop is done saving.
-#[derive(Debug, Default)]
-struct ChoiceSlot {
-    closed: bool,
-    latest: Option<Choice>,
-}
-
 impl RunSignals {
     pub fn new(run: RunId) -> Self {
         Self {
@@ -316,7 +308,7 @@ impl RunSignals {
             interrupt: Flag::default(),
             ended: Flag::default(),
             queued: Pulse::default(),
-            choice: Mutex::default(),
+            choice: Default::default(),
             title: Mutex::default(),
             tags: Mutex::default(),
             tools: Mutex::default(),
@@ -401,35 +393,6 @@ impl RunSignals {
     pub fn close_title(&self) -> (Option<TitleOffer>, u64) {
         lock(&self.title).closed = true;
         self.take_title()
-    }
-
-    /// The latest change made while the loop runs, if any.
-    pub fn latest_choice(&self) -> Option<Choice> {
-        lock(&self.choice).latest.clone()
-    }
-
-    /// Runs `change` on the latest change (`None`: none yet) under the slot's lock and keeps
-    /// its result. `None` once the loop is done saving: the caller retries on its own.
-    pub fn change_choice<E>(
-        &self,
-        change: impl FnOnce(Option<&Choice>) -> Result<Choice, E>,
-    ) -> Option<Result<Choice, E>> {
-        let mut slot = lock(&self.choice);
-        if slot.closed {
-            return None;
-        }
-        let next = change(slot.latest.as_ref());
-        if let Ok(choice) = &next {
-            slot.latest = Some(choice.clone());
-        }
-        Some(next)
-    }
-
-    /// Closes the slot and returns the latest change, for the loop's last save.
-    pub fn close_choice(&self) -> Option<Choice> {
-        let mut slot = lock(&self.choice);
-        slot.closed = true;
-        slot.latest.clone()
     }
 }
 

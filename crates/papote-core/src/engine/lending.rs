@@ -2,7 +2,9 @@
 //! and cards › `permission-refused`: Allow once "lends the target for the rest of the current
 //! turn").
 //!
-//! A lend belongs to a turn (**Allow once**) or to a conversation set to never ask. The core's
+//! A lend belongs to a turn (**Allow once**) or to a conversation set to never ask: one whose
+//! level asks nothing of everyday acts ([`super::Engine::asks_nothing`]: *Only most important*
+//! and *Never ask* as Papote ships them). The core's
 //! command tool reads its lends per turn ([`Permits::core_lent`]). A plugin's runner is shared
 //! by the whole workspace, so it is lent nothing between calls: each plugin call holds a
 //! [`CallLend`] while it runs, and the runner is told the lends of the calls under way only,
@@ -44,13 +46,26 @@ pub(super) struct Permits {
     /// The questions of runners held on a card, by the card ([`super::grant_hold`]): the
     /// answer to the card settles them.
     pub(super) waiting: HashMap<CardId, crate::plugin::grant_desk::Question>,
+    /// What a **Confirm** of each account card grants, by the card, its question in
+    /// `waiting` ([`super::grant_hold_account`]).
+    pub(super) account_holds: HashMap<CardId, super::grant_hold_account::AccountHold>,
     /// The plugins' own `confirm.ask`s held on a card, by the card ([`super::plugin_confirm`]):
     /// the person's answer to the card is the plugin's.
     pub(super) confirms: HashMap<CardId, super::plugin_confirm::HeldAsk>,
     /// The conversations to end when a turn completes, marked by `conversation.end` with a
     /// plugin's card ([`super::end`]).
     pub(super) ends: HashMap<ConversationId, super::end::EndMark>,
+    /// The programs the command tool found on `PATH` for each conversation, in the order first
+    /// run: their folders make the clean environment's `PATH` of its later commands.
+    core_found: HashMap<ConversationId, Vec<(String, PathBuf)>>,
+    /// The conversations whose last save found a card of a turn in progress waiting for the
+    /// person: their header is shown needing the person, whatever copy of it a publisher held
+    /// ([`super::needs_you`]).
+    pub(super) needs_you: HashSet<ConversationId>,
 }
+
+/// Most programs kept per conversation in [`Permits::core_programs`]; the oldest go first.
+const CORE_FOUND_MAX: usize = 64;
 
 /// One target lent to `plugin` in `workspace`, with where a program was found.
 pub(super) struct Lent {
@@ -130,26 +145,33 @@ impl Permits {
         Some(now)
     }
 
-    /// The programs never-ask lent the core's command tool to `conversation`, with where each
-    /// was found.
-    pub(super) fn core_conversation_programs(
-        &self,
-        conversation: &ConversationId,
-    ) -> Vec<(String, Option<PathBuf>)> {
-        self.conversation_lent
+    /// The programs the command tool found for `conversation`, with where each was found, in
+    /// the order first run.
+    pub(super) fn core_programs(&self, conversation: &ConversationId) -> Vec<(String, PathBuf)> {
+        self.core_found
             .get(conversation)
-            .into_iter()
-            .flatten()
-            .filter(|l| l.plugin.is_core())
-            .filter_map(|l| match &l.addition {
-                Addition::Program(name) => Some((name.clone(), l.path.clone())),
-                _ => None,
-            })
-            .collect()
+            .cloned()
+            .unwrap_or_default()
     }
 
-    /// What **Allow once** lent the core's command tool in `turn`, with where each program
-    /// was found when lent. Only that turn's: a lend never reaches another conversation.
+    /// The command tool found `program` at `path` for `conversation`: kept (the place found
+    /// last wins), the oldest let go past [`CORE_FOUND_MAX`].
+    pub(super) fn core_program_found(
+        &mut self,
+        conversation: &ConversationId,
+        program: &str,
+        path: PathBuf,
+    ) {
+        let kept = self.core_found.entry(conversation.clone()).or_default();
+        kept.retain(|(name, _)| name != program);
+        kept.push((program.to_owned(), path));
+        if kept.len() > CORE_FOUND_MAX {
+            kept.remove(0);
+        }
+    }
+
+    /// What **Allow once** lent the core's command tool in `turn` (hosts). Only that turn's: a
+    /// lend never reaches another conversation.
     pub(super) fn core_lent(&self, turn: &RunId) -> Vec<(Addition, Option<PathBuf>)> {
         self.lent
             .get(turn)

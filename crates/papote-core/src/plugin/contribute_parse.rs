@@ -103,8 +103,26 @@ fn check_tab(t: &TabEntry) -> Result<(), String> {
     check_runtime(t.runtime, t.shadow)?;
     check_title(&t.title)?;
     check_opt_icon(t.icon.as_ref())?;
+    if let Some(after) = &t.after {
+        PluginId::parse(after).map_err(|e| format!("`after`: {e}"))?;
+    }
     check_places(&t.places)?;
     check_when(t.when.as_ref(), false)
+}
+
+/// Refuses a tab placed after its own plugin's tabs: `after` names another plugin. Run once
+/// the manifest's id is known, which [`parse`] does not take.
+pub fn check_tabs_after(own: &PluginId, tabs: &[TabEntry]) -> Result<(), String> {
+    match tabs
+        .iter()
+        .find(|t| t.after.as_deref() == Some(own.as_str()))
+    {
+        Some(t) => Err(format!(
+            "shell.tab {:?}: `after` names the plugin itself ({own}); name another plugin",
+            t.id
+        )),
+        None => Ok(()),
+    }
 }
 
 fn check_status(st: &StatusEntry) -> Result<(), String> {
@@ -319,7 +337,14 @@ fn check_kept_slot(slot: &str, list: &[Value]) -> Result<(), String> {
             Some(_) => Err("`view` must be a string".into()),
             None => Ok(()),
         };
-        at(slot, i, view.and_then(|()| check_lent_runtime(v)))?;
+        // Judged like a tab's: the lending plugin's own flag, against its own grant.
+        let acts = match v.get("actsForPerson") {
+            None | Some(Value::Bool(false)) => Ok(()),
+            Some(Value::Bool(true)) if v.get("view").is_some() => Ok(()),
+            Some(Value::Bool(true)) => Err("`actsForPerson` needs a `view`".to_owned()),
+            Some(_) => Err("`actsForPerson` must be a boolean".to_owned()),
+        };
+        at(slot, i, view.and(acts).and_then(|()| check_lent_runtime(v)))?;
     }
     Ok(())
 }

@@ -6,25 +6,23 @@ import type { ProvidersView } from "@bindings/ProvidersView";
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
-  clockTime, createNoProvider, envKey, howKey, keyVariable, kindLine, LOCAL_SERVER, needsProvider, offeredRows, phaseOf, serverPlace, serverWords,
+  clockTime, createNoProvider, envKey, howKey, kindLine, LOCAL_SERVER, needsProvider, offeredRows, phaseOf, serverPlace, serverWords,
   statusLine, usableProvider,
 } from "../src/state/noProvider";
 import type { ProvidersDeps } from "../src/state/providers";
 import { pt } from "../src/state/providerStrings";
 
 const row = (over: Partial<ProviderStatus> & { id: string }): ProviderStatus => ({
-  label: over.id, kind: "api", state: "not-configured", detail: "", models: [], detectedModels: [], isDefault: false, defaultReason: null, problem: null, key: null, ...over,
+  label: over.id, kind: "api", state: "not-configured", detail: "", models: [], detectedModels: [], isDefault: false, defaultReason: null, problem: null, ...over,
 });
 const claude = row({ id: "claude-code", label: "Claude Code", kind: "outside-agent", detail: "claude not found", problem: "not-found" });
 const claudeReady = row({ ...claude, state: "available", detail: "claude 2.1.319, signed in (claude.ai)", isDefault: true });
 const anthropic = row({ id: "anthropic", label: "Anthropic API", detail: "ANTHROPIC_API_KEY is not set", problem: "no-key" });
 const anthropicReady = row({ ...anthropic, state: "available", detail: "ANTHROPIC_API_KEY is set", isDefault: true });
+const gemini = row({ id: "gemini-cli", label: "Gemini CLI", kind: "outside-agent", detail: "not found", problem: "not-found" });
+const geminiReady = row({ ...gemini, state: "available", detail: "gemini at C:\\g\\gemini.cmd, signed in (Google account)", isDefault: true, problem: null });
 const demo = row({ id: "demo", label: "Demo", kind: "demo", state: "available", isDefault: true });
 const ollama = row({ id: "ollama", label: "Ollama", state: "not-supported-yet" });
-const openai = row({
-  id: "openai", label: "OpenAI API", detail: "OPENAI_API_KEY is not set and no key is saved", problem: "no-key",
-  key: { variable: "OPENAI_API_KEY", variableSet: false, saved: false },
-});
 const AT = new Date(2026, 11, 4, 14, 2).getTime();
 const view = (over: Partial<ProvidersView> = {}): ProvidersView => ({
   providers: [demo, anthropic, claude, ollama], detectedAt: AT, forcedBy: null, savedDefault: null, ...over,
@@ -51,24 +49,13 @@ describe("needsProvider", () => {
 });
 
 describe("rows and readings", () => {
-  it("lists Claude Code then the Anthropic API, whatever the view's order", () => {
+  it("lists Claude Code, the Anthropic API then Gemini CLI, whatever the view's order", () => {
     expect(offeredRows(view()).map((p) => p.id)).toEqual(["claude-code", "anthropic"]);
+    expect(offeredRows(view({ providers: [gemini, demo, anthropic, claude] })).map((p) => p.id)).toEqual(["claude-code", "anthropic", "gemini-cli"]);
   });
-  it("lists the OpenAI API last, and counts it as usable", () => {
-    expect(offeredRows(view({ providers: [openai, demo, anthropic, claude] })).map((p) => p.id)).toEqual(["claude-code", "anthropic", "openai"]);
-    expect(needsProvider(view({ providers: [demo, anthropic, claude, openai] }))).toBe(true);
-    const ready = row({ ...openai, state: "available", isDefault: true });
-    expect(needsProvider(view({ providers: [ready, anthropic, claude, { ...demo, isDefault: false }] }))).toBe(false);
-    expect(kindLine("openai")).toBe("pay as you go, with an OpenAI API key");
-  });
-  it("names each API provider's variable in its setup line, the row's own first", () => {
-    expect(keyVariable(openai, "openai")).toBe("OPENAI_API_KEY");
-    expect(keyVariable({ ...openai, key: null }, "openai")).toBe("OPENAI_API_KEY");
-    expect(keyVariable(anthropic, "anthropic")).toBe("ANTHROPIC_API_KEY");
-    expect(keyVariable(claude, "claude-code")).toBe("");
-    expect(pt(howKey("openai", LOCAL_SERVER, "no-key"), { key: "OPENAI_API_KEY" }))
-      .toBe("Create a key on the OpenAI platform and save it in Settings, or set OPENAI_API_KEY and start Papote again.");
-    expect(howKey("openai", serverPlace({ sidecar: false, host: "box" }), "key-locked")).toBe("np.how.openai.remote");
+  it("is not due when Gemini CLI is available", () => {
+    expect(needsProvider(view({ providers: [geminiReady, anthropic, claude, { ...demo, isDefault: false }] }))).toBe(false);
+    expect(usableProvider(view({ providers: [demo, { ...geminiReady, isDefault: false }] }))?.id).toBe("gemini-cli");
   });
   it("names the usable provider: the default among them, else the first available", () => {
     expect(usableProvider(view())).toBeNull();
@@ -78,6 +65,7 @@ describe("rows and readings", () => {
   it("says each provider's kind", () => {
     expect(kindLine("claude-code")).toBe("on your Claude subscription");
     expect(kindLine("anthropic")).toBe("pay as you go, with an API key");
+    expect(kindLine("gemini-cli")).toBe("with your Google account or a Gemini API key");
     expect(kindLine("ollama")).toBeNull();
   });
 });
@@ -93,7 +81,7 @@ describe("phaseOf and statusLine", () => {
   it("is detecting while Detect again runs, whatever the view", () => {
     const p = phaseOf({ view: view(), detecting: true, detected: true, error: null });
     expect(p).toEqual({ kind: "detecting" });
-    expect(statusLine(p, AT, LOCAL_SERVER)).toBe("Looking for claude and API keys…");
+    expect(statusLine(p, AT, LOCAL_SERVER)).toBe("Looking for claude, gemini and API keys…");
   });
   it("says nothing usable was found again", () => {
     const p = phaseOf({ view: view(), detecting: false, detected: true, error: null });
@@ -109,6 +97,8 @@ describe("phaseOf and statusLine", () => {
     expect(statusLine(cc, AT, LOCAL_SERVER)).toBe(`Checked again at ${time}: Claude Code found and signed in.`);
     const api = phaseOf({ view: view({ providers: [anthropicReady, claude] }), detecting: false, detected: true, error: null });
     expect(statusLine(api, AT, LOCAL_SERVER)).toBe(`Checked again at ${time}: Anthropic API found.`);
+    const gem = phaseOf({ view: view({ providers: [geminiReady, anthropic, claude] }), detecting: false, detected: true, error: null });
+    expect(statusLine(gem, AT, LOCAL_SERVER)).toBe(`Checked again at ${time}: Gemini CLI found and signed in.`);
   });
 });
 
@@ -129,7 +119,6 @@ function harness() {
     list: () => { const d = deferred<ProvidersView>(); lists.push(d); return d.promise; },
     detect: () => { const d = deferred<ProvidersView>(); detects.push(d); return d.promise; },
     setDefault: () => Promise.reject(new Error("not used")),
-    setKey: () => Promise.reject(new Error("not used")),
     changed: () => { changed += 1; },
     messageOf: (e) => (e instanceof Error ? e.message : String(e)),
   };
@@ -257,6 +246,21 @@ describe("howKey: the line follows the problem", () => {
     expect(pt(howKey("claude-code", remote, "not-signed-in"), parts)).toBe("Sign in there, on the server (build-box), with claude auth login, then press Detect again.");
     expect(pt(howKey("claude-code", remote, "check-failed"), parts))
       .toBe("Papote could not run it on the server (build-box): check there that claude --version works, then press Detect again.");
+  });
+  const gparts = { server: "the server (build-box)", install: "npm install -g @google/gemini-cli", gemini: "gemini", geminiKey: "GEMINI_API_KEY" };
+  it("says each Gemini CLI problem, locally", () => {
+    expect(pt(howKey("gemini-cli", LOCAL_SERVER, "not-found"), gparts))
+      .toBe("Install it with npm install -g @google/gemini-cli, then run gemini once to sign in with a Google account, or set GEMINI_API_KEY and start Papote again.");
+    expect(pt(howKey("gemini-cli", LOCAL_SERVER, "not-signed-in"), gparts))
+      .toBe("Run gemini once to sign in with a Google account, then press Detect again; or set GEMINI_API_KEY and start Papote again.");
+    expect(howKey("gemini-cli", LOCAL_SERVER, null)).toBe("np.how.gemini-cli");
+    expect(howKey("gemini-cli", LOCAL_SERVER, "too-old")).toBe("np.how.gemini-cli");
+  });
+  it("says each Gemini CLI problem, on a remote server", () => {
+    expect(pt(howKey("gemini-cli", remote, "not-found"), gparts))
+      .toBe("Install it on the server (build-box) with npm install -g @google/gemini-cli, then run gemini there once to sign in with a Google account, or set GEMINI_API_KEY in the server's environment and restart the server.");
+    expect(pt(howKey("gemini-cli", remote, "not-signed-in"), gparts))
+      .toBe("Run gemini there, on the server (build-box), once to sign in with a Google account, then press Detect again; or set GEMINI_API_KEY in the server's environment and restart the server.");
   });
   it("keeps the Anthropic line whatever the problem", () => {
     expect(howKey("anthropic", LOCAL_SERVER, "no-key")).toBe("np.how.anthropic");

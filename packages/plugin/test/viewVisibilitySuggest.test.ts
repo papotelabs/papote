@@ -8,6 +8,23 @@ const init: InitMessage = {
   theme: { mode: "light", tokens: {} }, locale: "en", size: "regular",
 };
 
+describe("focus", () => {
+  it("runs the handlers on each focus after init, and none before init or after dispose", () => {
+    const { port, shell } = fakePort();
+    const v = createView(port);
+    const seen = vi.fn();
+    v.onFocus(seen);
+    shell({ t: "focus" });
+    shell(init);
+    shell({ t: "focus" });
+    shell({ t: "focus" });
+    expect(seen).toHaveBeenCalledTimes(2);
+    shell({ t: "dispose" });
+    shell({ t: "focus" });
+    expect(seen).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("hidden and visible", () => {
   it("is visible until told otherwise, and runs the handlers on each change only", () => {
     const { port, shell } = fakePort();

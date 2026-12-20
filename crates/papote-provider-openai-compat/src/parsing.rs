@@ -1,25 +1,17 @@
-//! Parsing: Chat Completions stream chunks into normalized [`ProviderEvent`]s.
+//! Parsing: chat-completions chunks into normalized [`ProviderEvent`]s.
 //!
-//! Each `data:` frame is a chunk `{choices: [{index, delta, finish_reason}], usage}`; the stream
-//! ends with `data: [DONE]`. Text and reasoning (`reasoning_content` or `reasoning`, which some
-//! compatible servers send) pass through as deltas. A tool call arrives in parts keyed by its
-//! `index`: its id and name first, its arguments as JSON fragments; the calls are given whole
-//! once the choice has a `finish_reason`. Usage comes in a last chunk with no choice, and is
-//! given once at `[DONE]`, or before the error when the answer fails first
-//! ([`Parser::salvage`]), so a failed attempt's input tokens still count.
+//! Text passes through as deltas (reasoning too, when a service streams it). Tool calls arrive
+//! in pieces keyed by `index`; each is emitted whole once `finish_reason` comes (or at
+//! `[DONE]`). Usage is read from whichever chunk carries it and emitted once at `[DONE]`, or
+//! before the error when the answer fails first ([`Parser::salvage`]).
 
 use crate::errors::error_from_body;
+use crate::network::DONE;
 use papote_core::provider::{
     Parser, Parsing, ProviderError, ProviderErrorKind, ProviderEvent, RawFrame, Usage,
 };
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
-
-/// The most tool calls one answer may make: past it the stream is refused, not kept in memory.
-const MAX_TOOL_CALLS: usize = 128;
-
-/// The most bytes of tool arguments one answer may stream, all calls together.
-const MAX_ARGUMENTS: usize = 16 * 1024 * 1024;
+use serde_json::Value;
+use std::collections::HashMap;
 
 /// Makes one [`CompatParser`] per call.
 #[derive(Debug, Clone, Copy, Default)]
@@ -31,23 +23,23 @@ impl Parsing for CompatParsing {
     }
 }
 
-#[derive(Default)]
-struct ToolSlot {
+/// A tool call being received.
+#[derive(Debug, Default)]
+struct ToolCall {
     id: String,
     name: String,
     arguments: String,
 }
 
 /// State of one streamed answer.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct CompatParser {
-    tools: BTreeMap<u64, ToolSlot>,
-    arguments: usize,
+    /// The calls in the order they began.
+    tools: Vec<ToolCall>,
+    /// Where in `tools` the call of each `index` is.
+    by_index: HashMap<u64, usize>,
     usage: Usage,
     finish_reason: Option<String>,
-    /// The tool calls were given (at the `finish_reason`); none may follow.
-    calls_given: bool,
-    /// `[DONE]` was read, or the end given: later frames are ignored.
     finished: bool,
 }
 
@@ -62,12 +54,8 @@ fn count(v: &Value, pointer: &str) -> Option<u64> {
     v.pointer(pointer).and_then(Value::as_u64)
 }
 
-fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key).and_then(Value::as_str).filter(|t| !t.is_empty())
-}
-
 impl CompatParser {
-    /// `usage`: `prompt_tokens` include the cached ones, which are billed apart.
+    /// `usage`: `prompt_tokens` counts the cached ones too, which are billed apart.
     fn read_usage(&mut self, u: &Value) {
         let cached = count(u, "/prompt_tokens_details/cached_tokens").unwrap_or(0);
         if let Some(n) = count(u, "/prompt_tokens") {
@@ -79,172 +67,169 @@ impl CompatParser {
         }
     }
 
-    /// One choice's `delta`.
-    fn delta(&mut self, delta: &Value, out: &mut Vec<ProviderEvent>) -> Result<(), ProviderError> {
-        if let Some(t) = text(delta, "reasoning_content").or_else(|| text(delta, "reasoning")) {
-            out.push(ProviderEvent::ThinkingDelta(t.to_owned()));
-        }
-        if let Some(t) = text(delta, "content") {
-            out.push(ProviderEvent::TextDelta(t.to_owned()));
-        }
-        if let Some(t) = text(delta, "refusal") {
-            out.push(ProviderEvent::TextDelta(t.to_owned()));
-        }
-        if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
-            for call in calls {
-                self.tool_delta(call)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// A part of a tool call. Without an `index` (some servers send each call whole), a call
-    /// with a new id takes the next slot and one without an id continues the last.
-    fn tool_delta(&mut self, call: &Value) -> Result<(), ProviderError> {
-        if self.calls_given {
-            return Err(bad("a tool call after the answer's end"));
-        }
-        let id = text(call, "id");
-        let index = match call.get("index").and_then(Value::as_u64) {
-            Some(i) => i,
-            None => self.implicit_index(id),
-        };
-        if !self.tools.contains_key(&index) && self.tools.len() >= MAX_TOOL_CALLS {
-            return Err(bad(&format!("more than {MAX_TOOL_CALLS} tool calls")));
-        }
-        let function = call.get("function").unwrap_or(&Value::Null);
-        let pieces = match function.get("arguments") {
+    /// One piece of a tool call. A piece names its call by `index` (its place in the list when
+    /// it has none); a piece bringing a new `id` at an index already taken starts another call,
+    /// as some services give every call index 0.
+    fn tool_piece(&mut self, piece: &Value, position: usize) {
+        let index = count(piece, "/index").unwrap_or(position as u64);
+        let id = piece.get("id").and_then(Value::as_str).unwrap_or_default();
+        let function = piece.get("function");
+        let name = function
+            .and_then(|f| f.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let arguments = match function.and_then(|f| f.get("arguments")) {
             Some(Value::String(s)) => s.clone(),
-            // Some servers send the arguments parsed, whole.
+            // Some services send the arguments whole, as an object.
             Some(v @ Value::Object(_)) => v.to_string(),
             _ => String::new(),
         };
-        self.arguments += pieces.len();
-        if self.arguments > MAX_ARGUMENTS {
-            return Err(bad("tool arguments over 16 MiB"));
-        }
-        let slot = self.tools.entry(index).or_default();
-        if let Some(id) = id
-            && slot.id.is_empty()
-        {
-            slot.id = id.to_owned();
-        }
-        if let Some(name) = text(function, "name")
-            && slot.name.is_empty()
-        {
-            slot.name = name.to_owned();
-        }
-        slot.arguments.push_str(&pieces);
-        Ok(())
-    }
-
-    fn implicit_index(&self, id: Option<&str>) -> u64 {
-        let last = self.tools.keys().next_back().copied();
-        if let Some(id) = id {
-            if let Some((i, _)) = self.tools.iter().find(|(_, s)| s.id == id) {
-                return *i;
-            }
-            return last.map_or(0, |l| l.saturating_add(1));
-        }
-        last.unwrap_or(0)
-    }
-
-    /// The tool calls, whole, in index order; once.
-    fn calls(&mut self) -> Result<Vec<ProviderEvent>, ProviderError> {
-        if self.calls_given {
-            return Ok(Vec::new());
-        }
-        self.calls_given = true;
-        // Cut by the output cap, a call is unfinished: say so rather than blame the server.
-        let capped = self.finish_reason.as_deref() == Some("length");
-        let broken = |what: &str| {
-            if capped {
-                ProviderError::new(
-                    ProviderErrorKind::Other,
-                    "the answer hit the output cap (max tokens) in the middle of a tool call",
-                )
-            } else {
-                bad(what)
+        let at = match self.by_index.get(&index) {
+            Some(&at) if id.is_empty() || [id, ""].contains(&self.tools[at].id.as_str()) => at,
+            _ => {
+                self.tools.push(ToolCall::default());
+                self.by_index.insert(index, self.tools.len() - 1);
+                self.tools.len() - 1
             }
         };
-        std::mem::take(&mut self.tools)
-            .into_iter()
-            .map(|(index, slot)| {
-                if slot.name.is_empty() {
-                    return Err(broken("a tool call without a name"));
-                }
-                let input = if slot.arguments.trim().is_empty() {
-                    json!({})
-                } else {
-                    serde_json::from_str(&slot.arguments)
-                        .map_err(|_| broken("tool input not JSON"))?
-                };
-                let id = if slot.id.is_empty() {
-                    format!("call_{index}")
-                } else {
-                    slot.id
-                };
-                Ok(ProviderEvent::ToolCall {
-                    id,
-                    name: slot.name,
-                    input,
-                })
-            })
-            .collect()
+        let call = &mut self.tools[at];
+        if call.id.is_empty() {
+            call.id = id.to_owned();
+        }
+        // A name comes once, or in pieces; a service that repeats it whole is not doubled.
+        if call.name != name {
+            call.name.push_str(name);
+        }
+        call.arguments.push_str(&arguments);
     }
 
-    /// The answer is whole: the calls not given yet, the usage, the stop reason.
+    /// The calls received so far, whole, in the order they began. Their arguments must be a
+    /// JSON object once joined (none is `{}`).
+    fn take_tools(&mut self) -> Result<Vec<ProviderEvent>, ProviderError> {
+        self.by_index.clear();
+        let mut out = Vec::with_capacity(self.tools.len());
+        for (n, call) in std::mem::take(&mut self.tools).into_iter().enumerate() {
+            if call.name.is_empty() {
+                return Err(bad("tool call without a name"));
+            }
+            let input = if call.arguments.trim().is_empty() {
+                Value::Object(Default::default())
+            } else {
+                serde_json::from_str(&call.arguments).map_err(|_| bad("tool input not JSON"))?
+            };
+            let id = if call.id.is_empty() {
+                format!("call_{n}")
+            } else {
+                call.id
+            };
+            out.push(ProviderEvent::ToolCall {
+                id,
+                name: call.name,
+                input,
+            });
+        }
+        Ok(out)
+    }
+
+    /// The answer is whole: its last tool calls, its usage, its finish reason.
     fn end(&mut self) -> Result<Vec<ProviderEvent>, ProviderError> {
-        let mut out = self.calls()?;
+        let mut out = self.take_tools()?;
         self.finished = true;
         out.push(ProviderEvent::Usage(self.usage));
         let reason = self.finish_reason.take().unwrap_or_else(|| "stop".into());
         out.push(ProviderEvent::Finished(reason));
         Ok(out)
     }
+
+    /// `choices[0].delta`: text (a string, or parts for services that stream reasoning apart),
+    /// reasoning, and tool-call pieces.
+    fn delta(&mut self, delta: &Value, out: &mut Vec<ProviderEvent>) {
+        match delta.get("content") {
+            Some(Value::String(t)) if !t.is_empty() => {
+                out.push(ProviderEvent::TextDelta(t.clone()))
+            }
+            Some(Value::Array(parts)) => out.extend(parts.iter().flat_map(part)),
+            _ => {}
+        }
+        for key in ["reasoning_content", "reasoning"] {
+            if let Some(t) = delta
+                .get(key)
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+            {
+                out.push(ProviderEvent::ThinkingDelta(t.to_owned()));
+            }
+        }
+        if let Some(pieces) = delta.get("tool_calls").and_then(Value::as_array) {
+            for (position, piece) in pieces.iter().enumerate() {
+                self.tool_piece(piece, position);
+            }
+        }
+    }
+}
+
+/// The events of one content part: `{type: text, text}`, or `{type: thinking, thinking}` whose
+/// `thinking` is text or a list of text parts.
+fn part(p: &Value) -> Vec<ProviderEvent> {
+    let text = |v: &Value| v.get("text").and_then(Value::as_str).map(str::to_owned);
+    match p.get("type").and_then(Value::as_str) {
+        Some("text") => text(p)
+            .filter(|t| !t.is_empty())
+            .map(ProviderEvent::TextDelta)
+            .into_iter()
+            .collect(),
+        Some("thinking") => match p.get("thinking") {
+            Some(Value::String(t)) => vec![ProviderEvent::ThinkingDelta(t.clone())],
+            Some(Value::Array(items)) => items
+                .iter()
+                .filter_map(text)
+                .filter(|t| !t.is_empty())
+                .map(ProviderEvent::ThinkingDelta)
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
 }
 
 impl Parser for CompatParser {
     fn feed(&mut self, frame: RawFrame) -> Result<Vec<ProviderEvent>, ProviderError> {
-        if self.finished {
-            return Ok(Vec::new());
+        if frame.data.trim() == DONE {
+            return if self.finished {
+                Ok(Vec::new())
+            } else {
+                self.end()
+            };
         }
-        let data = frame.data.trim();
-        if data == "[DONE]" {
-            return self.end();
+        let chunk: Value = serde_json::from_str(&frame.data).map_err(|_| bad("not JSON"))?;
+        if !chunk.is_object() {
+            return Err(bad("not an object"));
         }
-        let parsed: Result<Value, _> = serde_json::from_str(data);
-        if frame.event.as_deref() == Some("error") {
-            let body = parsed.unwrap_or_else(|_| json!({ "error": data }));
-            return Err(error_from_body(None, &body));
-        }
-        let chunk = parsed.map_err(|_| bad("not JSON"))?;
         if chunk.get("error").is_some_and(|e| !e.is_null()) {
             return Err(error_from_body(None, &chunk));
         }
-        let mut out = Vec::new();
         if let Some(u) = chunk.get("usage").filter(|u| u.is_object()) {
             self.read_usage(u);
         }
-        let choices = chunk.get("choices").and_then(Value::as_array);
-        // One answer is asked for (no `n`): only the first choice is read.
-        for choice in choices
-            .into_iter()
-            .flatten()
-            .filter(|c| c.get("index").and_then(Value::as_u64).unwrap_or(0) == 0)
-        {
-            if let Some(delta) = choice.get("delta").filter(|d| d.is_object()) {
-                self.delta(delta, &mut out)?;
+        let mut out = Vec::new();
+        let first = chunk
+            .get("choices")
+            .and_then(Value::as_array)
+            .and_then(|c| c.first());
+        if let Some(choice) = first {
+            if let Some(delta) = choice.get("delta") {
+                self.delta(delta, &mut out);
             }
-            if let Some(reason) = text(choice, "finish_reason") {
+            if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
                 self.finish_reason = Some(reason.to_owned());
-                out.extend(self.calls()?);
+                // Every piece of every call came before the finish reason.
+                out.extend(self.take_tools()?);
             }
         }
         Ok(out)
     }
 
-    /// The usage read so far, once, when the answer did not end.
+    /// The usage read so far, once, when the answer did not reach its end.
     fn salvage(&mut self) -> Vec<ProviderEvent> {
         if self.finished || self.usage == Usage::default() {
             return Vec::new();
@@ -253,8 +238,8 @@ impl Parser for CompatParser {
         vec![ProviderEvent::Usage(self.usage)]
     }
 
-    /// A stream that ended with a `finish_reason` but no `[DONE]` (some servers omit it) is
-    /// whole; one with neither was cut short.
+    /// A stream that ends without `[DONE]` is whole when a finish reason came (some services
+    /// close without it); else it was cut short.
     fn finish(&mut self) -> Result<Vec<ProviderEvent>, ProviderError> {
         if self.finished {
             Ok(Vec::new())

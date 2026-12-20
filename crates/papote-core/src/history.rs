@@ -99,6 +99,7 @@ fn cut_off_results(msg: &Message) -> Option<Message> {
         status: MessageStatus::Complete,
         created_at: msg.created_at,
         blocks,
+        prompt_sources: None,
     })
 }
 
@@ -188,6 +189,7 @@ mod tests {
             status,
             created_at: Timestamp(0),
             blocks,
+            prompt_sources: None,
         }
     }
 

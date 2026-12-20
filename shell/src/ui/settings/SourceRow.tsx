@@ -8,6 +8,7 @@
 
 import type { SourceView } from "@bindings/SourceView";
 import { For, Show, createMemo } from "solid-js";
+import { InvestigateError } from "../InvestigateButton";
 import { rl } from "../../state/pluginReloadStrings";
 import { GrantNewDialog } from "./GrantNewDialog";
 import { createFolderReload } from "../../state/sourceReload";
@@ -142,13 +143,13 @@ export function SourceRow(props: {
           <span class={MK_LOCK}><Glyph name="lock" /><span>{sx("note.derived")}</span></span>
         </Show>
         <Show when={error()}>
-          {(text) => <span class={MK_ROW_ERR} role="alert" data-source-error={props.view.id}>{text()}</span>}
+          {(text) => <><span class={MK_ROW_ERR} role="alert" data-source-error={props.view.id}>{text()}</span><InvestigateError surface="settings" area="Marketplace sources" message={text()} details={{ Source: props.view.id }} /></>}
         </Show>
         <Show when={reload.summary()}>
           {(line) => <output class="text-xs" data-reload-summary="true">{line()}</output>}
         </Show>
         <For each={reload.errors()}>
-          {(e) => <span class="text-xs text-bad-text" role="alert" data-reload-error={e.key}>{e.text}</span>}
+          {(e) => <><span class="text-xs text-bad-text" role="alert" data-reload-error={e.key}>{e.text}</span><InvestigateError surface="settings" area="Marketplace sources: reload" message={e.text} plugin={e.key} details={{ Source: props.view.id }} /></>}
         </For>
         <Show when={reload.grants().length > 0 && !reload.asking()}>
           <span class="flex flex-wrap items-center gap-2 text-xs" data-reload-waiting="true">

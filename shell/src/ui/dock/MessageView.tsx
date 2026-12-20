@@ -1,4 +1,4 @@
-// One message. A user message draws its images first (MessageImages), then its text. Each text block reads its own store path, so an `append` redraws that text node
+// One message. A user message draws its images first (MessageImages), then its files (MessageFiles), then its text. Each text block reads its own store path, so an `append` redraws that text node
 // and nothing else. A settled reply text is drawn as Markdown (MessageMarkdown.tsx), the links of
 // plugin schemes as chips, all the message's links asked in one go; the block text streams into
 // is Markdown too, parsed again at a bounded rate. A user's text stays plain, its links as chips.
@@ -6,6 +6,9 @@
 // Blocks.tsx; tool calls in a row are folded into a ToolGroup where the first of them stands.
 // A reply has no face beside it: the first reply of a turn carries the agent's name line, and the
 // live turn's mark moves between that line, a running tool's row and a wait line (TurnLines.tsx).
+// The instructions a reply's model call was given sit beside that name line; a later reply of the
+// turn shows them only when they changed (PromptSourcesButton.tsx); a reply folded whole into a
+// tool group has its change shown by the group (ToolGroup.tsx).
 // A right-click on a message offers Copy text, Copy as Markdown | Copy link to message (dockMenus.ts).
 
 import type { Message } from "@bindings/Message";
@@ -14,6 +17,7 @@ import type { ToolResult } from "../../state/command";
 import { linksOf } from "../../state/linkText";
 import { LinkedText, useLinkResolution } from "../links/LinkedText";
 import { BlockView } from "./Blocks";
+import { MessageFiles } from "./MessageFiles";
 import { MessageImages } from "./MessageImages";
 import { ToolGroup, type ToolsView } from "./ToolGroup";
 import { DoneTail, TurnHead, WaitLine, type TurnView } from "./TurnLines";
@@ -23,6 +27,8 @@ import { shownText } from "../lib/shownText";
 import { copyText } from "../lib/textMenu";
 import { conversationLink, messageEntries } from "./dockMenus";
 import { tt } from "../../state/turnStrings";
+import type { PromptView } from "../../state/promptSources";
+import { PromptSourcesButton } from "./PromptSourcesButton";
 
 /** Declares `el`'s menu: its text as shown (the `data-message-text` paragraphs) and as written. */
 function messageMenu(el: HTMLElement, message: () => Message): void {
@@ -49,6 +55,8 @@ export function MessageView(props: {
   messageOf?: (id: string) => Message | undefined;
   /** A nested run's message: the agent that called it, whose task its first message is. */
   task?: string;
+  /** A reply's instructions, by message id (state/promptSources.ts); absent: none shown. */
+  prompt?: (id: string) => PromptView | undefined;
 }) {
   const streaming = () => props.message.status === "streaming";
   /** The live turn's wait line at this reply's end (its name line holds it when it opens the turn). */
@@ -70,6 +78,9 @@ export function MessageView(props: {
     return linksOf(texts);
   });
   useLinkResolution(links);
+  /** The instructions its model call was given (on the turn's name line), drawn alone on a later reply when they changed. */
+  const prompt = () => props.prompt?.(props.message.id);
+  const changedPrompt = () => { const v = prompt(); return v?.changes ? v : undefined; };
   return (
     <Switch>
       <Match when={props.message.role === "user"}>
@@ -84,6 +95,9 @@ export function MessageView(props: {
           <Show when={props.task}>{(caller) => <p class={L.TURN_WHO}>{tt("nested.task", { caller: caller() })}</p>}</Show>
           <Show when={props.message.blocks.some((b) => b.type === "image")}>
             <MessageImages conversation={props.message.conversationId} blocks={props.message.blocks} />
+          </Show>
+          <Show when={props.message.blocks.some((b) => b.type === "file")}>
+            <MessageFiles blocks={props.message.blocks} />
           </Show>
           <For each={props.message.blocks}>
             {(block) => <Show when={block.type === "text" && block.text !== "" && block}>{(b) => <p class={L.MSG_TEXT} data-message-text=""><LinkedText text={b().text} resolve={false} /></p>}</Show>}
@@ -102,8 +116,21 @@ export function MessageView(props: {
           aria-busy={streaming()}
         >
           <div class={L.MSG_BODY}>
-            <Show when={props.turn.isHead(props.message.id)} fallback={<span class="sr-only">{props.turn.agent()}:</span>}>
-              <TurnHead message={props.message.id} turn={props.turn} />
+            <Show
+              when={props.turn.isHead(props.message.id)}
+              fallback={
+                <>
+                  <span class="sr-only">{props.turn.agent()}:</span>
+                  <Show when={changedPrompt()}>
+                    {(v) => <div class={L.MSG_HEAD}><PromptSourcesButton message={props.message.id} view={v()} /></div>}
+                  </Show>
+                </>
+              }
+            >
+              <div class={L.MSG_HEAD}>
+                <TurnHead message={props.message.id} turn={props.turn} />
+                <Show when={prompt()}>{(v) => <PromptSourcesButton message={props.message.id} view={v()} />}</Show>
+              </div>
             </Show>
             <Show
               when={props.tools?.parts(props.message.id)}
@@ -143,6 +170,7 @@ export function MessageView(props: {
                           conversation={props.message.conversationId}
                           resultOf={props.resultOf}
                           turn={props.turn}
+                          prompt={props.prompt}
                         />
                       )}
                     </Show>

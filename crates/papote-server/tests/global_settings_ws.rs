@@ -64,6 +64,9 @@ async fn a_confirmed_change_is_saved_and_told_to_every_window_as_settings_tells_
     let folder = folder.as_str();
 
     let id = c.create().await;
+    // Only most important, the default, lets a settings change through: a level that asks.
+    let choice = json!({ "conversation": id, "choice": { "approvalMode": "ask-large" } });
+    c.call("conversation.choose", choice).await;
     let topic = format!("conversation/{id}");
     c.call("sub", json!({ "topic": topic })).await;
     let change = json!({

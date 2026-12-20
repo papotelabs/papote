@@ -2,9 +2,7 @@
 //! `Page.startScreencast` in a headless page, paced by acknowledgement, only for a watched page.
 //! On Windows a browser must be found; elsewhere a machine with none skips, saying so.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use base64::Engine as _;
 use common::{Route, browser};

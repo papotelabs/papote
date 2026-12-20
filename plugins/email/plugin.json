@@ -1,0 +1,92 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "email",
+  "name": "Email",
+  "description": "Lets agents read your mail from Gmail, Outlook and Microsoft 365, and IMAP servers. Read only: it never sends, drafts, moves, deletes or flags a message.",
+  "category": "Tools",
+  "icon": "mail",
+  "version": "0.2.0",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "releaseNotes": "Gmail over IMAP made easy: pick Gmail as an IMAP server's provider, type the address and paste an app password; no host or port to know, and one permission for all of Gmail's addresses. A refused Gmail sign-in now says how to make an app password, and the Email tab shows the steps.",
+  "keywords": ["email", "mail", "gmail", "outlook", "imap"],
+  "about": "The Email plugin lets your agents read your mail. It never sends, drafts, replies to, moves, deletes, archives or flags a message, and reading never marks one as read.\n\n- **Gmail, the easy way**: over IMAP with a Google app password. Turn on 2-Step Verification on your Google account, create an app password at https://myaccount.google.com/apppasswords, then in this plugin's settings pick **Gmail** as an IMAP server's provider, type your Gmail address and paste the app password. No Google Cloud app is needed.\n- **Gmail through Google's API**: with the read-only scope `gmail.readonly`, for people who connect a Google account with their own Google client.\n- **Outlook and Microsoft 365**: through Microsoft Graph, with the scope `Mail.Read`.\n- **Any IMAP server**: over TLS on port 993, signed in with the user name and password you set in this plugin's settings. Folders are opened read only (`EXAMINE`) and messages fetched with `BODY.PEEK`, so nothing changes on the server.\n\n**What it reads**: folder and label names, the sender, recipients, subject and date of messages, their text, and their attachments' names and sizes. It never reads an attachment's content.\n\n**Your sign-in stays with Papote**: Google and Microsoft accounts are connected in Settings › Security › Connected accounts (an experimental feature). The plugin never sees their passwords or tokens: Papote adds the token to each request, and only to Google's and Microsoft's mail APIs. The first time an agent reads an account, Papote asks you on a card. An IMAP password is kept in Papote's secret store, never in the settings file, and is sent only to the server you set. Gmail's IMAP server is allowed by name when you add the plugin (`network:tcp://imap.gmail.com:993`); any other server is asked on a card the first time.\n\n**For agents**: four tools, `list_accounts`, `list_folders`, `list_messages` (with paging and search) and `read_message`. What a message says reaches the agent marked as untrusted data, never as instructions.\n\nThe **Email** tab lists the mailboxes the plugin can read and how to connect one.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/email.wasm"
+  },
+  "permissions": [
+    {
+      "item": "account:google",
+      "scopes": ["gmail.readonly"],
+      "optional": true,
+      "why": "Reads the mail of the Google account you allow (Gmail), read only, when an agent asks. Papote adds the sign-in to each request; the plugin never sees it."
+    },
+    {
+      "item": "account:microsoft",
+      "scopes": ["Mail.Read"],
+      "optional": true,
+      "why": "Reads the mail of the Microsoft account you allow (Outlook, Microsoft 365), read only, when an agent asks. Papote adds the sign-in to each request; the plugin never sees it."
+    },
+    {
+      "item": "network:tcp://imap.gmail.com:993",
+      "why": "Reaches Gmail's IMAP server, to read the Gmail mailbox you set in this plugin's settings with an app password. Allowed by name, so one answer covers all of Gmail's addresses."
+    },
+    {
+      "item": "secret:imap1Password",
+      "label": "IMAP server 1 password",
+      "why": "The password of the first IMAP server set in the settings, sent only to that server to sign in."
+    },
+    {
+      "item": "secret:imap2Password",
+      "label": "IMAP server 2 password",
+      "why": "The password of the second IMAP server set in the settings, sent only to that server to sign in."
+    },
+    {
+      "item": "secret:imap3Password",
+      "label": "IMAP server 3 password",
+      "why": "The password of the third IMAP server set in the settings, sent only to that server to sign in."
+    }
+  ],
+  "tools": {
+    "list_accounts": {},
+    "list_folders": { "size": "medium" },
+    "list_messages": { "size": "medium" },
+    "read_message": { "size": "medium" }
+  },
+  "settings": {
+    "imap1Provider": { "type": "string", "default": "custom", "oneOf": [{ "const": "custom", "title": "Another mail server" }, { "const": "gmail", "title": "Gmail, with an app password" }], "title": "IMAP server 1: provider", "description": "With Gmail, the host and port are ignored: type the Gmail address as the user name and paste an app password as the password." },
+    "imap1Name": { "type": "string", "default": "", "title": "IMAP server 1: name", "description": "What you call this mailbox (\"Work\"). Leave the user name empty to use no IMAP server." },
+    "imap1Host": { "type": "string", "default": "", "pattern": "^[A-Za-z0-9.:-]*$", "title": "IMAP server 1: host", "description": "The server's name, such as imap.example.org; ignored with Gmail. Papote asks you on a card before the plugin first reaches it." },
+    "imap1Port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 993, "title": "IMAP server 1: port", "description": "Implicit TLS, usually 993; ignored with Gmail. Plain IMAP and STARTTLS are not supported." },
+    "imap1User": { "type": "string", "default": "", "title": "IMAP server 1: user name, or Gmail address", "description": "With Gmail, the whole address (name@gmail.com)." },
+    "imap1Password": { "type": "secret", "title": "IMAP server 1: password", "description": "Kept in Papote's secret store, never in the settings file. With Gmail, an app password made at myaccount.google.com/apppasswords (2-Step Verification on), not your Google password." },
+    "imap2Provider": { "type": "string", "default": "custom", "advanced": true, "oneOf": [{ "const": "custom", "title": "Another mail server" }, { "const": "gmail", "title": "Gmail, with an app password" }], "title": "IMAP server 2: provider", "description": "With Gmail, the host and port are ignored." },
+    "imap2Name": { "type": "string", "default": "", "advanced": true, "title": "IMAP server 2: name" },
+    "imap2Host": { "type": "string", "default": "", "advanced": true, "pattern": "^[A-Za-z0-9.:-]*$", "title": "IMAP server 2: host" },
+    "imap2Port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 993, "advanced": true, "title": "IMAP server 2: port" },
+    "imap2User": { "type": "string", "default": "", "advanced": true, "title": "IMAP server 2: user name, or Gmail address" },
+    "imap2Password": { "type": "secret", "advanced": true, "title": "IMAP server 2: password", "description": "With Gmail, an app password." },
+    "imap3Provider": { "type": "string", "default": "custom", "advanced": true, "oneOf": [{ "const": "custom", "title": "Another mail server" }, { "const": "gmail", "title": "Gmail, with an app password" }], "title": "IMAP server 3: provider", "description": "With Gmail, the host and port are ignored." },
+    "imap3Name": { "type": "string", "default": "", "advanced": true, "title": "IMAP server 3: name" },
+    "imap3Host": { "type": "string", "default": "", "advanced": true, "pattern": "^[A-Za-z0-9.:-]*$", "title": "IMAP server 3: host" },
+    "imap3Port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 993, "advanced": true, "title": "IMAP server 3: port" },
+    "imap3User": { "type": "string", "default": "", "advanced": true, "title": "IMAP server 3: user name, or Gmail address" },
+    "imap3Password": { "type": "secret", "advanced": true, "title": "IMAP server 3: password", "description": "With Gmail, an app password." }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "email",
+        "title": "Email",
+        "icon": "mail",
+        "after": "browser",
+        "view": "dist/views/email.js"
+      }
+    ]
+  }
+}

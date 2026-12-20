@@ -7,6 +7,7 @@
 //! Values are [`SecretText`], whose `Debug` never prints them, so a value logged by mistake
 //! through a `{:?}` shows as redacted.
 
+mod accounts;
 mod links;
 pub mod service;
 
@@ -24,10 +25,6 @@ use ts_rs::TS;
 
 /// Most bytes of a secret's value: a token, a key file, a connection string.
 pub const MAX_VALUE_BYTES: usize = 64 * 1024;
-
-/// The owner of the API keys saved for providers ([`SecretKey::provider_key`]): reserved, so no
-/// plugin declares or reads them (`crate::plugin::names::RESERVED_IDS`).
-pub const PROVIDER_KEY_OWNER: &str = "provider";
 
 /// Fewest characters of a master password.
 pub const MIN_PASSWORD_CHARS: usize = 8;
@@ -145,15 +142,13 @@ impl SecretKey {
         }
     }
 
-    /// `secret:provider/<provider>.api-key`: the API key the person saved for a provider
-    /// (`openai`), under the owner no plugin may take ([`PROVIDER_KEY_OWNER`]). `None` for an
-    /// id a key could not name.
-    pub fn provider_key(provider: &str) -> Option<Self> {
-        let id = format!("{provider}.api-key");
-        valid_secret_id(&id).then(|| Self {
-            owner: PROVIDER_KEY_OWNER.to_owned(),
-            id,
-        })
+    /// `secret:account/<…>`: an account's tokens or a provider's client secret, under the
+    /// owner no plugin may take ([`crate::accounts::ACCOUNT_OWNER`]). Always valid.
+    pub fn account(secret: &crate::accounts::AccountSecret) -> Self {
+        Self {
+            owner: crate::accounts::ACCOUNT_OWNER.to_owned(),
+            id: secret.id(),
+        }
     }
 
     /// Reads `secret:<owner>/<id>` as the store keeps it; `None` when it is not one.
@@ -379,17 +374,5 @@ mod tests {
         let text = SecretText::new("ghp_123");
         assert!(!format!("{text:?}").contains("ghp_123"));
         Ok(())
-    }
-
-    #[test]
-    fn a_providers_key_lives_under_an_owner_no_plugin_can_take() {
-        let key = SecretKey::provider_key("openai");
-        assert_eq!(
-            key.as_ref().map(ToString::to_string).as_deref(),
-            Some("secret:provider/openai.api-key")
-        );
-        assert_eq!(SecretKey::parse("secret:provider/openai.api-key"), key);
-        assert!(PluginId::parse(PROVIDER_KEY_OWNER).is_err());
-        assert_eq!(SecretKey::provider_key("a b"), None);
     }
 }

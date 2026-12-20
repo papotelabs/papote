@@ -1,25 +1,29 @@
-//! `papote.delete_workspace` ([`crate::delete_workspace`]): always held on the gate's
-//! `confirmation` card, whatever the approval mode, the card built from the engine's state; once
-//! confirmed, [`Engine::delete_workspace`] runs and each of its refusals is an error result.
+//! `papote.delete_workspace` ([`crate::delete_workspace`]): held on the gate's `confirmation`
+//! card at every approval level but one that never asks, the card built from the engine's
+//! state; once confirmed (or at once on such a level), [`Engine::delete_workspace`] runs and
+//! each of its refusals is an error result.
 
 use super::drive::Run;
 use super::tools::ToolStep;
+use super::unasked::{not_asked, tool_act};
 use super::working_folder::working_folder_in;
 use super::{Engine, EngineError};
 use crate::card::CardBody;
 use crate::confirm;
 use crate::conversation::Workspace;
 use crate::delete_workspace::{
-    DeleteWorkspaceCall, DeletionPlan, confirmation, deleted, not_trashed, own_workspace,
-    parse_delete_workspace, plugin_change, running, unknown_workspace,
+    DELETE_WORKSPACE, DeleteWorkspaceCall, DeletionPlan, confirmation, deleted, not_trashed,
+    own_workspace, parse_delete_workspace, plugin_change, running, unknown_workspace,
 };
 use crate::ids::{ConversationId, ToolCallId};
 use serde_json::Value;
 use std::path::Path;
 
 impl Engine {
-    /// `papote.delete_workspace`: the gate's card, in every approval mode. Refused before any
-    /// card: bad params, the calling conversation's own workspace, an unknown workspace.
+    /// `papote.delete_workspace`: the gate's card, at every approval level but one that never
+    /// asks, where it runs at once unless the level or the Always deny list refuses
+    /// `workspace.delete:<slug>`. Refused before any card: bad params, the calling
+    /// conversation's own workspace, an unknown workspace.
     pub(super) async fn delete_workspace_tool(
         &self,
         run: &Run,
@@ -35,6 +39,15 @@ impl Engine {
             Err(EngineError::Conflict(refused)) => return ToolStep::error(refused),
             Err(e) => return ToolStep::error(e.to_string()),
         };
+        let acts = [
+            format!("workspace.delete:{}", call.workspace),
+            tool_act(DELETE_WORKSPACE),
+        ];
+        match self.unasked(run, &acts) {
+            Some(Ok(())) => return not_asked(self.apply_delete_workspace_call(run, input).await),
+            Some(Err(refused)) => return ToolStep::error(refused),
+            None => {}
+        }
         let data = confirmation(&plan);
         let text = confirm::fallback(&data);
         let card = self.new_card(

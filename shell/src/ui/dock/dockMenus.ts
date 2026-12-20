@@ -46,6 +46,8 @@ export function copyConversationEntries(link: string, id: string, copy: Copy): M
 export interface HeadActions {
   fullView: () => void;
   move: () => void;
+  /** Points the tabs at the worktree of the offer (`offers.worktree`), or back at the main checkout. */
+  worktree: (slug: string | null) => void;
   /** Compact with the conversation's model; Compact with… opens the model picker. */
   compact: () => void;
   compactWith: () => void;
@@ -64,12 +66,21 @@ export interface HeadActions {
 }
 
 /**
- * The header's menu: the ⋯ menu's shared items (Open in full view, Move to a workspace… | Rename…,
+ * The header's menu: the ⋯ menu's shared items (Open in full view, Show its worktree in the tabs, Move to a workspace… | Rename…,
  * Edit tags…, the state items | Compact, Compact with…, Learn, Export conversation | Delete…), then Copy link, Copy id.
  */
 export function headEntries(offers: ConversationOffers, act: HeadActions, link: string, id: string, copy: Copy): MenuEntry[] {
   const entries: MenuEntry[] = [];
   if (offers.fullView) entries.push({ id: "open-full-view", label: dmt("item.fullView"), icon: "maximize-2", run: act.fullView });
+  const wt = offers.worktree;
+  if (wt !== null) {
+    entries.push({
+      id: "worktree",
+      label: dmt(wt.shown ? "item.worktreeMain" : "item.worktreeShow"),
+      icon: "folder-git-2",
+      run: () => { act.worktree(wt.shown ? null : wt.slug); },
+    });
+  }
   if (offers.move) entries.push({ id: "move", label: dmt("item.move"), icon: "arrow-right", run: act.move });
   entries.push(SEPARATOR, {
     id: "rename",

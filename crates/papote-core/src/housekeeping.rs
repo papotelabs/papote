@@ -1,5 +1,6 @@
-//! The housekeeping tools on the conversation itself, with no card: `papote.tag` (which may
-//! also name another conversation of the workspace), `papote.rename`, `papote.close`; and
+//! The housekeeping tools on the conversation itself, with no card: `papote.tag` and
+//! `papote.rename` (which may also name a conversation the caller started; any other is
+//! `papote.edit_conversation`'s, [`crate::edit_conversation`]), `papote.close`; and
 //! `papote.guide`, a plugin's full guide. Schemas, checks and result texts; the engine applies
 //! them.
 
@@ -19,13 +20,19 @@ pub const GUIDE: &str = "papote.guide";
 
 /// Description of `papote.tag`.
 pub const TAG_DESCRIPTION: &str = "Add or remove tags of a conversation, to label it by its \
-topic, state or the area it touches. Without `conversation`, this conversation. To label others \
-of this workspace (\"tag the conversations whose PR is merged\"), first find their ids with \
-papote.list_conversations, then call this once per conversation with its id. Tags are lower \
-case; spaces become '-'; at most 12. The result is the tags now.";
+topic, state or the area it touches. Without `conversation`, this conversation; with one, a \
+conversation this one started (papote.call_agent in mode new). Other conversations of this \
+workspace are tagged with papote.edit_conversation, when your tools have it (papote.request_tool \
+adds it). Tags are lower case; spaces become '-'; at most 12. The result is the tags now.";
 /// Description of `papote.rename`.
 pub const RENAME_DESCRIPTION: &str = "Give this conversation a new title, when the person asks: \
-a few words, at most 60 characters, no quotes, no final full stop.";
+a few words, at most 60 characters, no quotes, no final full stop. `conversation` may name one \
+this conversation started (papote.call_agent in mode new); any other conversation is renamed \
+with papote.edit_conversation, when your tools have it (papote.request_tool adds it).";
+/// What `conversation` means for `papote.tag` and `papote.rename`.
+const CHILD_CONVERSATION: &str = "A conversation this one started (papote.call_agent in mode \
+new), by its id (c_...); left out: this conversation. Another one is changed with \
+papote.edit_conversation.";
 /// Description of `papote.close`.
 pub const CLOSE_DESCRIPTION: &str = "Close this conversation when the task is done and nothing \
 is left for the person (no question, choice or thing to check). It closes when this turn ends, \
@@ -68,9 +75,7 @@ pub fn tag_schema() -> Value {
         "properties": {
             "add": tags,
             "remove": tags,
-            "conversation": { "type": "string",
-                "description": "Another conversation of this workspace, by its id (c_...) as \
-    papote.list_conversations gives it; left out: this conversation." }
+            "conversation": { "type": "string", "description": CHILD_CONVERSATION }
         }
     })
 }
@@ -82,7 +87,8 @@ pub fn rename_schema() -> Value {
         "additionalProperties": false,
         "required": ["title"],
         "properties": {
-            "title": { "type": "string", "minLength": 1, "maxLength": TITLE_MAX }
+            "title": { "type": "string", "minLength": 1, "maxLength": TITLE_MAX },
+            "conversation": { "type": "string", "description": CHILD_CONVERSATION }
         }
     })
 }
@@ -230,12 +236,29 @@ pub fn apply_tags(tags: &[String], input: &Value) -> Result<(Vec<String>, String
 #[serde(deny_unknown_fields)]
 struct RenameInput {
     title: String,
+    /// Read by [`rename_target`]; [`parse_title`] only lets it through.
+    #[serde(default)]
+    conversation: Option<String>,
+}
+
+/// The conversation a `papote.rename` call names (`conversation`), checked as an id; `None`
+/// when it names none, which is the calling conversation. Whether that conversation may be
+/// renamed is the engine's to check.
+pub fn rename_target(input: &Value) -> Result<Option<ConversationId>, String> {
+    let RenameInput { conversation, .. } =
+        serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
+    match conversation {
+        None => Ok(None),
+        Some(id) => ConversationId::parse(id.trim()).map(Some).map_err(|_| {
+            format!("invalid params: conversation must be a conversation id (c_...): {id:?}")
+        }),
+    }
 }
 
 /// The new title of a `papote.rename` call: trimmed, 1 to [`TITLE_MAX`] characters, one line,
 /// not quoted and not ending with a full stop.
 pub fn parse_title(input: &Value) -> Result<String, String> {
-    let RenameInput { title } =
+    let RenameInput { title, .. } =
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     let title = title.trim();
     if title.is_empty()

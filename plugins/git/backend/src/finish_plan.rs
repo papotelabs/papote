@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::edit::TRAILER;
-use crate::finish::{Action, Call, FILES_SHOWN, Facts, Inputs, TARGET, ignored, lost_commits, subjects};
+use crate::finish::{Action, Call, FILES_SHOWN, Facts, Inputs, TARGET, hidden_edits, ignored, lost_commits, subjects};
 use crate::git::{Git, short};
 use crate::limits::MergeHow;
 use crate::worktree;
@@ -68,7 +68,7 @@ pub(crate) fn plural(n: usize, one: &str) -> String {
 }
 
 /// The uncommitted files, at most [`FILES_SHOWN`], after `heading`.
-fn uncommitted(out: &mut String, facts: &Facts, heading: &str) {
+pub(crate) fn uncommitted(out: &mut String, facts: &Facts, heading: &str) {
     let dirty = facts.dirty();
     if dirty.is_empty() {
         return;
@@ -78,29 +78,40 @@ fn uncommitted(out: &mut String, facts: &Facts, heading: &str) {
     bullets(out, &shown, dirty.len(), true);
 }
 
-fn text_field(id: &str, title: &str, kind: &str, value: &str) -> Value {
+pub(crate) fn text_field(id: &str, title: &str, kind: &str, value: &str) -> Value {
     json!({ "id": id, "title": title, "kind": kind, "value": value, "required": true })
 }
 
 /// The plan of `call`, whose checks found `blockers`.
 pub fn plan(git: &mut Git, facts: &Facts, call: &Call, inputs: &Inputs, blockers: &[Value]) -> Result<Value, Value> {
     let mut warnings: Vec<String> = Vec::new();
-    let (summary, options) = match call.action {
+    // `loses` is said for a discard only: the shell then shows its safe title when it is false.
+    let (summary, options, loses) = match call.action {
         Action::Discard => discard(git, facts, inputs)?,
-        Action::Merge => merge(git, facts, inputs)?,
-        Action::Push => push(git, facts, inputs)?,
+        Action::Merge => without_loses(merge(git, facts, inputs)?),
+        Action::Push => without_loses(push(git, facts, inputs)?),
+        Action::PullRequest => without_loses(crate::finish_pr_plan::plan(git, facts, inputs, &mut warnings)?),
     };
     if facts.stray && facts.folder.is_none() {
         warnings.push(format!("{} is there but is no worktree git lists any more: ending deletes it", worktree::folder(&facts.slug)));
     }
-    Ok(json!({ "summary": summary, "warnings": warnings, "blockers": blockers.iter().map(blocker).collect::<Vec<_>>(), "options": options }))
+    let mut answer = json!({ "summary": summary, "warnings": warnings, "blockers": blockers.iter().map(blocker).collect::<Vec<_>>(), "options": options });
+    if let Some(loses) = loses {
+        answer["loses"] = json!(loses);
+    }
+    Ok(answer)
 }
 
-fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>), Value> {
+fn without_loses((summary, options): (String, Vec<Value>)) -> (String, Vec<Value>, Option<bool>) {
+    (summary, options, None)
+}
+
+/// The discard's summary, its fields, and whether it loses work.
+fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>, Option<bool>), Value> {
     let folder = worktree::folder(&facts.slug);
-    if facts.folder.is_none() && facts.tip.is_none() {
+    if facts.folder.is_none() && facts.tip.is_none() && !facts.stray {
         let summary = format!("The worktree {} and its branch {} are already gone: ending removes what is left of them.\n", code(&folder), code(&facts.branch));
-        return Ok((summary, Vec::new()));
+        return Ok((summary, Vec::new(), Some(false)));
     }
     let mut out = format!("Removes the worktree {} and its branch {}.\n", code(&folder), code(&facts.branch));
     let (commits, lost) = lost_commits(git, facts)?;
@@ -121,7 +132,16 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
             code(&format!("git branch {} {tip}", facts.branch))
         ));
     }
-    let loses = lost > 0 || !facts.dirty().is_empty() || ignored_total > 0;
+    let hidden = hidden_edits(git, facts)?;
+    if hidden {
+        out.push_str(
+            "\nSome tracked files are marked assume-unchanged or skip-worktree: git status cannot tell whether they hold edits, so they count as lost.\n",
+        );
+    }
+    if facts.stray {
+        out.push_str("\nThe folder is no worktree git lists any more: git cannot say what it holds, so its files count as lost.\n");
+    }
+    let loses = lost > 0 || !facts.dirty().is_empty() || ignored_total > 0 || hidden || facts.stray;
     if !loses {
         out.push_str("\nNothing is lost: every commit is on another branch, and there is no uncommitted or ignored file.\n");
     }
@@ -130,12 +150,12 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
     } else {
         Vec::new()
     };
-    Ok((out, options))
+    Ok((out, options, Some(loses)))
 }
 
 /// Says which ignored files and folders of the worktree (build output, dependencies, local
 /// settings) go with its folder, which every action removes: their count.
-fn deleted_ignored(git: &mut Git, facts: &Facts, out: &mut String) -> Result<usize, Value> {
+pub(crate) fn deleted_ignored(git: &mut Git, facts: &Facts, out: &mut String) -> Result<usize, Value> {
     let (shown, total) = ignored(git, facts)?;
     if total > 0 {
         out.push_str(&format!(

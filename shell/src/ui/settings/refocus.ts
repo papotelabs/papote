@@ -1,5 +1,5 @@
 // The focus after a save, for the settings editors that save at once on each change (LevelRules,
-// RiskSizes, WorkspaceLevels): their rows are kept through the save, but the control pressed was
+// RiskSizes): their rows are kept through the save, but the control pressed was
 // disabled while it ran, and a browser then drops the focus to the page. Once the save is over, the
 // focus goes back to that control, or to the one `pick` names (a moved row's button).
 

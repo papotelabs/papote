@@ -1,39 +1,21 @@
 // Settings › Providers & models (wiki: Providers, "Settings › Providers & models: the provider
-// list and Detect"): the page's state, its four methods (`providers.list` on open, `providers.detect`,
-// `providers.setDefault`, `providers.setKey`) and the pure readings of a `ProvidersView` the page
-// draws. Nothing is pushed: after Detect, a change of default or of a key the agent chip's options
-// are listed again (`loadChoices`), so every chip follows at once. A key is never kept here.
+// list and Detect"): the page's state, its three methods (`providers.list` on open, `providers.detect`,
+// `providers.setDefault`) and the pure readings of a `ProvidersView` the page draws. Nothing is
+// pushed: after Detect or a change of default the agent chip's options are listed again
+// (`loadChoices`), so every chip follows at once.
 
 import type { ForcedBy } from "@bindings/ForcedBy";
-import type { ProviderKeyStatus } from "@bindings/ProviderKeyStatus";
 import type { ProviderKind } from "@bindings/ProviderKind";
 import type { ProviderState } from "@bindings/ProviderState";
 import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
-import { batch } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
+import { createStore } from "solid-js/store";
 import { withoutTrailing } from "./trimEnd";
 import { formatPast } from "./outside";
 import { pt, type ProviderStringKey } from "./providerStrings";
 
-/**
- * What is running: Detect, a change of the default (`provider` null: back to automatic), or a
- * provider's API key saved or removed (`remove`).
- */
-export type ProvidersBusy =
-  | { kind: "detect" }
-  | { kind: "default"; provider: string | null }
-  | { kind: "key"; provider: string; remove: boolean };
-
-/** The actions whose failure the page says above the list; a key's is said on its row. */
-export type PageActionKind = "detect" | "default";
-
-/** Why saving or removing `provider`'s key failed, on its row. Never holds the key. */
-export interface KeyError {
-  provider: string;
-  remove: boolean;
-  message: string;
-}
+/** What is running: Detect, or a change of the default (`provider` null: back to automatic). */
+export type ProvidersBusy = { kind: "detect" } | { kind: "default"; provider: string | null };
 
 export interface ProvidersPageState {
   /** The first list: loading until it answers; `error` when it failed and nothing is shown. A reload keeps `ready`. */
@@ -42,12 +24,8 @@ export interface ProvidersPageState {
   error: string | null;
   view: ProvidersView | null;
   busy: ProvidersBusy | null;
-  /** What the last Detect or change of default failed with; cleared by the next action. */
-  actionError: { kind: PageActionKind; message: string } | null;
-  /** What the last save or removal of a key failed with; cleared by the next action. */
-  keyError: KeyError | null;
-  /** The last key saved or removed (`remove`), for its row's note; cleared by the next action. */
-  keyDone: { provider: string; remove: boolean } | null;
+  /** What the last Detect or change of default failed with; cleared by the next one. */
+  actionError: { kind: ProvidersBusy["kind"]; message: string } | null;
 }
 
 /** The calls the page makes, so the tests can answer them. */
@@ -55,8 +33,6 @@ export interface ProvidersDeps {
   list: () => Promise<ProvidersView>;
   detect: () => Promise<ProvidersView>;
   setDefault: (provider: string | null) => Promise<ProvidersView>;
-  /** `providers.setKey`: saves `provider`'s API key in the secret store, or removes it (`null`). */
-  setKey: (provider: string, key: string | null) => Promise<ProvidersView>;
   /** After a view changed the engine's providers: the chip's options listed again. */
   changed: () => void;
   messageOf: (error: unknown) => string;
@@ -69,31 +45,18 @@ export interface ProvidersPage {
   detect: () => void;
   /** Saves `provider` as the default, or clears it with null. */
   setDefault: (provider: string | null) => void;
-  /**
-   * Saves `provider`'s API key, or removes the saved one with null. Answers whether it was done:
-   * false when it failed (said in `keyError`) or another action was running. The key is passed
-   * on, never kept.
-   */
-  setKey: (provider: string, key: string | null) => Promise<boolean>;
 }
 
 /**
  * The page's state and actions. A late list answer never overwrites a view a newer action gave,
- * and an action never drops a list in flight: one that fails leaves the list to answer. A new
- * view is reconciled by provider id, so a row stays the same row (its focus, its field) when only
- * its words change.
+ * and an action never drops a list in flight: one that fails leaves the list to answer.
  */
 export function createProvidersPage(deps: ProvidersDeps): ProvidersPage {
-  const [state, setState] = createStore<ProvidersPageState>({
-    status: "loading", error: null, view: null, busy: null, actionError: null, keyError: null, keyDone: null,
-  });
+  const [state, setState] = createStore<ProvidersPageState>({ status: "loading", error: null, view: null, busy: null, actionError: null });
   /** Bumped by each `load`: only the newest list answers. */
   let listTicket = 0;
   /** Bumped by each view an action gives: a list asked before it is older. */
   let actionViews = 0;
-
-  // A copy: the store never writes into the answer it was given.
-  const showView = (view: ProvidersView) => { setState("view", reconcile(structuredClone(view), { key: "id" })); };
 
   const load = () => {
     const ticket = ++listTicket;
@@ -103,10 +66,8 @@ export function createProvidersPage(deps: ProvidersDeps): ProvidersPage {
     deps.list().then(
       (view) => {
         if (ticket !== listTicket) return;
-        batch(() => {
-          if (since === actionViews) showView(view);
-          setState({ status: "ready", error: null });
-        });
+        if (since === actionViews) setState({ status: "ready", error: null, view });
+        else setState({ status: "ready", error: null });
       },
       (error: unknown) => {
         if (ticket !== listTicket) return;
@@ -116,34 +77,24 @@ export function createProvidersPage(deps: ProvidersDeps): ProvidersPage {
     );
   };
 
-  const act = (busy: ProvidersBusy, call: () => Promise<ProvidersView>): Promise<boolean> => {
-    if (state.busy !== null) return Promise.resolve(false);
-    setState({ busy, actionError: null, keyError: null, keyDone: null });
-    return call().then(
+  const act = (busy: ProvidersBusy, call: () => Promise<ProvidersView>) => {
+    if (state.busy !== null) return;
+    setState({ busy, actionError: null });
+    call().then(
       (view) => {
         actionViews += 1;
-        batch(() => {
-          showView(view);
-          setState({ busy: null, status: "ready", error: null, keyDone: busy.kind === "key" ? { provider: busy.provider, remove: busy.remove } : null });
-        });
+        setState({ busy: null, status: "ready", error: null, view });
         deps.changed();
-        return true;
       },
-      (error: unknown) => {
-        const message = deps.messageOf(error);
-        if (busy.kind === "key") setState({ busy: null, keyError: { provider: busy.provider, remove: busy.remove, message } });
-        else setState({ busy: null, actionError: { kind: busy.kind, message } });
-        return false;
-      },
+      (error: unknown) => { setState({ busy: null, actionError: { kind: busy.kind, message: deps.messageOf(error) } }); },
     );
   };
 
   return {
     state,
     load,
-    detect: () => { void act({ kind: "detect" }, deps.detect); },
-    setDefault: (provider) => { void act({ kind: "default", provider }, () => deps.setDefault(provider)); },
-    setKey: (provider, key) => act({ kind: "key", provider, remove: key === null }, () => deps.setKey(provider, key)),
+    detect: () => { act({ kind: "detect" }, deps.detect); },
+    setDefault: (provider) => { act({ kind: "default", provider }, () => deps.setDefault(provider)); },
   };
 }
 
@@ -174,6 +125,35 @@ export function reasonLine(row: ProviderStatus): string | null {
   return reason === null || reason === row.detail ? null : reason;
 }
 
+/** The variable each key-based provider reads first, before its plugin's secret. */
+const KEY_VARIABLES: Readonly<Record<string, string>> = {
+  openai: "OPENAI_API_KEY",
+  mistral: "MISTRAL_API_KEY",
+  mammouth: "MAMMOUTH_API_KEY",
+};
+
+/**
+ * What to do about a row's problem, under its detail; null when the detail says enough (a missing
+ * key or `claude` is the "No AI provider found" dialog's advice, state/noProvider.ts `howKey`).
+ */
+export function adviceLine(row: ProviderStatus): string | null {
+  if (row.problem === null) return null;
+  switch (row.problem) {
+    case "bad-key": {
+      const variable = KEY_VARIABLES[row.id];
+      return variable === undefined
+        ? pt("advice.bad-key.noVariable", { provider: row.label })
+        : pt("advice.bad-key", { variable, provider: row.label });
+    }
+    case "not-found":
+    case "too-old":
+    case "not-signed-in":
+    case "check-failed":
+    case "no-key":
+      return null;
+  }
+}
+
 /** Make default is offered on an available row that is not already the person's choice (disabled while forced). */
 export function offersMakeDefault(view: ProvidersView, row: ProviderStatus): boolean {
   return row.state === "available" && view.savedDefault !== row.id;
@@ -190,29 +170,8 @@ function clause(message: string): string {
 }
 
 /** The failed action's line. */
-export function actionErrorLine(error: { kind: PageActionKind; message: string }): string {
+export function actionErrorLine(error: { kind: ProvidersBusy["kind"]; message: string }): string {
   return pt(error.kind === "detect" ? "detect.failed" : "default.failed", { error: clause(error.message) });
-}
-
-/** A row's failed save or removal of its key. */
-export function keyErrorLine(error: KeyError): string {
-  return pt(error.remove ? "key.removeFailed" : "key.saveFailed", { error: clause(error.message) });
-}
-
-/**
- * Where an API provider's key comes from, never the key: its variable (which wins over a saved
- * key), a key saved in Papote, none, or not known while the secret store is locked.
- */
-export function keySourceLine(key: ProviderKeyStatus): string {
-  const variable = key.variable;
-  if (key.variableSet) return pt(key.saved === true ? "key.fromVariableOverSaved" : "key.fromVariable", { variable });
-  if (key.saved === true) return pt("key.fromSaved");
-  return pt(key.saved === null ? "key.unknown" : "key.none", { variable });
-}
-
-/** The key's field is offered when the store can be written: not while it is locked. */
-export function offersKeyField(key: ProviderKeyStatus): boolean {
-  return key.saved !== null;
 }
 
 /** Why the list could not be had. */

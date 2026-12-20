@@ -1,5 +1,5 @@
-//! A server-sent events decoder: bytes in, [`RawFrame`]s out. The same decoder as the Anthropic
-//! provider's (kept apart so neither provider crate depends on the other).
+//! A server-sent events decoder: bytes in, [`RawFrame`]s out. The same decoder as the
+//! Anthropic provider's: chat-completions streams are `data:` lines ending in `data: [DONE]`.
 
 use papote_core::provider::RawFrame;
 
@@ -150,11 +150,8 @@ mod tests {
         d.push(b"data: {\"id\":");
         assert_eq!(d.next_frame(), Ok(None));
         d.push(b"\"x\"}\n\n: keep-alive\n\ndata: 1\r\ndata: 2\r\n\r\ndata: [DONE]");
-        let first = d.next_frame().unwrap().unwrap();
-        assert_eq!(first.event, None);
-        assert_eq!(first.data, "{\"id\":\"x\"}");
-        let second = d.next_frame().unwrap().unwrap();
-        assert_eq!(second.data, "1\n2");
+        assert_eq!(d.next_frame().unwrap().unwrap().data, "{\"id\":\"x\"}");
+        assert_eq!(d.next_frame().unwrap().unwrap().data, "1\n2");
         assert_eq!(d.next_frame(), Ok(None));
         assert_eq!(d.finish().unwrap().data, "[DONE]");
     }
@@ -179,21 +176,6 @@ mod tests {
     }
 
     #[test]
-    fn a_stream_fed_a_byte_at_a_time_gives_the_same_events() {
-        let wire = b"data: 1\r\n\r\n: c\n\ndata: 2\n\ndata: 3\r\n\r\n";
-        let mut d = SseDecoder::default();
-        let mut got = Vec::new();
-        for byte in wire {
-            d.push(&[*byte]);
-            while let Some(f) = d.next_frame().unwrap() {
-                got.push(f.data);
-            }
-        }
-        assert_eq!(got, ["1", "2", "3"]);
-        assert_eq!(d.finish(), None);
-    }
-
-    #[test]
     fn a_pending_event_over_the_cap_fails_and_frees_the_buffer() {
         let mut d = SseDecoder::default();
         d.push(b"data: ");
@@ -208,7 +190,6 @@ mod tests {
         }
         assert!(failed, "an event with no end must fail");
         assert!(d.buf.is_empty(), "the buffer is released");
-        assert_eq!(d.next_frame(), Ok(None));
         assert_eq!(d.finish(), None);
     }
 

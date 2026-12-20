@@ -26,7 +26,7 @@ password: the password reaches the Tauri CLI only through its environment. The o
 
 ```text
 node tools/release/release.mjs init                    the repository, with the four role keys
-node tools/release/release.mjs build                   the signed installer and the 16 plugins
+node tools/release/release.mjs build                   the signed installer and the listed plugins
 node tools/release/release.mjs publish [--notes-file F] [--version V] [--channel stable|beta] [--offline]
 node tools/release/release.mjs github [--version V] [--channel stable|beta] [--draft] [--repo owner/name]
                                                        the release and its installer on GitHub's Releases page (below)
@@ -39,6 +39,14 @@ node tools/release/release.mjs timestamp-key           checks the timestamp key 
 node tools/release/prepare.mjs <version> [--dry-run] [--commit] [--date D] [--since C] | commit
                                                        the version, plugin bumps and changelogs (no key; RELEASING.md, step 0)
 ```
+
+A version is `x.y.z` (stable, `0.2.0`) or `x.y.z-beta.N` (beta, `0.2.0-beta.1`, N from 1): nothing
+else is accepted. `publish`, `github` and `verify` take the channel from it, so `--channel` is
+optional; one that contradicts the version (`--channel stable` with `0.2.0-beta.1`) is refused.
+`prepare.mjs` writes no changelog on a beta (`[Unreleased]` stays, in CHANGELOG.md and each
+plugin's), counts a stable release's plugin changes from the last stable build, and warns when the
+checkout is not on `dev`; its `commit` ends with what to push (`git push origin dev` for a beta;
+for a stable release, push `dev`, a pull request into `main`, then `release.sh` from `main`).
 
 Every command also takes `--keys <dir>`. Each one refuses clearly when an earlier step is missing,
 and each can be run again: `init` refuses an existing repository, `publish` skips what is already
@@ -188,6 +196,13 @@ go, and works from any folder.
    tools/release/release.sh --skip-build    # the same as --from publish
    ```
 
+   The channel comes from Cargo.toml's version, which the script prints: `0.2.0-beta.1`
+   (`x.y.z-beta.N`) is a beta, built from `dev`; `0.2.0` (`x.y.z`) is stable, built from `main`;
+   any other version is refused. Nothing asks for the channel, a resumed run included. `stable`,
+   the main channel, needs a y on its own question. A beta goes to `updater/beta/latest.json` and
+   is a GitHub pre-release, not the latest. A stable release is prepared on `dev`, merged into
+   `main` by a pull request, and built from `main` (RELEASING.md, Beta and stable).
+
 `github` comes before `pages`: the installer must be on GitHub Releases before the feed that names
 it goes live (`pages` refuses otherwise).
 
@@ -197,7 +212,8 @@ Git Bash does not convert paths in environment variables, so it turns a `/c/...`
 into `C:/...` (the release commands do the same, and refuse any other `/...` path). Before anything
 starts, it checks that the notes file exists, that the checkout has no uncommitted change and no
 untracked file (`git status --porcelain`; ignored files do not count), that HEAD is on
-`origin/main`, that the keys' folder holds its files, and that the Pages clone exists, is clean and
+`origin/dev` (a beta) or `origin/main` (a stable release; the script fetches that branch and the
+message names it), that the keys' folder holds its files, and that the Pages clone exists, is clean and
 reaches its `origin` without a question (`git ls-remote`), then asks
 you to confirm the version. A release is always a commit: commit or remove anything else first.
 It asks for the update key's password once, hidden, keeps it in its own environment for the build
@@ -213,13 +229,13 @@ The steps it runs are described below, for a release run by hand or a failure to
    release), and commit everything: `build` refuses a checkout with any uncommitted change or
    untracked file. **Bump the plugins in the same commit**: every plugin whose package will differ from
    the published one needs a higher patch version, in `plugin.json`, `package.json` and
-   `backend/Cargo.toml` (then its `backend/Cargo.lock`), and a line in its `CHANGELOG.md` if it
+   `backend/Cargo.toml` (then `plugins/Cargo.lock`, the backends' one lockfile; Monitor's own `backend/Cargo.lock`), and a line in its `CHANGELOG.md` if it
    has one. Almost every Papote release changes them: their `Cargo.lock` follows the workspace
    version through `papote-plugin-sdk`, so a Papote bump alone rebuilds them with different bytes.
    A published version is immutable: `publish` skips it, and warns when the bytes differ, so a
    plugin left unbumped keeps its old package and its new build is not published until a release
    that bumps it. `node tools/release/prepare.mjs <version>` does all of this but the changelog
-   text, and `prepare.mjs commit` makes the two commits (RELEASING.md, step 0).
+   text (and writes none on a beta), and `prepare.mjs commit` makes the two commits (RELEASING.md, step 0).
 2. **Build** (15 to 30 minutes from cold):
 
    ```bash
@@ -254,7 +270,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    | `cargo build --release --locked -p papote-server -p papote-plugin-runner`, then `-p papote-artifacts --bin papote-publish` | no key; `PAPOTE_CATALOGUE_ROOT=<repo>\metadata\1.root.json` (embedded in `papote-server` as the Papote catalogue's trust anchor) |
    | `node tools/rtk/fetch.mjs release` | no key |
    | `node tools/notices/build.mjs app`: `THIRD-PARTY-NOTICES.txt` in `..papote-targetelease`, which the installer puts beside the app | no key |
-   | `node tools/release-plugins/build.mjs --build-only`: the 16 plugins, each backend `cargo build --locked` against its own `Cargo.lock` (`PAPOTE_CARGO_LOCKED=1`) | no key |
+   | `node tools/release-plugins/build.mjs --build-only`: the listed plugins, each backend `cargo build --locked` against `plugins/Cargo.lock` (`PAPOTE_CARGO_LOCKED=1`) | no key |
    | `pnpm --dir shell build` | no key |
    | `node tools/release-plugins/build.mjs --skip-build --require-keys --publish <the papote-publish just built>`: packs and signs the export; compiles nothing | the four `PAPOTE_TUF_<ROLE>_KEY` paths only |
    | `tauri build --no-bundle --config {"build":{"beforeBuildCommand":null}} -- --locked`: compiles papote-app | no key |
@@ -263,7 +279,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    With the TUF keys, the built-in plugins are signed with the production keys, never the dev key.
    Before the bundling it checks again that the checkout is clean and still at the same commit.
    After it, it checks the following:
-   - `..\papote-target\release\builtin-plugins` holds exactly the 16 plugins of
+   - `..\papote-target\release\builtin-plugins` holds exactly the plugins of
      `tools/release-plugins/plugins.json`, with no `demo` or `dice-faces` (`bundle.mjs`).
    - That export's root names the repository's keys, which is what gives its plugins the Papote badge.
    - `papote-server.exe` embeds the root, and neither exe names the release test's `https://localhost:8443`.
@@ -331,8 +347,9 @@ What it does:
 
 1. **The version**: `--version`, or the newest published and not yanked in `repo\`. It must be
    published: the **notes** are the ones `publish` signed into `targets.json` (from
-   `--notes-file`, so `notes-<v>.md`), and the channel is the one it was published on
-   (`--channel` overrides it, with a warning). `beta` makes a pre-release.
+   `--notes-file`, so `notes-<v>.md`). The version is `x.y.z` or `x.y.z-beta.N`, and its channel
+   follows it (`--channel` is optional, and refused when it contradicts the version). A beta makes
+   a pre-release.
 2. **The commit**: the one in `installers\build-<v>.json`, never `HEAD`. It refuses when the
    record, the installer or its `.sig` is missing, when a file's sha256 is not the record's, and
    when the commit is not on GitHub (push it first). Versions built before the records existed
@@ -340,8 +357,9 @@ What it does:
 3. **The tag** `v<version>`, on that commit. A tag already on another commit is refused, not moved.
 4. **The release** `Papote <version>`, the notes as its text. It is made as a draft; an existing
    release of the tag, draft or not, is reused (its name and notes are left as they are, with a
-   warning when they differ). It is marked latest only when it is the newest published version
-   and stable.
+   warning when they differ). It is marked latest only when it is stable and the newest stable
+   published version that is not yanked, whatever betas stand above it (a 0.1.19 patch after
+   0.2.0-beta.1 is made the latest).
 5. **The assets**: the installer, its `.sig`, and `SHA256SUMS` (both sha256s, from the build
    record). One already there with the same size (and sha256, when GitHub gives one) is skipped.
    One that differs is **refused, never replaced**: delete it on the release page if the local one
@@ -506,7 +524,7 @@ after the rotation's `pages`; until then the workflow's runs fail and write noth
 | File | Does |
 |---|---|
 | `RELEASING.md` | The release, end to end: what to run, in which order, and how to resume |
-| `prepare.mjs`, `changelog.mjs` | `prepare.mjs`: the version, the 16 plugins' patch bumps and lockfiles, the changelog sections, the two commits |
+| `prepare.mjs`, `changelog.mjs` | `prepare.mjs`: the version, the listed plugins' patch bumps and lockfiles, the changelog sections, the two commits |
 | `release.sh` | A whole release in one command: build, publish, github, pages, status, verify |
 | `release.mjs` | The commands; `init`, `publish`, `refresh`, `timestamp-key` |
 | `build.mjs` | `build`: the clean-checkout check, the steps and the environment each gets, the checks before and after, the build record |

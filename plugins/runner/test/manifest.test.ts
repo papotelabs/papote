@@ -21,17 +21,26 @@ describe("plugin.json", () => {
     expect(manifest.backend.keepAlive).toBe(true);
   });
 
-  it("lists the agents' seven tools, none of which allows", () => {
-    expect(Object.keys(manifest.tools)).toEqual(["list_scripts", "save_script", "delete_script", "start", "stop", "restart", "list_runs", "read_run"]);
+  it("lists the agents' ten tools, allow_script large so the approval level judges each call", () => {
+    expect(Object.keys(manifest.tools)).toEqual(["list_scripts", "save_script", "delete_script", "ask_allow", "allow_script", "start", "stop", "restart", "list_runs", "read_run"]);
+    const sizes = manifest.tools as Record<string, { size?: string }>;
+    expect(Object.keys(sizes).filter((t) => sizes[t]?.size === "large")).toEqual(["delete_script", "allow_script"]);
   });
 
-  it("marks the tab as acting for the person, and lends the Dashboard a read-only panel", () => {
+  it("draws the allow card from its own view", () => {
+    expect(manifest.contribute["conversation.card"]).toEqual([{ kind: "allow", view: "dist/views/allowCard.js" }]);
+  });
+
+  it("marks the tab and the Quick start panel as acting for the person, and lends a read-only Runs panel", () => {
     expect(manifest.contribute["shell.tab"]).toEqual([{ id: "runner", title: "Runner", icon: "play", view: "dist/views/tab.js", actsForPerson: true }]);
-    const [runs, ...others] = manifest.contribute["dashboard.panel"];
+    const [runs, quick, ...others] = manifest.contribute["dashboard.panel"];
     expect(others).toEqual([]);
     expect(runs).toMatchObject({ id: "runs", title: "Runs", view: "dist/panels/runs.js", width: 2, height: 3 });
     expect(runs).not.toHaveProperty("actsForPerson");
-    expect(Object.keys(manifest.contribute).sort()).toEqual(["dashboard.panel", "shell.tab"]);
+    expect(quick).toMatchObject({ id: "quickstart", title: "Quick start", view: "dist/panels/quickstart.js", actsForPerson: true, width: 1, height: "fit" });
+    // Honoured only under the family's person grant, which the tab already relies on.
+    expect(manifest.permissions).toContain("capability:run.person");
+    expect(Object.keys(manifest.contribute).sort()).toEqual(["conversation.card", "dashboard.panel", "shell.tab"]);
   });
 
   it("builds every view the manifest names", () => {
@@ -51,7 +60,10 @@ describe("plugin.json", () => {
     });
   });
 
-  it("keeps the package at the manifest's version", () => {
+  it("keeps the package at the manifest's version, and the release notes on it", () => {
     expect(pkg.version).toBe(manifest.version);
+    expect(manifest.releaseNotes.startsWith(`${manifest.version}:`)).toBe(true);
+    expect(manifest.releaseNotes.length).toBeLessThanOrEqual(5000);
+    expect(manifest.about).not.toContain("It only shows");
   });
 });

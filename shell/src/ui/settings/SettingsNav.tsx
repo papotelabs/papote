@@ -1,20 +1,20 @@
 // Settings' side list (mockup settings/redo, "Settings frame"): the categories, and under the open
 // one alone its sub-pages. A category's entry leads to its first sub-page. Plugins lists the
-// Marketplace, then one page per plugin added to the workspace; Experimental lists MCP servers
-// only while its flag is on. A category with one page to show draws no sub-list: its entry is that
-// page (Experimental with MCP servers off). At compact width the categories are a row of pills
-// and the open one's pages a second row under them. Above them all, the search box
-// (SettingsSearch.tsx: while a text is typed, the pages it finds stand in place of the categories)
-// and "Ask the Settings agent" (AskSettingsAgent.tsx).
+// Marketplace, then one page per plugin added to the workspace; Experimental lists MCP servers,
+// and Security Connected accounts, only while its flag is on. A category with one page to show
+// draws no sub-list: its entry is that page (Experimental with MCP servers off). At compact width
+// the categories are a row of pills and the open one's pages a second row under them. Above them
+// all, the search box (SettingsSearch.tsx: while a text is typed, the pages it finds stand in
+// place of the categories) and "Ask the Settings agent" (AskSettingsAgent.tsx).
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Show, createMemo, createSignal } from "solid-js";
-import { mcpServersOn } from "../../state/experimental";
+import { pageGates } from "../../state/experimental";
 import { pluginUpdates } from "../../state/pluginUpdates";
 import { uxCount } from "../../state/pluginUpdateStrings";
 import { pluginList, usePlugins } from "../../state/plugins";
 import { followLink, pluginSettingsHref, settingsHref } from "../../state/router";
-import { firstPage, visiblePages, type SettingsCategoryId, type SettingsPageId } from "../../state/settingsCategories";
+import { firstPage, visiblePages, type PageGates, type SettingsCategoryId, type SettingsPageId } from "../../state/settingsCategories";
 import { searchSettings, searchWords } from "../../state/settingsSearch";
 import { Glyph } from "../lib";
 import { AskSettingsAgent } from "./AskSettingsAgent";
@@ -36,8 +36,8 @@ export interface NavPlace {
 }
 
 /** How many entries a category's sub-list would hold: none is drawn for one. */
-export function subCount(category: SettingsCategoryId, mcpServers: boolean, addedPlugins: number): number {
-  return visiblePages(category, { mcpServers }).length + (category === "plugins" ? addedPlugins : 0);
+export function subCount(category: SettingsCategoryId, gates: PageGates, addedPlugins: number): number {
+  return visiblePages(category, gates).length + (category === "plugins" ? addedPlugins : 0);
 }
 
 export function SettingsNav(props: { place: NavPlace; snapshot: WorkspaceSnapshot }) {
@@ -47,7 +47,7 @@ export function SettingsNav(props: { place: NavPlace; snapshot: WorkspaceSnapsho
   const added = () => pluginList(plugins().data).filter((p) => p.added !== null);
   // The search: while a text is typed, the pages it finds stand in place of the categories.
   const [query, setQuery] = createSignal("");
-  const hits = createMemo(() => (searchWords(query()).length === 0 ? null : searchSettings(query(), settingsSearchEntries(mcpServersOn(), added()))));
+  const hits = createMemo(() => (searchWords(query()).length === 0 ? null : searchSettings(query(), settingsSearchEntries(pageGates(), added()))));
   const status = () => {
     const found = hits();
     if (found === null) return "";
@@ -108,10 +108,10 @@ function Category(props: { category: SettingsCategory; place: NavPlace; workspac
   const open = () => props.place.category === id();
   const href = () => settingsHref(firstPage(id()), props.slug);
   const pages = () => {
-    const shown = visiblePages(id(), { mcpServers: mcpServersOn() });
+    const shown = visiblePages(id(), pageGates());
     return SETTINGS_PAGES.filter((p) => shown.includes(p.id));
   };
-  const listed = () => open() && subCount(id(), mcpServersOn(), props.added.length) > 1;
+  const listed = () => open() && subCount(id(), pageGates(), props.added.length) > 1;
   /** With no sub-list the entry is the page itself. */
   const current = (): "page" | "true" | undefined => {
     if (!open()) return undefined;

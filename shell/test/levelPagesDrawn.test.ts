@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
-// Settings › Agents › Risk sizes and This workspace › Approval levels, drawn: a change keeps the
-// rows (they are not drawn again) and the focus on the control the person used; the level cannot
-// be switched while a save runs, and a save's answer never shows under another level; a row the
-// server refuses keeps its typed value; a plugin tool picked gets its own row, which overrides
-// the size its plugin declares.
+// Settings › Security › Risk sizes and Approval levels, drawn. Risk sizes: a change keeps the rows
+// (they are not drawn again) and the focus on the control the person used; a row the server
+// refuses keeps its typed value; a plugin tool picked gets its own row, which overrides the size
+// its plugin declares. Approval levels: a workspace's page (or, with `?template=1`, the
+// template's) draws the locked rows, Always deny and the levels in that order, each call naming
+// the scope; Always deny adds and removes items, keeps a refused one typed, and its row is marked
+// when Try it answers with it.
 
-import type { Workspace } from "@bindings/Workspace";
+import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DeclaredSize, LevelEntry, LevelOverride, LevelView, RiskSizesView, SizeRow } from "../src/api/levelWire";
+import type { DeclaredSize, LevelEntry, LevelView, RiskSizesView, SizeRow } from "../src/api/levelWire";
 
 type Handler = (params: Record<string, unknown>) => unknown;
 const handlers = vi.hoisted(() => new Map<string, Handler>());
@@ -23,8 +25,23 @@ vi.mock("../src/state/client", async (importOriginal) => {
   return real;
 });
 
+/** The address's query the page reads (`?ws=…[&template=1]`), set by each test. */
+const search = vi.hoisted(() => ({ value: "" }));
+vi.mock("../src/state/router", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  currentSearch: () => search.value,
+}));
+// The workspace picker reads the workspaces' list, which this test does not serve: a chip stands in.
+vi.mock("../src/ui/settings/WorkspaceScope", () => ({
+  WorkspaceScope: () => {
+    const chip = document.createElement("button");
+    chip.dataset.action = "switch-settings-workspace";
+    return chip;
+  },
+}));
+
 import { RiskSizes } from "../src/ui/settings/RiskSizes";
-import { WorkspaceLevels } from "../src/ui/settings/WorkspaceLevels";
+import { ApprovalLevelsPage } from "../src/ui/settings/AgentsPages";
 
 let dispose: (() => void) | undefined;
 beforeAll(() => {
@@ -138,108 +155,105 @@ describe("Risk sizes", () => {
   });
 });
 
-describe("a workspace's approval levels", () => {
-  const workspace = { slug: "w1", name: "Docs" } as unknown as Workspace;
+describe("Approval levels, a workspace's or the template's", () => {
+  const snapshot = { workspace: { slug: "w1", name: "Docs" } } as unknown as WorkspaceSnapshot;
+  const LOCKED = [{ item: "plugin.grant:*", size: "large" as const, state: "ask" as const }, { item: "workspace.delete:*", state: "ask" as const }];
   const level = (id: string, items: string[]): LevelEntry => ({
-    id, name: id.toUpperCase(), description: "", rules: items.map((item) => ({ item, state: "ask" })), everythingElse: "allow", builtIn: false, locked: [],
+    id, name: id.toUpperCase(), description: "", rules: items.map((item) => ({ item, state: "ask" })), everythingElse: "allow", builtIn: id === "important-only", locked: LOCKED,
   });
-  const levels = [level("important-only", ["program:bash", "network:*"]), level("mine", ["program:cargo"])];
-  /** Level `id`, or the first one. */
-  const levelOf = (id: string): LevelEntry => {
-    const found = levels.find((l) => l.id === id) ?? levels[0];
-    if (found === undefined) throw new Error("no level");
-    return found;
-  };
-  let saved: LevelOverride | null = null;
-  /** The level as the workspace sees it: its added rows first, its states changed. */
-  const merged = (id: string): LevelEntry => {
-    const base = levelOf(id);
-    if (saved?.level !== id) return base;
-    const change = saved;
-    const rules = base.rules.map((r) => ({ ...r, state: change.states.find((s) => s.item === r.item)?.state ?? r.state }));
-    return { ...base, rules: [...change.added, ...rules] };
-  };
+  let denied: string[] = [];
 
-  async function mount(): Promise<HTMLElement> {
-    saved = null;
-    handlers.set("settings.levels", () => ({ levels }));
+  /** Serves one scope's levels and Always deny list; every call must name `scope`. */
+  function serve(scope: unknown): void {
+    denied = ["program:docker"];
+    const levels = [level("important-only", ["program:bash", "network:*"]), level("mine", ["program:cargo"])];
+    const named = (p: Record<string, unknown>) => { expect(p.scope).toEqual(scope); };
+    handlers.set("settings.levels", (p) => { named(p); return { levels }; });
     handlers.set("settings.level", (p): LevelView => {
-      const id = String(p.level);
-      const level = p.workspace === undefined ? levelOf(id) : merged(id);
-      return { level: structuredClone(level), neverUsed: [] };
+      named(p);
+      const found = levels.find((l) => l.id === p.level) ?? levels[0];
+      if (found === undefined) throw new Error("no level");
+      return { level: structuredClone(found), neverUsed: [] };
     });
-    handlers.set("settings.saveLevelOverride", (p) => { saved = structuredClone(p.change as LevelOverride); return { change: saved }; });
-    const host = mountIn(() => createComponent(WorkspaceLevels, { workspace }));
+    handlers.set("settings.alwaysDeny", (p) => { named(p); return { items: [...denied] }; });
+    handlers.set("settings.saveAlwaysDeny", (p) => { named(p); denied = [...(p.items as string[])]; return { items: [...denied] }; });
+  }
+
+  async function mount(template: boolean): Promise<HTMLElement> {
+    search.value = template ? "?ws=w1&template=1" : "?ws=w1";
+    const host = mountIn(() => createComponent(ApprovalLevelsPage, { snapshot }));
     await settle();
     return host;
   }
 
-  it("keeps the rows and the focus on the state just changed", async () => {
-    const host = await mount();
-    const row = q(host, '[data-row="inherited"][data-rule-item="program:bash"]');
-    const deny = q(row, '[data-value="deny"]');
-    deny.focus();
-    deny.click();
-    deny.blur();
-    await settle();
-    expect(saved?.states).toEqual([{ item: "program:bash", state: "deny" }]);
-    expect(q(host, '[data-row="inherited"][data-rule-item="program:bash"]')).toBe(row);
-    expect(row.querySelector('[data-action="revert-row"]')).not.toBeNull();
-    expect(document.activeElement).toBe(deny);
+  /** The page's sections, top to bottom. */
+  const sections = (host: ParentNode) => [...host.querySelectorAll("section[data-part]")].map((s) => s.getAttribute("data-part"));
+
+  it("draws the workspace's locked rows, Always deny and levels, in that order, every call naming the workspace", async () => {
+    serve({ workspace: "w1" });
+    const host = await mount(false);
+    expect(q(host, "[data-settings-scope]").getAttribute("data-settings-scope")).toBe("workspace");
+    expect(sections(host)).toEqual(["locked-rows", "always-deny", "approval-levels"]);
+    expect([...host.querySelectorAll('[data-row="locked"]')].map((r) => r.querySelector("span span")?.textContent)).toEqual(["plugin.grant:*", "workspace.delete:*"]);
+    // The locked rows are drawn once, above, not again in the level's table.
+    expect(q(host, '[data-part="level-rules"]').querySelector('[data-row="locked"]')).toBeNull();
+    expect(q(host, "#always-deny").querySelector('[data-deny-item="program:docker"]')).not.toBeNull();
+    expect(q(host, '[data-action="levels-to-template"]').getAttribute("href")).toBe("/settings/agents/approval-levels?ws=w1&template=1");
   });
 
-  it("cannot switch the level while a save runs, and shows the saved level's rows", async () => {
-    const host = await mount();
-    let answer: (() => void) | undefined;
-    handlers.set("settings.saveLevelOverride", (p) => new Promise((resolve) => {
-      answer = () => { saved = structuredClone(p.change as LevelOverride); resolve({ change: saved }); };
-    }));
-    q(q(host, '[data-row="inherited"][data-rule-item="network:*"]'), '[data-value="allow"]').click();
-    await settle();
-    const select = q(host, '[data-field="workspace-level"]');
-    expect(select.hasAttribute("disabled")).toBe(true);
-    answer?.();
-    await settle();
-    expect(select.hasAttribute("disabled")).toBe(false);
-    expect(q(host, "[data-level]").getAttribute("data-level")).toBe("important-only");
+  it("edits the template with the same sections, saying it changes only workspaces created later", async () => {
+    serve("template");
+    const host = await mount(true);
+    expect(q(host, "[data-settings-scope]").getAttribute("data-settings-scope")).toBe("template");
+    expect(host.querySelector('[data-action="switch-settings-workspace"]')).toBeNull();
+    expect(q(host, "[data-settings-page]").textContent).toContain("only the workspaces created later");
+    expect(sections(host)).toEqual(["locked-rows", "always-deny", "approval-levels"]);
+    expect(q(host, '[data-action="levels-to-workspace"]').getAttribute("href")).toBe("/settings/agents/approval-levels?ws=w1");
   });
 
-  it("clears the rows of the level left, so another level never shows them", async () => {
-    const host = await mount();
-    const answerMine: (() => void)[] = [];
-    const read = handlers.get("settings.level");
-    handlers.set("settings.level", (p) => (String(p.level) === "mine"
-      ? new Promise((resolve) => { answerMine.push(() => { resolve(read?.(p)); }); })
-      : read?.(p)));
-    const select = q(host, '[data-field="workspace-level"]') as HTMLSelectElement;
-    select.value = "mine";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+  it("adds an item to Always deny and removes one, saving the whole list", async () => {
+    serve({ workspace: "w1" });
+    const host = await mount(false);
+    type(host, '[data-part="add-always-deny"] [data-field="row-target"]', "rm");
+    (q(host, '[data-part="add-always-deny"]') as HTMLFormElement).requestSubmit();
     await settle();
-    expect(host.querySelector('[data-rule-item="program:bash"]')).toBeNull();
-    for (const answer of answerMine) answer();
+    expect(denied).toEqual(["program:docker", "program:rm"]);
+    expect((q(host, '[data-part="add-always-deny"] [data-field="row-target"]') as HTMLInputElement).value).toBe("");
+    // The same item twice is refused here, before asking.
+    type(host, '[data-part="add-always-deny"] [data-field="row-target"]', "rm");
+    (q(host, '[data-part="add-always-deny"]') as HTMLFormElement).requestSubmit();
     await settle();
-    expect(q(host, "[data-level]").getAttribute("data-level")).toBe("mine");
-    expect(host.querySelector('[data-row="inherited"][data-rule-item="program:cargo"]')).not.toBeNull();
+    expect(q(host, '[data-part="add-always-deny"] [role="alert"]').textContent).toContain("always denied already");
+
+    q(q(host, '[data-deny-item="program:docker"]'), '[data-action="remove-always-deny"]').click();
+    await settle();
+    expect(denied).toEqual(["program:rm"]);
+    expect(host.querySelector('[data-deny-item="program:docker"]')).toBeNull();
   });
 
-  it("keeps the typed row when the server refuses it, and refuses one added twice", async () => {
-    const host = await mount();
-    handlers.set("settings.saveLevelOverride", () => { throw new Error("refused"); });
-    type(host, '[data-part="add-here"] [data-field="row-target"]', "cargo");
-    (q(host, '[data-part="add-here"]') as HTMLFormElement).requestSubmit();
+  it("keeps the typed item when the server refuses it", async () => {
+    serve({ workspace: "w1" });
+    const host = await mount(false);
+    handlers.set("settings.saveAlwaysDeny", () => { throw new Error("more than 200"); });
+    type(host, '[data-part="add-always-deny"] [data-field="row-target"]', "rm");
+    (q(host, '[data-part="add-always-deny"]') as HTMLFormElement).requestSubmit();
     await settle();
-    expect((q(host, '[data-part="add-here"] [data-field="row-target"]') as HTMLInputElement).value).toBe("cargo");
+    expect((q(host, '[data-part="add-always-deny"] [data-field="row-target"]') as HTMLInputElement).value).toBe("rm");
+    expect(q(host, '[data-view-error="always-deny"]').textContent).toContain("more than 200");
+  });
 
-    handlers.set("settings.saveLevelOverride", (p) => { saved = structuredClone(p.change as LevelOverride); return { change: saved }; });
-    (q(host, '[data-part="add-here"]') as HTMLFormElement).requestSubmit();
+  it("marks the Always deny row Try it answers with, and names its item", async () => {
+    serve({ workspace: "w1" });
+    const host = await mount(false);
+    handlers.set("settings.tryLevel", (p) => {
+      expect(p).toEqual({ scope: { workspace: "w1" }, level: "important-only", act: "program:docker" });
+      return { state: "deny", onceATurn: false, matched: { row: "always-deny", index: 0 } };
+    });
+    type(host, "#level-try-act", "program:docker");
+    (q(host, '[data-part="try-it"]') as HTMLFormElement).requestSubmit();
     await settle();
-    expect(saved?.added.map((r) => r.item)).toEqual(["program:cargo"]);
-    expect((q(host, '[data-part="add-here"] [data-field="row-target"]') as HTMLInputElement).value).toBe("");
-    type(host, '[data-part="add-here"] [data-field="row-target"]', "cargo");
-    (q(host, '[data-part="add-here"]') as HTMLFormElement).requestSubmit();
-    await settle();
-    const error = q(host, '[data-part="add-here"] [role="alert"]');
-    expect(error.textContent).toContain("added here already");
-    expect(q(host, '[data-part="add-here"] [data-field="row-target"]').getAttribute("aria-describedby")).toBe(error.id);
+    expect(q(host, '[data-part="try-answer"]').textContent).toContain("Always deny (program:docker)");
+    const row = q(host, '[data-deny-item="program:docker"]');
+    expect(row.className).toContain("bg-accent-soft");
   });
 });

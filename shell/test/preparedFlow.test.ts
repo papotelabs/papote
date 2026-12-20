@@ -18,7 +18,7 @@ function provider(id: string, models: string[]): ProviderOption {
     kind: "api",
     reason: null,
     defaultModel: models[0] ?? "",
-    models: models.map((m) => ({ id: m, label: m, takesEffort: true, takesImages: false })),
+    models: models.map((m) => ({ id: m, label: m, takesEffort: true, takesImages: false, defaultEffort: null })),
   };
 }
 

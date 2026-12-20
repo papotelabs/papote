@@ -62,7 +62,47 @@ fn action_puts_its_choice_first() {
     let result = finish(&mut p, &folder, json!({ "action": "discard" })).unwrap();
     let ids: Vec<&str> = result["_meta"]["papote/card"]["data"]["actions"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["discard", "merge", "push"]);
-    assert!(finish(&mut p, &folder, json!({ "action": "keep" })).unwrap_err().contains("push, merge or discard"));
+    assert!(finish(&mut p, &folder, json!({ "action": "keep" })).unwrap_err().contains("merge, push, pull-request or discard"));
+}
+
+#[test]
+fn the_pull_request_is_offered_only_for_a_remote_on_github_over_https() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    let ids = |p: &mut Rig, arguments: Value| -> Vec<String> {
+        let result = finish(p, &folder, arguments).unwrap();
+        result["_meta"]["papote/card"]["data"]["actions"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap().to_owned()).collect()
+    };
+    // No remote, then one on another host, then an ssh one: not offered.
+    assert_eq!(ids(&mut p, json!({})), ["merge", "push", "discard"]);
+    for url in ["https://gitlab.com/ada/x.git", "git@github.com:ada/x.git"] {
+        sh(&ws, &["remote", "add", "origin", url]);
+        assert_eq!(ids(&mut p, json!({})), ["merge", "push", "discard"], "{url}");
+        sh(&ws, &["remote", "remove", "origin"]);
+    }
+    sh(&ws, &["remote", "add", "origin", "https://github.com/ada/x.git"]);
+    assert_eq!(ids(&mut p, json!({})), ["merge", "push", "pull-request", "discard"], "the menu's order, the red discard last");
+    let card = finish(&mut p, &folder, json!({})).unwrap();
+    assert_eq!(
+        card["_meta"]["papote/card"]["data"]["actions"][2],
+        json!({ "id": "pull-request", "title": "End, push and open a pull request", "icon": "git-pull-request", "danger": false })
+    );
+    assert_eq!(ids(&mut p, json!({ "action": "pull-request" })), ["pull-request", "merge", "push", "discard"]);
+    let answer: Value = serde_json::from_str(card["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(answer["details"].as_str().unwrap().contains("open a pull request"), "{answer}");
+}
+
+#[test]
+fn a_discard_that_loses_nothing_reads_as_clean_up_on_the_card() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    let discard = |p: &mut Rig| finish(p, &folder, json!({})).unwrap()["_meta"]["papote/card"]["data"]["actions"][2].clone();
+    assert_eq!(discard(&mut p), json!({ "id": "discard", "title": "End and clean up", "icon": "brush", "danger": false }));
+    commit(&folder, "b.txt", "b\n", "Add b");
+    assert_eq!(discard(&mut p)["title"], "End and discard");
 }
 
 #[test]

@@ -31,7 +31,8 @@ fn shell() -> Profile {
 
 /// A host whose plugin asks for `host`, granted as asked, over terminals with one profile. Its
 /// `terminal` tab acts for the person when `host` asks for `terminal.person` or
-/// `browser.person` (one of which the manifest reader requires of it), its `notes` tab does not.
+/// `browser.person` (one of which the manifest reader requires of it), its `notes` tab does not;
+/// so for the panels it lends to the Dashboard, `sessions` and `plain`.
 fn host_asking(host: Value) -> (Lab, Host) {
     let acts = host.as_array().is_some_and(|h| {
         h.iter()
@@ -40,6 +41,9 @@ fn host_asking(host: Value) -> (Lab, Host) {
     let tabs = json!({ "shell.tab": [
         { "id": "terminal", "title": "Terminal", "view": "dist/tab.js", "actsForPerson": acts },
         { "id": "notes", "title": "Notes", "view": "dist/notes.js" }
+    ], "dashboard.panel": [
+        { "id": "sessions", "view": "dist/sessions.js", "actsForPerson": acts },
+        { "id": "plain", "view": "dist/plain.js" }
     ] });
     let lab = Lab::with_contributions(json!({ "host": host }), tabs);
     let detected = Detected {
@@ -134,12 +138,28 @@ async fn a_view_reaches_the_terminals_only_when_it_acts_for_the_person() {
 }
 
 #[tokio::test]
-async fn browser_person_does_not_act_for_the_person_in_the_terminals() {
-    let (_lab, host) = host_asking(json!(["terminal", "browser", "browser.person"]));
-    // The tab is `actsForPerson`, allowed by `browser.person`, but the terminals ask their own.
-    let answer = view(&host, "shell.tab:terminal", "terminal.list_profiles")
+async fn a_lent_panel_marked_acting_lists_the_sessions_as_the_person_does() {
+    let (_lab, host) = host_asking(json!(["terminal", "terminal.person"]));
+    let answer = view(&host, "dashboard.panel:sessions", "terminal.list_sessions")
+        .await
+        .unwrap();
+    assert_eq!(answer, json!({ "sessions": [] }));
+
+    let answer = view(&host, "dashboard.panel:plain", "terminal.list_sessions")
         .await
         .unwrap();
     let error = answer["error"].as_str().unwrap_or_default();
-    assert!(error.contains("terminal.person"), "{answer}");
+    assert!(error.contains("does not act for the person"), "{answer}");
+}
+
+#[tokio::test]
+async fn browser_person_does_not_act_for_the_person_in_the_terminals() {
+    let (_lab, host) = host_asking(json!(["terminal", "browser", "browser.person"]));
+    // The tab is `actsForPerson`, allowed by `browser.person`, but the terminals ask their own;
+    // so is the lent panel.
+    for acting in ["shell.tab:terminal", "dashboard.panel:sessions"] {
+        let answer = view(&host, acting, "terminal.list_profiles").await.unwrap();
+        let error = answer["error"].as_str().unwrap_or_default();
+        assert!(error.contains("terminal.person"), "{acting}: {answer}");
+    }
 }

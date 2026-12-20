@@ -2,9 +2,7 @@
 //! page this test serves on 127.0.0.1. On Windows a browser must be found; elsewhere a machine
 //! with none skips, saying so.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
-
-mod common;
+use crate::common;
 
 use common::{Route, browser, dead_address};
 use papote_browser::Browser;
@@ -342,7 +340,7 @@ async fn a_new_engine_lets_go_of_the_dead_pages_and_close_ends_a_conversations_p
     };
     let pages = ask(&browser, "browser.pages", json!({ "owner": "person" })).await;
     assert_eq!(pages.map(listed), Ok(1));
-    BrowserSource::close(&browser, &owner).await;
+    BrowserSource::close(&*browser, &owner).await;
     let pages = ask(&browser, "browser.pages", json!({ "owner": "person" })).await;
     assert_eq!(pages.map(listed), Ok(0));
     browser.service().stop().await.expect("stopped");

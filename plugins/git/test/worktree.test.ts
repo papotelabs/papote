@@ -11,7 +11,9 @@ import { chipFace } from "../views/branchModel.ts";
 import { parseWorktreeValue, worktreeFace, worktreeOptions, worktreeTrailing } from "../views/worktreeModel.ts";
 import { words } from "../views/strings.ts";
 import { ok } from "./fakeBackend.ts";
-import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { FakeShell, preload, type Handler, type Node } from "./fakeShell.ts";
+
+await preload(() => Promise.all([import("../views/branch.ts"), import("../views/tab.ts"), import("../views/pane.ts")]));
 
 const w = words("en");
 
@@ -66,10 +68,11 @@ describe("the worktrees answer and rows", () => {
   it("turns the chip accent with the branch, the conversation and the commits ahead", () => {
     const plain = chipFace(w, branches({ branch: "papote/fix-runner", upstream: null, ahead: null, behind: null }), false);
     const face = worktreeFace(w, plain, "fix-runner", row());
-    expect(face).toMatchObject({ icon: "folder-git-2", tone: "primary", name: "papote/fix-runner · Fix runner restart", counts: "↑3", mono: true });
+    expect(face).toMatchObject({ icon: "folder-git-2", tone: "primary", name: "papote/fix-runner", counts: "↑3", mono: true });
     expect(face.tooltip).toBe("Worktree .papote/work/fix-runner of “Fix runner restart” · papote/fix-runner");
-    // Before the list says: the folder's branch and the slug.
-    expect(worktreeFace(w, plain, "fix-runner", null)).toMatchObject({ name: "papote/fix-runner · fix-runner", counts: null });
+    // Before the list says: the folder's branch, the slug in the tooltip.
+    expect(worktreeFace(w, plain, "fix-runner", null)).toMatchObject({ name: "papote/fix-runner", counts: null });
+    expect(worktreeFace(w, plain, "fix-runner", null).tooltip).toContain("“fix-runner”");
     // An operation keeps its amber.
     const busy = chipFace(w, branches({ operation: { kind: "merge", step: null, total: null, branch: null, onto: null } }), false);
     expect(worktreeFace(w, busy, "fix-runner", row())).toMatchObject({ tone: "warning", op: "merging", counts: null });
@@ -127,8 +130,9 @@ describe("the branch chip's worktrees", () => {
     expect(calls("branches").at(-1)).toEqual({});
     const box = worktreesBox();
     expect(box.props).toMatchObject({ value: "main", check: "start" });
-    expect(box.props.groups).toEqual([{ key: "worktrees", label: "Worktrees", trailing: "the folder the chip, Git and Files show" }]);
-    expect(shell.all("ui-listbox")).toHaveLength(2);
+    // A folded section of its own, with the count of worktrees, under the favourites and recent rows.
+    expect(shell.all("ui-disclosure").map((d) => [d.props.label, d.props.detail])).toEqual([["Local branches", "2"], ["Worktrees", "4"]]);
+    expect((box.props.options as { value: string }[]).map((o) => o.value)).toEqual(["main", "wt:fix-runner", "wt:blame", "wt:old", "path:hand"]);
     await act(box, "change", { value: "wt:fix-runner" });
     expect(navigations()).toEqual([{ worktree: "fix-runner" }]);
     expect(shell.one("ui-popover").props.open).toBe(false);
@@ -136,13 +140,13 @@ describe("the branch chip's worktrees", () => {
     // worktree's branch and conversation.
     await lookAt("shell.status", { id: "branch" }, "fix-runner");
     expect(calls("branches").at(-1)).toEqual({ folder: "fix-runner" });
-    expect(chip().props).toMatchObject({ label: "papote/fix-runner · Fix runner restart", icon: "folder-git-2", tone: "primary" });
+    expect(chip().props).toMatchObject({ label: "papote/fix-runner", icon: "folder-git-2", tone: "primary" });
     expect(shell.textOf(chip())).toBe("↑3");
   });
 
   it("starts the dropdown with Back to the main checkout and turns the branch writes off", async () => {
     await startChip({ branches: () => branches({ branch: "papote/fix-runner" }), worktrees: () => trees() }, "fix-runner");
-    expect(chip().props.label).toBe("papote/fix-runner · Fix runner restart");
+    expect(chip().props.label).toBe("papote/fix-runner");
     await act(chip(), "press");
     expect(worktreesBox().props.value).toBe("wt:fix-runner");
     expect(shell.text()).toContain("Switch, Create and Track are off in a conversation's worktree");
@@ -174,12 +178,13 @@ describe("the branch chip's worktrees", () => {
   });
 
   it("leaves the section out when the repository has no worktree, or the backend cannot list them", async () => {
+    const sections = (): unknown[] => shell.all("ui-disclosure").map((d) => d.props.label);
     await startChip({ branches: () => branches(), worktrees: () => trees({ worktrees: [], total: 0 }) });
     await act(chip(), "press");
-    expect(shell.all("ui-listbox")).toHaveLength(1);
+    expect(sections()).toEqual(["Local branches"]);
     await startChip({ branches: () => branches() });
     await act(chip(), "press");
-    expect(shell.all("ui-listbox")).toHaveLength(1);
+    expect(sections()).toEqual(["Local branches"]);
   });
 
   it("reads again for its own folder's changes only", async () => {
@@ -205,6 +210,9 @@ describe("the Git tab on a worktree", () => {
   it("reads the worktree and shows the banner with its conversation and Back", async () => {
     await startTab(handlers(() => ok({}, { branch: "papote/fix-runner" })), "fix-runner");
     expect(calls("changes").at(-1)).toEqual({ folder: "fix-runner" });
+    // The changes first, then the row of this worktree alone: the backend answers one call at a time.
+    expect(calls("worktrees")).toEqual([{ only: "fix-runner" }]);
+    expect(shell.calls.findIndex((c) => c.handler === "changes")).toBeLessThan(shell.calls.findIndex((c) => c.handler === "worktrees"));
     expect(calls("history").at(-1)).toMatchObject({ folder: "fix-runner" });
     const banner = shell.one("ui-panel", { tone: "primary" });
     expect(banner.props.label).toBe("Viewing a worktree");
