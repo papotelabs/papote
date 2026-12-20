@@ -81,6 +81,13 @@ describe("middleSplit", () => {
     expect(middleSplit("ab😀😀😀😀")).toEqual({ head: "ab😀😀", tail: "😀😀" });
     expect(middleSplit("")).toEqual({ head: "", tail: "" });
   });
+  it("keeps the spaces where the parts meet, as no-break spaces, so neither box drops them", () => {
+    // "Whole instructions sent Dec 20, 2026": 36 characters, the last 12 kept, the space before them.
+    expect(middleSplit("Whole instructions sent Dec 20, 2026")).toEqual({ head: "Whole instructions sent ", tail: "Dec 20, 2026" });
+    expect(middleSplit("abcdef  ghi")).toEqual({ head: "abcdef ", tail: " ghi" });
+    expect(middleSplit("abcde   fg")).toEqual({ head: "abcde ", tail: "  fg" });
+    expect(middleSplit("My Docs /a b.md")).toEqual({ head: "My Docs ", tail: "/a b.md" });
+  });
 });
 
 describe("headerFolds", () => {

@@ -98,6 +98,8 @@ impl SqliteStore {
                 let sql = format!("DELETE FROM {table} WHERE {column} = ?1");
                 tx.execute(&sql, [&id]).map_err(backend)?;
             }
+            // The instruction texts only its messages named go with it.
+            crate::prompt_texts::forget_conversation(&tx, &id)?;
             tx.execute("DELETE FROM conversations WHERE id = ?1", [&id])
                 .map_err(backend)?;
             tx.commit().map_err(backend)

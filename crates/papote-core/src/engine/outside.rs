@@ -20,6 +20,7 @@ use crate::message::{Message, MessageStatus, Role};
 use crate::outside::{SegmentInbox, SegmentRequest, SegmentStream, ToolRequest};
 use crate::plugin::activity_model::ModelPurpose;
 use crate::prompt_sources::PromptSources;
+use crate::prompt_texts::PromptText;
 use crate::provider::{Provider, ProviderError, ProviderErrorKind, Usage};
 use crate::store::ChangeSet;
 use std::collections::VecDeque;
@@ -85,6 +86,8 @@ pub(super) struct Segment {
     /// The instructions the segment was started with, put on its first step's answer and
     /// taken then: the agent is given them once per segment.
     pub(super) prompt_sources: Option<PromptSources>,
+    /// The texts of those instructions, saved with that first answer and taken then.
+    pub(super) prompt_texts: Vec<PromptText>,
 }
 
 impl Engine {
@@ -196,9 +199,10 @@ impl Engine {
             images.extend(self.segment_images(&run.choice, &mut history[u]).await?);
         }
         let prompt = segment_prompt(&history, &plan);
-        let (system, sources) = self.system_prompt_for(run).await?;
+        let (system, files) = self.system_prompt_for(run).await?;
         let system = format!("{system}\n\n{TOOL_NAMES_NOTE}");
-        let prompt_sources = Some(PromptSources::new(&system, sources));
+        let (record, prompt_texts) = files.record(&system);
+        let prompt_sources = Some(record);
         let request = SegmentRequest {
             run: run.turn.id.clone(),
             conversation: run.conv.id.clone(),
@@ -248,6 +252,7 @@ impl Engine {
             handed: VecDeque::new(),
             seen,
             prompt_sources,
+            prompt_texts,
         };
         let end = self.read_segment(run, &mut seg, provider, stop).await;
         // Handed but never read: they wait again, for the next segment or turn.
@@ -280,6 +285,7 @@ impl Engine {
         self.commit(ChangeSet {
             messages: vec![msg.clone()],
             turns: vec![run.turn.clone()],
+            prompt_texts: std::mem::take(&mut seg.prompt_texts),
             ..Default::default()
         })
         .await?;

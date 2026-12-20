@@ -28,13 +28,22 @@ const TAIL_MAX = 24;
  * A title cut in its middle, as the part that gives way (`head`, cut at its end) and the part kept
  * (`tail`). A path keeps its last step and the separator before it (`.papote/wiki` + `/todo.md`);
  * other text keeps its last third, at most {@link TAIL_MAX} characters, whole characters only.
+ * The spaces at the cut are no-break spaces: each part is drawn in a box of its own, whose edge
+ * would drop them ("Whole instructions sent" + "Dec 20" read "sentDec 20").
  */
 export function middleSplit(text: string): { head: string; tail: string } {
   const cut = Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\"));
-  if (cut > 0) return { head: text.slice(0, cut), tail: text.slice(cut) };
+  if (cut > 0) return keptSpaces(text.slice(0, cut), text.slice(cut));
   const chars = Array.from(text);
   const keep = Math.min(Math.ceil(chars.length / 3), TAIL_MAX);
-  return { head: chars.slice(0, chars.length - keep).join(""), tail: chars.slice(chars.length - keep).join("") };
+  return keptSpaces(chars.slice(0, chars.length - keep).join(""), chars.slice(chars.length - keep).join(""));
+}
+
+const NO_BREAK = (spaces: string) => " ".repeat(spaces.length);
+
+/** `head` and `tail` with the spaces where they meet made no-break spaces, so both are drawn. */
+function keptSpaces(head: string, tail: string): { head: string; tail: string } {
+  return { head: head.replace(/ +$/, NO_BREAK), tail: tail.replace(/^ +/, NO_BREAK) };
 }
 
 /**

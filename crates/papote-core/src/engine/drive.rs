@@ -219,9 +219,10 @@ impl Engine {
             super::tool_images::name_tool_images(&mut messages);
             Default::default()
         };
-        // What the call is given, recorded on the answer it makes.
-        let (system, sources) = self.system_prompt_for(run).await?;
-        let prompt_sources = Some(crate::prompt_sources::PromptSources::new(&system, sources));
+        // What the call is given, recorded on the answer it makes and kept with it.
+        let (system, files) = self.system_prompt_for(run).await?;
+        let (record, prompt_texts) = files.record(&system);
+        let prompt_sources = Some(record);
         let request = ModelRequest {
             model: run.choice.model.clone(),
             system,
@@ -255,6 +256,7 @@ impl Engine {
         self.commit(ChangeSet {
             messages: vec![msg.clone()],
             turns: vec![run.turn.clone()],
+            prompt_texts,
             ..Default::default()
         })
         .await?;

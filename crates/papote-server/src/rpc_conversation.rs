@@ -321,6 +321,33 @@ pub struct CardExplainResult {
     pub text: String,
 }
 
+/// `conversation.promptText` params: the exact text behind a fingerprint of a reply's
+/// instructions (`Message.promptSources`), for the Instructions details. Reads only; allowed
+/// while a turn runs. `-32602` for a fingerprint that is not 40 lowercase hex digits; `-32001`
+/// for an unknown conversation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ConversationPromptTextParams {
+    /// The conversation holding the reply whose instructions are shown. A text is read through
+    /// a conversation whose messages name its fingerprint, never by the fingerprint alone.
+    pub conversation: ConversationId,
+    /// A fingerprint that reply's `promptSources` names: its own `fingerprint` (the whole
+    /// system prompt sent) or the `fingerprint` of one of its `sources` (that file as read).
+    pub fingerprint: String,
+}
+
+/// `conversation.promptText` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConversationPromptTextResult {
+    /// The exact text, with the line ends it was sent or read with. `null` when it is not
+    /// stored: the call was recorded before Papote kept these texts, or no message of this
+    /// conversation names that fingerprint. Never an error: the fingerprint still tells which
+    /// version of a committed file it was.
+    pub text: Option<String>,
+}
+
 /// `conversation.delete` and `conversation.restore` params.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]

@@ -113,9 +113,7 @@ pub(crate) fn records() -> ChangeSet {
         messages,
         turns: vec![turn],
         cards: vec![card],
-        attachments: Vec::new(),
-        feedback: Vec::new(),
-        feedback_removed: Vec::new(),
+        ..Default::default()
     }
 }
 

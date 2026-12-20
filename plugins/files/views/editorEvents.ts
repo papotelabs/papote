@@ -10,6 +10,7 @@ import type { EditorExtensions } from "./editorExtensions.ts";
 import type { PaneHooks } from "./filePane.ts";
 import type { Strings } from "./strings.ts";
 import type { SaveRun } from "./paneSave.ts";
+import { sentTitle } from "./sent.ts";
 import type { Restorer } from "./viewState.ts";
 
 /** What the editor's events need from the pane. */
@@ -88,6 +89,33 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
       if (host.saves.path !== path) return host.extensions.problem(path, nameOf(path), code, message);
       host.saves.done(false);
       toast(host.strings().t("saveFailed", { name: nameOf(path), reason: message }), { id: "files-save-failed", tone: "danger" });
+    },
+  };
+}
+
+/**
+ * The handlers of the editor node `self()` showing the text sent of `key` (sent.ts): read-only and
+ * no file, so nothing of the disk, the proposals or the extensions. Its place is kept as a file's;
+ * `save` is heard so that Ctrl S does nothing (unheard, the widget would save); a failure to load
+ * it is said in a toast.
+ */
+export function sentEvents(host: EditorHost, key: string, self: () => ElementNode<"ui-code-editor">): EventHandlers<"ui-code-editor"> {
+  const live = () => host.live(self());
+  return {
+    save: () => undefined,
+    ready: ({ lines }) => {
+      host.restorer.ready(key, lines, host.hooks.views.get(key), (step) => {
+        if (live()) command(self(), step.name, step.args);
+      });
+    },
+    scroll: ({ first, top }) => host.hooks.views.scrolled(key, first, top),
+    selection: ({ anchor, head }) => host.hooks.views.selected(key, anchor, head),
+    history: ({ direction }) => {
+      if (live()) host.hooks.history(direction);
+    },
+    error: ({ message }) => {
+      const s = host.strings();
+      if (host.current() === key) toast(s.t("openFailed", { path: sentTitle(key, s, true), reason: message }), { id: "files-sent", tone: "warning" });
     },
   };
 }

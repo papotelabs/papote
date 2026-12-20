@@ -94,6 +94,7 @@ mod plugins;
 mod prepared_review;
 mod presets;
 mod prompt_sources;
+mod prompt_texts;
 mod propose;
 mod propose_experimental;
 mod propose_install;

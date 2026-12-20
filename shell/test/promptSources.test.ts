@@ -22,7 +22,8 @@ const PERMS: PromptSource = { kind: "permissions", origin: { kind: "papote" }, p
 const WS: PromptSource = { kind: "workspaceInstructions", origin: { kind: "workspace" }, path: ".papote/instructions.md", fingerprint: fp("c") };
 const AGENT: PromptSource = { kind: "agent", origin: { kind: "plugin", plugin: "git" }, path: "agents/engineer.md", fingerprint: fp("d") };
 const sources = (whole: string, ...files: PromptSource[]): PromptSources => ({ fingerprint: fp(whole), sources: files });
-const entry = (id: string, s: PromptSources | undefined, lane = ""): PromptEntry => ({ id, lane, sources: s });
+/** Made at the number its id ends with: `m_3` at 3 ms. */
+const entry = (id: string, s: PromptSources | undefined, lane = ""): PromptEntry => ({ id, lane, at: Number(id.slice(2)), sources: s });
 
 describe("what changed between two calls", () => {
   it("names a file by its kind, origin and path", () => {
@@ -69,6 +70,16 @@ describe("what changed between two calls", () => {
     expect(views.get("m_4")?.changes).toEqual([]);
   });
 
+  it("keeps when each call was made, and the call before of its lane", () => {
+    const views = promptViews([
+      entry("m_1", sources("1", RULES)),
+      entry("m_2", sources("9", AGENT), "git.engineer"),
+      entry("m_3", undefined),
+      entry("m_4", sources("2", RULES)),
+    ]);
+    expect([views.get("m_1"), views.get("m_2"), views.get("m_4")].map((v) => [v?.at, v?.beforeAt])).toEqual([[1, null], [2, null], [4, 1]]);
+  });
+
   it("reads the conversation's assistant messages in timeline order, a nested run's on its agent's lane", () => {
     const msg = (id: string, turnId: string, s?: PromptSources, role: Message["role"] = "assistant") =>
       ({ id, conversationId: "c_1", turnId, role, status: "complete", createdAt: 0, blocks: [], promptSources: s }) as Message;
@@ -103,7 +114,8 @@ describe("the Instructions button", () => {
   let host: HTMLElement;
   afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
-  function draw(view: PromptView): HTMLButtonElement {
+  function draw(shown: Pick<PromptView, "sources" | "changes">): HTMLButtonElement {
+    const view: PromptView = { ...shown, at: 0, beforeAt: null };
     vi.stubGlobal("ResizeObserver", class { observe() { /* nothing to measure */ } disconnect() { /* nothing held */ } });
     host = document.createElement("div");
     document.body.append(host);
@@ -129,6 +141,8 @@ describe("the Instructions button", () => {
     expect(rows[1]?.querySelector("[data-fingerprint]")?.getAttribute("title")).toContain(`--find-object=${fp("d")}`);
     expect(panel()?.querySelector("[data-prompt-changes]")).toBeNull();
     expect(panel()?.closest('[role="dialog"]')?.getAttribute("aria-label")).toBe("Instructions of this model call");
+    // Outside a conversation's scope nothing says where a text sent would open: no button for it.
+    expect(panel()?.querySelector('button[data-action^="see-sent"]')).toBeNull();
   });
 
   it("closes on Escape", () => {
