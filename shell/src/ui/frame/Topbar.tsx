@@ -3,7 +3,8 @@
 // switcher, the items plugins lend the workspace (`shell.status` with `area: "workspace"`, the Git
 // branch chip) right after it, the header tabs plugins lend with their "All tabs" list (HeaderTabs.tsx; on a Settings
 // page, a "Settings" pill), the items plugins lend the header (`shell.status` with `area:
-// "header"`, the Screenshot plugin's camera), Search (the palette), the bell (Bell.tsx) and the
+// "header"`, the Screenshot plugin's camera), Search (the palette), the robot (Agents.tsx: the
+// conversations that need the person and those working), the bell (Bell.tsx) and the
 // Settings gear at the right end. Power plugins' views placed at `header.start` and `header.end`
 // (InjectPlace) come first and last.
 
@@ -30,6 +31,7 @@ import { Button, Glyph, Popover } from "../lib";
 import { cx } from "../lib/native";
 import { menuTriggers } from "../lib/contextMenu";
 import { createWorkspaceMenu } from "../workspace/WorkspaceMenu";
+import { Agents } from "./Agents";
 import { Bell } from "./Bell";
 import { DevPill } from "./DevPill";
 import { HeaderTabs } from "./HeaderTabs";
@@ -130,6 +132,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
       </Show>
       <Show when={props.workspace?.slug}>{(slug) => <HeaderItems slug={slug()} />}</Show>
       <PaletteOpener />
+      <Agents workspace={props.workspace?.slug ?? null} />
       <Bell workspace={props.workspace?.slug ?? null} />
       <a
         class={GEAR}
