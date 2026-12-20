@@ -28,5 +28,6 @@ mod host_timers;
 mod hostile;
 mod preopen;
 mod process;
+mod queued_calls;
 mod runner;
 mod timers;
