@@ -78,6 +78,26 @@ export function nestConversations<T extends Treed>(rows: readonly T[], folded: R
   return flattenConversationTree(buildConversationTree(rows), folded, (r) => r.id);
 }
 
+/**
+ * Each row's newest `updatedAt` in its subtree (the row and every row nested below it, at any
+ * level), by id: what the Last activity sort orders siblings by, so activity in a child moves the
+ * whole tree it belongs to. A row whose parent is not among `rows` heads its own subtree.
+ */
+export function newestInSubtrees(rows: readonly (Treed & Pick<Conversation, "updatedAt">)[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const walk = (list: readonly ConversationNode<Treed & Pick<Conversation, "updatedAt">>[]): number => {
+    let newest = -Infinity;
+    for (const n of list) {
+      const own = Math.max(n.row.updatedAt, walk(n.children));
+      out.set(n.row.id, own);
+      newest = Math.max(newest, own);
+    }
+    return newest;
+  };
+  walk(buildConversationTree(rows));
+  return out;
+}
+
 /** What a row needs of its place in the tree. */
 export interface TreePlace {
   depth: number;
