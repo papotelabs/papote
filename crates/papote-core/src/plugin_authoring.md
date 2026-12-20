@@ -86,7 +86,7 @@ Each view entry may say where it runs:
 | `size`, `locale` | The view's size class and the person's language. |
 | `workspace`, `plugin` | The workspace's slug and the plugin's id. |
 | `navigate(to)` | Moves Papote's address: a route such as `"/w/<workspace>/<tab id>"` (a plugin tab's address); in a tab, `{ path: ["a", "b"], query: { "k": "v" } }` changes only the tab's own part of the address. |
-| `toast({ text, tone?, id?, action?, onAction?, timeoutMs? })` | A short message at the bottom of the window, signed with the plugin's name. `tone`: `neutral`, `primary`, `success`, `warning`, `danger`. One with the `id` of a toast still shown replaces it. `action: { label }` adds one button that runs `onAction` (it needs the `id`). This is how a view tells a failure or a start (below). |
+| `toast({ text, tone?, id?, action?, onAction?, timeoutMs? })` | A short message at the bottom of the window, signed with the plugin's name. `tone`: `neutral`, `primary`, `success`, `warning`, `danger`. One with the `id` of a toast still shown replaces it, whichever view of the plugin showed that one. `action: { label }` adds one button that runs `onAction` (it needs the `id`). This is how a view tells a failure or a start (below). |
 | `signal` | An `AbortSignal` aborted when the view goes. |
 | `frame({ src, title, height? })` | An `<iframe>` element of a site the plugin's `embed:` items grant. |
 
@@ -98,7 +98,7 @@ Each view entry may say where it runs:
 
 **A view never draws a failure as text in its layout**: no red line, no error banner, for a call that failed, a load that timed out or a save refused. Failures go through Papote's notifications.
 
-- **Tell the failure in a toast**, in the danger tone, with what failed and the backend's own words: `ctx.toast({ id: "load", tone: "danger", text: "Could not read data/items.json: " + why, action: { label: "Retry" }, onAction: load })`. Give each failure its own `id`: told again (a refresh that keeps failing), it replaces its toast and never stacks. Add a **Retry** action when trying again can help.
+- **Tell the failure in a toast**, in the danger tone, with what failed and the backend's own words: `ctx.toast({ id: "load", tone: "danger", text: "Could not read data/items.json: " + why, action: { label: "Retry" }, onAction: load })`. Give each failure its own `id`: told again (a refresh that keeps failing), it replaces its toast and never stacks. An `id` is the plugin's, not the view's: two views that fail on the same read (a tab and its pane) give it the same `id` and the person sees one toast, whose **Retry** is the last view's; two different failures never share an `id`. Add a **Retry** action when trying again can help.
 - **The place that could not load shows a neutral empty state**, in the muted colour, naming what is missing and not the error: "Items not loaded", with a **Retry** button.
 - **What is the view's subject may stay on screen**, since it is a state and not a failure: a program not installed, signed out, a limit reached, a count of removed lines, the danger colour of a delete confirmation.
 - **An action that starts something long** (a scan, a run, a fetch, a build) says so at once: `ctx.toast({ id: "scan", text: "Scan started" })`. The toast of its end, with the same `id`, replaces it.

@@ -81,9 +81,11 @@ const browserTimers: ToastTimers = {
 /** Why a toast's time stops: the pointer or focus on it, or Papote not in front (bell toasts). */
 type HoldReason = "pointer" | "away";
 
-/** What the list keeps of a timed toast beside the store: its owner, key, action and timer. */
+/** What the list keeps of a timed toast beside the store: its owner, scope, key, action and timer. */
 interface Live {
   owner: object;
+  /** What its key is told apart in: the owner itself, or the text several owners share (`ToastOptions.scope`). */
+  scope: object | string;
   key: string | null;
   run: (() => void) | null;
   left: number;
@@ -104,6 +106,12 @@ export interface ToastOptions {
    * holding it would offer an action that fails: its time goes on.
    */
   fixed?: boolean;
+  /**
+   * What the toast's key is told apart in, shared by several owners (the views of one plugin in
+   * one workspace): a toast still shown with this scope and the same key is replaced whichever
+   * of them raised it. Absent: the owner alone.
+   */
+  scope?: string;
 }
 
 export function createToastList(limit: number = TOAST_LIMIT, timers: ToastTimers = browserTimers) {
@@ -167,7 +175,7 @@ export function createToastList(limit: number = TOAST_LIMIT, timers: ToastTimers
     const id = next++;
     add({ id, kind: "bell", bell: { entry, ms, paused: ms !== null && away } });
     if (ms !== null && list.some((t) => t.id === id)) {
-      const l: Live = { owner: BELL_OWNER, key: entry.id, run: null, left: ms, since: 0, timer: null, fixed: false, holds: new Set() };
+      const l: Live = { owner: BELL_OWNER, scope: BELL_OWNER, key: entry.id, run: null, left: ms, since: 0, timer: null, fixed: false, holds: new Set() };
       live.set(id, l);
       if (away) l.holds.add("away");
       else arm(id, l);
@@ -188,8 +196,11 @@ export function createToastList(limit: number = TOAST_LIMIT, timers: ToastTimers
   };
 
   /**
-   * A view's toast. `owner` is the view; `key` its own id: a toast of the same owner and key
-   * still shown is replaced. `run` is the action's, called once when pressed.
+   * A view's toast. `owner` is the view; `key` its own id: a toast still shown with the same key
+   * is replaced when the same owner raised it, or with `options.scope` any owner of that scope
+   * (another view of the plugin telling the same failure). The toast is then its last raiser's:
+   * `run`, the action's, called once when pressed, is that owner's, and the toast goes with it
+   * (`endOwner`), not with the owner it replaced. A null key never replaces.
    */
   const pushView = (
     owner: object,
@@ -199,14 +210,15 @@ export function createToastList(limit: number = TOAST_LIMIT, timers: ToastTimers
     run: (() => void) | null,
     options: ToastOptions = {},
   ): number => {
+    const scope = options.scope ?? owner;
     if (key !== null) {
-      for (const [old, l] of live) if (l.owner === owner && l.key === key) dismiss(old);
+      for (const [old, l] of live) if (l.scope === scope && l.key === key) dismiss(old);
     }
     const action = request.action && run ? request.action.label : null;
     const wanted = request.timeoutMs ?? (action ? TOAST_ACTION_MS : TOAST_MS);
     const left = Math.min(TOAST_MAX_MS, Math.max(TOAST_MIN_MS, Number.isFinite(wanted) ? wanted : TOAST_MS));
     const id = next++;
-    const l: Live = { owner, key, run: action ? run : null, left, since: 0, timer: null, fixed: options.fixed === true, holds: new Set() };
+    const l: Live = { owner, scope, key, run: action ? run : null, left, since: 0, timer: null, fixed: options.fixed === true, holds: new Set() };
     live.set(id, l);
     const href = action !== null ? request.action?.open : undefined;
     add({ id, kind: "view", view: { text: request.text, tone: request.tone ?? "neutral", action, from, ...(href !== undefined ? { href } : {}) } });
@@ -224,11 +236,11 @@ export function createToastList(limit: number = TOAST_LIMIT, timers: ToastTimers
     toast: { title: string; detail?: string; tone?: Tone; action?: string },
     run: (() => void) | null,
   ): number => {
-    for (const [old, l] of live) if (l.owner === owner && l.key === key) dismiss(old);
+    for (const [old, l] of live) if (l.scope === owner && l.key === key) dismiss(old);
     const action = toast.action !== undefined && run ? toast.action : null;
     const id = next++;
     // Kept beside the store for its owner, key and action; no timer is ever armed.
-    live.set(id, { owner, key, run: action ? run : null, left: 0, since: 0, timer: null, fixed: true, holds: new Set() });
+    live.set(id, { owner, scope: owner, key, run: action ? run : null, left: 0, since: 0, timer: null, fixed: true, holds: new Set() });
     add({ id, kind: "app", app: { title: toast.title, detail: toast.detail ?? null, tone: toast.tone ?? "neutral", action } });
     return id;
   };

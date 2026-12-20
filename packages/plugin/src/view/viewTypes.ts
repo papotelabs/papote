@@ -31,7 +31,11 @@ export type EventHandlers<T extends Tag> = {
 
 /** How a toast looks and what its one action does (see {@link View.toast}). */
 export interface ToastOptions {
-  /** Replaces the toast of that id if it is still shown; a fresh id otherwise. */
+  /**
+   * Replaces the toast of that id if it is still shown, whichever view of the plugin showed it: an
+   * id is the plugin's, so two views give one id only to the same message. A fresh id otherwise,
+   * the view's own.
+   */
   id?: string;
   tone?: Tone;
   /**
@@ -49,7 +53,9 @@ export interface ToastOptions {
 export interface FailOptions {
   /**
    * The failure's own id (`"pulls-load"`): the same failure told again, as on each refresh of a
-   * load that keeps failing, replaces its toast rather than adding one. A fresh id otherwise.
+   * load that keeps failing, replaces its toast rather than adding one. So does the same failure
+   * told by another view of the plugin (a tab and its pane on one read): one toast, whose action
+   * is the last view's. A fresh id otherwise.
    */
   id?: string;
   /** The toast's one button, as a toast's: `{ label: "Retry", run }`. */
