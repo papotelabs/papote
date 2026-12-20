@@ -15,8 +15,9 @@ export const COMMON_INPUTS = [
 /**
  * What papote-server and papote-plugin-runner are built from. Workspace crates are hashed by their
  * path relative to the workspace, so every checkout builds them as the same units in the shared
- * target folder, each build replacing another checkout's: a checkout whose Rust sources did not
- * change since its own copy of the server was built skips cargo altogether.
+ * target folder, each build replacing another checkout's (cleaned first, worktree-preview-target.mjs):
+ * a checkout whose Rust sources did not change since its own copy of the server was built skips
+ * cargo altogether.
  */
 export const RUST_INPUTS = ["crates", "Cargo.toml", "Cargo.lock", ".cargo", "rust-toolchain.toml", "rust-toolchain"];
 

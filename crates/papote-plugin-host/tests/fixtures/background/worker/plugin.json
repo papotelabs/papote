@@ -1,0 +1,9 @@
+{
+  "id": "worker",
+  "name": "Worker",
+  "version": "0.0.1",
+  "api": 1,
+  "power": true,
+  "backend": { "kind": "native", "run": ["node", "main.mjs"] },
+  "permissions": ["program:node"]
+}

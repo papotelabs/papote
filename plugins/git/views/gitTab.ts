@@ -16,6 +16,7 @@ import { CompareSection } from "./compare.ts";
 import { ReviewSection } from "./reviewDiff.ts";
 import { sameTarget } from "./reviewModel.ts";
 import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
+import { failedState, failureOf, notLoaded, notLoadedPage, repositoryNotLoaded, tell } from "./failures.ts";
 import { WHITESPACE, changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, viewHref, type Place } from "./model.ts";
 import { branchFacts, letterMeaning, pageHead, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
 import type { WorktreeRow } from "../shared/worktrees.ts";
@@ -29,7 +30,8 @@ export class GitTab {
   private size: ViewSize;
   private place: Place = { path: "", side: null };
   private changes: Changes | null = null;
-  private loadError: string | null = null;
+  /** The last read of the changes failed (told in a toast): with none read before, the page says so. */
+  private loadFailed = false;
   private file: Outcome<FileDiff> | null = null;
   /** The worktree looked at, as the list names it; null for the main checkout or before the list says. */
   private worktree: WorktreeRow | null = null;
@@ -97,7 +99,7 @@ export class GitTab {
   async switchFolder(): Promise<void> {
     this.asked += 1;
     this.changes = null;
-    this.loadError = null;
+    this.loadFailed = false;
     this.file = null;
     this.worktree = null;
     this.worktreeRead = false;
@@ -130,7 +132,9 @@ export class GitTab {
     }
     if (read.ok && read.value.state === "worktree-gone") fallBack();
     this.changes = read.ok ? read.value : this.changes;
-    this.loadError = read.ok ? null : read.reason;
+    this.loadFailed = !read.ok;
+    const why = failureOf(this.w, read);
+    if (why !== null) tell(this.w, "git-tab-changes", this.w.t("loadFailed", { reason: why }), () => void this.load());
     await this.loadFile(seq);
   }
 
@@ -164,6 +168,7 @@ export class GitTab {
       const read = await this.backend.file(path, change.side, change.row.from, this.whitespace);
       if (seq !== this.asked) return;
       this.file = read;
+      if (!read.ok) tell(this.w, "git-file", this.w.t("fileFailed", { path, reason: read.reason }), () => void this.loadFile(++this.asked));
     }
     if (seq !== this.asked) return;
     this.render();
@@ -205,12 +210,16 @@ export class GitTab {
     const w = this.w;
     if (this.changes === null) {
       const head = pageHead({ title: w.t("overviewTitle") });
-      if (this.loadError === null) return { head, body: [el("ui-spinner", { label: w.t("loading") })] };
-      return { head, body: [el("ui-error-state", { title: w.t("loadFailed", { reason: this.loadError }), retryLabel: w.t("tryAgain") }, [], { retry: () => void this.load() })] };
+      if (!this.loadFailed) return { head, body: [el("ui-spinner", { label: w.t("loading") })] };
+      return { head, body: [notLoadedPage(w, "missing.repository", () => void this.load())] };
     }
-    if (this.changes.state !== "ok") return { head: this.repoHead(), body: stateNotice(w, this.changes) };
+    if (this.changes.state !== "ok") {
+      // git itself failed (told in a toast): what is missing; else what the folder is.
+      const body = failedState(this.changes.state) ? [repositoryNotLoaded(w, this.changes.state, () => void this.load())] : stateNotice(w, this.changes);
+      return { head: this.repoHead(), body };
+    }
+    // A later read that failed leaves the changes read before on the page: its toast said so.
     const notes: ElementNode[] = [];
-    if (this.loadError !== null) notes.push(el("ui-text", { tone: "danger", size: "small" }, [w.t("loadFailed", { reason: this.loadError })]));
     if (this.mode() === "compare") {
       const page = this.compare.draw();
       return { head: page.head, body: [...notes, ...page.body] };
@@ -356,7 +365,7 @@ export class GitTab {
     const w = this.w;
     const path = this.place.path;
     if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.file.ok) return [el("ui-text", { tone: "danger" }, [w.t("fileFailed", { path, reason: this.file.reason })])];
+    if (!this.file.ok) return [notLoaded(w, "missing.diff", () => void this.loadFile(++this.asked))];
     const f = this.file.value;
     const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
     if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];

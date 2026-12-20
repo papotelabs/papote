@@ -1,4 +1,4 @@
-//! Mistral and Mammouth: a key in the environment or in their plugin's secret makes them
+//! OpenAI, Mistral and Mammouth: a key in the environment or in their plugin's secret makes them
 //! available, after Claude Code in the default's order, and their rows say where the key was
 //! found and what their model list said.
 
@@ -183,6 +183,52 @@ fn they_come_after_claude_code_mistral_before_mammouth() {
     assert_eq!(
         (d.default, d.reason.as_str()),
         (Picked::Mammouth, SAVED_REASON)
+    );
+}
+
+#[test]
+fn an_openai_key_comes_before_mistrals_and_its_row_says_where_it_was_found() {
+    let d = Detection {
+        openai: keyed(KeyFound::Secret),
+        ..with(keyed(KeyFound::Env), keyed(KeyFound::Env))
+    };
+    let decision = decide(None, None, &d, false);
+    assert_eq!(
+        (decision.default, decision.reason.as_str()),
+        (Picked::OpenAi, "the OpenAI plugin's API key is set")
+    );
+    assert_eq!(
+        decision.offered,
+        [Picked::OpenAi, Picked::Mistral, Picked::Mammouth]
+    );
+    let listed = listing(&d);
+    let openai = row(&listed, "openai");
+    assert_eq!(
+        (openai.label.as_str(), openai.state, openai.is_default),
+        ("OpenAI", ProviderState::Available, true)
+    );
+    assert_eq!(
+        openai.detail,
+        "the OpenAI plugin's API key is set (not checked)"
+    );
+    let refused = Detection {
+        openai: KeyedCheck {
+            key: KeyFound::Env,
+            listed: None,
+            list_failed: Some("authentication failed: Unauthorized".into()),
+            key_refused: true,
+        },
+        ..Detection::default()
+    };
+    assert!(!can_be_default(Picked::OpenAi, &refused, false));
+    let row_of = listing(&refused);
+    assert_eq!(
+        row(&row_of, "openai").problem,
+        Some(ProviderProblem::BadKey)
+    );
+    assert_eq!(
+        row(&listing(&Detection::default()), "openai").detail,
+        "OPENAI_API_KEY is not set, nor the OpenAI plugin's API key"
     );
 }
 

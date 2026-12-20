@@ -14,6 +14,7 @@ mod answer_images;
 mod attachments;
 mod auto_title;
 mod avatar;
+mod background;
 mod bell;
 mod call_agent;
 mod call_card;

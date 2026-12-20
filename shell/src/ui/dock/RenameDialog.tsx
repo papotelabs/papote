@@ -34,7 +34,7 @@ export function RenameConversationDialog(props: { open: boolean; conversation: C
           label="Title"
           value={text()}
           name="title"
-          autofocus
+          autoFocus
           required
           maxLength={TITLE_MAX}
           autocomplete="off"

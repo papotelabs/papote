@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Place } from "../shared/types.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import { pointAt, project } from "../views/geo.ts";
 
 const SLOT = "shell.tab";
 const office: Place = { id: "p_a", name: "Office", note: "Third floor", lat: 48.8566, lon: 2.3522 };
@@ -33,7 +34,12 @@ async function act(node: Node, name: string, payload: unknown = null): Promise<v
 
 const image = () => shell.one("ui-image");
 const args = () => image().props.args as Record<string, unknown>;
+const camera = () => ({ lat: Number(args().lat), lon: Number(args().lon), zoom: Number(args().zoom) });
+const box = () => ({ width: Number(args().width), height: Number(args().height) });
+const press = (key: string) => act(shell.one("ui-page-toolbar"), "press", { key });
+const meta = () => String(shell.one("ui-page-header").props.meta);
 const iconButton = (label: string) => shell.one("ui-icon-button", { label });
+const keys = { shift: false, ctrl: false, alt: false, meta: false };
 const field = (label: string) => shell.all("ui-text-field", { label })[0] ?? shell.one("ui-text-area", { label });
 const dialog = () => shell.one("ui-form-dialog");
 
@@ -42,11 +48,15 @@ async function type(label: string, value: string): Promise<void> {
 }
 
 describe("the Map tab", () => {
-  it("frames the places on a map with the attribution, and lists them", async () => {
+  it("frames the places on a map under a compact header, with the attribution, and lists them", async () => {
     await start();
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "Map", icon: "map" });
+    expect(shell.all("ui-heading", { level: 1 })).toEqual([]);
     expect(image().props).toMatchObject({ source: "image", fit: "contain" });
-    expect(args()).toMatchObject({ width: 768, height: 512, crosshair: true });
+    expect(image().events).toEqual(expect.arrayContaining(["error", "click", "drag", "dragend", "wheel"]));
+    expect(args()).toMatchObject({ width: 1024, height: 640, crosshair: true });
     expect(args().zoom).toBeGreaterThan(3);
+    expect(meta()).toContain(`zoom ${args().zoom}`);
     expect(String(image().props.label)).toContain("2 places");
     expect(shell.one("ui-link").props.href).toBe("https://www.openstreetmap.org/copyright");
     expect(shell.text()).toContain("© OpenStreetMap contributors");
@@ -72,29 +82,103 @@ describe("the Map tab", () => {
 
   it("sizes the map by the size class", async () => {
     await start([], {}, "compact");
-    expect(args()).toMatchObject({ width: 384, height: 384 });
+    expect(args()).toMatchObject({ width: 640, height: 640 });
   });
 
-  it("zooms and pans, and the image follows", async () => {
+  it("zooms and pans from the header's actions, and the image follows", async () => {
     await start([]);
     const rev = image().props.rev;
-    await act(iconButton("Zoom in"), "press");
+    await press("zoomIn");
     expect(args().zoom).toBe(3);
     expect(image().props.rev).not.toBe(rev);
-    await act(iconButton("Zoom out"), "press");
-    await act(iconButton("Zoom out"), "press");
-    expect(args().zoom).toBe(1);
-    await act(iconButton("Move east"), "press");
-    // Half of 768 pixels, in a world of 512 at zoom 1: 270° east, so 90° west.
-    expect(args().lon).toBe(-90);
-    await act(iconButton("Move west"), "press");
+    await press("east");
+    // Half of 1024 pixels, in a world of 2048 at zoom 3: 90° east.
+    expect(args().lon).toBe(90);
+    await press("west");
     expect(args().lon).toBe(0);
-    await act(iconButton("Move north"), "press");
+    await press("north");
     expect(Number(args().lat)).toBeGreaterThan(30);
-    await act(iconButton("Move south"), "press");
-    await act(iconButton("Move south"), "press");
+    await press("south");
+    await press("south");
     expect(Number(args().lat)).toBeLessThan(30);
-    expect(shell.text()).toContain("zoom 1");
+    await press("zoomOut");
+    await press("zoomOut");
+    expect(args().zoom).toBe(1);
+    expect(meta()).toContain("zoom 1");
+    await press("unknown");
+    expect(args().zoom).toBe(1);
+  });
+
+  it("pans east and west by a quarter of the world where half the map is more", async () => {
+    await start([]);
+    // At zoom 2 the world is as wide as the map, 1024 pixels: half the map would land 180° away,
+    // the same place either way.
+    await press("east");
+    expect(args()).toMatchObject({ lon: 90, zoom: 2 });
+    await press("west");
+    await press("west");
+    expect(args().lon).toBe(-90);
+    await press("east");
+    // At zoom 1 half the map is the whole world, at zoom 0 two of them: neither would move at all.
+    for (const zoom of [1, 0]) {
+      await press("zoomOut");
+      await press("east");
+      expect(args()).toMatchObject({ lon: 90, zoom });
+      await press("west");
+      expect(args().lon).toBe(0);
+      await press("west");
+      expect(args().lon).toBe(-90);
+      await press("east");
+    }
+  });
+
+  it("zooms on the wheel around the pointer", async () => {
+    await start([]);
+    await act(image(), "wheel", { x: 512, y: 320, deltaY: -1, ...keys });
+    expect(args()).toMatchObject({ lat: 30, lon: 0, zoom: 3 });
+    const before = camera();
+    const under = pointAt(before, box(), 800, 100);
+    await act(image(), "wheel", { x: 800, y: 100, deltaY: -1, ...keys });
+    expect(args().zoom).toBe(4);
+    const after = pointAt(camera(), box(), 800, 100);
+    expect(after.lat).toBeCloseTo(under.lat, 3);
+    expect(after.lon).toBeCloseTo(under.lon, 3);
+    await act(image(), "wheel", { x: 800, y: 100, deltaY: 1, ...keys });
+    expect(args().zoom).toBe(3);
+    expect(Number(args().lon)).toBeCloseTo(before.lon, 3);
+  });
+
+  it("pans by a drag once it ends, saying where it goes meanwhile", async () => {
+    await start([]);
+    const fetches = shell.imageFetches.length;
+    // At zoom 2 the world is 1024 pixels: 256 is 90°.
+    await act(image(), "drag", { x: 600, y: 320, dx: 256, dy: 0, ...keys });
+    expect(shell.imageFetches.length).toBe(fetches);
+    expect(meta()).toContain("-90");
+    await act(image(), "dragend", { x: 700, y: 320, dx: 256, dy: 0, ...keys });
+    expect(args()).toMatchObject({ lon: -90, zoom: 2 });
+    expect(shell.imageFetches.length).toBe(fetches + 1);
+  });
+
+  it("opens the add form at the point clicked, and ignores other buttons", async () => {
+    await start([]);
+    await act(image(), "click", { x: 512, y: 320, button: 2, ...keys });
+    expect(dialog().props.open).toBe(false);
+    await act(image(), "click", { x: 768, y: 320, button: 0, ...keys });
+    expect(dialog().props).toMatchObject({ open: true, title: "Add a place" });
+    expect(field("Latitude").props.value).toBe("30");
+    expect(field("Longitude").props.value).toBe("90");
+  });
+
+  it("selects the place whose pin is clicked, leaving the map where it is", async () => {
+    await start();
+    const at = project(camera(), box(), harbour.lat, harbour.lon);
+    const before = camera();
+    await act(image(), "click", { x: at.x + 5, y: at.y - 5, button: 0, ...keys });
+    expect(args().selected).toBe("p_b");
+    expect(camera()).toEqual(before);
+    expect(shell.one("ui-table").props.selected).toBe("p_b");
+    expect(dialog().props.open).toBe(false);
   });
 
   it("centres on a place picked in the list, and frames them all again", async () => {
@@ -102,7 +186,7 @@ describe("the Map tab", () => {
     await act(shell.one("ui-table"), "select", { key: "p_b" });
     expect(args()).toMatchObject({ lat: 43.2965, lon: 5.3698, zoom: 14, selected: "p_b" });
     expect(shell.one("ui-table").props.selected).toBe("p_b");
-    await act(shell.byText("ui-button", "Show all places"), "press");
+    await press("showAll");
     expect(Number(args().zoom)).toBeLessThan(14);
   });
 
@@ -120,9 +204,9 @@ describe("the Map tab", () => {
     expect(args()).toMatchObject({ selected: "p_b" });
   });
 
-  it("adds a place where the cross stands", async () => {
+  it("adds a place where the cross stands, from the header", async () => {
     await start([]);
-    await act(shell.byText("ui-button", "Add place here"), "press");
+    await press("add");
     expect(dialog().props).toMatchObject({ open: true, title: "Add a place", submitLabel: "Add" });
     expect(field("Latitude").props.value).toBe("30");
     expect(field("Longitude").props.value).toBe("0");
@@ -196,7 +280,7 @@ describe("the Map tab", () => {
     expect(shell.text()).toContain("Could not read the places: the backend answered something else");
     await act(image(), "error", { code: "decode", message: "broken" });
     expect(shell.text()).toContain("The map could not be drawn: broken");
-    await act(iconButton("Zoom in"), "press");
+    await press("zoomIn");
     expect(shell.text()).not.toContain("could not be drawn");
   });
 
@@ -206,7 +290,8 @@ describe("the Map tab", () => {
     await shell.settle();
     expect(shell.refused).toEqual([]);
     expect(shell.all("ui-image")).toHaveLength(1);
-    expect(args()).toMatchObject({ width: 1024, height: 640 });
+    expect(args()).toMatchObject({ width: 1536, height: 864 });
     expect(shell.all("ui-table-row")).toHaveLength(2);
+    expect(shell.all("ui-page-header")).toHaveLength(1);
   });
 });

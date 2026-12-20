@@ -150,6 +150,36 @@ fn the_config_names_the_cap_field_and_may_leave_usage_out() {
     );
 }
 
+#[test]
+fn the_effort_is_sent_only_in_the_words_the_config_gives() {
+    let mut req = request(vec![msg(1, Role::User, vec![text("Hi")])]);
+    req.effort = Some(Effort::Max);
+    let plain = CompatPresentation::default().present(&req).unwrap();
+    assert!(
+        plain.get("reasoning_effort").is_none(),
+        "most services refuse the field"
+    );
+    let mut config = CompatConfig::new("u", None);
+    config.reasoning_efforts = Some(["low", "medium", "high", "xhigh"]);
+    let presentation = CompatPresentation::new(&config);
+    for (effort, word) in [
+        (Effort::Low, "low"),
+        (Effort::Medium, "medium"),
+        (Effort::High, "high"),
+        (Effort::Max, "xhigh"),
+    ] {
+        req.effort = Some(effort);
+        let body = presentation.present(&req).unwrap();
+        assert_eq!(body["reasoning_effort"], word);
+    }
+    req.effort = None;
+    let body = presentation.present(&req).unwrap();
+    assert!(
+        body.get("reasoning_effort").is_none(),
+        "a model that takes no effort is sent none"
+    );
+}
+
 fn png(n: u8) -> AttachmentId {
     AttachmentId::parse(&format!("a_{n:026}")).unwrap()
 }

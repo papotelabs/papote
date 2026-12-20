@@ -181,6 +181,46 @@ fn mistral_and_mammouth_offer_what_detect_listed_with_their_tiers() {
 }
 
 #[test]
+fn openai_offers_its_builtin_models_with_effort_and_its_own_tiers() {
+    use papote_core::agent_file::Tier;
+    use papote_core::provider_list::{KeyFound, KeyedCheck};
+    let (_dir, factory) = factory(None);
+    let decision = Decision {
+        default: Picked::OpenAi,
+        reason: "OPENAI_API_KEY is set".into(),
+        offered: vec![Picked::OpenAi],
+    };
+    let detection = Detection {
+        openai: KeyedCheck {
+            key: KeyFound::Env,
+            ..KeyedCheck::default()
+        },
+        ..Detection::default()
+    };
+    let set = factory.build(&decision, &detection).unwrap();
+    let options = set.options();
+    let openai = &options[0];
+    assert_eq!(
+        (openai.id.as_str(), openai.label.as_str()),
+        ("openai", "OpenAI")
+    );
+    assert_eq!(openai.models, papote_provider_openai::models(), "built-in");
+    assert_eq!(openai.default_model, papote_provider_openai::DEFAULT_MODEL);
+    assert!(openai.models.iter().all(|m| m.takes_effort));
+    let tiers = papote_core::tiers::TierTable::new(&options, &[]);
+    assert_eq!(
+        tiers.provider("openai").mapped(Tier::Fast),
+        Some("gpt-5-mini")
+    );
+    assert_eq!(tiers.provider("openai").mapped(Tier::Best), Some("gpt-5.2"));
+    let again = factory.build(&decision, &detection).unwrap();
+    assert!(Arc::ptr_eq(
+        set.get("openai").unwrap(),
+        again.get("openai").unwrap()
+    ));
+}
+
+#[test]
 fn codex_is_made_on_the_codex_found_and_kept_while_it_stays() {
     let (_dir, factory) = factory(None);
     let only = Decision {

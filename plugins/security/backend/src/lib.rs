@@ -10,6 +10,7 @@
 //! (`cargo test`, git on PATH); only the entry below is compiled for the component. Never print to
 //! stdout: `eprintln!` is the log.
 
+pub mod activity;
 pub mod allowlist;
 pub mod checks;
 pub mod container;

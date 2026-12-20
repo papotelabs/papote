@@ -58,12 +58,70 @@ export interface ImageAnswer {
  */
 export type ImageErrorCode = "bad-props" | "bad-answer" | "bad-mime" | "bad-base64" | "too-large" | "decode";
 
-/** The events of `ui-image`. */
+/**
+ * A point on the image in its own pixels: its natural size, `0, 0` its top-left corner, whatever
+ * size it is drawn at (a map converts it to a latitude and longitude). Kept within the image, to
+ * two decimals.
+ */
+export interface ImagePoint {
+  x: number;
+  y: number;
+}
+
+/** The keys held during a pointer event of `ui-image`. */
+export interface ImageModifiers {
+  shift: boolean;
+  ctrl: boolean;
+  alt: boolean;
+  meta: boolean;
+}
+
+/** `click`: pressed and let go without moving, at `x, y`; `button` 0 main, 1 middle, 2 secondary. */
+export interface ImageClick extends ImagePoint, ImageModifiers {
+  button: number;
+}
+
+/**
+ * `drag` and `dragend`: the main button held and moved: `x, y` where the pointer is now, `dx, dy`
+ * how far it moved since it was pressed, both in the image's own pixels.
+ */
+export interface ImageDrag extends ImagePoint, ImageModifiers {
+  dx: number;
+  dy: number;
+}
+
+/** `wheel`: one wheel step over `x, y`: `deltaY` -1 up (away from the person: a map zooms in), 1 down. */
+export interface ImageWheel extends ImagePoint, ImageModifiers {
+  deltaY: -1 | 1;
+}
+
+/** How far, in CSS pixels, the pointer moves while pressed before it is a drag rather than a click. */
+export const IMAGE_DRAG_THRESHOLD = 4;
+/** `drag` is sent at most this often, in milliseconds; `dragend` always comes with the last place. */
+export const IMAGE_DRAG_EVERY_MS = 50;
+/** `wheel` is sent at most this often, in milliseconds: a touchpad's flood of small steps is one step. */
+export const IMAGE_WHEEL_EVERY_MS = 100;
+
+/**
+ * The events of `ui-image`. The pointer ones are opt-in: the shell sends `click`, `drag`, `dragend`
+ * and `wheel` only to a view that listens to them, and only then takes the wheel from the page's
+ * scrolling (`wheel`) or shows a grab cursor (`drag`). They come from a mouse, a pen or a touch; a
+ * view that acts on them gives the same actions as buttons too (zoom, move), for the keyboard and
+ * screen readers, which read the image's `label`.
+ */
 export interface ImageEvents {
   /** The image is drawn: its natural size, in CSS pixels. Sent for each image fetched. */
   load: { width: number; height: number };
   /** No image could be shown; see {@link ImageErrorCode}. The shell shows a short line in its place. */
   error: { code: string; message: string };
+  /** Pressed and let go without moving more than {@link IMAGE_DRAG_THRESHOLD}; see {@link ImageClick}. */
+  click: ImageClick;
+  /** The main button held and moving, at most every {@link IMAGE_DRAG_EVERY_MS}; see {@link ImageDrag}. */
+  drag: ImageDrag;
+  /** The drag ended (let go, or the browser took the pointer): where it ended and the whole move. */
+  dragend: ImageDrag;
+  /** A wheel step, at most every {@link IMAGE_WHEEL_EVERY_MS}; see {@link ImageWheel}. */
+  wheel: ImageWheel;
 }
 
 /** Why the props of a `ui-image` cannot fetch an image (`bad-props`), or null. `fit` and `backdrop` fall back instead. */

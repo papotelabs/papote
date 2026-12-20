@@ -10,6 +10,7 @@
 pub mod book;
 pub mod event;
 pub mod plugin;
+pub mod repeat;
 pub mod store;
 
 #[cfg(target_arch = "wasm32")]

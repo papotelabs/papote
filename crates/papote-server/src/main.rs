@@ -150,7 +150,7 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
             }
         })?;
     boot.log("database open");
-    // Before the providers: an Anthropic, Mistral or Mammouth key may be saved in it.
+    // Before the providers: an Anthropic, OpenAI, Mistral or Mammouth key may be saved in it.
     boot.waiting("the secret store");
     let secrets = secret_store(&args.data_dir, boot).await?;
 

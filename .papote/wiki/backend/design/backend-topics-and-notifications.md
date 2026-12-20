@@ -4,7 +4,7 @@ State reaches the client as topics (snapshot, then patches); events that are not
 
 ## Topics
 
-`Topic` in [view.rs](file:crates/papote-core/src/view.rs) is the list; a topic is an entity path.
+`Topic` in [topic.rs](file:crates/papote-core/src/view/topic.rs) is the list; a topic is an entity path.
 
 | Topic | Holds |
 |---|---|
@@ -15,11 +15,27 @@ State reaches the client as topics (snapshot, then patches); events that are not
 | `workspace/<slug>/activity` | The live window of the plugins' Activity log |
 | `workspace/<slug>/agents` | Its agents, loaded or not |
 | `conversation/<id>` | A conversation's header, messages, cards and turns |
-| `secrets`, `mcpLinks` | Instance-wide: the secret store's state (names, never values); the MCP links |
+| `secrets`, `mcpLinks`, `accounts` | Instance-wide: the secret store's state (names, never values); the MCP links; the connected accounts |
+| `background` | Instance-wide: the background activities running now, of every workspace and of none (below) |
 
-Ids are prefixed ULIDs (`c_` conversation, `m_` message, `r_` run or turn, `k_` card). Conversation states are `your-turn`, `working`, `needs-you`, `done` and `ended` ([conversation.rs](file:crates/papote-core/src/conversation.rs)). Times are `Timestamp`, milliseconds since the Unix epoch, set by the core's clock.
+Ids are prefixed ULIDs (`c_` conversation, `m_` message, `r_` run or turn, `k_` card, `bg_` background activity). Conversation states are `your-turn`, `working`, `needs-you`, `done` and `ended` ([conversation.rs](file:crates/papote-core/src/conversation.rs)). Times are `Timestamp`, milliseconds since the Unix epoch, set by the core's clock.
 
 The Activity topic's array is in slot order, not time order. The log is written to SQLite in batches every 500 ms ([activity_writer.rs](file:crates/papote-server/src/activity_writer.rs)); the core's queue holds at most 10,000 entries ([activity_log.rs](file:crates/papote-core/src/plugin/activity_log.rs)).
+
+## Background activities
+
+What the status bar's tray shows ([[Background activities]]). Nothing is stored: the registry ([background/](file:crates/papote-core/src/background/mod.rs)) keeps what runs now in memory.
+
+- **The topic** `background` holds `BackgroundSnapshot { slots }`, at most 256 slots in slot order (order by `startedAt`). Each change is `set ["slots", i]`: the activity when it begins (the first free slot, else one more) or changes, `null` when it ends. An activity is `{ id, source, workspace, label, detail?, startedAt, expectedEndAt?, progress? }`; `source` is `{ kind: "papote", part }` (`core`, `server`, `plugin-host`, `shell`, `app`) or `{ kind: "plugin", plugin }`.
+- **The methods** let a connection declare its own ([background_methods.rs](file:crates/papote-server/src/background_methods.rs), [wire.rs](file:crates/papote-core/src/background/wire.rs)):
+
+| Method | Params | Answer |
+|---|---|---|
+| `background.begin` | `label`, `detail?`, `estimate?` (`{ remainingMs }` or `{ endAt }`), `progress?` (0 to 1), `workspace?`, then `part?` (`shell` by default, or `app`) or `plugin` (a view's, needs `workspace`) | `{ id }` |
+| `background.update` | `id` and the fields to change; `null` clears `detail`, `estimate` or `progress` | `{}` |
+| `background.end` | `id`; one that ended already is no error | `{}` |
+
+An activity belongs to the connection that began it: another connection's update is `-32001`, and what a connection leaves running ends when it closes. A begin with `plugin` for an unknown workspace or a plugin not added there is `-32001` with `data.reason` `unknown-workspace` or `not-added`. Past the caps (8 per plugin, 32 per part of Papote, each per workspace; 256 in all) a begin is `-32002`; an empty label is `-32602`.
 
 ## Notifications
 

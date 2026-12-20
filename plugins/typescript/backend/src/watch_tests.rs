@@ -112,6 +112,34 @@ fn lists_the_open_files_problems_errors_first_and_is_busy_while_loading() {
 }
 
 #[test]
+fn the_project_being_loaded_is_in_the_tray_and_an_idle_server_is_not() {
+    let tray = || -> Vec<Value> { papote_plugin_sdk::background::take_sent().iter().map(|line| serde_json::from_str(line).expect("JSON")).collect() };
+    let (mut plugin, wire, _) = plugin();
+    let mut out = Outbox::default();
+    tray();
+    call(&mut plugin, START, &mut out);
+    assert!(tray().is_empty(), "running, not busy: nothing to show");
+
+    let load = |value: Value| json!({ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "load", "value": value } });
+    server_says(&wire, load(json!({ "kind": "begin", "title": "Initializing JS/TS language features" })));
+    plugin.timer("lsp", &mut out);
+    let loading = tray();
+    assert_eq!(loading.len(), 1, "{loading:?}");
+    let id = loading[0]["params"]["id"].clone();
+    assert_eq!(loading[0]["method"], "background.begin");
+    assert_eq!(
+        loading[0]["params"],
+        json!({ "id": id, "label": "typescript-language-server: loading the project", "detail": "Initializing JS/TS language features" })
+    );
+
+    server_says(&wire, load(json!({ "kind": "end" })));
+    plugin.timer("lsp", &mut out);
+    let loaded = tray();
+    assert_eq!(loaded.len(), 1, "{loaded:?}");
+    assert_eq!((&loaded[0]["method"], &loaded[0]["params"]["id"]), (&json!("background.end"), &id));
+}
+
+#[test]
 fn a_server_or_typescript_not_found_reads_as_not_installed() {
     let mut out = Outbox::default();
     // The probe finds no server.

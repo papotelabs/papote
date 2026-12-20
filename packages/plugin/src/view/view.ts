@@ -2,14 +2,15 @@
 // records, calls the backend, and hears init (and its repeats), events, results, view events, pings and
 // dispose. `createView` takes the worker's scope as a `Port`, so tests drive it with a fake.
 
-import { ANNOUNCE_TEXT_MAX, ROOT_ID, SUGGEST_MAX, type AnnounceMessage, type CallProgress, type InitMessage, type NavigateMessage, type SuggestItem, type ToastMessage, type ViewWorkspace, type MutationRecord, type WireNode, type WorkerMessage } from "../protocol.js";
+import { ANNOUNCE_TEXT_MAX, ROOT_ID, SUGGEST_MAX, type AnnounceMessage, type CallProgress, type InitMessage, type NavigateMessage, type SuggestItem, type ViewWorkspace, type MutationRecord, type WireNode, type WorkerMessage } from "../protocol.js";
 import { pluginSettingsRoute } from "../links.js";
 import { COPY_TEXT_MAX_BYTES, copyTextBytes, httpsHref } from "../hostActs.js";
 import { createAsks } from "./asks.js";
 import { createAutomationCalls } from "./automation.js";
 import { environmentOf, environmentUpdate } from "./environment.js";
 import { createViewState } from "./state.js";
-import { CallError, type CallOptions, type ElementNode, type EnvironmentChange, type Parent, type Port, type ToastOptions, type View, type ViewEnvironment } from "./viewTypes.js";
+import { createToasts } from "./toasts.js";
+import { CallError, type CallOptions, type ElementNode, type EnvironmentChange, type Parent, type Port, type View, type ViewEnvironment } from "./viewTypes.js";
 
 export {
   CallError,
@@ -19,16 +20,15 @@ export {
   type EnvironmentChange,
   type AnnounceOptions,
   type EventHandlers,
+  type FailOptions,
   type NavigateOptions,
   type Parent,
   type Port,
+  type StartedOptions,
   type ToastOptions,
   type View,
   type ViewEnvironment,
 } from "./viewTypes.js";
-
-/** Action callbacks kept at most: an older toast's action is long gone from the screen. */
-const MAX_TOAST_ACTIONS = 20;
 
 /**
  * A view on `port`. It answers pings itself. What `onInit`, `onDispose`, an event, a view event or an environment handler
@@ -64,13 +64,10 @@ export function createView(port: Port): View {
   let context: Record<string, unknown> | null = null;
   let failed = false;
   let disposed = false;
-  let lastToast = 0;
-  /** Toast actions by toast id, oldest first. */
-  const toastActions = new Map<string, () => unknown>();
 
   const post = (message: WorkerMessage) => { port.postMessage(message); };
 
-  function fail(message: string): void {
+  function failView(message: string): void {
     if (failed) return;
     failed = true;
     post({ t: "error", code: "exception", message });
@@ -81,9 +78,9 @@ export function createView(port: Port): View {
     const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
     try {
       const out = fn();
-      if (out instanceof Promise) out.catch((e: unknown) => { fail(reason(e)); });
+      if (out instanceof Promise) out.catch((e: unknown) => { failView(reason(e)); });
     } catch (e) {
-      fail(reason(e));
+      failView(reason(e));
     }
   }
 
@@ -102,6 +99,7 @@ export function createView(port: Port): View {
 
   const asks = createAsks({ request: (make) => request<unknown>(make, true), post, guard });
   const automation = createAutomationCalls((make) => request<unknown>(make, true));
+  const toasts = createToasts({ post, guard, notify: (options) => asks.notify(options) });
 
   /** At dispose, no answer will come: every call still waiting rejects. */
   function settleCalls(): void {
@@ -219,14 +217,6 @@ export function createView(port: Port): View {
     for (const fn of focusHandlers) guard(() => fn());
   }
 
-  function onToastActionMessage(data: Incoming): void {
-    const { id } = data as { id?: unknown };
-    if (typeof id !== "string") return;
-    const run = toastActions.get(id);
-    toastActions.delete(id);
-    if (run) guard(run);
-  }
-
   function onDisposeMessage(): void {
     disposed = true;
     settleCalls();
@@ -250,7 +240,7 @@ export function createView(port: Port): View {
     ["hidden", () => { onVisibilityMessage(false); }],
     ["visible", () => { onVisibilityMessage(true); }],
     ["focus", onFocusMessage],
-    ["toast-action", onToastActionMessage],
+    ["toast-action", (data) => { toasts.pressed(data.id); }],
     ["turn-ended", (data) => { if (init && !disposed) asks.turnEnded(data); }],
     ["ping", () => { post({ t: "pong" }); }],
     ["dispose", onDisposeMessage],
@@ -400,22 +390,9 @@ export function createView(port: Port): View {
       post({ t: "suggest", node: node.id, seq, items: sent });
     },
 
-    toast(text, options = {}) {
-      const id = options.id ?? `toast-${++lastToast}`;
-      const message: ToastMessage = { t: "toast", id, text };
-      if (options.tone !== undefined) message.tone = options.tone;
-      if (options.timeoutMs !== undefined) message.timeoutMs = options.timeoutMs;
-      toastActions.delete(id);
-      const action = toastAction(options.action);
-      if (action) {
-        message.action = action.open === undefined ? { label: action.label } : { label: action.label, open: action.open };
-        if (action.run) toastActions.set(id, action.run);
-        const oldest = toastActions.keys().next();
-        if (toastActions.size > MAX_TOAST_ACTIONS && !oldest.done) toastActions.delete(oldest.value);
-      }
-      post(message);
-      return id;
-    },
+    toast: (text, options) => toasts.toast(text, options),
+    fail: (text, options) => toasts.fail(text, options),
+    started: (text, options) => toasts.started(text, options),
 
     announce(text, options = {}) {
       const line = text.replace(/\s+/g, " ").trim().slice(0, ANNOUNCE_TEXT_MAX);
@@ -454,7 +431,7 @@ export function createView(port: Port): View {
       disposers.push(fn);
     },
 
-    fail,
+    failView,
   };
   return view;
 }
@@ -471,15 +448,6 @@ function workspaceOf(init: InitMessage): ViewWorkspace | null {
   if (typeof ws !== "object" || ws === null) return null;
   const { slug, name } = ws as { slug?: unknown; name?: unknown };
   return typeof slug === "string" && slug !== "" && typeof name === "string" ? { slug, name } : null;
-}
-
-/** A toast's action as sent: an `open` that is not `https:` is dropped with a warning; with neither `run` nor `open`, none. */
-function toastAction(action: ToastOptions["action"]): { label: string; run?: () => unknown; open?: string } | null {
-  if (!action) return null;
-  const open = action.open === undefined ? null : httpsHref(action.open);
-  if (action.open !== undefined && open === null) console.warn(`Papote: a toast action's open must be an https: address; dropped: ${action.open}`);
-  if (!action.run && open === null) return null;
-  return { label: action.label, ...(action.run ? { run: action.run } : {}), ...(open !== null ? { open } : {}) };
 }
 
 /** A call error's `data` when it is a plain object; the shell already capped its size. */

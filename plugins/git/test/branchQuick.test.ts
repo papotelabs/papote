@@ -57,7 +57,8 @@ const act = (n: Node, name: string, payload: unknown = null): Promise<void> => a
 const chip = (): Node => shell.one("ui-chip");
 const pullButton = (): Node => shell.one("ui-button", { icon: "arrow-down" });
 const pushButton = (): Node => shell.one("ui-button", { icon: "arrow-up" });
-const toasts = (): string[] => shell.messages.filter((m) => (m as { t?: string }).t === "toast").map((m) => (m as unknown as { text: string }).text);
+/** What the writes came to: the toasts but the starts (neutral), whose place they take. */
+const toasts = (): string[] => shell.toasts().filter((t) => t.tone !== "neutral").map((t) => t.text);
 const pushed = { ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: false, upstream: "origin/main", upstreamSet: false };
 
 describe("the quick buttons in the chip's row", () => {
@@ -75,18 +76,18 @@ describe("the quick buttons in the chip's row", () => {
     shell = await startSwitcher({ branches: () => list(), pull: () => ({ ok: true, branch: "main", upstream: "origin/main", pulled: 1, made: "fast-forward", list: list({ behind: 0 }) }) });
     await act(pullButton(), "press");
     expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "ff-only" } });
-    expect(toasts()).toEqual(["Pulled 1 commit from origin/main (fast-forward)"]);
+    expect(shell.toasts().map((t) => [t.id, t.text])).toEqual([["git-branch-pull", "Pull into main started"], ["git-branch-pull", "Pulled 1 commit from origin/main (fast-forward)"]]);
     // Level with the upstream now: Pull goes, Push stays.
     expect(shell.all("ui-button", { icon: "arrow-down" })).toHaveLength(0);
     expect(shell.textOf(pushButton())).toBe("3");
   });
 
-  it("opens the dropdown on a refused pull, as the menu does", async () => {
+  it("says a refused pull in a toast, as the menu does, the dropdown left closed", async () => {
     shell = await startSwitcher({ branches: () => list(), pull: () => ({ ok: false, reason: "diverged", message: "main and origin/main both have commits of their own" }) });
     await act(pullButton(), "press");
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(shell.one("ui-callout").props.title).toBe("Can't pull into main");
-    expect(toasts()).toEqual([]);
+    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(shell.all("ui-callout")).toEqual([]);
+    expect(shell.told("danger")).toEqual(["Can't pull into main. main and origin/main both have commits of their own"]);
   });
 
   it("pushes, and publishes a branch with no upstream", async () => {

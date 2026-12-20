@@ -12,8 +12,9 @@ const EN = {
   "stopped": "■ You stopped the turn",
   "switched": "✓ You switched to {model} · the turn went on",
   "resumed": "✓ You resumed · the turn went on from its last saved step",
-  "retried": "✓ You retried · the turn went on",
+  "retried": "✓ You tried again · the turn went on",
   "expired": "■ This card expired",
+  "retry": "Try again",
   "switch": "Switch model",
   "switch.label": "Model to switch to",
   "switch.loading": "Loading the models…",
@@ -52,7 +53,7 @@ export function settledLine(card: TurnFailedRecord, options: ChoiceOptions | nul
 export function offered(reason: TurnFailedRecord["data"]["reason"]): { resume: boolean; retry: boolean; switchModel: boolean } {
   return {
     resume: reason === "interrupted",
-    // Retry would meet the same missing tier: the core refuses it for `no-tier-mapped`.
+    // Try again would meet the same missing tier: the core refuses it for `no-tier-mapped`.
     retry: reason !== "interrupted" && reason !== "context-full" && reason !== "no-tier-mapped",
     switchModel: reason !== "interrupted",
   };

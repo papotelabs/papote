@@ -19,6 +19,7 @@ import type { DiffEvents } from "./diff.js";
 import type { BlameEvents, CommitListEvents, ConflictEvents } from "./git.js";
 import type { ComboboxEvents, IconPickerEvents, KvEditorEvents, MultiPickerEvents, NumberFieldEvents, RangeSliderEvents, SliderEvents, TagInputEvents } from "./forms.js";
 import type { CodeEditorEvents } from "./editor.js";
+import type { DateTimeFieldEvents } from "./dateTime.js";
 import type { FlatListEvents, ListEvents } from "./list.js";
 import type { LogEvents } from "./log.js";
 import type { MarkdownLinkPayload, MarkdownScroll } from "./markdown.js";
@@ -87,7 +88,10 @@ export interface ComponentEvents {
   "ui-terminal": TerminalEvents;
   "ui-markdown": { link: MarkdownLinkPayload; scroll: MarkdownScroll };
   "ui-svg": Record<never, never>;
-  /** `load`: the natural size of each image drawn; `error`: none could be (see `ImageErrorCode`). */
+  /**
+   * `load`: the natural size of each image drawn; `error`: none could be (see `ImageErrorCode`).
+   * Opt-in by listening: `click`, `drag`, `dragend` and `wheel`, at points in the image's own pixels.
+   */
   "ui-image": ImageEvents;
   /** `load`: the number of pages of each document opened; `error`: none could be (see `PdfErrorCode`). */
   "ui-pdf": PdfEvents;
@@ -152,6 +156,10 @@ export interface ComponentEvents {
   "ui-multi-picker": MultiPickerEvents;
   "ui-tag-input": TagInputEvents;
   "ui-kv-editor": KvEditorEvents;
+  /** `change`: `YYYY-MM-DD`, or `""` when emptied; see {@link DateTimeFieldEvents}. */
+  "ui-date-field": DateTimeFieldEvents;
+  /** `change`: `HH:MM` (24-hour), or `""` when emptied. */
+  "ui-time-field": DateTimeFieldEvents;
   "ui-icon-picker": IconPickerEvents;
   /** `change`: the whole new value, already shown; see {@link AgentChipEvents}. */
   "ui-agent-chip": AgentChipEvents;

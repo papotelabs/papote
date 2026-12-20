@@ -416,6 +416,8 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
         command.push("-u");
     }
     command.extend(["--end-of-options", &remote, &refspec]);
+    // A pull request's push is a step of its own activity (`pull_request.rs`), not a second one.
+    let work = args.bound.is_none().then(|| crate::activity::begin(&format!("push:{remote}"), format!("Pushing {branch} to {remote}")));
     let output = match network::run(git, &urls, true, &command) {
         Ok(output) => output,
         Err(message) if git.refused == Some(Kind::Timeout) => return Ok(push_timed_out(&message, &remote, &branch)),
@@ -432,6 +434,9 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
             answer["partlyPushed"] = json!(true);
         }
         return Ok(answer);
+    }
+    if let Some(work) = work {
+        work.done();
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let flag = stdout.lines().find(|l| l.contains('\t')).and_then(|l| l.chars().next());

@@ -14,10 +14,10 @@
 
 [policy.rs](file:crates/papote-app/src/policy.rs) and [supervisor.rs](file:crates/papote-app/src/supervisor.rs) keep one sidecar running.
 
-- `port-in-use`, `data-folder`, `database`, `missing-server`, `api-mismatch` and `bad-output` are permanent: the app gives up and waits for **Retry**.
+- `port-in-use`, `data-folder`, `database`, `missing-server`, `api-mismatch` and `bad-output` are permanent: the app gives up and waits for **Try again**.
 - `could-not-start`, `timed-out`, `crashed` and `other` restart after 250 ms, 500 ms, 1 s, 2 s, 4 s. A run of 60 s forgives earlier failures. After 5 failures in a row the app gives up too.
 - Each restart means a new token and port.
-- [boot_status.rs](file:crates/papote-app/src/boot_status.rs) holds what the boot screen shows: the step, the count, the details and, when it could not start, the reason, with **Retry** and **Open logs**.
+- [boot_status.rs](file:crates/papote-app/src/boot_status.rs) holds what the boot screen shows: the step, the count, the details and, when it could not start, the reason, with **Try again** and **Open logs**.
 - The log is `papote.log`, rotated at start at 4 MiB to `papote.old.log` ([log_file.rs](file:crates/papote-app/src/log_file.rs)). It holds the boot lines and the server's stderr.
 
 ## Stopping the server

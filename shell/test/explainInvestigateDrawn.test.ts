@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Investigate button (ui/InvestigateButton.tsx) and the Explain "?" (ui/ExplainButton.tsx) with
 // its block (ui/ExplainBlock.tsx), drawn: busy while it starts, a failed start said for a few seconds, the
-// block's loader, answer, and failure with Retry and Investigate, hide and show asking once.
+// block's loader, answer, and failure with Try again and Investigate, hide and show asking once.
 
 import { createComponent, type JSX } from "solid-js";
 import { render } from "solid-js/web";
@@ -167,7 +167,7 @@ describe("Explain", () => {
     expect(explainCard).toHaveBeenCalledTimes(1);
   });
 
-  it("says a failure with Retry, which asks again, and Investigate", async () => {
+  it("says a failure with Try again, which asks again, and Investigate", async () => {
     explainCard.mockRejectedValueOnce(new Error("model down")).mockResolvedValueOnce("Now fine");
     startConversation.mockResolvedValue("c_new");
     const host = draw("card:failed");
@@ -178,6 +178,7 @@ describe("Explain", () => {
     button(host, "investigate")?.click();
     await settle();
     expect(startConversation.mock.calls[0]?.[1]).toContain("card:failed");
+    expect(button(host, "explain-retry")?.textContent).toBe("Try again");
     button(host, "explain-retry")?.click();
     await settle();
     expect(explainCard).toHaveBeenCalledTimes(2);

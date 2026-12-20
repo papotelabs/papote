@@ -315,6 +315,9 @@ pub struct Engine {
     /// Which conversations started another ([`start`]). In memory.
     started: start::StartedCache,
     accounts: Option<Arc<dyn crate::accounts::AccountStore>>, // [`Engine::with_accounts`]
+    /// Where the engine's own long work shows, a compaction or an automation's run
+    /// ([`Engine::with_background`]); records nothing by default.
+    background: Arc<crate::background::BackgroundRegistry>,
 }
 
 impl Engine {
@@ -377,6 +380,7 @@ impl Engine {
             turn_starter: None,
             started: Default::default(),
             accounts: None,
+            background: crate::background::BackgroundRegistry::detached(),
         }
     }
 

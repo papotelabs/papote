@@ -453,6 +453,9 @@ describe("the states", () => {
     noFolder.noFolder = true;
     await start(noFolder);
     expect(shell.one("ui-empty").props.title).toBe("This workspace has no folder");
+    // Its one action: where the workspace's folder is chosen.
+    expect(shell.all("ui-link").map((n) => [shell.textOf(n), n.props.href])).toEqual([["Choose a folder…", "papote:settings/this-workspace#workspace-folder"]]);
+    expect(shell.all("ui-button")).toEqual([]);
   });
 
   it("reads the wiki again when the backend says it changed", async () => {

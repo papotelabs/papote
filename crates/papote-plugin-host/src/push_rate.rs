@@ -82,6 +82,9 @@ pub enum Push {
     /// A line echoed to the server's log for the plugin: its `notifications/message`, or why
     /// one of its pushes was dropped. Its words are its own, so their rate is bounded too.
     Log,
+    /// `background.begin` and `background.update` ([`crate::background`]); an end is never
+    /// limited.
+    Background,
 }
 
 /// The buckets of one plugin in one workspace, one per [`Push`].
@@ -91,6 +94,7 @@ pub struct PushRates {
     status_changed: Bucket,
     links_changed: Bucket,
     log: Bucket,
+    background: Bucket,
 }
 
 impl PushRates {
@@ -101,6 +105,7 @@ impl PushRates {
             Push::StatusChanged => &mut self.status_changed,
             Push::LinksChanged => &mut self.links_changed,
             Push::Log => &mut self.log,
+            Push::Background => &mut self.background,
         }
         .take(now)
     }

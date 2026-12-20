@@ -194,7 +194,7 @@ describe("messages from the shell", () => {
     v.onInit(async () => { await Promise.resolve(); throw new Error("no data"); });
     shell(init);
     await settle();
-    v.fail("again");
+    v.failView("again");
     expect(posted).toEqual([{ t: "error", code: "exception", message: "no data" }]);
   });
 

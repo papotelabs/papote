@@ -1,9 +1,11 @@
 // The views' model and the check of the backend's answer, without drawing.
 
 import { describe, expect, it } from "vitest";
-import { priceOf, statusOf } from "../shared/types.ts";
-import { chosenBy, columnsOf, defaultModel, hasKey, keyLook, keyRefused, modelLabel, pricedCount, stateLook } from "../views/model.ts";
-import { strings } from "../views/strings.ts";
+import { chosenBy, columnsOf, defaultModel, hasKey, keyLook, keyRefused, modelLabel, pricedCount, priceOf, stateLook, statusOf as checked, strings as words } from "@papote/plugin-common/keyed";
+import { PLUGIN } from "../views/plugin.ts";
+
+const statusOf = (v: unknown) => checked(v, PLUGIN);
+const strings = (locale: string) => words(PLUGIN, locale);
 
 const RAW = {
   provider: "mammouth", label: "Mammouth", state: "available", detail: "Key from MAMMOUTH_API_KEY", problem: null, isDefault: true,

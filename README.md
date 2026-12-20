@@ -22,7 +22,7 @@ Papote is for Windows. Download the NSIS installer from the [download page](http
 Papote is early, before 1.0: the current version is 0.1.16 ([CHANGELOG.md](CHANGELOG.md)). It runs on Windows only; other platforms are untested.
 
 - **Built:** a local desktop app for one use case, an AI IDE on a repository. It has the plugin host and sandbox, power plugins and safe mode, conversations and agents with approval levels per workspace, automations, updates of Papote and its plugins, remote plugin sources, external MCP servers, and 17 bundled plugins.
-- **Providers:** Anthropic's API and Claude Code in the released app. The OpenAI Codex CLI, the Gemini CLI, Mistral and Mammouth are added for the next release. Any OpenAI-compatible URL and Ollama as a provider are planned.
+- **Providers:** Anthropic's API and Claude Code in the released app. The OpenAI Codex CLI, the Gemini CLI, OpenAI's API, Mistral and Mammouth are added for the next release. Any OpenAI-compatible URL and Ollama as a provider are planned.
 - **Left and planned:** workflows, customisation as a step-by-step loop, Linux and macOS bundles, remote boxes and a phone app.
 
 ## What is it
@@ -33,7 +33,7 @@ In Papote, you craft your own tool tailored to your needs, and use it directly, 
 ## How does it work
 It puts the AI chat as a first class citizen, and gives AI all the tools it needs to work fast and cheap. Just ask the main agent to build what you need first, it will fetch the plugins you need and stitch them together, write scripts or a custom plugin if needed. What's left to do is simply use your own tool!
 
-Papote is designed to be LLM-provider agnostic. It does not tie you to one vendor's model: each project, and each conversation, picks the provider, the model and the effort it runs on. Agents work the same whatever runs them, and one can call another running on a different provider. Today it runs on Anthropic's API and Claude Code, with the Codex CLI, the Gemini CLI, Mistral and Mammouth coming in the next release; local models are planned.
+Papote is designed to be LLM-provider agnostic. It does not tie you to one vendor's model: each project, and each conversation, picks the provider, the model and the effort it runs on. Agents work the same whatever runs them, and one can call another running on a different provider. Today it runs on Anthropic's API and Claude Code, with the Codex CLI, the Gemini CLI, OpenAI's API, Mistral and Mammouth coming in the next release; local models are planned.
 
 Provider agnostic does not mean neutral: Papote is opinionated about how to work with the AI, and gives you that way of working out of the box rather than leaving you to build it.
 
@@ -41,7 +41,7 @@ Provider agnostic does not mean neutral: Papote is opinionated about how to work
 - **Backbone and plugins.** Papote provides the app shell, conversations and agents, providers, notifications, usage, the command palette and links. Plugins (Files, Git, Terminal, Runner, Browser, Wiki, Dashboard, Docker, Diagrams, Mockups, TypeScript, Rust, Security…; Tables and others are planned) provide tabs, panes, cards, agent tools and sometimes agents. A plugin works the moment it is added, and the Assistant adds the ones a task needs.
 - **Workspaces.** A workspace is the plugins it is made of, plus what you added on top. You start one from a few plugins, and use it from minute one. Every workspace shares the same app shell; only what fills its slots changes.
 - **Conversations.** The conversation lives in a panel beside the work. You use the workspace and change it in the same place. Agents call other agents, propose changes, ask questions and show plugin results as cards.
-- **Providers.** Anthropic and Claude Code today; the Codex CLI, the Gemini CLI, Mistral and Mammouth in the next release; Ollama (local) and any OpenAI-compatible URL are planned. The most specific choice wins: conversation, then agent, then workspace, then default.
+- **Providers.** Anthropic and Claude Code today; the Codex CLI, the Gemini CLI, OpenAI's API, Mistral and Mammouth in the next release; Ollama (local) and any OpenAI-compatible URL are planned. The most specific choice wins: conversation, then agent, then workspace, then default.
 - **Customisation (planned).** You will change a workspace while you use it, one small step at a time: a plugin, a link, a small script, a view, a schedule. Each step will be previewed, kept or undone on its own, and listed with the conversation it came from.
 
 ## More

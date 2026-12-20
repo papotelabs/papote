@@ -55,7 +55,7 @@ const png = (data: string) => ({ mime: "image/png", data });
 const b64 = (n: number): string => "AAAA".repeat(Math.floor(n / 3)) + (["", "AA==", "AAA="][n % 3] ?? "");
 const toBase64 = (text: string) => btoa(text);
 
-async function mount(props: Record<string, unknown>): Promise<void> {
+async function mount(props: Record<string, unknown>, listened: string[] = ["load", "error"]): Promise<void> {
   host = document.createElement("div");
   document.body.append(host);
   dispose = render(() => createComponent(RemoteView, {
@@ -63,7 +63,7 @@ async function mount(props: Record<string, unknown>): Promise<void> {
   }), host);
   await flush();
   worker.emit({ t: "mutations", records: [
-    { op: "insert", parent: "~", index: 0, node: { id: "i", kind: "element", tag: "ui-image", props, events: ["load", "error"], children: [] } },
+    { op: "insert", parent: "~", index: 0, node: { id: "i", kind: "element", tag: "ui-image", props, events: listened, children: [] } },
   ] });
   await flush();
 }
@@ -197,6 +197,85 @@ describe("an SVG", () => {
     expect(host.innerHTML).not.toContain("<script");
     await decode(4, 4);
     expect(events("load")).toEqual([{ width: 4, height: 4 }]);
+  });
+});
+
+describe("the pointer on the image", () => {
+  /** The image drawn at half its natural size, at 10, 20 on the page. */
+  const placed = async () => {
+    await decode(800, 400);
+    const el = img();
+    if (!el) throw new Error("no img");
+    el.getBoundingClientRect = () => ({ left: 10, top: 20, width: 400, height: 200, right: 410, bottom: 220, x: 10, y: 20, toJSON: () => ({}) });
+    return el;
+  };
+  const fire = (el: HTMLElement, type: string, x: number, y: number) => {
+    const e = new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true });
+    Object.defineProperty(e, "pointerId", { value: 1 });
+    el.dispatchEvent(e);
+  };
+
+  it("sends a view that listens a click, a drag and a wheel step in the image's own pixels", async () => {
+    await mount(FILE, ["load", "click", "drag", "dragend", "wheel"]);
+    const el = await placed();
+    expect(el.dataset.pointer).toBe("drag");
+    expect(el.getAttribute("alt")).toBe("logo.png");
+    fire(el, "pointerdown", 110, 70);
+    fire(el, "pointerup", 110, 70);
+    fire(el, "pointerdown", 110, 70);
+    fire(el, "pointermove", 160, 70);
+    await vi.waitFor(() => { expect(el.dataset.dragging).toBe("true"); });
+    fire(el, "pointerup", 170, 60);
+    const wheel = new WheelEvent("wheel", { deltaY: 3, clientX: 210, clientY: 120, cancelable: true });
+    el.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    const keys = { shift: false, ctrl: false, alt: false, meta: false };
+    expect(events("click")).toEqual([{ x: 200, y: 100, button: 0, ...keys }]);
+    expect(events("drag")).toEqual([{ x: 300, y: 100, dx: 100, dy: 0, ...keys }]);
+    expect(events("dragend")).toEqual([{ x: 320, y: 80, dx: 120, dy: -20, ...keys }]);
+    expect(events("wheel")).toEqual([{ x: 400, y: 200, deltaY: 1, ...keys }]);
+    expect(el.dataset.dragging).toBeUndefined();
+  });
+
+  it("shows no drag on the image that replaces one taken away mid-drag", async () => {
+    await mount(FILE, ["load", "error", "drag", "dragend"]);
+    const startDrag = async () => {
+      const el = await placed();
+      fire(el, "pointerdown", 110, 70);
+      fire(el, "pointermove", 160, 70);
+      await vi.waitFor(() => { expect(el.dataset.dragging).toBe("true"); });
+      return el;
+    };
+    // Other args: the image shown goes, another comes.
+    const first = await startDrag();
+    await setProp("args", { path: "img/other.png" });
+    const second = img();
+    expect(second).not.toBe(first);
+    expect(second?.dataset.pointer).toBe("drag");
+    expect(second?.dataset.dragging).toBeUndefined();
+
+    // A request that fails mid-drag, then one that answers.
+    await startDrag();
+    answer = () => Promise.reject(new Error("gone"));
+    await setProp("rev", "v2");
+    expect(img()).toBeNull();
+    answer = () => Promise.resolve(png("BBBB"));
+    await setProp("rev", "v3");
+    expect(img()).not.toBeNull();
+    expect(img()?.dataset.dragging).toBeUndefined();
+    expect(events("dragend")).toEqual([]);
+  });
+
+  it("is left alone for a view that does not listen", async () => {
+    await mount(FILE);
+    const el = await placed();
+    expect(el.dataset.pointer).toBeUndefined();
+    fire(el, "pointerdown", 110, 70);
+    fire(el, "pointerup", 110, 70);
+    const wheel = new WheelEvent("wheel", { deltaY: 3, cancelable: true });
+    el.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(false);
+    expect(worker.posted.filter((m) => (m as { t?: string }).t === "event").map((m) => (m as { name: string }).name)).toEqual(["load"]);
   });
 });
 

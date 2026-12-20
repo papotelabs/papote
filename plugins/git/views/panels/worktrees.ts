@@ -8,15 +8,15 @@
 
 import { ask, el, type ElementNode, type Outcome } from "@papote/plugin/view";
 import { asWorktrees, type Worktrees } from "../../shared/worktrees.ts";
-import { conversationLink, gitLink, sentence, WORKTREE_ICON, worktreeLines, type WorktreeLine } from "./model.ts";
+import { conversationLink, gitLink, orFailure, sentence, WORKTREE_ICON, worktreeLines, type WorktreeLine } from "./model.ts";
 import { startPanel, type Frame } from "./panel.ts";
 import type { PanelWords } from "./strings.ts";
 
 /** How often the worktrees are read again while shown. */
 const READ_MS = 5 * 60_000;
 
-function read(w: PanelWords): Promise<Outcome<Worktrees>> {
-  return ask("worktrees", {}, asWorktrees, w.t("unreadable"));
+async function read(w: PanelWords): Promise<Outcome<Worktrees>> {
+  return orFailure(await ask("worktrees", {}, asWorktrees, w.t("unreadable")));
 }
 
 function row(r: WorktreeLine, w: PanelWords, narrow: boolean): ElementNode {
@@ -47,4 +47,4 @@ function wanted(name: string, data: unknown): boolean {
   return typeof data === "object" && data !== null && typeof (data as { folder?: unknown }).folder === "string";
 }
 
-startPanel<Worktrees>({ read, everyMs: READ_MS, events: ["changes", "branch"], wanted, loading: "reading", body });
+startPanel<Worktrees>({ id: "worktrees", missing: "missing.worktrees", read, everyMs: READ_MS, events: ["changes", "branch"], wanted, loading: "reading", body });

@@ -9,6 +9,7 @@
 import { el, send, setProp, setText, text, type ElementNode } from "@papote/plugin/view";
 import type { BlameOk, ConflictOk, HistoryCommit, NoText } from "../shared/types.ts";
 import type { Backend, Outcome } from "./data.ts";
+import { failureOf, notLoaded, tell } from "./failures.ts";
 import { blameRows, commitRows } from "./model.ts";
 import type { Words } from "./strings.ts";
 
@@ -34,7 +35,8 @@ export class HistorySection {
   private readonly host: SectionHost;
   private commits: HistoryCommit[] = [];
   private more = false;
-  private error: string | null = null;
+  /** The last read failed: told in a toast, and the place of a log never read says so. */
+  private failed = false;
   private loaded = false;
   private busy = false;
   private generation = 0;
@@ -51,10 +53,17 @@ export class HistorySection {
     this.generation += 1;
     this.commits = [];
     this.more = false;
-    this.error = null;
+    this.failed = false;
     this.loaded = false;
     this.busy = false;
     this.selected = null;
+  }
+
+  /** A page read: its failure is told in a toast, with `retry`. */
+  private took(read: Outcome<unknown>, retry: () => void): void {
+    this.failed = !read.ok;
+    const w = this.host.words();
+    if (!read.ok) tell(w, "git-history", w.t("historyFailed", { reason: read.reason }), retry);
   }
 
   /** Reads the first page again, replacing what was listed. */
@@ -64,7 +73,7 @@ export class HistorySection {
     if (generation !== this.generation) return;
     this.loaded = true;
     this.busy = false;
-    this.error = read.ok ? null : read.reason;
+    this.took(read, () => this.host.reload());
     if (read.ok) {
       this.commits = read.value.commits;
       this.more = read.value.more;
@@ -80,7 +89,7 @@ export class HistorySection {
     const read = await this.host.backend().history(this.commits.length);
     if (generation !== this.generation) return;
     this.busy = false;
-    this.error = read.ok ? null : read.reason;
+    this.took(read, () => void this.loadMore());
     if (read.ok) {
       this.commits = [...this.commits, ...read.value.commits];
       this.more = read.value.more;
@@ -106,8 +115,8 @@ export class HistorySection {
     const w = this.host.words();
     const out: ElementNode[] = [el("ui-heading", { level: 3 }, [w.t("historyTitle")])];
     if (!this.loaded) return [...out, el("ui-spinner", { label: w.t("historyLoading") })];
-    if (this.error !== null) out.push(el("ui-text", { tone: "danger" }, [w.t("historyFailed", { reason: this.error })]));
-    if (this.error !== null && this.commits.length === 0) return out;
+    // A page that failed leaves the commits listed, with Load older commits to ask again.
+    if (this.failed && this.commits.length === 0) return [...out, notLoaded(w, "missing.history", () => this.host.reload())];
     this.list = el("ui-commit-list", { label: w.t("historyLabel"), commits: commitRows(this.commits), graph: true, empty: w.t("historyEmpty"), ...(this.selected === null ? {} : { selected: this.selected }) }, [], {
       select: ({ hash }) => this.select(hash),
       activate: ({ hash }) => this.select(hash),
@@ -139,7 +148,11 @@ export class BlameSection {
     this.data = null;
     this.selected = null;
     const data = await this.host.backend().blame(path);
-    if (load === this.loads) this.data = data;
+    if (load !== this.loads) return;
+    this.data = data;
+    const w = this.host.words();
+    const why = failureOf(w, data);
+    if (why !== null) tell(w, "git-blame", w.t("blameFailed", { path, reason: why }), () => this.host.reload());
   }
 
   private select(hash: string): void {
@@ -161,7 +174,7 @@ export class BlameSection {
   draw(path: string): ElementNode[] {
     const w = this.host.words();
     if (this.data === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.data.ok) return [el("ui-text", { tone: "danger" }, [w.t("blameFailed", { path, reason: this.data.reason })])];
+    if (!this.data.ok || failureOf(w, this.data) !== null) return [notLoaded(w, "missing.blame", () => this.host.reload())];
     const blame = this.data.value;
     if (blame.state !== "ok") return [el("ui-text", { emphasis: "low" }, [w.maybe(`blame.${blame.state}`, blame.message, { path })])];
     this.node = el("ui-blame", { label: w.t("blameLabel", { path }), text: blame.text, rows: blameRows(blame.rows) }, [], {
@@ -200,11 +213,15 @@ export class ConflictSection {
     this.data = null;
     this.saves += 1;
     const data = await this.host.backend().conflict(path);
-    if (load === this.loads) this.data = data;
+    if (load !== this.loads) return;
+    this.data = data;
+    const w = this.host.words();
+    const why = failureOf(w, data);
+    if (why !== null) tell(w, "git-conflict", w.t("conflictFailed", { path, reason: why }), () => this.host.reload());
   }
 
-  /** Says something under the choices, in `tone`, and turns Mark as resolved on or off. */
-  private say(message: string, tone: "danger" | "success" | null, markable: boolean): void {
+  /** Says a state under the choices, in `tone`, and turns Mark as resolved on or off. A failure is not said here: it is a toast. */
+  private say(message: string, tone: "warning" | "success" | null, markable: boolean): void {
     const records = [setText(this.statusText, message)];
     if (this.status) records.push(setProp(this.status, "tone", tone));
     if (this.mark) records.push(setProp(this.mark, "disabled", !markable));
@@ -219,9 +236,10 @@ export class ConflictSection {
     if (resolved < total) return;
     const written = await this.host.backend().resolve(path, chosen);
     if (save !== this.saves) return;
-    if (!written.ok) this.say(w.t("conflictSaveFailed", { reason: written.reason }), "danger", false);
-    else if (!written.value.ok) this.say(w.t("conflictSaveFailed", { reason: written.value.message }), "danger", false);
-    else if (written.value.markers > 0) this.say(w.t("conflictStill", { path }), "danger", false);
+    if (!written.ok) tell(w, "git-conflict-save", w.t("conflictSaveFailed", { reason: written.reason }));
+    else if (!written.value.ok) tell(w, "git-conflict-save", w.t("conflictSaveFailed", { reason: written.value.message }));
+    // Written, yet not resolved: what the file holds now, not a failed write.
+    else if (written.value.markers > 0) this.say(w.t("conflictStill", { path }), "warning", false);
     else this.say(w.t("conflictSaved", { path }), "success", true);
   }
 
@@ -229,18 +247,23 @@ export class ConflictSection {
     const w = this.host.words();
     this.say("", null, false);
     const staged = await this.host.backend().stage({ paths: [path] });
-    if (!staged.ok) this.say(w.t("editFailed", { reason: staged.reason }), "danger", true);
-    else if (!staged.value.ok) this.say(w.t("editFailed", { reason: staged.value.message }), "danger", true);
-    else {
+    let why: string | null = null;
+    if (!staged.ok) why = staged.reason;
+    else if (!staged.value.ok) why = staged.value.message;
+    if (why === null) {
       this.say(w.t("resolvedStaged", { path }), "success", false);
       this.host.reload();
+      return;
     }
+    // Not staged: told in a toast, and Mark as resolved is on again.
+    tell(w, "git-conflict-stage", w.t("editFailed", { reason: why }), () => void this.stage(path));
+    this.say("", null, true);
   }
 
   draw(path: string): ElementNode[] {
     const w = this.host.words();
     if (this.data === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.data.ok) return [el("ui-text", { tone: "danger" }, [w.t("conflictFailed", { path, reason: this.data.reason })])];
+    if (!this.data.ok || failureOf(w, this.data) !== null) return [notLoaded(w, "missing.conflict", () => this.host.reload())];
     const conflict = this.data.value;
     if (conflict.state !== "ok") return [el("ui-text", { emphasis: "low" }, [w.maybe(`conflict.${conflict.state}`, conflict.message, { path })])];
     this.progress = text("");

@@ -8,9 +8,13 @@ import { catalogue, type PluralBase, type Words } from "@papote/plugin/view";
 const EN = {
   reading: "Reading the repository…",
   readingGithub: "Asking GitHub…",
-  problem: "Could not read: {reason}",
+  // A read that failed: a toast with why, and what the panel says is missing (panel.ts).
+  problem: "{what}: {reason}",
+  "missing.branch": "Branch not loaded",
+  "missing.pulls": "Pull requests not loaded",
+  "missing.worktrees": "Worktrees not loaded",
   unreadable: "Git's backend answered something this panel cannot read",
-  tryAgain: "Try again",
+  retry: "Retry",
   openGit: "Open Git",
   // Branch
   detached: "detached at {head}",
@@ -53,7 +57,6 @@ const EN = {
   "empty.no-token": "No Git token",
   "empty.credentials": "GitHub refused the Git token",
   "empty.not-found": "Repository not found on GitHub",
-  "empty.unreachable": "GitHub could not be reached",
   "empty.failed": "Pull requests not read",
   setToken: "Set the Git token",
   // Worktrees

@@ -5,8 +5,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asBranches, asFetched, asSwitched, type LocalBranch } from "../shared/branches.ts";
-import { chipFace, fetchNote, localOption, localValue, matches, operationTitle, parseValue, refusalBox } from "../views/branchModel.ts";
+import { chipFace, fetchNote, localOption, localValue, matches, operationTitle, parseValue, refusalBox, refusalWords, startedWords, type Action } from "../views/branchModel.ts";
 import { CHANGES_ROUTE } from "../views/branchPanels.ts";
+import { SLOW_MS } from "../views/branchTell.ts";
 import { HISTORY_MAX, RECENT_SHOWN, recentValues, starred, used, valueList } from "../views/branchPicks.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import { preload, type FakeShell, type Handler, type Node } from "./fakeShell.ts";
@@ -140,7 +141,7 @@ describe("the branch switcher", () => {
     expect(shell.text()).toContain("origin · 12 min. ago");
   });
 
-  it("switches, and shows a refusal with its files and the way to Changes", async () => {
+  it("switches, and says a refusal in a toast with its files and the way to Changes", async () => {
     let refuse = true;
     await start({
       branches: () => list(),
@@ -151,14 +152,22 @@ describe("the branch switcher", () => {
     await openIt();
     await act(picks(), "change", { value: "local:release/0.4" });
     expect(shell.calls.at(-1)).toEqual({ handler: "branch.switch", args: { branch: "release/0.4" } });
-    expect(shell.one("ui-callout", { tone: "danger" }).props.title).toBe("Can't switch to release/0.4");
-    expect(shell.text()).toContain("runner.toml");
+    // Why git refused is a toast, with the files in the way and the way to Changes: the dropdown draws none of it.
+    const why = "Can't switch to release/0.4. It would overwrite uncommitted changes: runner.toml. Commit or discard them first. Papote does not stash them for you.";
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-branch-switch", tone: "danger", text: why, action: { label: "Open Git › Changes" } })]);
+    expect(shell.all("ui-callout")).toEqual([]);
+    expect(shell.text()).not.toContain("runner.toml");
+    expect(shell.one("ui-popover").props.open).toBe(true);
     expect(picks().props.value).toBe("local:main");
-    expect(shell.byText("ui-link", "Open them in Git › Changes").props.href).toBe(CHANGES_ROUTE);
+    shell.pressToast("git-branch-switch");
+    await shell.settle();
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: CHANGES_ROUTE });
     // A refused switch is no use.
     expect(shell.state.has("branch.recent")).toBe(false);
     refuse = false;
     await act(section("br.localLabel"), "change", { value: "local:release/0.4" });
+    // A switch that ends at once says nothing: the chip shows it.
+    expect(shell.toasts()).toHaveLength(1);
     expect(shell.one("ui-popover").props.open).toBe(false);
     expect(chip().props.label).toBe("release/0.4");
     expect(shell.textOf(chip())).toBe("");
@@ -189,12 +198,54 @@ describe("the branch switcher", () => {
     });
     await openIt();
     await act(shell.byText("ui-button", "Fetch"), "press");
-    expect(shell.text()).toContain("✓ Fetched origin just now: main ↓1, 1 new branch");
+    // Its start, then what it got in the same toast.
+    expect(shell.toasts().map((t) => [t.id, t.tone, t.text])).toEqual([
+      ["git-branch-fetch", "neutral", "Fetch of origin started"],
+      ["git-branch-fetch", undefined, "✓ Fetched origin just now: main ↓1, 1 new branch"],
+    ]);
     expect(shell.one("ui-popover").props.open).toBe(true);
     refuse = true;
     await act(shell.byText("ui-button", "Fetch"), "press");
-    expect(shell.one("ui-callout", { tone: "danger" }).props.title).toBe("Can't fetch origin");
-    expect(shell.text()).toContain("not in Git's network permission");
+    expect(shell.toasts().at(-1)).toMatchObject({
+      id: "git-branch-fetch",
+      tone: "danger",
+      text: "Can't fetch origin. This remote's host is not in Git's network permission: only github.com, local folders and the hosts you grant are reached.",
+    });
+    expect(shell.toasts().at(-1)?.action).toBeUndefined();
+    expect(shell.all("ui-callout")).toEqual([]);
+    expect(shell.text()).not.toContain("not in Git's network permission");
+  });
+
+  it("says a switch started only once it has run for a while, then that it switched in the same toast", async () => {
+    let answer: (v: unknown) => void = () => {};
+    await start({ branches: () => list(), "branch.switch": () => new Promise((resolve) => { answer = resolve; }) });
+    await openIt();
+    // The timers are the test's from here: the switch is held, and time moves when the test says.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: NOW });
+    const turn = async (ms = 0): Promise<void> => { for (let i = 0; i < 5; i += 1) await vi.advanceTimersByTimeAsync(i === 0 ? ms : 0); };
+    shell.event(picks(), "change", { value: "local:release/0.4" });
+    await turn();
+    expect(shell.calls.at(-1)?.handler).toBe("branch.switch");
+    await turn(SLOW_MS - 1);
+    expect(shell.toasts()).toEqual([]);
+    await turn(1);
+    expect(shell.toasts().map((t) => [t.id, t.tone, t.text])).toEqual([["git-branch-switch", "neutral", "Switch to release/0.4 started"]]);
+    answer({ ok: true, branch: "release/0.4", list: list({ branch: "release/0.4" }) });
+    await turn();
+    expect(shell.toasts().map((t) => [t.id, t.text])).toEqual([["git-branch-switch", "Switch to release/0.4 started"], ["git-branch-switch", "Switched to release/0.4"]]);
+    expect(chip().props.label).toBe("release/0.4");
+  });
+
+  it("names the first files of an overwrite in the toast and counts the rest, and says a write as it starts", () => {
+    const files = Array.from({ length: 10 }, (_, i) => ({ path: `f${i}`, untracked: i === 0 }));
+    const words = refusalWords(w, { kind: "switch", target: "release/0.4" }, { ok: false, reason: "overwrite", message: "m", files, filesTotal: 12 });
+    expect(words).toBe("Can't switch to release/0.4. It would overwrite uncommitted changes: f0 (untracked), f1, f2 and 9 more. Commit or discard them first. Papote does not stash them for you.");
+    expect(refusalWords(w, { kind: "fetch", target: "origin" }, { ok: false, reason: "unreachable", message: "git said" })).toBe(
+      "Can't fetch origin. The remote could not be reached: check the network and the remote's address. git said",
+    );
+    expect(["switch", "create", "track", "pull", "push", "fetch"].map((kind) => startedWords(w, { kind, target: "x" } as Action))).toEqual([
+      "Switch to x started", "Switch to x started", "Switch to x started", "Pull into x started", "Push of x started", "Fetch of x started",
+    ]);
   });
 
   it("turns switching and create off during a rebase, Fetch still on", async () => {

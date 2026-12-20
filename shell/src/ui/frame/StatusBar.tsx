@@ -1,13 +1,16 @@
 // The status bar: Papote's own items, then what plugins lend on each side (`shell.status`), and
 // a failed plugin's error with Reload; at its end, while Do not disturb holds, "Do not disturb until
-// HH:MM" (the moon alone on a phone), leading to it in Settings › Notifications. An item with a
+// HH:MM" (the moon alone on a phone), leading to it in Settings › Notifications, then the background
+// tray (BackgroundTray.tsx): what Papote and the plugins do that no screen shows. An item with a
 // settings page has it in its right-click menu (frameMenus.ts). Power plugins' views placed at
 // `statusBar.left` and `statusBar.right` (InjectPlace) are at its two ends.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Show } from "solid-js";
+import { useBackgroundTray } from "../../state/background";
+import { bg } from "../../state/backgroundStrings";
 import { connection } from "../../state/client";
-import { usePlugins } from "../../state/plugins";
+import { pluginList, usePlugins } from "../../state/plugins";
 import { conversationParam, followLink, navigate, settingsHref } from "../../state/router";
 import { clockTime } from "../../state/bellRows";
 import { nt } from "../../state/notificationStrings";
@@ -17,6 +20,7 @@ import { contextMenu } from "../lib/contextMenu";
 import { InjectPlace } from "../plugins/InjectPlace";
 import { FailedPlugins, PluginStatusItems } from "../plugins/StatusItems";
 import { capStatusText } from "../settings/turnCapText";
+import { BackgroundTray } from "./BackgroundTray";
 import { connectionLabel } from "./connectionText";
 import { statusEntries } from "./frameMenus";
 import { DND_ITEM, OWN_ITEM, STATUS_BAR } from "./statusLook";
@@ -36,6 +40,14 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
     return id !== null && Object.hasOwn(all, id) ? all[id] : undefined;
   };
   const connected = () => connection.status().kind === "ready";
+  // The background tray: this workspace's activities and those of none; unknown while not connected.
+  const tray = useBackgroundTray(slug);
+  const pluginName = (id: string) => pluginList(plugins().data).find((p) => p.id === id)?.name;
+  const trayProblem = () => {
+    if (!connected()) return bg("pop.offline");
+    const error = tray.error();
+    return error === null ? null : bg("pop.error", { error });
+  };
   return (
     <footer class={STATUS_BAR} aria-label="Status bar">
       <InjectPlace place="statusBar.left" />
@@ -84,6 +96,7 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
           );
         }}
       </Show>
+      <BackgroundTray activities={connected() ? tray.activities() : []} pluginName={pluginName} problem={trayProblem()} />
       <InjectPlace place="statusBar.right" />
     </footer>
   );

@@ -9,6 +9,7 @@ import { render } from "solid-js/web";
 import { bootTransport } from "./api/boot";
 import { failureReason } from "./state/boot";
 import { createBoot } from "./state/bootController";
+import { startOwnBackground } from "./state/backgroundOwn";
 import { connection, startClient } from "./state/client";
 import { startDevLoop } from "./state/devLoopStart";
 import { loadFlavour } from "./state/flavour";
@@ -60,6 +61,8 @@ function startShell(host: HTMLElement) {
     send: (params) => connection.request("windowConsole.report", params),
     onOpen: (handler) => connection.onReady(handler),
   });
+  // The background tray's own entries (the app's update downloading), declared again on each connection.
+  startOwnBackground();
   startClient();
   // Settings › Experimental's flags, before the stores they gate.
   startExperimental();

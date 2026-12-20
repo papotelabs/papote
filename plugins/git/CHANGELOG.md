@@ -10,6 +10,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - `git.create_pull_request` enables GitHub auto-merge (squash) once the pull request is open: the new `autoMerge` argument is on by default and off for a draft. The answer's `autoMerge` is `{ "enabled": true }` or `{ "enabled": false, "reason": … }`; a refusal by GitHub never fails the tool.
 
+### Fixed
+
+- The Review pane no longer shows "Could not list the pull requests: plugin timed out" in a repository with many worktrees, with Changes and History timing out beside it. The pane asks for the pull requests first and reads the worktrees only for its Folder picker; the counts of the whole worktree list (commits ahead, changed files) share 3 s, after which the later rows are listed without them; and a request to GitHub gets what is left of the call's time, or is not sent, so the pane says why itself.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added

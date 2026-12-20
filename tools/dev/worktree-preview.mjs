@@ -14,8 +14,10 @@
 //    preview, `<main>/../papote-target/agent-preview` (not dev-agent-test's), then copied to this
 //    checkout's preview folder, so previews never run (and Windows never locks) the same exe.
 //    Builds into the shared folder take turns (a lock file beside it), the copy included. Cargo is
-//    not run at all when the copy was built from the checkout's current Rust sources (RUST_INPUTS):
-//    checkouts share their workspace crates' units there, so each build replaces another's.
+//    not run at all when the copy was built from the checkout's current Rust sources (RUST_INPUTS).
+//    Checkouts share third-party crates there, never their own: cargo names a workspace's crates
+//    alike in every checkout, so those another checkout built last are cleaned first, plugin
+//    backends too (worktree-preview-target.mjs).
 // 5. The data folder, `<main>/../papote-target/previews/<checkout>-<hash>/data`, seeded on its
 //    first start from dev-agent-test's (a snapshot by SQLite's VACUUM INTO: safe while that copy
 //    runs), else empty.
@@ -39,6 +41,7 @@ import {
 } from "./worktree-preview-lib.mjs";
 import { SYSTEM32, alive, freePort, killTree, pageAnswers } from "./worktree-preview-proc.mjs";
 import { seedData } from "./worktree-preview-seed.mjs";
+import { PLUGIN_LAYOUTS, SERVER_LAYOUTS, claimTarget, ownersFile } from "./worktree-preview-target.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
 const WIN = process.platform === "win32";
@@ -290,9 +293,17 @@ async function withBuildLock(work) {
   }
 }
 
+/** Before a build into the shared target folder: cleans there what another checkout built of `crateDirs`' workspaces. @param {string[]} crateDirs @param {readonly (readonly string[])[]} layouts */
+const claim = (crateDirs, layouts) => claimTarget({
+  root, crateDirs, layouts, say, stamp: ownersFile(sharedTarget),
+  cargo: (args, cwd) => must(`cargo ${args[0]}`, "cargo", args, { cwd, env: { ...process.env, CARGO_TARGET_DIR: sharedTarget }, capture: args[0] === "metadata" }),
+});
+
 /** Builds the plugins `pending` names into the shared target folder. @param {{ id: string, fingerprint: string }[]} pending */
 async function buildPlugins(pending) {
   const env = { ...process.env, CARGO_TARGET_DIR: sharedTarget };
+  const backends = pending.map(({ id }) => join(root, "plugins", id, "backend")).filter((d) => fs.existsSync(join(d, "Cargo.toml")));
+  await claim(backends, PLUGIN_LAYOUTS);
   for (const { id, fingerprint } of pending) {
     const started = Date.now();
     say(`building plugin ${id}…`);
@@ -317,6 +328,7 @@ function serverCurrent(fingerprint) {
  */
 async function buildServer(fingerprint) {
   const started = Date.now();
+  await claim([root], SERVER_LAYOUTS);
   say("building papote-server… (the first build of a checkout takes several minutes)");
   const stdout = await must("building papote-server", "cargo",
     ["build", "-p", "papote-server", "-p", "papote-plugin-runner", "--message-format=json-render-diagnostics"],

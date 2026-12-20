@@ -12,6 +12,11 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(PNG.to_vec())
+}
+
+/// A fixture whose server answers `tile` for every tile.
+fn fixture_with(tile: Vec<u8>) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let fetched = Rc::new(Cell::new(0));
     let count = Rc::clone(&fetched);
@@ -19,7 +24,7 @@ fn fixture() -> Fixture {
         dir.path().join("cache"),
         Box::new(move |_url: &str| {
             count.set(count.get() + 1);
-            Ok(PNG.to_vec())
+            Ok(tile.clone())
         }),
     );
     let mut n = 0;
@@ -162,6 +167,69 @@ fn draws_the_map_with_its_tiles_and_places() {
     // The second time, from the cache.
     f.result("image", args);
     assert_eq!(f.fetched.get(), first);
+}
+
+#[test]
+fn draws_a_map_as_large_as_the_widest_tab() {
+    let mut f = fixture();
+    let answer = f.result(
+        "image",
+        json!({ "lat": 0, "lon": 0, "zoom": 5, "width": 1600, "height": 1024 }),
+    );
+    assert!(decoded_svg(&answer).contains("width=\"1600\" height=\"1024\""));
+    assert!(f.fetched.get() <= 8 * 5, "{} tiles", f.fetched.get());
+}
+
+#[test]
+fn a_map_of_heavy_tiles_stays_under_the_image_limit() {
+    let mut heavy = PNG.to_vec();
+    heavy.resize(300_000, 7);
+    let mut f = fixture_with(heavy);
+    let answer = f.result(
+        "image",
+        json!({ "lat": 0, "lon": 0, "zoom": 5, "width": 1536, "height": 864 }),
+    );
+    let svg = decoded_svg(&answer);
+    // ui-image draws at most 2.5 MiB: six tiles of 400,000 base64 bytes inlined, the others grey.
+    assert!(svg.len() <= render::MAX_BYTES, "{} bytes", svg.len());
+    assert_eq!(svg.matches("data:image/png").count(), 6);
+    assert!(svg.contains("fill=\"#cfd5dc\""));
+}
+
+#[test]
+fn a_map_of_many_long_names_leaves_its_tiles_less_room_and_still_fits() {
+    use crate::places::{MAX_NAME, MAX_PLACES};
+    let mut tile = PNG.to_vec();
+    tile.resize(75_000, 7);
+    let mut f = fixture_with(tile);
+    // The most places, each of the longest name, of the character that grows most when escaped.
+    let name = "\"".repeat(MAX_NAME);
+    let places: Vec<Value> = (0..MAX_PLACES)
+        .map(|i| json!({ "id": format!("p_{i}"), "name": name, "note": "", "lat": 0, "lon": 0 }))
+        .collect();
+    let folder = f._dir.path().join("ws/.papote/map");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("places.json"),
+        json!({ "version": 1, "places": places }).to_string(),
+    )
+    .unwrap();
+    // 32 tiles: without the names, 2.4 MB of base64 would fit.
+    let answer = f.result(
+        "image",
+        json!({ "lat": 0, "lon": 0, "zoom": 5, "width": 1600, "height": 1024, "crosshair": true }),
+    );
+    // As the shell counts it (packages/plugin/src/image.ts).
+    let data = answer["data"].as_str().unwrap();
+    assert!(data.len() / 4 * 3 <= render::MAX_BYTES, "{}", data.len());
+    let svg = decoded_svg(&answer);
+    assert!(svg.len() <= render::MAX_BYTES, "{} bytes", svg.len());
+    assert_eq!(svg.matches("&quot;").count(), MAX_PLACES * MAX_NAME);
+    let inlined = svg.matches("data:image/png").count();
+    assert!((1..24).contains(&inlined), "{inlined} tiles inlined");
+    assert_eq!(svg.matches("fill=\"#cfd5dc\"").count(), 32 - inlined);
+    // Every tile was fetched all the same, for the cache.
+    assert_eq!(f.fetched.get(), 32);
 }
 
 #[test]

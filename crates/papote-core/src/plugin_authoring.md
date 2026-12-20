@@ -86,13 +86,24 @@ Each view entry may say where it runs:
 | `size`, `locale` | The view's size class and the person's language. |
 | `workspace`, `plugin` | The workspace's slug and the plugin's id. |
 | `navigate(to)` | Moves Papote's address: a route such as `"/w/<workspace>/<tab id>"` (a plugin tab's address); in a tab, `{ path: ["a", "b"], query: { "k": "v" } }` changes only the tab's own part of the address. |
-| `toast({ text, tone?, … })` | A short message signed with the plugin's name. |
+| `toast({ text, tone?, id?, action?, onAction?, timeoutMs? })` | A short message at the bottom of the window, signed with the plugin's name. `tone`: `neutral`, `primary`, `success`, `warning`, `danger`. One with the `id` of a toast still shown replaces it. `action: { label }` adds one button that runs `onAction` (it needs the `id`). This is how a view tells a failure or a start (below). |
 | `signal` | An `AbortSignal` aborted when the view goes. |
 | `frame({ src, title, height? })` | An `<iframe>` element of a site the plugin's `embed:` items grant. |
 
 **Calls.** `ctx.call("load", { … })` sends the backend a JSON-RPC request whose method is `load` and whose params are the object you gave (`{}` when none); the backend's `result` is what the promise answers. A handler name starts with a letter and holds letters, digits, `_` and `.`; `initialize`, `ping` and names starting `papote:` are not yours. A call has 15 seconds. When the backend answers an error `{ code, message }`, the promise rejects with an error whose `message` is `plugin error <code>: <message>` and whose `data.message` is the backend's own message: show `data.message` to the person.
 
 **Events.** The backend tells every open view of the plugin something changed by writing the notification `{ "jsonrpc": "2.0", "method": "view.event", "params": { "name": "changed", "data": { … } } }`. Each view hears it as `ctx.on("event")`. `name` is a bare identifier; `data` is any JSON up to 64 KiB. Nothing is stored: a view that opens later asks with `call`.
+
+### Failures and starts go through toasts
+
+**A view never draws a failure as text in its layout**: no red line, no error banner, for a call that failed, a load that timed out or a save refused. Failures go through Papote's notifications.
+
+- **Tell the failure in a toast**, in the danger tone, with what failed and the backend's own words: `ctx.toast({ id: "load", tone: "danger", text: "Could not read data/items.json: " + why, action: { label: "Retry" }, onAction: load })`. Give each failure its own `id`: told again (a refresh that keeps failing), it replaces its toast and never stacks. Add a **Retry** action when trying again can help.
+- **The place that could not load shows a neutral empty state**, in the muted colour, naming what is missing and not the error: "Items not loaded", with a **Retry** button.
+- **What is the view's subject may stay on screen**, since it is a state and not a failure: a program not installed, signed out, a limit reached, a count of removed lines, the danger colour of a delete confirmation.
+- **An action that starts something long** (a scan, a run, a fetch, a build) says so at once: `ctx.toast({ id: "scan", text: "Scan started" })`. The toast of its end, with the same `id`, replaces it.
+
+A worker view has both as helpers of the toolkit (`@papote/plugin/view`): `fail(text, { id?, action?, lasting? })` and `started(text, { id? })`. `fail` shows the danger toast; `action` is `{ label: "Retry", run }`; `lasting: true` also raises an entry in the bell, once for a failure however often it repeats, for one the person must still find later (a background job, a load that keeps failing). A page view has no bell entry of its own: its empty state stays until the load works.
 
 ## 4. The native backend
 
@@ -108,6 +119,7 @@ A native backend is a program that speaks JSON-RPC 2.0 with Papote: **one JSON m
 - **Handlers**: any other method is a call from a view (or a slot, section 6). Answer `{ "id", "result" }`, or `{ "id", "error": { "code", "message" } }`. Answer an unknown method with code `-32601`.
 - **Notifications** (no `id`) need no answer: `notifications/initialized`, `papote/settings.changed` `{ changed, settings }`, and others. Ignore what you do not use.
 - It may send `view.event` (section 3), `status.changed` `{ id, value }` (a status item's new value) and `notify` `{ title, body? }` (a bell entry for the person).
+- **Long work** (a fetch, an index, a sync of more than a second or two) is told to the person by the tray at the end of the status bar, with three more notifications, under an `id` of your choosing (at most 64 bytes): `background.begin` `{ id, label, detail?, estimate?, progress? }`, `background.update` `{ id, label?, detail?, estimate?, progress? }` (`null` clears a field) and `background.end` `{ id }`. `label` is a few plain words ("Fetching origin", cut at 80 characters), `detail` one more line (cut at 200), `estimate` `{ "remainingMs": n }` or `{ "endAt": <ms since the Unix epoch> }`, `progress` from 0 to 1. No permission is needed. Always end what you begin; Papote also ends a plugin's activities when its process stops. At most 8 run at once per plugin and workspace: a begin past that is dropped. A backend in Rust uses `papote_plugin_sdk::BackgroundActivity`, which ends when dropped and clears its progress with `clear_progress()`; a native one calls `papote_plugin_sdk::background::send_on_stdout()` once when it starts. An agent's turn is never an activity.
 - Its environment is cleared down to a short list (`PATH`, `TEMP`, `HOME` or `SystemRoot`…, and `PAPOTE_WORKSPACE`, the slug). Take the workspace folder from `initialize`, not from the environment or the current folder.
 - Requests arrive as soon as they are made, several at once: handle each line on its own.
 
@@ -200,6 +212,7 @@ The panel's context is `{ instance, dashboard, columns, rows, config }`: its own
 
 - `plugin.json` is strict JSON with no unknown key; every `view` file exists.
 - The backend writes only JSON lines to stdout and answers every request that has an `id`.
+- No view draws a failure in its layout: each one is a danger toast, and its place a neutral empty state (section 3).
 - `papote__reload_plugin_source` answered without `Refused:`, and you asked for every item it listed.
 - You called one of the plugin's tools, or the person opened the page, and it worked.
 
