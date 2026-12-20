@@ -18,7 +18,8 @@ import { isCoverageSource } from "./coverage.mjs";
  */
 export function parseArgs(argv) {
   /** @type {Options} */
-  const o = { full: false, coverage: true, base: "origin/main", failFast: false, plan: false };
+  // origin/dev: every pull request goes to dev. A fix straight on main takes --base origin/main.
+  const o = { full: false, coverage: true, base: "origin/dev", failFast: false, plan: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--full") o.full = true;

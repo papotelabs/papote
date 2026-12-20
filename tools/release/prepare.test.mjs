@@ -10,7 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { ReleaseError } from "../release-common/common.mjs";
 import { bumpPatch, pluginsBullet, releaseSection, setCargoVersion, setJsonVersion, setRebuiltNotes } from "./changelog.mjs";
-import { changedSince, checkLock, commit, dirtyRefusal, lastBuildCommit, plan, prepare } from "./prepare.mjs";
+import { branchWarning, changedSince, checkLock, commit, dirtyRefusal, lastBuildCommit, lastStableVersion, nextSteps, plan, prepare, sinceVersion } from "./prepare.mjs";
 
 /** A fresh temporary folder, removed after `use`. @param {(dir: string) => unknown} use */
 async function inTemp(use) {
@@ -267,6 +267,87 @@ test("commit makes the release commit, then the plugins' one, and refuses stray 
     assert.match(git(root, ["show", "--name-only", "--format=", "HEAD"]), /^plugins\//);
     assert.equal(git(root, ["log", "-1", "--format=%B"]).trim(), "Bump plugins for Papote 0.1.13", "no other line in the message");
     assert.equal(git(root, ["status", "--porcelain"]), "");
+  }));
+
+test("a beta version is accepted above the current one, and 0.2.0-beta.1 is below 0.2.0", { skip: !hasGit && "needs git" }, () =>
+  inTemp((root) => {
+    fixture(root);
+    const ids = ["alpha", "beta"];
+    const p = plan(root, "0.2.0-beta.1", "2026-12-20", ids);
+    assert.equal(p.version, "0.2.0-beta.1");
+    assert.match(String(p.files.get("Cargo.toml")), /\[workspace\.package\]\nversion = "0\.2\.0-beta\.1"/);
+    assert.equal(p.files.get("plugins/alpha/plugin.json") !== undefined && JSON.parse(String(p.files.get("plugins/alpha/plugin.json"))).releaseNotes, "Rebuilt for Papote 0.2.0-beta.1.");
+    assert.throws(() => plan(root, "0.1.11-beta.1", "2026-12-20", ids), /not above the current version 0\.1\.12/);
+    assert.throws(() => plan(root, "0.2.0-rc.1", "2026-12-20", ids), /not x\.y\.z or x\.y\.z-beta\.N/);
+    assert.throws(() => plan(root, "0.2.0-beta.0", "2026-12-20", ids), /not x\.y\.z or x\.y\.z-beta\.N/);
+    assert.throws(() => plan(root, "0.2.0+build", "2026-12-20", ids), /not x\.y\.z or x\.y\.z-beta\.N/);
+  }));
+
+test("a beta bumps plugins and lockfiles, touches no CHANGELOG.md, and says so", { skip: !hasGit && "needs git" }, () =>
+  inTemp((root) => {
+    const built = fixture(root);
+    /** @type {string[]} */
+    const lines = [];
+    /** @type {string[]} */
+    const calls = [];
+    const done = prepare({ root, version: "0.2.0-beta.1", date: "2026-12-20", ids: ["alpha", "beta"], since: built, cargo: fakeCargo(root, calls), log: (l) => lines.push(l), branch: "dev" });
+    assert.deepEqual(calls, [".", "plugins/alpha/backend", "plugins/demo/backend"]);
+    assert.ok(!done.files.has("CHANGELOG.md") && !done.files.has("plugins/alpha/CHANGELOG.md") && !done.files.has("plugins/beta/CHANGELOG.md"));
+    assert.equal(read(root, "CHANGELOG.md"), CHANGELOG, "Papote's changelog is left as it is");
+    assert.match(read(root, "plugins/beta/CHANGELOG.md"), /## \[Unreleased\]\n\n### Fixed\n\n- Beta's fix\.\n\n## \[1\.0\.0\]/);
+    assert.ok(!read(root, "plugins/alpha/CHANGELOG.md").includes("0.2.10"));
+    assert.equal(JSON.parse(read(root, "plugins/alpha/plugin.json")).version, "0.2.10", "plugins are still bumped");
+    assert.equal(JSON.parse(read(root, "plugins/alpha/plugin.json")).releaseNotes, "Rebuilt for Papote 0.2.0-beta.1.");
+    assert.match(read(root, "Cargo.lock"), /papote-plugin-sdk"\nversion = "0\.2\.0-beta\.1"/);
+    const said = lines.join("\n");
+    assert.match(said, /no changelog is written on a beta/);
+    assert.ok(!said.includes("write the user-facing entries") && !said.includes("real entries"));
+    assert.ok(!said.includes("warning:"), "on dev there is no warning");
+
+    commit(root);
+    assert.equal(git(root, ["log", "--format=%s", "-2"]), "Bump plugins for Papote 0.2.0-beta.1\nRelease 0.2.0-beta.1");
+    assert.equal(git(root, ["show", "--name-only", "--format=", "HEAD~1"]).split("\n").sort().join(" "), "Cargo.lock Cargo.toml");
+  }));
+
+test("a beta refuses a changed CHANGELOG.md at commit, and warns off dev", { skip: !hasGit && "needs git" }, () =>
+  inTemp((root) => {
+    fixture(root);
+    /** @type {string[]} */
+    const lines = [];
+    prepare({ root, version: "0.2.0-beta.1", date: "2026-12-20", ids: ["alpha", "beta"], cargo: fakeCargo(root, []), log: (l) => lines.push(l) });
+    assert.ok(lines.some((l) => /^warning: the checkout is on main, but a beta is prepared on dev/.test(l)), lines.join("\n"));
+    write(root, { "CHANGELOG.md": `${CHANGELOG}\r\n- Edit.\r\n` });
+    assert.throws(() => commit(root), /changes outside the release's files: CHANGELOG\.md/);
+  }));
+
+test("branchWarning and nextSteps follow the scheme: dev for a beta, dev (or main for a patch) for a stable", () => {
+  assert.equal(branchWarning("0.2.0-beta.1", "dev"), undefined);
+  assert.match(String(branchWarning("0.2.0-beta.1", "main")), /on main, but a beta is prepared on dev/);
+  assert.match(String(branchWarning("0.2.0-beta.1", "HEAD")), /no branch \(detached HEAD\)/);
+  assert.equal(branchWarning("0.2.0", "dev"), undefined);
+  assert.equal(branchWarning("0.2.1", "main"), undefined);
+  assert.match(String(branchWarning("0.2.0", "feature")), /on feature, but a stable release is prepared on dev/);
+  assert.equal(nextSteps("0.2.0-beta.2", "dev"), "git push origin dev, then run tools/release/release.sh from dev");
+  assert.match(nextSteps("0.2.0", "dev"), /^git push origin dev, open a pull request from dev into main and merge it, then run tools\/release\/release\.sh from main$/);
+  assert.match(nextSteps("0.2.1", "main"), /^git push origin main, then run tools\/release\/release\.sh from main$/);
+});
+
+test("a stable release counts plugin changes from the last stable build, a beta from the last build", () =>
+  inTemp((dir) => {
+    const stable = "a".repeat(40);
+    const beta = "b".repeat(40);
+    fs.writeFileSync(path.join(dir, "build-0.1.18.json"), JSON.stringify({ commit: stable }));
+    fs.writeFileSync(path.join(dir, "build-0.2.0-beta.1.json"), JSON.stringify({ commit: beta }));
+    const changelog = "# Changelog\n\n## [Unreleased]\n\n## [0.1.18] - 2026-12-13\n\n## [0.1.17] - 2026-12-01\n";
+    assert.equal(lastStableVersion(changelog), "0.1.18");
+    assert.equal(lastStableVersion("## [Unreleased]\n"), undefined);
+    // The current version is a beta: a stable 0.2.0 still starts from 0.1.18.
+    assert.equal(sinceVersion("0.2.0", "0.2.0-beta.1", changelog), "0.1.18");
+    assert.equal(lastBuildCommit(dir, sinceVersion("0.2.0", "0.2.0-beta.1", changelog)), stable);
+    // A beta starts from the last build, beta or stable.
+    assert.equal(lastBuildCommit(dir, sinceVersion("0.2.0-beta.2", "0.2.0-beta.1", changelog)), beta);
+    assert.equal(lastBuildCommit(dir, sinceVersion("0.2.0-beta.1", "0.1.18", changelog)), stable);
+    assert.equal(lastBuildCommit(dir, undefined), undefined);
   }));
 
 test("dirtyRefusal names a few files, and counts many by folder, largest first", () => {

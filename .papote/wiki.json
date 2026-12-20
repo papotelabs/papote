@@ -2541,6 +2541,79 @@
         }
       ],
       "page": "wiki/dashboard-plugin.md"
+    },
+    {
+      "id": "6ba8742f-2d02-4186-8960-7aa3f5edc836",
+      "name": "Version numbering",
+      "description": "How Papote's versions are written (x.y.z, x.y.z-beta.N), what each part means and when it changes, the dev and main branches they are prepared and built from, how the release tools handle a beta and a stable release, and how the two update channels order them. Checked against the code on 2026-12-20.",
+      "dir": "release",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "Cargo.toml"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/RELEASING.md"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/prepare.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/release.sh"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/status.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release-common/common.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/github.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/feed.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/feed_hostile.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/update_settings.rs"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/ci.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/main-guard.yml"
+        },
+        {
+          "kind": "file",
+          "path": ".github/dependabot.yml"
+        },
+        {
+          "kind": "file",
+          "path": "scripts/prepush/plan.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/worktree.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/pull_request.rs"
+        }
+      ],
+      "page": "wiki/release/version-numbering.md"
     }
   ]
 }
