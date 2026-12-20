@@ -11,7 +11,7 @@ import type { DocRecord, Listing, Orphan, Source } from "../shared/types.ts";
 import { Backend, type Outcome } from "./data.ts";
 import { TOAST, again, notLoadedPage, tell } from "./failures.ts";
 import { emptySource, newPageForm, settingsDialog, sourceDialog, sourceOf, type PageForm, type SettingsForm, type SourceForm } from "./forms.ts";
-import { breadcrumb, folderMenuNode, listingBody, listingHeader, orphanMenuNode, pageMenu, plainHeader, type MenuAt } from "./listing.ts";
+import { FOLDER_SETTING, breadcrumb, folderMenuNode, listingBody, listingHeader, orphanMenuNode, pageMenu, plainHeader, type MenuAt } from "./listing.ts";
 import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sameSource, sourceName, type WikiRoute } from "./model.ts";
 import { pageBody, pageHeader, type PageActions } from "./pageView.ts";
 import { headingSlug } from "./slug.ts";
@@ -144,7 +144,10 @@ export class WikiTab implements PageActions {
     const w = this.w;
     const listing = this.listing;
     if (listing === null) return this.framed(plainHeader(w), [this.unread ? notLoadedPage(w, "wikiNotLoaded", () => void this.refresh()) : el("ui-spinner", { label: w.t("loading") })]);
-    if (listing.state === "no-folder") return this.framed(plainHeader(w), [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })]);
+    if (listing.state === "no-folder") {
+      const choose = el("ui-link", { href: FOLDER_SETTING }, [w.t("noFolderChoose")]);
+      return this.framed(plainHeader(w), [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" }, [choose])]);
+    }
     const out: ElementNode[] = [];
     if (this.notice !== null) out.push(el("ui-callout", { tone: "success" }, [this.notice]));
     const tree = docTree(listing.docs, w.locale);

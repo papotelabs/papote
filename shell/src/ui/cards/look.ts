@@ -5,7 +5,7 @@ import { cx } from "../lib/native";
 
 /**
  * Every card's wrapper (CardView): its parts in a column, and a button that cannot be pressed yet
- * (turn-failed's Retry during its countdown) greyed, the primary one keeping its fill.
+ * (turn-failed's Try again during its countdown) greyed, the primary one keeping its fill.
  */
 export const CARD_FRAME = cx(
   "flex flex-col gap-2 [scroll-margin-block-start:var(--space-4)]",

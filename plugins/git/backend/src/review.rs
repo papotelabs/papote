@@ -169,11 +169,13 @@ pub fn fetch_pull(git: &mut Git, remote: &str, urls: &[String], number: u64, bas
     let head_spec = format!("+refs/pull/{number}/head:{head_ref}");
     let base_spec = format!("+refs/heads/{base}:{base_ref}");
     git.set_timeout(FETCH_MS);
+    let work = crate::activity::begin("review-fetch", format!("Fetching pull request #{number}"));
     let out = network::run(git, urls, false, &["fetch", "--no-tags", "--recurse-submodules=no", "--end-of-options", remote, &head_spec, &base_spec])
         .map_err(|m| not_run(git, m))?;
     if out.exit_code != Some(0) {
         return Err(network::failed("fetch", &out, remote));
     }
+    work.done();
     Ok(())
 }
 

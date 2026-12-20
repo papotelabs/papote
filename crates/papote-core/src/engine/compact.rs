@@ -20,6 +20,7 @@
 use super::outside_prompt::transcript_within;
 use super::side_call::SideCall;
 use super::{Engine, EngineError};
+use crate::background::{BackgroundBegin, BackgroundRegistry, PapotePart};
 use crate::conversation::{CompactedBy, Compaction, Conversation, ConversationState};
 use crate::ids::{ConversationId, MessageId, RunId};
 use crate::link::LinkId;
@@ -56,6 +57,18 @@ pub struct Summariser {
 }
 
 impl Engine {
+    /// Sets where the engine's own long work shows while it runs (a compaction, an
+    /// automation's run): the server's registry, the status bar's tray.
+    pub fn with_background(mut self, background: std::sync::Arc<BackgroundRegistry>) -> Self {
+        self.background = background;
+        self
+    }
+
+    /// The registry of [`Engine::with_background`].
+    pub fn background(&self) -> &std::sync::Arc<BackgroundRegistry> {
+        &self.background
+    }
+
     /// Compacts conversation `id` on the person's turn, with `with` when the person picked a
     /// model, else the conversation's (and its provider's own compaction first). Returns the
     /// conversation, its new compaction last in `compactions`, under a new title when a model
@@ -101,6 +114,11 @@ impl Engine {
         let own = with
             .as_ref()
             .is_none_or(|w| w.provider == conv.provider && w.model == conv.model);
+        // In the tray from here: the person may have left the conversation meanwhile.
+        let shown = BackgroundBegin::papote(PapotePart::Core, "Compacting a conversation")
+            .in_workspace(conv.workspace.clone())
+            .with_detail(conv.title.clone());
+        let _shown = self.background.scope(shown);
         let mut record = None;
         if own {
             record = self.compact_natively(&conv, &up_to).await;

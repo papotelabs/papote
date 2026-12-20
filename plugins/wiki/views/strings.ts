@@ -15,6 +15,7 @@ const EN = {
   resultsNotLoaded: "Results not loaded",
   noFolderTitle: "This workspace has no folder",
   noFolderText: "The wiki is kept in the workspace's folder. Choose a folder for the workspace to keep one.",
+  noFolderChoose: "Choose a folder…",
   emptyTitle: "No pages yet",
   emptyText: "Add one, or have the agent write them from the code.",
   wiki: "Wiki",

@@ -10,6 +10,7 @@
 use crate::general::General;
 use crate::git_clone::{self, CLONE_TIMEOUT};
 use async_trait::async_trait;
+use papote_core::background::{BackgroundBegin, BackgroundRegistry, PapotePart};
 use papote_core::create_workspace::{
     Cleanup, FolderError, FolderPlan, MadeFolder, WorkspaceFolders,
 };
@@ -33,6 +34,8 @@ pub struct DiskWorkspaceFolders {
     general: Arc<General>,
     git: GitSearch,
     clone_timeout: Duration,
+    /// Where a clone shows while it runs.
+    background: Arc<BackgroundRegistry>,
 }
 
 impl DiskWorkspaceFolders {
@@ -42,7 +45,14 @@ impl DiskWorkspaceFolders {
             general,
             git,
             clone_timeout: CLONE_TIMEOUT,
+            background: BackgroundRegistry::detached(),
         }
+    }
+
+    /// Shows each clone in `background`'s tray while it runs.
+    pub fn with_background(mut self, background: Arc<BackgroundRegistry>) -> Self {
+        self.background = background;
+        self
     }
 
     async fn clone_into(&self, url: &str, path: &str) -> Result<MadeFolder, FolderError> {
@@ -63,6 +73,11 @@ impl DiskWorkspaceFolders {
             path: path.to_owned(),
             cleanup,
         };
+        // The folder's name, never the URL: an address may carry a credential.
+        let name = target.file_name().unwrap_or_default().to_string_lossy();
+        let shown =
+            BackgroundBegin::papote(PapotePart::Server, "Cloning a repository").with_detail(name);
+        let _shown = self.background.scope(shown);
         if let Err(e) = git_clone::clone(&git, url, &target, self.clone_timeout).await {
             self.discard(&made).await;
             return Err(FolderError::Failed(e.to_string()));

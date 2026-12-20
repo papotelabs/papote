@@ -103,6 +103,7 @@ pub fn fetch(git: &mut Git, asked: Option<&str>) -> Result<Value, Value> {
     let remote = pick(&names, asked)?;
     let before = snapshot(git, &remote).map_err(|m| not_run(git, m))?;
     let urls = network::urls(git, &remote, false).map_err(|m| not_run(git, m))?;
+    let work = crate::activity::begin(&format!("fetch:{remote}"), format!("Fetching {remote}"));
     let output = match network::run(git, &urls, false, &["fetch", "--recurse-submodules=no", "--end-of-options", &remote]) {
         Ok(output) => output,
         Err(message) => return Ok(not_run(git, message)),
@@ -110,6 +111,7 @@ pub fn fetch(git: &mut Git, asked: Option<&str>) -> Result<Value, Value> {
     if output.exit_code != Some(0) {
         return Ok(network::failed("fetch", &output, &remote));
     }
+    work.done();
     let after = snapshot(git, &remote).map_err(|m| not_run(git, m))?;
     let new: Vec<&String> = after.remote.keys().filter(|k| !before.remote.contains_key(*k)).collect();
     let moved: Vec<&String> = after.remote.iter().filter(|(k, oid)| before.remote.get(*k).is_some_and(|was| was != *oid)).map(|(k, _)| k).collect();

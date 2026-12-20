@@ -9,7 +9,7 @@ const EN = {
   "block.label": "Explanation",
   "block.loading": "Explaining…",
   "block.failed": "Could not explain it: {message}",
-  "block.retry": "Retry",
+  "block.retry": "Try again",
   "block.hide": "Hide",
   "msg.card": "Card",
   "msg.toolCall": "Tool call",

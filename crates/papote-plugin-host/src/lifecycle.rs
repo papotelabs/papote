@@ -24,6 +24,7 @@
 
 use crate::client::Event;
 use crate::host::{Inner, Slot, lock};
+use papote_core::background::plugin::BACKGROUND_PREFIX;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::activity::{
     Activity, ActivityInterface, ActivityOutcome, PROCESS_STARTED,
@@ -264,9 +265,14 @@ pub(crate) async fn events(
 ) {
     // Held until the process's output ends: its dev copy is removed after it.
     let _copy = copy;
+    // What it declared in the tray ends with it, however this task ends.
+    let _activities = crate::background::EndWithProcess::of(&host, &slot, generation);
     while let Some(event) = rx.recv().await {
         let Some(host) = host.upgrade() else { return };
         match event {
+            Event::Notification { method, params } if method.starts_with(BACKGROUND_PREFIX) => {
+                crate::background::on_notification(&host, &slot, generation, &method, params);
+            }
             Event::Notification { method, params } => {
                 crate::status::on_notification(&host, &slot, &method, params);
             }

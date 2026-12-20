@@ -1,6 +1,6 @@
 // The words of the dev loop's restart (wiki: Backend design › The dev loop; mockup generic
 // restart-request.html): the app action's button and its note, the pre-flight, the failed-rebuild
-// toast. The shell has no i18n layer yet (wiki: UI component guidelines, "What exists"), so this is
+// toast, and the DEV pill with its menu (mockup dev-build-marker). The shell has no i18n layer yet (wiki: UI component guidelines, "What exists"), so this is
 // their English catalogue: named placeholders, counts by `Intl.PluralRules`.
 
 import { catalogue } from "./catalog";
@@ -29,6 +29,17 @@ const EN = {
   "failed.detail": "The compiler's output is in {path}",
   "failed.open": "Open log",
   "failed.openFailed": "The log could not be opened: {message}",
+  "pill.title": "Development build, run from source",
+  "pill.failed": "Development build: the rebuild failed, Papote is running the previous build",
+  "pill.requested": "Development build: an agent asked for a rebuild and restart",
+  "pill.menu": "Dev loop",
+  "pill.reload": "Reload window",
+  "pill.reloadDetail": "Loads the page again; rebuilds nothing",
+  "pill.log": "Show last failed build log",
+  "pill.noLog": "The last rebuild did not fail",
+  "pill.waiting": "Waiting for the working conversations to finish",
+  "pill.asked": "An agent asked for it",
+  "pill.previous": "Papote is running the previous build",
 } as const;
 
 export type DevLoopStringKey = keyof typeof EN;
@@ -37,6 +48,12 @@ export type DevLoopStringKey = keyof typeof EN;
 const strings = catalogue(EN);
 
 export const dl = strings.t;
+
+/** Why Rebuild and restart cannot be pressed now, in words; null when it can. */
+export function restartBlockText(block: "inactive" | "restarting" | null): string | null {
+  if (block === null) return null;
+  return block === "inactive" ? dl("act.inactive") : dl("act.restarting");
+}
 
 /** `1 conversation is working`, `3 conversations are working`. */
 export function workingHeading(count: number): string {

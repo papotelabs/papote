@@ -66,14 +66,21 @@ export const CROW = cx(
   "data-[state=needs-you]:before:inline-[3px] data-[state=needs-you]:before:rounded-pill data-[state=needs-you]:before:bg-bad-text data-[state=needs-you]:before:content-['']",
 );
 /**
- * The fold chevron's gutter, on every row whether it has children or not, so a parent's face
- * lines up with a childless row's. The chevron (a small icon button, wider than the gutter)
- * reaches into the row's start padding (CROW_CHEVRON) rather than widening the row.
+ * One nesting level's indent: the agent icon's width. No row reserves a gutter, so every top-level
+ * row's icon starts at the same edge, with or without children.
  */
-export const CROW_GUTTER = "flex flex-none inline-[1rem] -me-1";
-export const CROW_CHEVRON = "-ms-2";
-/** One nesting level's indent: the gutter and its gap, so a child's face sits one clear step right of its parent's. */
 export const CROW_STEP_REM = 1.5;
+/** Where a level's guide line stands from that level's edge: under the centre of its agent icon (1.5rem wide). */
+export const CROW_GUIDE_REM = 0.75;
+/**
+ * A nested row's guide lines, one per level above it (mockup: conversations, indent fix, `.kids`):
+ * 1px in the strong border's colour, the row's content 0.75rem to its right. The list is flat
+ * (SelectList), so each row draws its own stretch of every line, reaching through its row's padding
+ * and border and the gap above it (SelectList's ITEM and LIST) to meet the row before's.
+ */
+export const CROW_GUIDE = "pointer-events-none absolute inset-bs-[calc(-0.55rem_-_3px)] inset-be-[calc(-0.55rem_-_1px)] inline-[1px] bg-border-strong";
+/** A parent's fold toggle, right after its title: it rises into the row's padding rather than push the title down. */
+export const CROW_FOLD = "flex flex-none -mbs-[0.2rem]";
 export const CROW_MAIN = "flex min-inline-0 flex-1 flex-col gap-[1px] leading-[1.3]";
 export const CROW_TOP = "flex min-inline-0 items-baseline gap-2";
 /** The title wraps to two lines before it is cut, so a long title still reads. */

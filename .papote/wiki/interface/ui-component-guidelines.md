@@ -1,6 +1,6 @@
 # UI component guidelines
 
-Rules for every component of the SolidJS shell (`shell/src/`) and every plugin view or card, for the agents and people who build them. Words you do not know are in the [[Glossary]]. *Checked against the code on 2026-12-18.*
+Rules for every component of the SolidJS shell (`shell/src/`) and every plugin view or card, for the agents and people who build them. Words you do not know are in the [[Glossary]]. *Checked against the code on 2026-12-18; the status bar on 2026-12-20.*
 
 - [[UI guidelines › Text and i18n]]: internationalisation. No literal user-visible string; per-area catalogues, plurals, `Intl`, logical CSS, right-to-left.
 - [[UI guidelines › Responsive design]]: adapt to the container's width (container queries, compact / regular / wide), never hide functionality.
@@ -12,6 +12,15 @@ Rules for every component of the SolidJS shell (`shell/src/`) and every plugin v
 - [[Design principles]]: provenance colours, tokens, motion.
 - [[Frontend performance principles]]: batching, workers, Markdown pool, `content-visibility`.
 - [[Desktop app (Tauri)]]: the native window around the shell, how it starts the server, flavours, the dev loop.
+
+## Status bar
+
+The status bar ([StatusBar.tsx](file:shell/src/ui/frame/StatusBar.tsx)) holds Papote's own items, the `shell.status` items plugins lend on each side of them, and a failed plugin's error with Reload; at its end come Do not disturb while it holds, then the **background tray** ([BackgroundTray.tsx](file:shell/src/ui/frame/BackgroundTray.tsx)). Power plugins' `statusBar.left` and `statusBar.right` views are at its two ends.
+
+The tray is the one place that tells of work no screen shows. It has no slot: a plugin adds to it by declaring an activity, and the tray only shows ([[Background activities]]). So:
+- Work of more than a second or two that the screen does not show is declared with `trackBackground` (the shell's [backgroundTrack.ts](file:shell/src/state/backgroundTrack.ts), a view's `@papote/plugin/view`), not drawn as a spinner of its own.
+- The shell declares only what the server does not declare itself (a plugin compiled or started, a clone, a source check, a plugin download, the browser starting, a compaction, an automation's run), or the tray lists it twice.
+- An agent's turn is never an activity: the conversation list shows it.
 
 ## Checklist before reporting a component done
 
@@ -32,3 +41,4 @@ Rules for every component of the SolidJS shell (`shell/src/`) and every plugin v
 - Colours, spacing and type from theme tokens (light and dark).
 - Every surface with something to offer has a `contextMenu`.
 - Reduced motion honoured; long lists virtualized or `content-visibility`.
+- Long work no screen shows is declared in the background tray, not given a spinner of its own.

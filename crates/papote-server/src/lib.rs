@@ -19,6 +19,7 @@ mod automation_methods;
 mod automation_run;
 mod automation_scheduler;
 mod automation_upkeep;
+mod background_methods;
 pub mod boot_out;
 pub mod builtin_source;
 pub mod catalogue;
@@ -57,6 +58,7 @@ mod keys_methods;
 mod late_app;
 mod learn_methods;
 mod levels_methods;
+mod listen;
 pub mod local_sources;
 mod mcp_links;
 mod mcp_methods;
@@ -122,12 +124,12 @@ mod workspace_methods;
 /// This build's version, as `hello`, an export and a plugin's `papote` range read it.
 pub(crate) const PAPOTE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-use accept_pause::AcceptPause;
 use activity_writer::ActivityWriter;
-use auth::{Gate, Token};
 use hub::Hub;
+pub use listen::{bind, serve};
 use methods::App;
 use notifications::NoticeBell;
+use papote_core::background::BackgroundRegistry;
 use papote_core::command::{CommandLimits, CommandPorts};
 use papote_core::engine::{Engine, EngineConfig, Ports};
 use papote_core::ids::IdGen;
@@ -144,10 +146,7 @@ use papote_core::view::EventSink;
 use papote_plugin_host::{BrowserLink, Catalog, Host, Sandbox, Secrets, Timeouts};
 use provider_admin::ProviderAdmin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 pub use stores::Stores;
-use tokio::net::TcpListener;
-use tokio::task::JoinHandle;
 
 /// Wires the hub as the engine's and the plugin host's event sink, the providers' admin's
 /// replaceable set as the engine's providers, and the host behind the core's port and plugin
@@ -171,6 +170,8 @@ pub fn app(
     mut sandbox: Option<Sandbox>,
 ) -> Arc<App> {
     let hub = Arc::new(Hub::default());
+    // The status bar's tray: what Papote and the plugins do in the background, on the hub.
+    let background = BackgroundRegistry::new(clock.clone(), ids.clone(), hub.clone());
     // The sources read the same flags as the methods: one value, one file.
     if let Some(sources) = stores.sources.as_mut() {
         sources.experimental = stores.experimental.clone();
@@ -202,7 +203,8 @@ pub fn app(
         // engine decides until its idle stop.
         let choice = engine.choice.clone();
         let browser = Arc::new(papote_browser::Browser::new(
-            papote_browser::BrowserService::with_owners(engine, stores.owners.clone()),
+            papote_browser::BrowserService::with_owners(engine, stores.owners.clone())
+                .with_background(background.clone()),
         ));
         screencasts = screencast_methods::Streams::new(browser.screencasts());
         pages = browser.clone();
@@ -280,6 +282,7 @@ pub fn app(
     // A plugin's own `confirm.ask` waits here for the turn whose call it serves: always a card.
     let confirm_desk = Arc::new(papote_core::plugin::confirm_ask::ConfirmDesk::default());
     host.set_confirm_desk(confirm_desk.clone());
+    host.set_background(background.clone()); // the plugins' activities, and the host's own
     // Who owns each process, for a power plugin (the Monitor): the plugins' own processes are
     // registered by the host, the conversations' described from the store.
     let owners = stores.owners.clone();
@@ -342,6 +345,7 @@ pub fn app(
     .with_refusal_desk(refusals)
     .with_grant_desk(grant_desk)
     .with_confirm_desk(confirm_desk)
+    .with_background(background.clone())
     .with_levels(stores.levels.clone())
     .with_origin_desk(origins)
     .with_browser(pages)
@@ -370,10 +374,10 @@ pub fn app(
         experimental: stores.experimental.clone(),
     }))
     .with_file_staging(stores.file_staging.clone())
-    .with_workspace_folders(Arc::new(workspace_folders::DiskWorkspaceFolders::new(
-        stores.general.clone(),
-        stores.git.clone(),
-    )))
+    .with_workspace_folders(Arc::new(
+        workspace_folders::DiskWorkspaceFolders::new(stores.general.clone(), stores.git.clone())
+            .with_background(background.clone()),
+    ))
     // `papote.add_plugin_source` adds a local folder source as `plugin.sourceAdd` does, the
     // global settings tools change Papote's own settings, and a turn `papote.send_message`
     // starts is spawned, over the app, bound below once it exists.
@@ -422,6 +426,7 @@ pub fn app(
         plugins: gateway,
         activity,
         activity_writer,
+        background,
         keymap,
         settings,
         view_state,
@@ -446,55 +451,4 @@ pub fn app(
         auto_updates::start(Arc::downgrade(&app), sources.auto.clone());
     }
     app
-}
-
-/// Listens on `127.0.0.1:<port>` (0: the OS picks). Never on another interface.
-pub async fn bind(port: u16) -> std::io::Result<TcpListener> {
-    TcpListener::bind(("127.0.0.1", port)).await
-}
-
-/// Accepts connections until the task is aborted. Each is checked against `token` and
-/// `origins` before it opens.
-pub fn serve(
-    listener: TcpListener,
-    app: Arc<App>,
-    token: Token,
-    origins: Vec<String>,
-) -> std::io::Result<JoinHandle<()>> {
-    let port = listener.local_addr()?.port();
-    let gate = Arc::new(Gate {
-        port,
-        token,
-        origins,
-    });
-    let next = AtomicU64::new(1);
-    let unauthenticated = Arc::new(tokio::sync::Semaphore::new(connection::MAX_UNAUTHENTICATED));
-    Ok(tokio::spawn(async move {
-        let mut pause = AcceptPause::default();
-        loop {
-            match listener.accept().await {
-                Ok((stream, _)) => {
-                    pause.reset();
-                    // Too many connections still before their handshake: drop this one (its
-                    // socket closes here) rather than let idle ones use up the descriptors.
-                    let Ok(seat) = unauthenticated.clone().try_acquire_owned() else {
-                        eprintln!(
-                            "papote-server: too many unauthenticated connections, one dropped"
-                        );
-                        continue;
-                    };
-                    let conn = next.fetch_add(1, Ordering::Relaxed);
-                    let serving = connection::serve(app.clone(), gate.clone(), stream, conn, seat);
-                    tokio::spawn(serving);
-                }
-                Err(e) => {
-                    // A lasting error (out of file handles) fails every accept at once: wait
-                    // before the next, rather than spin and flood the log.
-                    let wait = pause.next();
-                    eprintln!("papote-server: accept failed: {e}; retrying in {wait:?}");
-                    tokio::time::sleep(wait).await;
-                }
-            }
-        }
-    }))
 }

@@ -45,6 +45,22 @@ pub struct Git<'a> {
 
 /// Below this much time left, a run is not started: it could not finish.
 const LEAST_MS: u128 = 200;
+/// What a request over `wasi:http` leaves of the call's time: its answer is still to be read
+/// and sent back.
+const HTTP_MARGIN_MS: u128 = 500;
+/// Below this much time for it, a request is not sent: GitHub could not answer.
+const HTTP_LEAST_MS: u128 = 1_000;
+/// How the Err of a request that was not sent for lack of time starts (`github::unanswered`).
+pub const HTTP_NOT_SENT: &str = "the request was not sent: the call ran out of time";
+
+/// The time a request that asks for `asked_ms` gets when `left` of the call's time is left
+/// (None: the call has no deadline): what is left less [`HTTP_MARGIN_MS`] when that is the
+/// shorter. None when that is under [`HTTP_LEAST_MS`]: the request is not sent.
+pub fn http_timeout(asked_ms: u32, left: Option<Duration>) -> Option<u32> {
+    let Some(left) = left else { return Some(asked_ms) };
+    let ours = left.as_millis().saturating_sub(HTTP_MARGIN_MS);
+    (ours >= HTTP_LEAST_MS).then(|| asked_ms.min(u32::try_from(ours).unwrap_or(u32::MAX)))
+}
 
 /// What kind of refusal a call ended in: the views draw each edge state from it (wiki: Git
 /// plugin › Edge states); the agent's tools only take the sentence.
@@ -119,9 +135,19 @@ impl<'a> Git<'a> {
         }
     }
 
-    /// One request over `wasi:http`, through the host (`github.rs` builds it).
+    /// One request over `wasi:http`, through the host (`github.rs` builds it). In a call with a
+    /// deadline it gets at most what is left of the call's time ([`http_timeout`]), so its answer,
+    /// a failure included, comes within the call's time and not after the core gave up on the
+    /// call; with too little left it is not sent, and Err starts with [`HTTP_NOT_SENT`].
     pub fn http(&mut self, request: &HttpRequest) -> Result<HttpResponse, String> {
-        self.host.http(request)
+        match http_timeout(request.timeout_ms, self.time_left()) {
+            None => {
+                self.refused = Some(Kind::Timeout);
+                Err(format!("{HTTP_NOT_SENT} (a view's call has 15 s in all, and its git commands took most of them); try again"))
+            }
+            Some(timeout_ms) if timeout_ms == request.timeout_ms => self.host.http(request),
+            Some(timeout_ms) => self.host.http(&HttpRequest { timeout_ms, ..request.clone() }),
+        }
     }
 
     /// Sets how long one run may take, for a command that waits on the network.
@@ -156,9 +182,26 @@ impl<'a> Git<'a> {
         self.deadline = deadline;
     }
 
+    /// The end of the call's time; None when it has none.
+    pub fn deadline(&self) -> Option<Instant> {
+        self.deadline
+    }
+
+    /// The end of a part of the call that has `ms` of its own, from now: never later than the
+    /// call's own end. The caller sets it ([`Git::set_deadline`]) and puts the call's back after.
+    pub fn sooner(&self, ms: u64) -> Instant {
+        let end = self.host.now() + Duration::from_millis(ms);
+        self.deadline.map_or(end, |deadline| deadline.min(end))
+    }
+
     /// What is left of the call's time; None when it has no deadline.
     pub fn time_left(&self) -> Option<Duration> {
-        self.deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()))
+        self.deadline.map(|deadline| deadline.saturating_duration_since(self.host.now()))
+    }
+
+    /// Whether too little of the call's time is left to start a run.
+    pub fn spent(&self) -> bool {
+        self.time_left().is_some_and(|left| left.as_millis() < LEAST_MS)
     }
 
     /// Adds `key=value` to the environment of every later run; only a key of
@@ -251,8 +294,8 @@ impl<'a> Git<'a> {
         env.extend(self.extra_env.iter().cloned());
         let command = args.first().copied().unwrap_or("git");
         let mut timeout_ms = self.timeout_ms;
-        if let Some(deadline) = self.deadline {
-            let left = deadline.saturating_duration_since(Instant::now()).as_millis();
+        if let Some(left) = self.time_left() {
+            let left = left.as_millis();
             if left < LEAST_MS {
                 self.refused = Some(Kind::Timeout);
                 return Err(format!(

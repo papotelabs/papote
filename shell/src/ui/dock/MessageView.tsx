@@ -24,7 +24,7 @@ import { DoneTail, TurnHead, WaitLine, type TurnView } from "./TurnLines";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
 import { shownText } from "../lib/shownText";
-import { copyText } from "../lib/textMenu";
+import { conversationCopy } from "./conversationCopy";
 import { conversationLink, messageEntries } from "./dockMenus";
 import { tt } from "../../state/turnStrings";
 import type { PromptView } from "../../state/promptSources";
@@ -38,7 +38,8 @@ function messageMenu(el: HTMLElement, message: () => Message): void {
     // Without the controls drawn among the text (a code block's copy button and its "Copied").
     const text = Array.from(el.querySelectorAll<HTMLElement>("[data-message-text]"), shownText).join("\n\n");
     const link = conversationLink(location.origin, m.conversationId, m.id);
-    return messageEntries({ text, markdown, link }, (t) => { void copyText(t); });
+    // Its link is said copied in a toast; its text is not (the title is no part of either).
+    return messageEntries({ text, markdown, link }, conversationCopy(() => ""));
   });
 }
 

@@ -2,7 +2,7 @@
 // wordmark, which index.html draws before the bundle loads, one of three things:
 // - starting: one quiet status line, the step under way;
 // - taking longer than usual (15 s on one step): the step, a hint, Show details with the log;
-// - couldn't start: the reason, Retry and Open logs. The loader stands still (boot.css, :has).
+// - couldn't start: the reason, Try again and Open logs. The loader stands still (boot.css, :has).
 
 import { For, Match, Show, Switch, createSignal } from "solid-js";
 import { failureReason, formatLogLine, stepText, waitingLine } from "../../state/boot";
@@ -86,7 +86,7 @@ function BootFailed(props: { boot: Boot; reason: string }) {
           disabled={props.boot.retrying()}
           onPress={() => void props.boot.retry()}
         >
-          {props.boot.retrying() ? "Retrying…" : "Retry"}
+          {props.boot.retrying() ? "Trying again…" : "Try again"}
         </Button>
         <Button
           size="large"
