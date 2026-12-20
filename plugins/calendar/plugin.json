@@ -5,7 +5,7 @@
   "description": "A calendar of the workspace's own events, by month or as an agenda, kept in .papote/calendar/events.json.",
   "category": "Tools",
   "icon": "calendar",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 1,
   "experimental": true,
   "publisher": {

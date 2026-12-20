@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-map",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Papote's Map plugin: a tab drawn from OpenStreetMap tiles with the workspace's places, and a Dashboard panel. Its backend is a WebAssembly component in Rust; its views run in Web Workers.",
   "license": "BUSL-1.1",
   "type": "module",

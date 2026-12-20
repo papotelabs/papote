@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-browser",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Papote's Browser plugin: the Browser tab (your own page of the headless browser), the agents' browser tools (open, read, logs, click, type, press, wheel, screenshot, audit…) over the core's headless browser, and a URL check Dashboard panel; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

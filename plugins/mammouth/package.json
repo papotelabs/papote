@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-mammouth",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Papote's Mammouth plugin: Papote's Mammouth provider as it detected it (its state, where its API key was found, its models with their prices, and its tiers), on a tab and as a Dashboard panel, and the API key's setting; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

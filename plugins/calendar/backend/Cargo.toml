@@ -4,7 +4,7 @@
 # plugins' workspace (plugins/Cargo.toml); built on papote-plugin-sdk. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-calendar"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"

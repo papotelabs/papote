@@ -14,7 +14,7 @@
       { "tone": "ink", "points": [[8.5, 9], [15.5, 9], [8.5, 16]] }
     ]
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 1,
   "offer": {
     "container": { "kind": "one", "accepts": "data", "context": { "op": "string" } },

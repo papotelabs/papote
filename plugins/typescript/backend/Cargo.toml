@@ -7,7 +7,7 @@
 # the shell sets an older RUSTUP_TOOLCHAIN, run `cargo +1.90.0 …` or `RUSTUP_TOOLCHAIN=1.90.0 pnpm …`.
 [package]
 name = "papote-plugin-typescript"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
