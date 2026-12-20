@@ -10,8 +10,8 @@ How the words on Papote's screens, cards and notices are written, by the shell, 
 |---|---|
 | **Plain words, short sentences.** One idea a sentence; no jargon the person did not choose. | "The turn hasn't started. Nothing was written to the workspace folder." ([cardWords.ts](file:shell/src/ui/cards/cardWords.ts)) |
 | **The person's terms, not internal names.** A wire value, type or id never reaches the screen as is. | The state `needs-you` shows as "Needs you" ([format.ts](file:shell/src/state/format.ts) `STATE_LABEL`). |
-| **A button names its action**, as a verb: what happens when pressed, not "OK" or "Yes". | "Retry", "Work in the workspace folder", "Always allow `<tool>`" ([cardWords.ts](file:shell/src/ui/cards/cardWords.ts), [ConfirmationCard.tsx](file:shell/src/ui/cards/ConfirmationCard.tsx)). |
-| **An error says what happened, then what to do**, and what was not done when that reassures. | "Couldn't make this conversation's working folder" with Retry and "Nothing was written…" ([cardWords.ts](file:shell/src/ui/cards/cardWords.ts)). |
+| **A button names its action**, as a verb: what happens when pressed, not "OK" or "Yes". | "Try again", "Work in the workspace folder", "Always allow `<tool>`" ([cardWords.ts](file:shell/src/ui/cards/cardWords.ts), [ConfirmationCard.tsx](file:shell/src/ui/cards/ConfirmationCard.tsx)). |
+| **An error says what happened, then what to do**, and what was not done when that reassures. | "Couldn't make this conversation's working folder" with Try again and "Nothing was written…" ([cardWords.ts](file:shell/src/ui/cards/cardWords.ts)). |
 | **A settled card says the outcome in one line**, with the act in bold. | "✓ You confirmed: **…**", "Expired: the turn ended before an answer · **…** was not done" ([ConfirmationCard.tsx](file:shell/src/ui/cards/ConfirmationCard.tsx)). |
 | **One term per thing, everywhere.** Use the [[Glossary]]'s words; a new term is added there first. | "Workspace", "conversation", "card", "plugin", "Allow once / Always allow". |
 | **Say who acts.** A card says who asks ("asked by …", "<plugin> asks") and who will be told the answer. | [ConfirmationCard.tsx](file:shell/src/ui/cards/ConfirmationCard.tsx) |
@@ -38,6 +38,6 @@ The shell's own words on a card speak to the person, who is the only reader: "�
 - No internal name, id or wire value shown to the person.
 - Every button is a verb naming its act; no bare OK or Yes.
 - Every error says what happened and the next step.
-- Terms match the [[Glossary]] and the neighbouring screens.
+- Terms match the [[Glossary]] and the neighbouring screens. Running a failed thing again is "Try again" (busy: "Trying again…"), never "Retry".
 - Agent-written card and question text uses the third person, never "you" or "I".
 - Sentences short; no exclamation, blame or filler.

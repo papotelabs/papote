@@ -30,7 +30,7 @@ import * as L from "./look";
 import { FORM_ERROR } from "../look";
 import { InvestigateError } from "../InvestigateButton";
 import { contextMenu } from "../lib/contextMenu";
-import { copyText } from "../lib/textMenu";
+import { conversationCopy } from "./conversationCopy";
 import { STATE_ITEM, conversationLink, endItem, headEntries } from "./dockMenus";
 import { dmt } from "../../state/dockMenuStrings";
 import { RenameConversationDialog } from "./RenameDialog";
@@ -86,7 +86,7 @@ export function ConversationMenu(props: {
         },
         conversationLink(location.origin, c.id),
         c.id,
-        (text) => { void copyText(text); },
+        conversationCopy(() => c.title),
       );
     });
   });

@@ -12,7 +12,7 @@ import { inControlRow } from "./controlRow";
 import { fieldLabel } from "./fieldLabel";
 import { Icon } from "./Icon";
 import { lib } from "./libStrings";
-import { FIELD_BARE, FIELD_BOX, FIELD_KEY_HINT } from "./fieldLook";
+import { FIELD_BARE, FIELD_BOX, FIELD_CLIP, FIELD_KEY_HINT } from "./fieldLook";
 import { ChoiceText } from "./RadioGroup";
 
 /** A text field's, a text area's and a select's box; 16 px text on a phone, so it does not zoom. */
@@ -108,7 +108,7 @@ export function TextField(props: TextFieldProps) {
       }}
       aria-label={fieldLabel(own.label, own.labelHidden).name ?? rest["aria-label"]}
       type={own.type ?? "text"}
-      class={boxed() ? FIELD_BARE : classes(cx("ui-text-field", FIELD), own.class)}
+      class={boxed() ? FIELD_BARE : classes(cx("ui-text-field", FIELD, FIELD_CLIP), own.class)}
       placeholder={own.placeholder}
       value={own.value ?? ""}
       disabled={own.disabled ?? false}

@@ -11,6 +11,7 @@ const EN = {
   "dialog.cancel": "Cancel",
   "dialog.location": "Location",
   "dialog.path": "Path",
+  "dialog.pathHint": "Type or paste a path",
   "dialog.go": "Go to this path",
   "menu.open": "Open",
   "menu.copyPath": "Copy path",

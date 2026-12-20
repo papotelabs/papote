@@ -11,6 +11,8 @@ const FRAMED = "gap-2 border border-bad-border bg-bad-bg p-3 text-sm";
 export const VIEW_FAILED = cx(FAILED, FRAMED, "items-center");
 /** A tab's whole page: stacked, at most 40rem wide. */
 export const VIEW_FAILED_PAGE = cx(FAILED, FRAMED, "max-inline-[40rem] flex-col items-start");
+/** Why it failed, as the plugin's host said it: wrapped inside the box, a long path broken anywhere, so nothing scrolls sideways. */
+export const VIEW_FAILED_REASON = "my-[1em] min-inline-0 max-inline-full rounded-sm bg-code-bg px-3 py-2 font-mono text-xs leading-[1.55] whitespace-pre-wrap [overflow-wrap:anywhere] text-code-text";
 /**
  * In a plugin tab or pane that fills, the box that scrolls reaches the pane's edges, so its scroll
  * bar sits on the pane's border with no strip beside it: a Markdown document, a `ui-scroll`, a list

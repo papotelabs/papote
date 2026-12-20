@@ -1,8 +1,9 @@
 // The workspace menu's dialogs (WorkspaceMenu.tsx): Rename… (its name only, the slug and address
 // stay) and Delete… (its conversations move to "No workspace"; its folder stays on disk unless the
 // person ticks moving it to the trash). Each
-// says the server's refusal as it is; Delete names the conversations still running there. The
-// calls and their words are in state/workspaceMenu.ts.
+// says the server's refusal as it is, with Investigate; Delete names the conversations still
+// running there. A name left empty is Rename's own check: said without Investigate, and the focus
+// goes to the Name field. The calls and their words are in state/workspaceMenu.ts.
 
 import type { Workspace } from "@bindings/Workspace";
 import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
@@ -19,7 +20,10 @@ import { DIALOG_ACTIONS, DIALOG_NOTE } from "./look";
 export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspace; onClose: () => void }) {
   const [text, setText] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
+  /** The error is the server's answer, which Investigate can look into; not the dialog's own check of the name. */
+  const [answered, setAnswered] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
+  let nameField: HTMLInputElement | undefined;
   // Each opening starts from the name it has now.
   createEffect(on(() => props.open, (open) => {
     if (!open) return;
@@ -31,8 +35,14 @@ export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspa
     setSaving(true);
     const outcome = await submitRename(props.workspace.slug, text(), renameWorkspace, messageOf);
     setSaving(false);
-    if (outcome.kind === "done") props.onClose();
-    else setError(outcome.error);
+    if (outcome.kind === "done") {
+      props.onClose();
+      return;
+    }
+    setAnswered(outcome.kind === "failed");
+    setError(outcome.error);
+    // A name the dialog itself refused: the focus goes where it is typed.
+    if (outcome.kind === "invalid") nameField?.focus();
   };
   return (
     <Dialog open={props.open} title={wt("rename.title")} size="small" data-dialog="rename-workspace" onClose={() => { if (!saving()) props.onClose(); }}>
@@ -41,16 +51,17 @@ export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspa
           label={wt("rename.label")}
           value={text()}
           name="name"
-          autofocus
+          autoFocus
           required
           autocomplete="off"
           aria-invalid={error() !== null ? "true" : undefined}
           aria-describedby="ws-rename-note"
           data-field="workspace-name"
+          ref={(el: HTMLInputElement) => { nameField = el; }}
           onInput={(value) => { setText(value); setError(null); }}
         />
         <p class={DIALOG_NOTE} id="ws-rename-note">{wt("rename.note", { slug: props.workspace.slug })}</p>
-        <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p><InvestigateError surface="workspace" area="Workspace dialog" message={m()} /></>}</Show>
+        <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p><Show when={answered()}><InvestigateError surface="workspace" area="Workspace dialog" message={m()} /></Show></>}</Show>
         <div class={DIALOG_ACTIONS}>
           <Button size="large" disabled={saving()} data-action="cancel-rename" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
           <Button size="large" type="submit" tone="primary" disabled={saving()} data-action="confirm-rename">
