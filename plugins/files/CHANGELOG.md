@@ -21,6 +21,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
   - The type is read from the file’s first bytes (`%PDF-`), never from its name; a `.pdf` has its own icon in the tree and in `file:` links. The agent’s `read` is unchanged: it refuses a binary file as before, and never gives `file.pdf`’s slices.
   - For developers: the handler `file.pdf { path, offset, length }` answers `{ data, size }`, one slice of at most 2 MiB, for `ui-pdf`; the whole file is never read at once. `file.info` adds `pdf` and `version` for a PDF.
 
+### Fixed
+
+- A large Markdown document shown **Rendered** no longer loses its end without saying so: its text is read a part after another, to its last line or until there is more than the rendering draws (512 KiB), which the rendering then says. A rename’s or a code action’s edits to a file over 1 MiB are worked out from its whole text, and refused for a file with a line over 1 MiB rather than put at the wrong place.
+- A proposal’s text in a compare, or an instruction text a reply was sent, whose first line is over 1 MiB is read as a file is: that line cut at 1 MiB, at a whole character, and named (`cut` in the answer of `proposal.read` and `sent.read`), rather than answered whole.
+- An instruction text a reply was sent keeps a document of its own in the editor, whatever the workspace’s files are named: opening it can no longer show, nor leaving it drop, the unsaved edits of a file named `sent:<fingerprint>`. Opened again from another reply or under another file’s name, its header and its tab say the new name and day, the editor and its cursor staying.
+
 ## [0.15.4] - 2026-12-18
 
 ### Added

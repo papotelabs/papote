@@ -12,7 +12,7 @@ import { pluginTabs } from "../plugins/slots";
 import { connection, messageOf } from "./client";
 import { tabHref, type PluginQuery } from "./pluginAddress";
 import { pst } from "./promptStrings";
-import { currentSearch, navigate } from "./router";
+import { currentAddress, currentSearch, navigate } from "./router";
 import { keepConversation } from "./routes";
 import { toasts } from "./toasts";
 import { FILES_PLUGIN } from "./workspaceImages";
@@ -53,9 +53,12 @@ export function sentHref(segment: string, sent: SentText): string {
 /**
  * Opens `sent` in the tab at `segment` (`sentTab`): reads its text, hands it to Files (a null one
  * too), then goes there, the open conversation kept. A failed call is said in a toast and nothing
- * moves; never throws.
+ * moves; never throws. A person who went elsewhere while the calls ran stays where they are: the
+ * text is kept in Files all the same, but the address they were at is not the one to leave from
+ * (another workspace's conversation would follow them into this one's Files tab).
  */
 export async function openSentText(sent: SentText, segment: string): Promise<void> {
+  const from = currentAddress();
   try {
     const { text } = await connection.request("conversation.promptText", { conversation: sent.conversation, fingerprint: sent.fingerprint });
     await connection.request("plugin.call", { workspace: sent.workspace, plugin: FILES_PLUGIN, handler: KEEP_HANDLER, args: { fingerprint: sent.fingerprint, text } });
@@ -63,5 +66,6 @@ export async function openSentText(sent: SentText, segment: string): Promise<voi
     toasts.pushView(owner, `sent:${sent.fingerprint}`, pst("toast.from"), { text: pst("see.failed", { message: messageOf(error) }), tone: "danger" }, null);
     return;
   }
+  if (currentAddress() !== from) return;
   navigate(keepConversation(sentHref(segment, sent), currentSearch()));
 }

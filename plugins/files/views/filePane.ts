@@ -53,7 +53,7 @@ import { PaneMarks } from "./paneMarks.ts";
 import { SaveRun } from "./paneSave.ts";
 import { messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
 import { call } from "./root.ts";
-import { savedText } from "./savedText.ts";
+import { renderedText } from "./savedText.ts";
 import { infoOf, isAbsent, isSent } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
@@ -175,6 +175,8 @@ export class FilePane {
   async show(path: string | null, hints: Hints = {}, again = false): Promise<void> {
     const refused = again || ["failed", "binary", "too-large", "absent"].includes(this.shown.kind); // opened again, not just hinted
     if (path !== null && path === this.path && !refused) {
+      // A text sent (sent.ts) shown again may come with another name or day: the header says the new ones, the editor stays.
+      send(...this.fillHead());
       if (this.mode !== null) this.setMode(modeFor(hints, this.mode));
       this.apply(hints);
       return;
@@ -350,7 +352,7 @@ export class FilePane {
   private async render(path: string): Promise<void> {
     const ticket = ++this.ticket;
     try {
-      const text = await savedText(path);
+      const text = await renderedText(path);
       if (ticket !== this.ticket || this.path !== path || this.shown.kind !== "rendered") return;
       this.shown = { kind: "rendered", text };
       send(...this.body.fill(this.bodyNode()));

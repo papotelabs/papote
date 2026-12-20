@@ -1,6 +1,7 @@
 //! The instruction texts against real SQLite: kept with the message naming them and read back
 //! exactly, once per fingerprint, only through a conversation that was given them, and dropped
-//! with the last message naming them (a purge, a removal). Migration 36 on a database that
+//! with the last message naming them (a purge, a removal, a message saved again with another
+//! record). Migration 36 on a database that
 //! already holds records.
 
 use crate::schema::{MIGRATIONS, run_steps};
@@ -240,6 +241,62 @@ async fn removing_a_message_drops_the_texts_it_alone_named() {
     };
     store.commit(set).await.unwrap();
     assert_eq!(kept(&store).await, (0, 0));
+}
+
+/// A set that only saves a message again, removing none: what its saved row alone named goes.
+#[tokio::test]
+async fn saving_a_message_again_drops_the_texts_it_no_longer_names() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let (first, texts) = call("First prompt.", "First agent.\n");
+    let saved = answer_in(1, &first, texts.clone());
+    let answer = saved.messages[0].clone();
+    store.commit(saved).await.unwrap();
+    // A later answer of the conversation, given the same files and another prompt, and
+    // another conversation given the first call whole.
+    let (second, second_texts) = call("Second prompt.", "First agent.\n");
+    let mut later = answer_in(1, &second, second_texts);
+    later.messages[0].id = MessageId::parse(&format!("m_{:026}", 11)).unwrap();
+    store.commit(later).await.unwrap();
+    store.commit(answer_in(2, &first, texts)).await.unwrap();
+    assert_eq!(kept(&store).await, (4, 7));
+    let again = |record: Option<&PromptSources>, texts: Vec<PromptText>| {
+        let mut message = answer.clone();
+        message.prompt_sources = record.cloned();
+        ChangeSet {
+            messages: vec![message],
+            prompt_texts: texts,
+            ..Default::default()
+        }
+    };
+
+    // Saved again as it is, as each step of its call does: nothing moves.
+    store.commit(again(Some(&first), Vec::new())).await.unwrap();
+    assert_eq!(kept(&store).await, (4, 7));
+
+    // Saved again with another record: its first prompt is no longer read through this
+    // conversation and stays for the other one; the file the later answer names stays here.
+    let (third, third_texts) = call("Third prompt.", "Third agent.\n");
+    store
+        .commit(again(Some(&third), third_texts))
+        .await
+        .unwrap();
+    assert_eq!(kept(&store).await, (6, 8));
+    assert_eq!(text(&store, 1, &first.fingerprint).await, None);
+    assert!(text(&store, 2, &first.fingerprint).await.is_some());
+    let agent = &first.sources[1].fingerprint;
+    assert!(text(&store, 1, agent).await.is_some(), "the later answer's");
+    assert!(text(&store, 1, &third.fingerprint).await.is_some());
+
+    // Saved again with no record: the texts it alone named are dropped.
+    store.commit(again(None, Vec::new())).await.unwrap();
+    assert_eq!(kept(&store).await, (4, 6));
+    for gone in [&third.fingerprint, &third.sources[1].fingerprint] {
+        assert_eq!(text(&store, 1, gone).await, None);
+    }
+    assert!(text(&store, 1, &second.fingerprint).await.is_some());
+    assert!(text(&store, 1, agent).await.is_some());
+    store.purge_conversation(&conversation(2)).await.unwrap();
+    assert_eq!(kept(&store).await, (3, 3), "the first prompt went last");
 }
 
 /// Migration 36 on a database whose answers already carry records: their fingerprints are

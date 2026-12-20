@@ -232,23 +232,54 @@ pub fn read_part(path: &Path, from: usize, to: usize, cap: usize) -> std::io::Re
     })
 }
 
-/// The lines `read_part` took from a reader: its text, the last line in it, whether it stopped
-/// because the next line would pass the cap, and the line cut to the cap if any.
-struct Taken {
-    text: String,
-    last: usize,
-    full: bool,
-    cut: Option<usize>,
+/// The lines of a part, taken one after another from line `from` ([`Taken::push`]): its text, the
+/// last line in it, whether it stopped because the next line would pass the cap, and the line cut
+/// to the cap if any. `read_part` fills one from a file, [`crate::kept_text`] from a text it holds.
+pub struct Taken {
+    from: usize,
+    pub text: String,
+    pub last: usize,
+    pub full: bool,
+    pub cut: Option<usize>,
+}
+
+impl Taken {
+    /// No line yet of a part that starts at line `from`.
+    pub fn new(from: usize) -> Self {
+        Taken {
+            from,
+            text: String::new(),
+            last: from - 1,
+            full: false,
+            cut: None,
+        }
+    }
+
+    /// Adds line `n`, the one after `last`. False, the part being `full`, when it would pass `cap`
+    /// bytes of text. Line `from` is always taken: cut to `cap` at a character boundary, and named
+    /// in `cut`, when it alone passes it.
+    pub fn push(&mut self, n: usize, line: &str, cap: usize) -> bool {
+        if n > self.from && self.text.len() + 1 + line.len() > cap {
+            self.full = true;
+            return false;
+        }
+        if n > self.from {
+            self.text.push('\n');
+        }
+        if line.len() > cap {
+            self.cut = Some(n);
+            self.text.push_str(&clip(line, cap, Unit::Bytes));
+        } else {
+            self.text.push_str(line);
+        }
+        self.last = n;
+        true
+    }
 }
 
 /// Reads lines `n..=to` (the reader being at line `n`) into a [`Taken`], keeping those from `from` on.
 fn take_lines(reader: &mut impl BufRead, mut n: usize, from: usize, to: usize, cap: usize) -> std::io::Result<Taken> {
-    let mut taken = Taken {
-        text: String::new(),
-        last: from - 1,
-        full: false,
-        cut: None,
-    };
+    let mut taken = Taken::new(from);
     let mut raw = Vec::new();
     while n <= to {
         // Read past `cap` by a character at most: enough to know it is passed, and to cut there.
@@ -256,20 +287,9 @@ fn take_lines(reader: &mut impl BufRead, mut n: usize, from: usize, to: usize, c
             break;
         }
         let (line, _) = text_of(n, &raw);
-        if n > from && taken.text.len() + 1 + line.len() > cap {
-            taken.full = true;
+        if !taken.push(n, &line, cap) {
             break;
         }
-        if n > from {
-            taken.text.push('\n');
-        }
-        if line.len() > cap {
-            taken.cut = Some(n);
-            taken.text.push_str(&clip(&line, cap, Unit::Bytes));
-        } else {
-            taken.text.push_str(&line);
-        }
-        taken.last = n;
         n += 1;
     }
     Ok(taken)

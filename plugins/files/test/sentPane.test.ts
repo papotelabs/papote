@@ -15,6 +15,8 @@ const [FILE, WHOLE, OLD, LOST] = ["a", "b", "c", "d"].map((c) => c.repeat(40)) a
 const TEXT = "# Rules\n\nAnswer plainly.\n";
 const AT = Date.UTC(2026, 11, 20, 12);
 const DAY = s.date(AT);
+/** The files of the workspace: one is named as a text's document once was. */
+const FILES = ["README.md", `sent:${FILE}`];
 
 const listings: Record<string, unknown> = {
   "": { path: "", entries: [{ name: "README.md", dir: false, size: 10 }] },
@@ -28,8 +30,9 @@ async function start(): Promise<void> {
   shell = new FakeShell({
     "tree.list": ({ path }) => listings[String(path)] ?? Promise.reject(new Error("no such folder")),
     "editor.options": () => ({}),
+    "editor.dirty": () => null,
     // Only a file of the workspace: a call naming a text sent would fail the test's view.
-    "file.info": ({ path }) => (path === "README.md" ? { path, size: 10, binary: false, maxOpenMB: 8 } : Promise.reject(new Error(`${String(path)} is not in the workspace folder`))),
+    "file.info": ({ path }) => (FILES.includes(String(path)) ? { path, size: 10, binary: false, maxOpenMB: 8 } : Promise.reject(new Error(`${String(path)} is not in the workspace folder`))),
     "editor.open": ({ path }) => (path === "README.md" ? { version: "v1", size: 10, lines: 2, eol: "\n", encoding: "utf-8", mode: "buffer", text: "# Readme\n" } : Promise.reject(new Error("no such file"))),
     "sent.info": ({ fingerprint }) => states[String(fingerprint)] ?? { state: "unknown" },
     "sent.open": ({ path }) => (states[String(path)] ? { version: "v1", size: TEXT.length, lines: 4, eol: "\n", encoding: "utf-8", mode: "buffer", readOnly: true, text: TEXT } : Promise.reject(new Error("this text is not kept in Files"))),
@@ -61,6 +64,8 @@ const says = (words: string) => shell.all("ui-text").some((n) => shell.text(n) =
 function sent<T>(t: string): T[] {
   return shell.messages.filter((m) => (m as { t?: string }).t === t) as T[];
 }
+/** The editor nodes the view sent `doc.close` to, in order. */
+const closedDocs = () => sent<{ name: string; node: string }>("command").filter((c) => c.name === "doc.close").map((c) => c.node);
 const navigations = () => sent<{ path?: string[]; query?: Record<string, string>; replace?: boolean }>("navigate").map(({ path, query, replace }) => ({ path, query, replace }));
 /** The handlers called with something naming `fingerprint` or its key. */
 const callsNaming = (fingerprint: string) => shell.calls.filter((c) => JSON.stringify(c.args).includes(fingerprint)).map((c) => c.handler);
@@ -86,7 +91,7 @@ afterEach(async () => {
 describe("a text a reply was sent, in the Files tab", () => {
   it("opens as its exact text in a read-only editor fed by the backend's `sent` source", async () => {
     await openFile();
-    expect(editor().props).toEqual({ doc: `sent:${FILE}`, path: FILE, source: "sent", language: "markdown", readOnly: true });
+    expect(editor().props).toEqual({ doc: key(FILE), path: FILE, source: "sent", language: "markdown", readOnly: true });
     expect(header().props).toMatchObject({ title: `.papote/instructions.md · sent ${DAY}`, badge: { label: s.t("readOnly") } });
     expect(shell.find("ui-segmented").props).toMatchObject({ value: "text" });
     // The address is the document: nothing is dropped from it.
@@ -128,7 +133,7 @@ describe("a text a reply was sent, in the Files tab", () => {
     expect(sent<{ name: string; node: string }>("command").filter((c) => c.name === "doc.close").map((c) => c.node)).toEqual([first]);
     expect(header().props.badge).toEqual({ label: s.t("readOnly") });
     await pick("text");
-    expect([has("ui-markdown"), editor().props.doc]).toEqual([false, `sent:${FILE}`]);
+    expect([has("ui-markdown"), editor().props.doc]).toEqual([false, key(FILE)]);
   });
 
   it("names the whole instruction set when the address gives no file", async () => {
@@ -170,7 +175,7 @@ describe("a text a reply was sent, in the Files tab", () => {
     shell.event(strip(), "select", { key: key(FILE) });
     await shell.settle();
     expect(navigations().at(-1)).toEqual({ path: [], query: { sent: FILE, name: ".papote/instructions.md", at: String(AT) }, replace: false });
-    expect(editor().props.doc).toBe(`sent:${FILE}`);
+    expect(editor().props.doc).toBe(key(FILE));
     // Closing it goes back to the file, whose address has no trace of it.
     shell.event(strip(), "close", { key: key(FILE) });
     await shell.settle();
@@ -182,7 +187,54 @@ describe("a text a reply was sent, in the Files tab", () => {
     await openFile();
     await open([], { do: "search-files" });
     expect(navigations().at(-1)).toEqual({ path: [], query: { sent: FILE, name: ".papote/instructions.md", at: String(AT) }, replace: true });
-    expect(editor().props.doc).toBe(`sent:${FILE}`);
+    expect(editor().props.doc).toBe(key(FILE));
+  });
+
+  it("is another document than a file named as its fingerprint, whose unsaved edits stay when the text is left", async () => {
+    // Such a name is a file's on Linux and macOS; the shell keeps a view's documents by their `doc`.
+    const twin = `sent:${FILE}`;
+    await open([twin]);
+    const file = editor();
+    expect(file.props.doc).toBe(twin);
+    shell.event(file, "dirty", { dirty: true });
+    await shell.settle();
+    await openFile();
+    const text = editor();
+    expect([text.props.doc, text.props.source, text.id === file.id]).toEqual([key(FILE), "sent", false]);
+    // Back to the file: only the text's document is closed, and the file's editor names its own again.
+    shell.event(strip(), "select", { key: twin });
+    await shell.settle();
+    expect(closedDocs()).toEqual([text.id]);
+    expect([editor().props.doc, editor().props.source, tabOf(twin).props.dot]).toEqual([twin, "editor", true]);
+  });
+
+  it("takes the name and the day a later address gives the same text, in its header and its tab, keeping its editor", async () => {
+    await openFile();
+    const first = editor().id;
+    const later = AT + 3 * 86_400_000;
+    await open([], { sent: FILE, name: "docs/rules.md", at: String(later) });
+    expect(header().props.title).toBe(`docs/rules.md · sent ${s.date(later)}`);
+    expect(tabOf(key(FILE)).props.label).toBe(`rules.md · sent ${s.date(later)}`);
+    // The same editor, on the same document: its cursor and scroll are the shell's, untouched.
+    expect([editor().id, closedDocs(), tabs().length]).toEqual([first, [], 1]);
+    // The whole instruction set with that text, and no day: the header follows again.
+    await open([], { sent: FILE });
+    expect([header().props.title, tabOf(key(FILE)).props.label, editor().id]).toEqual([s.t("sentWhole"), s.t("sentWhole"), first]);
+    expect(navigations()).toEqual([]);
+  });
+
+  it("is read in parts when Rendered, to its last line", async () => {
+    const lines = ["# Rules", "", "Answer plainly.", "", "The end."];
+    shell.handlers["sent.open"] = () => ({ version: "v2", size: 900_000, lines: lines.length, eol: "\n", encoding: "utf-8", mode: "buffer", readOnly: true });
+    // Two lines a part at most, as the backend stops a part at 1 MiB.
+    shell.handlers["sent.read"] = ({ version, from, to }) => {
+      const last = Math.min(Number(to), Number(from) + 1);
+      return { version, from, to: last, text: lines.slice(Number(from) - 1, last).join("\n") };
+    };
+    await openFile();
+    await pick("rendered");
+    expect(shell.find("ui-markdown").props.text).toBe(lines.join("\n"));
+    expect(shell.calls.filter((c) => c.handler === "sent.read").map((c) => c.args)).toEqual([1, 3, 5].map((from) => ({ path: FILE, version: "v2", from, to: 5 })));
   });
 
   it("says so when the backend answers something else about it, naming it by its title", async () => {

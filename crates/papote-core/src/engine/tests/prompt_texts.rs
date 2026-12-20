@@ -122,6 +122,51 @@ fn a_record_saved_without_its_texts_answers_not_stored() {
     );
 }
 
+/// A set that only saves a message again, removing none: what its record alone named goes at
+/// once, and what another message still names stays.
+#[test]
+fn saving_a_message_again_drops_the_texts_it_no_longer_names() {
+    let w = world();
+    let (record, _) = turn(&w);
+    assert_eq!(turn(&w).0, record, "a second answer naming the same texts");
+    assert_eq!(w.store.prompt_texts_kept(), 4);
+    let answers: Vec<Message> = w.messages().into_iter().rev().step_by(2).collect();
+    let [second, first] = &answers[..] else {
+        panic!("two answers: {answers:?}");
+    };
+    let save = |answer: &Message, record: Option<&PromptSources>| {
+        let mut answer = answer.clone();
+        assert_eq!(answer.role, Role::Assistant);
+        answer.prompt_sources = record.cloned();
+        let saved = ChangeSet {
+            messages: vec![answer],
+            ..Default::default()
+        };
+        block_on(w.store.commit(saved)).unwrap();
+    };
+    let rules = &record.sources[0];
+    let less = PromptSources::new("Another prompt.", vec![rules.clone()]);
+
+    // The first answer names the rules alone: the second still names every text.
+    save(first, Some(&less));
+    assert_eq!(w.store.prompt_texts_kept(), 4);
+    assert!(text(&w, &record.fingerprint).is_some());
+
+    // So does the second: the prompt and the two other files are named by no message.
+    save(second, Some(&less));
+    assert_eq!(w.store.prompt_texts_kept(), 1);
+    assert_eq!(text(&w, &rules.fingerprint).as_deref(), Some(RULES_FILE));
+    for gone in record.fingerprints().filter(|f| *f != rules.fingerprint) {
+        assert_eq!(text(&w, gone), None);
+    }
+
+    // A record cleared: the rules stay until the last answer naming them loses its own.
+    save(first, None);
+    assert_eq!(w.store.prompt_texts_kept(), 1);
+    save(second, None);
+    assert_eq!(w.store.prompt_texts_kept(), 0);
+}
+
 #[test]
 fn a_purge_drops_the_texts_no_other_conversation_names() {
     let mut w = world();
