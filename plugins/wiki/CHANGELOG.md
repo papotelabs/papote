@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- In a workspace with no folder, the Wiki tab's "This workspace has no folder" and the Pages pane's line now offer **Choose a folder…**, a link to the workspace's folder in Settings › This workspace. They said why there was no wiki and gave no way forward.
+
 ## [0.3.15] - 2026-12-18
 
 ### Changed

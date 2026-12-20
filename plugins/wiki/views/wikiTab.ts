@@ -9,7 +9,7 @@ import { ROOT_ID, allFolders, announce, el, findFolder, folderPath, insert, navi
 import type { DocRecord, Listing, Orphan, Source } from "../shared/types.ts";
 import { Backend, type Outcome } from "./data.ts";
 import { emptySource, newPageForm, settingsDialog, sourceDialog, sourceOf, type PageForm, type SettingsForm, type SourceForm } from "./forms.ts";
-import { breadcrumb, folderCounts, folderMenuNode, listingBody, orphanMenuNode, pageMenu, type MenuAt } from "./listing.ts";
+import { FOLDER_SETTING, breadcrumb, folderCounts, folderMenuNode, listingBody, orphanMenuNode, pageMenu, type MenuAt } from "./listing.ts";
 import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sameSource, type Folder, type WikiRoute } from "./model.ts";
 import { pageBody, pageHeader, type PageActions } from "./pageView.ts";
 import { headingSlug } from "./slug.ts";
@@ -136,7 +136,10 @@ export class WikiTab implements PageActions {
       if (this.loadError === null) return this.framed(this.plainHeader(), [el("ui-spinner", { label: w.t("loading") })]);
       return this.framed(this.plainHeader(), [this.failure(w.t("loadFailed", { reason: this.loadError }))]);
     }
-    if (listing.state === "no-folder") return this.framed(this.plainHeader(), [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })]);
+    if (listing.state === "no-folder") {
+      const choose = el("ui-link", { href: FOLDER_SETTING }, [w.t("noFolderChoose")]);
+      return this.framed(this.plainHeader(), [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" }, [choose])]);
+    }
     const out: ElementNode[] = [];
     if (this.loadError !== null) out.push(this.failure(w.t("loadFailed", { reason: this.loadError })));
     if (this.notice) out.push(el("ui-callout", { tone: this.notice.tone }, [this.notice.text]));

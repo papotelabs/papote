@@ -287,6 +287,7 @@ export function ConversationList(props: {
             sort={conversationSort()}
             onSortChange={(next) => { chooseConversationSort(next, props.list.groups); }}
             onReorder={filtering() ? undefined : reorder}
+            manualOrder
           >
             {(c) => <RowContent conversation={c} place={places().get(c.id)} parent={parents().get(c.preparedBy?.conversation ?? "")} />}
           </SelectList>

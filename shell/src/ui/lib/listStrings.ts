@@ -7,8 +7,11 @@ import { fill, pluralForm } from "../../state/catalog";
 const EN = {
   "sort.menu": "Sort",
   "sort.button": "Sort: {name}, {direction}",
-  "sort.buttonNone": "Sort: manual order",
-  "sort.none": "Manual order",
+  // No sort in force. "Manual": the person moves the rows; "default": the order the caller gave.
+  "sort.manual": "Manual order",
+  "sort.manual.button": "Sort: manual order",
+  "sort.default": "Default order",
+  "sort.default.button": "Sort: default order",
   "sort.ascending": "Ascending",
   "sort.descending": "Descending",
   "pages": "Pages",
