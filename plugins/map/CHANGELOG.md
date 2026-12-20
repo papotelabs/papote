@@ -11,8 +11,13 @@ All notable changes to the Map plugin are listed here. The format follows [Keep 
 ### Changed
 
 - A compact header, and a map that follows the tab's width.
-- The tile cache is capped at about 50 MB: the tiles used longest ago are removed first.
+- The header's east and west buttons move the map by half its width, and by a quarter of the world at most, so they still move a map zoomed all the way out.
+- The tile cache is capped at about 50 MB: the tiles used longest ago are removed first. A larger cache left by an earlier version is cut down at the first map drawn.
 - The plugin, its tab and its panel use the `map` icon.
+
+### Fixed
+
+- A map of many places with long names is no longer cleared for being too large: the names are counted first, and the tiles that no longer fit are drawn grey.
 
 ## [0.1.0] - 2026-12-19
 

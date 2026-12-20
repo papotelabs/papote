@@ -140,6 +140,25 @@ describe("editing and deleting", () => {
     expect(rows()).toEqual([]);
   });
 
+  it("builds no node the dialogs of an event without repeats do not show", async () => {
+    // A node built and never inserted keeps its handler for good: only what a removed dialog held
+    // is forgotten. The view numbers each node it builds, so the numbers tell.
+    const built = (node: Node) => [...shell.walk(node.id)].map((n) => Number(n.id.slice(1))).sort((a, b) => a - b);
+    await start();
+    await act(iconButton("Edit Dentist"), "press");
+    // Every number from the form's first node to its last is a node of the form: no choice of scope built aside.
+    const form = built(dialog());
+    expect(form).toHaveLength((form.at(-1) as number) - (form[0] as number) + 1);
+    await act(dialog(), "close", { reason: "escape" });
+    await act(iconButton("Delete Dentist"), "press");
+    const first = built(shell.one("ui-confirm"));
+    await act(shell.one("ui-confirm"), "close", { reason: "button" });
+    await act(iconButton("Delete Dentist"), "press");
+    // The confirmation is one node, and the next node built is the next confirmation.
+    expect(first).toHaveLength(1);
+    expect(built(shell.one("ui-confirm"))).toEqual([(first[0] as number) + 1]);
+  });
+
   it("says why a delete failed, and cancelling deletes nothing", async () => {
     await start();
     backend.failing.remove = "there is no event b";

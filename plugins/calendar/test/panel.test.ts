@@ -57,7 +57,8 @@ describe("the Upcoming events panel", () => {
 
   it("opens the Calendar tab on the day of the event picked", async () => {
     await start();
-    shell.event(shell.one("ui-item-list"), "select", { key: "c", selected: ["c"] });
+    const key = shell.find("ui-list-item", (n) => n.props.label === "Party").props.key;
+    shell.event(shell.one("ui-item-list"), "select", { key, selected: [key] });
     await shell.settle();
     expect(shell.navigations).toEqual(["papote:calendar?day=2026-12-23"]);
     shell.event(shell.one("ui-item-list"), "select", { key: "gone", selected: ["gone"] });

@@ -135,6 +135,87 @@ fn the_order_of_use_outlives_a_restart() {
     assert_eq!(again.cached_bytes(), 300);
 }
 
+/// Tiles `0..count` of zoom 7, of 100 bytes each, as an earlier run left them: tile 0 used
+/// longest ago.
+fn left_behind(dir: &Path, count: u32) {
+    let now = SystemTime::now();
+    for x in 0..count {
+        let path = tile(dir, 7, x, 0);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut bytes = PNG_BYTES.to_vec();
+        bytes.resize(100, 0);
+        fs::write(&path, bytes).unwrap();
+        let ago = Duration::from_secs(u64::from(count - x) * 10);
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_accessed(now - ago))
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_cache_found_over_its_cap_is_cut_at_the_first_tile_used() {
+    let dir = tempfile::tempdir().unwrap();
+    left_behind(dir.path(), 5);
+    let (fetch, asked) = fake(Err("offline".into()));
+    let mut tiles = Tiles::with_cap(dir.path(), fetch, 300);
+    // A fresh tile, read from the cache: nothing is written, yet the cap applies. The tile
+    // drawn, though the one used longest ago on disk, is now the last used: it stays.
+    assert!(tiles.get(7, 0, 0, true).is_some());
+    assert!(asked.borrow().is_empty());
+    let left: Vec<bool> = (0..5).map(|x| tile(dir.path(), 7, x, 0).exists()).collect();
+    assert_eq!(left, [true, false, false, true, true]);
+    assert_eq!(tiles.cached_bytes(), 300);
+}
+
+#[test]
+fn a_cache_found_over_its_cap_is_cut_when_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    left_behind(dir.path(), 5);
+    let mut tiles = Tiles::with_cap(dir.path(), fake(Err("offline".into())).0, 200);
+    assert_eq!(tiles.cached_bytes(), 200);
+    assert!(!tile(dir.path(), 7, 2, 0).exists());
+    assert!(tile(dir.path(), 7, 3, 0).exists());
+}
+
+#[test]
+fn a_tile_larger_than_the_cap_is_still_drawn_from_the_bytes_read() {
+    let dir = tempfile::tempdir().unwrap();
+    left_behind(dir.path(), 1);
+    let mut tiles = Tiles::with_cap(dir.path(), fake(Err("offline".into())).0, 50);
+    assert_eq!(tiles.get(7, 0, 0, false).map(|b| b.len()), Some(100));
+    assert!(!tile(dir.path(), 7, 0, 0).exists());
+    assert_eq!(tiles.cached_bytes(), 0);
+}
+
+#[test]
+fn a_tile_it_cannot_delete_stays_counted_and_the_next_one_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut tiles = Tiles::with_cap(dir.path(), sized(100), 300);
+    for x in 0..3 {
+        assert!(tiles.get(5, x, 0, true).is_some());
+    }
+    // Tile 0, the one used longest ago, cannot be deleted: a folder stands in its place.
+    let stuck = tile(dir.path(), 5, 0, 0);
+    fs::remove_file(&stuck).unwrap();
+    fs::create_dir(&stuck).unwrap();
+    assert!(tiles.get(5, 3, 0, true).is_some());
+    assert!(stuck.exists());
+    assert!(!tile(dir.path(), 5, 1, 0).exists());
+    assert!(tile(dir.path(), 5, 2, 0).exists());
+    assert!(tile(dir.path(), 5, 3, 0).exists());
+    assert_eq!(tiles.cached_bytes(), 300, "tile 0 is still counted");
+    // A file again: it goes at the next tile written.
+    fs::remove_dir(&stuck).unwrap();
+    fs::write(&stuck, [0u8; 100]).unwrap();
+    assert!(tiles.get(5, 4, 0, true).is_some());
+    assert!(!stuck.exists());
+    assert!(tile(dir.path(), 5, 2, 0).exists());
+    assert_eq!(tiles.cached_bytes(), 300);
+}
+
 #[test]
 fn a_use_keeps_the_fetch_time_for_freshness() {
     let dir = tempfile::tempdir().unwrap();

@@ -14,6 +14,13 @@ use serde_json::{Value, json};
 pub const CHANGED: &str = "changed";
 /// The most events a `list_events` answer lists.
 pub const MAX_LISTED: usize = 500;
+/// The most days of events a `list` answer holds; the days after them are counted in its `more`.
+/// As many as the file holds events, so a calendar without repeats is never cut by it.
+pub const MAX_OCCURRENCES: usize = crate::book::MAX_EVENTS;
+/// The most bytes of events, as JSON, a `list` answer holds: half the 4 MiB an answer may take.
+/// Each day of a repeating event carries its title and note again, so a count alone does not bound
+/// the answer; the file itself is at most 1 MiB, so one without repeats always fits.
+pub const MAX_LIST_BYTES: usize = 2 * 1024 * 1024;
 
 /// Makes the id of a new event.
 pub type NewId = Box<dyn FnMut() -> String>;
@@ -23,21 +30,41 @@ pub struct Calendar {
     new_id: NewId,
 }
 
+/// The first of `all` as the views get them, within [`MAX_OCCURRENCES`] and [`MAX_LIST_BYTES`],
+/// and how many later ones were left out.
+fn listed(all: &[Occurrence<'_>]) -> (Vec<Value>, usize) {
+    let mut events = Vec::new();
+    let mut bytes = 0;
+    for occurrence in all.iter().take(MAX_OCCURRENCES) {
+        let event = occurrence.to_json();
+        // Its JSON text and the comma after it.
+        bytes += event.to_string().len() + 1;
+        if bytes > MAX_LIST_BYTES {
+            break;
+        }
+        events.push(event);
+    }
+    let more = all.len() - events.len();
+    (events, more)
+}
+
 impl Calendar {
     pub fn new(store: Store, new_id: NewId) -> Calendar {
         Calendar { store, new_id }
     }
 
-    /// The events from `from` to `to`, the file's version, and why it cannot be read if so.
+    /// The events from `from` to `to` in order, how many later ones were left out (`more`: the
+    /// answer holds at most [`MAX_OCCURRENCES`] and [`MAX_LIST_BYTES`]), the file's version, and
+    /// why it cannot be read if so.
     fn list(&self, params: &Value) -> Result<Value, String> {
         let (from, to) = range(params, false)?;
         Ok(match self.store.load()? {
-            Loaded::Missing => json!({ "events": [], "version": "", "problem": null }),
+            Loaded::Missing => json!({ "events": [], "more": 0, "version": "", "problem": null }),
             Loaded::Read { book, version } => {
-                let events: Vec<Value> = book.between(from, to).iter().map(Occurrence::to_json).collect();
-                json!({ "events": events, "version": version, "problem": null })
+                let (events, more) = listed(&book.between(from, to));
+                json!({ "events": events, "more": more, "version": version, "problem": null })
             }
-            Loaded::Unreadable { reason, version } => json!({ "events": [], "version": version, "problem": reason }),
+            Loaded::Unreadable { reason, version } => json!({ "events": [], "more": 0, "version": version, "problem": reason }),
         })
     }
 
@@ -228,12 +255,15 @@ impl Plugin for Calendar {
                     return Err(format!("{} cannot be read: {problem}", crate::store::SHOWN));
                 }
                 let events = answer["events"].as_array().cloned().unwrap_or_default();
-                if events.is_empty() {
+                // What `list` itself left out, and what is past the lines listed here.
+                let cut = answer["more"].as_u64().map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
+                let more = events.len().saturating_sub(MAX_LISTED).saturating_add(cut);
+                if events.is_empty() && more == 0 {
                     return Ok(ToolResult::text("No event in that range."));
                 }
                 let mut lines: Vec<String> = events.iter().take(MAX_LISTED).map(line).collect();
-                if events.len() > MAX_LISTED {
-                    lines.push(format!("…and {} more: ask for a shorter range.", events.len() - MAX_LISTED));
+                if more > 0 {
+                    lines.push(format!("…and {more} more: ask for a shorter range."));
                 }
                 Ok(ToolResult::text(lines.join("\n")))
             }

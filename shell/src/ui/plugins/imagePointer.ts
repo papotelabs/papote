@@ -1,8 +1,9 @@
 // `ui-image`'s pointer events (packages/plugin/src/image.ts, `ImageEvents`): what the pointer does on
 // the drawn image, turned into points in the image's own pixels and sent only when the view listens.
 // A press let go in place is a `click`; the main button moved past the threshold is a drag (`drag`
-// at most every 50 ms, then `dragend`, which no `click` follows); a wheel step is `wheel`, at most
-// every 100 ms. No DOM here beyond the shapes read: RemoteImage.tsx wires it; the tests drive it.
+// at most every 50 ms, then `dragend`, which no `click` follows); any other press that moved past it
+// sends nothing; a wheel step is `wheel`, at most every 100 ms. No DOM here beyond the shapes read:
+// RemoteImage.tsx wires it; the tests drive it.
 
 import { IMAGE_DRAG_EVERY_MS, IMAGE_DRAG_THRESHOLD, IMAGE_WHEEL_EVERY_MS, type ImageModifiers, type ImagePoint } from "@papote/plugin";
 
@@ -74,8 +75,13 @@ interface Press {
   button: number;
   clientX: number;
   clientY: number;
+  /** It went past the threshold at some point: no `click` then, whether or not a drag could take it. */
+  moved: boolean;
   dragging: boolean;
 }
+
+/** Whether `e` is past the click threshold from where `p` went down. */
+const pastThreshold = (p: Press, e: PointerLike) => Math.hypot(e.clientX - p.clientX, e.clientY - p.clientY) >= IMAGE_DRAG_THRESHOLD;
 
 /** One image's pointer: fed the DOM's events, it sends the view's. `now` is the clock (tests). */
 export class ImagePointer {
@@ -107,16 +113,17 @@ export class ImagePointer {
   /** A button went down: answers whether the image should capture the pointer (and the page leave it alone). */
   down(e: PointerLike): boolean {
     if (this.press || !this.active()) return false;
-    this.press = { pointerId: e.pointerId, button: e.button, clientX: e.clientX, clientY: e.clientY, dragging: false };
+    this.press = { pointerId: e.pointerId, button: e.button, clientX: e.clientX, clientY: e.clientY, moved: false, dragging: false };
     return true;
   }
 
   move(e: PointerLike): void {
     const p = this.press;
     if (p?.pointerId !== e.pointerId) return;
+    // Kept for every press: one that moved is no click, even when it is no drag either.
+    if (!p.moved && pastThreshold(p, e)) p.moved = true;
     if (!p.dragging) {
-      if (p.button !== 0 || !this.draggable()) return;
-      if (Math.hypot(e.clientX - p.clientX, e.clientY - p.clientY) < IMAGE_DRAG_THRESHOLD) return;
+      if (!p.moved || p.button !== 0 || !this.draggable()) return;
       p.dragging = true;
       this.lastDrag = Number.NEGATIVE_INFINITY;
     }
@@ -137,6 +144,9 @@ export class ImagePointer {
       if (payload) this.sink.emit("dragend", payload);
       return;
     }
+    // A press that moved (another button, a view that hears only `click`), or let go far from where
+    // it went down, is no click: nothing is sent for it.
+    if (p.moved || pastThreshold(p, e)) return;
     const g = this.geometry();
     const at = g ? imagePoint(g, e.clientX, e.clientY) : null;
     if (at) this.sink.emit("click", { ...at, button: p.button, ...modifiers(e) });
@@ -182,8 +192,9 @@ export class ImagePointer {
 
 /**
  * Feeds `img`'s pointer and wheel events to `pointer`; `onDragging` follows whether a drag is under
- * way (the cursor). Answers what unhooks it. The wheel is heard as not passive, so a view that takes
- * it stops the page from scrolling.
+ * way (the cursor). Answers what unhooks it, which drops a press under way and tells the drag over:
+ * the image that takes this one's place must not start as dragged. The wheel is heard as not passive,
+ * so a view that takes it stops the page from scrolling.
  */
 export function wirePointer(img: HTMLElement, pointer: ImagePointer, onDragging: (on: boolean) => void): () => void {
   const down = (e: PointerEvent) => {
@@ -214,6 +225,7 @@ export function wirePointer(img: HTMLElement, pointer: ImagePointer, onDragging:
   img.addEventListener("wheel", wheel, { passive: false });
   return () => {
     pointer.drop();
+    onDragging(false);
     img.removeEventListener("pointerdown", down);
     img.removeEventListener("pointermove", move);
     img.removeEventListener("pointerup", up);

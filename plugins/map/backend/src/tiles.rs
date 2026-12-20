@@ -7,10 +7,12 @@
 //! The cache holds at most [`CAP`] bytes of tiles: past it, the tiles used longest ago are
 //! deleted first. A tile's last use is its file's access time, set on each use (its modification
 //! time stays the fetch's, for [`FRESH`]), so the order outlives a restart; the sizes and uses
-//! are read from the folder once, then kept in memory.
+//! are read from the folder once, then kept in memory. The cap is applied when the folder is
+//! read and after each tile written.
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -69,23 +71,11 @@ impl Index {
         }
     }
 
-    /// The tiles to delete, used longest ago first, for the total to fall to `cap`.
-    fn over(&self, cap: u64) -> Vec<PathBuf> {
-        if self.total <= cap {
-            return Vec::new();
-        }
+    /// Every tile, used longest ago first.
+    fn oldest_first(&self) -> Vec<PathBuf> {
         let mut by_use: Vec<(&PathBuf, &Entry)> = self.entries.iter().collect();
         by_use.sort_by_key(|(_, e)| (e.used, e.order));
-        let mut total = self.total;
-        let mut out = Vec::new();
-        for (path, entry) in by_use {
-            if total <= cap {
-                break;
-            }
-            total -= entry.size;
-            out.push(path.clone());
-        }
-        out
+        by_use.into_iter().map(|(path, _)| path.clone()).collect()
     }
 
     fn forget(&mut self, path: &Path) {
@@ -119,8 +109,9 @@ impl Tiles {
         }
     }
 
-    /// The bytes of tiles the cache holds, as it counts them.
+    /// The bytes of tiles the cache holds, as it counts them, once kept to its cap.
     pub fn cached_bytes(&mut self) -> u64 {
+        self.trim();
         self.index().total
     }
 
@@ -164,29 +155,46 @@ impl Tiles {
         cached
     }
 
-    /// A cached tile was drawn: it is now the last one used.
+    /// A cached tile was drawn: it is now the last one used. The folder, when this use is the
+    /// first to read it, may hold more than the cap (a version before the cap left it so, or the
+    /// cap was lowered): it is kept to the cap then, this tile the last to go; its bytes are
+    /// read already either way.
     fn used(&mut self, path: &Path) {
+        let first = self.index.is_none();
         let now = SystemTime::now();
         mark_used(path, now);
         self.index().touch(path, now);
+        if first {
+            self.trim();
+        }
     }
 
-    /// A tile was written to the cache: counted, then the tiles used longest ago are deleted
-    /// while the cache holds more than its cap.
+    /// A tile was written to the cache: counted, then the cache is kept to its cap.
     fn kept(&mut self, path: PathBuf, size: u64) {
         let now = SystemTime::now();
         mark_used(&path, now);
+        self.index().put(path, size, now);
+        self.trim();
+    }
+
+    /// Deletes the tiles used longest ago while the cache holds more than its cap. A tile that
+    /// cannot be deleted stays counted, to be tried again the next time, and the next one goes
+    /// in its place.
+    fn trim(&mut self) {
         let cap = self.cap;
         let index = self.index();
-        index.put(path, size, now);
-        for old in index.over(cap) {
+        if index.total <= cap {
+            return;
+        }
+        for old in index.oldest_first() {
+            if index.total <= cap {
+                break;
+            }
             match fs::remove_file(&old) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                // Not counted any more either way: the next index read finds it again.
+                Ok(()) => index.forget(&old),
+                Err(e) if e.kind() == ErrorKind::NotFound => index.forget(&old),
                 Err(e) => eprintln!("map: could not delete the tile {}: {e}", old.display()),
             }
-            index.forget(&old);
         }
     }
 }

@@ -155,7 +155,8 @@ describe("the agenda and the address", () => {
     expect(shell.all("ui-grid")).toEqual([]);
     expect(rows()).toEqual(["Market", "Dentist", "Holiday"]);
     expect(shell.find("ui-list-item", (n) => n.props.label === "Holiday").props.detail).toBe("Fri, Dec 25 · All day");
-    await act(shell.one("ui-item-list"), "select", { key: "c", selected: ["c"] });
+    const key = shell.find("ui-list-item", (n) => n.props.label === "Holiday").props.key;
+    await act(shell.one("ui-item-list"), "select", { key, selected: [key] });
     expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-25", view: "agenda" }));
     await act(shell.one("ui-segmented"), "change", { value: "nonsense" });
     expect(shell.all("ui-grid")).toEqual([]);
@@ -199,7 +200,7 @@ describe("the week", () => {
     expect(cells.map((c) => shell.text(c).slice(0, 10))).toEqual([
       "Sun, Dec 1", "Mon, Dec 1", "Tue, Dec 1", "Wed, Dec 1", "Thu, Dec 1", "Fri, Dec 1", "Sat, Dec 1",
     ]);
-    // All-day first, then by start time; no "+N more" in a week.
+    // All-day first, then by start time; no "+N more" for so few (test/limits.test.ts has the many).
     expect(shell.text(cells[6] as Node)).toBe("Sat, Dec 19 Market 7:00 AM Early 9:00 AM Dentist");
     expect(shell.text(cells[0] as Node)).toContain("Sunday");
     expect(rows()).toEqual(["Market", "Early", "Dentist"]);

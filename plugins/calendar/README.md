@@ -27,8 +27,10 @@ The events are kept in `.papote/calendar/events.json` in the workspace folder, w
 ## The tab
 
 - **Month**: one light frame per day of the month with its first titles; today's number in the accent colour, the picked day filled.
-- **Week**: the picked day's seven days, from the locale's first day, each with all its events (all-day first, then by start time); one day a row when narrow.
+- **Week**: the picked day's seven days, from the locale's first day, each with its events (all-day first, then by start time; 20 at most, then a count); one day a row when narrow.
 - **Agenda**: the month's events in one list.
+
+A calendar may hold more than a view can show at once, so each part is bounded and says what it leaves out: a read answers the first 5,000 days of events of its weeks (2 MiB at most) and counts the later ones, and a list shows its first 500 rows (500 kB at most) and counts the others.
 
 Previous and Next move by month, or by week in the week; Today comes back; Add event opens the form on the picked day, its day and times picked with date and time fields. Each event has Edit and Delete (with a confirmation). A day of a repeating event is edited or deleted alone (an edit makes it an event of its own) or with all its repeats. The picked day and the view are in the tab's address: `/w/<workspace>/calendar?day=2026-12-21&view=week`. Dates, weekday names, times and the week's first day follow the person's locale.
 

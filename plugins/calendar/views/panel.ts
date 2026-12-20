@@ -24,7 +24,8 @@ let columns = 1;
 let compact = false;
 let shown = false;
 let reads = 0;
-let last: { day: Day; events: CalendarEvent[]; problem: string | null } | null = null;
+/** The last read: its day, its events, how many later ones the backend left out, and why it failed. */
+let last: { day: Day; events: CalendarEvent[]; more: number; problem: string | null } | null = null;
 
 /** The panel's width in columns, from the Dashboard's context (untrusted: anything else is 1). */
 function columnsOf(context: Record<string, unknown>): number {
@@ -61,14 +62,15 @@ function miniMonth(now: Day, marked: ReadonlyMap<Day, unknown>): ElementNode<"ui
 function upcoming(now: Day, events: CalendarEvent[]): ElementNode[] {
   const end = addDays(now, UPCOMING_DAYS - 1);
   const soon = events.filter((e) => e.date >= now && e.date <= end);
-  // A repeating event is listed on each of its days: its rows' keys are the day's.
-  const byId = new Map(soon.map((e) => [occurrenceKey(e), e]));
-  const rows = soon.slice(0, MAX_ROWS).map((e) =>
+  const listed = soon.slice(0, MAX_ROWS);
+  // A repeating event is listed on each of its days: a row's key is the event's and the day's.
+  const byKey = new Map(listed.map((e) => [occurrenceKey(e), e]));
+  const rows = listed.map((e) =>
     el("ui-list-item", { key: occurrenceKey(e), label: e.title, detail: `${relative(e.date, now)} · ${s.when(e)}` }),
   );
   const list = el("ui-item-list", { label: s.t("panelUpcoming"), density: "compact", empty: s.t("panelEmpty", { days: UPCOMING_DAYS }) }, rows, {
     select: ({ key }) => {
-      const e = byId.get(key);
+      const e = byKey.get(key);
       if (e) open(e.date);
     },
   });
@@ -81,6 +83,7 @@ function content(): ElementNode<"ui-stack"> {
   const now = last?.day ?? today();
   const parts: ElementNode[] = [];
   if (last?.problem) parts.push(el("ui-text", { tone: "danger", size: "small" }, [last.problem]));
+  if (last && last.more > 0) parts.push(el("ui-text", { tone: "warning", size: "small" }, [s.plural("readMore", last.more)]));
   const events = last?.events ?? [];
   const list = el("ui-stack", { gap: 2 }, [...upcoming(now, events), el("ui-link", { href: workspaceLink([TAB_ID]) }, [s.t("panelOpen")])]);
   if (columns >= 2 && !compact) {
@@ -109,10 +112,10 @@ async function refresh(): Promise<void> {
     if (seq !== reads) return;
     if (!answer) throw new Error(s.t("backendOther"));
     const problem = answer.problem === null ? null : s.t("unreadable", { file: ".papote/calendar/events.json", reason: answer.problem });
-    last = { day: now, events: answer.events, problem };
+    last = { day: now, events: answer.events, more: answer.more, problem };
   } catch (error) {
     if (seq !== reads) return;
-    last = { day: now, events: [], problem: s.t("readFailed", { reason: reason(error) }) };
+    last = { day: now, events: [], more: 0, problem: s.t("readFailed", { reason: reason(error) }) };
   }
   draw();
 }

@@ -237,6 +237,35 @@ describe("the pointer on the image", () => {
     expect(el.dataset.dragging).toBeUndefined();
   });
 
+  it("shows no drag on the image that replaces one taken away mid-drag", async () => {
+    await mount(FILE, ["load", "error", "drag", "dragend"]);
+    const startDrag = async () => {
+      const el = await placed();
+      fire(el, "pointerdown", 110, 70);
+      fire(el, "pointermove", 160, 70);
+      await vi.waitFor(() => { expect(el.dataset.dragging).toBe("true"); });
+      return el;
+    };
+    // Other args: the image shown goes, another comes.
+    const first = await startDrag();
+    await setProp("args", { path: "img/other.png" });
+    const second = img();
+    expect(second).not.toBe(first);
+    expect(second?.dataset.pointer).toBe("drag");
+    expect(second?.dataset.dragging).toBeUndefined();
+
+    // A request that fails mid-drag, then one that answers.
+    await startDrag();
+    answer = () => Promise.reject(new Error("gone"));
+    await setProp("rev", "v2");
+    expect(img()).toBeNull();
+    answer = () => Promise.resolve(png("BBBB"));
+    await setProp("rev", "v3");
+    expect(img()).not.toBeNull();
+    expect(img()?.dataset.dragging).toBeUndefined();
+    expect(events("dragend")).toEqual([]);
+  });
+
   it("is left alone for a view that does not listen", async () => {
     await mount(FILE);
     const el = await placed();

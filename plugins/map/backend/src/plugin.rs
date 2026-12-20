@@ -18,9 +18,6 @@ pub const CHANGED: &str = "places";
 /// which a first draw fetches within [`FETCH_BUDGET`] on a fair connection.
 pub const MAX_WIDTH: u64 = 1600;
 pub const MAX_HEIGHT: u64 = 1024;
-/// The most PNG bytes one map inlines: as base64 in the SVG, about 2.4 MB, under `ui-image`'s
-/// 2.5 MiB. Past it (a map of dense city tiles), the other tiles are drawn grey.
-pub const TILE_BYTES: usize = 1_800_000;
 /// How long a map may spend fetching tiles; past it, only cached tiles are drawn, so the
 /// answer comes within the handler's 15 s.
 pub const FETCH_BUDGET: Duration = Duration::from_secs(8);
@@ -106,21 +103,6 @@ impl Map {
         let labels = a.opt_bool("labels").map_err(bad)?.unwrap_or(true);
         // Places that cannot be read still leave a map to look at; the list says why.
         let places = self.store.load().unwrap_or_default();
-        let started = Instant::now();
-        let mut inlined = 0;
-        let tiles = view
-            .tiles()
-            .into_iter()
-            .map(|t| {
-                let online = started.elapsed() < FETCH_BUDGET;
-                let png = self
-                    .tiles
-                    .get(t.zoom, t.x, t.y, online)
-                    .filter(|png| inlined + png.len() <= TILE_BYTES);
-                inlined += png.as_ref().map_or(0, Vec::len);
-                (t, png)
-            })
-            .collect();
         let pins = places
             .iter()
             .map(|p| {
@@ -133,13 +115,28 @@ impl Map {
                 }
             })
             .collect();
-        let svg = render::svg(&Scene {
+        let mut scene = Scene {
             view,
-            tiles,
+            tiles: view.tiles().into_iter().map(|t| (t, None)).collect(),
             pins,
             crosshair,
             labels,
-        });
+        };
+        // The map with every tile grey is what the pins, their names and the markup weigh: the
+        // tiles' PNGs share what is left under `ui-image`'s limit, and those that do not fit (a
+        // map of dense city tiles, or of many long names) stay grey. Still fetched, for the cache.
+        let mut room = render::MAX_BYTES.saturating_sub(render::svg(&scene).len());
+        let started = Instant::now();
+        for (tile, png) in &mut scene.tiles {
+            let online = started.elapsed() < FETCH_BUDGET;
+            let weight = |png: &Vec<u8>| render::image_len(tile, png.len());
+            *png = self
+                .tiles
+                .get(tile.zoom, tile.x, tile.y, online)
+                .filter(|png| weight(png) <= room);
+            room -= png.as_ref().map_or(0, weight);
+        }
+        let svg = render::svg(&scene);
         Ok(json!({ "mime": "image/svg+xml", "data": render::base64(svg.as_bytes()) }))
     }
 }

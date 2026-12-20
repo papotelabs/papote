@@ -11,7 +11,7 @@ import {
   reason, type ElementNode, type MutationRecord, type Tone, type ToolbarItem, type WireElement,
 } from "@papote/plugin/view";
 import { CHANGED, PLACE_QUERY, type Place } from "../shared/types.ts";
-import { frame, pan, pinAt, pointAt, zoomAround, type Camera } from "./geo.ts";
+import { frame, pan, panStep, pinAt, pointAt, zoomAround, type Camera } from "./geo.ts";
 import { coordinateText, imageArgs, mapSize, placesRev, readPlaces, zoomBy } from "./model.ts";
 import { placeForm } from "./placeForm.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -51,8 +51,8 @@ function toolbarItems(): ToolbarItem[] {
 
 function toolbarPress(key: string): void {
   if (key === "zoomIn" || key === "zoomOut") move(zoomBy(camera, key === "zoomIn" ? 1 : -1));
-  else if (key === "west" || key === "east") panBy(key === "east" ? 0.5 : -0.5, 0);
-  else if (key === "north" || key === "south") panBy(0, key === "south" ? 0.5 : -0.5);
+  else if (key === "west" || key === "east") move(pan(camera, (key === "east" ? 1 : -1) * panStep(camera.zoom, mapSize(size).width), 0));
+  else if (key === "north" || key === "south") move(pan(camera, 0, (key === "south" ? 0.5 : -0.5) * mapSize(size).height));
   else if (key === "showAll") move(frame(places, mapSize(size).width, mapSize(size).height, camera));
   else if (key === "add") page?.form.openAdd(camera.lat, camera.lon);
 }
@@ -185,11 +185,6 @@ function say(line: string, tone: Tone | null = null): void {
 function move(next: Camera): void {
   camera = next;
   drawMap();
-}
-
-function panBy(shareX: number, shareY: number): void {
-  const { width, height } = mapSize(size);
-  move(pan(camera, shareX * width, shareY * height));
 }
 
 /** Centres the map on the place `id` and marks it. */

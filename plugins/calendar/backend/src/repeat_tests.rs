@@ -56,6 +56,21 @@ fn daily_and_weekly_days_jump_to_the_range() {
 }
 
 #[test]
+fn daily_and_weekly_days_stop_at_the_last_day_there_is() {
+    // Whatever `from` is: a step past 9999-12-31 has a five-digit year, never listed.
+    let r = rule(json!({ "every": "daily" }));
+    for from in ["1000-01-01", "9999-12-30"] {
+        assert_eq!(r.days("9999-12-30", from, "9999-12-31", &[]), ["9999-12-30", "9999-12-31"], "from {from}");
+    }
+    let r = rule(json!({ "every": "weekly", "interval": 99 }));
+    assert_eq!(r.days("9999-12-01", "1000-01-01", "9999-12-31", &[]), ["9999-12-01"]);
+    // The end is included, as an `until` is.
+    let r = rule(json!({ "every": "weekly", "until": "2026-02-14" }));
+    assert_eq!(r.days("2026-01-31", "2026-02-01", "2026-02-07", &[]), ["2026-02-07"]);
+    assert_eq!(r.days("2026-01-31", "2026-02-08", "2026-12-31", &[]), ["2026-02-14"]);
+}
+
+#[test]
 fn the_end_stops_the_repeats() {
     let r = rule(json!({ "every": "daily", "count": 3 }));
     assert_eq!(

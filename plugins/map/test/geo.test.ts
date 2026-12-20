@@ -1,7 +1,7 @@
 // The views' Web Mercator (views/geo.ts): panning and framing the places.
 
 import { describe, expect, it } from "vitest";
-import { MAX_LAT, clampZoom, frame, pan, pinAt, pointAt, project, wrapLon, zoomAround } from "../views/geo.ts";
+import { MAX_LAT, clampZoom, frame, pan, panStep, pinAt, pointAt, project, wrapLon, zoomAround } from "../views/geo.ts";
 
 describe("geo", () => {
   it("wraps longitudes into -180 to 180", () => {
@@ -31,6 +31,24 @@ describe("geo", () => {
     expect(pan({ lat: 0, lon: 170, zoom: 1 }, 128, 0).lon).toBe(-100);
     expect(pan({ lat: 80, lon: 0, zoom: 1 }, 0, -10000).lat).toBeCloseTo(MAX_LAT, 5);
     expect(pan({ lat: -80, lon: 0, zoom: 1 }, 0, 10000).lat).toBeCloseTo(-MAX_LAT, 5);
+  });
+
+  it("steps east or west by half the map, at most a quarter of the world", () => {
+    // From zoom 3 on, a 1024-pixel map's half (512) is a quarter of the world or less.
+    expect(panStep(3, 1024)).toBe(512);
+    expect(panStep(12, 1024)).toBe(512);
+    expect(panStep(2, 1024)).toBe(256);
+    expect(panStep(1, 1024)).toBe(128);
+    expect(panStep(0, 1024)).toBe(64);
+    expect(panStep(3, 1536)).toBe(512);
+    expect(panStep(4, 640)).toBe(320);
+    // Every step moves, the way asked: 90° at the most.
+    for (let zoom = 0; zoom <= 19; zoom += 1) {
+      const east = pan({ lat: 0, lon: 0, zoom }, panStep(zoom, 1536), 0).lon;
+      expect(east).toBeGreaterThan(0);
+      expect(east).toBeLessThanOrEqual(90);
+      expect(pan({ lat: 0, lon: 0, zoom }, -panStep(zoom, 1536), 0).lon).toBeCloseTo(-east, 5);
+    }
   });
 
   it("frames the places, or falls back when there is none", () => {

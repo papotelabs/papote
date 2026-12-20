@@ -109,6 +109,8 @@ export const RemoteImage: Part = (props) => {
   };
   const wire = (img: HTMLImageElement) => {
     shown = img;
+    // The <img> goes with its URL (other args, a failure): unhooking drops the press and sets
+    // `dragging` back, so the image that comes next does not start with the grabbing cursor.
     onCleanup(wirePointer(img, pointer, setDragging));
   };
 

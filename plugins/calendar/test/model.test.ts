@@ -14,8 +14,11 @@ describe("answers from the backend", () => {
     expect(isEvent({ id: "a", title: "A", date: "2026-12-19", note: 3 })).toBe(false);
     expect(isEvent(null)).toBe(false);
     const listed = readListed({ events: [{ id: "a", title: "A", date: "2026-12-19" }, { junk: true }], problem: null });
-    expect(listed).toEqual({ events: [{ id: "a", title: "A", date: "2026-12-19" }], problem: null });
+    expect(listed).toEqual({ events: [{ id: "a", title: "A", date: "2026-12-19" }], more: 0, problem: null });
     expect(readListed({ events: [], problem: "bad" })?.problem).toBe("bad");
+    // How many later events the backend left out; anything else is none.
+    expect(readListed({ events: [], more: 12 })?.more).toBe(12);
+    for (const more of [-1, 1.5, "3", null, Infinity]) expect(readListed({ events: [], more })?.more).toBe(0);
     expect(readListed({ events: {} })).toBeNull();
     expect(readListed("x")).toBeNull();
   });
@@ -65,8 +68,12 @@ describe("repeating events", () => {
   it("reads a rule from the backend, and keys each day apart", () => {
     const e: CalendarEvent = { id: "w", title: "W", date: "2026-12-21", first: "2026-12-07", repeat: { every: "weekly", count: 3 } };
     expect(isEvent(e)).toBe(true);
-    expect(occurrenceKey(e)).toBe("w@2026-12-21");
-    expect(occurrenceKey({ id: "a", title: "A", date: "2026-12-21" })).toBe("a");
+    expect(occurrenceKey(e)).toBe('["w","2026-12-21"]');
+    expect(occurrenceKey({ id: "a", title: "A", date: "2026-12-21" })).toBe('["a",null]');
+    // No id spells another event's key, whatever it holds.
+    for (const id of ["w@2026-12-21", '["w","2026-12-21"]', 'w","2026-12-21']) {
+      expect(occurrenceKey({ id, title: "Other", date: "2026-12-21" })).not.toBe(occurrenceKey(e));
+    }
     expect(isEvent({ ...e, first: "soon" })).toBe(false);
     for (const repeat of [{ every: "hourly" }, { every: "daily", interval: 0 }, { every: "daily", count: 1.5 }, { every: "daily", until: "x" }, "daily", null]) {
       expect(isRepeat(repeat)).toBe(false);

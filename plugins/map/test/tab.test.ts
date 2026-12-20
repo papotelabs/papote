@@ -109,6 +109,29 @@ describe("the Map tab", () => {
     expect(args().zoom).toBe(1);
   });
 
+  it("pans east and west by a quarter of the world where half the map is more", async () => {
+    await start([]);
+    // At zoom 2 the world is as wide as the map, 1024 pixels: half the map would land 180° away,
+    // the same place either way.
+    await press("east");
+    expect(args()).toMatchObject({ lon: 90, zoom: 2 });
+    await press("west");
+    await press("west");
+    expect(args().lon).toBe(-90);
+    await press("east");
+    // At zoom 1 half the map is the whole world, at zoom 0 two of them: neither would move at all.
+    for (const zoom of [1, 0]) {
+      await press("zoomOut");
+      await press("east");
+      expect(args()).toMatchObject({ lon: 90, zoom });
+      await press("west");
+      expect(args().lon).toBe(0);
+      await press("west");
+      expect(args().lon).toBe(-90);
+      await press("east");
+    }
+  });
+
   it("zooms on the wheel around the pointer", async () => {
     await start([]);
     await act(image(), "wheel", { x: 512, y: 320, deltaY: -1, ...keys });

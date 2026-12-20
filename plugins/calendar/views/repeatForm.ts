@@ -29,14 +29,25 @@ export function slot(build: () => ElementNode | null, gap: 1 | 2 | 3 = 3): Slot 
 
 const isEnds = (v: string): v is Ends => v === "never" || v === "until" || v === "count";
 
+/** The repeat fields of a form, and what to call when the event's first day changes. */
+export interface RepeatFields {
+  node: ElementNode<"ui-stack">;
+  /** The draft's `date` changed: the last day's field, if shown, may not be before it. */
+  firstDayChanged(): void;
+}
+
 /** How it repeats: the rule, and, when it repeats, its interval and its end. */
-export function repeatFields(s: Strings, draft: Draft): ElementNode<"ui-stack"> {
+export function repeatFields(s: Strings, draft: Draft): RepeatFields {
   const unit = () => (draft.every === "" ? "" : s.plural(UNIT_KEY[draft.every], draft.interval ?? 1));
+  /** The last day's field while it is shown: its `min` follows the first day. */
+  let until: ElementNode<"ui-date-field"> | null = null;
   const endOf = () => {
+    until = null;
     if (draft.ends === "until") {
-      return el("ui-date-field", { label: s.t("fieldUntil"), value: draft.until, ...(draft.date ? { min: draft.date } : {}) }, [], {
+      until = el("ui-date-field", { label: s.t("fieldUntil"), value: draft.until, ...(draft.date ? { min: draft.date } : {}) }, [], {
         change: ({ value }) => void (draft.until = value),
       });
+      return until;
     }
     if (draft.ends === "count") {
       return el("ui-number-field", { label: s.t("fieldCount"), value: draft.count, min: 1, max: MAX_COUNT, step: 1 }, [], {
@@ -46,6 +57,8 @@ export function repeatFields(s: Strings, draft: Draft): ElementNode<"ui-stack"> 
     return null;
   };
   const details = slot(() => {
+    // The end's field goes with the details: built again below when it still repeats.
+    until = null;
     if (draft.every === "") return null;
     // Built with the details, so a node is never inserted twice.
     const endField = slot(endOf, 1);
@@ -93,5 +106,10 @@ export function repeatFields(s: Strings, draft: Draft): ElementNode<"ui-stack"> 
       details.redraw();
     },
   });
-  return el("ui-stack", { gap: 2 }, [rule, details.node]);
+  return {
+    node: el("ui-stack", { gap: 2 }, [rule, details.node]),
+    firstDayChanged: () => {
+      if (until) send(setProp(until, "min", draft.date || null));
+    },
+  };
 }

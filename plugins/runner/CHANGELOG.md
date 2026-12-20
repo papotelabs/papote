@@ -6,6 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
+### Changed
+
+- Rebuilt for Papote 0.2.0-beta.1, with updated dependencies. Nothing changes in the Runner itself.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

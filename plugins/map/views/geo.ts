@@ -53,6 +53,15 @@ export function pan(camera: Camera, dx: number, dy: number): Camera {
   };
 }
 
+/**
+ * The pixels one step east or west moves a `width`-wide map: half the map, yet at most a quarter of
+ * the world. The world repeats sideways, so a whole world's step would move nothing, and one past
+ * half a world would look like a step the other way.
+ */
+export function panStep(zoom: number, width: number): number {
+  return Math.min(width / 2, worldSize(zoom) / 4);
+}
+
 /** The camera that frames every place in a `width` × `height` map, with a margin; `fallback` when there is none. */
 export function frame(places: readonly { lat: number; lon: number }[], width: number, height: number, fallback: Camera): Camera {
   if (places.length === 0) return fallback;

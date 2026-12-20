@@ -57,6 +57,30 @@ describe("a click", () => {
     expect(sent).toEqual([["click", { x: 202, y: 102, button: 2, ...NO_KEYS, shift: true }]]);
   });
 
+  it("is the main button let go in place too, for a view that also listens to drags", () => {
+    const { pointer, sent } = setup(["click", "drag", "dragend"]);
+    pointer.down(ptr(200, 100));
+    pointer.move(ptr(202, 102));
+    pointer.up(ptr(202, 102));
+    expect(sent).toEqual([["click", { x: 204, y: 104, button: 0, ...NO_KEYS }]]);
+  });
+
+  it("is not a press that moved past the threshold, even one that came back or was let go far with no move", () => {
+    const { pointer, sent } = setup(["click"]);
+    pointer.down(ptr(200, 100));
+    pointer.move(ptr(210, 100));
+    pointer.move(ptr(200, 100));
+    pointer.up(ptr(200, 100));
+    expect(sent).toEqual([]);
+    pointer.down(ptr(200, 100, { button: 2 }));
+    pointer.up(ptr(300, 100, { button: 2 }));
+    expect(sent).toEqual([]);
+    // The next press starts afresh.
+    pointer.down(ptr(200, 100));
+    pointer.up(ptr(200, 100));
+    expect(sent.map(([n]) => n)).toEqual(["click"]);
+  });
+
   it("is not taken when the view listens to none of the pointer's events", () => {
     const { pointer, sent } = setup(["load"]);
     expect(pointer.active()).toBe(false);
@@ -96,19 +120,21 @@ describe("a drag", () => {
     expect(pointer.dragging()).toBe(false);
   });
 
-  it("is only the main button's, and only for a view that listens to it", () => {
+  it("is only the main button's, and only for a view that listens to it; the press that moved is no click either", () => {
     const middle = setup(["click", "drag"]);
     middle.pointer.down(ptr(200, 100, { button: 1 }));
     middle.pointer.move(ptr(300, 100, { button: 1 }));
+    expect(middle.pointer.dragging()).toBe(false);
     middle.pointer.up(ptr(300, 100, { button: 1 }));
-    expect(middle.sent.map(([n]) => n)).toEqual(["click"]);
+    expect(middle.sent).toEqual([]);
 
     const clickOnly = setup(["click"]);
     expect(clickOnly.pointer.draggable()).toBe(false);
     clickOnly.pointer.down(ptr(200, 100));
     clickOnly.pointer.move(ptr(300, 100));
+    expect(clickOnly.pointer.dragging()).toBe(false);
     clickOnly.pointer.up(ptr(300, 100));
-    expect(clickOnly.sent.map(([n]) => n)).toEqual(["click"]);
+    expect(clickOnly.sent).toEqual([]);
   });
 
   it("ends where it was when the browser takes the pointer; a press it takes sends nothing", () => {
@@ -176,5 +202,19 @@ describe("wired to an element", () => {
     fire(el, "pointerdown", 200, 100);
     fire(el, "pointerup", 200, 100);
     expect(sent).toHaveLength(3);
+  });
+
+  it("tells the drag over when unhooked in the middle of one", () => {
+    const { pointer, sent } = setup(["drag", "dragend"]);
+    const el = document.createElement("img");
+    const drags: boolean[] = [];
+    const unhook = wirePointer(el, pointer, (on) => { drags.push(on); });
+    fire(el, "pointerdown", 200, 100);
+    fire(el, "pointermove", 260, 100);
+    expect(drags).toEqual([true]);
+    unhook();
+    expect(drags).toEqual([true, false]);
+    expect(pointer.dragging()).toBe(false);
+    expect(sent.map(([n]) => n)).toEqual(["drag"]);
   });
 });

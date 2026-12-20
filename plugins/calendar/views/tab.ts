@@ -29,6 +29,8 @@ let compact = false;
 let selected: Day = today();
 let mode: Mode = "month";
 let events: CalendarEvent[] = [];
+/** How many later events of the weeks read the backend left out of `events`. */
+let more = 0;
 /** Why the file cannot be read, or why the last call failed. */
 let problem: string | null = null;
 /** Each read's number: an answer that is not the latest one is dropped. */
@@ -88,7 +90,8 @@ function modeSwitch(): ElementNode<"ui-segmented"> {
   });
 }
 
-function list(items: CalendarEvent[], label: string, empty: string, withDay: boolean): ElementNode<"ui-item-list"> {
+/** A list of events and, when it does not show them all, how many it leaves out. */
+function list(items: CalendarEvent[], label: string, empty: string, withDay: boolean): ElementNode[] {
   const dialogs = page?.dialogs;
   return eventList({
     s,
@@ -109,6 +112,7 @@ function content(): ElementNode<"ui-stack"> {
   const inGrid = byDay(events);
   const parts: ElementNode[] = [];
   if (problem) parts.push(el("ui-text", { tone: "danger" }, [problem]));
+  if (more > 0) parts.push(el("ui-text", { tone: "warning" }, [s.plural("readMore", more)]));
   parts.push(modeSwitch());
   if (mode !== "agenda") {
     const pick = (d: Day) => go(d, mode);
@@ -119,11 +123,11 @@ function content(): ElementNode<"ui-stack"> {
     );
     const date = s.longDay(selected);
     parts.push(el("ui-heading", { level: 3 }, [date]));
-    parts.push(list(inGrid.get(selected) ?? [], s.t("dayListLabel", { date }), s.t("dayEmpty"), false));
+    parts.push(...list(inGrid.get(selected) ?? [], s.t("dayListLabel", { date }), s.t("dayEmpty"), false));
   } else {
     const name = s.month(month());
     const inMonth = events.filter((e) => monthOf(e.date) === month());
-    parts.push(list(inMonth, s.t("agendaLabel", { month: name }), s.t("agendaEmpty", { month: name }), true));
+    parts.push(...list(inMonth, s.t("agendaLabel", { month: name }), s.t("agendaEmpty", { month: name }), true));
   }
   return el("ui-stack", { gap: 3 }, parts);
 }
@@ -152,10 +156,12 @@ async function load(): Promise<void> {
     if (seq !== reads) return;
     if (!answer) throw new Error(s.t("backendOther"));
     events = answer.events;
+    more = answer.more;
     problem = answer.problem === null ? null : s.t("unreadable", { file: ".papote/calendar/events.json", reason: answer.problem });
   } catch (error) {
     if (seq !== reads) return;
     events = [];
+    more = 0;
     problem = s.t("readFailed", { reason: reason(error) });
   }
   draw();

@@ -70,13 +70,20 @@ export function openForm(s: Strings, host: DialogHost, day: Day, event?: Calenda
     },
   });
   // The day, and how it repeats unless only one day of a repeating event is changed.
-  const when = slot(() => el("ui-stack", { gap: 3 }, [
-    el("ui-date-field", { label: s.t(repeating && scope === "all" ? "fieldFirstDate" : "fieldDate"), value: draft.date }, [], {
-      change: ({ value }) => void (draft.date = value),
-    }),
-    ...(scope === "all" ? [repeatFields(s, draft)] : []),
-  ]));
-  const scopeSwitch = el("ui-segmented", {
+  const when = slot(() => {
+    const repeat = scope === "all" ? repeatFields(s, draft) : null;
+    return el("ui-stack", { gap: 3 }, [
+      el("ui-date-field", { label: s.t(repeating && scope === "all" ? "fieldFirstDate" : "fieldDate"), value: draft.date }, [], {
+        change: ({ value }) => {
+          draft.date = value;
+          repeat?.firstDayChanged();
+        },
+      }),
+      ...(repeat ? [repeat.node] : []),
+    ]);
+  });
+  // Built only for the dialog that shows it: a node never inserted would keep its handler for good.
+  const scopeSwitch = () => el("ui-segmented", {
     label: s.t("scope"), value: scope, options: [{ value: "one", label: s.t("scopeOne") }, { value: "all", label: s.t("scopeAll") }],
   }, [], {
     change: ({ value }) => {
@@ -92,7 +99,7 @@ export function openForm(s: Strings, host: DialogHost, day: Day, event?: Calenda
     { open: true, title: s.t(event ? "formEdit" : "formAdd"), submitLabel: s.t("formSave"), cancelLabel: s.t("formCancel") },
     [
       el("ui-stack", { gap: 3 }, [
-        ...(repeating ? [scopeSwitch] : []),
+        ...(repeating ? [scopeSwitch()] : []),
         el("ui-text-field", { label: s.t("fieldTitle"), value: draft.title, autoFocus: true, maxLength: 200 }, [], {
           input: ({ value }) => void (draft.title = value),
         }),
@@ -135,7 +142,8 @@ export function openForm(s: Strings, host: DialogHost, day: Day, event?: Calenda
 /** Asks before deleting `event` (a repeating one: only this day, or all of it); `onError` says why a delete failed. */
 export function confirmRemove(s: Strings, host: DialogHost, event: CalendarEvent, onError: (text: string) => void): void {
   let scope: Scope = "one";
-  const choice = el("ui-radio-group", {
+  // Built only for a repeating event, whose dialog shows it (see the form's scope).
+  const choice = () => el("ui-radio-group", {
     label: s.t("deleteScope"), value: scope, options: [{ value: "one", label: s.t("deleteOne") }, { value: "all", label: s.t("deleteAll") }],
   }, [], {
     change: ({ value }) => void (scope = value === "all" ? "all" : "one"),
@@ -150,7 +158,7 @@ export function confirmRemove(s: Strings, host: DialogHost, event: CalendarEvent
       cancelLabel: s.t("formCancel"),
       tone: "danger",
     },
-    event.repeat ? [choice] : [],
+    event.repeat ? [choice()] : [],
     {
       confirm: async () => {
         send(setProp(node, "busy", true));

@@ -144,9 +144,13 @@ impl Repeat {
             // Straight to the first step on or after `from`: every step is a real day.
             let skip = (serial(fy, fm, fd) - first).max(0);
             let mut k = (skip + step - 1) / step;
+            // The end as a serial: a step past 9999-12-31 would be written with a five-digit year,
+            // which compares below every day as text.
+            let (ly, lm, ld) = parts(last);
+            let last = serial(ly, lm, ld);
             while (k as u64) < count {
-                let day = format_day(first + k * step);
-                if day.as_str() > last || !keep(day) {
+                let at = first + k * step;
+                if at > last || !keep(format_day(at)) {
                     break;
                 }
                 k += 1;

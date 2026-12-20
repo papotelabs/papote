@@ -22,8 +22,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-async function start(): Promise<void> {
-  const backend = new FakeBackend(EVENTS.map((e) => ({ ...e })));
+async function start(events = EVENTS): Promise<void> {
+  const backend = new FakeBackend(events.map((e) => ({ ...e })));
   shell = new FakeShell(backend.handlers());
   backend.shell = shell;
   shell.install();
@@ -79,6 +79,29 @@ describe("adding a repeating event", () => {
     expect(lastCall("add")).toEqual({ title: "Review", date: "2026-12-19", repeat: { every: "weekly", interval: 2, count: 4 } });
   });
 
+  it("keeps the last day's field from going before the first day, as that day changes", async () => {
+    await start();
+    await act(shell.one("ui-page-toolbar"), "press", { key: "add" });
+    await pick("ui-select", "Repeats", "daily");
+    await pick("ui-select", "Stops", "until");
+    const min = () => labelled("ui-date-field", "Last day").props.min;
+    expect(min()).toBe("2026-12-19");
+    await pick("ui-date-field", "Day", "2026-12-25");
+    expect(min()).toBe("2026-12-25");
+    // No first day: no bound, until one is picked again.
+    await pick("ui-date-field", "Day", "");
+    expect(min()).toBeNull();
+    // While the field is not shown, a change of day touches nothing; shown again, it has the day's bound.
+    await pick("ui-select", "Stops", "never");
+    await pick("ui-date-field", "Day", "2026-12-29");
+    await pick("ui-select", "Stops", "until");
+    expect(min()).toBe("2026-12-29");
+    await pick("ui-select", "Repeats", "");
+    await pick("ui-date-field", "Day", "2026-12-30");
+    await pick("ui-select", "Repeats", "weekly");
+    expect(min()).toBe("2026-12-30");
+  });
+
   it("says that a monthly repeat skips short months, and drops the rule when it no longer repeats", async () => {
     await start();
     await act(shell.one("ui-page-toolbar"), "press", { key: "add" });
@@ -95,9 +118,25 @@ describe("adding a repeating event", () => {
 describe("one day of a repeating event, or all of it", () => {
   it("lists each day with how it repeats", async () => {
     await start();
-    expect(shell.find("ui-list-item", (n) => n.props.label === "Standup").props).toMatchObject({ key: "w@2026-12-19", detail: "9:00 AM · Every week" });
+    expect(shell.find("ui-list-item", (n) => n.props.label === "Standup").props).toMatchObject({ key: '["w","2026-12-19"]', detail: "9:00 AM · Every week" });
     await act(shell.one("ui-segmented"), "change", { value: "agenda" });
-    expect(shell.all("ui-list-item").map((n) => n.props.key)).toEqual(["w@2026-12-05", "w@2026-12-12", "w@2026-12-19", "w@2026-12-26"]);
+    expect(shell.all("ui-list-item").map((n) => n.props.key)).toEqual(["05", "12", "19", "26"].map((d) => `["w","2026-12-${d}"]`));
+  });
+
+  it("tells a day of a repeating event from an event whose id looks like it", async () => {
+    // An id may hold anything: this one is what a day of the Standup was once keyed by.
+    await start([...EVENTS, { id: "w@2026-12-19", title: "Lookalike", date: "2026-12-26" }]);
+    await act(shell.one("ui-segmented"), "change", { value: "agenda" });
+    const keys = shell.all("ui-list-item").map((n) => String(n.props.key));
+    expect(new Set(keys).size).toBe(5);
+    const pickRow = (label: string, date: string) =>
+      act(shell.one("ui-item-list"), "select", { key: shell.find("ui-list-item", (n) => n.props.label === label && String(n.props.detail).includes(date)).props.key });
+    await pickRow("Standup", "Dec 12");
+    expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-12", view: "agenda" }));
+    await pickRow("Lookalike", "Dec 26");
+    expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-26", view: "agenda" }));
+    await pickRow("Standup", "Dec 19");
+    expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-19", view: "agenda" }));
   });
 
   it("changes only the day picked by default, without its rule", async () => {

@@ -51,14 +51,19 @@ export function isRepeat(v: unknown): v is Repeat {
   );
 }
 
-/** A key for one day of an event: a repeating event's id is shared by all its days. */
+/**
+ * A key for one day of an event: a repeating event's id is shared by all its days. The id and the
+ * day as a JSON pair, so no id of one event can spell another's key (an id may hold any character).
+ */
 export function occurrenceKey(e: CalendarEvent): string {
-  return e.repeat ? `${e.id}@${e.date}` : e.id;
+  return JSON.stringify([e.id, e.repeat ? e.date : null]);
 }
 
-/** `list`'s answer: the events in order, the file's version, and why the file cannot be read. */
+/** `list`'s answer: the events in order, how many later ones it left out, and why the file cannot be read. */
 export interface Listed {
   events: CalendarEvent[];
+  /** The events after `events` that the backend did not send: an answer has a size limit (backend/src/plugin.rs). */
+  more: number;
   problem: string | null;
 }
 
@@ -86,7 +91,8 @@ export function readListed(v: unknown): Listed | null {
   const a = v as Record<string, unknown>;
   if (!Array.isArray(a.events)) return null;
   const problem = typeof a.problem === "string" ? a.problem : null;
-  return { events: a.events.filter(isEvent), problem };
+  const more = typeof a.more === "number" && Number.isSafeInteger(a.more) && a.more > 0 ? a.more : 0;
+  return { events: a.events.filter(isEvent), more, problem };
 }
 
 /** The events of each day. */
